@@ -1563,9 +1563,8 @@ void appendToolSchemasTerminal(QJsonArray &tools) {
                     "ANTS-1392, anchors to your tab when `tab` is "
                     "omitted); with neither it refuses "
                     "tab_or_cwd_required. Optional `lines` (default 100, capped at "
-                    "10000). Returns {ok, text, lines, bytes} or "
-                    "{ok:false, error} when the tab index is out of "
-                    "range.");
+                    "10000). Returns {ok, text, lines, bytes}. Refuses "
+                    "`no_window` when no terminal resolves.");
                 getTextTool["selection_hint"] = QStringLiteral(
                     "Use when you need a specific tab's trailing "
                     "scrollback (not your own). Prefer get_scrollback "

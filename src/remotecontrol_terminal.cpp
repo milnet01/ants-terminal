@@ -587,8 +587,10 @@ QJsonDocument RemoteControl::cmdGetText(const QJsonObject &req) {
     if (tabVal.isDouble()) {
         const int idx = tabVal.toInt();
         target = m_main->wakeTerminalAtTab(idx);
-        if (!target)   // ANTS-6379 — the shared refusal shape
-            return QJsonDocument(mcp::refusal(QStringLiteral("not_found"),
+        // ANTS-6945 — no_window, as recent_errors and last_selection refuse
+        // (docs/standards/mcp-error-codes.md § 2).
+        if (!target)
+            return QJsonDocument(mcp::refusal(QStringLiteral("no_window"),
                 QStringLiteral("get-text: no tab at index %1").arg(idx)));
     } else {
         // ANTS-1392 — when `tab` is omitted, prefer the caller_cwd
@@ -599,7 +601,7 @@ QJsonDocument RemoteControl::cmdGetText(const QJsonObject &req) {
             req.value(QStringLiteral("caller_cwd")).toString();
         target = m_main->terminalForCaller(callerCwd);
         if (!target)
-            return QJsonDocument(mcp::refusal(QStringLiteral("not_found"),
+            return QJsonDocument(mcp::refusal(QStringLiteral("no_window"),
                 QStringLiteral("get-text: no active terminal")));
     }
 

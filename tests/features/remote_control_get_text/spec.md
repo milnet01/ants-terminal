@@ -54,3 +54,6 @@ stays consistent across both consumers.
 - **INV-6** Client CLI: `--remote-lines <n>` parses to int, rejects
   non-numeric / negative values with an explicit error rather than
   silently sending the malformed value.
+- **INV-7** Both error replies carry `code:"no_window"`, as
+  `recent_errors` and `last_selection` refuse a missing terminal
+  (ANTS-6945).

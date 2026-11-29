@@ -73,6 +73,18 @@ static int runMain() {
                 ++failures;
             }
         }
+        // INV-7 (ANTS-6945): both no-terminal refusals carry no_window,
+        // the code recent_errors and last_selection use. Scraped: the
+        // handler dereferences MainWindow, which a unit test lacks.
+        size_t noWindow = 0;
+        for (size_t p = body.find("\"no_window\""); p != std::string::npos;
+             p = body.find("\"no_window\"", p + 1))
+            ++noWindow;
+        if (noWindow != 2 || body.find("\"not_found\"") != std::string::npos) {
+            fail("INV-7: cmdGetText's two no-terminal refusals must use "
+                 "code no_window (not not_found), as recent_errors and "
+                 "last_selection do");
+        }
     }
 
     // INV-6: Client CLI rejects malformed --remote-lines.
