@@ -29,7 +29,7 @@ Examples:
 - `bad_range` (rev-range regex failed; ANTS-1250)
 - `bad_status` (status filter not in enum; ANTS-1247)
 - `bad_glob` (glob too long / contains `..`; ANTS-1248)
-- `bad_op` (op discriminator not in enum; ANTS-1250, 1251)
+- `bad_mode` (op discriminator not in enum; ANTS-1250, 1251, ANTS-6771)
 
 ### `<thing>_failed` — tool/external error
 
@@ -78,8 +78,8 @@ Module map).
 
 Examples:
 - `unknown_lane` (ANTS-1251)
-- `unknown_op` (reserved synonym for `bad_op` when the field is
-  optional; prefer `bad_op` for required fields)
+- `unknown_op` (`tool_info`: the named verb has no such op; a verb's
+  own unknown op answers `bad_mode`)
 
 ## Cross-cutting fields
 
