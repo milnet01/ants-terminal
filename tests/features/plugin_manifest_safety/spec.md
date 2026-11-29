@@ -69,8 +69,7 @@ inside the canonical root:
 const QString canonicalPlugin =
     QFileInfo(pluginPath).canonicalFilePath();
 if (canonicalPlugin.isEmpty() ||
-    !(canonicalPlugin == canonicalRoot ||
-      canonicalPlugin.startsWith(canonicalRootPrefix))) {
+    !canonicalPlugin.startsWith(canonicalRootPrefix)) {
     qWarning("...resolves outside the plugin root...");
     continue;
 }
@@ -110,8 +109,9 @@ doesn't exist — handled identically by the existing
 
 For each entry the loop computes
 `QFileInfo(pluginPath).canonicalFilePath()` and rejects the
-plugin if it doesn't equal the canonical root or start with
-`canonicalRoot + "/"`. The reject path emits a `qWarning` and
+plugin if it doesn't start with `canonicalRoot + "/"`. An entry
+resolving to the root itself is rejected too: the root is not a
+plugin (ANTS-6682). The reject path emits a `qWarning` and
 `continue`s — silently skipping a hostile entry without
 aborting the whole scan.
 
@@ -151,3 +151,6 @@ check. Invariant 5 is checked at run time instead, on a real
 - **ANTS-6645 (Invariant 5):** a FIFO `manifest.json` or `init.lua` was
   opened. Flagged by the 2026-11-06 code review; fixed by requiring a
   regular file.
+- **ANTS-6682 (Invariant 4):** the containment check also accepted an entry
+  resolving to the plugin root itself. Flagged by the 2026-11-06
+  readability review; fixed by dropping that case.

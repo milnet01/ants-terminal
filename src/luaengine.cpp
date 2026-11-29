@@ -1242,15 +1242,14 @@ int LuaEngine::lua_project_read(lua_State *L) {
             refusal = Refusal::BadPath;
         } else if (chk.resolved.isEmpty()) {
             refusal = Refusal::Missing;
+        } else if (!QFileInfo(chk.resolved).isFile()) {
+            // ANTS-5107 — only a regular file. Opening a FIFO blocks until a
+            // writer appears, which pinned the query worker indefinitely.
+            refusal = Refusal::NotRegular;
         } else {
             // ANTS-5070 — a file larger than the query's Lua memory left is
             // refused before any of it is read: reading it whole would be an
             // allocation the Lua cap never sees.
-            // ANTS-5107 — only a regular file. Opening a FIFO blocks until a
-            // writer appears, which pinned the query worker indefinitely.
-            if (!QFileInfo(chk.resolved).isFile()) {
-                refusal = Refusal::NotRegular;
-            } else {
             fileBytes = QFileInfo(chk.resolved).size();
             roomBytes = engine->m_luaMemUsage < MAX_LUA_MEMORY
                 ? static_cast<qint64>(MAX_LUA_MEMORY - engine->m_luaMemUsage) : 0;
@@ -1264,7 +1263,6 @@ int LuaEngine::lua_project_read(lua_State *L) {
                 if (!pushBytesProtected(L, data.constData(),
                                         static_cast<size_t>(data.size())))
                     refusal = Refusal::NoMemory;
-            }
             }
         }
     }

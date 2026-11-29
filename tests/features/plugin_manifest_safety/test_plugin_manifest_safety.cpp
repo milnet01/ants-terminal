@@ -113,6 +113,9 @@ static int runMain() {
            "I4/canonical-root-prefix-named");
     expect(contains(body, "startsWith(canonicalRootPrefix)"),
            "I4/canonical-startsWith-containment-check");
+    // ANTS-6682 — an entry resolving to the root itself is not inside it.
+    expect(!contains(body, "canonicalPlugin == canonicalRoot"),
+           "I4/root-itself-is-not-a-plugin");
     // The qWarning format string spans two adjacent C-string
     // literals at the line wrap, so "resolves outside the plugin"
     // is the contiguous substring we can grep for. The full

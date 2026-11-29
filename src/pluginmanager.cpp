@@ -504,8 +504,7 @@ void PluginManager::scanAndLoad(const QStringList &enabledList) {
         const QString canonicalPlugin =
             QFileInfo(pluginPath).canonicalFilePath();
         if (canonicalPlugin.isEmpty() ||
-            !(canonicalPlugin == canonicalRoot ||
-              canonicalPlugin.startsWith(canonicalRootPrefix))) {
+            !canonicalPlugin.startsWith(canonicalRootPrefix)) {
             qWarning("Ants: plugin entry %s resolves outside the plugin "
                      "root (%s) — skipped",
                      qUtf8Printable(pluginPath),
@@ -586,7 +585,8 @@ void PluginManager::loadPlugin(const PluginInfo &info) {
 
     // Permission acceptance. If the manifest declares permissions and the user
     // hasn't granted them yet (per the GrantStore callback), prompt via
-    // PermissionPrompt. Deny by default if no prompt wired.
+    // PermissionPrompt. With no prompt wired, a permission not already saved
+    // is denied; saved grants the manifest still requests are honoured.
     QStringList granted;
     if (!info.permissions.isEmpty()) {
         QStringList saved = m_grantLoad ? m_grantLoad(info.name) : QStringList{};
@@ -613,6 +613,8 @@ void PluginManager::loadPlugin(const PluginInfo &info) {
             }
             if (m_grantSave) m_grantSave(info.name, granted);
         } else {
+            // Reached when the saved grants cover the request, or when a
+            // prompt is needed but none is wired.
             // Indie-review-2026-05-14 lane-6 M-2: filter the saved
             // grant list against the manifest's CURRENT permissions
             // before honouring it. Pre-fix, if a plugin shrunk its
