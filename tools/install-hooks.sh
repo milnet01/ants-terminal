@@ -73,32 +73,33 @@ mkdir -p "$(dirname "$target")"
 mkdir -p "$hooks_dir"
 
 # Build the hook entries we want to splice in. Schema mirrors the
-# Claude Code hook config docs (event → matcher → command).
+# Claude Code hook config docs (event → matcher → command). Each command
+# is a script name; jq prefixes $hooks_dir, so a `"` or `\` in it is escaped.
 hook_entries() {
-    cat <<EOF
+    jq --arg d "$hooks_dir" '.hooks[][].hooks[].command |= ($d + "/" + .)' <<'EOF'
 {
   "ants_hooks_pack_v1": true,
   "hooks": {
     "SessionStart": [
-      {"matcher": "*", "hooks": [{"type": "command", "command": "$hooks_dir/ants-session-preamble.sh"}]},
-      {"matcher": "*", "hooks": [{"type": "command", "command": "$hooks_dir/ants-inbox-notice.sh"}]},
-      {"matcher": "*", "hooks": [{"type": "command", "command": "$hooks_dir/ants-know-how-notice.sh"}]}
+      {"matcher": "*", "hooks": [{"type": "command", "command": "ants-session-preamble.sh"}]},
+      {"matcher": "*", "hooks": [{"type": "command", "command": "ants-inbox-notice.sh"}]},
+      {"matcher": "*", "hooks": [{"type": "command", "command": "ants-know-how-notice.sh"}]}
     ],
     "UserPromptSubmit": [
-      {"hooks": [{"type": "command", "command": "$hooks_dir/ants-inbox-notice.sh", "timeout": 5}]}
+      {"hooks": [{"type": "command", "command": "ants-inbox-notice.sh", "timeout": 5}]}
     ],
     "PreToolUse": [
-      {"matcher": "Bash", "hooks": [{"type": "command", "command": "$hooks_dir/ants-bash-veto.sh"}]},
-      {"matcher": "Read", "hooks": [{"type": "command", "command": "$hooks_dir/ants-read-roadmap-veto.sh"}]}
+      {"matcher": "Bash", "hooks": [{"type": "command", "command": "ants-bash-veto.sh"}]},
+      {"matcher": "Read", "hooks": [{"type": "command", "command": "ants-read-roadmap-veto.sh"}]}
     ],
     "PostToolUse": [
-      {"matcher": "*", "hooks": [{"type": "command", "command": "$hooks_dir/ants-inbox-notice.sh", "timeout": 5}]}
+      {"matcher": "*", "hooks": [{"type": "command", "command": "ants-inbox-notice.sh", "timeout": 5}]}
     ],
     "Stop": [
-      {"matcher": "*", "hooks": [{"type": "command", "command": "$hooks_dir/ants-drift-check.sh"}]}
+      {"matcher": "*", "hooks": [{"type": "command", "command": "ants-drift-check.sh"}]}
     ],
     "PreCompact": [
-      {"matcher": "*", "hooks": [{"type": "command", "command": "$hooks_dir/ants-precompact-snapshot.sh"}]}
+      {"matcher": "*", "hooks": [{"type": "command", "command": "ants-precompact-snapshot.sh"}]}
     ]
   }
 }
@@ -133,12 +134,11 @@ splice_install() {
 
 # The files this pack ships, and the hook commands it puts in settings.
 # Uninstall removes exactly these: a pattern such as ants-*.sh in the
-# install dir also matches scripts other tools put there. The regex is
-# built from the script names hook_entries uses, so a new hook goes there only.
+# install dir also matches scripts other tools put there. The commands
+# are the exact paths hook_entries writes, so a same-named script in
+# another folder is kept, and a new hook goes in hook_entries only.
 pack_files=("$src_dir"/ants-*.sh "$src_dir"/_common.sh)
-pack_hook_regex="$(hook_entries | jq -r '
-    [.hooks[][].hooks[].command | split("/") | last | ltrimstr("ants-") | rtrimstr(".sh")]
-    | unique | "/ants-(" + join("|") + ")\\.sh$"')"
+pack_commands="$(hook_entries | jq -c '[.hooks[][].hooks[].command] | unique')"
 
 splice_uninstall() {
     local current
@@ -146,11 +146,11 @@ splice_uninstall() {
     # Remove the pack's own hook ENTRIES, then any group left empty. A
     # group is not dropped for containing a pack hook: a user's hook can
     # share the group (INV-13).
-    jq --arg re "$pack_hook_regex" '
+    jq --argjson cmds "$pack_commands" '
         del(.ants_hooks_pack_v1)
         | if .hooks then
             .hooks |= with_entries(
-                .value |= (map(.hooks |= map(select((.command // "") | test($re) | not)))
+                .value |= (map(.hooks |= map(select((.command // "") as $c | $cmds | index($c) | not)))
                            | map(select((.hooks // []) | length > 0))))
             | .hooks |= with_entries(select(.value | length > 0))
             | if (.hooks | length) == 0 then del(.hooks) else . end

@@ -32,6 +32,8 @@ for f in "$HOOKS_DIR"/ants-session-preamble.sh \
          "$HOOKS_DIR"/ants-read-roadmap-veto.sh \
          "$HOOKS_DIR"/ants-drift-check.sh \
          "$HOOKS_DIR"/ants-precompact-snapshot.sh \
+         "$HOOKS_DIR"/ants-inbox-notice.sh \
+         "$HOOKS_DIR"/ants-know-how-notice.sh \
          "$HOOKS_DIR"/_common.sh; do
     if [ ! -f "$f" ]; then
         fail "missing: $f"
@@ -1121,6 +1123,27 @@ JSON
         pass "INV-13 uninstall leaves non-pack ants-*.sh scripts"
     else
         fail "INV-13 uninstall deleted ants-verb-redirect.sh, which the pack never installed"
+    fi
+
+    # INV-13 — a user's own same-named script in another folder is not
+    # the pack's: uninstall keeps it.
+    printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"/elsewhere/ants-bash-veto.sh"}]}]}}' > "$pre"
+    bash "$INSTALLER" --target "$pre" --hooks-dir "$tmp/hooks2" >/dev/null 2>&1
+    bash "$INSTALLER" --uninstall --target "$pre" --hooks-dir "$tmp/hooks2" >/dev/null 2>&1
+    if jq -e '[.hooks.PreToolUse[].hooks[].command] == ["/elsewhere/ants-bash-veto.sh"]' "$pre" >/dev/null 2>&1; then
+        pass "INV-13 uninstall keeps a same-named hook in another folder"
+    else
+        fail "INV-13 uninstall removed /elsewhere/ants-bash-veto.sh: $(jq -c .hooks "$pre" 2>/dev/null)"
+    fi
+
+    # INV-15 — a hooks dir holding `"` or `\` is written as that exact path.
+    odd_dir="$tmp/odd\"q\\b"
+    odd_set="$tmp/odd-settings.json"
+    if bash "$INSTALLER" --target "$odd_set" --hooks-dir "$odd_dir" >/dev/null 2>&1 \
+       && jq -e --arg c "$odd_dir/ants-bash-veto.sh" '[.hooks.PreToolUse[].hooks[].command] | index($c) != null' "$odd_set" >/dev/null 2>&1; then
+        pass "INV-15 install escapes a hooks dir holding a quote and a backslash"
+    else
+        fail "INV-15 install broke on hooks dir $odd_dir: $(jq -c .hooks "$odd_set" 2>&1)"
     fi
 
     # INV-5 symlink abort.

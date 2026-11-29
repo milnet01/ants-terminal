@@ -64,7 +64,11 @@ passes, non-zero (with FAIL lines on stderr) otherwise.
     event the pack uses keeps those groups and adds the pack's. An
     uninstall removes the pack's own hook entries only — a user hook
     sharing a group with one survives — and deletes only the scripts
-    the pack ships, never another `ants-*.sh` in the hooks dir.
+    the pack ships, never another `ants-*.sh` in the hooks dir. It
+    matches a hook by its full path, so a user's same-named script in
+    another folder survives (ANTS-6974).
+15. **INV-15 (hooks dir escaped).** A `--hooks-dir` holding `"` or
+    `\` installs, and each command is that exact path (ANTS-6974).
 
 ## ANTS-2141 — grep/find soft-warn (appended; existing 1-13 unchanged)
 
