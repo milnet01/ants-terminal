@@ -164,6 +164,26 @@ for security-relevant changes.
 
 ### Fixed
 
+- **cold_eyes_brief replaces control characters with `?` in an ad-hoc lane's name and in `doc_paths_rejected[].path`.** (ANTS-6991)
+
+- **indie_review_partition reports an empty or unreadable `.indie-review/partition.json` in `map_rejected`, and names the partition it really used.** (ANTS-6993)
+
+- **roadmap_log append's dry run, on a machine with no store row for the project, previews the store rebuild the real call makes, and leaves the live store as it was.** (ANTS-6997)
+
+- **On a pass-headings roadmap, retrying the same note on a later day keeps one copy.** (ANTS-6999)
+
+- **spec_query gate_drift reads review dates from a spec's loop-log section and the loop-log file it links to.** (ANTS-7002)
+
+- **Cleaning leaked tool markup out of roadmap and changelog text stays fast on openers with very long attributes.** (ANTS-7004)
+
+- **invariant_check names a main checkout in its hint only for a git worktree that git itself confirms.** (ANTS-7005)
+
+- **Loading a Lua plugin script leaves the plugin's Lua stack as it found it.** (ANTS-7007)
+
+- **The indie-review dispatch brief fences the lane's name, summary and source list as data.** (ANTS-7008)
+
+- **A cold-eyes lane for spec ANTS-0042 pulls in only the roadmap sections that name ANTS-0042.** (ANTS-7009)
+
 - **The roadmap store reports a failure, not success, when an element is deleted by another program before its new content is written** (ANTS-6965)
 
 - **run_trace get reads every field of a hand-edited gate-log row that has no closing pipe** (ANTS-6973)
@@ -467,6 +487,12 @@ for security-relevant changes.
 - **The status bar's task, background-task and model chips follow the focused tab's own Claude session when two tabs work in the same project** (ANTS-6227)
 
 ### Security
+
+- **The docs tools skip documents reached through a folder shortcut that points outside the project.** (ANTS-7119)
+
+- **find_definition and find_caller (`include_body`) and similar_code (`include_bodies`) hide passwords and keys in the code they return, as read_region does, unless `claude.mcp_redact_secrets` is off.** (ANTS-7016)
+
+- **read_region hides a private key whose opening marker sits far along a very long line, and a token on the edge of that line's cut.** (ANTS-7017)
 
 - **Window titles, link addresses and clipboard (OSC 52) payloads no longer carry raw control characters (ANTS-6658).**
 

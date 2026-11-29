@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7122 -->
+<!-- ants-roadmap-id-high-water: ANTS=7133 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -100208,9 +100208,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code 2026-11-06 (ANTS-6638 row 188).
   Lanes: mcp-infra.
 
-- 📋 [ANTS-6991] **cold_eyes_brief echoes caller text unscrubbed in doc_paths_rejected[].path and in an ad-hoc lane's name.**
+- ✅ [ANTS-6991] **cold_eyes_brief echoes caller text unscrubbed in doc_paths_rejected[].path and in an ad-hoc lane's name.**
   Found while fixing ANTS-6639 row 361, which scrubbed the other echoes in
   src/remotecontrol_coldeyes.cpp through ceSanitiseEcho.
+  Shipped in c1c41e23: ad-hoc lane name, reply lane, brief heading and
+  doc_paths_rejected[].path go through ceSanitiseEcho.
   **Layman:** One review tool repeats back what it was sent without cleaning out hidden control characters.
   Kind: fix.
   Source: ANTS-6639 helper, 2026-11-28.
@@ -100226,18 +100228,22 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6639 helper, 2026-11-28.
   Lanes: mcp-review-verbs.
 
-- 📋 [ANTS-6993] **An empty .indie-review/partition.json is named as the partition source although derivePartition skipped it.**
+- ✅ [ANTS-6993] **An empty .indie-review/partition.json is named as the partition source although derivePartition skipped it.**
   indie_review_partition sets path (and now partition_source "override")
   when the file exists, whether or not it held lanes
   (src/remotecontrol_review.cpp, overrideUsed).
+  Shipped in 9fcc41c4: an empty or unreadable partition.json is rejected
+  and reported in map_rejected.
   **Layman:** The review tool can say its lane list came from a file that was in fact empty and ignored.
   Kind: fix.
   Source: ANTS-6639 helper, 2026-11-28.
   Lanes: mcp-review-verbs.
 
-- 📋 [ANTS-6997] **roadmap_log append dry_run previews the markdown path on a machine with no store row, while the real call rebuilds the store and allocates from it.**
+- ✅ [ANTS-6997] **roadmap_log append dry_run previews the markdown path on a machine with no store row, while the real call rebuilds the store and allocates from it.**
   Split from ANTS-6641 row 103 (too big for the bundle). Details:
   docs/reviews/close-findings-2026-11-06.md row 103.
+  Shipped in f5f6d27c: a dry run rebuilds into a throwaway store and
+  previews from it (would_rebuild_store). append_batch filed separately.
   **Layman:** A roadmap preview can promise a different result than the real write gives on a machine that has not set up its roadmap store.
   Kind: fix.
   Source: ANTS-6641 helper, 2026-11-28.
@@ -100250,20 +100256,24 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6641 helper, 2026-11-28.
   Lanes: mcp-roadmap-query-log.
 
-- 📋 [ANTS-6999] **On a pass roadmap, a note retried on a later day is appended twice, because the stored note line carries the date.**
+- ✅ [ANTS-6999] **On a pass roadmap, a note retried on a later day is appended twice, because the stored note line carries the date.**
   Side effect of ANTS-6641 row 105 (whole-line note match): the old
   substring check caught this case. The markdown path behaves the same
   way as the new store check.
+  Shipped in 8d6718af: the already-present check on a pass roadmap
+  compares notes with their dates blanked.
   **Layman:** Re-running the same roadmap note on another day can add it a second time.
   Kind: fix.
   Source: ANTS-6641 helper, 2026-11-28.
   Lanes: mcp-roadmap-query-log.
 
-- 📋 [ANTS-7002] **spec_query gate_drift finds the loop log by its heading and reads the loop-log file the section links to.**
+- ✅ [ANTS-7002] **spec_query gate_drift finds the loop log by its heading and reads the loop-log file the section links to.**
   Split from ANTS-6642 row 1404 (too big). Measured 2026-11-28 by the
   helper: 167 specs keep loop rows in ../reviews/<id>-loop-log.md, which
   gate_drift never reads; a heading-only fix alone moved 19 specs to
   "ungated", a false "never reviewed".
+  Shipped in fc7601a1: the loop log is found by its heading, and a
+  linked loop-log.md record is read inside the project.
   **Layman:** A check of which specs were reviewed misses the many specs that keep their review log in a separate file.
   Kind: fix.
   Source: ANTS-6642 helper, 2026-11-28.
@@ -100277,19 +100287,23 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6642 helper, 2026-11-28.
   Lanes: code-index-search.
 
-- 📋 [ANTS-7004] **Bound the attribute runs in rcScrubLeakedToolXml's parameter regexes.**
+- ✅ [ANTS-7004] **Bound the attribute runs in rcScrubLeakedToolXml's parameter regexes.**
   Left after ANTS-6643 row 76: openers with no `>` and `name="` with no
   closing quote are still quadratic, through the unbounded `[^>]*` and
   `[^"]*` runs in the pair regex and reOrphanOpen (src/remotecontrol.cpp).
+  Shipped in 9dd05b2b: attribute runs capped at 256, unquoted name
+  possessive.
   **Layman:** Cleaning leaked markup out of roadmap text can still be slow on two kinds of badly broken input.
   Kind: fix.
   Source: ANTS-6643 helper, 2026-11-28.
   Lanes: mcp-transport.
 
-- 📋 [ANTS-7005] **invariant_check's worktree hint trusts an unverified .git file.**
+- ✅ [ANTS-7005] **invariant_check's worktree hint trusts an unverified .git file.**
   mainCheckoutOfWorktree in src/remotecontrol_state.cpp follows the gitdir:
   line without the back-reference check ANTS-6643 row 75 added to
   rcMainCheckoutOf. It shapes only the main_checkout hint.
+  Shipped in 23c4bdbb: cmdInvariantCheck uses rcLinkedMainCheckout,
+  which checks git's back-reference.
   **Layman:** One read-only hint can name the wrong main project for a folder that only claims to be a worktree.
   Kind: fix.
   Source: ANTS-6643 helper, 2026-11-28.
@@ -100305,25 +100319,29 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6644 helper, 2026-11-28.
   Lanes: model-switching.
 
-- 📋 [ANTS-7007] **LuaEngine::loadScript leaves a chunk's return values on the Lua stack.**
+- ✅ [ANTS-7007] **LuaEngine::loadScript leaves a chunk's return values on the Lua stack.**
   Found by the ANTS-6645 helper: on success loadScript pops nothing, so
   values the chunk returns stay on the stack (src/luaengine.cpp). A small
   one-off leak per load.
+  Shipped in b4b88129: loadScript runs the chunk with 0 results.
   **Layman:** Loading a plugin leaves a little unused data behind each time.
   Kind: fix.
   Source: ANTS-6645 helper, 2026-11-28.
   Lanes: plugins-lua.
 
-- 📋 [ANTS-7008] **Fence the indie-review brief's lane header (name, summary, source list from partition.json) as data.**
+- ✅ [ANTS-7008] **Fence the indie-review brief's lane header (name, summary, source list from partition.json) as data.**
   Left after ANTS-6646 row 389, which fenced the ROADMAP slice.
+  Shipped in ec0ffa92: the lane header is fenced with
+  BriefDispatch::fenceBody.
   **Layman:** Part of a review brief still mixes project text with instructions.
   Kind: fix.
   Source: ANTS-6646/6647 helpers, 2026-11-28.
   Lanes: review-engines.
 
-- 📋 [ANTS-7009] **The review-engine spec-id keyword match is whole-word, so ants-0042 does not match ANTS-00420.**
+- ✅ [ANTS-7009] **The review-engine spec-id keyword match is whole-word, so ants-0042 does not match ANTS-00420.**
   inlineRelevantSections matches keywords as substrings; ANTS-6646 row 383
   added the spec id as a keyword.
+  Shipped in 2a0bac0d: an id-shaped keyword matches whole-word.
   **Layman:** A review can pull in notes for a different item whose number starts the same way.
   Kind: fix.
   Source: ANTS-6646/6647 helpers, 2026-11-28.
@@ -100347,7 +100365,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: mainwindow.
 
-- 📋 [ANTS-7016] **Blank secrets in find_definition include_body and similar_code bodies too.**
+- ✅ [ANTS-7016] **Blank secrets in find_definition include_body and similar_code bodies too.**
   Both return file text through ReadRegion::extract with no
   redaction (sqAttachBody; similar_code). ANTS-6642 row 124's
   decision named only read_region and read_regions; ask the user
@@ -100355,16 +100373,20 @@ keeps the reviewer's remedy, which is a claim to check before building.
   2026-11-28: the user widened ANTS-6642 row 124's decision: blank
   secrets in find_definition include_body and similar_code bodies too.
   To build.
+  Shipped in f7230a4f: find_definition and find_caller include_body, and
+  similar_code include_bodies, blank secrets as read_region does.
   **Layman:** Two more code-reading tools should hide passwords the way read_region now does.
   Kind: security.
   Source: helper follow-ups 2026-11-28.
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-7017] **Blank a private-key block whose BEGIN marker sits past read_region's per-line cut.**
+- ✅ [ANTS-7017] **Blank a private-key block whose BEGIN marker sits past read_region's per-line cut.**
   read_region cuts a line longer than max_bytes+1 at read time, so a
   BEGIN marker past the cut is missed and the key body on later lines
   comes back unblanked; a secret split by the cut can leak a short
   prefix. Needs a line over 512 KiB by default.
+  Shipped in 91fa1a09: markers are collected from the whole cut line;
+  redaction reads 4 KiB past the cut.
   **Layman:** A key on a very long line could slip past the new secret hiding.
   Kind: security.
   Source: helper follow-ups 2026-11-28.
@@ -100827,8 +100849,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: build warning 2026-11-29.
 
-- 📋 [ANTS-7119] **The docs walk skips a regular .md file reached through a symlinked folder that points outside the project.**
+- ✅ [ANTS-7119] **The docs walk skips a regular .md file reached through a symlinked folder that points outside the project.**
   Found by the ANTS-6984 helper. boundedMdWalk checks file symlinks only, so a plain .md inside a symlinked directory that resolves outside the root is kept. The single-file branch now checks PathValidation::isInsideProject (ANTS-6984); the walk should apply the same test.
+  Shipped in 25f21e9c: boundedMdWalk returns nothing when its start
+  folder resolves outside the project.
   **Layman:** The documentation tools stop reading files that sit outside the project behind a folder shortcut.
   Kind: security.
   Source: ANTS-6984 helper follow-ups 2026-11-29.
@@ -100844,6 +100868,72 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** One end-to-end test sometimes fails on the CI server though nothing is broken; it should pass every time.
   Kind: fix.
   Source: CI run 46281441482 2026-11-29.
+
+- 📋 [ANTS-7123] **roadmap_log append_batch dry_run previews the store rebuild the real call makes, as op:append now does.**
+  Found by the ANTS-6997 helper. remotecontrol_roadmap_log_batch.cpp still wraps roadmapRebuildIfAbsent in if (!dryRun), so on a machine with no store row its dry run previews the markdown path. Pass &preview and use preview.store / preview.projectId, as cmdRoadmapLogAppend does. roadmap-format.md § 3.5.1 then drops its append_batch exception.
+  **Layman:** A practice run of adding several roadmap items at once shows the same result the real run gives.
+  Kind: fix.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7124] **read_region sets truncated when a redacted line was cut at read time.**
+  Found by the ANTS-7017 helper. When redaction shortens a line that was cut at read time enough to fit the budget, it is emitted without `truncated`, so the cut is silent. Predates ANTS-7017; its 4 KiB look-ahead makes it rarer.
+  **Layman:** Reading part of a file always says when a very long line was cut short.
+  Kind: fix.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7125] **read_region blanks a URL password or assigned secret whose run before the value is longer than the 4 KiB look-ahead.**
+  Residual gap the ANTS-7017 helper named. A URL password, or the whitespace before a Bearer or assigned value, longer than kRedactLookAhead can still leave a partial head behind the clip. A key-block marker over 128 bytes split across pieces is also missed, the same limit read_log's PieceMarkers has.
+  **Layman:** Hidden passwords stay hidden even on extremely long lines.
+  Kind: security.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7126] **Fold read_log's PieceMarkers and read_region's CutMarkers into one shared helper.**
+  Found by the ANTS-7017 helper: CutMarkers (src/readregion.cpp) nearly duplicates PieceMarkers (src/readlog.cpp).
+  **Layman:** Two copies of the same code become one.
+  Kind: refactor.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7127] **find_definition, find_caller and similar_code report how many secrets they blanked in a body.**
+  Found by the ANTS-7016 helper. read_region reports a `redacted` count; the body options give only the [REDACTED:<kind>] marker inside the text. The include_body and include_bodies descriptions in claudeintegration_orientation.cpp could also say bodies are redacted (140-char cap; run McpEagerLoad).
+  **Layman:** Code-lookup tools say when they hid a password, as file reads already do.
+  Kind: enhancement.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7128] **Escape or fence the lane name in the indie-review synthesis prompt's ## Lane: heading.**
+  Found by the ANTS-7008 helper. renderSynthesisPrompt (src/indiereviewengine.cpp) appends "## Lane: " + ln raw; only the tag attribute copy is escaped. A lane name with a newline could forge a line in the synthesis prompt.
+  **Layman:** A review lane's name cannot pose as instructions in the review summary prompt.
+  Kind: fix.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7129] **fenceBody neutralises newlines in the path and label on its fence header line.**
+  Found by the ANTS-7008 helper. BriefDispatch::fenceBody defuses backticks in the path and label of its "=== label: path ===" line, not newlines, so a path holding a newline (the file must exist) could split that line.
+  **Layman:** A strange file name cannot break the layout of a review brief.
+  Kind: fix.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7130] **gate_drift reports a spec whose loop log has rows but no dates as undated, not ungated.**
+  Found by the ANTS-7002 helper. Some loop-log records hold no dates in their rows (e.g. the ANTS-1330 and ANTS-2023 records), so their specs land in `ungated`, which reads as never reviewed. A few specs also point at their record under a heading the ANTS-7002 rule does not match; check those in the same pass.
+  **Layman:** The spec report tells a reviewed spec with undated notes apart from one never reviewed.
+  Kind: fix.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7131] **The ANTS-2021 spec's src/mainwindow.cpp and src/claudeintegration.cpp line citations point past the end of those files.**
+  check-doc.py on docs/specs/ANTS-2021-read-region-mcp-tool-read.md (2026-11-29): src/mainwindow.cpp:4753-4758 and src/claudeintegration.cpp:8391 name lines beyond each file's end. Replace them with symbol names.
+  **Layman:** A design document stops pointing at code lines that no longer exist.
+  Kind: doc-fix.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7132] **Check whether the pass-roadmap batch path's rlBodyHoldsNote can see a dated note twice.**
+  Found by the ANTS-6999 helper. remotecontrol_roadmap_log_batch.cpp calls rlBodyHoldsNote on the raw note, not a pass-formatted one. Pass batch ops refuse on store-served pass projects (INV-4), so it may be unreachable.
+  **Layman:** Check that adding notes in bulk cannot write the same note twice.
+  Kind: investigate.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7133] **test_lua_sandbox_hardening.cpp's header comment lists Invariant 7.**
+  Found by the ANTS-7007 helper: the header lists Invariants 1-6 and 8; Invariant 7 (ANTS-1268 allowlist) is missing. Cosmetic.
+  **Layman:** A test file's summary lists every rule it checks.
+  Kind: doc-fix.
+  Source: session-356 helper follow-ups 2026-11-29.
 
 ### Readability (2026-11-06 review)
 
