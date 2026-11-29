@@ -5,11 +5,13 @@
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
 
@@ -32,6 +34,23 @@ QString journalPath(const QString &dir, const QString &path) {
 bool pidAlive(qint64 pid) {
     if (pid <= 0) return false;
     return ::kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM;
+}
+
+// ANTS-6975 — a crash between write()'s open and its rename leaves
+// journalPath() + ".tmp". Only that exact name, as a plain file directly in
+// `dir`, is ours to delete. A live write holds its temp for milliseconds, so
+// one a minute old is a crash's; deleting a slow live one only makes that
+// write() fail, and its mutant is then never written.
+void removeStaleTemps(const QString &dir) {
+    static const QRegularExpression ours(QRegularExpression::anchoredPattern(
+        QStringLiteral("[0-9a-f]{64}\\.json\\.tmp")));
+    const QDateTime cutoff = QDateTime::currentDateTime().addSecs(-60);
+    const QFileInfoList temps = QDir(dir).entryInfoList(
+        {QStringLiteral("*.json.tmp")}, QDir::Files | QDir::NoSymLinks);
+    for (const QFileInfo &fi : temps) {
+        if (ours.match(fi.fileName()).hasMatch() && fi.lastModified() < cutoff)
+            QFile::remove(fi.filePath());
+    }
 }
 
 }  // namespace
@@ -63,6 +82,7 @@ void MutationJournal::clear(const QString &dir, const QString &path) {
 
 QList<MutationJournal::Recovered> MutationJournal::recover(const QString &dir) {
     QList<Recovered> out;
+    removeStaleTemps(dir);
     const QStringList names =
         QDir(dir).entryList({QStringLiteral("*.json")}, QDir::Files);
     for (const QString &name : names) {

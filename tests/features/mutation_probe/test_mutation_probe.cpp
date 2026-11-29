@@ -791,6 +791,8 @@ TEST(MutationProbe, Ants5512DeadlineCountsTheBuild) {
 #include "mutationjournal.h"
 #include "../../_support/xdg_guard.h"
 
+#include <QCryptographicHash>
+#include <QDateTime>
 #include <QProcess>
 #include <unistd.h>
 
@@ -907,6 +909,46 @@ TEST(MutationProbe, Ants5096JournalSkipsALiveWriter) {
 
     EXPECT_TRUE(MutationJournal::recover(dir).isEmpty());
     EXPECT_EQ(slurp(src), QByteArray("mutant\n"));
+    EXPECT_EQ(journalCount(dir), 1);
+}
+
+// ANTS-6975 — a crash mid-write() leaves <sha>.json.tmp behind. Recovery
+// deletes one a minute old, keeps a fresh one (a write in progress), and never
+// touches a name write() could not have made or a symlink.
+TEST(MutationProbe, Ants6975RecoverDeletesOnlyItsOwnStaleTemp) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString dir = tmp.filePath(QStringLiteral("journal"));
+    const auto journalFor = [&](const char *path) {
+        return QDir(dir).filePath(
+            QString::fromLatin1(QCryptographicHash::hash(QByteArray(path),
+                                                         QCryptographicHash::Sha256)
+                                    .toHex()) +
+            QStringLiteral(".json"));
+    };
+    // The name this test builds is the one write() makes.
+    ASSERT_TRUE(MutationJournal::write(dir, QStringLiteral("/src/live.py"), "o\n", "m\n"));
+    ASSERT_TRUE(QFileInfo::exists(journalFor("/src/live.py")));
+
+    const QString stale   = journalFor("/src/a.py") + QStringLiteral(".tmp");
+    const QString fresh   = journalFor("/src/b.py") + QStringLiteral(".tmp");
+    const QString foreign = QDir(dir).filePath(QStringLiteral("notes.json.tmp"));
+    const QString link    = journalFor("/src/c.py") + QStringLiteral(".tmp");
+    const QDateTime old = QDateTime::currentDateTime().addSecs(-120);
+    for (const QString &p : {stale, fresh, foreign}) {
+        spit(p, "{\"path\":\"/src/a.py\"");   // torn mid-write
+        if (p == fresh) continue;
+        QFile f(p);
+        ASSERT_TRUE(f.open(QIODevice::ReadWrite));
+        ASSERT_TRUE(f.setFileTime(old, QFileDevice::FileModificationTime));
+    }
+    ASSERT_TRUE(QFile::link(foreign, link));
+
+    EXPECT_TRUE(MutationJournal::recover(dir).isEmpty());   // the live journal is skipped
+    EXPECT_FALSE(QFileInfo::exists(stale)) << "a crash's temp file was left behind";
+    EXPECT_TRUE(QFileInfo::exists(fresh)) << "a write in progress lost its temp file";
+    EXPECT_TRUE(QFileInfo::exists(foreign)) << "a file write() never makes was deleted";
+    EXPECT_TRUE(QFileInfo(link).isSymLink()) << "a symlink was deleted";
     EXPECT_EQ(journalCount(dir), 1);
 }
 

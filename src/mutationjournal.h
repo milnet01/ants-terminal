@@ -45,7 +45,9 @@ struct Recovered {
 
 // Settle every journal whose writer is no longer running. A journal whose pid
 // is alive belongs to a probe in progress and is skipped, since restoring its
-// file would revert a mutant its tests are running against.
+// file would revert a mutant its tests are running against. Also deletes a
+// temp file a crash left mid-write(): one whose name write() could have made,
+// directly in `dir`, untouched for a minute.
 QList<Recovered> recover(const QString &dir);
 
 }  // namespace MutationJournal
