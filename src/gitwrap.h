@@ -34,7 +34,7 @@ inline QProcessEnvironment readOnlyEnvironment() {
 struct Result {
     int        exitCode    = -1;
     bool       started     = false;
-    bool       hardKilled  = false;
+    bool       timedOut    = false;  // the wall budget ran out; git was stopped
     bool       crashed     = false;
     QByteArray stdoutBytes;       // capped per the run() maxStdoutBytes arg
     bool       stdoutTruncated = false;  // ANTS-1839 — stdout hit the cap
@@ -115,7 +115,7 @@ struct LogRecord {
     QStringList         fields;
     QVector<NumstatRow> files;
 };
-QVector<LogRecord> parseLogNumstat(const QByteArray &out);
+QVector<LogRecord> parseLogNumstat(const QByteArray &gitOutput);
 
 // `git grep -n -z` output. `rev` is the revision searched, empty for the
 // working tree; its `<rev>:` prefix is dropped from each path.
@@ -124,7 +124,7 @@ struct GrepHit {
     int     line = 0;
     QString text;
 };
-QVector<GrepHit> parseGrepZ(const QByteArray &out, const QString &rev);
+QVector<GrepHit> parseGrepZ(const QByteArray &gitOutput, const QString &rev);
 
 // The revision a range ends at: B for A..B or A...B, HEAD for A.., and a
 // lone revision unchanged.

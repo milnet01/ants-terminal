@@ -66,7 +66,7 @@ Result runWithin(const QString &workingDir, const QStringList &argv,
     while (p.state() != QProcess::NotRunning) {
         const qint64 left = budgetMs - clock.elapsed();
         if (left <= 0) {
-            r.hardKilled = true;
+            r.timedOut = true;
             p.terminate();
             if (!p.waitForFinished(kKillGraceMs)) {
                 p.kill();
@@ -79,7 +79,7 @@ Result runWithin(const QString &workingDir, const QStringList &argv,
     }
     drain();   // what arrived last
     r.exitCode = p.exitCode();
-    r.crashed  = (p.exitStatus() != QProcess::NormalExit) && !r.hardKilled;
+    r.crashed  = (p.exitStatus() != QProcess::NormalExit) && !r.timedOut;
     return r;
 }
 
@@ -210,10 +210,10 @@ QVector<AddedLine> addedLines(const DiffFile &file, const QString &match) {
     return out;
 }
 
-QVector<LogRecord> parseLogNumstat(const QByteArray &out) {
+QVector<LogRecord> parseLogNumstat(const QByteArray &gitOutput) {
     QVector<LogRecord> records;
     const QStringList raw =
-        QString::fromUtf8(out).split(QChar(0x1e), Qt::SkipEmptyParts);
+        QString::fromUtf8(gitOutput).split(QChar(0x1e), Qt::SkipEmptyParts);
     for (const QString &rec : raw) {
         const int end = rec.indexOf(QChar(0x1d));
         if (end < 0) continue;   // a record cut by the stdout cap
@@ -239,10 +239,10 @@ QVector<LogRecord> parseLogNumstat(const QByteArray &out) {
     return records;
 }
 
-QVector<GrepHit> parseGrepZ(const QByteArray &out, const QString &rev) {
+QVector<GrepHit> parseGrepZ(const QByteArray &gitOutput, const QString &rev) {
     QVector<GrepHit> hits;
     const QString prefix = rev.isEmpty() ? QString() : rev + QLatin1Char(':');
-    for (const QByteArray &lb : out.split('\n')) {
+    for (const QByteArray &lb : gitOutput.split('\n')) {
         // "<path>\0<line>\0<text>"; the text may hold NULs of its own.
         const int a = lb.indexOf('\0');
         const int b = a < 0 ? -1 : lb.indexOf('\0', a + 1);

@@ -295,7 +295,7 @@ Subject readBlob(const QString &root, const QString &ref, const QString &rel)
         int(kMaxSubjectBytes + 1));
     if (r.stdoutTruncated || r.stdoutBytes.size() > kMaxSubjectBytes)
         s.reason = QStringLiteral("too_large");
-    else if (!r.started || r.hardKilled || r.crashed || r.exitCode != 0)
+    else if (!r.started || r.timedOut || r.crashed || r.exitCode != 0)
         s.reason = QStringLiteral("ref_unreadable");
     else
         s.raw = r.stdoutBytes;

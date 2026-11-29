@@ -55,7 +55,7 @@ TEST(GitWrapStdoutCap, CapBoundsPeakMemory) {
 
     const int growth = ants_test::peakGrowthMiB([&] {
         const GitWrap::Result r = GitWrap::runWithin(tmp.path(), argv, kCap, 60000, false);
-        return r.started && !r.hardKilled && r.stdoutTruncated
+        return r.started && !r.timedOut && r.stdoutTruncated
                && r.stdoutBytes.size() == kCap;
     });
     ASSERT_GE(growth, 0) << "fork failed";

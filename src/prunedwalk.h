@@ -19,9 +19,10 @@ struct Stats {
     bool capped         = false;  // stopped at maxEntries
 };
 
-// Calls onFile(path) for each non-hidden file under `root`, never listing a
-// directory for which pruneDir(name) is true, and onDir(path) — when given —
-// for each directory it will descend into. Symlinked directories are not
+// Walks the non-hidden files and directories under `root`: a hidden
+// directory is never passed to pruneDir or onDir. Calls onFile(path) for each
+// file, never listing a directory for which pruneDir(name) is true, and
+// onDir(path) — when given — for each directory it will descend into. Symlinked directories are not
 // followed, as QDirIterator did not follow them. Stops when a callback
 // returns false, or after maxEntries entries (<= 0: unbounded). Paths are
 // built from `root` as given, one "/" per level, like QDirIterator's.

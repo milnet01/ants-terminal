@@ -387,7 +387,7 @@ GitListing gitListedFiles(const QString &projectPath) {
          QStringLiteral("--cached"), QStringLiteral("--others"),
          QStringLiteral("--exclude-standard")},
         kListCapBytes);
-    if (!r.started || r.hardKilled || r.crashed || r.exitCode != 0 ||
+    if (!r.started || r.timedOut || r.crashed || r.exitCode != 0 ||
         r.stdoutTruncated)
         return g;
     for (const QByteArray &rel : r.stdoutBytes.split('\0')) {
@@ -447,8 +447,9 @@ QString buildProjectSourceBlob(const QString &projectPath,
     // exclusion set (AuditEngine::excludedDirNames — ANTS-1709, the single
     // source of truth) plus a few VCS/IDE caches that only matter to this
     // spec-drift walk. `build` and the `build-*` glob are handled by the
-    // literal + startsWith() check below.
-    static const QSet<QString> kSkipTopDirs = [] {
+    // literal + startsWith() check below. A name here is skipped at EVERY
+    // depth of the walk, not only at the top.
+    static const QSet<QString> kSkipDirNames = [] {
         QSet<QString> s(AuditEngine::excludedDirNames().cbegin(),
                         AuditEngine::excludedDirNames().cend());
         s += {QStringLiteral("build"), QStringLiteral(".svn"),
@@ -472,7 +473,7 @@ QString buildProjectSourceBlob(const QString &projectPath,
     QString pathManifest;
     const QDir rootDir(projectPath);
     // ANTS-5623 — in a git project, read only what git lists, so an ignored
-    // generated tree outside kSkipTopDirs is neither read nor named in the
+    // generated tree outside kSkipDirNames is neither read nor named in the
     // manifest. Outside git the walk is unfiltered, as before.
     const GitListing git = gitListedFiles(projectPath);
     // Walk the project tree manually so we can skip heavy dirs
@@ -485,7 +486,7 @@ QString buildProjectSourceBlob(const QString &projectPath,
             QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden);
         for (const QFileInfo &fi : entries) {
             if (fi.isDir()) {
-                if (kSkipTopDirs.contains(fi.fileName())) continue;
+                if (kSkipDirNames.contains(fi.fileName())) continue;
                 // Also skip build-* variants (build-debug, build-ci, …).
                 if (fi.fileName().startsWith("build-")) continue;
                 // ANTS-2007 — don't follow directory symlinks: a cyclic link

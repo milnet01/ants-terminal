@@ -1367,7 +1367,7 @@ static QJsonObject gitFailure(const GitWrap::Result &g, const QString &sub,
         return gitErr("git_missing",
             QStringLiteral("git_state: git binary not found on PATH"));
     }
-    if (g.hardKilled) {
+    if (g.timedOut) {
         QJsonObject e = gitErr("git_failed",
             QStringLiteral("git_state: git %1 exceeded %2 s wall budget")
                 .arg(sub).arg(GitWrap::kHardKillMs / 1000),

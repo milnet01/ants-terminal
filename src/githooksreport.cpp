@@ -35,7 +35,7 @@ QJsonObject refuse(const char *code, const QString &message,
 // answer `git config --get` gives for an unset key.
 QString gitOut(const QString &root, const QStringList &argv) {
     const GitWrap::Result g = GitWrap::run(root, argv);
-    if (!g.started || g.hardKilled || g.crashed || g.exitCode != 0) return {};
+    if (!g.started || g.timedOut || g.crashed || g.exitCode != 0) return {};
     return QString::fromUtf8(g.stdoutBytes).trimmed();
 }
 
@@ -170,7 +170,7 @@ QJsonObject run(const QString &root, const QString &machineHooksDir) {
         return refuse("git_missing", QStringLiteral("git_state: git binary not found on PATH"));
     // ANTS-6268 — a timeout and a crash are named, as git_state's other ops
     // name them (gitFailure in remotecontrol_feedback.cpp).
-    if (probe.hardKilled)
+    if (probe.timedOut)
         return refuse("git_failed",
                       QStringLiteral("git_state: git rev-parse exceeded %1 s wall budget")
                           .arg(GitWrap::kHardKillMs / 1000),

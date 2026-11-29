@@ -865,7 +865,7 @@ QSet<int> specLintSiblingInvNumbers(const QString &rootCanonical, const QString 
 }
 
 bool specLintGitBroken(const GitWrap::Result &g) {
-    return !g.started || g.crashed || g.hardKilled;
+    return !g.started || g.crashed || g.timedOut;
 }
 
 // `verb` is spec_lint or doc_lint, the prefix of the message.
