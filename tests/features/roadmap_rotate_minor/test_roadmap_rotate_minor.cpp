@@ -621,9 +621,10 @@ TEST(RoadmapRotateMinor, Inv6DerivedPathAndNeverEmptyLive) {
         << ok.value(QStringLiteral("error")).toString().toStdString();
     const QString derived = ok.value(QStringLiteral("archive_path")).toString();
     EXPECT_EQ(derived, QStringLiteral("docs/roadmap/0.7.md"));
-    // The same predicate RoadmapMigrateLoad::isPlaceableSourcePath() applies,
-    // so this is asserted against the rule that actually gates a re-import
-    // rather than against a restatement of it.
+    // A copy of the version-archive arm of the rule that gates a re-import:
+    // RoadmapMigrateLoad::isPlaceableSourcePath() reads a docs/roadmap/ name
+    // through RoadmapMigrate::parseArchiveName(), whose version pattern is
+    // archiveNameRx(). A minor rotation only ever writes a version archive.
     static const QRegularExpression placeable(QStringLiteral(
         "\\Adocs/roadmap/(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.md\\z"));
     EXPECT_TRUE(placeable.match(derived).hasMatch()) << derived.toStdString();

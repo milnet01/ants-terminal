@@ -266,7 +266,9 @@ echo "total=$tot promoted=$out"
 The seven that stay internal are used only within the head block itself:
 `rcClipMatchBytes`, `rcElideBody`, `rcEscapeUnclosedFence`,
 `rcExtractBoldId`, `rcExtractCaretAnchor`, `rlLeafDirPrefix`,
-`rxAntsV1IdBracket`.
+`rxAntsV1IdBracket`. The two extract helpers are now
+`RoadmapParse::extractBoldId` and `RoadmapParse::extractCaretAnchor`, in
+`src/roadmapparse.cpp`.
 
 **Rule:** a symbol referenced by more than one TU is declared in
 `src/remotecontrol_internal.h` inside `namespace rcdetail`, keeping its name
