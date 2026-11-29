@@ -62,17 +62,6 @@
 using namespace rcdetail;  // ANTS-3833
 
 namespace rcdetail {
-// Forward decl for early callers (ANTS-1347 cmdLaunch / cmdNewTab,
-// post-bundle-A). Definition lives in the rcdetail namespace below
-// next to the rest of the git_state helpers. Every rcdetail block in
-// this TU names the same namespace, so this forward decl resolves at
-// the same `resolveRootCanonical` symbol (ANTS-3833).
-QString resolveRootCanonical(const ants::RootProvider *roots);
-// ANTS-1391 — read-verb overload: prefer caller_cwd in the request
-// body over the focused-tab default. Definition next to the legacy
-// one below.
-QString resolveRootCanonical(const ants::RootProvider *roots, const QJsonObject &req);
-
 // ANTS-4447 — the directories a resolver may probe, nearest first, ending
 // at the closest ancestor holding a `.git`.
 //

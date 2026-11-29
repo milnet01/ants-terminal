@@ -165,6 +165,88 @@ int runCallOrExit(const mcpd::CallRequest &request, ClaudeIntegration &pipeline)
     return code;
 }
 
+// At most kMaxPeerProjects roots: a new root displaces the one with the
+// fewest bytes, but only when it holds more; otherwise it is dropped.
+void addBytes(QHash<QString, qint64> &into, const QHash<QString, qint64> &from) {
+    for (auto it = from.cbegin(); it != from.cend(); ++it) {
+        if (!into.contains(it.key()) && into.size() >= TokenUsageEngine::kMaxPeerProjects) {
+            auto smallest = std::min_element(into.begin(), into.end());
+            if (smallest == into.end() || *smallest >= it.value()) continue;
+            into.erase(smallest);
+        }
+        into[it.key()] += it.value();
+    }
+}
+
+// ANTS-5311 § 2.4 — this process's usage snapshot, so the terminal's
+// token_usage and savings chip count the calls served here. The lock is
+// held until exit and marks the snapshot live; O_CLOEXEC keeps `rg` and
+// `git` children from inheriting it and outliving us with it.
+class UsageSnapshot {
+public:
+    UsageSnapshot(ClaudeIntegration &pipeline, QCoreApplication &app)
+        : m_pipeline(pipeline) {
+        // ensurePrivateDir creates it 0700 from the start; mkpath + chmod left a
+        // window at the umask's mode in which other users could list it.
+        if (ensurePrivateDir(m_dir)) {
+            const QByteArray lockPath = QFile::encodeName(filePath(QStringLiteral(".lock")));
+            m_lock = ::open(lockPath.constData(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+            if (m_lock >= 0 && ::flock(m_lock, LOCK_EX) != 0) {
+                ::close(m_lock);
+                m_lock = -1;
+            }
+        }
+        if (m_lock < 0)
+            std::fprintf(stderr, "ants-mcpd: usage snapshots disabled (cannot lock in %s)\n",
+                         qPrintable(m_dir));
+        write();   // at once, so a lock with no json lasts only a moment
+
+        m_flush.setSingleShot(true);
+        m_flush.setInterval(2000);
+        QObject::connect(&m_flush, &QTimer::timeout, &app, [this] { write(); });
+        // Started, never restarted: a busy helper still writes every 2 s.
+        QObject::connect(&pipeline, &ClaudeIntegration::tokensSavedUpdated, &app,
+                         [this] { if (!m_flush.isActive()) m_flush.start(); });
+        QObject::connect(&pipeline, &ClaudeIntegration::tokenSessionEnding, &app, [this] {
+            TokenUsageEngine::addCounters(m_accTools, m_pipeline.tokenUsageCounters());
+            addBytes(m_accBytes, m_pipeline.sessionSavedBytesByProject());
+        });
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [this] { write(); });
+    }
+
+private:
+    QString filePath(const QString &suffix) const {
+        return m_dir + QLatin1Char('/') + m_stem + suffix;
+    }
+
+    void write() {
+        if (m_lock < 0) return;
+        QHash<QString, TokenUsageEngine::ToolCounter> tools = m_accTools;
+        TokenUsageEngine::addCounters(tools, m_pipeline.tokenUsageCounters());
+        QHash<QString, qint64> bytes = m_accBytes;
+        addBytes(bytes, m_pipeline.sessionSavedBytesByProject());
+        QSaveFile f(filePath(QStringLiteral(".json")));
+        if (!f.open(QIODevice::WriteOnly)) return;
+        f.write(QJsonDocument(TokenUsageEngine::snapshotToJson(
+                    tools, bytes, QCoreApplication::applicationPid(), m_startedMs,
+                    QDateTime::currentMSecsSinceEpoch())).toJson(QJsonDocument::Compact));
+        f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        f.commit();
+    }
+
+    ClaudeIntegration &m_pipeline;
+    const QString m_dir = TokenUsageEngine::peerSnapshotDir();
+    const qint64 m_startedMs = QDateTime::currentMSecsSinceEpoch();
+    const QString m_stem = QStringLiteral("%1-%2")
+        .arg(QCoreApplication::applicationPid()).arg(m_startedMs);
+    int m_lock = -1;
+    // Sessions ended by a second `initialize` in this process, so a reset of
+    // the pipeline's tracker loses nothing.
+    QHash<QString, TokenUsageEngine::ToolCounter> m_accTools;
+    QHash<QString, qint64> m_accBytes;
+    QTimer m_flush;
+};
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -304,74 +386,7 @@ int main(int argc, char **argv) {
             QSet<QString>(names.cbegin(), names.cend()))));
     }
 
-    // ANTS-5311 § 2.4 — this process's usage snapshot, so the terminal's
-    // token_usage and savings chip count the calls served here. The lock is
-    // held until exit and marks the snapshot live; O_CLOEXEC keeps `rg` and
-    // `git` children from inheriting it and outliving us with it.
-    const QString usageDir = TokenUsageEngine::peerSnapshotDir();
-    const qint64 startedMs = QDateTime::currentMSecsSinceEpoch();
-    const QString usageStem = QStringLiteral("%1-%2")
-        .arg(QCoreApplication::applicationPid()).arg(startedMs);
-    int usageLock = -1;
-    // ensurePrivateDir creates it 0700 from the start; mkpath + chmod left a
-    // window at the umask's mode in which other users could list it.
-    if (ensurePrivateDir(usageDir)) {
-        const QByteArray lockPath =
-            QFile::encodeName(usageDir + QLatin1Char('/') + usageStem + QStringLiteral(".lock"));
-        usageLock = ::open(lockPath.constData(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-        if (usageLock >= 0 && ::flock(usageLock, LOCK_EX) != 0) {
-            ::close(usageLock);
-            usageLock = -1;
-        }
-    }
-    if (usageLock < 0)
-        std::fprintf(stderr, "ants-mcpd: usage snapshots disabled (cannot lock in %s)\n",
-                     qPrintable(usageDir));
-
-    // Sessions ended by a second `initialize` in this process, so a reset of
-    // the pipeline's tracker loses nothing. At most kMaxTokenProjects roots:
-    // a new root displaces the one with the fewest bytes, but only when it
-    // holds more; otherwise it is dropped.
-    QHash<QString, TokenUsageEngine::ToolCounter> accTools;
-    QHash<QString, qint64> accBytes;
-    const auto addBytes = [](QHash<QString, qint64> &into, const QHash<QString, qint64> &from) {
-        for (auto it = from.cbegin(); it != from.cend(); ++it) {
-            if (!into.contains(it.key()) && into.size() >= TokenUsageEngine::kMaxPeerProjects) {
-                auto smallest = std::min_element(into.begin(), into.end());
-                if (smallest == into.end() || *smallest >= it.value()) continue;
-                into.erase(smallest);
-            }
-            into[it.key()] += it.value();
-        }
-    };
-    const auto writeUsage = [&] {
-        if (usageLock < 0) return;
-        QHash<QString, TokenUsageEngine::ToolCounter> tools = accTools;
-        TokenUsageEngine::addCounters(tools, pipeline.tokenUsageCounters());
-        QHash<QString, qint64> bytes = accBytes;
-        addBytes(bytes, pipeline.sessionSavedBytesByProject());
-        QSaveFile f(usageDir + QLatin1Char('/') + usageStem + QStringLiteral(".json"));
-        if (!f.open(QIODevice::WriteOnly)) return;
-        f.write(QJsonDocument(TokenUsageEngine::snapshotToJson(
-                    tools, bytes, QCoreApplication::applicationPid(), startedMs,
-                    QDateTime::currentMSecsSinceEpoch())).toJson(QJsonDocument::Compact));
-        f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-        f.commit();
-    };
-    writeUsage();   // at once, so a lock with no json lasts only a moment
-
-    QTimer usageFlush;
-    usageFlush.setSingleShot(true);
-    usageFlush.setInterval(2000);
-    QObject::connect(&usageFlush, &QTimer::timeout, &app, writeUsage);
-    // Started, never restarted: a busy helper still writes every 2 s.
-    QObject::connect(&pipeline, &ClaudeIntegration::tokensSavedUpdated, &app,
-                     [&usageFlush] { if (!usageFlush.isActive()) usageFlush.start(); });
-    QObject::connect(&pipeline, &ClaudeIntegration::tokenSessionEnding, &app, [&] {
-        TokenUsageEngine::addCounters(accTools, pipeline.tokenUsageCounters());
-        addBytes(accBytes, pipeline.sessionSavedBytesByProject());
-    });
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, writeUsage);
+    UsageSnapshot usage(pipeline, app);
 
     // SIGTERM / SIGINT reach aboutToQuit through a self-pipe, so a client that
     // stops the server by signal still gets the final write.
