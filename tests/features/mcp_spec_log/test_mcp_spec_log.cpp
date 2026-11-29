@@ -750,6 +750,79 @@ TEST(McpSpecLog, Ants6361HeadingShapedLogGetsAHeadingRow) {
     EXPECT_EQ(noLabel.code, QStringLiteral("bad_args"));
 }
 
+// ANTS-7022 — a log of `**<label>** — <body>` paragraphs inside a
+// doc-examples region, as docs/reviews/ANTS-3636-doc-citations-resolve-doc-s-loop-log.md
+// has it, gets a paragraph row above the region's `end` marker. The verb
+// wrote a `- **label** —` bullet below the marker, outside the region.
+TEST(McpSpecLog, Ants7022ParagraphRowGoesInsideTheDocExamplesRegion) {
+    const QString log = QStringLiteral(
+        "# PROJ-1 — a log\n"
+        "\n"
+        "## Cold-eyes loop log\n"
+        "\n"
+        "<!-- doc-examples: begin -->\n"
+        "\n"
+        "Intro prose.\n"
+        "\n"
+        "**Loop 1** — **C4 · H7**, 35 verified.\n"
+        "More prose\n"
+        "that wraps.\n"
+        "\n"
+        "**amend-6634 (2026-11-28)** — not a review loop.\n"
+        "\n"
+        "<!-- doc-examples: end -->\n");
+    const auto r = SpecLog::appendLoop(
+        log, QStringLiteral("amend-7022 (2026-11-29)"), QStringLiteral("x."));
+    ASSERT_TRUE(r.ok) << r.error.toStdString();
+    EXPECT_EQ(r.rowShape, QStringLiteral("paragraph"));
+    EXPECT_TRUE(r.content.endsWith(QStringLiteral(
+        "**amend-6634 (2026-11-28)** — not a review loop.\n"
+        "\n"
+        "**amend-7022 (2026-11-29)** — x.\n"
+        "\n"
+        "<!-- doc-examples: end -->\n")))
+        << r.content.toStdString();
+    EXPECT_FALSE(r.content.contains(QStringLiteral("- **amend-7022")));
+    EXPECT_EQ(r.line, 15) << "the reported line is the row's real line";
+
+    // Newest first → the paragraph row goes above the first one.
+    const auto n = SpecLog::appendLoop(
+        QStringLiteral("## Cold-eyes loop log\n"
+                       "\n"
+                       "**Loop 2** — b.\n"
+                       "\n"
+                       "**Loop 1** — a.\n"),
+        QStringLiteral("Loop 3"), QStringLiteral("c."));
+    ASSERT_TRUE(n.ok) << n.error.toStdString();
+    EXPECT_EQ(n.rowOrder, QStringLiteral("newest_first"));
+    EXPECT_TRUE(n.content.startsWith(QStringLiteral(
+        "## Cold-eyes loop log\n\n**Loop 3** — c.\n\n**Loop 2** — b.\n")))
+        << n.content.toStdString();
+
+    // The bold label is the row, so a paragraph row needs one.
+    const auto noLabel = SpecLog::appendLoop(log, QString(),
+                                             QStringLiteral("body only."));
+    EXPECT_FALSE(noLabel.ok);
+    EXPECT_EQ(noLabel.code, QStringLiteral("bad_args"));
+
+    // A bullet log inside a region keeps its bullet shape, above the marker.
+    const auto b = SpecLog::appendLoop(
+        QStringLiteral("## Cold-eyes loop log\n"
+                       "\n"
+                       "<!-- doc-examples: begin -->\n"
+                       "- **Loop 1** — a.\n"
+                       "- **Loop 2** — b.\n"
+                       "<!-- doc-examples: end -->\n"
+                       "\n"
+                       "## Later\n"),
+        QStringLiteral("Loop 3"), QStringLiteral("c."));
+    ASSERT_TRUE(b.ok) << b.error.toStdString();
+    EXPECT_EQ(b.rowShape, QStringLiteral("bullet"));
+    EXPECT_TRUE(b.content.contains(QStringLiteral(
+        "- **Loop 2** — b.\n- **Loop 3** — c.\n<!-- doc-examples: end -->\n")))
+        << b.content.toStdString();
+}
+
 // ANTS-3651 — append_loop must append to the EXISTING loop-log section,
 // wherever it sits, and must never create a second one.
 //

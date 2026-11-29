@@ -74,3 +74,9 @@ Invariants exercised (docs/specs/ANTS-1963-spec-log-mcp-tool-write.md §3 / §6)
   the real section is skipped, so an id only in the example is accepted and an
   id in the real section is refused. *Test:*
   `Ants6972AppendInvSkipsAFencedInvariantsExample`.
+- T21 — (ANTS-7022) a loop log whose latest row is a `**<label>** — <body>`
+  paragraph gets a paragraph row (`row_shape` "paragraph"), one blank line
+  from its neighbours, at the end its rows run towards; an empty `label`
+  refuses bad_args. Where the section's last non-blank line closes a
+  doc-examples region, a bullet or paragraph row goes above that marker.
+  *Test:* `Ants7022ParagraphRowGoesInsideTheDocExamplesRegion`.

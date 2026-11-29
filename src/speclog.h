@@ -37,8 +37,8 @@ struct EditResult {
     // ANTS-6364 — the same two ops: the value after the edit, read back by
     // the parser readers use, so a dry run shows where the text landed.
     QString newValue;
-    // ANTS-4353/4364 — append_loop only. `rowShape` is "table", "bullet" or
-    // "heading", so a caller can see which form the section actually holds
+    // ANTS-4353/4364 — append_loop only. `rowShape` is "table", "bullet",
+    // "heading" or "paragraph", so a caller can see which form the section actually holds
     // rather than assuming. `rowOrder` is the direction INFERRED from the
     // existing rows — "oldest_first", "newest_first", or "ambiguous" when fewer
     // than two rows carry a loop number (ANTS-5769: a bullet log falls back to
@@ -92,6 +92,11 @@ EditResult appendStatus(const QString &content, const QString &text);
 // new row is a heading too: `### <label>`, then `body` as prose under it
 // (`rowShape` "heading"). It needs a `label`; without one it refuses
 // `bad_args`.
+// ANTS-7022 — otherwise, where the latest row is a `**<label>** — <body>`
+// paragraph rather than a bullet, the new row is such a paragraph, one
+// blank line from its neighbours (`rowShape` "paragraph"); it needs a
+// `label` too. Where the section's last non-blank line closes a
+// doc-examples region, every non-table row goes above that marker.
 //
 // The empty-section case deliberately still writes a BULLET rather than
 // synthesising a table: the column set belongs to the project's format

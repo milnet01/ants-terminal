@@ -272,11 +272,13 @@ static int slBulletOrder(const QString &a, const QString &b) {
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression dateRe(
         QStringLiteral("\\d{4}-\\d{2}-\\d{2}"));
-    // A `### <label>` heading row (ANTS-6361) is its whole text after `### `.
+    // A `### <label>` heading row (ANTS-6361) is its whole text after `### `;
+    // a `**<label>** — ` paragraph row (ANTS-7022) is bolded like a bullet's.
     const auto label = [](const QString &line) {
         if (line.startsWith(QStringLiteral("### "))) return line.mid(4);
-        const int end = line.indexOf(QStringLiteral("**"), 4);
-        return end < 0 ? line.mid(4) : line.mid(4, end - 4);
+        const int from = line.startsWith(QStringLiteral("- **")) ? 4 : 2;
+        const int end = line.indexOf(QStringLiteral("**"), from);
+        return end < 0 ? line.mid(from) : line.mid(from, end - from);
     };
     const QString la = label(a), lb = label(b);
     const auto ma = loopRe.match(la), mb = loopRe.match(lb);
@@ -398,22 +400,16 @@ static EditResult appendTableRow(QStringList lines, int headerLine, int sepLine,
     return r;
 }
 
-// ANTS-6361 — the loop log's latest row is a `### <label>` heading with prose
-// under it, so the new row is one too: `### <label>`, then `body` as prose.
-// `firstHeading` and `lastHeading` are the section's first and last `### `
-// lines; they decide the row order, as the first and last bullets do.
-static EditResult appendHeadingRow(QStringList lines, int hdr, int loopEnd,
-                                   int firstHeading, int lastHeading,
-                                   const QString &label, const QString &body,
-                                   bool ewn) {
-    if (label.trimmed().isEmpty())
-        return fail(QStringLiteral("bad_args"),
-                    QStringLiteral(
-                        "spec_log: this loop log's rows are `### <label>` "
-                        "headings, so append_loop needs `label` for the "
-                        "heading. Nothing was written."));
-    QStringList row{QStringLiteral("### ") + label};
-    if (!body.trimmed().isEmpty()) row << QString() << body;
+// A loop-log row that is a block of its own, one blank line from its
+// neighbours: a `### <label>` heading with prose under it (ANTS-6361) or a
+// `**<label>** — <body>` paragraph (ANTS-7022). `row` is its lines, the
+// label's line first. `firstHeading` and `lastHeading` are the section's
+// first and last rows of that shape; they decide the row order, as the first
+// and last bullets do.
+static EditResult appendBlockRow(QStringList lines, int hdr, int loopEnd,
+                                 int firstHeading, int lastHeading,
+                                 QStringList row, const QString &shape,
+                                 bool ewn) {
     QString rowOrder = QStringLiteral("ambiguous");
     if (lastHeading > firstHeading) {
         const int c = slBulletOrder(lines.at(firstHeading),
@@ -443,9 +439,24 @@ static EditResult appendHeadingRow(QStringList lines, int hdr, int loopEnd,
     r.ok = true;
     r.content = fromLines(lines, ewn);
     r.line = headingAt + 1;   // 1-based
-    r.rowShape = QStringLiteral("heading");
+    r.rowShape = shape;
     r.rowOrder = std::move(rowOrder);
     return r;
+}
+
+// ANTS-7022 — where the section's last non-blank line closes a doc-examples
+// region, the rows end above it, so a new row lands inside the region with
+// the others. Returns that marker's index, else `end`. A closed region masks
+// its `end` marker; a stray `end` is unmasked and does not count.
+static int slRowsEnd(const QStringList &lines, const QVector<bool> &fence,
+                     int hdr, int end) {
+    static const QRegularExpression endRe(QStringLiteral(
+        "^ {0,3}<!--[ \\t]*doc-examples:[ \\t]*end[ \\t]*-->[ \\t]*$"));
+    int last = end - 1;
+    while (last > hdr && lines.at(last).trimmed().isEmpty()) --last;
+    if (last <= hdr || fence.at(last) || !endRe.match(lines.at(last)).hasMatch())
+        return end;
+    return MarkdownScan::exampleMask(lines, fence).at(last) ? last : end;
 }
 
 // The loop log is not a table: its rows are `- **<label>** — <body>` bullets,
@@ -471,8 +482,12 @@ static EditResult appendBulletRow(QStringList lines, int hdr, int loopEnd,
 
     // ANTS-6361 — a log whose latest row is a `### <label>` heading takes a
     // heading row. A bullet there was glued to the last heading's prose, in
-    // a layout no other row used.
+    // a layout no other row used. ANTS-7022 — likewise a log of
+    // `**<label>** — <body>` paragraphs takes a paragraph row.
+    static const QRegularExpression paraRe(
+        QStringLiteral("^\\*\\*[^*]+\\*\\* — "));
     int firstHeading = -1, lastHeading = -1, lastBullet = -1;
+    int firstPara = -1, lastPara = -1;
     for (int i = hdr + 1; i < loopEnd; ++i) {
         if (fence.at(i)) continue;
         if (lines.at(i).startsWith(QStringLiteral("### "))) {
@@ -480,11 +495,32 @@ static EditResult appendBulletRow(QStringList lines, int hdr, int loopEnd,
             lastHeading = i;
         } else if (lines.at(i).startsWith(QStringLiteral("- **"))) {
             lastBullet = i;
+        } else if (paraRe.match(lines.at(i)).hasMatch()) {
+            if (firstPara < 0) firstPara = i;
+            lastPara = i;
         }
     }
-    if (lastHeading > lastBullet)
-        return appendHeadingRow(std::move(lines), hdr, loopEnd, firstHeading,
-                                lastHeading, label, body, ewn);
+    const bool headingRows = lastHeading > lastBullet;
+    if (headingRows || lastPara > lastBullet) {
+        if (label.trimmed().isEmpty())
+            return fail(QStringLiteral("bad_args"),
+                        QStringLiteral(
+                            "spec_log: this loop log's rows are %1, so "
+                            "append_loop needs `label`. Nothing was written.")
+                            .arg(headingRows
+                                     ? QStringLiteral("`### <label>` headings")
+                                     : QStringLiteral("`**<label>** — ` "
+                                                      "paragraphs")));
+        if (!headingRows)
+            return appendBlockRow(
+                std::move(lines), hdr, loopEnd, firstPara, lastPara,
+                {QStringLiteral("**") + label + QStringLiteral("** — ") + body},
+                QStringLiteral("paragraph"), ewn);
+        QStringList row{QStringLiteral("### ") + label};
+        if (!body.trimmed().isEmpty()) row << QString() << body;
+        return appendBlockRow(std::move(lines), hdr, loopEnd, firstHeading,
+                              lastHeading, row, QStringLiteral("heading"), ewn);
+    }
 
     if (label.trimmed().isEmpty() && body.trimmed().isEmpty())
         return fail(QStringLiteral("bad_args"),
@@ -521,7 +557,7 @@ static EditResult appendBulletRow(QStringList lines, int hdr, int loopEnd,
         return r;
     }
 
-    const auto ins = insertAtSectionEnd(lines, hdr, bullet, ewn);
+    const auto ins = insertAtSectionEnd(lines, hdr, bullet, ewn, loopEnd);
     EditResult r;
     r.ok = true;
     r.content = ins.content;
@@ -625,7 +661,7 @@ EditResult appendLoop(const QString &content, const QString &label,
     // a `|` row inside a fenced example is not the section's end or its
     // table.
     const QVector<bool> fence = MarkdownScan::fenceMask(lines);
-    const int loopEnd = sectionEnd(lines, hdr);
+    const int loopEnd = slRowsEnd(lines, fence, hdr, sectionEnd(lines, hdr));
     // ANTS-6380 — a log split when its columns changed holds two tables that
     // open with the same first column; rows go in the last of them, the live
     // one. A table opening with another column is not the loop log (ANTS-5476).
