@@ -1000,9 +1000,9 @@ void MainWindow::applyTheme(const QString &name, ThemeSave save) {
 
     // UI chrome (title bar, menus, tabs, status bar) always uses opaque backgrounds.
     // The `opacity` config key only affects the terminal content area — this is
-    // handled in TerminalWidget::paintEvent via m_windowOpacity (the variable
-    // name is historical; it drives per-pixel terminal-area fillRect alpha,
-    // not Qt's whole-window setWindowOpacity).
+    // handled in TerminalWidget::paintEvent via m_backgroundOpacity, which
+    // drives per-pixel terminal-area fillRect alpha, not Qt's whole-window
+    // setWindowOpacity.
     //
     // Qt stylesheet cascade: a stylesheet set on QMainWindow applies to its
     // QObject descendants, which includes child QDialogs — so the dialog
@@ -1151,7 +1151,7 @@ void MainWindow::applyTheme(const QString &name, ThemeSave save) {
     for (auto *t : terminals) {
         t->applyThemeColors(theme.textPrimary, theme.bgPrimary, theme.cursor,
                              theme.accent, theme.border);
-        t->setWindowOpacityLevel(opacity);
+        t->setBackgroundOpacity(opacity);
     }
 
     // Color palette update notification (CSI ? 2031 h) — tell apps the scheme changed
@@ -3189,7 +3189,7 @@ void MainWindow::checkAutoProfileRules(TerminalWidget *terminal) {
             }
             if (profile.contains("opacity")) {
                 double opacity = profile.value("opacity").toDouble();
-                terminal->setWindowOpacityLevel(opacity);
+                terminal->setBackgroundOpacity(opacity);
             }
             if (profile.contains("badge_text")) {
                 terminal->setBadgeText(profile.value("badge_text").toString());

@@ -258,7 +258,7 @@ void MainWindow::setupViewMenu() {
             // returns early for an unchanged theme, and the config watcher
             // skips our own write.
             for (TerminalWidget *t : liveTerminals())
-                t->setWindowOpacityLevel(val);
+                t->setBackgroundOpacity(val);
         });
     }
 

@@ -27,9 +27,9 @@ QColor menuBarHighlightText(const Theme &theme) {
 QString buildAppStylesheet(const Theme &theme) {
     // UI chrome (title bar, menus, tabs, status bar) always uses opaque backgrounds.
     // The `opacity` config key only affects the terminal content area — this is
-    // handled in TerminalWidget::paintEvent via m_windowOpacity (the variable
-    // name is historical; it drives per-pixel terminal-area fillRect alpha,
-    // not Qt's whole-window setWindowOpacity).
+    // handled in TerminalWidget::paintEvent via m_backgroundOpacity, which
+    // drives per-pixel terminal-area fillRect alpha, not Qt's whole-window
+    // setWindowOpacity.
     //
     // Qt stylesheet cascade: a stylesheet set on QMainWindow applies to its
     // QObject descendants, which includes child QDialogs — so the dialog

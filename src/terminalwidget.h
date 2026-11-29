@@ -109,14 +109,13 @@ public:
     // Write a command string to the PTY (for SSH manager, plugins)
     void writeCommand(const QString &cmd);
 
-    // Opacity (0.0-1.0), driven by `opacity` config key. Despite the
-    // method name and the m_windowOpacity member, this is per-pixel
-    // alpha for the terminal-area fillRect only — the window chrome
+    // Opacity (0.0-1.0), driven by `opacity` config key: per-pixel alpha
+    // for the terminal-area fillRect only — the window chrome
     // (menubar, tabs, status bar, title bar) is painted by the parent
     // widget tree and stays fully opaque. Users at 0.9-0.95 get a
     // slightly translucent terminal area with solid chrome.
-    void setWindowOpacityLevel(double opacity);
-    double windowOpacityLevel() const { return m_windowOpacity; }
+    void setBackgroundOpacity(double opacity);
+    double backgroundOpacity() const { return m_backgroundOpacity; }
 
     // Access to grid for session save/restore
     TerminalGrid *grid() { return m_grid.get(); }
@@ -478,6 +477,9 @@ private:
     void runExportSlice();
     void finishExport(bool ok, const QString &error);
     void updateFontMetrics();
+    // Returns QPoint(globalLine, col): x() is the line and y() the column,
+    // not the other way round. m_selStart/m_selEnd, m_lastClickCell and
+    // m_lastMouseCell hold cells the same way.
     QPoint pixelToCell(const QPoint &pos) const;
 
 public:
@@ -915,7 +917,7 @@ private:
     QByteArray m_syncBuffer;
 
     // Last mouse cell for SGR reporting
-    QPoint m_lastMouseCell{-1, -1};
+    QPoint m_lastMouseCell{-1, -1};  // (globalLine, col)
 
     // Terminal recording (asciicast v2)
     bool m_recording = false;
@@ -928,11 +930,10 @@ private:
     std::vector<int> m_bookmarks; // global line numbers
 
     // Opacity factor for the terminal-area fillRect paint (0.0-1.0).
-    // Driven by the `opacity` config key through setWindowOpacityLevel.
-    // Name is historical — the value affects only the terminal's own
-    // fillRect, not Qt's whole-window setWindowOpacity (the window
-    // chrome stays solid).
-    double m_windowOpacity = 1.0;
+    // Driven by the `opacity` config key through setBackgroundOpacity.
+    // It affects only the terminal's own fillRect, not Qt's whole-window
+    // setWindowOpacity (the window chrome stays solid).
+    double m_backgroundOpacity = 1.0;
 
     // Claude Code permission detection
     QTimer m_claudeDetectTimer;
@@ -986,6 +987,10 @@ private:
     // every streaming frame. Any discrepancy in the equality falls back
     // to the wholesale clear, so it is self-correcting.
     mutable int m_lastScrollbackSize = 0;
+    // Drops stale span-cache entries, and also clears every screen row's
+    // dirty flag in the grid (clearAllScreenDirty): a call anywhere but
+    // paintEvent loses the dirty rows the next paint needs. Elsewhere, set
+    // m_spanCacheDirty and let paintEvent call this.
     void invalidateSpanCaches() const;
 
     // ANTS-3451 — output-driven repaint pacing. onVtBatch used to call
@@ -1128,7 +1133,8 @@ private:
     Q_INVOKABLE void notifyAccessibilityChanged();
     // ANTS-1078 internal helpers — compose viewport text + offset mapping.
     int a11yLastNonBlankCol(int globalLine) const;
-    QString a11yComposeCols(int globalLine, int beginCol, int endCol) const;
+    // Not a11y-only: selectedText() (clipboard copy) builds its lines with it.
+    QString composeCols(int globalLine, int beginCol, int endCol) const;
     QStringList a11yViewportLines() const;
 
     // ANTS-1780 — IME pre-edit (composition) text. Held between
@@ -1188,7 +1194,7 @@ private:
 
     // Triple-click
     QElapsedTimer m_lastClickTime;
-    QPoint m_lastClickCell{-1, -1};
+    QPoint m_lastClickCell{-1, -1};  // (globalLine, col)
     int m_clickCount = 0;
 
     // URL hover

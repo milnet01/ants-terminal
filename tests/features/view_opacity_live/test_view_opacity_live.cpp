@@ -21,6 +21,6 @@ TEST(ViewOpacityLive, Inv1ActionUpdatesLiveTerminals) {
     ASSERT_FALSE(handler.empty()) << "the opacity action's handler was not found";
     EXPECT_NE(handler.find("liveTerminals()"), std::string::npos)
         << "the handler must walk the open terminals";
-    EXPECT_NE(handler.find("setWindowOpacityLevel(val)"), std::string::npos)
+    EXPECT_NE(handler.find("setBackgroundOpacity(val)"), std::string::npos)
         << "the handler must apply the chosen level to each of them";
 }

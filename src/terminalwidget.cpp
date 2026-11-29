@@ -1004,7 +1004,7 @@ void TerminalWidget::paintEvent(QPaintEvent *event) {
     // path retired). Updated to describe the current QWidget backing-store +
     // translucent-compositor reasoning.
     QColor bgFill = f.defaultBg;
-    f.effectiveAlpha = static_cast<int>(255 * m_windowOpacity);
+    f.effectiveAlpha = static_cast<int>(255 * m_backgroundOpacity);
     if (f.effectiveAlpha < 255)
         bgFill.setAlpha(f.effectiveAlpha);
     // ANTS-3454 — honour the damage rect. blinkCursor (the only partial
@@ -2545,6 +2545,8 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
     //       fixes.
     // Capture must happen BEFORE the processAction loop, otherwise
     // BSU's siblings in the same batch mutate the live grid first.
+    // The release half is the "Synchronized output" block right after
+    // scroll anchoring, below the loop.
     if ((m_syncOutputActive || batchEntersSyncOutput(*batch)) &&
         m_frozenScreenRows.empty()) {
         captureScreenSnapshot();
@@ -2624,6 +2626,44 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
         m_newOutputMarkerLine = -1;
     }
 
+    // Synchronized output (DEC 2026): unified snapshot path post-1148.
+    // The pre-scan above captured the snapshot before processAction;
+    // this end-of-loop block drops it on the back edge (sync ended OR
+    // never started but pre-scan captured for a same-batch BSU+ESU).
+    // It follows scroll anchoring, which sets the m_scrollOffset it reads.
+    const bool wasSync = m_syncOutputActive;
+    m_syncOutputActive = m_grid->synchronizedOutput();
+    if (!m_syncOutputActive) {
+        // Sync is NOT active post-batch. Three sub-cases:
+        //   (i)   wasSync=true (ESU just arrived this batch),
+        //   (ii)  wasSync=false but pre-scan captured (same-batch
+        //         BSU+ESU round-trip),
+        //   (iii) wasSync=false and no capture (sync never relevant).
+        // Sub-cases (i) and (ii) both leave a snapshot we must clear,
+        // unless scroll-up is independently holding it. The simplest
+        // predicate that covers both — and would no-op on (iii) —
+        // is "snapshot exists AND scroll-up isn't holding it" (drops
+        // the prior `wasSync &&` gate that left (ii) stranded).
+        // ANTS-3464 — a snapshot was on screen, so the live grid's dirty
+        // bits say nothing about what changed: repaint everything.
+        const bool snapshotShown = wasSync || !m_frozenScreenRows.empty();
+        if (m_scrollOffset == 0 && !m_frozenScreenRows.empty()) {
+            clearScreenSnapshot();
+        }
+        harvestOutputDamage(m_grid->scrollbackPushed() != pushedBefore, snapshotShown,
+                            selectionCleared);
+        // ANTS-3451 — pace this output-driven repaint to ~60 fps instead
+        // of painting once per VT batch. Coalescing a burst of batches
+        // into one frame is what stops the event loop from starving
+        // queued keystrokes during heavy Claude Code output.
+        scheduleCoalescedUpdate();
+        m_syncTimer.stop();
+    } else if (!wasSync) {
+        // BSU just arrived this batch; pre-scan above already
+        // captured. Start the safety timer.
+        m_syncTimer.start();
+    }
+
     // ANTS-1118 diagnostic: log pre/post snapshot when pinned. Gated
     // on `ANTS_DEBUG=scrollback` (or runtime menu toggle). When NOT
     // pinned (m_scrollOffset == 0), we don't log — those batches are
@@ -2698,43 +2738,6 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
     ANTS_LOG(DebugLog::Vt, "onVtBatch actions=%zu rawBytes=%lld",
              batch->actions.size(),
              static_cast<long long>(batch->rawBytes.size()));
-
-    // Synchronized output (DEC 2026): unified snapshot path post-1148.
-    // The pre-scan above captured the snapshot before processAction;
-    // this end-of-loop block drops it on the back edge (sync ended OR
-    // never started but pre-scan captured for a same-batch BSU+ESU).
-    const bool wasSync = m_syncOutputActive;
-    m_syncOutputActive = m_grid->synchronizedOutput();
-    if (!m_syncOutputActive) {
-        // Sync is NOT active post-batch. Three sub-cases:
-        //   (i)   wasSync=true (ESU just arrived this batch),
-        //   (ii)  wasSync=false but pre-scan captured (same-batch
-        //         BSU+ESU round-trip),
-        //   (iii) wasSync=false and no capture (sync never relevant).
-        // Sub-cases (i) and (ii) both leave a snapshot we must clear,
-        // unless scroll-up is independently holding it. The simplest
-        // predicate that covers both — and would no-op on (iii) —
-        // is "snapshot exists AND scroll-up isn't holding it" (drops
-        // the prior `wasSync &&` gate that left (ii) stranded).
-        // ANTS-3464 — a snapshot was on screen, so the live grid's dirty
-        // bits say nothing about what changed: repaint everything.
-        const bool snapshotShown = wasSync || !m_frozenScreenRows.empty();
-        if (m_scrollOffset == 0 && !m_frozenScreenRows.empty()) {
-            clearScreenSnapshot();
-        }
-        harvestOutputDamage(m_grid->scrollbackPushed() != pushedBefore, snapshotShown,
-                            selectionCleared);
-        // ANTS-3451 — pace this output-driven repaint to ~60 fps instead
-        // of painting once per VT batch. Coalescing a burst of batches
-        // into one frame is what stops the event loop from starving
-        // queued keystrokes during heavy Claude Code output.
-        scheduleCoalescedUpdate();
-        m_syncTimer.stop();
-    } else if (!wasSync) {
-        // BSU just arrived this batch; pre-scan above already
-        // captured. Start the safety timer.
-        m_syncTimer.start();
-    }
 
     updateScrollBar();
     // ANTS-1862 follow-up — throttle, not a trailing-edge debounce. A
@@ -3605,8 +3608,12 @@ void TerminalWidget::clickToMoveCursor(int col, int row) {
     const bool appCursor = m_grid->applicationCursorKeys();
     const char *arrow = (delta > 0) ? (appCursor ? "\x1BOC" : "\x1B[C")
                                     : (appCursor ? "\x1BOD" : "\x1B[D");
-    int count = std::abs(delta);
-    for (int i = 0; i < count && i < 200; ++i)
+    // Caps one click's PTY write. The click is on the cursor's own line, so
+    // the move is at most a pane width already; on a wider pane, a click
+    // more than kMaxClickMoveArrows characters away stops short.
+    constexpr int kMaxClickMoveArrows = 200;
+    const int count = std::min(std::abs(delta), kMaxClickMoveArrows);
+    for (int i = 0; i < count; ++i)
         arrows += arrow;
 
     ptyWrite(arrows);
@@ -4272,7 +4279,7 @@ QString TerminalWidget::selectedText(qsizetype maxChars, int *linesSkipped) cons
 
     auto lineAt = [&](int gl) {
         const auto [startCol, endCol] = sel.colsOn(gl, cols);
-        QString line = a11yComposeCols(gl, startCol, endCol + 1);
+        QString line = composeCols(gl, startCol, endCol + 1);
         chopTrailingSpaces(line);
         return line;
     };
@@ -4306,7 +4313,7 @@ int TerminalWidget::a11yLastNonBlankCol(int globalLine) const {
 // Compose cols [beginCol, endCol) of globalLine into UTF-16 text
 // (codepoint 0 -> space, plus combining marks); no trimming. selectedText()
 // builds its lines through this too.
-QString TerminalWidget::a11yComposeCols(int globalLine, int beginCol, int endCol) const {
+QString TerminalWidget::composeCols(int globalLine, int beginCol, int endCol) const {
     QString out;
     if (endCol > beginCol) out.reserve(endCol - beginCol);
     // Append UTF-16 directly: a temporary QString per cell made a
@@ -4338,7 +4345,7 @@ QStringList TerminalWidget::a11yViewportLines() const {
     for (int r = 0; r < rows; ++r) {
         const int gl = top + r;
         const int last = a11yLastNonBlankCol(gl);
-        lines << (last < 0 ? QString() : a11yComposeCols(gl, 0, last + 1));
+        lines << (last < 0 ? QString() : composeCols(gl, 0, last + 1));
     }
     while (!lines.isEmpty() && lines.last().isEmpty())
         lines.removeLast();
@@ -4367,7 +4374,7 @@ int TerminalWidget::accessibleCaretOffset() const {
 
     int acc = 0;
     for (int i = 0; i < caretRow; ++i) acc += lines[i].size() + 1;
-    return acc + a11yComposeCols(gl, 0, caretCol).size();
+    return acc + composeCols(gl, 0, caretCol).size();
 }
 
 QRect TerminalWidget::accessibleRectForOffset(int offset) const {
@@ -4383,7 +4390,7 @@ QRect TerminalWidget::accessibleRectForOffset(int offset) const {
             const int cols = m_grid->cols();
             int used = 0;
             for (int c = 0; c < cols; ++c) {
-                const int clen = a11yComposeCols(gl, c, c + 1).size();
+                const int clen = composeCols(gl, c, c + 1).size();
                 if (inLine < used + clen)
                     return QRect(m_padding + c * m_cellWidth,
                                  m_padding + i * m_cellHeight,
@@ -4410,7 +4417,7 @@ int TerminalWidget::accessibleOffsetAt(const QPoint &widgetPos) const {
     if (row < 0 || row >= lines.size()) return -1;
     if (col < 0 || col >= m_grid->cols()) return -1;
     const int gl = firstVisibleGlobalLine() + row;
-    const int prefix = a11yComposeCols(gl, 0, col).size();
+    const int prefix = composeCols(gl, 0, col).size();
     if (prefix >= lines[row].size()) return -1;    // padding / past trimmed end / blank area
     int acc = 0;
     for (int i = 0; i < row; ++i) acc += lines[i].size() + 1;
@@ -5768,8 +5775,8 @@ void TerminalWidget::updateScrollToBottomButton() {
     }
 }
 
-void TerminalWidget::setWindowOpacityLevel(double opacity) {
-    m_windowOpacity = qBound(0.0, opacity, 1.0);
+void TerminalWidget::setBackgroundOpacity(double opacity) {
+    m_backgroundOpacity = qBound(0.0, opacity, 1.0);
     update();
 }
 

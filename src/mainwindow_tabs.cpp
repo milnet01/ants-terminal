@@ -59,7 +59,7 @@ void MainWindow::applyConfigToTerminal(TerminalWidget *terminal) {
     terminal->setConfirmDangerousPaste(m_config.confirmDangerousPaste());
     terminal->setEditorCommand(m_config.editorCommand());
     terminal->setImagePasteDir(m_config.imagePasteDir());
-    terminal->setWindowOpacityLevel(m_config.opacity());
+    terminal->setBackgroundOpacity(m_config.opacity());
     terminal->setVisualBell(m_config.visualBell());
     terminal->setPadding(m_config.terminalPadding());
     terminal->setShowCommandMarks(m_config.showCommandMarks());

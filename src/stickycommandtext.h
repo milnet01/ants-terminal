@@ -24,6 +24,9 @@ inline QString stickyCommandText(int startLine, int endLine, int maxChars,
     for (int gl = startLine; gl <= endLine; ++gl) {
         cmdText += lineAt(gl).trimmed();
         if (gl < endLine) cmdText += QLatin1Char(' ');
+        // + 1 for the trailing separator the trim below removes: stopping
+        // at > maxChars could leave maxChars characters plus that space,
+        // which trims to fit and loses the ellipsis for the lines unread.
         if (cmdText.length() > maxChars + 1) break;
     }
     cmdText = cmdText.trimmed();

@@ -8,7 +8,7 @@ so only tabs opened afterwards read the new level.
 ## Invariants
 
 - **INV-1 — the action updates every live terminal.** The action's handler
-  calls `setWindowOpacityLevel` with the chosen level on each terminal in
+  calls `setBackgroundOpacity` with the chosen level on each terminal in
   `liveTerminals()`.
 
 ## Test scope
