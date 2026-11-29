@@ -945,16 +945,20 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
     const bool wantDropped = (filter & ShowDropped) != 0;   // ANTS-4977
     const bool wantCurrent = (filter & ShowCurrent) != 0;
 
+    // The match below is substring either way round, so a short string
+    // ("fix", "tests") would sit inside almost every bullet or signal and
+    // mark them all current. Both sides must be at least this long.
+    constexpr qsizetype kMinCurrentMatchChars = 6;
     QStringList signalsFuzzy;
     signalsFuzzy.reserve(currentWorkSignals.size());
     for (const QString &s : currentWorkSignals) {
         const QString f = normaliseForMatch(s);
-        if (f.size() >= 6) signalsFuzzy.append(f);
+        if (f.size() >= kMinCurrentMatchChars) signalsFuzzy.append(f);
     }
     auto isCurrent = [&](const QString &bulletBody) {
         if (signalsFuzzy.isEmpty()) return false;
         const QString fHay = normaliseForMatch(bulletPayload(bulletBody));
-        if (fHay.size() < 6) return false;
+        if (fHay.size() < kMinCurrentMatchChars) return false;
         for (const QString &s : signalsFuzzy) {
             if (fHay.contains(s) || s.contains(fHay)) return true;
         }
@@ -2538,76 +2542,9 @@ RoadmapDialog::RoadmapDialog(const QString &roadmapPath,
     // "RoadmapDialog" sizeKey — see the ctor head. No hand-rolled
     // geometry round-trip here (ANTS-2012).
 
-    // Restore this project's roadmap view: the tab last shown and each tab's
-    // own Status and Kind filters, saved per project (user request
-    // 2026-09-29, superseding ANTS-1150's single global set).
-    Preset persisted = Preset::Full;
-    if (m_config) {
-        // presetName()'s inverse, derived from it so a new preset needs no
-        // edit here. An unknown name reads as Full.
-        const auto presetFromName = [](const QString &name) {
-            for (int i = 0; i <= static_cast<int>(Preset::Custom); ++i)
-                if (presetName(static_cast<Preset>(i)) == name)
-                    return static_cast<Preset>(i);
-            return Preset::Full;
-        };
-        const auto maskFrom = [](const QJsonObject &status, unsigned fallback) {
-            unsigned mask = 0;
-            for (const StatusBit &b : kStatusBits)
-                if (status.value(QLatin1String(b.key)).toBool((fallback & b.bit) != 0))
-                    mask |= b.bit;
-            return mask;
-        };
-        const QJsonObject state =
-            m_config->roadmapViewState(QFileInfo(m_roadmapPath).canonicalFilePath());
-        if (!state.isEmpty()) {
-            persisted = presetFromName(state.value(QLatin1String("active")).toString());
-            const QJsonObject tabs = state.value(QLatin1String("tabs")).toObject();
-            for (auto it = tabs.constBegin(); it != tabs.constEnd(); ++it) {
-                const Preset p = presetFromName(it.key());
-                if (presetName(p) != it.key()) continue;   // an unknown tab name
-                const QJsonObject tab = it.value().toObject();
-                TabFilters f;
-                // An absent status key reads as the tab's default, so a
-                // status added later (as ANTS-4977's dropped was) shows.
-                f.mask = maskFrom(tab.value(QLatin1String("status")).toObject(), defaultMaskFor(p));
-                for (const auto &k : tab.value(QLatin1String("kinds")).toArray())
-                    if (m_kindCheckboxes.contains(k.toString())) f.kinds.insert(k.toString());
-                m_tabFilters.insert(static_cast<int>(p), f);
-            }
-            // ANTS-5214 — what is open, and where each tab was scrolled to,
-            // belong to the project too.
-            for (const auto &v : state.value(QLatin1String("expanded_items")).toArray())
-                m_expandedItems.insert(v.toString());
-            for (const auto &v : state.value(QLatin1String("expanded_sections")).toArray())
-                m_expandedSections.insert(v.toString());
-            m_scrollAnchors = state.value(QLatin1String("scroll")).toObject();
-        } else if (!m_config->hasRoadmapViewStates()) {
-            // The first project opened after this change inherits the old
-            // global settings once, so an upgrade loses nothing: the tab
-            // that was showing, with the Kind set it had, and Custom's
-            // saved statuses.
-            persisted = presetFromName(m_config->roadmapActivePreset());
-            const QJsonObject sf = m_config->roadmapStatusFilters();
-            if (!sf.isEmpty())
-                m_tabFilters[static_cast<int>(Preset::Custom)].mask =
-                    maskFrom(sf, defaultMaskFor(Preset::Custom));
-            const QStringList kinds = m_config->roadmapKindFilters();
-            if (!kinds.isEmpty()) {
-                TabFilters f = tabFiltersFor(persisted);
-                f.kinds = QSet<QString>(kinds.begin(), kinds.end());
-                m_tabFilters.insert(static_cast<int>(persisted), f);
-            }
-            // ANTS-1154 / ANTS-5214 — the open cards and sections and the
-            // scroll anchors were global before; the first project inherits
-            // them once, like the filters.
-            const QStringList exItems = m_config->roadmapExpandedItems();
-            m_expandedItems = QSet<QString>(exItems.begin(), exItems.end());
-            const QStringList exSecs = m_config->roadmapExpandedSections();
-            m_expandedSections = QSet<QString>(exSecs.begin(), exSecs.end());
-            m_scrollAnchors = m_config->roadmapScrollAnchors();
-        }
-    }
+    // Restore this project's view; restoreViewState sits beside
+    // saveViewState.
+    const Preset persisted = restoreViewState();
     refreshShippedDatesIfStale();
     refreshLastTouchDatesIfStale();  // ANTS-1237
 
@@ -3232,6 +3169,79 @@ void RoadmapDialog::showTabFilters(const TabFilters &f) {
         it.value()->setChecked(m_kindFilter.contains(it.key()));
     }
     m_lastHtml.clear();   // the filter changed under the cache
+}
+
+// Restore this project's roadmap view: the tab last shown and each tab's
+// own Status and Kind filters, saved per project (user request
+// 2026-09-29, superseding ANTS-1150's single global set).
+RoadmapDialog::Preset RoadmapDialog::restoreViewState() {
+    Preset persisted = Preset::Full;
+    if (!m_config) return persisted;
+    // presetName()'s inverse, derived from it so a new preset needs no
+    // edit here. An unknown name reads as Full.
+    const auto presetFromName = [](const QString &name) {
+        for (int i = 0; i <= static_cast<int>(Preset::Custom); ++i)
+            if (presetName(static_cast<Preset>(i)) == name)
+                return static_cast<Preset>(i);
+        return Preset::Full;
+    };
+    const auto maskFrom = [](const QJsonObject &status, unsigned fallback) {
+        unsigned mask = 0;
+        for (const StatusBit &b : kStatusBits)
+            if (status.value(QLatin1String(b.key)).toBool((fallback & b.bit) != 0))
+                mask |= b.bit;
+        return mask;
+    };
+    const QJsonObject state =
+        m_config->roadmapViewState(QFileInfo(m_roadmapPath).canonicalFilePath());
+    if (!state.isEmpty()) {
+        persisted = presetFromName(state.value(QLatin1String("active")).toString());
+        const QJsonObject tabs = state.value(QLatin1String("tabs")).toObject();
+        for (auto it = tabs.constBegin(); it != tabs.constEnd(); ++it) {
+            const Preset p = presetFromName(it.key());
+            if (presetName(p) != it.key()) continue;   // an unknown tab name
+            const QJsonObject tab = it.value().toObject();
+            TabFilters f;
+            // An absent status key reads as the tab's default, so a
+            // status added later (as ANTS-4977's dropped was) shows.
+            f.mask = maskFrom(tab.value(QLatin1String("status")).toObject(), defaultMaskFor(p));
+            for (const auto &k : tab.value(QLatin1String("kinds")).toArray())
+                if (m_kindCheckboxes.contains(k.toString())) f.kinds.insert(k.toString());
+            m_tabFilters.insert(static_cast<int>(p), f);
+        }
+        // ANTS-5214 — what is open, and where each tab was scrolled to,
+        // belong to the project too.
+        for (const auto &v : state.value(QLatin1String("expanded_items")).toArray())
+            m_expandedItems.insert(v.toString());
+        for (const auto &v : state.value(QLatin1String("expanded_sections")).toArray())
+            m_expandedSections.insert(v.toString());
+        m_scrollAnchors = state.value(QLatin1String("scroll")).toObject();
+    } else if (!m_config->hasRoadmapViewStates()) {
+        // The first project opened after this change inherits the old
+        // global settings once, so an upgrade loses nothing: the tab
+        // that was showing, with the Kind set it had, and Custom's
+        // saved statuses.
+        persisted = presetFromName(m_config->roadmapActivePreset());
+        const QJsonObject sf = m_config->roadmapStatusFilters();
+        if (!sf.isEmpty())
+            m_tabFilters[static_cast<int>(Preset::Custom)].mask =
+                maskFrom(sf, defaultMaskFor(Preset::Custom));
+        const QStringList kinds = m_config->roadmapKindFilters();
+        if (!kinds.isEmpty()) {
+            TabFilters f = tabFiltersFor(persisted);
+            f.kinds = QSet<QString>(kinds.begin(), kinds.end());
+            m_tabFilters.insert(static_cast<int>(persisted), f);
+        }
+        // ANTS-1154 / ANTS-5214 — the open cards and sections and the
+        // scroll anchors were global before; the first project inherits
+        // them once, like the filters.
+        const QStringList exItems = m_config->roadmapExpandedItems();
+        m_expandedItems = QSet<QString>(exItems.begin(), exItems.end());
+        const QStringList exSecs = m_config->roadmapExpandedSections();
+        m_expandedSections = QSet<QString>(exSecs.begin(), exSecs.end());
+        m_scrollAnchors = m_config->roadmapScrollAnchors();
+    }
+    return persisted;
 }
 
 void RoadmapDialog::saveViewState() {

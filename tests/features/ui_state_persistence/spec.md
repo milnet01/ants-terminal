@@ -85,7 +85,8 @@ collision.
   The project's state also carries its open cards, open sections and
   per-tab scroll anchors (ANTS-5214).
 
-- **ANTS-1150-INV-12** The ctor reads `roadmapViewState(`. The six
+- **ANTS-1150-INV-12** The ctor reads `roadmapViewState(`, through
+  `restoreViewState()` (ANTS-6684). The six
   global getters are each read once, after the
   `!m_config->hasRoadmapViewStates()` test, so they seed the first project
   opened after the change and nothing else.

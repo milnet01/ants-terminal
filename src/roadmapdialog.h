@@ -565,6 +565,10 @@ private:
     std::array<QCheckBox *, 6> statusBoxes() const;
     // Write the active tab and every tab's filters to Config.
     void saveViewState();
+    // saveViewState()'s counterpart, run once by the ctor: load this
+    // project's per-tab filters, open cards and scroll anchors, and return
+    // the tab to show.
+    Preset restoreViewState();
     // ANTS-6541 — capture the scroll anchor and save the view state; called
     // from both done() and closeEvent(), since each misses one way out.
     void persistOnClose();
