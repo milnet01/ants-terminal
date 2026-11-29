@@ -3034,7 +3034,7 @@ RunResult runAudit(const RunRequest &req) {
                 delta[QStringLiteral("removed_count")] = d.removedCount;
                 delta[QStringLiteral("carried_forward_count")] =
                     d.carriedForwardCount;
-                r.delta = delta;
+                r.delta = std::move(delta);
             }
         }
     }
