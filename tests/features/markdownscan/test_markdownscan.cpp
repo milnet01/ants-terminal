@@ -12,6 +12,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <limits>
+
 using MarkdownScan::CodeSpan;
 using MarkdownScan::codeSpans;
 using MarkdownScan::fenceMask;
@@ -341,27 +344,47 @@ TEST(MarkdownScanSpans, StrayBacktickAboveALargeTableIsLinear) {
 }
 
 // ANTS-6988 — pass 2 finds each opener's closer by length. Before, every
-// unpaired run walked every later run to the boundary: these 5 000 runs of
-// distinct lengths above a 400 000-row table cost about 4 * 10^9 steps. The
+// unpaired run walked every later run to the boundary: these 4 000 runs of
+// distinct lengths above a 50 000-row table cost about 4 * 10^8 steps. The
 // verdict is unchanged: the unpaired runs pair with nothing.
+//
+// ANTS-7079 — timed against its two halves, the runs alone and the table
+// alone, not against a fixed budget: an ASan build ran the linear scan forty
+// times slower than Release. Linear code costs about the sum of the halves;
+// the old walk multiplied them. Each timing keeps its fastest of three runs.
 TEST(MarkdownScanSpans, ManyUnpairedRunsOfMixedLengthAreNotQuadratic) {
-    constexpr int kStrays = 5000;
-    constexpr int kRows = 400000;
-    QStringList lines;
-    lines.reserve(kStrays + kRows);
+    constexpr int kStrays = 4000;
+    constexpr int kRows = 50000;
+    QStringList strays;
+    strays.reserve(kStrays);
     for (int i = 0; i < kStrays; ++i)
-        lines << QStringLiteral("a ") + QString(i + 2, QLatin1Char('`')) + QStringLiteral(" b");
-    for (int i = 0; i < kRows; ++i) lines << QStringLiteral("| `x` | y |");
-    const QVector<bool> fence = fenceMask(lines);
+        strays << QStringLiteral("a ") + QString(i + 2, QLatin1Char('`')) + QStringLiteral(" b");
+    QStringList table;
+    table.reserve(kRows);
+    for (int i = 0; i < kRows; ++i) table << QStringLiteral("| `x` | y |");
+    const QStringList lines = strays + table;
 
-    QElapsedTimer clock;
-    clock.start();
-    const QVector<CodeSpan> spans = codeSpans(lines, fence);
-    const qint64 ms = clock.elapsed();
+    const auto fastestMs = [](const QStringList &doc, QVector<CodeSpan> *spans) {
+        const QVector<bool> fence = fenceMask(doc);
+        qint64 best = std::numeric_limits<qint64>::max();
+        for (int run = 0; run < 3; ++run) {
+            QElapsedTimer clock;
+            clock.start();
+            *spans = codeSpans(doc, fence);
+            best = std::min(best, clock.elapsed());
+        }
+        return best;
+    };
+    QVector<CodeSpan> spans;
+    const qint64 straysMs = fastestMs(strays, &spans);
+    const qint64 tableMs = fastestMs(table, &spans);
+    const qint64 ms = fastestMs(lines, &spans);
 
     ASSERT_EQ(spans.size(), kRows);
     EXPECT_EQ(spans.first().startLine, kStrays) << "an unpaired run opened a span";
-    EXPECT_LT(ms, 1000) << "codeSpans took " << ms << " ms";
+    EXPECT_LT(ms, 2 * (straysMs + tableMs) + 50)
+        << "codeSpans took " << ms << " ms; the runs alone " << straysMs
+        << " ms, the table alone " << tableMs << " ms";
 }
 
 // ANTS-3740 — headings(): the ATX collector hoisted out of

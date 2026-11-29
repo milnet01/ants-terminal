@@ -91,9 +91,10 @@ cover `fenceOpenerChar` and the masking policy through their own behaviour.
   — a 20 000-row table under one stray run → one span per row, under a second.
   Pass 2 finds a closer by length, not by walking every later run (ANTS-6988),
   so many unpaired runs of mixed length cost linear time too. *Test:*
-  `MarkdownScanSpans.ManyUnpairedRunsOfMixedLengthAreNotQuadratic` — 5 000
-  runs of distinct lengths above a 100 000-row table → one span per row, under
-  a second.
+  `MarkdownScanSpans.ManyUnpairedRunsOfMixedLengthAreNotQuadratic` — 4 000
+  runs of distinct lengths above a 50 000-row table → one span per row, in
+  under twice the time of the runs and the table scanned apart, plus 50 ms. A
+  fixed budget failed under ASan (ANTS-7079).
 
   **The forward search runs in two passes, and the order is load-bearing**
   (ANTS-4598). Pass 1 pairs runs **within** a line; pass 2 joins what is left
