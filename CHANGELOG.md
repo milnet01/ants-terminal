@@ -164,6 +164,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **A heading or item inside a code block in a roadmap is read as text, and a code block left open in one item no longer hides the sections after it, in the Roadmap window, roadmap_query and migration alike.** (ANTS-7023)
+
 - **A tool call carrying an argument Ants does not know no longer briefly stalls the window; the note about it is written in the background and flushed when Ants closes.** (ANTS-6990)
 
 - **A large burst of reply text from an AI server is processed without re-copying the whole buffer on every step.** (ANTS-7006)

@@ -100463,11 +100463,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: mcp-spec.
 
-- 📋 [ANTS-7023] **Skip fenced lines in every roadmap heading and bullet walk together, so a fenced `## ` line is never a section and the slugs still agree.**
+- ✅ [ANTS-7023] **Skip fenced lines in every roadmap heading and bullet walk together, so a fenced `## ` line is never a section and the slugs still agree.**
   ANTS-6648 row 327, too big for that bundle. parseBulletLines,
   parsePassHeadingBullets, RoadmapIndex::buildIndex and the dialog's
   slug walk (headingSlugsInWalkOrder, renderCardsHtml) must all mask
   fences at once, or the parser and the dialog give different slugs.
+  Shipped in 5a5be59c: quotedLineMask (bullet-scoped fences OR comments)
+  is the one rule every roadmap walk and the migrator skip.
   **Layman:** A heading shown inside a code example in the roadmap should not be treated as a real section.
   Kind: review-fix.
   Source: helper follow-ups 2026-11-28.
