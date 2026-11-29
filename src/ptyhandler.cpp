@@ -367,7 +367,12 @@ bool Pty::start(const QString &shell, const QString &workDir, int rows, int cols
             // unconditionally with stable string literals or with
             // pre-built buffers from the pre-fork prep. No heap
             // touch.
-            const char *argv[std::size(kTermOverrides) + 8];
+            // The slots besides kTermOverrides, one each: "flatpak-spawn",
+            // "--host", the version arg, the directory arg, the MCP-socket
+            // arg, "--", the shell and the closing nullptr. A new argument
+            // must raise this count, or the table overflows.
+            constexpr size_t kFixedSlots = 8;
+            const char *argv[std::size(kTermOverrides) + kFixedSlots];
             size_t i = 0;
             argv[i++] = "flatpak-spawn";
             argv[i++] = "--host";

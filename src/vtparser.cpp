@@ -270,7 +270,7 @@ void VtParser::processChar(uint32_t ch) {
             // (ESC ]), 0x90 DCS, 0x9F APC, 0x98 SOS, 0x9E PM.
             if (ch == 0x9B)
                 transition(CsiEntry);
-            else if (!reArmStringIntroducer(ch - 0x40))
+            else if (!enterStringIfIntroducer(ch - 0x40))
                 emitExecute(ch);  // IND, NEL, HTS, RI, SS2, SS3, …
         } else {
             // Printable character
@@ -290,7 +290,7 @@ void VtParser::processChar(uint32_t ch) {
             transition(EscapeIntermediate);
         } else if (ch >= 0x30 && ch <= 0x7E) {
             // A final byte, unless it opens a string (] P _ X ^).
-            if (!reArmStringIntroducer(ch))
+            if (!enterStringIfIntroducer(ch))
                 dispatchEsc(ch);
         } else if (ch < 0x20) {
             emitExecute(ch);
@@ -364,7 +364,11 @@ void VtParser::processCsi(uint32_t ch) {  // NOLINT(misc-no-recursion): re-enter
             m_intermediate += static_cast<char>(ch);
             m_state = CsiIntermediate;
         } else if (ch >= 0x40 && ch <= 0x7E) {
-            // Final byte — dispatch
+            // Final byte — dispatch. An empty last parameter is not pushed,
+            // so it reads as missing: TerminalGrid::handleCsi's param()
+            // treats missing and 0 alike (`CSI 2;J` acts as `CSI 2;0J`).
+            // SGR walks the list itself, so there `CSI 1;m` is bold alone,
+            // not bold then reset, and `CSI 4:m` is a plain underline.
             if (m_currentParam >= 0) pushParam(m_currentParam);
             m_nextIsSubParam = false;
             dispatchCsi(ch);
@@ -480,7 +484,7 @@ void VtParser::processString(uint32_t ch) {
         // SUB never get here, processChar sends them to Ground first). See
         // docs/specs/ANTS-1777-safe-re-arm-string-introducers.md
         // and tests/features/vt_osc_esc_discard/spec.md.
-        if (!reArmStringIntroducer(ch))
+        if (!enterStringIfIntroducer(ch))
             transition(Ground);
         break;
 
@@ -536,7 +540,7 @@ void VtParser::endString(VtAction::Type type, std::string &buf, State next) {
     transition(next);
 }
 
-bool VtParser::reArmStringIntroducer(uint32_t ch) {
+bool VtParser::enterStringIfIntroducer(uint32_t ch) {
     // Any byte not listed here is NOT a string introducer, so `c`=RIS,
     // `D`=IND, the CSI introducer `[`, intermediates and C0 never re-arm
     // from a peek state. ANTS-1777.

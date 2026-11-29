@@ -2,7 +2,7 @@
 
 **Status:** accepted + implemented 2026-06-01 (cold-eyes loops 1–5,
 clean pass; signed off). Ships next release. Helper
-`VtParser::reArmStringIntroducer`; test `tests/features/vt_string_rearm/`
+`VtParser::enterStringIfIntroducer`; test `tests/features/vt_string_rearm/`
 (7 cases) in the `test_vt` bundle; full suite 1801/1801 green.
 **Kind:** fix.
 **Source:** ROADMAP.md ANTS-1777 (indie-review #5 2026-05-21; deferred 2026-05-22 pending this security-reviewed spec).
@@ -108,12 +108,12 @@ byte, not on which string we came from):
 // Preserves the 0.7.53 ESC-final hardening (c=RIS, D=IND, CSI, … stay
 // discarded). 7-bit introducers only — an 8-bit C1 intro after a
 // 7-bit ESC terminator is pathological and out of scope.
-bool reArmStringIntroducer(uint32_t ch);
+bool enterStringIfIntroducer(uint32_t ch);
 ```
 
 ```cpp
 // vtparser.cpp
-bool VtParser::reArmStringIntroducer(uint32_t ch) {
+bool VtParser::enterStringIfIntroducer(uint32_t ch) {
     switch (ch) {
     case ']': m_oscString.clear(); transition(OscString); return true;
     case 'P': m_dcsString.clear(); transition(DcsString); return true;
@@ -129,7 +129,7 @@ Each peek-state collapses to:
 
 ```cpp
 case DcsStringEsc:   // and OscStringEsc / ApcStringEsc / IgnoreStringEsc
-    if (!reArmStringIntroducer(ch))
+    if (!enterStringIfIntroducer(ch))
         transition(Ground);   // discard — preserves 0.7.53 hardening
     break;
 ```

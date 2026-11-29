@@ -66,4 +66,4 @@ Streams built by `+=` of separate `"\x1B"` / introducer pieces so no
 `\x` escape gobbles a following hex digit. Print checks accept both the
 scalar `codepoint` and the run `printRun`/`printRunLen` shapes. Verify
 INV-1..7 FAIL against pre-fix source (where the second introducer is
-discarded) before the `reArmStringIntroducer` helper lands.
+discarded) before the `enterStringIfIntroducer` helper lands.
