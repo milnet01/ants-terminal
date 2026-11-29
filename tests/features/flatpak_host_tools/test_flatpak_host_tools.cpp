@@ -76,6 +76,33 @@ TEST(FlatpakHostTools, EmptyEnvAddsNoEnvToken) {
     EXPECT_FALSE(l.args.join(' ').contains(QStringLiteral("--env=")));
 }
 
+// INV-6 (ANTS-7028)
+TEST(FlatpakHostTools, HostStartFailureReadsAsMissingTool) {
+    const QByteArray refusal(
+        "Portal call failed: Failed to start command: Failed to execute "
+        "child process \xE2\x80\x9Cgit\xE2\x80\x9D (No such file or directory)\n");
+    const QByteArray remote(
+        "Portal call failed: GDBus.Error:org.freedesktop.DBus.Error.FileNotFound: "
+        "Failed to start command: Failed to execute child process \"git\"\n");
+    EXPECT_TRUE(HostExec::hostStartFailed(true, 1, refusal));
+    EXPECT_TRUE(HostExec::hostStartFailed(true, 1, remote));
+    // Outside a sandbox, or with another exit code, it is git's own result.
+    EXPECT_FALSE(HostExec::hostStartFailed(false, 1, refusal));
+    EXPECT_FALSE(HostExec::hostStartFailed(true, 128, refusal));
+    // git itself failing, and a portal that cannot be reached at all.
+    EXPECT_FALSE(HostExec::hostStartFailed(
+        true, 1, QByteArray("fatal: not a git repository\n")));
+    EXPECT_FALSE(HostExec::hostStartFailed(
+        true, 1, QByteArray("Portal call failed: The name org.freedesktop.Flatpak "
+                            "was not provided by any .service files\n")));
+
+    // git_state's runner applies it, so the refusal becomes git_missing.
+    QFile f(QStringLiteral(ANTS_SOURCE_DIR "/src/gitwrap.cpp"));
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    EXPECT_TRUE(QString::fromUtf8(f.readAll())
+                    .contains(QStringLiteral("HostExec::hostStartFailed(")));
+}
+
 // INV-4
 TEST(FlatpakHostTools, McpSitesUseTheHelper) {
     const char *files[] = {

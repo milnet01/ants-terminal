@@ -10,6 +10,7 @@
 #ifndef ANTS_HOSTEXEC_H
 #define ANTS_HOSTEXEC_H
 
+#include <QByteArray>
 #include <QFile>
 #include <QProcess>
 #include <QProcessEnvironment>
@@ -54,6 +55,17 @@ inline bool inFlatpak() {
         qEnvironmentVariableIsSet("FLATPAK_ID") ||
         QFile::exists(QStringLiteral("/.flatpak-info"));
     return sandboxed;
+}
+
+// ANTS-7028 — true when flatpak-spawn ran but the host could not start the
+// program, as on a host with no git. flatpak-spawn then exits 1 and prints
+// "Portal call failed: " then the session helper's "Failed to start
+// command: ...". Exit 127 cannot arise: the host execs the program directly.
+inline bool hostStartFailed(bool sandboxed, int exitCode,
+                            const QByteArray &stderrBytes) {
+    return sandboxed && exitCode == 1
+        && stderrBytes.startsWith("Portal call failed: ")
+        && stderrBytes.contains("Failed to start command");
 }
 
 // QProcess::start(program, args), on the host when inside a Flatpak. Set

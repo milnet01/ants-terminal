@@ -80,6 +80,10 @@ Result runWithin(const QString &workingDir, const QStringList &argv,
     drain();   // what arrived last
     r.exitCode = p.exitCode();
     r.crashed  = (p.exitStatus() != QProcess::NormalExit) && !r.timedOut;
+    // ANTS-7028 — inside a Flatpak, flatpak-spawn starts even when the host
+    // has no git; its refusal means git is missing, not that git failed.
+    if (HostExec::hostStartFailed(HostExec::inFlatpak(), r.exitCode, r.stderrTail))
+        r.started = false;
     return r;
 }
 

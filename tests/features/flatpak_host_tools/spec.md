@@ -37,6 +37,13 @@ window start no bare `"git"` or `"gh"`. A process built with
 `setProgram("git")` or `setProgram("gh")` is started with
 `HostExec::start(*p)`.
 
+**INV-6 — A host that cannot start the tool reads as a missing tool**
+(ANTS-7028). `HostExec::hostStartFailed(sandboxed, exitCode, stderr)` is
+true only inside a sandbox, for exit 1 with stderr starting
+`Portal call failed: ` and holding `Failed to start command`. Any other
+exit code or stderr is the tool's own result. `GitWrap::runWithin` then
+reports `started = false`, which `git_state` refuses as `git_missing`.
+
 ## Reload
 
 ants-mcpd is a separate binary: a rebuild plus `/mcp` reaches a running
