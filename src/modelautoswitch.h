@@ -184,12 +184,13 @@ Decision decide(const Gate &g);
 bool switchConfirmVisible(const QString &recentOutput);
 
 // ANTS-1975 — detect CC's no-dialog direct-switch banner ("Set model to …").
-// When the user types `/model <tier>` with an explicit tier argument CC switches
+// When the user types `/model <name>` with an explicit argument CC switches
 // immediately without a "Switch model?" dialog; this banner is the only signal
-// that a switch happened. ANTS-2197 hardens it to require the tier-anchored title
-// AND the "saved as your default" tail (title+corroborator, mirroring
-// switchConfirmVisible) so a bare quoted fragment in scrollback cannot trip it.
-// Pure + case-insensitive; stable English string.
+// that a switch happened. Any model name is accepted (ANTS-6754). ANTS-2197
+// requires the "Set model to <name>" title AND the "saved as your default" tail
+// (title+corroborator, mirroring switchConfirmVisible) so a bare quoted
+// fragment in scrollback cannot trip it. Pure + case-insensitive; stable
+// English string.
 bool directModelSwitchVisible(const QString &recentOutput);
 
 // ANTS-1975/ANTS-2186 — for the direct-switch (no-dialog) path: resume iff auto

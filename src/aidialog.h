@@ -79,6 +79,7 @@ private slots:
     void onSend();
     void onLlmFinished(const LlmResult &result);
     void onLlmChunk(const QString &delta);
+    void onInsertCommand();
 
 private:
     void appendMessage(const QString &role, const QString &text);

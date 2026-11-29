@@ -71,63 +71,7 @@ AiDialog::AiDialog(QWidget *parent) : QDialog(parent) {
     m_insertBtn = new QPushButton(tr("Insert Cmd"), this);
     m_insertBtn->setToolTip(tr("Insert the last suggested command into the terminal"));
     m_insertBtn->setEnabled(false);
-    connect(m_insertBtn, &QPushButton::clicked, this, [this]() {
-        if (m_lastResponse.isEmpty()) return;
-
-        int stripped = 0;
-        const QString cmd =
-            AiDialog::extractAndSanitizeCommand(m_lastResponse, &stripped);
-        if (cmd.isEmpty()) return;
-
-        // User-facing confirmation — the literal bytes are shown so a
-        // prompt-injected LLM response can't silently land an unexpected
-        // command in the shell. OWASP LLM01 mitigation.
-        //
-        // The preview is in a <pre> block so whitespace + control-stripped
-        // artifacts are visible verbatim. If the sanitizer stripped any
-        // bytes, the user sees "(N bytes were filtered from this command)"
-        // — same mechanism as terminalwidget's paste-confirmation.
-        // Preview-vs-cmd length parity: if the preview truncates, the
-        // user's confirmation doesn't cover the tail — attacker could
-        // put benign text first and payload after. Warn explicitly.
-        const int kPreviewMax = 500;
-        // Truncate the RAW command first, THEN HTML-escape. Escaping before
-        // truncation would (a) split a multi-char entity ("&am|p;") at the cut,
-        // and (b) let the escaped length exceed kPreviewMax while cmd.size() is
-        // under it — making the "%1 additional byte(s)" warning below render as
-        // zero or negative. Counting the cut on the raw cmd keeps it correct.
-        const bool truncatedPreview = (cmd.size() > kPreviewMax);
-        QString preview =
-            (truncatedPreview ? cmd.left(kPreviewMax) : cmd).toHtmlEscaped();
-        if (truncatedPreview) {
-            preview += QStringLiteral("…");
-        }
-        QString msg = tr(
-            "The AI suggested this command. It will be typed into the "
-            "active terminal and run if you confirm.")
-            + QStringLiteral(
-            "<br><br>"
-            "<pre style='background:#2b2b2b;color:#eee;padding:8px;"
-            "border-radius:4px;white-space:pre-wrap;word-break:break-all;'>"
-            "%1</pre>").arg(preview);
-        if (truncatedPreview) {
-            msg += QStringLiteral("<br><b>%1</b>").arg(tr(
-                "⚠ Preview truncated — %1 additional byte(s) "
-                "will be executed but are not shown above.")
-                .arg(cmd.size() - kPreviewMax));
-        }
-        if (stripped > 0) {
-            msg += QStringLiteral("<br><i>%1</i>").arg(tr(
-                "%1 byte(s) were filtered from this command "
-                "(control characters / length cap).").arg(stripped));
-        }
-        auto reply = QMessageBox::question(
-            this, tr("Insert AI-suggested command"), msg,
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-        if (reply == QMessageBox::Yes) {
-            emit insertCommand(cmd);
-        }
-    });
+    connect(m_insertBtn, &QPushButton::clicked, this, &AiDialog::onInsertCommand);
     inputLayout->addWidget(m_insertBtn);
     layout->addLayout(inputLayout);
 }
@@ -200,6 +144,66 @@ void AiDialog::setConfig(const QString &endpoint, const QString &apiKey,
             ? parsed.toString(QUrl::RemoveUserInfo | QUrl::PrettyDecoded)
             : m_endpoint;   // fall back to raw if parse failed
         m_statusLabel->setText(tr("Endpoint: %1 | Model: %2").arg(display, m_model));
+    }
+}
+
+// The Insert Cmd button: show the sanitized command, and run it in the
+// terminal only on Yes.
+void AiDialog::onInsertCommand() {
+    if (m_lastResponse.isEmpty()) return;
+
+    int stripped = 0;
+    const QString cmd =
+        AiDialog::extractAndSanitizeCommand(m_lastResponse, &stripped);
+    if (cmd.isEmpty()) return;
+
+    // User-facing confirmation — the literal bytes are shown so a
+    // prompt-injected LLM response can't silently land an unexpected
+    // command in the shell. OWASP LLM01 mitigation.
+    //
+    // The preview is in a <pre> block so whitespace + control-stripped
+    // artifacts are visible verbatim. If the sanitizer stripped any
+    // bytes, the user sees "(N bytes were filtered from this command)"
+    // — same mechanism as terminalwidget's paste-confirmation.
+    // Preview-vs-cmd length parity: if the preview truncates, the
+    // user's confirmation doesn't cover the tail — attacker could
+    // put benign text first and payload after. Warn explicitly.
+    const int kPreviewMax = 500;
+    // Truncate the RAW command first, THEN HTML-escape. Escaping before
+    // truncation would (a) split a multi-char entity ("&am|p;") at the cut,
+    // and (b) let the escaped length exceed kPreviewMax while cmd.size() is
+    // under it — making the "%1 additional byte(s)" warning below render as
+    // zero or negative. Counting the cut on the raw cmd keeps it correct.
+    const bool truncatedPreview = (cmd.size() > kPreviewMax);
+    QString preview =
+        (truncatedPreview ? cmd.left(kPreviewMax) : cmd).toHtmlEscaped();
+    if (truncatedPreview) {
+        preview += QStringLiteral("…");
+    }
+    QString msg = tr(
+        "The AI suggested this command. It will be typed into the "
+        "active terminal and run if you confirm.")
+        + QStringLiteral(
+        "<br><br>"
+        "<pre style='background:#2b2b2b;color:#eee;padding:8px;"
+        "border-radius:4px;white-space:pre-wrap;word-break:break-all;'>"
+        "%1</pre>").arg(preview);
+    if (truncatedPreview) {
+        msg += QStringLiteral("<br><b>%1</b>").arg(tr(
+            "⚠ Preview truncated — %1 additional byte(s) "
+            "will be executed but are not shown above.")
+            .arg(cmd.size() - kPreviewMax));
+    }
+    if (stripped > 0) {
+        msg += QStringLiteral("<br><i>%1</i>").arg(tr(
+            "%1 byte(s) were filtered from this command "
+            "(control characters / length cap).").arg(stripped));
+    }
+    auto reply = QMessageBox::question(
+        this, tr("Insert AI-suggested command"), msg,
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (reply == QMessageBox::Yes) {
+        emit insertCommand(cmd);
     }
 }
 
