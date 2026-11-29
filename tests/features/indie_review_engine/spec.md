@@ -69,7 +69,8 @@ Locks the six pure helpers in src/indiereviewengine.{h,cpp}.
 `IndieReviewEngine::partitionOverrideRejection(projectPath)` returns an empty
 string when `.indie-review/partition.json` is absent or yields lanes, and
 otherwise a one-line reason: invalid JSON, a top level that is not an object,
-`"version"` not 1, or no lane with a non-empty `name`. `indie_review_partition`
+`"version"` not 1, no lane with a non-empty `name`, or (ANTS-6993) a file that
+is empty or cannot be read. `indie_review_partition`
 reports it as `map_rejected:[{path, reason}]`, and its `path` names the
 override only when the override was used. *Tests:*
 `IndieReviewEngine.Ants4846OverrideRejectionIsNamed`,

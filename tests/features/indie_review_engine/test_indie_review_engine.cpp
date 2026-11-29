@@ -562,6 +562,12 @@ TEST(IndieReviewEngine, Ants4846OverrideRejectionIsNamed) {
     EXPECT_TRUE(rejectionFor(nullptr).isEmpty())
         << "no override file, so nothing was rejected";
 
+    // ANTS-6993 — a zero-byte file is skipped by derivePartition, so it is
+    // rejected, not reported as the source.
+    const QString empty = rejectionFor("");
+    EXPECT_TRUE(empty.contains(QStringLiteral("empty")))
+        << "an empty override must be named as rejected: " << empty.toStdString();
+
     const QString noVersion = rejectionFor(
         "{\"lanes\":[{\"name\":\"a\",\"sourcePaths\":[\"src/real.cpp\"]}]}");
     EXPECT_TRUE(noVersion.contains(QStringLiteral("version")))

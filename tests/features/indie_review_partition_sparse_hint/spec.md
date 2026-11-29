@@ -37,6 +37,10 @@ verb" (cross-session reports). This is a symmetry follow-up to ANTS-3375.
   `partition_source:"override"`, not `"module_map"`. Run through
   `cmdIndieReviewPartition` on a scratch root
   (Ants6639OneLaneOverrideIsNamedOverride).
+- **Regression (ANTS-6993) — an empty override is not the source.** A
+  zero-byte `.indie-review/partition.json` is listed in `map_rejected`, and
+  neither `path` nor `partition_source` names it
+  (Ants6993EmptyOverrideIsNotTheSource).
 
 ## Test scope
 

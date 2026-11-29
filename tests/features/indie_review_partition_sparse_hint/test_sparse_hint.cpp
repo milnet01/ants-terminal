@@ -15,6 +15,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
@@ -122,4 +123,33 @@ TEST(indie_review_partition_sparse_hint, Ants6639OneLaneOverrideIsNamedOverride)
     EXPECT_EQ(out.value(QStringLiteral("partition_source")).toString(),
               QStringLiteral("override"))
         << QJsonDocument(out).toJson().toStdString();
+}
+
+// ANTS-6993 — run for real: a zero-byte .indie-review/partition.json is
+// skipped, so it is reported in map_rejected and never named as `path`.
+TEST(indie_review_partition_sparse_hint, Ants6993EmptyOverrideIsNotTheSource) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const auto write = [&](const QString &rel, const QByteArray &body) {
+        const QString p = QDir(tmp.path()).filePath(rel);
+        QDir().mkpath(QFileInfo(p).absolutePath());
+        QFile f(p);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(body);
+    };
+    write(QStringLiteral("src/a.cpp"), "int a() { return 0; }\n");
+    write(QStringLiteral(".indie-review/partition.json"), QByteArray());
+
+    ants::ServerCwdRootProvider roots;
+    RemoteControl rc(nullptr, nullptr, &roots);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    const QJsonObject out = rc.cmdIndieReviewPartition(req).object();
+    const std::string dump = QJsonDocument(out).toJson().toStdString();
+    EXPECT_NE(out.value(QStringLiteral("path")).toString(),
+              QStringLiteral(".indie-review/partition.json")) << dump;
+    EXPECT_NE(out.value(QStringLiteral("partition_source")).toString(),
+              QStringLiteral("override")) << dump;
+    EXPECT_FALSE(out.value(QStringLiteral("map_rejected")).toArray().isEmpty())
+        << dump;
 }

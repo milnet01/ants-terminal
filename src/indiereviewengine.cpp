@@ -750,7 +750,13 @@ QList<Lane> derivePartition(const QString &projectPath) {
 
 QString partitionOverrideRejection(const QString &projectPath) {
     const QString json = readPartitionOverride(projectPath);
-    if (json.isEmpty()) return {};   // no override, so nothing was rejected
+    // ANTS-6993 — an empty or unreadable file reads as "" too, and
+    // derivePartition skips it, so only an absent file was not rejected.
+    if (json.isEmpty())
+        return QFileInfo::exists(projectPath
+                                 + QStringLiteral("/.indie-review/partition.json"))
+            ? QStringLiteral("it is empty or could not be read")
+            : QString();
     QString why;
     if (!parsePartitionOverride(json, projectPath, &why).isEmpty()) return {};
     return why.isEmpty() ? QStringLiteral("it declares no lanes") : why;
