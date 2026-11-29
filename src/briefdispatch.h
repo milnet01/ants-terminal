@@ -52,7 +52,8 @@ QString inlineBodies(const QString &projectPath, const QStringList &relPaths,
 
 // Like inlineBodies, but for large context docs: from each doc include
 // only the markdown sections (## / ### blocks) whose heading or body
-// matches any keyword (case-insensitive), then cap at perDocCapBytes and
+// matches any keyword (case-insensitive; a spec-id keyword such as
+// ants-0042 matches whole-word only), then cap at perDocCapBytes and
 // fence. When a doc has no matching section, falls back to its leading
 // block (everything before the first ## / ### heading — H1 + intro) so
 // some context is always present. Lets a huge cross-reference doc (e.g.

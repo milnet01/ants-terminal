@@ -145,10 +145,22 @@ QString inlineRelevantSections(const QString &projectPath,
                                QStringList *skippedOut) {
     const QString rootCanon = QFileInfo(projectPath).canonicalFilePath();
 
-    // Drop empty keywords once up front.
+    // Drop empty keywords once up front. ANTS-7009 — a spec-id keyword
+    // (ants-0042) matches whole-word, so it skips ANTS-00420's section; the
+    // other keywords stay substring matches.
+    static const QRegularExpression idShape(
+        QStringLiteral("^[A-Za-z][A-Za-z0-9]*-\\d+$"));
     QStringList kws;
-    for (const QString &k : keywords)
-        if (!k.isEmpty()) kws << k;
+    QList<QRegularExpression> idRes;
+    for (const QString &k : keywords) {
+        if (k.isEmpty()) continue;
+        if (idShape.match(k).hasMatch())
+            idRes << QRegularExpression(
+                QStringLiteral("\\b%1\\b").arg(QRegularExpression::escape(k)),
+                QRegularExpression::CaseInsensitiveOption);
+        else
+            kws << k;
+    }
 
     QString out;
     for (const QString &rel : relPaths) {
@@ -179,6 +191,10 @@ QString inlineRelevantSections(const QString &projectPath,
             bool hit = false;
             for (const QString &kw : kws) {
                 if (section.contains(kw, Qt::CaseInsensitive)) { hit = true; break; }
+            }
+            for (const QRegularExpression &re : idRes) {
+                if (hit) break;
+                if (re.match(section).hasMatch()) hit = true;
             }
             if (hit) {
                 matched += section;

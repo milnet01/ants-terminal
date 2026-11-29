@@ -194,6 +194,26 @@ TEST(BriefDispatchFence, INV17_SectionSlicingMatchesKeyword) {
     EXPECT_FALSE(out.contains(QStringLiteral("intro paragraph")));
 }
 
+// INV-7009 — a spec-id keyword matches whole-word: ants-0042 pulls in the
+// ANTS-0042 section, not the ANTS-00420 or XANTS-0042 ones.
+TEST(BriefDispatchFence, INV7009_SpecIdKeywordMatchesWholeWord) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString doc =
+        QStringLiteral("# Title\n\nintro paragraph\n\n"
+                       "## Longer\nANTS-00420 body\n\n"
+                       "## Prefixed\nXANTS-0042 body\n\n"
+                       "## Exact\nsee ANTS-0042.\n");
+    ASSERT_TRUE(writeFile(dir.path() + QStringLiteral("/ROADMAP.md"), doc));
+
+    const QString out = BriefDispatch::inlineRelevantSections(
+        dir.path(), QStringList{ QStringLiteral("ROADMAP.md") },
+        QStringList{ QStringLiteral("ants-0042") });
+    EXPECT_TRUE(out.contains(QStringLiteral("## Exact"))) << out.toStdString();
+    EXPECT_FALSE(out.contains(QStringLiteral("## Longer"))) << out.toStdString();
+    EXPECT_FALSE(out.contains(QStringLiteral("## Prefixed"))) << out.toStdString();
+}
+
 // INV-17 — no keyword match → leading block (H1 + intro) fallback.
 TEST(BriefDispatchFence, INV17_LeadingBlockFallback) {
     QTemporaryDir dir;
