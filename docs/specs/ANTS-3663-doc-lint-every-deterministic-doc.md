@@ -702,10 +702,11 @@ which the next paragraph removes.
 - it is deliberately **absent** from `isEtagSupportedTool`. The short-circuit
   runs **after** the handler, not instead of it: `applyEtagPattern` is called
   under `if (toolHandled && isEtagSupportedTool(toolName))`
-  (`src/claudeintegration.cpp:11218`) and hashes the response the handler has
-  already produced. So on a `fix:true` call whose `etag_match` matches, the
-  repair **does happen** and the caller is handed `{ok, unchanged, etag}` in
-  place of `fixed[]`, `files_written` and `fix_errors[]` — a completed write
+  (`ClaudeIntegration::transformReply`, `src/claudeintegration.cpp`) and
+  hashes the response the handler has already produced. So on a `fix:true`
+  call whose `etag_match` matches, the repair **does happen** and the caller
+  is handed `{ok, unchanged, etag}` in place of `fixed[]`, `files_written`
+  and `fix_errors[]` — a completed write
   reported as *nothing changed*. That is worse than a skipped repair: the files
   on disk have moved and the envelope gives the caller no signal that they did.
 
