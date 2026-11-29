@@ -99,4 +99,11 @@ has no public test seam, same contract as INV-9/10/11):
     capped walk's `walk_stopped_in` and `walk_unreached` name folders inside
     the lane, as root-relative paths.
 
+**`include_body` redaction** (ANTS-7016, live —
+`Ants7016IncludeBodyBlanksSecrets`):
+
+15. With `claude.mcp_redact_secrets` on (the default), the `body` that
+    `find_definition` and `find_caller` attach has its secrets blanked to
+    `[REDACTED:<kind>]`, as read_region's lines are.
+
 Exit 0 = every invariant holds.

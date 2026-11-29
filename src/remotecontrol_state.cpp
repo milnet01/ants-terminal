@@ -3978,12 +3978,15 @@ static QJsonObject defMatchToJson(const SymbolQuery::DefMatch &d) {
 // ambiguity, generated file): the def is still returned, just without a
 // body. `d.file` is project-relative; the abs path is root + '/' + file,
 // trusted (it came from our own in-root scan), so no PathValidation here.
+// ANTS-7016 — `redactSecrets` blanks secrets as read_region does; callers
+// pass claude.mcp_redact_secrets, read once per call.
 static void sqAttachBody(QJsonObject &defJson, const QString &root,
-                         const QString &symbol) {
+                         const QString &symbol, bool redactSecrets) {
     const QString rel = defJson.value(QStringLiteral("file")).toString();
     if (rel.isEmpty() || root.isEmpty()) return;
     ReadRegion::Options o;
     o.symbol = symbol;
+    o.redactSecrets = redactSecrets;
     const QJsonObject r =
         ReadRegion::extract(root + QLatin1Char('/') + rel, o);
     if (!r.value(QStringLiteral("ok")).toBool()) return;
@@ -4017,10 +4020,11 @@ QJsonDocument RemoteControl::cmdFindDefinition(const QJsonObject &req) {
 
     const bool includeBody =
         req.value(QStringLiteral("include_body")).toBool();
+    const bool redact = includeBody && Config().claudeMcpRedactSecrets();  // ANTS-7016
     QJsonArray defs;
     for (const SymbolQuery::DefMatch &d : res.definitions) {
         QJsonObject dj = defMatchToJson(d);
-        if (includeBody) sqAttachBody(dj, root, symbol);
+        if (includeBody) sqAttachBody(dj, root, symbol, redact);
         defs.append(dj);
     }
 
@@ -4092,7 +4096,8 @@ QJsonDocument RemoteControl::cmdFindCaller(const QJsonObject &req) {
         // files_only keeps it too: the "where + who" pairing survives the trim.
         QJsonObject dj = defMatchToJson(res.definition.value());
         if (req.value(QStringLiteral("include_body")).toBool())
-            sqAttachBody(dj, root, symbol);
+            sqAttachBody(dj, root, symbol,
+                         Config().claudeMcpRedactSecrets());   // ANTS-7016
         out["definition"] = dj;
         addTypeNoCallersHint(out, symbol, res.definition.value(),
                              res.callersTotal);
@@ -4259,6 +4264,8 @@ QJsonDocument RemoteControl::cmdSimilarCode(const QJsonObject &req) {
     // follow-up Reads. Reuses ReadRegion's symbol-body extractor.
     const bool includeBodies =
         req.value(QStringLiteral("include_bodies")).toBool(false);
+    // ANTS-7016 — blank secrets in each body as read_region does.
+    const bool redact = includeBodies && Config().claudeMcpRedactSecrets();
 
     QJsonArray matches;
     for (const SimilarCode::Match &m : res.matches) {
@@ -4275,6 +4282,7 @@ QJsonDocument RemoteControl::cmdSimilarCode(const QJsonObject &req) {
             if (!sym.isEmpty()) {
                 ReadRegion::Options ro;
                 ro.symbol = sym;
+                ro.redactSecrets = redact;
                 const QJsonObject body =
                     ReadRegion::extract(root + QLatin1Char('/') + m.file, ro);
                 // An ambiguous name may resolve to another overload's body,

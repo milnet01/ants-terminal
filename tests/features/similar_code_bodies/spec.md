@@ -30,6 +30,9 @@ invariant source-greps the handler + schema.
 - **INV-3** (ANTS-6642) — through `cmdSimilarCode`, a match whose name the
   file defines more than once carries `body_unavailable` and no `body`, as
   `find_definition`'s `include_body` refuses an ambiguous name.
+- **INV-4** (ANTS-7016) — with `claude.mcp_redact_secrets` on (the default),
+  each `body` line from `cmdSimilarCode` has its secrets blanked to
+  `[REDACTED:<kind>]`, as read_region's are.
 
 ## Out of scope (v1)
 

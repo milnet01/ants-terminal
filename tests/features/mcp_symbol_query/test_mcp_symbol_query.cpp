@@ -4,11 +4,14 @@
 
 #include "../../_support/expect.h"
 
+#include "remotecontrol.h"
 #include "symbolquery.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QTemporaryDir>
 
 #include <cstdio>
@@ -1801,4 +1804,46 @@ TEST(SymbolQueryCppForms, Ants5535EnumeratorsResolve) {
     EXPECT_EQ(batch.value(needles.at(0)).definitions.size(), 1);
     EXPECT_EQ(batch.value(needles.at(1)).definitions.size(), 1);
     EXPECT_EQ(batch.value(needles.at(2)).definitions.size(), 0);
+}
+
+// ANTS-7016 — include_body blanks secrets as read_region does. The bundle
+// main sandboxes XDG_CONFIG_HOME, so claude.mcp_redact_secrets is at its
+// default (on). Both verbs that attach a body are driven: find_definition's
+// definitions[].body and find_caller's definition.body.
+TEST(McpSymbolQuery, Ants7016IncludeBodyBlanksSecrets) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    const QString token = "ghp_" + QString(36, QChar('a'));
+    writeFile(root, QStringLiteral("src/push.cpp"),
+              "int pushToken() {\n"
+              "    const char *t = \"" + token + "\";\n"
+              "    return t != nullptr;\n"
+              "}\n"
+              "int callsIt() { return pushToken(); }\n");
+
+    QJsonObject req;
+    req["caller_cwd"]   = root;
+    req["symbol"]       = QStringLiteral("pushToken");
+    req["include_body"] = true;
+    RemoteControl rc(nullptr);
+
+    const QJsonObject def = rc.cmdFindDefinition(req).object();
+    ASSERT_TRUE(def.value("ok").toBool());
+    const QJsonArray defs = def.value("definitions").toArray();
+    ASSERT_FALSE(defs.isEmpty());
+    const QString body = defs.first().toObject().value("body").toString();
+    ASSERT_TRUE(body.contains(QStringLiteral("return t != nullptr")))
+        << "find_definition attached no body: " << body.toStdString();
+    EXPECT_FALSE(body.contains(token)) << body.toStdString();
+    EXPECT_TRUE(body.contains(QStringLiteral("[REDACTED:"))) << body.toStdString();
+
+    const QJsonObject call = rc.cmdFindCaller(req).object();
+    ASSERT_TRUE(call.value("ok").toBool());
+    const QString cbody =
+        call.value("definition").toObject().value("body").toString();
+    ASSERT_TRUE(cbody.contains(QStringLiteral("return t != nullptr")))
+        << "find_caller attached no body: " << cbody.toStdString();
+    EXPECT_FALSE(cbody.contains(token)) << cbody.toStdString();
+    EXPECT_TRUE(cbody.contains(QStringLiteral("[REDACTED:"))) << cbody.toStdString();
 }

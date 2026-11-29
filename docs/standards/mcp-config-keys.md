@@ -23,7 +23,10 @@ back on takes effect on the next launch).
 `read_log`, `read_region` and `read_regions` replace each
 secret `SecretRedact::scrub` recognises with `[REDACTED:<kind>]` and report
 how many they hid. The last three also blank each line of a private-key
-block (ANTS-5707, ANTS-6642). `workspace_search` returns file text verbatim.
+block (ANTS-5707, ANTS-6642). The bodies `find_definition` and
+`find_caller` attach under `include_body`, and `similar_code` under
+`include_bodies`, are blanked the same way, with no count (ANTS-7016).
+`workspace_search` returns file text verbatim.
 Read on every call, so an edit applies with no relaunch.
 Contracts: `tests/features/mcp_secret_redaction/spec.md`; for `read_log`,
 INV-14 of `docs/specs/ANTS-1855-read-log-mcp-tool-filter.md`; for

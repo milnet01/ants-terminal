@@ -135,3 +135,41 @@ TEST(SimilarCodeBodies, Ants6642AmbiguousNameGivesNoBody) {
     }
     EXPECT_TRUE(sawMatch);
 }
+
+// INV-4 (ANTS-7016) — include_bodies blanks secrets as read_region does. The
+// bundle main sandboxes XDG_CONFIG_HOME, so claude.mcp_redact_secrets is at
+// its default (on).
+TEST(SimilarCodeBodies, Ants7016BodiesBlankSecrets) {
+    QTemporaryDir dir;
+    const QString root = QFileInfo(dir.path()).canonicalFilePath();
+    QDir().mkpath(root + "/src");
+    const QString token = "ghp_" + QString(36, QChar('a'));
+    QFile f(root + "/src/push.cpp");
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(("int pushToken(int a) {\n"
+             "    const char *t = \"" + token + "\";\n"
+             "    return a + (t != nullptr);\n"
+             "}\n").toUtf8());
+    f.close();
+
+    QJsonObject req;
+    req["caller_cwd"]     = root;
+    req["shape"]          = QStringLiteral("int pushToken(int a)");
+    req["include_bodies"] = true;
+    RemoteControl rc(nullptr);
+    const QJsonObject out = rc.cmdSimilarCode(req).object();
+    ASSERT_TRUE(out.value("ok").toBool());
+    bool sawBody = false;
+    for (const auto &v : out.value("matches").toArray()) {
+        const QJsonObject m = v.toObject();
+        if (!m.contains("body")) continue;
+        sawBody = true;
+        bool redacted = false;
+        for (const auto &line : m.value("body").toArray()) {
+            EXPECT_FALSE(line.toString().contains(token)) << line.toString().toStdString();
+            redacted = redacted || line.toString().contains(QStringLiteral("[REDACTED:"));
+        }
+        EXPECT_TRUE(redacted);
+    }
+    EXPECT_TRUE(sawBody) << "no match carried a body";
+}
