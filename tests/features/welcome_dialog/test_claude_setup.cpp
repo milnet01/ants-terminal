@@ -869,6 +869,24 @@ TEST(ClaudeSetup, Ants6620HalfBlockIsRefused) {
         << "a refused install must write nothing, the key file included";
 }
 
+// ANTS-6983 — a stray marker beside a whole pair: the pair was found, so the
+// check passed, and the install rewrote the pair and kept the stray.
+TEST(ClaudeSetup, Ants6983StrayMarkerBesideAPairIsRefused) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    const QString md = sb.path(QStringLiteral("claude/CLAUDE.md"));
+    for (const QByteArray &seed :
+         {QByteArray("# mine\n<!-- ants-terminal:begin -->\nold\n<!-- ants-terminal:end -->\n"
+                     "<!-- ants-terminal:begin -->\n"),
+          QByteArray("<!-- ants-terminal:end -->\n# mine\n"
+                     "<!-- ants-terminal:begin -->\nold\n<!-- ants-terminal:end -->\n")}) {
+        ASSERT_TRUE(writeFile(md, seed));
+        const Outcome o = installClaudeMdNote(md);
+        EXPECT_FALSE(o.ok) << "a stray marker must be refused: " << o.message.toStdString();
+        EXPECT_EQ(readFile(md), seed) << "a CLAUDE.md with a stray marker must not be rewritten";
+    }
+}
+
 // ANTS-6620 — "Installed" means our forwarder runs on every event, not that
 // each event has some hook. The user's own hooks sit on these events too.
 TEST(ClaudeSetup, Ants6620StatusHooksNeedOurScriptOnEachEvent) {

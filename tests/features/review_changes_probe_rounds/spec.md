@@ -1,6 +1,6 @@
 # Review Changes — quoted paths and probe rounds (ANTS-6620)
 
-The Review Changes dialog (`src/diffviewer.cpp`) runs five git probes per
+The Review Changes dialog (`src/diffviewer.cpp`) runs six git probes per
 refresh round and renders their output.
 
 ## Invariants
@@ -12,6 +12,11 @@ refresh round and renders their output.
 - **INV-2** — a new round cancels the round still running. After the dialog
   opens and Refresh is clicked twice before any probe is reaped, one
   `git status` probe is running, not three.
+- **INV-3** (ANTS-6983) — opened in a subfolder of the repository, a modified
+  file inside it and one outside it each link from Status to their diff hunk,
+  and an untracked file in it still shows its content under New files.
+- **INV-4** (ANTS-6983) — a path holding ` b/` (`x b/y.txt`) is keyed by its
+  whole name, so it links from Status and the diffstat to its hunk.
 
 ## Test
 

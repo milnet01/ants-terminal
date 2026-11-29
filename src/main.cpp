@@ -136,6 +136,9 @@ int scaffoldPlugin(const QString &name) {
         !writeFile("manifest.json", manifest) ||
         !writeFile("README.md", readme)) {
         std::fprintf(stderr, "Failed to write plugin files in %s\n", qUtf8Printable(dir));
+        // ANTS-6983 — the folder is new (checked above), so remove it: a
+        // half-written one would block the next attempt as "already exists".
+        QDir(dir).removeRecursively();
         return 5;
     }
 

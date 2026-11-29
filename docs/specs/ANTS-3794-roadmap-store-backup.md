@@ -42,8 +42,8 @@ enough (changed to daily by the user, 2026-11-08). Ship the local snapshot first
 ants-terminal --export-roadmaps <dir>
 ```
 
-`main()` scans `argv` for `--export-roadmaps` **before** it constructs
-`QApplication`. When present it constructs `QCoreApplication` instead
+`main()` checks whether `argv[1]` is `--export-roadmaps` **before** it
+constructs `QApplication`. When it is, it constructs `QCoreApplication` instead
 and returns
 `RoadmapExport::runExportCommand(RoadmapStore::defaultPath(), dir, out)`,
 with `out` a `QTextStream` on stdout. No window-system connection is

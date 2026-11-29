@@ -2,7 +2,7 @@
 //
 // Carved out of MainWindow::showDiffViewer (~430 LoC) as the
 // simplest of the three L6 LoC carve-outs from the 2026-05-01
-// indie-review sweep. The dialog runs five async git probes on a
+// indie-review sweep. The dialog runs six async git probes on a
 // supplied working directory, renders coloured HTML, owns its own
 // DirTreeWatcher (raw inotify, ANTS-3509) + debounce timer for live
 // updates across git operations, preserves scroll position across refreshes, and

@@ -44,7 +44,7 @@ branches, Diff.
 `MainWindow::showDiffViewer` defines a local `struct ProbeState`
 with `branches` and `crossUnpushed` QString members alongside
 the pre-existing `status`, `diff`, `unpushed`. The pending
-counter is initialized to 5 (matching the five async probes).
+counter is initialized to the number of async probes.
 
 ### Invariant 2 — both new probes are spawned
 

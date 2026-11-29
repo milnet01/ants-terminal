@@ -15,7 +15,7 @@ asserts.
   "minor cleanup" PR can't silently reorder them.
 - **INV-2a** `src/diffviewer.cpp` contains the structural markers:
   `reviewChangesDialog` objectName, `struct ProbeState`,
-  `pending = 5`, `for-each-ref` git probe, `DirTreeWatcher` (it
+  `pending = 6`, `for-each-ref` git probe, `DirTreeWatcher` (it
   replaced `QFileSystemWatcher` under ANTS-3509), `runProbes` lambda
   name, `lastHtml` shared cache.
 - **INV-2b** `src/diffviewer.cpp` contains every user-visible

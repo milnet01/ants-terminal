@@ -86,8 +86,16 @@ public:
 
 // New-side path from a `diff --git a/<old> b/<new>` header line; empty if
 // the line isn't a diff header. Used to key the jump-target anchors.
+// ANTS-6983 — split where the two halves name the same path, so a path
+// holding " b/" keys right; a rename, whose halves differ, falls back to
+// the first " b/".
 QString diffHeaderPath(const QString &line) {
     if (!line.startsWith(QStringLiteral("diff --git "))) return {};
+    const QString rest = line.mid(11);   // "a/<p> b/<p>": 2 * size(p) + 5
+    const qsizetype n = (rest.size() - 5) / 2;
+    if (n > 0 && rest.size() == 2 * n + 5 && rest.startsWith(QStringLiteral("a/"))
+        && rest.mid(2 + n, 3) == QStringLiteral(" b/") && rest.mid(2, n) == rest.mid(5 + n))
+        return rest.mid(5 + n);
     const int b = line.indexOf(QStringLiteral(" b/"));
     if (b < 0) return {};
     return line.mid(b + 3).trimmed();
@@ -399,10 +407,14 @@ QDialog *show(QWidget *parent,
         QString unpushed;
         QString branches;        // git for-each-ref refs/heads
         QString crossUnpushed;   // git log --branches --not --remotes
+        // ANTS-6983 — git rev-parse --show-toplevel: the folder the status
+        // and diff paths are relative to, so the files are read from it.
+        QString topLevel;
         // One per runAsync(...) call at the end of runProbes. A new probe
         // bumps this, gets a field above, and joins rawKey, the empty
-        // check and the Copy-Diff payload in finalize.
-        int pending = 5;
+        // check and the Copy-Diff payload in finalize (topLevel joins
+        // rawKey only: it is not output to show).
+        int pending = 6;
         quint64 generation = 0;      // ANTS-5059 — which refresh round
         bool diffTruncated = false;  // ANTS-5059 — diff cut at the cap
     };
@@ -436,7 +448,7 @@ QDialog *show(QWidget *parent,
     QProcessEnvironment gitEnv = QProcessEnvironment::systemEnvironment();
     gitEnv.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
 
-    // 0.7.32 (live updates) — runProbes spawns the five async git
+    // 0.7.32 (live updates) — runProbes spawns the six async git
     // probes and fires-and-forgets. Called once on dialog open, then
     // again every time the DirTreeWatcher debounce timer fires
     // OR the user clicks Refresh. Each call constructs a fresh
@@ -503,7 +515,7 @@ QDialog *show(QWidget *parent,
         const bool listsUntracked = !untracked.isEmpty();
         const QString rawKey = state->status + QChar(0x1f) + state->diff
             + QChar(0x1f) + state->unpushed + QChar(0x1f) + state->branches
-            + QChar(0x1f) + state->crossUnpushed;
+            + QChar(0x1f) + state->crossUnpushed + QChar(0x1f) + state->topLevel;
         if (!listsUntracked && !lastHtml->isEmpty() && *lastRaw == rawKey)
             return;
         *lastRaw = rawKey;
@@ -551,9 +563,11 @@ QDialog *show(QWidget *parent,
         // Status list of thousands does not stat and scan them all.
         constexpr int kMaxCountedEntries = 500;
         int countedEntries = 0;
-        auto countSuffix = [&state, &lth, &countedEntries](const QString &path) -> QString {
+        // ANTS-6983 — status and diff paths are repo-root relative.
+        const QString baseDir = state->topLevel.isEmpty() ? state->cwd : state->topLevel;
+        auto countSuffix = [&baseDir, &lth, &countedEntries](const QString &path) -> QString {
             if (++countedEntries > kMaxCountedEntries) return {};
-            const QString s = lineCountSuffix(state->cwd, path);
+            const QString s = lineCountSuffix(baseDir, path);
             if (s.isEmpty()) return {};
             return QStringLiteral("<span style='color: %1;'>%2</span>")
                 .arg(lth.textSecondary.name(), s.toHtmlEscaped());
@@ -582,7 +596,7 @@ QDialog *show(QWidget *parent,
                 anchoredPaths.insert(rel);
                 newFilesHtml += QStringLiteral("<a name='%1'></a>")
                             .arg(fileAnchorId(rel));
-                const QString abs = state->cwd + '/' + rel;
+                const QString abs = baseDir + '/' + rel;
                 QFile nf(abs);
                 // A FIFO (via an untracked symlink) would block open()
                 // on the GUI thread; read regular files only.
@@ -958,8 +972,12 @@ QDialog *show(QWidget *parent,
 
     // ANTS-6620 — core.quotePath=false: a non-ASCII path is printed as it
     // is, so the Status, diffstat and `diff --git` header keys all match.
-    runAsync({"-c", "core.quotePath=false", "status", "-b", "--short"},
+    // ANTS-6983 — status.relativePaths=false: status paths are repo-root
+    // relative, as the diff's are, when the dialog opens in a subfolder.
+    runAsync({"-c", "core.quotePath=false", "-c", "status.relativePaths=false",
+              "status", "-b", "--short"},
              &ProbeState::status, state.get());
+    runAsync({"rev-parse", "--show-toplevel"}, &ProbeState::topLevel, state.get());
     runAsync({"-c", "core.quotePath=false", "diff", "--stat", "--patch", "HEAD"},
              &ProbeState::diff, state.get(),
              &ProbeState::diffTruncated);

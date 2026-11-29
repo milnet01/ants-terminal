@@ -4,11 +4,14 @@
 //
 //   INV-1 — a quoted or octal-escaped status path is read as the real path.
 //   INV-2 — Refresh cancels the round in flight instead of adding to it.
+//   INV-3 — opened in a subfolder, Status paths link to their diff hunks.
+//   INV-4 — a path holding " b/" keys its diff header right.
 
 #include "diffviewer.h"
 
 #include <QCoreApplication>
 #include <QDialog>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
@@ -63,8 +66,9 @@ bool makeRepoAndCommit(const QString &dir, const QString &relPath,
 }
 
 // The dialog shows a "Loading git status" placeholder until every probe of
-// the first round has finished and finalize() has rendered.
-QString renderOnce(const QString &dir) {
+// the first round has finished and finalize() has rendered. `asHtml` returns
+// the rendered HTML, so the links can be counted.
+QString renderOnce(const QString &dir, bool asHtml = false) {
     QWidget host;
     QDialog *dialog = diffviewer::show(&host, dir, QStringLiteral("Dark"));
     if (!dialog) return {};
@@ -76,7 +80,7 @@ QString renderOnce(const QString &dir) {
         while (viewer->toPlainText().contains(QStringLiteral("Loading git status"))
                && t.elapsed() < 60000)
             QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-        text = viewer->toPlainText();
+        text = asHtml ? viewer->toHtml() : viewer->toPlainText();
     }
     dialog->close();
     QCoreApplication::processEvents();
@@ -142,4 +146,61 @@ TEST(ReviewChangesProbeRounds, Ants6620RefreshCancelsTheRunningRound) {
 
     dialog->close();
     QCoreApplication::processEvents();
+}
+
+namespace {
+
+// How many links in `html` point at `repoRelPath`'s jump target. The id is
+// diffviewer's fileAnchorId: "f-" + the path's UTF-8 bytes in hex.
+int linksTo(const QString &html, const QString &repoRelPath) {
+    const QString id = QStringLiteral("f-") + QString::fromLatin1(repoRelPath.toUtf8().toHex());
+    return int(html.count(QStringLiteral("href=\"#%1\"").arg(id)));
+}
+
+}  // namespace
+
+// INV-3 — git status printed paths relative to the folder the dialog opened
+// in (`x.txt`, `../top.txt`), the diff relative to the repo root
+// (`sub/x.txt`, `top.txt`), so no Status entry linked to its hunk. The
+// diffstat row links either way, so a fixed Status entry makes two links.
+TEST(ReviewChangesProbeRounds, Ants6983SubfolderStatusLinksToItsHunk) {
+    if (!gitOnPath()) GTEST_SKIP() << "git not in PATH";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(QDir().mkpath(tmp.filePath(QStringLiteral("sub"))));
+    ASSERT_TRUE(makeRepoAndCommit(tmp.path(), QStringLiteral("top.txt"), "t1\n"));
+    ASSERT_TRUE(writeBytes(tmp.filePath(QStringLiteral("sub/x.txt")), "x1\n"));
+    ASSERT_TRUE(runGit(tmp.path(), {QStringLiteral("add"), QStringLiteral("sub/x.txt")}));
+    ASSERT_TRUE(runGit(tmp.path(), {QStringLiteral("commit"), QStringLiteral("-q"),
+                                    QStringLiteral("-m"), QStringLiteral("sub")}));
+    ASSERT_TRUE(writeBytes(tmp.filePath(QStringLiteral("top.txt")), "t1\nt2\n"));
+    ASSERT_TRUE(writeBytes(tmp.filePath(QStringLiteral("sub/x.txt")), "x1\nx2\n"));
+    ASSERT_TRUE(writeBytes(tmp.filePath(QStringLiteral("sub/new.txt")),
+                           "sub-new-content\n"));
+
+    const QString html = renderOnce(tmp.filePath(QStringLiteral("sub")), true);
+    ASSERT_FALSE(html.isEmpty()) << "the dialog never rendered";
+    EXPECT_EQ(linksTo(html, QStringLiteral("sub/x.txt")), 2)
+        << "a file inside the subfolder must link from Status and diffstat";
+    EXPECT_EQ(linksTo(html, QStringLiteral("top.txt")), 2)
+        << "a file outside the subfolder must link from Status and diffstat";
+    EXPECT_TRUE(html.contains(QStringLiteral("+sub-new-content")))
+        << "an untracked file must still be read from the repo root";
+    EXPECT_FALSE(html.contains(QStringLiteral("(unreadable)")));
+}
+
+// INV-4 — `diff --git a/x b/y.txt b/x b/y.txt` was split on its first " b/",
+// keying the hunk as `y.txt b/x b/y.txt`, so the file got no link at all.
+TEST(ReviewChangesProbeRounds, Ants6983HeaderPathHoldingSpaceBSlashKeysRight) {
+    if (!gitOnPath()) GTEST_SKIP() << "git not in PATH";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(QDir().mkpath(tmp.filePath(QStringLiteral("x b"))));
+    ASSERT_TRUE(makeRepoAndCommit(tmp.path(), QStringLiteral("x b/y.txt"), "one\n"));
+    ASSERT_TRUE(writeBytes(tmp.filePath(QStringLiteral("x b/y.txt")), "one\ntwo\n"));
+
+    const QString html = renderOnce(tmp.path(), true);
+    ASSERT_FALSE(html.isEmpty()) << "the dialog never rendered";
+    EXPECT_EQ(linksTo(html, QStringLiteral("x b/y.txt")), 2)
+        << "the file must link from Status and diffstat to its hunk";
 }

@@ -110,7 +110,7 @@ static int runMain() {
     static const char *kStructMarkers[] = {
         "reviewChangesDialog",
         "struct ProbeState",
-        "pending = 5",
+        "pending = 6",   // ANTS-6983 — six probes; topLevel is the sixth
         "for-each-ref",
         // ANTS-3509 — live refresh now runs on the raw-inotify DirTreeWatcher,
         // which (unlike QFileSystemWatcher) sees a content edit of a child file.

@@ -219,15 +219,19 @@ QByteArray withBlock(const QByteArray &text, const QByteArray &begin,
 
 // ANTS-6620 — a marker with no partner: withBlock would append a second
 // block and leave the orphan where it is, so an install refuses instead.
+// ANTS-6983 — a stray marker outside a whole pair counts too: withBlock
+// rewrites the pair and leaves the stray.
 bool halfBlock(const QByteArray &text, const QByteArray &begin,
                const QByteArray &end) {
-    return !findBlock(text, begin, end).found &&
-           (text.contains(begin) || text.contains(end));
+    const BlockRange r = findBlock(text, begin, end);
+    const QByteArray outside =
+        r.found ? text.left(r.b) + text.mid(r.e + end.size()) : text;
+    return outside.contains(begin) || outside.contains(end);
 }
 
 Outcome halfBlockRefused(const QString &path) {
-    return fail(QStringLiteral("%1 holds only one of the Ants markers, so it was "
-                               "left alone").arg(path));
+    return fail(QStringLiteral("%1 holds an Ants marker without its partner, so it "
+                               "was left alone").arg(path));
 }
 
 QByteArray withoutBlock(const QByteArray &text, const QByteArray &begin,
