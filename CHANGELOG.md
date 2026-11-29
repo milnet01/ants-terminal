@@ -164,6 +164,30 @@ for security-relevant changes.
 
 ### Fixed
 
+- **A tool call carrying an argument Ants does not know no longer briefly stalls the window; the note about it is written in the background and flushed when Ants closes.** (ANTS-6990)
+
+- **A large burst of reply text from an AI server is processed without re-copying the whole buffer on every step.** (ANTS-7006)
+
+- **The Roadmap window, its Contents pane, roadmap_query and migration skip headings and items inside a multi-line HTML comment.** (ANTS-7010)
+
+- **If saving settings fails, ants-mcpd usage already counted from exited helpers is kept and counted on a later fold.** (ANTS-7015)
+
+- **Debug logging to the file stays on when another Ants Terminal holds the log's rotation lock too long, and retries the rotation every 10 seconds.** (ANTS-7018)
+
+- **roadmap_migrate names, on a fresh migration, each table row holding a double backslash (`double_backslash_cell`).** (ANTS-7021)
+
+- **spec_log append_loop writes a new loop-log row inside a log's closing doc-examples marker, as a paragraph when the log's rows are paragraphs.** (ANTS-7022)
+
+- **A database fold-in that hands out an id above 2147483647 writes the whole number.** (ANTS-7024)
+
+- **A database fold-in refuses, and writes nothing, when the store cannot say which ids are already used.** (ANTS-7025)
+
+- **When a fold-in runs out of id numbers, test_audit_fold_in answers `id_space_exhausted` and the review dialogs say "No ids left".** (ANTS-7026)
+
+- **After a folder is renamed and its old name made again, Review Changes watches both on the first rescan.** (ANTS-7027)
+
+- **Inside a Flatpak, `git_state` reports `git_missing` when the host has no git.** (ANTS-7028)
+
 - **cold_eyes_brief replaces control characters with `?` in an ad-hoc lane's name and in `doc_paths_rejected[].path`.** (ANTS-6991)
 
 - **indie_review_partition reports an empty or unreadable `.indie-review/partition.json` in `map_rejected`, and names the partition it really used.** (ANTS-6993)
@@ -487,6 +511,8 @@ for security-relevant changes.
 - **The status bar's task, background-task and model chips follow the focused tab's own Claude session when two tabs work in the same project** (ANTS-6227)
 
 ### Security
+
+- **read_region hides a URL password on a very long line even when its `@` lies far past the cut, and a private key whose long opening marker falls across a read boundary.** (ANTS-7125)
 
 - **The docs tools skip documents reached through a folder shortcut that points outside the project.** (ANTS-7119)
 

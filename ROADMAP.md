@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7134 -->
+<!-- ants-roadmap-id-high-water: ANTS=7145 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -100198,11 +100198,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: user-request-2026-11-13.
 
-- 📋 [ANTS-6990] **Write the undeclared-argument ledger off the GUI thread.**
+- ✅ [ANTS-6990] **Write the undeclared-argument ledger off the GUI thread.**
   Split from ANTS-6638 row 188 (`src/mcpundeclaredargs.cpp:40-43`, Low):
   each undeclared argument is written to the ledger file on the thread
   that serves the call. Buffer the rows and flush them on a timer and at
   shutdown. Details: docs/reviews/close-findings-2026-11-06.md row 188.
+  Shipped in 3c0e6afd: appendRecordAsync on a one-thread pool;
+  ~ClaudeIntegration waits for queued lines.
   **Layman:** When a program sends Ants an option it does not know, Ants notes it in a file right away, which can briefly slow the window; write those notes in the background instead.
   Kind: perf.
   Source: review-code 2026-11-06 (ANTS-6638 row 188).
@@ -100249,8 +100251,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6641 helper, 2026-11-28.
   Lanes: mcp-roadmap-query-log.
 
-- 📋 [ANTS-6998] **docs/standards/mcp-errors.md names bad_op for an unknown op; the code and mcp-error-codes.md use bad_mode.**
+- ✅ [ANTS-6998] **docs/standards/mcp-errors.md names bad_op for an unknown op; the code and mcp-error-codes.md use bad_mode.**
   Found while fixing ANTS-6641.
+  Shipped in 6d7e54db: mcp-errors.md names bad_mode, and unknown_op as
+  tool_info's code.
   **Layman:** One reference page names the wrong error code for an unknown command.
   Kind: doc-fix.
   Source: ANTS-6641 helper, 2026-11-28.
@@ -100309,11 +100313,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6643 helper, 2026-11-28.
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-7006] **LlmClient::consumeLines drains a large backlog without a full-buffer remove on every tick.**
+- ✅ [ANTS-7006] **LlmClient::consumeLines drains a large backlog without a full-buffer remove on every tick.**
   Found by the ANTS-6644 helper: draining a backlog near the 10 MiB cap
   runs `remove(0, consumed)` over the whole buffer every 256-line tick
   (src/llmclient.cpp), so the cost grows with the square of the backlog.
   Keep a read offset and compact once per drain.
+  Shipped in 6dc95bfe: m_sseReadPos survives ticks; the parsed prefix is
+  dropped once it outgrows the rest. Cost reasoned, not measured.
   **Layman:** A flood of reply text from an AI server is processed more slowly than it needs to be.
   Kind: perf.
   Source: ANTS-6644 helper, 2026-11-28.
@@ -100347,19 +100353,23 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6646/6647 helpers, 2026-11-28.
   Lanes: review-engines.
 
-- 📋 [ANTS-7010] **Make the roadmap parser, the Contents pane and the cards view skip headings and bullets inside multi-line HTML comments, together.**
+- ✅ [ANTS-7010] **Make the roadmap parser, the Contents pane and the cards view skip headings and bullets inside multi-line HTML comments, together.**
   Split from ANTS-6647 row 340 (too big): parseBullets (roadmapparse.cpp),
   extractToc and headingSlugsInWalkOrder do not track comments; hiding a
   heading only in renderCardsHtml would orphan its bullets (INV-16).
+  Shipped in ef778294: RoadmapIndex::commentMask, applied by every
+  roadmap walk and the migrator.
   **Layman:** Roadmap text inside a hidden comment still shows up as sections and cards.
   Kind: fix.
   Source: ANTS-6646/6647 helpers, 2026-11-28.
   Lanes: roadmap-dialog.
 
-- 📋 [ANTS-7015] **Keep claimed ants-mcpd usage snapshots when the config save fails.**
+- ✅ [ANTS-7015] **Keep claimed ants-mcpd usage snapshots when the config save fails.**
   ANTS-6636 row 62, too big for that bundle. Config::save() reports
   success or failure; on failure the fold of claimed snapshots is
   undone. Amend ANTS-5311 § 5 to match.
+  Shipped in 38ac1611: Config::save returns bool; settleClaimedPeers
+  releases only after a written save, else restores and returnClaimed.
   **Layman:** If saving settings fails, usage numbers already counted are not lost.
   Kind: review-fix.
   Source: helper follow-ups 2026-11-28.
@@ -100392,50 +100402,62 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-7018] **Keep file logging on when another instance holds debug.log.lock past the wait.**
+- ✅ [ANTS-7018] **Keep file logging on when another instance holds debug.log.lock past the wait.**
   Since ANTS-6632 row 1464, a log still over the cap after the reopen
   turns file logging off until Clear. A lock holder that outlasts the
   wait leaves the log over the cap, so it trips the same rule. Tell a
   lock timeout apart from a failed rotation.
+  Shipped in f6101522: a busy rotation lock keeps logging on and retries
+  after 10 s.
   **Layman:** A stuck second terminal should not switch the debug log off.
   Kind: fix.
   Source: helper follow-ups 2026-11-28.
   Lanes: diagnostics-logging.
 
-- 📋 [ANTS-7019] **Guard PLUGINS.md Example 2's ants.get_output call for plugins without terminal.read.**
+- ✅ [ANTS-7019] **Guard PLUGINS.md Example 2's ants.get_output call for plugins without terminal.read.**
   Example 2 calls ants.get_output(5) unguarded; without the grant the
   function is absent (ANTS-4272 INV-10), so the call raises a Lua
   error. Add `if ants.get_output then` or say the manifest needs it.
+  Already fixed in bc8412d6 (2026-11-28): Example 2's comment says it
+  needs terminal.read in manifest.json, one of the two remedies the item
+  names.
   **Layman:** A plugin example should check the function exists before calling it.
   Kind: doc-fix.
   Source: helper follow-ups 2026-11-28.
   Lanes: plugins-lua.
 
-- 📋 [ANTS-7020] **Keep an escaped pipe at the end of a bundle_row row when counting columns.**
+- 🚫 [ANTS-7020] **Keep an escaped pipe at the end of a bundle_row row when counting columns.**
   bundle_row's column counter chops any trailing `|`, even an escaped
   `\|`. Old edge case, seen while building ANTS-6640 row 114.
+  Not a bug (helper, 2026-11-29): chopping the last `|` never changes
+  the count, since only unescaped pipes before it add a column. Seven
+  header rows through ants-mcpd --call bundle_row dry_run all counted
+  right.
   **Layman:** A table row ending in an escaped bar is miscounted.
   Kind: fix.
   Source: helper follow-ups 2026-11-28.
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-7021] **Warn on a fresh roadmap migration when a table cell holds a double backslash.**
+- ✅ [ANTS-7021] **Warn on a fresh roadmap migration when a table cell holds a double backslash.**
   Since ANTS-6640 row 114, migration reads `\\` as `\`, so the first
   render rewrites such a cell, and a cell `\\|` (old bundle_row's
   writing of `\|`) splits into two columns. Store-backed roadmaps are
   unaffected. Report such cells in the migrate reply so they can be
   checked.
+  Shipped in 9d60571b: double_backslash_cell note on a fresh migration.
   **Layman:** Moving an old roadmap file into the database could quietly change some table cells.
   Kind: fix.
   Source: helper follow-ups 2026-11-28.
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-7022] **Write spec_log append_loop rows before a log's closing doc-examples marker, in the log's own row shape.**
+- ✅ [ANTS-7022] **Write spec_log append_loop rows before a log's closing doc-examples marker, in the log's own row shape.**
   On docs/reviews/ANTS-3636-doc-citations-resolve-doc-s-loop-log.md
   (rows are bold-label paragraphs inside a doc-examples region), op
   append_loop wrote a `- **label** —` bullet after
   `<!-- doc-examples: end -->`, outside the region (reported
   row_order:ambiguous). Fixed by hand in bc8412d6.
+  Shipped in 64068d6d: rows end above a closing doc-examples marker;
+  paragraph rows recognised.
   **Layman:** The tool that adds a line to a spec's review log put it in the wrong place.
   Kind: fix.
   Source: helper follow-ups 2026-11-28.
@@ -100451,48 +100473,55 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: roadmap-store, roadmap-dialog.
 
-- 📋 [ANTS-7024] **Keep the 64-bit floor in StoreFoldIn::writeItems' id render.**
+- ✅ [ANTS-7024] **Keep the 64-bit floor in StoreFoldIn::writeItems' id render.**
   `renderId(prefix, int(++highest))` cuts a 64-bit floor the way
   ANTS-6648 row 332 did on the file path.
+  Shipped in 56ffc67b: formatCounterId keeps the 64-bit floor.
   **Layman:** The database fold-in path can still hand out a wrong id near the top of the number range.
   Kind: fix.
   Source: helper follow-ups 2026-11-28.
   Lanes: roadmap-store.
 
-- 📋 [ANTS-7025] **Refuse a fold-in when StoreFoldIn's allocation-floor query fails, instead of starting at 0.**
+- ✅ [ANTS-7025] **Refuse a fold-in when StoreFoldIn's allocation-floor query fails, instead of starting at 0.**
   `allocationFloor(..., err)` returns 0 when its query fails, so a
   failed floor read can lead to reissued ids.
+  Shipped in 1fd3fc4e: a failed floor query refuses the fold-in.
   **Layman:** If the database can't say which ids are used, the fold-in should stop rather than reuse ids.
   Kind: fix.
   Source: helper follow-ups 2026-11-28.
   Lanes: roadmap-store.
 
-- 📋 [ANTS-7026] **Name the over-INT_MAX refusal when an empty allocateIds result is explained, not counter_failed.**
+- ✅ [ANTS-7026] **Name the over-INT_MAX refusal when an empty allocateIds result is explained, not counter_failed.**
   Since ANTS-6648 row 332, allocateIds returns no ids past INT_MAX;
   callers that explain an empty result through inspectCounter see a
   healthy counter and report a misleading counter_failed. Also: the
   corpusHighWater comment in roadmapfoldin.cpp still says the prefix is
   sniffed "from ROADMAP.md".
+  Shipped in 31b74b56: IdsExhausted and the id_space_exhausted refusal.
   **Layman:** A fold-in that runs out of id numbers should say so, not blame the counter.
   Kind: fix.
   Source: helper follow-ups 2026-11-28.
   Lanes: roadmap-store.
 
-- 📋 [ANTS-7027] **Watch a renamed folder's new name on the first re-seed, whatever the sort order.**
+- ✅ [ANTS-7027] **Watch a renamed folder's new name on the first re-seed, whatever the sort order.**
   treewatcher.cpp's re-seed list is sorted, so an old name such as
   `a/b` can come before its new name `c/b`; the new name is then
   skipped once as already watched. Seen while building ANTS-6650 row
   221.
+  Shipped in f7b5efff: addDirs adds new names before retrying held ones.
   **Layman:** After renaming a folder, Review Changes can miss edits in it until it rescans.
   Kind: fix.
   Source: helper follow-ups 2026-11-28.
   Lanes: workspace.
 
-- 📋 [ANTS-7028] **git_state reports git_missing when ants-mcpd runs in a Flatpak and the host has no git.**
+- ✅ [ANTS-7028] **git_state reports git_missing when ants-mcpd runs in a Flatpak and the host has no git.**
   ANTS-6650 row 224's Flatpak half. Check flatpak-spawn's real exit
   code and stderr first: the reviewer's remedy maps exit 127, but
   `flatpak-spawn --host` may exit 1 with "Portal call failed" (not
   verified; flatpak-spawn is not installed here).
+  Shipped in 6271c1b8: HostExec::hostStartFailed maps flatpak-spawn's
+  start refusal to git_missing. Behaviour on a real Flatpak unchecked
+  (filed).
   **Layman:** Inside a Flatpak, a missing git should be reported as missing git, not a vague failure.
   Kind: fix.
   Source: helper follow-ups 2026-11-28.
@@ -100881,8 +100910,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7125] **read_region blanks a URL password or assigned secret whose run before the value is longer than the 4 KiB look-ahead.**
+- ✅ [ANTS-7125] **read_region blanks a URL password or assigned secret whose run before the value is longer than the 4 KiB look-ahead.**
   Residual gap the ANTS-7017 helper named. A URL password, or the whitespace before a Bearer or assigned value, longer than kRedactLookAhead can still leave a partial head behind the clip. A key-block marker over 128 bytes split across pieces is also missed, the same limit read_log's PieceMarkers has.
+  Shipped in 6e559284: open URL password blanked on a cut line; long key
+  markers carried across pieces in short form.
   **Layman:** Hidden passwords stay hidden even on extremely long lines.
   Kind: security.
   Source: session-356 helper follow-ups 2026-11-29.
@@ -100940,6 +100971,72 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** The error-code reference lists one code the tools already use.
   Kind: doc-fix.
   Source: ANTS-6998 fix 2026-11-29.
+
+- 📋 [ANTS-7135] **read_region blanks a JWT whose first two parts run past the 4 KiB look-ahead.**
+  Found by the ANTS-7125 helper. A JWT starting before the clip whose header and payload together exceed kRedactLookAhead matches no rule, so its header and the start of its payload show (no signature). ANTS-2021 § 2.7 and the code comment name this exception.
+  **Layman:** Login tokens stay hidden even on extremely long lines.
+  Kind: security.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7136] **read_log blanks a private-key block whose BEGIN marker is longer than 128 bytes and split across pieces.**
+  Found by the ANTS-7125 helper. read_region's CutMarkers now carries an unfinished marker in short form (ANTS-7125); read_log's PieceMarkers still has the 128-byte carry limit.
+  **Layman:** The log reader hides private keys with very long labels too.
+  Kind: security.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7137] **Cap CutMarkers' collected markers so a line packed with key markers stays inside INV-9's memory bound.**
+  Found by the ANTS-7125 helper. CutMarkers::m_line keeps the full text of every marker on a cut line, so a line packed with markers can grow it to about the line's size. Keeping the first few alternating BEGIN/END markers would give KeyBlockTracker the same answers.
+  **Layman:** Reading a strange very long line cannot use a lot of memory.
+  Kind: fix.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7138] **read_region's private-key block reaches the end of docs/reviews/close-findings-2026-11-06.md from its row 327.**
+  Found by the ANTS-7023 helper (2026-11-29): read_region with redaction on returned every line from 11067 on as [REDACTED:private_key]. Likely a quoted BEGIN marker with no END, which blanks the rest of the file by design. Decide whether a BEGIN inside a code span or quote should open a block.
+  **Layman:** A review document is not hidden as if it were a password file.
+  Kind: investigate.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7139] **focused_test reports ctest_missing or runner_missing when ants-mcpd runs in a Flatpak and the host lacks the runner.**
+  Found by the ANTS-7028 helper. runFocused (src/remotecontrol_state.cpp) has git_state's old gap: a runner missing on the host shows as ctest_failed or runner_failed. Use HostExec::hostStartFailed.
+  **Layman:** The test runner says plainly when a tool is missing inside the Flatpak build.
+  Kind: fix.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7140] **Check HostExec::hostStartFailed against flatpak-spawn on a real Flatpak.**
+  ANTS-7028's match (exit 1; stderr starting "Portal call failed: " and containing "Failed to start command") was recalled, not seen. Run `flatpak-spawn --host nosuchcmd; echo $?` inside the Flatpak and fix the rule if it differs.
+  **Layman:** Confirm a Flatpak fix against the real thing.
+  Kind: investigate.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7141] **Release a watched folder's kernel watch when its parent moves out of the tree.**
+  Found by the ANTS-7027 helper: the child's watch is never released, keeps reporting from where it went, and its stale name stays recorded.
+  **Layman:** Review Changes stops watching folders that were moved away.
+  Kind: fix.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7142] **The tree_watcher spec names the bundle the tests build in.**
+  tests/features/tree_watcher/spec.md § Pass / fail says test_core; build_target_for puts test_tree_watcher.cpp in test_dialogs.
+  **Layman:** A test document names the right build.
+  Kind: doc-fix.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7143] **ConfigWriteLock reports a lock file it could not open apart from a lock held past the wait.**
+  Found by the ANTS-7018 helper. acquired() is false in both cases, so since ANTS-7018 an unopenable debug.log.lock is treated as busy: logging continues past the cap and retries every 10 s instead of stopping.
+  **Layman:** The app can tell a broken lock file from a busy one.
+  Kind: fix.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7144] **A store fold-in past id 2147483647 leaves later file-path fold-ins refusing; decide the recovery.**
+  Found by the ANTS-7026 helper. allocateIds now names id_space_exhausted clearly, but nothing recovers. Needs a decision on what a user does then.
+  **Layman:** Decide what happens if a project ever runs out of roadmap numbers.
+  Kind: investigate.
+  Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7145] **The spec_log tool description names paragraph loop-log rows.**
+  Found by the ANTS-7022 helper: the description in src/claudeintegration_orientation.cpp names heading rows but not paragraph rows (140-char cap; run McpEagerLoad).
+  **Layman:** A tool's help text lists every row style it writes.
+  Kind: doc-fix.
+  Source: session-356 helper follow-ups 2026-11-29.
 
 ### Readability (2026-11-06 review)
 
