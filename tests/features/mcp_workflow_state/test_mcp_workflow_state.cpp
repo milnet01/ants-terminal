@@ -31,7 +31,7 @@ TEST(McpWorkflowState, Inv6CallerCwdRequired) {
 
 // INV-1: "found" field emitted in cmdWorkflowState
 TEST(McpWorkflowState, Inv1FoundFieldPresent) {
-    // ANTS-3833 — the class is eleven TUs; read all of them.
+    // ANTS-3833 — the class spans several TUs; read all of them.
     const QByteArray fSrc =
         QByteArray::fromStdString(ants_test::slurpRemoteControl());
     ASSERT_FALSE(fSrc.isEmpty());
@@ -45,7 +45,7 @@ TEST(McpWorkflowState, Inv1FoundFieldPresent) {
 
 // INV-4: 72h TTL constant present
 TEST(McpWorkflowState, Inv4TtlLogicPresent) {
-    // ANTS-3833 — the class is eleven TUs; read all of them.
+    // ANTS-3833 — the class spans several TUs; read all of them.
     const QByteArray fSrc =
         QByteArray::fromStdString(ants_test::slurpRemoteControl());
     ASSERT_FALSE(fSrc.isEmpty());
@@ -58,7 +58,7 @@ TEST(McpWorkflowState, Inv4TtlLogicPresent) {
 
 // INV-7: skill name regex present
 TEST(McpWorkflowState, Inv7SkillNameRegex) {
-    // ANTS-3833 — the class is eleven TUs; read all of them.
+    // ANTS-3833 — the class spans several TUs; read all of them.
     const QByteArray fSrc =
         QByteArray::fromStdString(ants_test::slurpRemoteControl());
     ASSERT_FALSE(fSrc.isEmpty());
@@ -71,7 +71,7 @@ TEST(McpWorkflowState, Inv7SkillNameRegex) {
 // args and distinguish an absent skill from a malformed one. Scoped to the
 // cmdWorkflowState body so an unrelated match elsewhere can't satisfy it.
 TEST(McpWorkflowState, Inv11ArgValidationMessages) {
-    // ANTS-3833 — the class is eleven TUs; read all of them.
+    // ANTS-3833 — the class spans several TUs; read all of them.
     const QByteArray fSrc =
         QByteArray::fromStdString(ants_test::slurpRemoteControl());
     ASSERT_FALSE(fSrc.isEmpty());
@@ -91,7 +91,7 @@ TEST(McpWorkflowState, Inv11ArgValidationMessages) {
 
 // INV-9: 4 KiB payload cap
 TEST(McpWorkflowState, Inv9PayloadCap) {
-    // ANTS-3833 — the class is eleven TUs; read all of them.
+    // ANTS-3833 — the class spans several TUs; read all of them.
     const QByteArray fSrc =
         QByteArray::fromStdString(ants_test::slurpRemoteControl());
     ASSERT_FALSE(fSrc.isEmpty());
@@ -102,7 +102,7 @@ TEST(McpWorkflowState, Inv9PayloadCap) {
 
 // INV-10: wf. dot prefix used (not slash)
 TEST(McpWorkflowState, Inv10DotPrefixNotSlash) {
-    // ANTS-3833 — the class is eleven TUs; read all of them.
+    // ANTS-3833 — the class spans several TUs; read all of them.
     const QByteArray fSrc =
         QByteArray::fromStdString(ants_test::slurpRemoteControl());
     ASSERT_FALSE(fSrc.isEmpty());

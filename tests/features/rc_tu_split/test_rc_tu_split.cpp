@@ -1,14 +1,14 @@
 // ANTS-3833 — the RemoteControl translation-unit split holds.
 //
-// src/remotecontrol.cpp was one 24,752-line TU; it is now eleven. Every case
+// src/remotecontrol.cpp was one 24,752-line TU; it is now several. Every case
 // here defends one way that cut can stop being faithful WITHOUT the build or
 // the suite going red. See spec.md for the contract and
 // docs/specs/ANTS-3833-remotecontrol-decomposition.md for the design.
 //
 // Everything is derived from ANTS_RC_SOURCES — the compile definition CMake
-// builds from the ANTS_RC_SOURCES_REL list. Nothing here hard-codes eleven:
-// § 2.2 expects a twelfth TU once one reaches INV-6's cap, and a case that
-// must be edited when that happens is a case that will be edited wrongly.
+// builds from the ANTS_RC_SOURCES_REL list. Nothing here hard-codes the TU
+// count: § 2.2 expects a new TU whenever one reaches INV-6's cap, and a case
+// that must be edited when that happens is a case that will be edited wrongly.
 //
 // Files are handled as RAW BYTES throughout. tests/ carries deliberately
 // non-UTF-8 fixtures (tests/features/roadmap_migrate_read/fixtures/), and a
@@ -58,7 +58,7 @@ QByteArray concatenation() {
     return out;
 }
 
-// Offset of each TU's first byte within the concatenation — the eleven
+// Offset of each TU's first byte within the concatenation — the
 // insertion points INV-10 is about.
 std::vector<qsizetype> tuHeadOffsets() {
     std::vector<qsizetype> heads;
@@ -144,8 +144,8 @@ TEST(RcTuSplit, TuOrdinalMarkersAscend) {
 
     qsizetype prev = -1;
     for (qsizetype k = 1; k <= n; ++k) {
-        // N is derived, never the literal 11 — a twelfth TU is an expected
-        // event and must not require editing this case.
+        // N is derived, never a literal — a new TU is an expected event and
+        // must not require editing this case.
         const QByteArray marker =
             QStringLiteral("TU %1/%2").arg(k).arg(n).toUtf8();
 

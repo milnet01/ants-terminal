@@ -6,13 +6,13 @@
 ## Why this exists
 
 `src/remotecontrol.cpp` was one 24,752-line translation unit. ANTS-3833 cut it
-into eleven, and the cut is only safe while six properties keep holding. Each
+into several, and the cut is only safe while six properties keep holding. Each
 of them fails *silently* — the build stays green, the suite stays green, and
 the tests quietly stop testing what they claim to.
 
 The shared failure is that ~130 test files read the RemoteControl source as
 **text** and assert things about it. `ants_test::slurpRemoteControl()` hands
-them the eleven TUs concatenated in cut order, so those scrapes still see one
+them every TU concatenated in cut order, so those scrapes still see one
 continuous class. Every case below defends one way that concatenation can stop
 being faithful.
 
@@ -20,8 +20,8 @@ being faithful.
 
 Each case derives its expectations from `ANTS_RC_SOURCES` — the compile
 definition CMake builds from the `ANTS_RC_SOURCES_REL` list. **No case
-hard-codes eleven.** § 2.2 of the parent spec expects a twelfth TU once one
-reaches the line cap, and a case that has to be edited when that happens is a
+hard-codes the TU count.** § 2.2 of the parent spec expects a new TU whenever
+one reaches the line cap, and a case that has to be edited when that happens is a
 case that will be edited wrongly.
 
 - **INV-3 — `TuOrdinalMarkersAscend`.** Each listed TU carries a `TU k/N` head

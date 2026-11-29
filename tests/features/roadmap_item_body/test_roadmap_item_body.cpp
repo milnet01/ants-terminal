@@ -29,8 +29,8 @@
 
 namespace {
 
-// ANTS-3833 — the basenames of the eleven RemoteControl TUs, DERIVED from the
-// declared list rather than hard-coded, so a twelfth TU needs no edit here and
+// ANTS-3833 — the basenames of the RemoteControl TUs, DERIVED from the
+// declared list rather than hard-coded, so a new TU needs no edit here and
 // cannot be exempted by accident: a file absent from ANTS_RC_SOURCES is not on
 // this list however it is named.
 QStringList rcTranslationUnits() {
@@ -370,7 +370,7 @@ TEST(RoadmapItemBody, Inv2SingleGrammar) {
     // fixed). ANTS-5485 removed roadmap_branch_drift's rxCommitSha; ANTS-5673
     // merged changelog_log's two rxBoldLayman copies into that one helper.
     //
-    // ANTS-3833 — counted across the ELEVEN TUs rather than against one
+    // ANTS-3833 — counted across ALL the TUs rather than against one
     // filename. The split moved these three bodies to sibling TUs without
     // touching a byte of them, and a per-file exemption reads that as three new
     // offenders. The number is what this asserts; which TU holds each site is

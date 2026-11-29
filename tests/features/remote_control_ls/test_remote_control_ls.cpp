@@ -116,7 +116,7 @@ static int runMain() {
     }
 
     // INV-7: CMakeLists.txt wires the RemoteControl sources into the build.
-    // ANTS-3833 — the implementation is eleven TUs, named once by the
+    // ANTS-3833 — the implementation spans several TUs, named once by the
     // ANTS_RC_SOURCES_REL list that ants_core_lib consumes. Asserting on the
     // list rather than on one filename is what the split made this mean, and
     // it is the stronger check: a TU added to add_library() but omitted from

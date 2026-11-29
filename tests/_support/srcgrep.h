@@ -64,7 +64,7 @@ inline std::string slurpSourceList(const char *list) {
     return out;
 }
 
-// ANTS-3833 — the RemoteControl implementation is eleven translation units.
+// ANTS-3833 — the RemoteControl implementation spans several translation units.
 // A scrape that reads one of them reads a fraction of the class: a verb that
 // moved to a sibling TU is indistinguishable from a verb that was deleted.
 // Reads every path in ANTS_RC_SOURCES, in that order — the order they were
