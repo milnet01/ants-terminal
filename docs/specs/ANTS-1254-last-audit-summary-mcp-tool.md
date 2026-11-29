@@ -16,7 +16,8 @@ member here).
 `{projectPath}/.audit_cache/`:
 
 - `audit-YYYYMMDD-HHmmss.sarif` — machine-readable, typically
-  50-500 KiB (SARIF v2.1.0; mode 0600 — see `auditdialog.cpp:3357-3367`).
+  50-500 KiB (SARIF v2.1.0; mode 0600 — see `AuditDialog::saveReportPrivately`
+  in `auditdialog_export.cpp`).
 - `audit-YYYYMMDD-HHmmss.html` — single-file HTML report.
 
 When Claude (or any MCP consumer) needs to consult "what's broken
@@ -184,12 +185,12 @@ Body (sketch):
 3. **Build the rule index first.** Walk
    `runs[0].tool.driver.rules[]` and key `properties.severity`
    (uppercase string — same 5 labels emitted by
-   `auditdialog::severityLabel` at `auditdialog.cpp:4062`) by
+   `auditdialogdetail::severityLabel` in `auditdialog.cpp`) by
    `rule.id`. The engine carries its own copy of the
    enum→string map because `severityLabel` in the dialog is `static`
    (file-local) and not callable from `auditengine.cpp`. This is the
    only place severity lives in current emit
-   (`auditdialog.cpp:5053`); results don't carry it. Ignore
+   (the rule catalogue in `AuditDialog::exportSarif`); results don't carry it. Ignore
    `runs[1..]` (current emit is single-run; INV-1 sets the
    canonical contract).
 4. Walk `runs[0].results[]`. For each:
@@ -218,7 +219,7 @@ Body (sketch):
    `.audit_cache` dir **whose embedded timestamp is within ±60 s of
    the SARIF's** — the SARIF and HTML buttons each call
    `QDateTime::currentDateTime()` independently
-   (`auditdialog.cpp:3344-3349` vs `:3375-3380`), so a same-session
+   (each through its own `AuditDialog::saveReportPrivately` call), so a same-session
    pair typically has a few seconds of skew but rarely more than a
    minute. The ±60 s bound prevents silent return of a stale
    90-day-old report when no current sibling exists. If neither
@@ -323,7 +324,7 @@ m_claudeIntegration->registerToolProvider("last_audit_summary",
   lexicographic-max**, not mtime. Filename embeds
   `YYYYMMDD-HHmmss` so byte-sort = chronological. mtime is unsafe
   (tar restore / `touch -d` / clock skew). **Same-second exports
-  collide on disk** because `auditdialog.cpp:3347-3349` builds the
+  collide on disk** because `AuditDialog::saveReportPrivately` builds the
   timestamp at second granularity from `QDateTime::currentDateTime()`
   and writes via `QSaveFile` (atomic rename) — the second export
   silently overwrites the first. The tool surfaces whatever ends up
@@ -331,8 +332,8 @@ m_claudeIntegration->registerToolProvider("last_audit_summary",
   invalidates correctly because the second write resets mtime.
 - **INV-7.** `top_findings[].file` is whatever SARIF carries in
   `artifactLocation.uri` (typically project-relative; auditdialog
-  does not absolutise — `auditdialog.cpp:5071` writes `f.file`
-  as-is). The tool does **not** rewrite paths — caller resolves
+  does not absolutise — `AuditDialog::exportSarif` passes `f.file` to
+  `AuditEngine::sarifArtifactLocation`, which percent-encodes it). The tool does **not** rewrite paths — caller resolves
   against `cwd`.
 - **INV-8.** `severity_floor` validation runs **before** disk
   scanning. Saves a `readdir` on the bad-input path. Comparison is
@@ -444,7 +445,7 @@ runtime cost is unchanged.
 | SARIF file mode != 0600 (older audit run) | INV-5 narrative still holds (UDS gate is the real fence); tool reads whatever the FS hands it. |
 | Empty `runs[]` SARIF | INV-10: `not_audited`. |
 | Caller passes negative `top_n` | Clamp to 0 (returns empty `top_findings[]`, `counts` still populated — useful for "are there any?" probes). |
-| Confidence absent (or unenriched) on a finding | The SARIF `properties.confidence` key is always present in current emit (`auditdialog.cpp:5099`), but may carry the in-memory default `-1` (`auditengine.h:98`) when the finding wasn't enriched. Spec response also reports `-1` if a foreign / older SARIF lacks the key entirely. Sort puts `-1` last either way. |
+| Confidence absent (or unenriched) on a finding | The SARIF `properties.confidence` key is always present in current emit (`AuditDialog::exportSarif`), but may carry the in-memory default `-1` (`Finding::confidence` in `auditengine.h`) when the finding wasn't enriched. Spec response also reports `-1` if a foreign / older SARIF lacks the key entirely. Sort puts `-1` last either way. |
 
 ## 9. Out of scope (V1)
 
@@ -454,7 +455,7 @@ runtime cost is unchanged.
   emits). If 2.2 is added later, parser bumps the schema check.
 - **Per-rule severity overrides.** SARIF carries
   `properties.severity` (the 5-level internal taxonomy) on each
-  **rule** (`auditdialog.cpp:5050`); the tool resolves it per
+  **rule** (`AuditDialog::exportSarif`); the tool resolves it per
   finding via the rule index built in § 3.1 step 3. Callers that
   want the resolved value sort/filter on `top_findings[].severity`.
   No new arg here.
