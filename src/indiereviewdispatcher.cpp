@@ -43,6 +43,13 @@ namespace IndieReviewDispatcher {
 
 namespace {
 
+// ANTS-1352 INV-14 — the model context window assumed, in tokens, shared by
+// the brief and the reply (`max_tokens`). Not read from the model: raise it
+// when the dispatch model's window grows.
+constexpr qint64 kAssumedContextTokens = 175000;
+// The rough bytes-per-token ratio the prompt budget converts with.
+constexpr qint64 kBytesPerToken = 4;
+
 // ANTS-1352 INV-9 — process-global in-flight counter. Atomic so
 // inFlightCountForTest() is race-free across the dispatch thread
 // and the probing test thread.
@@ -320,15 +327,18 @@ DispatchResult dispatchLanes(const DispatchRequest &req) {
         lr.name = req.lanes[i].name;
         r.reports.append(lr);
 
-        // INV-14 — pre-flight prompt-size budget. Rough 4 chars/token.
+        // INV-14 — pre-flight prompt-size budget: what the context window
+        // leaves after the reply's max_tokens, converted to bytes.
         const qint64 promptBytes = req.lanes[i].brief.toUtf8().size();
-        const qint64 budgetBytes = qint64(175000 - req.maxTokens) * 4;
+        const qint64 budgetBytes =
+            (kAssumedContextTokens - req.maxTokens) * kBytesPerToken;
         if (promptBytes > budgetBytes) {
             r.reports[i].status = QStringLiteral("prompt_too_large");
             r.reports[i].error  = QStringLiteral(
                 "brief is %1 bytes; budget is %2 bytes "
-                "(175000 - max_tokens, 4 chars/token)")
-                    .arg(promptBytes).arg(budgetBytes);
+                "(%3 - max_tokens, %4 chars/token)")
+                    .arg(promptBytes).arg(budgetBytes)
+                    .arg(kAssumedContextTokens).arg(kBytesPerToken);
             continue;
         }
         queue.enqueue(i);

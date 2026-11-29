@@ -1009,7 +1009,10 @@ QList<Citation> extractFileLineCitations(const QString &projectPath,
     QList<Citation> out;
     if (report.isEmpty()) return out;
 
-    // A report longer than kMaxScanBytes is scanned only up to it.
+    // A report longer than kMaxScanBytes is scanned only up to it. Here the
+    // cap counts UTF-16 characters, not bytes, so a non-ASCII report scans
+    // more than 64 KiB of UTF-8; the MCP handler's truncation flag counts the
+    // same way (remotecontrol_review.cpp).
     QString scope = report;
     if (scope.size() > kMaxScanBytes) scope = scope.left(kMaxScanBytes);
 
@@ -1116,6 +1119,83 @@ QList<Citation> extractFileLineCitations(const QString &projectPath,
     return out;
 }
 
+namespace {
+
+using CitationKey = QPair<QString, int>;   // (file, line); line -1 = bare file
+
+// ANTS-4817 — group the citations that did NOT agree exactly, by proximity
+// within one file: consecutive lines no more than `window` apart, cited by at
+// least `minLanes` distinct lanes. A (file, line) in `claimed` is excluded, so
+// a caller that claims more lines between two calls gets fewer groups from
+// the second; corroboratedFindings relies on that to report no group twice.
+QList<CorroborateNearMiss> proximityGroups(
+    const QHash<CitationKey, QSet<QString>> &coverage,
+    const QHash<CitationKey, QHash<QString, QString>> &contexts,
+    const QSet<CitationKey> &claimed,
+    int minLanes,
+    int window) {
+    QList<CorroborateNearMiss> groups;
+    if (window <= 0) return groups;
+    // file -> the unclaimed (line, lanes) rows, sorted by line.
+    QHash<QString, QList<QPair<int, QSet<QString>>>> missed;
+    for (auto it = coverage.constBegin(); it != coverage.constEnd(); ++it) {
+        if (claimed.contains(it.key())) continue;
+        if (it.key().second < 0) continue;   // bare-file citation
+        missed[it.key().first].append({it.key().second, it.value()});
+    }
+    for (auto it = missed.begin(); it != missed.end(); ++it) {
+        auto &rows = it.value();
+        std::sort(rows.begin(), rows.end(),
+                  [](const auto &a, const auto &b) {
+                      return a.first < b.first;
+                  });
+        // Walk a window forward while consecutive lines stay within the
+        // tolerance, accumulating distinct lanes.
+        int i = 0;
+        while (i < rows.size()) {
+            int j = i;
+            QSet<QString> lanes = rows[i].second;
+            while (j + 1 < rows.size()
+                   && rows[j + 1].first - rows[j].first <= window) {
+                ++j;
+                lanes.unite(rows[j].second);
+            }
+            if (j > i && lanes.size() >= minLanes) {
+                CorroborateNearMiss g;
+                g.file     = it.key();
+                g.lineFrom = rows[i].first;
+                g.lineTo   = rows[j].first;
+                g.citingLanes = lanes.values();
+                std::sort(g.citingLanes.begin(), g.citingLanes.end());
+                for (const QString &ln : std::as_const(g.citingLanes)) {
+                    // The line and context this lane actually cited
+                    // inside the span.
+                    for (int k = i; k <= j; ++k) {
+                        if (!rows[k].second.contains(ln)) continue;
+                        g.lines << QString::number(rows[k].first);
+                        g.contexts << contexts.value({it.key(), rows[k].first})
+                                           .value(ln);
+                        break;
+                    }
+                }
+                groups.append(g);
+            }
+            i = j + 1;
+        }
+    }
+    std::sort(groups.begin(), groups.end(),
+              [](const CorroborateNearMiss &a,
+                 const CorroborateNearMiss &b) {
+        if (a.citingLanes.size() != b.citingLanes.size())
+            return a.citingLanes.size() > b.citingLanes.size();
+        if (a.file != b.file) return a.file < b.file;
+        return a.lineFrom < b.lineFrom;
+    });
+    return groups;
+}
+
+}  // namespace
+
 QList<CorroboratedFinding> corroboratedFindings(
     const QString &projectPath,
     const QHash<QString, QString> &reports,
@@ -1168,81 +1248,19 @@ QList<CorroboratedFinding> corroboratedFindings(
         out.append(cf);
     }
 
-    // ANTS-4817 — group the citations that did NOT agree exactly, by proximity
-    // within one file. One pass serves both consumers: `lineSlop` (opt-in)
-    // promotes a group to a finding naming the span, and kNearMissLines
-    // (always) reports one as advisory.
+    // ANTS-4817 — the near-miss grouping (proximityGroups, above) serves two
+    // consumers: `lineSlop` (opt-in) promotes a group to a finding naming the
+    // span, and kNearMissLines (always) reports one as advisory. Each call
+    // skips what `claimed` holds at that moment, so the run's strongest
+    // signal is never counted twice.
     //
-    // A (file, line) already claimed by an exact finding is excluded, so the
-    // run's strongest signal is never counted twice.
-    auto proximityGroups =
-        [&](int window) -> QList<CorroborateNearMiss> {
-        QList<CorroborateNearMiss> groups;
-        if (window <= 0) return groups;
-        // file -> the unclaimed (line, lanes) rows, sorted by line.
-        QHash<QString, QList<QPair<int, QSet<QString>>>> missed;
-        for (auto it = coverage.constBegin(); it != coverage.constEnd(); ++it) {
-            if (claimed.contains(it.key())) continue;
-            if (it.key().second < 0) continue;   // bare-file citation
-            missed[it.key().first].append({it.key().second, it.value()});
-        }
-        for (auto it = missed.begin(); it != missed.end(); ++it) {
-            auto &rows = it.value();
-            std::sort(rows.begin(), rows.end(),
-                      [](const auto &a, const auto &b) {
-                          return a.first < b.first;
-                      });
-            // Walk a window forward while consecutive lines stay within the
-            // tolerance, accumulating distinct lanes.
-            int i = 0;
-            while (i < rows.size()) {
-                int j = i;
-                QSet<QString> lanes = rows[i].second;
-                while (j + 1 < rows.size()
-                       && rows[j + 1].first - rows[j].first <= window) {
-                    ++j;
-                    lanes.unite(rows[j].second);
-                }
-                if (j > i && lanes.size() >= minLanes) {
-                    CorroborateNearMiss g;
-                    g.file     = it.key();
-                    g.lineFrom = rows[i].first;
-                    g.lineTo   = rows[j].first;
-                    g.citingLanes = lanes.values();
-                    std::sort(g.citingLanes.begin(), g.citingLanes.end());
-                    for (const QString &ln : std::as_const(g.citingLanes)) {
-                        // The line and context this lane actually cited
-                        // inside the span.
-                        for (int k = i; k <= j; ++k) {
-                            if (!rows[k].second.contains(ln)) continue;
-                            g.lines << QString::number(rows[k].first);
-                            g.contexts << contexts[{it.key(), rows[k].first}]
-                                               .value(ln);
-                            break;
-                        }
-                    }
-                    groups.append(g);
-                }
-                i = j + 1;
-            }
-        }
-        std::sort(groups.begin(), groups.end(),
-                  [](const CorroborateNearMiss &a,
-                     const CorroborateNearMiss &b) {
-            if (a.citingLanes.size() != b.citingLanes.size())
-                return a.citingLanes.size() > b.citingLanes.size();
-            if (a.file != b.file) return a.file < b.file;
-            return a.lineFrom < b.lineFrom;
-        });
-        return groups;
-    };
-
     // Opt-in tolerance. The default of 0 leaves every existing report meaning
     // exactly what it meant: corroboration is a claim about agreement, and a
     // tolerance that shipped on by default would redefine it for every caller
     // who never asked. Both reporting projects said so explicitly.
     if (lineSlop > 0) {
-        const auto promoted = proximityGroups(lineSlop);
+        const auto promoted = proximityGroups(coverage, contexts, claimed,
+                                              minLanes, lineSlop);
         for (const auto &g : promoted) {
             CorroboratedFinding cf;
             cf.file        = g.file;
@@ -1272,7 +1290,9 @@ QList<CorroboratedFinding> corroboratedFindings(
     // whatever is still unclaimed, and appended to stats only: `out` is
     // untouched, so what corroboration means is unchanged. A group `lineSlop`
     // already promoted is claimed above and so is not repeated here.
-    if (stats) stats->nearMisses = proximityGroups(kNearMissLines);
+    if (stats)
+        stats->nearMisses = proximityGroups(coverage, contexts, claimed,
+                                            minLanes, kNearMissLines);
     return out;
 }
 
