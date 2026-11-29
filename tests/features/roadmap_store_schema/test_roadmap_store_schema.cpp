@@ -1015,6 +1015,32 @@ TEST(RoadmapStoreSchema, Ants6649SettersRefuseAMissingRow) {
     f.store.rollback();
 }
 
+// ANTS-6965 — setElementPayload() checks the row exists, then writes outside a
+// transaction, so the row can be gone by the UPDATE. A temp trigger makes the
+// UPDATE match nothing, as a delete from another connection would: RAISE(IGNORE)
+// drops the row's change without an error, so only a check that the UPDATE
+// wrote one row can see it.
+TEST(RoadmapStoreSchema, Ants6965SetElementPayloadRefusesAVanishedRow) {
+    Fixture f;
+    QString err;
+    ASSERT_TRUE(f.store.open(&err)) << err.toStdString();
+    const qint64 sid = f.section(f.project(QStringLiteral("p")));
+    ASSERT_TRUE(f.store.addElement(sid, 0, QStringLiteral("narration"),
+                                   QStringLiteral("before"), &err))
+        << err.toStdString();
+    QSqlQuery q(RoadmapStoreTestAccess::db(f.store));
+    ASSERT_TRUE(q.exec(QStringLiteral(
+        "CREATE TEMP TRIGGER elem_vanish BEFORE UPDATE ON element BEGIN "
+        "SELECT RAISE(IGNORE); END")))
+        << q.lastError().text().toStdString();
+
+    err.clear();
+    EXPECT_FALSE(f.store.setElementPayload(sid, 0, QStringLiteral("after"), &err))
+        << "an UPDATE that wrote no row was reported as a write";
+    EXPECT_EQ(err.toStdString(), QStringLiteral("no element at section %1 position 0")
+                                     .arg(sid).toStdString());
+}
+
 // ANTS-6649 row 1339 — a prefix may end in `-<digits>` (`ANTS-99`), and its
 // ids then match `ANTS-[0-9]*`. Only an all-digit suffix counts toward ANTS.
 TEST(RoadmapStoreSchema, Ants6649LongerPrefixDoesNotFeedShorterOnesFloor) {

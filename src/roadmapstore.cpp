@@ -2153,12 +2153,10 @@ bool RoadmapStore::setElementPayload(qint64 sectionId, int position,
     q.addBindValue(stored);
     q.addBindValue(sectionId);
     q.addBindValue(position);
-    if (!q.exec()) {
-        if (error)
-            *error = lastErr(q);
-        return false;
-    }
-    return true;
+    // ANTS-6965 — the SELECT above ran in no transaction, so another
+    // connection may have deleted the row and this UPDATE matched nothing.
+    return execOneRow(q, QStringLiteral("no element at section %1 position %2")
+                             .arg(sectionId).arg(position), error);
 }
 
 bool RoadmapStore::deleteElement(qint64 sectionId, int position, QString *error) {

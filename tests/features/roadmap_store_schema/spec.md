@@ -180,3 +180,6 @@ Verified by mutating the implementation per each *Breaks when* clause:
   `history` table dropped out from under the connection) as `0`, not
   `nullopt`, and `historyWouldExceedCap()` then reads the failure as "nothing
   to compare against" and admits the write.
+- `setElementPayload()` checking only its UPDATE's `exec()` — the shape before
+  ANTS-6965 — → `Ants6965SetElementPayloadRefusesAVanishedRow` gets `true` for
+  an UPDATE that a temp trigger made match no row.
