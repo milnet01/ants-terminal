@@ -59,6 +59,10 @@ namespace {
 //                     INV-20/ANTS-5008: only the client itself, not the
 //                     server closing the socket, may be what ends the
 //                     transfer once the cap is hit).
+//   RespondInPieces — same as Respond, but writes `response` in pieces of
+//                     `pieceBytes`, one per service() call, and disconnects
+//                     after the last (for ANTS-7006: bytes arrive while a
+//                     parsed prefix is still buffered).
 //
 // The client (QNetworkAccessManager) shares this thread, so it only
 // ever progresses while the Qt event loop runs — waitUntil() pumps
@@ -67,10 +71,12 @@ namespace {
 // that blocks the very event loop the client needs to connect.
 class FakeHttpServer {
 public:
-    enum class Mode { Hold, Respond, RespondKeepOpen };
+    enum class Mode { Hold, Respond, RespondKeepOpen, RespondInPieces };
 
-    explicit FakeHttpServer(Mode mode, QByteArray response = QByteArray())
-        : m_mode(mode), m_response(std::move(response)) {
+    explicit FakeHttpServer(Mode mode, QByteArray response = QByteArray(),
+                            qsizetype pieceBytes = 0)
+        : m_mode(mode), m_response(std::move(response)),
+          m_pieceBytes(pieceBytes) {
         m_listening = m_server.listen(QHostAddress::LocalHost, 0);
     }
 
@@ -99,6 +105,10 @@ private:
     void service() {
         if (!m_socket && m_server.hasPendingConnections())
             m_socket = m_server.nextPendingConnection();
+        if (m_socket && m_responded && m_mode == Mode::RespondInPieces) {
+            writeNextPiece();
+            return;
+        }
         if (!m_socket || m_responded) return;
 
         m_buffer += m_socket->readAll();
@@ -126,13 +136,26 @@ private:
             m_responded = true;
             // Deliberately no disconnectFromHost() — the whole point of
             // this mode is that the server never ends the connection.
+        } else if (m_mode == Mode::RespondInPieces) {
+            m_responded = true;
+            writeNextPiece();
         }
         // Mode::Hold: the full request has arrived; deliberately never
         // answer it, so the reply stays in flight.
     }
 
+    void writeNextPiece() {
+        if (m_writePos >= m_response.size()) return;
+        m_socket->write(m_response.mid(m_writePos, m_pieceBytes));
+        m_socket->flush();
+        m_writePos += m_pieceBytes;
+        if (m_writePos >= m_response.size()) m_socket->disconnectFromHost();
+    }
+
     Mode        m_mode;
     QByteArray  m_response;
+    qsizetype   m_pieceBytes = 0;
+    qsizetype   m_writePos = 0;
     bool        m_listening = false;
     QTcpServer  m_server;
     QTcpSocket *m_socket = nullptr;
@@ -618,6 +641,66 @@ TEST(LlmClient, INV18_DrainReassemblesMultiTickSse) {
 
     EXPECT_TRUE(captured.ok) << captured.error.toStdString();
     EXPECT_FALSE(captured.truncated);
+    EXPECT_EQ(captured.text.toStdString(), expected.toStdString());
+}
+
+// INV-22 (ANTS-7006) — consumeLines() keeps its read offset across ticks
+// and drops the parsed prefix only once it is at least as long as the
+// rest, instead of shifting the whole buffer down every 256-line tick. The
+// server writes the reply in pieces of more than 256 lines, cut mid-line
+// and mid-character, so bytes are appended while a parsed prefix is still
+// buffered. Every line must still arrive once, in order, as one chunk().
+TEST(LlmClient, Ants7006_OffsetAcrossTicksDeliversEveryLineOnce) {
+    constexpr int kLines = 3000;
+    QString expected;
+    QByteArray sseBody;
+    for (int i = 0; i < kLines; ++i) {
+        // "é" is two UTF-8 bytes, so some piece cuts land inside it.
+        const QString piece =
+            QString::number(i) + QStringLiteral("\u00e9") + QStringLiteral(",");
+        expected += piece;
+        sseBody += "data: {\"choices\":[{\"delta\":{\"content\":\"" +
+                   piece.toUtf8() + "\"}}]}\n";
+    }
+    sseBody += "data: [DONE]\n";
+
+    const QByteArray response =
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+        "Connection: close\r\n\r\n" +
+        sseBody;
+
+    // ~50-byte lines: each piece holds well over 256 of them, and an odd
+    // size so the cuts drift across line and character boundaries.
+    constexpr qsizetype kPieceBytes = 40007;
+    FakeHttpServer server(FakeHttpServer::Mode::RespondInPieces, response,
+                          kPieceBytes);
+    ASSERT_TRUE(server.isListening());
+
+    LlmClient client;
+    LlmResult captured;
+    int finishedCount = 0;
+    int chunkCount = 0;
+    QString streamed;
+    QObject::connect(&client, &LlmClient::chunk, &client,
+                     [&](const QString &d) { streamed += d; ++chunkCount; });
+    QObject::connect(&client, &LlmClient::finished, &client,
+                     [&](const LlmResult &r) { captured = r; ++finishedCount; });
+
+    LlmRequest req;
+    req.endpoint =
+        QString("http://127.0.0.1:%1/v1/chat/completions").arg(server.port());
+    req.model = QStringLiteral("test-model");
+    req.systemPrompt = QStringLiteral("sys");
+    req.userPrompt = QStringLiteral("user");
+    client.send(req);
+
+    ASSERT_TRUE(server.waitUntil([&]() { return finishedCount == 1; }, 15000))
+        << "client never reported finished()";
+
+    EXPECT_TRUE(captured.ok) << captured.error.toStdString();
+    EXPECT_FALSE(captured.truncated);
+    EXPECT_EQ(chunkCount, kLines);
+    EXPECT_EQ(streamed.toStdString(), expected.toStdString());
     EXPECT_EQ(captured.text.toStdString(), expected.toStdString());
 }
 

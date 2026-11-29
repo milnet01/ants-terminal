@@ -277,6 +277,7 @@ void LlmClient::send(const LlmRequest &req) {
     abort();
     ++m_sendGeneration;   // ANTS-2019 — invalidate any pending deferred error
     m_sseLineBuffer.clear();
+    m_sseReadPos = 0;
     m_text.clear();
     m_textBytes = 0;  // ANTS-1846 — reset the byte counter alongside m_text
     m_truncated = false;
@@ -355,8 +356,15 @@ void LlmClient::drain() {
     // and treats a mangled answer as whole (ANTS-1754).
     // Cap per-tick iterations + re-arm via singleShot(0) so a flood of
     // tiny SSE lines can't hold the event loop (UI freeze).
+    // ANTS-7006 — drop the parsed prefix first, so the cap bounds the
+    // buffer itself and counts only bytes not yet parsed.
+    if (m_sseLineBuffer.size() > kMaxBytes && m_sseReadPos > 0) {
+        m_sseLineBuffer.remove(0, m_sseReadPos);
+        m_sseReadPos = 0;
+    }
     if (m_sseLineBuffer.size() > kMaxBytes) {
         m_sseLineBuffer.clear();
+        m_sseReadPos = 0;
         if (!m_truncated) {
             m_truncated = true;
             m_text += QStringLiteral("\n[response truncated]");
@@ -381,9 +389,12 @@ void LlmClient::drain() {
 }
 
 bool LlmClient::consumeLines(int maxLines) {
-    // ANTS-5005 — walk by offset and trim once: a per-line mid() copied the
-    // whole remaining buffer for every line.
-    qsizetype consumed = 0;
+    // ANTS-5005 — walk by offset: a per-line mid() copied the whole
+    // remaining buffer for every line. ANTS-7006 — the offset survives
+    // across ticks, and the parsed prefix is dropped only once it is at
+    // least as long as what is left, so a large backlog is not shifted
+    // down on every tick.
+    qsizetype consumed = m_sseReadPos;
     for (int processed = 0; processed < maxLines; ++processed) {
         const qsizetype nlPos = m_sseLineBuffer.indexOf('\n', consumed);
         if (nlPos < 0) break;
@@ -401,8 +412,12 @@ bool LlmClient::consumeLines(int maxLines) {
         if (accumulateCapped(m_text, m_textBytes, m_truncated, delta))
             emit chunk(delta);
     }
-    m_sseLineBuffer.remove(0, consumed);
-    return m_sseLineBuffer.contains('\n');
+    if (consumed >= m_sseLineBuffer.size() - consumed) {
+        m_sseLineBuffer.remove(0, consumed);
+        consumed = 0;
+    }
+    m_sseReadPos = consumed;
+    return m_sseLineBuffer.indexOf('\n', m_sseReadPos) >= 0;
 }
 
 void LlmClient::onFinished() {

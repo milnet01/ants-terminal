@@ -110,11 +110,19 @@ without a live network.
   predicate would otherwise fire), and for an endpoint carrying URL
   userinfo. See `docs/specs/ANTS-5010-plaintext-prompt-warning.md` § 2.1 for
   the exact wording and § 3 INV-1 for the full contract.
+- **INV-22** (ANTS-7006) — `consumeLines()` keeps its read offset across
+  ticks and drops the parsed prefix of `m_sseLineBuffer` only once it is at
+  least as long as the unparsed rest, so a large backlog is not shifted
+  down on every 256-line tick. A reply written in pieces of more than 256
+  lines, cut mid-line and mid-character, still delivers every line once, in
+  order, as one `chunk()` each. The `kMaxBytes` cap still bounds the whole
+  buffer and counts only unparsed bytes: `drain()` drops the parsed prefix
+  before checking it. *Test:* `Ants7006_OffsetAcrossTicksDeliversEveryLineOnce`.
 
 ## Test notes
 
 Most cases are static-helper + scrub only — no live network, no event
-loop. INV-17, INV-18, INV-19 and INV-20 are the exception: they need a
+loop. INV-17 to INV-20 and INV-22 are the exception: they need a
 real `QNetworkReply` in flight, which the static kernels can't produce, so
 they drive `LlmClient::send` against a fake HTTP server (`FakeHttpServer`,
 in the test file's anonymous namespace) bound to `127.0.0.1` (loopback).
@@ -126,6 +134,9 @@ INV-20's server holds the connection open (`FakeHttpServer` mode
 `RespondKeepOpen`), so only the client can end the transfer. Its request
 sets `timeoutMs` well past the test's wait bound, so the transfer timeout
 cannot be what ends it.
+
+INV-22's server writes the reply in pieces (`FakeHttpServer` mode
+`RespondInPieces`), one per pass of `waitUntil()`.
 
 ## ANTS-5105 — an unrecognised successful reply
 

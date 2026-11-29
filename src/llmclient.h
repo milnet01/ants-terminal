@@ -151,6 +151,7 @@ private:
     // previously rejected endpoint.
     quint64        m_sendGeneration = 0;
     QByteArray     m_sseLineBuffer;   // buffers incomplete SSE lines
+    qsizetype      m_sseReadPos = 0;  // ANTS-7006 — first unparsed byte of m_sseLineBuffer
     QString        m_text;            // accumulated assistant content
     qint64         m_textBytes = 0;   // running UTF-8 byte total of m_text (ANTS-1846)
     bool           m_truncated = false;
