@@ -1029,7 +1029,7 @@ if [ "$have_jq" -eq 1 ]; then
     # including the line where brace depth returns to zero), feed to
     # `jq empty`.
     dry_out="$(bash "$INSTALLER" --dry-run --target "$tmp/settings.json" --hooks-dir "$tmp/hooks" 2>/dev/null)"
-    if printf '%s\n' "$dry_out" | awk '
+    dry_json="$(printf '%s\n' "$dry_out" | awk '
         /^\{/ { in_json=1 }
         in_json {
             print
@@ -1039,10 +1039,24 @@ if [ "$have_jq" -eq 1 ]; then
                 else if (c == "}") depth--
             }
             if (depth == 0 && in_json) exit
-        }' | jq empty 2>/dev/null; then
+        }')"
+    if printf '%s\n' "$dry_json" | jq empty 2>/dev/null; then
         pass "install-hooks --dry-run emits parseable JSON"
     else
         fail "install-hooks --dry-run emitted unparseable JSON"
+    fi
+
+    # ANTS-6973 — the installer copies every hooks/ants-*.sh, so each one
+    # must be a hook it registers, or it is copied and never run.
+    registered="$(printf '%s\n' "$dry_json" | jq -r '[.hooks[][].hooks[].command | split("/") | last] | unique | .[]' 2>/dev/null)"
+    unregistered=""
+    for f in "$HOOKS_DIR"/ants-*.sh; do
+        printf '%s\n' "$registered" | grep -qxF "${f##*/}" || unregistered="$unregistered ${f##*/}"
+    done
+    if [ -n "$registered" ] && [ -z "$unregistered" ]; then
+        pass "install-hooks registers every hooks/ants-*.sh it copies"
+    else
+        fail "install-hooks copies but never registers:${unregistered:- (no hooks read from the dry run)}"
     fi
 
     # Live install.

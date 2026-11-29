@@ -52,7 +52,9 @@ passes, non-zero (with FAIL lines on stderr) otherwise.
     against a tmp target produces JSON the post-install validator
     parses; live install + uninstall round-trips back to removing
     the sentinel key; a re-run on top of an existing install is
-    idempotent (INV-1).
+    idempotent (INV-1). Every `hooks/ants-*.sh` the installer copies
+    is a hook its dry run registers, so none is copied and never run
+    (ANTS-6973).
 13. **INV-5 (symlink abort).** `tools/install-hooks.sh` against a
     target that `lstat`s as a symlink exits non-zero with a
     descriptive message — verified inside the install-hooks

@@ -9,6 +9,7 @@
 #include "../../_support/srcgrep.h"
 
 #include <QString>
+#include <QTemporaryDir>
 
 #include <string>
 
@@ -203,6 +204,36 @@ TEST(mcp_test_audit_trio, Inv13PrePassNoMatchedText) {
     expect(!contains(body, "o[\"line_content\""),
            "INV-13: NO line_content emission");
     EXPECT_EQ(0, expect_failures());
+}
+
+// INV-14 (ANTS-6973) — a caller_cwd that is not a directory refuses bad_path
+// with the same message from all four verbs: the verb, the path, the reason.
+// fold_in's used to leave out the path.
+TEST(mcp_test_audit_trio, Inv14BadCallerCwdNamesThePath) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString missing = tmp.path() + QStringLiteral("/no-such-dir");
+    const auto expected = [&](const char *verb) {
+        return QStringLiteral("%1: caller_cwd \"%2\" does not canonicalise to "
+                              "an existing directory")
+            .arg(QLatin1String(verb), missing);
+    };
+    TestAuditEngine::PartitionRequest pq;  pq.callerCwd = missing;
+    TestAuditEngine::BriefRequest bq;      bq.callerCwd = missing;
+    TestAuditEngine::SynthRequest sq;      sq.callerCwd = missing;
+    TestAuditEngine::FoldInRequest fq;     fq.callerCwd = missing;
+    const auto p = TestAuditEngine::partition(pq);
+    const auto b = TestAuditEngine::brief(bq);
+    const auto s = TestAuditEngine::synthesize(sq);
+    const auto f = TestAuditEngine::foldIn(fq);
+    EXPECT_FALSE(p.ok); EXPECT_EQ(p.code, QStringLiteral("bad_path"));
+    EXPECT_FALSE(b.ok); EXPECT_EQ(b.code, QStringLiteral("bad_path"));
+    EXPECT_FALSE(s.ok); EXPECT_EQ(s.code, QStringLiteral("bad_path"));
+    EXPECT_FALSE(f.ok); EXPECT_EQ(f.code, QStringLiteral("bad_path"));
+    EXPECT_EQ(p.error, expected("test_audit_partition"));
+    EXPECT_EQ(b.error, expected("test_audit_brief"));
+    EXPECT_EQ(s.error, expected("test_audit_synthesis_prompt"));
+    EXPECT_EQ(f.error, expected("test_audit_fold_in"));
 }
 
 // INV-15 — mtime recheck rate-limit constant.

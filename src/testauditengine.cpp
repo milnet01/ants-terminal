@@ -1168,14 +1168,16 @@ int scanChunkReport(const QString &contents, SeverityHistogram &hist) {
 }
 
 // INV-14 — caller_cwd → canonical project root. Empty when it is not an
-// existing directory, with a bad_path refusal carrying `error` filled into `r`.
+// existing directory, with a bad_path refusal naming `verb` and the path in `r`.
 template <typename Result>
 QString canonicalRootOrRefuse(const QString &callerCwd, Result &r,
-                              const QString &error) {
+                              const char *verb) {
     const QString canon = QFileInfo(callerCwd).canonicalFilePath();
     if (!canon.isEmpty() && QFileInfo(canon).isDir()) return canon;
     r.ok = false; r.code = QStringLiteral("bad_path");
-    r.error = error;
+    r.error = QStringLiteral("%1: caller_cwd \"%2\" does not canonicalise to an "
+                             "existing directory")
+                  .arg(QLatin1String(verb), callerCwd);
     return {};
 }
 
@@ -1246,9 +1248,7 @@ QStringList walkTestFiles(const QString &projectRoot,
 
 PartitionResult partition(const PartitionRequest &req) {
     PartitionResult r;
-    const QString canon = canonicalRootOrRefuse(req.callerCwd, r,
-        QStringLiteral("test_audit_partition: caller_cwd \"%1\" does not "
-                       "canonicalise to an existing directory").arg(req.callerCwd));
+    const QString canon = canonicalRootOrRefuse(req.callerCwd, r, "test_audit_partition");
     if (canon.isEmpty()) return r;
     // INV-14 — scope:"files:..." backslash check.
     if (req.scope.startsWith(QLatin1String("files:")) &&
@@ -1576,9 +1576,7 @@ PartitionResult partition(const PartitionRequest &req) {
 
 BriefResult brief(const BriefRequest &req) {
     BriefResult r;
-    const QString canon = canonicalRootOrRefuse(req.callerCwd, r,
-        QStringLiteral("test_audit_brief: caller_cwd \"%1\" does not "
-                       "canonicalise to an existing directory").arg(req.callerCwd));
+    const QString canon = canonicalRootOrRefuse(req.callerCwd, r, "test_audit_brief");
     if (canon.isEmpty()) return r;
     if (req.partitionToken.isEmpty()) {
         r.ok = false; r.code = QStringLiteral("missing_field");
@@ -1655,9 +1653,7 @@ BriefResult brief(const BriefRequest &req) {
 
 SynthResult synthesize(const SynthRequest &req) {
     SynthResult r;
-    const QString canon = canonicalRootOrRefuse(req.callerCwd, r,
-        QStringLiteral("test_audit_synthesis_prompt: caller_cwd \"%1\" does "
-                       "not canonicalise to an existing directory").arg(req.callerCwd));
+    const QString canon = canonicalRootOrRefuse(req.callerCwd, r, "test_audit_synthesis_prompt");
     if (canon.isEmpty()) return r;
     if (req.partitionToken.isEmpty()) {
         r.ok = false; r.code = QStringLiteral("missing_field");
@@ -2059,8 +2055,7 @@ FoldInResult foldIn(const FoldInRequest &req) {
     FoldInResult r;
     const auto lockWait = req.interactive ? RoadmapFoldIn::LockWait::Interactive
                                           : RoadmapFoldIn::LockWait::Standard;
-    const QString canon = canonicalRootOrRefuse(req.callerCwd, r,
-        QStringLiteral("test_audit_fold_in: caller_cwd does not canonicalise"));
+    const QString canon = canonicalRootOrRefuse(req.callerCwd, r, "test_audit_fold_in");
     if (canon.isEmpty()) return r;
     // ANTS-3498 — a non-empty id_prefix override must match the canonical
     // prefix grammar (ANTS-3492) or the fold-in would stamp non-canonical ids.
