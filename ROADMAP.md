@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7133 -->
+<!-- ants-roadmap-id-high-water: ANTS=7134 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -100934,6 +100934,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** A test file's summary lists every rule it checks.
   Kind: doc-fix.
   Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7134] **mcp-error-codes.md has a row for unknown_op, the code tool_info answers for an op the named verb lacks.**
+  Found while fixing ANTS-6998. src/mcptoolinfo.cpp refuses unknown_op (with ops[]) when tool_info names an op the verb does not have; the authoritative taxonomy has no row for it.
+  **Layman:** The error-code reference lists one code the tools already use.
+  Kind: doc-fix.
+  Source: ANTS-6998 fix 2026-11-29.
 
 ### Readability (2026-11-06 review)
 
