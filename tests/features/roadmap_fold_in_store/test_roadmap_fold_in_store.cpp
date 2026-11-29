@@ -257,6 +257,21 @@ TEST_F(RoadmapFoldInStore, Inv8IdPastIntMaxKeepsItsWidth) {
     EXPECT_TRUE(readFile(roadmap).contains("[DEMO-2147483648]"));
 }
 
+// INV-9 (ANTS-7025)
+TEST_F(RoadmapFoldInStore, Inv9AnUnreadableFloorRefuses) {
+    migrate();
+    const QByteArray before = readFile(roadmap);
+    struct Reset {
+        ~Reset() { RoadmapFoldIn::testing::forceStoreFloorFail = false; }
+    } reset;
+    RoadmapFoldIn::testing::forceStoreFloorFail = true;
+    EXPECT_FALSE(foldIn(kHeading, QString::fromUtf8(
+        "- \xF0\x9F\x93\x8B **No id given.**\n"
+        "  Kind: audit-fix.\n"
+        "  Source: audit-2026-10-31.\n")));
+    EXPECT_EQ(readFile(roadmap), before);
+}
+
 // INV-7
 TEST_F(RoadmapFoldInStore, Inv7MarkdownProjectIsSpliced) {
     ASSERT_TRUE(foldIn(kHeading, kBlock));

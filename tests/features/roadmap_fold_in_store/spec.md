@@ -38,3 +38,7 @@ the block is spliced into the file after the heading.
 
 **INV-8 — an id past INT_MAX is whole (ANTS-7024).** A bullet with no id, folded in
 while the store's floor is 2147483647, gets `DEMO-2147483648`, not a truncated id.
+
+**INV-9 — an unreadable floor refuses (ANTS-7025).** When the store cannot say which
+ids are held, the fold-in returns false and leaves the file as it was, rather than
+counting from 0.

@@ -199,6 +199,9 @@ namespace testing {
 extern void (*beforeStaleLockRename)(const QString &lockPath);
 // True when the lock at `lockPath` was abandoned and has been removed.
 bool stealStaleRenameLock(const QString &lockPath);
+// ANTS-7025 — true makes a store fold-in's allocation-floor read report a
+// failure; false in production.
+extern bool forceStoreFloorFail;
 }  // namespace testing
 
 } // namespace RoadmapFoldIn

@@ -38,6 +38,7 @@ namespace RoadmapFoldIn {
 
 namespace testing {
 void (*beforeStaleLockRename)(const QString &lockPath) = nullptr;
+bool forceStoreFloorFail = false;
 }  // namespace testing
 
 namespace {
@@ -962,7 +963,16 @@ private:
         QString prefix = stored.value_or(QString());
         if (prefix.isEmpty()) prefix = sniffIdPrefix(m_root);
         const QString idLead = prefix + QLatin1Char('-');
-        qint64 highest = m_store.allocationFloor(m_projectId, prefix, err);
+        // ANTS-7025 — a floor that could not be read answers 0, so it refuses
+        // rather than reissue held ids.
+        QString floorErr;
+        qint64 highest = m_store.allocationFloor(m_projectId, prefix, &floorErr);
+        if (testing::forceStoreFloorFail)
+            floorErr = QStringLiteral("forced allocation-floor failure (test)");
+        if (!floorErr.isEmpty()) {
+            if (err) *err = floorErr;
+            return false;
+        }
         for (const auto &it : m_plan.items) {
             if (it.id.startsWith(idLead))
                 highest = std::max(highest, it.id.mid(idLead.size()).toLongLong());
