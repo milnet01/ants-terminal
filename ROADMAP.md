@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7097 -->
+<!-- ants-roadmap-id-high-water: ANTS=7101 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -97737,10 +97737,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: session-338-2026-11-25 (found closing the 2026-11-06 comment bundles).
   Lanes: vt-parser-pty.
 
-- 📋 [ANTS-6928] **PassHeadingWrite reads the system date directly instead of RoadmapClock::today().**
+- ✅ [ANTS-6928] **PassHeadingWrite reads the system date directly instead of RoadmapClock::today().**
   src/passheadingwrite.cpp calls QDate::currentDate(). Route both calls
   through RoadmapClock::today(); ANTS-6573 row 682 narrowed the
   roadmapclock.h comment to match the code as it stands.
+  Already fixed by b4c50255 (ANTS-6611): flipPassStatus and annotatePass
+  both read RoadmapClock::today(). A test pinning the dates is
+  ANTS-7100.
   **Layman:** One roadmap write ignores the test clock, so its dates cannot be pinned in tests.
   Kind: fix.
   Source: session-338-2026-11-25 (found closing the 2026-11-06 comment bundles).
@@ -100696,6 +100699,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
+- 📋 [ANTS-7098] **The ANTS-1254 spec's severityLabel reasoning, INV-7 and two remotecontrol.cpp line citations no longer match the code.**
+  Found by the ANTS-6920 helper. (1) The spec says severityLabel is static and file-local, so the engine keeps its own copy; it is now declared in src/auditdialog_internal.h in namespace auditdialogdetail. (2) INV-7 says the tool does not rewrite paths, but AuditEngine's sarifLocationPath reads uri and uriBaseId. (3) Two citations of remotecontrol.cpp:1038 should name the function instead.
+  **Layman:** The design notes for the audit-summary tool describe a few details that have since changed.
+  Kind: doc-fix.
+  Source: ANTS-6918-6928 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7100] **Pass-heading writer tests pin the status-line and note dates through RoadmapClock::setTodayForTest.**
+  ANTS-6928 was already fixed by b4c50255, but no test pins those dates, so a change back to the system date would pass the suite. Fits in tests/features/mcp_roadmap_log_pass_writer/.
+  **Layman:** A test makes sure roadmap pass headings keep using the test clock for their dates.
+  Kind: test.
+  Source: ANTS-6918-6928 helper follow-ups 2026-11-29.
+
 ### Readability (2026-11-06 review)
 
 - ✅ [ANTS-6659] **Make the app-entry-dialogs code the 2026-11-06 reviews flagged easier to follow.**
@@ -101323,6 +101338,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Break the long routine that merges test-review reports into smaller named parts.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7099] **Drop the unused includes left in auditdialog_catalogue.cpp, remotecontrol_roadmap_query_verb.cpp and passheadingwrite.cpp.**
+  auditdialog_catalogue.cpp: QApplication, QLineEdit, QNetworkReply and QUrl look named only in comments and strings (ANTS-6919 helper, unverified). remotecontrol_roadmap_query_verb.cpp: clangd reports guithread.h and passheadingwrite.h unused. passheadingwrite.cpp: <QDate> is no longer used directly (ANTS-6928 helper). Confirm each by building.
+  **Layman:** Three code files pull in pieces they never use; removing them keeps the code tidier.
+  Kind: refactor.
+  Source: ANTS-6918-6928 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7101] **srcgrep.h and the rc_tu_split spec say the RemoteControl TUs are read in cut order; later TUs were added, so it is list order.**
+  Found by the ANTS-6922 helper. The rc_tu_split spec also gives a count of test files that read the RemoteControl source; drop the count. ANTS-3833 spec section 4 says the TUs join ants_core_lib; since ANTS-4932 all but the terminal one build into ants_mcpcore_lib, so add a one-line pointer there.
+  **Layman:** Notes about how the remote-control code is split into files say a few things that are no longer exact.
+  Kind: doc-fix.
+  Source: ANTS-6918-6928 helper follow-ups 2026-11-29.
 
 ## check-code whole-tree sweep fold-in (2026-09-01)
 
@@ -112496,7 +112523,7 @@ worked after these.
   Source: review-readability-2026-11-06 row 695, split from ANTS-6215.
   Lanes: roadmap-dialog.
 
-- 📋 [ANTS-6918] **roadmap_query's id path adds duplicate_ids after shrinkToFit; the ids path adds it before.**
+- ✅ [ANTS-6918] **roadmap_query's id path adds duplicate_ids after shrinkToFit; the ids path adds it before.**
   RoadmapQueryCall::byId calls shrinkToFit(out) (ANTS-5477) and then sets
   out["duplicate_ids"]; byIds sets it first. The id path's reply can
   exceed the size shrinkToFit enforces when the roadmap has duplicate
@@ -119946,7 +119973,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-11-22, found while closing ANTS-5712.
   Lanes: mcp.
 
-- 📋 [ANTS-6919] **clangd reports unused includes in auditdialog.cpp and auditdialog_catalogue.cpp.**
+- ✅ [ANTS-6919] **clangd reports unused includes in auditdialog.cpp and auditdialog_catalogue.cpp.**
   auditdialog.cpp: debtsweepengine.h, llmclient.h, secretredact.h.
   auditdialog_catalogue.cpp: auditautofix.h, auditfpledger.h,
   debtsweepengine.h, llmclient.h, dialogchrome.h, tooldetectionengine.h,
@@ -119958,7 +119985,7 @@ reports are asked for separately, each time.
   Source: clangd 2026-11-25 (seen during ANTS-6546).
   Lanes: audit-dialog.
 
-- 📋 [ANTS-6920] **The ANTS-1254 spec cites auditdialog.cpp lines past the end of the file.**
+- ✅ [ANTS-6920] **The ANTS-1254 spec cites auditdialog.cpp lines past the end of the file.**
   check-doc.py flags five citations in
   docs/specs/ANTS-1254-last-audit-summary-mcp-tool.md of the form
   auditdialog.cpp:<line>, each past the file's end. Name the symbol
@@ -119968,7 +119995,7 @@ reports are asked for separately, each time.
   Source: check-doc + clang-tidy 2026-11-25 (seen during ANTS-6547).
   Lanes: audit-engine.
 
-- 📋 [ANTS-6921] **clang-tidy: the since-last-run delta object in auditrunner.cpp is copied where it could be moved.**
+- ✅ [ANTS-6921] **clang-tidy: the since-last-run delta object in auditrunner.cpp is copied where it could be moved.**
   performance-use-std-move on the `delta` QJsonObject built in the
   since-last-run branch of the runner's delta step. Seen in clangd
   2026-11-25; check the warning still fires before changing it.

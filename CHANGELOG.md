@@ -27,6 +27,12 @@ for security-relevant changes.
 
 ### Changed
 
+- **The audit window's code files no longer include headers they do not use** (ANTS-6919)
+
+- **The last_audit_summary design notes point at the functions they describe instead of line numbers that had moved** (ANTS-6920)
+
+- **The audit runner moves its since-last-run comparison into the result instead of copying it** (ANTS-6921)
+
 - **`workspace_search` with `count_only` and `files_only` or `matches_only` no longer adds `hidden_dirs_skipped` to a complete answer** (ANTS-6679)
 
 - **Readability work across the AI dialog, ants-mcpd, plugin loader, review dispatcher, roadmap viewer and writer, git wrapper, spec log, terminal widget, test audit, gate scripts and VT parser (ANTS-6680, 6681, 6683-6685, 6687-6692, 6694)**
@@ -145,6 +151,8 @@ for security-relevant changes.
   The next query reads the files again.
 
 ### Fixed
+
+- **roadmap_query's single-id fetch stays within the reply size limit on a roadmap with duplicate ids: the duplicate-id list counts toward the size its body is shortened to, as on the several-ids fetch** (ANTS-6918)
 
 - **`know_how` refuses an op it does not recognise instead of running purge** (ANTS-6686)
 
