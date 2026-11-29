@@ -6633,9 +6633,6 @@ void TerminalWidget::setFontFamily(const QString &family) {
     // setBoldFontFamily / setItalicFontFamily / setBoldItalicFontFamily.
     // Callers that want per-style fonts set them after this call; a size
     // change keeps them.
-    m_fontBold.setFamily(family);
-    m_fontItalic.setFamily(family);
-    m_fontBoldItalic.setFamily(family);
     updateFontMetrics();
     recalcGridSize();
     update();
