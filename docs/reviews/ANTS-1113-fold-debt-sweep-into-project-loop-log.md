@@ -121,3 +121,10 @@ detector expansion (4 detectors + `staleTodoMaxAgeDays` unlisted) and
 the ANTS-2227 dry-run `ApplyVerdict`/`applyMechanicalFix` surface.
 That reconciliation is tracked as ANTS-3510 (out of this edit's lane),
 not fixed here.
+
+### Correction — 2026-11-29 (ANTS-6961, not a review loop)
+
+No reviewer was dispatched. § 3.11's prompt template gains the five
+guidance lines `triagePrompt` now carries: `stale_todo`,
+`dead_branch_after_return`, `dead_suppression`, `version_drift` and
+`dep_pin_mismatch`.

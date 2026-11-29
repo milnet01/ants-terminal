@@ -510,6 +510,20 @@ TEST(DebtSweepEngine, Inv11TriagePromptHasOneBlockPerFinding) {
     EXPECT_TRUE(p.contains("<= 500 words"));
 }
 
+// ANTS-6961 — every detector scanAll runs whose findings are not
+// auto-fixable reaches triagePrompt, so each needs a guidance line.
+TEST(DebtSweepEngine, Ants6961TriagePromptGuidesEveryNonFixableDetector) {
+    const QString p = DebtSweepEngine::triagePrompt({});
+    for (const char *id : {"stale_type_comment", "added_todo", "stale_todo",
+                           "dead_branch_after_return", "dead_suppression",
+                           "missing_inv_test", "shipped_without_commit",
+                           "stale_changelog_bullet", "version_drift",
+                           "dep_pin_mismatch"}) {
+        EXPECT_TRUE(p.contains(QStringLiteral("- %1:").arg(QLatin1String(id))))
+            << "no guidance line for " << id;
+    }
+}
+
 // ---------------------------------------------------------------------------
 // scanAll honours include-flags (INV-8 from the spec)
 // ---------------------------------------------------------------------------

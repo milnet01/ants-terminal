@@ -621,12 +621,23 @@ human judgment. For each, decide one of:
   in prose, or genuinely a stale code reference?
 - added_todo: TODOs added in this scope — are they tracked elsewhere
   (issue tracker, ROADMAP), or floating?
+- stale_todo: is the long-lived TODO still wanted and tracked, or
+  obsolete and safe to delete?
+- dead_branch_after_return: is the statement truly unreachable, or
+  reached through a macro, label, [[fallthrough]] or multi-line
+  construct the line scan missed?
+- dead_suppression: is the directive a leftover to delete, or
+  should the linter's select list enable the rule it names?
 - missing_inv_test: was the INV intentionally untested (judgment-
   only invariant), or is this a real coverage gap?
 - shipped_without_commit: was the commit message truncated, the
   ID renamed, or the ROADMAP item flipped prematurely?
 - stale_changelog_bullet: was the bullet for an earlier baseline,
   or does the diff actually not match?
+- version_drift: was a version bump missed in this packaging file,
+  or does the line name some other version on purpose?
+- dep_pin_mismatch: which pin is the version of record, and was the
+  other left behind by a bump or kept different on purpose?
 
 Format: markdown. ≤ 500 words.
 ```

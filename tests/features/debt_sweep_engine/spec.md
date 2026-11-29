@@ -37,7 +37,9 @@ detector-expansion addendum.
   (ANTS-6982; `Inv10TemplateKeepsMessageOnOneLine`).
 - **INV-11.** `triagePrompt` emits a prompt containing one
   `[<category> / <detector_id>] <file>:<line>` block per input
-  Finding.
+  Finding. Its guidance has a line for every detector `scanAll` runs
+  whose findings are not auto-fixable (ANTS-6961;
+  `Ants6961TriagePromptGuidesEveryNonFixableDetector`).
 - **INV-13a.** `applyMechanicalFix` returns
   `{applied:false, errorCode:"file_changed", …}` when the marker
   is no longer on the cited line (idempotent re-apply guard). For
