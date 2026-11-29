@@ -84,6 +84,7 @@ struct Check {
     bool        bad = false;   // true → reject; err contains envelope
     QJsonObject err;           // {ok:false, error, code:"bad_path"}
     QString     argvForm;      // safe-for-argv form of accepted path
+    QString     resolved;      // canonical form if the path exists, else ""
 };
 
 // Validate a user-supplied path against a canonicalised project root.
@@ -93,6 +94,7 @@ struct Check {
 //                         if missing path is fatal).
 //   Reject reasons      → bad=true with `err` populated:
 //     "contains control or backslash characters"
+//     "no project root to anchor against" (rootCanonical empty)
 //     "escapes project root"
 //   On accept           → bad=false; argvForm == rawPath (NFC'd) with
 //                         a `./` prefix added when it begins with `-`
@@ -105,8 +107,10 @@ struct Check {
 //   - If canonicalisable, the canonical form must equal rootCanonical
 //     or start with rootCanonical + '/'.
 //   - If not canonicalisable (path doesn't exist yet), apply the same
-//     check to QDir::cleanPath(joined) so non-existent escapes still
-//     reject.
+//     check to its landing path (landingPath): the deepest existing
+//     ancestor, canonicalised, with the missing part re-attached, so
+//     non-existent escapes still reject. A dangling symlink on the way
+//     rejects.
 //   - ANTS-1837: BOTH sides of that anchor comparison are NFC-normalised
 //     (the shared `anchoredUnder` helper) before comparing. Without it a
 //     decomposed (NFD) accented project root false-rejects a composed
@@ -119,7 +123,9 @@ struct Check {
 Check validatePath(const QString &rawPath,
                    const QString &rootCanonical,
                    const QString &toolName,
-                   const QString &paramName = QStringLiteral("path"));
+                   const QString &paramName = QStringLiteral("path"),
+                   bool allowOutsideRoot = false);  // ANTS-1455: skip the
+                                                    // root anchor only
 
 }  // namespace PathValidation
 
@@ -224,8 +230,10 @@ neutralises hostile *content*; INV-1295 neutralises hostile
 
 - **INV-5 — Non-existent paths still anchored.** A path that
   doesn't exist (e.g. a `git log` filter for a deleted file)
-  falls back to `QDir::cleanPath()` and applies the same
-  prefix check. `../../etc/passwd` rejects even if no such file
+  falls back to its landing path (`landingPath`): its deepest
+  existing ancestor, canonicalised, with the missing part
+  re-attached. The same prefix check applies to it; a dangling
+  symlink on the way rejects. `../../etc/passwd` rejects even if no such file
   exists below root.
 
 - **INV-6 — Control-char and backslash reject.** NFC-normalised
@@ -247,8 +255,9 @@ neutralises hostile *content*; INV-1295 neutralises hostile
 - **INV-9 — Empty rootCanonical is reject.** If
   `resolveRootCanonical` returned empty (no focused project),
   every caller short-circuits before calling `validatePath`.
-  The helper itself does not need to defend against empty root
-  — the call-site contract handles it (existing pattern).
+  The helper also refuses an empty root itself (`bad_path`, "no
+  project root to anchor against") unless `allowOutsideRoot` is
+  set, so a caller that forgets its guard still fails closed.
 
 - **INV-10 — No state, no allocation past O(path).** The helper
   is a pure function. No caches, no static state, no global

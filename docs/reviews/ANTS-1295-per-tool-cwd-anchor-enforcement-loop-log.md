@@ -55,6 +55,12 @@ Status: spec consistent with current source after the four edits.
 
 Status: **CLEAN.** Ready to implement.
 
+**Implementation row (2026-11-29, ANTS-6930)** — not a review loop; no
+reviewer was dispatched. INV-5 and the § 4.1 sketch now describe the
+`landingPath` fallback, not `cleanPath`; INV-9 says the helper itself
+refuses an empty root; § 4.1's `Check` gains `resolved` and
+`validatePath` gains `allowOutsideRoot`.
+
 ---
 
 *End of spec.*

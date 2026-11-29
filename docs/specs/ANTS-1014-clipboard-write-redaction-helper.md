@@ -44,8 +44,10 @@ The helper splits into:
   without spinning up `QApplication`.
 - **`clipboardguard::writeText(text, source, mode)`** — wrapper in
   the .cpp that calls `QApplication::clipboard()->setText(
-  sanitize(text, source), mode)`. The .cpp depends on Qt6::Gui;
-  the header does not.
+  sanitize(text, source), mode)`. The .cpp depends on Qt6::Gui.
+  The header includes the Qt6::Gui header `<QClipboard>` too, for
+  `writeText`'s `QClipboard::Mode` parameter; `sanitize` still
+  needs no `QApplication`.
 
 ### Source taxonomy
 

@@ -88,8 +88,9 @@ designed:
 - **It is the single front door.** The client connects to nothing else.
 - **No discovery problem.** `ants-mcpd` finds the terminal the same way the
   bridge does — `$ANTS_MCP_SOCKET` if set, else the newest live-PID
-  terminal socket owned by the same uid, in the private runtime directory or
-  under the legacy `/tmp` name (ANTS-5236 § 2.4; the picker in
+  terminal socket owned by the same uid, in the private runtime directory
+  only; the legacy `/tmp` name is not read (ANTS-5236 § 2.4, ANTS-5587; the
+  picker in
   `tools/mcp-bridge.py::pick_socket()`, reimplemented in C++, including its
   ANTS-1322 liveness check and its uid check).
 

@@ -98,8 +98,9 @@ snapshot from PreCompact is present.
 - Decoded value pattern-matched against:
   - `grep -r`/`rg`/project `find` → **soft-warn** toward `workspace_search`
     (ANTS-2141 changed this from a hard block to a non-blocking nudge)
-  - `git status`, `git log --oneline`, `git diff --stat` → block, suggest
-    `get_git_status` / `roadmap_query`
+  - `git status`, `git log --oneline` → block, suggest `git_state`
+    (`op:"status"` / `op:"log"`); `git diff --stat` → block, suggest
+    `git_state op:"diff"`
   - `cat ROADMAP.md | grep` → block, suggest `roadmap_query`
 - Block reason ≤ 200 bytes (INV-4).
 - **Override: a `# ants-bypass` comment anywhere in the command** —
@@ -217,9 +218,10 @@ re-serialisation).
   rename; failure leaves `settings.json` untouched (ANTS-6488).
   (Closes S1252-5.)
 - **INV-9.** Per-project gate: every hook script aborts (exit 0
-  silent) if `git rev-parse --show-toplevel` is missing, equal to
-  `/`, `/home`, `/root`, `/tmp`, `$HOME`, OR if the resolved root
-  does not contain a `.ants-project` marker file. (Closes S1252-3
+  silent) unless the sentinel ascent from `$PWD` (§ 1, no `git
+  rev-parse` fork) finds a `.ants-project` marker file. The marker
+  is never accepted at `/`, `/home`, `/root`, `/tmp` or `$HOME`:
+  the ascent stops there. (Closes S1252-3
   and S1252-7.) **Exception (ANTS-5553):** `ants-inbox-notice.sh`
   gates on registration in the roadmap store instead, because the
   mailbox serves every registered project. `ants-mcpd` refuses an

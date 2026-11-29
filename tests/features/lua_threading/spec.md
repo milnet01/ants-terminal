@@ -79,8 +79,8 @@ fails on pre-fix source (none of the symbols exist yet).
   disconnect precedes the `PluginEvent::Unload` dispatch.
 - **S6 (INV-12) — no `lua_close` on the GUI thread.** No GUI-thread code
   path calls `engine->shutdown()` (the `unloadAll` + load-failure
-  synchronous `shutdown()` calls are gone); teardown destroys engines via
-  `deleteLater` posted to the worker.
+  synchronous `shutdown()` calls are gone); teardown posts `shutdown` to
+  the worker, then deletes the engine once the worker has finished.
 - **S7 (INV-10) — targeted dispatch off the GUI thread.** The `MainWindow`
   keybinding shortcut routes through `PluginManager::dispatchTo`, not a
   direct `engineFor(...)->fireEvent(...)` on the GUI thread.

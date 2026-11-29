@@ -96,3 +96,10 @@ steps 1 and 2 now record the fix: one shared deadline, blocking calls
 delivered during the wait, and a teardown flag that skips the backlog.
 The code and its tests (`LuaThreading.Ants5107*`) land in the same
 commit.
+
+**Implementation row (2026-11-29, ANTS-6930)** — not a review loop; no
+reviewer was dispatched. § 2.1, § 2.5.1 step 3, INV-11 and INV-12 said a
+clean unload destroys the engine through a `deleteLater` posted to the
+worker. They now say `shutdown` is posted to the worker and the engine
+is deleted on the GUI thread once the worker has finished, as the code
+does.

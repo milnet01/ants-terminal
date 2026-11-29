@@ -63,12 +63,14 @@ each `LuaEngine` its own `QThread` and moves the engine onto it:
   `PluginManager`. Qt refuses `moveToThread` on a parented `QObject`
   (it warns and the move silently does not happen). Construct the engine
   with `new LuaEngine(nullptr)` and manage its lifetime explicitly:
-  delete it via `deleteLater` *posted to the worker thread* on clean
-  unload, or move it to the `m_zombies` list on the detach path
-  (§ 2.5.1). `unloadAll` is updated to follow the same teardown. Because
-  the engine has worker affinity, a `deleteLater` posted to the worker
-  runs `~LuaEngine` — and therefore `shutdown()` / `lua_close` — **on the
-  worker**, never the GUI thread (see § 2.5.1 + INV-12).
+  on clean unload, post `shutdown` to the worker and delete the engine on
+  the GUI thread once the worker has finished, or move it to the
+  `m_zombies` list on the detach path (§ 2.5.1). `unloadAll` is updated
+  to follow the same teardown. Because the engine has worker affinity,
+  the posted `shutdown()` — and therefore `lua_close` — runs **on the
+  worker**. By the time the GUI thread deletes the engine, `m_state` is
+  null, so `~LuaEngine`'s own `shutdown()` closes nothing (see § 2.5.1 +
+  INV-12).
 - The `lua_State` is created (`LuaEngine::initialize`,
   `src/luaengine.cpp:94`) and **only ever touched** on the engine's
   worker thread. Lua states have single-thread affinity; every
@@ -320,10 +322,11 @@ plugin:
    the blocking `settings.get` / `settings.set` calls a worker makes to
    `PluginManager`; otherwise the worker and the GUI thread wait on each
    other until the deadline (ANTS-5107).
-3. On clean exit, destroy the engine with `deleteLater` **posted to the
-   worker** (or a worker-side shutdown slot run before `quit`) so
-   `~LuaEngine` → `shutdown()` → `lua_close` executes on the worker, not
-   the GUI thread (§ 2.1, INV-12). The GUI-side `engine->shutdown()`
+3. Post the worker-side `shutdown` slot after `Unload` and before
+   `quit`, so `lua_close` executes on the worker, not the GUI thread
+   (§ 2.1, INV-12). On clean exit the GUI thread deletes the engine and
+   its thread: the worker has finished and `m_state` is null, so
+   `~LuaEngine` closes nothing. The GUI-side `engine->shutdown()`
    calls at `pluginmanager.cpp:65` (unloadAll) and `:351` (load-failure)
    are removed in favour of this worker-side path.
 4. If `wait` times out (worker stuck in a C call), **detach**: do not
@@ -439,15 +442,16 @@ unbuilt: [`ANTS-4272-plugin-io-events.md`](ANTS-4272-plugin-io-events.md).
   `engineFor(...)->fireEvent(` / inline `engine->fireEvent(` call remains
   on a GUI-thread path.
 - **INV-11** — A loaded engine has no `QObject` parent (so `moveToThread`
-  succeeds) and its lifetime is managed explicitly: cleanly-unloaded
-  engines are destroyed via `deleteLater` posted to the worker; detached
-  (zombie) engines are never deleted. *Test:* feature test asserts
+  succeeds) and its lifetime is managed explicitly: a cleanly-unloaded
+  engine is deleted on the GUI thread once its worker has finished;
+  detached (zombie) engines are never deleted. *Test:* feature test asserts
   `engine->parent() == nullptr` after load and that
   `engine->thread() != qApp->thread()`; teardown test asserts a clean
   unload deletes the engine and a wedged unload moves it to `m_zombies`.
 - **INV-12** — No `lua_close` (via `shutdown()` or `~LuaEngine`) executes
-  on the GUI thread: clean unload destroys the engine via `deleteLater`
-  posted to the worker (destructor runs worker-side), the load-failure
+  on the GUI thread: clean unload posts `shutdown()` to the worker before
+  its quit, so the GUI-side delete that follows finds `m_state` null and
+  `~LuaEngine` closes nothing; the load-failure
   path calls `shutdown()` on the worker, and zombies are never destroyed.
   No GUI-thread code path calls `engine->shutdown()`. *Test:* teardown
   feature test asserts `shutdown()`/`lua_close` runs on the worker thread
