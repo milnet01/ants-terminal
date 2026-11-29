@@ -185,7 +185,7 @@ static int headlinePrefixEnd(const QString &body, int start, int end) {
 
 // The end of `body`'s first line — the whole head line, for the branches that
 // consume it entirely (the GFM em-dash split and the GFM prose fallback).
-static int headLineEnd(const QString &body) {
+static int firstLineEnd(const QString &body) {
     const int nl = int(body.indexOf(QLatin1Char('\n')));
     return nl < 0 ? int(body.size()) : nl;
 }
@@ -471,32 +471,29 @@ const QRegularExpression &rxSource() {
 // write two keys on one line (`Source: regression. Lanes: packaging.`). Capital-led
 //    (a lowercase `lanes:` mid-prose is prose, per rxLanes) and
 //    optionally bold, since roadmap_log writes `**Layman:**`.
-const QRegularExpression &rxTrailerKey() {
+const QRegularExpression &rxTrailerKeyAfterSource() {
     static const QRegularExpression rx(
         QStringLiteral("\\s(?:\\*\\*)?(?:Kind|Lanes|Layman|Evidence):(?!:)"));
     return rx;
 }
 
-// ANTS-4596 — the same stop, for `Layman:`. rxTrailerKey() above is built to
-// serve `Source:` and therefore names Layman and not Source; reusing it here
-// would let a layman value run straight through a following `Source:` while
-// ending at a second `Layman:` that cannot occur on one line.
+// ANTS-4596 — the same stop, for `Layman:`. Each key's stop set names every
+// key but its own: rxTrailerKeyAfterSource() leaves out Source, so a layman
+// value read with it would run straight through a following `Source:`.
 const QRegularExpression &rxTrailerKeyAfterLayman() {
     static const QRegularExpression rx(
         QStringLiteral("\\s(?:\\*\\*)?(?:Kind|Lanes|Source|Evidence):(?!:)"));
     return rx;
 }
 
-// ANTS-4597 — and again for `Lanes:`. The set names every key EXCEPT this one,
-// for the reason above: rxTrailerKey() names Lanes, so reusing it would end a
-// lane list at itself and let it run through the `Source:` that follows it on
-// the same line. Left as literals rather than folded into a builder: the
-// literal is greppable, and a generated pattern would move this grammar's
-// spelling of the trailer keys behind a join.
+// ANTS-4597 — and again for `Lanes:`, for the reason above. Left as literals
+// rather than folded into a builder: the literal is greppable, and a generated
+// pattern would move this grammar's spelling of the trailer keys behind a join.
 //
-// A new trailer key goes in every place that spells them: rxTrailerKey(),
-// rxTrailerKeyAfterLayman(), this one (each omitting its own key),
-// rxTrailerLineLabel(), rxTrailerLabelAnywhere() and lineBeginsTrailerDecl().
+// A new trailer key goes in every place that spells them:
+// rxTrailerKeyAfterSource(), rxTrailerKeyAfterLayman(), this one (each
+// omitting its own key), rxTrailerLineLabel(), rxTrailerLabelAnywhere() and
+// lineBeginsTrailerDecl().
 const QRegularExpression &rxTrailerKeyAfterLanes() {
     static const QRegularExpression rx(
         QStringLiteral("\\s(?:\\*\\*)?(?:Kind|Layman|Source|Evidence):(?!:)"));
@@ -523,9 +520,9 @@ const QRegularExpression &rxTrailerLineLabel() {
 // The same label ANYWHERE, which is what pins the strip's right edge to a
 // SINGLE-key line: 10 corpus lines write two keys on one line
 // (`Source: regression. Lanes: packaging.`), and such a line is not "nothing but
-// one trailer declaration". Unlike rxTrailerKey() above this one carries
-// `Source` and needs no leading `\s`, because it is searched from the end of a
-// label already matched rather than used to truncate a value.
+// one trailer declaration". Unlike rxTrailerKeyAfterSource() above this one
+// carries `Source` and needs no leading `\s`, because it is searched from the
+// end of a label already matched rather than used to truncate a value.
 const QRegularExpression &rxTrailerLabelAnywhere() {
     static const QRegularExpression rx(
         QStringLiteral("(?:\\*\\*)?(?:Kind|Lanes|Layman|Evidence|Source):(?!:)"));
@@ -1462,7 +1459,7 @@ std::optional<HeadlineResolution> resolveHeadline(const QString &head,
             // headline are both re-emitted by the render (as `[id]` and
             // `**headline**`), so the whole head line is consumed.
             // An empty tail leaves the headline to the rules below.
-            if (!h.isEmpty()) return HeadlineResolution{h, headLineEnd(body)};
+            if (!h.isEmpty()) return HeadlineResolution{h, firstLineEnd(body)};
         }
     }
     const auto boldMatch = matchBold(0);   // ANTS-4066, ANTS-6710
@@ -1552,7 +1549,7 @@ std::optional<HeadlineResolution> resolveHeadline(const QString &head,
             // the next — still qualifies.
             const int after = boldMatch.capturedEnd();
             const auto m2 = matchBold(after);   // ANTS-4066, ANTS-6710
-            if (m2.hasMatch() && m2.capturedStart() < headLineEnd(body)) {
+            if (m2.hasMatch() && m2.capturedStart() < firstLineEnd(body)) {
                 h = boldText(m2);
                 consumedEnd = m2.capturedEnd();
             } else {
@@ -1589,7 +1586,7 @@ std::optional<HeadlineResolution> resolveHeadline(const QString &head,
         // consumed. This is the branch a headline-text match could not
         // strip: `h` has had its `**` markers and caret anchor removed, so
         // it is not a substring of the line it came from.
-        return HeadlineResolution{h, headLineEnd(body)};
+        return HeadlineResolution{h, firstLineEnd(body)};
     }
     return std::nullopt;
 }
@@ -2209,7 +2206,7 @@ TrailerValues trailerValuesIn(const QString &body) {
     // ANTS-3764 — 10 corpus lines write two keys on one line.
     out.source = matchLastIn(rxSource(), u"Source:", Qt::CaseSensitive,
                              body, masked);
-    stopAtKeyAndChopPeriod(out.source, rxTrailerKey());
+    stopAtKeyAndChopPeriod(out.source, rxTrailerKeyAfterSource());
 
     return out;
 }

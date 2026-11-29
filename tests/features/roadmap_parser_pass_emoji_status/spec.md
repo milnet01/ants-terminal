@@ -76,6 +76,10 @@ security, packaging.` becomes `done (<today>). Lanes: security,
 packaging.`. An undated line keeps its shape. This matches the store route
 (ANTS-5395, ANTS-5404). *Test:* `Ants5408FileFlipKeepsDateAndLanes`.
 
+A flip to the status the line already has rewrites nothing, so its date is
+kept and the document is returned byte for byte; `changedLine` names that
+Status line. *Test:* `Ants5408SameStatusFlipIsNotRedated`.
+
 ## ANTS-5398 — a caller's bullet note keeps the item's indent
 
 `formatPassNote` keeps a note that opens with `- ` as the caller's own

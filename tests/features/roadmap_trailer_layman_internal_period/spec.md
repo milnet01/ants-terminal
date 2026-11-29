@@ -48,7 +48,7 @@ trailer declaration. Exactly ONE trailing full stop is removed, so the
 stored value stays punctuation-free.
 
 The stop set for this key names `Kind`, `Lanes`, `Source` and `Evidence`
-and NOT `Layman` itself — `rxTrailerKey()` is the mirror set, built to
+and NOT `Layman` itself — `rxTrailerKeyAfterSource()` is the mirror set, built to
 serve `Source:`, and reusing it here would let a value run through a
 following `Source:` while ending at a second `Layman:` that cannot occur.
 

@@ -419,6 +419,9 @@ bool writeSections(QSqlDatabase &db, const QList<SectionRef> &order,
 bool writeItems(QSqlDatabase &db, const QList<ItemRef> &order, QIODevice *out, QString *error) {
     QSqlQuery q(db);
     q.setForwardOnly(true);
+    // The index of `lanes`, the first of the kJsonCols, which come last: a
+    // column added ahead of them moves this.
+    constexpr int kFirstJsonCol = 15;
     q.prepare(QStringLiteral(
         "SELECT id, id_origin, status, headline, layman, kind, source, priority, visibility, "
         "milestone, resolution, body, created, last_modified, shipped, "
@@ -456,7 +459,7 @@ bool writeItems(QSqlDatabase &db, const QList<ItemRef> &order, QIODevice *out, Q
 
         for (int i = 0; i < int(std::size(kJsonCols)); ++i) {
             QJsonValue v;
-            if (!jsonColumn(q.value(15 + i).toString(), kJsonCols[i], &v, error))
+            if (!jsonColumn(q.value(kFirstJsonCol + i).toString(), kJsonCols[i], &v, error))
                 return false;
             o.insert(QLatin1String(kJsonCols[i]), v);
         }

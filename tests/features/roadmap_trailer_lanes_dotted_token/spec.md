@@ -72,7 +72,7 @@ carry the sentence period and no member can be a fragment of a following
 declaration.
 
 The stop set for this key names `Kind`, `Layman`, `Source` and
-`Evidence` and NOT `Lanes` itself. `rxTrailerKey()` is built to serve
+`Evidence` and NOT `Lanes` itself. `rxTrailerKeyAfterSource()` is built to serve
 `Source:` and does name `Lanes`, so reusing it here would end a lane list
 at itself; ANTS-4596 hit the same trap for the layman key and added its
 own set for exactly this reason.
@@ -89,7 +89,7 @@ own set for exactly this reason.
   list, and is itself still read. Before the fix the first-period stop
   produced this by accident; an end-of-line capture has to do it
   deliberately, so this is the regression the fix is most likely to
-  cause. Asserted for `Source:` — the key `rxTrailerKey()` omits — and
+  cause. Asserted for `Source:` — the key `rxTrailerKeyAfterSource()` omits — and
   for `Kind:`.
 - **INV-5** — ANTS-4542 still holds for this key: a lane list hard-wrapped
   across a line break is rejoined rather than truncated at the wrap.

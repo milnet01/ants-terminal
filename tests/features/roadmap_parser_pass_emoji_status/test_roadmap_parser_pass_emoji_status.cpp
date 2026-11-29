@@ -174,6 +174,22 @@ TEST(roadmap_parser_pass_emoji_status, Ants5408FileFlipKeepsDateAndLanes) {
         << bare.markdown.toStdString();
 }
 
+// ANTS-5408 / ANTS-6685 — a flip to the status the line already has is not a
+// rewrite, so it is not re-dated: the document comes back byte for byte and
+// the changed line is the Status line itself. The date is in the past, so a
+// re-date to today would show.
+TEST(roadmap_parser_pass_emoji_status, Ants5408SameStatusFlipIsNotRedated) {
+    const QString md = QStringLiteral(
+        "#### Pass 53.2 Harden the importer\n"
+        "- **Status**: done (2026-09-02). Lanes: security, packaging.\n"
+        "- An item bullet.\n");
+    const auto r = PassHeadingWrite::flipPassStatus(
+        md, QStringLiteral("PASS-53-2"), QString(), QStringLiteral("done"));
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.markdown, md) << r.markdown.toStdString();
+    EXPECT_EQ(r.changedLine, 1) << "the unchanged Status line is the one reported";
+}
+
 // ANTS-5398 — a note that is the caller's own bullet is kept as written, but
 // its wrapped continuation lines landed at column 0 while the item's bullets
 // use a two-space indent. They now get the indent a formatted note gets.

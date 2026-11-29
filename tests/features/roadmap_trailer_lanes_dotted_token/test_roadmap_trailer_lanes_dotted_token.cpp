@@ -48,8 +48,8 @@ const char *kSeed =
     "- \xF0\x9F\x93\x8B [ANTS-3002] **Plain list.**\n"
     "  Lanes: chrome, tests.\n"
     // INV-4 — a following declaration on the same line still ends the list.
-    // `Source:` is the key rxTrailerKey() omits, so reusing that set here
-    // would run the lane list straight through it.
+    // `Source:` is the key rxTrailerKeyAfterSource() omits, so reusing that
+    // set here would run the lane list straight through it.
     "- \xF0\x9F\x93\x8B [ANTS-3003] **Following Source declaration.**\n"
     "  Lanes: packaging, docs. Source: regression-2026-08-20.\n"
     "- \xF0\x9F\x93\x8B [ANTS-3004] **Following Kind declaration.**\n"
@@ -135,7 +135,8 @@ TEST(roadmap_trailer_lanes_dotted_token, Inv3TrailingStopStillStripped) {
 // INV-4 — a following declaration on the same line still ends the list, and
 // is itself still read. Pre-fix the first-period stop gave this for free; an
 // end-of-line capture has to do it on purpose. `Source:` is the case that
-// fails if rxTrailerKey() is reused instead of a stop set built for this key.
+// fails if rxTrailerKeyAfterSource() is reused instead of a stop set built
+// for this key.
 TEST(roadmap_trailer_lanes_dotted_token, Inv4FollowingSourceEndsTheList) {
     EXPECT_EQ(lanesOf(QStringLiteral("ANTS-3003")),
               (QStringList{QStringLiteral("packaging"), QStringLiteral("docs")}));

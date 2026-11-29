@@ -21,7 +21,7 @@ namespace RoadmapWrite {
 
 namespace {
 
-// ANTS-5256 — see the abort site just before store.commit(). Internal linkage:
+// ANTS-5256 — see the forced failure just before store.commit(). Internal linkage:
 // the only writer is setForcePostMutateFailForTest() below, which the header
 // declares. Mirrors rcdetail::g_forceCounterCommitFail, the seam this project
 // already uses for the same job. Never set outside a test.
@@ -507,6 +507,73 @@ std::optional<QSet<QString>> filesUnchangedSincePublish(RoadmapStore &store,
     return unchanged;
 }
 
+// The Layman gate's refusal. The gate names only the items THIS write touched
+// (ANTS-4628). The prose names at most kNameCap of them, states the true total
+// and points at `gate_failures`, which carries every id (ANTS-5267).
+QString gateRefusal(const QStringList &gateFailures) {
+    const QStringList namedGate = gateFailures.mid(0, kNameCap);
+    return QStringLiteral("the roadmap render refuses this write: %1 open "
+                          "item(s) it touches carry no Layman: line (%2%3). Give "
+                          "each one a one-sentence summary — a note sets the column "
+                          "when `Layman:` is first on its own line, whichever line of "
+                          "the note that is, so it can ride along in this same call. "
+                          "Only items this "
+                          "write touches are judged; the project's other items "
+                          "are not, and cannot block it.")
+        .arg(gateFailures.size())
+        .arg(namedGate.join(QStringLiteral(", ")),
+             gateFailures.size() > namedGate.size()
+                 ? QStringLiteral(", +%1 more — the full list is "
+                                  "in `gate_failures`")
+                       .arg(gateFailures.size() - namedGate.size())
+                 : QString());
+}
+
+// ANTS-4141's divergence guard (see the header): the ids the files `dry` would
+// rewrite hold today that `dry` does not render, sorted. Empty when nothing
+// would be dropped.
+QStringList idsTheRenderWouldDrop(const RoadmapRender::Outcome &dry,
+                                  const std::optional<QSet<QString>> &stamped) {
+    const QSet<QString> rendered(dry.renderedIds.cbegin(), dry.renderedIds.cend());
+    QStringList dropped;
+    QSet<QString> seen;
+    // ANTS-5016 — an unchanged file is still a published file whose ids
+    // count, so the guard reads both halves and its coverage is unchanged.
+    const QStringList owned = dry.filesWritten + dry.filesUnchanged;
+    for (const QString &path : owned) {
+        if (stamped && stamped->contains(path))   // ANTS-4681
+            continue;
+        for (const QString &id : fileIds(path)) {
+            if (rendered.contains(id) || seen.contains(id))
+                continue;
+            seen.insert(id);
+            dropped.append(id);
+        }
+    }
+    std::sort(dropped.begin(), dropped.end());
+    return dropped;
+}
+
+// The divergence guard's refusal, naming at most kNameCap of the ids.
+QString wouldDropRefusal(const QStringList &dropped) {
+    const QStringList named = dropped.mid(0, kNameCap);
+    return QStringLiteral(
+               "the roadmap render would DELETE %1 bullet(s) the store "
+               "has never imported: %2%3. Nothing was written and the "
+               "store is rolled back. To bring them in, delete each "
+               "from the file and re-file it with roadmap_log "
+               "op:\"append\", passing id_hint to keep an id above the "
+               "counter (ANTS-6712). roadmap_migrate also imports "
+               "them, but it re-imports every item, so dry-run it "
+               "first and read what it would change.")
+        .arg(dropped.size())
+        .arg(named.join(QStringLiteral(", ")),
+             dropped.size() > named.size()
+                 ? QStringLiteral(", +%1 more")
+                       .arg(dropped.size() - named.size())
+                 : QString());
+}
+
 }  // namespace
 
 void setForcePostMutateFailForTest(bool on) { g_forcePostMutateFail = on; }
@@ -601,7 +668,7 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
     // there is nothing left to roll back. Reporting a second failure there
     // would tell the caller about the recovery instead of about the fault —
     // hence no error argument, which also keeps *error holding the real fault.
-    const auto abort = [&store](Result r) {
+    const auto rollbackAndReturn = [&store](Result r) {
         store.rollback();
         return r;
     };
@@ -677,7 +744,7 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
 
     // Every Outcome that leaves this function carries the measurement, so the
     // envelope sees it whichever render produced the rest of the fields. It
-    // only fills the caller's *outcome; writing the files is steps 7-8. It
+    // only fills the caller's *outcome; writing the files is step 8. It
     // reads `drift` and `keptBackups` when CALLED, so the dry render's call
     // reports no backups and the published render's call reports them.
     const auto reportOutcome = [&](const RoadmapRender::Outcome &o) {
@@ -696,11 +763,11 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
         outcome->touchedBullets           = touchedBullets;   // ANTS-4844
     };
 
-    // Step 2.
+    // Step 2 — the op's own store writes.
     if (!mutate(error))
-        return abort(Result::StoreFailed);
+        return rollbackAndReturn(Result::StoreFailed);
 
-    // Steps 3–4 — validate with a DRY render, before the commit. This is the
+    // Step 3 — validate with a DRY render, before the commit. This is the
     // ordering INV-1 is about: render() commits its own files, so validating
     // with the real one would leave files staged behind a store that then
     // rolled back.
@@ -717,7 +784,7 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
                                     "nothing was written")
                          .arg(projectId);
         }
-        return abort(Result::StoreFailed);
+        return rollbackAndReturn(Result::StoreFailed);
     }
 
     RoadmapRender::Options opts;
@@ -779,14 +846,14 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
         }
     }
 
-    // Step 3a — ANTS-5286. On the AfterMutation path the drift is measured
-    // against THIS render, the one that will replace the file, and REPLACES
-    // step 0's measurement (which that path skipped).
+    // The dry render itself. ANTS-5286 — on the AfterMutation path the drift
+    // is measured against THIS render, the one that will replace the file, and
+    // REPLACES step 0's measurement (which that path skipped).
     QHash<QString, QString> postImage;
     const auto dry = RoadmapRender::render(store, projectId, projectRoot, opts, error,
                                            measureBefore && !stamped ? nullptr : &postImage);
     if (!dry)
-        return abort(Result::RenderFailed);
+        return rollbackAndReturn(Result::RenderFailed);
     if (!measureBefore && !postImage.isEmpty()) {
         dropFromPostImageForTest(postImage);
         drift = externalDrift(postImage);
@@ -808,87 +875,35 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
     // `gateFailures`, so the refusal path needs the Outcome as much as the
     // success path does.
     reportOutcome(*dry);
+
+    // Step 4 — the Layman gate.
     if (!dry->gateFailures.isEmpty()) {
-        if (error && error->isEmpty()) {
-            // The gate names only the items THIS write touched (ANTS-4628). The
-            // prose names at most kNameCap of them, states the true total and
-            // points at `gate_failures`, which carries every id (ANTS-5267).
-            const QStringList namedGate = dry->gateFailures.mid(0, kNameCap);
-            *error = QStringLiteral("the roadmap render refuses this write: %1 open "
-                                    "item(s) it touches carry no Layman: line (%2%3). Give "
-                                    "each one a one-sentence summary — a note sets the column "
-                                    "when `Layman:` is first on its own line, whichever line of "
-                                    "the note that is, so it can ride along in this same call. "
-                                    "Only items this "
-                                    "write touches are judged; the project's other items "
-                                    "are not, and cannot block it.")
-                         .arg(dry->gateFailures.size())
-                         .arg(namedGate.join(QStringLiteral(", ")),
-                              dry->gateFailures.size() > namedGate.size()
-                                  ? QStringLiteral(", +%1 more — the full list is "
-                                                   "in `gate_failures`")
-                                        .arg(dry->gateFailures.size() - namedGate.size())
-                                  : QString());
-        }
-        return abort(Result::GateUnmet);
+        if (error && error->isEmpty())
+            *error = gateRefusal(dry->gateFailures);
+        return rollbackAndReturn(Result::GateUnmet);
     }
 
-    // Step 4b — ANTS-4141's divergence guard. See the header for why this sits
+    // Step 5 — ANTS-4141's divergence guard. See the header for why this sits
     // here and what it deliberately does not cover. Before `dryRun` returns, so
     // a preview reports the refusal a real call would hit, as the gate above
     // already does.
-    {
-        const QSet<QString> rendered(dry->renderedIds.cbegin(), dry->renderedIds.cend());
-        QStringList dropped;
-        QSet<QString> seen;
-        // ANTS-5016 — an unchanged file is still a published file whose ids
-        // count, so the guard reads both halves and its coverage is unchanged.
-        const QStringList owned = dry->filesWritten + dry->filesUnchanged;
-        for (const QString &path : owned) {
-            if (stamped && stamped->contains(path))   // ANTS-4681
-                continue;
-            for (const QString &id : fileIds(path)) {
-                if (rendered.contains(id) || seen.contains(id))
-                    continue;
-                seen.insert(id);
-                dropped.append(id);
-            }
-        }
-        if (!dropped.isEmpty()) {
-            std::sort(dropped.begin(), dropped.end());
-            if (error) {
-                const QStringList named = dropped.mid(0, kNameCap);
-                *error = QStringLiteral(
-                             "the roadmap render would DELETE %1 bullet(s) the store "
-                             "has never imported: %2%3. Nothing was written and the "
-                             "store is rolled back. To bring them in, delete each "
-                             "from the file and re-file it with roadmap_log "
-                             "op:\"append\", passing id_hint to keep an id above the "
-                             "counter (ANTS-6712). roadmap_migrate also imports "
-                             "them, but it re-imports every item, so dry-run it "
-                             "first and read what it would change.")
-                             .arg(dropped.size())
-                             .arg(named.join(QStringLiteral(", ")),
-                                  dropped.size() > named.size()
-                                      ? QStringLiteral(", +%1 more")
-                                            .arg(dropped.size() - named.size())
-                                      : QString());
-            }
-            return abort(Result::WouldDrop);
-        }
+    if (const QStringList dropped = idsTheRenderWouldDrop(*dry, stamped);
+        !dropped.isEmpty()) {
+        if (error)
+            *error = wouldDropRefusal(dropped);
+        return rollbackAndReturn(Result::WouldDrop);
     }
 
-    // Step 5 — the caller wanted a preview. Everything above ran, so *outcome
+    // Step 6 — the caller wanted a preview. Everything above ran, so *outcome
     // carries the whole would-be result; nothing is committed on either the
     // store or the file (INV-7).
-    // abort() here is the normal dry-run exit: it rolls the store back and
-    // reports success.
+    // A dry run's success returns through the rollback too.
     if (dryRun)
-        return abort(Result::Ok);
+        return rollbackAndReturn(Result::Ok);
 
     // ANTS-5256 — test-only, and the last statement before the point of no
-    // return, which is the whole point: everything above it really ran, so an
-    // abort here exercises the rollback of a COMPLETED mutation.
+    // return, which is the whole point: everything above it really ran, so
+    // a failure here exercises the rollback of a COMPLETED mutation.
     //
     // It exists because the two invariants that need this window (convert's
     // INV-2 inert-on-failure and INV-4 ids-stable-across-commit) used to force
@@ -900,18 +915,18 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
     if (g_forcePostMutateFail) {
         if (error && error->isEmpty())
             *error = QStringLiteral("forced post-mutate failure (test seam)");
-        return abort(Result::StoreFailed);
+        return rollbackAndReturn(Result::StoreFailed);
     }
 
-    // Step 6.
+    // Step 7 — commit the store.
     if (!store.commit(error))
-        return abort(Result::StoreFailed);
+        return rollbackAndReturn(Result::StoreFailed);
 
     // ANTS-4947 — the last moment the overwritten text still exists. After the
     // render below, the only copy of a `lost` line is whatever was kept here.
     keptBackups = keepDiscarded(drift.lostFiles);
 
-    // Steps 7–8 — publish. The store is committed from here on and STAYS so on
+    // Step 8 — publish. The store is committed from here on and STAYS so on
     // failure: see the header for why leaving the file stale-behind is the
     // deliberate answer rather than a gap.
     opts.dryRun = false;

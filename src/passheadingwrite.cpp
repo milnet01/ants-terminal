@@ -58,13 +58,20 @@ QString capitaliseFirst(const QString &s) {
     return s.left(1).toUpper() + s.mid(1);
 }
 
+// The Status line rewriteStatusWord() rewrote (-1 when none classifies), and
+// whether its text changed: a line already carrying the status is unchanged.
+struct StatusRewrite {
+    int line = -1;
+    bool changed = false;
+};
+
 // Rewrite the word of the first Status line in lines[from..to) that classifies
 // — the reader's line — to `keyword`, and a status glyph to `emoji`, keeping its
-// date and prose. False when none classifies. `to` < 0 is lines.size(); a caller
-// holding a whole document passes its block end, or a content-free Status line
-// would send the rewrite into the NEXT pass's block.
-bool rewriteStatusWord(QStringList &lines, int from, const QString &keyword,
-                       const QString &emoji, int to = -1);
+// date and prose. `to` < 0 is lines.size(); a caller holding a whole document
+// passes its block end, or a content-free Status line would send the rewrite
+// into the NEXT pass's block.
+StatusRewrite rewriteStatusWord(QStringList &lines, int from, const QString &keyword,
+                                const QString &emoji, int to = -1);
 
 // Synthesise the reader's id for a `#### Pass` heading match.
 QString idForHead(const QRegularExpressionMatch &m) {
@@ -77,7 +84,7 @@ QString idForHead(const QRegularExpressionMatch &m) {
 // locator that differs from it only in punctuation answers
 // bullet_not_found rather than writing to a pass it did not name exactly
 // (ANTS-6963).
-QString normaliseHeadline(const QString &s) {
+QString foldSpacingAndCase(const QString &s) {
     return s.simplified().toLower();
 }
 
@@ -87,7 +94,7 @@ QString normaliseHeadline(const QString &s) {
 int locatePass(const QStringList &lines, const QString &locatorId,
                const QString &locatorHeadline, QString *outId,
                QString *outTail) {
-    const QString wantHeadline = normaliseHeadline(locatorHeadline);
+    const QString wantHeadline = foldSpacingAndCase(locatorHeadline);
     for (int i = 0; i < lines.size(); ++i) {
         const QRegularExpressionMatch m = passHeadingPattern().match(lines.at(i));
         if (!m.hasMatch()) continue;
@@ -97,7 +104,7 @@ int locatePass(const QStringList &lines, const QString &locatorId,
         if (!locatorId.isEmpty()) {
             hit = (id == locatorId);
         } else if (!locatorHeadline.isEmpty()) {
-            hit = (normaliseHeadline(tail) == wantHeadline);
+            hit = (foldSpacingAndCase(tail) == wantHeadline);
         }
         if (hit) {
             if (outId)   *outId   = id;
@@ -156,8 +163,8 @@ QString designatorFromPassId(const QString &id) {
 
 namespace {
 
-bool rewriteStatusWord(QStringList &lines, int from, const QString &keyword,
-                       const QString &emoji, int to) {
+StatusRewrite rewriteStatusWord(QStringList &lines, int from, const QString &keyword,
+                                const QString &emoji, int to) {
     const int end = to < 0 ? int(lines.size()) : std::min(to, int(lines.size()));
     for (int j = from; j < end; ++j) {
         const QRegularExpressionMatch pm = passStatusLinePattern().match(lines.at(j));
@@ -172,15 +179,17 @@ bool rewriteStatusWord(QStringList &lines, int from, const QString &keyword,
             glyph = glyph || lead == QString::fromUtf8(st.glyph);
         if (word.isEmpty() && !glyph) continue;   // content-free: the reader skips it too
         const qsizetype gap = vm.capturedStart(2) - lead.size();
-        lines[j] = pm.captured(1)
+        const QString rewritten = pm.captured(1)
                  + (glyph ? emoji : lead)
                  + value.mid(lead.size(), gap)
                  + (word.isEmpty() ? QString()
                                    : (glyph ? capitaliseFirst(keyword) : keyword))
                  + value.mid(vm.capturedEnd(0));
-        return true;
+        const bool changed = rewritten != lines.at(j);
+        lines[j] = rewritten;
+        return {j, changed};
     }
-    return false;
+    return {};
 }
 
 }  // namespace
@@ -204,7 +213,7 @@ QString formatPassBlock(const QString &pass, const QString &headline,
             // stays `planned` rather than churning to `todo` on every render.
             if (rec->status == passStatusEmoji(keyword))
                 return block.join(QChar('\n'));
-            if (rewriteStatusWord(block, 1, keyword, passStatusEmoji(keyword)))
+            if (rewriteStatusWord(block, 1, keyword, passStatusEmoji(keyword)).line >= 0)
                 return block.join(QChar('\n'));
         }
     }
@@ -247,17 +256,16 @@ WriteResult flipPassStatus(const QString &markdown,
         // directly under the heading.
         lines.insert(head + 1, QStringLiteral("- **Status**: ") + keyword);
         r.changedLine = head + 1;
-    } else if (QStringList before = lines;
-               rewriteStatusWord(lines, statusLine, keyword, emoji, blockEnd)) {
+    } else if (const StatusRewrite rw =
+                   rewriteStatusWord(lines, statusLine, keyword, emoji, blockEnd);
+               rw.line >= 0) {
         // ANTS-5408 — the word alone, then today's date on that line, as the
         // store route does (ANTS-5395, ANTS-5404). Writing the value whole
         // dropped `(2026-09-02). Lanes: security, packaging.` from the line.
-        int j = statusLine;
-        while (j < lines.size() && lines.at(j) == before.at(j)) ++j;
-        if (j < lines.size()) {
-            lines[j] = redatePassStatus(lines.at(j),
+        if (rw.changed) {
+            lines[rw.line] = redatePassStatus(lines.at(rw.line),
                 RoadmapClock::today().toString(QStringLiteral("yyyy-MM-dd")));
-            r.changedLine = j;
+            r.changedLine = rw.line;
         } else {
             r.changedLine = statusLine;   // already this status: unchanged
         }
