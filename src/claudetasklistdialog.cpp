@@ -232,14 +232,17 @@ ClaudeTaskListDialog::ClaudeTaskListDialog(ClaudeTaskListTracker *tracker,
 }
 
 void ClaudeTaskListDialog::rebuild() {
-    if (!m_list || !m_header || !m_tracker) return;
+    // ANTS-6942 — a raw pointer, checked once: GCC 13 cannot carry a guard on
+    // the QPointer across the calls below, and warns null on tasks.size().
+    const ClaudeTaskListTracker *tracker = m_tracker.data();
+    if (!m_list || !m_header || !tracker) return;
 
     const Theme &th = Themes::byName(m_themeName);
-    const auto &tasks = m_tracker->tasks();
+    const auto &tasks = tracker->tasks();
     const int total       = tasks.size();
-    const int completed   = m_tracker->completedCount();
-    const int inProgress  = m_tracker->inProgressCount();
-    const int pending     = m_tracker->pendingCount();
+    const int completed   = tracker->completedCount();
+    const int inProgress  = tracker->inProgressCount();
+    const int pending     = tracker->pendingCount();
 
     // Header uses the user's vocabulary (running / outstanding / done).
     if (total == 0) {

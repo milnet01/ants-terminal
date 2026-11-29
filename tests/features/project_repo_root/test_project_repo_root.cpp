@@ -135,11 +135,6 @@ Layout seed(ants_test::XdgGuard &guard, const QTemporaryDir &tmp,
     return l;
 }
 
-QString srcText(const char *rel) {
-    return QString::fromStdString(
-        ants_test::slurpFile(std::string(ANTS_SOURCE_DIR) + "/" + rel));
-}
-
 }  // namespace
 
 // ----------------------------------------------------------------- INV-2 ----
@@ -296,7 +291,10 @@ TEST(ProjectRepoRoot, MailPendingFromOuterFolder) {
 
 // INV-5's status-bar half: the chip runs in the terminal, so a source check.
 TEST(ProjectRepoRoot, MailChipMapsThroughRepoRootOf) {
-    const QString src = srcText("src/claudestatuswidgets.cpp");
+    // ANTS-6942 — one literal, not std::string + "/" + rel: GCC 13 reported a
+    // false -Warray-bounds in the moved string's copy.
+    const QString src = QString::fromStdString(
+        ants_test::slurpFile(ANTS_SOURCE_DIR "/src/claudestatuswidgets.cpp"));
     const QString body = QString::fromStdString(ants_test::slurpFunctionBody(
         src.toStdString(), "ClaudeStatusBarController::refreshMailChip"));
     ASSERT_FALSE(body.isEmpty());
@@ -310,8 +308,7 @@ TEST(ProjectRepoRoot, MailChipMapsThroughRepoRootOf) {
 
 // ----------------------------------------------------------------- INV-6 ----
 TEST(ProjectRepoRoot, ButtonUsesFindRoadmapUnder) {
-    const std::string mw = ants_test::slurpFile(
-        std::string(ANTS_SOURCE_DIR) + "/src/mainwindow.cpp");
+    const std::string mw = ants_test::slurpFile(ANTS_SOURCE_DIR "/src/mainwindow.cpp");
     const std::string body =
         ants_test::slurpFunctionBody(mw, "void MainWindow::refreshRoadmapButton");
     ASSERT_FALSE(body.empty());

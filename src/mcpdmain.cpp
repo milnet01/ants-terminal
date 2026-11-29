@@ -170,7 +170,17 @@ int runCallOrExit(const mcpd::CallRequest &request, ClaudeIntegration &pipeline)
 void addBytes(QHash<QString, qint64> &into, const QHash<QString, qint64> &from) {
     for (auto it = from.cbegin(); it != from.cend(); ++it) {
         if (!into.contains(it.key()) && into.size() >= TokenUsageEngine::kMaxPeerProjects) {
+            // ANTS-6942 — `into` is full here, so never empty; GCC 13 cannot
+            // see that through QHash's iterator and warns -Wnull-dereference
+            // in qhash.h. Same class as ANTS-1554, closed the same way.
+#if defined(__GNUC__) && !defined(__clang__)
+#  pragma GCC diagnostic push
+#  pragma GCC diagnostic ignored "-Wnull-dereference"
+#endif
             auto smallest = std::min_element(into.begin(), into.end());
+#if defined(__GNUC__) && !defined(__clang__)
+#  pragma GCC diagnostic pop
+#endif
             if (smallest == into.end() || *smallest >= it.value()) continue;
             into.erase(smallest);
         }
