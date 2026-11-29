@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7078 -->
+<!-- ants-roadmap-id-high-water: ANTS=7097 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -99366,6 +99366,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   2026-11-28: the user will check the trust prompt's buttons the next
   time it appears on the real KWin Wayland desktop. Rows 230 and 1320
   still wait on that sighting.
+  2026-11-29: the user has not seen the trust prompt yet; rows 230 and
+  1320 still wait on the sighting.
   **Layman:** Small things in this part of Ants behave wrongly; each is listed in the item.
   Kind: review-fix.
   Source: review-code + review-readability 2026-11-06 (bug).
@@ -100613,8 +100615,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 💭 [ANTS-7064] **Decide one severity for a tool's "error" level: native parsers report MAJOR, foreign SARIF CRITICAL.**
+- 📋 [ANTS-7064] **Decide one severity for a tool's "error" level: native parsers report MAJOR, foreign SARIF CRITICAL.**
   From ANTS-6661 row 625. No record gives the native mapping's reason; either change alters what last_audit_summary reports. The user's call.
+  2026-11-29: the user chose MAJOR everywhere; foreign SARIF "error"
+  maps to MAJOR like the native parsers.
   **Layman:** Choose one severity for a tool's errors so audit summaries agree.
   Kind: investigate.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -100625,11 +100629,69 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 💭 [ANTS-7075] **changelog_log release reports max_body_bytes_effective when it moves the request into range.**
+- 📋 [ANTS-7075] **changelog_log release reports max_body_bytes_effective when it moves the request into range.**
   From ANTS-6674 row 954; the name roadmap_query uses. The user's call.
+  2026-11-29: the user picked this to build.
   **Layman:** Tell the caller when the changelog tool adjusts a size limit they asked for.
   Kind: enhancement.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
+
+- 📋 [ANTS-7079] **MarkdownScanSpans.ManyUnpairedRunsOfMixedLengthAreNotQuadratic fails its 1000 ms budget under CI's ASan job (7697 ms).**
+  First scheduled ASan run since 484742ef added the test; the push run
+  skips ASan and Release took 0.12 s. Check first whether codeSpans is
+  really linear for 5000 mixed-length strays (time at N and 2N); then
+  either fix the scan or make the bound a ratio, or sanitizer-aware.
+  **Layman:** A speed test fails on GitHub's slower memory-checking build; make it judge speed fairly there.
+  Kind: fix.
+  Source: CI scheduled run 46244462829 2026-11-29.
+
+- 📋 [ANTS-7080] **Count a review report's scan cap in one unit: extractFileLineCitations cuts at kMaxScanBytes UTF-16 characters, corroboratedFindingsFromDir at bytes.**
+  From ANTS-6683. indiereviewengine.cpp: scope.left(kMaxScanBytes) vs f.read(kMaxScanBytes); a non-ASCII report scans more than 64 KiB of UTF-8 in one path.
+  **Layman:** Make the review tool measure a report's length the same way everywhere, so long non-English reports are cut at the same point.
+  Kind: fix.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7083] **Decide what OSC 133 D with no exit code means and make the parser agree with the shells that emit it.**
+  From ANTS-6689. Check what bash, zsh and fish integrations send for D alone, then match the parser's success/failure reading to them.
+  **Layman:** When a shell reports a command ended without saying how, Ants should read it the way the shell meant.
+  Kind: fix.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 💭 [ANTS-7087] **Remove or keep the 200-character limit on click-to-move (kMaxClickMoveArrows).**
+  From ANTS-6690. A click farther than 200 characters from the cursor stops short. Recommendation: remove the cap. The user's call.
+  **Layman:** Clicking to move the cursor stops after 200 characters; decide whether it should go all the way.
+  Kind: enhancement.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7088] **Recheck ANTS-3756's qt62_image wording against tools/ci-parity.sh after ANTS-6692.**
+  docs/specs/ANTS-3756-roadmap-store-schema.md describes ci-parity.sh's qt62_image apt list; ANTS-6692 reorganised the gate scripts.
+  **Layman:** Make sure a design note still describes the build check scripts correctly.
+  Kind: doc-fix.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7089] **State know_how's bad_mode refusal in ANTS-6310's spec.**
+  From ANTS-6686; docs/specs/ANTS-6310-know-how-store.md never names bad_mode.
+  **Layman:** Write down in the know-how design that an unknown request is refused.
+  Kind: doc-fix.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7091] **Compare how the VT parser handles CSI 1;m's empty trailing SGR parameter with xterm.**
+  From ANTS-6694, which commented the dropped trailing empty parameter. xterm reads an empty parameter as 0 (reset).
+  **Layman:** Check that one colour code is read the same way other terminals read it.
+  Kind: investigate.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7096] **Split test_terminal_widget_review_fixes.cpp's "\x07false" literal: it parses as the hex escape \x07fa.**
+  The compiler warns; the test sends wrong bytes. Split it as "\x07" "false".
+  **Layman:** Fix a test that sends the wrong characters because of how its text is written.
+  Kind: fix.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7097] **Brace the dangling else in test_terminalgrid_review_fixes.cpp that the compiler warns about.**
+  tests/features/terminalgrid_review_fixes_2026_11_06/.
+  **Layman:** Fix a test whose if/else is ambiguous to the compiler.
+  Kind: fix.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
 ### Readability (2026-11-06 review)
 
@@ -100865,7 +100927,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (readability).
   Lanes: mcp-roadmap-query-log.
 
-- 📋 [ANTS-6679] **Make the mcp-state-workspace code the 2026-11-06 reviews flagged easier to follow.**
+- ✅ [ANTS-6679] **Make the mcp-state-workspace code the 2026-11-06 reviews flagged easier to follow.**
   9 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 885 `src/remotecontrol_workspace.cpp:766` (High)
   - row 886 `src/remotecontrol_workspace.cpp:869` (Medium)
@@ -100881,7 +100943,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (readability).
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-6680] **Make the mcp-transport code the 2026-11-06 reviews flagged easier to follow.**
+- ✅ [ANTS-6680] **Make the mcp-transport code the 2026-11-06 reviews flagged easier to follow.**
   2 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 798 `src/remotecontrol.cpp:68` (Medium)
   - row 803 `src/mcpdmain.cpp:249` (Medium)
@@ -100890,7 +100952,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (readability).
   Lanes: mcp-transport.
 
-- 📋 [ANTS-6681] **Make the model-switching code the 2026-11-06 reviews flagged easier to follow.**
+- ✅ [ANTS-6681] **Make the model-switching code the 2026-11-06 reviews flagged easier to follow.**
   3 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 1119 `src/modelautoswitch.cpp:302-303` (Low)
   - row 1126 `src/llmdispatcher.cpp:9` (Low)
@@ -100903,7 +100965,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (readability).
   Lanes: model-switching.
 
-- 📋 [ANTS-6682] **Make the plugins-lua code the 2026-11-06 reviews flagged easier to follow.**
+- ✅ [ANTS-6682] **Make the plugins-lua code the 2026-11-06 reviews flagged easier to follow.**
   4 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 1149 `src/pluginmanager.cpp:519` (Medium)
   - row 1150 `src/pluginmanager.cpp:609` (Low)
@@ -100914,7 +100976,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (readability).
   Lanes: plugins-lua.
 
-- 📋 [ANTS-6683] **Make the review-engines code the 2026-11-06 reviews flagged easier to follow.**
+- ✅ [ANTS-6683] **Make the review-engines code the 2026-11-06 reviews flagged easier to follow.**
   3 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 1011 `src/indiereviewdispatcher.cpp:326` (Medium)
   - row 1012 `src/indiereviewengine.cpp:1182` (Low)
@@ -100924,7 +100986,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (readability).
   Lanes: review-engines.
 
-- 📋 [ANTS-6684] **Make the roadmap-dialog code the 2026-11-06 reviews flagged easier to follow.**
+- ✅ [ANTS-6684] **Make the roadmap-dialog code the 2026-11-06 reviews flagged easier to follow.**
   3 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 698 `src/roadmapdialog.cpp:2392` (Medium)
   - row 700 `src/roadmapdialog.cpp:2489` (Medium)
@@ -100934,7 +100996,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (readability).
   Lanes: roadmap-dialog.
 
-- 📋 [ANTS-6685] **Make the roadmap-parse-render code the 2026-11-06 reviews flagged easier to follow.**
+- ✅ [ANTS-6685] **Make the roadmap-parse-render code the 2026-11-06 reviews flagged easier to follow.**
   9 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 662 `src/roadmapparse.cpp:472` (Medium)
   - row 663 `src/passheadingwrite.cpp:74` (Medium)
@@ -100950,7 +101012,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (readability).
   Lanes: roadmap-parse-render.
 
-- 📋 [ANTS-6686] **Make the roadmap-store code the 2026-11-06 reviews flagged easier to follow.**
+- ✅ [ANTS-6686] **Make the roadmap-store code the 2026-11-06 reviews flagged easier to follow.**
   11 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 640 `src/roadmapstore.cpp:766` (Medium)
   - row 642 `src/roadmapstore.cpp:2815` (Low)
@@ -100968,7 +101030,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (readability).
   Lanes: roadmap-store.
 
-- 📋 [ANTS-6687] **Make the shared-utilities code the 2026-11-06 reviews flagged easier to follow.**
+- ✅ [ANTS-6687] **Make the shared-utilities code the 2026-11-06 reviews flagged easier to follow.**
   3 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 1204 `src/gitwrap.h:39` (Low)
   - row 1208 `src/gitwrap.cpp:154` (Low)
@@ -100978,7 +101040,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (readability).
   Lanes: shared-utilities.
 
-- 📋 [ANTS-6688] **Make the spec-engines code the 2026-11-06 reviews flagged easier to follow.**
+- ✅ [ANTS-6688] **Make the spec-engines code the 2026-11-06 reviews flagged easier to follow.**
   6 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 986 `src/speclog.cpp:377` (Medium)
   - row 987 `src/featurecoverage.cpp:453` (Medium)
@@ -100991,7 +101053,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (readability).
   Lanes: spec-engines.
 
-- 📋 [ANTS-6689] **Make the terminal-grid code the 2026-11-06 reviews flagged easier to follow.**
+- ✅ [ANTS-6689] **Make the terminal-grid code the 2026-11-06 reviews flagged easier to follow.**
   7 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 484 `src/terminalgrid.h:355` (Medium)
   - row 488 `src/terminalgrid.cpp:2786` (Medium)
@@ -101005,7 +101067,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (readability).
   Lanes: terminal-grid.
 
-- 📋 [ANTS-6690] **Make the terminal-widget code the 2026-11-06 reviews flagged easier to follow.**
+- ✅ [ANTS-6690] **Make the terminal-widget code the 2026-11-06 reviews flagged easier to follow.**
   8 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 511 `src/terminalwidget.cpp:2481` (Low)
   - row 512 `src/terminalwidget.h:112` (Low)
@@ -101020,7 +101082,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (readability).
   Lanes: terminal-widget.
 
-- 📋 [ANTS-6691] **Make the test-audit-verify code the 2026-11-06 reviews flagged easier to follow.**
+- ✅ [ANTS-6691] **Make the test-audit-verify code the 2026-11-06 reviews flagged easier to follow.**
   7 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 1026 `src/testauditengine.cpp:954` (Medium)
   - row 1029 `src/testauditengine.cpp:1861` (Medium)
@@ -101034,7 +101096,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (readability).
   Lanes: test-audit-verify.
 
-- 📋 [ANTS-6692] **Make the tools-ci-gate code the 2026-11-06 reviews flagged easier to follow.**
+- ✅ [ANTS-6692] **Make the tools-ci-gate code the 2026-11-06 reviews flagged easier to follow.**
   5 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 1238 `tools/local-ci.sh:289` (Medium)
   - row 1239 `tools/qt62-guard.sh:341` (Low)
@@ -101066,7 +101128,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (readability).
   Lanes: tools-roadmap-surveys.
 
-- 📋 [ANTS-6694] **Make the vt-parser-pty code the 2026-11-06 reviews flagged easier to follow.**
+- ✅ [ANTS-6694] **Make the vt-parser-pty code the 2026-11-06 reviews flagged easier to follow.**
   4 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 471 `src/ptyhandler.cpp:367` (High)
   - row 472 `src/ptyhandler.cpp:163-435` (Medium)
@@ -101179,8 +101241,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 💭 [ANTS-7076] **Rename ceSanitiseEcho to a neutral sanitiseEcho across the roadmap, cold-eyes and session_memory verbs.**
+- 📋 [ANTS-7076] **Rename ceSanitiseEcho to a neutral sanitiseEcho across the roadmap, cold-eyes and session_memory verbs.**
   From ANTS-6676 row 927; about 37 call sites and 6 tests. ANTS-6262 recorded that the name stays, so it waits on the user.
+  2026-11-29: the user picked the rename, overriding ANTS-6262's
+  keep-the-name record.
   **Layman:** Give a widely shared text-cleaning helper a name that fits all its uses.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -101196,6 +101260,66 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Use the same clear name for the highest used roadmap id in both files.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
+
+- 📋 [ANTS-7081] **Rename gitwrap.h's kHardKillMs: SIGTERM is sent at it, so the name says the opposite of what happens.**
+  From ANTS-6687, which renamed Result::hardKilled to timedOut.
+  **Layman:** Give a time limit in the git helper a name that matches what it does.
+  Kind: refactor.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7082] **Rename specconformance.cpp's taggedFences to executableFences, the key it is published under.**
+  From ANTS-6688.
+  **Layman:** Give a counter in the spec checker the same name it shows to callers.
+  Kind: refactor.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7084] **Rename TerminalGrid::setScrollbackInsertPaused to say what pausing it does.**
+  From ANTS-6689.
+  **Layman:** Give a terminal-grid switch a name a newcomer can understand.
+  Kind: refactor.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7085] **Split TerminalGrid's resize into its named steps.**
+  From ANTS-6689.
+  **Layman:** Break a long resize routine into smaller named parts so it is easier to follow.
+  Kind: refactor.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7086] **Split TerminalGrid's handleOsc into one function per OSC family.**
+  From ANTS-6689.
+  **Layman:** Break the long routine that handles terminal control codes into smaller named parts.
+  Kind: refactor.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7090] **Split Pty::start, moving the source-scrape test's pty_closefrom anchor with it.**
+  From ANTS-6694. Run source_scrapes on src/ptyhandler.cpp first.
+  **Layman:** Break the long routine that starts a shell into smaller named parts.
+  Kind: refactor.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7092] **Split resolveFeedbackPath's no-path branch into its seven named attempts.**
+  Row 889 of docs/reviews/close-findings-2026-11-06.md (src/remotecontrol_workspace.cpp); too big for ANTS-6679.
+  **Layman:** Break a long routine that finds feedback files into smaller named steps.
+  Kind: refactor.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7093] **Split RoadmapStore::createSchema into its four jobs and move the schema SQL out of the body.**
+  Row 640 of docs/reviews/close-findings-2026-11-06.md (src/roadmapstore.cpp); too big for ANTS-6686.
+  **Layman:** Break the routine that builds the roadmap database into smaller named parts.
+  Kind: refactor.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7094] **Split roadmapmigrate.cpp's per-line loop so each line kind has one owner and one fence check.**
+  Row 654 of docs/reviews/close-findings-2026-11-06.md; too big for ANTS-6686.
+  **Layman:** Break the long loop that reads an old roadmap file into smaller named parts.
+  Kind: refactor.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7095] **Split testauditengine.cpp's synthesize into its passes and mode branches.**
+  Row 1029 of docs/reviews/close-findings-2026-11-06.md; too big for ANTS-6691.
+  **Layman:** Break the long routine that merges test-review reports into smaller named parts.
+  Kind: refactor.
+  Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
 ## check-code whole-tree sweep fold-in (2026-09-01)
 

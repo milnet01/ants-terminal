@@ -27,6 +27,10 @@ for security-relevant changes.
 
 ### Changed
 
+- **`workspace_search` with `count_only` and `files_only` or `matches_only` no longer adds `hidden_dirs_skipped` to a complete answer** (ANTS-6679)
+
+- **Readability work across the AI dialog, ants-mcpd, plugin loader, review dispatcher, roadmap viewer and writer, git wrapper, spec log, terminal widget, test audit, gate scripts and VT parser (ANTS-6680, 6681, 6683-6685, 6687-6692, 6694)**
+
 - **The Bash veto hook sends git status and git log to git_state wherever they appear in a command, not only at its start (ANTS-6672).**
 
 - **The tasks/refresh debug log line drops its unfinished= column, which repeated pending= (ANTS-6666).**
@@ -141,6 +145,10 @@ for security-relevant changes.
   The next query reads the files again.
 
 ### Fixed
+
+- **`know_how` refuses an op it does not recognise instead of running purge** (ANTS-6686)
+
+- **The plugin loader rejects a plugin entry that resolves to the plugin folder itself** (ANTS-6682)
 
 - **A Claude question or plan-approval prompt marks its tab as awaiting input whatever the tool name's capitalisation (ANTS-6666).**
 
