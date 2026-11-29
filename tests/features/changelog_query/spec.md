@@ -85,6 +85,10 @@ category.
 - **`ChangelogQueryLint.Ants6624UnterminatedFenceEndsAtTheNextSection`** — a
   fence left open ends at the next column-0 `## [`, as `parse` reads it, so a
   later section's citation still counts and raises no `shipped_not_cited`.
+- **`ChangelogQueryLint.Ants6933DatedTopicProseCites`** — an id in a dated
+  topic's flush-left prose is cited, as `parse` files that prose as the
+  topic's body; flush-left prose after a bullet, or in a flat category, is
+  not.
 - **`ChangelogQueryLint.Ants6284DecisionWrappedAcrossLinesIsRecorded`** — a
   `Release note (…): no CHANGELOG entry` decision counts when line breaks
   and indentation split it. The phrase without the `Release note (` form

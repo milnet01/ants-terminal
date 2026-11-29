@@ -916,6 +916,47 @@ TEST(ChangelogQueryLint, Ants6624UnterminatedFenceEndsAtTheNextSection) {
     EXPECT_TRUE(fs.isEmpty()) << lintShape(fs).join(QLatin1Char(' ')).toStdString();
 }
 
+// ANTS-6933 — parse() files a dated topic's flush-left prose as its entry's
+// body, so the release check counts the ids there too. Prose after a bullet
+// still ends that bullet and cites nothing, as parse() reads it.
+TEST(ChangelogQueryLint, Ants6933DatedTopicProseCites) {
+    const QString md = QStringLiteral(
+        "# Changelog\n\n## [Unreleased]\n\n"
+        "### 2026-11-25 Added — A new feature\n\n"
+        "Prose that ships ANTS-1.\n\n"
+        "More prose that names ANTS-2.\n\n"
+        "- **A bullet.** (ANTS-3)\n"
+        "Stray prose after the bullet names ANTS-4.\n\n"
+        "### Fixed\n\n"
+        "Prose in a flat category names ANTS-5.\n");
+    ChangelogQuery::ReleaseFacts f;
+    f.statusById = {{QStringLiteral("ANTS-1"), QStringLiteral("shipped")},
+                    {QStringLiteral("ANTS-2"), QStringLiteral("planned")},
+                    {QStringLiteral("ANTS-3"), QStringLiteral("shipped")},
+                    {QStringLiteral("ANTS-4"), QStringLiteral("shipped")},
+                    {QStringLiteral("ANTS-5"), QStringLiteral("shipped")}};
+    f.shippedSince = {QStringLiteral("ANTS-1"), QStringLiteral("ANTS-3"),
+                      QStringLiteral("ANTS-4"), QStringLiteral("ANTS-5")};
+    const auto fs = ChangelogQuery::releaseLint(md, QStringLiteral("ANTS"),
+        QStringLiteral("CHANGELOG.md"), QString(), f);
+    const int proseLine = md.split(QLatin1Char('\n')).indexOf(
+        QStringLiteral("More prose that names ANTS-2.")) + 1;
+    QStringList got;
+    for (const auto &x : fs)
+        got << QStringLiteral("%1:%2:%3").arg(x.line).arg(
+                   x.kind, x.message.section(QLatin1Char(' '), 0, 0));
+    const QStringList want = {QStringLiteral("%1:cited_not_shipped:ANTS-2").arg(proseLine),
+                              QStringLiteral("0:shipped_not_cited:ANTS-4"),
+                              QStringLiteral("0:shipped_not_cited:ANTS-5")};
+    EXPECT_EQ(want, got) << got.join(QLatin1Char(' ')).toStdString();
+
+    // Entries mode reads the same ids: the topic carries ANTS-1 and ANTS-2.
+    const auto parsed = ChangelogQuery::parse(md, QStringLiteral("ANTS"));
+    ASSERT_FALSE(parsed.entries.isEmpty());
+    EXPECT_TRUE(parsed.entries.first().ids.contains(QStringLiteral("ANTS-1")));
+    EXPECT_TRUE(parsed.entries.first().ids.contains(QStringLiteral("ANTS-2")));
+}
+
 // A malformed window refuses before the store is touched.
 // ANTS-6649 row 1335 — a deregistered project has no roadmap (ANTS-5366
 // § 2.3), so the release checks skip it as unregistered rather than checking

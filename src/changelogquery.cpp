@@ -558,6 +558,7 @@ QList<DocFinding::Finding> releaseLint(const QString &markdown, const QString &i
     int unreleasedLine = 0;
     QString section;
     bool inBullet = false;  // ANTS-6282 — a bullet's indented lines cite too, as in parse()
+    bool inTopic = false;   // ANTS-6933 — so does a dated topic's flush-left prose
     for (int i = 0; i < lines.size(); ++i) {
         const QString &l = lines.at(i);
         QString ver, date;
@@ -567,16 +568,20 @@ QList<DocFinding::Finding> releaseLint(const QString &markdown, const QString &i
             versions.insert(ver);
             if (unreleased) unreleasedLine = i + 1;
             inBullet = false;
+            inTopic = false;
             continue;
         }
         if (fence.at(i) || section.isEmpty()) continue;
         if (isEntryBullet(l)) {
             inBullet = true;
+            inTopic = false;
         } else if (l.startsWith(QLatin1String("### "))) {
             inBullet = false;
+            const QString cat = l.mid(4).trimmed();
+            inTopic = !categoryForHeading(cat).isEmpty() && !isFlatCategoryHeading(cat);
         } else {
             inBullet = inBullet && isContinuation(l);
-            if (!inBullet) continue;
+            if (!inBullet && !inTopic) continue;
         }
         for (const QString &id : extractIds(l, idPrefix)) {
             cited.insert(id);
