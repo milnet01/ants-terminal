@@ -164,3 +164,12 @@ longer makes each one scan to the end. A closed pair is still removed and
 named, and orphan openers are still stripped. *Test:*
 `Ants6643UnclosedOpenersScrubInLinearTime`, which times the scrub of 512 KiB
 of openers.
+
+## ANTS-7004 — the opener patterns' attribute runs are capped
+
+Each attribute run in the scrub's `<parameter name=…>` patterns (INV-8) is
+capped at 256 characters, and the unquoted name never backtracks. Openers
+with long names before a closer scrub in no measurable time, and an opener
+whose attributes run past the cap is not read as a tag. A short opener with
+a second attribute is still a pair, removed and named. *Test:*
+`Ants7004AttributeRunsAreBounded`.

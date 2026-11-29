@@ -716,3 +716,38 @@ TEST(roadmap_log_annotate, Ants6643UnclosedOpenersScrubInLinearTime) {
     EXPECT_EQ(mixedNames, QStringList{QStringLiteral("items")});
     EXPECT_EQ(mixed, QStringLiteral("keep  and tail"));
 }
+
+// ANTS-7004 — the attribute runs in the scrub's opener patterns are capped.
+// Unbounded, an opener with a long unquoted name backtracked through every
+// split of it, so four 6000-character openers before a closer took about
+// half a second; capped, they take no measurable time.
+TEST(roadmap_log_annotate, Ants7004AttributeRunsAreBounded) {
+    QString text;
+    for (int i = 0; i < 4; ++i)
+        text += QStringLiteral("<parameter name=") + QString(6000, QLatin1Char('a'))
+              + QLatin1Char(' ');
+    text += QStringLiteral("</parameter>");
+    QStringList names;
+    QElapsedTimer clock;
+    clock.start();
+    rcdetail::rcScrubLeakedToolXml(text, names, nullptr, nullptr);
+    EXPECT_LT(clock.elapsed(), 100) << "the scrub took " << clock.elapsed() << " ms";
+    EXPECT_TRUE(names.isEmpty()) << "no opener has a `>` within the cap";
+
+    // The cap is what decides: attributes past it are not a tag, so the pair
+    // is not read as one and the opener stays.
+    QString overCap = QStringLiteral("<parameter name=\"x\"") + QString(300, QLatin1Char(' '))
+                    + QStringLiteral(">v</parameter>");
+    QStringList overNames;
+    rcdetail::rcScrubLeakedToolXml(overCap, overNames, nullptr, nullptr);
+    EXPECT_TRUE(overNames.isEmpty());
+    EXPECT_TRUE(overCap.startsWith(QStringLiteral("<parameter name=\"x\"")));
+
+    // A short opener with a second attribute is still a pair, removed and named.
+    QString inCap = QStringLiteral("keep <parameter name=\"items\" type=\"array\">[1]"
+                                   "</parameter> and <parameter name=b>z</parameter>");
+    QStringList inNames;
+    rcdetail::rcScrubLeakedToolXml(inCap, inNames, nullptr, nullptr);
+    EXPECT_EQ(inNames, (QStringList{QStringLiteral("items"), QStringLiteral("b")}));
+    EXPECT_EQ(inCap, QStringLiteral("keep  and"));
+}

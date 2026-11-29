@@ -1475,9 +1475,15 @@ void rcScrubLeakedToolXml(QString &text, QStringList &scrubbedNames,
     };
     // Matched <parameter name="X">…</parameter> pairs. [\s\S] spans
     // newlines (QRegularExpression '.' doesn't by default).
+    // ANTS-7004 — each attribute run is capped at 256 characters, and the
+    // unquoted name is possessive. Unbounded, an opener with a long name or
+    // no `>` backtracked through every split of the name against the rest,
+    // so four 6000-character openers took half a second. A real leaked
+    // opener's attributes are a short name; one running past the cap is
+    // not read as a tag.
     static const QRegularExpression pairRx(
-        QStringLiteral("<parameter\\s+name=(?:\"([^\"]*)\"|"
-                       "'([^']*)'|([^\\s>]+))[^>]*>"
+        QStringLiteral("<parameter\\s+name=(?:\"([^\"]{0,256})\"|"
+                       "'([^']{0,256})'|([^\\s>]{1,256}+))[^>]{0,256}>"
                        "[\\s\\S]*?</parameter>"),
         QRegularExpression::CaseInsensitiveOption);
     // ANTS-6643 — a pair ends at a `</parameter>`, so only the text up to the
@@ -1502,7 +1508,7 @@ void rcScrubLeakedToolXml(QString &text, QStringList &scrubbedNames,
         text = pairs + text.mid(pairsEnd);
     }
     static const QRegularExpression reOrphanOpen(
-        QStringLiteral("<parameter\\s+name=[^>]*>"),
+        QStringLiteral("<parameter\\s+name=[^>]{0,256}>"),   // ANTS-7004 cap
         QRegularExpression::CaseInsensitiveOption);
     removeCounting(reOrphanOpen);
     static const QRegularExpression reOrphanClose(
