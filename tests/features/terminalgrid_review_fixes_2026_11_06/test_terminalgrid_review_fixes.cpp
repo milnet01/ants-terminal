@@ -247,8 +247,9 @@ TEST(TerminalGridReviewFixes, Inv14RisKeepsTerminalState) {
 TEST(TerminalGridReviewFixes, Inv15UntypedDecodeAllowlist) {
     EXPECT_FALSE(inlineimage::decodeBytes(imageBytes(4, 4, "PNG"), nullptr, 4096).isNull());
     const QByteArray jpeg = imageBytes(4, 4, "JPEG");  // empty without the JPEG plugin
-    if (!jpeg.isEmpty())
+    if (!jpeg.isEmpty()) {
         EXPECT_FALSE(inlineimage::decodeBytes(jpeg, nullptr, 4096).isNull());
+    }
     const QByteArray bmp = imageBytes(4, 4, "BMP");
     ASSERT_FALSE(bmp.isEmpty()) << "setup: no BMP writer";
     EXPECT_TRUE(inlineimage::decodeBytes(bmp, nullptr, 4096).isNull())
