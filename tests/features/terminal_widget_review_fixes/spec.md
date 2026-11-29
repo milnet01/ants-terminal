@@ -1,9 +1,9 @@
 # Terminal widget: fixes from the 2026-11-06 reviews
 
 ANTS-6654. Small fixes to `TerminalWidget` (and one in `MainWindow`), each
-too small for a feature folder of its own. INV-1 to INV-3 build a real
-widget; the rest read the source, because the code they lock needs a live
-PTY, a launched process or a modal dialog.
+too small for a feature folder of its own. INV-1 to INV-3 and INV-10
+build a real widget; the rest read the source, because the code they lock
+needs a live PTY, a launched process or a modal dialog.
 
 ## Invariants
 
@@ -33,8 +33,15 @@ PTY, a launched process or a modal dialog.
 - **INV-9 — reloading settings keeps per-style fonts.**
   `MainWindow::reapplyConfig` does not call `setFontFamily` after
   `applyConfigToTerminal`, which sets the bold and italic families.
+- **INV-10 — a block folds only where its fold triangle is drawn.** A
+  finished block with output and no later region does not fold through
+  `toggleFoldAt` (the right-click menu's action) or `toggleFoldAtCursor`;
+  once a later prompt follows it, it does. Paint, click, menu and shortcut
+  share one `canFold(regions, index)` rule.
 
 ## Regression history
 
 - **ANTS-6654:** each invariant above was a finding of the 2026-11-06
   reviews (`docs/reviews/close-findings-2026-11-06.md`).
+- **ANTS-6969:** INV-10. The right-click menu and the fold shortcut folded
+  the newest block, which shows no fold triangle (review row 517).

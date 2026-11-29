@@ -184,3 +184,27 @@ TEST(TerminalWidgetReviewFixes, ReloadKeepsPerStyleFonts) {
     EXPECT_FALSE(has(b, "setFontFamily("))
         << "a setFontFamily after applyConfigToTerminal resets the bold and italic families";
 }
+
+// INV-10
+TEST(TerminalWidgetReviewFixes, FoldOnlyWhereTheTriangleIsDrawn) {
+    TerminalWidget w;
+    w.grid()->resize(kRows, 40);
+    feedBatch(w, "\x1B]133;A\x07$ \x1B]133;B\x07ls\r\n\x1B]133;C\x07out\r\n\x1B]133;D;0\x07");
+    ASSERT_EQ(w.grid()->promptRegions().size(), 1u);
+    ASSERT_TRUE(w.grid()->promptRegions()[0].hasOutput);
+    ASSERT_GT(w.grid()->promptRegions()[0].commandEndMs, 0);
+
+    w.toggleFoldAt(0);
+    EXPECT_FALSE(w.grid()->promptRegions()[0].folded)
+        << "the newest block folded, though paint draws no fold triangle for it";
+    w.grid()->promptRegions()[0].folded = false;
+    w.toggleFoldAtCursor();
+    EXPECT_FALSE(w.grid()->promptRegions()[0].folded)
+        << "the fold shortcut folded the newest block, which has no fold triangle";
+
+    feedBatch(w, "\x1B]133;A\x07$ ");
+    ASSERT_EQ(w.grid()->promptRegions().size(), 2u);
+    w.toggleFoldAt(0);
+    EXPECT_TRUE(w.grid()->promptRegions()[0].folded)
+        << "a finished block with a later prompt no longer folds";
+}

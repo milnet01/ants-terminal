@@ -100,10 +100,12 @@ bool isShiftScrollKey(int key) {
         || key == Qt::Key_PageUp || key == Qt::Key_PageDown;
 }
 
-// A finished command with output can fold. The fold triangle also needs a
-// following region (paintEvent); the menu, click and shortcut do not.
-bool canFold(const PromptRegion &pr) {
-    return pr.hasOutput && pr.commandEndMs > 0;
+// A finished command with output can fold once a later region follows it.
+// Paint draws the fold triangle only then, so the menu, click and shortcut
+// offer a fold only there too.
+bool canFold(const std::vector<PromptRegion> &regions, std::size_t i) {
+    const PromptRegion &pr = regions[i];
+    return i + 1 < regions.size() && pr.hasOutput && pr.commandEndMs > 0;
 }
 
 // Trailing blanks off a lineText line: ' ' only (lineText's padding), or any
@@ -1574,7 +1576,7 @@ void TerminalWidget::paintPromptChrome(QPainter &p, const PaintFrame &f) const {
         }
 
         // Fold indicator for completed command output
-        if (canFold(pr) && std::next(it) != regions.end())
+        if (canFold(regions, static_cast<std::size_t>(it - regions.begin())))
             paintFoldIndicator(p, pr, static_cast<int>(it - regions.begin()), py);
     }
 }
@@ -4036,13 +4038,13 @@ void TerminalWidget::mousePressEvent(QMouseEvent *event) {
         if (event->pos().x() < m_padding + 10) {
             QPoint cell = pixelToCell(event->pos());
             const auto &regions = m_grid->promptRegions();
-            for (auto &pr : regions) {
+            for (std::size_t i = 0; i < regions.size(); ++i) {
+                const PromptRegion &pr = regions[i];
                 int vr = pr.startLine - (m_grid->scrollbackSize() - m_scrollOffset);
                 if (vr >= 0 && vr < m_grid->rows() && cell.x() == pr.startLine) {
                     // Close enough — toggle fold for prompt at this line
-                    if (canFold(pr)) {
-                        const_cast<PromptRegion &>(pr).folded = !pr.folded;
-                        update();
+                    if (canFold(regions, i)) {
+                        toggleFoldAt(static_cast<int>(i));
                         return;
                     }
                 }
@@ -5513,7 +5515,7 @@ void TerminalWidget::toggleFoldAtCursor() {
     int globalLine = m_grid->scrollbackSize() + m_grid->cursorRow();
     std::vector<PromptRegion> &regions = m_grid->promptRegions();
     for (size_t i = 0; i < regions.size(); ++i) {
-        if (globalLine >= regions[i].startLine && canFold(regions[i])) {
+        if (globalLine >= regions[i].startLine && canFold(regions, i)) {
             regions[i].folded = !regions[i].folded;
             update();
             return;
@@ -6173,7 +6175,7 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent *event) {
             if (idx >= 0) rerunCommandAt(idx);
         });
 
-        if (canFold(pr)) {
+        if (canFold(m_grid->promptRegions(), static_cast<std::size_t>(blockIdx))) {
             QAction *fold = menu.addAction(pr.folded ? "Unfold Output" : "Fold Output");
             connect(fold, &QAction::triggered, this, [this, blockId]() {
                 const int idx = m_grid->promptRegionIndexById(blockId);
@@ -6865,8 +6867,8 @@ void TerminalWidget::rerunCommandAt(int index) {
 void TerminalWidget::toggleFoldAt(int index) {
     auto &regions = m_grid->promptRegions();
     if (index < 0 || index >= static_cast<int>(regions.size())) return;
+    if (!canFold(regions, static_cast<std::size_t>(index))) return;
     PromptRegion &pr = regions[index];
-    if (!canFold(pr)) return;
     pr.folded = !pr.folded;
     update();
 }
