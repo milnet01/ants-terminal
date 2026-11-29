@@ -2519,6 +2519,37 @@ TEST(RoadmapMigrateVerb, Inv16DeletionsReachTheEnvelope) {
     EXPECT_FALSE(taken.value(QStringLiteral("absent_kept")).toBool());
 }
 
+// ANTS-7021 — a fresh migration names a table row holding `\\`; a re-run on a
+// project the store already serves does not, since the render wrote that file.
+TEST(RoadmapMigrateVerb, Ants7021DoubleBackslashNotedOnlyOnAFreshMigration) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QByteArray md = demoRoadmap() +
+        "\n"
+        "| Lane | Note |\n"
+        "|---|---|\n"
+        "| path | C:\\\\dir |\n";
+    const QString root = makeProjectRoot(dir, QStringLiteral("proj"), md);
+    ASSERT_FALSE(root.isEmpty());
+    const QString storePath = dir.filePath(QStringLiteral("store/store.sqlite"));
+    ASSERT_TRUE(QDir().mkpath(QFileInfo(storePath).absolutePath()));
+    const auto count = [](const QJsonObject &env) {
+        return env.value(QStringLiteral("notes_summary")).toObject()
+            .value(QStringLiteral("double_backslash_cell")).toInt();
+    };
+
+    const QJsonObject fresh = RoadmapMigrateVerb::run(storePath, request(root));
+    ASSERT_TRUE(fresh.value(QStringLiteral("ok")).toBool())
+        << fresh.value(QStringLiteral("error")).toString().toStdString();
+    EXPECT_EQ(count(fresh), 1);
+
+    const QJsonObject again = RoadmapMigrateVerb::run(storePath, request(root));
+    ASSERT_TRUE(again.value(QStringLiteral("ok")).toBool())
+        << again.value(QStringLiteral("error")).toString().toStdString();
+    ASSERT_TRUE(again.value(QStringLiteral("store_backed")).toBool());
+    EXPECT_EQ(count(again), 0);
+}
+
 // ANTS-4656 — INV-10's fourth leg. Two items lose their declared `Kind:` on a
 // re-run, so the load raises one `field_conflict` per item on one column. With
 // the id in Note::id rather than in `detail`, the two collapse into ONE row

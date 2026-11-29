@@ -112,3 +112,13 @@ the same way. The render injects `- 🚫 Dropped (closed, not done)` into a
 legend that lacks it; read as narration, that line was injected again on
 every migrate cycle. A run holding it more than once collapses into one
 `dropped` entry. *Test:* `roadmap_migrate_read.Ants5384DroppedLegendLineIsLegend`.
+
+## ANTS-7021 — a `\\` in a table cell is noted
+
+Since ANTS-6640 a `\\` in a cell reads as one `\`. `Ants7021DoubleBackslashCellIsNoted`
+plans a table with a `\\` row, a `\\|` row and a `\|` row, and asserts one
+`double_backslash_cell` note on each of the first two, naming the row's first
+cell.
+
+**Would break this:** reading the row without the note, or noting the escaped
+pipe `\|`.

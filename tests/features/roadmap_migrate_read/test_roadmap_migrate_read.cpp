@@ -1701,6 +1701,34 @@ TEST(roadmap_migrate_read, Ants5495RaggedTableRowIsNoted) {
     EXPECT_TRUE(named) << "the detail names the row's first cell";
 }
 
+// ANTS-7021 — since ANTS-6640 a `\\` in a cell reads as one `\`, so a row
+// holding one is noted, and a lone `\|` (an escaped pipe) is not.
+TEST(roadmap_migrate_read, Ants7021DoubleBackslashCellIsNoted) {
+    const QString md = QString::fromUtf8(
+        "<!-- ants-roadmap-format: 1 -->\n"
+        "\n"
+        "# Demo \xE2\x80\x94 Roadmap\n"
+        "\n"
+        "## Work\n"
+        "\n"
+        "- \xF0\x9F\x93\x8B [DEMO-0001] **An item.**\n"
+        "  Kind: implement.\n"
+        "  Source: test.\n"
+        "\n"
+        "| Lane | Note |\n"
+        "|---|---|\n"
+        "| path | C:\\\\dir |\n"                                           // line 13
+        "| old | a \\\\| b |\n"                                            // line 14
+        "| pipe | a \\| b |\n");                                           // line 15
+    const MigrationPlan plan = planText(md);
+    EXPECT_EQ(noteLines(plan, "double_backslash_cell"), (QList<int>{13, 14}));
+    bool named = false;
+    for (const auto &n : plan.notes)
+        if (n.code == QLatin1String("double_backslash_cell") && n.line == 13)
+            named = n.detail.contains(QStringLiteral("path"));
+    EXPECT_TRUE(named) << "the detail names the row's first cell";
+}
+
 // ANTS-5662 — rusty-psn's import died on "NOT NULL constraint failed:
 // item.headline", naming no bullet. Two shapes were suspected; neither reaches
 // it (the cause was a headline not in bold, refused by name in the load).

@@ -847,6 +847,15 @@ void walkSource(const Source &src, const SourceCtx &ctx, MigrationPlan &plan,
                 // tableRowCells() inverts the render's escaping (ANTS-6640).
                 for (const QString &c : RoadmapParse::tableRowCells(lines.at(k - 1)))
                     cells.append(c);
+                // ANTS-7021 — so a `\\` reads as one `\`: a file written before
+                // ANTS-6640 changes on its first render, and its `\\|` ends the
+                // cell. Named so the row can be checked; run() drops the note
+                // once the store serves the project, whose file it rendered.
+                if (lines.at(k - 1).contains(QLatin1String("\\\\")))
+                    addNote(plan.notes, "double_backslash_cell",
+                            QStringLiteral("row starting \"%1\": each \\\\ now reads as one backslash")
+                                .arg(cells.isEmpty() ? QString() : cells.at(0).toString().left(60)),
+                            k, ctx.index);
                 if (header.isEmpty() && rows.isEmpty()) {
                     header = cells;
                 } else {

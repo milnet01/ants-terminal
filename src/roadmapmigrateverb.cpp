@@ -866,6 +866,13 @@ QJsonObject RoadmapMigrateVerb::run(const QString &storePath, const Request &req
                               ownerState(QLatin1String("as")))));
     }
 
+    // ANTS-7021 — the store's render spells a `\` before `\` or `|` as `\\`, so
+    // in a file it rendered the note is noise. It warns on a fresh migration.
+    if (owner && !ownerDeregistered && isStoreBackedPlan(plan))
+        plan.notes.removeIf([](const RoadmapMigrate::Note &n) {
+            return n.code == QLatin1String("double_backslash_cell");
+        });
+
     // ANTS-4499 / INV-6 — the snapshot goes BEFORE the transaction opens. Two
     // reasons, and either alone would be enough: VACUUM INTO cannot run inside
     // a transaction, and a backup taken after the rows moved protects nothing.
