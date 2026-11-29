@@ -764,6 +764,11 @@ private:
     // ANTS-5311 — fold claimed dead snapshots into m_config's three values
     // (no save). True when a value changed.
     bool foldClaimedPeersIntoConfig(const TokenUsageEngine::PeerUsage &dead);
+    // ANTS-7015 — after the fold's save: release the claims when it wrote,
+    // else undo the fold back to `before` and return the claims.
+    void settleClaimedPeers(bool saved, const Config &before, const QString &peerDir,
+                            const TokenUsageEngine::PeerUsage &dead,
+                            const QList<int> &locks);
     void onConfigFileChanged(const QString &path);
     // Re-applies every live setting; the Settings dialog's Apply and
     // onConfigFileChanged both call it (ANTS-6173).

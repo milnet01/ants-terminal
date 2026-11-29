@@ -637,6 +637,10 @@ void releaseClaimed(const QString &dir, const PeerUsage &dead,
     for (const int fd : heldLocks) ::close(fd);
 }
 
+void returnClaimed(const QList<int> &heldLocks) {
+    for (const int fd : heldLocks) ::close(fd);
+}
+
 bool foldPeerUsage(const PeerUsage &dead, QJsonObject &monthly, qint64 &lifetime,
                    QJsonObject &byProject, const QString &month,
                    const QString &nowIso) {

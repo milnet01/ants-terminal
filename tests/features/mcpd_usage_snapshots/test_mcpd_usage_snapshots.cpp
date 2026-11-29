@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -323,6 +324,52 @@ TEST(McpdUsageSnapshots, SingleConfigSave) {
     const qsizetype end = src.indexOf(QStringLiteral("\n}\n"), at);
     ASSERT_GT(end, at);
     EXPECT_EQ(src.mid(at, end - at).count(QStringLiteral("m_config.save()")), 1);
+}
+
+// INV-15 (ANTS-7015) — a claim whose fold no save wrote is returned, not
+// released: its files survive, a lock-held snapshot is claimed again by the
+// next reader, and a renamed one stays claimed by this process.
+TEST(McpdUsageSnapshots, Ants7015ReturnedClaimIsKept) {
+    QTemporaryDir tmp;
+    const QString dir = tmp.path();
+    writeSnapshot(dir, QStringLiteral("18-18"), {{QStringLiteral("read_region"), counter(2, 100, 0)}}, {});
+    writeSnapshot(dir, QStringLiteral("19-19"), {{QStringLiteral("read_region"), counter(1, 1, 1)}}, {},
+                  /*withLock=*/false);
+    const QString renamed = QStringLiteral("19-19.claimed-%1").arg(QCoreApplication::applicationPid());
+
+    PeerUsage deadA, deadB;
+    QList<int> locksA, locksB;
+    readPeerSnapshots(dir, true, &deadA, &locksA);
+    ASSERT_EQ(deadA.sessions, 2);
+    returnClaimed(locksA);
+    EXPECT_TRUE(exists(dir, QStringLiteral("18-18.json")));
+    EXPECT_TRUE(exists(dir, QStringLiteral("18-18.lock")));
+    EXPECT_TRUE(exists(dir, renamed));
+    readPeerSnapshots(dir, true, &deadB, &locksB);
+    EXPECT_EQ(deadB.stems, QStringList{QStringLiteral("18-18")})
+        << "a returned lock-held claim was not claimed again";
+    releaseClaimed(dir, deadB, locksB);
+}
+
+// INV-15 (ANTS-7015) — MainWindow releases claimed snapshots only through
+// settleClaimedPeers, which returns them when the save did not write.
+TEST(McpdUsageSnapshots, Ants7015ReleaseWaitsForTheSave) {
+    const std::string mw = ants_test::slurpMainWindow();
+    for (const char *fold : {"void MainWindow::foldTokenSavingsIntoConfig() {",
+                             "void MainWindow::foldDeadPeers() {"}) {
+        const std::string body = ants_test::slurpFunctionBody(mw, fold);
+        ASSERT_FALSE(body.empty()) << fold;
+        EXPECT_EQ(body.find("releaseClaimed("), std::string::npos)
+            << fold << " releases the claims whatever the save did";
+        EXPECT_NE(body.find("settleClaimedPeers(saved,"), std::string::npos) << fold;
+    }
+    const std::string settle =
+        ants_test::slurpFunctionBody(mw, "void MainWindow::settleClaimedPeers(");
+    ASSERT_FALSE(settle.empty());
+    EXPECT_NE(settle.find("if (saved)"), std::string::npos);
+    EXPECT_NE(settle.find("returnClaimed(locks)"), std::string::npos);
+    EXPECT_NE(settle.find("setClaudeTokensSavedLifetime(before."), std::string::npos)
+        << "a fold whose save failed is not undone";
 }
 
 // INV-10

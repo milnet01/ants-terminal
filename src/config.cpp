@@ -185,7 +185,7 @@ void Config::scheduleSaveRetry() {
     });
 }
 
-void Config::save() {
+bool Config::save() {
     // Refuse to save when load() latched a parse failure — otherwise a
     // setter-triggered save would overwrite the user's (corrupt but
     // possibly hand-fixable) config.json with whatever empty/default
@@ -200,7 +200,7 @@ void Config::save() {
                  "save() skipped — earlier load failure latched "
                  "(backup at %s)",
                  qUtf8Printable(m_loadFailureBackupPath));
-        return;
+        return false;
     }
 
     QString path = configPath();
@@ -224,7 +224,7 @@ void Config::save() {
                  qUtf8Printable(path));
         m_saveRetry.pending = true;
         scheduleSaveRetry();
-        return;
+        return false;
     }
     m_saveRetry.pending = false;
     m_saveRetry.retries = 0;
@@ -243,6 +243,7 @@ void Config::save() {
     if (!writeFileAtomicOwnerOnly(path, tmpPath, json, "config", TempPerms::Warn,
                                   &why)) {
         ANTS_LOG(DebugLog::Config, "%s", qUtf8Printable(why));
+        return false;
     } else {
         // Record exactly what we wrote so MainWindow's config watcher can
         // recognise this event as our own echo and skip the external-edit
@@ -251,6 +252,7 @@ void Config::save() {
         m_lastWrittenBytes = json;
         m_base = m_data;
     }
+    return true;
 }
 
 // ANTS-6473 — a three-way merge at top-level key granularity. A key m_data

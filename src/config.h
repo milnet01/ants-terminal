@@ -599,7 +599,9 @@ public:
         save();
     }
 
-    void save();
+    // True only when config.json was written; false when a load failure
+    // latched, the lock was busy (retried later) or the write failed.
+    bool save();
 
     // The exact bytes save() last wrote to config.json. MainWindow's
     // config-file watcher compares the on-disk bytes against these to

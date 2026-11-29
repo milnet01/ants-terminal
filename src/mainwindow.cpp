@@ -2274,14 +2274,16 @@ void MainWindow::foldTokenSavingsIntoConfig() {
         }
     }
     // ANTS-5311 — exited ants-mcpd helpers' snapshots, in the same single
-    // write (their INV-9); the files go only after the save.
+    // write (their INV-9); the files go only once that save wrote (ANTS-7015).
     const QString peerDir = TokenUsageEngine::peerSnapshotDir();
     TokenUsageEngine::PeerUsage dead;
     QList<int> locks;
     TokenUsageEngine::readPeerSnapshots(peerDir, true, &dead, &locks);
+    const Config beforePeers = m_config;
     if (foldClaimedPeersIntoConfig(dead)) dirty = true;
-    if (dirty) m_config.save();  // single write, global + per-project (INV-6)
-    TokenUsageEngine::releaseClaimed(peerDir, dead, locks);
+    // single write, global + per-project (INV-6)
+    const bool saved = !dirty || m_config.save();
+    settleClaimedPeers(saved, beforePeers, peerDir, dead, locks);
 }
 
 void MainWindow::foldDeadPeers() {
@@ -2289,8 +2291,26 @@ void MainWindow::foldDeadPeers() {
     TokenUsageEngine::PeerUsage dead;
     QList<int> locks;
     TokenUsageEngine::readPeerSnapshots(peerDir, true, &dead, &locks);
-    if (foldClaimedPeersIntoConfig(dead)) m_config.save();
-    TokenUsageEngine::releaseClaimed(peerDir, dead, locks);
+    const Config beforePeers = m_config;
+    const bool saved = !foldClaimedPeersIntoConfig(dead) || m_config.save();
+    settleClaimedPeers(saved, beforePeers, peerDir, dead, locks);
+}
+
+// ANTS-7015 — the claimed snapshots go only once a save holds their fold.
+// Otherwise the fold's three values go back to `before` and the claims are
+// returned, so a later fold counts them once.
+void MainWindow::settleClaimedPeers(bool saved, const Config &before,
+                                    const QString &peerDir,
+                                    const TokenUsageEngine::PeerUsage &dead,
+                                    const QList<int> &locks) {
+    if (saved) {
+        TokenUsageEngine::releaseClaimed(peerDir, dead, locks);
+        return;
+    }
+    m_config.setClaudeTokensSavedMonthly(before.claudeTokensSavedMonthly());
+    m_config.setClaudeTokensSavedLifetime(before.claudeTokensSavedLifetime());
+    m_config.setClaudeTokensSavedByProject(before.claudeTokensSavedByProject());
+    TokenUsageEngine::returnClaimed(locks);
 }
 
 bool MainWindow::foldClaimedPeersIntoConfig(const TokenUsageEngine::PeerUsage &dead) {

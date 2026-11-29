@@ -379,3 +379,37 @@ TEST(ConfigParseFailureGuard, Ants5106DeferredSaveIsWrittenOnDestruction) {
     cfg.reset();
     EXPECT_EQ(fontSizeOnDisk(cfgPath), 15) << "the deferred save was lost";
 }
+
+// ANTS-7015 — Invariant 9: save() says whether it wrote config.json, so a
+// caller that must not lose data on a failed write can tell.
+TEST(ConfigParseFailureGuard, Ants7015SaveReportsWhetherItWrote) {
+    {
+        QTemporaryDir tmp;
+        ASSERT_TRUE(tmp.isValid());
+        ants_test::XdgGuard envGuard;
+        setupSandbox(tmp, envGuard, R"({"font_size":14})");
+        Config cfg;
+        EXPECT_TRUE(cfg.save()) << "a save that wrote";
+    }
+    {
+        QTemporaryDir tmp;
+        ASSERT_TRUE(tmp.isValid());
+        ants_test::XdgGuard envGuard;
+        const QString cfgPath =
+            setupSandbox(tmp, envGuard, R"({"font_size":14})") + "/config.json";
+        HeldFlock held(cfgPath);
+        ASSERT_GE(held.fd, 0);
+        Config cfg;
+        EXPECT_FALSE(cfg.save()) << "a save deferred by a held lock";
+        held.release();   // else ~Config waits out the lock
+    }
+    {
+        QTemporaryDir tmp;
+        ASSERT_TRUE(tmp.isValid());
+        ants_test::XdgGuard envGuard;
+        setupSandbox(tmp, envGuard, "{\"font_size\":14,");
+        Config cfg;
+        ASSERT_TRUE(cfg.loadFailed());
+        EXPECT_FALSE(cfg.save()) << "a save skipped by a latched load failure";
+    }
+}

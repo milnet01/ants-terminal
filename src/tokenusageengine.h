@@ -193,6 +193,11 @@ PeerUsage readPeerSnapshots(const QString &dir, bool claimDead,
 // Unlinks each claimed snapshot's files and closes the held locks.
 void releaseClaimed(const QString &dir, const PeerUsage &dead,
                     const QList<int> &heldLocks);
+// ANTS-7015 — for a fold no save wrote: closes the held locks, so the next
+// claim takes those snapshots again, and leaves a renamed claim as
+// `<stem>.claimed-<pid>`, adopted once this process exits. Touches no file,
+// so the directory watcher sees no event.
+void returnClaimed(const QList<int> &heldLocks);
 // Folds `dead` into the three config values through foldMonthlyBucket /
 // foldProjectBucket / pruneProjectBuckets. Pure. True when a value changed.
 bool foldPeerUsage(const PeerUsage &dead, QJsonObject &monthly, qint64 &lifetime,
