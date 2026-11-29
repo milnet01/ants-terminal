@@ -1221,7 +1221,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
             QStringLiteral("roadmap_log: title is required"));
 
     // INV-3 — level enum.
-    if (level != 2 && level != 3)
+    if (!RoadmapIndex::isSectionLevel(level))
         return rlErr(QStringLiteral("bad_level"),
             QStringLiteral("roadmap_log: create_section level must be 2 "
                            "or 3 (got %1)").arg(level));

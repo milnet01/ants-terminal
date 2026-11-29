@@ -21,6 +21,7 @@
 
 namespace RoadmapExport { struct StoreHandle; }
 struct RoadmapStoreTestAccess;
+class QSqlQuery;
 
 class RoadmapStore {
 public:
@@ -1381,6 +1382,10 @@ private:
 
     bool applyPragmas(QString *error);
     bool createSchema(QString *error);
+
+    // Runs a single-row UPDATE: false, with `missing` in *error, when it
+    // matched no row (SQLite reports that as success).
+    static bool execOneRow(QSqlQuery &q, const QString &missing, QString *error);
 
     QString m_path;
     QString m_connName;

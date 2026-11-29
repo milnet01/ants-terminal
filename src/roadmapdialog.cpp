@@ -649,7 +649,7 @@ QStringList headingSlugsInWalkOrder(const QString &markdownText,
         QString text;
         const int level = headingLevel(line, &text);
         if (line.startsWith(QStringLiteral("## "))) sections.push_back({});
-        if (level != 2 && level != 3) continue;
+        if (!RoadmapIndex::isSectionLevel(level)) continue;
         (sections.isEmpty() ? preamble : sections.last())
             .append(uniqueSlug(seen, text));
     }
@@ -1633,7 +1633,7 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
                         + QStringLiteral("</h1>"));
             continue;
         }
-        if (level == 2 || level == 3) {
+        if (RoadmapIndex::isSectionLevel(level)) {
             // ANTS-1239 — compute the slug *before* the TOC skip so
             // seenSlugs advances in lockstep with parseBullets (which
             // has no TOC skip).

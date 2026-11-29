@@ -4,6 +4,7 @@
 
 #include "boundedreadline.h"
 #include "projectsettings.h"   // ANTS-2160 — roadmap / changelog / specs_dir override
+#include "roadmapparse.h"      // kFormatMarker
 
 #include <QByteArray>
 #include <QDateTime>
@@ -113,7 +114,9 @@ bool matchesGfm(const QByteArray &ln) {
 // drop to zero on the mixed case. ANTS-1903 — every call fills the
 // trace struct so an "unknown" outcome is diagnosable from the
 // envelope (was it the 4 KB sniff budget? the marker? the bullets?).
-constexpr char kFormatMarker[] = "<!-- ants-roadmap-format: 1 -->";
+// The render's own marker (RoadmapParse::kFormatMarker), as bytes.
+constexpr QByteArrayView kFormatMarker(RoadmapParse::kFormatMarker.data(),
+                                       RoadmapParse::kFormatMarker.size());
 
 // The format the marker and the two bullet shapes name, recorded in `trace`.
 QString formatFrom(bool marker, bool gfmHit, bool antsHit, RoadmapSnifferTrace &trace) {

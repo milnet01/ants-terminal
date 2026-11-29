@@ -356,11 +356,8 @@ RlBackfillWalk rlWalkGitForDates(const QString &root, const QStringList &pathspe
         for (const RlPassLookup *l : it.value()) {
             for (int i = 0; i < lines.size(); ++i) {
                 if (rlPassIdOf(lines.at(i)) != l->id) continue;
-                QStringList block{lines.at(i)};
-                for (int j = i + 1; j < lines.size(); ++j) {
-                    if (RoadmapParse::isPassBlockEnd(lines.at(j))) break;
-                    block << lines.at(j);
-                }
+                const QStringList block =
+                    lines.mid(i, RoadmapParse::passBlockEnd(lines, i) - i);
                 const auto rec = RoadmapParse::parsePassHeadingBlock(block);
                 if (rec && rec->status == QString::fromUtf8(RoadmapParse::kEmojiDone) &&
                     (!w.firstShipped.contains(l->id) || w.firstShipped.value(l->id) > l->date))

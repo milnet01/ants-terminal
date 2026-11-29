@@ -130,22 +130,6 @@ bool exec(QSqlDatabase &db, const QString &sql, QString *error) {
 
 QString lastErr(const QSqlQuery &q) { return q.lastError().text(); }
 
-// ANTS-6649 row 1336 — an UPDATE matching no row SUCCEEDS in SQLite, so a
-// setter that checked only exec() claimed to write a row that does not exist.
-// `missing` is the refusal for that case.
-bool execOneRow(QSqlQuery &q, const QString &missing, QString *error) {
-    if (!q.exec()) {
-        if (error)
-            *error = lastErr(q);
-        return false;
-    }
-    if (q.numRowsAffected() == 1)
-        return true;
-    if (error)
-        *error = missing;
-    return false;
-}
-
 // ANTS-5304 — false, with the refusal in *error, for an id the store may not
 // hold (RoadmapParse::isAsciiId).
 bool storableId(const QString &id, QString *error) {
@@ -265,6 +249,22 @@ QString newerSchemaError(int seen) {
 }
 
 } // namespace
+
+// ANTS-6649 row 1336 — an UPDATE matching no row SUCCEEDS in SQLite, so a
+// setter that checked only exec() claimed to write a row that does not exist.
+// `missing` is the refusal for that case.
+bool RoadmapStore::execOneRow(QSqlQuery &q, const QString &missing, QString *error) {
+    if (!q.exec()) {
+        if (error)
+            *error = lastErr(q);
+        return false;
+    }
+    if (q.numRowsAffected() == 1)
+        return true;
+    if (error)
+        *error = missing;
+    return false;
+}
 
 RoadmapStore::RoadmapStore(QString dbPath, qint64 historyCapBytes, Access access)
     : m_path(dbPath.isEmpty() ? defaultPath() : std::move(dbPath)),

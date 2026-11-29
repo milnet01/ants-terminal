@@ -756,7 +756,7 @@ void walkSource(const Source &src, const SourceCtx &ctx, MigrationPlan &plan,
         // never assigns.
         QString headingText;
         const int level = inFence[ln] ? 0 : RoadmapIndex::headingLevel(raw, &headingText);
-        if (level == 2 || level == 3) {
+        if (RoadmapIndex::isSectionLevel(level)) {
             closeSection();
             ++headingOrdinal;
             PlannedSection s;
@@ -885,7 +885,7 @@ void walkSource(const Source &src, const SourceCtx &ctx, MigrationPlan &plan,
             if (recordAt.contains(end + 1)) break;
             if (inFence[end + 1] || isTableRow(next)) break;
             const int lvl = RoadmapIndex::headingLevel(next);
-            if (lvl == 2 || lvl == 3) break;
+            if (RoadmapIndex::isSectionLevel(lvl)) break;
             ++end;
         }
         addElement(QStringLiteral("narration"), verbatim(ln, end), ln, end);
