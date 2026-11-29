@@ -778,6 +778,11 @@ TEST(McpInvariantCheck, Ants6332WorktreeHintNamesTheMainCheckout) {
     ASSERT_TRUE(link.open(QIODevice::WriteOnly));
     link.write(("gitdir: " + main + "/.git/worktrees/side\n").toUtf8());
     link.close();
+    // git's back-reference from the worktree dir to this `.git` (ANTS-7005).
+    QFile back(main + "/.git/worktrees/side/gitdir");
+    ASSERT_TRUE(back.open(QIODevice::WriteOnly));
+    back.write((side + "/.git\n").toUtf8());
+    back.close();
 
     QJsonObject req;
     req["caller_cwd"] = side;
@@ -788,6 +793,23 @@ TEST(McpInvariantCheck, Ants6332WorktreeHintNamesTheMainCheckout) {
     EXPECT_EQ(env.value("main_checkout").toString(), main);
     EXPECT_TRUE(env.value("hint").toString().contains(main)) << env.value("hint").toString().toStdString();
     EXPECT_FALSE(env.value("hint").toString().contains("Set `specs_dir`"));
+
+    // ANTS-7005 — a `.git` file that only claims that worktree dir: its
+    // back-reference names side's `.git`, so no main checkout is named.
+    const QString unpacked = base + "/unpacked";
+    ASSERT_TRUE(QDir().mkpath(unpacked));
+    QFile claim(unpacked + "/.git");
+    ASSERT_TRUE(claim.open(QIODevice::WriteOnly));
+    claim.write(("gitdir: " + main + "/.git/worktrees/side\n").toUtf8());
+    claim.close();
+    QJsonObject foreignReq = req;
+    foreignReq["caller_cwd"] = unpacked;
+    const QJsonObject foreign = rc.cmdInvariantCheck(foreignReq).object();
+    EXPECT_TRUE(foreign.value("scanned_nothing").toBool());
+    EXPECT_FALSE(foreign.contains("main_checkout"))
+        << "an unverified .git file named the main checkout: "
+        << foreign.value("main_checkout").toString().toStdString();
+    EXPECT_TRUE(foreign.value("hint").toString().contains("specs_dir"));
 
     // The main checkout without the specs: the ordinary hint stands.
     ASSERT_TRUE(QDir(main + "/docs/specs").removeRecursively());

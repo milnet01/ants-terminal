@@ -2566,17 +2566,6 @@ QJsonDocument RemoteControl::cmdSpecQuery(const QJsonObject &req) {
 }
 
 
-// The main checkout of a linked worktree, read from its `.git` file
-// ("gitdir: <main>/.git/worktrees/<name>"). Empty for anything else.
-static QString mainCheckoutOfWorktree(const QString &root) {
-    QFile f(root + QStringLiteral("/.git"));
-    if (!QFileInfo(f).isFile() || !f.open(QIODevice::ReadOnly)) return {};
-    const QString line = QString::fromUtf8(f.readLine()).trimmed();
-    static const QRegularExpression gitdir(QStringLiteral(R"(^gitdir:\s*(.+)/\.git/worktrees/[^/]+$)"));
-    const QRegularExpressionMatch m = gitdir.match(line);
-    return m.hasMatch() ? m.captured(1) : QString();
-}
-
 // ANTS-6360 — a caller that sends an argument and its alias together gets a
 // bad_op_combo refusal naming both in supplied[] (mcp-tools.md, schema
 // hygiene; read_regions' ANTS-4512 is the model). Using one silently hid the
@@ -2920,7 +2909,7 @@ QJsonDocument RemoteControl::cmdInvariantCheck(const QJsonObject &req) {
                              "project keeps specs elsewhere.").arg(specsDir);
         // ANTS-6332 — specs_dir is right in a linked worktree whose branch
         // lacks the specs, so the hint must point at the checkout that has them.
-        const QString mainCheckout = mainCheckoutOfWorktree(rootCanonical);
+        const QString mainCheckout = rcLinkedMainCheckout(rootCanonical);   // ANTS-7005
         if (!QDir(rootCanonical + QLatin1Char('/') + specsDir).exists() && !mainCheckout.isEmpty()
             && QDir(mainCheckout + QLatin1Char('/') + specsDir).exists()) {
             result["main_checkout"] = mainCheckout;
