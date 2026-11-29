@@ -72,8 +72,10 @@ RUNNER_UNSET = ("DISPLAY", "WAYLAND_DISPLAY", "BASH_ENV", "ANTS_GATE_SKIPPED")
 
 # Prepended to every step. The step budgets in ci.yml are sized for the
 # GitHub runner, and a `timeout` that fires here SIGTERMs ninja, which
-# corrupts its deps log. The command runs unbounded; everything else in the
-# line is ci.yml's.
+# corrupts its deps log. `timeout DURATION cmd …` runs cmd unbounded;
+# everything else in the line is ci.yml's. A call that starts with an option
+# (`timeout -k 10s 25m …`) keeps the real `timeout`, so that step IS bounded
+# here: dropping one word cannot strip an option and its value.
 PREAMBLE = ('timeout() { if [[ "${1:-}" == -* ]]; then command timeout "$@"; '
             'else shift; "$@"; fi; }\n')
 # GitHub's bash flags: a step with no `shell:` key runs as `bash -e {0}`, with

@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# ANTS-4131 — the Qt 6.2 floor guard, as a unit with ONE owner.
+# ANTS-4131 — runs a ci.yml job in a podman image of CI's, as a unit with ONE
+# owner. The default job is qt62-baseline, the Qt 6.2 floor compile described
+# below; `--job build-test` runs that job, suite included, on CI's Ubuntu
+# 24.04 and Qt 6.4 (see Usage). The `guard_*` names and the `-baseline` image
+# suffix serve both jobs.
 #
 # The project's minimum supported Qt is 6.2 (dependencies.md § 4). This dev box
 # runs a much newer Qt, so a newer-than-floor API compiles here, passes the full
@@ -150,13 +154,20 @@ guard_extra_pkgs="git ca-certificates"
 # ships Python and PyYAML; the bare image has neither (python3-yaml pulls in
 # python3). build-test's ci.yml list already names it, so its tag is unchanged.
 guard_extra_pkgs="$guard_extra_pkgs python3-yaml"
-# --run-job runs the SUITE, which needs Qt's SQLite driver: the roadmap store
-# and session_message tests open a QSQLITE database. libqt6sql6-sqlite is a
+
+# What --run-job changes, besides how the result is reported at the end.
+# It runs the SUITE, which needs Qt's SQLite driver: the roadmap store and
+# session_message tests open a QSQLITE database. libqt6sql6-sqlite is a
 # Recommends of libqt6sql6t64, which this image installs without; GitHub's
 # runner has it, because those tests pass there. Measured 2026-09-27: without
 # it, 475 tests failed here with "QSQLITE driver not loaded". The compile
-# guard needs no driver, so its image and tag are unchanged.
-[[ "$run_job" == 1 ]] && guard_extra_pkgs="$guard_extra_pkgs libqt6sql6-sqlite"
+# guard needs no driver, so its image and tag are unchanged. Its compile cache
+# (ANTS-5192, below) is kept apart from the compile guard's.
+guard_ccache_suffix=""
+if [[ "$run_job" == 1 ]]; then
+    guard_extra_pkgs="$guard_extra_pkgs libqt6sql6-sqlite"
+    guard_ccache_suffix="-job"
+fi
 
 # Host-side, beside nothing else: the markers must outlive a killed run.
 guard_state_dir="${XDG_CACHE_HOME:-$HOME/.cache}/ants-terminal/qt62-guard"
@@ -386,8 +397,7 @@ mkdir -p "$guard_state_dir" && : > "$guard_interrupted_marker" || {
 # gitignored.
 guard_ccache_root=$(git config --get ants.qt62CcacheDir || true)
 [[ -n "$guard_ccache_root" ]] || guard_ccache_root="$PWD/.ccache-guard"
-guard_ccache="$guard_ccache_root/$guard_prefix"
-[[ "$run_job" == 1 ]] && guard_ccache="$guard_ccache_root/$guard_prefix-job"
+guard_ccache="$guard_ccache_root/$guard_prefix$guard_ccache_suffix"
 mkdir -p "$guard_ccache" || {
     echo "qt62-guard: cannot create $guard_ccache" >&2; exit 4; }
 # ci.yml's own steps, through the same runner the host leg uses (ANTS-5324).
@@ -422,14 +432,14 @@ if (( rc >= 125 )); then
 fi
 rm -f "$guard_interrupted_marker"
 
-if (( rc != 0 )) && [[ "$run_job" == 1 ]]; then
-    echo >&2
-    echo "qt62-guard: ✗ $guard_what FAILED." >&2
-    echo "            GitHub runs this same job on the same image, so it would" >&2
-    echo "            fail there too. The failing step is above." >&2
-    exit 1
-fi
 if [[ "$run_job" == 1 ]]; then
+    if (( rc != 0 )); then
+        echo >&2
+        echo "qt62-guard: ✗ $guard_what FAILED." >&2
+        echo "            GitHub runs this same job on the same image, so it would" >&2
+        echo "            fail there too. The failing step is above." >&2
+        exit 1
+    fi
     echo "qt62-guard: ✓ $guard_what passed."
     exit 0
 fi

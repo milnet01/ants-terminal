@@ -289,6 +289,65 @@ asan_covered_by_last_pass() {
     [[ -z "$(asan_relevant_paths <<<"$since")" ]]
 }
 
+# Sets asan_edges to the build steps `ninja -n` would run in $asan_dir, and
+# asan_dry to its output. `ninja -n` lists them in `[i/n] …` form and costs
+# milliseconds. stderr is kept: ninja reports a damaged deps file there, and
+# that is a reading too. Fails, leaving asan_edges empty, when the tree cannot
+# be measured (no ninja, no build.ninja, or a regen that would not resolve):
+# an unmeasured build is exactly the one a caller timeout kills.
+measure_asan_edges() {
+    command -v ninja >/dev/null 2>&1 && [[ -f "$asan_dir/build.ninja" ]] \
+        || return 1
+    asan_dry="$(ninja -C "$asan_dir" -n 2>&1 || true)"
+    asan_edges="$(grep -cE '^\[[0-9]+/[0-9]+\]' <<<"$asan_dry" || true)"
+
+    # ANTS-4536 — a pending regen hides every real edge behind it, so the
+    # dry run reads `[0/1] Re-running CMake...` for what may be a full
+    # rebuild. Treating that as unmeasurable stood the leg down on EVERY
+    # push touching CMakeLists.txt — the change most likely to introduce a
+    # sanitizer-visible defect, and the same shape ANTS-4131's Qt-floor
+    # guard exists to close. The regen is a CMake re-run, not a build, so
+    # run it and measure what it reveals. Only a regen that fails, or one
+    # that does not clear, is genuinely unmeasurable.
+    if grep -q 'Re-running CMake' <<<"$asan_dry"; then
+        echo "pre-push: build-asan has a pending CMake regeneration, which"
+        echo "          hides the real edge count. Running the regen to"
+        echo "          measure it (a CMake re-run, not a build)."
+        if ! ninja -C "$asan_dir" build.ninja >/dev/null 2>&1; then
+            echo "pre-push: the regen itself failed — treating the tree as"
+            echo "          unmeasurable."
+            asan_edges=""
+            return 1
+        fi
+        asan_dry="$(ninja -C "$asan_dir" -n 2>&1 || true)"
+        asan_edges="$(grep -cE '^\[[0-9]+/[0-9]+\]' <<<"$asan_dry" || true)"
+        grep -q 'Re-running CMake' <<<"$asan_dry" && asan_edges=""
+    fi
+    [[ -n "$asan_edges" ]]
+}
+
+# Prints how long ago the interrupted-build marker was written, as
+# "3 days ago", or "age unknown".
+asan_marker_age() {
+    local epoch secs n unit
+    epoch="$(stat -c %Y "$asan_marker" 2>/dev/null || true)"
+    if [[ -z "$epoch" ]]; then
+        echo "age unknown"
+        return
+    fi
+    secs=$(( $(date +%s) - epoch ))
+    (( secs < 0 )) && secs=0
+    if (( secs >= 86400 )); then
+        n=$(( secs / 86400 )); unit=days
+    elif (( secs >= 3600 )); then
+        n=$(( secs / 3600 )); unit=hours
+    else
+        n=$(( secs / 60 )); unit=minutes
+    fi
+    (( n == 1 )) && unit="${unit%s}"
+    echo "$n $unit ago"
+}
+
 if [[ -n "${ANTS_PREPUSH_NO_ASAN:-}" ]]; then
     echo "pre-push: build-asan leg skipped (ANTS_PREPUSH_NO_ASAN set)."
 elif [[ -z "$asan_dir" ]]; then
@@ -315,46 +374,11 @@ else
     asan_locked=""
     flock -n 9 && asan_locked=1
 
-    # `ninja -n` lists the edges it WOULD run, in `[i/n] …` form, and costs
-    # milliseconds. Unmeasurable (no ninja, no build.ninja) counts as unsafe:
-    # an unmeasured build is exactly the one that gets killed. stderr is kept —
-    # ninja reports a damaged deps file there, and that is a reading too.
-    # A marked tree is skipped below whatever it measures, so it is not
-    # measured: the regen would write a tree that is about to be refused.
+    # Checked in this order: a tree someone else holds or one marked
+    # interrupted is skipped before it is measured, because measuring can
+    # run a CMake regen, which writes the tree.
     asan_dry=""
     asan_edges=""
-    if [[ -n "$asan_locked" && ! -f "$asan_marker" ]] \
-            && command -v ninja >/dev/null 2>&1 \
-            && [[ -f "$asan_dir/build.ninja" ]]; then
-        asan_dry="$(ninja -C "$asan_dir" -n 2>&1 || true)"
-        asan_edges="$(grep -cE '^\[[0-9]+/[0-9]+\]' <<<"$asan_dry" || true)"
-
-        # ANTS-4536 — a pending regen hides every real edge behind it, so the
-        # dry run reads `[0/1] Re-running CMake...` for what may be a full
-        # rebuild. Treating that as unmeasurable stood the leg down on EVERY
-        # push touching CMakeLists.txt — the change most likely to introduce a
-        # sanitizer-visible defect, and the same shape ANTS-4131's Qt-floor
-        # guard exists to close. The regen is a CMake re-run, not a build, so
-        # run it and measure what it reveals. Only a regen that fails, or one
-        # that does not clear, is genuinely unmeasurable.
-        if grep -q 'Re-running CMake' <<<"$asan_dry"; then
-            echo "pre-push: build-asan has a pending CMake regeneration, which"
-            echo "          hides the real edge count. Running the regen to"
-            echo "          measure it (a CMake re-run, not a build)."
-            if ninja -C "$asan_dir" build.ninja >/dev/null 2>&1; then
-                asan_dry="$(ninja -C "$asan_dir" -n 2>&1 || true)"
-                asan_edges="$(grep -cE '^\[[0-9]+/[0-9]+\]' <<<"$asan_dry" || true)"
-                if grep -q 'Re-running CMake' <<<"$asan_dry"; then
-                    asan_edges=""
-                fi
-            else
-                echo "pre-push: the regen itself failed — treating the tree as"
-                echo "          unmeasurable."
-                asan_edges=""
-            fi
-        fi
-    fi
-
     if [[ -z "$asan_locked" ]]; then
         echo "pre-push: ⊘ build-asan gate SKIPPED — $asan_dir is being"
         echo "          built by something else (tools/asan-nightly.sh?)."
@@ -366,23 +390,8 @@ else
         # stayed dark across every push in between while each still ended
         # "push allowed". Expiring it is deliberately NOT the repair — healing
         # the tree stays the caller's call — but the age has to be visible.
-        asan_marker_age="age unknown"
-        marker_epoch="$(stat -c %Y "$asan_marker" 2>/dev/null || true)"
-        if [[ -n "$marker_epoch" ]]; then
-            marker_secs=$(( $(date +%s) - marker_epoch ))
-            (( marker_secs < 0 )) && marker_secs=0
-            if (( marker_secs >= 86400 )); then
-                marker_n=$(( marker_secs / 86400 )); marker_unit=days
-            elif (( marker_secs >= 3600 )); then
-                marker_n=$(( marker_secs / 3600 )); marker_unit=hours
-            else
-                marker_n=$(( marker_secs / 60 )); marker_unit=minutes
-            fi
-            (( marker_n == 1 )) && marker_unit="${marker_unit%s}"
-            asan_marker_age="$marker_n $marker_unit ago"
-        fi
         echo "pre-push: ⊘ build-asan gate SKIPPED — an earlier run was killed"
-        echo "          mid-build in $asan_dir $asan_marker_age, so an"
+        echo "          mid-build in $asan_dir $(asan_marker_age), so an"
         echo "          incremental result over it"
         echo "          is a false pass, not a cheap one. Heal the tree and clear"
         echo "          the marker in one go:"
@@ -390,9 +399,7 @@ else
         echo "          CI runs build-asan nightly, not on push (ANTS-5343): until"
         echo "          then nothing sanitizes this push. To run it on GitHub now:"
         echo "            gh workflow run CI --ref main"
-    elif [[ -z "$asan_edges" ]]; then
-        # No ninja, no build.ninja, or a regen that would not resolve. An
-        # unmeasured build is the one a caller timeout kills.
+    elif ! measure_asan_edges; then
         echo "pre-push: ⊘ build-asan gate SKIPPED — cannot measure pending work"
         echo "          in $asan_dir (no ninja / no build.ninja, or a CMake"
         echo "          regeneration that would not resolve), and an unmeasured"
