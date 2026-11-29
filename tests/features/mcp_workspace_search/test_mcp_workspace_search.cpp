@@ -773,6 +773,32 @@ TEST(McpWorkspaceSearch, Ants6202BarInGlobIsNamed) {
     EXPECT_EQ(brace.value(QStringLiteral("matches")).toArray().size(), 1);
 }
 
+// ANTS-6679 — count_only wins over files_only and matches_only in the scan,
+// not only in the reply. The scan once took the other mode's path, which
+// builds no rows, so every match read as cut off and a complete answer
+// carried the hidden-directory note.
+TEST(McpWorkspaceSearch, Ants6679CountOnlyWinsInTheScan) {
+    QTemporaryDir tmp;
+    const QString root = hiddenFixture(tmp);
+    const QJsonObject alone = search6188(root, {{QStringLiteral("pattern"), QStringLiteral("plain_6188")},
+                                                {QStringLiteral("count_only"), true}});
+    ASSERT_TRUE(alone.value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(alone.contains(QStringLiteral("hidden_dirs_skipped"))) << "a full answer needs no note";
+    for (const char *other : {"files_only", "matches_only"}) {
+        QJsonObject req{{QStringLiteral("pattern"), QStringLiteral("plain_6188")},
+                        {QStringLiteral("count_only"), true}};
+        req[QLatin1String(other)] = true;
+        const QJsonObject both = search6188(root, req);
+        const std::string dump =
+            QJsonDocument(both).toJson(QJsonDocument::Compact).toStdString();
+        ASSERT_TRUE(both.value(QStringLiteral("ok")).toBool()) << other << dump;
+        EXPECT_TRUE(both.value(QStringLiteral("count_only")).toBool()) << other << dump;
+        EXPECT_EQ(both.value(QStringLiteral("count")).toInt(), 2) << other << dump;
+        EXPECT_FALSE(both.contains(QStringLiteral("hidden_dirs_skipped")))
+            << other << ": a complete count_only answer needs no note: " << dump;
+    }
+}
+
 // ANTS-4851 — a two-line shape is a normal thing to search for, and rg's error
 // on one recommends a flag this verb must therefore actually offer.
 TEST(McpWorkspaceSearch, Ants4851MultilineRegexCrossesALineBreak) {

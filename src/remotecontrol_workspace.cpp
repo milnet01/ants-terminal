@@ -576,8 +576,12 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // drops the match rows entirely — the answer to "where is X referenced?"
     // when the caller will open the files next. Much smaller than
     // headline_only when a symbol recurs many times in one file. Default
-    // false. count_only (leaner still) takes precedence if both are set.
-    const bool filesOnly =
+    // false.
+    //
+    // The three row-eliminating modes are settled here, once, so the scan
+    // and the reply each test one flag: count_only wins, then files_only,
+    // then matches_only (ANTS-6252). At most one of the three is true.
+    const bool filesOnly = !countOnly &&
         req.value(QStringLiteral("files_only")).toBool(false);
     // ANTS-4388 — matches_only: the distinct MATCHED SUBSTRINGS, not rows.
     // Every other trim here is row-shaped — count_only drops rows, files_only
@@ -589,7 +593,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     //
     // Not a duplicate of count_only either, which counts occurrences of ONE
     // pattern; this asks which distinct strings that pattern matched.
-    const bool matchesOnly =
+    const bool matchesOnly = !countOnly && !filesOnly &&
         req.value(QStringLiteral("matches_only")).toBool(false);
     // ANTS-3547 — offset cursor: skip the first `offset` matches so a
     // truncated search can be CONTINUED (page N+1) instead of re-run wider
@@ -1066,7 +1070,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
                 rootCanonical, steps[i], -1, static_cast<int>(left), true);
             // `git grep` exits 1 when no file holds the needle.
             const bool exitOk = r.exitCode == 0 || (i == 1 && r.exitCode == 1);
-            if (!r.started || r.hardKilled || r.crashed || !exitOk)
+            if (!r.started || r.timedOut || r.crashed || !exitOk)
                 return QStringLiteral("git_failed");
             listed[i] = r.stdoutBytes;
         }
@@ -1103,8 +1107,9 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
             QStringLiteral("workspace-search: %1").arg(run.startDiagnosis)));
     }
     // ANTS-5052 — a run stopped at the output ceiling is a partial answer,
-    // reported as a hard-killed one is: truncated, in every mode.
-    const bool hardKilled        = run.hardKilled || run.outputCapped;
+    // reported as a hard-killed one is: truncated, in every mode. This covers
+    // both; `run.hardKilled` alone is the wall-budget kill.
+    const bool scanCutShort      = run.hardKilled || run.outputCapped;
     const QByteArray &stderrTail = run.stderrTail;
     // ANTS-5323 — the parse budget is time too, so it reports as timeout.
     const QString scanCutReason =
@@ -1124,7 +1129,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // rg exit codes: 0 = matches found, 1 = no matches (still ok),
     // 2 = error. Anything ≥ 2 (or hard-kill) is treated as failure
     // only when no matches were parsed.
-    if (run.exitCode >= 2 && nothingFound && !hardKilled) {
+    if (run.exitCode >= 2 && nothingFound && !scanCutShort) {
         QJsonObject o = wsErr("rg_failed",
             QStringLiteral("workspace-search: rg returned non-zero exit code %1")
                 .arg(run.exitCode));
@@ -1193,7 +1198,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     const int pageMatchCount = matches.size();
     const bool rowsCut = lastPerFile > 0
         ? lastCapCut : seenMatchEvents > offset + matches.size();
-    if (rowsCut || hardKilled || parseBudgetExceeded)
+    if (rowsCut || scanCutShort || parseBudgetExceeded)
         truncated = true;
 
     // The echoes every ok:true reply ends with, in every mode, so a field
@@ -1250,10 +1255,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // echoes mirror the ok:true path so a 0-count stays diagnosable.
     // ANTS-4388 — matches_only: the DISTINCT matched substrings. Placed
     // beside count_only for the same reason (no rows to dedup, clip or cap).
-    // Precedence is count_only, then files_only, then this mode; the parse
-    // above skips the harvest under files_only, so the reply must too
-    // (ANTS-6252).
-    if (matchesOnly && !countOnly && !filesOnly) {
+    if (matchesOnly) {
         QJsonArray distinct;
         // The cap applies to DISTINCT VALUES, not occurrences. That is the
         // property the whole mode exists for: a search for `{{[A-Z_]+}}`
@@ -1283,7 +1285,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         // max_results, or the scan itself was cut off. Not merely that many
         // occurrences were seen, which is the normal case here.
         out["truncated"] = (distinctOrder.size() > emitCount) ||
-                           hardKilled || parseBudgetExceeded;
+                           scanCutShort || parseBudgetExceeded;
         if (distinctOrder.isEmpty() && hiddenGlobSkipped) {
             rcStampHiddenGlobSkipped(out);
         }
@@ -1301,7 +1303,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         out["pattern"]     = pattern;
         out["count"]       = seenMatchEvents;
         out["files_count"] = filesWithMatches;
-        out["truncated"]   = (hardKilled || parseBudgetExceeded);
+        out["truncated"]   = (scanCutShort || parseBudgetExceeded);
         out["count_only"]  = true;
         if (seenMatchEvents == 0 && hiddenGlobSkipped) {
             rcStampHiddenGlobSkipped(out);
@@ -1319,8 +1321,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // list is NOT capped by max_results (like count_only's count it is
     // complete), and the per-file counts are uncapped too. `count` is the
     // true total match count across all files; `truncated` means the SCAN was
-    // cut off (hard-kill / parse budget), never the row cap. count_only
-    // (checked first) wins if both flags are set.
+    // cut off (hard-kill / parse budget), never the row cap.
     if (filesOnly) {
         QJsonArray files;
         for (int i = 0; i < filesOnlyOrder.size(); ++i) {
@@ -1335,7 +1336,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         out["files"]       = files;
         out["files_count"] = filesWithMatches;
         out["count"]       = seenMatchEvents;
-        out["truncated"]   = (hardKilled || parseBudgetExceeded);
+        out["truncated"]   = (scanCutShort || parseBudgetExceeded);
         out["files_only"]  = true;
         if (filesWithMatches == 0 && hiddenGlobSkipped) {
             rcStampHiddenGlobSkipped(out);
@@ -2744,16 +2745,23 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
         QJsonObject r;
         r[QStringLiteral("label")] = m.label;
         r[QStringLiteral("path")]  = target.rawPath;
+        // Every row whose mutant was never run ends here: applied:false, its
+        // outcome and, where one is given, a summary. An outcome's own extra
+        // fields are set on `r` before the call.
+        const auto notApplied = [&](const QString &outcome,
+                                    const QString &summary = QString()) {
+            r[QStringLiteral("applied")] = false;
+            r[QStringLiteral("outcome")] = outcome;
+            if (!summary.isEmpty()) r[QStringLiteral("summary")] = summary;
+            results.append(r);
+        };
 
         // RC-33 — after a concurrent edit nothing more is written.
         if (concurrentEdit) {
             ++notRun;
-            r[QStringLiteral("applied")] = false;
-            r[QStringLiteral("outcome")] = QStringLiteral("not_run");
-            r[QStringLiteral("summary")] = QStringLiteral(
+            notApplied(QStringLiteral("not_run"), QStringLiteral(
                 "the file was edited by someone else during an earlier run, so "
-                "this mutation was NOT applied and no test was run.");
-            results.append(r);
+                "this mutation was NOT applied and no test was run."));
             continue;
         }
 
@@ -2766,13 +2774,10 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
             budgetStopped = true;
         if (budgetStopped) {
             ++notRun;
-            r[QStringLiteral("applied")] = false;
-            r[QStringLiteral("outcome")] = QStringLiteral("not_run");
-            r[QStringLiteral("summary")] = QStringLiteral(
+            notApplied(QStringLiteral("not_run"), QStringLiteral(
                 "the batch would have outlived the transport budget, so this "
                 "mutation was NOT applied and no test was run. This says "
-                "nothing about the suite — re-send it in a smaller batch.");
-            results.append(r);
+                "nothing about the suite — re-send it in a smaller batch."));
             continue;
         }
 
@@ -2782,21 +2787,18 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
             // result against unmutated code, which is the false reading this
             // whole verb exists to prevent — so the run is skipped rather
             // than performed and disclaimed.
-            r[QStringLiteral("applied")] = false;
             r[QStringLiteral("inert")]   = true;
-            r[QStringLiteral("outcome")] = QStringLiteral("inert");
             r[QStringLiteral("inert_reason")] =
                 ap.inert == MutationProbe::Inert::OldTextAbsent
                     ? QStringLiteral("old_text_absent")
                     : (ap.inert == MutationProbe::Inert::OldTextEmpty
                            ? QStringLiteral("old_text_empty")
                            : QStringLiteral("unchanged"));
-            r[QStringLiteral("summary")] = QStringLiteral(
+            notApplied(QStringLiteral("inert"), QStringLiteral(
                 "the file was NOT changed, so no test was run — a run here "
                 "would pass against unmutated code and read as a weak test. "
                 "This is a defect in the mutation, not evidence about the "
-                "suite.");
-            results.append(r);
+                "suite."));
             continue;
         }
 
@@ -2821,11 +2823,9 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
         if (mo.contains(QStringLiteral("expect_occurrences"))) {
             const int want = mo.value(QStringLiteral("expect_occurrences")).toInt();
             if (want != ap.occurrences) {
-                r[QStringLiteral("applied")]              = false;
-                r[QStringLiteral("outcome")]              = QStringLiteral("occurrence_mismatch");
                 r[QStringLiteral("occurrences")]          = ap.occurrences;
                 r[QStringLiteral("expected_occurrences")] = want;
-                r[QStringLiteral("summary")] = QStringLiteral(
+                notApplied(QStringLiteral("occurrence_mismatch"), QStringLiteral(
                     "`old` occurs %1 time(s), not the %2 expected — no test was "
                     "run and the file was not touched. A mutation that hits "
                     "more sites than intended can be killed by a test covering "
@@ -2834,8 +2834,7 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
                     "describes a narrower mutation than the one that ran. "
                     "Narrow `old` until it is unique, or raise "
                     "`expect_occurrences` if hitting them all is the intent.")
-                        .arg(ap.occurrences).arg(want);
-                results.append(r);
+                        .arg(ap.occurrences).arg(want));
                 continue;
             }
         }
@@ -2844,38 +2843,31 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
         // ANTS-5096 — no mutant goes on disk without a journal to undo it.
         if (!MutationJournal::write(journalDir, target.resolved, target.baselineBytes,
                                     patched)) {
-            r[QStringLiteral("applied")] = false;
-            r[QStringLiteral("outcome")] = QStringLiteral("write_failed");
-            r[QStringLiteral("summary")] = QStringLiteral(
+            notApplied(QStringLiteral("write_failed"), QStringLiteral(
                 "the crash-recovery journal could not be written under \"%1\", "
-                "so the mutant was not written either").arg(journalDir);
-            results.append(r);
+                "so the mutant was not written either").arg(journalDir));
             continue;
         }
         QSaveFile w(target.resolved);   // ANTS-5096 — see restore()
         if (!w.open(QIODevice::WriteOnly)) {
-            r[QStringLiteral("applied")] = false;
-            r[QStringLiteral("outcome")] = QStringLiteral("write_failed");
-            results.append(r);
+            notApplied(QStringLiteral("write_failed"));
             continue;
         }
         const bool wrote = (w.write(patched) == patched.size()) && w.commit();
         if (!wrote) {
             if (!restore(target, patched)) restoredClean = false;
-            r[QStringLiteral("applied")] = false;
-            r[QStringLiteral("outcome")] = QStringLiteral("write_failed");
-            results.append(r);
+            notApplied(QStringLiteral("write_failed"));
             continue;
         }
 
         // ANTS-5512 — the deadline's estimate covers the build too.
         RunOut build;
-        build.started = true;
         if (!buildArgv.isEmpty()) {
             mutantBuilt = true;
             build = runCommand(buildArgv);
         }
-        const bool built = buildSucceeded(build);
+        // No build_command means nothing to build, which is a pass.
+        const bool built = buildArgv.isEmpty() || buildSucceeded(build);
         const RunOut run = built ? runCommand(argv) : RunOut{};
         slowestRunMs = qMax(slowestRunMs, build.ms + run.ms);
         // Restore BEFORE interpreting anything, so no early return can leak a
@@ -4232,7 +4224,7 @@ bool resolveFeedbackPath(const QJsonObject &req, const QString &toolName,
                         "(no resolvable caller_cwd to derive a default)"));
             return false;
         }
-        const QString sharedRoot = QFileInfo(rootCanonical).absolutePath();
+        const QString callerParent = QFileInfo(rootCanonical).absolutePath();
         // ANTS-4613 — a leaf beginning with a dot has NO derivable name. For
         // caller_cwd=~/.claude the naive derivation is
         // `<home>/.claude_Ants_MCP_Feedback.md`: a hidden-looking file in the
@@ -4254,7 +4246,7 @@ bool resolveFeedbackPath(const QJsonObject &req, const QString &toolName,
                         "*_Ants_MCP_Feedback.md convention. Name the file "
                         "explicitly.").arg(leaf));
             const QJsonArray cands = feedbackSiblingCandidates(
-                QDir::cleanPath(sharedRoot + QLatin1Char('/') + leaf));
+                QDir::cleanPath(callerParent + QLatin1Char('/') + leaf));
             // ANTS-5500 — the leaf has no name, but its origin remote may:
             // exactly one candidate whose stem normalises to the repository
             // name is an answer. None, or several, stays a refusal.
@@ -4288,7 +4280,7 @@ bool resolveFeedbackPath(const QJsonObject &req, const QString &toolName,
             }
             return false;
         }
-        out.resolved = pickFeedbackNameIn(sharedRoot, leaf, out.exists);
+        out.resolved = pickFeedbackNameIn(callerParent, leaf, out.exists);
         // ANTS-4647 — the derivation assumes caller_cwd sits DIRECTLY under the
         // shared root, which is every project the convention was designed
         // around. One level deeper it is wrong: a repo nested inside another
@@ -4315,7 +4307,7 @@ bool resolveFeedbackPath(const QJsonObject &req, const QString &toolName,
                     {QLatin1String("*") + QLatin1String(kFeedbackSuffix)},
                     QDir::Files).isEmpty();
             };
-            if (!holdsCorpus(sharedRoot)) {
+            if (!holdsCorpus(callerParent)) {
                 // ANTS-4471's configured root is consulted FIRST, and it
                 // REDIRECTS rather than refusing: a user who declared the
                 // corpus directory has already answered the question this
@@ -4329,7 +4321,7 @@ bool resolveFeedbackPath(const QJsonObject &req, const QString &toolName,
                     out.derivedReason = QStringLiteral(
                         "caller_cwd's parent \"%1\" holds no feedback file; "
                         "derived under claude.mcp_feedback_root \"%2\"")
-                            .arg(sharedRoot, declared);
+                            .arg(callerParent, declared);
                     return true;
                 }
                 // ANTS-4900 — the corpus may also be one level DOWN. Once a
@@ -4347,7 +4339,7 @@ bool resolveFeedbackPath(const QJsonObject &req, const QString &toolName,
                 QString corpus;
                 {
                     constexpr int kMaxSubdirsProbed = 256;
-                    const QDir here(sharedRoot);
+                    const QDir here(callerParent);
                     const QStringList kids =
                         here.entryList(QDir::Dirs | QDir::NoDotAndDotDot,
                                        QDir::Name);
@@ -4358,7 +4350,7 @@ bool resolveFeedbackPath(const QJsonObject &req, const QString &toolName,
                     }
                 }
                 if (corpus.isEmpty()) {
-                    QDir up(sharedRoot);
+                    QDir up(callerParent);
                     while (up.cdUp()) {
                         if (holdsCorpus(up.absolutePath())) {
                             corpus = up.absolutePath();
@@ -4376,7 +4368,7 @@ bool resolveFeedbackPath(const QJsonObject &req, const QString &toolName,
                         "the file explicitly, or set "
                         "`claude.mcp_feedback_root` to that directory and it "
                         "will be derived there.")
-                        .arg(sharedRoot, QLatin1String(kFeedbackSuffix), leaf,
+                        .arg(callerParent, QLatin1String(kFeedbackSuffix), leaf,
                              corpus));
                     const QJsonArray cands = feedbackSiblingCandidates(
                         QDir::cleanPath(corpus + QLatin1Char('/') + leaf));

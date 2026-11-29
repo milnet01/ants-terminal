@@ -526,12 +526,16 @@ static bool hasNarrowReportSuffix(const QString &name) {
 static ScopeClassification classifyAuditScope(
     const AuditEngine::AuditSummary &s,
     const QString &reportPath) {
+    // Two unrelated fives: how many file names the reply previews, and the
+    // most distinct files a run can touch and still read as narrow.
+    constexpr int kPreviewFiles = 5;
+    constexpr int kNarrowMaxFiles = 5;
     QSet<QString> seen;
     QStringList preview;
     for (const auto &f : s.topFindings) {
         if (!seen.contains(f.file)) {
             seen.insert(f.file);
-            if (preview.size() < 5) preview.append(f.file);
+            if (preview.size() < kPreviewFiles) preview.append(f.file);
         }
     }
     const int distinct = seen.size();
@@ -541,9 +545,11 @@ static ScopeClassification classifyAuditScope(
 
     ScopeClassification c;
     c.distinctFiles = preview;
+    // Zero distinct files (a report with no findings) is no evidence of a
+    // narrow run, so it stays broad and raises no narrow_run_warning.
     if (distinct == 1 && !narrowHint) {
         c.tag = QStringLiteral("single_file");
-    } else if (distinct >= 1 && distinct <= 5) {
+    } else if (distinct >= 1 && distinct <= kNarrowMaxFiles) {
         c.tag = QStringLiteral("narrow");
     } else {
         c.tag = QStringLiteral("broad");
@@ -2165,7 +2171,7 @@ static QJsonObject specListEnvelope(const QString &rootCanonical) {
 // distinguishes the gate's OWN fix pass (which does not re-arm the gate) from
 // an authoring edit by another item (which does), and in the reported case
 // the commit subject was itself the whole diagnosis.
-static QString sqLastLoopDate(const QString &body) {
+static QString specLastLoopDate(const QString &body) {
     // The latest ISO date anywhere in the loop-log section, whichever row
     // order the log runs in — this corpus has both (ANTS-4353), so keying on
     // "the last row" would read the wrong end of half the specs.
@@ -2237,7 +2243,7 @@ static QJsonObject specGateDriftEnvelope(const QString &rootCanonical, int budge
         }
         f.close();
 
-        const QString loopDate = sqLastLoopDate(body);
+        const QString loopDate = specLastLoopDate(body);
         if (loopDate.isEmpty()) {
             // No loop log at all. NOT stale — nobody claimed it was gated, so
             // there is no stamp to have outlived anything. Reported so a
@@ -2601,17 +2607,21 @@ QJsonDocument RemoteControl::cmdInvariantCheck(const QJsonObject &req) {
     // into one matched_specs[] array. specs_scanned retains its
     // existing specs-only semantics (back-compat); two new sibling
     // fields phases_scanned + total_scanned carry the new counts.
-    QJsonArray matched;
-    int specsScanned = 0;
-    int phasesScanned = 0;
-    int decisionsScanned = 0;   // ANTS-5513
-    // ANTS-4644 — the scan reads its needles from here rather than from
-    // `needles`, so a fallback pass can swap in shorter path forms without a
-    // second copy of the matcher.
-    QStringList activeNeedles = needles;
+    // One pass over the spec folders for one set of search terms. It returns
+    // its matches and counts rather than writing shared state, so a fallback
+    // pass (ANTS-4644) or the near-miss pass (ANTS-4566) can search for
+    // shorter path forms without disturbing the first pass's answer.
+    struct ScanResult {
+        QJsonArray matched;
+        int specsScanned = 0;
+        int phasesScanned = 0;
+        int decisionsScanned = 0;   // ANTS-5513
+    };
     const QString kDecisionsDir = QStringLiteral("docs/decisions");
     auto scanOneDir = [&](const QString &dirRel,
                           const QString &glob,
+                          const QStringList &terms,
+                          QJsonArray &matched,
                           int &counter) {
         const QString absDir = rootCanonical + QLatin1Char('/') + dirRel;
         QDir dir(absDir);
@@ -2628,7 +2638,7 @@ QJsonDocument RemoteControl::cmdInvariantCheck(const QJsonObject &req) {
                 continue;
             f.close();
             QStringList hits;
-            for (const QString &needle : std::as_const(activeNeedles)) {
+            for (const QString &needle : terms) {
                 if (text.contains(needle, Qt::CaseSensitive)) {
                     if (!hits.contains(needle)) hits.append(needle);
                 }
@@ -2668,19 +2678,22 @@ QJsonDocument RemoteControl::cmdInvariantCheck(const QJsonObject &req) {
     //
     // Scan every `*.md` in the project's specs folder, as spec_query does.
     const QString specsDir = ProjectSettings::specsDirOf(rootCanonical);
-    // Every pass reads the same files, so the counters are reset and retaken
-    // rather than accumulated — a fallback pass must not double the scan count.
-    auto runScan = [&]() {
-        matched       = QJsonArray();
-        specsScanned  = 0;
-        phasesScanned = 0;
-        decisionsScanned = 0;
-        scanOneDir(specsDir, QStringLiteral("*.md"), specsScanned);
-        scanOneDir(QStringLiteral("docs/phases"),
-                   QStringLiteral("phase_*.md"), phasesScanned);
-        scanOneDir(kDecisionsDir, QStringLiteral("*.md"), decisionsScanned);
+    auto runScan = [&](const QStringList &terms) {
+        ScanResult r;
+        scanOneDir(specsDir, QStringLiteral("*.md"), terms, r.matched,
+                   r.specsScanned);
+        scanOneDir(QStringLiteral("docs/phases"), QStringLiteral("phase_*.md"),
+                   terms, r.matched, r.phasesScanned);
+        scanOneDir(kDecisionsDir, QStringLiteral("*.md"), terms, r.matched,
+                   r.decisionsScanned);
+        return r;
     };
-    runScan();
+    // Every pass reads the same files, so the counts are the first pass's.
+    const ScanResult first = runScan(needles);
+    QJsonArray matched = first.matched;
+    const int specsScanned = first.specsScanned;
+    const int phasesScanned = first.phasesScanned;
+    const int decisionsScanned = first.decisionsScanned;
     const int totalScanned = specsScanned + phasesScanned + decisionsScanned;
 
     // ANTS-4644 — a spec cites a module the way a HUMAN writes it, so the
@@ -2717,11 +2730,10 @@ QJsonDocument RemoteControl::cmdInvariantCheck(const QJsonObject &req) {
         const auto tryTier = [&](const QList<QPair<QString, QString>> &tier,
                                  const QString &kind) {
             if (tier.isEmpty() || !matched.isEmpty()) return;
-            activeNeedles.clear();
+            QStringList forms;
             for (const auto &p : tier)
-                if (!activeNeedles.contains(p.first))
-                    activeNeedles.append(p.first);
-            runScan();
+                if (!forms.contains(p.first)) forms.append(p.first);
+            matched = runScan(forms).matched;
             if (matched.isEmpty()) return;
             fallbackKind = kind;
             QStringList hitForms;
@@ -2773,11 +2785,8 @@ QJsonDocument RemoteControl::cmdInvariantCheck(const QJsonObject &req) {
             }
         }
         if (!shortForms.isEmpty()) {
-            const QJsonArray direct = matched;
-            activeNeedles = shortForms;
-            runScan();
-            const QJsonArray shorterHits = matched;
-            matched = direct;          // matched_specs keeps its exact meaning
+            // A separate result, so matched_specs keeps its exact meaning.
+            const QJsonArray shorterHits = runScan(shortForms).matched;
             for (const QJsonValue &v : std::as_const(shorterHits)) {
                 const QJsonObject o = v.toObject();
                 if (alreadyIds.contains(
