@@ -257,10 +257,14 @@ QJsonDocument RemoteControl::cmdDocIntegrity(const QJsonObject &req) {
 // would re-open that recursion; the ANTS-4728 test holds it shut.
 //
 // ANTS-6449 — a symlinked doc is kept only if it lands inside the root.
+// ANTS-7119 — so is the walk's start: a `dirAbs` reached through a symlinked
+// folder that leaves the root yields nothing. Symlinked folders below the
+// start are not descended (no FollowSymlinks), so this one check covers them.
 static QStringList boundedMdWalk(const QString &rootCanonical,
                                  const QString &dirAbs, int maxEntries,
                                  int maxDocs, bool *truncated) {
     QStringList out;
+    if (!PathValidation::isInsideProject(rootCanonical, dirAbs)) return out;
     QDirIterator it(dirAbs, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot,
                     QDirIterator::Subdirectories);
     int visited = 0;

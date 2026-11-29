@@ -83,6 +83,17 @@ TEST(DocIntegrityVerb, WalkSkipsSymlinkOutOfRoot) {
         << "a symlink leaving the root must not be enumerated as one doc";
     EXPECT_EQ(RemoteControl::docIntegrityEnumerate(root, "docs/alias.md", "docs"),
               (QStringList{"docs/alias.md"}));
+
+    // ANTS-7119 — a plain .md reached through a symlinked folder that leaves
+    // the root is skipped, whether the folder is a `path` or the docs_dir.
+    ASSERT_TRUE(QFile::link(outside.path(), root + "/docs/ext"));
+    ASSERT_TRUE(QFile::link(outside.path(), root + "/linkdocs"));
+    EXPECT_TRUE(RemoteControl::docIntegrityEnumerate(root, "docs/ext", "docs").isEmpty())
+        << "a folder symlink leaving the root must not be walked";
+    EXPECT_TRUE(RemoteControl::docIntegrityEnumerate(root, "", "linkdocs").isEmpty())
+        << "a docs_dir symlink leaving the root must not be walked";
+    EXPECT_EQ(RemoteControl::docIntegrityEnumerate(root, "", "docs"),
+              (QStringList{"docs/alias.md", "docs/real.md"}));
 }
 
 // INV-18 — the `kinds` filter narrows both findings AND counts.
