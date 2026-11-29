@@ -90,14 +90,60 @@ QString uniqueSlug(QSet<QString> &seen, const QString &heading) {
     return candidate;
 }
 
+int bulletBlockEnd(const QStringList &lines, int bulletLine) {
+    int j = bulletLine + 1;
+    while (j < lines.size()) {
+        const QString &cont = lines[j];
+        if (cont.trimmed().isEmpty()) {
+            int peek = j + 1;
+            while (peek < lines.size() && lines[peek].trimmed().isEmpty())
+                ++peek;
+            if (peek < lines.size() && lines[peek].startsWith(QStringLiteral("  "))) {
+                j = peek;
+                continue;
+            }
+            break;
+        }
+        if (cont.startsWith(QStringLiteral("  "))) { ++j; continue; }
+        break;   // a new bullet, a heading, or any other column-0 text
+    }
+    return j;
+}
+
+QVector<bool> commentMask(const QStringList &lines) {
+    QVector<bool> mask(lines.size(), false);
+    int openedAt = -1;   // the open comment's first line, or -1
+    for (int i = 0; i < lines.size(); ++i) {
+        const QString &line = lines[i];
+        if (openedAt < 0) {
+            if (line.startsWith(QStringLiteral("- ")) ||
+                line.startsWith(QStringLiteral("* "))) {
+                i = bulletBlockEnd(lines, i) - 1;
+                continue;
+            }
+            if (!QStringView(line).trimmed().startsWith(u"<!--")) continue;
+            openedAt = i;
+        }
+        mask[i] = true;
+        if (line.contains(QStringLiteral("-->"))) openedAt = -1;
+    }
+    // Never closed: hide nothing, so one stray `<!--` cannot take every
+    // section and item after it out of the roadmap.
+    if (openedAt >= 0)
+        std::fill(mask.begin() + openedAt, mask.end(), false);
+    return mask;
+}
+
 QVector<Section> buildIndex(const QString &markdown) {
     QVector<Section> out;
     const QStringList lines = markdown.split('\n');
+    const QVector<bool> inComment = commentMask(lines);   // ANTS-7010
     QSet<QString> seen;
 
     // First pass: emit one Section per H2/H3 with lineStart set;
     // lineEnd is fixed up in the second pass.
     for (int i = 0; i < lines.size(); ++i) {
+        if (inComment[i]) continue;
         QString headingText;
         const int level = headingLevel(lines[i], &headingText);
         if (!isSectionLevel(level)) continue;  // INV-3

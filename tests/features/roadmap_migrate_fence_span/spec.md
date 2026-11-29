@@ -54,6 +54,9 @@ file no longer explains, and it was this defect.
   `ROADMAP.md` carries fences at indent 5 and 6 under bullets, so a fix that
   narrowed the indent rule would trade one silent loss for another.
 - **INV-5** — a fence opened with ``` is not closed by a `~~~` line.
+- **INV-6** (ANTS-7010) — a heading or bullet inside an HTML comment opens no
+  section and plans no item, so a later heading with the same title keeps its
+  slug. The comment's lines are still carried as text.
 
 ## Verify
 

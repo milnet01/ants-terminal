@@ -233,6 +233,12 @@ source-grep + pure-helper harness, no full Qt widget tree.
   `[text](target)` shows as `text` alone; the link stays unclickable
   (see *Dialog*). Link markup inside a backtick code span is kept as
   written, and a bare `[ID]` with no `(target)` is untouched.
+- INV-17 (ANTS-7010) A heading or bullet inside an INV-15 comment is
+  neither a section nor an item: `parseBullets`, `RoadmapIndex::buildIndex`,
+  `extractToc` and `renderCardsHtml` all skip it, so a later heading with
+  the same title keeps the slug and anchor it would have without the
+  comment. A `<!--` in a bullet's body opens no comment, and a comment
+  never closed hides nothing.
 
 ## Rationale
 

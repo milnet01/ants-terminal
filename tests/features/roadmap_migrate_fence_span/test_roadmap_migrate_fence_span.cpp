@@ -1,6 +1,6 @@
 // Feature-conformance test for ANTS-4403 — a multi-backtick inline span must
 // not open a fence in the migration walk.
-// Contract: tests/features/roadmap_migrate_fence_span/spec.md (INV-1..5).
+// Contract: tests/features/roadmap_migrate_fence_span/spec.md (INV-1..6).
 //
 // Behavioural, against ants_core_lib, driving inline documents: every case is
 // one line of prose away from its neighbour, so the case under test is visible
@@ -161,4 +161,47 @@ TEST(RoadmapMigrateFenceSpan, BacktickFenceIsNotClosedByATildeLine) {
     EXPECT_FALSE(hasItem(plan, "ANTS-4403x"))
         << "a ~~~ line closed a ``` fence";
     EXPECT_TRUE(hasItem(plan, "ANTS-4403c"));
+}
+
+// INV-6 (ANTS-7010) — a heading or bullet inside an HTML comment is text, as
+// it is to parseBullets and the dialog: no section, no item, and the next
+// heading with the same title keeps its slug. The comment is still carried.
+TEST(RoadmapMigrateFenceSpan, CommentedHeadingAndBulletAreText) {
+    const auto plan = planText(QStringLiteral(R"MD(## Work
+
+- 📋 [ANTS-7010a] **Visible.**
+  Body.
+
+<!-- an old plan
+## Work
+- 📋 [ANTS-7010x] **Hidden.**
+-->
+
+## Work
+
+- 📋 [ANTS-7010b] **Second Work.**
+  Body.
+)MD"));
+
+    EXPECT_TRUE(hasItem(plan, "ANTS-7010a"));
+    EXPECT_FALSE(hasItem(plan, "ANTS-7010x"))
+        << "a bullet inside an HTML comment was planned as an item";
+    EXPECT_EQ(plan.items.size(), 2);
+
+    QStringList slugs;
+    for (const auto &s : plan.sections) slugs << s.slug;
+    EXPECT_EQ(slugs, (QStringList{QStringLiteral("work"), QStringLiteral("work-2")}))
+        << slugs.join(QLatin1Char(',')).toStdString();
+    for (const PlannedItem &it : plan.items) {
+        if (it.id == QStringLiteral("ANTS-7010b")) {
+            EXPECT_EQ(it.sectionSlug, QStringLiteral("work-2"));
+        }
+    }
+
+    bool carried = false;
+    for (const auto &e : plan.elements)
+        carried = carried || e.payload.contains(QStringLiteral("ANTS-7010x"));
+    for (const auto &s : plan.sections)
+        carried = carried || s.intro.contains(QStringLiteral("ANTS-7010x"));
+    EXPECT_TRUE(carried) << "the commented text was dropped";
 }

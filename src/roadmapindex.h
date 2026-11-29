@@ -68,6 +68,20 @@ QString uniqueSlug(QSet<QString> &seen, const QString &heading);
 // slugs sections in document order asks this, so they number them alike.
 inline bool isSectionLevel(int level) { return level == 2 || level == 3; }
 
+// ANTS-7010 — the first line after the top-level bullet at `bulletLine`:
+// its indented continuation lines, and a blank line only when an indented
+// line follows it. RoadmapParse's body rule, without building the body.
+int bulletBlockEnd(const QStringList &lines, int bulletLine);
+
+// ANTS-7010 — one bool per line, true inside an HTML comment: a line whose
+// trimmed text starts with `<!--`, through the line holding `-->`. A line in
+// a bullet's body never opens one, so a comment there stays in the body,
+// and one never closed masks nothing. Fences are not consulted, as the
+// heading walks do not consult them.
+// A masked line is neither a heading nor a bullet. Every walk that slugs
+// sections or reads bullets asks this, so they skip the same lines.
+QVector<bool> commentMask(const QStringList &lines);
+
 // ANTS-1688 — shared canonical-ID predicate. True iff the whole of `id`
 // matches RoadmapParse::idTokenPattern() (e.g. ANTS-1688, VEST-0042,
 // 3D_E-0042, DEMO-S0001) — the id shapes roadmap_log allocates. Synthetic content-hash

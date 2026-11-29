@@ -645,7 +645,11 @@ QStringList headingSlugsInWalkOrder(const QString &markdownText,
     QSet<QString> seen;
     QStringList preamble;
     QVector<QStringList> sections;
-    for (const QString &line : markdownText.split('\n')) {
+    const QStringList lines = markdownText.split('\n');
+    const QVector<bool> inComment = RoadmapIndex::commentMask(lines);   // ANTS-7010
+    for (int i = 0; i < lines.size(); ++i) {
+        if (inComment[i]) continue;
+        const QString &line = lines[i];
         QString text;
         const int level = headingLevel(line, &text);
         if (line.startsWith(QStringLiteral("## "))) sections.push_back({});
@@ -799,10 +803,12 @@ QVector<RoadmapDialog::TocEntry>
 RoadmapDialog::extractToc(const QString &markdownText) {
     QVector<TocEntry> out;
     const QStringList lines = markdownText.split('\n');
+    const QVector<bool> inComment = RoadmapIndex::commentMask(lines);   // ANTS-7010
     int idx = 0;
-    for (const QString &raw : lines) {
+    for (int i = 0; i < lines.size(); ++i) {
+        if (inComment[i]) continue;
         QString text;
-        const int level = headingLevel(raw, &text);
+        const int level = headingLevel(lines[i], &text);
         if (level <= 0) continue;
         TocEntry e;
         e.level = level;
@@ -1238,6 +1244,8 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         });
 
     const QStringList lines = sourceText.split('\n');
+    // ANTS-7010 — the lines parseBullets, extractToc and the slug walk skip.
+    const QVector<bool> inComment = RoadmapIndex::commentMask(lines);
     QString currentSlug;
     bool sectionVisible = true;   // section header emitted?
     bool sectionExpanded = false; // user has opened this section?
@@ -1508,32 +1516,6 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         }
     };
 
-    auto skipBulletBlockAt = [&](int i) -> int {
-        // Skip the bullet's continuation lines so the outer walk
-        // doesn't re-emit them as prose. A blank line followed by an
-        // indented line is still the body (RoadmapParse's rule, INV-31).
-        int j = i + 1;
-        while (j < lines.size()) {
-            const QString &cont = lines[j];
-            if (cont.trimmed().isEmpty()) {
-                int peek = j + 1;
-                while (peek < lines.size() && lines[peek].trimmed().isEmpty())
-                    ++peek;
-                if (peek < lines.size()
-                    && lines[peek].startsWith(QStringLiteral("  "))) {
-                    j = peek;
-                    continue;
-                }
-                break;
-            }
-            if (cont.startsWith(QStringLiteral("- ")) ||
-                cont.startsWith(QStringLiteral("* "))) break;
-            if (cont.startsWith(QStringLiteral("  "))) { ++j; continue; }
-            break;
-        }
-        return j - 1;
-    };
-
     // ANTS-1694 — duplicate-ID warning banner leads the body so it is
     // seen before any card. Inline style (not the shared stylesheet
     // block above) so we don't have to renumber its density-tier %N
@@ -1604,8 +1586,10 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
             emitCard(*rec);
     }
 
-    bool inHtmlComment = false;
     for (int i = 0; i < lines.size(); ++i) {
+        // ANTS-5727 — a comment block is invisible in Markdown, its headings
+        // and bullets included.
+        if (inComment[i]) continue;
         const QString &raw = lines[i];
 
         QString hText;
@@ -1693,19 +1677,14 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         const bool isBullet = raw.startsWith(QStringLiteral("- ")) ||
                               raw.startsWith(QStringLiteral("* "));
         if (isBullet) {
-            i = skipBulletBlockAt(i);
+            // Its continuation lines too, so they never render as prose
+            // (RoadmapParse's body rule, INV-31).
+            i = RoadmapIndex::bulletBlockEnd(lines, i) - 1;
             continue;
         }
 
-        // ANTS-5727 — a comment block or `---` rule is invisible in Markdown.
-        // Checked before the preset gate so the block state survives a
-        // comment that spans lines, whichever tab is showing.
-        const QString trimmedRaw = raw.trimmed();
-        if (inHtmlComment || trimmedRaw.startsWith(QStringLiteral("<!--"))) {
-            inHtmlComment = !trimmedRaw.contains(QStringLiteral("-->"));
-            continue;
-        }
-        if (trimmedRaw == QStringLiteral("---")) continue;
+        // ANTS-5727 — a `---` rule is invisible in Markdown.
+        if (raw.trimmed() == QStringLiteral("---")) continue;
 
         // Prose / narration / section-intros. INV-11.
         if (opts.activePreset != Preset::Full) continue;

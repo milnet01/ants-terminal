@@ -600,6 +600,14 @@ void walkSource(const Source &src, const SourceCtx &ctx, MigrationPlan &plan,
         }
     }
 
+    // ANTS-7010 — a heading inside an HTML comment is text, as it is to the
+    // reader above (parseBulletLines) and to the render's readers.
+    QVector<bool> inComment(n + 2, false);
+    {
+        const QVector<bool> mask = RoadmapIndex::commentMask(lines);
+        for (int i = 0; i < n; ++i) inComment[i + 1] = mask.value(i);
+    }
+
     // ANTS-3766 § 2.3 — uniquing runs PER SOURCE, over this source's own set,
     // never one shared across sources. That is what makes the live file's
     // slugs identical whether or not an archive is present (INV-3), and what
@@ -755,7 +763,8 @@ void walkSource(const Source &src, const SourceCtx &ctx, MigrationPlan &plan,
         // 2 and 3 only, so a larger section set would file items under slugs it
         // never assigns.
         QString headingText;
-        const int level = inFence[ln] ? 0 : RoadmapIndex::headingLevel(raw, &headingText);
+        const int level = (inFence[ln] || inComment[ln])
+                              ? 0 : RoadmapIndex::headingLevel(raw, &headingText);
         if (RoadmapIndex::isSectionLevel(level)) {
             closeSection();
             ++headingOrdinal;
@@ -885,7 +894,7 @@ void walkSource(const Source &src, const SourceCtx &ctx, MigrationPlan &plan,
             if (recordAt.contains(end + 1)) break;
             if (inFence[end + 1] || isTableRow(next)) break;
             const int lvl = RoadmapIndex::headingLevel(next);
-            if (RoadmapIndex::isSectionLevel(lvl)) break;
+            if (!inComment[end + 1] && RoadmapIndex::isSectionLevel(lvl)) break;
             ++end;
         }
         addElement(QStringLiteral("narration"), verbatim(ln, end), ln, end);

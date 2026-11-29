@@ -308,6 +308,82 @@ TEST(RoadmapViewer, Inv15CommentsAndRulesAreNotProse) {
     EXPECT_NE(html.find("Kept after the note."), std::string::npos) << html;
 }
 
+// INV-17 (ANTS-7010): a heading or bullet inside a multi-line comment is
+// skipped by every walk alike — the parser, the section index, the Contents
+// pane and the cards view. Why this exists: only the cards view's prose
+// branch knew about comments, so a commented-out `## Work` showed as a section,
+// its bullet as a card, and the next real `## Work` slugged as `work-3`.
+TEST(RoadmapViewer, Inv17HeadingsAndBulletsInCommentsAreSkipped) {
+    const QString markdown = QStringLiteral(
+        "<!-- ants-roadmap-format: 1 -->\n"
+        "# Title\n"
+        "\n"
+        "## Work\n"
+        "\n"
+        "- 📋 [ANTS-9101] **Visible one.**\n"
+        "\n"
+        "<!-- an old plan, kept out of view\n"
+        "## Work\n"
+        "\n"
+        "- 📋 [ANTS-9102] **Hidden item.**\n"
+        "-->\n"
+        "\n"
+        "## Work\n"
+        "\n"
+        "- 📋 [ANTS-9103] **Visible two.**\n"
+        "  <!-- a note in the body opens no comment\n"
+        "- 📋 [ANTS-9104] **Visible three.**\n"
+        "\n"
+        "Closing --> text.\n");
+
+    QStringList ids, slugs;
+    for (const auto &b : RoadmapDialog::parseBullets(markdown)) {
+        ids << b.id;
+        slugs << b.sectionSlug;
+    }
+    EXPECT_EQ(ids, (QStringList{QStringLiteral("ANTS-9101"), QStringLiteral("ANTS-9103"),
+                                QStringLiteral("ANTS-9104")}));
+    EXPECT_EQ(slugs, (QStringList{QStringLiteral("work"), QStringLiteral("work-2"),
+                                  QStringLiteral("work-2")}));
+
+    QStringList indexSlugs;
+    for (const auto &s : RoadmapIndex::buildIndex(markdown)) indexSlugs << s.slug;
+    EXPECT_EQ(indexSlugs, (QStringList{QStringLiteral("work"), QStringLiteral("work-2")}));
+
+    const auto toc = RoadmapDialog::extractToc(markdown);
+    ASSERT_EQ(toc.size(), 3);   // Title, Work, Work
+    EXPECT_EQ(toc[2].anchor, QStringLiteral("roadmap-toc-2"));
+
+    const std::string html =
+        ants_test::cardsAllOpen(markdown, RoadmapDialog::filterFor(RoadmapDialog::Preset::Full))
+            .toStdString();
+    EXPECT_EQ(html.find("ANTS-9102"), std::string::npos) << html;
+    EXPECT_EQ(html.find("Hidden item"), std::string::npos) << html;
+    EXPECT_EQ(html.find("an old plan"), std::string::npos) << html;
+    EXPECT_EQ(html.find("work-3"), std::string::npos) << html;
+    EXPECT_EQ(html.find("roadmap-toc-3"), std::string::npos) << html;
+    EXPECT_NE(html.find("rm-ANTS-9103"), std::string::npos) << html;
+    EXPECT_NE(html.find("rm-ANTS-9104"), std::string::npos) << html;
+}
+
+// INV-17 (ANTS-7010): a comment never closed hides nothing, so one stray
+// `<!--` cannot take every section and item after it out of the roadmap.
+TEST(RoadmapViewer, Inv17UnclosedCommentHidesNothing) {
+    const QString markdown = QStringLiteral(
+        "# Title\n"
+        "\n"
+        "<!-- never closed\n"
+        "\n"
+        "## Tail\n"
+        "\n"
+        "- 📋 [ANTS-9105] **Still listed.**\n");
+    const auto bullets = RoadmapDialog::parseBullets(markdown);
+    ASSERT_EQ(bullets.size(), 1);
+    EXPECT_EQ(bullets[0].sectionSlug, QStringLiteral("tail"));
+    EXPECT_EQ(RoadmapDialog::extractToc(markdown).size(), 2);
+    EXPECT_EQ(RoadmapIndex::buildIndex(markdown).size(), 1);
+}
+
 // INV-16 (ANTS-5611): prose shows no `>` quote marker and no link markup.
 // Why this exists: the Full tab drew the document's intro as raw Markdown,
 // `> ` markers and `[text](target)` included.
