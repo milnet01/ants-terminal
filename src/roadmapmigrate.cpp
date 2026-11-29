@@ -145,8 +145,10 @@ bool isGrammaticalId(const QString &token, const RoadmapParse::IdFormat &fmt) {
 
 namespace {
 
+// No default for `sourceIndex`: 0 is the live roadmap, so a defaulted note
+// about an archive bullet would name the wrong file (ANTS-4075).
 void addNote(QVector<Note> &notes, const char *code, const QString &detail,
-             int line, int sourceIndex = 0) {
+             int line, int sourceIndex) {
     notes.append(Note{QString::fromLatin1(code), detail, line, sourceIndex});
 }
 

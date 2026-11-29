@@ -309,10 +309,10 @@ QStringList queryTokens(const QString &query) {
                                           Qt::SkipEmptyParts);
     // Short words go first, so they cannot use up the cap (ANTS-6649).
     for (const QString &w : words) {
-        if (w.size() >= 2)
+        if (w.size() >= KnowHowStore::kMinQueryWordChars)
             kept << w;
     }
-    return kept.mid(0, 8);
+    return kept.mid(0, KnowHowStore::kMaxQueryWords);
 }
 
 QString clipSnippet(const QString &line) {
@@ -368,14 +368,15 @@ struct Row {
 QJsonObject loadRow(QSqlDatabase &db, const QString &topic, Row *row) {
     QSqlQuery q(db);
     if (!bindAndRun(q, QStringLiteral("SELECT title, body, tags, author, created, last_verified,"
-                                      " revision, retired_at FROM know_how WHERE topic = ?"),
+                                      " retired_at, revision FROM know_how WHERE topic = ?"),
                     {topic}))
         return ioError(q);
     if (!q.next())
         return refuseNotFound(topic);
+    // The SELECT lists the columns in Row's member order.
     *row = Row{q.value(0).toString(), q.value(1).toString(), q.value(2).toString(),
                q.value(3).toString(), q.value(4).toString(), q.value(5).toString(),
-               q.value(7).toString(), q.value(6).toLongLong()};
+               q.value(6).toString(), q.value(7).toLongLong()};
     return {};
 }
 
@@ -455,7 +456,10 @@ QJsonObject KnowHowStore::run(const QString &op, const QJsonObject &args,
         return opUpdate(args, author);
     if (op == QLatin1String("retire"))
         return opRetire(args);
-    return opPurge(args, author);
+    if (op == QLatin1String("purge"))
+        return opPurge(args, author);
+    // An op isOp() accepts but this dispatch misses must not reach a write.
+    return refuse("bad_mode", QStringLiteral("unknown op \"%1\"").arg(op));
 }
 
 void KnowHowStore::setAfterCreateHookForTest(std::function<void()> hook) {

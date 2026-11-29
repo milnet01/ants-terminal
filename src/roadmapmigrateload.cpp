@@ -796,7 +796,8 @@ bool Loader::applyPlanFields(const PlannedItem &it, qint64 itemPk, FieldChanges 
         // ANTS-4507 — a stored Source ending in '.' renders the same line as
         // one without (the render adds the stop only where it is missing), and
         // the parse drops it. The file cannot hold that difference, so it is
-        // not drift, and the stored text is left as it is.
+        // not drift, and the stored text is left as it is. laymanForStore()
+        // only drops one trailing '.', which is what Source needs here too.
         if (f.column == QLatin1String("source")
             && RoadmapRender::laymanForStore(f.storedText) == f.planText)
             continue;

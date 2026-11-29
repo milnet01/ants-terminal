@@ -31,6 +31,10 @@ public:
     static constexpr int kMaxTags = 8;
     static constexpr int kMaxTagBytes = 32;
     static constexpr int kMaxReasonBytes = 200;
+    // find's query: shorter words are dropped, then words past the cap are
+    // ignored (ANTS-6310 § 4.2). Each kept word adds four LIKE parameters.
+    static constexpr int kMinQueryWordChars = 2;
+    static constexpr int kMaxQueryWords = 8;
     static constexpr int kSnippetChars = 120;
 
     using Clock = std::function<QDateTime()>;
@@ -43,7 +47,7 @@ public:
     // A write needs a registered caller, whose slug the handler passes to run().
     static bool isWriteOp(const QString &op);
 
-    // `op` must satisfy isOp(). Returns {ok:true, op, ...} or a refusal.
+    // Returns {ok:true, op, ...} or a refusal; an unknown op refuses bad_mode.
     QJsonObject run(const QString &op, const QJsonObject &args, const QString &author);
 
     // ANTS-6649 row 151 — TEST ONLY. Runs once a call has created the empty

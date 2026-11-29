@@ -228,6 +228,17 @@ TEST(KnowHow, DryRunWritesNothing) {
     EXPECT_EQ(got.value(QStringLiteral("history")).toArray().size(), 1);
 }
 
+// ANTS-6686 row 648 — an op run() does not route refuses; it is not a purge.
+TEST(KnowHow, AnUnknownOpRefusesAndErasesNothing) {
+    Fixture f;
+    ASSERT_TRUE(isOk(f.add(QStringLiteral("t"))));
+    const QJsonObject r = f.call("frobnicate", {{QStringLiteral("topic"), QStringLiteral("t")},
+                                                {QStringLiteral("expected_revision"), 1},
+                                                {QStringLiteral("reason"), QStringLiteral("r")}});
+    EXPECT_EQ(code(r), QStringLiteral("bad_mode")) << dump(r);
+    EXPECT_TRUE(isOk(f.get(QStringLiteral("t")))) << "an unknown op erased the entry";
+}
+
 // INV-2 — one entry per topic.
 TEST(KnowHow, AddAndUpdateRefuseTheWrongState) {
     Fixture f;

@@ -1676,6 +1676,9 @@ bool RoadmapStore::syncConvertedLinks(qint64 itemPk, const QString &body,
         const auto t = resolveLinkTarget(self->projectId, dep, &ignored);
         if (t && t->itemPk && *t->itemPk != itemPk)
             wantPk.insert(*t->itemPk);
+        // Only another project's unfiled id is stored: that project may not
+        // have filed it yet. This project's items are all in the store, so its
+        // own unfiled id names nothing and stays unconverted (ANTS-4079 INV-2).
         else if (t && !t->itemPk && t->projectId != self->projectId)
             wantCross.insert({t->exportSlug, t->idFold});
         else if (unconverted)
@@ -3058,15 +3061,16 @@ bool RoadmapStore::deleteItem(qint64 itemPk, QString *error) {
 // Of kItemChildren, relationship, citation and feedback_ref make an item
 // referenced; element and history are its own rows, so they do not.
 std::optional<bool> RoadmapStore::itemIsReferenced(qint64 itemPk, QString *error) {
-    QSqlQuery q(m_db);
-    q.prepare(QStringLiteral(
+    const QString sql = QStringLiteral(
         "SELECT EXISTS(SELECT 1 FROM relationship WHERE src_pk = ? OR dst_pk = ?)"
         " OR EXISTS(SELECT 1 FROM relationship r JOIN item i ON i.item_pk = ?"
         "           JOIN project p ON p.project_id = i.project_id"
         "           WHERE r.dst_project = p.export_slug AND r.dst_id_fold = i.id_fold)"
         " OR EXISTS(SELECT 1 FROM citation WHERE item_pk = ?)"
-        " OR EXISTS(SELECT 1 FROM feedback_ref WHERE item_pk = ?)"));
-    for (int i = 0; i < 5; ++i)
+        " OR EXISTS(SELECT 1 FROM feedback_ref WHERE item_pk = ?)");
+    QSqlQuery q(m_db);
+    q.prepare(sql);
+    for (qsizetype i = 0, n = sql.count(QLatin1Char('?')); i < n; ++i)
         q.addBindValue(itemPk);
     if (!q.exec() || !q.next()) {
         if (error)
