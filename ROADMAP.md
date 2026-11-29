@@ -100636,11 +100636,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: enhancement.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7079] **MarkdownScanSpans.ManyUnpairedRunsOfMixedLengthAreNotQuadratic fails its 1000 ms budget under CI's ASan job (7697 ms).**
+- ✅ [ANTS-7079] **MarkdownScanSpans.ManyUnpairedRunsOfMixedLengthAreNotQuadratic fails its 1000 ms budget under CI's ASan job (7697 ms).**
   First scheduled ASan run since 484742ef added the test; the push run
   skips ASan and Release took 0.12 s. Check first whether codeSpans is
   really linear for 5000 mixed-length strays (time at N and 2N); then
   either fix the scan or make the bound a ratio, or sanitizer-aware.
+  2026-11-29: the scan is linear; the test now compares against its two
+  halves (runs alone + table alone), red on the pre-ANTS-6988 code,
+  green in Release and ASan.
   **Layman:** A speed test fails on GitHub's slower memory-checking build; make it judge speed fairly there.
   Kind: fix.
   Source: CI scheduled run 46244462829 2026-11-29.
