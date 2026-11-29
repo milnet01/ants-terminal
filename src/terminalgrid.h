@@ -16,6 +16,12 @@
 #include <QImage>
 #include <QString>
 
+// ANTS-6971 — a finished command's success and failure colours, shared by
+// the prompt-line status stripe, the command-mark gutter and the grid's
+// inline error line (writeInlineError).
+inline constexpr QRgb kCommandSuccessRgb = 0x9ECE6A;  // green
+inline constexpr QRgb kCommandFailureRgb = 0xF7768E;  // red
+
 // Cursor shape for DECSCUSR (CSI Ps SP q)
 enum class CursorShape : uint8_t {
     BlinkBlock = 0,

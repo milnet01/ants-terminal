@@ -44,7 +44,9 @@ Per tick:
 
 Green and red are the prompt-line status stripe's pair, 9ECE6A and
 F7768E (ANTS-6971): both read `kCommandSuccessRgb` and
-`kCommandFailureRgb` in `terminalwidget.cpp`.
+`kCommandFailureRgb`, defined in `terminalgrid.h`. The grid's inline
+error line (`TerminalGrid::writeInlineError`) reads `kCommandFailureRgb`
+too (ANTS-6984).
 
 ### (6) MainWindow propagates config to new + existing terminals
 

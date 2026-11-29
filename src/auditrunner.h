@@ -160,6 +160,8 @@ struct RunResult {
     // failed: the paths tried and why. The run stays ok with its findings.
     QString                    sarifError;
     QString                    htmlPath;
+    // ANTS-6984 — set only when an asked-for HTML write failed: the path tried.
+    QString                    htmlError;
     QVector<ToolSkip>          toolsSkipped;
     qint64                     elapsedTotalMs = 0;
     bool                       samplesTruncated = false;

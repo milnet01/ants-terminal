@@ -76,6 +76,13 @@ TEST(DocIntegrityVerb, WalkSkipsSymlinkOutOfRoot) {
 
     EXPECT_EQ(RemoteControl::docIntegrityEnumerate(root, "", "docs"),
               (QStringList{"docs/alias.md", "docs/real.md"}));
+
+    // ANTS-6984 — a single-file `path` follows the same rule on its own,
+    // without the verbs' earlier path check.
+    EXPECT_TRUE(RemoteControl::docIntegrityEnumerate(root, "docs/leak.md", "docs").isEmpty())
+        << "a symlink leaving the root must not be enumerated as one doc";
+    EXPECT_EQ(RemoteControl::docIntegrityEnumerate(root, "docs/alias.md", "docs"),
+              (QStringList{"docs/alias.md"}));
 }
 
 // INV-18 — the `kinds` filter narrows both findings AND counts.

@@ -307,7 +307,11 @@ QStringList RemoteControl::docIntegrityEnumerate(const QString &rootCanonical,
     const QString abs = QDir::cleanPath(rootDir.filePath(rawPath));
     const QFileInfo fi(abs);
     if (fi.isDir())  return collectMd(abs);           // dir → recursive *.md
-    if (fi.isFile()) return {rootDir.relativeFilePath(abs)};  // file → one doc
+    // file → one doc, unless it resolves outside the root (ANTS-6984: this
+    // branch checks for itself instead of trusting the caller's path check).
+    if (fi.isFile())
+        return PathValidation::isInsideProject(rootCanonical, abs)
+            ? QStringList{rootDir.relativeFilePath(abs)} : QStringList{};
     return {};  // non-existent in-root path; the verbs refuse it first (ANTS-5554)
 }
 

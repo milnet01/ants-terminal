@@ -28,6 +28,7 @@ SARIF fixtures + source-grep checks for the wiring INVs (5, 7).
 | ANTS-1625 INV-7 | docs/specs/ANTS-1625-last-audit-summary-foreign-format.md § 3 | SARIF branch runs before the `pickForeign` lambda — SARIF naming sorts lex-max correctly. |
 | ANTS-1625 INV-8 | docs/specs/ANTS-1625-last-audit-summary-foreign-format.md § 3 | Narrow-suffix set (`-postfix`, `-single`, `-narrow`) is listed once, in `hasNarrowReportSuffix`, which `classifyAuditScope` and `pickForeignReport` both call. |
 | ANTS-6956 | ROADMAP ANTS-6956 | `hasNarrowReportSuffix` matches ignoring case, so `classifyAuditScope` tags a one-file `-NARROW` report `narrow`, as the picker already counts it. Drives `cmdLastAuditSummary` on a `RemoteControl(nullptr)` over a temp `.audit_cache`. Test: `Ants6956.UpperCaseNarrowSuffixClassifiesNarrow`. |
+| ANTS-6984 | ROADMAP ANTS-6984 | `classifyAuditScope` reads the report's whole file name, as `pickForeignReport` does, so a one-file `cppcheck-a.v2-narrow.xml` is `narrow`. The ANTS-1576 scope tests and ANTS-1625 INV-3–6 drive the handler, not hand copies of the classifier and picker. Test: `Ants6984.NarrowSuffixAfterADotClassifiesNarrow`. |
 | ANTS-6642 scope | ROADMAP ANTS-6642 | The report is parsed with a fixed budget of 50 findings, so `classifyAuditScope` tags it the same whatever `top_n` asked for; `top_findings` is then cut to `top_n`. With `top_n:0` a one-file report is `single_file` with its `narrow_run_warning`, and a seven-file report is `broad` under the default. Test: `Ants6642.ScopeIgnoresTopN`. |
 | ANTS-6642 mtime | ROADMAP ANTS-6642 | With `since_commit`, a report whose mtime is in the future answers `fresh:false`, `reason:"stale_mtime"`. Test: `Ants6642.FutureReportMtimeIsNotFresh`. |
 | ANTS-3512 INV-1 | finbreak feedback 2026-07-14 | `cmdLastAuditSummary` reads the sibling `findings-<iso>-<sha>.json` sidecar's `scope` key and emits it as `requested_scope`, so the *requested* scope is authoritative over the distinct-file-count heuristic. |
@@ -43,7 +44,9 @@ Two fixtures committed under this dir:
 - `fixture_empty.sarif` — well-formed SARIF skeleton with
   `"runs": []`. Locks INV-10.
 
-Test exercises `AuditEngine::summariseSarif` directly — no live
-socket, no QProcess, no MainWindow. Source-grep checks lock the
+The parser INVs exercise `AuditEngine::summariseSarif` directly. The
+scope and picker rows drive `cmdLastAuditSummary` on a
+`RemoteControl(nullptr)` over a temp `.audit_cache`; that handler runs
+`git` through `QProcess`. No live socket, no MainWindow. Source-grep checks lock the
 wiring contracts (`m_auditSummary*` decls, `summariseSarif` impl
 not opening `.html`).

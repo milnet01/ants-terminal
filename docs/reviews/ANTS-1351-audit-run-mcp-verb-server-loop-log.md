@@ -398,3 +398,4 @@ outcome. Both are fixed here. The lesson is the one this log keeps
 re-learning at a different level: "corrected in place" has to mean
 *verified in the file*, not *attempted*.
 - **impl (2026-11-23)** — ANTS-6199 amendment to INV-6: kExclusions() now starts from AuditEngine::excludedDirGlobs() and adds the headless-only names. No reviewer was dispatched (rule 14: an amendment gets no automatic review).
+- **impl (2026-11-29)** — ANTS-6984 amendment: the `sarif_path` and `cache_path` rows say the XDG cache `audit/` folder comes first, then `/tmp`; the reply table gains `html_error`, set when a requested HTML report cannot be written. No reviewer dispatched.

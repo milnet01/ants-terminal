@@ -28,6 +28,10 @@ because the pure helpers are the sharper place to pin these two invariants.
   dir only), a file `path` → one doc, an omitted `path` → the `docs_dir` walk
   (not root files), a non-existent in-root `path` → empty. *Test:*
   `EnumerateScoping` over `RemoteControl::docIntegrityEnumerate`.
+- **INV-20** (ANTS-6449, ANTS-6984) — a symlinked doc is kept only when it
+  resolves inside the root: in a directory walk, and for a single-file
+  `path` too, which checks this itself rather than relying on the verb's
+  earlier path check. *Test:* `WalkSkipsSymlinkOutOfRoot`.
 - **INV-18** — the `kinds` filter narrows both `findings[]` and `counts{}`,
   across every kind, including `heading_sequence` (ANTS-3700),
   `ungranted_tool` (ANTS-3719), `list_count` (ANTS-5295) and `table_columns`

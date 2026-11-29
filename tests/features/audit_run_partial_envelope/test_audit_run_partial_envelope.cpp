@@ -171,7 +171,8 @@ TEST(AuditRunPartialEnvelope, Ants4371CoverageEvidenceIsSerialised) {
 // INV-5 (ANTS-6981) — when both SARIF writes fail, the reply stays ok with its
 // findings, omits sarif_path, and says why in sarif_error. The cache write
 // fails on a `.audit_cache` that is a plain file; the fallback fails in a
-// read-only fallback directory.
+// read-only fallback directory. INV-6 (ANTS-6984): the run also asks for HTML,
+// whose write lands in that same directory and must say so in html_error.
 TEST(AuditRunPartialEnvelope, Inv5FailedSarifWriteIsReported) {
     if (::geteuid() == 0) GTEST_SKIP() << "root ignores the read-only directory";
     QTemporaryDir project, cacheHome, emptyBin;
@@ -197,6 +198,7 @@ TEST(AuditRunPartialEnvelope, Inv5FailedSarifWriteIsReported) {
             << "setup: the fallback directory stayed writable";
         AuditRunner::RunRequest req;
         req.projectRoot = project.path();
+        req.formats = {QStringLiteral("sarif"), QStringLiteral("html")};
         r = AuditRunner::runAudit(req);
         QFile::setPermissions(fallbackDir, QFileDevice::ReadOwner
                                   | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
@@ -213,4 +215,9 @@ TEST(AuditRunPartialEnvelope, Inv5FailedSarifWriteIsReported) {
         << "INV-5: sarif_error does not name the cache path: " << why.toStdString();
     EXPECT_TRUE(why.contains(fallbackDir))
         << "INV-5: sarif_error does not name the fallback path: " << why.toStdString();
+    EXPECT_FALSE(env.contains(QStringLiteral("html_path")))
+        << "setup: the HTML write succeeded";
+    const QString htmlWhy = env.value(QStringLiteral("html_error")).toString();
+    EXPECT_TRUE(htmlWhy.contains(fallbackDir))
+        << "INV-6: html_error does not name the fallback path: " << htmlWhy.toStdString();
 }

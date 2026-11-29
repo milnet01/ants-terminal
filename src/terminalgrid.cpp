@@ -2510,7 +2510,7 @@ void TerminalGrid::carriageReturn() {
 void TerminalGrid::writeInlineError(const QString &text) {
     CellAttrs saved = m_currentAttrs;
     CellAttrs warn = m_currentAttrs;
-    warn.fg = QColor(0xF7, 0x76, 0x8E); // red — same as command-block status stripe
+    warn.fg = QColor(kCommandFailureRgb);
     m_currentAttrs = warn;
     for (QChar ch : text) handlePrint(static_cast<uint32_t>(ch.unicode()));
     m_currentAttrs = saved;

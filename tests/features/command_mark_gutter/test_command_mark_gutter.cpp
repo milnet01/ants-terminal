@@ -31,6 +31,9 @@
 #ifndef SRC_CMAKELISTS_PATH
 #error "SRC_CMAKELISTS_PATH compile definition required"
 #endif
+#ifndef SRC_DIR
+#error "SRC_DIR compile definition required"
+#endif
 
 
 // Extract the body of a C++ function by scanning for its signature, then
@@ -52,6 +55,8 @@ TEST(CommandMarkGutter, Main) {
     const std::string sdHdr  = ants_test::slurpFile(SRC_SETTINGSDIALOG_HEADER_PATH);
     const std::string sdImp  = ants_test::slurpFile(SRC_SETTINGSDIALOG_IMPL_PATH);
     const std::string cmake  = ants_test::slurpFile(SRC_CMAKELISTS_PATH);
+    const std::string gridHdr = ants_test::slurpFile(SRC_DIR "/terminalgrid.h");
+    const std::string gridImp = ants_test::slurpFile(SRC_DIR "/terminalgrid.cpp");
     int failures = 0;
 
     auto fail = [&](const char *msg) {
@@ -113,12 +118,17 @@ TEST(CommandMarkGutter, Main) {
                 fail("gutter color logic must use at least 3 QColor states (success/failure/in-progress)");
         }
         // (5b) ANTS-6971 — the gutter and the prompt-line status stripe show
-        //      one success/failure pair, the stripe's 9ECE6A / F7768E.
-        if (!std::regex_search(twImp, std::regex(
+        //      one success/failure pair, the stripe's 9ECE6A / F7768E. ANTS-6984
+        //      — terminalgrid.h holds the pair, and the grid's inline error
+        //      line reads the failure colour instead of a hand copy.
+        if (!std::regex_search(gridHdr, std::regex(
                 R"(constexpr\s+QRgb\s+kCommandSuccessRgb\s*=\s*0x9ECE6A\s*;)")) ||
-            !std::regex_search(twImp, std::regex(
+            !std::regex_search(gridHdr, std::regex(
                 R"(constexpr\s+QRgb\s+kCommandFailureRgb\s*=\s*0xF7768E\s*;)")))
-            fail("terminalwidget.cpp must define kCommandSuccessRgb = 0x9ECE6A and kCommandFailureRgb = 0xF7768E");
+            fail("terminalgrid.h must define kCommandSuccessRgb = 0x9ECE6A and kCommandFailureRgb = 0xF7768E");
+        if (extractFunctionBody(gridImp, "void TerminalGrid::writeInlineError(")
+                .find("QColor(kCommandFailureRgb)") == std::string::npos)
+            fail("writeInlineError must colour its line with kCommandFailureRgb");
         if (paintBody.find("QColor(kCommandSuccessRgb)") == std::string::npos ||
             paintBody.find("QColor(kCommandFailureRgb)") == std::string::npos)
             fail("the gutter must colour ticks with kCommandSuccessRgb / kCommandFailureRgb");

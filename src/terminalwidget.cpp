@@ -63,11 +63,6 @@
 
 namespace {
 
-// ANTS-6971 — a finished command's success and failure colours, shared by
-// the prompt-line status stripe and the command-mark gutter.
-constexpr QRgb kCommandSuccessRgb = 0x9ECE6A;  // green
-constexpr QRgb kCommandFailureRgb = 0xF7768E;  // red
-
 // ANTS-1148 — pre-scan a VtBatch for `CSI ?2026h` (BSU). Returns
 // true iff the batch contains a CsiDispatch with intermediate "?",
 // finalChar 'h', and 2026 in params. ESU (`?2026l`, finalChar 'l')

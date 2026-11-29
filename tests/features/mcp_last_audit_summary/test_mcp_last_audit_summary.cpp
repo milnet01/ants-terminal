@@ -633,75 +633,88 @@ TEST(Ants1576, ReaderFallbackBeforeCacheStore) {
 }
 
 namespace {
-// Synthetic helper — mirrors the production classifier signature so
-// the test asserts the runtime contract, not the function pointer.
-struct ScopeProbe {
-    QString scope;
-    QStringList files;
-};
-ScopeProbe probeScope(const QStringList &files, const QString &reportBase) {
-    using AuditEngine::AuditSummary;
-    using AuditEngine::AuditSummaryFinding;
-    AuditSummary s;
-    for (int i = 0; i < files.size(); ++i) {
-        AuditSummaryFinding f;
-        f.file = files[i];
-        f.line = 10 + i;
-        f.level = QStringLiteral("warning");
-        s.topFindings.append(f);
-    }
-    // Replicate the classifier's logic. The production helper is in
-    // remotecontrol.cpp's anon namespace; replicate the rule here so
-    // the test isolates the classifier contract from the call site.
-    QSet<QString> seen;
-    QStringList preview;
-    for (const auto &f : s.topFindings) {
-        if (!seen.contains(f.file)) {
-            seen.insert(f.file);
-            if (preview.size() < 5) preview.append(f.file);
-        }
-    }
-    const int distinct = seen.size();
-    const bool narrowHint =
-        reportBase.contains(QStringLiteral("-postfix"), Qt::CaseInsensitive) ||
-        reportBase.contains(QStringLiteral("-single"), Qt::CaseInsensitive)  ||
-        reportBase.contains(QStringLiteral("-narrow"), Qt::CaseInsensitive);
-    ScopeProbe out;
-    out.files = preview;
-    if (distinct == 1 && !narrowHint) out.scope = "single_file";
-    else if (distinct >= 1 && distinct <= 5) out.scope = "narrow";
-    else                                     out.scope = "broad";
-    return out;
+// A cppcheck XML report with one finding per entry of `files`, padded with an
+// XML comment to at least `minBytes` so a test can order reports by size.
+QByteArray cppcheckXml(const QStringList &files, int minBytes = 0) {
+    QByteArray xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                     "<results version=\"2\"><cppcheck version=\"2.13.0\"/><errors>\n";
+    for (int i = 0; i < files.size(); ++i)
+        xml += "<error id=\"uninitMemberVar\" severity=\"error\" msg=\"m\" verbose=\"m\">"
+               "<location file=\"" + files.at(i).toUtf8() + "\" line=\""
+               + QByteArray::number(i + 1) + "\" column=\"5\"/></error>\n";
+    const QByteArray tail = "</errors></results>\n";
+    const int pad = minBytes - int(xml.size() + tail.size()) - 8;
+    if (pad > 0) xml += "<!--" + QByteArray(pad, 'x') + "-->\n";
+    return xml + tail;
+}
+
+// ANTS-6984 — drives cmdLastAuditSummary on a RemoteControl(nullptr) over a
+// temp `.audit_cache` holding one cppcheck report, `reportName`, naming
+// `files`, so the scope tests check the real classifier, not a copy of it.
+QJsonObject lasOverCppcheck(const QStringList &files, const QJsonObject &args = {},
+                            const QString &reportName = QStringLiteral("cppcheck-run.xml")) {
+    QTemporaryDir tmp;
+    if (!tmp.isValid()) return {};
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    QDir(root).mkpath(QStringLiteral(".audit_cache"));
+    QFile f(root + QStringLiteral("/.audit_cache/") + reportName);
+    if (!f.open(QIODevice::WriteOnly)) return {};
+    f.write(cppcheckXml(files));
+    f.close();
+    QJsonObject req = args;
+    req[QStringLiteral("caller_cwd")] = root;
+    RemoteControl rc(nullptr);
+    return rc.cmdLastAuditSummary(req).object();
+}
+
+QString scopeOf(const QJsonObject &env) {
+    return env.value(QStringLiteral("scope")).toString();
+}
+int narrowFileCount(const QJsonObject &env) {
+    return int(env.value(QStringLiteral("narrow_run_files")).toArray().size());
 }
 }  // namespace
 
 TEST(Ants1576, ScopeSingleFile) {
     // INV-8 — one distinct file + no narrow-name hint → single_file.
-    auto p = probeScope({"src/a.cpp", "src/a.cpp"}, "audit-2026-05-18");
-    EXPECT_EQ(QString("single_file"), p.scope);
-    EXPECT_EQ(1, p.files.size());
+    const QJsonObject env = lasOverCppcheck({"src/a.cpp", "src/a.cpp"});
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(QStringLiteral("single_file"), scopeOf(env));
+    EXPECT_EQ(1, narrowFileCount(env));
 }
 
 TEST(Ants1576, ScopeNarrowFilenameHint) {
     // INV-9 — narrow-name hint flips a single-file pick to narrow.
-    auto p = probeScope({"src/a.cpp"}, "cppcheck-b68-ozone-postfix");
-    EXPECT_EQ(QString("narrow"), p.scope);
+    const QJsonObject env = lasOverCppcheck({"src/a.cpp"}, {},
+                                            QStringLiteral("cppcheck-b68-ozone-postfix.xml"));
+    EXPECT_EQ(QStringLiteral("narrow"), scopeOf(env));
 }
 
 TEST(Ants1576, ScopeNarrowMultiFile) {
     // INV-9 — 3 distinct files, no hint → narrow.
-    auto p = probeScope({"src/a.cpp", "src/b.cpp", "src/c.cpp"},
-                        "audit-2026-05-18");
-    EXPECT_EQ(QString("narrow"), p.scope);
-    EXPECT_EQ(3, p.files.size());
+    const QJsonObject env = lasOverCppcheck({"src/a.cpp", "src/b.cpp", "src/c.cpp"});
+    EXPECT_EQ(QStringLiteral("narrow"), scopeOf(env));
+    EXPECT_EQ(3, narrowFileCount(env));
 }
 
 TEST(Ants1576, ScopeBroad) {
     // INV-10 — 6+ distinct files → broad.
-    auto p = probeScope({"a.cpp", "b.cpp", "c.cpp", "d.cpp", "e.cpp",
-                         "f.cpp", "g.cpp"},
-                        "audit-2026-05-18");
-    EXPECT_EQ(QString("broad"), p.scope);
+    const QJsonObject env = lasOverCppcheck({"a.cpp", "b.cpp", "c.cpp", "d.cpp", "e.cpp",
+                                             "f.cpp", "g.cpp"});
+    EXPECT_EQ(QStringLiteral("broad"), scopeOf(env));
+}
+
+// ANTS-6984 — the classifier reads the whole report name, as the picker does.
+// baseName() stopped at the first dot, so a one-file `a.v2-narrow.xml` read
+// single_file while the picker already counted it narrow.
+TEST(Ants6984, NarrowSuffixAfterADotClassifiesNarrow) {
+    const QJsonObject env = lasOverCppcheck({"src/a.cpp"}, {},
+                                            QStringLiteral("cppcheck-a.v2-narrow.xml"));
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(QStringLiteral("narrow"), scopeOf(env))
+        << "a -narrow report naming one file is a narrow run, not single_file";
 }
 
 TEST(Ants1576, NullOrOmitRunAtAndHtmlPath) {
@@ -838,66 +851,26 @@ struct PickProbe {
 };
 }  // namespace
 
-// Mirrors `pickForeignReport` in remotecontrol.cpp. The production helper
-// is in an anon namespace; we replicate the algorithm here so the test
-// asserts the contract independently of the call site (same approach
-// used for ANTS-1576's classifyAuditScope above).
-static PickProbe pickForeign(const QDir &dir, const QString &glob) {
+// `.audit_cache` under a temp project root.
+static QDir auditCache(const QTemporaryDir &tmp) {
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    QDir(root).mkpath(QStringLiteral(".audit_cache"));
+    return QDir(root + QStringLiteral("/.audit_cache"));
+}
+
+// ANTS-6984 — drives cmdLastAuditSummary over the reports in `cache` and
+// returns the one it picked and why, so the picker tests check the real
+// pickForeignReport, not a copy of it.
+static PickProbe pickViaHandler(const QDir &cache) {
+    QDir root = cache;
+    root.cdUp();
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = root.absolutePath();
+    RemoteControl rc(nullptr);
+    const QJsonObject env = rc.cmdLastAuditSummary(req).object();
     PickProbe out;
-    const QStringList ns = dir.entryList(
-        QStringList{glob}, QDir::Files, QDir::Name | QDir::Reversed);
-    if (ns.isEmpty()) return out;
-    if (ns.size() == 1) {
-        out.name  = ns.first();
-        out.basis = QStringLiteral("sole");
-        return out;
-    }
-    struct Cand { QString name; qint64 mtimeMs; qint64 size; bool narrow{}; };
-    QList<Cand> cands;
-    qint64 newestMs = 0;
-    for (const QString &n : ns) {
-        const QFileInfo fi(dir.absoluteFilePath(n));
-        Cand c;
-        c.name    = n;
-        c.mtimeMs = fi.lastModified().toMSecsSinceEpoch();
-        c.size    = fi.size();
-        const QString lower = n.toLower();
-        c.narrow = lower.contains(QStringLiteral("-postfix"))
-                || lower.contains(QStringLiteral("-single"))
-                || lower.contains(QStringLiteral("-narrow"));
-        cands.append(c);
-        if (c.mtimeMs > newestMs) newestMs = c.mtimeMs;
-    }
-    constexpr qint64 kWindowMs = 24LL * 60LL * 60LL * 1000LL;
-    const qint64 minMs = newestMs - kWindowMs;
-    QString newestName;
-    for (const Cand &c : cands) {
-        if (c.mtimeMs != newestMs) continue;
-        if (newestName.isEmpty() || c.name > newestName) newestName = c.name;
-    }
-    const Cand *best = nullptr;
-    for (const Cand &c : cands) {
-        if (c.mtimeMs < minMs) continue;
-        if (!best) { best = &c; continue; }
-        if (c.narrow != best->narrow) {
-            if (!c.narrow) best = &c;
-            continue;
-        }
-        if (c.size != best->size) {
-            if (c.size > best->size) best = &c;
-            continue;
-        }
-        if (c.name > best->name) best = &c;
-    }
-    if (!best) {
-        out.name  = std::move(newestName);
-        out.basis = QStringLiteral("newest");
-        return out;
-    }
-    out.name  = best->name;
-    out.basis = (best->name == newestName)
-        ? QStringLiteral("newest")
-        : QStringLiteral("broadest_in_recency_window");
+    out.name  = QFileInfo(env.value(QStringLiteral("sarif_path")).toString()).fileName();
+    out.basis = env.value(QStringLiteral("pick_basis")).toString();
     return out;
 }
 
@@ -965,11 +938,11 @@ TEST(Ants1625, NarrowSuffixLiteralsConsistent) {
 TEST(Ants1625, SoleCase) {
     // INV-3 — one file → "sole".
     QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
-    QDir dir(tmp.path());
+    const QDir dir = ants1625::auditCache(tmp);
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     ants1625::writeFile(dir, "cppcheck-only.xml",
-                        QByteArrayLiteral("<a/>"), now);
-    auto p = ants1625::pickForeign(dir, QStringLiteral("cppcheck-*.xml"));
+                        cppcheckXml({"src/a.cpp"}), now);
+    auto p = ants1625::pickViaHandler(dir);
     EXPECT_EQ(QString("cppcheck-only.xml"), p.name);
     EXPECT_EQ(QString("sole"), p.basis);
 }
@@ -978,13 +951,13 @@ TEST(Ants1625, NewestIsBroadest) {
     // INV-4 — two files in-window; newest is also largest non-narrow.
     // Picker chooses it; basis == "newest".
     QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
-    QDir dir(tmp.path());
+    const QDir dir = ants1625::auditCache(tmp);
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     ants1625::writeFile(dir, "cppcheck-aaa.xml",
-                        QByteArray(1024, 'x'), now - 30 * 60 * 1000);
+                        cppcheckXml({"src/a.cpp"}, 1024), now - 30 * 60 * 1000);
     ants1625::writeFile(dir, "cppcheck-zzz.xml",
-                        QByteArray(4096, 'y'), now);
-    auto p = ants1625::pickForeign(dir, QStringLiteral("cppcheck-*.xml"));
+                        cppcheckXml({"src/a.cpp"}, 4096), now);
+    auto p = ants1625::pickViaHandler(dir);
     EXPECT_EQ(QString("cppcheck-zzz.xml"), p.name);
     EXPECT_EQ(QString("newest"), p.basis);
 }
@@ -994,15 +967,15 @@ TEST(Ants1625, BroadestInWindowBeatsLexMaxNarrow) {
     // non-narrow beats newer + smaller + narrow-suffix when both are
     // inside the 24-hour recency window.
     QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
-    QDir dir(tmp.path());
+    const QDir dir = ants1625::auditCache(tmp);
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     // older but larger and non-narrow → preferred
     ants1625::writeFile(dir, "cppcheck-aaa-broad.xml",
-                        QByteArray(8192, 'x'), now - 30 * 60 * 1000);
+                        cppcheckXml({"src/a.cpp"}, 8192), now - 30 * 60 * 1000);
     // newest but narrow-postfix and smaller
     ants1625::writeFile(dir, "cppcheck-zzz-ozone-postfix.xml",
-                        QByteArray(512, 'y'), now);
-    auto p = ants1625::pickForeign(dir, QStringLiteral("cppcheck-*.xml"));
+                        cppcheckXml({"src/a.cpp"}, 512), now);
+    auto p = ants1625::pickViaHandler(dir);
     EXPECT_EQ(QString("cppcheck-aaa-broad.xml"), p.name);
     EXPECT_EQ(QString("broadest_in_recency_window"), p.basis);
 }
@@ -1011,14 +984,14 @@ TEST(Ants1625, OutOfWindowNarrowStaysAsNewest) {
     // INV-6 — broader candidate older than 24h is out-of-window. Picker
     // falls back to the newest entry (the narrow one), basis="newest".
     QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
-    QDir dir(tmp.path());
+    const QDir dir = ants1625::auditCache(tmp);
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     ants1625::writeFile(dir, "cppcheck-aaa-broad.xml",
-                        QByteArray(8192, 'x'),
+                        cppcheckXml({"src/a.cpp"}, 8192),
                         now - 48LL * 60 * 60 * 1000);
     ants1625::writeFile(dir, "cppcheck-zzz-ozone-postfix.xml",
-                        QByteArray(512, 'y'), now);
-    auto p = ants1625::pickForeign(dir, QStringLiteral("cppcheck-*.xml"));
+                        cppcheckXml({"src/a.cpp"}, 512), now);
+    auto p = ants1625::pickViaHandler(dir);
     EXPECT_EQ(QString("cppcheck-zzz-ozone-postfix.xml"), p.name);
     EXPECT_EQ(QString("newest"), p.basis);
 }
@@ -1117,30 +1090,6 @@ TEST(Ants6956, UpperCaseNarrowSuffixClassifiesNarrow) {
 // caller's `top_n`. With top_n:0 a one-file report read broad and lost its
 // narrow-run warning; with the default of 5 a seven-file sweep read narrow.
 #include <QDateTime>
-
-namespace {
-QJsonObject lasOverCppcheck(const QStringList &files, const QJsonObject &args) {
-    QTemporaryDir tmp;
-    if (!tmp.isValid()) return {};
-    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
-    QDir(root).mkpath(QStringLiteral(".audit_cache"));
-    QFile f(root + QStringLiteral("/.audit_cache/cppcheck-run.xml"));
-    if (!f.open(QIODevice::WriteOnly)) return {};
-    QByteArray xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                     "<results version=\"2\"><cppcheck version=\"2.13.0\"/><errors>\n";
-    for (int i = 0; i < files.size(); ++i)
-        xml += "<error id=\"uninitMemberVar\" severity=\"error\" msg=\"m\" verbose=\"m\">"
-               "<location file=\"" + files.at(i).toUtf8() + "\" line=\""
-               + QByteArray::number(i + 1) + "\" column=\"5\"/></error>\n";
-    xml += "</errors></results>\n";
-    f.write(xml);
-    f.close();
-    QJsonObject req = args;
-    req[QStringLiteral("caller_cwd")] = root;
-    RemoteControl rc(nullptr);
-    return rc.cmdLastAuditSummary(req).object();
-}
-}  // namespace
 
 TEST(Ants6642, ScopeIgnoresTopN) {
     const QJsonObject one = lasOverCppcheck({QStringLiteral("src/a.cpp")},

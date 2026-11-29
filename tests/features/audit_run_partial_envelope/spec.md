@@ -55,6 +55,13 @@ names both paths tried and why each failed. The test makes `.audit_cache`
 a plain file and the XDG fallback directory read-only. It fails before the
 fix: the reply had no `sarif_error`.
 
+### INV-6 — a failed HTML write is reported (ANTS-6984)
+
+When `formats` asks for HTML and its write fails, the reply omits
+`html_path` and `html_error` names the path tried. INV-5's run also asks
+for HTML, which then lands in the same read-only fallback directory. It
+fails before the fix: the reply had no `html_error`.
+
 ## Test plan
 
 INV-1/INV-2 are behavioural over the pure helper (synthetic ToolResult

@@ -2426,6 +2426,7 @@ void writeArtifacts(const RunRequest &req, const QString &canonProject,
             hp = allocFallbackPath(QStringLiteral("html"));
         }
         if (writeHtml(hp, r.byTool)) r.htmlPath = hp;
+        else r.htmlError = QStringLiteral("cannot write %1").arg(hp);
     }
 
     // ── ANTS-1555 / record the run in `.audit_cache/index.json`.

@@ -540,8 +540,10 @@ static ScopeClassification classifyAuditScope(
     }
     const int distinct = seen.size();
 
-    const QString base = QFileInfo(reportPath).baseName();
-    const bool narrowHint = hasNarrowReportSuffix(base);
+    // ANTS-6984 — the whole file name, as pickForeignReport reads it; baseName
+    // stops at the first dot and missed `a.v2-narrow.xml`.
+    const bool narrowHint =
+        hasNarrowReportSuffix(QFileInfo(reportPath).fileName());
 
     ScopeClassification c;
     c.distinctFiles = preview;
