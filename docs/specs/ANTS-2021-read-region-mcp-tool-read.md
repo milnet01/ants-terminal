@@ -236,8 +236,10 @@ With `claude.mcp_redact_secrets` on (default true, read per call), each
 emitted line passes through `SecretRedact::scrub`, and every line of a
 private-key block becomes `[REDACTED:private_key]`. Block state is tracked
 from the file's first line, so a region that starts inside a block is
-blanked too. Redaction runs before the per-line clip and before the byte cap
-is charged, and keeps one output line per file line. An agent that edits a
+blanked too. A line longer than the read keeps is still scanned whole for
+block markers. Redaction reads 4 KiB past the cut, so a secret that starts
+before the clip is matched whole. Redaction runs before the per-line clip
+and before the byte cap is charged, and keeps one output line per file line. An agent that edits a
 file it read this way sees the labels, not the secrets.
 
 ## 3. Invariants
@@ -295,7 +297,8 @@ file it read this way sees the labels, not the secrets.
   `readAll` slurp, and the read stops at the earlier of `end_line` or the
   incremental `max_bytes` boundary (§ 2.5). It never reuses the
   build-then-trim `capJsonArrayToBytes`. Each line is held only up to
-  `max_bytes` + 1 bytes, enough to see it is over the cap. Symbol mode's
+  `max_bytes` + 1 bytes, enough to see it is over the cap, plus 4 KiB with
+  redaction on (§ 2.7). Symbol mode's
   brace scan and section mode's heading scan read the file the same way,
   holding at most `kScanLineBytes` of one line. So peak heap is bounded by
   `max_bytes` (≤ 4 MiB) plus that scan buffer, and in section mode the
@@ -307,7 +310,8 @@ file it read this way sees the labels, not the secrets.
   is replaced by its label, every line of a private-key block reads
   `[REDACTED:private_key]`, the line count is unchanged, and `redacted`
   counts what was hidden. Off, lines are verbatim. *Test:*
-  `McpReadRegion.Ants6642RedactsSecretsWhenAsked`.
+  `McpReadRegion.Ants6642RedactsSecretsWhenAsked`, and for a line past
+  the read cut `McpReadRegion.Ants7017KeyMarkerPastTheCutStillBlanks`.
 
 ## 4. RAM / build cost
 

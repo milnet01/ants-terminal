@@ -12,6 +12,8 @@
 #include <QByteArray>
 #include <QIODevice>
 
+#include <functional>
+
 namespace BoundedReadLine {
 
 // Returns up to `keep` bytes of the next line (with its '\n' when that fits).
@@ -47,8 +49,12 @@ inline QByteArray readTight(QIODevice &dev, qint64 maxSize, QByteArray &scratch)
 // ANTS-6502 — read() through readTight's `scratch`: up to `keep` bytes of the
 // next line, the rest skipped in place, so a long line allocates nothing
 // beyond `scratch` and the returned head. `*fullBytes` as read() has it.
+// ANTS-7017 — `onCut`, when set, sees a line longer than `keep` in order:
+// the kept head, then each skipped piece, so a caller can scan the bytes
+// the cut drops.
 inline QByteArray readKeep(QIODevice &dev, qint64 keep, QByteArray &scratch,
-                           qint64 *fullBytes = nullptr) {
+                           qint64 *fullBytes = nullptr,
+                           const std::function<void(const QByteArray &)> &onCut = {}) {
     constexpr qint64 kDrainChunk = qint64(64) * 1024;
     QByteArray line = readTight(dev, qMax<qint64>(keep, 1) + 1, scratch);
     qint64 total = line.size();
@@ -57,6 +63,10 @@ inline QByteArray readKeep(QIODevice &dev, qint64 keep, QByteArray &scratch,
         while (!dev.atEnd()) {
             const qint64 n = dev.readLine(scratch.data(), kDrainChunk);
             if (n <= 0) break;
+            if (onCut) {
+                if (total == line.size()) onCut(line);
+                onCut(QByteArray::fromRawData(scratch.constData(), int(n)));
+            }
             total += n;
             if (scratch.at(n - 1) == '\n') break;
         }

@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <functional>
 
 // ANTS-4700 — see readregion.h. The body is ANTS-1876's, moved here so the
 // per-line clip and workspace_search's `max_match_bytes` cannot drift on the
@@ -675,6 +676,47 @@ private:
     bool m_inBlock = false;
 };
 
+// ANTS-7017 — the key-block markers of a line longer than the read keeps,
+// fed its pieces in order (BoundedReadLine::readKeep's onCut) and joined by
+// spaces, so KeyBlockTracker sees a BEGIN past the cut. A marker split
+// between two pieces is found in the tail carried from the first; one
+// longer than that tail is missed, as read_log's PieceMarkers misses it.
+class CutMarkers {
+public:
+    void feed(const QByteArray &piece) {
+        static const QRegularExpression kMarker(
+            QStringLiteral("-----(BEGIN|END) [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----"));
+        const QByteArray window = m_carry.isEmpty() ? piece : m_carry + piece;
+        if (window.contains("PRIVATE KEY")) {
+            auto it = kMarker.globalMatch(QString::fromLatin1(window));
+            while (it.hasNext()) {
+                const QRegularExpressionMatch m = it.next();
+                if (m.capturedEnd() > m_carry.size()) {  // not found last piece
+                    m_line += ' ';
+                    m_line += m.captured().toLatin1();
+                }
+            }
+        }
+        // A deep copy: a piece borrows readKeep's scratch, which the next
+        // read overwrites.
+        const qsizetype n = qMin<qsizetype>(window.size(), kCarry);
+        m_carry = QByteArray(window.constData() + window.size() - n, n);
+    }
+    const QByteArray &line() const { return m_line; }
+    void clear() { m_carry.clear(); m_line.clear(); }
+
+private:
+    static constexpr int kCarry = 128;
+    QByteArray m_carry;
+    QByteArray m_line;
+};
+
+// ANTS-7017 — bytes read past max_bytes + 1 with redaction on, so scrub()
+// sees a secret that starts before the clip whole and the clip never leaves
+// its unmatched head. Covers every shape scrub() knows but a URL password,
+// or the space before a Bearer or assigned value, longer than this.
+constexpr qint64 kRedactLookAhead = 4096;
+
 // ANTS-2157 — integration brief: the ordered call-expressions inside the
 // returned region (the pipeline's STAGES, with line anchors = insertion
 // points) + the accessors a new stage typically needs (m_ members +
@@ -872,15 +914,27 @@ QJsonObject extract(const QString &absPath, const Options &opts) {
 
     // ANTS-6502 — every line read holds at most maxBytes + 1 of itself: enough
     // to see it is over the cap, which is all the loop below asks of it.
+    // Redaction adds kRedactLookAhead, and scans what the cut drops for
+    // key-block markers (ANTS-7017).
     QByteArray scratch;
     KeyBlockTracker keys;
+    CutMarkers cutMarkers;
+    bool cut = false;
+    std::function<void(const QByteArray &)> onCut;
+    if (opts.redactSecrets)
+        onCut = [&](const QByteArray &piece) { cut = true; cutMarkers.feed(piece); };
+    const qint64 keep = qint64(maxBytes) + 1 + (opts.redactSecrets ? kRedactLookAhead : 0);
     int redacted = 0;
     while (!f.atEnd()) {
-        QByteArray raw = BoundedReadLine::readKeep(f, qint64(maxBytes) + 1, scratch);
+        cut = false;
+        cutMarkers.clear();
+        QByteArray raw = BoundedReadLine::readKeep(f, keep, scratch, nullptr, onCut);
         if (raw.endsWith('\n')) raw.chop(1);
+        // What the key tracker reads: a cut line's markers, from all of it.
+        const QByteArray markerLine = cut ? cutMarkers.line() : raw;
         ++lineNo;
         if (lineNo < startLine) {
-            if (opts.redactSecrets) keys.inside(raw);
+            if (opts.redactSecrets) keys.inside(markerLine);
             continue;
         }
         if (lineNo > endLine) break;
@@ -891,7 +945,7 @@ QJsonObject extract(const QString &absPath, const Options &opts) {
         // longer than what it replaces.
         int lineRedacted = 0;
         if (opts.redactSecrets) {
-            if (keys.inside(raw)) {
+            if (keys.inside(markerLine)) {
                 text = QStringLiteral("[REDACTED:private_key]");
                 lineRedacted = 1;
             } else {

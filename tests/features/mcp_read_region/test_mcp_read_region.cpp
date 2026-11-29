@@ -625,3 +625,49 @@ TEST(McpReadRegion, Ants6642RedactsSecretsWhenAsked) {
               std::string::npos)
         << "read_region must take the switch from claude.mcp_redact_secrets";
 }
+
+// ANTS-7017 — the read keeps max_bytes + 1 (plus a look-ahead) of a line, so
+// a BEGIN marker past that cut must still open the key block, and a token the
+// cut splits must not leave its head behind the clip. Offset 4290 straddles
+// the kept head at max_bytes 200 (200 + 1 + 4096 look-ahead); 100000 sits in
+// a drained piece.
+TEST(McpReadRegion, Ants7017KeyMarkerPastTheCutStillBlanks) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString kind = QStringLiteral("OPENSSH PRIVATE") + QStringLiteral(" KEY-----");
+    const QString key = QStringLiteral("[REDACTED:private_key]");
+    const QString body = QStringLiteral("b3BlbnNzaC1rZXktdjEAAAAA");
+    for (const int offset : {4290, 100000}) {
+        const QStringList fixture = {
+            QString(offset, QChar('x')) + "-----BEGIN " + kind,   // 1
+            body,                                                // 2
+            "-----END " + kind,                                  // 3
+            "after",                                             // 4
+        };
+        const QString p = writeFile(dir, QStringLiteral("k%1.txt").arg(offset), fixture);
+
+        ReadRegion::Options from2 = lineOpts(2, 4);
+        from2.maxBytes = 200;
+        from2.redactSecrets = true;
+        EXPECT_EQ(linesOf(ReadRegion::extract(p, from2)), (QStringList{key, key, "after"}))
+            << "offset " << offset << ": a BEGIN past the cut must still blank the body";
+
+        ReadRegion::Options from1 = lineOpts(1, 4);
+        from1.maxBytes = 200;
+        from1.redactSecrets = true;
+        const QStringList got = linesOf(ReadRegion::extract(p, from1));
+        ASSERT_EQ(got.size(), 4) << "offset " << offset;
+        EXPECT_EQ(got[1], key) << "offset " << offset << ": the body leaked";
+    }
+
+    // A token the max_bytes + 1 cut would split: the clip must not keep its head.
+    const QString token = "ghp_" + QString(36, QChar('a'));
+    const QString p = writeFile(dir, "t.txt",
+                                {QString(190, QChar('x')) + " " + token + " tail"});
+    ReadRegion::Options o = lineOpts(1, 1);
+    o.maxBytes = 200;
+    o.redactSecrets = true;
+    const QStringList got = linesOf(ReadRegion::extract(p, o));
+    ASSERT_EQ(got.size(), 1);
+    EXPECT_FALSE(got[0].contains("ghp_")) << got[0].toStdString();
+}
