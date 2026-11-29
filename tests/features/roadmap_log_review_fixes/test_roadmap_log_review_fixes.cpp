@@ -349,8 +349,9 @@ TEST(RoadmapLogReviewFixes, Row118IdHintFarAboveTheHighWaterRefuses) {
         ASSERT_TRUE(tmp.isValid());
         const QString root = seed(guard, tmp, antsV1(), migrate);
         ASSERT_FALSE(root.isEmpty());
-        if (!migrate)
+        if (!migrate) {
             ASSERT_TRUE(writeFile(root + QStringLiteral("/.roadmap-counter"), "7\n"));
+        }
 
         const auto bullet = [] {
             QJsonObject b;
