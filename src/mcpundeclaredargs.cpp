@@ -5,6 +5,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
+#include <QThreadPool>
 
 #include "jsonlfile.h"
 #include "modelswitchledger.h"  // nowIso8601
@@ -30,14 +31,41 @@ QByteArray recordLine(const QString &ts, const QString &tool,
     return QJsonDocument(o).toJson(QJsonDocument::Compact);
 }
 
+namespace {
+
+// ANTS-6990 — one worker, so queued appends land one at a time, in call
+// order (the pattern of SessionManager's savePool).
+QThreadPool &appendPool() {
+    static QThreadPool pool;
+    static const bool configured = [] {
+        pool.setMaxThreadCount(1);
+        return true;
+    }();
+    (void)configured;
+    return pool;
+}
+
+bool appendLine(const QString &path, const QByteArray &line, qint64 capBytes) {
+    return JsonlFile::appendLine(path, line, [capBytes](QList<QByteArray> lines) {
+        return JsonlFile::dropOldestToCap(std::move(lines), capBytes);
+    });
+}
+
+}  // namespace
+
 bool appendRecord(const QString &path, const QString &tool,
                   const QStringList &keys, qint64 capBytes) {
-    // Runs on the dispatcher's thread, the GUI thread in the terminal.
-    return JsonlFile::appendLine(
-        path, recordLine(ModelSwitchLedger::nowIso8601(), tool, keys),
-        [capBytes](QList<QByteArray> lines) {
-            return JsonlFile::dropOldestToCap(std::move(lines), capBytes);
-        });
+    return appendLine(path, recordLine(ModelSwitchLedger::nowIso8601(), tool, keys),
+                      capBytes);
 }
+
+void appendRecordAsync(const QString &path, const QString &tool,
+                       const QStringList &keys, qint64 capBytes) {
+    // Stamped now, so a queued line keeps the time of its call.
+    const QByteArray line = recordLine(ModelSwitchLedger::nowIso8601(), tool, keys);
+    appendPool().start([path, line, capBytes] { appendLine(path, line, capBytes); });
+}
+
+void waitForPendingAppends() { appendPool().waitForDone(); }
 
 }  // namespace McpUndeclaredArgs

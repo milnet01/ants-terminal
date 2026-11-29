@@ -4,10 +4,12 @@
 #include "../../_support/srcgrep.h"
 
 #include "claudeintegration.h"
+#include "configbackup.h"  // ConfigWriteLock
 #include "mcpundeclaredargs.h"
 
 #include <gtest/gtest.h>
 
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -32,16 +34,19 @@ QList<QByteArray> fileLines(const QString &path) {
     return out;
 }
 
-// tools/list first: it fills the per-verb schema keys the advisory diffs
-// against. Then one tools/call of tool_info with `args`.
-void dispatchToolInfo(ClaudeIntegration &ci, const QJsonObject &args) {
+// tools/list first (unless `list` is false): it fills the per-verb schema
+// keys the advisory diffs against. Then one tools/call of tool_info with `args`.
+void dispatchToolInfo(ClaudeIntegration &ci, const QJsonObject &args,
+                      bool list = true) {
     QByteArray reply;
     McpReplyChannel out([&reply](const QByteArray &l) { reply = l; }, [] {},
                         [] { return true; });
-    const QJsonObject list{{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/list"}};
-    ci.handleMcpLine(QJsonDocument(list).toJson(QJsonDocument::Compact), &out);
-    ASSERT_FALSE(reply.isEmpty()) << "tools/list: no reply";
-    reply.clear();
+    if (list) {
+        const QJsonObject req{{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/list"}};
+        ci.handleMcpLine(QJsonDocument(req).toJson(QJsonDocument::Compact), &out);
+        ASSERT_FALSE(reply.isEmpty()) << "tools/list: no reply";
+        reply.clear();
+    }
     const QJsonObject call{
         {"jsonrpc", "2.0"}, {"id", 2}, {"method", "tools/call"},
         {"params", QJsonObject{{"name", "tool_info"}, {"arguments", args}}}};
@@ -116,13 +121,37 @@ TEST(McpUndeclaredArgsSurvey, Inv7UnreadableLedgerIsNotOverwritten) {
     EXPECT_EQ(parseLine(lines.last()).value("tool").toString(), QStringLiteral("verb2"));
 }
 
+// INV-8 (ANTS-6990)
+TEST(McpUndeclaredArgsSurvey, Inv8DispatchDoesNotWaitOnTheLedger) {
+    QTemporaryDir tmp;
+    const QString path = tmp.filePath(QStringLiteral("survey.jsonl"));
+    {
+        ClaudeIntegration ci;
+        ci.setUndeclaredArgsLedgerPath(path);
+        dispatchToolInfo(ci, {{"name", "tool_info"}});   // tools/list, untimed
+        // Another writer holds the ledger's lock, so an append made in line
+        // waits about ConfigWriteLock::kGuiTimeoutMs before going ahead.
+        ConfigWriteLock held(path);
+        ASSERT_TRUE(held.acquired());
+        QElapsedTimer t;
+        t.start();
+        dispatchToolInfo(ci, {{"name", "tool_info"}, {"not_a_tool_info_arg", 1}},
+                         /*list=*/false);
+        EXPECT_LT(t.elapsed(), ConfigWriteLock::kGuiTimeoutMs / 2)
+            << "the dispatch waited on the ledger's lock";
+    }
+    EXPECT_EQ(fileLines(path).size(), 1) << "the queued line was lost at teardown";
+}
+
 // INV-4
 TEST(McpUndeclaredArgsSurvey, Inv4DispatchRecordsUndeclaredArgument) {
     QTemporaryDir tmp;
     const QString path = tmp.filePath(QStringLiteral("survey.jsonl"));
-    ClaudeIntegration ci;
-    ci.setUndeclaredArgsLedgerPath(path);
-    dispatchToolInfo(ci, {{"name", "tool_info"}, {"not_a_tool_info_arg", 1}});
+    {
+        ClaudeIntegration ci;
+        ci.setUndeclaredArgsLedgerPath(path);
+        dispatchToolInfo(ci, {{"name", "tool_info"}, {"not_a_tool_info_arg", 1}});
+    }   // the line is written in the background; teardown waits for it
     const QList<QByteArray> lines = fileLines(path);
     ASSERT_EQ(lines.size(), 1);
     const QJsonObject o = parseLine(lines.first());

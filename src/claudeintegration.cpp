@@ -113,6 +113,8 @@ ClaudeIntegration::ClaudeIntegration(QObject *parent) : QObject(parent) {
 ClaudeIntegration::~ClaudeIntegration() {
     // ANTS-2132 — stop accepting verbs, refuse in-flight GUI marshals, join.
     shutdownDispatchWorker();
+    // ANTS-6990 — write the undeclared-argument lines still queued.
+    McpUndeclaredArgs::waitForPendingAppends();
     stopHookServer();
     stopMcpServer();
 }
@@ -1220,8 +1222,8 @@ void ClaudeIntegration::finishToolDispatch(const McpCallContext &ctx,
         // statement right after it.
         if (!m_undeclaredArgsLedgerPath.isEmpty() &&
             !ctx.ignoredArgKeys.isEmpty()) {
-            McpUndeclaredArgs::appendRecord(m_undeclaredArgsLedgerPath,
-                                            toolName, ctx.ignoredArgKeys);
+            McpUndeclaredArgs::appendRecordAsync(m_undeclaredArgsLedgerPath,
+                                                 toolName, ctx.ignoredArgKeys);
         }
         recordDispatch(toolName, argsObj, argBytes,
                        /*rawBytes=*/ctx.requestBytes, outBytes,

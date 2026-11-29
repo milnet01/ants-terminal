@@ -22,8 +22,11 @@ undeclared argument, kept in `~/.cache/ants-terminal/mcp-undeclared-args.jsonl`.
   too, since it alone finishes the calls `ants-mcpd` forwards to it.
 - **INV-7** (ANTS-6470) — An append to a ledger that exists but cannot be
   read returns false and writes nothing, so the lines already in it survive.
+- **INV-8** (ANTS-6990) — A dispatch queues its line for a background thread
+  and does not wait on the ledger's lock or rewrite. Destroying the
+  `ClaudeIntegration` writes every queued line first.
 
 ## Tests
 
-`test_mcp_undeclared_args_survey.cpp`: INV-1 to INV-5 and INV-7 behaviourally; INV-6 by
+`test_mcp_undeclared_args_survey.cpp`: INV-1 to INV-5, INV-7 and INV-8 behaviourally; INV-6 by
 reading `src/mcpdmain.cpp` and `src/mainwindow_mcp.cpp`.

@@ -37,4 +37,12 @@ QByteArray recordLine(const QString &ts, const QString &tool,
 bool appendRecord(const QString &path, const QString &tool,
                   const QStringList &keys, qint64 capBytes = kMaxLedgerBytes);
 
+// ANTS-6990 — appendRecord on one background thread, so the dispatcher (the
+// GUI thread in the terminal) never waits on the lock or the rewrite. Lines
+// land in call order. waitForPendingAppends blocks until every queued line is
+// written; ~ClaudeIntegration calls it so none is lost at shutdown.
+void appendRecordAsync(const QString &path, const QString &tool,
+                       const QStringList &keys, qint64 capBytes = kMaxLedgerBytes);
+void waitForPendingAppends();
+
 }  // namespace McpUndeclaredArgs
