@@ -777,6 +777,11 @@ VerifyGitSnapshot collectGitSnapshot(const QString &root);
 // Cut to `cap` characters and turn control characters into '?', for any
 // caller value echoed back (ANTS-1319 INV-11, ANTS-6240).
 QString ceSanitiseEcho(const QString &raw, int cap = 64);
+// roadmap_log's refusal for a section slug `index` does not hold: bad_case
+// with canonical_slug when only the case differs, else bad_section with
+// ranked candidates. `what` names the argument ("section", "after_section").
+QJsonObject rlSectionSlugRefusal(const QVector<RoadmapIndex::Section> &index,
+                                 const QString &what, const QString &given);
 QJsonArray ceLaneArrayToJson(const QList<ColdEyesEngine::Lane> &lanes);
 // ANTS-6360/6365 — bad_op_combo when two or more names for one argument
 // arrive together; empty otherwise. Canonical name first in `names`.

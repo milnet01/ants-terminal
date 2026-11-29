@@ -16,6 +16,9 @@ sessions with the same complaint: **the refusal names no route forward.**
 - [ANTS-4574] `bullet_ambiguous` advises "narrow with anchor or id" when the id
   **is** what the caller passed and the matched bullets carry no anchor. Every
   route the message offers is closed.
+- [ANTS-6954] `append_batch`, `bundle_row` and `create_section` refuse an
+  unknown slug with no candidates and echo it raw, where `append` cleans the
+  echo and ranks candidates.
 
 Behavioural, against a real `ROADMAP.md` in a `QTemporaryDir`, driven through
 the `…ForTest` seams. The subject is what the envelope *carries*, so a grep
@@ -32,6 +35,7 @@ over the refusal string would assert that the message looks like itself.
 | `AmbiguousIdNamesTheHeadlineRoute` | 4574 | the message still says "narrow with anchor or id" after an **id** was the ambiguous locator, or it names `anchor` when the matched bullets carry none |
 | `SlugPrefixRanksFirstAndStillRefuses` | 6211 | a section whose slug starts with the caller's text ranks below a same-numbered earlier section, or the prefix is resolved and written instead of refused |
 | `IdsOnSingleOpNamesTheBatchOp` | 6206 | `ids` with no singular locator on `flip` or `annotate` does not name the batch op and `locators`, or `ids` beside an `id` stops the single write |
+| `BatchOpsRefuseUnknownSectionAsAppendDoes` | 6954 | `append_batch`, `bundle_row` or `create_section` echoes a control character in the slug, refuses without ranked `candidates[]` and `sections_total`, or writes the near miss |
 
 ## Verifying RED
 

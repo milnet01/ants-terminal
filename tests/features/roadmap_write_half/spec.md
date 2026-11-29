@@ -333,6 +333,7 @@ or one that runs with arguments the preview never saw.
 |---|---|
 | `Ants5344PerBulletSectionOnTheStore` | On a migrated project, a bullet with no `section` lands under the call-level `work`, and a bullet carrying `bundles` lands under Bundles. |
 | `Ants5344UnknownPerBulletSectionSkips` | A bullet naming an unknown section lands in `skipped[]` with `bad_section`; the other bullet still applies. |
+| `Ants6954UnknownPerBulletSectionSkipsLikeTheCallLevelRefusal` | That `skipped[]` row carries the call-level refusal: its `bullet_index`, the slug echoed with control characters replaced, and ranked `candidates[]` with the near miss `bundles` first. |
 | `Ants5344PerBulletSectionOnTheFileRefuses` | On a project the store does not serve, a bullet whose section differs from the call-level one refuses `unsupported_format` and ROADMAP.md is unchanged. |
 
 **Would break this:** filing every bullet under the call-level section.

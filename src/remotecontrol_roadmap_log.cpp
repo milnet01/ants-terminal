@@ -591,6 +591,55 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
 
 }  // namespace
 
+namespace rcdetail {
+
+QJsonObject rlSectionSlugRefusal(const QVector<RoadmapIndex::Section> &index,
+                                 const QString &what, const QString &given) {
+    // Sanitise the echo as cmdRoadmapQuery does, so we don't reflect
+    // arbitrary bytes through the response.
+    const QString verbatim = ceSanitiseEcho(given);
+    // ANTS-1524 — bad_case parity with cmdRoadmapQuery so a caller that
+    // case-mangled the slug gets a loud refusal with the canonical form
+    // instead of a silent-miss bad_section.
+    const QString givenCi = given.toLower();
+    for (const auto &s : index) {
+        if (s.slug.toLower() == givenCi && s.slug != given) {
+            QJsonObject env;
+            env["ok"]             = false;
+            env["code"]           = QStringLiteral("bad_case");
+            env["error"]          = QStringLiteral(
+                "roadmap_log: %1 slug case mismatch: \"%2\" — "
+                "did you mean \"%3\"?").arg(what, verbatim, s.slug);
+            env["canonical_slug"] = s.slug;
+            return env;
+        }
+    }
+    // ANTS-4556 — a bad_section that offers nothing discards the body the
+    // caller just composed and leaves one route: a section_index call
+    // answering every slug. Three sibling refusals already rank near-misses
+    // (read_region section mode on both section_ambiguous and
+    // section_not_found; apply_edits on not_found and ambiguous), so this
+    // verb was the outlier rather than the precedent. Ranked by the SHARED
+    // ranker, never a second copy of it.
+    //
+    // A hint, never a resolution: the write still refuses. Guessing which
+    // section the caller meant is how a 2.4 KB body lands in the wrong one.
+    QStringList slugs;
+    slugs.reserve(index.size());
+    for (const auto &s : index) slugs << s.slug;
+    QJsonObject env;
+    env["ok"]         = false;
+    env["code"]       = QStringLiteral("bad_section");
+    env["error"]      = QStringLiteral("roadmap_log: unknown %1 slug \"%2\"")
+                            .arg(what, verbatim);
+    env["candidates"] = QJsonArray::fromStringList(
+        ReadRegion::rankSectionCandidates(given, slugs));
+    env["sections_total"] = index.size();
+    return env;
+}
+
+}  // namespace rcdetail
+
 // ANTS-1424 — append path, split out of cmdRoadmapLog (ANTS-1433) so a
 // test can drive it without the m_main guard. op-dispatch + m_main
 // guard stay in cmdRoadmapLog; everything from field validation onward
@@ -1027,51 +1076,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
     // ANTS-1424-INV-4 — locate the named section via RoadmapIndex.
     const auto index = RoadmapIndex::buildIndex(markdown);
     const auto *sec = RoadmapIndex::findBySlug(index, section);
-    if (!sec) {
-        // Sanitise the echo as cmdRoadmapQuery does, so we don't reflect
-        // arbitrary bytes through the response.
-        const QString verbatim = rcdetail::ceSanitiseEcho(section);
-        // ANTS-1524 — bad_case parity with cmdRoadmapQuery so a
-        // caller that case-mangled the slug gets a loud refusal
-        // with the canonical form instead of a silent-miss
-        // bad_section.
-        const QString sectionCi = section.toLower();
-        for (const auto &s : index) {
-            if (s.slug.toLower() == sectionCi && s.slug != section) {
-                QJsonObject env;
-                env["ok"]             = false;
-                env["code"]           = QStringLiteral("bad_case");
-                env["error"]          = QStringLiteral(
-                    "roadmap_log: section slug case mismatch: \"%1\" — "
-                    "did you mean \"%2\"?").arg(verbatim, s.slug);
-                env["canonical_slug"] = s.slug;
-                return QJsonDocument(env);
-            }
-        }
-        // ANTS-4556 — a bad_section that offers nothing discards the body the
-        // caller just composed and leaves one route: a section_index call
-        // answering every slug. Three sibling refusals already rank near-misses
-        // (read_region section mode on both section_ambiguous and
-        // section_not_found; apply_edits on not_found and ambiguous), so this
-        // verb was the outlier rather than the precedent. Ranked by the SHARED
-        // ranker, never a second copy of it.
-        //
-        // A hint, never a resolution: the write still refuses. Guessing which
-        // section the caller meant is how a 2.4 KB body lands in the wrong one.
-        QStringList slugs;
-        slugs.reserve(index.size());
-        for (const auto &s : index) slugs << s.slug;
-        const QStringList cands =
-            ReadRegion::rankSectionCandidates(section, slugs);
-        QJsonObject env;
-        env["ok"]         = false;
-        env["code"]       = QStringLiteral("bad_section");
-        env["error"]      = QStringLiteral("roadmap_log: unknown section slug "
-                                           "\"%1\"").arg(verbatim);
-        env["candidates"] = QJsonArray::fromStringList(cands);
-        env["sections_total"] = index.size();
-        return QJsonDocument(env);
-    }
+    if (!sec)
+        return QJsonDocument(rcdetail::rlSectionSlugRefusal(
+            index, QStringLiteral("section"), section));
 
     // ANTS-2055 — refuse an append into a parent section that has
     // subsections; splicing at sec.lineEnd would orphan the bullet past

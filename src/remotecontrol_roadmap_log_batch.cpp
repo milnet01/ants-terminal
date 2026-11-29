@@ -134,30 +134,6 @@ int rlNextElementPosition(const QVector<RoadmapStore::ElementRow> &elements) {
         maxPos = std::max(maxPos, e.position);
     return maxPos + 1;
 }
-
-// The first section whose slug equals `slug` in all but case, or null. A hit
-// turns a slug lookup miss into bad_case rather than bad_section.
-const RoadmapIndex::Section *rlCaseOnlyMatch(
-        const QVector<RoadmapIndex::Section> &index, const QString &slug) {
-    const QString needCi = slug.toLower();
-    for (const auto &s : index)
-        if (s.slug != slug && s.slug.toLower() == needCi) return &s;
-    return nullptr;
-}
-
-// The bad_case refusal for `given`, naming the slug it should have been.
-// `what` is the argument's name in the message ("section", "after_section").
-QJsonDocument rlBadCase(const QString &what, const QString &given,
-                        const QString &canonical) {
-    QJsonObject env;
-    env["ok"]             = false;
-    env["code"]           = QStringLiteral("bad_case");
-    env["error"]          = QStringLiteral(
-        "roadmap_log: %1 slug case mismatch: \"%2\" — did you mean \"%3\"?")
-            .arg(what, given, canonical);
-    env["canonical_slug"] = canonical;
-    return QJsonDocument(env);
-}
 }  // namespace
 
 // ANTS-1690 — roadmap_log op:"flip_batch". Flip N bullets to one
@@ -1341,14 +1317,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
     }
     const RoadmapIndex::Section *sec = RoadmapIndex::findBySlug(
         index, beforeSection.isEmpty() ? afterSection : beforeSection);
-    if (!sec) {
-        // bad_case parity (canonical_slug echoed if a case-only match exists).
-        if (const auto *ci = rlCaseOnlyMatch(index, afterSection))
-            return rlBadCase(QStringLiteral("after_section"), afterSection, ci->slug);
-        return rlErr(QStringLiteral("bad_section"),
-            QStringLiteral("roadmap_log: unknown after_section slug \"%1\"")
-                .arg(afterSection));
-    }
+    if (!sec)
+        return QJsonDocument(rcdetail::rlSectionSlugRefusal(
+            index, QStringLiteral("after_section"), afterSection));
 
     // INV-5 — slug computation via the shared helper.
     const QString newSlug = RoadmapIndex::slugifyHeading(title);
@@ -1727,13 +1698,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogBundleRow(const QJsonObject &req) {
     const auto index = RoadmapIndex::buildIndex(markdown);
     const RoadmapIndex::Section *sec =
         RoadmapIndex::findBySlug(index, section);
-    if (!sec) {
-        if (const auto *ci = rlCaseOnlyMatch(index, section))
-            return rlBadCase(QStringLiteral("section"), section, ci->slug);
-        return rlErr(QStringLiteral("bad_section"),
-            QStringLiteral("roadmap_log: unknown section slug \"%1\"")
-                .arg(section));
-    }
+    if (!sec)
+        return QJsonDocument(rcdetail::rlSectionSlugRefusal(
+            index, QStringLiteral("section"), section));
 
     // ANTS-3809 § 2.2 — the store path, branching ABOVE the markdown table
     // scan rather than below it: everything that scan derives — the column
@@ -2751,13 +2718,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
     // 5. Section lookup (parity with single-bullet path).
     const auto index = RoadmapIndex::buildIndex(markdown);
     const auto *sec = RoadmapIndex::findBySlug(index, section);
-    if (!sec) {
-        if (const auto *ci = rlCaseOnlyMatch(index, section))
-            return rlBadCase(QStringLiteral("section"), section, ci->slug);
-        return rlErr(QStringLiteral("bad_section"),
-            QStringLiteral("roadmap_log: unknown section slug \"%1\"")
-                .arg(section));
-    }
+    if (!sec)
+        return QJsonDocument(rcdetail::rlSectionSlugRefusal(
+            index, QStringLiteral("section"), section));
 
     // ANTS-2055 — same parent-section guard as the single-bullet path:
     // refuse before any bullet is formatted so the whole batch
@@ -2966,13 +2929,13 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         const QString bulletSection = b.value(QStringLiteral("section")).toString();
         if (writeTarget && !bulletSection.isEmpty() && !secSlots.contains(bulletSection)) {
             if (!RoadmapIndex::findBySlug(index, bulletSection)) {
-                if (const auto *ci = rlCaseOnlyMatch(index, bulletSection))
-                    skip(QStringLiteral("bad_case"),
-                         QStringLiteral("section slug case mismatch: \"%1\" — did "
-                                        "you mean \"%2\"?").arg(bulletSection, ci->slug));
-                else
-                    skip(QStringLiteral("bad_section"),
-                         QStringLiteral("unknown section slug \"%1\"").arg(bulletSection));
+                // The call-level refusal, candidates included, as this
+                // bullet's skipped[] row.
+                QJsonObject row = rcdetail::rlSectionSlugRefusal(
+                    index, QStringLiteral("section"), bulletSection);
+                row.remove(QStringLiteral("ok"));
+                row["bullet_index"] = i;
+                skipped.append(row);
                 continue;
             }
             QString seamErr;

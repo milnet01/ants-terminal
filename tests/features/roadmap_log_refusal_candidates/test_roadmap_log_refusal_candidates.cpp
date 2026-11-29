@@ -16,6 +16,8 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
+#include <utility>
+
 #include "remotecontrol.h"
 
 namespace {
@@ -264,4 +266,67 @@ TEST(RoadmapLogRefusalCandidates, IdsOnSingleOpNamesTheBatchOp) {
     req["dry_run"]   = true;
     env = rc.cmdRoadmapLogFlipForTest(req).object();
     EXPECT_TRUE(env["ok"].toBool()) << env["error"].toString().toStdString();
+}
+
+// ANTS-6954 — the batch ops refuse an unknown slug as op:append does: the
+// echo is cleaned of control characters and the near miss ranks first.
+// The slug carries a control character and the word "performance".
+TEST(RoadmapLogRefusalCandidates, BatchOpsRefuseUnknownSectionAsAppendDoes) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    writeRoadmap(dir.path(), roadmapWithSections());
+    {
+        QFile f(dir.path() + QStringLiteral("/.roadmap-counter"));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Text));
+        f.write("9100\n");
+    }
+    const QString before = readRoadmap(dir.path());
+    const QString slug = QStringLiteral("performance-") + QChar(0x01);
+    RemoteControl rc(nullptr);
+
+    QJsonObject b;
+    b["headline"] = QStringLiteral("A newly filed bullet.");
+    b["status"]   = QStringLiteral("planned");
+    b["kind"]     = QStringLiteral("implement");
+    b["source"]   = QStringLiteral("test");
+    QJsonObject batch;
+    batch["caller_cwd"] = dir.path();
+    batch["op"]         = QStringLiteral("append_batch");
+    batch["section"]    = slug;
+    batch["bullets"]    = QJsonArray{b};
+
+    QJsonObject row;
+    row["caller_cwd"] = dir.path();
+    row["op"]         = QStringLiteral("bundle_row");
+    row["section"]    = slug;
+    row["cells"]      = QJsonArray{QStringLiteral("1"), QStringLiteral("a")};
+
+    QJsonObject create;
+    create["caller_cwd"]    = dir.path();
+    create["op"]            = QStringLiteral("create_section");
+    create["after_section"] = slug;
+    create["level"]         = 2;
+    create["title"]         = QStringLiteral("A New Section");
+
+    const std::pair<const char *, QJsonObject> cases[] = {
+        {"append_batch",   rc.cmdRoadmapLogAppendBatchForTest(batch).object()},
+        {"bundle_row",     rc.cmdRoadmapLogBundleRowForTest(row).object()},
+        {"create_section", rc.cmdRoadmapLogCreateSectionForTest(create).object()},
+    };
+    for (const auto &[op, env] : cases) {
+        SCOPED_TRACE(op);
+        ASSERT_EQ(env["code"].toString(), QStringLiteral("bad_section"))
+            << QJsonDocument(env).toJson().toStdString();
+        const QString err = env["error"].toString();
+        EXPECT_FALSE(err.contains(QChar(0x01)))
+            << "the slug was echoed raw: " << err.toStdString();
+        EXPECT_TRUE(err.contains(QStringLiteral("performance-?"))) << err.toStdString();
+        const QStringList cand = candidatesOf(env);
+        ASSERT_FALSE(cand.isEmpty()) << "bad_section refused with no route forward";
+        EXPECT_EQ(cand.first(), QStringLiteral("performance-2"))
+            << cand.join(QStringLiteral(", ")).toStdString();
+        EXPECT_TRUE(env.contains(QStringLiteral("sections_total")));
+    }
+    EXPECT_EQ(readRoadmap(dir.path()), before)
+        << "a near miss was resolved and written instead of refused";
 }

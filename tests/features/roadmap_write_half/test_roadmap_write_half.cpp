@@ -3457,6 +3457,37 @@ TEST(RoadmapWriteHalf, Ants5344UnknownPerBulletSectionSkips) {
         << QJsonDocument(resp).toJson().toStdString();
 }
 
+// ANTS-6954 — that skipped[] row is the call-level refusal: the slug's echo is
+// cleaned of control characters and the near miss ranks first.
+TEST(RoadmapWriteHalf, Ants6954UnknownPerBulletSectionSkipsLikeTheCallLevelRefusal) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, fixture(), &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    const QString slug = QStringLiteral("bundles-") + QChar(0x01);
+    QJsonObject resp;
+    {
+        RemoteControl rc(nullptr);
+        resp = rc.cmdRoadmapLogAppendBatchForTest(sectionBatchReq(root, QJsonArray{
+            sectionBullet(QStringLiteral("Lands in Work.")),
+            sectionBullet(QStringLiteral("Has no home."), slug)}))
+                   .object();
+    }
+    const QJsonArray skipped = resp.value(QStringLiteral("skipped")).toArray();
+    ASSERT_EQ(skipped.size(), 1) << QJsonDocument(resp).toJson().toStdString();
+    const QJsonObject row = skipped.at(0).toObject();
+    EXPECT_EQ(row.value(QStringLiteral("bullet_index")).toInt(), 1);
+    EXPECT_EQ(row.value(QStringLiteral("code")).toString(), QStringLiteral("bad_section"));
+    const QString err = row.value(QStringLiteral("error")).toString();
+    EXPECT_FALSE(err.contains(QChar(0x01))) << "the slug was echoed raw: " << err.toStdString();
+    EXPECT_TRUE(err.contains(QStringLiteral("bundles-?"))) << err.toStdString();
+    const QJsonArray cand = row.value(QStringLiteral("candidates")).toArray();
+    ASSERT_FALSE(cand.isEmpty()) << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_EQ(cand.at(0).toString(), QStringLiteral("bundles"));
+}
+
 // ANTS-6274 — no call-level section is needed when every bullet names its own;
 // a bullet left with no section at all still refuses the whole call.
 TEST(RoadmapWriteHalf, Ants6274EveryBulletNamesItsSection) {
