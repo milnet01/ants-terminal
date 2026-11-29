@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7117 -->
+<!-- ants-roadmap-id-high-water: ANTS=7121 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -98804,7 +98804,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6620–6622 helpers 2026-11-27.
   Lanes: app-entry-dialogs.
 
-- 📋 [ANTS-6984] **Fix the leftovers the ANTS-6948, 6956, 6971 and 6981 helpers found.**
+- ✅ [ANTS-6984] **Fix the leftovers the ANTS-6948, 6956, 6971 and 6981 helpers found.**
   - terminalgrid.cpp copies the failure red (F7768E) by hand for its
     warning cell; use the shared colour.
   - audit_run: when both SARIF writes fail, the html write goes to the
@@ -100818,6 +100818,23 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6975-6983 helper follow-ups 2026-11-29.
 
+- ✅ [ANTS-7118] **test_terminalgrid_review_fixes.cpp warns -Wdangling-else at an EXPECT_FALSE under an unbraced if.**
+  **Layman:** A test's if-statement needs braces so the compiler stops warning about it.
+  Kind: fix.
+  Source: build warning 2026-11-29.
+
+- 📋 [ANTS-7119] **The docs walk skips a regular .md file reached through a symlinked folder that points outside the project.**
+  Found by the ANTS-6984 helper. boundedMdWalk checks file symlinks only, so a plain .md inside a symlinked directory that resolves outside the root is kept. The single-file branch now checks PathValidation::isInsideProject (ANTS-6984); the walk should apply the same test.
+  **Layman:** The documentation tools stop reading files that sit outside the project behind a folder shortcut.
+  Kind: security.
+  Source: ANTS-6984 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7121] **audit_run's html_error says why the HTML report could not be written.**
+  Found by the ANTS-6984 helper: writeHtml returns only true or false, so html_error names the path but not the cause.
+  **Layman:** When the audit cannot save its web report, it says why.
+  Kind: fix.
+  Source: ANTS-6984 helper follow-ups 2026-11-29.
+
 ### Readability (2026-11-06 review)
 
 - ✅ [ANTS-6659] **Make the app-entry-dialogs code the 2026-11-06 reviews flagged easier to follow.**
@@ -101463,6 +101480,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** A small unused setting in the link-picker code is removed.
   Kind: refactor.
   Source: ANTS-6975-6983 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7120] **Ants6956.UpperCaseNarrowSuffixClassifiesNarrow uses the shared lasOverCppcheck setup.**
+  Found by the ANTS-6984 helper: about 15 lines repeat what lasOverCppcheck now does in test_mcp_last_audit_summary.cpp.
+  **Layman:** A test reuses a shared setup helper instead of its own copy.
+  Kind: refactor.
+  Source: ANTS-6984 helper follow-ups 2026-11-29.
 
 ## check-code whole-tree sweep fold-in (2026-09-01)
 

@@ -164,6 +164,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **audit_run reports html_error when a requested HTML report cannot be written; last_audit_summary reads a -narrow suffix after a dot as narrow; the docs verbs refuse a single-file path that resolves outside the project** (ANTS-6984)
+
 - **After a crash during a save, the next mutation probe clears the leftover temp file in its journal folder, and only that file** (ANTS-6975)
 
 - **URL quick-select opens every detected link the way a click does: an OSC 8 email link now opens instead of being copied** (ANTS-6977)
