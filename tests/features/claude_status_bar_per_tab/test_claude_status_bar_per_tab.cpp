@@ -24,6 +24,7 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QString>
+#include <QStringList>
 #include <QStringLiteral>
 #include <QThread>
 
@@ -328,8 +329,9 @@ TEST(ClaudeStatusBarPerTab, Ants6626ExitClearsTheSession) {
                                 QString::fromLatin1(kFocusedSession) +
                                 QStringLiteral(".jsonl"));
     ci.processHookEventForTest(sessionStart(kFocusedSession));
-    ci.processHookEventForTest(postToolUse(kFocusedSession, "Read", "/p/a.cpp"));
+    ci.processHookEventForTest(postToolUse(kFocusedSession, "Edit", "/p/a.cpp"));
     ci.processHookEventForTest(preToolUse(kFocusedSession, "Edit"));
+    ASSERT_FALSE(sessionInfo(ci).value("changed_files").toArray().isEmpty());
     ASSERT_EQ(ci.currentTool(), QStringLiteral("Edit"));
     // A Claude the poll was tracking; the test process has no such child,
     // so the next poll finds it gone.
@@ -360,12 +362,29 @@ TEST(ClaudeStatusBarPerTab, Ants6626UntrackedPollKeepsTheSession) {
                                 QString::fromLatin1(kFocusedSession) +
                                 QStringLiteral(".jsonl"));
     ci.processHookEventForTest(sessionStart(kFocusedSession));
-    ci.processHookEventForTest(postToolUse(kFocusedSession, "Read", "/p/a.cpp"));
+    ci.processHookEventForTest(postToolUse(kFocusedSession, "Edit", "/p/a.cpp"));
     ASSERT_TRUE(QMetaObject::invokeMethod(&ci, "pollClaudeProcess", Qt::DirectConnection));
     EXPECT_EQ(ci.currentState(), ClaudeState::NotRunning);
     const QJsonObject info = sessionInfo(ci);
     EXPECT_EQ(info.value("session_id").toString(), QString::fromLatin1(kFocusedSession));
     EXPECT_FALSE(info.value("changed_files").toArray().isEmpty());
+}
+
+// I11 (ANTS-6935) — get_session_info's changed_files lists the files Claude
+// edited or wrote, never one it only read.
+TEST(ClaudeStatusBarPerTab, Ants6935ChangedFilesOmitsReads) {
+    std::unique_ptr<ClaudeIntegration> ci(makeFocused());
+    const QString read = QStringLiteral("/p/read.cpp");
+    const QString edited = QStringLiteral("/p/edited.cpp");
+    const QString written = QStringLiteral("/p/written.cpp");
+    for (const auto &[tool, path] : {std::pair{"Read", read}, {"Read", edited},
+                                     {"Edit", edited}, {"Write", written}})
+        ci->processHookEventForTest(postToolUse(kFocusedSession, tool, path));
+
+    QStringList got;
+    for (const auto &v : sessionInfo(*ci).value("changed_files").toArray())
+        got << v.toString();
+    EXPECT_EQ(got, (QStringList{edited, written})) << got.join(", ").toStdString();
 }
 
 TEST(ClaudeStatusBarPerTab, ForeignSessionIsDropped) {

@@ -3199,7 +3199,7 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
     }
     // ANTS-1253: get_session_info stays inline — it reads
     // ClaudeIntegration's own private state (m_state,
-    // m_currentTool, m_contextPercent, m_touchedFiles,
+    // m_currentTool, m_contextPercent, m_editedFiles,
     // m_activeSessionId) rather than delegating to an
     // external provider. All outward-delegate tools
     // dispatch via the registry below. Guard widened to
@@ -3212,7 +3212,8 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
             info["state"] = static_cast<int>(m_state);
             info["current_tool"] = m_currentTool;
             info["context_percent"] = m_contextPercent;
-            info["changed_files"] = QJsonArray::fromStringList(m_touchedFiles);
+            // ANTS-6935 — files Claude edited or wrote, not ones it only read.
+            info["changed_files"] = QJsonArray::fromStringList(m_editedFiles);
             info["session_id"] = m_activeSessionId;
             // ANTS-1952 — re-surface build identity here too, so a
             // session that has already handshaked can confirm the

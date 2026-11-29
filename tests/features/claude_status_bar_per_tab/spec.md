@@ -80,6 +80,10 @@ For every hook event arriving on the singleton's UDS:
   which another process can send. A close tag or comment marker in a tool
   name or file path is neutralised, so the reply holds one close tag.
   Test: `ClaudeStatusBarPerTab.Ants6626SessionInfoIsFramedAsData`.
+- **I11 — `changed_files` lists only changed files (ANTS-6935).**
+  `get_session_info`'s `changed_files` holds the files Claude edited or
+  wrote, in the order it first changed them. A file it only read is not
+  listed. Test: `ClaudeStatusBarPerTab.Ants6935ChangedFilesOmitsReads`.
 
 ## Out of scope
 
