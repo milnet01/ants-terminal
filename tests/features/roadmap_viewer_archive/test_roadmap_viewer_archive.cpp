@@ -254,6 +254,14 @@ static int runMain() {
                   QByteArrayLiteral("BAD-EXT\n"));
         writeFile(archDir, QStringLiteral("README.md"),
                   QByteArrayLiteral("BAD-NAME-2\n"));
+        // ANTS-6964: the store's rule (RoadmapMigrate::parseArchiveName)
+        // refuses a leading zero and a trailing newline, so the window must.
+        writeFile(archDir, QStringLiteral("00.7.md"),
+                  QByteArrayLiteral("BAD-LEADING-ZERO\n"));
+        writeFile(archDir, QStringLiteral("0.8.md\n"),
+                  QByteArrayLiteral("BAD-TRAILING-NEWLINE\n"));
+        writeFile(archDir, QStringLiteral("P07.md\n"),
+                  QByteArrayLiteral("BAD-PHASE-NEWLINE\n"));
         const QString assembled = RoadmapDialog::loadMarkdown(r6, true);
         if (!assembled.contains(QStringLiteral("good-0.7")))
             fail("INV-4a", "valid 0.7.md was filtered out");
@@ -267,6 +275,12 @@ static int runMain() {
             fail("INV-4a", "0.7.md.bak leaked through filter");
         if (assembled.contains(QStringLiteral("BAD-NAME-2")))
             fail("INV-4a", "README.md leaked through filter");
+        if (assembled.contains(QStringLiteral("BAD-LEADING-ZERO")))
+            fail("INV-4a", "00.7.md (leading zero) leaked through filter");
+        if (assembled.contains(QStringLiteral("BAD-TRAILING-NEWLINE")))
+            fail("INV-4a", "\"0.8.md\\n\" (trailing newline) leaked through filter");
+        if (assembled.contains(QStringLiteral("BAD-PHASE-NEWLINE")))
+            fail("INV-4a", "\"P07.md\\n\" (trailing newline) leaked through filter");
     }
 
     // INV-4b (ANTS-4073): phase archives `P<N>[.<sub>].md` load too, as a

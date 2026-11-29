@@ -222,6 +222,11 @@ Source-grep + pure-helper drive. Same harness pattern as
   non-`.md` — are skipped silently. Asserted by populating the
   archive dir with one matching file and several non-matching
   entries and checking that only the matching content appears.
+  (ANTS-6964) The filter is the store's own rule,
+  `RoadmapMigrate::parseArchiveName`, so the window and the migration
+  agree: a leading zero (`00.7.md`) and a trailing newline
+  (`0.8.md\n`, `P07.md\n`) are skipped too. Asserted in the same
+  fixture.
 
 - **INV-4b** (ANTS-4073) A closed phase archive, named by the
   case-sensitive regex `^P[0-9]+(\.[0-9]+)?\.md$` (`P01.md`,
