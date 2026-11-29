@@ -19,6 +19,7 @@
 #include <QString>
 #include <QTemporaryDir>
 
+#include <limits>
 #include <memory>
 
 namespace {
@@ -233,6 +234,27 @@ TEST_F(RoadmapFoldInStore, Inv6ARefusalWritesNothing) {
         "  Source: audit-2026-10-31.\n")));
     EXPECT_EQ(readFile(roadmap), before);
     EXPECT_FALSE(item(QStringLiteral("DEMO-0014")));
+}
+
+// INV-8 (ANTS-7024)
+TEST_F(RoadmapFoldInStore, Inv8IdPastIntMaxKeepsItsWidth) {
+    migrate();
+    {
+        auto store = openStore(RoadmapStore::Access::Interactive);
+        ASSERT_TRUE(store);
+        const auto row = store->readProjectByRoot(root);
+        ASSERT_TRUE(row);
+        QString err;
+        ASSERT_TRUE(store->raiseIdHighWater(row->projectId, QStringLiteral("DEMO"),
+                                            std::numeric_limits<int>::max(), &err))
+            << err.toStdString();
+    }
+    ASSERT_TRUE(foldIn(kHeading, QString::fromUtf8(
+        "- \xF0\x9F\x93\x8B **No id given.**\n"
+        "  Kind: audit-fix.\n"
+        "  Source: audit-2026-10-31.\n")));
+    EXPECT_TRUE(item(QStringLiteral("DEMO-2147483648")));
+    EXPECT_TRUE(readFile(roadmap).contains("[DEMO-2147483648]"));
 }
 
 // INV-7

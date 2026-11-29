@@ -35,3 +35,6 @@ holds, returns false and leaves the file and the store as they were.
 
 **INV-7 — markdown projects are unchanged.** On a project the store does not hold,
 the block is spliced into the file after the heading.
+
+**INV-8 — an id past INT_MAX is whole (ANTS-7024).** A bullet with no id, folded in
+while the store's floor is 2147483647, gets `DEMO-2147483648`, not a truncated id.

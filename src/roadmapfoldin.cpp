@@ -969,7 +969,9 @@ private:
         }
         const QString today = RoadmapClock::today().toString(QStringLiteral("yyyy-MM-dd"));
         for (const auto &it : m_plan.items) {
-            const QString id = it.id.isEmpty() ? renderId(prefix, int(++highest)) : it.id;
+            // renderId()'s pad, kept 64-bit: the store's floor can pass INT_MAX.
+            const QString id = it.id.isEmpty()
+                ? RoadmapStore::formatCounterId(prefix, ++highest, 4) : it.id;
             if (m_store.findItem(m_projectId, id)) {
                 if (err) *err = QStringLiteral("the store already holds %1").arg(id);
                 return false;
