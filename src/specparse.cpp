@@ -22,16 +22,21 @@ bool isHeaderBlockEnd(const QString &line) {
     return blockEndRe.match(line).hasMatch();
 }
 
-FieldExtent headerField(const QStringList &lines, const QString &name) {
+bool endsFieldValue(const QString &line) {
     // A field marker at the start of a line: `**<name>:**`. The name may not
     // contain `*` or `:`, which is what keeps an inline bold run from opening
     // a field mid-value.
     static const QRegularExpression markerRe(
         QStringLiteral(R"(^\*\*[^*:]+:\*\*)"));
+    static const QRegularExpression headingRe(QStringLiteral(R"(^#{1,6}\s)"));
+    return line.trimmed().isEmpty() || markerRe.match(line).hasMatch() ||
+           headingRe.match(line).hasMatch();
+}
+
+FieldExtent headerField(const QStringList &lines, const QString &name) {
     const QRegularExpression wantRe(
         QStringLiteral(R"(^\*\*)") + QRegularExpression::escape(name) +
         QStringLiteral(R"(:\*\*\s*(.*)$)"));
-    static const QRegularExpression headingRe(QStringLiteral(R"(^#{1,6}\s)"));
 
     // Bound the search to the header block (see the header comment). The
     // predicate is shared with docsindex.cpp — ANTS-3786.
@@ -51,14 +56,8 @@ FieldExtent headerField(const QStringList &lines, const QString &name) {
         if (!head.isEmpty()) parts << head;
 
         int j = i + 1;
-        for (; j < limit; ++j) {
-            const QString &l = lines.at(j);
-            if (l.trimmed().isEmpty()) break;                     // blank
-            if (markerRe.match(l).hasMatch()) break;              // next field
-            if (headingRe.match(l).hasMatch()) break;             // ATX heading
-            const QString t = l.trimmed();
-            if (!t.isEmpty()) parts << t;
-        }
+        for (; j < limit && !endsFieldValue(lines.at(j)); ++j)
+            parts << lines.at(j).trimmed();
         e.lineCount = j - i;
         e.value = parts.join(QLatin1Char(' '));
         return e;
@@ -177,26 +176,36 @@ InvariantsSection invariantsSection(const QString &body) {
     // writes into must be one its duplicate guard reads.
     static const QRegularExpression hdrRe(
         QStringLiteral(R"(^(#{2,3})\s+(?:\d+\.\s+)?invariants\b.*$)"),
-        QRegularExpression::MultilineOption |
-            QRegularExpression::CaseInsensitiveOption);
+        QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression hdrLooseRe(
-        QStringLiteral(R"(^(#{2,3})\s+(?:\d+\.\s+)?[^\n]*\binvariants\b.*$)"),
-        QRegularExpression::MultilineOption |
-            QRegularExpression::CaseInsensitiveOption);
-    InvariantsSection out;
-    auto hdrM = hdrRe.match(body);
-    if (!hdrM.hasMatch()) hdrM = hdrLooseRe.match(body);
-    if (!hdrM.hasMatch()) return out;
-    out.headingStart = static_cast<int>(hdrM.capturedStart());
-    out.start        = static_cast<int>(hdrM.capturedEnd());
+        QStringLiteral(R"(^(#{2,3})\s+(?:\d+\.\s+)?.*\binvariants\b.*$)"),
+        QRegularExpression::CaseInsensitiveOption);
     // Section ends at the next `## ` heading and no other: a `### Invariants`
     // section is not ended by a following `###`.
-    static const QRegularExpression nextHdrRe(
-        QStringLiteral(R"(^##\s+\S)"),
-        QRegularExpression::MultilineOption);
-    const auto nextM = nextHdrRe.match(body, out.start);
-    out.end = nextM.hasMatch() ? static_cast<int>(nextM.capturedStart())
-                               : static_cast<int>(body.size());
+    static const QRegularExpression nextHdrRe(QStringLiteral(R"(^##\s+\S)"));
+
+    // ANTS-6972 — a heading inside a fenced block is an example, not the
+    // section, and does not end it: the same fenceMask spec_log's section
+    // finders walk.
+    const QStringList lines = body.split(QLatin1Char('\n'));
+    const QVector<bool> fence = MarkdownScan::fenceMask(lines);
+    QVector<int> lineStart(lines.size(), 0);
+    for (int i = 1; i < lines.size(); ++i)
+        lineStart[i] = lineStart[i - 1] + static_cast<int>(lines.at(i - 1).size()) + 1;
+    const auto firstLine = [&](const QRegularExpression &re, int from) {
+        for (int i = from; i < lines.size(); ++i)
+            if (!fence.at(i) && re.match(lines.at(i)).hasMatch()) return i;
+        return -1;
+    };
+
+    InvariantsSection out;
+    int hdr = firstLine(hdrRe, 0);
+    if (hdr < 0) hdr = firstLine(hdrLooseRe, 0);
+    if (hdr < 0) return out;
+    out.headingStart = lineStart.at(hdr);
+    out.start        = lineStart.at(hdr) + static_cast<int>(lines.at(hdr).size());
+    const int next = firstLine(nextHdrRe, hdr + 1);
+    out.end = next >= 0 ? lineStart.at(next) : static_cast<int>(body.size());
     return out;
 }
 

@@ -109,12 +109,12 @@ EditResult appendLoop(const QString &content, const QString &label,
 QString loopLogPointer(const QString &content);
 
 // op:"append_inv" — append a `- **<invId>** — <body>.` bullet (plus
-// ` *Test:* <test>.` when test non-empty) at the end of the `## …`
-// section whose heading contains "Invariants" (case-insensitive). Never
-// renumbers. `bad_args` when `invId` is already an invariant — one the
-// parser reads in SpecParse::invariantsSection, or a table-row anchor there
-// (ANTS-5100); `unrecognised_format` when there is no Invariants section,
-// or more than one.
+// ` *Test:* <test>.` when test non-empty) at the end of the Invariants
+// section SpecParse::invariantsSection finds (ANTS-6972). Never renumbers.
+// `bad_args` when `invId` is already an invariant — one the parser reads in
+// that section, or a table-row anchor there (ANTS-5100);
+// `unrecognised_format` when there is no Invariants section, or more than
+// one `## ` heading containing "Invariants".
 EditResult appendInv(const QString &content, const QString &invId,
                      const QString &body, const QString &test);
 

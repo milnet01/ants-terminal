@@ -69,3 +69,8 @@ Invariants exercised (docs/specs/ANTS-1963-spec-log-mcp-tool-write.md §3 / §6)
 - T19 — (ANTS-6652) a table inside a fenced example is not a loop log: a
   spec whose only table is fenced gets a new loop-log section. *Test:*
   `Ants6652FencedTableDoesNotBlockANewLoopLog`.
+- T20 — (ANTS-6972) append_inv writes into the section its duplicate guard
+  reads, SpecParse::invariantsSection: a fenced `## Invariants` example before
+  the real section is skipped, so an id only in the example is accepted and an
+  id in the real section is refused. *Test:*
+  `Ants6972AppendInvSkipsAFencedInvariantsExample`.

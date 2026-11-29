@@ -5,6 +5,7 @@
 
 #include "remotecontrol.h"
 #include "speclint.h"
+#include "specparse.h"   // ANTS-6972 — the header check is held to headerField
 
 #include <string>
 
@@ -1358,6 +1359,25 @@ TEST(SpecLintVerb, Ants5511EmptyField) {
     EXPECT_EQ(headerKinds(withLine("**Source:** ROADMAP ANTS-1 (user-request-2026-10-30).",
                                    "**Source:**\nROADMAP ANTS-1.")),
               QStringList{});
+}
+
+// ANTS-6972 — a wrapped value that starts `**bold**` or `#tag` is a value, as
+// SpecParse::headerField reads it; a `**Field:**` marker or a heading is not.
+TEST(SpecLintVerb, Ants6972WrappedValueReadsAsTheParserReadsIt) {
+    const char *from = "**Source:** ROADMAP ANTS-1 (user-request-2026-10-30).";
+    for (const char *wrapped : {"**Source:**\n**ROADMAP** ANTS-1.",
+                                "**Source:**\n#ANTS-1 request."}) {
+        const QString doc = withLine(from, wrapped);
+        const QStringList lines = doc.split(QLatin1Char('\n'));
+        EXPECT_FALSE(SpecParse::headerField(lines, QStringLiteral("Source"))
+                         .value.isEmpty())
+            << "fixture premise: the parser reads a value: " << wrapped;
+        EXPECT_EQ(headerKinds(doc), QStringList{}) << wrapped;
+    }
+    for (const char *empty : {"**Source:**\n**Owner:** someone.",
+                              "**Source:**\n# a heading"})
+        EXPECT_EQ(headerKinds(withLine(from, empty)),
+                  QStringList{QStringLiteral("header_field_empty")}) << empty;
 }
 
 // A plain `Layman:` line counts too: the standards name the sentence, not one

@@ -2085,8 +2085,9 @@ TEST(SpecLint, Ants5537StampAndNewFileCheckInFull) {
 // decision 2026-09-14: specparse's section rule is the definition). The lint
 // skipped fenced lines when finding the section's end and allowed indented
 // anchors, so it filed invariant_no_test against invariants the parser never
-// saw: INV-2 sits past the parser's section end (a `## ` line inside a fence
-// ends it), and INV-3 is indented, which the parser's anchor does not match.
+// saw: INV-4 sits past the section end, and INV-3 is indented, which the
+// parser's anchor does not match. Since ANTS-6972 a `## ` line inside a fence
+// no longer ends the section, so both read INV-2.
 TEST(SpecLint, Ants5100LintChecksOnlyTheInvariantsTheParserReads) {
     const QString doc = QStringLiteral(
         "# ANTS-1 — a spec\n"
@@ -2100,13 +2101,15 @@ TEST(SpecLint, Ants5100LintChecksOnlyTheInvariantsTheParserReads) {
         "## an example heading inside a fence\n"
         "```\n"
         "\n"
-        "- **INV-2** — past the parser's section end.\n"
+        "- **INV-2** — after the fence. *Test:* a unit test → passes.\n"
         "\n"
-        "## 4. Notes\n");
+        "## 4. Notes\n"
+        "\n"
+        "- **INV-4** — past the section end.\n");
     const QJsonObject parsed = SpecParse::parseSpecBody(doc);
     const int parsedCount =
         parsed.value(QStringLiteral("invariants")).toArray().size();
-    ASSERT_EQ(parsedCount, 1) << "fixture premise: the parser reads INV-1 only";
+    ASSERT_EQ(parsedCount, 2) << "fixture premise: the parser reads INV-1 and INV-2";
 
     const SpecLint::Result r = SpecLint::check(doc, QStringLiteral("s.md"), {});
     EXPECT_EQ(r.invariantsFound, parsedCount)
@@ -2140,4 +2143,44 @@ TEST(SpecLint, Ants5100LongIdRunIsOneFinding) {
             f.message.contains(QStringLiteral("INV-4 to INV-99999")))
             range = true;
     EXPECT_TRUE(range) << "the long run must be named as one range";
+}
+
+// ANTS-6972 — a heading in a fenced block is not the Invariants section and
+// does not end it. A spec that shows the section's shape in an example before
+// the real one (specs.md § 3 does) had the example read as the section, and a
+// fenced `## ` inside the real section cut it short.
+TEST(SpecLint, Ants6972InvariantsSectionSkipsFencedHeadings) {
+    const QString doc = QStringLiteral(
+        "# ANTS-1 — a spec\n"
+        "\n"
+        "## 1. Format\n"
+        "\n"
+        "```\n"
+        "## Invariants\n"
+        "- **INV-7** — an example. *Test:* a unit test → passes.\n"
+        "```\n"
+        "\n"
+        "## 3. Invariants\n"
+        "\n"
+        "- **INV-1** — one. *Test:* a unit test → passes.\n"
+        "\n"
+        "```\n"
+        "## not a section\n"
+        "```\n"
+        "\n"
+        "- **INV-2** — two. *Test:* a unit test → passes.\n"
+        "\n"
+        "## 4. Notes\n");
+    const SpecParse::InvariantsSection sec = SpecParse::invariantsSection(doc);
+    EXPECT_EQ(sec.headingStart, doc.indexOf(QStringLiteral("## 3. Invariants")));
+    EXPECT_EQ(sec.end, doc.indexOf(QStringLiteral("## 4. Notes")));
+
+    QStringList ids;
+    for (const auto &v : SpecParse::parseSpecBody(doc)
+                             .value(QStringLiteral("invariants")).toArray())
+        ids << v.toObject().value(QStringLiteral("id")).toString();
+    EXPECT_EQ(ids, (QStringList{QStringLiteral("INV-1"), QStringLiteral("INV-2")}));
+
+    const SpecLint::Result r = SpecLint::check(doc, QStringLiteral("s.md"), {});
+    EXPECT_EQ(r.invariantsFound, 2) << "the lint counts the real section's two";
 }

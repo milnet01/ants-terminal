@@ -612,9 +612,9 @@ bool knownStatus(const QString &value) {
 // fenced lines, which headerField's do not, so a `## ` or `**Status:**` in a
 // fenced example in the header neither ends the block nor counts as a field.
 // Its wrapped value is the next line alone, enough for the first word that
-// the Status and Kind checks read; the stop rules differ from headerField's
-// (this one stops at any `**` or `#` start), so the two can disagree on
-// whether a field is empty.
+// the Status and Kind checks read. ANTS-6972 — whether that line continues
+// the field is SpecParse::endsFieldValue, headerField's own stop rule, so the
+// two agree on whether a field is empty.
 void checkHeaderBlock(const QStringList &lines, const QVector<bool> &fence,
                       const Options &opts, Sink &add) {
     static const QRegularExpression fieldRe(
@@ -653,13 +653,9 @@ void checkHeaderBlock(const QStringList &lines, const QVector<bool> &fence,
         inField = true;
         const QString name = m.captured(1);
         QString value = m.captured(2).trimmed();
-        if (value.isEmpty() && i + 1 < end) {
-            // A wrapped value: the next line (see the note above).
-            const QString next = lines[i + 1].trimmed();
-            if (!next.startsWith(QLatin1String("**")) &&
-                !next.startsWith(QLatin1Char('#')))
-                value = next;
-        }
+        if (value.isEmpty() && i + 1 < end &&
+            !SpecParse::endsFieldValue(lines[i + 1]))
+            value = lines[i + 1].trimmed();   // a wrapped value (see the note above)
         if (value.isEmpty()) {
             add(QStringLiteral("header_field_empty"), i + 1,
                 QStringLiteral("header field has no value: %1").arg(name));

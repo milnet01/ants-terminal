@@ -1243,6 +1243,41 @@ TEST(McpSpecLog, Ants5100AppendInvDuplicateGuardReadsTheSection) {
                                     "not an invariant";
 }
 
+// ANTS-6972 — a fenced `## Invariants` example before the real section is not
+// the section: the duplicate guard reads the section append_inv writes into.
+// The guard read the example's, so the example's id was refused and a real id
+// was written a second time.
+TEST(McpSpecLog, Ants6972AppendInvSkipsAFencedInvariantsExample) {
+    const QString spec = QStringLiteral(
+        "# ANTS-9 — t\n"
+        "\n"
+        "## 1. Format\n"
+        "\n"
+        "```\n"
+        "## Invariants\n"
+        "- **INV-1** — an example, not an invariant.\n"
+        "```\n"
+        "\n"
+        "## 3. Invariants\n"
+        "\n"
+        "- **INV-2** — real.\n"
+        "\n"
+        "## 4. Next\n");
+    const auto add = [&](const char *id) {
+        return SpecLog::appendInv(spec, QString::fromUtf8(id),
+                                  QStringLiteral("x"), QString());
+    };
+    const auto two = add("INV-2");
+    EXPECT_FALSE(two.ok) << "INV-2 is already in the real section";
+    EXPECT_EQ(two.code, QStringLiteral("bad_args"));
+    const auto one = add("INV-1");
+    ASSERT_TRUE(one.ok) << "the fenced INV-1 is an example: "
+                        << one.error.toStdString();
+    const int at = one.content.indexOf(QStringLiteral("- **INV-1** — x."));
+    EXPECT_GT(at, one.content.indexOf(QStringLiteral("- **INV-2** — real.")));
+    EXPECT_LT(at, one.content.indexOf(QStringLiteral("## 4. Next")));
+}
+
 // ANTS-5100 — append_loop's section scan honours fences: a `## ` line inside
 // a fenced block in the loop log does not end the section, so the table below
 // it is still found.

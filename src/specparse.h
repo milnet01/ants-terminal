@@ -68,6 +68,13 @@ struct FieldExtent {
 // a line counts; an inline bold colon-run is value text.
 FieldExtent headerField(const QStringList &lines, const QString &name);
 
+// ANTS-6972 — true when `line` ends a header field's wrapped value: a blank
+// line, a `**Field:**` marker at its start, or an ATX heading (the terminators
+// above, less the block end). headerField stops on it, and spec_lint's header
+// check reads a wrapped value by it, so the two agree on whether a field is
+// empty: a value line starting `**bold**` or `#tag` continues the field.
+bool endsFieldValue(const QString &line);
+
 // ANTS-3786 — true when `line` closes the header block: an `^## ` heading.
 //
 // Exported so the bound has ONE expression. headerField applies it internally;
@@ -96,9 +103,11 @@ QJsonObject parseSpecBody(const QString &body);
 // ANTS-5100 — where the Invariants section is, as character offsets into
 // `body`: the heading line starts at `headingStart`, the section runs
 // [start, end). All -1 when there is none. This is THE definition (user
-// decision 2026-09-14): parseSpecBody reads it, and spec_lint confines its
-// anchor scan to it, so the two never disagree about which invariants exist.
-// Fences are not consulted, and the section ends at the first `## ` line.
+// decision 2026-09-14): parseSpecBody reads it, spec_lint confines its anchor
+// scan to it, and spec_log's append_inv inserts into it, so none of them
+// disagree about which invariants exist. ANTS-6972 — a line inside a fenced
+// block (MarkdownScan::fenceMask) is neither the heading nor the end, and the
+// section ends at the next `## ` line outside one.
 struct InvariantsSection {
     int headingStart = -1;
     int start        = -1;

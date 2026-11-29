@@ -121,14 +121,15 @@ QString fromLines(const QStringList &lines, bool endedWithNewline) {
 
 // Insert `bullet` (a single rendered line, no trailing newline) at the
 // end of the section that starts at `hdrIdx`, i.e. after the section's
-// last non-blank content line and before the next `## ` boundary.
+// last non-blank content line and before the next `## ` boundary, or
+// before line `end` when the caller knows where the section ends.
 // Returns {newContent, 1-based-line-of-bullet}.
 struct InsertResult { QString content; int line = -1; };
 
 InsertResult insertAtSectionEnd(QStringList lines, int hdrIdx,
                                 const QString &bullet,
-                                bool fileEndedWithNewline) {
-    const int end = sectionEnd(lines, hdrIdx);
+                                bool fileEndedWithNewline, int end = -1) {
+    if (end < 0) end = sectionEnd(lines, hdrIdx);
     // Walk back from `end` to find the last non-blank content line of the
     // section; insert immediately after it.
     int insertAfter = hdrIdx;  // at minimum, after the heading
@@ -705,19 +706,24 @@ EditResult appendInv(const QString &content, const QString &invId,
                         "single section and retry."));
     }
 
-    const int hdr = findSectionHeading(
-        lines, QStringLiteral("Invariants"));
-    if (hdr < 0) {
+    // ANTS-6972 — the bullet goes into the section the duplicate guard below
+    // reads: SpecParse::invariantsSection, the one definition (user decision
+    // 2026-09-14).
+    const SpecParse::InvariantsSection invSec =
+        SpecParse::invariantsSection(content);
+    if (invSec.start < 0) {
         return fail(QStringLiteral("unrecognised_format"),
                     QStringLiteral("spec_log: no Invariants section found"));
     }
-    // Duplicate guard: refuse if `invId` is already an invariant. Note the
-    // two definitions: the bullet is INSERTED under findSectionHeading's
-    // section above, while duplicates are counted in invariantsSection's.
-    // ANTS-5100 — "an invariant" means what the parser reads, in the section
-    // SpecParse::invariantsSection defines (user decision 2026-09-14), plus
-    // any table-row anchor there: a row with an empty test cell is still an
-    // invariant though the parser's three-cell row skips it. The old scan
+    const int hdr = static_cast<int>(
+        content.left(invSec.headingStart).count(QLatin1Char('\n')));
+    const int end = invSec.end < content.size()
+        ? static_cast<int>(content.left(invSec.end).count(QLatin1Char('\n')))
+        : static_cast<int>(lines.size());
+    // Duplicate guard: refuse if `invId` is already an invariant.
+    // ANTS-5100 — "an invariant" means what the parser reads, plus any
+    // table-row anchor in the section: a row with an empty test cell is still
+    // an invariant though the parser's three-cell row skips it. The old scan
     // matched `- **INV-N` across the whole file, so a table-form invariant
     // was no duplicate, a fenced example elsewhere was, and INV-3b blocked
     // INV-3 (the pattern stopped at the digits).
@@ -725,16 +731,12 @@ EditResult appendInv(const QString &content, const QString &invId,
     for (const auto &v : SpecParse::parseSpecBody(content)
                              .value(QStringLiteral("invariants")).toArray())
         existing.insert(v.toObject().value(QStringLiteral("id")).toString());
-    const SpecParse::InvariantsSection invSec =
-        SpecParse::invariantsSection(content);
-    if (invSec.start >= 0) {
-        static const QRegularExpression rowRe(
-            QLatin1Char('^') + SpecParse::invRowAnchorPattern(),
-            QRegularExpression::MultilineOption);
-        auto it = rowRe.globalMatch(
-            content.mid(invSec.start, invSec.end - invSec.start));
-        while (it.hasNext()) existing.insert(it.next().captured(1));
-    }
+    static const QRegularExpression rowRe(
+        QLatin1Char('^') + SpecParse::invRowAnchorPattern(),
+        QRegularExpression::MultilineOption);
+    auto it = rowRe.globalMatch(
+        content.mid(invSec.start, invSec.end - invSec.start));
+    while (it.hasNext()) existing.insert(it.next().captured(1));
     if (existing.contains(invId)) {
         return fail(QStringLiteral("bad_args"),
                     QStringLiteral("spec_log: %1 already present "
@@ -748,7 +750,7 @@ EditResult appendInv(const QString &content, const QString &invId,
     if (!test.isEmpty())
         bullet += QStringLiteral(" *Test:* ") + test + QStringLiteral(".");
 
-    const auto ins = insertAtSectionEnd(lines, hdr, bullet, ewn);
+    const auto ins = insertAtSectionEnd(lines, hdr, bullet, ewn, end);
     EditResult r;
     r.ok = true;
     r.content = ins.content;

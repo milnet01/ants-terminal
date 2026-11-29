@@ -125,3 +125,10 @@ A range reaching a number no declared id carries reports
 notation that cannot be expanded (`INV-3/4`) is still unverifiable. Tests:
 `SpecLint.Ants6160DeclaredRangeIsExpanded`,
 `SpecLint.Ants4623RangeNotationIsUnverifiableNotAGap`.
+
+## ANTS-6972 — fenced headings are not the Invariants section
+
+A heading inside a fenced block neither opens the Invariants section nor ends
+it, so a fenced `## Invariants` example before the real section is not read
+as the section, and the parser and the lint count the real section's
+invariants. Test: `SpecLint.Ants6972InvariantsSectionSkipsFencedHeadings`.
