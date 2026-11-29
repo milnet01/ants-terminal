@@ -679,8 +679,9 @@ private:
 // ANTS-7017 — the key-block markers of a line longer than the read keeps,
 // fed its pieces in order (BoundedReadLine::readKeep's onCut) and joined by
 // spaces, so KeyBlockTracker sees a BEGIN past the cut. A marker split
-// between two pieces is found in the tail carried from the first; one
-// longer than that tail is missed, as read_log's PieceMarkers misses it.
+// between two pieces is found in the tail carried from the first; ANTS-7125
+// carries a marker still open at a piece's end in short form, so one of any
+// length is found.
 class CutMarkers {
 public:
     void feed(const QByteArray &piece) {
@@ -699,13 +700,35 @@ public:
         }
         // A deep copy: a piece borrows readKeep's scratch, which the next
         // read overwrites.
-        const qsizetype n = qMin<qsizetype>(window.size(), kCarry);
-        m_carry = QByteArray(window.constData() + window.size() - n, n);
+        m_carry = openMarker(window);
+        if (m_carry.isEmpty()) {
+            const qsizetype n = qMin<qsizetype>(window.size(), kCarry);
+            m_carry = QByteArray(window.constData() + window.size() - n, n);
+        }
     }
     const QByteArray &line() const { return m_line; }
     void clear() { m_carry.clear(); m_line.clear(); }
 
 private:
+    // ANTS-7125 — a marker the window ends inside: its head, the last bytes
+    // of its label and any closing dashes so far; else empty. The label
+    // holds no '-' or newline, so only its last kLabelTail bytes decide a
+    // match.
+    static QByteArray openMarker(const QByteArray &w) {
+        const qsizetype b = w.lastIndexOf("-----BEGIN ");
+        const qsizetype e = w.lastIndexOf("-----END ");
+        const qsizetype at = qMax(b, e);
+        if (at < 0) return {};
+        const qsizetype labelAt = at + (at == b ? 11 : 9);
+        qsizetype labelEnd = labelAt;
+        while (labelEnd < w.size() && w[labelEnd] != '-' && w[labelEnd] != '\n') ++labelEnd;
+        for (qsizetype i = labelEnd; i < w.size(); ++i)
+            if (w[i] != '-' || i - labelEnd >= 4) return {};  // closed or broken
+        const qsizetype from = qMax(labelAt, labelEnd - kLabelTail);
+        return w.mid(at, labelAt - at) + w.mid(from);
+    }
+
+    static constexpr int kLabelTail = 17;  // "PRIVATE KEY BLOCK"
     static constexpr int kCarry = 128;
     QByteArray m_carry;
     QByteArray m_line;
@@ -713,9 +736,25 @@ private:
 
 // ANTS-7017 — bytes read past max_bytes + 1 with redaction on, so scrub()
 // sees a secret that starts before the clip whole and the clip never leaves
-// its unmatched head. Covers every shape scrub() knows but a URL password,
-// or the space before a Bearer or assigned value, longer than this.
+// its unmatched head. Every shape scrub() knows needs under 100 bytes past
+// where its secret starts, but two: a URL password, whose closing '@' can lie
+// past this (blankOpenUrlPassword), and a jwt whose first two segments are
+// longer than this.
 constexpr qint64 kRedactLookAhead = 4096;
+
+// ANTS-7125 — on a cut line, text that ends inside scrub()'s url_credentials
+// shape, `scheme://user:password` with no '@' yet, has the password blanked
+// to the end. Returns the number blanked (0 or 1).
+int blankOpenUrlPassword(QString &text) {
+    if (!text.contains(QStringLiteral("://"))) return 0;
+    static const QRegularExpression kOpen(QStringLiteral(
+        "\\b[A-Za-z][A-Za-z0-9+.\\-]*://[^\\s/:@]*:([^\\s/@]+)$"));
+    const QRegularExpressionMatch m = kOpen.match(text);
+    if (!m.hasMatch()) return 0;
+    text.replace(m.capturedStart(1), m.capturedLength(1),
+                 QStringLiteral("[REDACTED:url_credentials]"));
+    return 1;
+}
 
 // ANTS-2157 — integration brief: the ordered call-expressions inside the
 // returned region (the pipeline's STAGES, with line anchors = insertion
@@ -952,6 +991,7 @@ QJsonObject extract(const QString &absPath, const Options &opts) {
                 SecretRedact::Result r = SecretRedact::scrub(text);
                 text = std::move(r.text);
                 lineRedacted = r.redactedCount;
+                if (cut) lineRedacted += blankOpenUrlPassword(text);
             }
             if (lineRedacted > 0) raw = text.toUtf8();
         }

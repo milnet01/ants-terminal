@@ -671,3 +671,41 @@ TEST(McpReadRegion, Ants7017KeyMarkerPastTheCutStillBlanks) {
     ASSERT_EQ(got.size(), 1);
     EXPECT_FALSE(got[0].contains("ghp_")) << got[0].toStdString();
 }
+
+// ANTS-7125 — what the 4 KiB look-ahead alone missed. A URL password whose
+// '@' lies past it must not show its head in the clip, and a key-block
+// marker longer than the 128-byte carry, split across the read's pieces,
+// must still open the block. With max_bytes 200 the kept head is 4297 bytes
+// and each later piece 65535, so offset 4147 straddles the first cut and
+// 69682 the second; a 70000-byte label spans three pieces.
+TEST(McpReadRegion, Ants7125LongSecretPastTheLookAheadStillBlanks) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+
+    const QString url = writeFile(dir, "u.txt", {QString(180, QChar('x'))
+        + " https://user:" + QString(5000, QChar('Q')) + "@host/repo tail"});
+    ReadRegion::Options o = lineOpts(1, 1);
+    o.maxBytes = 200;
+    o.redactSecrets = true;
+    QStringList got = linesOf(ReadRegion::extract(url, o));
+    ASSERT_EQ(got.size(), 1);
+    EXPECT_FALSE(got[0].contains("QQ")) << got[0].toStdString();
+    EXPECT_TRUE(got[0].contains("https://user:")) << "the user and scheme stay";
+
+    const QString key = QStringLiteral("[REDACTED:private_key]");
+    const QString kind = QStringLiteral(" OPENSSH PRIVATE") + QStringLiteral(" KEY-----");
+    struct Case { int offset; int label; };
+    for (const Case c : {Case{4147, 300}, Case{69682, 300}, Case{4147, 70000}}) {
+        const QString p = writeFile(dir, QStringLiteral("k%1_%2.txt").arg(c.offset).arg(c.label), {
+            QString(c.offset, QChar('x')) + "-----BEGIN " + QString(c.label, QChar('A')) + kind,
+            QStringLiteral("b3BlbnNzaC1rZXktdjEAAAAA"),
+            "-----END" + kind,
+            "after",
+        });
+        ReadRegion::Options from2 = lineOpts(2, 4);
+        from2.maxBytes = 200;
+        from2.redactSecrets = true;
+        EXPECT_EQ(linesOf(ReadRegion::extract(p, from2)), (QStringList{key, key, "after"}))
+            << "offset " << c.offset << " label " << c.label;
+    }
+}
