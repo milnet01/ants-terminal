@@ -1726,6 +1726,27 @@ QJsonDocument rlStoreFlipOrAnnotate(const RlStoreFlipCall &c) {
     return QJsonDocument(env);
 }
 
+// ANTS-6953 — the one ants-v1 file locate, for flip's and amend_body's
+// pure-ants-v1 and mixed-file paths: an id matches the `[ID]` bracket, else a
+// non-empty headline matches by normalised hash. An empty locator matches
+// nothing; every caller has refused one already.
+QVector<int> rlAntsV1Matches(const QVector<AntsV1Bullet> &v1bullets,
+                             const QString &locId, const QString &locHeadline) {
+    QVector<int> m;
+    if (!locId.isEmpty()) {
+        for (int i = 0; i < v1bullets.size(); ++i)
+            if (v1bullets.at(i).id == locId) m.append(i);
+    } else if (!locHeadline.isEmpty()) {
+        const quint64 need =
+            RoadmapParse::fnv1a64(RoadmapParse::normaliseHeadline(locHeadline));
+        for (int i = 0; i < v1bullets.size(); ++i)
+            if (RoadmapParse::fnv1a64(
+                    RoadmapParse::normaliseHeadline(v1bullets.at(i).headline)) == need)
+                m.append(i);
+    }
+    return m;
+}
+
 }  // namespace
 
 // ANTS-1428 — roadmap_log op:"flip". Adapter-mode write path for
@@ -2216,24 +2237,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
                                    "— use `id` (e.g. \"ANTS-1394\") or "
                                    "`headline` instead"));
             }
-            // Locate target by id or headline.
-            QVector<int> v1matches;
-            if (!locId.isEmpty()) {
-                for (int i = 0; i < v1bullets.size(); ++i) {
-                    if (v1bullets.at(i).id == locId)
-                        v1matches.append(i);
-                }
-            } else {
-                const quint64 needHash =
-                    RoadmapParse::fnv1a64(RoadmapParse::normaliseHeadline(locHeadline));
-                for (int i = 0; i < v1bullets.size(); ++i) {
-                    if (RoadmapParse::fnv1a64(
-                            RoadmapParse::normaliseHeadline(v1bullets.at(i).headline))
-                        == needHash) {
-                        v1matches.append(i);
-                    }
-                }
-            }
+            const QVector<int> v1matches =
+                rlAntsV1Matches(v1bullets, locId, locHeadline);
             const int v1matchedCount = v1matches.size();
             if (v1matchedCount == 0 || v1matchedCount > 1) {
                 QJsonArray suggestions;
@@ -2376,18 +2381,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
     if (matchedCount == 0 && locAnchor.isEmpty()) {
         const QVector<AntsV1Bullet> v1bullets = walkAntsV1Bullets(lines);
         if (!v1bullets.isEmpty()) {
-            QVector<int> v1matches;
-            if (!locId.isEmpty()) {
-                for (int i = 0; i < v1bullets.size(); ++i)
-                    if (v1bullets.at(i).id == locId) v1matches.append(i);
-            } else if (!locHeadline.isEmpty()) {
-                const quint64 needHash =
-                    RoadmapParse::fnv1a64(RoadmapParse::normaliseHeadline(locHeadline));
-                for (int i = 0; i < v1bullets.size(); ++i)
-                    if (RoadmapParse::fnv1a64(RoadmapParse::normaliseHeadline(
-                            v1bullets.at(i).headline)) == needHash)
-                        v1matches.append(i);
-            }
+            const QVector<int> v1matches =
+                rlAntsV1Matches(v1bullets, locId, locHeadline);
             if (v1matches.size() == 1)
                 return applyAntsV1FlipResult(v1bullets, v1matches.first());
         }
@@ -2882,14 +2877,7 @@ std::optional<QJsonDocument> rlLocateInFile(
             if (m.isEmpty() && locAnchor.isEmpty() &&
                 bigEnough) {
                 v1 = walkAntsV1Bullets(lines);
-                if (!locId.isEmpty()) {
-                    for (int i = 0; i < v1.size(); ++i)
-                        if (v1.at(i).id == locId) vm.append(i);
-                } else if (!locHeadline.isEmpty()) {
-                    for (int i = 0; i < v1.size(); ++i)
-                        if (RoadmapParse::fnv1a64(RoadmapParse::normaliseHeadline(v1.at(i).headline))
-                                == need) vm.append(i);
-                }
+                vm = rlAntsV1Matches(v1, locId, locHeadline);
             }
             if (vm.size() != 1) {
                 QStringList ids, heads;
@@ -2935,16 +2923,7 @@ std::optional<QJsonDocument> rlLocateInFile(
                                "on ants-v1 native format — use `id` or "
                                "`headline`"));
         }
-        QVector<int> m;
-        if (!locId.isEmpty()) {
-            for (int i = 0; i < v1.size(); ++i)
-                if (v1.at(i).id == locId) m.append(i);
-        } else {
-            const quint64 need = RoadmapParse::fnv1a64(RoadmapParse::normaliseHeadline(locHeadline));
-            for (int i = 0; i < v1.size(); ++i)
-                if (RoadmapParse::fnv1a64(RoadmapParse::normaliseHeadline(v1.at(i).headline)) == need)
-                    m.append(i);
-        }
+        const QVector<int> m = rlAntsV1Matches(v1, locId, locHeadline);
         if (m.size() != 1) {
             QStringList ids, heads;
             for (const AntsV1Bullet &b : v1) {
