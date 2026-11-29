@@ -3,6 +3,7 @@
 #include "mcprefusal.h"
 #include "antsversion.h"
 #include "gitwrap.h"   // ANTS-4352 — gate_drift
+#include "markdownscan.h"   // ANTS-7002 — gate_drift's loop-log headings
 #include "githooksreport.h"   // ANTS-5505 — git_state op:"hooks"
 #include "processdrain.h"     // ANTS-6795 — focused_test's runner output
 #include "remotecontrol_internal.h"
@@ -2153,6 +2154,23 @@ static QJsonObject specListEnvelope(const QString &rootCanonical) {
     return out;
 }
 
+namespace {
+
+// ANTS-6498 — spec and decision bodies are read whole for matching. A file
+// longer than this is treated as unreadable: read() stops one byte past it,
+// so a file that grows, or a link to a device, is never held whole.
+constexpr qint64 kMaxSpecFileBytes = 4LL * 1024 * 1024;
+
+// Reads the open `f` into `body`; false when it is longer than the limit.
+bool readSpecFile(QFile &f, QString &body) {
+    const QByteArray bytes = f.read(kMaxSpecFileBytes + 1);
+    if (bytes.size() > kMaxSpecFileBytes) return false;
+    body = QString::fromUtf8(bytes);
+    return true;
+}
+
+}  // namespace
+
 // ANTS-4352 — mode:"gate_drift": which gated specs have been EDITED since
 // their last review loop.
 //
@@ -2173,42 +2191,93 @@ static QJsonObject specListEnvelope(const QString &rootCanonical) {
 // distinguishes the gate's OWN fix pass (which does not re-arm the gate) from
 // an authoring edit by another item (which does), and in the reported case
 // the commit subject was itself the whole diagnosis.
-static QString specLastLoopDate(const QString &body) {
-    // The latest ISO date anywhere in the loop-log section, whichever row
-    // order the log runs in — this corpus has both (ANTS-4353), so keying on
-    // "the last row" would read the wrong end of half the specs.
-    const int hdr = body.indexOf(QStringLiteral("loop log"), 0,
-                                 Qt::CaseInsensitive);
-    if (hdr < 0) return QString();
-    int end = body.indexOf(QStringLiteral("\n## "), hdr);
-    if (end < 0) end = body.size();
+//
+// ANTS-7002 — the loop log is found by its `## ` heading, not by the first
+// "loop log" in the body: a Status line saying "Loop log at end" made the
+// dates that followed it count as review dates. The corpus titles the section
+// several ways ("Cold-eyes loop log", "Cold-eyes review log", "Loop log",
+// "Cold-eyes audit trail"), so a heading counts when, after any section
+// number, it starts "Cold-eyes" or holds "loop log" or "review log".
+static QStringList specLoopLogSections(const QString &body) {
+    static const QRegularExpression hdrRe(
+        QStringLiteral(R"(^##\s+(?:\d+(?:\.\d+)*\.?\s*(?:\x{2014}\s*)?)?)"
+                       R"((?:cold-eyes\b|.*\b(?:loop|review) log\b))"),
+        QRegularExpression::CaseInsensitiveOption);
+    const QStringList lines = body.split(QLatin1Char('\n'));
+    const QVector<bool> fence = MarkdownScan::fenceMask(lines);
+    QStringList sections;
+    int start = -1;
+    auto closeAt = [&](int end) {
+        if (start >= 0)
+            sections.append(lines.mid(start, end - start).join(QLatin1Char('\n')));
+        start = -1;
+    };
+    for (int i = 0; i < lines.size(); ++i) {
+        if (fence.at(i) || !lines.at(i).startsWith(QStringLiteral("## "))) continue;
+        closeAt(i);
+        if (hdrRe.match(lines.at(i)).hasMatch()) start = i;
+    }
+    closeAt(lines.size());
+    return sections;
+}
+
+// The latest ISO date in `text`, or `latest` when none is later. ISO dates
+// sort lexically.
+static QString latestIsoDate(const QString &text, QString latest) {
     static const QRegularExpression dateRe(
         QStringLiteral("\\b(\\d{4}-\\d{2}-\\d{2})\\b"));
-    QString latest;
-    auto it = dateRe.globalMatch(body.mid(hdr, end - hdr));
+    auto it = dateRe.globalMatch(text);
     while (it.hasNext()) {
         const QString d = it.next().captured(1);
-        if (d > latest) latest = d;   // ISO dates sort lexically
+        if (d > latest) latest = d;
     }
     return latest;
 }
 
-namespace {
-
-// ANTS-6498 — spec and decision bodies are read whole for matching. A file
-// longer than this is treated as unreadable: read() stops one byte past it,
-// so a file that grows, or a link to a device, is never held whole.
-constexpr qint64 kMaxSpecFileBytes = 4LL * 1024 * 1024;
-
-// Reads the open `f` into `body`; false when it is longer than the limit.
-bool readSpecFile(QFile &f, QString &body) {
-    const QByteArray bytes = f.read(kMaxSpecFileBytes + 1);
-    if (bytes.size() > kMaxSpecFileBytes) return false;
-    body = QString::fromUtf8(bytes);
-    return true;
+// ANTS-7002 — the record a section points at: a relative link or code span
+// ending `loop-log.md` (spec-format.md § 6's
+// `docs/reviews/<ID>-<topic>-loop-log.md`).
+static QStringList loopLogFileTargets(const QString &section) {
+    static const QRegularExpression refRe(
+        QStringLiteral(R"(\]\(([^)\s]+)\)|`([^`\s]+)`)"));
+    QStringList targets;
+    auto it = refRe.globalMatch(section);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        QString t = m.captured(1).isEmpty() ? m.captured(2) : m.captured(1);
+        const int hash = t.indexOf(QLatin1Char('#'));
+        if (hash >= 0) t.truncate(hash);
+        if (t.endsWith(QStringLiteral("loop-log.md")) &&
+            !t.startsWith(QLatin1Char('/')) && !t.contains(QStringLiteral("://")))
+            targets.append(t);
+    }
+    targets.removeDuplicates();
+    return targets;
 }
 
-}  // namespace
+// The latest ISO date in the spec's loop-log sections and in each record they
+// point at, whichever row order the log runs in — this corpus has both
+// (ANTS-4353), so keying on "the last row" would read the wrong end of half
+// the specs. A record is followed one hop and read only when it opens inside
+// the project; an unreadable one adds no date.
+static QString specLastLoopDate(const QString &rootCanonical, const QString &rel,
+                                const QString &body) {
+    const QString specDir =
+        QFileInfo(rootCanonical + QLatin1Char('/') + rel).absolutePath();
+    QString latest;
+    for (const QString &section : specLoopLogSections(body)) {
+        latest = latestIsoDate(section, latest);
+        for (const QString &target : loopLogFileTargets(section)) {
+            const QString path = QDir::cleanPath(specDir + QLatin1Char('/') + target);
+            QFile f(path);
+            QString log;
+            if (PathValidation::openInsideProject(f, rootCanonical, path) &&
+                readSpecFile(f, log))
+                latest = latestIsoDate(log, latest);
+        }
+    }
+    return latest;
+}
 
 // ANTS-5096 — `budgetMs` bounds the walk (one git call per spec, up to 500).
 // Past it the remaining specs are listed in `unchecked` and the reply is
@@ -2245,7 +2314,7 @@ static QJsonObject specGateDriftEnvelope(const QString &rootCanonical, int budge
         }
         f.close();
 
-        const QString loopDate = specLastLoopDate(body);
+        const QString loopDate = specLastLoopDate(rootCanonical, rel, body);
         if (loopDate.isEmpty()) {
             // No loop log at all. NOT stale — nobody claimed it was gated, so
             // there is no stamp to have outlived anything. Reported so a

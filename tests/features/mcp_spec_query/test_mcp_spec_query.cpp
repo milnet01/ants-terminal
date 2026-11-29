@@ -450,3 +450,91 @@ TEST(McpSpecQuery, Ants5096GateDriftIsBoundedAndCountsEverySpec) {
         if (v.toObject().value(QStringLiteral("read_error")).toBool()) sawReadError = true;
     EXPECT_TRUE(sawReadError) << QJsonDocument(out).toJson().toStdString();
 }
+
+// ANTS-7002 (close-findings-2026-11-06 row 1404) — gate_drift finds the loop
+// log by its `## ` heading and reads the record the section points at. It
+// used to take the first "loop log" anywhere in the body, so a Status line
+// saying "Loop log at end" made the dates after it count as review dates,
+// and a log kept in ../reviews/<id>-loop-log.md was never read.
+TEST(McpSpecQuery, Ants7002GateDriftReadsTheLoopLogHeadingAndItsRecord) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString base = QFileInfo(tmp.path()).canonicalFilePath();
+    const QString root = base + QStringLiteral("/proj");
+    ASSERT_TRUE(QDir().mkpath(root + QStringLiteral("/docs/specs")));
+    ASSERT_TRUE(QDir().mkpath(root + QStringLiteral("/docs/reviews")));
+    auto write = [](const QString &path, const QByteArray &text) {
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate)) << path.toStdString();
+        f.write(text);
+    };
+    const QString specs   = root + QStringLiteral("/docs/specs/");
+    const QString reviews = root + QStringLiteral("/docs/reviews/");
+
+    // A Status line mentions the loop log; the rows live in a linked record.
+    write(specs + QStringLiteral("ANTS-9101-a.md"),
+          "# ANTS-9101 \xE2\x80\x94 a\n\n"
+          "**Status:** accepted (2026-09-01). Loop log at end (\xC2\xA7 5).\n\n"
+          "## 1. Goal\n\nText.\n\n"
+          "## 5. Cold-eyes loop log\n\n"
+          "Rows live in [`../reviews/ANTS-9101-a-loop-log.md`]"
+          "(../reviews/ANTS-9101-a-loop-log.md).\n");
+    write(reviews + QStringLiteral("ANTS-9101-a-loop-log.md"),
+          "# ANTS-9101 \xE2\x80\x94 loop log\n\n## Cold-eyes loop log\n\n"
+          "| Loop | Date | Outcome |\n|---|---|---|\n| 1 | 2026-10-05 | clean |\n");
+    // Prose names a loop log, but there is no loop-log heading.
+    write(specs + QStringLiteral("ANTS-9102-b.md"),
+          "# ANTS-9102 \xE2\x80\x94 b\n\n"
+          "**Status:** draft (2026-09-02). A loop log is kept once reviewed.\n\n"
+          "## 1. Goal\n\nText.\n");
+    // The section titled "review log", rows inline.
+    write(specs + QStringLiteral("ANTS-9103-c.md"),
+          "# ANTS-9103 \xE2\x80\x94 c\n\n**Status:** accepted.\n\n"
+          "## 9. Cold-eyes review log\n\n| 1 | 2026-10-07 | clean |\n");
+    // The record named in a code span rather than a link.
+    write(specs + QStringLiteral("ANTS-9105-e.md"),
+          "# ANTS-9105 \xE2\x80\x94 e\n\n**Status:** accepted.\n\n"
+          "## 13. Cold-eyes loop log\n\n"
+          "Rows live in `../reviews/ANTS-9105-e-loop-log.md`.\n");
+    write(reviews + QStringLiteral("ANTS-9105-e-loop-log.md"),
+          "## Cold-eyes loop log\n\n| 1 | 2026-10-11 | clean |\n");
+    // A pointer that leaves the project is not read.
+    write(specs + QStringLiteral("ANTS-9104-d.md"),
+          "# ANTS-9104 \xE2\x80\x94 d\n\n**Status:** accepted.\n\n"
+          "## Cold-eyes loop log\n\n"
+          "Rows live in [x](../../../outside-loop-log.md).\n");
+    write(base + QStringLiteral("/outside-loop-log.md"),
+          "## Cold-eyes loop log\n\n| 1 | 2026-10-09 | clean |\n");
+
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = root;
+    req[QStringLiteral("mode")]       = QStringLiteral("gate_drift");
+    const QJsonObject out = rc.cmdSpecQuery(req).object();
+    ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(out).toJson().toStdString();
+
+    // Without a git repo a dated spec lands in `ungated` with git_error, so
+    // look in every bucket; the loop date is set before git runs.
+    auto loopDate = [&](const QString &name) -> QString {
+        for (const char *bucket : {"stale", "current", "ungated"})
+            for (const QJsonValue &v : out.value(QLatin1String(bucket)).toArray()) {
+                const QJsonObject row = v.toObject();
+                if (row.value(QStringLiteral("path")).toString().endsWith(name))
+                    return row.value(QStringLiteral("last_loop_date")).toString();
+            }
+        return QStringLiteral("<missing row>");
+    };
+    const std::string dump = QJsonDocument(out).toJson().toStdString();
+    EXPECT_EQ(loopDate(QStringLiteral("ANTS-9101-a.md")), QStringLiteral("2026-10-05"))
+        << "the record the loop-log section links to holds the review dates; "
+           "the Status line's date is not one\n" << dump;
+    EXPECT_EQ(loopDate(QStringLiteral("ANTS-9102-b.md")), QString())
+        << "a loop log named in prose, with no heading, is never gated\n" << dump;
+    EXPECT_EQ(loopDate(QStringLiteral("ANTS-9103-c.md")), QStringLiteral("2026-10-07"))
+        << dump;
+    EXPECT_EQ(loopDate(QStringLiteral("ANTS-9105-e.md")), QStringLiteral("2026-10-11"))
+        << dump;
+    EXPECT_EQ(loopDate(QStringLiteral("ANTS-9104-d.md")), QString())
+        << "a loop-log pointer outside the project must not be read\n" << dump;
+}
