@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7121 -->
+<!-- ants-roadmap-id-high-water: ANTS=7122 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -98532,7 +98532,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6611/6612 helpers 2026-11-27.
   Lanes: roadmap-dialog.
 
-- 📋 [ANTS-6965] **Fold the leftover copies the ANTS-6611 and ANTS-6612 helpers found.**
+- ✅ [ANTS-6965] **Fold the leftover copies the ANTS-6611 and ANTS-6612 helpers found.**
   - remotecontrol_roadmap_backfill.cpp: a fifth pass block-end walk;
     use RoadmapParse::passBlockEnd.
   - projectlayoutengine.cpp: its own kFormatMarker copy; a marker version
@@ -98552,6 +98552,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   return true having written nothing. Recommend adding the execOneRow
   guard (refusal "no element at section %1 position %2"), as the other
   setters have; it changes behaviour only in that race.
+  Row 5 built per the user's decision (2026-11-29): setElementPayload
+  now uses execOneRow.
   **Layman:** A few more places repeat the same small piece of roadmap logic; this tidies them.
   Kind: refactor.
   Source: ANTS-6611/6612 helpers 2026-11-27.
@@ -98641,7 +98643,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6613–6617 helpers 2026-11-27.
   Lanes: spec-engines.
 
-- 📋 [ANTS-6973] **Fold the leftover copies the ANTS-6613–6617 helpers found.**
+- ✅ [ANTS-6973] **Fold the leftover copies the ANTS-6613–6617 helpers found.**
   - docintegrity.cpp isDelimiterRow and roadmapmigrate.cpp /
     runtraceverb.cpp cell splitters: use MarkdownScan::tableCells /
     isTableDelimiterRow where the rules agree.
@@ -98656,6 +98658,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   what run_trace get returns for a hand-edited row with no closing pipe
   ('| a | b' gives [a] today, [a,b] folded). Recommend the fold: it
   reads cells as GitHub does; no test covers that path today.
+  Row 1c built per the user's decision (2026-11-29): run_trace reads
+  rows with MarkdownScan::tableCells.
   **Layman:** A few more places repeat small pieces of logic; this tidies them.
   Kind: refactor.
   Source: ANTS-6613–6617 helpers 2026-11-27.
@@ -100834,6 +100838,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** When the audit cannot save its web report, it says why.
   Kind: fix.
   Source: ANTS-6984 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7122] **The e2e scrollback case fails now and then in CI: "a boundary marker fell out of history".**
+  CI run 46281441482 on e3b778fa failed only e2e_cases' lane_scrollback (tools/e2e/cases.sh); a --failed re-run passed, and it passed 3/3 locally offscreen. The commit touched nothing in scrollback or get-text. Find whether wait_text's E2E_TEXT_WAIT_S budget runs out on a slow runner before SCROLL_2_BOT, or get-text lines=400 misses SCROLL_1_TOP; make the case deterministic.
+  **Layman:** One end-to-end test sometimes fails on the CI server though nothing is broken; it should pass every time.
+  Kind: fix.
+  Source: CI run 46281441482 2026-11-29.
 
 ### Readability (2026-11-06 review)
 
@@ -117264,7 +117274,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: close-findings sweep 2026-11-26 (ANTS-6605).
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-6957] **co_change_family's parse budget is a fixed 10 s on a clock started just before rg, so a raised timeout_sec does not raise it.**
+- 🚫 [ANTS-6957] **co_change_family's parse budget is a fixed 10 s on a clock started just before rg, so a raised timeout_sec does not raise it.**
   src/remotecontrol_workspace.cpp cmdCoChangeFamily uses
   2 * kWorkspaceSearchHardKillMs on parseClock; workspace_search and
   cited_by use the caller's budget on the verb's own clock (review row
@@ -117277,6 +117287,9 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   (a) close as not a bug (recommended: no report of the 5 s limit
   cutting a scan short); (b) add timeout_sec 1-30 setting both budgets,
   which changes the ANTS-3368 contract.
+  Closed as not a bug (user decision 2026-11-29): co_change_family
+  declares no timeout_sec, and its rg and parse budgets match the
+  siblings' defaults.
   **Layman:** Giving one search tool more time does not give it more time to read its results.
   Kind: fix.
   Source: close-findings sweep 2026-11-26 (ANTS-6605).

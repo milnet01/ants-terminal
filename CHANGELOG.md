@@ -164,6 +164,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The roadmap store reports a failure, not success, when an element is deleted by another program before its new content is written** (ANTS-6965)
+
+- **run_trace get reads every field of a hand-edited gate-log row that has no closing pipe** (ANTS-6973)
+
 - **audit_run reports html_error when a requested HTML report cannot be written; last_audit_summary reads a -narrow suffix after a dot as narrow; the docs verbs refuse a single-file path that resolves outside the project** (ANTS-6984)
 
 - **After a crash during a save, the next mutation probe clears the leftover temp file in its journal folder, and only that file** (ANTS-6975)
