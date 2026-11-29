@@ -104,10 +104,10 @@ QString buildAppStylesheet(const Theme &theme) {
         // rendered: Qt6's QSS engine loads `image: url(...)` via
         // QPixmap(<path>) which does not accept a `data:` scheme, so the
         // glyph drew nothing AND suppressed the platform fallback, leaving
-        // a blank × on every theme (verified headless 2026-06-11; see
-        // INVESTIGATION_tab_close_x.md). The close glyph is now drawn by
-        // ColoredTabBar, which installs a real themed QToolButton per tab
-        // via setTabButton() (the only mechanism that renders + themes
+        // a blank × on every theme (verified headless; ANTS-2098). The
+        // close glyph is now drawn by ColoredTabBar, which installs a real
+        // themed QToolButton per tab via setTabButton() (the only
+        // mechanism that renders + themes
         // reliably). Colours flow through ColoredTabBar::setCloseGlyphColors
         // from MainWindow::applyTheme, not through this stylesheet.
         "QSplitter::handle { background-color: %4; }"

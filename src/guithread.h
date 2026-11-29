@@ -105,10 +105,9 @@ auto onGuiThread(F &&f) -> std::optional<std::invoke_result_t<F>> {
 // parked in onGuiThread is waiting for this thread, so a bare wait() never
 // returns. Between short waits, deliver the posted marshals: with `worker`
 // refused, its own marshals are released without running their callables.
-// A marshal from any other thread is served normally. Only onGuiThread
-// queues calls on the application object (src/ surveyed 2026-09-11);
-// anything queued there later would run here too. Returns false when the worker has not exited
-// within `timeoutMs`; negative waits forever.
+// A marshal from any other thread is served normally, and so is any other
+// call queued on the application object. Returns false when the worker has
+// not exited within `timeoutMs`; negative waits forever.
 inline bool joinRefusingMarshals(QThread *worker, int timeoutMs = -1) {
     constexpr int kSliceMs = 20;
     const QDeadlineTimer deadline(timeoutMs);

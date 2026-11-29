@@ -3071,10 +3071,10 @@ void TerminalWidget::showSendConfirmation(const QString &objectName,
                                           const QString &preview,
                                           const QString &acceptLabel,
                                           std::function<void()> onAccept) {
-    // 0.7.53 (2026-04-27 indie-review HIGH) — preview must split on
-    // CR + CRLF + LF, not LF only. A clipboard payload using bare
-    // \r as the line terminator (older Mac, some Windows tools, or
-    // an attacker constructing a deceptive preview) would render as
+    // The preview splits on CR, CRLF and LF, not LF only. A clipboard
+    // payload using bare \r as the line terminator (older Mac, some
+    // Windows tools, or an attacker constructing a deceptive preview)
+    // would render as
     // a single line in the dialog while still being multi-line at
     // paste time — the user OKs what they think is one safe line
     // and gets a multi-line script executed. Normalise to \n for

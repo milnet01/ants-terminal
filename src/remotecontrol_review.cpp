@@ -640,8 +640,7 @@ QJsonDocument RemoteControl::corroborateWithRoot(const QJsonObject &req,
     // that a ZERO becomes explainable: two independent reports measured
     // total_findings:0 on healthy runs where every real agreement was missed.
     //
-    // Omitted entirely when there are none, so the happy-path envelope is
-    // byte-identical to before.
+    // Omitted entirely when there are none.
     if (!stats.nearMisses.isEmpty()) {
         QJsonArray nms;
         for (const auto &n : std::as_const(stats.nearMisses)) {

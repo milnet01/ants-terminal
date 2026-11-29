@@ -119,9 +119,8 @@ private slots:
     void showClaudeAutoModelNudge();
 
 private:
-    // ANTS-1181 — setupMenus() was a 947-line block; split per menu so
-    // each TUs-worth of action wiring is independently readable and
-    // navigable. setupMenus() now only calls the per-menu functions.
+    // One setup function per menu, so each menu's action wiring reads on
+    // its own. setupMenus() calls them, then installs the stay-open filter.
     void setupMenus();
     void setupFileMenu();
     void setupEditMenu();

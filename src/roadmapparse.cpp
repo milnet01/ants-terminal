@@ -342,11 +342,10 @@ const QRegularExpression &rxKind() {
 }
 // ANTS-2058 — no `^` anchor. Bullets routinely write their metadata
 // inline as one prose sentence (`Kind: refactor. Lanes: backend tests.
-// Source: …`), so `Lanes:` lands mid-line, not at a line start. The
-// old `^\\s*` anchor matched only line-leading `Lanes:` and returned
-// lanes:[] for every inline bullet — while rxKind worked purely because
-// `Kind:` happened to sit first. Match `Lanes:` anywhere; a following
-// declaration on the same line ends the value (see the extraction site).
+// Source: …`), so `Lanes:` lands mid-line, not at a line start, and a
+// `^` anchor would return lanes:[] for every inline bullet. Match
+// `Lanes:` anywhere; a following declaration on the same line ends the
+// value (see the extraction site).
 // ANTS-3407 — deliberately NOT CaseInsensitive (unlike the anchored
 // Layman:/Evidence: labels). Because this pattern is un-anchored,
 // case-insensitivity would match a lowercase "lanes:" occurring mid-prose
