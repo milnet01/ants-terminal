@@ -41,7 +41,8 @@ bool VtStream::start(const QString &shell, const QString &workDir, int rows, int
     // or drain error on a dead master. Rare either way, hence a log warning
     // rather than a UI banner.
     connect(m_pty, &Pty::writeLost, this, [this](qint64 bytes) {
-        qWarning("VtStream: PTY dropped %lld byte(s) on write overflow",
+        qWarning("VtStream: PTY dropped %lld byte(s): write queue full, "
+                 "or the PTY master is dead",
                  static_cast<long long>(bytes));
         // ANTS-5075 — the rest of a paste cannot arrive whole now; drop it
         // rather than hold it.
