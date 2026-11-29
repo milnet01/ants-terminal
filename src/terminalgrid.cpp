@@ -219,6 +219,7 @@ TerminalGrid::TerminalGrid(int rows, int cols)
 //   B → "B|<promptId>"
 //   C → "C|<promptId>"
 //   D → "D|<promptId>|<exitCode>"
+//   D with an empty exit-code field ("133;D;;aid=…") → "D|<promptId>"
 //
 // The promptId binds sequential markers to the same shell-side prompt
 // instance — a malicious process can't replay a captured `D|123|0` HMAC
@@ -1391,8 +1392,9 @@ void TerminalGrid::handleOsc(const std::string &payload, bool truncated) {
         switch (marker) {
         case 'A': // Prompt start
             m_shellIntegState = 'A';
-            m_promptRegions.push_back({globalLine, globalLine, false, 0, 0, false, 0, 0, -1,
-                                       m_nextPromptRegionId++});
+            m_promptRegions.push_back({.startLine = globalLine,
+                                       .endLine = globalLine,
+                                       .id = m_nextPromptRegionId++});
             break;
         case 'B': // Command start (end of prompt)
             m_shellIntegState = 'B';

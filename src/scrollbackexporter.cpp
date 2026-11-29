@@ -89,6 +89,9 @@ bool ScrollbackExporter::open() {
     m_evictedAtOpen = evictedLines();
 
     qint64 castTimestamp = 0;
+    // A block with no end time puts its output 0.1 s after the command echo
+    // at 0.0. asciicast only needs times that never go backwards; 0.1 is the
+    // value the old exportBlockAsCast used, kept for ANTS-5078 INV-3.
     double castDurationSec = 0.1;
     if (m_request.format == Format::Cast) {
         const auto &regions = m_grid.promptRegions();
@@ -192,6 +195,9 @@ bool ScrollbackExporter::writeLine(const std::vector<Cell> &cells,
         // non-empty line proves it is not trailing.
         QString line = lineText(cells, combining, m_cols);
         while (line.endsWith(' ')) line.chop(1);
+        // m_next is this line's index. A text export always starts at line 0,
+        // so m_next > 0 means "not the first line"; a ranged text export
+        // starting past 0 would need its own first-line flag.
         if (m_next > 0) ++m_pendingNewlines;
         if (line.isEmpty()) return true;
         QByteArray bytes(m_pendingNewlines, '\n');
