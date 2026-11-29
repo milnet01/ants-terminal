@@ -49,6 +49,9 @@ Split the policy out of the modal dialog into a pure, unit-testable
 - **INV-8 (ANTS-6967)** — URL quick-select opens an OSC 8 link through
   `openHyperlink`, as a click does. Picking a link whose verdict is not `None`
   shows the warning; Cancel leaves it closed, Open opens it once.
+- **INV-9 (ANTS-6977)** — URL quick-select opens every detected link the way
+  a click does (`openUrlSpan`): an OSC 8 `mailto:` link opens rather than being copied.
+  Only the SHA, IP and email matches quick-select adds are copied.
 
 ## Test
 
@@ -58,3 +61,4 @@ scrape of `terminalwidget.h`. INV-8 drives a `TerminalWidget` headless: it
 feeds an OSC 8 link ("click here" over a raw public IP), enters quick-select,
 presses the label key, and answers the warning from a timer inside its event
 loop. A `QDesktopServices` URL handler records what opens, so no browser runs.
+INV-9 feeds an OSC 8 `mailto:` link the same way and checks it opens.

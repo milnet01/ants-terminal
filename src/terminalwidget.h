@@ -579,6 +579,10 @@ private:
     // event loop, and output during it can clear the span cache a caller's
     // reference points into.
     void openHyperlink(UrlSpan span, int globalLine);
+    // Opens a detected link as a click does: a bare file path through
+    // openFileAtPath, every other span through openHyperlink. Ctrl+Click, the
+    // context menu's Open Link and URL quick-select all go through here.
+    void openUrlSpan(UrlSpan span, int globalLine);
 
 public:
     // Test-only probes (the *ForTest convention): the cell columns, inclusive,
@@ -1220,7 +1224,9 @@ private:
 
     // URL quick-select mode
     bool m_urlQuickSelectActive = false;
-    struct QuickSelectLabel { int globalLine = 0; int startCol = 0; int endCol = 0; QString url; QString label; bool isFilePath = false; bool isOsc8 = false; };
+    // isLink: the label is a detected link (a UrlSpan), not a SHA, IP or email
+    // match, which is copied instead.
+    struct QuickSelectLabel { int globalLine = 0; int startCol = 0; int endCol = 0; QString url; QString label; bool isFilePath = false; bool isOsc8 = false; bool isLink = false; };
     std::vector<QuickSelectLabel> m_quickSelectLabels;
     QString m_quickSelectInput;
 

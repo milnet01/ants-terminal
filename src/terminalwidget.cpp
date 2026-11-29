@@ -2010,14 +2010,12 @@ void TerminalWidget::keyPressEvent(QKeyEvent *event) {
                     // A copy: exitUrlQuickSelect clears the vector `match` is in.
                     const QuickSelectLabel ql = match;
                     exitUrlQuickSelect();
-                    if (ql.isFilePath) {
-                        openFileAtPath(ql.url);
-                    } else if (ql.url.startsWith("http://") || ql.url.startsWith("https://")) {
-                        // ANTS-6967 — the click's route, so an OSC 8 link gets
-                        // the same lookalike-link check.
-                        openHyperlink(UrlSpan{ql.startCol, ql.endCol, ql.url,
-                                              false, ql.isOsc8},
-                                      ql.globalLine);
+                    if (ql.isLink) {
+                        // ANTS-6967, ANTS-6977 — the click's route, so a link
+                        // gets the same checks and opens as a click opens it.
+                        openUrlSpan(UrlSpan{ql.startCol, ql.endCol, ql.url,
+                                            ql.isFilePath, ql.isOsc8},
+                                    ql.globalLine);
                     } else {
                         // Non-URL match (SHA, IP, email) — copy to clipboard
                         clipboardguard::writeText(ql.url,
@@ -4006,11 +4004,7 @@ void TerminalWidget::mousePressEvent(QMouseEvent *event) {
             const auto &spans = urlSpansForLine(cell.x());
             for (const auto &s : spans) {
                 if (cell.y() >= s.startCol && cell.y() <= s.endCol) {
-                    if (s.isFilePath) {
-                        openFileAtPath(s.url);
-                    } else {
-                        openHyperlink(s, cell.x());
-                    }
+                    openUrlSpan(s, cell.x());
                     return;
                 }
             }
@@ -4851,6 +4845,11 @@ void TerminalWidget::openHyperlink(UrlSpan span, int globalLine) {
     QDesktopServices::openUrl(QUrl(span.url));
 }
 
+void TerminalWidget::openUrlSpan(UrlSpan span, int globalLine) {
+    if (span.isFilePath) openFileAtPath(span.url);
+    else openHyperlink(std::move(span), globalLine);
+}
+
 void TerminalWidget::openFileAtPath(const QString &path) {
     // Parse path:line:col format
     QString filePath = path;
@@ -5450,6 +5449,7 @@ void TerminalWidget::enterUrlQuickSelect() {
             ql.url = s.url;
             ql.isFilePath = s.isFilePath;
             ql.isOsc8 = s.isOsc8;
+            ql.isLink = true;
             ql.label = labels.mid(labelIdx, 1);
             m_quickSelectLabels.push_back(ql);
             ++labelIdx;
@@ -6117,8 +6117,7 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent *event) {
         if (cell.y() >= s.startCol && cell.y() <= s.endCol) {
             QAction *openUrl = menu.addAction("Open Link");
             connect(openUrl, &QAction::triggered, this, [s, ctxLine, this]() {
-                if (s.isFilePath) openFileAtPath(s.url);
-                else openHyperlink(s, ctxLine);
+                openUrlSpan(s, ctxLine);
             });
             QAction *copyUrl = menu.addAction("Copy Link");
             connect(copyUrl, &QAction::triggered, this, [s]() {

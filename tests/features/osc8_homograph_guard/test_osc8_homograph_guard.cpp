@@ -2,7 +2,7 @@
 //
 // INV-1..6: pure classification of the OSC 8 phishing guard — no widget, no
 // modal dialog. classifyHyperlink is a static policy function split out of
-// openHyperlink. INV-8 drives a widget headless and answers the dialog.
+// openHyperlink. INV-8 and INV-9 drive a widget headless and answer the dialog.
 
 #include <gtest/gtest.h>
 #include "terminalwidget.h"
@@ -109,6 +109,7 @@ TEST(Osc8HomographGuard, Inv7OpenHyperlinkTakesSpanByValue) {
 namespace {
 
 constexpr const char *kHiddenUrl = "http://203.0.113.7/payload";
+constexpr const char *kSchemes[] = {"http", "https", "mailto"};
 
 struct QuickSelectHarness {
     TerminalWidget w;
@@ -116,17 +117,19 @@ struct QuickSelectHarness {
     Osc8UrlRecorder recorder;
     QString dialogTitle;   // the warning's title, empty when none was shown
 
-    QuickSelectHarness() {
+    // One OSC 8 link on screen: `text` over `url`.
+    explicit QuickSelectHarness(const char *url = kHiddenUrl,
+                                const char *text = "click here") {
         w.grid()->resize(6, 60);
-        QDesktopServices::setUrlHandler(QStringLiteral("http"), &recorder, "open");
-        QDesktopServices::setUrlHandler(QStringLiteral("https"), &recorder, "open");
-        const std::string link = std::string("\x1B]8;;") + kHiddenUrl +
-                                 "\x07" "click here" "\x1B]8;;\x07\r\n";
+        for (const char *scheme : kSchemes)
+            QDesktopServices::setUrlHandler(QString::fromLatin1(scheme), &recorder, "open");
+        const std::string link = std::string("\x1B]8;;") + url + "\x07" + text +
+                                 "\x1B]8;;\x07\r\n";
         parser.feed(link.data(), static_cast<int>(link.size()));
     }
     ~QuickSelectHarness() {
-        QDesktopServices::unsetUrlHandler(QStringLiteral("http"));
-        QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+        for (const char *scheme : kSchemes)
+            QDesktopServices::unsetUrlHandler(QString::fromLatin1(scheme));
     }
 
     // Quick-select, press the only label ("a"), and answer any warning with
@@ -171,6 +174,18 @@ TEST(Osc8HomographGuard, Inv8QuickSelectOpensAfterConfirm) {
         << "quick-select opened the OSC 8 link without the lookalike-link check";
     ASSERT_EQ(h.recorder.opened.size(), 1u);
     EXPECT_EQ(h.recorder.opened.front().toString().toStdString(), kHiddenUrl);
+}
+
+// INV-9 (ANTS-6977) — quick-select opens a non-http OSC 8 link as a click
+// does, not copy it. "email me" holds no address, so no email label competes.
+TEST(Osc8HomographGuard, Inv9QuickSelectOpensMailtoLinkAsAClickDoes) {
+    QuickSelectHarness h("mailto:someone@example.com", "email me");
+    h.pickOnlyLabel(QMessageBox::Open);
+    EXPECT_TRUE(h.dialogTitle.isEmpty()) << "a mailto: link needs no warning";
+    ASSERT_EQ(h.recorder.opened.size(), 1u)
+        << "quick-select did not open the mailto: link a click opens";
+    EXPECT_EQ(h.recorder.opened.front().toString().toStdString(),
+              "mailto:someone@example.com");
 }
 
 // AUTOMOC: Osc8UrlRecorder is a QObject declared in this file.
