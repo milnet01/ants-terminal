@@ -397,8 +397,59 @@ static EditResult appendTableRow(QStringList lines, int headerLine, int sepLine,
     return r;
 }
 
-// The loop log is bullet-shaped: insert `bullet` at the end the existing rows
-// run towards. `fence` is the file's fence mask.
+// ANTS-6361 — the loop log's latest row is a `### <label>` heading with prose
+// under it, so the new row is one too: `### <label>`, then `body` as prose.
+// `firstHeading` and `lastHeading` are the section's first and last `### `
+// lines; they decide the row order, as the first and last bullets do.
+static EditResult appendHeadingRow(QStringList lines, int hdr, int loopEnd,
+                                   int firstHeading, int lastHeading,
+                                   const QString &label, const QString &body,
+                                   bool ewn) {
+    if (label.trimmed().isEmpty())
+        return fail(QStringLiteral("bad_args"),
+                    QStringLiteral(
+                        "spec_log: this loop log's rows are `### <label>` "
+                        "headings, so append_loop needs `label` for the "
+                        "heading. Nothing was written."));
+    QStringList row{QStringLiteral("### ") + label};
+    if (!body.trimmed().isEmpty()) row << QString() << body;
+    QString rowOrder = QStringLiteral("ambiguous");
+    if (lastHeading > firstHeading) {
+        const int c = slBulletOrder(lines.at(firstHeading),
+                                    lines.at(lastHeading));
+        if (c != 0)
+            rowOrder = c < 0 ? QStringLiteral("oldest_first")
+                             : QStringLiteral("newest_first");
+    }
+    int at;          // where the row's first line goes
+    int headingAt;   // where its `### ` line lands
+    if (rowOrder == QStringLiteral("newest_first")) {
+        // Above the first heading, with a blank line after the row.
+        at = firstHeading;
+        headingAt = at;
+        row << QString();
+    } else {
+        // After the section's last non-blank line, one blank line apart.
+        int last = hdr;
+        for (int i = loopEnd - 1; i > hdr; --i)
+            if (!lines.at(i).trimmed().isEmpty()) { last = i; break; }
+        row.prepend(QString());
+        at = last + 1;
+        headingAt = at + 1;   // below the blank separator
+    }
+    for (int k = 0; k < row.size(); ++k) lines.insert(at + k, row.at(k));
+    EditResult r;
+    r.ok = true;
+    r.content = fromLines(lines, ewn);
+    r.line = headingAt + 1;   // 1-based
+    r.rowShape = QStringLiteral("heading");
+    r.rowOrder = std::move(rowOrder);
+    return r;
+}
+
+// The loop log is not a table: its rows are `- **<label>** — <body>` bullets,
+// or `### <label>` headings (appendHeadingRow). Insert the new row at the end
+// the existing rows run towards. `fence` is the file's fence mask.
 static EditResult appendBulletRow(QStringList lines, int hdr, int loopEnd,
                                   const QVector<bool> &fence,
                                   const QString &label, const QString &body,
@@ -417,9 +468,9 @@ static EditResult appendBulletRow(QStringList lines, int hdr, int loopEnd,
                         "log, or convert the section to a table first. "
                         "Nothing was written."));
 
-    // ANTS-6361 — a log whose latest row is a `### <label>` heading with
-    // prose under it takes a heading row. A bullet there was glued to the
-    // last heading's prose, in a layout no other row used.
+    // ANTS-6361 — a log whose latest row is a `### <label>` heading takes a
+    // heading row. A bullet there was glued to the last heading's prose, in
+    // a layout no other row used.
     int firstHeading = -1, lastHeading = -1, lastBullet = -1;
     for (int i = hdr + 1; i < loopEnd; ++i) {
         if (fence.at(i)) continue;
@@ -430,44 +481,9 @@ static EditResult appendBulletRow(QStringList lines, int hdr, int loopEnd,
             lastBullet = i;
         }
     }
-    if (lastHeading > lastBullet) {
-        if (label.trimmed().isEmpty())
-            return fail(QStringLiteral("bad_args"),
-                        QStringLiteral(
-                            "spec_log: this loop log's rows are `### <label>` "
-                            "headings, so append_loop needs `label` for the "
-                            "heading. Nothing was written."));
-        QStringList row{QStringLiteral("### ") + label};
-        if (!body.trimmed().isEmpty()) row << QString() << body;
-        QString rowOrder = QStringLiteral("ambiguous");
-        if (lastHeading > firstHeading) {
-            const int c = slBulletOrder(lines.at(firstHeading),
-                                        lines.at(lastHeading));
-            if (c != 0)
-                rowOrder = c < 0 ? QStringLiteral("oldest_first")
-                                 : QStringLiteral("newest_first");
-        }
-        int at;
-        if (rowOrder == QStringLiteral("newest_first")) {
-            at = firstHeading;
-            row << QString();
-        } else {
-            // After the section's last non-blank line, one blank line apart.
-            int last = hdr;
-            for (int i = loopEnd - 1; i > hdr; --i)
-                if (!lines.at(i).trimmed().isEmpty()) { last = i; break; }
-            row.prepend(QString());
-            at = last + 1;
-        }
-        for (int k = 0; k < row.size(); ++k) lines.insert(at + k, row.at(k));
-        EditResult r;
-        r.ok = true;
-        r.content = fromLines(lines, ewn);
-        r.line = (rowOrder == QStringLiteral("newest_first") ? at : at + 1) + 1;
-        r.rowShape = QStringLiteral("heading");
-        r.rowOrder = std::move(rowOrder);
-        return r;
-    }
+    if (lastHeading > lastBullet)
+        return appendHeadingRow(std::move(lines), hdr, loopEnd, firstHeading,
+                                lastHeading, label, body, ewn);
 
     if (label.trimmed().isEmpty() && body.trimmed().isEmpty())
         return fail(QStringLiteral("bad_args"),

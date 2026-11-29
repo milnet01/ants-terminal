@@ -99,6 +99,69 @@ static QVector<bool> inlineCodeMask(const QString &text) {
     return mask;
 }
 
+// ANTS-3665 — lift the `*Test:*` clause out of a bullet-form invariant body
+// and return it; `invBody` keeps the rest. Empty when the body declares no
+// clause. specs.md § 6 promises `test_surface` from BOTH forms, but only the
+// table branch delivered it, so every bullet-form spec — which is nearly all
+// of them — returned the clause buried in `body` and the field absent.
+// ANTS-3662's `invariant_no_test` check cannot be asked of a parser that
+// never extracts one.
+//
+// The clause ends at its PARAGRAPH, not at the end of the invariant. Bullets
+// here routinely carry further paragraphs arguing why the invariant is shaped
+// as it is; that prose is about the invariant, not about how to test it. It
+// stays in `body`, which is why this splices the clause out rather than
+// truncating at it — nothing is lost either way.
+static QString takeTestClause(QString &invBody) {
+    static const QRegularExpression testRe(
+        QStringLiteral(R"(\*Test:\*\s*)"));
+    // ANTS-3676 — the first marker OUTSIDE an inline code span. A quoted
+    // mention is the document talking about the marker, not declaring one.
+    // ANTS-5758 — the clause also ends at a *Breaks when:* (or an older
+    // spec's *Broken by:*) marker. specs.md § 7's skeleton puts it on the
+    // next line of the same paragraph, and lifting it into test_surface made
+    // command_test_no_expectation read the breaking condition as the
+    // command's result.
+    static const QRegularExpression breaksRe(
+        QStringLiteral(R"(\*(?:Breaks when|Broken by):\*)"));
+    const QVector<bool> quoted = inlineCodeMask(invBody);
+    QRegularExpressionMatch testM;
+    auto tit = testRe.globalMatch(invBody);
+    while (tit.hasNext()) {
+        const auto m = tit.next();
+        if (!quoted.value(m.capturedStart())) {
+            testM = m;
+            break;
+        }
+    }
+    if (!testM.hasMatch()) return QString();
+
+    const int clauseFrom = testM.capturedEnd();
+    const int para = invBody.indexOf(QStringLiteral("\n\n"), clauseFrom);
+    int clauseTo = para >= 0 ? para : invBody.size();
+    auto mit = breaksRe.globalMatch(invBody, clauseFrom);
+    while (mit.hasNext()) {
+        const auto m = mit.next();
+        if (m.capturedStart() >= clauseTo) break;
+        if (!quoted.value(m.capturedStart())) {
+            clauseTo = m.capturedStart();
+            break;
+        }
+    }
+    const QString testSurface =
+        invBody.mid(clauseFrom, clauseTo - clauseFrom).trimmed();
+
+    // The rest: the prose before the clause, then any paragraphs after it.
+    QString head = invBody.left(testM.capturedStart()).trimmed();
+    const QString tail = invBody.mid(clauseTo).trimmed();
+    if (!tail.isEmpty()) {
+        if (!head.isEmpty()) head += QStringLiteral("\n\n");
+        head += tail;
+    }
+    invBody = head;
+    return testSurface;
+}
+
 InvariantsSection invariantsSection(const QString &body) {
     // ANTS-4115 — the heading's TEXT must CONTAIN the word "invariants"; it need
     // not BEGIN with it. OneUp writes `## 5. Correctness invariants` in all 13 of
@@ -277,8 +340,8 @@ QJsonObject parseSpecBody(const QString &body) {
                 // preceding a subheading swallowed the heading and the prose
                 // under it — and the pattern that triggers it, grouping
                 // withdrawn invariants under their own `###`, is what the
-                // permanent-id rule in specs.md pushes authors toward. The
-                // `*Test:*` splice below inherits the clamp, since it operates
+                // permanent-id rule in specs.md pushes authors toward.
+                // takeTestClause below inherits the clamp, since it operates
                 // on whatever this body turned out to be.
                 static const QRegularExpression headingRe(
                     QStringLiteral(R"(^#{1,6}\s)"),
@@ -298,70 +361,7 @@ QJsonObject parseSpecBody(const QString &body) {
                     }
                 }
 
-                // ANTS-3665 — lift the `*Test:*` clause into its own field.
-                // specs.md § 6 promises `test_surface` from BOTH forms, but
-                // only the table branch above delivered it, so every
-                // bullet-form spec — which is nearly all of them — returned
-                // the clause buried in `body` and the field absent. ANTS-3662's
-                // `invariant_no_test` check cannot be asked of a parser that
-                // never extracts one.
-                //
-                // The clause ends at its PARAGRAPH, not at the end of the
-                // invariant. Bullets here routinely carry further paragraphs
-                // arguing why the invariant is shaped as it is; that prose is
-                // about the invariant, not about how to test it. It stays in
-                // `body`, which is why this splices the clause out rather than
-                // truncating at it — nothing is lost either way.
-                static const QRegularExpression testRe(
-                    QStringLiteral(R"(\*Test:\*\s*)"));
-                // ANTS-3676 — the first marker OUTSIDE an inline code span.
-                // A quoted mention is the document talking about the marker,
-                // not declaring one.
-                // ANTS-5758 — the clause also ends at a *Breaks when:* (or an
-                // older spec's *Broken by:*) marker. specs.md § 7's skeleton
-                // puts it on the next line of the same paragraph, and lifting
-                // it into test_surface made command_test_no_expectation read
-                // the breaking condition as the command's result.
-                static const QRegularExpression breaksRe(
-                    QStringLiteral(R"(\*(?:Breaks when|Broken by):\*)"));
-                const QVector<bool> quoted = inlineCodeMask(invBody);
-                QRegularExpressionMatch testM;
-                {
-                    auto tit = testRe.globalMatch(invBody);
-                    while (tit.hasNext()) {
-                        const auto m = tit.next();
-                        if (!quoted.value(m.capturedStart())) {
-                            testM = m;
-                            break;
-                        }
-                    }
-                }
-                QString testSurface;
-                if (testM.hasMatch()) {
-                    const int clauseFrom = testM.capturedEnd();
-                    const int para =
-                        invBody.indexOf(QStringLiteral("\n\n"), clauseFrom);
-                    int clauseTo = para >= 0 ? para : invBody.size();
-                    auto mit = breaksRe.globalMatch(invBody, clauseFrom);
-                    while (mit.hasNext()) {
-                        const auto m = mit.next();
-                        if (m.capturedStart() >= clauseTo) break;
-                        if (!quoted.value(m.capturedStart())) {
-                            clauseTo = m.capturedStart();
-                            break;
-                        }
-                    }
-                    testSurface =
-                        invBody.mid(clauseFrom, clauseTo - clauseFrom).trimmed();
-
-                    QString head = invBody.left(testM.capturedStart()).trimmed();
-                    const QString tail = invBody.mid(clauseTo).trimmed();
-                    if (!tail.isEmpty()) {
-                        if (!head.isEmpty()) head += QStringLiteral("\n\n");
-                        head += tail;
-                    }
-                    invBody = head;
-                }
+                const QString testSurface = takeTestClause(invBody);
 
                 QJsonObject inv;
                 inv["id"]   = starts[i].first;

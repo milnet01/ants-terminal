@@ -9,7 +9,7 @@ across five sites:
 - `grep --exclude-dir=…`     (the `kGrepExcl` shell expression)
 - `trivy --skip-dirs …`      (a hardcoded CSV)
 - `cppcheck -i …`            (a `for d in build build-* …` runtime loop)
-- `FeatureCoverage` walk     (the `kSkipTopDirs` `QSet`)
+- `FeatureCoverage` walk     (the `kSkipDirNames` `QSet`)
 
 The copies drifted. trivy's static CSV listed `build,build-test,
 build-release,build-asan` and silently missed `build-fast` /
@@ -53,7 +53,7 @@ trusted local path needs no scheme gate).
   exclusions through `AuditEngine` — no hardcoded `--skip-dirs
   build,build-test…` literal and no inline `for d in build build-*
   node_modules .audit_cache` loop remain.
-- **INV-7** `featurecoverage.cpp` derives `kSkipTopDirs` from
+- **INV-7** `featurecoverage.cpp` derives `kSkipDirNames` from
   `AuditEngine::excludedDirNames()` (no hand-maintained duplicate list).
 - **INV-8** the `qt_openurl_unchecked` rule recognises `fromLocalFile` /
   `QUrl::fromLocalFile` as a validated-source idiom.

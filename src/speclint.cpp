@@ -631,6 +631,10 @@ void checkHeaderBlock(const QStringList &lines, const QVector<bool> &fence,
     bool inField = false;
     for (int i = 0; i < end; ++i) {
         if (isFenced(i)) continue;
+        // Any mention counts, by design: specs carry the line both as prose
+        // after the header (spec-format.md § 5.6) and as a `**Layman:**`
+        // field, so a match on one form would fail the other.
+        // spec-format.md's conformance table records this check as Partial.
         if (lines[i].contains(QLatin1String("layman"), Qt::CaseInsensitive))
             layman = true;
         const auto m = fieldRe.match(lines[i]);

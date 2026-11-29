@@ -88,6 +88,10 @@ EditResult appendStatus(const QString &content, const QString &text);
 // Where the section holds bullets, `label` + `body` render the bullet, and
 // `cells` supplied anyway refuses `bad_args` rather than being dropped, as
 // do an empty `label` and `body` together.
+// ANTS-6361 — where the section's latest row is a `### <label>` heading, the
+// new row is a heading too: `### <label>`, then `body` as prose under it
+// (`rowShape` "heading"). It needs a `label`; without one it refuses
+// `bad_args`.
 //
 // The empty-section case deliberately still writes a BULLET rather than
 // synthesising a table: the column set belongs to the project's format
