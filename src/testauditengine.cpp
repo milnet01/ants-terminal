@@ -757,7 +757,10 @@ QString stripCxxLiteralsAndComments(const QString &src) {
                  CharLit,  RawString };
     State st = Normal;
     QString rawDelim;             // captured between R"<delim>( and )<delim>"
-    int rawDelimMatched = 0;      // progress into )<delim>" closer
+    // Progress into the )<delim>" closer: 0 = idle, 1 = saw ')',
+    // k+1 = also matched the first k delimiter chars, so the next one
+    // expected is rawDelim[rawDelimMatched - 1].
+    int rawDelimMatched = 0;
     for (int i = 0; i < src.size(); ++i) {
         const QChar c = src[i];
         const QChar n = (i + 1 < src.size()) ? src[i+1] : QChar();
@@ -922,6 +925,8 @@ QString stripCxxLiteralsAndComments(const QString &src) {
 
 // Pre-pass scan one file against the pattern set; return up to N
 // findings as JSON objects (file, line, pattern_id, dimension).
+// `rxs` must be g_kPrePatterns() compiled one-for-one, in order: rxs[i]'s
+// id, dimension and language gate are read from g_kPrePatterns().at(i).
 QJsonArray prePassFile(const QString &path,
                        const QVector<QRegularExpression> &rxs,
                        int capRemaining) {
@@ -1736,24 +1741,24 @@ SynthResult synthesize(const SynthRequest &req) {
     // with no prose tags, but that's no worse than receiving fewer
     // chunks — and dropping the file via reports_dir_empty was worse.
     QDir dir(canonDir);
-    QStringList md = dir.entryList({QStringLiteral("*.md"),
+    QStringList reportFiles = dir.entryList({QStringLiteral("*.md"),
                                     QStringLiteral("*.json")},
                                    QDir::Files);
-    if (md.isEmpty()) {
+    if (reportFiles.isEmpty()) {
         r.ok = false; r.code = QStringLiteral("reports_dir_empty");
         r.error = QStringLiteral(
             "test_audit_synthesis_prompt: reports_dir \"%1\" contains "
             "no *.md or *.json files at top level").arg(req.reportsDir);
         return r;
     }
-    r.chunksTotal = md.size();
+    r.chunksTotal = reportFiles.size();
     // ANTS-5102 — a bounded number of reports is read; chunksTotal keeps the
     // true count and `truncated` says the rest were left out.
     constexpr qsizetype kMaxSynthReports = 1000;
-    const bool reportsCapped = md.size() > kMaxSynthReports;
+    const bool reportsCapped = reportFiles.size() > kMaxSynthReports;
     bool summaryCapped = false;   // the top_dimensions / file_index caps
     if (reportsCapped) {
-        md = md.mid(0, kMaxSynthReports);
+        reportFiles = reportFiles.mid(0, kMaxSynthReports);
         r.truncated = true;
     }
 
@@ -1776,10 +1781,10 @@ SynthResult synthesize(const SynthRequest &req) {
     // "top-N by max-finding-count" pick. Computed during pass 1 so we
     // don't re-scan.
     QList<int> findingCountByChunk;
-    findingCountByChunk.reserve(md.size());
+    findingCountByChunk.reserve(reportFiles.size());
     QStringList contentsByChunk;
-    contentsByChunk.reserve(md.size());
-    for (const QString &m : md) {
+    contentsByChunk.reserve(reportFiles.size());
+    for (const QString &m : reportFiles) {
         QFile f(dir.absoluteFilePath(m));
         if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
             contentsByChunk.append(QString());
@@ -1903,7 +1908,7 @@ SynthResult synthesize(const SynthRequest &req) {
     QTextStream ts(&prompt);
     ts << "# Test-Audit Synthesis\n\n";
     ts << "Mode: " << mode << "\n";
-    ts << "Reports: " << md.size() << " chunk(s) at "
+    ts << "Reports: " << reportFiles.size() << " chunk(s) at "
        << req.reportsDir << "\n\n";
 
     // Shared helper: render summary stats block (top_dimensions +
@@ -1938,7 +1943,7 @@ SynthResult synthesize(const SynthRequest &req) {
                << " ref(s)\n";
         }
         if (reportsCapped) {
-            ts << "\n*(only the first " << md.size() << " of " << r.chunksTotal
+            ts << "\n*(only the first " << reportFiles.size() << " of " << r.chunksTotal
                << " chunk reports were read.)*\n";
         }
         if (summaryCapped) {
@@ -1946,8 +1951,8 @@ SynthResult synthesize(const SynthRequest &req) {
                   "pass mode:\"full\" for the verbatim chunk reports.)*\n";
         }
         ts << "\n## Chunk inventory\n\n";
-        for (int i = 0; i < md.size(); ++i) {
-            ts << "- " << md.at(i)
+        for (int i = 0; i < reportFiles.size(); ++i) {
+            ts << "- " << reportFiles.at(i)
                << " (" << findingCountByChunk.at(i) << " findings)\n";
         }
     };
@@ -1960,18 +1965,18 @@ SynthResult synthesize(const SynthRequest &req) {
         if (limit == 0) limit = 5;           // default for unset
         const int offset = qMax(0, req.offset);
         const int end = (limit < 0)
-            ? md.size()
-            : qMin(md.size(), offset + limit);
+            ? reportFiles.size()
+            : qMin(reportFiles.size(), offset + limit);
         ts << "Per-chunk reports (each fenced for prompt-injection "
               "defence — INV-8):\n\n";
         for (int i = offset; i < end; ++i) {
-            const QString &m = md.at(i);
+            const QString &m = reportFiles.at(i);
             ts << "<chunk_report file=\"" << m.toHtmlEscaped() << "\">\n"
                << contentsByChunk.at(i) << "\n</chunk_report>\n\n";
             ++r.reportsRead;
         }
         r.chunksReturned = end - offset;
-        if (end < md.size()) {
+        if (end < reportFiles.size()) {
             r.nextOffset = end;
             r.truncatedByLimit = true;
         } else {
@@ -1986,10 +1991,10 @@ SynthResult synthesize(const SynthRequest &req) {
         renderSummaryBlock();
         int topN = req.limit;
         if (topN == 0) topN = 3;
-        else if (topN < 0) topN = static_cast<int>(md.size());
+        else if (topN < 0) topN = static_cast<int>(reportFiles.size());
         QList<QPair<int /*count*/, int /*idx*/>> ranked;
-        ranked.reserve(md.size());
-        for (int i = 0; i < md.size(); ++i)
+        ranked.reserve(reportFiles.size());
+        for (int i = 0; i < reportFiles.size(); ++i)
             ranked.append({findingCountByChunk.at(i), i});
         std::sort(ranked.begin(), ranked.end(),
                   [](const auto &a, const auto &b) {
@@ -2003,7 +2008,7 @@ SynthResult synthesize(const SynthRequest &req) {
               "defence — INV-8):\n\n";
         for (int i = 0; i < n; ++i) {
             const int idx = ranked.at(i).second;
-            const QString &m = md.at(idx);
+            const QString &m = reportFiles.at(idx);
             ts << "<chunk_report file=\"" << m.toHtmlEscaped() << "\">\n"
                << contentsByChunk.at(idx) << "\n</chunk_report>\n\n";
             ++r.reportsRead;
@@ -2014,7 +2019,7 @@ SynthResult synthesize(const SynthRequest &req) {
         // mode:"summary" — counts + top-N pointers + severity
         // histograms; no fenced bundle. Output target ≤ 16 KiB.
         renderSummaryBlock();
-        r.reportsRead = md.size();
+        r.reportsRead = reportFiles.size();
         r.chunksReturned = 0;
         r.nextOffset = -1;
     }
@@ -2277,8 +2282,8 @@ QJsonArray parseActionableFindings(const QStringList &reports) {
                 text.remove(trailingCountRx);
                 // A header naming no known dimension keeps its own text, so
                 // a finding under it still carries a dimension.
-                const QString canon = dimensionInHeader(text);
-                curDim = canon.isEmpty() ? text.trimmed() : canon;
+                const QString knownDim = dimensionInHeader(text);
+                curDim = knownDim.isEmpty() ? text.trimmed() : knownDim;
                 continue;
             }
             const QRegularExpressionMatch m = findingRx.match(line);
