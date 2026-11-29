@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Four leftover copies of roadmap parsing and store code now call the shared helpers** (ANTS-6965)
+
 - **get_text refuses with code no_window when no terminal resolves, as recent_errors and last_selection do** (ANTS-6945)
 
 - **The PTY write-loss log warning names both causes: a full write queue or a PTY that has gone away** (ANTS-6927)
@@ -161,6 +163,20 @@ for security-relevant changes.
   The next query reads the files again.
 
 ### Fixed
+
+- **Fold Output in the right-click menu, the fold shortcut and the gutter click work only on blocks that show a fold triangle** (ANTS-6969)
+
+- **spec_query, spec_lint and spec_log no longer take a fenced example for a spec's Invariants section, and append_inv writes into the same section its duplicate check reads** (ANTS-6972)
+
+- **test_audit_fold_in names the caller_cwd path it refused, as the other test_audit verbs do** (ANTS-6973)
+
+- **The hook installer accepts a hooks folder whose name holds a quote or backslash, and uninstall leaves alone a same-named hook kept in another folder** (ANTS-6974)
+
+- **workspace_search gives the hidden-folder hint only when a search found nothing at all, the same way in every mode** (ANTS-6958)
+
+- **Debt-sweep's triage prompt gives guidance for stale TODOs, code after a return, dead lint suppressions, packaging version drift and mismatched dependency pins** (ANTS-6961)
+
+- **The Roadmap window and the roadmap store agree on which docs/roadmap/ files are archives: a name with a leading zero or a trailing newline is skipped** (ANTS-6964)
 
 - **In Review Changes, every clickable file name jumps somewhere: new files past the New files section's limit are listed as plain text, not as links that go nowhere** (ANTS-6925)
 

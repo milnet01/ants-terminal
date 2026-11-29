@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7107 -->
+<!-- ants-roadmap-id-high-water: ANTS=7114 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -98479,7 +98479,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6607 helper 2026-11-27.
   Lanes: model-switching.
 
-- 📋 [ANTS-6961] **Debt-sweep's triage prompt gives guidance for every detector whose findings are not auto-fixable.**
+- ✅ [ANTS-6961] **Debt-sweep's triage prompt gives guidance for every detector whose findings are not auto-fixable.**
   triagePrompt (src/debtsweepengine.cpp) names detectors by hand and has
   no guidance line for stale_todo, dead_branch_after_return,
   dead_suppression, dep_pin_mismatch or version_drift. Row 1019's first
@@ -98521,7 +98521,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6611/6612 helpers 2026-11-27.
   Lanes: roadmap-parse-render.
 
-- 📋 [ANTS-6964] **The Roadmap window reads archive file names with the store's rule.**
+- ✅ [ANTS-6964] **The Roadmap window reads archive file names with the store's rule.**
   roadmapdialog.cpp parseArchiveFilename keeps a looser copy of the
   archive-name regex: it accepts leading zeros (00.07.md) that
   RoadmapMigrate::parseArchiveName refuses, and `^...$` without `\z`
@@ -98544,12 +98544,20 @@ keeps the reviewer's remedy, which is a claim to check before building.
     execOneRow's row check (execOneRow is file-local).
   - roadmapstore.cpp: check the other single-row UPDATEs (message
     acked_at, element payload, deregistered_at = NULL) for the guard.
+  Rows 1-4 folded (2026-11-29). Row 5: deregistered_at and acked_at
+  UPDATEs are not a bug (each runs right after a SELECT found the row,
+  acked_at inside ImmediateTx). Needs a decision: setElementPayload
+  checks the element with a SELECT, calls finish(), then UPDATEs outside
+  a transaction, so a delete from another connection in between makes it
+  return true having written nothing. Recommend adding the execOneRow
+  guard (refusal "no element at section %1 position %2"), as the other
+  setters have; it changes behaviour only in that race.
   **Layman:** A few more places repeat the same small piece of roadmap logic; this tidies them.
   Kind: refactor.
   Source: ANTS-6611/6612 helpers 2026-11-27.
   Lanes: roadmap-parse-render, roadmap-store.
 
-- 📋 [ANTS-6966] **ANTS-3833's spec and the rotate_minor test comment name helpers that no longer exist.**
+- ✅ [ANTS-6966] **ANTS-3833's spec and the rotate_minor test comment name helpers that no longer exist.**
   docs/specs/ANTS-3833-remotecontrol-decomposition.md lists
   rcExtractBoldId and rcExtractCaretAnchor as internal helpers; both are
   gone (RoadmapParse::extractBoldId / extractCaretAnchor).
@@ -98588,7 +98596,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6613–6617 helpers 2026-11-27.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-6969] **Fold Output is offered only where a fold triangle is drawn.**
+- ✅ [ANTS-6969] **Fold Output is offered only where a fold triangle is drawn.**
   The context menu and toggleFoldAt offer a fold on the newest finished
   block, but paint draws no triangle there (it also needs a following
   region). Pick one rule for canFold's callers. Found by the ANTS-6615
@@ -98620,7 +98628,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6613–6617 helpers 2026-11-27.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-6972] **Spec tools find the Invariants section the same fence-aware way everywhere.**
+- ✅ [ANTS-6972] **Spec tools find the Invariants section the same fence-aware way everywhere.**
   SpecParse::invariantsSection does not skip fenced code, while
   spec_log's findSectionHeading does: a fenced `## Invariants` example
   before the real section is taken as the section by spec_query and
@@ -98641,12 +98649,19 @@ keeps the reviewer's remedy, which is a claim to check before building.
     script missing from hook_entries is copied but never registered.
   - testauditengine foldIn's bad_path message leaves out the caller_cwd
     path the other three verbs include (an error-string change).
+  Rows 2 and 3 fixed (2026-11-29); 1a not a bug (doc_integrity's GFM
+  delimiter rule and MarkdownScan::isTableDelimiterRow differ on
+  purpose); 1b already fixed by 6151f4ef. Row 1c needs a decision:
+  folding runtraceverb.cpp cells() into MarkdownScan::tableCells changes
+  what run_trace get returns for a hand-edited row with no closing pipe
+  ('| a | b' gives [a] today, [a,b] folded). Recommend the fold: it
+  reads cells as GitHub does; no test covers that path today.
   **Layman:** A few more places repeat small pieces of logic; this tidies them.
   Kind: refactor.
   Source: ANTS-6613–6617 helpers 2026-11-27.
   Lanes: spec-engines, tools-ci-gate, test-audit-verify.
 
-- 📋 [ANTS-6974] **Hook install escapes its hooks path and uninstall matches the folder too.**
+- ✅ [ANTS-6974] **Hook install escapes its hooks path and uninstall matches the folder too.**
   tools/install-hooks.sh hook_entries puts $hooks_dir into JSON
   unescaped, so a --hooks-dir with `"` or `\` breaks install. The
   uninstall regex matches only the file name, so it would remove a
@@ -100749,6 +100764,47 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** A test holds on to a value that may already be gone; the compiler warns about it.
   Kind: fix.
   Source: ANTS-6922-6968 helper follow-ups 2026-11-29.
+
+- ✅ [ANTS-7108] **test_roadmap_log_review_fixes.cpp warns -Wdangling-else at an ASSERT_TRUE under an unbraced if.**
+  **Layman:** A test's if-statement needs braces so the compiler stops warning about it.
+  Kind: fix.
+  Source: build warning 2026-11-29.
+
+- 📋 [ANTS-7109] **workspace_search's zero-match hints fire on an offset page past real matches.**
+  Found by the ANTS-6958 helper. The HTML-entity, phrase and regex-character hints still test matches.isEmpty(), so a page past the real matches gets one of them; they should use the same nothing-found rule hiddenGlobZero uses.
+  **Layman:** Search hints meant for 'nothing found' no longer appear when you just paged past the last result.
+  Kind: fix.
+  Source: ANTS-6958-6974 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7110] **The fold shortcut folds the block under the cursor, not the oldest foldable block.**
+  Found by the ANTS-6969 helper. toggleFoldAtCursor scans from the oldest region and acts on the first foldable one with globalLine >= startLine, so with the cursor at the bottom it always picks the oldest.
+  **Layman:** The keyboard shortcut for folding command output acts on the block you are in.
+  Kind: fix.
+  Source: ANTS-6958-6974 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7111] **The roadmap_viewer_archive spec names the store's archive-name rule, and its tests stop copying that rule.**
+  Found by the ANTS-6964 and 6966 helpers. The INV-4a/4b text and the per-patch note in tests/features/roadmap_viewer_archive/spec.md still quote the old loose patterns. INV-4a's BAD-NAME tag also matches BAD-NAME-2, so a README.md leak is blamed on latest.md. The rotate_minor test keeps its own copy of archiveNameRx(); it could call RoadmapMigrate::parseArchiveName().
+  **Layman:** Tests for the roadmap archive list check the real naming rule instead of their own copy of it.
+  Kind: test.
+  Source: ANTS-6958-6974 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7112] **doc_integrity and the roadmap migrator read a table row's escapes and delimiter rows as GitHub does.**
+  Found by the ANTS-6973 helper. doc_integrity's gfmCellCount treats a backslash as escaping any character, while MarkdownScan::tableCells escapes only \|, so they count \\| differently. roadmapmigrate.cpp isSeparatorRow accepts a row with no dash (|   |), which is not a GitHub delimiter row.
+  **Layman:** Two tools that read Markdown tables agree with GitHub on two corner cases.
+  Kind: fix.
+  Source: ANTS-6958-6974 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7113] **test_hooks.sh checks every hook is executable, and the installer's command survives a hooks folder with a space.**
+  Found by the ANTS-6974 helper. The pre-flight says every script must exist and be executable but tests -f only. A hooks folder whose name holds a space installs, but the command may not run if a shell splits it; unchecked.
+  **Layman:** The hook installer test checks two more things that could stop a hook from running.
+  Kind: test.
+  Source: ANTS-6958-6974 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7114] **spec_lint and spec_log apply the fence and heading rules invariantsSection uses in three more places.**
+  Found by the ANTS-6972 helper. (1) spec_lint's Layman-absorbed check treats any # line (#tag) as ending the field, where headerField reads it as value. (2) append_inv's more-than-one-Invariants guard counts every ## heading containing the word, so '## Why these invariants matter' refuses. (3) isHeaderBlockEnd and headerField ignore fences, unlike checkHeaderBlock.
+  **Layman:** The spec tools read a few more corners of a spec the same way.
+  Kind: fix.
+  Source: ANTS-6958-6974 helper follow-ups 2026-11-29.
 
 ### Readability (2026-11-06 review)
 
@@ -117185,7 +117241,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: close-findings sweep 2026-11-26 (ANTS-6605).
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-6958] **workspace_search's hidden-folder hint tests for zero results differently at each of its four sites.**
+- ✅ [ANTS-6958] **workspace_search's hidden-folder hint tests for zero results differently at each of its four sites.**
   src/remotecontrol_workspace.cpp, the rcStampHiddenGlobSkipped callers.
   Decide whether a page offset past the end counts as zero results;
   then the stamp can move into echoEffectiveArgs (review row 898).
