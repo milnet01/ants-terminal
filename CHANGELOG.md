@@ -164,6 +164,12 @@ for security-relevant changes.
 
 ### Fixed
 
+- **After a crash during a save, the next mutation probe clears the leftover temp file in its journal folder, and only that file** (ANTS-6975)
+
+- **URL quick-select opens every detected link the way a click does: an OSC 8 email link now opens instead of being copied** (ANTS-6977)
+
+- **Review Changes opened in a subfolder links every Status entry to its diff, and links a file whose path holds ' b/'; --new-plugin removes the folder it made when a write fails; setup leaves alone a CLAUDE.md or .bashrc with a stray Ants marker** (ANTS-6983)
+
 - **Fold Output in the right-click menu, the fold shortcut and the gutter click work only on blocks that show a fold triangle** (ANTS-6969)
 
 - **spec_query, spec_lint and spec_log no longer take a fenced example for a spec's Invariants section, and append_inv writes into the same section its duplicate check reads** (ANTS-6972)

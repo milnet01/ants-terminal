@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7114 -->
+<!-- ants-roadmap-id-high-water: ANTS=7117 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -98673,7 +98673,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6613–6617 helpers 2026-11-27.
   Lanes: tools-ci-gate.
 
-- 📋 [ANTS-6975] **The mutation journal clears temp files a crash leaves behind.**
+- ✅ [ANTS-6975] **The mutation journal clears temp files a crash leaves behind.**
   MutationJournal::write now writes <sha>.json.tmp then renames
   (ANTS-6616). A crash mid-write leaves the .tmp; recover() ignores it
   but nothing removes it.
@@ -98682,7 +98682,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6613–6617 helpers 2026-11-27.
   Lanes: test-audit-verify.
 
-- 📋 [ANTS-6976] **Two specs describe the grid print path and the parser re-arm as they were before ANTS-6614/6619.**
+- ✅ [ANTS-6976] **Two specs describe the grid print path and the parser re-arm as they were before ANTS-6614/6619.**
   tests/features/wide_char_overwrite_mate/spec.md says handlePrint and
   handleAsciiPrintRun call breakWidePairsAround directly (now through
   prepareCellWrite). docs/specs/ANTS-1777-safe-re-arm-string-introducers.md
@@ -98693,7 +98693,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6613–6617 helpers 2026-11-27.
   Lanes: terminal-grid, vt-parser-pty.
 
-- 📋 [ANTS-6977] **URL quick-select treats every non-file link as a click does.**
+- ✅ [ANTS-6977] **URL quick-select treats every non-file link as a click does.**
   keyPressEvent's quick-select branch routes only http/https to
   openHyperlink; an OSC 8 mailto: (or other scheme) link is copied to the
   clipboard, where a click sends every non-file span to openHyperlink.
@@ -98788,7 +98788,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6620–6622 helpers 2026-11-27.
   Lanes: audit-dialog, audit-engine.
 
-- 📋 [ANTS-6983] **Fix the Review Changes and setup bugs the ANTS-6620 helper found.**
+- ✅ [ANTS-6983] **Fix the Review Changes and setup bugs the ANTS-6620 helper found.**
   - diffviewer.cpp: git status paths are relative to the working dir,
     diff headers to the repo root; opened in a subfolder, links and line
     counts miss files outside it.
@@ -100806,6 +100806,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6958-6974 helper follow-ups 2026-11-29.
 
+- 📋 [ANTS-7115] **The wide_char_overwrite_mate spec and the ANTS-1777 Status line say three small things the code no longer matches.**
+  Found by the ANTS-6976 helper. The wide-char spec's Fix section says the stranded mate's codepoint is zeroed; breakWidePairsAround sets it to a space. Its Problem section says three write paths and lists four. ANTS-1777's Status line carries counts that go stale ('7 cases', '1801/1801 green').
+  **Layman:** Two design notes have small details that no longer match the code.
+  Kind: doc-fix.
+  Source: ANTS-6975-6983 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7117] **Setup's CLAUDE.md status and Remove handle a stray Ants marker beside a whole block, and Review Changes links a path git quotes.**
+  Found by the ANTS-6983 helper. claudeMdNoteStatus says Installed whenever both markers exist, even with a stray third. withoutBlock (Remove) deletes the first pair and leaves a stray marker. diffHeaderPath gives no key for a header git quotes (a path holding a quote, backslash or control byte), so that file gets no link; statusPath decodes the Status side only.
+  **Layman:** First-run setup reports and removes its notes correctly when a file holds a leftover marker, and Review Changes links files with unusual names.
+  Kind: fix.
+  Source: ANTS-6975-6983 helper follow-ups 2026-11-29.
+
 ### Readability (2026-11-06 review)
 
 - ✅ [ANTS-6659] **Make the app-entry-dialogs code the 2026-11-06 reviews flagged easier to follow.**
@@ -101445,6 +101457,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Notes about how the remote-control code is split into files say a few things that are no longer exact.
   Kind: doc-fix.
   Source: ANTS-6918-6928 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7116] **Quick-select's addMatches drops its unused isPath parameter.**
+  Found by the ANTS-6977 helper: enterUrlQuickSelect's addMatches lambda is always called with isPath false.
+  **Layman:** A small unused setting in the link-picker code is removed.
+  Kind: refactor.
+  Source: ANTS-6975-6983 helper follow-ups 2026-11-29.
 
 ## check-code whole-tree sweep fold-in (2026-09-01)
 
