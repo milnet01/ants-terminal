@@ -239,6 +239,13 @@ source-grep + pure-helper harness, no full Qt widget tree.
   the same title keeps the slug and anchor it would have without the
   comment. A `<!--` in a bullet's body opens no comment, and a comment
   never closed hides nothing.
+- INV-18 (ANTS-7023) A heading or bullet inside a fenced code block
+  (`RoadmapIndex::bulletScopedFenceMask`) is neither a section nor an item
+  to the same walks, nor to the History tab's section reversal, so slugs
+  and anchors agree in both sort orders. A `<!--` inside a fence opens no
+  comment. The fenced lines still show as text on the Full tab. A fence
+  opened in an item's body and never closed ends with that item, so the
+  sections and items after it are still read.
 
 ## Rationale
 

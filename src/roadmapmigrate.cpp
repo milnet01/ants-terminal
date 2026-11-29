@@ -4,7 +4,6 @@
 
 #include "roadmapmigrate.h"
 
-#include "markdownscan.h"
 #include "pathvalidation.h"
 #include "projectsettings.h"   // ANTS-4693 — the declared `roadmap` key
 #include "roadmapindex.h"
@@ -581,30 +580,37 @@ void walkSource(const Source &src, const SourceCtx &ctx, MigrationPlan &plan,
     // every store row those bullets would have matched was then reported as an
     // orphan (446 of them, read for a day as a policy question about rows the
     // file no longer explains).
+    //
+    // ANTS-7023 — the mask is RoadmapIndex::bulletScopedFenceMask, which is
+    // MarkdownScan's rule except that a fence opened in a bullet's body closes
+    // where that bullet ends, as it does for parseBulletLines and the dialog.
     QVector<bool> inFence(n + 2, false);
     QHash<int, int> fenceEnd;      // opening line -> closing line
+    QVector<bool> fenced;          // 0-based, for commentMask below
     {
-        const QVector<bool> mask = MarkdownScan::fenceMask(lines);
-        for (int i = 0; i < n; ++i) inFence[i + 1] = mask.value(i);
-        // A maximal masked run is one fenced block, opener .. closer — and an
-        // unterminated opener runs to end-of-input, the same leniency the local
-        // scanner had. Derived from the mask rather than re-scanned, so the
-        // opener rule is stated once; two blocks separated by no line at all
-        // would merge into one extent, which no real document produces.
-        for (int i = 0; i < n; ++i) {
-            if (!mask.value(i)) continue;
-            int j = i;
-            while (j + 1 < n && mask.value(j + 1)) ++j;
-            fenceEnd.insert(i + 1, j + 1);
-            i = j;
+        QVector<int> starts;
+        fenced = RoadmapIndex::bulletScopedFenceMask(lines, &starts);
+        for (int i = 0; i < n; ++i) inFence[i + 1] = fenced.value(i);
+        // A block runs from its opener over the masked lines that follow, up
+        // to the next block's opener — an unterminated top-level opener runs
+        // to end-of-input, the same leniency the local scanner had. A block
+        // its bullet closed may be followed at once by another, so the starts
+        // come from the scanner rather than from the mask's runs.
+        for (int k = 0; k < starts.size(); ++k) {
+            const int next = k + 1 < starts.size() ? starts.at(k + 1) : n;
+            int j = starts.at(k);
+            while (j + 1 < next && fenced.value(j + 1)) ++j;
+            fenceEnd.insert(starts.at(k) + 1, j + 1);
         }
     }
 
     // ANTS-7010 — a heading inside an HTML comment is text, as it is to the
-    // reader above (parseBulletLines) and to the render's readers.
+    // reader above (parseBulletLines) and to the render's readers. ANTS-7023 —
+    // inFence || inComment is RoadmapIndex::quotedLineMask, the mask those
+    // readers skip, so a fenced `<!--` opens no comment here either.
     QVector<bool> inComment(n + 2, false);
     {
-        const QVector<bool> mask = RoadmapIndex::commentMask(lines);
+        const QVector<bool> mask = RoadmapIndex::commentMask(lines, fenced);
         for (int i = 0; i < n; ++i) inComment[i + 1] = mask.value(i);
     }
 

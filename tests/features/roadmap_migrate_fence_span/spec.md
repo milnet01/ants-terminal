@@ -57,6 +57,12 @@ file no longer explains, and it was this defect.
 - **INV-6** (ANTS-7010) — a heading or bullet inside an HTML comment opens no
   section and plans no item, so a later heading with the same title keeps its
   slug. The comment's lines are still carried as text.
+- **INV-7** (ANTS-7023) — a `<!--` inside a fenced block opens no comment, so
+  the heading and item after the fence are planned, as `parseBullets` reads
+  them.
+- **INV-8** (ANTS-7023) — a fence opened in an item's body and never closed
+  ends with that item, as it does for `parseBullets` and the dialog: the
+  next section and item are still planned.
 
 ## Verify
 

@@ -857,9 +857,9 @@ parsePassHeadingBullets(const QStringList &lines) {
     QString currentSectionSlug;
     int     currentSectionLevel = 0;
     QSet<QString> seenSlugs;
-    const QVector<bool> inComment = RoadmapIndex::commentMask(lines);   // ANTS-7010
+    const QVector<bool> quoted = RoadmapIndex::quotedLineMask(lines);   // ANTS-7010, ANTS-7023
     for (int i = 0; i < lines.size(); ++i) {
-        if (inComment[i]) continue;
+        if (quoted[i]) continue;
         const QString &raw = lines[i];
         QString headingText;
         const int level = headingLevel(raw, &headingText);
@@ -2492,12 +2492,13 @@ parseBulletLines(const QStringList &lines, const IdFormat &fmt) {
     // document order, so the Nth "Performance" h3 here gets the same
     // slug as the Nth "Performance" h3 in the renderer.
     QSet<QString> seenSlugs;
-    // ANTS-7010 — a line inside an HTML comment is neither a heading nor a
-    // bullet, for this walk and the dialog's alike.
-    const QVector<bool> inComment = RoadmapIndex::commentMask(lines);
+    // ANTS-7010, ANTS-7023 — a line inside an HTML comment or a fenced code
+    // block is neither a heading nor a bullet, for this walk and the dialog's
+    // alike.
+    const QVector<bool> quoted = RoadmapIndex::quotedLineMask(lines);
     int i = 0;
     while (i < lines.size()) {
-        if (inComment[i]) { ++i; continue; }
+        if (quoted[i]) { ++i; continue; }
         const QString &raw = lines[i];
         // ANTS-1154-INV-5: track the most recent ## or ### heading so
         // each bullet can be attributed to its owning section without

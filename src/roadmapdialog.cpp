@@ -457,12 +457,16 @@ QString reverseTopLevelSections(const QString &markdownText) {
         return s_lastOutput;
     }
     const QStringList lines = markdownText.split('\n');
+    // ANTS-7023 — a fenced or commented `## ` is not a section, so it never
+    // splits one; the slug walk's reversed order rests on this.
+    const QVector<bool> quoted = RoadmapIndex::quotedLineMask(lines);
     QStringList preamble;
     QVector<QStringList> sections;
     QStringList *currentSection = nullptr;
 
-    for (const QString &line : lines) {
-        if (line.startsWith(QStringLiteral("## "))) {
+    for (int i = 0; i < lines.size(); ++i) {
+        const QString &line = lines[i];
+        if (!quoted[i] && line.startsWith(QStringLiteral("## "))) {
             sections.push_back(QStringList());
             currentSection = &sections.last();
             currentSection->append(line);
@@ -646,9 +650,9 @@ QStringList headingSlugsInWalkOrder(const QString &markdownText,
     QStringList preamble;
     QVector<QStringList> sections;
     const QStringList lines = markdownText.split('\n');
-    const QVector<bool> inComment = RoadmapIndex::commentMask(lines);   // ANTS-7010
+    const QVector<bool> quoted = RoadmapIndex::quotedLineMask(lines);   // ANTS-7010, ANTS-7023
     for (int i = 0; i < lines.size(); ++i) {
-        if (inComment[i]) continue;
+        if (quoted[i]) continue;
         const QString &line = lines[i];
         QString text;
         const int level = headingLevel(line, &text);
@@ -803,10 +807,10 @@ QVector<RoadmapDialog::TocEntry>
 RoadmapDialog::extractToc(const QString &markdownText) {
     QVector<TocEntry> out;
     const QStringList lines = markdownText.split('\n');
-    const QVector<bool> inComment = RoadmapIndex::commentMask(lines);   // ANTS-7010
+    const QVector<bool> quoted = RoadmapIndex::quotedLineMask(lines);   // ANTS-7010, ANTS-7023
     int idx = 0;
     for (int i = 0; i < lines.size(); ++i) {
-        if (inComment[i]) continue;
+        if (quoted[i]) continue;
         QString text;
         const int level = headingLevel(lines[i], &text);
         if (level <= 0) continue;
@@ -1244,8 +1248,11 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         });
 
     const QStringList lines = sourceText.split('\n');
-    // ANTS-7010 — the lines parseBullets, extractToc and the slug walk skip.
-    const QVector<bool> inComment = RoadmapIndex::commentMask(lines);
+    // ANTS-7010, ANTS-7023 — the lines parseBullets, extractToc and the slug
+    // walk skip: quotedLineMask's two halves. A commented line is hidden; a
+    // fenced one is neither a heading nor a bullet, but still shows as text.
+    const QVector<bool> fenced = RoadmapIndex::bulletScopedFenceMask(lines);
+    const QVector<bool> inComment = RoadmapIndex::commentMask(lines, fenced);
     QString currentSlug;
     bool sectionVisible = true;   // section header emitted?
     bool sectionExpanded = false; // user has opened this section?
@@ -1593,7 +1600,7 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         const QString &raw = lines[i];
 
         QString hText;
-        const int level = headingLevel(raw, &hText);
+        const int level = fenced[i] ? 0 : headingLevel(raw, &hText);
         const QString anchor =
             level > 0 ? tocAnchorAt(headingIdx++) : QString();
 
@@ -1674,8 +1681,9 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         // Top-level bullet — handled above via bySection map when its
         // section emits. Skip the line + its continuation here so the
         // outer walk doesn't double-emit it as prose.
-        const bool isBullet = raw.startsWith(QStringLiteral("- ")) ||
-                              raw.startsWith(QStringLiteral("* "));
+        const bool isBullet = !fenced[i] &&
+                              (raw.startsWith(QStringLiteral("- ")) ||
+                               raw.startsWith(QStringLiteral("* ")));
         if (isBullet) {
             // Its continuation lines too, so they never render as prose
             // (RoadmapParse's body rule, INV-31).

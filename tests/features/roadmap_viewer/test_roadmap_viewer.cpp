@@ -384,6 +384,113 @@ TEST(RoadmapViewer, Inv17UnclosedCommentHidesNothing) {
     EXPECT_EQ(RoadmapIndex::buildIndex(markdown).size(), 1);
 }
 
+// INV-18 (ANTS-7023): a heading or bullet inside a fenced code block is text
+// to every walk alike, and a `<!--` there opens no comment. Why this exists:
+// no walk consulted fences, so a sample `## Work` slugged as a section, its
+// sample bullet parsed as an item, and a sample `<!--` hid the real section
+// after the fence up to the next `-->`.
+TEST(RoadmapViewer, Inv18FencedHeadingsAndBulletsAreText) {
+    const QString markdown = QStringLiteral(
+        "# Title\n"
+        "\n"
+        "## Work\n"
+        "\n"
+        "- 📋 [ANTS-9111] **Visible one.**\n"
+        "\n"
+        "```markdown\n"
+        "## Work\n"
+        "- 📋 [ANTS-9112] **Sample item.**\n"
+        "<!-- a sample comment\n"
+        "```\n"
+        "\n"
+        "## Work\n"
+        "\n"
+        "- 📋 [ANTS-9113] **Visible two.**\n"
+        "\n"
+        "Arrows --> here.\n");
+
+    QStringList ids, slugs;
+    for (const auto &b : RoadmapDialog::parseBullets(markdown)) {
+        ids << b.id;
+        slugs << b.sectionSlug;
+    }
+    EXPECT_EQ(ids, (QStringList{QStringLiteral("ANTS-9111"), QStringLiteral("ANTS-9113")}));
+    EXPECT_EQ(slugs, (QStringList{QStringLiteral("work"), QStringLiteral("work-2")}));
+
+    QStringList indexSlugs;
+    for (const auto &s : RoadmapIndex::buildIndex(markdown)) indexSlugs << s.slug;
+    EXPECT_EQ(indexSlugs, (QStringList{QStringLiteral("work"), QStringLiteral("work-2")}));
+
+    const auto toc = RoadmapDialog::extractToc(markdown);
+    ASSERT_EQ(toc.size(), 3);   // Title, Work, Work
+    EXPECT_EQ(toc[2].anchor, QStringLiteral("roadmap-toc-2"));
+
+    // Both sort orders: the History tab reverses top-level sections, and a
+    // fenced `## ` must not split one there either.
+    for (const auto order : {RoadmapDialog::SortOrder::Document,
+                             RoadmapDialog::SortOrder::DescendingChronological}) {
+        const QString html = ants_test::cardsAllOpen(
+            markdown, RoadmapDialog::filterFor(RoadmapDialog::Preset::Full), {},
+            QStringLiteral("default"), order);
+        const std::string s = html.toStdString();
+        EXPECT_EQ(html.count(QStringLiteral("<tr class=\"rm-section\"")), 2) << s;
+        EXPECT_EQ(s.find("rm-ANTS-9112"), std::string::npos) << s;
+        EXPECT_EQ(s.find("work-3"), std::string::npos) << s;
+        EXPECT_EQ(s.find("roadmap-toc-3"), std::string::npos) << s;
+        const auto one = s.find("rm-ANTS-9111");
+        const auto two = s.find("rm-ANTS-9113");
+        ASSERT_NE(one, std::string::npos) << s;
+        ASSERT_NE(two, std::string::npos) << s;
+        EXPECT_EQ(order == RoadmapDialog::SortOrder::Document, one < two) << s;
+        // The sample is still shown, as text.
+        EXPECT_NE(s.find("Sample item"), std::string::npos) << s;
+    }
+}
+
+// INV-18 (ANTS-7023): a fence opened in one item's body and never closed ends
+// with that item, so the next section and item are still read. Why this
+// exists: MarkdownScan::fenceMask runs an unclosed fence to the end of the
+// file, so one item's stray ``` took every later section and item out of
+// the parser, the index, the Contents pane and the cards view.
+TEST(RoadmapViewer, Inv18UnclosedBodyFenceEndsWithItsItem) {
+    const QString markdown = QStringLiteral(
+        "# Title\n"
+        "\n"
+        "## Work\n"
+        "\n"
+        "- 📋 [ANTS-9121] **Unclosed sample.**\n"
+        "  ```sh\n"
+        "  echo never closed\n"
+        "\n"
+        "## Next\n"
+        "\n"
+        "- 📋 [ANTS-9122] **Still listed.**\n");
+
+    QStringList ids, slugs;
+    for (const auto &b : RoadmapDialog::parseBullets(markdown)) {
+        ids << b.id;
+        slugs << b.sectionSlug;
+    }
+    EXPECT_EQ(ids, (QStringList{QStringLiteral("ANTS-9121"), QStringLiteral("ANTS-9122")}));
+    EXPECT_EQ(slugs, (QStringList{QStringLiteral("work"), QStringLiteral("next")}));
+
+    QStringList indexSlugs;
+    for (const auto &s : RoadmapIndex::buildIndex(markdown)) indexSlugs << s.slug;
+    EXPECT_EQ(indexSlugs, (QStringList{QStringLiteral("work"), QStringLiteral("next")}));
+    EXPECT_EQ(RoadmapDialog::extractToc(markdown).size(), 3);   // Title, Work, Next
+
+    for (const auto order : {RoadmapDialog::SortOrder::Document,
+                             RoadmapDialog::SortOrder::DescendingChronological}) {
+        const QString html = ants_test::cardsAllOpen(
+            markdown, RoadmapDialog::filterFor(RoadmapDialog::Preset::Full), {},
+            QStringLiteral("default"), order);
+        const std::string s = html.toStdString();
+        EXPECT_EQ(html.count(QStringLiteral("<tr class=\"rm-section\"")), 2) << s;
+        EXPECT_NE(s.find("rm-ANTS-9121"), std::string::npos) << s;
+        EXPECT_NE(s.find("rm-ANTS-9122"), std::string::npos) << s;
+    }
+}
+
 // INV-16 (ANTS-5611): prose shows no `>` quote marker and no link markup.
 // Why this exists: the Full tab drew the document's intro as raw Markdown,
 // `> ` markers and `[text](target)` included.

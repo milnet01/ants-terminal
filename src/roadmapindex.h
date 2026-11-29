@@ -73,14 +73,30 @@ inline bool isSectionLevel(int level) { return level == 2 || level == 3; }
 // line follows it. RoadmapParse's body rule, without building the body.
 int bulletBlockEnd(const QStringList &lines, int bulletLine);
 
+// ANTS-7023 — MarkdownScan::fenceMask, except that a fence opened in a
+// top-level bullet's body (bulletBlockEnd) closes where that bullet ends, as
+// a fenced block closes with its list item in CommonMark. So one item's
+// unclosed fence cannot take every later section and item out of the
+// roadmap. `blockStarts`, when given, receives each fenced block's first
+// line, 0-based; two blocks may touch, so the mask alone cannot say where
+// one ends. MarkdownScan's mask is shared with the doc tools and keeps its
+// own rule.
+QVector<bool> bulletScopedFenceMask(const QStringList &lines,
+                                    QVector<int> *blockStarts = nullptr);
+
 // ANTS-7010 — one bool per line, true inside an HTML comment: a line whose
 // trimmed text starts with `<!--`, through the line holding `-->`. A line in
 // a bullet's body never opens one, so a comment there stays in the body,
-// and one never closed masks nothing. Fences are not consulted, as the
-// heading walks do not consult them.
-// A masked line is neither a heading nor a bullet. Every walk that slugs
-// sections or reads bullets asks this, so they skip the same lines.
-QVector<bool> commentMask(const QStringList &lines);
+// and one never closed masks nothing. ANTS-7023 — nor does a line in
+// `fenced` (bulletScopedFenceMask of the same lines): a `<!--` in a code
+// sample is sample text.
+QVector<bool> commentMask(const QStringList &lines, const QVector<bool> &fenced);
+
+// ANTS-7023 — one bool per line, true on a fenced line (bulletScopedFenceMask)
+// or a commented one (commentMask). Such a line is neither a heading nor a
+// bullet. Every walk that slugs sections or reads bullets asks this, and the
+// migrator ORs the same two masks, so they all skip the same lines.
+QVector<bool> quotedLineMask(const QStringList &lines);
 
 // ANTS-1688 — shared canonical-ID predicate. True iff the whole of `id`
 // matches RoadmapParse::idTokenPattern() (e.g. ANTS-1688, VEST-0042,

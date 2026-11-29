@@ -1,6 +1,6 @@
 // Feature-conformance test for ANTS-4403 — a multi-backtick inline span must
 // not open a fence in the migration walk.
-// Contract: tests/features/roadmap_migrate_fence_span/spec.md (INV-1..6).
+// Contract: tests/features/roadmap_migrate_fence_span/spec.md (INV-1..8).
 //
 // Behavioural, against ants_core_lib, driving inline documents: every case is
 // one line of prose away from its neighbour, so the case under test is visible
@@ -204,4 +204,75 @@ TEST(RoadmapMigrateFenceSpan, CommentedHeadingAndBulletAreText) {
     for (const auto &s : plan.sections)
         carried = carried || s.intro.contains(QStringLiteral("ANTS-7010x"));
     EXPECT_TRUE(carried) << "the commented text was dropped";
+}
+
+// INV-7 (ANTS-7023) — a `<!--` inside a fenced block is sample text: it opens
+// no comment, so the heading and item after the fence are planned. Before the
+// fix the sample opened a comment that ran to the `-->` below, and `## Later`
+// and ANTS-7023b were read as commented text.
+TEST(RoadmapMigrateFenceSpan, FencedCommentOpenerHidesNothing) {
+    const auto plan = planText(QStringLiteral(R"MD(## Work
+
+- 📋 [ANTS-7023a] **Before the fence.**
+  Body.
+
+```html
+<!-- a sample comment
+```
+
+## Later
+
+- 📋 [ANTS-7023b] **After the fence.**
+  Body.
+
+Arrows --> here.
+)MD"));
+
+    EXPECT_TRUE(hasItem(plan, "ANTS-7023a"));
+    EXPECT_TRUE(hasItem(plan, "ANTS-7023b"))
+        << "a fenced <!-- hid the item after the fence";
+    QStringList slugs;
+    for (const auto &s : plan.sections) slugs << s.slug;
+    EXPECT_TRUE(slugs.contains(QStringLiteral("later")))
+        << slugs.join(QLatin1Char(',')).toStdString();
+    for (const PlannedItem &it : plan.items) {
+        if (it.id == QStringLiteral("ANTS-7023b")) {
+            EXPECT_EQ(it.sectionSlug, QStringLiteral("later"));
+        }
+    }
+}
+
+// INV-8 (ANTS-7023) — a fence opened in an item's body and never closed ends
+// with that item, as it does for parseBullets and the dialog. MarkdownScan's
+// mask runs it to the end of input, which planned neither `## Next` nor
+// ANTS-7023d.
+TEST(RoadmapMigrateFenceSpan, UnclosedBodyFenceEndsWithItsItem) {
+    const auto plan = planText(QStringLiteral(R"MD(## Work
+
+- 📋 [ANTS-7023c] **Unclosed sample.**
+  ```sh
+  echo never closed
+
+## Next
+
+- 📋 [ANTS-7023d] **Still planned.**
+  Body.
+)MD"));
+
+    EXPECT_TRUE(hasItem(plan, "ANTS-7023c"));
+    EXPECT_TRUE(hasItem(plan, "ANTS-7023d"))
+        << "an unclosed fence in one item's body hid the next item";
+    QStringList slugs;
+    for (const auto &s : plan.sections) slugs << s.slug;
+    EXPECT_TRUE(slugs.contains(QStringLiteral("next")))
+        << slugs.join(QLatin1Char(',')).toStdString();
+    for (const PlannedItem &it : plan.items) {
+        if (it.id == QStringLiteral("ANTS-7023c")) {
+            EXPECT_TRUE(it.body.contains(QStringLiteral("echo never closed")))
+                << it.body.toStdString();
+        }
+        if (it.id == QStringLiteral("ANTS-7023d")) {
+            EXPECT_EQ(it.sectionSlug, QStringLiteral("next"));
+        }
+    }
 }

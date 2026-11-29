@@ -2,6 +2,7 @@
 
 #include "roadmapindex.h"
 
+#include "markdownscan.h"   // FenceTracker
 #include "roadmapparse.h"   // idTokenPattern()
 
 #include <QChar>
@@ -110,12 +111,13 @@ int bulletBlockEnd(const QStringList &lines, int bulletLine) {
     return j;
 }
 
-QVector<bool> commentMask(const QStringList &lines) {
+QVector<bool> commentMask(const QStringList &lines, const QVector<bool> &fenced) {
     QVector<bool> mask(lines.size(), false);
     int openedAt = -1;   // the open comment's first line, or -1
     for (int i = 0; i < lines.size(); ++i) {
         const QString &line = lines[i];
         if (openedAt < 0) {
+            if (fenced.value(i)) continue;   // ANTS-7023 — sample text
             if (line.startsWith(QStringLiteral("- ")) ||
                 line.startsWith(QStringLiteral("* "))) {
                 i = bulletBlockEnd(lines, i) - 1;
@@ -134,16 +136,50 @@ QVector<bool> commentMask(const QStringList &lines) {
     return mask;
 }
 
+QVector<bool> bulletScopedFenceMask(const QStringList &lines,
+                                    QVector<int> *blockStarts) {
+    QVector<bool> mask(lines.size(), false);
+    if (blockStarts) blockStarts->clear();
+    MarkdownScan::FenceTracker fence;
+    int bulletEnd = -1;   // first line after the latest top-level bullet's block
+    int scopeEnd  = -1;   // where the open fence, opened in that body, closes
+    for (int i = 0; i < lines.size(); ++i) {
+        const QString &line = lines[i];
+        if (i == scopeEnd) {   // the bullet ended with its fence still open
+            fence    = MarkdownScan::FenceTracker();
+            scopeEnd = -1;
+        }
+        const bool wasOpen = fence.unterminatedOpenerLine() >= 0;
+        if (!wasOpen && (line.startsWith(QStringLiteral("- ")) ||
+                         line.startsWith(QStringLiteral("* "))))
+            bulletEnd = bulletBlockEnd(lines, i);
+        mask[i] = fence.feed(line);
+        if (!wasOpen && mask[i]) {   // this line opens a fence
+            if (blockStarts) blockStarts->append(i);
+            if (i < bulletEnd) scopeEnd = bulletEnd;
+        }
+        if (fence.unterminatedOpenerLine() < 0) scopeEnd = -1;   // it closed
+    }
+    return mask;
+}
+
+QVector<bool> quotedLineMask(const QStringList &lines) {
+    QVector<bool> mask = bulletScopedFenceMask(lines);
+    const QVector<bool> inComment = commentMask(lines, mask);
+    for (int i = 0; i < mask.size(); ++i) mask[i] = mask[i] || inComment[i];
+    return mask;
+}
+
 QVector<Section> buildIndex(const QString &markdown) {
     QVector<Section> out;
     const QStringList lines = markdown.split('\n');
-    const QVector<bool> inComment = commentMask(lines);   // ANTS-7010
+    const QVector<bool> quoted = quotedLineMask(lines);   // ANTS-7010, ANTS-7023
     QSet<QString> seen;
 
     // First pass: emit one Section per H2/H3 with lineStart set;
     // lineEnd is fixed up in the second pass.
     for (int i = 0; i < lines.size(); ++i) {
-        if (inComment[i]) continue;
+        if (quoted[i]) continue;
         QString headingText;
         const int level = headingLevel(lines[i], &headingText);
         if (!isSectionLevel(level)) continue;  // INV-3
