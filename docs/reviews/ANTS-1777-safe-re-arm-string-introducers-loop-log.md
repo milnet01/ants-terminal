@@ -94,3 +94,10 @@ enters `EscapeIntermediate`); INV-7 payload marked illustrative
 `X`/`^` entries are tested not just asserted; the ROADMAP annotation's
 loop-count synced. Convergence: design clean since loop 2; two
 consecutive security-clean passes (loops 4–5). Ready for sign-off.
+
+**Correction (2026-11-29, ANTS-6976)** — not a review loop; no reviewer
+was dispatched. § 2.2 quotes today's `enterStringIfIntroducer` body and
+the shared four-label peek-state case in `VtParser::processString`; the
+`Escape` state and the 8-bit C1 introducers share the helper; every
+`vtparser.cpp`, `terminalgrid.cpp` and test line citation became a
+function name.

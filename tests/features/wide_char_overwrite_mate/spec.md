@@ -47,10 +47,12 @@ that runs BEFORE any write:
   `endCol-1` is about to be overwritten from inside the write region —
   clear the orphan's `isWideCont`, zero its codepoint, drop any combining.
 
-Call sites:
-- `handlePrint` narrow branch: `breakWidePairsAround(row, col, col+1)`.
-- `handlePrint` wide branch: `breakWidePairsAround(row, col, col+2)`.
-- `handleAsciiPrintRun`: `breakWidePairsAround(row, startCol,
+Call sites: both print paths call it through
+`prepareCellWrite(row, startCol, endCol)`, which then drops the hyperlink
+spans the write overprints.
+- `handlePrint`: `prepareCellWrite(row, col, col+charWidth)` — `col+1`
+  for a narrow char, `col+2` for a wide one.
+- `handleAsciiPrintRun`: `prepareCellWrite(row, startCol,
   startCol+span)` once per row iteration.
 
 ## Invariants

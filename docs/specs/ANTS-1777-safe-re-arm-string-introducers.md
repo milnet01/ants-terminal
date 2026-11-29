@@ -20,19 +20,18 @@ The VT parser's string states (`OscString`, `DcsString`, `ApcString`,
 `IgnoreString`) treat a mid-stream `ESC` (0x1B) as the string
 terminator: they dispatch the string's End action and transition to a
 peek-state (`OscStringEsc` / `DcsStringEsc` / `ApcStringEsc` /
-`IgnoreStringEsc`) — `src/vtparser.cpp:511`, `:545`, `:581`, `:599`.
+`IgnoreStringEsc`) — `VtParser::processString`.
 
 Each peek-state then **unconditionally discards the next byte** and
-returns to Ground (`vtparser.cpp:525`, `:561`, `:592`, `:604`). This
+returns to Ground. This
 was deliberate 0.7.53 security hardening:
 a hostile string body ending in `ESC c` must not dispatch RIS (full
 terminal reset), and `ESC D` / `ESC M` / `ESC 7` / cursor-control must
 not be dispatched either — the string body is attacker-reachable (SSH,
-trigger-rule output, paste). See `vtparser.cpp:537-562` and
+trigger-rule output, paste). See
 `tests/features/vt_osc_esc_discard/spec.md`.
 
-The cost (called out in the code comment at `vtparser.cpp:558-560`):
-the byte after the terminating `ESC` is the *introducer* of an
+The cost: the byte after the terminating `ESC` is the *introducer* of an
 immediately-following string. Back-to-back sequences therefore lose
 their second introducer:
 
@@ -52,11 +51,12 @@ re-opening the `ESC c` / dispatch-final hole.
 
 ### 2.1 The safe-byte insight
 
-The Ground→`Escape` dispatch (`vtparser.cpp:299-335`) splits the byte
-after `ESC` into two disjoint classes:
+The `Escape` case of `VtParser::processChar` splits the byte after
+`ESC` into two disjoint classes:
 
 - **String introducers** — `]`→OSC, `P`→DCS, `_`→APC, `X`→SOS, `^`→PM
-  (`vtparser.cpp:302-319`). Each re-enters a payload-*collecting* state
+  (decoded by `enterStringIfIntroducer`, which that case calls for each
+  `0x30..0x7E` byte). Each re-enters a payload-*collecting* state
   that runs until its own terminator. None has a single-byte side
   effect; none moves the cursor, resets the terminal, or changes a
   mode. Re-entering one grants no capability beyond what a plain
@@ -73,8 +73,7 @@ injection vector the original hardening called out.
 
 **Capability parity (not a new hole).** A re-armed string dispatches
 the *same* `OscEnd` / `DcsEnd` / `ApcEnd` a Ground-entered one does, so
-its handler (`TerminalGrid::handleOsc`, `src/terminalgrid.cpp:1016` —
-OSC 52 clipboard, OSC 8 hyperlink, OSC 9/133/1337) sees identical
+its handler (`TerminalGrid::handleOsc` — OSC 52 clipboard, OSC 8 hyperlink, OSC 9/133/1337) sees identical
 input. Re-arm therefore grants no per-sequence capability beyond what a
 plain `ESC ]` / `ESC P` already reaches in Ground; it only restores the
 *back-to-back* form. Chaining N re-armed strings is equivalent to N
@@ -83,8 +82,7 @@ hardening only ever neutralised the trailing-ESC *final*, never the
 string body). Handlers consume discrete End actions, not parser-state
 transitions. The one handler that *does* carry cross-sequence state —
 `handleApc`'s Kitty chunk accumulator (`m_kittyChunkBuffer` /
-`m_kittyChunkId`, the `more == 1` merge block at
-`src/terminalgrid.cpp:3244-3277`, which stitches a multi-chunk
+`m_kittyChunkId`, the `more == 1` merge block, which stitches a multi-chunk
 `m=1 … m=0` transfer) — keys its merge on the APC payload's
 `m=`/`i=` params, **not** on a Ground visit between sequences. So
 whether two APCs are `ST`-separated (Ground visited between them) or
@@ -95,48 +93,50 @@ INV-3 locks the OSC-path parity at the action level.
 
 ### 2.2 Implementation
 
-One new private helper in `src/vtparser.{h,cpp}`, shared by all four
+One private helper in `src/vtparser.{h,cpp}`,
+`bool enterStringIfIntroducer(uint32_t ch)`, shared by all four
 peek-states (the new string's identity depends only on the introducer
-byte, not on which string we came from):
-
-```cpp
-// vtparser.h — private
-// ANTS-1777: after a string-terminating ESC, re-enter a string-
-// collecting state iff `ch` is a *string introducer* (OSC/DCS/APC/
-// SOS/PM). Returns true and performs the transition; false (no state
-// change) for every other byte so the caller discards it to Ground.
-// Preserves the 0.7.53 ESC-final hardening (c=RIS, D=IND, CSI, … stay
-// discarded). 7-bit introducers only — an 8-bit C1 intro after a
-// 7-bit ESC terminator is pathological and out of scope.
-bool enterStringIfIntroducer(uint32_t ch);
-```
+byte, not on which string we came from). It enters a string-collecting
+state and returns true iff `ch` is a 7-bit string introducer; for every
+other byte it returns false and changes no state:
 
 ```cpp
 // vtparser.cpp
 bool VtParser::enterStringIfIntroducer(uint32_t ch) {
+    State next;
     switch (ch) {
-    case ']': m_oscString.clear(); transition(OscString); return true;
-    case 'P': m_dcsString.clear(); transition(DcsString); return true;
-    case '_': m_apcString.clear(); transition(ApcString); return true;
-    case 'X':
-    case '^': transition(IgnoreString); return true;
-    default:  return false;
+    case ']': next = OscString; break;
+    case 'P': next = DcsString; break;
+    case '_': next = ApcString; break;
+    case 'X':   // SOS
+    case '^':   // PM
+        next = IgnoreString; break;
+    default:
+        return false;
     }
+    if (std::string *buf = stringBuffer(next))
+        buf->clear();
+    transition(next);
+    return true;
 }
 ```
 
-Each peek-state collapses to:
+The four peek-states share one case in `VtParser::processString`, which
+discards a non-introducer to Ground:
 
 ```cpp
-case DcsStringEsc:   // and OscStringEsc / ApcStringEsc / IgnoreStringEsc
+case OscStringEsc:
+case DcsStringEsc:
+case ApcStringEsc:
+case IgnoreStringEsc:
     if (!enterStringIfIntroducer(ch))
-        transition(Ground);   // discard — preserves 0.7.53 hardening
+        transition(Ground);
     break;
 ```
 
-The introducer-clear semantics mirror the Ground→`Escape` cases
-verbatim (`m_oscString.clear()` etc.) so a re-armed string starts with
-a clean buffer exactly as a Ground-entered one does.
+The `Escape` state and the 8-bit C1 introducers in `Ground` enter
+strings through the same helper, so a re-armed string starts with a
+clean buffer exactly as a Ground-entered one does.
 
 ## 3. Invariants
 
@@ -183,8 +183,8 @@ external libraries. The helper reuses the existing `m_oscString` /
 `m_dcsString` / `m_apcString` accumulators (each already 10 MB-capped).
 Re-arming is ordinary sequence processing; chained strings carry no
 extra retained state. Memory budget: zero net change. Each re-armed
-OSC/DCS/APC segment gets a fresh 10 MB cap (`transition()` resets
-`m_stringTruncated` for those three states, `vtparser.cpp:619-623`;
+OSC/DCS/APC segment gets a fresh 10 MB cap (`VtParser::transition`
+resets `m_stringTruncated` for those three states;
 `IgnoreString` carries no accumulator, so the cap is moot there). An
 `ESC P x ESC P x …` chain is therefore bounded per-segment and is
 DoS-equivalent to the `BEL`/`ST`-separated sequence spam already
@@ -198,9 +198,9 @@ reachable today — no new exhaustion vector. An `ESC X ESC X …`
   7-bit only, so such a byte is discarded in the peek-state. This is
   not a real loss: a *consistent* 8-bit emitter terminates with the
   8-bit ST `0x9C`, which closes the string straight to Ground
-  (`vtparser.cpp:483`/`:529`/`:565` for OSC/DCS/APC), where the next C1
+  (the `0x9C` branches of `VtParser::processString`), where the next C1
   intro re-enters its string
-  state via the Ground C1 path (`vtparser.cpp:274-280`) — so all-8-bit
+  state via the 8-bit C1 branch of `processChar`'s `Ground` case — so all-8-bit
   back-to-back already works. Only a stream that *mixes* a 7-bit ESC
   terminator with an 8-bit C1 introducer mid-sequence loses the intro,
   and no emitter mixes encodings that way. Not tracked.
@@ -221,11 +221,12 @@ new test source is added to the **`test_vt`** GoogleTest bundle's
 `tests/features/README.md`). At least one re-arm case (INV-1 or INV-3)
 should use the raw 8-bit ST `0x9C` as the terminator (not only
 `ESC \` / `BEL`) to confirm the C1-ST close path
-(`vtparser.cpp:483`/`:529`/`:565` for OSC/DCS/APC) still ends a
+(the `0x9C` branches of `VtParser::processString`) still ends a
 re-armed string. The `Print`
 assertions (INV-6's `2`/`J`) must accept **both** scalar Print shapes —
 `codepoint` and `printRun`/`printRunLen` — mirroring
-`vt_osc_esc_discard`'s harness (`test_vt_osc_esc_discard.cpp:174-190`),
+`vt_osc_esc_discard`'s harness (the Print loop in
+`TEST(VtOscEscDiscard, parserReturnsToGroundAfterEscDiscard)`),
 so they don't false-fail on the SIMD path. Verify each new case
 **fails against pre-fix source** (today the second introducer is lost /
 dispatched to Ground) before applying the helper.
@@ -239,17 +240,15 @@ cases `INV-1..5`). Cross-reference by the prose claim, not the number.
 
 - `tests/features/vt_string_rearm/spec.md` — the feature-test contract
   (companion to this design spec).
-- `src/vtparser.cpp` peek-state comments — the existing `DcsStringEsc`
-  / `ApcStringEsc` notes (`:552-560`, `:589-592`) already say "a safe
-  partial re-arm … needs its own security-reviewed spec"; replace that
-  with a pointer to this (now-written) spec and the shipped re-arm.
+- `src/vtparser.cpp` — the peek-state comment in
+  `VtParser::processString` points to this spec.
 - CHANGELOG.md — Fixed entry on ship.
 - `ROADMAP.md` ANTS-1777 bullet — its headline proposes "Re-arm via
   `transition(Escape)` (xterm-faithful) or document the limitation."
   That approach is **superseded** by this spec: a blanket
   `transition(Escape)` re-opens the `ESC c`→RIS hole (the whole reason
   for the 0.7.53 hardening). The allowlist design here is the safe
-  alternative. Bullet annotated to point here; its stale `:519`/`:544`
+  alternative. Bullet annotated to point here; its stale line
   cites are refreshed on ship.
 - No CLAUDE.md / PLUGINS.md surface change (no public API / Lua change).
 
