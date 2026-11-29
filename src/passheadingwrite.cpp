@@ -379,6 +379,14 @@ QString formatPassNote(const QString &note, PassNoteKind kind,
     return lines.join(QChar('\n'));
 }
 
+QString undatedPassNotes(const QString &text) {
+    static const QRegularExpression rx(
+        QStringLiteral("^([ \\t]*- \\*\\*(?:Progress|Resolution)\\*\\* \\()"
+                       "\\d{4}-\\d{2}-\\d{2}(\\):)"),
+        QRegularExpression::MultilineOption);
+    return QString(text).replace(rx, QStringLiteral("\\1\\2"));
+}
+
 QString insertPassNoteAboveStatus(const QString &body, const QString &bullet) {
     QStringList lines = body.split(QChar('\n'));
     for (int j = 0; j < lines.size(); ++j) {

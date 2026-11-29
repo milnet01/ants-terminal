@@ -110,6 +110,10 @@ enum class PassNoteKind : std::uint8_t { Progress, Resolution };
 // continuation lines take the same two-space indent (ANTS-5398).
 QString formatPassNote(const QString &note, PassNoteKind kind,
                        const QString &isoDate);
+// ANTS-6999 — `text` with the date blanked from every `- **Progress** (date):`
+// and `- **Resolution** (date):` opening formatPassNote writes, so a note
+// written on one day compares equal to its retry on another.
+QString undatedPassNotes(const QString &text);
 // Inserts `bullet` directly above the FIRST `- **Status**:` line, where a
 // shipped pass carries its Resolution. No Status line: insertPassNote's rule.
 QString insertPassNoteAboveStatus(const QString &body, const QString &bullet);

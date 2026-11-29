@@ -1550,7 +1550,12 @@ QJsonDocument rlStoreFlipOrAnnotate(const RlStoreFlipCall &c) {
     // annotate must not get a second copy for having migrated.
     // ANTS-6641 — whole lines, as there: a substring test skipped a short
     // note such as "Done." that any line of the body happened to contain.
-    const bool alreadyPresent = rlBodyHoldsNote(before->body, noteBlock);
+    // ANTS-6999 — a pass note carries the day it was written, so the compare
+    // blanks that date on both sides: a retry on a later day finds its note.
+    const bool alreadyPresent = isPassFormat
+        ? rlBodyHoldsNote(PassHeadingWrite::undatedPassNotes(before->body),
+                          PassHeadingWrite::undatedPassNotes(noteBlock))
+        : rlBodyHoldsNote(before->body, noteBlock);
     QString newBody = before->body;
     if (!note.isEmpty() && !alreadyPresent) {
         if (!isPassFormat)

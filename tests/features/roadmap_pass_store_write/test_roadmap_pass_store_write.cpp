@@ -9,6 +9,7 @@
 #include "../../_support/xdg_guard.h"
 
 #include "remotecontrol.h"
+#include "roadmapclock.h"
 #include "roadmapmigrate.h"
 #include "roadmapmigrateload.h"
 #include "roadmapstore.h"
@@ -1097,4 +1098,41 @@ TEST(RoadmapPassStoreWrite, Ants6734StoreAppendClosesWhereTheSectionDoes) {
     EXPECT_TRUE(item->body.trimmed().endsWith(QStringLiteral("---")))
         << item->body.toStdString();
     expectReimportIsANoOp(root);
+}
+
+// ANTS-6999 — INV-17. The stored note carries the day it was written; the
+// same annotate retried the next day finds it and writes no second copy.
+TEST(RoadmapPassStoreWrite, Ants6999NoteRetriedNextDayIsNotWrittenTwice) {
+    struct ClockGuard {
+        ~ClockGuard() { RoadmapClock::setTodayForTest(QDate()); }
+    } clockGuard;
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seed(guard, tmp, /*migrate=*/true, &projectId, kRetro);
+    ASSERT_FALSE(root.isEmpty());
+
+    QJsonObject ann = req(root, QStringLiteral("annotate"));
+    ann[QStringLiteral("id")]   = QStringLiteral("PASS-59-71");
+    ann[QStringLiteral("note")] = QStringLiteral("Checked on a second library.");
+    RemoteControl rc(nullptr);
+    RoadmapClock::setTodayForTest(QDate(2026, 3, 1));
+    const QJsonObject first = rc.cmdRoadmapLogFlipForTest(ann).object();
+    ASSERT_TRUE(first.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(first).toJson().toStdString();
+    RoadmapClock::setTodayForTest(QDate(2026, 3, 2));
+    const QJsonObject retry = rc.cmdRoadmapLogFlipForTest(ann).object();
+    ASSERT_TRUE(retry.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(retry).toJson().toStdString();
+    EXPECT_TRUE(retry.value(QStringLiteral("note_already_present")).toBool())
+        << QJsonDocument(retry).toJson().toStdString();
+
+    const auto item = itemOf(QStringLiteral("PASS-59-71"), projectId);
+    ASSERT_TRUE(item.has_value());
+    EXPECT_EQ(item->body.count(QStringLiteral("Checked on a second library.")), 1)
+        << item->body.toStdString();
+    EXPECT_TRUE(item->body.contains(QStringLiteral(
+        "- **Progress** (2026-03-01): Checked on a second library.")))
+        << item->body.toStdString();
 }

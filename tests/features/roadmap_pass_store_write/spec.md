@@ -107,9 +107,14 @@ and `op:"amend_body"` there still refuses.
   refuses (INV-4). On a pass project the store does not serve, a repeated
   flip still names `flip_batch` (ANTS-5805).
   *Test:* `Ants5805NoBatchHintWhereTheBatchOpRefuses`.
+- **INV-17** — on a store-served pass project, a note retried on a later
+  day than it was first written is found and not written again: the
+  compare ignores the date its `- **Progress** (date):` opening carries
+  (ANTS-6999).
+  *Test:* `Ants6999NoteRetriedNextDayIsNotWrittenTwice`.
 
 INV-1 to INV-4 fail against the pre-ANTS-5334 code; INV-8 to INV-12 fail
-against the pre-ANTS-5641 code; INV-14 to INV-16 fail against the code
+against the pre-ANTS-5641 code; INV-14 to INV-17 fail against the code
 before their fixes.
 
 ## Build
