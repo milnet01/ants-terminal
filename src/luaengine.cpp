@@ -534,8 +534,10 @@ bool LuaEngine::loadScript(const QString &path) {
     // future refactor that drops the peek still gets a rejection here.
     const QByteArray pathUtf8 = path.toUtf8();
     int result = luaL_loadfilex(m_state, pathUtf8.constData(), "t");
+    // nresults 0: a chunk's return values are discarded, so a successful
+    // load leaves the stack as it found it (ANTS-7007).
     if (result == LUA_OK)
-        result = timedPcall(0, LUA_MULTRET);
+        result = timedPcall(0, 0);
     if (result != LUA_OK) {
         const char *err = lua_tostring(m_state, -1);
         emit logMessage(QString("Lua error in %1: %2").arg(path, err ? err : "unknown"));

@@ -119,6 +119,14 @@ present. Rationale: a denylist silently admits any NEW global a
 future Lua release adds (Lua 5.4 already added `warn`); an allowlist
 keeps the sandbox closed without a manual update each release.
 
+### Invariant 8 — `loadScript` leaves nothing on the Lua stack (ANTS-7007)
+
+A successful `loadScript` discards whatever the chunk returns.
+Behavioural: one engine loads, fifteen times, a chunk returning
+100000 values (`string.byte` over a 100000-byte string); every load
+returns `true`. Kept on the stack, those values reach the VM's
+memory cap within a few loads and a later load fails.
+
 ## How this test anchors to reality
 
 The test:
@@ -158,3 +166,6 @@ The test:
   time; `loadScript` forces `"t"` mode via `luaL_loadfilex`;
   `shutdown()` clears the instruction-count hook before
   `lua_close`.
+- **ANTS-7007:** `loadScript` called `lua_pcall` with `LUA_MULTRET`
+  and left a chunk's return values on the stack; it now passes
+  nresults 0 (Invariant 8).

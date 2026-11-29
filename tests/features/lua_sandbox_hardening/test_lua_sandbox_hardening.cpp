@@ -7,6 +7,7 @@
 // Invariant 5 — source: shutdown() clears lua_sethook before lua_close.
 // Invariant 6 — source: string.dump removal is scoped to the string
 //               table, not a blanket global nil.
+// Invariant 8 — loadScript leaves nothing on the Lua stack (ANTS-7007).
 //
 // Links against src/luaengine.cpp + Lua 5.4. Runs without Qt GUI.
 // Exit 0 = all invariants hold. Non-zero = regression.
@@ -19,6 +20,7 @@
 #include <QFile>
 #include <QStandardPaths>
 #include <QString>
+#include <QTemporaryDir>
 #include <QUuid>
 
 // Unqualified — see the note in src/luaengine.cpp (ANTS-3727). The include path
@@ -275,4 +277,31 @@ static int runMain() {
 
 TEST(LuaSandboxHardening, Main) {
     ASSERT_EQ(0, runMain());
+}
+
+// Invariant 8 — ANTS-7007. A chunk that returns values must not leave them
+// on the Lua stack. Each load below returns 100000 values (~1.6 MB of
+// stack); left behind, they pile up until the stack hits the VM's memory
+// cap or Lua's stack limit and a later load fails. Discarded, every load
+// succeeds.
+TEST(LuaSandboxHardening, Inv8LoadScriptLeavesStackBalanced) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString path = tmp.path() + QStringLiteral("/returns_values.lua");
+    {
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write("return string.byte(string.rep('a', 100000), 1, -1)\n");
+    }
+
+    LuaEngine engine;
+    ASSERT_TRUE(engine.initialize()) << "LuaEngine::initialize failed";
+
+    constexpr int kLoads = 15;
+    for (int i = 1; i <= kLoads; ++i) {
+        ASSERT_TRUE(engine.loadScript(path))
+            << "load " << i << " of " << kLoads << " failed: the values "
+               "earlier loads returned are still on the Lua stack";
+    }
+    engine.shutdown();
 }
