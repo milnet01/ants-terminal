@@ -39,6 +39,10 @@ name is cited elsewhere, so the contract grew here instead (ANTS-4755).
   `count_only`, `files_only` and `matches_only` too. A `lane` under a hidden
   directory is searched anyway, so it never triggers this.
   *Test:* `WorkspaceSearchPhraseHint.Ants4753HiddenGlobHint`.
+  - **Regression (ANTS-6958)** — Every mode judges "zero" by one rule: no
+    match at all. An `offset` paging past real matches, or a `matches_only`
+    search whose every hit is empty-width, found something and gets no
+    advisory. *Test:* `WorkspaceSearchPhraseHint.Ants6958HiddenGlobHintNeedsATrueZero`.
 - **INV-7** — `hint` is set at most once. The zero-match branches run in
   order — hidden path (INV-6), HTML entity (INV-5), phrase (INV-1), regex
   metacharacters (INV-4) — and the first that applies wins. `regex_advisory`
@@ -48,9 +52,10 @@ name is cited elsewhere, so the contract grew here instead (ANTS-4755).
 
 ## How it is tested
 
-The envelope builder needs a live `RemoteControl`, so INV-1, INV-2 and INV-4
-to INV-7 read the source as text and pin the wiring. INV-3 calls
-`rcShortBareAltTerms` directly.
+INV-1, INV-2 and INV-4 to INV-7 read the source as text and pin the wiring.
+INV-3 calls `rcShortBareAltTerms` directly. The ANTS-6958 regression runs
+real searches through `RemoteControl` over a temporary tree, and skips
+without ripgrep.
 
 ## Out of scope
 

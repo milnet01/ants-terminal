@@ -8,8 +8,18 @@
 
 #include <string>
 
+#include "remotecontrol.h"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QIODevice>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStandardPaths>
 #include <QString>
 #include <QStringList>
+#include <QTemporaryDir>
 
 // ANTS-5139 — declared here rather than by including remotecontrol_internal.h,
 // which only the remotecontrol sources may include (its INV-5). The definition
@@ -163,24 +173,79 @@ TEST(WorkspaceSearchPhraseHint, Ants4753HiddenGlobHint) {
         << "the flag must land on the envelope";
     // Ordered FIRST in the zero-match chain: when the walk never reached the
     // path, no hint about the PATTERN can be the right diagnosis.
-    EXPECT_TRUE(has(src, "if (matches.isEmpty() && hiddenGlobSkipped)"))
+    EXPECT_TRUE(has(src, "if (hiddenGlobZero) {"))
         << "the hidden-path branch must lead the zero-match hint chain";
     EXPECT_TRUE(has(src, "else if (matches.isEmpty() && rcContainsHtmlEntity(pattern))"))
         << "the entity branch must chain off it, so `hint` is set at most once";
-    // The three rows-eliminated modes return their own envelopes and their own
-    // zeros; an existence check via count_only is the most dangerous of them.
-    EXPECT_TRUE(has(src, "seenMatchEvents == 0 && hiddenGlobSkipped"))
-        << "count_only's zero must carry the advisory too";
-    EXPECT_TRUE(has(src, "filesWithMatches == 0 && hiddenGlobSkipped"))
-        << "files_only's zero must carry the advisory too";
-    EXPECT_TRUE(has(src, "distinctOrder.isEmpty() && hiddenGlobSkipped"))
-        << "matches_only's zero must carry the advisory too";
+    // ANTS-6958 — one zero for every mode, stamped where every mode's reply
+    // ends. Ants6958HiddenGlobHintNeedsATrueZero runs the modes themselves.
+    EXPECT_TRUE(has(src, "const bool hiddenGlobZero = nothingFound && hiddenGlobSkipped;"))
+        << "the advisory's zero must be the one no-match-event test";
+    EXPECT_TRUE(has(src, "if (hiddenGlobZero) rcStampHiddenGlobSkipped(out);"))
+        << "echoEffectiveArgs must stamp it, so every mode's reply carries it";
     // The hint names the argument that lifts the filter.
     EXPECT_TRUE(has(src, "include_hidden:true"))
         << "the advisory must name include_hidden:true as the fix";
     // A lane is descended even when hidden, so it must not trigger this.
     EXPECT_FALSE(has(src, "rcGlobNamesHiddenPath(laneRaw)"))
         << "a lane naming a hidden directory is searched anyway — no advisory";
+}
+
+// ANTS-6958 — the four modes tested four different zeros, so the same search
+// got the advisory in one mode and not another. A hidden FILE named by a glob
+// is searched (rg whitelists it), so such a search can find matches and still
+// return no rows. Only no match at all is the advisory's zero.
+TEST(WorkspaceSearchPhraseHint, Ants6958HiddenGlobHintNeedsATrueZero) {
+    if (QStandardPaths::findExecutable(QStringLiteral("rg")).isEmpty())
+        GTEST_SKIP() << "ripgrep not installed";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    {
+        QFile f(root + QStringLiteral("/.conf6958"));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("needle_6958 one\nneedle_6958 two\n");
+    }
+    RemoteControl rc(nullptr);
+    const auto search = [&](QJsonObject req) {
+        req[QStringLiteral("caller_cwd")] = root;
+        req[QStringLiteral("glob")]       = QStringLiteral(".conf6958");
+        return rc.cmdWorkspaceSearch(req).object();
+    };
+    const auto dump = [](const QJsonObject &o) {
+        return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    };
+    const QString flag = QStringLiteral("hidden_paths_skipped");
+    const QString needle = QStringLiteral("needle_6958");
+
+    // count_only states the fact the other modes must agree with.
+    const QJsonObject counted = search({{QStringLiteral("pattern"), needle},
+                                        {QStringLiteral("count_only"), true}});
+    ASSERT_EQ(counted.value(QStringLiteral("count")).toInt(), 2) << dump(counted);
+    EXPECT_FALSE(counted.contains(flag)) << dump(counted);
+
+    // A page past both matches: no rows, but the pattern is present.
+    const QJsonObject paged = search({{QStringLiteral("pattern"), needle},
+                                      {QStringLiteral("offset"), 5}});
+    ASSERT_TRUE(paged.value(QStringLiteral("ok")).toBool()) << dump(paged);
+    ASSERT_TRUE(paged.value(QStringLiteral("matches")).toArray().isEmpty()) << dump(paged);
+    EXPECT_FALSE(paged.contains(flag)) << "offset past real matches " << dump(paged);
+
+    // Empty-width hits: no distinct strings, but two matching lines.
+    const QJsonObject empty = search({{QStringLiteral("pattern"), QStringLiteral("x*")},
+                                      {QStringLiteral("regex"), true},
+                                      {QStringLiteral("matches_only"), true}});
+    ASSERT_EQ(empty.value(QStringLiteral("count")).toInt(), 2) << dump(empty);
+    ASSERT_TRUE(empty.value(QStringLiteral("matches")).toArray().isEmpty()) << dump(empty);
+    EXPECT_FALSE(empty.contains(flag)) << "empty-width matches_only " << dump(empty);
+
+    // A true zero still carries it, in every mode.
+    for (const char *mode : {"", "count_only", "files_only", "matches_only"}) {
+        QJsonObject req{{QStringLiteral("pattern"), QStringLiteral("absent_6958")}};
+        if (*mode) req[QString::fromLatin1(mode)] = true;
+        const QJsonObject zero = search(req);
+        EXPECT_TRUE(zero.value(flag).toBool()) << "mode '" << mode << "' " << dump(zero);
+    }
 }
 
 // ANTS-5139 — `\b(TODO|FIXME|TBD|XXX)\b` drew a regex_advisory naming TBD as

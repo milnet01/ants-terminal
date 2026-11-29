@@ -240,8 +240,8 @@ bool rcGlobNamesHiddenPath(const QString &glob) {
     return false;
 }
 
-// The one advisory, stamped by every return path that can emit a zero, so the
-// four cannot answer the same silence differently. Each path tests its own zero.
+// The one advisory. cmdWorkspaceSearch's echoEffectiveArgs stamps it on every
+// mode's reply, judged by one zero: no match event at all (`hiddenGlobZero`).
 void rcStampHiddenGlobSkipped(QJsonObject &out) {
     out["hidden_paths_skipped"] = true;
     out["hint"] = QStringLiteral(
@@ -650,7 +650,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         req.value(QStringLiteral("include_hidden")).toBool(false);
     // ANTS-4753 — an explicitly scoped `glob` that names a hidden path is an
     // unambiguous statement of intent, and the default filter silently defeats
-    // it. Recorded here, spent on whichever envelope returns a zero below.
+    // it. Recorded here, spent by `hiddenGlobZero` below.
     const bool hiddenGlobSkipped =
         !include_hidden && rcGlobNamesHiddenPath(glob);
 
@@ -1126,6 +1126,10 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // matches[]: files_only, matches_only and count_only build no rows, so
     // an empty matches[] dropped the results those modes had already found.
     const bool nothingFound = seenMatchEvents == 0;
+    // ANTS-6958 — the hidden-glob advisory's one zero, for every mode. An
+    // offset paging past real matches, or a matches_only search whose every
+    // hit is empty-width, found something, so it is not this zero.
+    const bool hiddenGlobZero = nothingFound && hiddenGlobSkipped;
     // rg exit codes: 0 = matches found, 1 = no matches (still ok),
     // 2 = error. Anything ≥ 2 (or hard-kill) is treated as failure
     // only when no matches were parsed.
@@ -1224,6 +1228,8 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         if (fallbackUsed) out["timeout_fallback"] = QStringLiteral("git_index");
         else if (!fallbackSkipped.isEmpty())
             out["timeout_fallback_skipped"] = fallbackSkipped;
+        // ANTS-4753 — first in the normal path's hint chain, which yields to it.
+        if (hiddenGlobZero) rcStampHiddenGlobSkipped(out);
         // ANTS-6188 — a zero or a cut-off reply says what the walk left out.
         if (!include_hidden && (nothingFound || truncated)) {
             QJsonArray hiddenDirs;
@@ -1286,9 +1292,6 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         // occurrences were seen, which is the normal case here.
         out["truncated"] = (distinctOrder.size() > emitCount) ||
                            scanCutShort || parseBudgetExceeded;
-        if (distinctOrder.isEmpty() && hiddenGlobSkipped) {
-            rcStampHiddenGlobSkipped(out);
-        }
         if (!scanCutReason.isEmpty())
             rcStampTruncatedReason(out, scanCutReason, budgetSec);
         else if (distinctOrder.size() > emitCount)
@@ -1305,9 +1308,6 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         out["files_count"] = filesWithMatches;
         out["truncated"]   = (scanCutShort || parseBudgetExceeded);
         out["count_only"]  = true;
-        if (seenMatchEvents == 0 && hiddenGlobSkipped) {
-            rcStampHiddenGlobSkipped(out);
-        }
         if (!scanCutReason.isEmpty())
             rcStampTruncatedReason(out, scanCutReason, budgetSec);
         echoEffectiveArgs(out);
@@ -1338,9 +1338,6 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         out["count"]       = seenMatchEvents;
         out["truncated"]   = (scanCutShort || parseBudgetExceeded);
         out["files_only"]  = true;
-        if (filesWithMatches == 0 && hiddenGlobSkipped) {
-            rcStampHiddenGlobSkipped(out);
-        }
         if (!scanCutReason.isEmpty())
             rcStampTruncatedReason(out, scanCutReason, budgetSec);
         echoEffectiveArgs(out);
@@ -1510,8 +1507,8 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     //      AND-ed terms, so a natural-language phrase finds nothing.
     //   4. ANTS-3466 regex metacharacters with regex:false.
     // Pure response-shaping; search semantics are unchanged.
-    if (matches.isEmpty() && hiddenGlobSkipped) {
-        rcStampHiddenGlobSkipped(out);
+    if (hiddenGlobZero) {
+        // echoEffectiveArgs stamps it below, as it does on every mode's reply.
     }
     else if (matches.isEmpty() && rcContainsHtmlEntity(pattern)) {
         out["hint"] = QStringLiteral(
