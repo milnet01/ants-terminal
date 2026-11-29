@@ -426,9 +426,13 @@ QList<int> ReviewDialogBase::allocateFoldInIds(int n) {
     }
 
     // Surface a state-specific reason; write nothing.
-    const auto insp = RoadmapFoldIn::inspectCounter(m_projectCwd);
+    const auto insp = RoadmapFoldIn::inspectCounter(m_projectCwd, n);
     QString reason;
     switch (insp.state) {
+        case RoadmapFoldIn::CounterState::IdsExhausted:
+            reason = tr("No ids left: the next would pass 2147483647, the "
+                        "largest id a fold-in can write.");
+            break;
         case RoadmapFoldIn::CounterState::Corrupt:
             reason = tr("ROADMAP counter is corrupt (\"%1…\") — fix "
                         ".roadmap-counter before folding in.")

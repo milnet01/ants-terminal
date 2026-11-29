@@ -289,6 +289,25 @@ TEST(RoadmapFoldIn, Ants1618InspectReportsEmptyOnAbsentCounter) {
     EXPECT_EQ(ins.state, RoadmapFoldIn::CounterState::EmptyOrAbsent);
 }
 
+// ANTS-7026 — ids the floor leaves no room for are named as such, even with
+// no counter file at all; with no `n` the counter's own state stands.
+TEST(RoadmapFoldIn, Ants7026InspectNamesIdsPastIntMax) {
+    ants_test::XdgGuard guard;   // the store floor must not read the real store
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    guard.setEnv("XDG_DATA_HOME",
+                 QDir(tmp.path()).filePath(QStringLiteral("xdg")).toUtf8());
+    const QString proj = QDir(tmp.path()).filePath(QStringLiteral("proj"));
+    ASSERT_TRUE(QDir().mkpath(proj));
+    writeFile(proj, "ROADMAP.md", "- \xF0\x9F\x93\x8B [DEMO-2147483647] **Last.**\n");
+    writeFile(proj, ".roadmap-counter", "2147483647\n");
+    EXPECT_TRUE(RoadmapFoldIn::allocateIds(proj, 1).isEmpty());
+    EXPECT_EQ(RoadmapFoldIn::inspectCounter(proj, 1).state,
+              RoadmapFoldIn::CounterState::IdsExhausted);
+    EXPECT_NE(RoadmapFoldIn::inspectCounter(proj).state,
+              RoadmapFoldIn::CounterState::IdsExhausted);
+}
+
 // ---- INV-8: insertBlock places block after named heading --------
 
 TEST(RoadmapFoldIn, Inv8InsertAfterHeading) {

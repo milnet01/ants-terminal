@@ -2170,7 +2170,7 @@ FoldInResult foldIn(const FoldInRequest &req) {
         // sibling" hint misled cross-session reports when the real
         // cause was corrupt content or permission failure.
         const QString counterPath = RoadmapFoldIn::counterFilePath(canon);
-        const auto ins = RoadmapFoldIn::inspectCounter(canon);
+        const auto ins = RoadmapFoldIn::inspectCounter(canon, n);
         r.ok = false; r.code = QStringLiteral("id_counter_failed");
         r.counterPath = counterPath;
         const QString counterPathOrUnknown = counterPath.isEmpty()
@@ -2190,6 +2190,14 @@ FoldInResult foldIn(const FoldInRequest &req) {
             stateHint = QStringLiteral(
                 "counter path escapes project root (symlink guard "
                 "tripped — ANTS-1342)");
+            break;
+        case RoadmapFoldIn::CounterState::IdsExhausted:
+            // ANTS-7026 — not a counter fault; a retry gets the same answer.
+            // See docs/standards/mcp-error-codes.md § 2.
+            r.code = QStringLiteral("id_space_exhausted");
+            stateHint = QStringLiteral(
+                "%1 more ids would pass 2147483647, the largest id a "
+                "fold-in can write").arg(n);
             break;
         case RoadmapFoldIn::CounterState::EmptyOrAbsent:
         case RoadmapFoldIn::CounterState::Ok:

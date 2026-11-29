@@ -636,6 +636,7 @@ limitation rather than closing it).
 | `bad_actionable` | INV-3 | An `actionable[]` **entry** carries no `headline`/`summary`/`claim`. An **empty array** is `missing_field`, not this. Both refuse before any id is allocated |
 | `narrative_md_required` | INV-3 | fold_in in narrative mode with an empty/absent `narrative_md` |
 | `id_counter_failed` | INV-3 | `.roadmap-counter` unreadable or unadvanceable; envelope carries `counter_path` (ANTS-1527) |
+| `id_space_exhausted` | INV-3 | The ids asked for would pass 2147483647; envelope carries `counter_path` (ANTS-7026) |
 | `no_project` | — | **`test_audit_recheck` only** (out of scope for this spec): its `caller_cwd` fails to canonicalise. `fold_in` does *not* emit this — it returns `bad_path` for the same condition |
 | `no_roadmap` | — | **`test_audit_recheck` only**: no ROADMAP.md under the resolved root. `fold_in` surfaces a missing/unwritable roadmap as `write_failed`, not this |
 | `server_busy` | INV-9 (ANTS-1351) | ANTS-3612 — `audit_run`'s aggregate concurrency cap (`kMaxConcurrentRuns = 2`) is taken; `retry_after_ms: 5000`. Emitted by the audit engine, not by a pool, and **not** currently emitted by any verb in this spec — see § 2.7's correction |

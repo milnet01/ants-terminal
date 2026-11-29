@@ -96,7 +96,7 @@ qint64 maxDeclaredId(const QString &text, const QString &prefix);
 // This lets `.roadmap-counter` be a pure, untracked local cache:
 // allocation floors to this value, so a stale/absent/wiped counter can
 // never reissue a live id. When `prefix` is empty the project's dominant
-// counter-style prefix is sniffed from ROADMAP.md; returns 0 when nothing
+// counter-style prefix is sniffed from the project's roadmap; returns 0 when nothing
 // matches (a truly greenfield roadmap). projectPath is canonicalised;
 // missing corpus files are skipped. Read-only.
 //
@@ -159,7 +159,8 @@ bool isValidIdPrefix(const QString &prefix);
 
 // ANTS-1618 — post-failure inspection helper. allocateIds returns an
 // empty QList on every failure mode (flock contention, corrupt int,
-// permission, symlink-escape); callers want a state-specific message.
+// permission, symlink-escape, ids past INT_MAX); callers want a
+// state-specific message.
 // Call this AFTER a failed allocate (the lock is already released).
 // Read-only; opens the counter file unlocked for inspection.
 enum class CounterState {
@@ -169,6 +170,7 @@ enum class CounterState {
     Corrupt,           // non-integer content
     PermissionDenied,  // cannot open for read
     PathRefused,       // counterStaysInProject() guard failed
+    IdsExhausted,      // ANTS-7026: `n` more ids would pass INT_MAX
 };
 
 struct CounterInspection {
@@ -177,7 +179,9 @@ struct CounterInspection {
     int          value = 0; // parsed integer when state==Ok
 };
 
-CounterInspection inspectCounter(const QString &projectPath);
+// `n` > 0 also checks allocateIds' INT_MAX refusal for `n` ids, against the
+// same floor, and reports IdsExhausted when it would trip.
+CounterInspection inspectCounter(const QString &projectPath, int n = 0);
 
 // Atomic insert per the doc-comment above. Returns true on success,
 // false on heading-not-found or IO error. `wait` and `busy` as allocateIds.

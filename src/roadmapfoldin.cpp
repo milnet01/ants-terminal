@@ -490,7 +490,7 @@ qint64 corpusHighWater(const QString &projectPath, const QString &prefix,
     const QString roadmap = readFile(roadmapPath(root));
 
     // Resolve the prefix: sniff the dominant bracketed counter-style id
-    // (e.g. "[ANTS-3450]" → "ANTS") from ROADMAP.md when the caller didn't
+    // (e.g. "[ANTS-3450]" → "ANTS") from the project's roadmap when the caller didn't
     // pin one. Dominance-by-count shrugs off stray tokens like "[UTF-8]".
     // ANTS-3473 — reuse the shared text-sniff (empty fallback → "" when the
     // roadmap has no counter-style id, preserving the "return 0" contract).
@@ -560,8 +560,10 @@ QHash<QString, QString> archivedIds(const QString &projectPath,
 // allocateIds has returned an empty list so they can compose a
 // state-specific error message instead of the generic "flock/IO
 // failure" hint that misled cross-session reports when the real
-// cause was an empty / corrupt counter file.
-CounterInspection inspectCounter(const QString &projectPath) {
+// cause was an empty / corrupt counter file. The counter file's half;
+// inspectCounter() below adds the INT_MAX check.
+namespace {
+CounterInspection readCounterState(const QString &projectPath) {
     CounterInspection ins;
     const QString path = counterPathAsGiven(projectPath);
     if (!counterStaysInProject(projectPath, path)) {
@@ -595,6 +597,7 @@ CounterInspection inspectCounter(const QString &projectPath) {
     ins.value = v;
     return ins;
 }
+}  // namespace
 
 QString renderId(const QString &prefix, int n) {
     // ANTS-3480 — width matches roadmap_log op:append (fixed min-4 pad).
@@ -638,7 +641,23 @@ qint64 allocationFloor(const QString &projectPath) {
     return qMax(corpus, storeAllocationFloor(projectPath, corpusPrefix));
 }
 
+// ANTS-6648 — the store's floor is 64-bit. One the int ids cannot hold is
+// refused, not truncated into negative or reissued ids.
+bool idsPastIntMax(qint64 lowest, int n) {
+    return lowest > std::numeric_limits<int>::max() - n;
+}
+
 }  // namespace
+
+CounterInspection inspectCounter(const QString &projectPath, int n) {
+    CounterInspection ins = readCounterState(projectPath);
+    const bool readable = ins.state == CounterState::Ok
+        || ins.state == CounterState::EmptyOrAbsent;
+    if (n > 0 && readable
+        && idsPastIntMax(qMax<qint64>(ins.value, allocationFloor(projectPath)), n))
+        ins.state = CounterState::IdsExhausted;
+    return ins;
+}
 
 QList<int> allocateIds(const QString &projectPath, int n, LockWait wait,
                        bool *busy) {
@@ -683,10 +702,8 @@ QList<int> allocateIds(const QString &projectPath, int n, LockWait wait,
         }
     }
 
-    // ANTS-6648 — the store's floor is 64-bit. One the int ids cannot hold is
-    // refused, not truncated into negative or reissued ids.
     const qint64 lowest = qMax<qint64>(current, allocationFloor(projectPath));
-    if (lowest > std::numeric_limits<int>::max() - n) {
+    if (idsPastIntMax(lowest, n)) {
         cleanup();
         return {};
     }
@@ -726,7 +743,7 @@ QList<int> peekIds(const QString &projectPath, int n) {
     if (insp.state != CounterState::Ok &&
         insp.state != CounterState::EmptyOrAbsent) return {};
     const qint64 lowest = qMax<qint64>(insp.value, allocationFloor(projectPath));
-    if (lowest > std::numeric_limits<int>::max() - n) return {};   // as allocateIds
+    if (idsPastIntMax(lowest, n)) return {};   // as allocateIds
     const int base = static_cast<int>(lowest);
     QList<int> ids;
     ids.reserve(n);

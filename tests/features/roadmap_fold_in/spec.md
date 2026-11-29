@@ -38,6 +38,11 @@ and AuditEngine::templateRoadmapFoldInBlock.
   (`rcdetail::rlStoreIdHighWater`) — the file it would otherwise scan is a
   rendered output of those rows, and scraping it read a documented sample id
   as an allocation, burning ~5,370 ids on this project.
+- INV-6d (ANTS-7026): `inspectCounter(path, n)` reports `IdsExhausted`
+  where `allocateIds(path, n)` refused because the floor leaves no room for
+  `n` ids under 2147483647. Without `n` it reports the counter file's own
+  state.
+  *Test:* `Ants7026InspectNamesIdsPastIntMax`.
 - INV-7: `insertBlock` is atomic — temp-file pattern preserved by
   QSaveFile. Verified by reading the file post-write and checking
   the block lands on the line after the named heading.

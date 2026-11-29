@@ -49,3 +49,6 @@ in v2 (ANTS-1450 follow-up).
   `kMtimeRecheckRateLimitMs = 5000`. A token's recheck stamp is dropped
   when the partition cache evicts its partition (ANTS-6526;
   `TestAuditPaginationPrePass.Ants6526RecheckStampsFollowTheCache`).
+- **INV-16 / ids past INT_MAX name their own code.** A fold-in whose ids
+  would pass 2147483647 refuses `id_space_exhausted`, naming the limit,
+  not `id_counter_failed` (ANTS-7026; `Inv16IdsPastIntMaxNameTheirOwnCode`).

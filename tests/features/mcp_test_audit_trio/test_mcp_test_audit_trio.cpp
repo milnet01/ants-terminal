@@ -7,7 +7,12 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "../../_support/xdg_guard.h"
 
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QString>
 #include <QTemporaryDir>
 
@@ -234,6 +239,32 @@ TEST(mcp_test_audit_trio, Inv14BadCallerCwdNamesThePath) {
     EXPECT_EQ(b.error, expected("test_audit_brief"));
     EXPECT_EQ(s.error, expected("test_audit_synthesis_prompt"));
     EXPECT_EQ(f.error, expected("test_audit_fold_in"));
+}
+
+// INV-16 (ANTS-7026) — ids that would pass INT_MAX refuse id_space_exhausted,
+// not id_counter_failed with a lock-contention hint: the counter is healthy.
+TEST(mcp_test_audit_trio, Inv16IdsPastIntMaxNameTheirOwnCode) {
+    ants_test::XdgGuard guard;   // the store floor must not read the real store
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    guard.setEnv("XDG_DATA_HOME",
+                 QDir(tmp.path()).filePath(QStringLiteral("xdg")).toUtf8());
+    const QString proj = QDir(tmp.path()).filePath(QStringLiteral("proj"));
+    ASSERT_TRUE(QDir().mkpath(proj));
+    QFile counter(QDir(proj).filePath(QStringLiteral(".roadmap-counter")));
+    ASSERT_TRUE(counter.open(QIODevice::WriteOnly));
+    counter.write("2147483647\n");
+    counter.close();
+
+    TestAuditEngine::FoldInRequest fq;
+    fq.callerCwd = proj;
+    fq.dryRun = true;   // peekIds: nothing is written
+    fq.actionable.append(QJsonObject{{QStringLiteral("summary"), QStringLiteral("x")}});
+    const auto f = TestAuditEngine::foldIn(fq);
+    EXPECT_FALSE(f.ok);
+    EXPECT_EQ(f.code, QStringLiteral("id_space_exhausted"));
+    EXPECT_TRUE(f.error.contains(QStringLiteral("2147483647"))) << f.error.toStdString();
+    EXPECT_FALSE(f.counterPath.isEmpty());
 }
 
 // INV-15 — mtime recheck rate-limit constant.
