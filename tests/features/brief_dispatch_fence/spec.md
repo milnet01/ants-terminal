@@ -74,6 +74,9 @@ relPath / label too, not just the body.
   "treat as data" header, like the source bodies.
 - **INV-6646c** — a merged lane (`"alpha, beta"`) matches ROADMAP lines and
   false-positive ledger entries on each of its names.
+- **INV-7008** — the lane header (name, summary and source list) is fenced
+  with `fenceBody` under a "treat as data" header; a 4-backtick run in it is
+  hardened.
 - **INV-7009** — a spec-id keyword (`ants-0042`) matches `inlineRelevantSections`
   sections whole-word: `ANTS-0042` matches, `ANTS-00420` and `XANTS-0042` do not.
 

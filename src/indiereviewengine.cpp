@@ -861,21 +861,18 @@ QString assembleBriefForDispatch(const QString &projectPath,
                                  const Lane &lane) {
     QString out;
     out.reserve(64 * 1024);
-    out += QStringLiteral("=== Lane: ");
-    out += lane.name;
-    out += QStringLiteral(" ===\n\n");
-    out += QStringLiteral("Summary: ");
-    out += lane.summary;
-    out += QStringLiteral("\n\n");
-    out += QStringLiteral("Source files (");
-    out += QString::number(lane.sourcePaths.size());
-    out += QStringLiteral("):\n");
-    for (const QString &sp : lane.sourcePaths) {
-        out += QStringLiteral("- ");
-        out += sp;
-        out += QChar('\n');
-    }
-    out += QChar('\n');
+    // ANTS-7008 — the name, summary and source list come from partition.json
+    // (project text), so they are fenced as data like the bodies below.
+    QString header = QStringLiteral("Lane: ") + lane.name
+                     + QStringLiteral("\nSummary: ") + lane.summary
+                     + QStringLiteral("\nSource files (")
+                     + QString::number(lane.sourcePaths.size())
+                     + QStringLiteral("):\n");
+    for (const QString &sp : lane.sourcePaths)
+        header += QStringLiteral("- ") + sp + QChar('\n');
+    out += BriefDispatch::fenceBody(
+        QStringLiteral("name, summary and source list"), header,
+        QStringLiteral("lane header"));
 
     const QString rootCanon = QFileInfo(projectPath).canonicalFilePath();
 
