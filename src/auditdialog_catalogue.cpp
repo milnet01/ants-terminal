@@ -1,15 +1,7 @@
 // ANTS-1677 auditdialog piece 2/5 — the check catalogue
 #include "auditdialog.h"
 #include "auditdialog_internal.h"
-#include "auditautofix.h"
-#include "auditfpledger.h"
 #include "audithygiene.h"
-#include "debtsweepengine.h"
-#include "llmclient.h"
-#include "dialogchrome.h"
-#include "tooldetectionengine.h"
-#include "config.h"
-#include "secretredact.h"
 #include <QApplication>
 #include <QFile>
 #include <QLineEdit>

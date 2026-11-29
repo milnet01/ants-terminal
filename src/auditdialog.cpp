@@ -7,8 +7,6 @@
 #include "auditfpledger.h"
 #include "audithygiene.h"
 #include "roadmapfoldin.h"
-#include "debtsweepengine.h"
-#include "llmclient.h"
 #include "dialogchrome.h"
 #include "featurecoverage.h"
 #include "secureio.h"
