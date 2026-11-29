@@ -226,3 +226,43 @@ TEST(DirTreeWatcher, RenamedParentDoesNotBlockTheOldName) {
     EXPECT_EQ(w.addDirs({a, a + "/b"}), 4)
         << "the old name a/b still counted as watched after its parent moved";
 }
+
+// INV-8 (ANTS-7027) — one sorted re-seed after a parent is renamed and its
+// old folder made again watches both the old and the new name, whichever
+// sorts first. `from` and `to` name the parent before and after the rename.
+static void expectOneReseedWatchesBoth(const QString &from, const QString &to) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString oldDir = tmp.path() + "/" + from;
+    const QString newDir = tmp.path() + "/" + to;
+    ASSERT_TRUE(QDir().mkpath(oldDir + "/b"));
+    DirTreeWatcher w;
+    ASSERT_TRUE(w.ok());
+    int fired = 0;
+    QObject::connect(&w, &DirTreeWatcher::changed, [&fired] { ++fired; });
+    ASSERT_EQ(w.addDirs({oldDir, oldDir + "/b"}), 2);
+
+    ASSERT_TRUE(QDir().rename(oldDir, newDir));
+    ASSERT_TRUE(pumpUntil([&fired] { return fired > 0; }, 3000));
+    pumpUntil([] { return false; }, 800);
+    ASSERT_TRUE(QDir().mkpath(oldDir + "/b"));
+
+    QStringList reseed{oldDir, oldDir + "/b", newDir, newDir + "/b"};
+    reseed.sort();
+    EXPECT_EQ(w.addDirs(reseed), 4)
+        << "one re-seed after renaming " << from.toStdString() << " to "
+        << to.toStdString() << " left a folder unwatched";
+
+    fired = 0;
+    ASSERT_TRUE(writeFile(oldDir + "/b/new.txt", "x\n"));
+    EXPECT_TRUE(pumpUntil([&fired] { return fired > 0; }, 3000))
+        << "the folder made again under the old name did not report";
+}
+
+TEST(DirTreeWatcher, ReseedAfterRenameOldNameSortsFirst) {
+    expectOneReseedWatchesBoth(QStringLiteral("a"), QStringLiteral("c"));
+}
+
+TEST(DirTreeWatcher, ReseedAfterRenameOldNameSortsLast) {
+    expectOneReseedWatchesBoth(QStringLiteral("c"), QStringLiteral("a"));
+}

@@ -46,7 +46,8 @@ tracked path) both catches edits and uses ≈4× fewer watches.
   kernel watch released, so it stops reporting from where it went. Adding a
   folder the kernel already watches under another name (its parent was
   renamed) forgets the old name, so a folder made again under that name is
-  watched.
+  watched. One sorted re-seed holding both the old and the new names
+  watches every one of them, whichever sorts first (ANTS-7027).
 
 ## Pass / fail
 

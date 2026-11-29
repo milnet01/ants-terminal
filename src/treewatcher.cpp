@@ -42,7 +42,15 @@ DirTreeWatcher::~DirTreeWatcher() {
 }
 
 int DirTreeWatcher::addDirs(const QStringList &dirs) {
-    for (const QString &d : dirs) addOne(d);
+    // ANTS-7027 — a name already held may be stale (its parent was renamed)
+    // until the folder's new name is added. Add the unheld names first, then
+    // retry the held ones, so the list's sort order cannot skip one.
+    QStringList held;
+    for (const QString &d : dirs) {
+        if (m_pathToWd.contains(d)) held.append(d);
+        else addOne(d);
+    }
+    for (const QString &d : std::as_const(held)) addOne(d);
     return m_wdToPath.size();
 }
 
