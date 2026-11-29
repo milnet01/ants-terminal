@@ -125,6 +125,10 @@ for with `max_body_bytes` is left to spill, since that is ANTS-4630's route
 to the middle of a long body. *Tests:* the three `Ants5477*` cases in
 `test_roadmap_query_id_body_cap.cpp`.
 
+ANTS-6918 — the size measured is the whole reply: on both the id and the ids
+path, `duplicate_ids` is added before the bodies are shortened. *Test:*
+`roadmap_query_id_body_cap.Ants6918IdFetchShrinksWithDuplicateIdsCounted`.
+
 ANTS-6825 — a shortened reply also carries `shrink_reason`, naming the
 inline limit, and `ids_per_call`: how many of the ids, largest rows first,
 fit unshortened at the cap asked for. A fetch of that many ids is not

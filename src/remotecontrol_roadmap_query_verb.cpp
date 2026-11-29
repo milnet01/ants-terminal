@@ -3757,7 +3757,6 @@ auto RemoteControl::RoadmapQueryCall::byId() -> QJsonDocument {
     out["count"]   = matches.size();
     out["id"]      = idArg;
     out["found"]   = !matches.isEmpty();
-    shrinkToFit(out);   // ANTS-5477
     // ANTS-1646 — surface duplicate-id descriptors (cache is the
     // full-file array, so they are current) when the same id was
     // seen on more than one bullet — exactly the case an id fetch
@@ -3765,6 +3764,8 @@ auto RemoteControl::RoadmapQueryCall::byId() -> QJsonDocument {
     if (!rc.m_roadmapCacheDuplicateIds.isEmpty()) {
         out["duplicate_ids"] = rc.m_roadmapCacheDuplicateIds;
     }
+    // ANTS-6918 — last, as on the ids path, so it measures the whole reply.
+    shrinkToFit(out);   // ANTS-5477
     return QJsonDocument(out);
 }
 

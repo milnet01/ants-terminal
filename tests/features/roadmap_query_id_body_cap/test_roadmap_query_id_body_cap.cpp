@@ -880,6 +880,49 @@ TEST(roadmap_query_id_body_cap, Ants5477SingleIdExplicitCapStillReachesTheMiddle
         << "shortening here would remove the only route to the middle";
 }
 
+// ANTS-6918 — the id path measured its reply before adding duplicate_ids, so
+// a roadmap with many duplicate ids pushed a reply that "fit" past the limit.
+// A ~13 K body fits alone; 60 duplicated ids add ~6 K of descriptors.
+TEST(roadmap_query_id_body_cap, Ants6918IdFetchShrinksWithDuplicateIdsCounted) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QByteArray md =
+        "# Roadmap\n\n"
+        "## Work\n\n"
+        "- \xF0\x9F\x93\x8B [ANTS-7777] **Long-body epic.**\n";
+    for (int i = 0; i < 250; ++i)
+        md += "  Lorem ipsum dolor sit amet consectetur adipiscing.\n";
+    md += "  Kind: feature.\n";
+    for (int d = 0; d < 60; ++d) {
+        for (int copy = 0; copy < 2; ++copy) {
+            md += "- \xF0\x9F\x93\x8B [ANTS-";
+            md += QByteArray::number(8000 + d);
+            md += "] **Duplicated.**\n";
+        }
+    }
+    ASSERT_TRUE(writeFile(rmPath(tmp.path()), md));
+
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")]   = tmp.path();
+    req[QStringLiteral("id")]           = QStringLiteral("ANTS-7777");
+    req[QStringLiteral("include_body")] = true;
+    req[QStringLiteral("offload")]      = true;
+    const QJsonObject resp = rc.cmdRoadmapQuery(req).object();
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << resp.value(QStringLiteral("error")).toString().toStdString();
+    ASSERT_EQ(resp.value(QStringLiteral("duplicate_ids")).toArray().size(), 60)
+        << "the fixture must carry 60 duplicated ids";
+
+    const qint64 bytes =
+        QJsonDocument(resp).toJson(QJsonDocument::Compact).size();
+    EXPECT_LT(bytes, mcp::offloadThresholdBytes())
+        << "the reply is " << bytes << " bytes; the spill fires at "
+        << mcp::offloadThresholdBytes();
+    EXPECT_TRUE(resp.value(QStringLiteral("bodies_shrunk_to_fit")).toBool())
+        << "duplicate_ids must count toward the size the body is shrunk to";
+}
+
 // ---------------------------------------------------------------------------
 // ANTS-5467 — max_body_bytes on the list and section paths. It applied to
 // id/ids fetches only, and the section path emitted bodies up to 16 KiB
