@@ -702,3 +702,19 @@ TEST(RunTrace, Ants6637AgentSessionIdFindsTheSubagentsFolder) {
               agent);
     EXPECT_TRUE(RunTraceVerb::transcriptAllowed(agent, {projects}));
 }
+
+// ANTS-6973 — rows are split by MarkdownScan::tableCells, so a hand-edited row
+// with no closing pipe keeps its last cell.
+TEST(RunTrace, Ants6973RowWithoutClosingPipeKeepsItsLastCell) {
+    Fixture fx;
+    ASSERT_TRUE(fx.init());
+    const QString id = QStringLiteral("G-20260924-a3f1");
+    ASSERT_TRUE(writeAll(fx.index(), QStringLiteral("Genre: record\n\n") + header()
+                                         + QStringLiteral("\n|---|---|---|---|---|\n| ") + id
+                                         + QStringLiteral(" | 2026-09-24 | s | 3 | done\n")));
+    const QJsonObject g = RunTraceVerb::get(fx.paths, id);
+    ASSERT_EQ(g.value(QStringLiteral("state")).toString(), QStringLiteral("recorded"));
+    const QJsonObject row = g.value(QStringLiteral("row")).toObject();
+    EXPECT_EQ(row.value(QStringLiteral("lanes")).toString(), QStringLiteral("3"));
+    EXPECT_EQ(row.value(QStringLiteral("outcome")).toString(), QStringLiteral("done"));
+}

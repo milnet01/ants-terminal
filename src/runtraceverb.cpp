@@ -20,6 +20,7 @@
 #include "runtraceverb.h"
 #include "doclint.h"   // DocLint::declaredGenre
 #include "fileturn.h"   // ANTS-6469
+#include "markdownscan.h"   // MarkdownScan::tableCells
 #include "sessioncostverb.h"   // SessionCost::folderNameFor
 
 #include <QCryptographicHash>
@@ -79,28 +80,6 @@ bool isHeader(const QString &line) {
 
 bool isTableLine(const QString &line) {
     return line.trimmed().startsWith(QLatin1Char('|'));
-}
-
-// A row's cells, split on unescaped pipes, trimmed, escapes kept.
-QStringList cells(const QString &line) {
-    QStringList out;
-    QString cur;
-    const QString t = line.trimmed();
-    for (int i = 0; i < t.size(); ++i) {
-        const QChar c = t.at(i);
-        if (c == QLatin1Char('\\') && i + 1 < t.size() && t.at(i + 1) == QLatin1Char('|')) {
-            cur += QStringLiteral("\\|");
-            ++i;
-        } else if (c == QLatin1Char('|')) {
-            out << cur.trimmed();
-            cur.clear();
-        } else {
-            cur += c;
-        }
-    }
-    if (!out.isEmpty())
-        out.removeFirst();          // before the leading pipe
-    return out;
 }
 
 QString unescape(const QString &cell) {
@@ -198,7 +177,7 @@ int rowFor(const Index &ix, const QString &id) {
     if (ix.headerAt < 0)
         return -1;
     for (int i = ix.headerAt + 2; i <= ix.lastRow; ++i) {
-        const QStringList c = cells(ix.lines.at(i));
+        const QStringList c = MarkdownScan::tableCells(ix.lines.at(i));
         if (!c.isEmpty() && QString(c.first()).remove(QLatin1Char('`')) == id)
             return i;
     }
@@ -613,7 +592,7 @@ QJsonObject get(const Paths &p, const QString &id) {
     const QString dPath = detailPath(p, id);
     const int at = rowFor(ix, id);
     if (at >= 0) {
-        const QStringList c = cells(ix.lines.at(at));
+        const QStringList c = MarkdownScan::tableCells(ix.lines.at(at));
         QJsonObject row;
         const char *names[] = {"run", "date", "subject", "lanes", "outcome"};
         for (int i = 0; i < 5; ++i)

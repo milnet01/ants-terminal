@@ -63,7 +63,8 @@ clock and the random source passed in.
   the reply carries `dry_run: true`.
 - **INV-11 — `get` reports all three states.** `recorded` returns the row's
   five fields, `pending` returns the started record, and an unknown id
-  returns `found: false`.
+  returns `found: false`. A hand-edited row with no closing pipe still yields
+  its last field (ANTS-6973).
 - **INV-12 — `gate_log` is honoured.** A `.claude/workflow.json` `gate_log`
   key moves the index. A malformed file falls back to the default path and
   says so in `config_warning`. A path escaping the root refuses `bad_path`. The
