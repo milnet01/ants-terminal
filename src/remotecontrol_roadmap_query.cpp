@@ -30,6 +30,7 @@
 #include <QFile>
 #include <QSaveFile>   // ANTS-4635 — the shared .roadmap-counter cache refresh
 #include <QFileInfo>
+#include <QTemporaryDir>   // ANTS-6997 — a dry run's throwaway rebuild
 #include <iterator>    // ANTS-4543 — std::size over the trailer-key table
 #include <algorithm>   // ANTS-4636 — std::max over the two high-water sources
 
@@ -1201,7 +1202,8 @@ RemoteControl::roadmapWriteTarget(const QString &projectRoot,
 // process-owned Interactive store (ANTS-3855 INV-2(b)), and this lookup does.
 std::optional<QJsonObject>
 RemoteControl::roadmapRebuildIfAbsent(const QString &callerCanonical,
-                                      const QString &roadmapPath) {
+                                      const QString &roadmapPath,
+                                      RoadmapRebuildPreview *preview) {
     const QString root = rcProjectRootFor(callerCanonical);
     if (root.isEmpty() || roadmapPath.isEmpty() || RoadmapMigrateVerb::isTransientRoot(root))
         return std::nullopt;
@@ -1251,7 +1253,44 @@ RemoteControl::roadmapRebuildIfAbsent(const QString &callerCanonical,
     r.snapshotDir       = dest.folder;
     r.snapshotDirSource = dest.source;
 
-    const QJsonObject out = RoadmapMigrateVerb::run(RoadmapStore::defaultPath(), r);
+    // ANTS-6997 — a dry run. The live store's own dry run commits nothing and
+    // takes no snapshot (INV-7), and gives the preview the refusals the real
+    // rebuild would meet, such as a slug another root owns. With no store file
+    // there is nothing to check, and a dry run must not create one.
+    QString storePath = RoadmapStore::defaultPath();
+    QJsonObject out;
+    if (preview) {
+        r.backup = false;
+        if (QFileInfo::exists(storePath)) {
+            RoadmapMigrateVerb::Request check = r;
+            check.dryRun = true;
+            out = RoadmapMigrateVerb::run(storePath, check);
+        }
+        if (out.isEmpty() || out.value(QStringLiteral("ok")).toBool()) {
+            preview->dir = std::make_shared<QTemporaryDir>();
+            storePath = preview->dir->filePath(QStringLiteral("preview.sqlite"));
+            out = {};
+        }
+    }
+    if (out.isEmpty())
+        out = RoadmapMigrateVerb::run(storePath, r);
+    if (out.value(QStringLiteral("ok")).toBool() && preview) {
+        auto previewStore = std::make_shared<RoadmapStore>(storePath);
+        QString openErr;
+        std::optional<qint64> id;
+        if (previewStore->open(&openErr))
+            id = previewStore->projectIdForRoot(root, &openErr);
+        if (!id) {
+            out = QJsonObject{{QStringLiteral("ok"), false},
+                              {QStringLiteral("code"), QStringLiteral("store_failed")},
+                              {QStringLiteral("error"), openErr.isEmpty()
+                                   ? QStringLiteral("the preview store holds no row")
+                                   : openErr}};
+        } else {
+            preview->store = previewStore;
+            preview->projectId = *id;
+        }
+    }
     if (!out.value(QStringLiteral("ok")).toBool()) {
         QJsonObject e = out;
         e[QStringLiteral("error")] =

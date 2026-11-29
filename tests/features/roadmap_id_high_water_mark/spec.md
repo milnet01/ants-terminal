@@ -37,7 +37,11 @@ twice.
   project with no store row, whose roadmap carries the notice and classifies
   ants-v1, rebuild the store first and allocate above the mark. The reply
   carries `store_rebuilt`. Its `id_mark` is `"applied"`, or
-  `"ignored_unparseable"` for a broken mark. A dry run rebuilds nothing.
+  `"ignored_unparseable"` for a broken mark. A dry run registers nothing.
+  `op:"append"`'s previews the real call (ANTS-6997): its `would_be_id`
+  is the id the real call allocates, its `would_rebuild_store` holds the
+  real call's `store_rebuilt` fields bar `backup_path`, and it refuses as
+  the real rebuild would.
 
 ## Test
 

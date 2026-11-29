@@ -44,6 +44,7 @@ namespace VerifyTrust { class Client; }
 // consumer of this header (mainwindow.cpp, claudeintegration.cpp, the test
 // bundles) has no Sql include path, so including it here would break them all.
 class RoadmapStore;
+class QTemporaryDir;   // ANTS-6997 — RoadmapRebuildPreview
 // ANTS-3863 — RoadmapText joins ReadError here, and by declaration for the same
 // reason: the three seam wrappers take it by reference, so no definition is
 // needed to declare them.
@@ -1608,18 +1609,29 @@ private:
                        RoadmapSource::ReadError *why, QString *error) const;
 
     // ANTS-5638 — roadmap-format.md § 3.5.1's rebuild, run by the allocating
-    // ops (op:append, op:append_batch) just before roadmapWriteTarget(), and
-    // never on a dry run. When the store has no row for the project's root
+    // ops (op:append, op:append_batch) just before roadmapWriteTarget(). When
+    // the store has no row for the project's root
     // (deregistered rows count as rows), `roadmapPath` carries the
     // generated-file notice, and it classifies ants-v1 on evidence, the store
     // is rebuilt from the files through RoadmapMigrateVerb::run(), raising the
     // header mark first. A root under the temp dir is never rebuilt: ANTS-4600's
     // rule for roadmap_migrate holds here too.
     //
+    // ANTS-6997 — a dry run passes `preview`. The live store is then only
+    // dry-run migrated, for its refusals; the rebuild goes into a throwaway
+    // store that `preview` holds, so the caller previews the store path the
+    // real call takes.
+    //
     // nullopt: nothing was rebuilt. Otherwise ok:true carries the reply's
     // `store_rebuilt` object, and ok:false is a refusal to return as is.
+    struct RoadmapRebuildPreview {
+        std::shared_ptr<QTemporaryDir> dir;   // declared first: outlives `store`
+        std::shared_ptr<RoadmapStore> store;
+        qint64 projectId = 0;
+    };
     std::optional<QJsonObject> roadmapRebuildIfAbsent(const QString &callerCanonical,
-                                                      const QString &roadmapPath);
+                                                      const QString &roadmapPath,
+                                                      RoadmapRebuildPreview *preview = nullptr);
 
     // ANTS-4070 — the prologue rotate_minor and retitle_section share:
     // canonicalise caller_cwd, find the live roadmap, read it, resolve the

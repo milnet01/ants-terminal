@@ -527,7 +527,38 @@ TEST(RoadmapIdHighWaterMark, Inv6DryRunRebuildsNothing) {
     RemoteControl rc(nullptr);
     const QJsonObject resp = rc.cmdRoadmapLogAppendForTest(req).object();
     EXPECT_FALSE(resp.contains(QStringLiteral("store_rebuilt"))) << dump(resp);
+    // ANTS-6997 — the preview takes the store path the real call takes.
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << dump(resp);
+    EXPECT_EQ(resp.value(QStringLiteral("would_be_id")).toString(), QStringLiteral("DEMO-0041"))
+        << "the preview allocated as the real call does, above the mark" << dump(resp);
+    EXPECT_EQ(resp.value(QStringLiteral("would_rebuild_store")).toObject()
+                  .value(QStringLiteral("id_mark")).toString(),
+              QStringLiteral("applied")) << dump(resp);
     EXPECT_FALSE(storeHasRow(root)) << "a dry run registered the project";
+}
+
+TEST(RoadmapIdHighWaterMark, Inv6DryRunPreviewsTheRebuildsRefusal) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    const QByteArray body = renderedRoadmap(QString::fromLatin1(kMark40));
+    const QString root = rebuildRoot(guard, tmp, body);
+    ASSERT_FALSE(root.isEmpty());
+    RemoteControl rc(nullptr);
+    ASSERT_TRUE(rc.cmdRoadmapLogAppendForTest(appendReq(root)).object()
+                    .value(QStringLiteral("ok")).toBool());
+
+    // ANTS-6997 — a clone whose rebuild the live store refuses: the preview
+    // refuses the same way, and registers nothing.
+    const QString raw = QDir(tmp.path()).filePath(QStringLiteral("clone/proj"));
+    ASSERT_TRUE(writeFile(raw + QStringLiteral("/ROADMAP.md"), body));
+    const QString clone = QFileInfo(raw).canonicalFilePath();
+    QJsonObject req = appendReq(clone);
+    req[QStringLiteral("dry_run")] = true;
+    const QJsonObject resp = rc.cmdRoadmapLogAppendForTest(req).object();
+    EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool()) << dump(resp);
+    EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("slug_collision"))
+        << dump(resp);
+    EXPECT_FALSE(storeHasRow(clone));
 }
 
 TEST(RoadmapIdHighWaterMark, Inv6SlugOwnedElsewhereNamesTheRemedy) {

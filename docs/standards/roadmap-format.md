@@ -492,9 +492,11 @@ runs when all three hold: the store has no row for the project's
 canonical root, the roadmap carries that notice, and the file classifies
 `ants-v1` on evidence. A deregistered project's row counts as a row; a
 machine with no store file has no row. It runs on `roadmap_log`
-`op:"append"` and `op:"append_batch"`, never on a dry run, and never for
-a root under the temp directory, which `roadmap_migrate` refuses too
-(ANTS-4600). **A tree whose slug another root owns is refused, not
+`op:"append"` and `op:"append_batch"`, and never for a root under the
+temp directory, which `roadmap_migrate` refuses too (ANTS-4600). A dry run
+leaves the live store as it was. `op:"append"`'s rebuilds into a
+throwaway store and previews from it, refusing as the real rebuild would;
+`op:"append_batch"`'s skips the rebuild. **A tree whose slug another root owns is refused, not
 skipped** (decided by the user 2026-10-11, ANTS-5649). The rebuild takes
 its slug from the root's directory name, so a second clone or a moved
 tree under a name giving the same slug finds no row for its own root,

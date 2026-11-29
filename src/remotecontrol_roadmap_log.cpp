@@ -519,8 +519,9 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
     env[dryRun ? QStringLiteral("would_be_id")
                : QStringLiteral("id")] = idStr;
     env[QStringLiteral("file")] = QStringLiteral("ROADMAP.md");
-    if (!storeRebuilt.isEmpty())
-        env[QStringLiteral("store_rebuilt")] = storeRebuilt;   // ANTS-5638
+    if (!storeRebuilt.isEmpty())   // ANTS-5638; ANTS-6997 names a preview's apart
+        env[dryRun ? QStringLiteral("would_rebuild_store")
+                   : QStringLiteral("store_rebuilt")] = storeRebuilt;
     // No `line` / `bytes_written`: a store has no lines (ANTS-3793
     // INV-2's declared field difference) and the render decides
     // placement. `.roadmap-counter` is not the allocation SOURCE here
@@ -890,14 +891,15 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
         // rebuilds the store first, so the allocation below floors on the
         // header mark rather than on the files' ids alone. A refusal later in
         // this block does not echo the rebuild; the rebuilt store stands.
+        // ANTS-6997 — a dry run rebuilds into `preview` and previews from it.
         QJsonObject storeRebuilt;
-        if (!dryRun) {
-            if (auto rb = roadmapRebuildIfAbsent(callerCanonical, roadmapPath)) {
-                if (!rb->value(QStringLiteral("ok")).toBool())
-                    return QJsonDocument(*rb);
-                rb->remove(QStringLiteral("ok"));
-                storeRebuilt = *rb;
-            }
+        RoadmapRebuildPreview preview;
+        if (auto rb = roadmapRebuildIfAbsent(callerCanonical, roadmapPath,
+                                             dryRun ? &preview : nullptr)) {
+            if (!rb->value(QStringLiteral("ok")).toBool())
+                return QJsonDocument(*rb);
+            rb->remove(QStringLiteral("ok"));
+            storeRebuilt = *rb;
         }
         auto storeText = RoadmapSource::RoadmapText::fromFile(roadmapPath);
         if (storeText.openFailed()) {
@@ -913,7 +915,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
         QJsonObject refusal;
         if (rcRoadmapSourceRefused(refusal, why, seamErr))
             return QJsonDocument(refusal);
-        if (target) {
+        if (target || preview.store) {
             const RlAppendInput in{
                 .req = req, .section = section, .status = status,
                 .headline = headline, .kind = kind, .source = source,
@@ -922,8 +924,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
                 .useStablePrefix = useStablePrefix, .idPrefixArg = idPrefixArg,
                 .dryRun = dryRun, .callerCanonical = callerCanonical,
                 .roadmapPath = roadmapPath, .counterPath = counterPath};
-            return rlAppendToStore(in, *target->store, target->projectId,
-                                   storeText, storeRebuilt);
+            return preview.store
+                ? rlAppendToStore(in, *preview.store, preview.projectId, storeText, storeRebuilt)
+                : rlAppendToStore(in, *target->store, target->projectId, storeText, storeRebuilt);
         }
     }
     if (hasBefore)
