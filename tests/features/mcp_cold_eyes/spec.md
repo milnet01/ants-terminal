@@ -11,7 +11,7 @@ strings, args extraction, INV-11 echo hygiene, provider lambdas.
 
 ANTS-5485 removed `cold_eyes_cross_doc_diff` and `cold_eyes_fold_in`.
 
-## Cases (REG-1..REG-8)
+## Cases (REG-1..REG-9)
 
 | # | Case | Asserts |
 |---|---|---|
@@ -23,3 +23,4 @@ ANTS-5485 removed `cold_eyes_cross_doc_diff` and `cold_eyes_fold_in`.
 | REG-6 | Cache members declared in header (INV-12) | `m_coldEyesCache`, `m_coldEyesCacheStampMs`, `kColdEyesCacheTtlMs` |
 | REG-7 | Provider lambdas forward args (INV-9) | `cmdColdEyesPartition(args)` etc. wired in `mainwindow.cpp` |
 | REG-8 | `doc_paths` on a lane the partition names (ANTS-6639) | run through `cmdColdEyesBrief`: the lane keeps its own docs and the reply carries `doc_paths_ignored`; without `doc_paths` there is no note |
+| REG-9 | Ad-hoc lane echoes are scrubbed (ANTS-6991) | run through `cmdColdEyesBrief` with a control character in `lane` and in a missing `doc_paths` entry: the reply's `lane`, the brief, and `doc_paths_rejected[].path` carry `?` in its place |

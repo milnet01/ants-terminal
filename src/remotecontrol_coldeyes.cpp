@@ -59,6 +59,10 @@ QJsonArray ceLaneArrayToJson(const QList<ColdEyesEngine::Lane> &lanes) {
 
 using namespace rcdetail;  // ANTS-3833
 
+// ANTS-6639, ANTS-6991 — a caller path or ad-hoc lane name echoed back goes
+// through ceSanitiseEcho, with room for a whole path.
+constexpr int kPathEchoCap = 256;
+
 QJsonDocument RemoteControl::cmdColdEyesPartition(const QJsonObject &req) {
     if (!m_roots) return QJsonDocument(mcp::refusal(
         QStringLiteral("no_window"),
@@ -228,7 +232,8 @@ QJsonDocument RemoteControl::cmdColdEyesBrief(const QJsonObject &req) {
                     QStringLiteral("doc_paths"));
                 if (pc.bad) {
                     QJsonObject rej;
-                    rej[QStringLiteral("path")]   = d;
+                    rej[QStringLiteral("path")]   =
+                        ceSanitiseEcho(d, kPathEchoCap);  // ANTS-6991
                     rej[QStringLiteral("reason")] =
                         pc.err.value(QStringLiteral("error")).toString();
                     rejectedDocPaths.append(rej);
@@ -239,7 +244,8 @@ QJsonDocument RemoteControl::cmdColdEyesBrief(const QJsonObject &req) {
                 // lane can only review files that are actually present.
                 if (pc.resolved.isEmpty()) {
                     QJsonObject rej;
-                    rej[QStringLiteral("path")]   = d;
+                    rej[QStringLiteral("path")]   =
+                        ceSanitiseEcho(d, kPathEchoCap);  // ANTS-6991
                     rej[QStringLiteral("reason")] = QStringLiteral(
                         "cold_eyes_brief: \"doc_paths\" no such file");
                     rejectedDocPaths.append(rej);
@@ -253,7 +259,7 @@ QJsonDocument RemoteControl::cmdColdEyesBrief(const QJsonObject &req) {
             }
         }
         if (!adhoc.docPaths.isEmpty()) {
-            adhoc.name    = laneName;
+            adhoc.name    = ceSanitiseEcho(laneName, kPathEchoCap);
             adhoc.summary = QStringLiteral(
                 "Ad-hoc lane (caller-supplied doc_paths).");
             match = &adhoc;
@@ -368,7 +374,7 @@ QJsonDocument RemoteControl::cmdColdEyesBrief(const QJsonObject &req) {
 
     QJsonObject env;
     env["ok"]                    = true;
-    env["lane"]                  = laneName;
+    env["lane"]                  = match->name;  // ANTS-6991: scrubbed
     env["brief"]                 = m.brief;
     env["doc_paths"]             = dps;
     env["cross_reference_docs"]  = xref;
@@ -420,9 +426,6 @@ namespace rcdetail {
 namespace {
 enum class CallerDir { Ok, Missing, NotDir };
 }  // namespace
-// ANTS-6639 — a caller_cwd echoed in a refusal goes through ceSanitiseEcho,
-// with room for a whole path.
-constexpr int kPathEchoCap = 256;
 static CallerDir canonicalCallerDir(const QString &raw, QString *canon) {
     *canon = QFileInfo(raw).canonicalFilePath();
     if (canon->isEmpty()) return CallerDir::Missing;

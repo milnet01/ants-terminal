@@ -286,3 +286,40 @@ TEST(McpColdEyes, Ants6639DocPathsIgnoredOnAKnownLane) {
               QJsonArray{QStringLiteral("docs/a.md")})
         << "the lane keeps its own docs";
 }
+
+// REG-9 (ANTS-6991) — an ad-hoc lane's name and a rejected doc_paths entry
+// echo back scrubbed of control characters, as the not_found echo does.
+TEST(McpColdEyes, Ants6991AdHocLaneEchoesAreScrubbed) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString docPath =
+        QDir(tmp.path()).filePath(QStringLiteral("docs/a.md"));
+    QDir().mkpath(QFileInfo(docPath).absolutePath());
+    QFile f(docPath);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("# A\n\nText.\n");
+    f.close();
+
+    ants::ServerCwdRootProvider roots;
+    RemoteControl rc(nullptr, nullptr, &roots);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    req[QStringLiteral("lane")]       = QStringLiteral("ad\x1b[31mhoc");
+    req[QStringLiteral("doc_paths")]  = QJsonArray{
+        QStringLiteral("docs/a.md"), QStringLiteral("docs/no\x07pe.md")};
+    const QJsonObject out = rc.cmdColdEyesBrief(req).object();
+    ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(out).toJson().toStdString();
+    EXPECT_EQ(out.value(QStringLiteral("lane")).toString(),
+              QStringLiteral("ad?[31mhoc"));
+    EXPECT_FALSE(out.value(QStringLiteral("brief")).toString()
+                     .contains(QChar(0x1b)))
+        << "the brief's heading names the lane";
+    const QJsonArray rejected =
+        out.value(QStringLiteral("doc_paths_rejected")).toArray();
+    ASSERT_EQ(rejected.size(), 1)
+        << QJsonDocument(out).toJson().toStdString();
+    EXPECT_EQ(
+        rejected.at(0).toObject().value(QStringLiteral("path")).toString(),
+        QStringLiteral("docs/no?pe.md"));
+}
