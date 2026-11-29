@@ -513,10 +513,13 @@ QDialog *show(QWidget *parent,
         const Theme &lth = Themes::byName(themeName);
         QString html = QStringLiteral("<pre style='color: %1; background: %2;'>")
                            .arg(lth.textPrimary.name(), lth.bgPrimary.name());
-        auto section = [&html, &lth](const QString &title) {
-            html += QStringLiteral("<span style='color: %1; font-weight:600;'>"
+        auto sectionHeader = [&lth](const QString &title) {
+            return QStringLiteral("<span style='color: %1; font-weight:600;'>"
                                   "━━ %2 ━━</span>\n")
-                        .arg(lth.ansi[6].name(), title.toHtmlEscaped());
+                .arg(lth.ansi[6].name(), title.toHtmlEscaped());
+        };
+        auto section = [&html, &sectionHeader](const QString &title) {
+            html += sectionHeader(title);
         };
 
         // ANTS-1965 / ANTS-1966 — paths that have a jump target (a diff
@@ -529,7 +532,6 @@ QDialog *show(QWidget *parent,
             const QString p = diffHeaderPath(dl);
             if (!p.isEmpty()) anchoredPaths.insert(p);
         }
-        for (const QString &rel : untracked) anchoredPaths.insert(rel);
         // Render `shown` as a link to `path`'s target when it has one,
         // else as plain escaped text. color:inherit keeps it in the
         // section's colour; the underline signals it's clickable.
@@ -556,6 +558,78 @@ QDialog *show(QWidget *parent,
             return QStringLiteral("<span style='color: %1;'>%2</span>")
                 .arg(lth.textSecondary.name(), s.toHtmlEscaped());
         };
+
+        // ANTS-1886 — new (untracked) files: render each as a synthetic
+        // addition diff so their content is visible, not just a bare path.
+        // A binary file gets a one-line summary; one over 200 KB is cut at
+        // 200 KB and its hunk header says so.
+        // ANTS-6925 — rendered before Status, so only the files it shows
+        // join anchoredPaths; it is appended after Diff.
+        QString newFilesHtml;
+        if (!untracked.isEmpty()) {
+            newFilesHtml += sectionHeader(QStringLiteral("New files"));
+            // ANTS-6514 — the GUI thread reads and renders at most this
+            // many files and about this much of their content.
+            constexpr int kMaxNewFiles = 50;
+            constexpr qint64 kMaxNewFileBytes = 1024LL * 1024;
+            int shown = 0;
+            qint64 shownBytes = 0;
+            for (const QString &rel : untracked) {
+                if (shown == kMaxNewFiles || shownBytes >= kMaxNewFileBytes) break;
+                ++shown;
+                // ANTS-1965 — jump target so the Status link for an
+                // untracked file lands on its synthetic hunk.
+                anchoredPaths.insert(rel);
+                newFilesHtml += QStringLiteral("<a name='%1'></a>")
+                            .arg(fileAnchorId(rel));
+                const QString abs = state->cwd + '/' + rel;
+                QFile nf(abs);
+                // A FIFO (via an untracked symlink) would block open()
+                // on the GUI thread; read regular files only.
+                if (!QFileInfo(abs).isFile() || !nf.open(QIODevice::ReadOnly)) {
+                    newFilesHtml += QStringLiteral("<span style='color: %1;'>%2 (unreadable)</span>\n")
+                                .arg(lth.textSecondary.name(), rel.toHtmlEscaped());
+                    continue;
+                }
+                constexpr qint64 kCap = 200LL * 1024;
+                const QByteArray raw = nf.read(kCap + 1);
+                nf.close();
+                shownBytes += raw.size();
+                const bool truncated = (raw.size() > kCap);
+                const QByteArray body = truncated ? raw.left(kCap) : raw;
+                if (body.contains('\0')) {
+                    newFilesHtml += QStringLiteral(
+                                "<span style='color: %1;'>diff --git a/%2 b/%2"
+                                " (binary, %3 bytes)</span>\n")
+                                .arg(lth.ansi[3].name(), rel.toHtmlEscaped())
+                                .arg(QFileInfo(abs).size());
+                    continue;
+                }
+                const QStringList bodyLines = QString::fromUtf8(body).split('\n');
+                newFilesHtml += QStringLiteral(
+                            "<span style='color: %1;'>diff --git a/%2 b/%2</span>\n"
+                            "<span style='color: %1;'>--- /dev/null</span>\n"
+                            "<span style='color: %1;'>+++ b/%2</span>\n")
+                            .arg(lth.ansi[3].name(), rel.toHtmlEscaped());
+                newFilesHtml += QStringLiteral(
+                            "<span style='color: %1;'>@@ -0,0 +1,%2 @@%3</span>\n")
+                            .arg(lth.ansi[4].name())
+                            .arg(bodyLines.size())
+                            .arg(truncated
+                                 ? QStringLiteral(" (truncated at 200 KB)")
+                                 : QString{});
+                const QString addColor = lth.ansi[2].name();
+                for (const QString &ln : bodyLines)
+                    newFilesHtml += QStringLiteral("<span style='color: %1;'>+%2</span>\n")
+                                .arg(addColor, ln.toHtmlEscaped());
+            }
+            if (shown < untracked.size())
+                newFilesHtml += QStringLiteral(
+                    "<span style='color: %1;'>… %2 more new files not shown — run "
+                    "git status in a terminal for the rest.</span>\n")
+                    .arg(lth.ansi[3].name())
+                    .arg(untracked.size() - shown);
+        }
 
         // ANTS-6806 — name the uncommitted work the way its commit will be
         // named: "<ID>: <summary>" per roadmap id the diff adds.
@@ -739,75 +813,7 @@ QDialog *show(QWidget *parent,
                     "git diff in a terminal for the rest.</span>\n")
                     .arg(lth.ansi[3].name());
         }
-        // ANTS-1886 — new (untracked) files: render each as a synthetic
-        // addition diff so their content is visible, not just a bare path.
-        // A binary file gets a one-line summary; one over 200 KB is cut at
-        // 200 KB and its hunk header says so.
-        {
-            if (!untracked.isEmpty()) {
-                section(QStringLiteral("New files"));
-                // ANTS-6514 — the GUI thread reads and renders at most this
-                // many files and about this much of their content.
-                constexpr int kMaxNewFiles = 50;
-                constexpr qint64 kMaxNewFileBytes = 1024LL * 1024;
-                int shown = 0;
-                qint64 shownBytes = 0;
-                for (const QString &rel : untracked) {
-                    if (shown == kMaxNewFiles || shownBytes >= kMaxNewFileBytes) break;
-                    ++shown;
-                    // ANTS-1965 — jump target so the Status link for an
-                    // untracked file lands on its synthetic hunk.
-                    html += QStringLiteral("<a name='%1'></a>")
-                                .arg(fileAnchorId(rel));
-                    const QString abs = state->cwd + '/' + rel;
-                    QFile nf(abs);
-                    // A FIFO (via an untracked symlink) would block open()
-                    // on the GUI thread; read regular files only.
-                    if (!QFileInfo(abs).isFile() || !nf.open(QIODevice::ReadOnly)) {
-                        html += QStringLiteral("<span style='color: %1;'>%2 (unreadable)</span>\n")
-                                    .arg(lth.textSecondary.name(), rel.toHtmlEscaped());
-                        continue;
-                    }
-                    constexpr qint64 kCap = 200LL * 1024;
-                    const QByteArray raw = nf.read(kCap + 1);
-                    nf.close();
-                    shownBytes += raw.size();
-                    const bool truncated = (raw.size() > kCap);
-                    const QByteArray body = truncated ? raw.left(kCap) : raw;
-                    if (body.contains('\0')) {
-                        html += QStringLiteral(
-                                    "<span style='color: %1;'>diff --git a/%2 b/%2"
-                                    " (binary, %3 bytes)</span>\n")
-                                    .arg(lth.ansi[3].name(), rel.toHtmlEscaped())
-                                    .arg(QFileInfo(abs).size());
-                        continue;
-                    }
-                    const QStringList bodyLines = QString::fromUtf8(body).split('\n');
-                    html += QStringLiteral(
-                                "<span style='color: %1;'>diff --git a/%2 b/%2</span>\n"
-                                "<span style='color: %1;'>--- /dev/null</span>\n"
-                                "<span style='color: %1;'>+++ b/%2</span>\n")
-                                .arg(lth.ansi[3].name(), rel.toHtmlEscaped());
-                    html += QStringLiteral(
-                                "<span style='color: %1;'>@@ -0,0 +1,%2 @@%3</span>\n")
-                                .arg(lth.ansi[4].name())
-                                .arg(bodyLines.size())
-                                .arg(truncated
-                                     ? QStringLiteral(" (truncated at 200 KB)")
-                                     : QString{});
-                    const QString addColor = lth.ansi[2].name();
-                    for (const QString &ln : bodyLines)
-                        html += QStringLiteral("<span style='color: %1;'>+%2</span>\n")
-                                    .arg(addColor, ln.toHtmlEscaped());
-                }
-                if (shown < untracked.size())
-                    html += QStringLiteral(
-                        "<span style='color: %1;'>… %2 more new files not shown — run "
-                        "git status in a terminal for the rest.</span>\n")
-                        .arg(lth.ansi[3].name())
-                        .arg(untracked.size() - shown);
-            }
-        }
+        html += newFilesHtml;   // rendered above, before Status
 
         if (state->status.isEmpty() && state->diff.isEmpty() &&
             state->unpushed.isEmpty() && state->branches.isEmpty() &&

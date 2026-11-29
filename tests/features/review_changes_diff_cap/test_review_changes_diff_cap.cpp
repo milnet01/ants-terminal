@@ -35,6 +35,8 @@
 #include <QFile>
 #include <QPointer>
 #include <QProcess>
+#include <QRegularExpression>
+#include <QSet>
 #include <QStandardPaths>
 #include <QString>
 #include <QStringList>
@@ -496,14 +498,15 @@ TEST(ReviewChangesDiffCap, ClosingDoesNotDestroyRunningProbes) {
 
 namespace {
 // Opens the dialog on `dir`, waits for its first render, and returns the
-// viewer's text; empty if it never rendered.
-QString renderOnce(const QString &dir, int budgetMs = 120000) {
+// viewer's text (its HTML when `asHtml`); empty if it never rendered.
+QString renderOnce(const QString &dir, int budgetMs = 120000, bool asHtml = false) {
     QWidget host;
     QDialog *dialog = diffviewer::show(&host, dir, QStringLiteral("Dark"));
     if (!dialog) return {};
     auto *viewer = dialog->findChild<QTextBrowser *>();
     QString text;
-    if (viewer && waitForRealRender(viewer, budgetMs)) text = viewer->toPlainText();
+    if (viewer && waitForRealRender(viewer, budgetMs))
+        text = asHtml ? viewer->toHtml() : viewer->toPlainText();
     dialog->close();
     QCoreApplication::processEvents();
     return text;
@@ -601,4 +604,36 @@ TEST(ReviewChangesDiffCap, Ants6515DiffProbeMemoryIsBounded) {
     // Measured 2026-11-16: 79 MiB before ANTS-6515, 30-32 MiB after (the
     // render of the 1 MiB that is kept).
     EXPECT_LT(growthMiB, 50) << "a 30 MiB diff raised peak memory " << growthMiB << " MiB";
+}
+
+// ---------------------------------------------------------------------
+// INV-8 (ANTS-6925) — every file link has a target: an untracked file
+// past the New-files budget is listed under Status as plain text, not as
+// a link to an anchor New files never rendered.
+// ---------------------------------------------------------------------
+TEST(ReviewChangesDiffCap, Ants6925NoLinkWithoutATarget) {
+    if (!gitOnPath()) GTEST_SKIP() << "git not in PATH";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(makeRepoAndCommit(tmp.path(), QStringLiteral("f.txt"),
+                                  QStringLiteral("v1\n")));
+    for (int i = 0; i < 200; ++i)
+        ASSERT_TRUE(writeTextFile(tmp.filePath(QStringLiteral("n%1.txt").arg(i, 3, 10, QLatin1Char('0'))),
+                                  QStringLiteral("x\n")));
+    const QString html = renderOnce(tmp.path(), 120000, /*asHtml=*/true);
+    ASSERT_FALSE(html.isEmpty()) << "the dialog never rendered";
+    auto ids = [&html](const QString &re) {
+        QSet<QString> out;
+        auto it = QRegularExpression(re).globalMatch(html);
+        while (it.hasNext()) out.insert(it.next().captured(1));
+        return out;
+    };
+    const QSet<QString> links = ids(QStringLiteral(R"(href=["']#(f-[0-9a-f]+)["'])"));
+    const QSet<QString> targets = ids(QStringLiteral(R"(name=["'](f-[0-9a-f]+)["'])"));
+    ASSERT_FALSE(links.isEmpty()) << "no file links rendered at all";
+    ASSERT_FALSE(targets.isEmpty()) << "no file anchors rendered at all";
+    const QSet<QString> dead = QSet<QString>(links).subtract(targets);
+    EXPECT_TRUE(dead.isEmpty())
+        << dead.size() << " of " << links.size()
+        << " file links have no anchor to land on";
 }

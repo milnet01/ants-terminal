@@ -159,6 +159,10 @@ itself (RED when authored; fixed 2026-09-12).
   and read as `VmHWM`. The test skips under ASan, and on a host that
   takes over 20 s to render the diff, since its two renders must finish
   inside ctest's 60 s hang limit.
+- **INV-8** (ANTS-6925, behavioural — `Ants6925NoLinkWithoutATarget`):
+  every file link in the render has an anchor to land on. With 200
+  untracked files, New files shows 50, and the other 150 are listed
+  under Status as plain text, not as links.
 
 ## Rationale
 
@@ -226,6 +230,11 @@ untracked one) and has no equivalent.
 - **Fixed:** 2026-09-12 (ANTS-5128, item 5 under "Fix" above). The
   probes moved under a `ProbeHost` child of the dialog, which
   disconnects and kills them in its own destructor.
+- **Reported:** ANTS-6925 (2026-11-25) — every untracked file was a
+  Status link, but New files rendered an anchor only for the files
+  inside its ANTS-6514 budget, so the rest linked nowhere.
+- **Fixed:** ANTS-6925. New files renders before Status, and only the
+  files it shows get links.
 
 ## How to verify
 
