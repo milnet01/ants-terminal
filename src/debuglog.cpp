@@ -11,6 +11,8 @@
 #include <QStandardPaths>
 #include <QTextStream>
 
+#include <chrono>
+
 #include <sys/stat.h>
 #include <sys/types.h>
 
@@ -29,10 +31,19 @@ constexpr qint64 kMaxLogBytes = qint64(10) * 1024 * 1024;
 // delete) a generation that has been rotated away.
 QByteArray g_openPath;
 
-// ANTS-6632 — set when a write's rotation left the log still over the cap.
+// ANTS-6632 — set when a write's rotation, with the lock held, left the log
+// still over the cap.
 // File logging then stays off until clear(), so a write does not reopen the
 // file every time.
 bool g_rotationFailed = false;
+
+// ANTS-7018 — set when the last open left the rotation to another instance
+// because debug.log.lock stayed held past the wait. That is not a failed
+// rotation: logging stays on, and a write tries again only after
+// kRotationRetry, so a hung holder costs one lock wait per interval.
+bool g_rotationLockBusy = false;
+constexpr auto kRotationRetry = std::chrono::seconds(10);
+std::chrono::steady_clock::time_point g_rotationRetryAt;
 
 bool fdStillAtPath(int fd, const QByteArray &path) {
     struct stat atFd{};
@@ -107,8 +118,10 @@ void DebugLog::openLogFileLocked() {
     // crossing the cap together would otherwise both rotate, the second
     // deleting the generation the first had just rotated out. One that
     // cannot take the lock leaves the rotation to its holder.
+    g_rotationLockBusy = false;
     if (QFileInfo(path).size() > kMaxLogBytes) {
         const ConfigWriteLock lock(path, ConfigWriteLock::kGuiTimeoutMs);
+        g_rotationLockBusy = !lock.acquired();
         if (lock.acquired() && QFileInfo(path).size() > kMaxLogBytes) {
             const QString rotated = path + QStringLiteral(".1");
             QFile::remove(rotated);
@@ -179,6 +192,7 @@ void DebugLog::clear() {
     QFile::remove(logFilePath());
     QFile::remove(logFilePath() + QStringLiteral(".1"));
     g_rotationFailed = false;
+    g_rotationRetryAt = {};
     // ANTS-1190 — reopen if categories remain active. Without this,
     // the menu's "Clear Log File" action permanently silences future
     // ANTS_LOG calls until the user toggles a category off-and-on
@@ -212,15 +226,22 @@ void DebugLog::write(Category c, const QString &message) {
         // ANTS-5110 — the cap was checked only when the file opened, so a
         // long session with a category on grew debug.log without limit.
         // Reopening rotates the oversized file to debug.log.1.
-        if (s_file.size() > kMaxLogBytes) {
+        if (s_file.size() > kMaxLogBytes
+            && std::chrono::steady_clock::now() >= g_rotationRetryAt) {
             s_file.close();
             openLogFileLocked();
             if (s_file.isOpen() && s_file.size() > kMaxLogBytes) {
-                s_file.close();
-                g_rotationFailed = true;
-                fprintf(stderr, "DebugLog: could not rotate %s — debug "
-                                "logging to the file is off until the log "
-                                "is cleared\n", qPrintable(logFilePath()));
+                if (g_rotationLockBusy) {
+                    g_rotationRetryAt =
+                        std::chrono::steady_clock::now() + kRotationRetry;
+                } else {
+                    s_file.close();
+                    g_rotationFailed = true;
+                    fprintf(stderr, "DebugLog: could not rotate %s — debug "
+                                    "logging to the file is off until the "
+                                    "log is cleared\n",
+                            qPrintable(logFilePath()));
+                }
             }
         }
     }

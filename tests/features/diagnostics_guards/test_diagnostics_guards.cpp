@@ -296,6 +296,52 @@ TEST(DiagnosticsGuards, RotationWaitsForTheRotationLock) {
     EXPECT_TRUE(QFileInfo::exists(rotated)) << "the log never rotated once the lock was free";
 }
 
+// INV-16 — a rotation lock held past the wait is not a failed rotation:
+// file logging stays on, and once the holder rotates the log away the next
+// write lands in the new debug.log.
+TEST(DiagnosticsGuards, BusyRotationLockKeepsFileLogging) {
+    ScratchLog log;
+    ASSERT_TRUE(log.dir.isValid());
+    const QString path = DebugLog::logFilePath();
+    const QString rotated = path + QStringLiteral(".1");
+    ASSERT_TRUE(QDir().mkpath(QFileInfo(path).absolutePath()));
+    {
+        QFile big(path);
+        ASSERT_TRUE(big.open(QIODevice::WriteOnly));
+        ASSERT_TRUE(big.resize(qint64(10) * 1024 * 1024 + 1));   // past the 10 MiB cap
+    }
+    const QString capture = log.dir.path() + "/stderr.txt";
+    std::fflush(stderr);
+    const int saved = ::dup(STDERR_FILENO);
+    const int errFd = ::open(capture.toLocal8Bit().constData(),
+                             O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    ASSERT_GE(errFd, 0);
+    ::dup2(errFd, STDERR_FILENO);
+    ::close(errFd);
+    const int lockFd = ::open((path + QStringLiteral(".lock")).toLocal8Bit().constData(),
+                              O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    ASSERT_GE(lockFd, 0);
+    ASSERT_EQ(::flock(lockFd, LOCK_EX), 0);   // another instance, stuck
+    DebugLog::setActive(DebugLog::Events);
+    DebugLog::write(DebugLog::Events, QStringLiteral("first line"));
+    DebugLog::write(DebugLog::Events, QStringLiteral("second line"));
+    const QByteArray whileHeld = ScratchLog::read(path);
+    // The holder finishes its rotation and lets go.
+    ASSERT_TRUE(QFile::rename(path, rotated));
+    ::close(lockFd);
+    DebugLog::write(DebugLog::Events, QStringLiteral("third line"));
+    DebugLog::setActive(0);
+    std::fflush(stderr);
+    ::dup2(saved, STDERR_FILENO);
+    ::close(saved);
+    EXPECT_TRUE(whileHeld.contains("second line"))
+        << "a busy rotation lock turned file logging off";
+    EXPECT_TRUE(ScratchLog::read(path).contains("third line"))
+        << "the write after the holder rotated did not reach the new log";
+    EXPECT_FALSE(ScratchLog::read(capture).contains("could not rotate"))
+        << "a busy rotation lock was reported as a failed rotation";
+}
+
 // INV-15 — a failed rotation turns file logging off and says so once on
 // stderr, rather than reopening the log on every write.
 TEST(DiagnosticsGuards, FailedRotationStopsFileLogging) {

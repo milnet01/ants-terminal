@@ -55,8 +55,15 @@ another instance holds the lock, this one does not rotate; the size is
 checked again once the lock is held.
 
 **INV-15 — a failed rotation turns file logging off** (ANTS-6632). When the
-log is still over its cap after a write's rotation, the file closes, stderr
-says so once, and no later write reopens it until `clear()`.
+log is still over its cap after a write's rotation, with `debug.log.lock`
+held, the file closes, stderr says so once, and no later write reopens it
+until `clear()`.
+
+**INV-16 — a busy rotation lock keeps file logging on** (ANTS-7018). When
+another instance holds `debug.log.lock` past the wait, the write leaves the
+rotation to it and keeps writing; it tries the lock again only after
+`kRotationRetry`. Once the holder rotates the log away, the next write lands
+in the new `debug.log` (INV-6).
 
 ## Rationale
 
@@ -68,10 +75,12 @@ file without limit, and a FIFO path blocked the worker on open.
 
 `test_diagnostics_guards.cpp` reads `src/debuglog.cpp` and
 `src/remotecontrol_workspace.cpp` (located from the test's own path) for
-INV-1 and INV-2. INV-3 to INV-15 call `BuildCache` and
+INV-1 and INV-2. INV-3 to INV-16 call `BuildCache` and
 `DebugLog` directly, with the debug log in a temporary directory.
 
 ## Regression history
 
 - **ANTS-5110:** the defects above. Locked by this spec.
 - **ANTS-6632:** INV-10 to INV-15, from the 2026-11-06 reviews.
+- **ANTS-7018:** INV-16. A lock held past the wait counted as a failed
+  rotation and turned file logging off.
