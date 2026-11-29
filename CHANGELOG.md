@@ -27,6 +27,16 @@ for security-relevant changes.
 
 ### Changed
 
+- **get_text refuses with code no_window when no terminal resolves, as recent_errors and last_selection do** (ANTS-6945)
+
+- **The PTY write-loss log warning names both causes: a full write queue or a PTY that has gone away** (ANTS-6927)
+
+- **Three compiler warnings that only CI's GCC 13 showed are addressed** (ANTS-6942)
+
+- **roadmap_log's flip and amend_body find an ants-v1 item by one shared rule** (ANTS-6953)
+
+- **Five design specs, and their related notes, now describe the code as it is** (ANTS-6930)
+
 - **The audit window's code files no longer include headers they do not use** (ANTS-6919)
 
 - **The last_audit_summary design notes point at the functions they describe instead of line numbers that had moved** (ANTS-6920)
@@ -151,6 +161,14 @@ for security-relevant changes.
   The next query reads the files again.
 
 ### Fixed
+
+- **In Review Changes, every clickable file name jumps somewhere: new files past the New files section's limit are listed as plain text, not as links that go nowhere** (ANTS-6925)
+
+- **changelog_query's release check counts an id named in a dated topic's prose as mentioned, as its entries mode does** (ANTS-6933)
+
+- **get_session_info's changed_files lists only the files Claude edited or wrote, not files it only read** (ANTS-6935)
+
+- **roadmap_log's append_batch, bundle_row and create_section repeat a mistyped section name back cleaned and list the closest real sections, as append does** (ANTS-6954)
 
 - **roadmap_query's single-id fetch stays within the reply size limit on a roadmap with duplicate ids: the duplicate-id list counts toward the size its body is shortened to, as on the several-ids fetch** (ANTS-6918)
 

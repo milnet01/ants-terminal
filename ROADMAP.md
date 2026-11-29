@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7101 -->
+<!-- ants-roadmap-id-high-water: ANTS=7107 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -70945,7 +70945,7 @@ minor tag (next: pre-0.8.0).
   Source: in-session-2026-11-24, 0.7.116 OBS staging.
   Lanes: tests, packaging.
 
-- 📋 [ANTS-6935] **get_session_info's `changed_files` lists files Claude only read.**
+- ✅ [ANTS-6935] **get_session_info's `changed_files` lists files Claude only read.**
   ClaudeIntegration's session info sets changed_files from m_touchedFiles,
   which holds every path Claude read, edited or wrote. m_editedFiles
   (ANTS-6914) holds only the edited ones. Fix: report edited files under
@@ -97707,7 +97707,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: session-338-2026-11-25 (found in the shared scratch root).
   Lanes: hooks-packaging.
 
-- 📋 [ANTS-6925] **Review Changes links untracked files the New-files section does not show, so those links go nowhere.**
+- ✅ [ANTS-6925] **Review Changes links untracked files the New-files section does not show, so those links go nowhere.**
   src/diffviewer.cpp: every untracked file joins anchoredPaths, so its
   Status and diffstat entries become links. The New-files section emits
   an anchor only for the files it renders: at most kMaxNewFiles, and it
@@ -97720,7 +97720,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: session-338-2026-11-25 (found closing ANTS-6584).
   Lanes: app-entry-dialogs.
 
-- 📋 [ANTS-6926] **setFontFamily sets the three style families just before updateFontMetrics overwrites them.**
+- ✅ [ANTS-6926] **setFontFamily sets the three style families just before updateFontMetrics overwrites them.**
   src/terminalwidget: the m_fontBold/italic setFamily calls in
   setFontFamily are dead; updateFontMetrics() sets them again. Delete
   them (ANTS-6579 fixed only the comment).
@@ -97729,7 +97729,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: session-338-2026-11-25 (found closing the 2026-11-06 comment bundles).
   Lanes: terminal-widget.
 
-- 📋 [ANTS-6927] **The vtstream write-loss warning says "on write overflow" when a dead master also triggers it.**
+- ✅ [ANTS-6927] **The vtstream write-loss warning says "on write overflow" when a dead master also triggers it.**
   src/vtstream.cpp: writeLost's qWarning text names overflow only. Say
   which cause fired, or name both (found closing ANTS-6583).
   **Layman:** A log message blames the wrong cause when the terminal's process has gone.
@@ -97760,7 +97760,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: session-338-2026-11-25 (found closing the 2026-11-06 comment bundles).
   Lanes: audit-dialog.
 
-- 📋 [ANTS-6930] **Amend three specs that no longer match the code, found by the 2026-11-06 comment review.**
+- ✅ [ANTS-6930] **Amend three specs that no longer match the code, found by the 2026-11-06 comment review.**
   - ANTS-1750 INV-11/INV-12 say deleteLater is posted to the worker;
     pluginmanager.cpp deletes on the main thread once the worker has
     finished (ANTS-6570 row 202).
@@ -97777,7 +97777,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: session-338-2026-11-25 (found closing the 2026-11-06 comment bundles).
   Lanes: plugins-lua, mcp-transport, shell-surface, shared-utilities.
 
-- 📋 [ANTS-6931] **Correct the stale comments found next door while closing the 2026-11-06 comment bundles.**
+- ✅ [ANTS-6931] **Correct the stale comments found next door while closing the 2026-11-06 comment bundles.**
   - src/themes.cpp: the corrupt-file comment says it mirrors config.cpp's
     rotation; config.cpp copies the file, themes.cpp renames it.
   - src/roadmapparse.cpp: the rxLanes comment's "worked purely because
@@ -98425,7 +98425,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (duplicate).
   Lanes: vt-parser-pty.
 
-- 📋 [ANTS-6933] **changelog_query's release check counts the ids in a dated topic's prose, as entries mode does.**
+- ✅ [ANTS-6933] **changelog_query's release check counts the ids in a dated topic's prose, as entries mode does.**
   releaseLint (src/changelogquery.cpp) stops citing after a `### `
   heading and reads only entry bullets and their indented continuation
   lines. parse() files a dated topic's flush-left prose as the topic
@@ -98576,10 +98576,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6613–6617 helpers 2026-11-27.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-6968] **Rich copy keeps combining marks, as plain copy does.**
+- ✅ [ANTS-6968] **Rich copy keeps combining marks, as plain copy does.**
   copySelectionRich's HTML half drops combining marks (accents, ZWJ
   sequences) that the plain-text half keeps. Share selectedText's cell
   text. Found by the ANTS-6615 helper (row 514's other half).
+  Already fixed by 6a8fe157 (ANTS-6654): copySelectionRich appends each
+  cell's combining marks. Test:
+  TerminalWidgetReviewFixes.RichCopyKeepsCombiningMarks.
   **Layman:** Copying with formatting can lose accents that a plain copy keeps.
   Kind: fix.
   Source: ANTS-6613–6617 helpers 2026-11-27.
@@ -100710,6 +100713,42 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** A test makes sure roadmap pass headings keep using the test clock for their dates.
   Kind: test.
   Source: ANTS-6918-6928 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7102] **Fix the spec leftovers the ANTS-6930 helper found in ANTS-1750, 4932, 1252 and the clipboard_redaction test spec.**
+  ANTS-1750: cites src/mainwindow.cpp:6686, past the file's end; 2.5.1 step 2 says thread->quit() where the quit is posted to the engine. lua_threading S6's failure message still says teardown via deleteLater posted to the worker. ANTS-4932 (sections 1, 2.1, 8 and README) still calls tools/mcp-bridge.py a kept fallback; the file is gone. ANTS-1252 says all five hooks; hooks/ holds seven, and ants-know-how-notice.sh is a second INV-9 exception. clipboard_redaction spec's CMake wiring says add_executable; the test is in a bundle.
+  **Layman:** A few design notes still describe details that have since changed.
+  Kind: doc-fix.
+  Source: ANTS-6922-6968 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7103] **Drop the stale history the ANTS-6931 helper found in two test specs and in src comments' 0.7.5x indie-review prefixes.**
+  indie_review_near_miss spec says a run with no near misses is byte-identical to before. tab_close_button_visible spec cites the gitignored INVESTIGATION_tab_close_x.md. src/ still has 0.7.5x (indie-review HIGH) prefixes, for example in sshdialog.cpp, claudeintegration_sessions.cpp, pluginmanager.cpp, remotecontrol_terminal.cpp and shellutils.h.
+  **Layman:** Some code notes still carry old history that no longer helps a reader.
+  Kind: doc-fix.
+  Source: ANTS-6922-6968 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7104] **changelog_query's release check reads a bare ### line and a fenced id in a bullet body as entries mode does.**
+  Found by the ANTS-6933 helper. releaseLint recognises only '### ' with a space; parse() also treats a bare ### line as a heading, so releaseLint keeps the previous bullet open. parse() pulls ids from fenced lines inside an entry body, but releaseLint skips fenced lines, so an id only in a fence is cited in entries mode and not by the release check.
+  **Layman:** The changelog release check and the changelog reader agree in two more corner cases.
+  Kind: fix.
+  Source: ANTS-6922-6968 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7105] **The ANTS-1253, ANTS-1922 and ANTS-1301 specs name state and helpers that have moved or changed.**
+  ANTS-1253 section 2 lists m_touchedFiles among get_session_info's state; changed_files now reads m_editedFiles (ANTS-6935). ANTS-1922 calls rcExtractGateNote a static helper in remotecontrol.cpp; it is rcdetail::rcExtractGateNote in remotecontrol_roadmap_query.cpp (rcHeadlineJaccard unchecked). ANTS-1301 says cmdGetText emits the no-terminal condition codeless; it is no_window since ANTS-6945.
+  **Layman:** Three design notes point at code by names it no longer has.
+  Kind: doc-fix.
+  Source: ANTS-6922-6968 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7106] **debt-sweep's triage prompt gives guidance for a git_failed finding.**
+  Found by the ANTS-6961 helper: scanAll's git_failed finding is not auto-fixable, so it reaches triagePrompt, which has no guidance line for it.
+  **Layman:** When the debt sweep cannot read git history, the assistant is told what that means.
+  Kind: fix.
+  Source: ANTS-6922-6968 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7107] **test_status_bar_branch_chip.cpp warns -Wdangling-reference at a reference bound to a temporary.**
+  Seen 2026-11-29 when a shared test header change rebuilt the test: tests/features/status_bar_branch_chip/test_status_bar_branch_chip.cpp warning: possibly dangling reference to a temporary [-Wdangling-reference].
+  **Layman:** A test holds on to a value that may already be gone; the compiler warns about it.
+  Kind: fix.
+  Source: ANTS-6922-6968 helper follow-ups 2026-11-29.
 
 ### Readability (2026-11-06 review)
 
@@ -116934,7 +116973,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: ci-nightly-45793672504-2026-11-26.
   Lanes: mcp.
 
-- 📋 [ANTS-6941] **A closing MainWindow deletes m_remoteControl before m_claudeIntegration joins the workers whose jobs call into it.**
+- ✅ [ANTS-6941] **A closing MainWindow deletes m_remoteControl before m_claudeIntegration joins the workers whose jobs call into it.**
   Found 2026-11-26 beside ANTS-6939 (the same order in ants-mcpd). Both
   are QObject children of MainWindow, deleted in creation order:
   m_remoteControl (mainwindow.cpp, RemoteControl(this, ...)) before
@@ -116943,12 +116982,15 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   idle hook may have called into the deleted RemoteControl. ~MainWindow
   does not order the two. Not seen in a test yet; check under ASan with a
   window closed while a verb runs.
+  Already fixed by 36d31dd0 (ANTS-6636): ~MainWindow deletes
+  m_claudeIntegration, whose destructor joins both workers, before
+  m_remoteControl. Covered by mcp_verb_offthread_guard INV-7.
   **Layman:** Closing a window while an MCP call is running might touch freed memory.
   Kind: fix.
   Source: ANTS-6939 fix, 2026-11-26.
   Lanes: mcp, mainwindow.
 
-- 📋 [ANTS-6942] **GCC 13 in CI's image warns in three places the host build does not: mcpdmain.cpp, claudetasklistdialog.cpp and test_project_repo_root.cpp.**
+- ✅ [ANTS-6942] **GCC 13 in CI's image warns in three places the host build does not: mcpdmain.cpp, claudetasklistdialog.cpp and test_project_repo_root.cpp.**
   Seen 2026-11-26 in the push gate's qt62-guard build (ubuntu 24.04):
   - src/mcpdmain.cpp, a lambda's std::min_element over a QHash<QString,
     qint64>: -Wnull-dereference in qhash.h. Present on 2153eec0 too.
@@ -116962,7 +117004,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: push-gate-log-2026-11-26.
   Lanes: mcp, claude-session-widgets.
 
-- 📋 [ANTS-6943] **The doc_lint spec cites src/claudeintegration.cpp:11218, a line past the end of that file.**
+- ✅ [ANTS-6943] **The doc_lint spec cites src/claudeintegration.cpp:11218, a line past the end of that file.**
   docs/specs/ANTS-3663-doc-lint-every-deterministic-doc.md § 2.5 area:
   check-doc.py reports the cited file has far fewer lines. Find what the
   citation meant (likely moved to claudeintegration_*.cpp in a split) and
@@ -116972,17 +117014,20 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: close-findings sweep 2026-11-26 (ANTS-6598, check-doc.py lineref).
   Lanes: doc-engines.
 
-- 📋 [ANTS-6944] **doc_lint never sets opts.spec.siblingInvNumbers, so it may report invariant-number gaps that spec_lint suppresses.**
+- ✅ [ANTS-6944] **doc_lint never sets opts.spec.siblingInvNumbers, so it may report invariant-number gaps that spec_lint suppresses.**
   specLintProjectOptions (src/remotecontrol_docs.cpp) now builds the
   shared spec options; only cmdSpecLint adds siblingInvNumbers
   (ANTS-4110). Same drift ANTS-6315 patched once. Check on a project
   that numbers invariants across specs, then add it in the helper.
+  Already fixed by 44bacd7f (ANTS-6637): cmdDocLint sets
+  opts.spec.siblingInvNumbers when spec_lint runs. Test:
+  DocLintVerb.Ants6637SiblingInvNumbersAreNoGap.
   **Layman:** Two checks of the same spec can disagree about missing invariant numbers.
   Kind: fix.
   Source: close-findings sweep 2026-11-26 (ANTS-6601).
   Lanes: mcp-content-verbs.
 
-- 📋 [ANTS-6945] **get_text refuses not_found when no terminal is found, where recent_errors and last_selection refuse no_window.**
+- ✅ [ANTS-6945] **get_text refuses not_found when no terminal is found, where recent_errors and last_selection refuse no_window.**
   src/remotecontrol_terminal.cpp: the three verbs now share
   requestTerminal but keep their own refusal codes. Pick one code per
   docs/standards/mcp-error-codes.md and align the descriptions.
@@ -116991,17 +117036,22 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: close-findings sweep 2026-11-26 (ANTS-6601).
   Lanes: mcp-content-verbs.
 
-- 📋 [ANTS-6946] **changelog_log's add_subsection and add_batch entries scrub leaked tool XML but never report scrubbed_params.**
+- ✅ [ANTS-6946] **changelog_log's add_subsection and add_batch entries scrub leaked tool XML but never report scrubbed_params.**
   src/remotecontrol_changelog.cpp: op add and amend report it through
   clSetScrubbed; add_subsection and add_batch drop it silently.
+  Already fixed by ANTS-6637: add_subsection and add_batch call
+  clSetScrubbed. Tests: Ants6637ScrubbedNamesAreReported in
+  changelog_log_subsection and changelog_log_add_batch.
   **Layman:** Some changelog writes quietly drop stray text without saying so.
   Kind: fix.
   Source: close-findings sweep 2026-11-26 (ANTS-6601).
   Lanes: mcp-content-verbs.
 
-- 📋 [ANTS-6947] **session_message's unknown_project refusals from send preview and outbox lack the session_message: prefix.**
+- ✅ [ANTS-6947] **session_message's unknown_project refusals from send preview and outbox lack the session_message: prefix.**
   src/remotecontrol_session_message.cpp refuseUnknownProject; every
   other refusal in the file carries the prefix (review row 957).
+  Already fixed by 44bacd7f (ANTS-6637): refuseUnknownProject prefixes
+  session_message: on send, preview and outbox.
   **Layman:** Two error messages are worded differently from the rest of the tool's.
   Kind: fix.
   Source: close-findings sweep 2026-11-26 (ANTS-6601).
@@ -117021,20 +117071,25 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: close-findings sweep 2026-11-26 (ANTS-6601).
   Lanes: mcp-content-verbs.
 
-- 📋 [ANTS-6949] **bundle_row's sorted insert drops a table row's last cell when the row has no trailing pipe, so sort_col on that column always appends.**
+- ✅ [ANTS-6949] **bundle_row's sorted insert drops a table row's last cell when the row has no trailing pipe, so sort_col on that column always appends.**
   src/remotecontrol_roadmap_log_batch.cpp, the splitter loop in
   bundle_row's sorted-insert path: it never strips a trailing `|` and
   never keeps the last cell; a cell ending in an escaped `\|` is
   misread too. Using rowColumns there fixes it and folds review row
   876.
+  Already fixed by 26babe21 (ANTS-6640): bundle_row's splitter keeps a
+  row's last cell when it has no trailing pipe. Test:
+  roadmap_log_bundle_row INV-15.
   **Layman:** Adding a row to a sorted roadmap table can put it in the wrong place.
   Kind: fix.
   Source: close-findings sweep 2026-11-26 (ANTS-6603).
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-6950] **create_section and bundle_row put op in their dry-run reply but not in their write reply.**
+- ✅ [ANTS-6950] **create_section and bundle_row put op in their dry-run reply but not in their write reply.**
   src/remotecontrol_roadmap_log_batch.cpp. Every other roadmap_log op
   echoes op on both paths. Add it to the write reply and pin it.
+  Already fixed by 26babe21 (ANTS-6640): create_section and bundle_row
+  write replies carry op.
   **Layman:** Two roadmap tools leave out a field after a real write that they include in a preview.
   Kind: fix.
   Source: close-findings sweep 2026-11-26 (ANTS-6603).
@@ -117057,16 +117112,18 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: close-findings sweep 2026-11-26 (ANTS-6603).
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-6952] **roadmap_log flip's dry run omits note_scrubbed_params and post_bullets, and its GFM reply has no format key; the store path sets all three.**
+- ✅ [ANTS-6952] **roadmap_log flip's dry run omits note_scrubbed_params and post_bullets, and its GFM reply has no format key; the store path sets all three.**
   src/remotecontrol_roadmap_log.cpp cmdRoadmapLogFlip. ANTS-6604 kept
   the drift (review row 824) so the fold changed nothing. Decide whether
   the preview should match the write, then pin it.
+  Already fixed by 6151f4ef (ANTS-6640/6641): the flip dry run carries
+  note_scrubbed_params and post_bullets; the GFM reply names format.
   **Layman:** A preview of a roadmap status change can show less than the real change reports.
   Kind: fix.
   Source: close-findings sweep 2026-11-26 (ANTS-6604).
   Lanes: mcp-roadmap-query-log.
 
-- 📋 [ANTS-6953] **roadmap_log flip's two ants-v1 locate copies differ on an empty headline, so a line_range-only locator can match differently.**
+- ✅ [ANTS-6953] **roadmap_log flip's two ants-v1 locate copies differ on an empty headline, so a line_range-only locator can match differently.**
   src/remotecontrol_roadmap_log.cpp: the main branch hashes an empty
   headline; the GFM-miss fallback requires !locHeadline.isEmpty().
   Settle the rule, then fold them (review row 823's second half).
@@ -117075,7 +117132,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: close-findings sweep 2026-11-26 (ANTS-6604).
   Lanes: mcp-roadmap-query-log.
 
-- 📋 [ANTS-6954] **roadmap_log's batch ops echo an unknown section slug raw, where single append cleans it with ceSanitiseEcho and ranks candidates.**
+- ✅ [ANTS-6954] **roadmap_log's batch ops echo an unknown section slug raw, where single append cleans it with ceSanitiseEcho and ranks candidates.**
   Review row 826. Single append sanitises the echoed slug, returns
   candidates and sections_total and has its own bad_case; the batch
   copies echo the raw slug through rlBadCase. Align the batch refusals
@@ -117115,6 +117172,14 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   2 * kWorkspaceSearchHardKillMs on parseClock; workspace_search and
   cited_by use the caller's budget on the verb's own clock (review row
   884).
+  Needs a decision (2026-11-29). co_change_family declares no
+  timeout_sec (schema: stem, stems, min_run, max_sites + the shared
+  args), so a sent one comes back in ignored_args; its 5 s rg and 10 s
+  parse budgets equal the siblings' defaults, and the shared
+  kParseBudgetCheckMask / rcParseBudgetSpent fold has landed. Choice:
+  (a) close as not a bug (recommended: no report of the 5 s limit
+  cutting a scan short); (b) add timeout_sec 1-30 setting both budgets,
+  which changes the ANTS-3368 contract.
   **Layman:** Giving one search tool more time does not give it more time to read its results.
   Kind: fix.
   Source: close-findings sweep 2026-11-26 (ANTS-6605).
@@ -120004,7 +120069,7 @@ reports are asked for separately, each time.
   Source: check-doc + clang-tidy 2026-11-25 (seen during ANTS-6547).
   Lanes: audit-engine.
 
-- 📋 [ANTS-6922] **Comments in tests and src still say RemoteControl is eleven TUs.**
+- ✅ [ANTS-6922] **Comments in tests and src still say RemoteControl is eleven TUs.**
   ANTS-6548 dropped the count from CMakeLists.txt; ANTS_RC_SOURCES_REL
   is the list. The same figure (eleven / twelfth) remains in comments in
   tests/features/mcp_workflow_state, roadmap_item_body, rc_tu_split
