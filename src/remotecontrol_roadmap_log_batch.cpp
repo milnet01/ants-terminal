@@ -1325,13 +1325,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
                 h2.append(&s);
                 h2Versions << RoadmapIndex::versionOfTitle(s.headingText);
             }
-            const RlReleasePlace place = rlReleasePlacement(h2Versions, titleVersion);
-            if (place.lower >= 0)
-                afterSection = h2.at(place.lower)->slug;
-            else if (place.higher > 0)
-                afterSection = h2.at(place.higher - 1)->slug;
-            else if (place.higher == 0)
-                beforeSection = h2.first()->slug;
+            const RlReleasePlace place = rlReleasePlacement(
+                h2Versions, titleVersion, /*fallbackToEnd=*/false);
+            if (place.after >= 0)  afterSection  = h2.at(place.after)->slug;
+            if (place.before >= 0) beforeSection = h2.at(place.before)->slug;
             placedByVersion = !afterSection.isEmpty() || !beforeSection.isEmpty();
         }
         if (afterSection.isEmpty() && beforeSection.isEmpty())

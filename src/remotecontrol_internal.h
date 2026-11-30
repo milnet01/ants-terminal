@@ -567,11 +567,15 @@ struct RlRoadmapFile {
 };
 RlRoadmapFile rlLocateRoadmap(const QString &callerRaw);
 // ANTS-1878 § 2.3a — where a new release `want` goes among the level-2
-// sections whose versions are `versions` (empty: not version-led). `lower` is
-// the highest below it, `higher` the lowest at or above it, -1 for none. With
-// neither, place_by_release appends at the end and create_section refuses.
-struct RlReleasePlace { int lower = -1; int higher = -1; };
-RlReleasePlace rlReleasePlacement(const QStringList &versions, const QString &want);
+// sections whose versions are `versions` (empty: not version-led). It goes
+// after the highest one below it, else just before the lowest one at or above
+// it. `after` is the index of the section it follows; `before` is 0 only when
+// it goes first. The unused one is -1. With no version-led section both are
+// -1, unless `fallbackToEnd` puts it after the last section: place_by_release
+// passes true; create_section passes false and refuses missing_field.
+struct RlReleasePlace { int after = -1; int before = -1; };
+RlReleasePlace rlReleasePlacement(const QStringList &versions, const QString &want,
+                                  bool fallbackToEnd);
 // The {ok:false, code, error} refusal as a reply document.
 inline QJsonDocument rlErr(const QString &code, const QString &message) {
     return QJsonDocument(mcp::refusal(code, message));

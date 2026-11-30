@@ -393,19 +393,26 @@ RlChangelogEvidence rlReadChangelog(const QString &root, const RlCiter &citer) {
 }  // namespace
 
 RlReleasePlace rcdetail::rlReleasePlacement(const QStringList &versions,
-                                           const QString &want) {
-    RlReleasePlace r;
+                                           const QString &want,
+                                           bool fallbackToEnd) {
     const RlVerKey w = rlPlacementKey(want);
+    int lower = -1, higher = -1;
     RlVerKey lowerKey{}, higherKey{};
     for (int k = 0; k < versions.size(); ++k) {
         if (versions.at(k).isEmpty()) continue;
         const RlVerKey key = rlPlacementKey(versions.at(k));
         if (key < w) {
-            if (r.lower < 0 || lowerKey < key) { r.lower = k; lowerKey = key; }
-        } else if (r.higher < 0 || key < higherKey) {
-            r.higher = k; higherKey = key;
+            if (lower < 0 || lowerKey < key) { lower = k; lowerKey = key; }
+        } else if (higher < 0 || key < higherKey) {
+            higher = k; higherKey = key;
         }
     }
+    RlReleasePlace r;
+    if (lower >= 0)        r.after  = lower;
+    else if (higher > 0)   r.after  = higher - 1;
+    else if (higher == 0)  r.before = 0;
+    else if (fallbackToEnd && !versions.isEmpty())
+        r.after = int(versions.size()) - 1;   // no version-led section: the end
     return r;
 }
 
@@ -776,13 +783,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogPlaceByRelease(const QJsonObject &req)
             h2 << p;
             h2Versions << RoadmapIndex::versionOfTitle(entryTitle(layout.at(p)));
         }
-        const RlReleasePlace place = rlReleasePlacement(h2Versions, v);
+        const RlReleasePlace place =
+            rlReleasePlacement(h2Versions, v, /*fallbackToEnd=*/true);
         Created c{v, title, slug, QString(), QString()};
-        int afterPos = -1, beforePos = -1;
-        if (place.lower >= 0)           afterPos  = h2.at(place.lower);
-        else if (place.higher > 0)      afterPos  = h2.at(place.higher - 1);
-        else if (place.higher == 0)     beforePos = h2.first();
-        else if (!h2.isEmpty())         afterPos  = h2.last();   // no version-led section: the end
+        const int afterPos  = place.after  >= 0 ? h2.at(place.after)  : -1;
+        const int beforePos = place.before >= 0 ? h2.at(place.before) : -1;
         int insertAt = int(layout.size());
         if (beforePos >= 0) {
             insertAt   = beforePos;
