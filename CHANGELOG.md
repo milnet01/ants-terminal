@@ -164,6 +164,12 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`audit_run` refuses with `bad_args`, naming the conflict, when `paths` is given with a scope that builds its own file list (`full`, `files`, `branch-diff`, `since-last-run`, `since-tag:<t>`), instead of scanning other files and reporting success.** (ANTS-6897)
+
+- **`git_state op:"rename_sweep"` cut off at its 5-second budget returns the hits found so far, marked `timed_out` and `truncated`, with a hint to narrow by `path`, instead of refusing with nothing.** (ANTS-6835)
+
+- **The audit no longer lists a CI workflow such as `secret-scan.yml` as a sensitive file, reads only C and C++ files for memory-management patterns, and counts real skipped tests (`GTEST_SKIP()`, a `DISABLED_` name) rather than method calls named `fit(` or comments.** (ANTS-6896)
+
 - **`spec_log op:"append_inv"` writes a new invariant in the specs' usual shape: the bullet line, then `*Test:*` and any `*Breaks when:*` line each on its own indented line, with no doubled full stop.** (ANTS-6833)
 
 - **The project audit skips findings in any folder the project's git repository ignores, such as local tool copies or caches. A project without git still uses the fixed skip list.** (ANTS-6894)

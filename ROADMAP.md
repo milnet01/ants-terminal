@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7158 -->
+<!-- ants-roadmap-id-high-water: ANTS=7163 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -74366,7 +74366,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   Source: in-session-2026-10-21.
   Lanes: code-index-search.
 
-- 📋 [ANTS-6716] **The doc_citations spec still places the verb's descriptor in claudeintegration.cpp, and one of its line citations is past that file's end.**
+- ✅ [ANTS-6716] **The doc_citations spec still places the verb's descriptor in claudeintegration.cpp, and one of its line citations is past that file's end.**
   docs/specs/ANTS-3636-doc-citations-resolve-doc-s.md names claudeintegration.cpp as the home of the
   authored descriptor (INV-22 among others). The descriptor is now in
   src/claudeintegration_docs.cpp. check-doc 2026-11-09 also reports the
@@ -74650,7 +74650,7 @@ suppression that survives line drift.
   Source: Vestige_Ants_MCP_Feedback.md (Vestige audit triage 2026-11-22).
   Lanes: audit-engine.
 
-- 📋 [ANTS-6896] **Tighten three noisy audit rules: git_sensitive's name match, memory_patterns' language scope, and test-health's skip count.**
+- ✅ [ANTS-6896] **Tighten three noisy audit rules: git_sensitive's name match, memory_patterns' language scope, and test-health's skip count.**
   From Vestige: (1) git_sensitive flagged
   .github/workflows/secret-scan.yml as CRITICAL by name; it holds no
   secret. Exclude workflow files from the name match, or require
@@ -74660,18 +74660,24 @@ suppression that survives line drift.
   calls and comments naming GTEST_SKIP as skipped tests (about 35 of
   89 hits). Anchor it to GTEST_SKIP(), DISABLED_ and .only(, and skip
   comment lines. Each needs audit fixtures for the new cases.
+  memory_patterns' comment/string filter was already line-level
+  (codeLinesOnly); judging where on a code line the match sits is filed
+  separately.
   **Layman:** Three audit checks flag harmless things, such as a security workflow whose name contains 'secret', which wastes the reader's time.
   Kind: fix.
   Source: Vestige_Ants_MCP_Feedback.md (Vestige audit triage 2026-11-22).
   Lanes: audit-engine.
 
-- 📋 [ANTS-6897] **audit_run with scope:"files" scans the paths it is given, or refuses saying which input it reads.**
+- ✅ [ANTS-6897] **audit_run with scope:"files" scans the paths it is given, or refuses saying which input it reads.**
   Vestige at f1179b4: audit_run {tools:[cppcheck], scope:"files",
   paths:[engine/audio/acoustic_bake.cpp, engine/editor/entity_actions.cpp]}
   returned findings only for the three test files in HEAD's commit;
   the same call with scope omitted scanned the two paths
   (paths_given_total 2). ok:true either way. Suggested: under
   scope:"files" use paths when given, or refuse bad_args.
+  Refuses bad_args for paths with any scope that ignores them (full,
+  files, branch-diff, since-last-run, since-tag:<t>), since the docs say
+  scope:files reads the git changed set.
   **Layman:** Asking the audit to check two named files can silently check different files instead and still report success.
   Kind: fix.
   Source: Vestige_Ants_MCP_Feedback.md (Vestige audit triage 2026-11-22).
@@ -74696,6 +74702,34 @@ suppression that survives line drift.
   **Layman:** The audit's file-search checks skip build folders only at the top of a project, so a nested one is still scanned.
   Kind: fix.
   Source: self-found-2026-11-30 (ANTS-6895 fix).
+  Lanes: audit-engine.
+
+- 📋 [ANTS-7161] **audit_run's paths description says truly what gitleaks and trivy do when paths is given.**
+  Found fixing ANTS-6897 (2026-11-30). The lean audit_run/paths summary
+  says gitleaks and trivy "then skip"; under scope auto resolveScope
+  hands them req.paths. Read toolArgv for both and make the text match.
+  **Layman:** The audit command's help text may describe two of its tools wrongly when it is pointed at named files.
+  Kind: doc-fix.
+  Source: self-found-2026-11-30 (ANTS-6897 fix).
+  Lanes: auditrunner.
+
+- 📋 [ANTS-7162] **The audit's comment and string filter judges where a match sits on a line, not only whether the line holds code.**
+  Found fixing ANTS-6896 (2026-11-30). codeLinesOnly drops a line that
+  is only a comment or string; a `new` in a trailing comment or a
+  string on a code line survives. The change touches every grep check.
+  **Layman:** An audit match inside a trailing comment or a quoted string on a code line is still reported.
+  Kind: fix.
+  Source: self-found-2026-11-30 (ANTS-6896 fix).
+  Lanes: audit-engine.
+
+- 📋 [ANTS-7163] **test_health counts it.only( and describe.only( at a line's start, and Jest's test.only( and test.skip(.**
+  Found fixing ANTS-6896 (2026-11-30). The pattern needs a space or dot
+  before it.only / describe.only, so a call at column 0 is missed, and
+  Jest's test.only / test.skip are not covered. Add fixtures under
+  tests/audit_fixtures/test_health/.
+  **Layman:** The audit's skipped-test count misses some JavaScript ways of skipping or focusing a test.
+  Kind: fix.
+  Source: self-found-2026-11-30 (ANTS-6896 fix).
   Lanes: audit-engine.
 
 ### ⚡ Other improvements (performance, security, optimisations)
@@ -94205,7 +94239,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: album-builder-feedback-2026-11-18.
   Lanes: docengines.
 
-- 📋 [ANTS-6835] **git_state rename_sweep on this repo gives up at its 5 s budget, while git grep of the same name returns at once.**
+- ✅ [ANTS-6835] **git_state rename_sweep on this repo gives up at its 5 s budget, while git grep of the same name returns at once.**
   Measured 2026-11-18 in Ants_Terminal: git_state op:"rename_sweep"
   old:"run_gate" (no path) refused git_failed "git grep exceeded 5 s
   wall budget". A plain `git grep -nw run_gate` over two paths returned
@@ -94213,6 +94247,10 @@ measured Ants adding about 5,250 tokens to every request.
   git grep spends the budget on (pathspec, -w over generated files such
   as ROADMAP.md, or a cold cache), and either narrow it or report
   partial results with a next step instead of a bare refusal.
+  Measured 2026-11-30 (warm): 0.07 s whole-tree; 264 of 267 MB tracked
+  is third_party/, so a cold read from the spinning disk is the likely
+  cost. Fixed by returning partial hits with timed_out and a hint;
+  skipping vendored trees is filed as considered.
   **Layman:** The tool that finds leftover old names after a rename gives up too soon on this project, so a session falls back to slower manual searching.
   Kind: fix.
   Source: self-found-2026-11-18.
@@ -94229,6 +94267,27 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: album-builder-feedback-2026-11-18 (ANTS-6834 second remedy).
   Lanes: docengines.
+
+- 📋 [ANTS-7159] **git_state's description names rename_sweep's timed_out and hint fields.**
+  Found fixing ANTS-6835 (2026-11-30). The descriptor in
+  src/claudeintegration_docs.cpp lists truncated but not timed_out or
+  hint. Mind the 140-char arg cap and McpEagerLoad.
+  **Layman:** The rename-sweep tool's description does not yet mention the two fields it now returns when it runs out of time.
+  Kind: doc-fix.
+  Source: self-found-2026-11-30 (ANTS-6835 fix).
+  Lanes: git_state.
+
+- 💭 [ANTS-7160] **git_state rename_sweep skips vendored trees unless asked, and says it did.**
+  From ANTS-6835 (measured 2026-11-30, warm cache): excluding
+  third_party/ cut the whole-tree git grep from 0.07 s to 0.01 s; 264 of
+  267 MB tracked is vendored tree-sitter parsers. It would drop hits
+  silently unless the reply says so, and the verb has no project-level
+  notion of vendored (third_party, or .gitattributes
+  linguist-vendored). Needs the user's call.
+  **Layman:** The rename sweep could skip bundled third-party code to run about seven times faster, at the cost of not searching that code unless asked.
+  Kind: perf.
+  Source: self-found-2026-11-30 (ANTS-6835 fix).
+  Lanes: git_state.
 
 ### Ants MCP feedback from CC sessions — 2026-11-28 triage
 
