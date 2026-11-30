@@ -532,7 +532,7 @@ std::optional<QJsonObject> applyWrite(const QJsonObject &existing,
   unstripped, this defeats the whole amendment: `findFile` (`file_path`
   lookup) is an EXACT `fe.path == rel` match with no normalisation on
   either side, so `codebase_index(file_path:"retroarch.c")` would still
-  return `found:false`, and `roleFor`/`tests/`-prefix detection would miss
+  return `found:false`, and `classifyRole`/`tests/`-prefix detection would miss
   a `./tests/…` path. `walkSubtree` therefore strips a single leading
   `./` from `rel` before admitting it (the `.` segment only ever appears
   at the front, since only the base carries the trailing `.`). This also

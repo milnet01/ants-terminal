@@ -122,7 +122,7 @@ struct FileEntry {
 };
 
 struct Index {
-    int                              version = kIndexVersion;  // = 1
+    int                              version = kIndexVersion;
     QString                          rootCanonical;
     qint64                           generatedAtMs = 0;        // injected, not clock-read (testability)
     qint64                           mapSourceMtimeMs = 0;     // docs/subsystems.md|CLAUDE.md mtime (§ 2.3)
@@ -143,7 +143,7 @@ from `FileOutline` is **not** stored (a caller wanting a signature uses
 ```cpp
 namespace CodebaseIndex {
 
-constexpr int    kIndexVersion    = 1;
+constexpr int    kIndexVersion    = 2;
 constexpr int    kMaxIndexFiles   = 5000;            // INV-11 build file-count ceiling
 constexpr qint64 kMaxCacheBytes   = 16 * 1024 * 1024; // INV-11 hard cache/heap ceiling (16 MiB)
 constexpr int    kMaxQuerySymbols = 2000;            // INV-14 lane= response cap
@@ -217,11 +217,11 @@ thousands of vendored ones. `isNoiseDir` is the single source of truth
 shared with `op:detect` (see ANTS-2161 § 2.1) so both walks prune the
 same set.
 
-`role` classifier (local to `codebaseindex.cpp`, mirrors `findsources`'
-impl/header/test idea): `header` iff suffix ∈ {`.h`,`.hpp`,`.hh`}; else
-`test` iff the relative path starts `tests/` **or** the basename matches
-`^test_`; else `impl`. Each file gets exactly one role, so the summary
-`roles{}` counts always sum to `file_count`.
+`role` classifier: `FindSources::classifyRole`, the rule find_sources uses
+too (ANTS-6824). `test` iff the relative path starts `tests/`, contains
+`/tests/`, or the basename matches `^test_`; else `header` iff the suffix, in
+any case, is one of `.h`, `.hpp`, `.hh`, `.hxx`; else `impl`. Each file gets
+exactly one role, so the summary `roles{}` counts always sum to `file_count`.
 
 `lane` resolution per file — `SubsystemMap::parse` yields lane **names** +
 summaries (`Lane{name, summary}`, `src/subsystemmap.h:20-23`), **not** a
@@ -353,8 +353,8 @@ All hit/miss bodies ride alongside the § 2.6 meta block. Caveats:
 and the old cache goes cold, but the key never aliases two roots).
 
 - **`kIndexVersion` gates schema *and* outline format.** Bump
-  `kIndexVersion` whenever the cached shape (§ 2.1) **or** `FileOutline`'s
-  symbol-output format changes, so an Ants upgrade that alters outline output
+  `kIndexVersion` whenever the cached shape (§ 2.1), `FileOutline`'s
+  symbol-output format **or** the role rule changes, so an Ants upgrade that alters outline output
   invalidates every stale cache via the version-mismatch cold-build trigger
   (INV-13) rather than serving a pre-upgrade symbol table.
 - **Not in-repo.** The roadmap bullet floated an in-repo `.ants_cache/`

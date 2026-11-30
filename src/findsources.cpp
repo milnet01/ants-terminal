@@ -92,20 +92,6 @@ QString dropSeparators(const QString &t) {
     return out;
 }
 
-QString classifyRole(const QString &relPath) {
-    if (relPath.startsWith(QLatin1String("tests/"))
-        || relPath.contains(QLatin1String("/tests/"))) {
-        return QStringLiteral("test");
-    }
-    if (relPath.endsWith(QLatin1String(".h"))
-        || relPath.endsWith(QLatin1String(".hpp"))
-        || relPath.endsWith(QLatin1String(".hh"))
-        || relPath.endsWith(QLatin1String(".hxx"))) {
-        return QStringLiteral("header");
-    }
-    return QStringLiteral("impl");
-}
-
 // Append `path` to `out` if it's a C-family source file (the extensions
 // FileOutline::isCFamilyExt names). Skips obvious generated artefacts.
 void maybeAddSource(QVector<QString> *out, const QString &relPath) {
@@ -175,6 +161,20 @@ QVector<QString> collectCandidates(const QString &rootCanonical) {
 }
 
 }  // namespace
+
+QString classifyRole(const QString &relPath) {
+    const QString name = relPath.mid(relPath.lastIndexOf(QLatin1Char('/')) + 1);
+    if (relPath.startsWith(QLatin1String("tests/"))
+        || relPath.contains(QLatin1String("/tests/"))
+        || name.startsWith(QLatin1String("test_")))
+        return QStringLiteral("test");
+    const int dot = name.lastIndexOf(QLatin1Char('.'));
+    const QString ext = dot < 0 ? QString() : name.mid(dot + 1).toLower();
+    if (ext == QLatin1String("h") || ext == QLatin1String("hpp")
+        || ext == QLatin1String("hh") || ext == QLatin1String("hxx"))
+        return QStringLiteral("header");
+    return QStringLiteral("impl");
+}
 
 QStringList tokenise(const QString &topic) {
     // INV-1 — split on whitespace + common punctuation. Tokens shorter

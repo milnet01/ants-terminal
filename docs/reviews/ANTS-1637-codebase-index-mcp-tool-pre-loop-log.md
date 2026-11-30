@@ -138,3 +138,4 @@ Record for [`../specs/ANTS-1637-codebase-index-mcp-tool-pre.md`](../specs/ANTS-1
   response-symbol-cap bullet to an INV-14 cross-ref; simplified the § 2.4
   heading so its TOC anchor is renderer-portable. Design unchanged since
   loop 3 — converged → **accepted**.
+- **impl (2026-11-30, amendment; no reviewer dispatched)** — ANTS-6824: the role classifier is FindSources::classifyRole, shared with find_sources (test first, including `/tests/` and `test_`; then .h/.hpp/.hh/.hxx in any case; else impl). kIndexVersion becomes 2 so cached roles rebuild, and the bump rule names the role rule. Tests: `CodebaseIndex.Ants6824RoleRuleSharedWithFindSources`, `McpFindSources.Ants6824RoleRuleSharedWithCodebaseIndex`.

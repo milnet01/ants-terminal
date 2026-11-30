@@ -30,8 +30,11 @@ Contract for the `FindSources` pure-function unit + its MCP wiring.
   `unmatchedTerms`. A hit is in a file's name or its body, whichever
   other token the name matched (ANTS-5987,
   `Ants5987BodyHitCountsWhenNameMatchedAnotherToken`).
-- **INV-8** — Role classification: `tests/` paths → "test", `.h`/
-  `.hpp` → "header", otherwise → "impl".
+- **INV-8** — Role classification, the rule codebase_index shares
+  (`FindSources::classifyRole`, ANTS-6824): a `tests/` prefix, a `/tests/`
+  directory or a `test_` file name → "test"; else `.h`/`.hpp`/`.hh`/`.hxx`,
+  in any case → "header"; otherwise → "impl"
+  (`Ants6824RoleRuleSharedWithCodebaseIndex`).
 
 **Wiring contract** (source-grep):
 

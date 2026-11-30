@@ -27,6 +27,11 @@ for security-relevant changes.
 
 ### Changed
 
+- **`codebase_index` and `find_sources` give a file the same role: a `tests/` path, a `/tests/` directory or a `test_` name is a test, then `.h`/`.hpp`/`.hh`/`.hxx` is a header, else impl.** (ANTS-6824)
+  `codebase_index` had called a header under `tests/` a header, `.hxx` impl,
+  and a nested `tests/` folder impl; `find_sources` had missed the `test_`
+  name. Its cache rebuilds once on first use.
+
 - **The Independent Code Review dialog's narrative fold-in now opens with the same `### 🔍 Indie-review fold-in (<date>)` heading as its per-finding fold-in.** (ANTS-6823)
 
 - **`roadmap_log` and `roadmap_query` list only their commonly used arguments when a session loads them, about 10 KB less between the two; `tool_info` lists the rest, and they are still accepted.** (ANTS-6760)

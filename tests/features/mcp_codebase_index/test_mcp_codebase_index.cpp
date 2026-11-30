@@ -12,6 +12,8 @@
 #include "../../_support/srcgrep.h"
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -518,7 +520,7 @@ TEST(CodebaseIndex, NoiseDirsPrunedUnderDotRoot) {
 // makes QDirIterator yield `./`-prefixed paths; walkSubtree strips the single
 // leading `./`. Without the strip, findFile's exact `fe.path == rel` match
 // (the file_path lookup) returns found:false for a bare `app.cpp` query — the
-// exact RetroArch-class gap ANTS-3390 closes — and roleFor/tests/ detection
+// exact RetroArch-class gap ANTS-3390 closes — and classifyRole/tests/ detection
 // misses a `./tests/…` path. Retroactively repairs shipped ANTS-3393 keys.
 TEST(CodebaseIndex, DotRootKeysBareRelativePath) {
     QTemporaryDir dir;
@@ -722,4 +724,28 @@ TEST(CodebaseIndex, Ants4425IndexGateDelegatesToFileOutline) {
     EXPECT_TRUE(has(ci, "FileOutline::isHtmlExt"))
         << "the html gate must delegate to FileOutline, the way the GLSL line "
            "above it already does";
+}
+
+// ANTS-6824 — the role rule find_sources uses: test first (`tests/` prefix,
+// `/tests/` inside, a `test_` file name), then a .h/.hpp/.hh/.hxx header in
+// any case, else impl. Before it, tests/x.h was a header here, .hxx was impl,
+// and src/tests/ was impl.
+TEST(CodebaseIndex, Ants6824RoleRuleSharedWithFindSources) {
+    QTemporaryDir dir;
+    for (const char *rel : {"src/plain.cpp", "src/wide.hxx", "src/Shout.H",
+                            "tests/fixture.h", "src/tests/inner.cpp",
+                            "src/test_named.cpp"})
+        writeFile(dir.path() + QLatin1Char('/') + QString::fromLatin1(rel),
+                  cppWith("K", "run"));
+    const Index idx = build(dir.path(), 1000);
+    QHash<QString, QString> role;
+    for (const auto &fe : idx.files) role.insert(fe.path, fe.role);
+    EXPECT_EQ(role.value(QStringLiteral("src/plain.cpp")), QStringLiteral("impl"));
+    EXPECT_EQ(role.value(QStringLiteral("src/wide.hxx")), QStringLiteral("header"));
+    EXPECT_EQ(role.value(QStringLiteral("src/Shout.H")), QStringLiteral("header"));
+    EXPECT_EQ(role.value(QStringLiteral("tests/fixture.h")), QStringLiteral("test"));
+    EXPECT_EQ(role.value(QStringLiteral("src/tests/inner.cpp")),
+              QStringLiteral("test"));
+    EXPECT_EQ(role.value(QStringLiteral("src/test_named.cpp")),
+              QStringLiteral("test"));
 }

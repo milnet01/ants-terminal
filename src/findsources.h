@@ -48,6 +48,11 @@ struct Options {
     int maxFiles       = 20000;
 };
 
+// ANTS-6824 — a file's role, the one rule find_sources and codebase_index
+// share: "test" for a `tests/` prefix, a `/tests/` directory or a `test_`
+// file name; else "header" for .h/.hpp/.hh/.hxx in any case; else "impl".
+QString classifyRole(const QString &relPath);
+
 // Tokenise a free-text topic into search tokens. Splits on whitespace
 // / punctuation; drops tokens shorter than 3 chars; drops `ANTS-NNNN`
 // roadmap IDs (they shouldn't be searched literally). Exposed for the

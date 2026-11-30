@@ -59,7 +59,7 @@ source-scrapes the MCP wiring sites. It maps to the spec invariants:
   walk base `<root>/.` makes `QDirIterator` yield `./`-prefixed `rel`, so
   `walkSubtree` strips a single leading `./`; without it, `findFile`'s exact
   `fe.path == rel` match (the `file_path` lookup) returns `found:false` for a
-  bare query — the RetroArch-class gap ANTS-3390 closes — and `roleFor`'s
+  bare query — the RetroArch-class gap ANTS-3390 closes — and `classifyRole`'s
   `tests/`-prefix detection misses a `./tests/…` path. Retroactively repairs
   shipped ANTS-3393's `["."]` keys.
 

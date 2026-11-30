@@ -6,6 +6,10 @@
 
 #include "findsources.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QHash>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -428,4 +432,33 @@ TEST(McpFindSources, Ants5103WalkIsCappedAndSaysSo) {
 
     const auto whole = FindSources::findSources(QStringLiteral("audit run"), s.root);
     EXPECT_FALSE(whole.walkCapped) << "the default cap must not fire on a small tree";
+}
+
+// ANTS-6824 — find_sources and codebase_index share one role rule: test
+// first (`tests/` prefix, `/tests/` inside, a `test_` file name), then a
+// .h/.hpp/.hh/.hxx header, else impl. Before it, a `test_` name was impl here.
+TEST(McpFindSources, Ants6824RoleRuleSharedWithCodebaseIndex) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const auto put = [&](const QString &rel) {
+        const QString abs = dir.path() + QLatin1Char('/') + rel;
+        QDir().mkpath(QFileInfo(abs).absolutePath());
+        QFile f(abs);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("// gizmo\nint gizmo = 1;\n");
+    };
+    for (const char *rel : {"src/gizmo.cpp", "src/gizmo.hxx", "tests/gizmo.h",
+                            "src/tests/gizmo_more.cpp", "src/test_gizmo.cpp"})
+        put(QString::fromLatin1(rel));
+    const auto r = FindSources::findSources(
+        QStringLiteral("gizmo"), QDir(dir.path()).canonicalPath());
+    QHash<QString, QString> role;
+    for (const auto &h : r.files) role.insert(h.path, h.role);
+    EXPECT_EQ(role.value(QStringLiteral("src/gizmo.cpp")), QStringLiteral("impl"));
+    EXPECT_EQ(role.value(QStringLiteral("src/gizmo.hxx")), QStringLiteral("header"));
+    EXPECT_EQ(role.value(QStringLiteral("tests/gizmo.h")), QStringLiteral("test"));
+    EXPECT_EQ(role.value(QStringLiteral("src/tests/gizmo_more.cpp")),
+              QStringLiteral("test"));
+    EXPECT_EQ(role.value(QStringLiteral("src/test_gizmo.cpp")), QStringLiteral("test"))
+        << "a test_ file name is a test, as codebase_index says";
 }

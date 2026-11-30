@@ -21,7 +21,7 @@
 
 namespace CodebaseIndex {
 
-constexpr int    kIndexVersion    = 1;
+constexpr int    kIndexVersion    = 2;  // 2: ANTS-6824 role rule
 constexpr int    kMaxIndexFiles   = 5000;             // INV-11 file-count ceiling
 constexpr qint64 kMaxCacheBytes   = 16 * 1024 * 1024; // INV-15 hard cache/heap ceiling
 constexpr int    kMaxQuerySymbols = 2000;             // INV-14 lane= response cap

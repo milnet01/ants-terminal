@@ -5,6 +5,7 @@
 #include "indexcache.h"
 
 #include "fileoutline.h"
+#include "findsources.h"   // ANTS-6824 — classifyRole
 #include "subsystemmap.h"
 #include "projectsettings.h"   // ANTS-2160 — source_roots / test_roots override
 
@@ -88,17 +89,6 @@ bool isIndexableFile(const QFileInfo &fi) {
 
 namespace {
 
-QString roleFor(const QString &relPath, const QString &basename) {
-    const QString lower = basename.toLower();
-    if (lower.endsWith(QLatin1String(".h")) || lower.endsWith(QLatin1String(".hpp"))
-        || lower.endsWith(QLatin1String(".hh")))
-        return QStringLiteral("header");
-    if (relPath.startsWith(QLatin1String("tests/"))
-        || basename.startsWith(QLatin1String("test_")))
-        return QStringLiteral("test");
-    return QStringLiteral("impl");
-}
-
 // Lane for one file. (1) longest module-map lane name the basename starts with
 // (the live `subsystem op=files` src/<lane>* prefix rule); (2) else the
 // basename stem when it ends with a family word (groups testauditengine.{cpp,h}
@@ -152,7 +142,7 @@ QStringList walkSubtree(const QString &rootCanonical, const QString &sub) {
         // base "<root>/.", so QDirIterator yields "./"-prefixed paths
         // ("./retroarch.c"). Strip the single leading "./" so keys match the
         // src/-relative convention: findFile (the file_path lookup) is an exact
-        // fe.path==rel match with no normalisation, and roleFor's tests/-prefix
+        // fe.path==rel match with no normalisation, and classifyRole's tests/-prefix
         // detection would miss a "./tests/…" path. Only the base carries the
         // trailing ".", so the artifact is always exactly at the front.
         if (rel.startsWith(QLatin1String("./"))) rel = rel.mid(2);
@@ -211,7 +201,7 @@ FileEntry outlineFile(const QString &rootCanonical, const QString &rel,
     const QFileInfo fi(abs);
     fe.mtimeMs = fi.lastModified().toMSecsSinceEpoch();
     const QString base = fi.fileName();
-    fe.role = roleFor(rel, base);
+    fe.role = FindSources::classifyRole(rel);  // ANTS-6824
     fe.lane = laneFor(base, laneNames);
 
     const QJsonObject ol = FileOutline::compute(
