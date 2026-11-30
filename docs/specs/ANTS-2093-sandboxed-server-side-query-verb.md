@@ -307,7 +307,7 @@ tuning, all under the ANTS-1901 master `claude.mcp_enabled` gate.
   `CallerCwdContract::Required`, so the dispatcher refuses it with
   `caller_cwd_required` before the handler runs. **Gate precedence:** the master gate is checked earlier
   still — the **first** check in the `tools/call` dispatcher, *before any verb
-  handler runs* (`claudeintegration.cpp:8688–8706`, the master-gate block, ANTS-1901) — so a caller with both
+  handler runs* (the master-gate block in `ClaudeIntegration::mcpToolsCall`, ANTS-1901) — so a caller with both
   gates off sees `mcp_disabled` (never `query_disabled`); `query_disabled` is
   reachable only when the master gate is on but this feature gate is off.
 - **`claude.mcp_project_query_timeout_ms`** (int, default 1500, clamp

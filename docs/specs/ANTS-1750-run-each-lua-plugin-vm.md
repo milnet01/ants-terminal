@@ -146,8 +146,8 @@ the named healthy engine (the targeted twin of the broadcast loop in
 calls it internally; the MainWindow keybinding shortcut calls
 `dispatchTo(...)` instead of touching the engine pointer. The existing
 GUI-side callers of `firePaletteAction` —
-`src/mainwindow.cpp:6686` (QAction `triggered`) and `:6699` (standalone
-`QShortcut`) — and the broadcast `PaletteAction` at
+the QAction `triggered` and standalone `QShortcut` lambdas in
+`MainWindow::onPluginPaletteRegistered` — and the broadcast `PaletteAction` at
 `src/mainwindow.cpp:2138` are unchanged: they call `firePaletteAction` /
 `PluginManager::fireEvent`, both now queued internally. `engineFor()`
 stays for non-Lua lookups but **must not** be used to call a
