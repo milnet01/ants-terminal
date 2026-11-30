@@ -158,14 +158,10 @@ const QStringList &excludedDirNames() {
 
 QString findExcludeExpr() {
     QString s = QStringLiteral(" -not -path './build/*' -not -path './build-*/*'");
-    for (const QString &d : excludedDirNames()) {
-        // __pycache__ nests arbitrarily deep in Python trees, so match it
-        // at any depth; the rest are conventionally top-level only. This
-        // reproduces the pre-centralisation kFindExcl semantics exactly.
-        s += (d == QLatin1String("__pycache__"))
-                 ? QStringLiteral(" -not -path '*/") + d + QStringLiteral("/*'")
-                 : QStringLiteral(" -not -path './") + d + QStringLiteral("/*'");
-    }
+    // ANTS-6895 — at any depth, as grep's --exclude-dir matches: a nested
+    // tools/x/node_modules/ is as foreign as a top-level one.
+    for (const QString &d : excludedDirNames())
+        s += QStringLiteral(" -not -path '*/") + d + QStringLiteral("/*'");
     return s;
 }
 

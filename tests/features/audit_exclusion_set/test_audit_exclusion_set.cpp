@@ -13,6 +13,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -54,7 +55,33 @@ TEST(AuditExclusionSet, FindExprCoversBuildGlobAndNestedPycache) {
     EXPECT_TRUE(has(e, "-not -path './build/*'"));
     EXPECT_TRUE(has(e, "-not -path './build-*/*'"));      // build-fast / -workstation
     EXPECT_TRUE(has(e, "-not -path '*/__pycache__/*'"));  // any depth
-    EXPECT_TRUE(has(e, "-not -path './node_modules/*'"));
+    // ANTS-6895 — any depth, as grep's --exclude-dir (was './node_modules/*').
+    EXPECT_TRUE(has(e, "-not -path '*/node_modules/*'"));
+}
+
+// INV-2a — ANTS-6895: run the expression through find(1). A nested
+// node_modules/ is skipped like a top-level one; a source file is kept.
+TEST(AuditExclusionSet, Ants6895FindSkipsNestedExcludedDir) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QDir root(tmp.path());
+    for (const char *rel : {"node_modules/a.js", "tools/bridge/node_modules/b.js",
+                            "src/keep.js"}) {
+        const QString path = root.filePath(QLatin1String(rel));
+        ASSERT_TRUE(QDir().mkpath(QFileInfo(path).path()));
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    }
+    QProcess p;
+    p.setWorkingDirectory(tmp.path());
+    p.start(QStringLiteral("sh"), {QStringLiteral("-c"),
+            QStringLiteral("find . -type f") + AuditEngine::findExcludeExpr()});
+    ASSERT_TRUE(p.waitForFinished(10000));
+    const QString out = QString::fromUtf8(p.readAllStandardOutput());
+    EXPECT_TRUE(out.contains(QStringLiteral("./src/keep.js"))) << out.toStdString();
+    EXPECT_FALSE(out.contains(QStringLiteral("node_modules/a.js"))) << out.toStdString();
+    EXPECT_FALSE(out.contains(QStringLiteral("tools/bridge/node_modules/b.js")))
+        << "a nested node_modules/ was scanned: " << out.toStdString();
 }
 
 // INV-3

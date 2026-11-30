@@ -40,8 +40,12 @@ trusted local path needs no scheme gate).
   (`node_modules`, `vendor`, `.audit_cache`, `__pycache__`, `Testing`,
   `.git`, `.venv`) and **omits** `build` (globbed separately).
 - **INV-2** `findExcludeExpr()` carries both `./build/*` and
-  `./build-*/*` so every build preset is skipped, and matches
-  `*/__pycache__/*` at any depth.
+  `./build-*/*` so every build preset is skipped, and matches each
+  `excludedDirNames()` entry at any depth (`*/__pycache__/*`,
+  `*/node_modules/*`), as grep's `--exclude-dir` does (ANTS-6895).
+- **INV-2a** (ANTS-6895) run through `find . -type f`, the expression
+  skips `tools/bridge/node_modules/b.js` as it skips
+  `node_modules/a.js`, and keeps `src/keep.js`.
 - **INV-3** `grepExcludeExpr()` carries `--exclude-dir=build` and
   `--exclude-dir='build-*'`.
 - **INV-4** `trivySkipDirsCsv()` is glob-based — contains `build-*` and

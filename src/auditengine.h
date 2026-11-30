@@ -326,10 +326,10 @@ const QStringList &excludedDirNames();
 // (`build`, `build-*`), for a consumer whose syntax takes globs.
 const QStringList &excludedDirGlobs();
 
-// find(1): a run of `-not -path './<dir>/*'` clauses with the build glob
-// family first. `__pycache__` matches at any depth (Python nests it);
-// the rest are anchored top-level, preserving the pre-centralisation
-// kFindExcl semantics. Leading space; append after the find predicate.
+// find(1): a run of `-not -path` clauses. The build glob family comes
+// first, anchored top-level (`./build/*`); every excludedDirNames() entry
+// matches at any depth (`*/<dir>/*`), as grep's --exclude-dir does.
+// Leading space; append after the find predicate.
 QString findExcludeExpr();
 
 // grep(1): a run of `--exclude-dir=<dir>` flags, build glob first.
