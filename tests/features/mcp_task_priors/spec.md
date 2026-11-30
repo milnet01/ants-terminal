@@ -51,6 +51,10 @@ against the source files.
 - **INV-14**: card scores weigh needles as ANTS-1306 § 3.3 states: a word
   on a quarter of the cards scores nothing unless every needle is that
   common. Test: `McpTaskPriors.CommonWordsDoNotScoreCards`.
+- **INV-15**: a spec's `+5` id boost matches the id as the file stem's
+  leading run, ending at the stem's end or a `-`, so `DEMO-0001-topic.md`
+  gets it for `DEMO-0001` and `DEMO-00012-x.md` does not. Test:
+  `McpTaskPriors.SpecIdBoostIgnoresTheTopicSuffix`.
 
 ## Out of scope
 

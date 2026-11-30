@@ -390,3 +390,37 @@ TEST(McpTaskPriors, VersionLikeTokensAreNotIds) {
     EXPECT_TRUE(out.value(QStringLiteral("ids")).toArray().isEmpty())
         << QJsonDocument(out).toJson().toStdString();
 }
+
+// ANTS-6775 — a spec named <ID>-<topic>.md gets the +5 id boost when the
+// description names <ID>. Neither body holds a needle, so only the boost lists a
+// spec. DEMO-00012-x starts with the text DEMO-0001 but is another id.
+TEST(McpTaskPriors, SpecIdBoostIgnoresTheTopicSuffix) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ASSERT_TRUE(QDir().mkpath(root + QStringLiteral("/docs/specs")));
+
+    const auto write = [&](const QString &rel, const QString &body) {
+        QFile f(root + QLatin1Char('/') + rel);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(body.toUtf8());
+    };
+    write(QStringLiteral("docs/specs/DEMO-0001-topic.md"),
+          QStringLiteral("# Topic\n\nNothing the description names.\n"));
+    write(QStringLiteral("docs/specs/DEMO-00012-x.md"),
+          QStringLiteral("# Other\n\nNothing the description names.\n"));
+
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")]  = root;
+    req[QStringLiteral("description")] = QStringLiteral("DEMO-0001");
+    RemoteControl rc(nullptr);
+    const QJsonObject out = rc.cmdTaskPriors(req).object();
+
+    ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(out).toJson().toStdString();
+    const QJsonArray specs = out.value(QStringLiteral("specs")).toArray();
+    ASSERT_EQ(specs.size(), 1) << QJsonDocument(out).toJson().toStdString();
+    EXPECT_EQ(specs.at(0).toObject().value(QStringLiteral("id")).toString(),
+              QStringLiteral("DEMO-0001-topic"));
+    EXPECT_EQ(specs.at(0).toObject().value(QStringLiteral("score")).toInt(), 5);
+}

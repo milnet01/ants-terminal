@@ -3274,7 +3274,17 @@ QJsonDocument RemoteControl::cmdTaskPriors(const QJsonObject &req) {
                 QString stem = fname;
                 if (stem.endsWith(QStringLiteral(".md"))) stem.chop(3);
                 int score = tpDistinctNeedles(body.toLower(), terms);
-                if (terms.ids.contains(stem.toUpper())) score += 5;
+                // ANTS-6775 — a spec is named <ID>-<topic>.md, so the id is the
+                // stem's leading run, ending at the stem's end or a '-'.
+                const QString stemUpper = stem.toUpper();
+                for (const QString &id : terms.ids) {
+                    if (stemUpper.startsWith(id) &&
+                        (stemUpper.size() == id.size() ||
+                         stemUpper.at(id.size()) == QLatin1Char('-'))) {
+                        score += 5;
+                        break;
+                    }
+                }
                 if (score <= 0) continue;
                 const QJsonObject parsed = SpecParse::parseSpecBody(body);
                 const QString title =
