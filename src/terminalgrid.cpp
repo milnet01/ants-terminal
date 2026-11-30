@@ -100,7 +100,8 @@ bool TerminalGrid::ensureUtf8CType() {
     return false;
 }
 
-static std::vector<Cell> makeRow(int cols, const QColor &fg, const QColor &bg) {
+namespace {
+std::vector<Cell> makeRow(int cols, const QColor &fg, const QColor &bg) {
     std::vector<Cell> row(cols);
     for (auto &c : row) {
         c.attrs.fg = fg;
@@ -108,6 +109,7 @@ static std::vector<Cell> makeRow(int cols, const QColor &fg, const QColor &bg) {
     }
     return row;
 }
+}  // namespace
 
 std::vector<Cell> TerminalGrid::takeBlankedCellsRow() {
     const QColor bg = eraseBg();
@@ -131,7 +133,8 @@ std::vector<Cell> TerminalGrid::takeBlankedCellsRow() {
 // (2026-04-27 indie-review HIGH) removed `file:` (`xdg-open
 // file:///foo.desktop` autoexecutes via the desktop's .desktop handler)
 // and `ftp:` (plaintext-credential exfil).
-static bool isAllowedHyperlinkScheme(const std::string &uri) {
+namespace {
+bool isAllowedHyperlinkScheme(const std::string &uri) {
     const auto colonPos = uri.find(':');
     if (colonPos == std::string::npos || colonPos == 0) return false;
     std::string scheme(uri.begin(), uri.begin() + colonPos);
@@ -140,6 +143,7 @@ static bool isAllowedHyperlinkScheme(const std::string &uri) {
     }
     return scheme == "http" || scheme == "https" || scheme == "mailto";
 }
+}  // namespace
 
 void TerminalGrid::returnCellsRow(std::vector<Cell> &&cells) {
     if (static_cast<int>(cells.size()) == m_cols &&
@@ -665,8 +669,7 @@ void TerminalGrid::handleExecute(char ch) {
         break;
     case '\x0E':
     case '\x0F':
-        break;
-    default: break;  // unhandled: ignored, as xterm does
+    default: break;  // SO/SI and anything unhandled: ignored, as xterm does
     }
 }
 
@@ -1152,7 +1155,8 @@ void TerminalGrid::handleEsc(const VtAction &a) {
 // notification. C1 controls carry terminal-control semantics and have no place
 // in a notification daemon's title/body. C0 controls are left intact so a
 // legitimately multi-line body keeps its newlines. ANTS-1667.
-static QString stripC1Controls(const QString &in) {
+namespace {
+QString stripC1Controls(const QString &in) {
     QString out;
     out.reserve(in.size());
     for (const QChar &ch : in) {
@@ -1162,6 +1166,7 @@ static QString stripC1Controls(const QString &in) {
     }
     return out;
 }
+}  // namespace
 
 void TerminalGrid::handleOsc(const std::string &payload, bool truncated) {
     if (payload.empty()) return;
