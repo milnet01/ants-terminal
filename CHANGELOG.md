@@ -27,6 +27,14 @@ for security-relevant changes.
 
 ### Changed
 
+- **The text a new Claude Code session starts with mentions the shared know-how store once, not twice.** (ANTS-6761)
+
+- **Code tidy-up: the audit checks label each output-filter setting by name. No change in behaviour.** (ANTS-6305)
+
+- **Code tidy-up: the three Claude Code hook installers lock and read `settings.json` through one shared step. No change in behaviour.** (ANTS-6296)
+
+- **Settings' Restore Defaults buttons take each value from the app's own defaults, so changing a default also changes what the button restores.** (ANTS-6297)
+
 - **Code tidy-up: the Review Changes window's code is split into named parts: the probe runner, the renderer and the copy button. No change in behaviour.** (ANTS-6298)
 
 - **Code tidy-up: the audit cache folder's name is written once and every audit tool builds its path from it. No change in behaviour.** (ANTS-6299)
@@ -187,6 +195,10 @@ for security-relevant changes.
   The next query reads the files again.
 
 ### Fixed
+
+- **`task_priors` ranks a spec higher when the task names its id, now that it reads the id from the start of the spec's file name.** (ANTS-6775)
+
+- **The update download no longer risks reading from a reply that has gone away; the build's two warnings about it are gone.** (ANTS-6798)
 
 - **`doc_integrity` and `doc_citations` agree on where a quotation starts and ends: a stray closing curly quote no longer hides a document's links from the broken-link check, and a very short quotation no longer stops the next one being checked.** (ANTS-6276)
 

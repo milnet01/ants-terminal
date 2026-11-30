@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7176 -->
+<!-- ants-roadmap-id-high-water: ANTS=7181 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -92232,10 +92232,12 @@ measured Ants adding about 5,250 tokens to every request.
   Source: token-survey-2026-11-13.
   Lanes: mcp.
 
-- 📋 [ANTS-6761] **The SessionStart text names know_how once, not in two hooks.**
+- ✅ [ANTS-6761] **The SessionStart text names know_how once, not in two hooks.**
   mcp-orientation's last line "Shared how-to facts: know_how." repeats the
   know-how notice hook. Measured 2026-11-13: SessionStart text is 1,137
   bytes over three hook outputs.
+  Shipped 2026-11-30: the orientation line is gone; the know-how hook
+  names know_how. The next terminal launch rewrites mcp-orientation.sh.
   **Layman:** Two start-up notices say the same thing; drop one.
   Kind: perf.
   Source: token-survey-2026-11-13.
@@ -101327,6 +101329,69 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6296/6297 pass).
   Lanes: app-entry-dialogs.
 
+- 📋 [ANTS-7177] **Clear the remaining anonymous-namespace and widening-multiplication clang-tidy warnings in terminalgrid.cpp.**
+  Left by ANTS-6794: isPlainBlank, safeStoi and safeStoul are
+  file-statics (misc-use-anonymous-namespace), and seven int or unsigned
+  products widen to size_t (bugprone-implicit-widening-of-multiplication-
+  result) in the grid resize and scrollback copy paths. Check each
+  product for overflow before casting.
+  Hot reload: none needed.
+  **Layman:** Tidy the last code-checker warnings in the terminal's screen-grid file.
+  Kind: audit-fix.
+  Source: self-found-2026-11-30 (ANTS-6773/6775/6794 pass).
+  Lanes: terminal-grid.
+
+- 📋 [ANTS-7178] **ANTS-1750's spec cites the broadcast PaletteAction by symbol, and mcp_task_priors' spec and test header stop saying the verb needs the GUI.**
+  docs/specs/ANTS-1750-run-each-lua-plugin-vm.md still cites
+  src/mainwindow.cpp:2138 for the broadcast PaletteAction; that line no
+  longer holds it (firePaletteAction now sits in
+  MainWindow::onPluginPaletteRegistered). tests/features/mcp_task_priors
+  spec.md's Out of scope and the test file's header say cmdTaskPriors
+  cannot run without the GUI; the file's own behavioural tests run it
+  with RemoteControl rc(nullptr).
+  Hot reload: none needed.
+  **Layman:** Two design notes still point at code that has moved or say something that is no longer true.
+  Kind: doc-fix.
+  Source: self-found-2026-11-30 (ANTS-6773/6775/6794 pass).
+  Lanes: specs.
+
+- 📋 [ANTS-7179] **roadmap_log create_section refuses a before_section it does not read, instead of ignoring it.**
+  before_section is a roadmap_log argument for move_section only, but
+  create_section accepts it silently: with a version title the section
+  is placed by version, not where the caller asked; otherwise the call
+  refuses missing_field about after_section. Refuse bad_op_combo naming
+  before_section (or accept it, as move_section does; decide first).
+  Hot reload: ants-mcpd rebuild; clients see it on reconnect.
+  **Layman:** One roadmap command quietly ignores an option the caller gave it.
+  Kind: fix.
+  Source: self-found-2026-11-30 (ANTS-6817 check).
+  Lanes: mcp-roadmap-batch.
+
+- 📋 [ANTS-7180] **AI Insert Cmd offers nothing when the reply ends with a lone, unclosed code fence.**
+  After ANTS-6830 an empty fenced block yields an empty command, but a
+  reply with only an opening fence ("Run this:\n```") finds no pair, so
+  extractAndSanitizeCommand falls back to the last line and offers ```.
+  The fallback should skip a fence line.
+  Hot reload: terminal relaunch; the AI dialog runs in the terminal
+  process.
+  **Layman:** Asking the AI for a command can still offer three backticks when its reply breaks off mid-code-box.
+  Kind: fix.
+  Source: self-found-2026-11-30 (ANTS-6830 fix).
+  Lanes: model-switching.
+
+- 📋 [ANTS-7181] **mcp-error-codes.md lists baseline_did_not_run, and mutation_probe's description names baseline_not_green for a red baseline.**
+  mutation_probe emits baseline_did_not_run when a pytest-style run
+  collected nothing; docs/standards/mcp-error-codes.md has no row for it.
+  The verb's short description says "refuses a red or unreadable
+  baseline (baseline_unreadable)", but a red baseline is refused as
+  baseline_not_green.
+  Hot reload: ants-mcpd rebuild; clients see the description on
+  reconnect.
+  **Layman:** The test-checking tool's notes name the wrong error for a failing test run and leave one error out.
+  Kind: doc-fix.
+  Source: self-found-2026-11-30 (ANTS-6820 fix).
+  Lanes: mcp-state-workspace.
+
 ### Readability (2026-11-06 review)
 
 - ✅ [ANTS-6659] **Make the app-entry-dialogs code the 2026-11-06 reviews flagged easier to follow.**
@@ -102416,13 +102481,15 @@ volume classes, and the tooling/documentation gaps the run exposed.
   Source: in-session-2026-11-14, found while shipping ANTS-5803.
   Lanes: mcp-tools.
 
-- 📋 [ANTS-6773] **The ANTS-2093 and ANTS-1750 specs cite source lines past the end of their files.**
+- ✅ [ANTS-6773] **The ANTS-2093 and ANTS-1750 specs cite source lines past the end of their files.**
   Measured 2026-11-14 with ~/.claude/tools/check-doc.py. ANTS-2093
   cites claudeintegration.cpp:8688 (the master-gate block, in § 2.5 and
   again later); ANTS-1750 cites mainwindow.cpp:6686 twice. Both files are
   now a fraction of that length. Fix: replace each line number with the
   symbol it meant (documentation.md § 2.3), e.g. the master-gate block in
   ClaudeIntegration's tools/call dispatch.
+  Shipped 2026-11-30: both specs cite mcpToolsCall and
+  onPluginPaletteRegistered. ANTS-1750's :2138 is ANTS-7178.
   **Layman:** Two design documents point at line numbers in code files that have since shrunk, so the pointers lead nowhere.
   Kind: doc-fix.
   Source: in-session-2026-11-14, check-doc.py while shipping ANTS-5803 and ANTS-6770.
@@ -112766,7 +112833,7 @@ worked after these.
   Source: review-readability-2026-10-22.
   Lanes: config-session-project.
 
-- 📋 [ANTS-6296] **Give claudesetup.cpp's two hook installers one lock-and-read-settings helper.**
+- ✅ [ANTS-6296] **Give claudesetup.cpp's two hook installers one lock-and-read-settings helper.**
   From ANTS-6146; feeds ANTS-5796 (dup:b5bc97a759e4).
   installStatusHooks and installGitContextHook each make the directory,
   take ConfigWriteLock, refuse when busy and call readClaudeSettings.
@@ -112779,12 +112846,15 @@ worked after these.
   Hot reload: none needed; no running state.
   The 2026-11-06 reviews also found this: row 1173
   `src/claudesetup.cpp:380`. Details: docs/reviews/close-findings-2026-11-06.md.
+  Shipped 2026-11-30: lockAndReadSettings serves all three installers
+  (installHookPack too); the lock lives in each installer's
+  std::optional. concurrent_writer_lock INV-5/6 amended.
   **Layman:** Two setup buttons each repeat the same careful steps before editing Claude Code's settings file; one shared copy means a fix lands in both.
   Kind: refactor.
   Source: review-readability-2026-10-22 (L37-F2).
   Lanes: app-entry-dialogs.
 
-- 📋 [ANTS-6297] **Read each Settings tab's Restore Defaults values from Config instead of a second hard-coded copy.**
+- ✅ [ANTS-6297] **Read each Settings tab's Restore Defaults values from Config instead of a second hard-coded copy.**
   From ANTS-6146. Every tab's Restore Defaults handler in
   settingsdialog.cpp hard-codes values that Config's getters also
   hard-code (scrollback 50000, font size 11, padding 4, "llama3",
@@ -112794,6 +112864,8 @@ worked after these.
   touches every getter and every tab's handler, too wide for the lane
   pass.
   Hot reload: none needed; no running state.
+  Shipped 2026-11-30: Config::defaults(); every compared value agreed.
+  The tokens-saved chip reset is ANTS-7174.
   **Layman:** The Restore Defaults buttons type out every default a second time, so changing a default in one place leaves the button restoring the old value.
   Kind: refactor.
   Source: review-readability-2026-10-22 (L37-F6).
@@ -112906,7 +112978,7 @@ worked after these.
   Source: review-readability-2026-10-22.
   Lanes: chrome-widgets.
 
-- 📋 [ANTS-6305] **Name the fields of every OutputFilter in the audit check catalogue (L07-F25).**
+- ✅ [ANTS-6305] **Name the fields of every OutputFilter in the audit check catalogue (L07-F25).**
   src/auditdialog_catalogue.cpp builds about 30 OutputFilter values
   positionally ({ {...}, R"(...)", {}, 20 }); only some label a field
   in a comment. Use C++20 designated initialisers (.dropIfContains,
@@ -112916,6 +112988,9 @@ worked after these.
   the audit fixtures and feature tests after it.
   The 2026-11-06 reviews also found this: row 591
   `src/auditdialog_catalogue.cpp:771`. Details: docs/reviews/close-findings-2026-11-06.md.
+  Shipped 2026-11-30: 51 literals use designated initialisers;
+  populateChecks turns off -Wmissing-field-initializers between push and
+  pop.
   **Layman:** The audit checks set their output filters by position, so a reader cannot tell which value is which; label each one.
   Kind: refactor.
   Source: review-readability-2026-10-22.
@@ -112949,7 +113024,7 @@ worked after these.
   Source: close-findings-sweep-2026-10-29.
   Lanes: roadmap-parse-render.
 
-- 📋 [ANTS-6775] **task_priors gives a spec its +5 id boost when the file name starts with the named id, topic suffix and all.**
+- ✅ [ANTS-6775] **task_priors gives a spec its +5 id boost when the file name starts with the named id, topic suffix and all.**
   cmdTaskPriors (src/remotecontrol_state.cpp) adds +5 to a spec only
   when terms.ids contains the whole file stem upper-cased. Spec files
   are named <ID>-<topic>.md (ANTS-1306-task-priors-....md), so the
@@ -112957,6 +113032,8 @@ worked after these.
   id as the stem's leading <PREFIX>-<digits> part. Red test: a spec
   named DEMO-0001-topic.md and a description naming DEMO-0001.
   Hot reload: ants-mcpd rebuild + /mcp reconnect.
+  Shipped 2026-11-30: the id matches the stem's leading run. Test
+  McpTaskPriors.SpecIdBoostIgnoresTheTopicSuffix.
   **Layman:** The context tool's bonus for a spec named in the task never applies, because spec file names carry a topic after the number.
   Kind: fix.
   Source: found-while-fixing-ANTS-6256-2026-11-15.
@@ -120342,7 +120419,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-11-09 (ANTS-5243 clangd run).
   Lanes: mcp.
 
-- 📋 [ANTS-6718] **Clear the clang-tidy and unused-include warnings clangd shows in remotecontrol_terminal.cpp.**
+- ✅ [ANTS-6718] **Clear the clang-tidy and unused-include warnings clangd shows in remotecontrol_terminal.cpp.**
   Seen in clangd on 2026-11-09 while ANTS-5262 edited the file; none
   from that edit.
   - bugprone-implicit-widening-of-multiplication-result: one int
@@ -120352,6 +120429,9 @@ reports are asked for separately, each time.
     QJsonValue& over a QJsonArray of modifiers.
   - unused-includes: projectsettings.h and findsources.h. Check the
     build without each first.
+  Shipped 2026-11-30: two includes gone, two statics in anonymous
+  namespaces, the modifier loop binds const auto &, the 1 MiB cap is
+  qsizetype{1} * 1024 * 1024.
   **Layman:** Small warnings a code checker raises in the terminal's remote-control code.
   Kind: audit-fix.
   Source: in-session-2026-11-09 (ANTS-5262).
@@ -120467,23 +120547,28 @@ reports are asked for separately, each time.
   Source: in-session-2026-11-16 (IDE clang-tidy diagnostics).
   Lanes: mainwindow, claude-session-widgets, roadmap-store.
 
-- 📋 [ANTS-6794] **Clear the clang-tidy warnings clangd shows in terminalgrid.cpp.**
+- ✅ [ANTS-6794] **Clear the clang-tidy warnings clangd shows in terminalgrid.cpp.**
   Seen 2026-11-16 while fixing ANTS-6491: misc-use-anonymous-namespace
   (makeRow, isAllowedHyperlinkScheme, stripC1Controls),
   bugprone-switch-missing-default-case (six switches) and one
   bugprone-branch-clone. Pre-existing; none in the lines 6491 changed.
+  Shipped 2026-11-30: three statics in an anonymous namespace, the SO/SI
+  branch clone folded; the switch defaults were already there. The rest
+  is ANTS-7177.
   **Layman:** Tidy a set of code-style warnings in the terminal's screen-grid file.
   Kind: audit-fix.
   Source: in-session-2026-11-16.
   Lanes: terminal-grid.
 
-- 📋 [ANTS-6798] **GCC's -Wnull-dereference fires twice in updatedialog.cpp's readyRead handler, on m_download->readAll().**
+- ✅ [ANTS-6798] **GCC's -Wnull-dereference fires twice in updatedialog.cpp's readyRead handler, on m_download->readAll().**
   Seen 2026-11-16 building test_chrome for ANTS-6513: two "potential
   null pointer dereference" warnings on the QPointer m_download in the
   AppImage download's readyRead lambda (fetchAppImage). They predate
   ANTS-6513 and show only when updatedialog.cpp recompiles. Read the
   reply through the lambda's own captured pointer, or guard the QPointer,
   then confirm the warning is gone.
+  Shipped 2026-11-30: the handler reads through a checked local pointer;
+  the two warnings are gone.
   **Layman:** The build prints two warnings from the update download code; the code should be changed so they stop.
   Kind: fix.
   Source: in-session-2026-11-16 (build of updatedialog.cpp for ANTS-6513).
@@ -120571,7 +120656,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-11-17 (pre-push gate, CI image).
   Lanes: dialog-chrome-theme.
 
-- 📋 [ANTS-6817] **create_section names after_section in its slug refusals when before_section was the slug looked up.**
+- 🚫 [ANTS-6817] **create_section names after_section in its slug refusals when before_section was the slug looked up.**
   cmdRoadmapLogCreateSection looks up
   `beforeSection.isEmpty() ? afterSection : beforeSection`, but its
   bad_case and bad_section refusals test and quote afterSection. With
@@ -120579,6 +120664,11 @@ reports are asked for separately, each time.
   `unknown after_section slug ""`, and a case-only typo in
   before_section is never offered as bad_case. Found reading the code
   for ANTS-6130; not reproduced yet. Red test first.
+  Not a bug (checked 2026-11-30): cmdRoadmapLogCreateSection never reads
+  before_section from the request; its local beforeSection is set only
+  by version placement, from a slug taken from the same index, so the
+  after_section refusal runs only when afterSection was the slug looked
+  up. The real gap, a sent before_section being ignored, is ANTS-7179.
   **Layman:** Adding a roadmap section before a mistyped section reports the wrong argument as the problem.
   Kind: fix.
   Source: in-session-2026-11-17 (ANTS-6130).
