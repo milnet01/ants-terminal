@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7149 -->
+<!-- ants-roadmap-id-high-water: ANTS=7153 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -75639,7 +75639,7 @@ new minor item:
   Source: indie-review-2026-06-04, split from ANTS-2000 on 2026-10-13.
   Lanes: terminalwidget.
 
-- 📋 [ANTS-6815] **Autocomplete suggests fish's metadata lines, and ranks a repeated command by its oldest use.**
+- ✅ [ANTS-6815] **Autocomplete suggests fish's metadata lines, and ranks a repeated command by its oldest use.**
   Found reading shellhistory::parse (src/shellhistory.cpp) while moving
   it for ANTS-5685; behaviour unchanged by that move, and its test avoids
   both cases. (1) fish_history is YAML-like: "  when: <time>" and "  paths:"
@@ -75650,6 +75650,8 @@ new minor item:
   and recently loses to a rarer one first used later. Iterate newest to
   oldest and append instead. Red tests: a fish file with when: lines, and
   "a, b, a" expecting a before b.
+  2026-11-30 (0fa73176): parse reads newest first, so a repeated command
+  ranks by its latest use. The fish half was already fixed by ANTS-6654.
   **Layman:** Typing in a fish shell can suggest junk like "when: 1700000000", and a command you use daily can rank below one you ran once last week.
   Kind: fix.
   Source: in-session-2026-11-17 (ANTS-5685).
@@ -98967,12 +98969,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: user decision 2026-11-28 (ANTS-6989).
   Lanes: mainwindow.
 
-- 📋 [ANTS-7048] **Sign the self-update manifest in its own release job that receives only the built AppImage.**
+- ✅ [ANTS-7048] **Sign the self-update manifest in its own release job that receives only the built AppImage.**
   release.yml signs the update manifest in the job that also downloads
   linuxdeploy. A separate job that receives only the built AppImage as
   an artifact keeps ANTS_UPDATE_SIGNING_KEY away from that download.
   Needs a new job, an artifact hand-off and moving the publish steps;
   checked only by a CI release run.
+  2026-11-30 (a9a68cfb): appimage and publish jobs; only publish holds
+  the key. The artifact hand-off is checked on the next CI release run.
+  Follow-ups: ANTS-7150, ANTS-7151.
   **Layman:** The key that signs updates never shares a build machine with downloaded build tools.
   Kind: security.
   Source: ANTS-6987-6989 helper follow-ups 2026-11-28.
@@ -101054,8 +101059,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7146] **KeyBlockTracker and read_log's PemTracker open a block for a line holding BEGIN, END, then BEGIN.**
+- ✅ [ANTS-7146] **KeyBlockTracker and read_log's PemTracker open a block for a line holding BEGIN, END, then BEGIN.**
   Found by the ANTS-7137 helper. Outside a block, a line with BEGIN … END … BEGIN leaves the tracker outside, so the key body lines after it show. CutMarkers' three-run cap (ANTS-7137) is tied to the tracker's current questions; revisit it with the fix.
+  2026-11-30 (fcbd3750): a line's last unquoted marker decides the state
+  after it. Follow-ups: ANTS-7152, ANTS-7153.
   **Layman:** A private key stays hidden even when its start line also holds an earlier, finished key.
   Kind: security.
   Source: session-357 helper follow-ups 2026-11-30.
@@ -101076,6 +101083,30 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Found by the ANTS-7135 helper, not measured. Both SecretRedact's jwt rule and read_region's blankOpenJwt start a fresh attempt at every eyJ after a '-' or '.'.
   **Layman:** Check that hiding login tokens cannot be made very slow by a strange line.
   Kind: investigate.
+  Source: session-357 helper follow-ups 2026-11-30.
+
+- 📋 [ANTS-7150] **A test fails if the release job holding ANTS_UPDATE_SIGNING_KEY runs linuxdeploy, curl or apt-get.**
+  From ANTS-7048. The split into appimage and publish jobs is checked today only by a one-off script; a scrape test of .github/workflows/release.yml would lock it.
+  **Layman:** A check keeps the update-signing key away from downloaded build tools for good.
+  Kind: test.
+  Source: session-357 helper follow-ups 2026-11-30.
+
+- 📋 [ANTS-7151] **Decide how far the release trusts the AppImage that the linuxdeploy job builds before publish signs it.**
+  From ANTS-7048. The key no longer shares a job with linuxdeploy, but a tampered tool could still change the binary that publish then signs. linuxdeploy downloads are sha256-pinned; options: a reproducible-build check, or accept the pin as the trust boundary.
+  **Layman:** Decide whether signed updates need more proof that the build tools were not tampered with.
+  Kind: investigate.
+  Source: session-357 helper follow-ups 2026-11-30.
+
+- 📋 [ANTS-7152] **Cap read_log's PieceMarkers so an oversized line packed with key markers stays bounded.**
+  From ANTS-7146. PieceMarkers keeps every marker of an oversized line; CutMarkers in read_region keeps only the first BEGIN and the latest marker (ANTS-7137, ANTS-7146). The same two answer PemTracker.
+  **Layman:** Reading a strange very long log line cannot use a lot of memory.
+  Kind: fix.
+  Source: session-357 helper follow-ups 2026-11-30.
+
+- 📋 [ANTS-7153] **SecretRedact::unquotedMarker re-counts backticks from the line start for every match.**
+  From ANTS-7146. On a long uncut line full of quoted markers the cost grows with the square of the line's length; PemTracker calls it twice per marker line. lastUnquotedMarker already counts in one pass.
+  **Layman:** Hiding secrets stays fast on lines full of quoted key markers.
+  Kind: perf.
   Source: session-357 helper follow-ups 2026-11-30.
 
 ### Readability (2026-11-06 review)

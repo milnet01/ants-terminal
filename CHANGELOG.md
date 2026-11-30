@@ -164,6 +164,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Autocomplete suggests the command you ran most recently first, not the one you first ran long ago** (ANTS-6815)
+
 - **read_region keeps its memory bound when a very long line is packed with private-key markers** (ANTS-7137)
 
 - **read_region and read_log read a private-key marker written in inline code as prose, so a document that quotes one is no longer hidden from that line on** (ANTS-7138)
@@ -517,6 +519,10 @@ for security-relevant changes.
 - **The status bar's task, background-task and model chips follow the focused tab's own Claude session when two tabs work in the same project** (ANTS-6227)
 
 ### Security
+
+- **Release builds sign the self-update manifest in a separate job that downloads no build tools, so the signing key never shares a machine with them** (ANTS-7048)
+
+- **read_region and read_log hide a private key whose BEGIN line also holds an earlier, complete key, and show the line after a key that ends with a second complete key** (ANTS-7146)
 
 - **read_region hides a login token (JWT) on a very long line even when its first two parts run past the 4 KiB it reads ahead** (ANTS-7135)
 
