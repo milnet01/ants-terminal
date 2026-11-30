@@ -38,10 +38,12 @@ namespace SymbolQuery {
 // ANTS-5544 — `Cmake` covers CMakeLists.txt and *.cmake, so an option or
 // variable a document names resolves to its option()/set() line, and a name
 // the build only uses comes back as a use.
-enum class Lang { Auto, Cpp, Py, Lua, Sh, Generic, Cmake, Glsl };   // Glsl stays last
+// ANTS-6803 — `Asm` (NASM) and `Yaml` cover the files file_outline reads
+// since ANTS-6801: a label, `%macro` or `equ` name, and a top-level key.
+enum class Lang { Auto, Cpp, Py, Lua, Sh, Generic, Cmake, Asm, Yaml, Glsl };   // Glsl stays last
 constexpr int kLangCount = static_cast<int>(Lang::Glsl) + 1;
 
-// "" / "auto" → Auto; "cpp"/"py"/"lua"/"sh"/"generic"/"cmake"/"glsl" → the explicit
+// "" / "auto" → Auto; "cpp"/"py"/"lua"/"sh"/"generic"/"cmake"/"asm"/"yaml"/"glsl" → the explicit
 // family; anything else → Auto (permissive — the caller's lang hint never
 // hard-fails the scan).
 Lang parseLang(const QString &s);
@@ -63,7 +65,7 @@ struct DefMatch {
     QString file;       // project-relative (root prefix stripped)
     int     line = 0;
     QString signature;  // trimmed matched line
-    QString lang;       // "cpp" / "py" / "lua" / "sh" / "glsl" / "generic" / "cmake"
+    QString lang;       // "cpp" / "py" / "lua" / "sh" / "glsl" / "generic" / "cmake" / "asm" / "yaml"
     QString kind;       // "definition" | "declaration" | "namespace" | "local"
 };
 

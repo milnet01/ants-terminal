@@ -40,6 +40,8 @@ const char *langStr(Lang l) {
         case Lang::Sh:      return "sh";
         case Lang::Generic: return "generic";
         case Lang::Cmake:   return "cmake";     // ANTS-5544
+        case Lang::Asm:     return "asm";       // ANTS-6803
+        case Lang::Yaml:    return "yaml";
         case Lang::Glsl:    return "glsl";
         case Lang::Auto:    return "";
     }
@@ -53,6 +55,8 @@ Lang langForExt(const QString &ext) {
     if (ext == QLatin1String("lua")) return Lang::Lua;
     if (FileOutline::isShExt(ext)) return Lang::Sh;
     if (FileOutline::isCmakeExt(ext)) return Lang::Cmake;   // ANTS-5544
+    if (FileOutline::isAsmExt(ext)) return Lang::Asm;       // ANTS-6803
+    if (FileOutline::isYamlExt(ext)) return Lang::Yaml;
     // ANTS-2150 — FileOutline's lists, so count → outline → symbol query
     // agree. Ruby (`.rb`) reuses Lang::Generic: `def`/`class`/`module` are in
     // the keyword alternation; the Generic def anchor carries an optional
@@ -393,6 +397,24 @@ Anchors buildAnchors(Lang lang, const QString &s) {
             add(QStringLiteral("^\\s*(?i:option|set|function|macro)\\s*\\(\\s*") + s + QStringLiteral("\\b"));
             a.call = QRegularExpression(QStringLiteral("\\b") + s + QStringLiteral("\\b"));
             break;
+        case Lang::Asm: {
+            // ANTS-6803 — FileOutline's three NASM landmarks: `%macro NAME`,
+            // `NAME equ`, and a column-0 `NAME:` label. `.`, `$`, `?` and the
+            // rest are name characters, so `foo.loop` is not `foo`.
+            const QString edge = QStringLiteral("(?![\\w$#@~?.])");
+            add(QStringLiteral("^\\s*%(?i:i?macro)\\s+") + s + edge);
+            add(QStringLiteral("^") + s + QStringLiteral(":?\\s+(?i:equ)\\b"));
+            add(QStringLiteral("^") + s + QStringLiteral(":"));
+            a.call = QRegularExpression(QStringLiteral("(?<![\\w$#@~?.])") + s + edge);
+            break;
+        }
+        case Lang::Yaml:
+            // ANTS-6803 — a top-level key, as FileOutline lists it. A use is
+            // the name as a whole word, `-` included (`build-linux` is not
+            // `build`); `needs.build.outputs` is a use.
+            add(QStringLiteral("^") + s + QStringLiteral("\\s*:(?:\\s|$)"));
+            a.call = QRegularExpression(QStringLiteral("(?<![\\w-])") + s + QStringLiteral("(?![\\w-])"));
+            break;
         case Lang::Glsl:
             // ANTS-3558 — a GLSL function definition/prototype is
             // `<qualifiers>* <rettype> <name>(<args>)` at line start. Require
@@ -599,7 +621,8 @@ private:
 // comment, a Lua long comment or a Python triple-quoted string across lines.
 //
 // Line-based and approximate, like CppScope. Shell strings are kept, since a
-// shell script names its variables inside them. A C-family `'` opens a
+// shell script names its variables inside them; so are YAML strings, where a
+// quoted value names a key (`needs: "build"`). A C-family `'` opens a
 // literal only when it closes within five characters, so a Rust lifetime
 // (`&'a str`) or a digit separator (`1'000`) does not blank the rest of the
 // line.
@@ -649,7 +672,9 @@ public:
                 i += 4;
                 continue;
             }
-            if ((m_lang == Lang::Py || m_lang == Lang::Sh) && c == QLatin1Char('#')
+            if (m_lang == Lang::Asm && c == QLatin1Char(';')) { blank(i, n); return out; }   // ANTS-6803
+            if ((m_lang == Lang::Py || m_lang == Lang::Sh || m_lang == Lang::Yaml)
+                && c == QLatin1Char('#')
                 && (m_lang == Lang::Py || i == 0 || line.at(i - 1).isSpace())) {
                 blank(i, n);
                 return out;
@@ -662,7 +687,7 @@ public:
                 continue;
             }
             // CMake quotes only with `"`; an apostrophe is an ordinary character.
-            if (m_lang != Lang::Sh && (c == QLatin1Char('"')
+            if (m_lang != Lang::Sh && m_lang != Lang::Yaml && (c == QLatin1Char('"')
                                        || (c == QLatin1Char('\'') && m_lang != Lang::Cmake))) {
                 qsizetype j = i + 1;
                 while (j < n && line.at(j) != c) j += (line.at(j) == QLatin1Char('\\')) ? 2 : 1;
@@ -1067,6 +1092,8 @@ void prepare(ScanState &st, const QString &rootCanonical,
     buildIf(Lang::Sh);
     buildIf(Lang::Generic);
     buildIf(Lang::Cmake);  // ANTS-5544
+    buildIf(Lang::Asm);    // ANTS-6803
+    buildIf(Lang::Yaml);
     buildIf(Lang::Glsl);   // ANTS-3558
 }
 
@@ -1105,6 +1132,8 @@ Lang parseLang(const QString &s) {
     if (s == QLatin1String("sh"))  return Lang::Sh;
     if (s == QLatin1String("generic")) return Lang::Generic;
     if (s == QLatin1String("cmake")) return Lang::Cmake;   // ANTS-5544
+    if (s == QLatin1String("asm")) return Lang::Asm;       // ANTS-6803
+    if (s == QLatin1String("yaml")) return Lang::Yaml;
     if (s == QLatin1String("glsl")) return Lang::Glsl;   // ANTS-3558
     return Lang::Auto;
 }

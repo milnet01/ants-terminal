@@ -618,6 +618,93 @@ TEST(McpSymbolQuery, Ants5544CmakeFamily) {
                     .definitions.isEmpty());
 }
 
+// ANTS-6803 — spec 5b: NASM and YAML files are walked, so a name file_outline
+// lists resolves to its line, and its uses come back from find_caller.
+TEST(McpSymbolQuery, Ants6803AsmAndYamlFamilies) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+
+    writeFile(root, QStringLiteral("boot/start.asm"),
+              QStringLiteral("; old_entry is only in a comment\n"
+                             "%macro PUSH_ALL 0\n"
+                             "    pusha\n"
+                             "%endmacro\n"
+                             "STACK_SIZE equ 4096\n"
+                             "kernel_entry:\n"
+                             "    call setup_gdt\n"
+                             "    call extern_fn\n"
+                             "    jmp kernel_entry.done\n"
+                             "kernel_entry.done:\n"
+                             "    jmp kernel_entry\n"));
+    writeFile(root, QStringLiteral("boot/gdt.inc"), QStringLiteral("setup_gdt:\n    ret\n"));
+    writeFile(root, QStringLiteral("config/ci.yml"),
+              QStringLiteral("# deploy_job is only in a comment\n"
+                             "build_job:\n"
+                             "  runs-on: ubuntu-latest\n"
+                             "test_job:\n"
+                             "  needs: build_job\n"
+                             "  run: echo build_job-extra\n"));
+    writeFile(root, QStringLiteral("config/app.yaml"), QStringLiteral("log_level: debug\n"));
+
+    const QStringList needles = {
+        QStringLiteral("PUSH_ALL"),  QStringLiteral("STACK_SIZE"),
+        QStringLiteral("kernel_entry"), QStringLiteral("setup_gdt"),
+        QStringLiteral("build_job"), QStringLiteral("log_level"),
+        QStringLiteral("extern_fn"), QStringLiteral("old_entry"),
+        QStringLiteral("deploy_job")};
+    SymbolQuery::Options so;
+    so.recordFirstUse = true;
+    const auto res = SymbolQuery::findDefinitions(root, needles, so);
+
+    auto defAt = [&](const char *sym) {
+        const auto r = res.value(QString::fromUtf8(sym));
+        return r.definitions.isEmpty()
+                   ? std::string()
+                   : QStringLiteral("%1:%2/%3").arg(r.definitions.front().file)
+                         .arg(r.definitions.front().line)
+                         .arg(r.definitions.front().lang).toStdString();
+    };
+    EXPECT_EQ(defAt("PUSH_ALL"), "boot/start.asm:2/asm");
+    EXPECT_EQ(defAt("STACK_SIZE"), "boot/start.asm:5/asm");
+    EXPECT_EQ(defAt("kernel_entry"), "boot/start.asm:6/asm");
+    EXPECT_EQ(defAt("setup_gdt"), "boot/gdt.inc:1/asm");
+    EXPECT_EQ(defAt("build_job"), "config/ci.yml:2/yaml");
+    EXPECT_EQ(defAt("log_level"), "config/app.yaml:1/yaml");
+
+    const auto ext = res.value(QStringLiteral("extern_fn"));
+    EXPECT_TRUE(ext.definitions.isEmpty());
+    ASSERT_TRUE(ext.firstUse.has_value());
+    EXPECT_EQ(ext.firstUse->file.toStdString(), "boot/start.asm");
+    for (const char *commented : {"old_entry", "deploy_job"}) {
+        const auto r = res.value(QString::fromUtf8(commented));
+        EXPECT_TRUE(r.definitions.isEmpty()) << commented;
+        EXPECT_FALSE(r.firstUse.has_value()) << commented << ": a comment is not a use";
+    }
+
+    // find_caller: `kernel_entry.done` and `build_job-extra` are other names.
+    const SymbolQuery::Options def;
+    const auto k = SymbolQuery::findCaller(root, QStringLiteral("kernel_entry"), def);
+    ASSERT_EQ(k.callersTotal, 1);
+    EXPECT_EQ(k.callers.front().line, 11);
+    EXPECT_EQ(k.callers.front().lang.toStdString(), "asm");
+    const auto b = SymbolQuery::findCaller(root, QStringLiteral("build_job"), def);
+    ASSERT_EQ(b.callersTotal, 1);
+    EXPECT_EQ(b.callers.front().file.toStdString(), "config/ci.yml");
+    EXPECT_EQ(b.callers.front().line, 5);
+    EXPECT_EQ(b.callers.front().lang.toStdString(), "yaml");
+
+    // The explicit family filter.
+    SymbolQuery::Options as; as.lang = SymbolQuery::parseLang(QStringLiteral("asm"));
+    SymbolQuery::Options ym; ym.lang = SymbolQuery::parseLang(QStringLiteral("yaml"));
+    EXPECT_EQ(SymbolQuery::findDefinition(root, QStringLiteral("setup_gdt"), as)
+                  .definitions.size(), 1);
+    EXPECT_TRUE(SymbolQuery::findDefinition(root, QStringLiteral("setup_gdt"), ym)
+                    .definitions.isEmpty());
+    EXPECT_EQ(SymbolQuery::findDefinition(root, QStringLiteral("build_job"), ym)
+                  .definitions.size(), 1);
+}
+
 // ANTS-6628 — two batch needles that differ only in case each get the file
 // stem hint, as each would alone.
 TEST(McpSymbolQuery, Ants6628CaseVariantNeedlesEachGetTheStemHint) {

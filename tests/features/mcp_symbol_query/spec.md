@@ -35,6 +35,11 @@ source tree spanning C++, Python, Lua, Shell):
     `option(NAME`, `set(NAME`, `function(NAME` and `macro(NAME`, in any
     letter case, define NAME. A name used only in a `#` comment is no
     use; one used in code is `firstUse`.
+5b. (ANTS-6803) `*.asm`, `*.nasm` and `*.inc` are the `asm` family;
+    `*.yml` and `*.yaml` the `yaml` family. `%macro NAME`, `NAME equ`
+    and a column-0 `NAME:` label define NAME; so does a column-0 YAML
+    `NAME:` key. A name in a `;` or `#` comment is no use. In `asm`,
+    `NAME.local` is not a use of NAME; in `yaml`, `NAME-x` is not.
 6. Emitted `file` paths are project-relative (root prefix stripped).
 7. `maxResults` caps the array; `*_count` carries the pre-cap total
    and `truncated` flips.

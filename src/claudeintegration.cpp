@@ -1513,12 +1513,13 @@ QJsonObject makeSymbolLangProp() {
         QStringLiteral("auto"), QStringLiteral("cpp"),
         QStringLiteral("py"), QStringLiteral("lua"),
         QStringLiteral("sh"), QStringLiteral("generic"),
-        QStringLiteral("cmake"), QStringLiteral("glsl")};   // cmake: ANTS-5544
+        QStringLiteral("cmake"), QStringLiteral("glsl"),     // cmake: ANTS-5544
+        QStringLiteral("asm"), QStringLiteral("yaml")};      // ANTS-6803
     p["default"] = "auto";
     p["description"] = QStringLiteral(
-        "Restrict the scan to one language family. "
-        "\"auto\" (default) scans every supported family "
-        "(cpp, py, lua, sh, generic, cmake, glsl).");
+        "Restrict the scan to one language family; "
+        "\"auto\" (default) scans all "
+        "(cpp, py, lua, sh, generic, cmake, glsl, asm, yaml).");
     return p;
 }
 
