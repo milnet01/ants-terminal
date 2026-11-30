@@ -604,6 +604,51 @@ QString renderId(const QString &prefix, int n) {
     return QStringLiteral("%1-%2").arg(prefix).arg(n, 4, 10, QLatin1Char('0'));
 }
 
+QString renderFoldInBullet(const QString &idPrefix, int id,
+                           const FoldInBullet &bullet) {
+    QString out = QStringLiteral("- 📋 [") + renderId(idPrefix, id)
+                + QStringLiteral("] ") + bullet.headline + QChar('\n');
+    for (const QString &line : bullet.body)
+        out += QStringLiteral("  ") + line + QChar('\n');
+    out += QStringLiteral("  Kind: ") + bullet.kind + QStringLiteral(".\n");
+    out += QStringLiteral("  Source: ") + bullet.source + QStringLiteral(".\n");
+    if (!bullet.lanes.isEmpty())
+        out += QStringLiteral("  Lanes: ") + bullet.lanes + QStringLiteral(".\n");
+    return out;
+}
+
+QString escapeMdInline(const QString &s) {
+    QString out;
+    out.reserve(s.size() + 8);
+    for (const QChar c : s) {
+        if (c == '\n' || c == '\r') {
+            out += QChar(' ');
+            continue;
+        }
+        if (c == '\\' || c == '`' || c == '*' || c == '_' || c == '[' ||
+            c == ']')
+            out += QChar('\\');
+        out += c;
+    }
+    return out;
+}
+
+QString laneFromPath(const QString &path) {
+    if (path.startsWith(QStringLiteral("src/"))) {
+        const int slash = path.indexOf('/', 4);
+        if (slash > 4) return path.mid(4, slash - 4);
+        QString rest = path.mid(4);
+        const int dot = rest.lastIndexOf('.');
+        if (dot > 0) rest.truncate(dot);
+        return rest;
+    }
+    if (path.startsWith(QStringLiteral("tests/"))) return QStringLiteral("tests");
+    if (path.startsWith(QStringLiteral("docs/"))) return QStringLiteral("docs");
+    if (path.startsWith(QStringLiteral("packaging/")))
+        return QStringLiteral("packaging");
+    return QStringLiteral("misc");
+}
+
 bool isValidIdPrefix(const QString &prefix) {
     // ANTS-3498 / ANTS-3492 — canonical id_prefix shape, reused by roadmap_log
     // op:append + the three fold-in verbs. ANTS-5638 moved the pattern into the

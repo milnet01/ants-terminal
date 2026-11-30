@@ -1448,23 +1448,6 @@ QString templateRoadmapFoldInBlock(const QList<Finding> &actionable,
         return {};
     }
 
-    auto laneFromPath = [](const QString &p) -> QString {
-        if (p.startsWith(QStringLiteral("src/"))) {
-            // src/foo/bar.cpp -> foo
-            const int slash = p.indexOf('/', 4);
-            if (slash > 4) return p.mid(4, slash - 4);
-            // src/foo.cpp -> foo (basename without ext)
-            QString rest = p.mid(4);
-            const int dot = rest.lastIndexOf('.');
-            if (dot > 0) rest.truncate(dot);
-            return rest;
-        }
-        if (p.startsWith(QStringLiteral("tests/"))) return QStringLiteral("tests");
-        if (p.startsWith(QStringLiteral("docs/"))) return QStringLiteral("docs");
-        if (p.startsWith(QStringLiteral("packaging/"))) return QStringLiteral("packaging");
-        return QStringLiteral("misc");
-    };
-
     auto themeFromMessage = [](const QString &m) -> QString {
         // First sentence (up to '.') trimmed; cap at 80 chars.
         const int dot = m.indexOf('.');
@@ -1474,26 +1457,6 @@ QString templateRoadmapFoldInBlock(const QList<Finding> &actionable,
         return first;
     };
 
-    // ANTS-2003 — finding text is interpolated into ROADMAP.md markdown. Escape
-    // the inline actives so a `**`/backtick/bracket in a message can't break the
-    // **bold** bullet or the [ANTS-NNNN] link (or inject a new list item).
-    // ANTS-6982 — a line break becomes a space, so it cannot start a line
-    // of its own.
-    auto mdInline = [](const QString &s) -> QString {
-        QString out;
-        out.reserve(s.size() + 8);
-        for (const QChar c : s) {
-            if (c == '\n' || c == '\r') {
-                out += QChar(' ');
-                continue;
-            }
-            if (c == '\\' || c == '`' || c == '*' || c == '_' ||
-                c == '[' || c == ']')
-                out += QChar('\\');
-            out += c;
-        }
-        return out;
-    };
     // A backtick cannot be backslash-escaped inside a `code span` — swap it for
     // an apostrophe so the path/rule span stays closed.
     auto mdCode = [](QString s) -> QString {
@@ -1508,35 +1471,24 @@ QString templateRoadmapFoldInBlock(const QList<Finding> &actionable,
 
     for (int i = 0; i < actionable.size(); ++i) {
         const Finding &f = actionable.at(i);
-        const int id = allocatedIds.at(i);
-        const QString theme = themeFromMessage(f.message);
-        const QString lane = laneFromPath(f.file);
-
-        out += QStringLiteral("- 📋 [");
-        out += RoadmapFoldIn::renderId(idPrefix, id);
-        out += QStringLiteral("] **");
-        out += mdInline(theme);
-        out += QStringLiteral(".**\n");
-        if (!f.file.isEmpty() && f.line > 0) {
-            out += QStringLiteral("  At `");
-            out += mdCode(f.file);
-            out += QChar(':');
-            out += QString::number(f.line);
-            out += QStringLiteral("` (rule `");
-            out += mdCode(f.checkId);
-            out += QStringLiteral("`).\n");
-        } else if (!f.checkId.isEmpty()) {
-            out += QStringLiteral("  Rule `");
-            out += mdCode(f.checkId);
-            out += QStringLiteral("`.\n");
-        }
-        out += QStringLiteral("  Kind: audit-fix.\n");
-        out += QStringLiteral("  Source: audit-");
-        out += dateIso;
-        out += QStringLiteral(".\n");
-        out += QStringLiteral("  Lanes: ");
-        out += lane;
-        out += QStringLiteral(".\n");
+        QStringList body;
+        if (!f.file.isEmpty() && f.line > 0)
+            body << QStringLiteral("At `") + mdCode(f.file) + QChar(':')
+                        + QString::number(f.line) + QStringLiteral("` (rule `")
+                        + mdCode(f.checkId) + QStringLiteral("`).");
+        else if (!f.checkId.isEmpty())
+            body << QStringLiteral("Rule `") + mdCode(f.checkId)
+                        + QStringLiteral("`.");
+        out += RoadmapFoldIn::renderFoldInBullet(
+            idPrefix, allocatedIds.at(i),
+            {.headline = QStringLiteral("**")
+                         + RoadmapFoldIn::escapeMdInline(
+                               themeFromMessage(f.message))
+                         + QStringLiteral(".**"),
+             .body = body,
+             .kind = QStringLiteral("audit-fix"),
+             .source = QStringLiteral("audit-") + dateIso,
+             .lanes = RoadmapFoldIn::laneFromPath(f.file)});
         if (i + 1 < actionable.size()) out += QChar('\n');
     }
 

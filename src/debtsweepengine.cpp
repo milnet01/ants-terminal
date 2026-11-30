@@ -1580,27 +1580,8 @@ QString templateDebtSweepFoldInBlock(
         return {};
     }
 
-    // ANTS-6622 — finding text is interpolated into ROADMAP.md markdown, as
-    // the audit fold-in's is (ANTS-2003): escape the inline actives so a
-    // `**`, backtick or bracket cannot break the bold or the [ID] link.
-    // ANTS-6982 — a line break becomes a space, so it cannot start a line
-    // of its own (a new list item) in the block.
-    auto mdInline = [](const QString &s) -> QString {
-        QString esc;
-        esc.reserve(s.size() + 8);
-        for (const QChar c : s) {
-            if (c == '\n' || c == '\r') {
-                esc += QChar(' ');
-                continue;
-            }
-            if (c == '\\' || c == '`' || c == '*' || c == '_' ||
-                c == '[' || c == ']')
-                esc += QChar('\\');
-            esc += c;
-        }
-        return esc;
-    };
-
+    // ANTS-6622 — finding text is escaped as the audit fold-in's is
+    // (RoadmapFoldIn::escapeMdInline).
     QString out;
     out.reserve(256 + deferred.size() * 200);
     out += QStringLiteral("### 🧹 Debt-sweep fold-in (");
@@ -1609,22 +1590,16 @@ QString templateDebtSweepFoldInBlock(
 
     for (int i = 0; i < deferred.size(); ++i) {
         const Finding &f = deferred.at(i);
-        const int id = allocatedIds.at(i);
-        out += QStringLiteral("- 📋 [");
-        out += RoadmapFoldIn::renderId(idPrefix, id);
-        out += QStringLiteral("] **");
-        out += mdInline(f.message);
-        out += QStringLiteral("** at ");
-        out += mdInline(f.file);
-        if (f.line > 0) {
-            out += QChar(':');
-            out += QString::number(f.line);
-        }
-        out += QStringLiteral(".\n");
-        out += QStringLiteral("  Kind: chore.\n");
-        out += QStringLiteral("  Source: debt-sweep-");
-        out += dateIso;
-        out += QStringLiteral(".\n");
+        QString headline = QStringLiteral("**")
+                           + RoadmapFoldIn::escapeMdInline(f.message)
+                           + QStringLiteral("** at ")
+                           + RoadmapFoldIn::escapeMdInline(f.file);
+        if (f.line > 0) headline += QChar(':') + QString::number(f.line);
+        out += RoadmapFoldIn::renderFoldInBullet(
+            idPrefix, allocatedIds.at(i),
+            {.headline = headline + QChar('.'),
+             .kind = QStringLiteral("chore"),
+             .source = QStringLiteral("debt-sweep-") + dateIso});
         if (i + 1 < deferred.size()) out += QChar('\n');
     }
     return out;

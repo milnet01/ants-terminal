@@ -32,6 +32,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <QHash>
 #include <QSet>
@@ -146,6 +147,29 @@ QString sniffIdPrefix(const QString &projectPath,
 // their `allocated_ids` echo, so the id a caller reads back equals the id
 // written into the block. A suffix already ≥4 digits is emitted verbatim.
 QString renderId(const QString &prefix, int n);
+
+// ANTS-6822 — the skeleton every fold-in bullet shares, so a format change
+// is made once: `- 📋 [ID] <headline>`, the tool's own body lines (each
+// indented two spaces), then `Kind:`, `Source:` and, when set, `Lanes:`.
+struct FoldInBullet {
+    QString     headline;  // after "[ID] ", markdown already applied
+    QStringList body;
+    QString     kind;
+    QString     source;
+    QString     lanes;     // empty omits the line
+};
+QString renderFoldInBullet(const QString &idPrefix, int id,
+                           const FoldInBullet &bullet);
+
+// ANTS-2003 / ANTS-6982 — finding text interpolated into roadmap markdown:
+// backslash-escape the inline actives so it cannot break the bold or the
+// [ID] link, and turn a line break into a space so it cannot start a line.
+QString escapeMdInline(const QString &s);
+
+// A bullet's `Lanes:` owner read off this repository's layout: src/<dir>,
+// or a top-level src/ file's stem, then tests, docs, packaging; anything
+// else is `misc`. Another project's paths mostly land in `misc`.
+QString laneFromPath(const QString &path);
 
 // ANTS-3498 — validate a caller-supplied `id_prefix` override against the
 // canonical prefix grammar (ANTS-3492): 1-16 chars of [A-Za-z0-9_-] that

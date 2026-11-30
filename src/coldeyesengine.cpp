@@ -1178,25 +1178,16 @@ QString templateColdEyesFoldInBlock(
     out += QChar('\n');
     for (qsizetype i = 0; i < actionable.size(); ++i) {
         const auto &f = actionable[i];
-        const int   id = allocatedIds[i];
-        QString lanesJoined;
-        for (int j = 0; j < f.citingLanes.size(); ++j) {
-            if (j) lanesJoined += QStringLiteral(", ");
-            lanesJoined += f.citingLanes[j];
-        }
-        out += QStringLiteral("- 📋 [%1] **Cold-eyes finding:** ")
-                   .arg(RoadmapFoldIn::renderId(idPrefix, id));
-        out += f.file;
-        if (f.line > 0) {
-            out += QChar(':');
-            out += QString::number(f.line);
-        }
-        out += QStringLiteral(" — cited across [");
-        out += lanesJoined;
-        out += QStringLiteral("].\n");
-        out += QStringLiteral("  Kind: review-fix.\n");
-        out += QStringLiteral("  Source: cold-eyes-")
-             + dateIso + QStringLiteral(".\n");
+        QString headline = QStringLiteral("**Cold-eyes finding:** ") + f.file;
+        if (f.line > 0) headline += QChar(':') + QString::number(f.line);
+        headline += QStringLiteral(" — cited across [")
+                    + f.citingLanes.join(QStringLiteral(", "))
+                    + QStringLiteral("].");
+        out += RoadmapFoldIn::renderFoldInBullet(
+            idPrefix, allocatedIds[i],
+            {.headline = headline,
+             .kind = QStringLiteral("review-fix"),
+             .source = QStringLiteral("cold-eyes-") + dateIso});
     }
     return out;
 }
