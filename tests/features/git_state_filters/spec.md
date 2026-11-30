@@ -44,6 +44,8 @@ envelopes above. An added-lines diff is
 files with no kept line; it refuses `bad_args` beside `hunks`. A rename
 sweep is `{old, rev | worktree, hits:[{path, line, text}], files, truncated?}`;
 it refuses `bad_args` without `old`, and exit 1 from `git grep` means no hit.
+A sweep stopped at the wall budget adds `timed_out` and `hint`
+(`git_state_truncation` INV-4).
 Checked by calling the ops through `ants-mcpd`, as `git_diff_hunks` is.
 
 ## Out of scope

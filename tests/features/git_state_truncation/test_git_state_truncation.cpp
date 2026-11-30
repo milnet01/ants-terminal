@@ -58,43 +58,83 @@ void expectWholePaths(const QJsonObject &env, const QSet<QString> &names) {
     }
 }
 
+// Runs git_state in a fresh repository under `tmpPath` with a stand-in `git`
+// first on PATH. On a call naming `sub` it runs `printf <printfArgs>`, then
+// stalls past the wall budget; every other call goes to the real git, so the
+// handler's own setup calls still work. Each run takes the budget, whatever
+// the machine's speed.
+QJsonObject gitStateStalledOn(const QString &tmpPath, const QString &sub,
+                              const QString &printfArgs, const QJsonObject &args) {
+    const QString root = tmpPath + QStringLiteral("/repo");
+    const QString realGit = QStandardPaths::findExecutable(QStringLiteral("git"));
+    const QString shimDir = tmpPath + QStringLiteral("/bin");
+    QFile shim(shimDir + QStringLiteral("/git"));
+    if (realGit.isEmpty() || !QDir().mkpath(root) || !QDir().mkpath(shimDir)
+        || !git(root, {QStringLiteral("init"), QStringLiteral("-q")})
+        || !shim.open(QIODevice::WriteOnly)) {
+        ADD_FAILURE() << "cannot set up the repository or the stand-in git";
+        return {};
+    }
+    shim.write(QStringLiteral(
+        "#!/bin/sh\n"
+        "for a in \"$@\"; do [ \"$a\" = %1 ] && { printf %2; exec sleep 30; }; done\n"
+        "exec '%3' \"$@\"\n").arg(sub, printfArgs, realGit).toUtf8());
+    shim.close();
+    if (!shim.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                             QFileDevice::ExeOwner)) {
+        ADD_FAILURE() << "cannot make the stand-in git executable";
+        return {};
+    }
+    const QByteArray oldPath = qgetenv("PATH");
+    qputenv("PATH", shimDir.toUtf8() + ':' + oldPath);
+    const QJsonObject env = gitState(root, args);
+    qputenv("PATH", oldPath);
+    return env;
+}
+
 }  // namespace
 
-// ANTS-6167 — a log walk cut off at the wall budget says what to try next. A
-// stand-in `git` first on PATH stalls on `log` and hands every other call to
-// the real git, so the handler's own setup calls still work.
+// ANTS-6167 — a log walk cut off at the wall budget says what to try next.
 TEST(GitStateTruncation, Ants6167LogTimeoutNamesTheNextStep) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
-    const QString root = tmp.path() + QStringLiteral("/repo");
-    ASSERT_TRUE(QDir().mkpath(root));
-    ASSERT_TRUE(git(root, {QStringLiteral("init"), QStringLiteral("-q")}));
-
-    const QString realGit = QStandardPaths::findExecutable(QStringLiteral("git"));
-    ASSERT_FALSE(realGit.isEmpty());
-    const QString shimDir = tmp.path() + QStringLiteral("/bin");
-    ASSERT_TRUE(QDir().mkpath(shimDir));
-    QFile shim(shimDir + QStringLiteral("/git"));
-    ASSERT_TRUE(shim.open(QIODevice::WriteOnly));
-    shim.write(QStringLiteral(
-        "#!/bin/sh\n"
-        "for a in \"$@\"; do [ \"$a\" = log ] && exec sleep 30; done\n"
-        "exec '%1' \"$@\"\n").arg(realGit).toUtf8());
-    shim.close();
-    ASSERT_TRUE(shim.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
-                                    QFileDevice::ExeOwner));
-
-    const QByteArray oldPath = qgetenv("PATH");
-    qputenv("PATH", shimDir.toUtf8() + ':' + oldPath);
-    const QJsonObject env = gitState(root, {{QStringLiteral("op"), QStringLiteral("log")},
-                                            {QStringLiteral("grep"), QStringLiteral("x")}});
-    qputenv("PATH", oldPath);
+    const QJsonObject env = gitStateStalledOn(
+        tmp.path(), QStringLiteral("log"), QStringLiteral("''"),
+        {{QStringLiteral("op"), QStringLiteral("log")},
+         {QStringLiteral("grep"), QStringLiteral("x")}});
 
     const std::string dump = QJsonDocument(env).toJson().toStdString();
     ASSERT_FALSE(env.value(QStringLiteral("ok")).toBool(true)) << dump;
     EXPECT_EQ(QStringLiteral("git_failed"), env.value(QStringLiteral("code")).toString()) << dump;
     ASSERT_TRUE(env.value(QStringLiteral("hint")).isString())
         << "a timed-out log names no next step:\n" << dump;
+    EXPECT_TRUE(env.value(QStringLiteral("hint")).toString().contains(QStringLiteral("`path`")))
+        << dump;
+}
+
+// ANTS-6835 — a rename sweep cut off at the wall budget returns the whole
+// hits git printed before it stopped, drops the hit it was cutting, and names
+// the next step, where it used to refuse with nothing.
+TEST(GitStateTruncation, Ants6835SweepTimeoutKeepsWholeHits) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    // `git grep -n -z` output: one whole hit, then half of a second. The
+    // line numbers go in as printf arguments, so no digit follows a `\000`.
+    const QJsonObject env = gitStateStalledOn(
+        tmp.path(), QStringLiteral("grep"),
+        QStringLiteral("'a.txt\\000%s\\000call old_name();\\nb.txt\\000%s\\000old_na' 7 9"),
+        {{QStringLiteral("op"), QStringLiteral("rename_sweep")},
+         {QStringLiteral("old"), QStringLiteral("old_name")}});
+
+    const std::string dump = QJsonDocument(env).toJson().toStdString();
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool()) << dump;
+    EXPECT_TRUE(env.value(QStringLiteral("timed_out")).toBool()) << dump;
+    EXPECT_TRUE(env.value(QStringLiteral("truncated")).toBool()) << dump;
+    const QJsonArray hits = env.value(QStringLiteral("hits")).toArray();
+    ASSERT_EQ(1, hits.size()) << dump;
+    EXPECT_EQ(QStringLiteral("a.txt"),
+              hits.at(0).toObject().value(QStringLiteral("path")).toString());
+    EXPECT_EQ(7, hits.at(0).toObject().value(QStringLiteral("line")).toInt());
     EXPECT_TRUE(env.value(QStringLiteral("hint")).toString().contains(QStringLiteral("`path`")))
         << dump;
 }

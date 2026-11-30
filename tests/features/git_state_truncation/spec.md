@@ -18,11 +18,17 @@ already set `truncated` (ANTS-1839).
 - **INV-3** (ANTS-6167) — `op:"log"` cut off at the wall budget refuses
   `git_failed` with a `hint` string naming `path`, the argument that narrows
   the walk.
+- **INV-4** (ANTS-6835) — `op:"rename_sweep"` cut off at the wall budget
+  answers `ok:true` with `timed_out:true`, `truncated:true` and a `hint`
+  naming `path`. Its `hits` are the whole hits git printed before it was
+  stopped; a hit cut mid-line is dropped.
 
 ## Test
 
 `test_git_state_truncation.cpp` builds one temporary repository with enough
 long-named files that both reads pass the cap: `status` while they are
-untracked, then `diff` with `staged:true` after `git add`. INV-3 puts a
-stand-in `git` first on `PATH` that stalls on `log` and passes every other
-call to the real git.
+untracked, then `diff` with `staged:true` after `git add`. INV-3 and INV-4
+put a stand-in `git` first on `PATH` that stalls on `log` or `grep` and
+passes every other call to the real git. For INV-4 it first prints one whole
+hit and half of a second. The stall always outlasts the budget, so neither
+case depends on how fast the machine is.

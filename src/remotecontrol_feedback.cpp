@@ -2100,13 +2100,18 @@ QJsonObject runRenameSweepOp(const ants::RootProvider *roots,
     argv << QStringLiteral("--") << pathArgv;
 
     GitWrap::Result g = GitWrap::run(rootCanonical, argv);
-    if (const QJsonObject e = gitFailure(g, QStringLiteral("grep"),
-            {QStringLiteral("unable to resolve revision")}, true);
-        !e.isEmpty())
-        return e;
+    // ANTS-6835 — a sweep stopped at the wall budget keeps the hits git
+    // printed before it stopped, marked incomplete, with the next step.
+    const bool timedOut = g.started && g.timedOut;
+    if (!timedOut) {
+        if (const QJsonObject e = gitFailure(g, QStringLiteral("grep"),
+                {QStringLiteral("unable to resolve revision")}, true);
+            !e.isEmpty())
+            return e;
+    }
 
     QByteArray bytes = g.stdoutBytes;
-    if (g.stdoutTruncated) {   // drop a hit cut mid-line
+    if (g.stdoutTruncated || timedOut) {   // drop a hit cut mid-line
         const int nl = bytes.lastIndexOf('\n');
         bytes.truncate(nl < 0 ? 0 : nl + 1);
     }
@@ -2128,7 +2133,15 @@ QJsonObject runRenameSweepOp(const ants::RootProvider *roots,
     else               out["rev"]      = rev;
     out["hits"]  = hits;
     out["files"] = files.size();
-    if (g.stdoutTruncated) out["truncated"] = true;
+    if (g.stdoutTruncated || timedOut) out["truncated"] = true;
+    if (timedOut) {
+        out["timed_out"] = true;
+        out["hint"] = QStringLiteral(
+            "git grep stopped at the %1 s wall budget, so these hits cover "
+            "only the files it reached; narrow the sweep with `path` or "
+            "`paths`, or retry once, since a cold disk cache makes the first "
+            "read of a large tree slow").arg(GitWrap::kHardKillMs / 1000);
+    }
     return out;
 }
 }  // namespace rcdetail
