@@ -10,6 +10,7 @@
 #include "auditrunner.h"      // ANTS-1351 — server-side audit runner
 #include "claudeintegration.h"
 #include "guithread.h"
+#include "pathvalidation.h"
 #include "remotecontrol.h"
 #include "rootprovider.h"
 #include "testauditengine.h"  // ANTS-1397 — test_audit_* trio engine
@@ -18,7 +19,6 @@
 #endif
 
 #include <QDateTime>
-#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -40,8 +40,9 @@ const char *const kRcUnavailable = ClaudeIntegration::kMcpRcUnavailable;
 // fills canonOut) only for an existing directory.
 bool resolveInflightCallerCwd(const QString &callerCwd, const char *tool,
                               QString *canonOut, QString *errOut) {
-    const QString canon = QFileInfo(callerCwd).canonicalFilePath();
-    if (canon.isEmpty() || !QFileInfo(canon).isDir()) {
+    QString canon;
+    if (PathValidation::canonicalCallerDir(callerCwd, &canon)
+            != PathValidation::CallerDir::Ok) {
         QJsonObject env;
         env[QStringLiteral("ok")]    = false;
         // `bad_cwd` per docs/standards/mcp-error-codes.md — the precise

@@ -322,6 +322,13 @@ bool isInsideProject(const QString &projectPath, const QString &candidate) {
     return anchoredUnder(candCanon, rootCanon);
 }
 
+CallerDir canonicalCallerDir(const QString &raw, QString *canon) {
+    *canon = QFileInfo(raw).canonicalFilePath();
+    if (canon->isEmpty()) return CallerDir::Missing;
+    if (!QFileInfo(*canon).isDir()) return CallerDir::NotDir;
+    return CallerDir::Ok;
+}
+
 bool openInsideProject(QFile &file, const QString &projectPath,
                        const QString &path) {
     const QString rootCanon = QFileInfo(projectPath).canonicalFilePath();

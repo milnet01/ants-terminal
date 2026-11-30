@@ -15,7 +15,6 @@
 #include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
-#include <QFileInfo>
 #include <QProcess>
 #include "resolvedroot.h"
 
@@ -417,21 +416,10 @@ QJsonDocument RemoteControl::cmdColdEyesBrief(const QJsonObject &req) {
 
 namespace rcdetail {
 
-// ANTS-1435 INV-4b — the read-only verbs anchor to caller_cwd itself, so
-// it must canonicalise AND be a directory: canonicalFilePath accepts any
-// existing path (file, FIFO, device), and a read against /etc/passwd
-// would hash to a real bucket file and silently return empty. Shared by
-// session_memory, workflow_state and project_layout; each words its own
-// refusal.
-namespace {
-enum class CallerDir { Ok, Missing, NotDir };
-}  // namespace
-static CallerDir canonicalCallerDir(const QString &raw, QString *canon) {
-    *canon = QFileInfo(raw).canonicalFilePath();
-    if (canon->isEmpty()) return CallerDir::Missing;
-    if (!QFileInfo(*canon).isDir()) return CallerDir::NotDir;
-    return CallerDir::Ok;
-}
+// ANTS-1435 INV-4b — session_memory, workflow_state and project_layout's
+// read-only ops anchor to caller_cwd itself (see pathvalidation.h).
+using PathValidation::CallerDir;
+using PathValidation::canonicalCallerDir;
 
 static QJsonObject smErr(const QString &code, const QString &msg,
                          const QString &opStr, const QString &keyEcho) {

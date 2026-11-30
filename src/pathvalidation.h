@@ -66,6 +66,14 @@ Check validatePath(const QString &rawPath,
 // file-local helper once a third call-site (indiereviewengine) appeared.
 bool isInsideProject(const QString &projectPath, const QString &candidate);
 
+// ANTS-1435 INV-4b — the check for a verb that anchors to caller_cwd itself:
+// it must canonicalise AND be a directory. canonicalFilePath accepts any
+// existing path (file, FIFO, device), so without the directory test a read
+// against /etc/passwd would resolve to a real project key. Sets `canon`
+// whenever the path exists. Each caller words its own refusal.
+enum class CallerDir { Ok, Missing, NotDir };
+CallerDir canonicalCallerDir(const QString &raw, QString *canon);
+
 // ANTS-6449..6463 — open `path` read-only, and keep it open only if what was
 // opened is a regular file inside `projectPath`. The check runs on the open
 // descriptor's real location (/proc/self/fd), not on the path beforehand, so

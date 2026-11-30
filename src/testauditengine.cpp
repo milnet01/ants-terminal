@@ -1173,8 +1173,10 @@ int scanChunkReport(const QString &contents, SeverityHistogram &hist) {
 template <typename Result>
 QString canonicalRootOrRefuse(const QString &callerCwd, Result &r,
                               const char *verb) {
-    const QString canon = QFileInfo(callerCwd).canonicalFilePath();
-    if (!canon.isEmpty() && QFileInfo(canon).isDir()) return canon;
+    QString canon;
+    if (PathValidation::canonicalCallerDir(callerCwd, &canon)
+            == PathValidation::CallerDir::Ok)
+        return canon;
     r.ok = false; r.code = QStringLiteral("bad_path");
     r.error = QStringLiteral("%1: caller_cwd \"%2\" does not canonicalise to an "
                              "existing directory")
