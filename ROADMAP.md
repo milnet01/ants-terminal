@@ -92220,13 +92220,18 @@ measured Ants adding about 5,250 tokens to every request.
   Source: token-survey-2026-10-15 (split from ANTS-5699, 2026-11-13).
   Lanes: mcp.
 
-- 📋 [ANTS-6760] **roadmap_log and roadmap_query load a slim schema for the common ops, with the rest behind tool_info.**
+- ✅ [ANTS-6760] **roadmap_log and roadmap_query load a slim schema for the common ops, with the rest behind tool_info.**
   claude-config survey, 2026-11-13: UT_Ants measured 28,343 bytes for five
   schemas, most of it roadmap_log's; DOOM_Ants 31 KB for two. The
   descriptor lists every op's arguments and is held for each later
   request. Asked: keep append, flip, annotate and append_batch in the
   descriptor and move the rest behind tool_info, as ANTS-5725 did for rare
   arguments. roadmap_query is the next largest.
+  2026-11-30: shipped. Arguments under 5% of calls (survey over calls
+  since 2026-10-15) join kWireHidden; roadmap_query keeps section and
+  offset. Wire size from ants-mcpd tools/list: roadmap_log 14469 to 8386
+  bytes, roadmap_query 7429 to 3712. Test:
+  McpEagerLoad.Ants5725RareArgumentsLeaveTheWire.
   **Layman:** Loading the roadmap tools costs every session a large block of text it mostly never uses; make the everyday part small.
   Kind: perf.
   Source: token-survey-2026-11-13.

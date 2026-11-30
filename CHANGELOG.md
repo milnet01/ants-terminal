@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`roadmap_log` and `roadmap_query` list only their commonly used arguments when a session loads them, about 10 KB less between the two; `tool_info` lists the rest, and they are still accepted.** (ANTS-6760)
+
 - **`mutation_probe` refuses a test run that ran no tests with its own code, `baseline_empty`, and says to check the test filter; `baseline_unreadable` now means only that the output could not be read.** (ANTS-6820)
 
 - **The text a new Claude Code session starts with mentions the shared know-how store once, not twice.** (ANTS-6761)
