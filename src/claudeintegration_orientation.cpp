@@ -2265,7 +2265,10 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "narrowing scope — not_file_scoped). Each "
                         "entry is sanitised through isAuditArgSafe; "
                         "any failing entry rejects the whole call "
-                        "with code:\"bad_args\".");
+                        "with code:\"bad_args\". Read under scope "
+                        "\"auto\" only: \"full\" and the narrowing "
+                        "scopes build their own file list, so pairing "
+                        "paths with one refuses with code:\"bad_args\".");
                     // ANTS-3710 — the negative counterpart to `paths`.
                     // Narrowing is not excluding: `paths` also drops the
                     // repo-global tools and the project's own sibling lanes.

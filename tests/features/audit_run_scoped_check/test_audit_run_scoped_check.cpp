@@ -4,8 +4,12 @@
 // wired into the engine (auditrunner.{h,cpp}), the MCP provider
 // (mainwindow.cpp), and the schema descriptor (claudeintegration.cpp).
 
+#include "auditrunner.h"
+
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+
+#include <QTemporaryDir>
 
 #include <string>
 
@@ -150,4 +154,43 @@ TEST(AuditRunScopedCheck, DescriptorDeclaresPropertiesAndClangTidy) {
     // tools description should mention clang-tidy now.
     EXPECT_TRUE(contains(block, "clang-tidy"))
         << "tools description must mention clang-tidy after ANTS-1512";
+}
+
+// INV-10 (ANTS-6897) — `paths` is read only under scope auto. Paired with
+// `full` or a narrowing scope it refuses bad_args, before any tool runs,
+// instead of silently scanning that scope's own file list.
+TEST(AuditRunScopedCheck, PathsWithNonAutoScopeRefuses) {
+    QTemporaryDir proj;
+    ASSERT_TRUE(proj.isValid());
+    const auto request = [&](const QString &scope) {
+        AuditRunner::RunRequest req;
+        req.projectRoot = proj.path();
+        req.tools       = {QStringLiteral("cppcheck")};
+        req.scope       = scope;
+        req.paths       = {QStringLiteral("a.cpp"), QStringLiteral("b.cpp")};
+        return req;
+    };
+    for (const QString &scope : {QStringLiteral("files"),
+                                 QStringLiteral("full"),
+                                 QStringLiteral("branch-diff"),
+                                 QStringLiteral("since-last-run"),
+                                 QStringLiteral("since-tag:v1.0")}) {
+        const AuditRunner::RunResult r = AuditRunner::runAudit(request(scope));
+        EXPECT_FALSE(r.ok) << "INV-10: scope " << scope.toStdString();
+        EXPECT_EQ(r.code, QStringLiteral("bad_args")) << scope.toStdString();
+        EXPECT_TRUE(r.error.contains(QStringLiteral("ignores paths")))
+            << scope.toStdString() << ": " << r.error.toStdString();
+    }
+    // Control: auto and an omitted scope pass this check. A bogus format,
+    // checked after it, stops each run before any tool starts.
+    for (const QString &scope : {QString(), QStringLiteral("auto")}) {
+        AuditRunner::RunRequest req = request(scope);
+        req.formats = {QStringLiteral("bogus")};
+        const AuditRunner::RunResult r = AuditRunner::runAudit(req);
+        EXPECT_EQ(r.code, QStringLiteral("bad_args"));
+        EXPECT_FALSE(r.error.contains(QStringLiteral("ignores paths")))
+            << "INV-10: scope '" << scope.toStdString() << "' reads paths";
+        EXPECT_TRUE(r.error.contains(QStringLiteral("formats")))
+            << r.error.toStdString();
+    }
 }

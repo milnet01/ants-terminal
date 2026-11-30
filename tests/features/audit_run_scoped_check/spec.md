@@ -64,6 +64,11 @@ check-and-subdir matrix.
   AND `checks` arrays from the args object.
 - **INV-9** `src/claudeintegration.cpp` `audit_run` descriptor
   declares `paths` and `checks` properties.
+- **INV-10** (ANTS-6897) `runAudit()` reads `paths` only under scope
+  `auto` or an omitted scope. With `full`, `files`, `branch-diff`,
+  `since-last-run` or `since-tag:<t>`, a non-empty `paths` refuses with
+  `code:"bad_args"` before any tool runs, since those scopes build their
+  own file list. Exercised by calling `runAudit()`.
 
 ## Rationale
 

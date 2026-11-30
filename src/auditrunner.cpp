@@ -2127,6 +2127,19 @@ bool validateRequest(const RunRequest &req, const QString &canonProject,
                 "audit_run: paths entry \"%1\" fails argv-safety "
                 "sanitisation").arg(p));
     }
+    // ── ANTS-6897 — only `auto` reads `paths`. `full` and the narrowing
+    // scopes build their own file list (resolveScope), so `paths` was
+    // dropped and the run scanned other files under ok:true.
+    if (!req.paths.isEmpty()
+        && (req.scope == QLatin1String("full")
+            || req.scope == QLatin1String("files")
+            || req.scope == QLatin1String("branch-diff")
+            || req.scope == QLatin1String("since-last-run")
+            || req.scope.startsWith(QLatin1String("since-tag:"))))
+        return refuse(r, QStringLiteral("bad_args"), QStringLiteral(
+            "audit_run: scope \"%1\" scans its own file list and ignores "
+            "paths; to scan only the given paths, omit scope or pass "
+            "\"auto\"").arg(req.scope));
     // ── ANTS-3710 / exclude-paths sanitisation. Same gate and same
     // refuse-the-whole-call posture as `paths` above: a typo'd exclusion that
     // was silently dropped would leave the caller reading a noisy result as
