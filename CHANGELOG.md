@@ -27,6 +27,12 @@ for security-relevant changes.
 
 ### Changed
 
+- **Code tidy-up: the Review Changes window's code is split into named parts: the probe runner, the renderer and the copy button. No change in behaviour.** (ANTS-6298)
+
+- **Code tidy-up: the audit cache folder's name is written once and every audit tool builds its path from it. No change in behaviour.** (ANTS-6299)
+
+- **Code tidy-up: the menu bar, status bar and tab bar paint their background with one shared routine. No change in behaviour.** (ANTS-6303)
+
 - **Code tidy-up: the three review windows share one fold-in mode box and one lane checklist. No change in behaviour.** (ANTS-6279)
 
 - **Code tidy-up: `workspace_search` handles each output mode in its own small step instead of one long block. No change in behaviour.** (ANTS-6254)

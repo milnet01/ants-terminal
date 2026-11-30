@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7173 -->
+<!-- ants-roadmap-id-high-water: ANTS=7176 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -101302,6 +101302,31 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6275 pass).
   Lanes: doc-engines.
 
+- 📋 [ANTS-7174] **The General tab's Restore Defaults resets the "tokens saved" chip checkbox.**
+  settingsdialog.cpp's General Restore Defaults handler never touches
+  m_claudeTokensSavedChip, so the checkbox keeps the user's value while
+  every other control resets. Its getter,
+  claudeTokensSavedChipEnabled(), defaults to true. Fix: set it from
+  Config::defaults() (ANTS-6297) beside the other chips.
+  Hot reload: none needed; the dialog reads it per open.
+  **Layman:** Restore Defaults in Settings forgets one checkbox.
+  Kind: fix.
+  Source: self-found-2026-11-30 (ANTS-6296/6297 pass).
+  Lanes: app-entry-dialogs.
+
+- 📋 [ANTS-7175] **The concurrent_writer_lock and claude_git_context_hook feature specs name the installers where they live now, and test_installer_grep's INV numbers match its spec.**
+  concurrent_writer_lock/spec.md's Problem section still names
+  SettingsDialog::installClaudeHooks; claude_git_context_hook/spec.md's
+  source-grep section names src/settingsdialog.cpp and
+  installClaudeGitContextHook. Both moved to src/claudesetup.cpp
+  (ANTS-5558; installGitContextHook). test_installer_grep's "INV-5c"
+  is the spec's INV-5d.
+  Hot reload: none needed.
+  **Layman:** Two test specs still point at where the setup code used to live.
+  Kind: doc-fix.
+  Source: self-found-2026-11-30 (ANTS-6296/6297 pass).
+  Lanes: app-entry-dialogs.
+
 ### Readability (2026-11-06 review)
 
 - ✅ [ANTS-6659] **Make the app-entry-dialogs code the 2026-11-06 reviews flagged easier to follow.**
@@ -112774,7 +112799,7 @@ worked after these.
   Source: review-readability-2026-10-22 (L37-F6).
   Lanes: app-entry-dialogs, config-session-project.
 
-- 📋 [ANTS-6298] **Split diffviewer::show() into named pieces: the probe runner, the renderer and the copy wiring.**
+- ✅ [ANTS-6298] **Split diffviewer::show() into named pieces: the probe runner, the renderer and the copy wiring.**
   From ANTS-6146. show() holds runProbes, whose finalize lambda runs
   about 390 lines at the wrong indent level, then the five runAsync
   calls. Queued: source-grep tests pin the current shape
@@ -112784,12 +112809,14 @@ worked after these.
   probe literal). Those tests move with the split. L37-F11's comment on
   `pending` landed in the lane pass.
   Hot reload: none needed; no running state.
+  Shipped 2026-11-30: renderHtml, wireCopyButton and startProbe; show()
+  is about half its old length.
   **Layman:** The Review Changes window is built by one function of about 800 lines, which is hard to follow; break it into named parts.
   Kind: refactor.
   Source: review-readability-2026-10-22 (L37-F10).
   Lanes: app-entry-dialogs.
 
-- 📋 [ANTS-6299] **Name the per-project .audit_cache directory once, and use that name at every site.**
+- ✅ [ANTS-6299] **Name the per-project .audit_cache directory once, and use that name at every site.**
   L38-F3 (lane 38 of the 2026-10-22 readability review). `<project>/.audit_cache`
   is built by hand in auditcache.cpp (cacheDirImpl), buildcache.cpp
   (cacheDirLocal, which says it is a copy), testrescache.cpp, auditrunner.cpp,
@@ -112800,6 +112827,9 @@ worked after these.
   Not taken in ANTS-6147: it spans the audit subsystem, and scrape tests
   under tests/features/audit_* read some of these strings, so it wants its
   own commit with those tests checked first (ANTS-6292).
+  Shipped 2026-11-30: src/auditcachedir.h (AuditCacheDir::kName, path).
+  Prose, the gitleaks regex and the catalogue's shell flags keep the
+  literal.
   **Layman:** The audit cache folder's name is typed out by hand in about a dozen files; give it one shared name so moving it is one change.
   Kind: refactor.
   Source: review-readability-2026-10-22.
@@ -112848,13 +112878,15 @@ worked after these.
   Source: review-readability-2026-10-22.
   Lanes: mainwindow.
 
-- 📋 [ANTS-6303] **One shared background-fill helper for OpaqueMenuBar, OpaqueStatusBar and ColoredTabBar (L05-F13).**
+- ✅ [ANTS-6303] **One shared background-fill helper for OpaqueMenuBar, OpaqueStatusBar and ColoredTabBar (L05-F13).**
   Each class has its own setBackgroundFill plus a CompositionMode_Source
   fill before the base paint, so a fix to the fill lands once and is
   missed twice. Not done in the readability pass: test anchors pin
   fillRect, paintEvent and setBackgroundFill per file
   (menubar_hover_stylesheet, tabbar_statusbar_opaque). Amend those
   first.
+  Shipped 2026-11-30: src/opaquefill.h (setOpaqueFill, paintOpaqueFill);
+  the per-file test anchors now check the shared call.
   **Layman:** Three bars paint their background with three copies of the same code; make them share one.
   Kind: refactor.
   Source: review-readability-2026-10-22.
@@ -113246,6 +113278,18 @@ worked after these.
   Kind: refactor.
   Source: self-found-2026-11-30 (ANTS-6279 rest).
   Lanes: review-engines.
+
+- 📋 [ANTS-7176] **The audit catalogue's semgrep, bandit and grep exclude flags come from AuditEngine::excludedDirNames instead of four hand-typed lists.**
+  src/auditdialog_catalogue.cpp spells the excluded folders four times:
+  semgrep --exclude, the printf list, --skip-path and bandit --exclude.
+  AuditEngine::excludedDirNames already holds the set, .audit_cache
+  included (ANTS-6299). A folder added to one list is missed by the
+  others.
+  Hot reload: none needed; the catalogue is built per dialog open.
+  **Layman:** The audit tools are each told which folders to skip by their own copy of the list.
+  Kind: refactor.
+  Source: self-found-2026-11-30 (ANTS-6299 pass).
+  Lanes: audit-dialog.
 
 ## Readability review 2026-10-22 — possible bugs to investigate
 
