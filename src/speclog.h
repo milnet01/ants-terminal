@@ -113,8 +113,9 @@ EditResult appendLoop(const QString &content, const QString &label,
 // searched for a pointer of its own.
 QString loopLogPointer(const QString &content);
 
-// op:"append_inv" — append a `- **<invId>** — <body>.` bullet (plus
-// ` *Test:* <test>.` when test non-empty) at the end of the Invariants
+// op:"append_inv" — append a `- **<invId>** — <body>.` bullet (plus an
+// indented `  *Test:* <test>.` line, one per line of `test`, when test is
+// non-empty; ANTS-6833) at the end of the Invariants
 // section SpecParse::invariantsSection finds (ANTS-6972). Never renumbers.
 // `bad_args` when `invId` is already an invariant — one the parser reads in
 // that section, or a table-row anchor there (ANTS-5100);

@@ -119,8 +119,8 @@ QString fromLines(const QStringList &lines, bool endedWithNewline) {
     return content;
 }
 
-// Insert `bullet` (a single rendered line, no trailing newline) at the
-// end of the section that starts at `hdrIdx`, i.e. after the section's
+// Insert `bullet` (one or more rendered lines, no trailing newline) at
+// the end of the section that starts at `hdrIdx`, i.e. after the section's
 // last non-blank content line and before the next `## ` boundary, or
 // before line `end` when the caller knows where the section ends.
 // Returns {newContent, 1-based-line-of-bullet}.
@@ -780,11 +780,29 @@ EditResult appendInv(const QString &content, const QString &invId,
                                    "duplicates)").arg(invId));
     }
 
+    // ANTS-6833 — the specs' shape: the bullet line, then `  *Test:* ...`
+    // and any further line of `test` (a `*Breaks when:*`) each on its own
+    // indented line. A clause the caller already closed gets no second
+    // full stop, and a `test` that names its own `*Test:*` gets no second.
+    const auto closed = [](QString s) {
+        while (!s.isEmpty() && s.back().isSpace()) s.chop(1);
+        if (!s.endsWith(QLatin1Char('.'))) s += QLatin1Char('.');
+        return s;
+    };
     QString bullet = QStringLiteral("- **") + invId +
-                     QStringLiteral("** — ") + body +
-                     QStringLiteral(".");
-    if (!test.isEmpty())
-        bullet += QStringLiteral(" *Test:* ") + test + QStringLiteral(".");
+                     QStringLiteral("** — ") + closed(body);
+    QStringList testLines;
+    for (const QString &l : test.split(QLatin1Char('\n'))) {
+        if (!l.trimmed().isEmpty()) testLines << l.trimmed();
+    }
+    if (!testLines.isEmpty()) {
+        const QString tag = QStringLiteral("*Test:*");
+        if (!testLines.first().startsWith(tag))
+            testLines.first().prepend(tag + QLatin1Char(' '));
+        testLines.last() = closed(testLines.last());
+        for (const QString &l : testLines)
+            bullet += QStringLiteral("\n  ") + l;
+    }
 
     const auto ins = insertAtSectionEnd(lines, hdr, bullet, ewn, end);
     EditResult r;

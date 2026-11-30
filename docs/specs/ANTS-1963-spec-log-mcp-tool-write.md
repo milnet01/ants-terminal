@@ -46,7 +46,8 @@ New MCP write tool `spec_log`, wired across the standard sites:
   `callerCwdContractFor`.** The fall-through default is already `Required`
   (so a missing branch would not mis-classify the tool), but the ANTS-1417
   coverage test fails the build if a new `registerToolProvider` call has no
-  matching branch — `src/claudeintegration.cpp:7959-7967`.
+  matching branch — `callerCwdContractFor` in
+  `src/claudeintegration_callpolicy.cpp`.
 
 ### 2.1 Target resolution (reused from `spec_query`)
 
@@ -96,8 +97,9 @@ EditResult setStatus(const QString &content, const QString &newStatus);
 EditResult appendLoop(const QString &content, const QString &label,
                       const QString &body);
 
-// op:"append_inv" — append a `- **INV-N** — <body>. *Test:* <test>.`
-// bullet at the end of the `## … Invariants` section (never renumbers).
+// op:"append_inv" — append a `- **INV-N** — <body>.` bullet, then
+// `  *Test:* <test>.` on its own indented line, at the end of the
+// `## … Invariants` section (never renumbers).
 EditResult appendInv(const QString &content, const QString &invId,
                      const QString &body, const QString &test);
 }
@@ -119,9 +121,11 @@ EditResult appendInv(const QString &content, const QString &invId,
   spec missing the section is repaired, not refused).
 - **`append_inv`** — args `inv_id` (required, must match `^INV-[0-9]+$`
   else `bad_args`), `body` (required), `test` (optional — the `*Test:*`
-  clause). Renders `- **<inv_id>** — <body>.` plus ` *Test:* <test>.` when
-  `test` is supplied, and appends at the end of the **first** `^## `
-  section whose heading text contains `Invariants` (case-insensitive
+  clause). Renders `- **<inv_id>** — <body>.` plus, when `test` is
+  supplied, `  *Test:* <test>.` on its own indented line, each further line
+  of `test` (a `*Breaks when:*`) indented the same (ANTS-6833); a body or
+  test already ending in `.` gets no second one. It appends at the end of
+  the **first** `^## ` section whose heading text contains `Invariants` (case-insensitive
   substring). Refuses `bad_args` if `inv_id` already appears as an `INV-N`
   bullet (no silent duplicate / renumber — specs.md § 3.5 / § 5.5 "never
   renumber"); refuses `unrecognised_format` if the spec has no Invariants
@@ -176,9 +180,9 @@ closed on the same fence char). `###`+ headings never end a `## ` section.
   end of the `Cold-eyes loop log` section; when that section is absent it
   appends a new `## Cold-eyes loop log` heading + the bullet at EOF.
   *Test:* T2, T5.
-- **INV-7** — `append_inv` appends `- **<inv_id>** — <body>.` (plus
-  ` *Test:* <test>.` when `test` given) at the end of the `Invariants`
-  section, never renumbering existing INVs; `inv_id` not matching
+- **INV-7** — `append_inv` appends `- **<inv_id>** — <body>.` (plus an
+  indented `  *Test:* <test>.` line when `test` given, ANTS-6833) at the
+  end of the `Invariants` section, never renumbering existing INVs; `inv_id` not matching
   `^INV-[0-9]+$` → `bad_args`; an `inv_id` already present → `bad_args`
   (no duplicate); no Invariants section → `unrecognised_format`. *Test:*
   T3, T4.

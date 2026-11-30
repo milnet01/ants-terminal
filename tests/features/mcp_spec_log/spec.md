@@ -12,7 +12,7 @@ Invariants exercised (docs/specs/ANTS-1963-spec-log-mcp-tool-write.md §3 / §6)
 - T2 — append_loop appends a bullet at the end of an existing Cold-eyes
   loop log section, before any trailing `## ` section.
 - T3 — append_inv appends INV-N at the end of the Invariants section with
-  the *Test:* clause; existing INVs unchanged.
+  the *Test:* clause on its own indented line; existing INVs unchanged.
 - T4 — append_inv with an existing inv_id → bad_args; malformed inv_id →
   bad_args.
 - T5 — append_loop on a spec with no Cold-eyes loop log section creates
@@ -80,3 +80,8 @@ Invariants exercised (docs/specs/ANTS-1963-spec-log-mcp-tool-write.md §3 / §6)
   refuses bad_args. Where the section's last non-blank line closes a
   doc-examples region, a bullet or paragraph row goes above that marker.
   *Test:* `Ants7022ParagraphRowGoesInsideTheDocExamplesRegion`.
+- T22 — (ANTS-6833) append_inv writes the specs' shape: the bullet line,
+  then `  *Test:* ...` and each further line of `test` (a `*Breaks when:*`)
+  on its own indented line. A body or test already ending in "." gets no
+  second one, and a test that names its own `*Test:*` gets no second.
+  *Test:* `Ants6833AppendInvTestClauseOnItsOwnLine`.

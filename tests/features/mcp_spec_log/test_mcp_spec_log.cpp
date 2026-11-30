@@ -218,7 +218,7 @@ TEST(McpSpecLog, AppendInvPure) {
                            QStringLiteral("T3"));
     ASSERT_TRUE(r.ok);
     EXPECT_TRUE(r.content.contains(
-        "- **INV-3** — third invariant. *Test:* T3."));
+        "- **INV-3** — third invariant.\n  *Test:* T3.\n"));
     // Existing INVs unchanged + not renumbered.
     EXPECT_TRUE(r.content.contains("- **INV-1** — first invariant."));
     EXPECT_TRUE(r.content.contains("- **INV-2** — second invariant."));
@@ -227,6 +227,24 @@ TEST(McpSpecLog, AppendInvPure) {
     const int logIdx = r.content.indexOf("Cold-eyes loop log");
     EXPECT_GT(invIdx, 0);
     EXPECT_LT(invIdx, logIdx) << "INV-3 must land before the next section";
+}
+
+// T22 (ANTS-6833) — a body and test the caller already closed, the test
+// naming its own *Test:* and carrying a *Breaks when:* line, come out in the
+// specs' shape: each clause on its own indented line, no doubled full stop.
+TEST(McpSpecLog, Ants6833AppendInvTestClauseOnItsOwnLine) {
+    const SpecLog::EditResult r = SpecLog::appendInv(
+        QString::fromUtf8(kSpec), QStringLiteral("INV-3"),
+        QStringLiteral("a revived helper runs (ANTS-6832)."),
+        QStringLiteral("*Test:* `T3`.\n  *Breaks when:* it stays ended."));
+    ASSERT_TRUE(r.ok) << r.error.toStdString();
+    EXPECT_TRUE(r.content.contains(
+        "- **INV-3** — a revived helper runs (ANTS-6832).\n"
+        "  *Test:* `T3`.\n"
+        "  *Breaks when:* it stays ended.\n"))
+        << r.content.toStdString();
+    EXPECT_FALSE(r.content.contains(QStringLiteral("..")));
+    EXPECT_EQ(r.content.count(QStringLiteral("*Test:* `T3`")), 1);
 }
 
 // T4 — duplicate / malformed inv_id → bad_args.
