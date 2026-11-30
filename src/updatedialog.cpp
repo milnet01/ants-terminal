@@ -244,12 +244,14 @@ void UpdateDialog::fetchAppImage() {
         }
     });
     connect(m_download, &QNetworkReply::readyRead, this, [this] {
-        if (!m_session->write(m_download->readAll())) {
+        QNetworkReply *reply = m_download.data();
+        if (!reply) return;
+        if (!m_session->write(reply->readAll())) {
             // fail() first: abort() emits finished at once, and with
             // m_failed still clear that handler reported "Operation
             // canceled" in place of the reason.
             fail(tr("The download was refused: %1").arg(m_session->error()));
-            m_download->abort();
+            reply->abort();
         }
     });
     connect(m_download, &QNetworkReply::finished, this, [this] {
