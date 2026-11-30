@@ -90,7 +90,8 @@ const QRegularExpression &pemEnd() {
 // starting past byte 0 may start inside a block: its lines stay
 // HeadPending until an END marker (inside) or a BEGIN marker (outside)
 // settles them, as SecretRedact::scrubCutPemHead does for one string.
-// Settling rewrites the pem of lines already in `kept`.
+// Settling rewrites the pem of lines already in `kept`. A marker in an
+// inline code span is prose and counts as neither (ANTS-7138).
 class PemTracker {
 public:
     explicit PemTracker(bool headPending) : m_headPending(headPending) {}
@@ -101,8 +102,9 @@ public:
             if (m_inBlock) return Pem::Inside;
             return m_headPending ? Pem::HeadPending : Pem::Outside;
         }
-        const QRegularExpressionMatch b = pemBegin().match(line);
-        const QRegularExpressionMatch e = pemEnd().match(line);
+        using SecretRedact::unquotedMarker;
+        const QRegularExpressionMatch b = unquotedMarker(pemBegin(), line);
+        const QRegularExpressionMatch e = unquotedMarker(pemEnd(), line);
         const int bAt = b.hasMatch() ? b.capturedStart() : -1;
         const int eAt = e.hasMatch() ? e.capturedStart() : -1;
         if (m_headPending) {
@@ -116,11 +118,11 @@ public:
         }
         if (m_inBlock) {
             if (eAt >= 0)
-                m_inBlock = pemBegin().match(line, e.capturedEnd()).hasMatch();
+                m_inBlock = unquotedMarker(pemBegin(), line, e.capturedEnd()).hasMatch();
             return Pem::Inside;
         }
         if (bAt < 0) return Pem::Outside;
-        m_inBlock = !pemEnd().match(line, b.capturedEnd()).hasMatch();
+        m_inBlock = !unquotedMarker(pemEnd(), line, b.capturedEnd()).hasMatch();
         return Pem::Inside;
     }
 

@@ -278,4 +278,20 @@ inline int scrubCutPemHead(QString &text)
     return 1;
 }
 
+// ANTS-7138 — the first match of key-block marker `re` in one line, from
+// `from`, that is not inside a markdown inline code span: an odd number of
+// backticks before it and one after it. Such a marker is prose naming a
+// key, which a line-by-line tracker must not read as opening or closing a
+// block. A real key's markers stand on lines of their own.
+inline QRegularExpressionMatch unquotedMarker(const QRegularExpression &re,
+                                              const QString &line, qsizetype from = 0)
+{
+    QRegularExpressionMatch m = re.match(line, from);
+    while (m.hasMatch()
+           && line.left(m.capturedStart()).count(QLatin1Char('`')) % 2 == 1
+           && line.indexOf(QLatin1Char('`'), m.capturedEnd()) >= 0)
+        m = re.match(line, m.capturedEnd());
+    return m;
+}
+
 } // namespace SecretRedact

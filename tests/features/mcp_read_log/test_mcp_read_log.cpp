@@ -523,6 +523,42 @@ TEST(McpReadLog, PgpPrivateKeyBlockIsRedacted) {
     EXPECT_FALSE(cut.contains("lQOYBGkeybodyone"));
 }
 
+// B-INV-14 (ANTS-7138) — a key-block marker in a markdown inline code span is
+// prose: a quoted BEGIN opens no block, a quoted END neither closes a real
+// block nor settles a since_cursor slice as having begun inside one. A
+// backtick only before the marker is no span, so that marker still counts.
+TEST(McpReadLog, Ants7138MarkerInInlineCodeIsProse) {
+    QTemporaryDir d;
+    ASSERT_TRUE(d.isValid());
+    const QString key = QStringLiteral("[REDACTED:private_key]");
+    const QString pgp = QStringLiteral("PGP PRIVATE") + QStringLiteral(" KEY BLOCK-----");
+    const QString rsa = QStringLiteral("RSA PRIVATE") + QStringLiteral(" KEY-----");
+    const QStringList log = {
+        "armour opens with `-----BEGIN " + pgp + "` in a doc",
+        "later prose",
+        "-----BEGIN " + rsa,
+        "MIIEkeybodyone",
+        "see `-----END " + rsa + "` here",
+        "MIIEkeybodytwo",
+        "-----END " + rsa,
+        "after",
+        "a stray ` then -----BEGIN " + rsa,
+        "MIIEkeybodythree",
+    };
+    const QString p = writeLog(d, "q.log", log);
+    EXPECT_EQ(linesOf(ReadLog::filter(p, ReadLog::Options{})),
+              (QStringList{log[0], "later prose", key, key, key, key, key,
+                           "after", key, key}));
+
+    // A slice whose first marker is a quoted END began outside any block.
+    const QString s = writeLog(d, "s.log",
+                               {"head", "see `-----END " + rsa + "` here", "plain"});
+    ReadLog::Options from; from.hasSinceCursor = true;
+    from.sinceCursor = QStringLiteral("5");   // past "head\n"
+    EXPECT_EQ(linesOf(ReadLog::filter(s, from)),
+              (QStringList{"see `-----END " + rsa + "` here", "plain"}));
+}
+
 // B-INV-15 (ANTS-6632) — the input and pty categories, which can hold typed
 // passwords, are left out when omitInputPty is set and counted in
 // input_pty_omitted. A line that only mentions "input" is kept.

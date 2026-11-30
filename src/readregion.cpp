@@ -650,7 +650,8 @@ SecRange resolveSection(const QString &absPath, const QString &wantSlug) {
 // ANTS-6642 — whether a line sits in a private-key block, which spans lines
 // SecretRedact::scrub sees one at a time. Fed every line from the top of the
 // file, so a region that starts inside a block knows it. A line holding a
-// marker counts as inside, as read_log's tracker does.
+// marker counts as inside, as read_log's tracker does; one in an inline code
+// span is prose and counts as neither (ANTS-7138).
 class KeyBlockTracker {
 public:
     bool inside(const QByteArray &raw) {
@@ -660,15 +661,16 @@ public:
         static const QRegularExpression kEnd(
             QStringLiteral("-----END [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----"));
         const QString line = QString::fromUtf8(raw);
+        using SecretRedact::unquotedMarker;
         if (m_inBlock) {
-            const QRegularExpressionMatch e = kEnd.match(line);
+            const QRegularExpressionMatch e = unquotedMarker(kEnd, line);
             if (e.hasMatch())
-                m_inBlock = kBegin.match(line, e.capturedEnd()).hasMatch();
+                m_inBlock = unquotedMarker(kBegin, line, e.capturedEnd()).hasMatch();
             return true;
         }
-        const QRegularExpressionMatch b = kBegin.match(line);
+        const QRegularExpressionMatch b = unquotedMarker(kBegin, line);
         if (!b.hasMatch()) return false;
-        m_inBlock = !kEnd.match(line, b.capturedEnd()).hasMatch();
+        m_inBlock = !unquotedMarker(kEnd, line, b.capturedEnd()).hasMatch();
         return true;
     }
 

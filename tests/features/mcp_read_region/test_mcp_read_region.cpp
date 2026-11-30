@@ -800,3 +800,33 @@ TEST(McpReadRegion, Ants7137LinePackedWithKeyMarkersStaysBounded) {
     EXPECT_LE(grew, 16) << "peak memory grew " << grew << " MiB reading a 32 MiB line";
 #endif
 }
+
+// ANTS-7138 — a key-block marker in a markdown inline code span is prose: a
+// quoted BEGIN opens no block, so the lines after it read verbatim, and a
+// quoted END inside a real block does not close it. A backtick only before
+// the marker is no span, so that marker still opens a block.
+TEST(McpReadRegion, Ants7138MarkerInInlineCodeIsProse) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString key = QStringLiteral("[REDACTED:private_key]");
+    const QString pgp = QStringLiteral("PGP PRIVATE") + QStringLiteral(" KEY BLOCK-----");
+    const QString rsa = QStringLiteral("RSA PRIVATE") + QStringLiteral(" KEY-----");
+    const QStringList fixture = {
+        "armour opens with `-----BEGIN " + pgp + "` in a doc",   // 1
+        "later prose",                                          // 2
+        "-----BEGIN " + rsa,                                    // 3
+        "MIIEkeybodyone",                                       // 4
+        "see `-----END " + rsa + "` here",                      // 5
+        "MIIEkeybodytwo",                                       // 6
+        "-----END " + rsa,                                      // 7
+        "after",                                                // 8
+        "a stray ` then -----BEGIN " + rsa,                     // 9
+        "MIIEkeybodythree",                                     // 10
+    };
+    const QString p = writeFile(dir, "q.md", fixture);
+    ReadRegion::Options on = lineOpts(1, 10);
+    on.redactSecrets = true;
+    EXPECT_EQ(linesOf(ReadRegion::extract(p, on)),
+              (QStringList{fixture[0], "later prose", key, key, key, key, key,
+                           "after", key, key}));
+}
