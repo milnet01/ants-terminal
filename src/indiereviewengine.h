@@ -426,6 +426,11 @@ QString synthesisPrompt(
     const QHash<QString, QString> &reports,
     const QString &threatModelExtras);
 
+// ANTS-6823 — `### 🔍 Indie-review fold-in (<dateIso>)` and a blank line:
+// the one heading both fold-in modes open with, the per-finding block here
+// and the dialog's narrative block.
+QString foldInHeading(const QString &dateIso);
+
 QString templateIndieReviewFoldInBlock(
     const QList<CorroboratedFinding> &actionable,
     const QList<int> &allocatedIds,

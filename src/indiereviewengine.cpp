@@ -1513,6 +1513,11 @@ QString synthesisPrompt(const QHash<QString, QString> &reports,
     return renderSynthesisPrompt(laneNames, bodies, extras);
 }
 
+QString foldInHeading(const QString &dateIso) {
+    return QStringLiteral("### 🔍 Indie-review fold-in (") + dateIso
+           + QStringLiteral(")\n\n");
+}
+
 QString templateIndieReviewFoldInBlock(
     const QList<CorroboratedFinding> &actionable,
     const QList<int> &allocatedIds,
@@ -1522,11 +1527,8 @@ QString templateIndieReviewFoldInBlock(
         return {};
     }
 
-    QString out;
+    QString out = foldInHeading(dateIso);
     out.reserve(256 + actionable.size() * 200);
-    out += QStringLiteral("### 🔍 Indie-review fold-in (");
-    out += dateIso;
-    out += QStringLiteral(")\n\n");
 
     for (int i = 0; i < actionable.size(); ++i) {
         const CorroboratedFinding &f = actionable.at(i);

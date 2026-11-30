@@ -152,13 +152,14 @@ subclass-owns-fold-in model, ANTS-1727 § 2.4):
 
 - **Per-finding** — `allocateFoldInIds(N)` for the N corroborated
   actionable findings → `IndieReviewEngine::templateIndieReviewFoldInBlock(
-  actionable, allocatedIds, dateIso)` (`src/indiereviewengine.h:146-149`)
+  actionable, allocatedIds, dateIso)` (`src/indiereviewengine.h`)
   → `insertFoldInBlock(activeReleaseHeading(), block)`.
-- **Narrative** — a free-text prose block the user writes, wrapped under a
-  `### 🔍 Indie-review <date>` heading and `insertFoldInBlock`'d under
-  `activeReleaseHeading()` with **no** ID allocation. (Indie-review has no
-  freeform engine template; the dialog wraps the prose directly, matching
-  cold-eyes' narrative path.)
+- **Narrative** — a free-text prose block the user writes, wrapped under
+  `IndieReviewEngine::foldInHeading(dateIso)`, the
+  `### 🔍 Indie-review fold-in (<date>)` heading the per-finding block also
+  opens with, and `insertFoldInBlock`'d under `activeReleaseHeading()` with
+  **no** ID allocation. (Indie-review has no freeform engine template; the
+  dialog wraps the prose directly, matching cold-eyes' narrative path.)
 
 ## 3. Invariants
 

@@ -184,7 +184,7 @@ void IndieReviewDialog::performFoldIn() {
     const QString dateIso = QDate::currentDate().toString(Qt::ISODate);
 
     if (foldInMode() == FoldInMode::Narrative) {
-        QString block = QStringLiteral("### 🔍 Indie-review %1\n\n").arg(dateIso);
+        QString block = IndieReviewEngine::foldInHeading(dateIso);
         const QString body = narrativeText().trimmed();
         block += body.isEmpty() ? QStringLiteral("- (no narrative provided)")
                                 : body;

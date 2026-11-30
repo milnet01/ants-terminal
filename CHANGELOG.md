@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The Independent Code Review dialog's narrative fold-in now opens with the same `### 🔍 Indie-review fold-in (<date>)` heading as its per-finding fold-in.** (ANTS-6823)
+
 - **`roadmap_log` and `roadmap_query` list only their commonly used arguments when a session loads them, about 10 KB less between the two; `tool_info` lists the rest, and they are still accepted.** (ANTS-6760)
 
 - **`mutation_probe` refuses a test run that ran no tests with its own code, `baseline_empty`, and says to check the test filter; `baseline_unreadable` now means only that the output could not be read.** (ANTS-6820)

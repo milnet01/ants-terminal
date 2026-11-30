@@ -12,6 +12,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QDate>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -318,6 +319,41 @@ TEST(IndieReviewDialog, INV7_FoldInIdAllocation) {
     EXPECT_EQ(readFile(tmp.path() + "/.roadmap-counter").trimmed(),
               QStringLiteral("102"))
         << "per-finding fold-in allocates one ID per finding";
+}
+
+// ANTS-6823 — both fold-in modes open with the engine's one heading; the
+// narrative mode used to write `### 🔍 Indie-review <date>` of its own.
+TEST(IndieReviewDialog, Ants6823BothModesShareTheEngineHeading) {
+    QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+    buildProject(tmp.path());
+    writeFile(tmp.path() + "/.roadmap-counter", "100\n");
+    writeFile(tmp.path() + "/ROADMAP.md",
+              "# Roadmap\n\n## 0.7.90 — current (target: 2026-05)\n\n"
+              "### Existing\n- bullet\n");
+    Dlg dlg(tmp.path(), nullptr, nullptr);
+    QHash<QString, QString> reports;
+    reports.insert(QStringLiteral("foo"),
+                   QStringLiteral("- [HIGH] src/foo.cpp:1 — a\n"));
+    reports.insert(QStringLiteral("bar"),
+                   QStringLiteral("- [HIGH] src/foo.cpp:1 — a\n"));
+    dlg.onAllReportsCollected(reports);
+    ASSERT_EQ(dlg.results().corroborated.size(), 1);
+
+    dlg.setFoldInMode(IndieReviewDialog::FoldInMode::Narrative);
+    dlg.setNarrativeText(QStringLiteral("- fixed in review\n"));
+    dlg.performFoldIn();
+    dlg.setFoldInMode(IndieReviewDialog::FoldInMode::PerFinding);
+    dlg.performFoldIn();
+
+    const QString date = QDate::currentDate().toString(Qt::ISODate);
+    const QString heading = IndieReviewEngine::foldInHeading(date);
+    ASSERT_TRUE(heading.startsWith(QStringLiteral("### 🔍 Indie-review fold-in (")));
+    const QString roadmap = readFile(tmp.path() + "/ROADMAP.md");
+    EXPECT_EQ(roadmap.count(heading), 2)
+        << "both blocks must open with the engine's heading:\n"
+        << roadmap.toStdString();
+    EXPECT_FALSE(roadmap.contains(QStringLiteral("### 🔍 Indie-review ") + date))
+        << roadmap.toStdString();
 }
 
 // INV-8 — smoke: unset endpoint → dispatch disabled; constructs cleanly.
