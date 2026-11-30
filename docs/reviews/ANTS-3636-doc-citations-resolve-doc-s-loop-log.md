@@ -304,4 +304,10 @@ refuses `read_failed` on a non-existent in-root path, so a document
 deleted during a `doc_lint` run reports `check_failed`. Test seen red on
 the old engine, then green.
 
+**amend-6716 (2026-11-30)** — not a review loop; no reviewer was
+dispatched. § 2.7, INV-19, INV-22 and § 4's wiring row name the files
+that hold each part now: `mcptoolregistry.cpp` registers the verb, the
+`claudeintegration*.cpp` files carry hooks 2–6, the handler is in
+`remotecontrol_docs.cpp`. No behaviour changed.
+
 <!-- doc-examples: end -->

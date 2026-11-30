@@ -826,7 +826,7 @@ A reader needs all three answers, so none suppresses another, and none is the
 top-level `truncated`.
 
 **The envelope rewrites some text, and the citation says so.** `wrapMcpData`
-(`src/claudeintegration.cpp`) sanitises every payload before it ships: the
+(`src/claudeintegration_callpolicy.cpp`) sanitises every payload before it ships: the
 literal `</ants_mcp_data>` close tag and its case/whitespace variants, the open
 tag (ANTS-1670 M2), and the `<!--` / `-->` comment markers (ANTS-1996) are each
 replaced with a visibly-modified inert form. That is correct and must not be
@@ -849,9 +849,9 @@ text is worse than one that shows none.
 | File | Role | Target |
 |---|---|---|
 | `src/doccitations.h` / `.cpp` | Engine: scrape → parse → resolve → read | `ants_core_lib` — its source list, beside the `src/docintegrity.cpp` entry |
-| `src/remotecontrol.cpp` | `RemoteControl::cmdDocCitations`, plus two **pure statics** so the verb layer is testable without a live MainWindow: `docCitationsValidate` (refusals) and `docCitationsClampOptions` (request args → `Options`) | existing |
-| `src/mainwindow.cpp` | `registerToolProvider` — hook 1 below | existing |
-| `src/claudeintegration.cpp` | Hooks 2–6 below | existing |
+| `src/remotecontrol_docs.cpp` | `RemoteControl::cmdDocCitations`, plus two **pure statics** so the verb layer is testable without a live MainWindow: `docCitationsValidate` (refusals) and `docCitationsClampOptions` (request args → `Options`) | existing |
+| `src/mcptoolregistry.cpp` | `registerToolProvider` — hook 1 below | existing |
+| `src/claudeintegration*.cpp` | Hooks 2–6 below | existing |
 
 The split is not optional plumbing — ANTS-3601 hit the same wall and answered it
 the same way: extracted statics for behaviour, source-scrape for wiring (the
@@ -1064,19 +1064,22 @@ mojibake `text` § 2.6 forbids. The read therefore decodes through a
 either condition is `read_error` (or, for the doc itself, the `read_failed`
 refusal).
 
-**All six registration hooks are mandatory, and they span two files** (hook 6 is
-two edits in one file, so INV-19 asserts seven sites) — an implementer who
+**All six registration hooks are mandatory, and they span several files** (hook
+6 is two edits in one file, so INV-19 asserts seven sites) — an implementer who
 registers the verb and stops ships a red suite. The split is easy to get wrong:
-`registerToolProvider` is called from `src/mainwindow.cpp`, while everything the
-`tools/list` response carries is authored in `src/claudeintegration.cpp`
-(`mcp-tools.md` step 1 and its "File note for steps 7–8").
+`registerToolProvider` is called from `src/mcptoolregistry.cpp`, while
+everything the `tools/list` response carries is authored in the
+`src/claudeintegration*.cpp` files (`mcp-tools.md` step 1 and its "File note for
+steps 7–8").
 
-1. **`src/mainwindow.cpp`** — `registerToolProvider("doc_citations",
+1. **`src/mcptoolregistry.cpp`** — `registerToolProvider("doc_citations",
    ClaudeIntegration::CallerCwdContract::Required, rcDelegate(...))`, the
    three-argument form with the contract as the **second positional** argument;
    `doc_integrity`'s call is the model.
 
-The remaining five are in `src/claudeintegration.cpp`:
+The remaining five are in the `src/claudeintegration*.cpp` files: hooks 2 and 3
+in `claudeintegration_docs.cpp`, 4 and 5 in `claudeintegration.cpp`, 6 in
+`claudeintegration_callpolicy.cpp`.
 
 2. `inputSchema` — `type:"object"`, `additionalProperties:false`, explicit
    `required:["caller_cwd","path"]`, `makeEtagMatchProp()`,
@@ -1242,9 +1245,10 @@ table says what — the argument lives there, not here.
   fixture under the same `geteuid() == 0` skip guard — `validate` takes no
   `Options`, so `maxDocBytes` cannot be lowered, and § 4's `TIMEOUT 10` rules
   out a real 8 MiB fixture.
-- **INV-19** — The verb is registered across **both** files: `mainwindow.cpp`
-  calls `registerToolProvider` with `CallerCwdContract::Required` as the second
-  positional argument, and `claudeintegration.cpp` carries the `inputSchema`, a
+- **INV-19** — The verb is registered across the files § 2.7 names:
+  `mcptoolregistry.cpp` calls `registerToolProvider` with
+  `CallerCwdContract::Required` as the second positional argument, and the
+  `claudeintegration*.cpp` files carry the `inputSchema`, a
   `selection_hint` meeting hook 3's format rules, a `kindForName` bucket, a
   token-cost entry, a `callerCwdContractFor` → `Required` row, and an
   `isEtagSupportedTool` entry — seven sites. Plus two **negative** assertions
@@ -1276,8 +1280,8 @@ table says what — the argument lives there, not here.
   The wrong-typed case must use `max_range_lines`, not `offset`, whose default
   and clamp floor are both 0 — the one argument where fall-back-to-default and
   fall-back-to-clamp-endpoint cannot be told apart.
-- **INV-22** — The verb's **authored descriptor** in `claudeintegration.cpp`
-  carries `inputSchema.type == "object"`, `additionalProperties == false`, an
+- **INV-22** — The verb's **authored descriptor** in
+  `claudeintegration_docs.cpp` carries `inputSchema.type == "object"`, `additionalProperties == false`, an
   explicit `required[]` naming `caller_cwd` and `path`, and exactly these
   declared properties — `caller_cwd`, `path`, `only`, `offset`,
   `max_range_lines`, `max_bytes`, `max_doc_lines`, `quotes`,
@@ -1289,7 +1293,7 @@ table says what — the argument lives there, not here.
   unreachable. Two prohibitions: no descriptor comment contains the literal
   `props["`, and the authored `description` does not begin with `[`. *Test:* in
   `doc_citations_verb/`, modelled on `mcp_tools_list_schema`, which is a
-  **source scrape of `claudeintegration.cpp`** — not a live `tools/list` call,
+  **source scrape of the `claudeintegration*.cpp` files** — not a live `tools/list` call,
   and the distinction is the whole point of the second prohibition: the emitted
   description *always* begins with `[`, because the description loop prepends
   `[<kind>] ` to any that does not (§ 2.7 hook 2). Asserted against the response
@@ -1536,7 +1540,7 @@ which is why most invariants can live in the cheaper bundle:
 |---|---|---|---|
 | Engine | `DocCitations::check` over `QTemporaryDir` fixtures with a seeded `basenameIndex` — no `CodebaseIndex` on disk | `doc_citations/` | INV-4…INV-8, INV-11, INV-12, INV-15…INV-17, INV-20, INV-23, INV-25…INV-28, INV-30, INV-31, INV-34, INV-35, INV-37, INV-38, INV-41…INV-43, INV-45…INV-47, INV-49…INV-51 |
 | Verb | the pure statics `docCitationsValidate` / `docCitationsClampOptions`, plus one dispatcher-level call for INV-48 | `doc_citations_verb/` | INV-18, INV-21, INV-48 |
-| Wiring | source-scrape of `mainwindow.cpp` + `claudeintegration.cpp` — INV-22 included, since `mcp_tools_list_schema`'s per-verb `inputSchema` assert is itself a scrape of the authored descriptor, not a live `tools/list` call | `doc_citations_verb/` | INV-19, INV-22 |
+| Wiring | source-scrape of `mcptoolregistry.cpp` + the `claudeintegration*.cpp` files — INV-22 included, since `mcp_tools_list_schema`'s per-verb `inputSchema` assert is itself a scrape of the authored descriptor, not a live `tools/list` call | `doc_citations_verb/` | INV-19, INV-22 |
 
 That is 36 of the 51 ids (31 + 3 + 2). The other 15 are tombstones here and
 contracts elsewhere: 12 in ANTS-3653 (citation scan), 2 in ANTS-3654 (anchor
