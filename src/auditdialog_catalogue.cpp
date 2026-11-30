@@ -14,6 +14,13 @@ using namespace auditdialogdetail;
 // Check catalogue
 // ---------------------------------------------------------------------------
 
+// Each OutputFilter names only the fields it sets (ANTS-6305); the rest keep
+// their default member initialisers. GCC and Clang still report each omitted
+// field (Clang as -Wmissing-designated-field-initializers, in this group).
+#if defined(__GNUC__)
+#  pragma GCC diagnostic push
+#  pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#endif
 void AuditDialog::populateChecks() {
     const bool isQt = m_detectedTypes.contains("Qt");
 
@@ -288,12 +295,11 @@ void AuditDialog::populateChecks() {
                  "'\\b(bash|sh)\\b[^=]*\"-c\"\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*'",
                  CheckType::CodeSmell, Severity::Minor, false,
                  OutputFilter{
-                     /*dropIfContains*/ {},
-                     "", {}, 30,
-                     /*dropIfContextContains*/ {"m_config.", "m_cfg.",
-                                                "Config::instance",
-                                                "config()->"},
-                     /*contextWindow*/ 5 });
+                     .maxLines = 30,
+                     .dropIfContextContains = {"m_config.", "m_cfg.",
+                                               "Config::instance",
+                                               "config()->"},
+                     .contextWindow = 5 });
 
     // 0.6.22 — Cross-file version-drift detector. A release is "done" only
     // when every version-bearing file agrees with the authoritative source
@@ -367,7 +373,7 @@ void AuditDialog::populateChecks() {
                 " && md5sum \"$f\"; done"
                 " | sort | uniq -Dw32 | head -30"),
         CheckType::CodeSmell, Severity::Minor,
-        { {}, "", {}, 30 },
+        { .maxLines = 30 },
         false, true, nullptr
     });
 
@@ -399,7 +405,7 @@ void AuditDialog::populateChecks() {
                 " | grep -E '\\.(exe|dll|dylib|bin|dat|db|sqlite|class|pyc|pyo)$'"
                 " | head -30"),
         CheckType::CodeSmell, Severity::Minor,
-        { {}, "", {}, 30 },
+        { .maxLines = 30 },
         false, true, nullptr
     });
 
@@ -441,14 +447,14 @@ void AuditDialog::populateChecks() {
         " -E '\\b(qDebug|std::cerr|std::cout)\\s*(<{2}|\\()' . 2>/dev/null | head -20",
         CheckType::CodeSmell, Severity::Minor,
         OutputFilter{
-            /*dropIfContains*/ {"//", "/*", "error", "warn", "fatal"},
-            "", {}, 80,
-            /*dropIfContextContains*/ {"if (m_debug", "if (debug",
-                                       "if (on)", "if (verbose",
-                                       "if (m_verbose", "if (log_",
-                                       "#ifdef DEBUG", "#ifdef NDEBUG",
-                                       "#if DEBUG_"},
-            /*contextWindow*/ 8 },
+            .dropIfContains = {"//", "/*", "error", "warn", "fatal"},
+            .maxLines = 80,
+            .dropIfContextContains = {"if (m_debug", "if (debug",
+                                      "if (on)", "if (verbose",
+                                      "if (m_verbose", "if (log_",
+                                      "#ifdef DEBUG", "#ifdef NDEBUG",
+                                      "#if DEBUG_"},
+            .contextWindow = 8 },
         false, true, nullptr
     });
     m_checks.last().codeLinesOnly = true;
@@ -492,7 +498,7 @@ void AuditDialog::populateChecks() {
         "trivy_fs", "Trivy Filesystem Scan", trivyDesc, "Security",
         trivyCmd,
         CheckType::Vulnerability, Severity::Major,
-        { /*dropIfContains*/ {}, "", {}, 100 },
+        { .maxLines = 100 },
         hasTrivy && hasJq,   // auto-select when usable
         hasTrivy && hasJq,   // available
         nullptr
@@ -518,21 +524,21 @@ void AuditDialog::populateChecks() {
                  // the line, as in YAML or .env; no call or statement can be one.
                  "|[^[:space:]\"'\\''#,();]{16,}[[:space:]]*(#.*)?$)'",
                  CheckType::Hotspot, Severity::Critical, true,
-                 { /*dropIfContains*/ {"EchoMode", "setPlaceholder",
-                                       "// example", "# example",
-                                       "Config::set", "setAiApiKey",
-                                       "keybinding", "Keybinding",
-                                       "const char",  // string literal pattern names
-                                       "description", "Description",
-                                       "changeme", "YOUR_", "xxxxxxxx",
-                                       "placeholder", "example.com",
-                                       // ANTS-1710 — reading a secret FROM the
-                                       // environment / keychain is the safe
-                                       // idiom, not a hardcoded literal. The
-                                       // call expression trips the ≥16-char arm.
-                                       "getenv", "qEnvironmentVariable",
-                                       "qgetenv", "secretFromKeychain"},
-                   "", {}, 50 },
+                 { .dropIfContains = {"EchoMode", "setPlaceholder",
+                                      "// example", "# example",
+                                      "Config::set", "setAiApiKey",
+                                      "keybinding", "Keybinding",
+                                      "const char",  // string literal pattern names
+                                      "description", "Description",
+                                      "changeme", "YOUR_", "xxxxxxxx",
+                                      "placeholder", "example.com",
+                                      // ANTS-1710 — reading a secret FROM the
+                                      // environment / keychain is the safe
+                                      // idiom, not a hardcoded literal. The
+                                      // call expression trips the ≥16-char arm.
+                                      "getenv", "qEnvironmentVariable",
+                                      "qgetenv", "secretFromKeychain"},
+                   .maxLines = 50 },
                  {"-i",
                   "--include='*.json' --include='*.yaml' --include='*.yml'",
                   "--include='*.toml' --include='*.cfg' --include='*.ini'"});
@@ -566,7 +572,7 @@ void AuditDialog::populateChecks() {
             "Skipped on non-POSIX filesystem", "Security",
             "printf '%s\\n' " + QString("\"%1\"").arg(msg),
             CheckType::Info, Severity::Info,
-            { /*dropIfContains*/ {}, "", {}, 0 },
+            { .maxLines = 0 },
             false, true, nullptr
         });
     }
@@ -577,9 +583,9 @@ void AuditDialog::populateChecks() {
                  "strcpy, gets, mktemp, etc.", "Security",
                  "'\\b(strcpy|strcat|sprintf|vsprintf|gets|mktemp|tmpnam|scanf)\\s*\\('",
                  CheckType::Vulnerability, Severity::Major, true,
-                 { /*dropIfContains*/ {"QString::sprintf", "qsnprintf",
-                                       "snprintf(", "// safe", "/*safe"},
-                   "", {}, 50 });
+                 { .dropIfContains = {"QString::sprintf", "qsnprintf",
+                                      "snprintf(", "// safe", "/*safe"},
+                   .maxLines = 50 });
 
     // Command injection: process-exec APIs. Whitelist legit cases:
     //   - menu.exec / app.exec / dialog.exec are Qt event-loop calls
@@ -596,14 +602,14 @@ void AuditDialog::populateChecks() {
                  "system(), popen(), exec*() with dynamic arguments", "Security",
                  "'\\b(system|popen|execlp|execvp|execl|execv|execle)\\s*\\('",
                  CheckType::Hotspot, Severity::Critical, true,
-                 { /*dropIfContains*/ {".exec(", "app.exec", "menu.exec",
-                                       "dialog.exec", "QApplication",
-                                       "QProcess", "forkpty", "setArguments",
-                                       ", nullptr)", ", NULL)",
-                                       // ANTS-6859 — empty parentheses pass
-                                       // no command (QRandomGenerator::system()).
-                                       "system()"},
-                   "", {}, 30 });
+                 { .dropIfContains = {".exec(", "app.exec", "menu.exec",
+                                      "dialog.exec", "QApplication",
+                                      "QProcess", "forkpty", "setArguments",
+                                      ", nullptr)", ", NULL)",
+                                      // ANTS-6859 — empty parentheses pass
+                                      // no command (QRandomGenerator::system()).
+                                      "system()"},
+                   .maxLines = 30 });
 
     // Python/JS subprocess patterns — separate check
     m_checks.append({
@@ -614,7 +620,7 @@ void AuditDialog::populateChecks() {
         " grep -rnI" + kGrepExcl + " --include='*.js' --include='*.ts'"
         " -E 'child_process\\.exec[^F]' . 2>/dev/null | head -20",
         CheckType::Vulnerability, Severity::Critical,
-        { {}, "", {}, 40 },
+        { .maxLines = 40 },
         true, true, nullptr
     });
     m_checks.last().codeLinesOnly = true;
@@ -623,9 +629,9 @@ void AuditDialog::populateChecks() {
                  "printf-family with non-literal format argument", "Security",
                  "'\\b[fs]?n?printf\\s*\\([^\"]*\\b\\w+\\s*\\)'",
                  CheckType::Vulnerability, Severity::Major, false,
-                 { /*dropIfContains*/ {"printf(\"", "fprintf(stderr, \"",
-                                       "snprintf(", "QString::", "DBGLOG"},
-                   "", {}, 30 });
+                 { .dropIfContains = {"printf(\"", "fprintf(stderr, \"",
+                                      "snprintf(", "QString::", "DBGLOG"},
+                   .maxLines = 30 });
 
     // insecure_http — match every `http://` and lean on the OutputFilter
     // (dropIfContains: localhost / 127.0.0.1 / example.com / schema URLs)
@@ -643,27 +649,27 @@ void AuditDialog::populateChecks() {
                  "'http://'",
                  CheckType::Hotspot, Severity::Minor, true,
                  OutputFilter{
-                   /*dropIfContains*/ {"localhost", "127.0.0.1", "0.0.0.0",
-                                       "example.com", "// comment", "placeholder",
-                                       // Schema / namespace URLs
-                                       "json-schema.org", "www.w3.org",
-                                       "schemas.xmlsoap.org", "tempuri.org",
-                                       "xmlns", "namespace", "XSD",
-                                       // ANTS-1710 — license-header / spec URLs
-                                       // are documentation, not live endpoints;
-                                       // they appear in nearly every source tree
-                                       // and were the dominant insecure_http FP.
-                                       "apache.org/licenses", "gnu.org/licenses",
-                                       "creativecommons.org",
-                                       "opensource.org/licenses",
-                                       "mozilla.org/MPL", "purl.org",
-                                       "docbook.org", "oasis-open.org",
-                                       "schemas.android.com"},
-                   "", {}, 30,
-                   /*dropIfContextContains*/ {"startsWith(\"http",
-                                              "startsWith(QStringLiteral(\"http",
-                                              "startsWith(QLatin1String(\"http"},
-                   /*contextWindow*/ 5 },
+                   .dropIfContains = {"localhost", "127.0.0.1", "0.0.0.0",
+                                      "example.com", "// comment", "placeholder",
+                                      // Schema / namespace URLs
+                                      "json-schema.org", "www.w3.org",
+                                      "schemas.xmlsoap.org", "tempuri.org",
+                                      "xmlns", "namespace", "XSD",
+                                      // ANTS-1710 — license-header / spec URLs
+                                      // are documentation, not live endpoints;
+                                      // they appear in nearly every source tree
+                                      // and were the dominant insecure_http FP.
+                                      "apache.org/licenses", "gnu.org/licenses",
+                                      "creativecommons.org",
+                                      "opensource.org/licenses",
+                                      "mozilla.org/MPL", "purl.org",
+                                      "docbook.org", "oasis-open.org",
+                                      "schemas.android.com"},
+                   .maxLines = 30,
+                   .dropIfContextContains = {"startsWith(\"http",
+                                             "startsWith(QStringLiteral(\"http",
+                                             "startsWith(QLatin1String(\"http"},
+                   .contextWindow = 5 },
                  {"--include='*.json' --include='*.yaml' --include='*.yml'",
                   "--include='*.toml' --include='*.xml' --include='*.cfg'"});
 
@@ -677,7 +683,7 @@ void AuditDialog::populateChecks() {
         " -E '\\beval\\s*\\(' . 2>/dev/null | head -20;"
         " grep -rnI" + kGrepExcl + " --include='*.php' -E '\\b(unserialize|eval)\\s*\\(' . 2>/dev/null | head -20",
         CheckType::Vulnerability, Severity::Critical,
-        { {}, "", {}, 40 },
+        { .maxLines = 40 },
         true, true, nullptr
     });
     m_checks.last().codeLinesOnly = true;
@@ -694,12 +700,13 @@ void AuditDialog::populateChecks() {
                  "'\\b((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}"
                  "(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\b'",
                  CheckType::Hotspot, Severity::Minor, false,
-                 { /*dropIfContains*/ {"127.0.0.1", "0.0.0.0", "255.255",
-                                       "example", "version", "license",
-                                       "Version", "Copyright"},
+                 { .dropIfContains = {"127.0.0.1", "0.0.0.0", "255.255",
+                                      "example", "version", "license",
+                                      "Version", "Copyright"},
                    // Drop likely version strings: e.g. "v1.2.3.4" or "1.2.3.4"
                    // following a letter/VersionString keyword.
-                   R"(version|Version|VERSION)", {}, 20 });
+                   .dropIfMatches = R"(version|Version|VERSION)",
+                   .maxLines = 20 });
 
     addFindCheck("env_files", "Exposed Environment Files",
                  ".env, credentials, key files in repo", "Security",
@@ -725,13 +732,13 @@ void AuditDialog::populateChecks() {
                  "MD5, SHA1, DES, RC4, ECB mode usage", "Security",
                  "'\\b(md5|sha1|des|rc4|ecb)\\b'",
                  CheckType::Vulnerability, Severity::Major, false,
-                 { /*dropIfContains*/ {"git", "checksum", "Checksum",
-                                       "hash file", "file hash",
-                                       "integrity", "etag", "ETag",
-                                       "cache key", "cacheKey",
-                                       "content hash", "contentHash",
-                                       "md5sum"},
-                   "", {}, 30 });
+                 { .dropIfContains = {"git", "checksum", "Checksum",
+                                      "hash file", "file hash",
+                                      "integrity", "etag", "ETag",
+                                      "cache key", "cacheKey",
+                                      "content hash", "contentHash",
+                                      "md5sum"},
+                   .maxLines = 30 });
 
     // ssh_argv_dash_host — CVE-2017-1000117 class: when ssh argv is constructed
     // by shellQuoting a user-controlled host token, a host that begins with "-"
@@ -752,17 +759,16 @@ void AuditDialog::populateChecks() {
                  "'<<\\s*shellQuote\\s*\\([^)]*\\bhost\\b'",
                  CheckType::Vulnerability, Severity::Major, true,
                  OutputFilter{
-                   /*dropIfContains*/ {},
-                   "", {}, 30,
-                   /*dropIfContextContains*/ {"<< \"--\"", "<< QStringLiteral(\"--\")"},
-                   /*contextWindow*/ 5 });
+                   .maxLines = 30,
+                   .dropIfContextContains = {"<< \"--\"", "<< QStringLiteral(\"--\")"},
+                   .contextWindow = 5 });
 
     // ========== Git (if applicable) ==========
     if (m_detectedTypes.contains("Git")) {
         m_checks.append({
             "git_status", "Uncommitted Changes",
             "git status --short", "Git", "git status --short 2>/dev/null",
-            CheckType::Info, Severity::Info, { {}, "", {}, 0 },
+            CheckType::Info, Severity::Info, { .maxLines = 0 },
             true, true, nullptr
         });
 
@@ -771,7 +777,7 @@ void AuditDialog::populateChecks() {
             "Merged and unmerged branches", "Git",
             "echo '=== Unmerged ===' && git branch -v --no-merged 2>/dev/null"
             " && echo '=== Merged (can delete) ===' && git branch -v --merged 2>/dev/null | grep -v '^\\*'",
-            CheckType::Info, Severity::Info, { {}, "", {}, 0 },
+            CheckType::Info, Severity::Info, { .maxLines = 0 },
             false, true, nullptr
         });
 
@@ -782,7 +788,7 @@ void AuditDialog::populateChecks() {
             " | git cat-file --batch-check='%(objecttype) %(objectsize) %(rest)' 2>/dev/null"
             " | awk '$1==\"blob\" && $2>1048576 {printf \"%.1fMB %s\\n\", $2/1048576, $3}'"
             " | sort -rn | head -20",
-            CheckType::CodeSmell, Severity::Minor, { {}, "", {}, 20 },
+            CheckType::CodeSmell, Severity::Minor, { .maxLines = 20 },
             false, true, nullptr
         });
 
@@ -798,10 +804,11 @@ void AuditDialog::populateChecks() {
             " grep -q 'PRIVATE KEY' \"$f\" 2>/dev/null || continue;; esac;"
             " printf '%s\\n' \"$f\"; done",
             CheckType::Vulnerability, Severity::Critical,
-            { {"example", "template", "sample", "test", "mock", "lock", "CLAUDE.md",
-               "settings.local.json" /* Claude Code perms, not secrets */,
-               ".github/workflows/" /* ANTS-6896: CI config, e.g. secret-scan.yml */},
-              R"(\.(c|cc|cpp|cxx|h|hh|hpp|hxx|py|js|ts|go|rs|lua|java|sh|md)$)", {}, 20 },
+            { .dropIfContains = {"example", "template", "sample", "test", "mock", "lock", "CLAUDE.md",
+                                 "settings.local.json" /* Claude Code perms, not secrets */,
+                                 ".github/workflows/" /* ANTS-6896: CI config, e.g. secret-scan.yml */},
+              .dropIfMatches = R"(\.(c|cc|cpp|cxx|h|hh|hpp|hxx|py|js|ts|go|rs|lua|java|sh|md)$)",
+              .maxLines = 20 },
             false, true, nullptr
         });
     }
@@ -831,7 +838,7 @@ void AuditDialog::populateChecks() {
             // vendored FPs). New presets now self-exclude.
             + AuditEngine::cppcheckIgnoreShellExpr() +
             " -j$(nproc) . 2>&1 | head -100",
-            CheckType::Bug, Severity::Major, { {}, "", {}, 100 },
+            CheckType::Bug, Severity::Major, { .maxLines = 100 },
             toolExists("cppcheck"), toolExists("cppcheck"), nullptr
         });
         m_checks.last().timeoutMs = 60000;  // AST per TU; per-TU latency dominates
@@ -847,7 +854,7 @@ void AuditDialog::populateChecks() {
             // (ANTS-1709 centralisation / ANTS-1707 root cause).
             + AuditEngine::cppcheckIgnoreShellExpr() +
             " . 2>&1 | head -50",
-            CheckType::CodeSmell, Severity::Minor, { {}, "", {}, 50 },
+            CheckType::CodeSmell, Severity::Minor, { .maxLines = 50 },
             false, toolExists("cppcheck"), nullptr
         });
         m_checks.last().timeoutMs = 60000;  // unusedFunction is single-threaded whole-program
@@ -894,7 +901,7 @@ void AuditDialog::populateChecks() {
             // a finding. ANTS-6863 — the filter's cap of 100 is the only cap:
             // a `head` in the command would count those padding lines.
             CheckType::CodeSmell, Severity::Minor,
-            { {}, R"(^(?!\S+:\d+:\d+: (?:warning|error): |clang-tidy: ))", {}, 100 },
+            { .dropIfMatches = R"(^(?!\S+:\d+:\d+: (?:warning|error): |clang-tidy: ))", .maxLines = 100 },
             false, hasClangTidy && !tidyBuildDir.isEmpty(), nullptr
         });
         m_checks.last().timeoutMs = 60000;  // re-parses every TU; worse on Qt-heavy code
@@ -934,7 +941,7 @@ void AuditDialog::populateChecks() {
             " && cmake -S . -B \"$d\" -DCMAKE_CXX_FLAGS='-Wall -Wextra -Wno-unused-parameter' >/dev/null 2>&1"
             " && cmake --build \"$d\" -j$(( ($(nproc)+3)/4 )) 2>&1 | grep -E '(warning:|error:)' | head -60;"
             " fi",
-            CheckType::Bug, Severity::Major, { {}, "", {}, 60 },
+            CheckType::Bug, Severity::Major, { .maxLines = 60 },
             false, true, nullptr
         });
         m_checks.last().timeoutMs = 20 * 60 * 1000;  // a full build is the whole job; the check is opt-in
@@ -970,19 +977,19 @@ void AuditDialog::populateChecks() {
                          "\\([[:space:]]*(nullptr|NULL)?[[:space:]]*\\))"
                          "|\\b(malloc|calloc|realloc)\\b'",
                          CheckType::CodeSmell, Severity::Minor, false,
-                         { /*dropIfContains*/ {
+                         { .dropIfContains = {
                                "unique_ptr", "shared_ptr", "make_unique", "make_shared",
                                "nothrow", "placement",
                                "Q_NEW", "qMalloc"
-                           }, "", {}, 30 }, {}, cppOnly);
+                           }, .maxLines = 30 }, {}, cppOnly);
         } else {
             addGrepCheck("memory_patterns", "Memory Management Patterns",
                          "new/malloc without smart pointers", "C/C++",
                          "'\\b(new |malloc|calloc|realloc)\\b'",
                          CheckType::CodeSmell, Severity::Minor, false,
-                         { {"unique_ptr", "shared_ptr", "make_unique", "make_shared",
-                            "delete", "free", "RAII", "nothrow", "placement"},
-                           "", {}, 30 }, {}, cppOnly);
+                         { .dropIfContains = {"unique_ptr", "shared_ptr", "make_unique", "make_shared",
+                                              "delete", "free", "RAII", "nothrow", "placement"},
+                           .maxLines = 30 }, {}, cppOnly);
         }
     }
 
@@ -1040,11 +1047,11 @@ void AuditDialog::populateChecks() {
                                                          ? "build" : clazyBuildDir),
             CheckType::Bug, Severity::Major,
             // Filter out clang/clazy driver noise; keep warning lines with check tags.
-            { /*dropIfContains*/ {"In file included from", "error generated",
-                                  "warnings generated", "warning generated",
-                                  "unknown warning option", "Processing file",
-                                  "[-Wclazy-qt-keywords]"},
-              "", {}, 100 },
+            { .dropIfContains = {"In file included from", "error generated",
+                                 "warnings generated", "warning generated",
+                                 "unknown warning option", "Processing file",
+                                 "[-Wclazy-qt-keywords]"},
+              .maxLines = 100 },
             hasClazy && !clazyBuildDir.isEmpty(),
             hasClazy && !clazyBuildDir.isEmpty(),
             nullptr
@@ -1071,12 +1078,12 @@ void AuditDialog::populateChecks() {
                      "'QDesktopServices::openUrl'",
                      CheckType::Vulnerability, Severity::Major, true,
                      OutputFilter{
-                       /*dropIfContains*/ {"scheme() ==", "validScheme",
-                                           "allowScheme", "isLocal",
-                                           "https://", "QUrl::TolerantMode",
-                                           "fromLocalFile"},
-                       "", {}, 20,
-                       /*dropIfContextContains*/ {
+                       .dropIfContains = {"scheme() ==", "validScheme",
+                                          "allowScheme", "isLocal",
+                                          "https://", "QUrl::TolerantMode",
+                                          "fromLocalFile"},
+                       .maxLines = 20,
+                       .dropIfContextContains = {
                            "startsWith(\"http", "startsWith(\"https",
                            "startsWith(\"file", "startsWith(\"mailto",
                            "startsWith(\"ftp", "// ants-audit: scheme-validated",
@@ -1084,7 +1091,7 @@ void AuditDialog::populateChecks() {
                            "QUrl(\"http", "QUrl(\"https", "QUrl(\"file",
                            "QUrl(\"mailto", "QUrl(\"ftp",
                            "QUrl::fromUserInput", "QUrl::fromLocalFile"},
-                       /*contextWindow*/ 5 });
+                       .contextWindow = 5 });
 
         // Unbounded callback payloads. Detects PTY / OSC / IPC byte buffers
         // forwarded straight into a user-supplied `*Callback(...)` without a
@@ -1110,15 +1117,15 @@ void AuditDialog::populateChecks() {
                      "'\\w*[Cc]allback\\s*\\(.*QString::fromUtf8\\([^)]*\\.c_str\\(\\)'",
                      CheckType::Vulnerability, Severity::Major, true,
                      OutputFilter{
-                       /*dropIfContains*/ {".left(", ".truncate(", ".mid(",
-                                           ".chopped(", ".chop("},
-                       "", {}, 30,
-                       /*dropIfContextContains*/ {".truncate(", ".left(",
-                                                  ".chopped(", ".chop(",
-                                                  "constexpr int kMax",
-                                                  "constexpr size_t kMax",
-                                                  ".size() <=", ".size() <"},
-                       /*contextWindow*/ 10 });
+                       .dropIfContains = {".left(", ".truncate(", ".mid(",
+                                          ".chopped(", ".chop("},
+                       .maxLines = 30,
+                       .dropIfContextContains = {".truncate(", ".left(",
+                                                 ".chopped(", ".chop(",
+                                                 "constexpr int kMax",
+                                                 "constexpr size_t kMax",
+                                                 ".size() <=", ".size() <"},
+                       .contextWindow = 10 });
 
         // QNetworkReply 3-arg lambda lifetime trap. Matches the dangerous
         // shape from the pre-0.6.5 AiDialog incident: a 3-arg connect to a
@@ -1161,10 +1168,10 @@ void AuditDialog::populateChecks() {
                      "'\\.loadFromData\\s*\\('",
                      CheckType::Vulnerability, Severity::Minor, true,
                      OutputFilter{
-                       /*dropIfContains*/ {"image-peek-ok"},
-                       "", {}, 30,
-                       /*dropIfContextContains*/ {"QImageReader"},
-                       /*contextWindow*/ 5 });
+                       .dropIfContains = {"image-peek-ok"},
+                       .maxLines = 30,
+                       .dropIfContextContains = {"QImageReader"},
+                       .contextWindow = 5 });
 
         // setPermissions_pair_no_helper — hygiene rule. The 0.7.7 audit pass
         // consolidated 11 copies of `setPermissions(ReadOwner | WriteOwner)`
@@ -1237,9 +1244,9 @@ void AuditDialog::populateChecks() {
             " --exclude .audit_cache --exclude vendor"
             " . 2>&1 | head -120",
             CheckType::Vulnerability, Severity::Major,
-            { /*dropIfContains*/ {"❯", "Scan Status", "Scanning", "Ran ",
-                                  "Scan complete", "files scanned"},
-              "", {}, 120 },
+            { .dropIfContains = {"❯", "Scan Status", "Scanning", "Ran ",
+                                 "Scan complete", "files scanned"},
+              .maxLines = 120 },
             false, true, nullptr
         });
         m_checks.last().timeoutMs = 90000;  // rule-pack compile + AST walk over the tree
@@ -1263,7 +1270,7 @@ void AuditDialog::populateChecks() {
             "ast_grep", "ast-grep (structural search)",
             "Tree-sitter AST patterns (sgconfig.yml)", "Security",
             "ast-grep scan 2>&1 | head -100",
-            CheckType::Bug, Severity::Major, { {}, "", {}, 100 },
+            CheckType::Bug, Severity::Major, { .maxLines = 100 },
             true, true, nullptr
         });
     }
@@ -1283,9 +1290,9 @@ void AuditDialog::populateChecks() {
             "Security",
             "osv-scanner scan source --recursive . 2>&1 | tail -80",
             CheckType::Vulnerability, Severity::Critical,
-            { /*dropIfContains*/ {"Scanning dir", "Scanned ", "No issues",
-                                  "Loaded ", "--- Ended "},
-              "", {}, 80 },
+            { .dropIfContains = {"Scanning dir", "Scanned ", "No issues",
+                                 "Loaded ", "--- Ended "},
+              .maxLines = 80 },
             true, true, nullptr
         });
         m_checks.last().timeoutMs = 120000;  // network-bound by OSV.dev rate limits
@@ -1307,8 +1314,8 @@ void AuditDialog::populateChecks() {
             "--exclude-paths=<(printf '%s\\n' build .git node_modules .audit_cache vendor) "
             ". 2>&1 | tail -60",
             CheckType::Vulnerability, Severity::Blocker,
-            { /*dropIfContains*/ {"🐷", "TruffleHog", "no credentials", "chunks"},
-              "", {}, 60 },
+            { .dropIfContains = {"🐷", "TruffleHog", "no credentials", "chunks"},
+              .maxLines = 60 },
             false, true, nullptr
         });
         m_checks.last().timeoutMs = 120000;  // verifies each hit live
@@ -1326,7 +1333,7 @@ void AuditDialog::populateChecks() {
             "find . -type f \\( -name 'Dockerfile' -o -name 'Dockerfile.*' "
             "-o -name '*.Dockerfile' \\)" + kFindExcl +
             " -print0 2>/dev/null | xargs -0 -r hadolint --no-color 2>&1 | head -80",
-            CheckType::CodeSmell, Severity::Minor, { {}, "", {}, 80 },
+            CheckType::CodeSmell, Severity::Minor, { .maxLines = 80 },
             hasHadolint, hasHadolint, nullptr
         });
     }
@@ -1351,10 +1358,10 @@ void AuditDialog::populateChecks() {
             "--soft-fail --skip-path build --skip-path node_modules "
             "--skip-path .audit_cache --skip-path vendor 2>&1 | tail -120",
             CheckType::Hotspot, Severity::Major,
-            { /*dropIfContains*/ {"_     _", " By bridgecrew.io", "version: ",
-                                  "Update available", "Passed checks:",
-                                  "Skipped checks:"},
-              "", {}, 120 },
+            { .dropIfContains = {"_     _", " By bridgecrew.io", "version: ",
+                                 "Update available", "Passed checks:",
+                                 "Skipped checks:"},
+              .maxLines = 120 },
             // ANTS-6696 — off by default: the project's .checkov.yaml can set
             // external-checks-dir to Python checks the project supplies.
             false, true, nullptr
@@ -1369,7 +1376,7 @@ void AuditDialog::populateChecks() {
             hasPylint ? "Error-level checks" : "(pylint not installed)", "Python",
             "find . -name '*.py'" + kFindExcl + " | head -20"
             " | xargs pylint --errors-only 2>&1 | head -100",
-            CheckType::Bug, Severity::Major, { {}, "", {}, 100 },
+            CheckType::Bug, Severity::Major, { .maxLines = 100 },
             // ANTS-6446 — off by default: the project's pylint config can
             // run Python (init-hook, load-plugins).
             false, hasPylint, nullptr
@@ -1384,7 +1391,7 @@ void AuditDialog::populateChecks() {
             "bandit -r . -q --exclude=./build,./build-test,./node_modules,./.audit_cache"
             + banditSkip +
             " 2>&1 | head -100",
-            CheckType::Vulnerability, Severity::Critical, { {}, "", {}, 100 },
+            CheckType::Vulnerability, Severity::Critical, { .maxLines = 100 },
             hasBandit, hasBandit, nullptr
         });
         const bool hasMypy = toolExists("mypy");
@@ -1392,7 +1399,7 @@ void AuditDialog::populateChecks() {
             "mypy", "mypy Type Check",
             hasMypy ? "Static type analysis" : "(mypy not installed)", "Python",
             "mypy . --ignore-missing-imports 2>&1 | tail -20",
-            CheckType::CodeSmell, Severity::Minor, { {}, "", {}, 20 },
+            CheckType::CodeSmell, Severity::Minor, { .maxLines = 20 },
             false, hasMypy, nullptr
         });
         const bool hasRuff = toolExists("ruff");
@@ -1400,7 +1407,7 @@ void AuditDialog::populateChecks() {
             "ruff", "Ruff Linter",
             hasRuff ? "Fast Python linting" : "(ruff not installed)", "Python",
             "ruff check . 2>&1 | head -80",
-            CheckType::CodeSmell, Severity::Minor, { {}, "", {}, 80 },
+            CheckType::CodeSmell, Severity::Minor, { .maxLines = 80 },
             hasRuff, hasRuff, nullptr
         });
     }
@@ -1412,21 +1419,21 @@ void AuditDialog::populateChecks() {
             "npm_audit", "npm Dependency Audit",
             hasNpm ? "Check for known vulnerabilities" : "(npm not installed)", "JavaScript",
             "npm audit --production 2>&1 | tail -30",
-            CheckType::Vulnerability, Severity::Major, { {}, "", {}, 30 },
+            CheckType::Vulnerability, Severity::Major, { .maxLines = 30 },
             hasNpm, hasNpm, nullptr
         });
         m_checks.append({
             "eslint", "ESLint Analysis",
             hasNpm ? "Lint JavaScript/TypeScript" : "(npm not installed)", "JavaScript",
             "npx eslint . --max-warnings=50 2>&1 | head -100",
-            CheckType::CodeSmell, Severity::Minor, { {}, "", {}, 100 },
+            CheckType::CodeSmell, Severity::Minor, { .maxLines = 100 },
             false, hasNpm, nullptr
         });
         m_checks.append({
             "outdated_deps", "Outdated Dependencies",
             hasNpm ? "Check for outdated npm packages" : "(npm not installed)", "JavaScript",
             "npm outdated 2>&1 | head -30",
-            CheckType::CodeSmell, Severity::Minor, { {}, "", {}, 30 },
+            CheckType::CodeSmell, Severity::Minor, { .maxLines = 30 },
             false, hasNpm, nullptr
         });
     }
@@ -1438,7 +1445,7 @@ void AuditDialog::populateChecks() {
             "cargo_clippy", "Cargo Clippy",
             hasCargo ? "Rust lint checks" : "(cargo not installed)", "Rust",
             "cargo clippy 2>&1 | head -100",
-            CheckType::CodeSmell, Severity::Minor, { {}, "", {}, 100 },
+            CheckType::CodeSmell, Severity::Minor, { .maxLines = 100 },
             // ANTS-6446 — off by default: building runs the project's
             // build.rs and procedural macros.
             false, hasCargo, nullptr
@@ -1448,7 +1455,7 @@ void AuditDialog::populateChecks() {
             "cargo_audit", "Cargo Audit",
             hasAudit ? "Dependency vulnerability scan" : "(cargo-audit not installed)", "Rust",
             "cargo audit 2>&1 | head -100",
-            CheckType::Vulnerability, Severity::Major, { {}, "", {}, 100 },
+            CheckType::Vulnerability, Severity::Major, { .maxLines = 100 },
             hasAudit, hasAudit, nullptr
         });
     }
@@ -1460,7 +1467,7 @@ void AuditDialog::populateChecks() {
             "go_vet", "Go Vet",
             hasGo ? "Report likely mistakes" : "(go not installed)", "Go",
             "go vet ./... 2>&1 | head -100",
-            CheckType::Bug, Severity::Major, { {}, "", {}, 100 },
+            CheckType::Bug, Severity::Major, { .maxLines = 100 },
             hasGo, hasGo, nullptr
         });
         const bool hasVuln = toolExists("govulncheck");
@@ -1468,7 +1475,7 @@ void AuditDialog::populateChecks() {
             "govulncheck", "Go Vulnerability Check",
             hasVuln ? "Scan dependencies for known vulnerabilities" : "(govulncheck not installed)", "Go",
             "govulncheck ./... 2>&1 | head -50",
-            CheckType::Vulnerability, Severity::Major, { {}, "", {}, 50 },
+            CheckType::Vulnerability, Severity::Major, { .maxLines = 50 },
             false, hasVuln, nullptr
         });
         const bool hasLint = toolExists("golangci-lint");
@@ -1476,7 +1483,7 @@ void AuditDialog::populateChecks() {
             "golangci_lint", "golangci-lint",
             hasLint ? "Comprehensive Go linting" : "(golangci-lint not installed)", "Go",
             "golangci-lint run ./... 2>&1 | head -100",
-            CheckType::CodeSmell, Severity::Minor, { {}, "", {}, 100 },
+            CheckType::CodeSmell, Severity::Minor, { .maxLines = 100 },
             false, hasLint, nullptr
         });
     }
@@ -1488,7 +1495,7 @@ void AuditDialog::populateChecks() {
             "shellcheck", "ShellCheck Analysis",
             hasSC ? "Static analysis for shell scripts" : "(shellcheck not installed)", "Shell",
             "find . -name '*.sh'" + kFindExcl + " -exec shellcheck {} + 2>&1 | head -100",
-            CheckType::Bug, Severity::Major, { {}, "", {}, 100 },
+            CheckType::Bug, Severity::Major, { .maxLines = 100 },
             hasSC, hasSC, nullptr
         });
     }
@@ -1500,7 +1507,7 @@ void AuditDialog::populateChecks() {
             "luacheck", "Luacheck Analysis",
             hasLuacheck ? "Static analysis for Lua scripts" : "(luacheck not installed)", "Lua",
             "find . -name '*.lua'" + kFindExcl + " -exec luacheck {} + 2>&1 | head -100",
-            CheckType::Bug, Severity::Major, { {}, "", {}, 100 },
+            CheckType::Bug, Severity::Major, { .maxLines = 100 },
             // ANTS-6696 — off by default: .luacheckrc is a Lua script run
             // with full access to os and io.
             false, hasLuacheck, nullptr
@@ -1515,8 +1522,11 @@ void AuditDialog::populateChecks() {
             hasSpotbugs ? "Find bug patterns in Java code" : "(spotbugs not installed)", "Java",
             "find . -name '*.class'" + kFindExcl + " | head -1 >/dev/null 2>&1"
             " && spotbugs -textui -effort:max . 2>&1 | head -80 || echo 'No compiled .class files found'",
-            CheckType::Bug, Severity::Major, { {}, "", {}, 80 },
+            CheckType::Bug, Severity::Major, { .maxLines = 80 },
             false, hasSpotbugs, nullptr
         });
     }
 }
+#if defined(__GNUC__)
+#  pragma GCC diagnostic pop
+#endif
