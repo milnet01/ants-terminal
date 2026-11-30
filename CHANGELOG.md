@@ -164,6 +164,18 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`spec_log op:"append_inv"` writes a new invariant in the specs' usual shape: the bullet line, then `*Test:*` and any `*Breaks when:*` line each on its own indented line, with no doubled full stop.** (ANTS-6833)
+
+- **The project audit skips findings in any folder the project's git repository ignores, such as local tool copies or caches. A project without git still uses the fixed skip list.** (ANTS-6894)
+
+- **The audit's file-search checks skip excluded folders such as `node_modules` or `.venv` at any depth, as its text-search checks already did.** (ANTS-6895)
+
+- **The test review no longer flags pytest's `monkeypatch.setenv` as a leaked environment change; a bare `os.putenv` is still flagged.** (ANTS-6901)
+
+- **`find_definition` and `find_caller` find NASM labels, macros and `equ` constants, and top-level YAML keys, matching what `file_outline` lists. The `lang` filter accepts `asm` and `yaml`.** (ANTS-6803)
+
+- **`doc_symbols` and `doc_lint` no longer flag a name written in a tracked config, installer or workflow file (a `.wxs` attribute, a CI variable) as an unresolved symbol.** (ANTS-6834)
+
 - **Autocomplete suggests the command you ran most recently first, not the one you first ran long ago** (ANTS-6815)
 
 - **read_region keeps its memory bound when a very long line is packed with private-key markers** (ANTS-7137)

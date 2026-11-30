@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7153 -->
+<!-- ants-roadmap-id-high-water: ANTS=7158 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -74396,7 +74396,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   Source: self-found-2026-11-13 (ANTS-5526 fold-back).
   Lanes: mcp.
 
-- 📋 [ANTS-6833] **spec_log op:append_inv puts a passed test clause on its own line, in the spec's existing invariant shape.**
+- ✅ [ANTS-6833] **spec_log op:append_inv puts a passed test clause on its own line, in the spec's existing invariant shape.**
   Seen 2026-11-18 adding ANTS-5773 INV-16 (body ending "(ANTS-6832)."; test
   arg holding "*Test:* ..." then a newline and "  *Breaks when:* ...").
   The verb appended ". " plus the test text to the body's line, giving
@@ -74620,7 +74620,7 @@ suppression that survives line drift.
   Source: ANTS-6857 follow-up 2026-11-21.
   Lanes: auditdialog.
 
-- 📋 [ANTS-6894] **Audit's find and grep checks skip the folders a git repository ignores.**
+- ✅ [ANTS-6894] **Audit's find and grep checks skip the folders a git repository ignores.**
   On Vestige (v0.7.115) one gitignored .ci-tools/ folder (local CMake
   copies) produced the report's only BLOCKER (CMake's public
   Windows_TemporaryKey.pfx template, env_files) and about 100 other
@@ -74635,7 +74635,7 @@ suppression that survives line drift.
   Source: Vestige_Ants_MCP_Feedback.md (Vestige audit triage 2026-11-22).
   Lanes: audit-engine.
 
-- 📋 [ANTS-6895] **Audit's find-check exclusions match an excluded folder at any depth, as grep's --exclude-dir does.**
+- ✅ [ANTS-6895] **Audit's find-check exclusions match an excluded folder at any depth, as grep's --exclude-dir does.**
   findExcludeExpr() (src/auditengine.cpp) builds -not -path
   './<dir>/*' for every excluded name except __pycache__, so only a
   top-level folder is skipped (read 2026-11-22). Vestige's
@@ -74676,6 +74676,27 @@ suppression that survives line drift.
   Kind: fix.
   Source: Vestige_Ants_MCP_Feedback.md (Vestige audit triage 2026-11-22).
   Lanes: audit-engine, claude-integration.
+
+- 📋 [ANTS-7154] **audit_run's whole-tree tool runs skip the folders a git repository ignores, as the audit dialog now does.**
+  Found fixing ANTS-6894 (2026-11-30). The dialog drops findings under
+  AuditEngine::gitIgnoredDirs(); src/auditrunner.cpp's kExclusions is a
+  fixed list and is not git-aware. Reuse gitIgnoredDirs + inIgnoredDir
+  in the runner's finding filter. Check: a Vestige-shaped .ci-tools/
+  folder in .gitignore yields no audit_run finding.
+  **Layman:** The audit command other sessions call still scans folders git ignores, though the audit window no longer does.
+  Kind: fix.
+  Source: self-found-2026-11-30 (ANTS-6894 fix).
+  Lanes: auditrunner.
+
+- 📋 [ANTS-7155] **Audit's find checks skip a nested build folder, as grep's --exclude-dir already does.**
+  Found fixing ANTS-6895 (2026-11-30). findExcludeExpr keeps the build
+  glob family anchored top-level ('./build/*', './build-*/*') while
+  grep's --exclude-dir skips build at any depth. Decide whether a nested
+  build/ is ever source; if not, match '*/build/*' and '*/build-*/*'.
+  **Layman:** The audit's file-search checks skip build folders only at the top of a project, so a nested one is still scanned.
+  Kind: fix.
+  Source: self-found-2026-11-30 (ANTS-6895 fix).
+  Lanes: audit-engine.
 
 ### ⚡ Other improvements (performance, security, optimisations)
 
@@ -93153,7 +93174,7 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: security.
   Source: Snatch_Ants_MCP_Feedback.md (snatch full review 2026-11-23).
 
-- 📋 [ANTS-6901] **test_audit_partition's setenv_call pre-pass skips pytest's monkeypatch.setenv and monkeypatch.delenv, which undo themselves.**
+- ✅ [ANTS-6901] **test_audit_partition's setenv_call pre-pass skips pytest's monkeypatch.setenv and monkeypatch.delenv, which undo themselves.**
   Snatch, 2026-11-23: 29 of 32 pre-pass candidates were
   monkeypatch.setenv hits; 1 of 32 held. Fix: drop monkeypatch.* calls
   (and pytest's other auto-undone fixtures) from the setenv_call
@@ -94002,13 +94023,15 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: Pressless feedback 2026-11-17.
 
-- 📋 [ANTS-6803] **find_definition and find_caller resolve NASM labels and YAML keys, as file_outline now does.**
+- ✅ [ANTS-6803] **find_definition and find_caller resolve NASM labels and YAML keys, as file_outline now does.**
   ANTS-6801 taught file_outline and CodebaseIndex::isIndexableSuffix
   NASM (.asm/.nasm/.inc), CMake and YAML. SymbolQuery::langForExt maps
   .cmake only, so find_definition answers nothing for a NASM label or a
   YAML key that file_outline lists. The in-step rule in codebaseindex.cpp
   is that count, outline and symbol query cover the same files. Also
   map Lang::Cmake to Mode::Cmake in similarcode.cpp's modeFor.
+  similarcode.cpp's modeFor needed no Cmake mapping: SimilarCode has its
+  own Lang enum with no Cmake value.
   **Layman:** Jumping to a definition in an assembly or YAML file finds nothing yet, though the file outline now lists those names.
   Kind: fix.
   Source: ANTS-6801 fix, 2026-11-17.
@@ -94022,6 +94045,24 @@ measured Ants adding about 5,250 tokens to every request.
   **Layman:** Container build files are still left out when a review splits a project into parts.
   Kind: enhancement.
   Source: ANTS-6801 fix, 2026-11-17.
+  Lanes: mcp-tools.
+
+- 📋 [ANTS-7156] **find_definition's and find_caller's descriptions name every language they read.**
+  Found fixing ANTS-6803 (2026-11-30). The descriptions still say
+  C++/Python/Lua/Shell/GLSL; CMake (ANTS-5544), NASM and YAML
+  (ANTS-6803) are missing. Mind the 140-char arg cap and McpEagerLoad.
+  **Layman:** Two lookup tools' descriptions list fewer languages than the tools now understand.
+  Kind: doc-fix.
+  Source: self-found-2026-11-30 (ANTS-6803 fix).
+  Lanes: mcp-tools.
+
+- 📋 [ANTS-7157] **find_caller does not count a name written only in a comment as a call.**
+  Found fixing ANTS-6803 (2026-11-30). find_caller matches the raw
+  line in every language; only the first-use lookup strips comments
+  (ANTS-5357). Run the same comment blanking before the caller match.
+  **Layman:** Finding where a function is used still lists lines where its name only appears in a comment.
+  Kind: fix.
+  Source: self-found-2026-11-30 (ANTS-6803 fix).
   Lanes: mcp-tools.
 
 ### Ants MCP feedback from CC sessions — 2026-11-18 triage
@@ -94141,7 +94182,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: DeFragR_Ants_MCP_Feedback.md 2026-11-18.
   Lanes: changelog-feedback.
 
-- 📋 [ANTS-6834] **doc_symbols does not report a backticked config key, environment variable or external API name as an unresolved symbol.**
+- ✅ [ANTS-6834] **doc_symbols does not report a backticked config key, environment variable or external API name as an unresolved symbol.**
   Album_Builder, 2026-11-18, at 67e661a: doc_lint checks:[doc_symbols]
   gave 25 unresolved_symbol hits over docs/specs/24-windows-bundle.md
   and 28-self-update.md, none real. Shapes: WiX/Inno keys (UpgradeCode,
@@ -94155,6 +94196,10 @@ measured Ants adding about 5,250 tokens to every request.
   candidates, not findings. Check: the two Album_Builder specs give
   no unresolved_symbol for a name present in a tracked file, and a
   truly dead C++ symbol still reports.
+  Fixed with the reporter's first remedy (a name a tracked non-code,
+  non-document file writes is referenced). Names in no tracked file
+  (SSL_CERT_FILE, QNetworkAccessManager) still report; the candidate
+  remedy is filed separately as considered.
   **Layman:** The doc checker stops flagging setting names and outside library names as broken code references.
   Kind: fix.
   Source: album-builder-feedback-2026-11-18.
@@ -94172,6 +94217,18 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: self-found-2026-11-18.
   Lanes: git_state.
+
+- 💭 [ANTS-7158] **doc_symbols reports a bare ALL_CAPS or outside-library name it cannot find as a candidate, not a finding.**
+  The reporter's second remedy on ANTS-6834 (Album_Builder 2026-11-18).
+  ANTS-6834 shipped the first: a name a tracked non-code file writes is
+  referenced. Names in no tracked file (SSL_CERT_FILE,
+  QNetworkAccessManager, AttachConsole) still report. This would partly
+  reverse ANTS-5470, which reads an underscore as marking a real
+  identifier. Needs the user's call.
+  **Layman:** The doc checker could stop flagging names from outside libraries and settings it cannot find anywhere, at the cost of missing some real broken references.
+  Kind: fix.
+  Source: album-builder-feedback-2026-11-18 (ANTS-6834 second remedy).
+  Lanes: docengines.
 
 ### Ants MCP feedback from CC sessions — 2026-11-28 triage
 
