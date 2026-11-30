@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7184 -->
+<!-- ants-roadmap-id-high-water: ANTS=7185 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -81569,6 +81569,22 @@ in each bullet, not just the reporter's symptom.
   Kind: perf.
   Source: user-request-2026-11-19.
   Lanes: tools-ci-gate.
+
+- 📋 [ANTS-7185] **Silence or fix the Qt 6.2 memset size warning in RemoteControl::buildRoadmapBundlesEnvelope.**
+  tools/qt62-guard.sh (Ubuntu 22.04 GCC, Qt 6.2) prints one warning
+  on 2026-11-30: `__builtin_memset` "specified size between
+  18446744065119617024 and 18446744073709551612 exceeds maximum object
+  size", in qarraydataops.h (`*where++ = T()`), inlined from
+  buildRoadmapBundlesEnvelope in remotecontrol_roadmap_query_verb.cpp.
+  The huge size suggests GCC 11 cannot prove a QList resize count is
+  non-negative, which is a known false-positive shape. Decide: prove the
+  count non-negative at the call (an assert or a qsizetype guard), or
+  confirm it is the compiler's and silence it locally. The native build
+  and the suite are clean.
+  **Layman:** The older compiler used to check Qt 6.2 support prints one warning about a memory call in the roadmap bundles code; find out whether it is real and remove it.
+  Kind: fix.
+  Source: qt62-guard-2026-11-30.
+  Lanes: mcp-roadmap-verbs.
 
 ### 🔌 Ants-MCP feedback from CC sessions — 2026-08-14 triage
 
