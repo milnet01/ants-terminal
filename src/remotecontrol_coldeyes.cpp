@@ -435,10 +435,7 @@ static CallerDir canonicalCallerDir(const QString &raw, QString *canon) {
 
 static QJsonObject smErr(const QString &code, const QString &msg,
                          const QString &opStr, const QString &keyEcho) {
-    QJsonObject o;
-    o["ok"]    = false;
-    o["code"]  = code;
-    o["error"] = msg;
+    QJsonObject o = mcp::refusal(code, msg);
     if (!opStr.isEmpty())   o["op"]   = opStr;
     if (!keyEcho.isEmpty()) o["echo"] = ceSanitiseEcho(keyEcho);
     return o;
