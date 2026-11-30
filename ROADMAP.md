@@ -101387,6 +101387,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   baseline_not_green.
   Hot reload: ants-mcpd rebuild; clients see the description on
   reconnect.
+  2026-11-30: the description half shipped with ANTS-6820 (it now names
+  baseline_not_green for a red baseline). Left: the baseline_did_not_run
+  row in mcp-error-codes.md.
   **Layman:** The test-checking tool's notes name the wrong error for a failing test run and leave one error out.
   Kind: doc-fix.
   Source: self-found-2026-11-30 (ANTS-6820 fix).
@@ -117654,13 +117657,15 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: in-session 2026-11-17 (ANTS-1706).
   Lanes: tests.
 
-- 📋 [ANTS-6830] **AI dialog Insert Cmd offers the closing fence ``` as the command when the reply's last fenced block is empty.**
+- ✅ [ANTS-6830] **AI dialog Insert Cmd offers the closing fence ``` as the command when the reply's last fenced block is empty.**
   Found while fixing ANTS-6015. extractAndSanitizeCommand falls back to
   the reply's last non-empty line when the fenced block holds nothing,
   and that line is the closing fence. Before ANTS-6015 the same input
   gave the language tag instead; both are junk. The confirmation dialog
   shows it before anything reaches the shell. Fix: skip fence lines in
   the fallback, or return empty for an empty block.
+  Shipped 2026-11-30: an empty fenced block gives an empty command. A
+  lone unclosed fence is ANTS-7180.
   **Layman:** Asking the AI for a command can offer three backticks instead of nothing when its code box is empty.
   Kind: fix.
   Source: session-2026-11-18-ANTS-6015.
@@ -120691,7 +120696,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-11-17 (ANTS-6130).
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-6819] **last_audit_summary refuses parse_failed for a SARIF with an empty runs[], where its spec's INV-10 owes not_audited.**
+- ✅ [ANTS-6819] **last_audit_summary refuses parse_failed for a SARIF with an empty runs[], where its spec's INV-10 owes not_audited.**
   AuditEngine's SARIF summary returns nullopt for an empty runs[]
   (auditengine.cpp, "INV-10 → not_audited"), and also for a malformed
   report. cmdLastAuditSummary maps every nullopt to parse_failed, so the
@@ -120699,17 +120704,22 @@ reports are asked for separately, each time.
   docs/specs/ANTS-1254-last-audit-summary-mcp-tool.md INV-10 and its § 8
   table say. The INV-10 test checks only the parser's nullopt. Fix: tell
   the two nullopt causes apart, and an end-to-end red test first.
+  Shipped 2026-11-30: summariseSarif reports an empty runs[]; the
+  handler refuses not_audited. Tests Ants6819.*.
   **Layman:** An audit report that ran but holds no results is reported as broken rather than as "not audited".
   Kind: fix.
   Source: in-session-2026-11-17 (ANTS-6131, review row 910).
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-6820] **mutation_probe answers baseline_unreadable for a baseline that parsed but ran nothing, so a caller cannot tell the two apart.**
+- ✅ [ANTS-6820] **mutation_probe answers baseline_unreadable for a baseline that parsed but ran nothing, so a caller cannot tell the two apart.**
   L22 LOW: remotecontrol_workspace.cpp returns code baseline_unreadable
   both when the baseline output does not parse and when it parsed with 0
   passed and 0 failed. Fix: a separate code (e.g. baseline_empty). The
   code is pinned by test_mutation_probe.cpp and callers see it, so the
   change needs its error-code entry and the test moved with it.
+  Shipped 2026-11-30: baseline_empty for a 0/0 baseline;
+  mcp-error-codes.md row added. Test
+  MutationProbe.Ants6820EmptyBaselineHasItsOwnCode.
   **Layman:** The mutation test tool reports "could not read the results" when the tests ran zero cases, which sends the caller looking for the wrong problem.
   Kind: fix.
   Source: review-readability-2026-10-22 L22.

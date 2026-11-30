@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`mutation_probe` refuses a test run that ran no tests with its own code, `baseline_empty`, and says to check the test filter; `baseline_unreadable` now means only that the output could not be read.** (ANTS-6820)
+
 - **The text a new Claude Code session starts with mentions the shared know-how store once, not twice.** (ANTS-6761)
 
 - **Code tidy-up: the audit checks label each output-filter setting by name. No change in behaviour.** (ANTS-6305)
@@ -195,6 +197,10 @@ for security-relevant changes.
   The next query reads the files again.
 
 ### Fixed
+
+- **`last_audit_summary` answers `not_audited` for an audit report that ran but holds no results, as its spec says; a broken report still answers `parse_failed`.** (ANTS-6819)
+
+- **The AI dialog's Insert Cmd offers nothing when the AI's code box is empty, instead of offering three backticks as a command.** (ANTS-6830)
 
 - **`task_priors` ranks a spec higher when the task names its id, now that it reads the id from the start of the spec's file name.** (ANTS-6775)
 
