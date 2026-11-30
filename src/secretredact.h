@@ -294,4 +294,19 @@ inline QRegularExpressionMatch unquotedMarker(const QRegularExpression &re,
     return m;
 }
 
+// ANTS-7146 — where the last match of `re` that unquotedMarker would find
+// starts, or -1. One pass: the backtick count runs forward with the matches.
+inline qsizetype lastUnquotedMarker(const QRegularExpression &re, const QString &line)
+{
+    const qsizetype lastTick = line.lastIndexOf(QLatin1Char('`'));
+    qsizetype at = -1, counted = 0, ticks = 0;
+    for (auto it = re.globalMatch(line); it.hasNext();) {
+        const QRegularExpressionMatch m = it.next();
+        for (; counted < m.capturedStart(); ++counted)
+            if (line.at(counted) == QLatin1Char('`')) ++ticks;
+        if (ticks % 2 == 0 || lastTick < m.capturedEnd()) at = m.capturedStart();
+    }
+    return at;
+}
+
 } // namespace SecretRedact

@@ -740,10 +740,11 @@ TEST(McpReadRegion, Ants7135LongJwtPastTheLookAheadStillBlanks) {
 }
 
 // ANTS-7137 — a cut line packed with alternating key-block markers. Inside a
-// block, END..BEGIN keeps the block open; outside, END..BEGIN..END leaves it
-// closed, which a cap of fewer than three marker runs would get wrong. A
-// 32 MiB such line must not raise peak memory past INV-9's bound, as every
-// marker on it collected used to.
+// block, END..BEGIN keeps the block open; outside, END..BEGIN..END is itself
+// a key line and leaves the block closed. Keeping only the first marker runs
+// gets the first wrong, and keeping only the last marker the second
+// (ANTS-7146). A 32 MiB such line must not raise peak memory past INV-9's
+// bound, as every marker on it collected used to.
 TEST(McpReadRegion, Ants7137LinePackedWithKeyMarkersStaysBounded) {
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
@@ -829,4 +830,41 @@ TEST(McpReadRegion, Ants7138MarkerInInlineCodeIsProse) {
     EXPECT_EQ(linesOf(ReadRegion::extract(p, on)),
               (QStringList{fixture[0], "later prose", key, key, key, key, key,
                            "after", key, key}));
+}
+
+// ANTS-7146 — a line's last key-block marker decides whether a block is open
+// after it. Outside a block, BEGIN..END..BEGIN opens one, so the body after
+// it is blanked; inside, END..BEGIN..END closes it, so the line after it
+// reads verbatim. Each case on a short line, and on a cut line with
+// max_bytes 200 whose markers straddle the kept head (offset 4290) or sit in
+// a drained piece (offset 100000).
+TEST(McpReadRegion, Ants7146LastKeyMarkerDecidesTheBlock) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString kind = QStringLiteral("OPENSSH PRIVATE") + QStringLiteral(" KEY-----");
+    const QString begin = "-----BEGIN " + kind;
+    const QString end = "-----END " + kind;
+    const QString key = QStringLiteral("[REDACTED:private_key]");
+    for (const int offset : {0, 4290, 100000}) {
+        const QString pad(offset, QChar('x'));
+        const QString opens = writeFile(dir, QStringLiteral("o%1.txt").arg(offset), {
+            pad + begin + " MIIEold " + end + " " + begin,   // 1
+            "MIIEkeybodyone",                               // 2
+            end,                                            // 3
+            "after",                                        // 4
+        });
+        const QString closes = writeFile(dir, QStringLiteral("c%1.txt").arg(offset), {
+            begin,                                          // 1
+            "MIIEkeybodytwo",                               // 2
+            pad + end + " " + begin + " MIIEnew " + end,    // 3
+            "after",                                        // 4
+        });
+        ReadRegion::Options o = lineOpts(1, 4);
+        o.maxBytes = 200;
+        o.redactSecrets = true;
+        EXPECT_EQ(linesOf(ReadRegion::extract(opens, o)), (QStringList{key, key, key, "after"}))
+            << "offset " << offset << ": BEGIN..END..BEGIN must leave the block open";
+        EXPECT_EQ(linesOf(ReadRegion::extract(closes, o)), (QStringList{key, key, key, "after"}))
+            << "offset " << offset << ": END..BEGIN..END must leave the block closed";
+    }
 }

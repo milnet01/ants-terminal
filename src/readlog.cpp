@@ -90,8 +90,10 @@ const QRegularExpression &pemEnd() {
 // starting past byte 0 may start inside a block: its lines stay
 // HeadPending until an END marker (inside) or a BEGIN marker (outside)
 // settles them, as SecretRedact::scrubCutPemHead does for one string.
-// Settling rewrites the pem of lines already in `kept`. A marker in an
-// inline code span is prose and counts as neither (ANTS-7138).
+// Settling rewrites the pem of lines already in `kept`. A line holding a
+// marker is inside, and its last marker decides the state after it
+// (ANTS-7146); outside a block, a line with no BEGIN opens none. A marker
+// in an inline code span is prose and counts as neither (ANTS-7138).
 class PemTracker {
 public:
     explicit PemTracker(bool headPending) : m_headPending(headPending) {}
@@ -108,21 +110,16 @@ public:
         const int bAt = b.hasMatch() ? b.capturedStart() : -1;
         const int eAt = e.hasMatch() ? e.capturedStart() : -1;
         if (m_headPending) {
-            if (eAt >= 0 && (bAt < 0 || eAt < bAt)) {
-                settle(kept, Pem::Inside);   // the slice began inside a block
-                m_inBlock = bAt > eAt;       // a new block opens after it
-                return Pem::Inside;
-            }
-            if (bAt < 0) return Pem::HeadPending;
-            settle(kept, Pem::Outside);
+            if (bAt < 0 && eAt < 0) return Pem::HeadPending;
+            // An END first: the slice began inside a block.
+            m_inBlock = eAt >= 0 && (bAt < 0 || eAt < bAt);
+            settle(kept, m_inBlock ? Pem::Inside : Pem::Outside);
         }
-        if (m_inBlock) {
-            if (eAt >= 0)
-                m_inBlock = unquotedMarker(pemBegin(), line, e.capturedEnd()).hasMatch();
-            return Pem::Inside;
-        }
-        if (bAt < 0) return Pem::Outside;
-        m_inBlock = !unquotedMarker(pemEnd(), line, b.capturedEnd()).hasMatch();
+        if (!m_inBlock && bAt < 0) return Pem::Outside;
+        using SecretRedact::lastUnquotedMarker;
+        const qsizetype lastB = lastUnquotedMarker(pemBegin(), line);
+        const qsizetype lastE = lastUnquotedMarker(pemEnd(), line);
+        if (lastB >= 0 || lastE >= 0) m_inBlock = lastB > lastE;
         return Pem::Inside;
     }
 

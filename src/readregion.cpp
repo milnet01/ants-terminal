@@ -650,8 +650,10 @@ SecRange resolveSection(const QString &absPath, const QString &wantSlug) {
 // ANTS-6642 — whether a line sits in a private-key block, which spans lines
 // SecretRedact::scrub sees one at a time. Fed every line from the top of the
 // file, so a region that starts inside a block knows it. A line holding a
-// marker counts as inside, as read_log's tracker does; one in an inline code
-// span is prose and counts as neither (ANTS-7138).
+// marker counts as inside, as read_log's tracker does, and its last marker
+// decides the state after it (ANTS-7146); outside a block, a line with no
+// BEGIN opens none. A marker in an inline code span is prose and counts as
+// neither (ANTS-7138).
 class KeyBlockTracker {
 public:
     bool inside(const QByteArray &raw) {
@@ -661,16 +663,11 @@ public:
         static const QRegularExpression kEnd(
             QStringLiteral("-----END [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----"));
         const QString line = QString::fromUtf8(raw);
-        using SecretRedact::unquotedMarker;
-        if (m_inBlock) {
-            const QRegularExpressionMatch e = unquotedMarker(kEnd, line);
-            if (e.hasMatch())
-                m_inBlock = unquotedMarker(kBegin, line, e.capturedEnd()).hasMatch();
-            return true;
-        }
-        const QRegularExpressionMatch b = unquotedMarker(kBegin, line);
-        if (!b.hasMatch()) return false;
-        m_inBlock = !unquotedMarker(kEnd, line, b.capturedEnd()).hasMatch();
+        using SecretRedact::lastUnquotedMarker;
+        const qsizetype b = lastUnquotedMarker(kBegin, line);
+        if (!m_inBlock && b < 0) return false;
+        const qsizetype e = lastUnquotedMarker(kEnd, line);
+        if (b >= 0 || e >= 0) m_inBlock = b > e;
         return true;
     }
 
@@ -690,7 +687,7 @@ public:
         static const QRegularExpression kMarker(
             QStringLiteral("-----(BEGIN|END) [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----"));
         const QByteArray window = m_carry.isEmpty() ? piece : m_carry + piece;
-        if (m_runs < kMaxRuns && window.contains("PRIVATE KEY")) {
+        if (window.contains("PRIVATE KEY")) {
             auto it = kMarker.globalMatch(QString::fromLatin1(window));
             while (it.hasNext()) {
                 const QRegularExpressionMatch m = it.next();
@@ -707,21 +704,21 @@ public:
         }
     }
     const QByteArray &line() const { return m_line; }
-    void clear() { m_carry.clear(); m_line.clear(); m_runs = 0; }
+    void clear() { m_carry.clear(); m_line.clear(); m_firstBegin.clear(); }
 
 private:
-    // ANTS-7137 — KeyBlockTracker asks of a line only for its first END and
-    // a BEGIN after it, or its first BEGIN and an END after it. A run of
-    // markers of one kind answers both as its first does, and the first
-    // three runs alternate, so they answer both whatever follows. Keeping
-    // only those holds m_line to three markers on a line packed with them.
+    // ANTS-7137, ANTS-7146 — KeyBlockTracker asks of a line only whether it
+    // holds a BEGIN and which kind its last marker is. The first BEGIN and
+    // the latest marker answer both, so m_line holds at most those two on a
+    // line packed with markers.
     void keep(const QRegularExpressionMatch &m) {
-        const bool begin = m.captured(1) == QLatin1String("BEGIN");
-        if (m_runs == kMaxRuns || (m_runs > 0 && begin == m_lastBegin)) return;
-        ++m_runs;
-        m_lastBegin = begin;
-        m_line += ' ';
-        m_line += m.captured().toLatin1();
+        const QByteArray marker = ' ' + m.captured().toLatin1();
+        if (m_firstBegin.isEmpty() && m.captured(1) == QLatin1String("BEGIN")) {
+            m_firstBegin = marker;
+            m_line = marker;
+        } else {
+            m_line = m_firstBegin + marker;
+        }
     }
 
     // ANTS-7125 — a marker the window ends inside: its head, the last bytes
@@ -744,11 +741,9 @@ private:
 
     static constexpr int kLabelTail = 17;  // "PRIVATE KEY BLOCK"
     static constexpr int kCarry = 128;
-    static constexpr int kMaxRuns = 3;
     QByteArray m_carry;
     QByteArray m_line;
-    int m_runs = 0;
-    bool m_lastBegin = false;
+    QByteArray m_firstBegin;  // with its leading space; empty until one
 };
 
 // ANTS-7017 — bytes read past max_bytes + 1 with redaction on, so scrub()

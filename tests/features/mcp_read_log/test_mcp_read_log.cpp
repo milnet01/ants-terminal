@@ -559,6 +559,47 @@ TEST(McpReadLog, Ants7138MarkerInInlineCodeIsProse) {
               (QStringList{"see `-----END " + rsa + "` here", "plain"}));
 }
 
+// B-INV-14 (ANTS-7146) — a line's last key-block marker decides whether a
+// block is open after it. Outside a block, BEGIN..END..BEGIN opens one, so
+// the body after it is blanked; inside, END..BEGIN..END closes it, so the
+// line after it reads verbatim. On a short line, on a skipped oversized
+// line (max_bytes 4096, its markers straddling two pieces), and on the line
+// that settles a since_cursor slice as having begun inside a block.
+TEST(McpReadLog, Ants7146LastKeyMarkerDecidesTheBlock) {
+    QTemporaryDir d;
+    ASSERT_TRUE(d.isValid());
+    const QString key = QStringLiteral("[REDACTED:private_key]");
+    const QString kind = QStringLiteral("RSA PRIVATE") + QStringLiteral(" KEY-----");
+    const QString begin = "-----BEGIN " + kind;
+    const QString end = "-----END " + kind;
+    const QString reopen = begin + " MIIEold " + end + " " + begin;
+    const QString reclose = end + " " + begin + " MIIEnew " + end;
+
+    const QString opens = writeLog(d, "opens.log", {reopen, "MIIEkeybodyone", end, "after"});
+    EXPECT_EQ(linesOf(ReadLog::filter(opens, ReadLog::Options{})),
+              (QStringList{key, key, key, "after"}));
+    const QString closes = writeLog(d, "closes.log", {begin, "MIIEkeybodytwo", reclose, "after"});
+    EXPECT_EQ(linesOf(ReadLog::filter(closes, ReadLog::Options{})),
+              (QStringList{key, key, key, "after"}));
+
+    const QString big(8180, QLatin1Char('x'));
+    ReadLog::Options o; o.maxBytes = 4096;
+    const QString bigOpens = writeLog(d, "big_opens.log",
+                                      {big + " " + reopen, "MIIEkeybodyone", end, "after"});
+    EXPECT_EQ(linesOf(ReadLog::filter(bigOpens, o)), (QStringList{key, key, "after"}))
+        << "an oversized BEGIN..END..BEGIN line must leave the block open";
+    const QString bigCloses = writeLog(d, "big_closes.log",
+                                       {begin, "MIIEkeybodytwo", big + " " + reclose, "after"});
+    EXPECT_EQ(linesOf(ReadLog::filter(bigCloses, o)), (QStringList{key, key, "after"}))
+        << "an oversized END..BEGIN..END line must leave the block closed";
+
+    const QString slice = writeLog(d, "slice.log", {"head", "MIIEkeybodythree", reclose, "after"});
+    ReadLog::Options from; from.hasSinceCursor = true;
+    from.sinceCursor = QStringLiteral("5");   // past "head\n"
+    EXPECT_EQ(linesOf(ReadLog::filter(slice, from)), (QStringList{key, key, "after"}))
+        << "a slice settled by END..BEGIN..END must leave the block closed";
+}
+
 // B-INV-15 (ANTS-6632) — the input and pty categories, which can hold typed
 // passwords, are left out when omitInputPty is set and counted in
 // input_pty_omitted. A line that only mentions "input" is kept.
