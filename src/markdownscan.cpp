@@ -414,4 +414,54 @@ bool isTableDelimiterRow(const QString &line) {
            re.match(s).hasMatch();
 }
 
+QVector<QuoteSpan> quoteSpans(QStringView text) {
+    QVector<QuoteSpan> out;
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        QChar closer;
+        if (text.at(i) == u'"') closer = u'"';
+        else if (text.at(i) == u'“') closer = u'”';
+        else continue;                              // a `”` never opens
+        const qsizetype j = text.indexOf(closer, i + 1);
+        if (j < 0) continue;                        // unclosed: prose
+        out.append({i, j});
+        i = j;
+    }
+    return out;
+}
+
+// ANTS-4706 — blockquote markers fold with the whitespace they sit in.
+//
+// A quotation spanning several lines of a `> ` block matched nothing and came
+// back `not_found` against a document that contains it verbatim, with the
+// markers embedded in the reported text: "...theta iota > kappa lambda...".
+// That is the actionable status, so its natural repair is to edit a passage
+// that was already correct. A blockquote is how this corpus quotes another
+// document at length, so the shape is common.
+//
+// Stripped per LINE and before simplifying, because that is the only place the
+// marker is unambiguous: a leading `>` in markdown IS a blockquote, while a
+// `>` mid-line is prose. Repeated for nesting. doc_citations folds both sides
+// of its comparison and the text it reports through this one function.
+static QString stripBlockquoteMarkers(QStringView in) {
+    if (!in.contains(u'>')) return in.toString();   // the common case, untouched
+    QStringList out;
+    for (QStringView v : in.split(u'\n')) {
+        while (true) {
+            QStringView t = v;
+            while (!t.isEmpty() && (t.front() == u' ' || t.front() == u'\t'))
+                t = t.sliced(1);
+            if (t.isEmpty() || t.front() != u'>') break;
+            v = t.sliced(1);
+        }
+        out.append(v.toString());
+    }
+    return out.join(QLatin1Char('\n'));
+}
+
+QString foldQuotedText(QStringView text) {
+    static const QRegularExpression ws(QStringLiteral("\\s+"));
+    return stripBlockquoteMarkers(text).simplified()
+        .replace(ws, QStringLiteral(" "));
+}
+
 }  // namespace MarkdownScan

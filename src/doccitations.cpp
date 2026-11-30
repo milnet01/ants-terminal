@@ -865,46 +865,9 @@ QString relativeTo(const QString &root, const QString &abs) {
 //      several matches reports `ambiguous` WITH the hit list rather than
 //      guessing — guessing is how a check like this starts producing
 //      confident wrong answers.
-// ANTS-4706 — blockquote markers fold with the whitespace they sit in.
 //
-// A quotation spanning several lines of a `> ` block matched nothing and came
-// back `not_found` against a document that contains it verbatim, with the
-// markers embedded in the reported text: "...theta iota > kappa lambda...".
-// That is the actionable status, so its natural repair is to edit a passage
-// that was already correct -- the same harm ANTS-4696 was filed for, by
-// another route. A blockquote is how this corpus quotes another document at
-// length, so the shape is common.
-//
-// Stripped per LINE and before simplifying, because that is the only place the
-// marker is unambiguous: a leading `>` in markdown IS a blockquote, while a
-// `>` mid-line is prose. Repeated for nesting. Both sides of the comparison
-// call this one function, so the fold is two-sided by construction rather than
-// by remembering -- and the harvested TEXT passes through it too, so a caller
-// copying the reported string into a search gets one that matches.
-static QString dcStripBlockquoteMarkers(const QString &in) {
-    if (!in.contains(QLatin1Char('>'))) return in;   // the common case, untouched
-    QStringList out;
-    const QStringList lines = in.split(QLatin1Char('\n'));
-    out.reserve(lines.size());
-    for (const QString &line : lines) {
-        QStringView v(line);
-        while (true) {
-            QStringView t = v;
-            while (!t.isEmpty() && (t.front() == u' ' || t.front() == u'\t'))
-                t = t.sliced(1);
-            if (t.isEmpty() || t.front() != u'>') break;
-            v = t.sliced(1);
-        }
-        out.append(v.toString());
-    }
-    return out.join(QLatin1Char('\n'));
-}
-
-static QString dcFoldWhitespace(const QString &in) {
-    static const QRegularExpression ws(QStringLiteral("\\s+"));
-    return dcStripBlockquoteMarkers(in).simplified()
-        .replace(ws, QStringLiteral(" "));
-}
+// ANTS-4706 — both sides of the comparison, and the text reported, fold
+// through MarkdownScan::foldQuotedText, which drops blockquote markers.
 
 // The document a quotation is attributed to. Four rules, and each was a defect
 // the same day (ANTS-4637..4640, from two projects' review sessions):
@@ -1110,8 +1073,6 @@ static void dcQuotationPass(QJsonObject &out, const QString &rootCanonical,
                             const QString &docDirRel, const QStringList &prefix,
                             const QVector<bool> &fence, TargetReader &reader,
                             const Options &opts) {
-    static const QRegularExpression quoteRe(
-        QStringLiteral("\u201C([^\u201D]{2,})\u201D|\"([^\"]{2,})\""));
     QJsonArray quotesOut;
     QHash<QString, int> qTally;
     // ANTS-5054 — each attributed document is read and folded once per
@@ -1210,11 +1171,10 @@ static void dcQuotationPass(QJsonObject &out, const QString &rootCanonical,
             }
         }
 
-        auto it = quoteRe.globalMatch(window);
-        while (it.hasNext() && harvested < opts.maxQuotes) {
-            const auto m = it.next();
-            const QString text = dcFoldWhitespace(
-                m.captured(1).isEmpty() ? m.captured(2) : m.captured(1));
+        for (const MarkdownScan::QuoteSpan &qs : MarkdownScan::quoteSpans(window)) {
+            if (harvested >= opts.maxQuotes) break;
+            const QString text = MarkdownScan::foldQuotedText(
+                QStringView(window).sliced(qs.open + 1, qs.close - qs.open - 1));
             if (text.size() < opts.quoteMinChars) continue;  // ordinary prose
 
             // Resolve the match back to its own line before attributing:
@@ -1222,7 +1182,7 @@ static void dcQuotationPass(QJsonObject &out, const QString &rootCanonical,
             // text beside IT, not by the block's first line.
             int k = 0;
             while (k + 1 < lineStarts.size()
-                   && lineStarts.at(k + 1) <= m.capturedStart(0))
+                   && lineStarts.at(k + 1) <= qs.open)
                 ++k;
             const int qLineIdx  = i + k;
             const QString &qLine = prefix.at(qLineIdx);
@@ -1246,7 +1206,7 @@ static void dcQuotationPass(QJsonObject &out, const QString &rootCanonical,
                 // first cell, which is the row's subject by convention.
                 // The scope stops at the row: a preceding row is a
                 // different subject, not a preceding paragraph.
-                const int at = m.capturedStart(0);
+                const int at = int(qs.open);
                 for (const QPair<int, int> &c : cells) {
                     if (at < c.first || at >= c.second) continue;
                     cand = dcDocTokensIn(line.mid(c.first, c.second - c.first));
@@ -1351,7 +1311,7 @@ static void dcQuotationPass(QJsonObject &out, const QString &rootCanonical,
                         QString body;
                         if (tf.open(QIODevice::ReadOnly) &&
                             decodeChecked(tf.readAll(), &body))
-                            folded = {true, dcFoldWhitespace(body)};
+                            folded = {true, MarkdownScan::foldQuotedText(body)};
                     }
                     // ANTS-6634 — a folded body is held only inside the
                     // reader's maxCacheBytes; past it, the next quotation
@@ -1365,7 +1325,7 @@ static void dcQuotationPass(QJsonObject &out, const QString &rootCanonical,
                     // that is present, which is the false negative that
                     // makes the hand-rolled version unsafe.
                     const bool found =
-                        folded.second.contains(dcFoldWhitespace(text));
+                        folded.second.contains(MarkdownScan::foldQuotedText(text));
                     q[QStringLiteral("status")] = found
                         ? QStringLiteral("ok")
                         : QStringLiteral("not_found");

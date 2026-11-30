@@ -1944,6 +1944,30 @@ TEST(DocCitations, Ants4706InlineAngleBracketIsContent) {
         << "…and must survive into the reported text";
 }
 
+// ANTS-6276 — a one-character quotation pairs its own two marks. The old
+// pattern wanted two characters between marks, so `"x"` failed to pair, its
+// closing mark opened a span over the prose after it, and the real quotation
+// that followed was never checked.
+TEST(DocCitations, Ants6276ShortQuotationDoesNotHideTheNextOne) {
+    Fixture fx;
+    fx.write(QStringLiteral("docs/target.md"),
+             "# Target\n\nthis sentence is long enough to be a quotation of the target\n");
+
+    DocCitations::Options opts;
+    opts.quotes = true;
+
+    const QString doc = fx.doc(
+        "Per `docs/target.md`, write \"x\" and then \"this sentence is long "
+        "enough to be a quotation of the target\".\n");
+
+    const QJsonObject r = DocCitations::check(fx.root, doc, opts);
+    const QJsonArray qs = r.value(QStringLiteral("quotes")).toArray();
+    ASSERT_EQ(qs.size(), 1) << qPrintable(render(r));
+    EXPECT_EQ(qs.at(0).toObject().value(QStringLiteral("status")).toString(),
+              QStringLiteral("ok"))
+        << qPrintable(render(r));
+}
+
 
 // ANTS-4748 — a `path::symbol` span resolves to the symbol's line where the path
 // resolves AND the symbol is unique in that file. The entry says where the line

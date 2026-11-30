@@ -918,6 +918,28 @@ TEST(DocIntegrity, Ants4642LinkInsideAQuotationIsNotABrokenLink) {
         << "ANTS-4642: the suppression is counted, not silent";
 }
 
+// ANTS-6276 — a stray closing mark `”` opens no quotation. Any of the three
+// marks used to toggle, so the stray `”` opened a span the next `“` closed,
+// and a link of this document's own between them went unchecked as "quoted".
+// doc_citations never paired it that way; both now share one finder.
+TEST(DocIntegrity, Ants6276StrayClosingCurlyQuoteOpensNoQuotation) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = canon(tmp);
+    ASSERT_TRUE(writeFile(root + "/docs/a.md",
+                          "# T\n"
+                          "\n"
+                          "\xE2\x80\x9CShort\xE2\x80\x9D and a stray \xE2\x80\x9D "
+                          "then [gone](missing.md) sits in prose long enough "
+                          "\xE2\x80\x9Chere\xE2\x80\x9D.\n"));
+
+    DocIntegrity::Suppressed sup;
+    const auto fs = DocIntegrity::check(root, {"docs/a.md"}, {}, nullptr, &sup);
+    EXPECT_TRUE(hasMention(fs, Kind::BrokenLink, QStringLiteral("missing.md")))
+        << render(fs);
+    EXPECT_EQ(sup.quotedLinks, 0);
+}
+
 // ANTS-4643 — a `~/`-prefixed link target.
 //
 // Eight findings on one tree were `[SKILL.md](~/.claude/skills/…/SKILL.md)`

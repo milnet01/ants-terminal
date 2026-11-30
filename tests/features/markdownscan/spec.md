@@ -159,6 +159,13 @@ cover `fenceOpenerChar` and the masking policy through their own behaviour.
   The two consumers this serves are `read_region section=` and
   `file_outline`'s md mode — same reason as INV-13's hoist: they must not
   disagree about what a heading is.
+- **INV-15** (ANTS-6276) — `quoteSpans` pairs a straight `"` with the next
+  `"`, and a curly `“` only with `”`; a `”` never opens a quotation, and an
+  unclosed mark hides no later one. `foldQuotedText` drops each line's leading
+  blockquote markers and folds whitespace. `doc_integrity` and
+  `doc_citations` both use the two, so they agree about where a quotation
+  starts and ends and how long it is. *Test:*
+  `MarkdownScan.QuoteSpansPairByOpeningMark`.
 
 ## Test
 

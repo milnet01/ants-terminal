@@ -577,3 +577,23 @@ TEST(MarkdownScanFenceRun, TildeShortCloserDoesNotClose) {
     EXPECT_TRUE(m[2])  << "the heading stays inside the block";
     EXPECT_FALSE(m[4]) << "the equal-length closer ended the block";
 }
+
+// INV-15 (ANTS-6276) — one quotation finder for doc_integrity and doc_citations.
+TEST(MarkdownScan, QuoteSpansPairByOpeningMark) {
+    auto spans = [](const QString &t) {
+        QStringList out;
+        for (const MarkdownScan::QuoteSpan &q : MarkdownScan::quoteSpans(t))
+            out << t.mid(q.open + 1, q.close - q.open - 1);
+        return out;
+    };
+    EXPECT_EQ(spans(QStringLiteral("\"\" then \"x\" then \"two words\"")),
+              (QStringList{QString(), QStringLiteral("x"), QStringLiteral("two words")}));
+    EXPECT_EQ(spans(QStringLiteral("a stray ” then “paired \"in\" it”")),
+              QStringList{QStringLiteral("paired \"in\" it")})
+        << "a closing curly mark never opens; inside an opening one only it closes";
+    EXPECT_EQ(spans(QStringLiteral("“unclosed and \"still found\"")),
+              QStringList{QStringLiteral("still found")})
+        << "an unclosed mark hides no later quotation";
+    EXPECT_EQ(MarkdownScan::foldQuotedText(QStringLiteral("> a  b\n>  c > d")),
+              QStringLiteral("a b c > d"));
+}

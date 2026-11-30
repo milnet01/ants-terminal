@@ -257,4 +257,17 @@ QStringList tableCells(const QString &line);
 // colons and whitespace, and at least one dash. An empty cell is allowed.
 bool isTableDelimiterRow(const QString &line);
 
+// ANTS-6276 — the quotations in `text`, as the offsets of each opening and
+// closing mark. A straight `"` closes on the next `"`; a curly `“` closes only
+// on `”`, and a `”` never opens one. An opening mark with no closing mark is
+// prose, so it hides no later quotation. doc_integrity and doc_citations both
+// use it, so they cannot disagree about where a quotation starts and ends.
+struct QuoteSpan { qsizetype open = 0; qsizetype close = 0; };
+QVector<QuoteSpan> quoteSpans(QStringView text);
+
+// ANTS-6276 — a quotation's words as both checkers measure and match them:
+// each line's leading blockquote markers dropped, whitespace (newlines
+// included) folded to single spaces.
+QString foldQuotedText(QStringView text);
+
 }  // namespace MarkdownScan

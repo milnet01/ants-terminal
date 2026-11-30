@@ -193,46 +193,44 @@ QStringList maskInlineCode(const QStringList &lines,
 // file opens a quotation on one line and closes it on the next, so a
 // line-scoped scan sees two unbalanced quote marks and nothing else.
 //
-// Two bounds keep an unbalanced quote mark from swallowing the document: a
-// blank line ends any open span (a quotation does not cross a paragraph break),
-// and so does a fence. The length floor keeps ordinary quoted words from
-// becoming spans at all.
+// ANTS-6276 — the marks pair by MarkdownScan::quoteSpans and the length floor
+// measures MarkdownScan::foldQuotedText, both doc_citations' rules, so the two
+// verbs agree about where a quotation starts and ends. A quotation does not
+// cross a paragraph break or a fence, so each block is scanned on its own.
 struct QuotedSpan { int startLine, startCol, endLine, endCol; };
-
-bool isQuoteChar(QChar ch) {
-    return ch == QLatin1Char('"') || ch == QChar(0x201C) || ch == QChar(0x201D);
-}
 
 QList<QuotedSpan> quotedSpans(const QStringList &lines,
                               const QVector<bool> &fence, int minChars) {
     QList<QuotedSpan> out;
-    int     openLine = -1, openCol = -1;
-    QString content;
-    for (int i = 0; i < lines.size(); ++i) {
-        if (fence.value(i) || lines.at(i).trimmed().isEmpty()) {
-            openLine = -1;                      // the two bounds
-            content.clear();
-            continue;
+    auto endsBlock = [&](int i) {
+        return fence.value(i) || lines.at(i).trimmed().isEmpty();
+    };
+    for (int first = 0; first < lines.size(); ++first) {
+        if (endsBlock(first)) continue;
+        QString window = lines.at(first);
+        QVector<qsizetype> starts{0};   // window offset of each block line
+        int last = first;
+        while (last + 1 < lines.size() && !endsBlock(last + 1)) {
+            window += QLatin1Char('\n');
+            starts.append(window.size());
+            window += lines.at(++last);
         }
-        const QString &l = lines.at(i);
-        for (int col = 0; col < l.size(); ++col) {
-            const QChar ch = l.at(col);
-            if (!isQuoteChar(ch)) {
-                if (openLine >= 0) content.append(ch);
-                continue;
-            }
-            if (openLine < 0) {
-                openLine = i;
-                openCol  = col;
-                content.clear();
-            } else {
-                if (content.simplified().size() >= minChars)
-                    out.append({openLine, openCol, i, col});
-                openLine = -1;
-                content.clear();
-            }
+        auto at = [&](qsizetype off, int &line, int &col) {
+            const int k = int(std::upper_bound(starts.cbegin(), starts.cend(), off)
+                              - starts.cbegin()) - 1;
+            line = first + k;
+            col  = int(off - starts.at(k));
+        };
+        for (const MarkdownScan::QuoteSpan &q : MarkdownScan::quoteSpans(window)) {
+            const QStringView inner =
+                QStringView(window).sliced(q.open + 1, q.close - q.open - 1);
+            if (MarkdownScan::foldQuotedText(inner).size() < minChars) continue;
+            QuotedSpan s{};
+            at(q.open, s.startLine, s.startCol);
+            at(q.close, s.endLine, s.endCol);
+            out.append(s);
         }
-        if (openLine >= 0) content.append(QLatin1Char(' '));   // the newline
+        first = last;
     }
     return out;
 }
@@ -255,9 +253,7 @@ QList<Link> extractLinks(const QStringList &lines,
                          const QVector<bool> &fence, int cap,
                          int *quotedSkipped = nullptr) {
     const QStringList scan = maskInlineCode(lines, fence);
-    // doc_citations' length floor for a quotation. Only the floor is shared:
-    // quotedSpans pairs any of " “ ” and measures simplified text, so the two
-    // verbs can still disagree about where a quotation starts and ends.
+    // doc_citations' length floor for a quotation.
     const QList<QuotedSpan> quotes =
         quotedSpans(scan, fence, DocCitations::Options{}.quoteMinChars);
     QList<Link> out;

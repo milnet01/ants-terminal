@@ -130,6 +130,9 @@ overlay, outside that partition and outside `quotes_checked`;
 - A quoted span is detected across a hard wrap, and one quotation's closing
   mark never pairs with the next one's opening mark.
   *Test:* `DocCitations.Ants4664WrappedQuotationSpansAreDetected`.
+- A quotation of one character pairs its own marks, so it hides no quotation
+  after it. Marks pair by `MarkdownScan::quoteSpans`, as in `doc_integrity`.
+  *Test:* `DocCitations.Ants6276ShortQuotationDoesNotHideTheNextOne`.
 - A blank line after a closing fence opens no detection window, so a quotation
   below a fence is reported once.
   *Test:* `DocCitations.Ants4697BlankLineAfterAFenceOpensNoWindow`.
