@@ -113202,7 +113202,7 @@ worked after these.
   Source: review-readability-2026-10-22.
   Lanes: review-engines.
 
-- 📋 [ANTS-6824] **codebase_index and find_sources decide a file's role (impl, header, test) with one shared rule.**
+- ✅ [ANTS-6824] **codebase_index and find_sources decide a file's role (impl, header, test) with one shared rule.**
   From ANTS-6139 (2026-11-06 row 1048, MEDIUM). roleFor
   (src/codebaseindex.cpp) checks headers first and knows `.hh` and
   the `test_` prefix; FindSources::classifyRole checks tests first and
@@ -113214,6 +113214,8 @@ worked after these.
   Not done in 6139: it changes codebase_index's role counts and the
   lane digests session_orient shows (role test is left out), so it
   needs its own red tests in both features.
+  Shipped ebbccb55: FindSources::classifyRole is the one rule;
+  codebase_index kIndexVersion 2 rebuilds cached roles.
   **Layman:** Two search tools can call the same file a test in one and a header in the other; make them agree.
   Kind: refactor.
   Source: review-readability-2026-11-06.
