@@ -387,10 +387,12 @@ QString AiDialog::extractAndSanitizeCommand(const QString &response,
                                             int *out_stripped) {
     // 1) Extraction — same logic the pre-0.7.12 click handler used.
     QString cmd;
+    bool fenced = false;
     const int end = response.lastIndexOf(QStringLiteral("```"));
     if (end > 0) {
         const int start = response.lastIndexOf(QStringLiteral("```"), end - 1);
         if (start >= 0 && start < end) {
+            fenced = true;
             // The rest of the opening fence's line is the info string — a
             // language tag such as "bash" or "powershell" — and never part
             // of the command (CommonMark fenced code blocks). A fence on one
@@ -401,7 +403,9 @@ QString AiDialog::extractAndSanitizeCommand(const QString &response,
             cmd = body.trimmed().toString();
         }
     }
-    if (cmd.isEmpty()) {
+    // An empty fenced block yields no command: the last line would be the
+    // closing fence. ANTS-6830.
+    if (cmd.isEmpty() && !fenced) {
         const QStringList lines = response.split('\n', Qt::SkipEmptyParts);
         if (!lines.isEmpty()) cmd = lines.last().trimmed();
     }

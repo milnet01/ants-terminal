@@ -25,7 +25,8 @@ When the last AI response contains a ```-fenced block, the command is
 the contents of the LAST fenced block. The rest of the opening fence's
 line is the info string (a language tag such as `bash` or
 `powershell`, whatever its length) and is never part of the command.
-Falls back to the last non-empty line.
+An empty last fenced block yields an empty command (ANTS-6830). With no
+fenced block, falls back to the last non-empty line.
 
 ### Invariant 2 — dangerous controls are stripped
 
@@ -69,3 +70,6 @@ same click handler.
 - **Fixed:** 0.7.12 — `extractAndSanitizeCommand` helper + confirmation
   dialog. Context-redaction (LLM06) and rate-limit visibility (LLM10)
   deferred.
+- **ANTS-6830:** an empty last fenced block fell through to the
+  last-line fallback and offered the closing fence ``` as the command.
+  It now yields no command.

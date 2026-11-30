@@ -103,6 +103,27 @@ void testExtraction() {
                "extract: info string with a space stripped",
                QString("got: '%1'").arg(cmd));
     }
+    // ANTS-6830 — an empty last fenced block yields no command, never the
+    // closing fence that the last-line fallback would find.
+    {
+        QString cmd = AiDialog::extractAndSanitizeCommand(
+            "Here:\n```\n```");
+        expect(cmd.isEmpty(), "extract: empty fenced block → empty",
+               QString("got: '%1'").arg(cmd));
+    }
+    {
+        QString cmd = AiDialog::extractAndSanitizeCommand(
+            "Here:\n```bash\n```\n");
+        expect(cmd.isEmpty(), "extract: empty tagged fenced block → empty",
+               QString("got: '%1'").arg(cmd));
+    }
+    {
+        QString cmd = AiDialog::extractAndSanitizeCommand(
+            "Here:\n```bash\nls -la\n```\n");
+        expect(cmd == "ls -la",
+               "extract: a non-empty block still extracts beside the fix",
+               QString("got: '%1'").arg(cmd));
+    }
 }
 
 void testSanitization() {
