@@ -754,36 +754,43 @@ public:
     static int createSectionSkipCount(const QVector<int> &levelsAfter,
                                       int newLevel);
 
-    // Pure, for the same headless-test reason as the doc_* builders above.
-    // `sectionsChecked` is ALWAYS emitted: it is the one field distinguishing
-    // "every required section is there" from "nobody checked", and those are
-    // the two states this verb ships between (spec § 2.1).
-    //
-    // ANTS-4127 — `surfacesResolved` / `surfacesChecked` are emitted under the
-    // same rule and are not defaulted here: a caller that forgets to pass them
-    // should fail to compile rather than ship a silent zero, which is exactly
-    // the "nobody checked, reported as clean" state the pair exists to prevent.
-    // ANTS-4623 — `testCoverageChecked` is the § Invariants <-> § Tests
-    // parity flag, reported for the reason its two siblings are: a check
-    // that could not run must not read as one that ran clean.
-    static QJsonObject specLintBuildResponse(
-        const QList<DocFinding::Finding> &findings, bool sectionsChecked,
-        bool testCoverageChecked,
-        const QJsonObject &lineCounts, bool truncated,
-        const QStringList &checkedDocs, int surfacesResolved,
-        bool surfacesChecked,
+    // ANTS-4127 — the surface pair has no default: a caller that forgets it
+    // fails to compile rather than ship a silent zero, which is exactly the
+    // "nobody checked, reported as clean" state the pair exists to prevent.
+    struct SpecLintSurfaces {
+        SpecLintSurfaces(int resolvedCount, bool wasChecked)
+            : resolved(resolvedCount), checked(wasChecked) {}
+        int  resolved;
+        bool checked;
+    };
+    // What one spec_lint walk produced, filled by field name (ANTS-6821) so
+    // its four flags cannot be swapped at a call.
+    struct SpecLintRun {
+        QList<DocFinding::Finding> findings;
+        // ALWAYS emitted: the one field distinguishing "every required section
+        // is there" from "nobody checked" (spec § 2.1).
+        bool sectionsChecked = false;
+        // ANTS-4623 — the § Invariants <-> § Tests parity flag, reported for
+        // the same reason: a check that could not run must not read as clean.
+        bool testCoverageChecked = false;
+        QJsonObject lineCounts;
+        bool truncated = false;
+        QStringList checkedDocs;
+        SpecLintSurfaces surfaces;
         // ANTS-4373/4390 — the standard path actually consulted, empty when
-        // none resolved. Reported so a caller is told what to fix rather than
-        // re-deriving it from a bare boolean.
-        const QString &sectionsSource = QString(),
-        // ANTS-4737 — the caller's max_findings. Applied HERE so `counts` and
-        // `findings_total` are taken over the full list before findings[] is
-        // trimmed: deriving the count from the trimmed list let the cap choose
-        // the count, which silently voids a before/after comparison.
-        int maxFindings = std::numeric_limits<int>::max(),
+        // none resolved, so a caller is told what to fix.
+        QString sectionsSource;
+        // ANTS-4737 — the caller's max_findings. Applied in the builder so
+        // `counts` and `findings_total` are taken over the full list before
+        // findings[] is trimmed: a count taken after the cap voids a
+        // before/after comparison.
+        int maxFindings = std::numeric_limits<int>::max();
         // ANTS-4926 — WHY the project's own standard did not answer. Empty
         // omits both keys; cmdSpecLint always supplies one.
-        const QString &sectionsSourceReason = QString());
+        QString sectionsSourceReason;
+    };
+    // Pure, for the same headless-test reason as the doc_* builders above.
+    static QJsonObject specLintBuildResponse(const SpecLintRun &run);
     // ANTS-4926 — `~global/` on sections_source says the global standard
     // answered; it does NOT say the project adopted none. A conforming project
     // keeps no local copy at all (spec-format.md forbids one), so it lands on

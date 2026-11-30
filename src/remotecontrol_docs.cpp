@@ -1165,14 +1165,18 @@ QJsonDocument RemoteControl::cmdSpecLint(const QJsonObject &req) {
             (f.extra.value(QStringLiteral("in_diff")).toBool() ? inDiff
                                                                 : outOfDiff)
                 .append(f);
-    QJsonObject out = specLintBuildResponse(scoped ? inDiff : findings,
-                                            sectionsChecked,
-                                            testCoverageChecked,
-                                            lineCounts, truncated, checked,
-                                            surfacesResolved, surfacesChecked,
-                                            sectionsSource, callerCap,
-                                            specLintSectionsSourceReason(
-                                                rootCanonical, sectionsSource));
+    QJsonObject out = specLintBuildResponse({
+        .findings = scoped ? inDiff : findings,
+        .sectionsChecked = sectionsChecked,
+        .testCoverageChecked = testCoverageChecked,
+        .lineCounts = lineCounts,
+        .truncated = truncated,
+        .checkedDocs = checked,
+        .surfaces = {surfacesResolved, surfacesChecked},
+        .sectionsSource = sectionsSource,
+        .maxFindings = callerCap,
+        .sectionsSourceReason =
+            specLintSectionsSourceReason(rootCanonical, sectionsSource)});
     out[QStringLiteral("docs_digest")] = docSetDigest(rootCanonical, checked);
     if (scoped) {
         const auto countsOf = [](const QList<DocFinding::Finding> &l) {
@@ -1240,13 +1244,9 @@ QJsonDocument RemoteControl::cmdSpecLint(const QJsonObject &req) {
 }
 
 // ANTS-3662 — pure: engine output → the response object.
-QJsonObject RemoteControl::specLintBuildResponse(
-    const QList<DocFinding::Finding> &findings, bool sectionsChecked,
-    bool testCoverageChecked,
-    const QJsonObject &lineCounts, bool truncated,
-    const QStringList &checkedDocs, int surfacesResolved,
-    bool surfacesChecked, const QString &sectionsSource, int maxFindings,
-    const QString &sectionsSourceReason) {
+QJsonObject RemoteControl::specLintBuildResponse(const SpecLintRun &run) {
+    const QList<DocFinding::Finding> &findings = run.findings;
+    bool truncated = run.truncated;
     QJsonObject o;
     o[QStringLiteral("ok")] = true;
     // ANTS-4737 — the cap trims what is EMITTED and nothing else. Measured at
@@ -1258,10 +1258,10 @@ QJsonObject RemoteControl::specLintBuildResponse(
     // total, uncapped by max_results; this now agrees with it.
     const int findingsTotal = findings.size();
     o[QStringLiteral("findings_total")] = findingsTotal;
-    if (findingsTotal > maxFindings) {
+    if (findingsTotal > run.maxFindings) {
         truncated = true;
         o[QStringLiteral("findings")] =
-            DocFinding::toJson(findings.mid(0, maxFindings));
+            DocFinding::toJson(findings.mid(0, run.maxFindings));
     } else {
         o[QStringLiteral("findings")] = DocFinding::toJson(findings);
     }
@@ -1272,12 +1272,12 @@ QJsonObject RemoteControl::specLintBuildResponse(
         DocFinding::countsByVerbAndKind(findings)
             .value(QStringLiteral("spec_lint")).toObject();
     // Never omitted when false — see the header.
-    o[QStringLiteral("sections_checked")] = sectionsChecked;
+    o[QStringLiteral("sections_checked")] = run.sectionsChecked;
     // ANTS-4623 — reported always, like its two siblings: no document in the
     // walk had both a Tests section and an id-naming one, so the parity
     // comparison was never made. An empty findings list is silent about
     // coverage in that state, not a pass.
-    o[QStringLiteral("test_coverage_checked")] = testCoverageChecked;
+    o[QStringLiteral("test_coverage_checked")] = run.testCoverageChecked;
     // ANTS-4373 — the shape AROUND the skip, which is a separate defect from
     // the check not running. `ok:true` with an empty `findings[]` is the same
     // envelope a genuinely clean run produces, and nothing said which standard
@@ -1290,28 +1290,28 @@ QJsonObject RemoteControl::specLintBuildResponse(
     // downstream. An ARRAY is read where a `false` is not, which is why the
     // skip is reported as one.
     o[QStringLiteral("sections_source")] =
-        sectionsSource.isEmpty() ? QJsonValue(QJsonValue::Null)
-                                 : QJsonValue(sectionsSource);
+        run.sectionsSource.isEmpty() ? QJsonValue(QJsonValue::Null)
+                                     : QJsonValue(run.sectionsSource);
     // ANTS-4926 — sections_source says which standard answered; this says why
     // the project's OWN did not. A caller reads the `~global/` prefix as "this
     // project adopted no format standard", and for a conforming project that is
     // false — the standard forbids a local copy, so adoption is byte-identical
     // to absence. Emitted only when supplied: cmdSpecLint always supplies one,
     // and the pure builder invents nothing for a caller that passed none.
-    if (!sectionsSourceReason.isEmpty()) {
-        o[QStringLiteral("sections_source_reason")] = sectionsSourceReason;
+    if (!run.sectionsSourceReason.isEmpty()) {
+        o[QStringLiteral("sections_source_reason")] = run.sectionsSourceReason;
         // No hint on the project arm: there the path already answers it.
-        if (sectionsSourceReason == QLatin1String("adoption_marker"))
+        if (run.sectionsSourceReason == QLatin1String("adoption_marker"))
             o[QStringLiteral("sections_source_hint")] = QStringLiteral(
                 "this project HAS adopted the global spec-format standard (its "
                 "deltas: docs/standards/spec-format-overrides.md). The section "
                 "findings are REAL: do NOT drop them on the `~global/` prefix.");
-        else if (sectionsSourceReason == QLatin1String("local_standard_no_block"))
+        else if (run.sectionsSourceReason == QLatin1String("local_standard_no_block"))
             o[QStringLiteral("sections_source_hint")] = QStringLiteral(
                 "this project's own format standard has no required-sections "
                 "block, so the global list answered. The findings state the "
                 "global shape: add the block to that standard.");
-        else if (sectionsSourceReason == QLatin1String("no_local_standard"))
+        else if (run.sectionsSourceReason == QLatin1String("no_local_standard"))
             o[QStringLiteral("sections_source_hint")] = QStringLiteral(
                 "no format standard is here, and no "
                 "docs/standards/spec-format-overrides.md marks the global one "
@@ -1333,18 +1333,18 @@ QJsonObject RemoteControl::specLintBuildResponse(
     // that demonstrably ran or redo by hand the work the verb had just done.
     // What `surfacesChecked` gates is RESOLVING a named surface against the
     // test directories that exist, and these are its three finding kinds.
-    if (!surfacesChecked) {
+    if (!run.surfaces.checked) {
         skipped.append(QStringLiteral("test_surface_absent"));
         skipped.append(QStringLiteral("test_surface_unresolved"));
         skipped.append(QStringLiteral("test_surface_unwired"));
     }
-    if (!sectionsChecked) skipped.append(QStringLiteral("missing_section"));
-    if (!testCoverageChecked) {
+    if (!run.sectionsChecked) skipped.append(QStringLiteral("missing_section"));
+    if (!run.testCoverageChecked) {
         skipped.append(QStringLiteral("test_coverage_gap"));
         skipped.append(QStringLiteral("test_coverage_unverifiable"));
     }
     if (!skipped.isEmpty()) o[QStringLiteral("skipped")] = skipped;
-    if (!surfacesChecked) {
+    if (!run.surfaces.checked) {
         // ANTS-4679 — this stated a FALSE cause for a true skip, which is the
         // class ANTS-4373 exists to close. It read "there is NO documented
         // input that turns it on — a limitation of the verb, not something
@@ -1359,19 +1359,19 @@ QJsonObject RemoteControl::specLintBuildResponse(
             "`findings:[]` is SILENT about test surfaces, not a pass. "
             "invariant_no_test still ran; see `invariants_found`.");
     }
-    if (!testCoverageChecked) {
+    if (!run.testCoverageChecked) {
         o[QStringLiteral("test_coverage_skipped_hint")] = QStringLiteral(
             "test_coverage_gap / test_coverage_unverifiable did NOT run: no "
             "document here has a Tests section citing an INV-N id. "
             "`findings:[]` is SILENT about coverage parity, not a pass.");
     }
-    if (!sectionsChecked) {
+    if (!run.sectionsChecked) {
         // Two causes, and the hint must name the right one. An empty walk
         // checked no document, so NO check ran and the format standard is
         // irrelevant — reporting "no block was found" there states a false
         // cause for a true skip, the class ANTS-4373 exists to close.
         o[QStringLiteral("skipped_hint")] =
-            checkedDocs.isEmpty()
+            run.checkedDocs.isEmpty()
                 ? QStringLiteral(
                       "explains `missing_section` in skipped[]: no document "
                       "was checked, so NO check ran: `path` matched "
@@ -1394,10 +1394,10 @@ QJsonObject RemoteControl::specLintBuildResponse(
     // the flag is what stops a zero being read as "checked and clean" when it
     // means "nobody checked". Both always emitted; neither inferred from the
     // other.
-    o[QStringLiteral("surfaces_resolved")] = surfacesResolved;
-    o[QStringLiteral("surfaces_checked")]  = surfacesChecked;
-    o[QStringLiteral("line_count")]       = lineCounts;
-    o[QStringLiteral("checked_docs")]     = QJsonArray::fromStringList(checkedDocs);
+    o[QStringLiteral("surfaces_resolved")] = run.surfaces.resolved;
+    o[QStringLiteral("surfaces_checked")]  = run.surfaces.checked;
+    o[QStringLiteral("line_count")]       = run.lineCounts;
+    o[QStringLiteral("checked_docs")]     = QJsonArray::fromStringList(run.checkedDocs);
     if (truncated) o[QStringLiteral("truncated")] = true;
     return o;
 }

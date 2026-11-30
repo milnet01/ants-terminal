@@ -141,7 +141,7 @@ TEST(SpecLintVerb, Inv7RefusalMinimums) {
 
     // (3) nothing to scan → ok:true with EMPTY findings, not a refusal.
     const QJsonObject empty =
-        RemoteControl::specLintBuildResponse({}, false, false, {}, false, {}, 0, false);
+        RemoteControl::specLintBuildResponse({.surfaces = {0, false}});
     EXPECT_TRUE(empty.value(QStringLiteral("ok")).toBool());
     EXPECT_TRUE(empty.value(QStringLiteral("findings")).toArray().isEmpty());
     EXPECT_TRUE(empty.value(QStringLiteral("checked_docs")).toArray().isEmpty());
@@ -167,7 +167,7 @@ TEST(SpecLintVerb, Ants4127SurfaceFieldsReachTheWire) {
     // layer where that is observable — a verb lane that never asserts it leaves
     // the claim untested.
     const QJsonObject empty =
-        RemoteControl::specLintBuildResponse({}, false, false, {}, false, {}, 0, false);
+        RemoteControl::specLintBuildResponse({.surfaces = {0, false}});
     ASSERT_TRUE(empty.contains(QStringLiteral("surfaces_checked")));
     EXPECT_FALSE(empty.value(QStringLiteral("surfaces_checked")).toBool());
     ASSERT_TRUE(empty.contains(QStringLiteral("surfaces_resolved")));
@@ -176,7 +176,7 @@ TEST(SpecLintVerb, Ants4127SurfaceFieldsReachTheWire) {
     // The falsifying pair: checked TRUE with the counter at ZERO. An envelope
     // built by inferring the flag from the count cannot produce this row.
     const QJsonObject checked =
-        RemoteControl::specLintBuildResponse({}, false, false, {}, false, {}, 0, true);
+        RemoteControl::specLintBuildResponse({.surfaces = {0, true}});
     EXPECT_TRUE(checked.value(QStringLiteral("surfaces_checked")).toBool());
     EXPECT_EQ(checked.value(QStringLiteral("surfaces_resolved")).toInt(), 0);
 
@@ -413,7 +413,7 @@ TEST(SpecLintVerb, Ants4393BothSkippedChecksAreNamed) {
     // comment above the sibling surfaces_unresolved_hint.
     const std::string body = ants_test::regionBetween(
         rc, "o[QStringLiteral(\"surfaces_skipped_hint\")]",
-        "if (!testCoverageChecked)");
+        "if (!run.testCoverageChecked)");
     ASSERT_FALSE(body.empty());
     EXPECT_NE(body.find("tests/features/<name>/"), std::string::npos)
         << "the hint must name the input that turns the check on";
@@ -441,9 +441,11 @@ TEST(SpecLintVerb, Ants4666SkippedAndCountsAreDisjoint) {
     // Surfaces gated OFF, yet the invariant_no_test check has still produced a
     // finding — which is the exact envelope that was reported.
     const QJsonObject o = RemoteControl::specLintBuildResponse(
-        {f}, true, false, QJsonObject{}, false,
-        QStringList{QStringLiteral("docs/specs/X.md")}, 0, false,
-        QStringLiteral("docs/standards/specs.md"));
+        {.findings = {f},
+         .sectionsChecked = true,
+         .checkedDocs = {QStringLiteral("docs/specs/X.md")},
+         .surfaces = {0, false},
+         .sectionsSource = QStringLiteral("docs/standards/specs.md")});
 
     const QJsonObject counts = o.value(QStringLiteral("counts")).toObject();
     ASSERT_EQ(counts.value(QStringLiteral("invariant_no_test")).toInt(), 1)
@@ -470,9 +472,11 @@ TEST(SpecLintVerb, Ants4676EachHintNamesItsSkippedEntry) {
     // about the surface pair, and a third skipped check would change the
     // scenario rather than extend it. The new pair gets its own row below.
     const QJsonObject o = RemoteControl::specLintBuildResponse(
-        {}, true, true, QJsonObject{}, false,
-        QStringList{QStringLiteral("docs/specs/X.md")}, 0, false,
-        QStringLiteral("~global/standards/spec-format.md"));
+        {.sectionsChecked = true,
+         .testCoverageChecked = true,
+         .checkedDocs = {QStringLiteral("docs/specs/X.md")},
+         .surfaces = {0, false},
+         .sectionsSource = QStringLiteral("~global/standards/spec-format.md")});
     QStringList skipped;
     for (const QJsonValue &v :
          o.value(QStringLiteral("skipped")).toArray())
@@ -500,9 +504,10 @@ TEST(SpecLintVerb, Ants4676EachHintNamesItsSkippedEntry) {
     // entries it explains. A third hint in one envelope is exactly the
     // condition that produced the mis-pairing this test exists for.
     const QJsonObject cov = RemoteControl::specLintBuildResponse(
-        {}, true, false, QJsonObject{}, false,
-        QStringList{QStringLiteral("docs/specs/X.md")}, 0, true,
-        QStringLiteral("~global/standards/spec-format.md"));
+        {.sectionsChecked = true,
+         .checkedDocs = {QStringLiteral("docs/specs/X.md")},
+         .surfaces = {0, true},
+         .sectionsSource = QStringLiteral("~global/standards/spec-format.md")});
     QStringList covSkipped;
     for (const QJsonValue &v : cov.value(QStringLiteral("skipped")).toArray())
         covSkipped << v.toString();
@@ -520,15 +525,13 @@ TEST(SpecLintVerb, Ants4676EachHintNamesItsSkippedEntry) {
         << "surfaces were checked here, so its hint must be absent";
 
     // …and the sections hint names its own entry on BOTH of its arms.
-    const QJsonObject none = RemoteControl::specLintBuildResponse(
-        {}, false, false, QJsonObject{}, false, QStringList{}, 0, false,
-        QString());
+    const QJsonObject none = RemoteControl::specLintBuildResponse({.surfaces = {0, false}});
     EXPECT_TRUE(none.value(QStringLiteral("skipped_hint")).toString()
                     .contains(QStringLiteral("missing_section")))
         << "the empty-walk arm must name its entry too";
     const QJsonObject some = RemoteControl::specLintBuildResponse(
-        {}, false, false, QJsonObject{}, false,
-        QStringList{QStringLiteral("docs/specs/X.md")}, 0, false, QString());
+        {.checkedDocs = {QStringLiteral("docs/specs/X.md")},
+         .surfaces = {0, false}});
     EXPECT_TRUE(some.value(QStringLiteral("skipped_hint")).toString()
                     .contains(QStringLiteral("missing_section")));
 }
@@ -561,9 +564,7 @@ TEST(SpecLintVerb, Ants4080GlobalTierAndTheTwoSkipCauses) {
     // format standard is irrelevant. Naming it there states a false cause for
     // a true skip — the class ANTS-4373 exists to close, reintroduced by the
     // hint that predates this row.
-    const QJsonObject none = RemoteControl::specLintBuildResponse(
-        {}, false, false, QJsonObject{}, false, QStringList{}, 0, false,
-        QString());
+    const QJsonObject none = RemoteControl::specLintBuildResponse({.surfaces = {0, false}});
     ASSERT_TRUE(none.contains(QStringLiteral("skipped_hint")));
     const QString h = none.value(QStringLiteral("skipped_hint")).toString();
     EXPECT_TRUE(h.contains(QStringLiteral("no document was checked")))
@@ -574,8 +575,8 @@ TEST(SpecLintVerb, Ants4080GlobalTierAndTheTwoSkipCauses) {
     // A walk that DID read a document and still skipped names the paths that
     // were actually consulted — and there are now six, not four.
     const QJsonObject some = RemoteControl::specLintBuildResponse(
-        {}, false, false, QJsonObject{}, false,
-        QStringList{QStringLiteral("docs/specs/X.md")}, 0, false, QString());
+        {.checkedDocs = {QStringLiteral("docs/specs/X.md")},
+         .surfaces = {0, false}});
     const QString h2 = some.value(QStringLiteral("skipped_hint")).toString();
     EXPECT_TRUE(h2.contains(QStringLiteral("docs/standards/spec-format.md")))
         << h2.toStdString();
@@ -633,9 +634,12 @@ TEST(SpecLintVerb, Ants4926SectionsSourceReasonSeparatesAdoptionFromAbsence) {
     // The envelope carries it, with a hint on the arms a caller can misread.
     // The marker arm is the one the item is about: those findings are REAL.
     const QJsonObject adopted = RemoteControl::specLintBuildResponse(
-        {}, true, false, QJsonObject{}, false,
-        QStringList{QStringLiteral("docs/specs/X.md")}, 0, false, viaGlobal,
-        500, QStringLiteral("adoption_marker"));
+        {.sectionsChecked = true,
+         .checkedDocs = {QStringLiteral("docs/specs/X.md")},
+         .surfaces = {0, false},
+         .sectionsSource = viaGlobal,
+         .maxFindings = 500,
+         .sectionsSourceReason = QStringLiteral("adoption_marker")});
     EXPECT_EQ(adopted.value(QStringLiteral("sections_source_reason")).toString(),
               QStringLiteral("adoption_marker"));
     EXPECT_TRUE(adopted.value(QStringLiteral("sections_source_hint")).toString()
@@ -644,18 +648,22 @@ TEST(SpecLintVerb, Ants4926SectionsSourceReasonSeparatesAdoptionFromAbsence) {
 
     // A project hit needs no hint: the path already answers the question.
     const QJsonObject own = RemoteControl::specLintBuildResponse(
-        {}, true, false, QJsonObject{}, false,
-        QStringList{QStringLiteral("docs/specs/X.md")}, 0, false,
-        QStringLiteral("docs/standards/specs.md"), 500,
-        QStringLiteral("project_standard"));
+        {.sectionsChecked = true,
+         .checkedDocs = {QStringLiteral("docs/specs/X.md")},
+         .surfaces = {0, false},
+         .sectionsSource = QStringLiteral("docs/standards/specs.md"),
+         .maxFindings = 500,
+         .sectionsSourceReason = QStringLiteral("project_standard")});
     EXPECT_EQ(own.value(QStringLiteral("sections_source_reason")).toString(),
               QStringLiteral("project_standard"));
     EXPECT_FALSE(own.contains(QStringLiteral("sections_source_hint")));
 
     // An unsupplied reason invents nothing.
     const QJsonObject bare = RemoteControl::specLintBuildResponse(
-        {}, true, false, QJsonObject{}, false,
-        QStringList{QStringLiteral("docs/specs/X.md")}, 0, false, viaGlobal);
+        {.sectionsChecked = true,
+         .checkedDocs = {QStringLiteral("docs/specs/X.md")},
+         .surfaces = {0, false},
+         .sectionsSource = viaGlobal});
     EXPECT_FALSE(bare.contains(QStringLiteral("sections_source_reason")));
     EXPECT_FALSE(bare.contains(QStringLiteral("sections_source_hint")));
 }
@@ -712,8 +720,10 @@ TEST(SpecLintVerb, Ants5273NothingResolvedIsSaidOutLoud) {
 TEST(SpecLintVerb, Ants5264RepeatedHintsStayShortAndKeepTheirWarning) {
     const QString viaGlobal = QStringLiteral("~global/standards/spec-format.md");
     const QJsonObject surfaces = RemoteControl::specLintBuildResponse(
-        {}, true, false, QJsonObject{}, false,
-        QStringList{QStringLiteral("docs/specs/X.md")}, 0, false, viaGlobal);
+        {.sectionsChecked = true,
+         .checkedDocs = {QStringLiteral("docs/specs/X.md")},
+         .surfaces = {0, false},
+         .sectionsSource = viaGlobal});
     const QByteArray sh =
         surfaces.value(QStringLiteral("surfaces_skipped_hint")).toString().toUtf8();
     EXPECT_LE(sh.size(), 300) << sh.constData();
@@ -723,9 +733,12 @@ TEST(SpecLintVerb, Ants5264RepeatedHintsStayShortAndKeepTheirWarning) {
     for (const char *reason :
          {"adoption_marker", "local_standard_no_block", "no_local_standard"}) {
         const QJsonObject o = RemoteControl::specLintBuildResponse(
-            {}, true, false, QJsonObject{}, false,
-            QStringList{QStringLiteral("docs/specs/X.md")}, 0, false, viaGlobal,
-            500, QString::fromLatin1(reason));
+            {.sectionsChecked = true,
+             .checkedDocs = {QStringLiteral("docs/specs/X.md")},
+             .surfaces = {0, false},
+             .sectionsSource = viaGlobal,
+             .maxFindings = 500,
+             .sectionsSourceReason = QString::fromLatin1(reason)});
         const QByteArray hint =
             o.value(QStringLiteral("sections_source_hint")).toString().toUtf8();
         EXPECT_FALSE(hint.isEmpty()) << reason;
@@ -763,9 +776,12 @@ TEST(SpecLintVerb, Ants4737CountsAreUncappedAndOnlyFindingsAreTrimmed) {
 
     const auto build = [&](int cap) {
         return RemoteControl::specLintBuildResponse(
-            all, true, false, QJsonObject{}, false,
-            QStringList{QStringLiteral("docs/specs/X.md")}, 0, false,
-            QStringLiteral("docs/standards/specs.md"), cap);
+            {.findings = all,
+             .sectionsChecked = true,
+             .checkedDocs = {QStringLiteral("docs/specs/X.md")},
+             .surfaces = {0, false},
+             .sectionsSource = QStringLiteral("docs/standards/specs.md"),
+             .maxFindings = cap});
     };
 
     const QJsonObject capped = build(3);
@@ -806,12 +822,9 @@ TEST(SpecLintVerb, Ants4737WalkHandsTheCallerCapToTheBuilder) {
         ants_test::slurpRemoteControl(),
         "QJsonDocument RemoteControl::cmdSpecLint");
     ASSERT_FALSE(body.empty()) << "cmdSpecLint body not found";
-    // Re-anchored 2026-09-08 (ANTS-4926): the needle carried the closing paren,
-    // so it pinned callerCap as the LAST argument rather than as an argument
-    // that arrives. Adding sectionsSourceReason after it reddened this row
-    // while the contract it states — the cap reaches the builder — held
-    // throughout. The pair is what that contract needs.
-    EXPECT_NE(body.find("sectionsSource, callerCap"), std::string::npos)
+    // The named field is the contract: the caller's cap arrives as the
+    // builder's maxFindings, wherever the field sits in the call.
+    EXPECT_NE(body.find(".maxFindings = callerCap"), std::string::npos)
         << "max_findings must reach specLintBuildResponse, or nothing trims";
 }
 
