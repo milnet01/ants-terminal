@@ -152,11 +152,11 @@ QString renderId(const QString &prefix, int n);
 // is made once: `- 📋 [ID] <headline>`, the tool's own body lines (each
 // indented two spaces), then `Kind:`, `Source:` and, when set, `Lanes:`.
 struct FoldInBullet {
-    QString     headline;  // after "[ID] ", markdown already applied
-    QStringList body;
-    QString     kind;
-    QString     source;
-    QString     lanes;     // empty omits the line
+    QString     headline{};  // after "[ID] ", markdown already applied
+    QStringList body{};
+    QString     kind{};
+    QString     source{};
+    QString     lanes{};     // empty omits the line
 };
 QString renderFoldInBullet(const QString &idPrefix, int id,
                            const FoldInBullet &bullet);

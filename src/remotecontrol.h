@@ -766,20 +766,20 @@ public:
     // What one spec_lint walk produced, filled by field name (ANTS-6821) so
     // its four flags cannot be swapped at a call.
     struct SpecLintRun {
-        QList<DocFinding::Finding> findings;
+        QList<DocFinding::Finding> findings{};
         // ALWAYS emitted: the one field distinguishing "every required section
         // is there" from "nobody checked" (spec § 2.1).
         bool sectionsChecked = false;
         // ANTS-4623 — the § Invariants <-> § Tests parity flag, reported for
         // the same reason: a check that could not run must not read as clean.
         bool testCoverageChecked = false;
-        QJsonObject lineCounts;
+        QJsonObject lineCounts{};
         bool truncated = false;
-        QStringList checkedDocs;
+        QStringList checkedDocs{};
         SpecLintSurfaces surfaces;
         // ANTS-4373/4390 — the standard path actually consulted, empty when
         // none resolved, so a caller is told what to fix.
-        QString sectionsSource;
+        QString sectionsSource{};
         // ANTS-4737 — the caller's max_findings. Applied in the builder so
         // `counts` and `findings_total` are taken over the full list before
         // findings[] is trimmed: a count taken after the cap voids a
@@ -787,7 +787,7 @@ public:
         int maxFindings = std::numeric_limits<int>::max();
         // ANTS-4926 — WHY the project's own standard did not answer. Empty
         // omits both keys; cmdSpecLint always supplies one.
-        QString sectionsSourceReason;
+        QString sectionsSourceReason{};
     };
     // Pure, for the same headless-test reason as the doc_* builders above.
     static QJsonObject specLintBuildResponse(const SpecLintRun &run);
