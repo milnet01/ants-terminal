@@ -24,16 +24,12 @@
 #include <QString>
 #include <QStringList>
 
-class QListWidget;
 class QPlainTextEdit;
-class QRadioButton;
 
 class IndieReviewDialog : public ReviewDialogBase {
     Q_OBJECT
 public:
     IndieReviewDialog(QString projectCwd, QWidget *parent, Config *config);
-
-    enum class FoldInMode { PerFinding, Narrative };
 
     // Corroboration results, built in onAllReportsCollected.
     struct Results {
@@ -46,12 +42,10 @@ public:
 
     // ---- control / accessor surface (also used by the feature test) ----
     const QList<IndieReviewEngine::Lane> &engineLanes() const { return m_allLanes; }
-    void setLaneSelected(const QString &laneName, bool on);
-    bool isLaneSelected(const QString &laneName) const;
+    using ReviewDialogBase::setLaneSelected;
+    using ReviewDialogBase::isLaneSelected;
     const Results &results() const { return m_results; }
     QStringList lanesToReReview() const;
-    void setFoldInMode(FoldInMode m) { m_foldInMode = m; }
-    void setNarrativeText(const QString &md) { m_narrative = md; }
     QString synthesisText() const { return m_synthText; }
 
 protected:
@@ -67,27 +61,18 @@ protected:
     void dispatchSynthesis();
 
 private:
-    QList<ReviewLane> selectedReviewLanes() const;
-    const IndieReviewEngine::Lane *laneByName(const QString &name) const;
     // Static: the brief work calls it on a worker thread (ANTS-5624).
     static QString assembleCappedPrompt(const QString &dispatchBrief);
     void buildControls();
     void onReReviewClicked();
     void maybeDispatchSynthesis();
-    void rebuildPartitionPanel();
     void renderResultsWidget();
 
     QList<IndieReviewEngine::Lane> m_allLanes;
-    QSet<QString>                  m_deselected;
     QHash<QString, QString>        m_lastReports;   // for synthesis
     Results                        m_results;
-    FoldInMode                     m_foldInMode = FoldInMode::PerFinding;
-    QString                        m_narrative;
     QString                        m_synthText;
 
     // GUI (populated lazily; tests drive the logic via the public surface).
-    QListWidget    *m_laneList = nullptr;
-    QPlainTextEdit *m_narrativeEdit = nullptr;
     QPlainTextEdit *m_resultsView = nullptr;
-    QRadioButton   *m_perFindingRadio = nullptr;
 };

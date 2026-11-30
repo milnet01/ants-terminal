@@ -6,7 +6,8 @@
 // (ANTS-1722) and IndieReviewDialog. Owns the
 // partition panel, the per-lane brief tabs, the Dispatch button (→
 // LlmDispatcher), a host slot for the subclass's results pane, and the
-// Fold-into-ROADMAP button. Concrete dialogs fill four hooks
+// Fold-into-ROADMAP button, plus two panels a subclass may add: the
+// fold-in mode box and the lane checklist. Concrete dialogs fill four hooks
 // (derivePartition / briefWork / onAllReportsCollected / performFoldIn)
 // and use the base services (setLanes / reports / redispatch / dispatchOne
 // + the fold-in helpers).
@@ -20,6 +21,7 @@
 #include <QHash>
 #include <QList>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -27,6 +29,7 @@
 
 class Config;
 class QLabel;
+class QListWidget;
 class QPushButton;
 class QTabWidget;
 class QVBoxLayout;
@@ -52,6 +55,12 @@ public:
     // here from the three concrete dialogs (was triplicated). Accessible as
     // <Dialog>::kPromptCapBytes via inheritance.
     static constexpr qint64 kPromptCapBytes = qint64{200} * 1024;
+
+    // How performFoldIn writes ROADMAP: one item per finding, each with an
+    // allocated ID, or the user's narrative prose with none.
+    enum class FoldInMode { PerFinding, Narrative };
+    void setFoldInMode(FoldInMode m) { m_foldInMode = m; }
+    void setNarrativeText(const QString &md) { m_narrative = md; }
 
 protected:
     // ANTS-5624 — a lane's brief, built on a worker thread. `apply`, when
@@ -116,6 +125,31 @@ protected:
 
     QLabel *statusLabel() const { return m_statusLabel; }
 
+    // ---- fold-in mode box ----
+    // Adds the "Fold-in mode" box to `lay`: a radio per mode, `defaultMode`
+    // checked and listed first, and a narrative editor shown only in
+    // Narrative mode. Sets the mode to `defaultMode`.
+    void addFoldInModeBox(QVBoxLayout *lay, QWidget *panel,
+                          FoldInMode defaultMode, const QString &narrativeLabel);
+    FoldInMode     foldInMode() const { return m_foldInMode; }
+    const QString &narrativeText() const { return m_narrative; }
+
+    // ---- lane checklist (cold-eyes and indie-review) ----
+    // Adds the "Lanes to review" label and checklist to `lay`.
+    void addLaneChecklist(QVBoxLayout *lay, QWidget *panel);
+    // Every lane the engine found, unchecked ones included; each lane's
+    // title is its checklist label. Call from derivePartition().
+    void setLaneCatalogue(QList<ReviewLane> lanes);
+    QList<ReviewLane> selectedReviewLanes() const;
+    void setLaneSelected(const QString &laneId, bool on);  // refreshes the lane tabs
+    bool isLaneSelected(const QString &laneId) const;
+    template <class Lane>
+    static const Lane *laneNamed(const QList<Lane> &lanes, const QString &name) {
+        for (const Lane &lane : lanes)
+            if (lane.name == name) return &lane;
+        return nullptr;
+    }
+
 private:
     void updateDispatchEnabled();
     void beginRound();
@@ -140,6 +174,10 @@ private:
     QString                  m_plaintextStatus; // plain-http warning last shown (ANTS-5010)
     bool                     m_roundInFlight = false;  // ANTS-5004
     QString                  m_lastFoldInError;
+    FoldInMode               m_foldInMode = FoldInMode::PerFinding;
+    QString                  m_narrative;
+    QList<ReviewLane>        m_laneCatalogue;
+    QSet<QString>            m_deselected;      // lane ids the user unchecked
 
     QLabel      *m_statusLabel = nullptr;
     QTabWidget  *m_laneTabs = nullptr;
@@ -147,4 +185,5 @@ private:
     QPushButton *m_foldInBtn = nullptr;
     QVBoxLayout *m_contentLayout = nullptr;
     QWidget     *m_resultsHost = nullptr;
+    QListWidget *m_laneList = nullptr;
 };

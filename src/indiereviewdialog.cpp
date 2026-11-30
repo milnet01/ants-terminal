@@ -7,13 +7,9 @@
 #include "config.h"
 
 #include <QDate>
-#include <QGroupBox>
 #include <QLabel>
-#include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QRadioButton>
-#include <QSignalBlocker>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -46,7 +42,7 @@ IndieReviewDialog::IndieReviewDialog(QString projectCwd, QWidget *parent,
     : ReviewDialogBase(std::move(projectCwd), parent, config) {
     setWindowTitle(tr("Independent Code Review"));
     buildControls();
-    runPartition();   // derivePartition() → setLanes() + rebuildPartitionPanel()
+    runPartition();   // derivePartition() → setLaneCatalogue() + setLanes()
 }
 
 void IndieReviewDialog::buildControls() {
@@ -54,16 +50,7 @@ void IndieReviewDialog::buildControls() {
     auto *lay = new QVBoxLayout(panel);
     lay->setContentsMargins(0, 0, 0, 0);
 
-    // Lane checklist (deselect before dispatch).
-    lay->addWidget(new QLabel(tr("Lanes to review (uncheck to skip):"), panel));
-    m_laneList = new QListWidget(panel);
-    connect(m_laneList, &QListWidget::itemChanged, this,
-            [this](QListWidgetItem *item) {
-                if (!item) return;
-                setLaneSelected(item->data(Qt::UserRole).toString(),
-                                item->checkState() == Qt::Checked);
-            });
-    lay->addWidget(m_laneList, 1);
+    addLaneChecklist(lay, panel);   // deselect before dispatch
 
     // Re-review (loop) button.
     auto *reReview = new QPushButton(tr("Re-review lanes with findings"), panel);
@@ -78,70 +65,23 @@ void IndieReviewDialog::buildControls() {
         tr("Corroborated findings appear here after dispatch."));
     lay->addWidget(m_resultsView, 1);
 
-    // Fold-in mode.
-    auto *foldBox = new QGroupBox(tr("Fold-in mode"), panel);
-    auto *foldLay = new QVBoxLayout(foldBox);
-    m_perFindingRadio = new QRadioButton(tr("Per-finding (allocate ROADMAP IDs)"),
-                                         foldBox);
-    auto *narrativeRadio =
-        new QRadioButton(tr("Narrative (free-text prose, no IDs)"), foldBox);
-    m_perFindingRadio->setChecked(true);
-    connect(m_perFindingRadio, &QRadioButton::toggled, this, [this](bool on) {
-        setFoldInMode(on ? FoldInMode::PerFinding : FoldInMode::Narrative);
-    });
-    foldLay->addWidget(m_perFindingRadio);
-    foldLay->addWidget(narrativeRadio);
-    m_narrativeEdit = new QPlainTextEdit(foldBox);
-    m_narrativeEdit->setPlaceholderText(
-        tr("Narrative fold-in text (Closed-inline / Deferred / "
-           "False-positives)…"));
-    connect(m_narrativeEdit, &QPlainTextEdit::textChanged, this, [this]() {
-        if (m_narrativeEdit) setNarrativeText(m_narrativeEdit->toPlainText());
-    });
-    // Per-finding is default → narrative editor starts hidden so the fold-in
-    // box doesn't reserve dead vertical space (mirrors cold-eyes).
-    m_narrativeEdit->setVisible(narrativeRadio->isChecked());
-    connect(narrativeRadio, &QRadioButton::toggled, m_narrativeEdit,
-            &QWidget::setVisible);
-    foldLay->addWidget(m_narrativeEdit);
-    lay->addWidget(foldBox);
+    addFoldInModeBox(lay, panel, FoldInMode::PerFinding,
+                     tr("Narrative (free-text prose, no IDs)"));
 
     setResultsWidget(panel);
 }
 
 QList<ReviewLane> IndieReviewDialog::derivePartition() {
     m_allLanes = IndieReviewEngine::derivePartition(projectCwd());
-    rebuildPartitionPanel();
-    return selectedReviewLanes();
-}
-
-QList<ReviewLane> IndieReviewDialog::selectedReviewLanes() const {
-    QList<ReviewLane> out;
-    for (const IndieReviewEngine::Lane &lane : m_allLanes) {
-        if (m_deselected.contains(lane.name)) continue;
-        const QString title = QStringLiteral("%1 (%2 files)")
-                                  .arg(lane.name)
-                                  .arg(lane.sourcePaths.size());
-        out << ReviewLane{ lane.name, title, lane.summary };
-    }
-    return out;
-}
-
-void IndieReviewDialog::setLaneSelected(const QString &laneName, bool on) {
-    if (on) m_deselected.remove(laneName);
-    else    m_deselected.insert(laneName);
-    setLanes(selectedReviewLanes());   // refresh base lane tabs
-}
-
-bool IndieReviewDialog::isLaneSelected(const QString &laneName) const {
-    return !m_deselected.contains(laneName);
-}
-
-const IndieReviewEngine::Lane *
-IndieReviewDialog::laneByName(const QString &name) const {
+    QList<ReviewLane> catalogue;
     for (const IndieReviewEngine::Lane &lane : m_allLanes)
-        if (lane.name == name) return &lane;
-    return nullptr;
+        catalogue << ReviewLane{ lane.name,
+                                 QStringLiteral("%1 (%2 files)")
+                                     .arg(lane.name)
+                                     .arg(lane.sourcePaths.size()),
+                                 lane.summary };
+    setLaneCatalogue(std::move(catalogue));
+    return selectedReviewLanes();
 }
 
 QString IndieReviewDialog::assembleCappedPrompt(const QString &brief) {
@@ -162,7 +102,7 @@ ReviewDialogBase::BriefWork IndieReviewDialog::briefWork(const ReviewLane &laneR
     LlmRequest req = aiRequest();
     req.systemPrompt = indieReviewSystemPrompt();
 
-    const IndieReviewEngine::Lane *found = laneByName(laneRef.id);
+    const IndieReviewEngine::Lane *found = laneNamed(m_allLanes, laneRef.id);
     if (!found) {
         req.userPrompt = QStringLiteral("[indie-review: lane \"%1\" not found]")
                              .arg(laneRef.id);
@@ -243,9 +183,9 @@ void IndieReviewDialog::performFoldIn() {
     const QString heading = activeReleaseHeading();
     const QString dateIso = QDate::currentDate().toString(Qt::ISODate);
 
-    if (m_foldInMode == FoldInMode::Narrative) {
+    if (foldInMode() == FoldInMode::Narrative) {
         QString block = QStringLiteral("### 🔍 Indie-review %1\n\n").arg(dateIso);
-        const QString body = m_narrative.trimmed();
+        const QString body = narrativeText().trimmed();
         block += body.isEmpty() ? QStringLiteral("- (no narrative provided)")
                                 : body;
         if (!block.endsWith(QChar('\n'))) block += QChar('\n');
@@ -265,23 +205,6 @@ void IndieReviewDialog::performFoldIn() {
     const QString block = IndieReviewEngine::templateIndieReviewFoldInBlock(
         actionable, ids, dateIso);
     insertFoldInBlock(heading, block);
-}
-
-void IndieReviewDialog::rebuildPartitionPanel() {
-    if (!m_laneList) return;
-    QSignalBlocker block(m_laneList);   // don't fire itemChanged during rebuild
-    m_laneList->clear();
-    for (const IndieReviewEngine::Lane &lane : m_allLanes) {
-        auto *item = new QListWidgetItem(
-            QStringLiteral("%1 (%2 files)")
-                .arg(lane.name)
-                .arg(lane.sourcePaths.size()),
-            m_laneList);
-        item->setData(Qt::UserRole, lane.name);
-        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        item->setCheckState(m_deselected.contains(lane.name) ? Qt::Unchecked
-                                                            : Qt::Checked);
-    }
 }
 
 void IndieReviewDialog::renderResultsWidget() {

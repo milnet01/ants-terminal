@@ -9,14 +9,10 @@
 
 #include <QComboBox>
 #include <QDate>
-#include <QGroupBox>
 #include <QLabel>
-#include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QRadioButton>
 #include <QRegularExpression>
-#include <QSignalBlocker>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -43,7 +39,7 @@ ColdEyesDialog::ColdEyesDialog(QString projectCwd, QWidget *parent,
     : ReviewDialogBase(std::move(projectCwd), parent, config) {
     setWindowTitle(tr("Cold-eyes Documentation Review"));
     buildControls();
-    runPartition();   // derivePartition() → setLanes() + rebuildPartitionPanel()
+    runPartition();   // derivePartition() → setLaneCatalogue() + setLanes()
 }
 
 void ColdEyesDialog::buildControls() {
@@ -70,16 +66,7 @@ void ColdEyesDialog::buildControls() {
     scopeLay->addWidget(m_scopeCombo);
     lay->addWidget(scopeRow);
 
-    // Lane checklist (deselect before dispatch).
-    lay->addWidget(new QLabel(tr("Lanes to review (uncheck to skip):"), panel));
-    m_laneList = new QListWidget(panel);
-    connect(m_laneList, &QListWidget::itemChanged, this,
-            [this](QListWidgetItem *item) {
-                if (!item) return;
-                setLaneSelected(item->data(Qt::UserRole).toString(),
-                                item->checkState() == Qt::Checked);
-            });
-    lay->addWidget(m_laneList, 1);
+    addLaneChecklist(lay, panel);   // deselect before dispatch
 
     // Re-review (loop) button.
     auto *reReview = new QPushButton(tr("Re-review lanes with findings"), panel);
@@ -94,33 +81,8 @@ void ColdEyesDialog::buildControls() {
         tr("Corroborated findings appear here after dispatch."));
     lay->addWidget(m_resultsView, 1);
 
-    // Fold-in mode.
-    auto *foldBox = new QGroupBox(tr("Fold-in mode"), panel);
-    auto *foldLay = new QVBoxLayout(foldBox);
-    m_perFindingRadio = new QRadioButton(tr("Per-finding (allocate ROADMAP IDs)"),
-                                         foldBox);
-    auto *narrativeRadio =
-        new QRadioButton(tr("Narrative (free-text prose, no IDs)"), foldBox);
-    m_perFindingRadio->setChecked(true);
-    connect(m_perFindingRadio, &QRadioButton::toggled, this, [this](bool on) {
-        setFoldInMode(on ? FoldInMode::PerFinding : FoldInMode::Narrative);
-    });
-    foldLay->addWidget(m_perFindingRadio);
-    foldLay->addWidget(narrativeRadio);
-    m_narrativeEdit = new QPlainTextEdit(foldBox);
-    m_narrativeEdit->setPlaceholderText(
-        tr("Narrative fold-in text (Closed-inline / Deferred / "
-           "False-positives)…"));
-    connect(m_narrativeEdit, &QPlainTextEdit::textChanged, this, [this]() {
-        if (m_narrativeEdit) setNarrativeText(m_narrativeEdit->toPlainText());
-    });
-    // Only relevant in Narrative mode (Per-finding is default) — hide it
-    // otherwise so the fold-in box doesn't reserve dead vertical space.
-    m_narrativeEdit->setVisible(narrativeRadio->isChecked());
-    connect(narrativeRadio, &QRadioButton::toggled, m_narrativeEdit,
-            &QWidget::setVisible);
-    foldLay->addWidget(m_narrativeEdit);
-    lay->addWidget(foldBox);
+    addFoldInModeBox(lay, panel, FoldInMode::PerFinding,
+                     tr("Narrative (free-text prose, no IDs)"));
 
     setResultsWidget(panel);
 }
@@ -146,36 +108,15 @@ QList<ReviewLane> ColdEyesDialog::derivePartition() {
     if (!notes.isEmpty() && statusLabel())
         statusLabel()->setText(notes.join(QStringLiteral("  ")));
 
-    rebuildPartitionPanel();
-    return selectedReviewLanes();
-}
-
-QList<ReviewLane> ColdEyesDialog::selectedReviewLanes() const {
-    QList<ReviewLane> out;
-    for (const ColdEyesEngine::Lane &lane : m_allLanes) {
-        if (m_deselected.contains(lane.name)) continue;
-        const QString title = QStringLiteral("%1 (%2 docs)")
-                                  .arg(lane.name)
-                                  .arg(lane.docPaths.size());
-        out << ReviewLane{ lane.name, title, lane.summary };
-    }
-    return out;
-}
-
-void ColdEyesDialog::setLaneSelected(const QString &laneName, bool on) {
-    if (on) m_deselected.remove(laneName);
-    else    m_deselected.insert(laneName);
-    setLanes(selectedReviewLanes());   // refresh base lane tabs
-}
-
-bool ColdEyesDialog::isLaneSelected(const QString &laneName) const {
-    return !m_deselected.contains(laneName);
-}
-
-const ColdEyesEngine::Lane *ColdEyesDialog::laneByName(const QString &name) const {
+    QList<ReviewLane> catalogue;
     for (const ColdEyesEngine::Lane &lane : m_allLanes)
-        if (lane.name == name) return &lane;
-    return nullptr;
+        catalogue << ReviewLane{ lane.name,
+                                 QStringLiteral("%1 (%2 docs)")
+                                     .arg(lane.name)
+                                     .arg(lane.docPaths.size()),
+                                 lane.summary };
+    setLaneCatalogue(std::move(catalogue));
+    return selectedReviewLanes();
 }
 
 // ANTS-1721 §2.2 — tokens from the lane name, the spec ID as one keyword, and
@@ -275,7 +216,7 @@ ReviewDialogBase::BriefWork ColdEyesDialog::briefWork(const ReviewLane &laneRef)
     LlmRequest req = aiRequest();
     req.systemPrompt = coldEyesSystemPrompt();
 
-    const ColdEyesEngine::Lane *found = laneByName(laneRef.id);
+    const ColdEyesEngine::Lane *found = laneNamed(m_allLanes, laneRef.id);
     if (!found) {
         req.userPrompt = QStringLiteral("[cold-eyes: lane \"%1\" not found]")
                              .arg(laneRef.id);
@@ -383,12 +324,12 @@ void ColdEyesDialog::performFoldIn() {
     const QString heading = activeReleaseHeading();
     const QString dateIso = QDate::currentDate().toString(Qt::ISODate);
 
-    if (m_foldInMode == FoldInMode::Narrative) {
+    if (foldInMode() == FoldInMode::Narrative) {
         // Free-text prose, no ID allocation (INV-7). The narrative is the
         // user's own prose, so we wrap it under the cold-eyes heading
         // directly.
         QString block = QStringLiteral("### 📝 Cold-eyes %1\n\n").arg(dateIso);
-        const QString body = m_narrative.trimmed();
+        const QString body = narrativeText().trimmed();
         block += body.isEmpty()
                      ? QStringLiteral("- (no narrative provided)")
                      : body;
@@ -409,23 +350,6 @@ void ColdEyesDialog::performFoldIn() {
     const QString block =
         ColdEyesEngine::templateColdEyesFoldInBlock(actionable, ids, dateIso);
     insertFoldInBlock(heading, block);
-}
-
-void ColdEyesDialog::rebuildPartitionPanel() {
-    if (!m_laneList) return;
-    QSignalBlocker block(m_laneList);   // don't fire itemChanged during rebuild
-    m_laneList->clear();
-    for (const ColdEyesEngine::Lane &lane : m_allLanes) {
-        auto *item = new QListWidgetItem(
-            QStringLiteral("%1 (%2 docs)")
-                .arg(lane.name)
-                .arg(lane.docPaths.size()),
-            m_laneList);
-        item->setData(Qt::UserRole, lane.name);
-        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        item->setCheckState(m_deselected.contains(lane.name) ? Qt::Unchecked
-                                                             : Qt::Checked);
-    }
 }
 
 void ColdEyesDialog::renderResultsWidget() {

@@ -33,14 +33,11 @@
 
 class QLineEdit;
 class QPlainTextEdit;
-class QRadioButton;
 
 class TestAuditDialog : public ReviewDialogBase {
     Q_OBJECT
 public:
     TestAuditDialog(QString projectCwd, QWidget *parent, Config *config);
-
-    enum class FoldInMode { PerFinding, Narrative };
 
     // INV-4 — sum-gate cap over the whole composed user prompt is the
     // inherited ReviewDialogBase::kPromptCapBytes (ANTS-2205).
@@ -56,8 +53,6 @@ public:
     const QHash<QString, QString> &collectedReports() const {
         return m_collectedReports;
     }
-    void setFoldInMode(FoldInMode m) { m_foldInMode = m; }
-    void setNarrativeText(const QString &md) { m_narrative = md; }
     void setActionable(const QJsonArray &a) { m_actionable = a; }
 
     // Resume (ANTS-1580).
@@ -122,8 +117,6 @@ private:
     QHash<QString, QStringList>      m_collectedChunkPaths;
     QString                          m_synthText;
 
-    FoldInMode m_foldInMode = FoldInMode::Narrative;
-    QString    m_narrative;
     QJsonArray m_actionable;
 
     // Resume state loaded from session_memory.
@@ -133,7 +126,5 @@ private:
 
     // GUI.
     QLineEdit      *m_dimsEdit = nullptr;
-    QPlainTextEdit *m_narrativeEdit = nullptr;
     QPlainTextEdit *m_resultsView = nullptr;
-    QRadioButton   *m_perFindingRadio = nullptr;
 };

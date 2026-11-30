@@ -8,11 +8,16 @@
 #include "roadmapfoldin.h"
 
 #include <QEvent>
+#include <QGroupBox>
 #include <QLabel>
 #include <QLayout>
+#include <QListWidget>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QScrollArea>
+#include <QSignalBlocker>
 #include <QTabWidget>
 #include <QTextEdit>
 #include <QThread>
@@ -480,4 +485,82 @@ bool ReviewDialogBase::insertFoldInBlock(const QString &heading,
         m_foldInBtn->setEnabled(false);
     }
     return ok;
+}
+
+void ReviewDialogBase::addFoldInModeBox(QVBoxLayout *lay, QWidget *panel,
+                                        FoldInMode defaultMode,
+                                        const QString &narrativeLabel) {
+    auto *foldBox = new QGroupBox(tr("Fold-in mode"), panel);
+    auto *foldLay = new QVBoxLayout(foldBox);
+    // Created in display order, so the focus chain follows it.
+    const bool narrativeFirst = defaultMode == FoldInMode::Narrative;
+    QRadioButton *narrativeRadio =
+        narrativeFirst ? new QRadioButton(narrativeLabel, foldBox) : nullptr;
+    auto *perFindingRadio =
+        new QRadioButton(tr("Per-finding (allocate ROADMAP IDs)"), foldBox);
+    if (!narrativeRadio) narrativeRadio = new QRadioButton(narrativeLabel, foldBox);
+    (narrativeFirst ? narrativeRadio : perFindingRadio)->setChecked(true);
+    m_foldInMode = defaultMode;
+    connect(perFindingRadio, &QRadioButton::toggled, this, [this](bool on) {
+        setFoldInMode(on ? FoldInMode::PerFinding : FoldInMode::Narrative);
+    });
+    foldLay->addWidget(narrativeFirst ? narrativeRadio : perFindingRadio);
+    foldLay->addWidget(narrativeFirst ? perFindingRadio : narrativeRadio);
+    auto *narrativeEdit = new QPlainTextEdit(foldBox);
+    narrativeEdit->setPlaceholderText(
+        tr("Narrative fold-in text (Closed-inline / Deferred / "
+           "False-positives)…"));
+    connect(narrativeEdit, &QPlainTextEdit::textChanged, this,
+            [this, narrativeEdit]() {
+                setNarrativeText(narrativeEdit->toPlainText());
+            });
+    // Shown only in Narrative mode, so the box reserves no dead space.
+    narrativeEdit->setVisible(narrativeRadio->isChecked());
+    connect(narrativeRadio, &QRadioButton::toggled, narrativeEdit,
+            &QWidget::setVisible);
+    foldLay->addWidget(narrativeEdit);
+    lay->addWidget(foldBox);
+}
+
+void ReviewDialogBase::addLaneChecklist(QVBoxLayout *lay, QWidget *panel) {
+    lay->addWidget(new QLabel(tr("Lanes to review (uncheck to skip):"), panel));
+    m_laneList = new QListWidget(panel);
+    connect(m_laneList, &QListWidget::itemChanged, this,
+            [this](QListWidgetItem *item) {
+                if (!item) return;
+                setLaneSelected(item->data(Qt::UserRole).toString(),
+                                item->checkState() == Qt::Checked);
+            });
+    lay->addWidget(m_laneList, 1);
+}
+
+void ReviewDialogBase::setLaneCatalogue(QList<ReviewLane> lanes) {
+    m_laneCatalogue = std::move(lanes);
+    if (!m_laneList) return;
+    QSignalBlocker block(m_laneList);   // don't fire itemChanged during rebuild
+    m_laneList->clear();
+    for (const ReviewLane &lane : m_laneCatalogue) {
+        auto *item = new QListWidgetItem(lane.title, m_laneList);
+        item->setData(Qt::UserRole, lane.id);
+        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+        item->setCheckState(m_deselected.contains(lane.id) ? Qt::Unchecked
+                                                           : Qt::Checked);
+    }
+}
+
+QList<ReviewLane> ReviewDialogBase::selectedReviewLanes() const {
+    QList<ReviewLane> out;
+    for (const ReviewLane &lane : m_laneCatalogue)
+        if (!m_deselected.contains(lane.id)) out << lane;
+    return out;
+}
+
+void ReviewDialogBase::setLaneSelected(const QString &laneId, bool on) {
+    if (on) m_deselected.remove(laneId);
+    else    m_deselected.insert(laneId);
+    setLanes(selectedReviewLanes());   // refresh base lane tabs
+}
+
+bool ReviewDialogBase::isLaneSelected(const QString &laneId) const {
+    return !m_deselected.contains(laneId);
 }

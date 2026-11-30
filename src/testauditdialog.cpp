@@ -10,14 +10,12 @@
 
 #include <QDir>
 #include <QFile>
-#include <QGroupBox>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QRadioButton>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -86,32 +84,8 @@ void TestAuditDialog::buildControls() {
         tr("Synthesis summary appears here after dispatch."));
     lay->addWidget(m_resultsView, 1);
 
-    auto *foldBox = new QGroupBox(tr("Fold-in mode"), panel);
-    auto *foldLay = new QVBoxLayout(foldBox);
-    auto *narrativeRadio =
-        new QRadioButton(tr("Narrative (prose, no IDs)"), foldBox);
-    m_perFindingRadio =
-        new QRadioButton(tr("Per-finding (allocate ROADMAP IDs)"), foldBox);
-    narrativeRadio->setChecked(true);
-    connect(m_perFindingRadio, &QRadioButton::toggled, this, [this](bool on) {
-        setFoldInMode(on ? FoldInMode::PerFinding : FoldInMode::Narrative);
-    });
-    foldLay->addWidget(narrativeRadio);
-    foldLay->addWidget(m_perFindingRadio);
-    m_narrativeEdit = new QPlainTextEdit(foldBox);
-    m_narrativeEdit->setPlaceholderText(
-        tr("Narrative fold-in text (Closed-inline / Deferred / "
-           "False-positives)…"));
-    connect(m_narrativeEdit, &QPlainTextEdit::textChanged, this, [this]() {
-        if (m_narrativeEdit) setNarrativeText(m_narrativeEdit->toPlainText());
-    });
-    // Narrative is the default mode here, so the editor starts visible; hide
-    // it when the user switches to Per-finding (mirrors cold-eyes).
-    m_narrativeEdit->setVisible(narrativeRadio->isChecked());
-    connect(narrativeRadio, &QRadioButton::toggled, m_narrativeEdit,
-            &QWidget::setVisible);
-    foldLay->addWidget(m_narrativeEdit);
-    lay->addWidget(foldBox);
+    addFoldInModeBox(lay, panel, FoldInMode::Narrative,
+                     tr("Narrative (prose, no IDs)"));
 
     setResultsWidget(panel);
 }
@@ -418,9 +392,9 @@ void TestAuditDialog::performFoldIn() {
     for (const auto &c : m_chunks) files += c.paths.size();
     fr.filesScanned = files;
 
-    if (m_foldInMode == FoldInMode::Narrative) {
+    if (foldInMode() == FoldInMode::Narrative) {
         fr.narrativeMode = true;
-        fr.narrativeMd   = m_narrative;
+        fr.narrativeMd   = narrativeText();
     } else {
         // ANTS-4445 — m_actionable had no production writer: its only setter's
         // only caller is a test, so this arm always sent an empty array and
