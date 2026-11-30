@@ -425,6 +425,45 @@ bool rcParseBudgetSpent(int &eventCount, const QElapsedTimer &clock,
     return (++eventCount & kParseBudgetCheckMask) == 0 && clock.hasExpired(budgetMs);
 }
 
+// ANTS-6255 — the one reader of rg --json output, shared by workspace_search,
+// cited_by and co_change_family. It returns rcRunRg's `onLine`: an empty line
+// is skipped; once the parse budget is spent, `budgetSpent` is set and the
+// rest of the stream is ignored; a line that is not a JSON object is dropped;
+// every other line goes to `onEvent`. The callers differ only in what they
+// pass: co_change_family times its budget on a clock started at its scan, the
+// other two on the verb's own clock; workspace_search moves `budgetMs` for its
+// fallback scan, so it is read at every check. `clock`, `budgetMs`,
+// `eventCount` and `budgetSpent` must outlive the reader.
+// A temporary budget would dangle once the reader outlives the call.
+std::function<void(const QByteArray &line)> rcRgEventReader(
+    const QElapsedTimer &, qint64 &&, int &, bool &,
+    std::function<void(const QJsonObject &ev)>) = delete;
+std::function<void(const QByteArray &line)> rcRgEventReader(
+    const QElapsedTimer &clock, const qint64 &budgetMs, int &eventCount,
+    bool &budgetSpent, std::function<void(const QJsonObject &ev)> onEvent) {
+    return [&clock, &budgetMs, &eventCount, &budgetSpent,
+            onEvent = std::move(onEvent)](const QByteArray &line) {
+        if (budgetSpent || line.isEmpty()) return;
+        if (rcParseBudgetSpent(eventCount, clock, budgetMs)) {
+            budgetSpent = true;
+            return;
+        }
+        QJsonParseError perr{};
+        const QJsonDocument doc = QJsonDocument::fromJson(line, &perr);
+        if (perr.error != QJsonParseError::NoError || !doc.isObject()) return;
+        onEvent(doc.object());
+    };
+}
+
+// The path an rg --json event's `data` names, made relative to `root` when it
+// lies under it: callers want stable, short paths.
+QString rcRgEventPath(const QJsonObject &data, const QString &root) {
+    QString path = data.value(QStringLiteral("path")).toObject()
+                       .value(QStringLiteral("text")).toString();
+    if (path.startsWith(root + QLatin1Char('/'))) path = path.mid(root.size() + 1);
+    return path;
+}
+
 // ANTS-5323 — say WHY a reply is partial. `truncated` alone left a scan cut
 // off by the wall budget indistinguishable from a row cap, so callers read
 // 6 of 14 rows as the whole answer. Reasons: timeout, output_cap,
@@ -987,16 +1026,9 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     qint64 totalBudgetMs = static_cast<qint64>(budgetMs) * 2;
     // Once the parse budget is blown the rest of the stream is ignored; rg
     // itself stays bounded by its own wall budget.
-    const auto onLine = [&](const QByteArray &line) {
-        if (parseBudgetExceeded || line.isEmpty()) return;
-        if (rcParseBudgetSpent(scanCounter, wall, totalBudgetMs)) {
-            parseBudgetExceeded = true;
-            return;
-        }
-        QJsonParseError perr{};
-        const QJsonDocument doc = QJsonDocument::fromJson(line, &perr);
-        if (perr.error != QJsonParseError::NoError || !doc.isObject()) return;
-        const QJsonObject ev = doc.object();
+    const auto onLine = rcRgEventReader(wall, totalBudgetMs, scanCounter,
+                                        parseBudgetExceeded,
+                                        [&](const QJsonObject &ev) {
         const QString evType = ev.value("type").toString();
 
         // ANTS-1304: file boundaries reset context tracking — a context
@@ -1009,22 +1041,16 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
                     // ANTS-3549 — capture the path from the begin event (rg
                     // emits exactly one per matched file) and open a fresh
                     // per-file count slot for the matches that follow.
-                    const QJsonObject bdata = ev.value("data").toObject();
-                    QString bp = bdata.value("path").toObject()
-                                     .value("text").toString();
-                    if (bp.startsWith(rootCanonical + QLatin1Char('/')))
-                        bp = bp.mid(rootCanonical.size() + 1);
                     filesOnlyCurIdx = filesOnlyOrder.size();
-                    filesOnlyOrder.append(bp);
+                    filesOnlyOrder.append(rcRgEventPath(
+                        ev.value("data").toObject(), rootCanonical));
                     filesOnlyHits.append(0);
                 }
             }
             if (lastPerFile > 0) {
                 if (evType == QLatin1String("begin")) {
-                    filePath = ev.value("data").toObject().value("path")
-                                   .toObject().value("text").toString();
-                    if (filePath.startsWith(rootCanonical + QLatin1Char('/')))
-                        filePath = filePath.mid(rootCanonical.size() + 1);
+                    filePath = rcRgEventPath(ev.value("data").toObject(),
+                                             rootCanonical);
                     fileTotal   = 0;
                     // Spelled so the scrape tests' anchor on the row cap
                     // below stays that line's alone.
@@ -1087,10 +1113,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         // count_only's `count` already does.
         if (matchesOnly) {
             const QJsonObject mdata = ev.value("data").toObject();
-            QString mpath =
-                mdata.value("path").toObject().value("text").toString();
-            if (mpath.startsWith(rootCanonical + QLatin1Char('/')))
-                mpath = mpath.mid(rootCanonical.size() + 1);
+            const QString mpath = rcRgEventPath(mdata, rootCanonical);
             const QJsonArray subs = mdata.value("submatches").toArray();
             for (const auto &sv : subs) {
                 const QString mtext =
@@ -1125,12 +1148,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         }
 
         const QJsonObject data = ev.value("data").toObject();
-        QString path = data.value("path").toObject().value("text").toString();
-        // Trim absolute prefix back to project-relative if possible —
-        // callers want stable, short paths.
-        if (path.startsWith(rootCanonical + QLatin1Char('/'))) {
-            path = path.mid(rootCanonical.size() + 1);
-        }
+        const QString path = rcRgEventPath(data, rootCanonical);
         const int lineNo = data.value("line_number").toInt();
         QString text = data.value("lines").toObject().value("text").toString();
         // Strip a single trailing newline that rg includes in `lines.text`.
@@ -1171,7 +1189,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
             matches.removeAt(rowsStart);
             --lastMatchIdx;
         }
-    };
+    });
 
     // ANTS-3716 § 2.4 — the process run (start, budget, hard kill, stderr cap)
     // lives in rcRunRg() so `cited_by` shares one rg call site (INV-9). The
@@ -2065,24 +2083,14 @@ QJsonDocument RemoteControl::cmdCitedBy(const QJsonObject &req) {
         // ANTS-5127 — every line is tallied as rg writes it. A run that then
         // fails still refuses below, and INV-10 discards what was tallied.
         bool parseBudgetBlown = false;
-        const auto onLine = [&](const QByteArray &line) {
-            if (parseBudgetBlown || line.isEmpty()) return;
-            if (rcParseBudgetSpent(scanCounter, wall, totalBudgetMs)) {
-                parseBudgetBlown = true;
-                return;
-            }
-            QJsonParseError perr{};
-            const QJsonDocument doc = QJsonDocument::fromJson(line, &perr);
-            if (perr.error != QJsonParseError::NoError || !doc.isObject()) return;
-            const QJsonObject ev = doc.object();
+        const auto onLine = rcRgEventReader(wall, totalBudgetMs, scanCounter,
+                                            parseBudgetBlown,
+                                            [&](const QJsonObject &ev) {
             if (ev.value(QStringLiteral("type")).toString() != QLatin1String("match"))
                 return;
 
             const QJsonObject data = ev.value(QStringLiteral("data")).toObject();
-            QString path = data.value(QStringLiteral("path")).toObject()
-                               .value(QStringLiteral("text")).toString();
-            if (path.startsWith(rootCanonical + QLatin1Char('/')))
-                path = path.mid(rootCanonical.size() + 1);
+            const QString path = rcRgEventPath(data, rootCanonical);
             const int lineNo = data.value(QStringLiteral("line_number")).toInt();
             // § 2.6 — `count` is OCCURRENCES: the summed length of submatches[],
             // so an anchor named twice on one line counts 2. The two readings
@@ -2105,7 +2113,7 @@ QJsonDocument RemoteControl::cmdCitedBy(const QJsonObject &req) {
                 it->count += hits;
                 if (lineNo < it->firstLine) it->firstLine = lineNo;
             }
-        };
+        });
         const RgRun run = rcRunRg(argv, rootCanonical, qMax(1, remainingMs), capBytes,
                                   onLine);
 
@@ -4711,26 +4719,18 @@ QJsonDocument RemoteControl::cmdCoChangeFamily(const QJsonObject &req) {
     // answer is reported partial, as a hard kill is.
     QElapsedTimer parseClock;
     parseClock.start();
+    const qint64 parseBudgetMs = 2LL * kWorkspaceSearchHardKillMs;
     int parsedEvents = 0;
     bool parseOverBudget = false;
-    const auto onLine = [&](const QByteArray &evBytes) {
-        if (evBytes.isEmpty() || parseOverBudget) return;
-        if (rcParseBudgetSpent(parsedEvents, parseClock,
-                               2LL * kWorkspaceSearchHardKillMs)) {
-            parseOverBudget = true;
-            return;
-        }
-        const QJsonObject ev = QJsonDocument::fromJson(evBytes).object();
+    const auto onLine = rcRgEventReader(parseClock, parseBudgetMs, parsedEvents,
+                                        parseOverBudget,
+                                        [&](const QJsonObject &ev) {
         if (ev.value(QStringLiteral("type")).toString() !=
             QLatin1String("match")) {
             return;
         }
         const QJsonObject data = ev.value(QStringLiteral("data")).toObject();
-        QString path = data.value(QStringLiteral("path"))
-                           .toObject().value(QStringLiteral("text")).toString();
-        if (path.startsWith(rootCanonical + QLatin1Char('/'))) {
-            path = path.mid(rootCanonical.size() + 1);
-        }
+        const QString path = rcRgEventPath(data, rootCanonical);
         QString text = data.value(QStringLiteral("lines"))
                            .toObject().value(QStringLiteral("text")).toString();
         if (text.endsWith(QLatin1Char('\n'))) text.chop(1);
@@ -4758,7 +4758,7 @@ QJsonDocument RemoteControl::cmdCoChangeFamily(const QJsonObject &req) {
                 QString::fromUtf8(textUtf8.left(be)).size());
             assembler.add(m);
         }
-    };
+    });
 
     const RgRun run = rcRunRg(argv, rootCanonical, kWorkspaceSearchHardKillMs,
         m_rgStdoutCapOverride > 0 ? m_rgStdoutCapOverride : kRgStdoutCapBytes,
