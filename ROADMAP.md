@@ -113084,7 +113084,7 @@ worked after these.
   Source: found-while-fixing-ANTS-6256-2026-11-15.
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-6776] **Every UTF-8 byte cap in src/ goes through Utf8Cut::prefix.**
+- ✅ [ANTS-6776] **Every UTF-8 byte cap in src/ goes through Utf8Cut::prefix.**
   ANTS-6269 added src/utf8cut.h for git_state log and changelog
   release. Hand-rolled copies of the same back-off remain, found by
   searching for `& 0xC0) == 0x80`: cochangefamily.cpp, readregion.cpp,
@@ -113095,6 +113095,13 @@ worked after these.
   Utf8Cut::prefix's result before swapping, since output must stay the
   same where it was already right.
   Hot reload: ants-mcpd rebuild + /mcp reconnect.
+  2026-11-30: shipped. Five copies left (auditrunner capMessage,
+  mcpspill utf8BoundaryLen, indiereviewdispatcher redactAndTruncate,
+  indiereviewengine clipUtf8, filecontentcache dropPartialUtf8Tail) now
+  call Utf8Cut::prefix; the rest had been switched by earlier passes.
+  capMessage ended in U+FFFD on a cut inside or just after a character:
+  test mcp_audit_run.Ants6776CapMessageKeepsWholeCharacters, red before,
+  green after.
   **Layman:** The same "cut text without breaking a character" loop is written out by hand in about ten places.
   Kind: refactor.
   Source: found-while-fixing-ANTS-6269-2026-11-15.

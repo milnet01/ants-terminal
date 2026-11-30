@@ -200,6 +200,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`audit_run`'s shortened finding messages keep whole characters instead of ending in a "�" when the cut falls in or after an accented letter, and every text cap in the code now shares one cutter.** (ANTS-6776)
+
 - **`last_audit_summary` answers `not_audited` for an audit report that ran but holds no results, as its spec says; a broken report still answers `parse_failed`.** (ANTS-6819)
 
 - **The AI dialog's Insert Cmd offers nothing when the AI's code box is empty, instead of offering three backticks as a command.** (ANTS-6830)
