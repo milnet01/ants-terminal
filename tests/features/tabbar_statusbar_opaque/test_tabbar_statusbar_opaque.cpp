@@ -24,12 +24,17 @@
 #error "SRC_OPAQUESTATUSBAR_PATH compile definition required"
 #endif
 
+#ifndef SRC_OPAQUEFILL_PATH
+#error "SRC_OPAQUEFILL_PATH compile definition required"
+#endif
+
 
 TEST(TabbarStatusbarOpaque, Main) {
     const std::string mw   = ants_test::slurpMainWindow();
     const std::string ctbC = ants_test::slurpFile(SRC_COLOREDTABBAR_CPP_PATH);
     const std::string ctbH = ants_test::slurpFile(SRC_COLOREDTABBAR_H_PATH);
     const std::string osb  = ants_test::slurpFile(SRC_OPAQUESTATUSBAR_PATH);
+    const std::string fillH = ants_test::slurpFile(SRC_OPAQUEFILL_PATH);
 
     int failures = 0;
     auto fail = [&](const char *msg) {
@@ -37,18 +42,29 @@ TEST(TabbarStatusbarOpaque, Main) {
         ++failures;
     };
 
+    // INV-0: the shared fill every bar calls (paintOpaqueFill in
+    // src/opaquefill.h) is a CompositionMode_Source fillRect. Any other
+    // mode blends with the wallpaper the compositor left in the pixels.
+    if (fillH.find("fillRect") == std::string::npos ||
+        fillH.find("CompositionMode_Source") == std::string::npos) {
+        fail("INV-0: src/opaquefill.h's paintOpaqueFill must fillRect with "
+             "CompositionMode_Source — that's the actual opaque-paint "
+             "mechanism all three bars share.");
+    }
+
     // INV-1: ColoredTabBar exposes setBackgroundFill and the .cpp
-    // paintEvent actually calls fillRect. Without fillRect the
+    // paintEvent actually calls the shared fill. Without it the
     // override is a no-op and the strip paints transparent.
     if (ctbH.find("setBackgroundFill") == std::string::npos) {
         fail("INV-1: ColoredTabBar header missing setBackgroundFill(...) — "
              "applyTheme has no way to push the theme's bgSecondary into "
              "the paintEvent override");
     }
-    if (ctbC.find("fillRect") == std::string::npos) {
-        fail("INV-1: src/coloredtabbar.cpp does not call fillRect — that's "
-             "the actual opaque-paint mechanism. A no-op override would "
-             "leave the bar transparent under WA_TranslucentBackground.");
+    if (ctbC.find("paintOpaqueFill(this") == std::string::npos) {
+        fail("INV-1: src/coloredtabbar.cpp does not call "
+             "paintOpaqueFill(this, ...) — that's the actual opaque-paint "
+             "mechanism. A no-op override would leave the bar transparent "
+             "under WA_TranslucentBackground.");
     }
 
     // INV-2: m_coloredTabBar wired at construction and at applyTheme.
@@ -67,14 +83,19 @@ TEST(TabbarStatusbarOpaque, Main) {
              "the bar empty-area renders transparent");
     }
 
-    // INV-3: OpaqueStatusBar header overrides paintEvent and calls
-    // fillRect. Source-grep parallel to the OpaqueMenuBar invariant.
+    // INV-3: OpaqueStatusBar header overrides paintEvent and calls the
+    // shared fill before QStatusBar::paintEvent. Source-grep parallel
+    // to the OpaqueMenuBar invariant.
+    const auto osbFill = osb.find("paintOpaqueFill(this");
+    const auto osbBase = osb.find("QStatusBar::paintEvent(");
     if (osb.find("paintEvent") == std::string::npos ||
-        osb.find("fillRect") == std::string::npos) {
+        osbFill == std::string::npos || osbBase == std::string::npos ||
+        osbFill >= osbBase) {
         fail("INV-3: src/opaquestatusbar.h must override paintEvent and "
-             "call fillRect — that's the actual opaque-paint mechanism. "
-             "A no-op subclass would pass the wiring checks below but "
-             "still show the desktop through the status bar.");
+             "call paintOpaqueFill(this, ...) before QStatusBar::paintEvent "
+             "— that's the actual opaque-paint mechanism. A no-op subclass "
+             "would pass the wiring checks below but still show the "
+             "desktop through the status bar.");
     }
     if (osb.find("setBackgroundFill") == std::string::npos) {
         fail("INV-3: OpaqueStatusBar must expose setBackgroundFill(...) — "
@@ -107,19 +128,21 @@ TEST(TabbarStatusbarOpaque, Main) {
              "colour and falls back to transparent");
     }
 
-    // INV-5: paint order. The fillRect must precede QTabBar::paintEvent;
-    // if the base class paints first the fill paints over the tabs.
-    // Locate both anchors in coloredtabbar.cpp and assert ordering.
+    // INV-5: paint order. The shared fill must precede
+    // QTabBar::paintEvent; if the base class paints first the fill
+    // paints over the tabs. Locate both calls in coloredtabbar.cpp and
+    // assert ordering.
     const std::string::size_type fillPos =
-        ctbC.find("fillRect");
+        ctbC.find("paintOpaqueFill(this");
     const std::string::size_type basePos =
-        ctbC.find("QTabBar::paintEvent");
+        ctbC.find("QTabBar::paintEvent(");
     if (fillPos == std::string::npos || basePos == std::string::npos) {
-        fail("INV-5: coloredtabbar.cpp must contain both fillRect and "
-             "QTabBar::paintEvent — paint-order check requires both anchors");
+        fail("INV-5: coloredtabbar.cpp must contain both paintOpaqueFill(this "
+             "and QTabBar::paintEvent( — paint-order check requires both "
+             "anchors");
     } else if (fillPos >= basePos) {
-        fail("INV-5: fillRect must appear BEFORE QTabBar::paintEvent in "
-             "ColoredTabBar::paintEvent — otherwise the base class draws "
+        fail("INV-5: paintOpaqueFill must appear BEFORE QTabBar::paintEvent "
+             "in ColoredTabBar::paintEvent — otherwise the base class draws "
              "tabs first and the fill paints over them, blanking the bar");
     }
 

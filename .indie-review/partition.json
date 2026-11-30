@@ -81,6 +81,7 @@
         "src/globalshortcutsportal.h",
         "src/kwinpositiontracker.cpp",
         "src/kwinpositiontracker.h",
+        "src/opaquefill.h",
         "src/opaquemenubar.h",
         "src/opaquestatusbar.h",
         "src/titlebar.cpp",

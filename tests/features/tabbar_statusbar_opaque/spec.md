@@ -52,9 +52,13 @@ This test is source-grep based (no Qt link, no display required) —
 same harness model as `menubar_hover_stylesheet`. Each invariant pins
 one piece of the fix that, if reverted, re-opens the bug.
 
+- **INV-0** (shared fill):
+  `paintOpaqueFill` in `src/opaquefill.h`, the fill all three bars
+  call, is a `fillRect` with `CompositionMode_Source` (the actual
+  opaque-paint mechanism).
 - **INV-1** (tab bar opaque-paint contract):
   `ColoredTabBar` exposes `setBackgroundFill(...)` and its
-  `paintEvent` calls `fillRect` (the actual opaque-paint mechanism).
+  `paintEvent` calls `paintOpaqueFill(this, ...)`.
 - **INV-2** (tab bar wired):
   `MainWindow` sets `WA_OpaquePaintEvent` on `m_coloredTabBar` at
   construction and calls `m_coloredTabBar->setBackgroundFill(...)`
@@ -62,7 +66,8 @@ one piece of the fix that, if reverted, re-opens the bug.
   colour and renders transparent.
 - **INV-3** (status bar opaque-paint contract):
   `src/opaquestatusbar.h` declares an `OpaqueStatusBar` whose
-  `paintEvent` calls `fillRect`. A no-op subclass would pass the
+  `paintEvent` calls `paintOpaqueFill(this, ...)` before
+  `QStatusBar::paintEvent`. A no-op subclass would pass the
   construction-site checks below but still show the desktop through
   the bar.
 - **INV-4** (status bar wired):
@@ -72,7 +77,7 @@ one piece of the fix that, if reverted, re-opens the bug.
   access otherwise). `applyTheme` calls
   `m_statusBar->setBackgroundFill(...)`.
 - **INV-5** (paint order in tab bar):
-  `ColoredTabBar::paintEvent` performs the `fillRect` BEFORE calling
+  `ColoredTabBar::paintEvent` calls `paintOpaqueFill` BEFORE calling
   `QTabBar::paintEvent` — otherwise the base class draws first and
   the fill paints over the tabs.
 

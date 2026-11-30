@@ -116,8 +116,8 @@ translucency stack, which CI doesn't have.
 - **INV-8 (0.7.26):** `m_menuBar` is an `OpaqueMenuBar` (not a bare
   `QMenuBar`), and `applyTheme` calls
   `m_menuBar->setBackgroundFill(theme.bgSecondary)`. The subclass's
-  `paintEvent` runs `QPainter::fillRect(rect(), m_bg)` with
-  `CompositionMode_Source` *before* delegating to
+  `paintEvent` calls `paintOpaqueFill(this, m_bg)` (`src/opaquefill.h`,
+  a `fillRect` with `CompositionMode_Source`) *before* delegating to
   `QMenuBar::paintEvent` — this is the ONLY path that produces an
   opaque background on KWin + Breeze + Qt 6 under
   `WA_TranslucentBackground` + `WA_OpaquePaintEvent`. User report

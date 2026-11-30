@@ -15,6 +15,10 @@
 #error "SRC_OPAQUEMENUBAR_PATH compile definition required"
 #endif
 
+#ifndef SRC_OPAQUEFILL_PATH
+#error "SRC_OPAQUEFILL_PATH compile definition required"
+#endif
+
 // ANTS-1147 — the app-level QSS (including QMenuBar::item* rules)
 // moved into themedstylesheet::buildAppStylesheet. INV-3 / INV-4 /
 // INV-6 (the QSS-content checks) now grep this file. Construction-
@@ -162,16 +166,29 @@ TEST(MenubarHoverStylesheet, Main) {
     }
 
     // Closing-the-loop check: confirm src/opaquemenubar.h actually
-    // overrides paintEvent and calls fillRect. Without these, INV-8's
-    // construction-site checks above would pass on a no-op subclass
-    // and the bug would re-emerge silently.
+    // overrides paintEvent and calls the shared fill (paintOpaqueFill,
+    // src/opaquefill.h) before QMenuBar::paintEvent, and that the
+    // shared fill is a CompositionMode_Source fillRect. Without these,
+    // INV-8's construction-site checks above would pass on a no-op
+    // subclass and the bug would re-emerge silently.
     const std::string omb = ants_test::slurpFile(SRC_OPAQUEMENUBAR_PATH);
+    const std::string fillH = ants_test::slurpFile(SRC_OPAQUEFILL_PATH);
+    const auto fillCall = omb.find("paintOpaqueFill(this");
+    const auto baseCall = omb.find("QMenuBar::paintEvent(");
     if (omb.find("paintEvent") == std::string::npos ||
-        omb.find("fillRect") == std::string::npos) {
+        fillCall == std::string::npos || baseCall == std::string::npos ||
+        fillCall >= baseCall) {
         fail("INV-8: src/opaquemenubar.h must override paintEvent and call "
-             "fillRect — that's the actual opaque-paint mechanism. A no-op "
-             "subclass would pass the construction-site checks but still "
-             "show the desktop through the menubar.");
+             "paintOpaqueFill(this, ...) before QMenuBar::paintEvent — "
+             "that's the actual opaque-paint mechanism. A no-op subclass "
+             "would pass the construction-site checks but still show the "
+             "desktop through the menubar.");
+    }
+    if (fillH.find("fillRect") == std::string::npos ||
+        fillH.find("CompositionMode_Source") == std::string::npos) {
+        fail("INV-8: src/opaquefill.h's paintOpaqueFill must fillRect with "
+             "CompositionMode_Source — any other mode blends with the "
+             "wallpaper the compositor left in the bar's pixels.");
     }
 
     if (failures > 0) {

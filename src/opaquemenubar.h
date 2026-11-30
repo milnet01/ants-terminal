@@ -34,33 +34,24 @@
 // (menubar_hover_stylesheet INV-3b). The override below is what
 // makes that contract actually true.
 //
-// The same fill is in OpaqueStatusBar::paintEvent (opaquestatusbar.h)
-// and ColoredTabBar::paintEvent (coloredtabbar.cpp). A change to it
-// here, such as its composition mode, goes in all three.
+// The fill itself is paintOpaqueFill (opaquefill.h), shared with
+// OpaqueStatusBar and ColoredTabBar.
+
+#include "opaquefill.h"
 
 #include <QMenuBar>
 #include <QPaintEvent>
-#include <QPainter>
 #include <QColor>
 
 class OpaqueMenuBar : public QMenuBar {
 public:
     explicit OpaqueMenuBar(QWidget *parent = nullptr) : QMenuBar(parent) {}
 
-    void setBackgroundFill(const QColor &c) {
-        if (m_bg != c) {
-            m_bg = c;
-            update();
-        }
-    }
+    void setBackgroundFill(const QColor &c) { setOpaqueFill(this, m_bg, c); }
 
 protected:
     void paintEvent(QPaintEvent *e) override {
-        if (m_bg.isValid()) {
-            QPainter p(this);
-            p.setCompositionMode(QPainter::CompositionMode_Source);
-            p.fillRect(rect(), m_bg);
-        }
+        paintOpaqueFill(this, m_bg);
         QMenuBar::paintEvent(e);
     }
 

@@ -2762,10 +2762,12 @@ if(ANTS_TESTS)
     set_property(SOURCE tests/features/menubar_hover_stylesheet/test_menubar_hover_stylesheet.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_OPAQUEMENUBAR_PATH="${CMAKE_SOURCE_DIR}/src/opaquemenubar.h"
+        SRC_OPAQUEFILL_PATH="${CMAKE_SOURCE_DIR}/src/opaquefill.h"
         SRC_THEMEDSTYLESHEET_PATH="${CMAKE_SOURCE_DIR}/src/themedstylesheet.cpp")
     set_property(SOURCE tests/features/tabbar_statusbar_opaque/test_tabbar_statusbar_opaque.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_OPAQUESTATUSBAR_PATH="${CMAKE_SOURCE_DIR}/src/opaquestatusbar.h"
+        SRC_OPAQUEFILL_PATH="${CMAKE_SOURCE_DIR}/src/opaquefill.h"
         SRC_COLOREDTABBAR_CPP_PATH="${CMAKE_SOURCE_DIR}/src/coloredtabbar.cpp"
         SRC_COLOREDTABBAR_H_PATH="${CMAKE_SOURCE_DIR}/src/coloredtabbar.h")
     set_property(SOURCE tests/features/a11y_chrome_names/test_a11y_chrome_names.cpp

@@ -1,4 +1,5 @@
 #include "coloredtabbar.h"
+#include "opaquefill.h"
 
 #include <QApplication>
 #include <QIcon>
@@ -176,10 +177,7 @@ void ColoredTabWidget::tabRemoved(int index) {
 }
 
 void ColoredTabBar::setBackgroundFill(const QColor &c) {
-    if (m_bg != c) {
-        m_bg = c;
-        update();
-    }
+    setOpaqueFill(this, m_bg, c);
 }
 
 void ColoredTabBar::setHoverFill(const QColor &c) {
@@ -348,19 +346,13 @@ void ColoredTabBar::installCloseButton(int index) {
 
 void ColoredTabBar::paintEvent(QPaintEvent *event) {
     // Opaque background fill — must run BEFORE the base class so the
-    // tabs paint over the fill, not under it. CompositionMode_Source
-    // overwrites whatever the compositor left in those pixels (the
-    // desktop wallpaper, under WA_TranslucentBackground), guaranteeing
-    // the bar strip to the right of the last tab is opaque even when
-    // the QSS `QTabBar { background-color: ... }` rule is dropped by
-    // Qt's stylesheet engine on translucent-parent stacks. See
+    // tabs paint over the fill, not under it. It guarantees the bar
+    // strip to the right of the last tab is opaque even when the QSS
+    // `QTabBar { background-color: ... }` rule is dropped by Qt's
+    // stylesheet engine on translucent-parent stacks. See
     // setBackgroundFill comment in the header for why QSS alone is
     // not enough here.
-    if (m_bg.isValid()) {
-        QPainter bgPainter(this);
-        bgPainter.setCompositionMode(QPainter::CompositionMode_Source);
-        bgPainter.fillRect(rect(), m_bg);
-    }
+    paintOpaqueFill(this, m_bg);
 
     // Let the base class draw the themed tabs — shape, text, selection
     // state, hover highlight all come from the current style + the

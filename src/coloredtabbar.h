@@ -100,8 +100,8 @@ public:
     // Breeze + Qt 6 silently drops the empty-area fill once
     // WA_OpaquePaintEvent is set on the widget, leaving the desktop
     // showing through the bar strip to the right of the last tab. The
-    // explicit fillRect here is the only path Qt actually honors. See
-    // opaquemenubar.h for the long-form rationale.
+    // explicit fill (paintOpaqueFill, opaquefill.h) is the only path Qt
+    // actually honors. See opaquemenubar.h for the long-form rationale.
     void setBackgroundFill(const QColor &c);
 
     // ANTS-4690 — the hovered tab's background (the app style sheet's

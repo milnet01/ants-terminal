@@ -17,31 +17,24 @@
 // Mirror of OpaqueMenuBar — see opaquemenubar.h for the long-form
 // rationale and the user report that drove the original menubar fix.
 // User report 2026-04-25 (post-0.7.32) flagged the same symptom on
-// the status bar strip and on the tab-bar empty area.
+// the status bar strip and on the tab-bar empty area. The fill itself
+// is paintOpaqueFill (opaquefill.h).
+
+#include "opaquefill.h"
 
 #include <QStatusBar>
 #include <QPaintEvent>
-#include <QPainter>
 #include <QColor>
 
 class OpaqueStatusBar : public QStatusBar {
 public:
     explicit OpaqueStatusBar(QWidget *parent = nullptr) : QStatusBar(parent) {}
 
-    void setBackgroundFill(const QColor &c) {
-        if (m_bg != c) {
-            m_bg = c;
-            update();
-        }
-    }
+    void setBackgroundFill(const QColor &c) { setOpaqueFill(this, m_bg, c); }
 
 protected:
     void paintEvent(QPaintEvent *e) override {
-        if (m_bg.isValid()) {
-            QPainter p(this);
-            p.setCompositionMode(QPainter::CompositionMode_Source);
-            p.fillRect(rect(), m_bg);
-        }
+        paintOpaqueFill(this, m_bg);
         QStatusBar::paintEvent(e);
     }
 
