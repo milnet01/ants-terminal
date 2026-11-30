@@ -117768,7 +117768,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: close-findings ANTS-6153 2026-11-18.
   Lanes: tools.
 
-- 📋 [ANTS-6837] **release-audit.yml checks three of the five files a release must carry: not the .manifest or .manifest.sig.**
+- ✅ [ANTS-6837] **release-audit.yml checks three of the five files a release must carry: not the .manifest or .manifest.sig.**
   release.yml (UPLOADS, WANT) and packaging/release.sh
   (wait_for_github_release) list five files. The audit's "GitHub release
   assets" step lists three, with no comment saying why. Decide whether the
@@ -117776,6 +117776,8 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   the two names or a comment giving the reason. Not done under ANTS-6158
   because it changes what the audit fails on, which a readability fix
   should not.
+  Shipped da5fde6a: the audit fails on a missing .manifest or
+  .manifest.sig; v0.7.116 carries both.
   **Layman:** The daily check of the published release does not notice if the signed file the in-app updater needs is missing.
   Kind: fix.
   Source: review-readability-2026-10-22 L10-F1, split from ANTS-6158 on 2026-11-19.
