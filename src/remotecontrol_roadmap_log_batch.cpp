@@ -132,6 +132,298 @@ int rlNextElementPosition(const QVector<RoadmapStore::ElementRow> &elements) {
         maxPos = std::max(maxPos, e.position);
     return maxPos + 1;
 }
+
+// ANTS-1690 — one bullet a flip_batch locator resolved to, as phase 1 of
+// cmdRoadmapLogFlipBatch builds it; both write paths apply from it.
+struct FlipBatchTarget {
+    int     firstLine     = -1;
+    int     headlineLine  = -1;  // GFM note/anchor target; == firstLine for v1
+    QString fromStatus;
+    QString id;                  // boldId (GFM) or [PREFIX-NNNN] id (v1)
+    QString headline;            // ANTS-3809 § 2.2 — the store path's
+                                 // step-2 locate key, and the post_bullets
+                                 // echo's headline
+    QString anchor;              // existing anchor, if any (GFM)
+    QString note;
+    QStringList noteScrubbed;
+    bool    wantAnchor    = false;  // GFM: inject because no id & no anchor
+    QString anchorToInject;         // filled in phase 1.5
+    int     locatorIndex  = -1;
+    bool    isV1Bullet    = false;  // ANTS-3565 — resolved via ants-v1
+    QString toEmoji;                // ANTS-5358 — this locator's target,
+    QString toWord;                 // or the call-level one
+};
+
+// A locator that cannot be applied lands in skipped[] with its index, code and
+// error; the rest of the batch still applies.
+void rlSkipLocator(QJsonArray &skipped, int idx, const QString &code,
+                   const QString &err) {
+    QJsonObject s;
+    s["locator_index"] = idx;
+    s["code"]          = code;
+    s["error"]         = err;
+    skipped.append(s);
+}
+
+// ANTS-3809 § 2.2 — flip_batch's store path: N × flip in ONE transaction, over
+// the targets phase 1 resolved. `skipped` arrives holding phase 1's skips and
+// gains the store's own.
+QJsonDocument rlFlipBatchToStore(RoadmapStore &store, qint64 projectId,
+                                 const QJsonObject &req, const QString &opName,
+                                 bool annotateMode, const QString &targetEmoji,
+                                 const QString &callerCanonical,
+                                 const QString &roadmapPath,
+                                 const QVector<FlipBatchTarget> &targets,
+                                 QJsonArray skipped) {
+    const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
+
+    // Everything one target needs, resolved BEFORE the transaction opens.
+    struct StoreTarget {
+        const FlipBatchTarget *t = nullptr;
+        qint64  itemPk = -1;
+        RoadmapStore::ItemWrite before;
+        QString newBody;
+        bool    noteAlreadyPresent = false;
+        QStringList blockedByOpen;   // ANTS-4079 § 2.3
+    };
+    QVector<StoreTarget> resolved;
+    for (const FlipBatchTarget &t : targets) {
+        // § 2.2's two-step locate. AntsV1Bullet::headline is the post-strip
+        // headline with its `**` wrappers removed, which is the form
+        // ItemRef::headline holds, so step 2 compares equal without a
+        // truncation allowance.
+        RoadmapParse::BulletRecord rec;
+        rec.id           = t.id;
+        rec.headlineFull = t.headline;
+        QString pkCode, pkErr;
+        // A target phase 1 already located in the store carries its pk as
+        // the negated dedup key; re-resolving it would repeat the lookup.
+        const auto itemPk = t.firstLine < -1
+            ? std::optional<qint64>(-qint64(t.firstLine) - 1)
+            : rlStoreItemPk(store, projectId, rec, &pkCode, &pkErr);
+        if (!itemPk) {
+            // A locator the store cannot resolve lands in skipped[] like any
+            // other, so a mixed batch still applies the rest. Only a store
+            // failure — which is about the backend and not about one
+            // locator — refuses the whole call.
+            if (pkCode == QLatin1String("store_failed"))
+                return rlErr(pkCode,
+                    QStringLiteral("roadmap_log: %1").arg(pkErr));
+            rlSkipLocator(skipped, t.locatorIndex, pkCode, pkErr);
+            continue;
+        }
+        QString readErr;
+        const auto before = store.readItem(*itemPk, &readErr);
+        if (!before)
+            return rlErr(QStringLiteral("store_failed"), readErr);
+
+        StoreTarget st;
+        st.t      = &t;
+        st.itemPk = *itemPk;
+        st.before = *before;
+        // Idempotent re-annotate, mirroring appendBodyNote()'s
+        // noteAlreadyPresent: the markdown path does not append a note the
+        // bullet already carries, and a caller re-running a batch must not
+        // get a second copy for having migrated. ANTS-6641 — whole lines.
+        st.noteAlreadyPresent = rlBodyHoldsNote(before->body, t.note);
+        st.newBody = (t.note.isEmpty() || st.noteAlreadyPresent)
+                         ? before->body
+                         : rlAppendBodyNote(before->body, t.note);
+        resolved.append(st);
+    }
+
+    // ANTS-4079 § 2.3 — the parts guard, per locator. A part this same batch
+    // ships counts as shipped, so the check runs over the statuses the
+    // batch would leave; a parent refused here keeps its status, which can
+    // leave a grandparent with an open part, so it repeats until stable.
+    // ANTS-6640 — each pass drops every parent it refuses, then repeats.
+    if (!annotateMode) {
+        for (bool changed = true; changed;) {
+            changed = false;
+            QHash<qint64, QString> pending;
+            for (const StoreTarget &st : std::as_const(resolved))
+                pending.insert(st.itemPk, st.t->toWord);
+            QVector<StoreTarget> kept;
+            kept.reserve(resolved.size());
+            for (StoreTarget &st : resolved) {
+                QString linkErr;
+                const auto linkCheck =
+                    rlFlipLinks(store, st.itemPk, st.t->toWord, pending, &linkErr);
+                if (!linkCheck)
+                    return rlErr(QStringLiteral("store_failed"), linkErr);
+                if (!linkCheck->openParts.isEmpty()) {
+                    QStringList open;
+                    for (const auto &v : linkCheck->openParts)
+                        open << v.toObject().value(QStringLiteral("id")).toString();
+                    rlSkipLocator(skipped, st.t->locatorIndex,
+                        QStringLiteral("open_parts"),
+                        QStringLiteral("roadmap_log: %1 cannot ship while a part "
+                                       "split from it is still open: %2")
+                            .arg(st.t->id, open.join(QStringLiteral(", "))));
+                    changed = true;
+                    continue;
+                }
+                st.blockedByOpen = linkCheck->openBlockers;
+                kept.append(st);
+            }
+            resolved = std::move(kept);
+        }
+    }
+
+    if (resolved.isEmpty()) {
+        // Every locator was skipped at the store: the markdown path's
+        // no-write refusal. No render ran, so no files_written or
+        // items_rendered.
+        return rlNothingResolved(opName, annotateMode, skipped,
+                                 QStringLiteral("ants-v1"),
+                                 QStringLiteral(" in the store"));
+    }
+
+    // Sorted here rather than at the envelope so the write order is
+    // deterministic too. Not file order, as the markdown path's is: a
+    // target found in the store carries its negated pk as firstLine
+    // (ANTS-4485), so those sort by descending pk, ahead of any file line.
+    std::sort(resolved.begin(), resolved.end(),
+        [](const StoreTarget &a, const StoreTarget &b) {
+            return a.t->firstLine < b.t->firstLine;
+        });
+
+    // ANTS-3822 § 2.5 — ONE stamp for the whole batch, not one per item: the
+    // items share a revision timestamp, while `seq` stays scoped per
+    // (item_pk, changed_at) so each item still numbers from its own base.
+    HistoryContext hist;
+    hist.changedAt = rlHistoryStamp();
+    QString deriveCode;               // ANTS-4577 — see the flip site
+
+    const auto mutate = [&](QString *err) -> bool {
+        for (const StoreTarget &st : resolved) {
+            // ANTS-4470 — `wrote` mirrors the single-item annotate path:
+            // it is what decides the `last_modified` stamp, and an
+            // annotate whose note is already present writes nothing at
+            // all. An item nothing touched must not read as modified today.
+            if (!rlItemUnchanged(store, st.itemPk, st.before, err, &deriveCode))
+                return false;
+            bool wrote = false;
+            if (!annotateMode) {
+                if (!store.setItemField(st.itemPk, QStringLiteral("status"),
+                                        st.t->toWord,
+                                        QStringLiteral("asserted"), err))
+                    return false;
+                hist.record(st.itemPk, QStringLiteral("status"),
+                            st.before.status, st.t->toWord);
+                // ANTS-4501 § 2.2 — per item, from that item's OWN prior
+                // status: a batch flipping ten to shipped may hold one that
+                // was already shipped, and that one's date must not move.
+                if (!rlStampShipped(store, st.itemPk, st.before.status,
+                                    st.t->toWord, err))
+                    return false;
+                wrote = true;
+            }
+            if (st.newBody == st.before.body) {
+                if (wrote && !rlStampModified(store, st.itemPk, err))
+                    return false;
+                continue;
+            }
+            if (!store.setItemField(st.itemPk, QStringLiteral("body"),
+                                    st.newBody, QStringLiteral("asserted"), err))
+                return false;
+            hist.record(st.itemPk, QStringLiteral("body"),
+                        st.before.body, st.newBody);
+            // § 2.6 — a body write re-derives every trailer column the
+            // request did not supply, which for flip_batch is all five.
+            if (!rlDeriveTrailerColumns(store, st.itemPk, st.before,
+                                        st.newBody, {}, &hist, err,
+                                        nullptr, &deriveCode))
+                return false;
+            if (!rlStampModified(store, st.itemPk, err))
+                return false;
+        }
+        // Flushed once for the whole batch, outside the loop: § 2.3 asks the
+        // cap once per OP, so a per-item flush would let item 1's rows land
+        // and item 2's be refused — a batch half recorded.
+        return rlFlushHistory(store, hist, err);
+    };
+
+    RoadmapRender::Outcome outcome;
+    QString writeErr;
+    const auto r = RoadmapWrite::commitAndRender(
+        store, projectId, rcProjectRootFor(callerCanonical), roadmapPath, dryRun,
+        mutate, &outcome, &writeErr);
+    QJsonObject env;
+    if (rcRoadmapWriteRefused(env, r, writeErr, outcome)) {
+        if (!deriveCode.isEmpty())        // ANTS-4577
+            env[QStringLiteral("code")] = deriveCode;
+        return QJsonDocument(env);
+    }
+    rlAttachHistoryNote(env, store, hist);   // ANTS-3822 § 2.3.1
+
+    const bool echoHeadline = rcReturnHeadlineOnly(req);
+    QJsonArray flipped, postBullets;
+    for (const StoreTarget &st : resolved) {
+        const FlipBatchTarget &t = *st.t;
+        QJsonObject o;
+        // ANTS-4466 — from the STORE, not from `t`, which is the parsed
+        // FILE. Same defect and same reasoning as the single-item flip /
+        // annotate envelope: on this path the file is the render's output,
+        // so the two normally agree, and where they do not the file is the
+        // stale one. Under annotate the item keeps its own status, so
+        // to_status is that status rather than a batch-wide target.
+        const QString storeFromEmoji = rcStatusEmoji(st.before.status);
+        o["from_status"] = storeFromEmoji;
+        o["to_status"]   = annotateMode ? storeFromEmoji : t.toEmoji;
+        if (t.fromStatus != storeFromEmoji)
+            o["file_status"] = t.fromStatus;
+        o["format"]      = QStringLiteral("ants-v1");
+        if (!t.id.isEmpty()) o["id"] = t.id;
+        // No `line` / `note_line`: a store has no lines (ANTS-3793 INV-2's
+        // declared field difference) and the render decides placement.
+        if (!t.note.isEmpty()) {
+            o["note_appended"] = !st.noteAlreadyPresent;
+            if (st.noteAlreadyPresent) o["note_already_present"] = true;
+        }
+        if (!t.noteScrubbed.isEmpty()) {
+            QJsonArray dropped;
+            for (const QString &n : t.noteScrubbed) dropped.append(n);
+            o["note_scrubbed_params"] = dropped;
+        }
+        if (!st.blockedByOpen.isEmpty())   // ANTS-4079 § 2.3
+            o["blocked_by_open"] = QJsonArray::fromStringList(st.blockedByOpen);
+        flipped.append(o);
+        if (echoHeadline)
+            postBullets.append(rcCompactBullet(
+                t.id,
+                rcStatusWord(o.value(QStringLiteral("to_status")).toString()),
+                t.headline));
+    }
+
+    env["ok"]        = true;
+    env["op"]        = opName;
+    env["format"]    = QStringLiteral("ants-v1");
+    env["file"]      = QStringLiteral("ROADMAP.md");
+    // ANTS-4470 — no batch-wide target status under annotate: each item
+    // keeps its own, and a single value here could only be wrong. The
+    // per-item `to_status` in `flipped[]` carries the truth.
+    // ANTS-5358 — likewise when every locator carried its own target.
+    if (!annotateMode && !targetEmoji.isEmpty()) env["to_status"] = targetEmoji;
+    env["write_path"] = QStringLiteral("render");   // ANTS-4464
+    env["flipped"]   = flipped;
+    // `would_flip_count` under dry_run, mirroring the markdown preview
+    // envelope so a caller's branch on it does not change with the backend.
+    if (dryRun) {
+        env["dry_run"]          = true;
+        env["would_flip_count"] = flipped.size();
+    } else {
+        env["flipped_count"]    = flipped.size();
+    }
+    env["skipped"]        = skipped;
+    env["skipped_count"]  = skipped.size();
+    rcRoadmapWriteFields(env, outcome, dryRun);   // ANTS-4463
+    // No `counter`: anchor injection is a GFM concern and ants-v1 never
+    // injects one, so nothing here consumes the counter.
+    if (echoHeadline) env["post_bullets"] = postBullets;
+    return QJsonDocument(env);
+}
+
 }  // namespace
 
 // ANTS-1690 — roadmap_log op:"flip_batch". Flip N bullets to one
@@ -345,25 +637,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     // 6. Phase 1 — resolve every locator against ONE walk. A target
     //    carries everything needed to apply later: line indices, note,
     //    and (GFM) whether anchor injection is wanted.
-    struct Target {
-        int     firstLine     = -1;
-        int     headlineLine  = -1;  // GFM note/anchor target; == firstLine for v1
-        QString fromStatus;
-        QString id;                  // boldId (GFM) or [PREFIX-NNNN] id (v1)
-        QString headline;            // ANTS-3809 § 2.2 — the store path's
-                                     // step-2 locate key, and the post_bullets
-                                     // echo's headline
-        QString anchor;              // existing anchor, if any (GFM)
-        QString note;
-        QStringList noteScrubbed;
-        bool    wantAnchor    = false;  // GFM: inject because no id & no anchor
-        QString anchorToInject;         // filled in phase 1.5
-        int     locatorIndex  = -1;
-        bool    isV1Bullet    = false;  // ANTS-3565 — resolved via ants-v1
-        QString toEmoji;                // ANTS-5358 — this locator's target,
-        QString toWord;                 // or the call-level one
-    };
-    QVector<Target> targets;
+    QVector<FlipBatchTarget> targets;
     QJsonArray skipped;
     QSet<int> claimedFirstLines;  // dedup: a bullet flips at most once
     QHash<int, int> claimedBy;    // claimed key -> the locator index that claimed it
@@ -387,11 +661,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     }
 
     auto skip = [&](int idx, const QString &code, const QString &err) {
-        QJsonObject s;
-        s["locator_index"] = idx;
-        s["code"]          = code;
-        s["error"]         = err;
-        skipped.append(s);
+        rlSkipLocator(skipped, idx, code, err);
     };
     // A locator whose bullet an earlier locator already claimed is reported,
     // not dropped: the caller asked for two writes and gets one.
@@ -516,7 +786,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
                 skipDuplicate(li, key);
                 continue;
             }
-            Target t;
+            FlipBatchTarget t;
             t.firstLine    = key;
             t.headlineLine = key;
             t.note         = note;
@@ -601,7 +871,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
                 if (dupCount++ == 0) dupKey = fl;
                 continue;
             }
-            Target t;
+            FlipBatchTarget t;
             t.firstLine    = fl;
             t.note         = note;
             t.noteScrubbed = noteScrubbed;
@@ -665,267 +935,22 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     //
     // Placed ahead of 6.5 because anchor injection is a GFM concern and the
     // store path never wants one (ants-v1 has no caret anchors).
-    if (writeTarget) {
-        RoadmapStore &store = *writeTarget->store;
-        const qint64 projectId = writeTarget->projectId;
-        const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
-
-        // Everything one target needs, resolved BEFORE the transaction opens.
-        struct StoreTarget {
-            const Target *t = nullptr;
-            qint64  itemPk = -1;
-            RoadmapStore::ItemWrite before;
-            QString newBody;
-            bool    noteAlreadyPresent = false;
-            QStringList blockedByOpen;   // ANTS-4079 § 2.3
-        };
-        QVector<StoreTarget> resolved;
-        for (const Target &t : targets) {
-            // § 2.2's two-step locate. AntsV1Bullet::headline is the post-strip
-            // headline with its `**` wrappers removed, which is the form
-            // ItemRef::headline holds, so step 2 compares equal without a
-            // truncation allowance.
-            RoadmapParse::BulletRecord rec;
-            rec.id           = t.id;
-            rec.headlineFull = t.headline;
-            QString pkCode, pkErr;
-            // A target phase 1 already located in the store carries its pk as
-            // the negated dedup key; re-resolving it would repeat the lookup.
-            const auto itemPk = t.firstLine < -1
-                ? std::optional<qint64>(-qint64(t.firstLine) - 1)
-                : rlStoreItemPk(store, projectId, rec, &pkCode, &pkErr);
-            if (!itemPk) {
-                // A locator the store cannot resolve lands in skipped[] like any
-                // other, so a mixed batch still applies the rest. Only a store
-                // failure — which is about the backend and not about one
-                // locator — refuses the whole call.
-                if (pkCode == QLatin1String("store_failed"))
-                    return rlErr(pkCode,
-                        QStringLiteral("roadmap_log: %1").arg(pkErr));
-                skip(t.locatorIndex, pkCode, pkErr);
-                continue;
-            }
-            QString readErr;
-            const auto before = store.readItem(*itemPk, &readErr);
-            if (!before)
-                return rlErr(QStringLiteral("store_failed"), readErr);
-
-            StoreTarget st;
-            st.t      = &t;
-            st.itemPk = *itemPk;
-            st.before = *before;
-            // Idempotent re-annotate, mirroring appendBodyNote()'s
-            // noteAlreadyPresent: the markdown path does not append a note the
-            // bullet already carries, and a caller re-running a batch must not
-            // get a second copy for having migrated. ANTS-6641 — whole lines.
-            st.noteAlreadyPresent = rlBodyHoldsNote(before->body, t.note);
-            st.newBody = (t.note.isEmpty() || st.noteAlreadyPresent)
-                             ? before->body
-                             : rlAppendBodyNote(before->body, t.note);
-            resolved.append(st);
-        }
-
-        // ANTS-4079 § 2.3 — the parts guard, per locator. A part this same batch
-        // ships counts as shipped, so the check runs over the statuses the
-        // batch would leave; a parent refused here keeps its status, which can
-        // leave a grandparent with an open part, so it repeats until stable.
-        // ANTS-6640 — each pass drops every parent it refuses, then repeats.
-        if (!annotateMode) {
-            for (bool changed = true; changed;) {
-                changed = false;
-                QHash<qint64, QString> pending;
-                for (const StoreTarget &st : std::as_const(resolved))
-                    pending.insert(st.itemPk, st.t->toWord);
-                QVector<StoreTarget> kept;
-                kept.reserve(resolved.size());
-                for (StoreTarget &st : resolved) {
-                    QString linkErr;
-                    const auto linkCheck =
-                        rlFlipLinks(store, st.itemPk, st.t->toWord, pending, &linkErr);
-                    if (!linkCheck)
-                        return rlErr(QStringLiteral("store_failed"), linkErr);
-                    if (!linkCheck->openParts.isEmpty()) {
-                        QStringList open;
-                        for (const auto &v : linkCheck->openParts)
-                            open << v.toObject().value(QStringLiteral("id")).toString();
-                        skip(st.t->locatorIndex, QStringLiteral("open_parts"),
-                             QStringLiteral("roadmap_log: %1 cannot ship while a part "
-                                            "split from it is still open: %2")
-                                 .arg(st.t->id, open.join(QStringLiteral(", "))));
-                        changed = true;
-                        continue;
-                    }
-                    st.blockedByOpen = linkCheck->openBlockers;
-                    kept.append(st);
-                }
-                resolved = std::move(kept);
-            }
-        }
-
-        if (resolved.isEmpty()) {
-            // Every locator was skipped at the store: the markdown path's
-            // no-write refusal. No render ran, so no files_written or
-            // items_rendered.
-            return rlNothingResolved(opName, annotateMode, skipped,
-                                     QStringLiteral("ants-v1"),
-                                     QStringLiteral(" in the store"));
-        }
-
-        // Sorted here rather than at the envelope so the write order is
-        // deterministic too. Not file order, as the markdown path's is: a
-        // target found in the store carries its negated pk as firstLine
-        // (ANTS-4485), so those sort by descending pk, ahead of any file line.
-        std::sort(resolved.begin(), resolved.end(),
-            [](const StoreTarget &a, const StoreTarget &b) {
-                return a.t->firstLine < b.t->firstLine;
-            });
-
-        // ANTS-3822 § 2.5 — ONE stamp for the whole batch, not one per item: the
-        // items share a revision timestamp, while `seq` stays scoped per
-        // (item_pk, changed_at) so each item still numbers from its own base.
-        HistoryContext hist;
-        hist.changedAt = rlHistoryStamp();
-        QString deriveCode;               // ANTS-4577 — see the flip site
-
-        const auto mutate = [&](QString *err) -> bool {
-            for (const StoreTarget &st : resolved) {
-                // ANTS-4470 — `wrote` mirrors the single-item annotate path:
-                // it is what decides the `last_modified` stamp, and an
-                // annotate whose note is already present writes nothing at
-                // all. An item nothing touched must not read as modified today.
-                if (!rlItemUnchanged(store, st.itemPk, st.before, err, &deriveCode))
-                    return false;
-                bool wrote = false;
-                if (!annotateMode) {
-                    if (!store.setItemField(st.itemPk, QStringLiteral("status"),
-                                            st.t->toWord,
-                                            QStringLiteral("asserted"), err))
-                        return false;
-                    hist.record(st.itemPk, QStringLiteral("status"),
-                                st.before.status, st.t->toWord);
-                    // ANTS-4501 § 2.2 — per item, from that item's OWN prior
-                    // status: a batch flipping ten to shipped may hold one that
-                    // was already shipped, and that one's date must not move.
-                    if (!rlStampShipped(store, st.itemPk, st.before.status,
-                                        st.t->toWord, err))
-                        return false;
-                    wrote = true;
-                }
-                if (st.newBody == st.before.body) {
-                    if (wrote && !rlStampModified(store, st.itemPk, err))
-                        return false;
-                    continue;
-                }
-                if (!store.setItemField(st.itemPk, QStringLiteral("body"),
-                                        st.newBody, QStringLiteral("asserted"), err))
-                    return false;
-                hist.record(st.itemPk, QStringLiteral("body"),
-                            st.before.body, st.newBody);
-                // § 2.6 — a body write re-derives every trailer column the
-                // request did not supply, which for flip_batch is all five.
-                if (!rlDeriveTrailerColumns(store, st.itemPk, st.before,
-                                            st.newBody, {}, &hist, err,
-                                            nullptr, &deriveCode))
-                    return false;
-                if (!rlStampModified(store, st.itemPk, err))
-                    return false;
-            }
-            // Flushed once for the whole batch, outside the loop: § 2.3 asks the
-            // cap once per OP, so a per-item flush would let item 1's rows land
-            // and item 2's be refused — a batch half recorded.
-            return rlFlushHistory(store, hist, err);
-        };
-
-        RoadmapRender::Outcome outcome;
-        QString writeErr;
-        const auto r = RoadmapWrite::commitAndRender(
-            store, projectId, rcProjectRootFor(callerCanonical), roadmapPath, dryRun,
-            mutate, &outcome, &writeErr);
-        QJsonObject env;
-        if (rcRoadmapWriteRefused(env, r, writeErr, outcome)) {
-            if (!deriveCode.isEmpty())        // ANTS-4577
-                env[QStringLiteral("code")] = deriveCode;
-            return QJsonDocument(env);
-        }
-        rlAttachHistoryNote(env, store, hist);   // ANTS-3822 § 2.3.1
-
-        const bool echoHeadline = rcReturnHeadlineOnly(req);
-        QJsonArray flipped, postBullets;
-        for (const StoreTarget &st : resolved) {
-            const Target &t = *st.t;
-            QJsonObject o;
-            // ANTS-4466 — from the STORE, not from `t`, which is the parsed
-            // FILE. Same defect and same reasoning as the single-item flip /
-            // annotate envelope: on this path the file is the render's output,
-            // so the two normally agree, and where they do not the file is the
-            // stale one. Under annotate the item keeps its own status, so
-            // to_status is that status rather than a batch-wide target.
-            const QString storeFromEmoji = rcStatusEmoji(st.before.status);
-            o["from_status"] = storeFromEmoji;
-            o["to_status"]   = annotateMode ? storeFromEmoji : t.toEmoji;
-            if (t.fromStatus != storeFromEmoji)
-                o["file_status"] = t.fromStatus;
-            o["format"]      = QStringLiteral("ants-v1");
-            if (!t.id.isEmpty()) o["id"] = t.id;
-            // No `line` / `note_line`: a store has no lines (ANTS-3793 INV-2's
-            // declared field difference) and the render decides placement.
-            if (!t.note.isEmpty()) {
-                o["note_appended"] = !st.noteAlreadyPresent;
-                if (st.noteAlreadyPresent) o["note_already_present"] = true;
-            }
-            if (!t.noteScrubbed.isEmpty()) {
-                QJsonArray dropped;
-                for (const QString &n : t.noteScrubbed) dropped.append(n);
-                o["note_scrubbed_params"] = dropped;
-            }
-            if (!st.blockedByOpen.isEmpty())   // ANTS-4079 § 2.3
-                o["blocked_by_open"] = QJsonArray::fromStringList(st.blockedByOpen);
-            flipped.append(o);
-            if (echoHeadline)
-                postBullets.append(rcCompactBullet(
-                    t.id,
-                    rcStatusWord(o.value(QStringLiteral("to_status")).toString()),
-                    t.headline));
-        }
-
-        env["ok"]        = true;
-        env["op"]        = opName;
-        env["format"]    = QStringLiteral("ants-v1");
-        env["file"]      = QStringLiteral("ROADMAP.md");
-        // ANTS-4470 — no batch-wide target status under annotate: each item
-        // keeps its own, and a single value here could only be wrong. The
-        // per-item `to_status` in `flipped[]` carries the truth.
-        // ANTS-5358 — likewise when every locator carried its own target.
-        if (!annotateMode && !targetEmoji.isEmpty()) env["to_status"] = targetEmoji;
-        env["write_path"] = QStringLiteral("render");   // ANTS-4464
-        env["flipped"]   = flipped;
-        // `would_flip_count` under dry_run, mirroring the markdown preview
-        // envelope so a caller's branch on it does not change with the backend.
-        if (dryRun) {
-            env["dry_run"]          = true;
-            env["would_flip_count"] = flipped.size();
-        } else {
-            env["flipped_count"]    = flipped.size();
-        }
-        env["skipped"]        = skipped;
-        env["skipped_count"]  = skipped.size();
-        rcRoadmapWriteFields(env, outcome, dryRun);   // ANTS-4463
-        // No `counter`: anchor injection is a GFM concern and ants-v1 never
-        // injects one, so nothing here consumes the counter.
-        if (echoHeadline) env["post_bullets"] = postBullets;
-        return QJsonDocument(env);
-    }
+    if (writeTarget)
+        return rlFlipBatchToStore(*writeTarget->store, writeTarget->projectId,
+                                  req, opName, annotateMode, targetEmoji,
+                                  callerCanonical, roadmapPath, targets,
+                                  skipped);
 
     // 6.5 Anchor assignment (GFM injections) — deterministic ascending
     //     firstLine order so counter consumption is stable.
     qint64 newCounter = -1, counterStart = -1;
     QString counterPath;
     {
-        QVector<Target*> injectTargets;
-        for (Target &t : targets) if (t.wantAnchor) injectTargets.append(&t);
+        QVector<FlipBatchTarget*> injectTargets;
+        for (FlipBatchTarget &t : targets) if (t.wantAnchor) injectTargets.append(&t);
         if (!injectTargets.isEmpty()) {
             std::sort(injectTargets.begin(), injectTargets.end(),
-                [](Target *a, Target *b){ return a->firstLine < b->firstLine; });
+                [](FlipBatchTarget *a, FlipBatchTarget *b){ return a->firstLine < b->firstLine; });
             QString prefix = req.value(QStringLiteral("prefix_hint")).toString();
             if (prefix.isEmpty()) {
                 prefix = RoadmapParse::leafIdPrefix(
@@ -950,7 +975,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
             // ANTS-5094 — floor to the anchors already in the file.
             counter = std::max(counter, rlMaxGfmAnchorForPrefix(gbs, prefix));
             counterStart = counter;
-            for (Target *t : injectTargets) {
+            for (FlipBatchTarget *t : injectTargets) {
                 ++counter;
                 t->anchorToInject = prefix.toLower() + QLatin1Char('-') +
                     QStringLiteral("%1").arg(counter, 4, 10, QLatin1Char('0'));
@@ -961,9 +986,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
 
     // 7. Phase 2 — apply DESCENDING firstLine so note inserts only shift
     //    already-applied (lower) targets. Build result in input order.
-    QVector<Target> applyOrder = targets;
+    QVector<FlipBatchTarget> applyOrder = targets;
     std::sort(applyOrder.begin(), applyOrder.end(),
-        [](const Target &a, const Target &b){ return a.firstLine > b.firstLine; });
+        [](const FlipBatchTarget &a, const FlipBatchTarget &b) {
+            return a.firstLine > b.firstLine;
+        });
     QHash<int, QJsonObject> resultByFirstLine;
     QHash<int, QString> headlineByFirstLine;  // ANTS-2089 — post_bullets echo
     // ANTS-5095 — walked once, not per target (with project.json re-read each
@@ -971,7 +998,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     // never moves or changes the lines of a bullet above it.
     const QVector<GfmBullet> liveGfm = walkGfmBullets(lines, batchFlipIdFormat);
     const QVector<AntsV1Bullet> liveV1 = walkAntsV1Bullets(lines);
-    for (const Target &t : applyOrder) {
+    for (const FlipBatchTarget &t : applyOrder) {
         // Locate the live bullet at t.firstLine and apply.
         QString hlText;  // ANTS-2089 — for the post_bullets compact echo
         // ANTS-3565 — apply per the bullet's OWN format, not the file's
