@@ -113152,7 +113152,7 @@ worked after these.
   Source: review-readability-2026-10-22.
   Lanes: mcp-content-verbs.
 
-- 📋 [ANTS-6822] **Build the four fold-in roadmap bullets from one shared skeleton in RoadmapFoldIn.**
+- ✅ [ANTS-6822] **Build the four fold-in roadmap bullets from one shared skeleton in RoadmapFoldIn.**
   From ANTS-6137 (2026-11-06 row 1010, MEDIUM).
   templateRoadmapFoldInBlock, templateColdEyesFoldInBlock,
   templateDebtSweepFoldInBlock and templateIndieReviewFoldInBlock
@@ -113162,6 +113162,8 @@ worked after these.
   auditengine.cpp. Remedy: one bullet-skeleton helper, each tool
   keeping its own fields. Not done in 6137: it changes four
   renderers' output paths and their tests, beyond a readability pass.
+  Shipped 72a39e25: RoadmapFoldIn::renderFoldInBullet, escapeMdInline
+  and laneFromPath; all four blocks byte-identical before and after.
   **Layman:** The four review tools each write roadmap entries by hand; make them share one writer so a format change is made once.
   Kind: refactor.
   Source: review-readability-2026-10-22.
