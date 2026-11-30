@@ -23,12 +23,12 @@ QStringList parse(const QByteArray &content) {
     const QStringList lines = QString::fromUtf8(content).split('\n', Qt::SkipEmptyParts);
 
     // ANTS-1841 — O(1) dedup via a seen-set. A linear membership scan over
-    // the list cost O(n²) on a large history. The first occurrence wins its
-    // prepend position; later duplicates skip.
+    // the list cost O(n²) on a large history. ANTS-6815 — the lines are read
+    // newest first, so a repeated command ranks by its most recent use.
     QSet<QString> seen;
     seen.reserve(lines.size());
-    for (const QString &line : lines) {
-        QString cmd = line.trimmed();
+    for (auto it = lines.crbegin(); it != lines.crend(); ++it) {
+        QString cmd = it->trimmed();
         // zsh extended history format: ": timestamp:0;command"
         if (cmd.startsWith(": ")) {
             int semi = cmd.indexOf(';');
@@ -41,7 +41,7 @@ QStringList parse(const QByteArray &content) {
         }
         if (!cmd.isEmpty() && !seen.contains(cmd)) {
             seen.insert(cmd);
-            entries.prepend(cmd); // Most recent first
+            entries.append(cmd);
         }
     }
     return entries;

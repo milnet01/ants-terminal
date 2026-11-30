@@ -112,6 +112,17 @@ TEST(ShellHistoryTail, Inv5FishKeepsOnlyCommands) {
     EXPECT_EQ(shellhistory::load(home.path()), (QStringList{"vim notes.md", "cargo build"}));
 }
 
+// INV-6 (ANTS-6815) — a repeated command ranks by its most recent use, so
+// autocomplete's first prefix match is the command run last.
+TEST(ShellHistoryTail, Inv6RepeatRanksByLatestUse) {
+    EXPECT_EQ(shellhistory::parse("a\nb\na\n"), (QStringList{"a", "b"}));
+    EXPECT_EQ(shellhistory::parse(": 1:0;make test\n: 2:0;make\n: 3:0;make test\n"),
+              (QStringList{"make test", "make"}));
+    EXPECT_EQ(shellhistory::parseFish("- cmd: a\n  when: 1\n- cmd: b\n  when: 2\n"
+                                      "- cmd: a\n  when: 3\n"),
+              (QStringList{"a", "b"}));
+}
+
 // INV-4 — the widget hands the read to a worker.
 TEST(ShellHistoryTail, Inv4WidgetLoadsOnAWorker) {
     const QString body = functionBody(readSource(QStringLiteral(SRC_TERMINALWIDGET_PATH)),

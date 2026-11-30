@@ -27,5 +27,9 @@ calls `shellhistory::load`, and calls neither `readAll` nor `QFile`.
 `shellhistory::parseFish` keeps the `- cmd: ` lines and drops fish's
 `when:` and `paths:` metadata, and `load` reads the fish file through it.
 
+**INV-6 — a repeated command ranks by its latest use** (ANTS-6815).
+`shellhistory::parse` keeps each command at the position of its most recent
+occurrence, so history `a, b, a` yields `a` before `b`.
+
 Test: `test_shell_history_tail.cpp`, suite `ShellHistoryTail`, in the
 `test_vt` bundle.
