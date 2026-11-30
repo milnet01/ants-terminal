@@ -33,9 +33,13 @@ source is `packaging/cc-job/cc-job`.
 - **INV-10** — If `list-units` fails, `status` asks per job, so a running job
   never reads as finished.
 - **INV-11** — `start` records `CLAUDE_CODE_SESSION_ID` as the job's owner,
-  and `status` shows its first eight characters.
+  and `status` shows its first eight characters. *(ANTS-6844)* It also adds
+  the job's name to `owners/<session>.list`.
 - **INV-12** — `clean --mine` removes only finished jobs this session owns
-  whose output `tail` has shown, and names each job it kept. `--force` drops
+  whose output `tail` has shown, and names each job it kept. *(ANTS-6844)* It
+  finds them through this session's list, never by reading every record, and
+  skips a listed name whose record now names another owner; a record no list
+  names is left to `prune`. A kept job stays listed. `--force` drops
   the shown condition, never the finished one. With no session id it exits
   `2` and removes nothing. `--help` names it.
   *Breaks when:* one session's tidy-up deletes another session's logs, as
@@ -52,7 +56,8 @@ source is `packaging/cc-job/cc-job`.
 - **INV-14** *(ANTS-6764, user decision 2026-11-13)* — `prune` removes each
   finished job whose log was last written more than 30 days ago, shown or not,
   unless a file under Claude Code's `sessions/` folder names the job's owner
-  as a running session. `--older-than N` sets the limit in days; a
+  as a running session. *(ANTS-6844)* It removes an ended session's
+  `owners/` list untouched for as long. `--older-than N` sets the limit in days; a
   non-numeric limit exits `2`. A running job is never removed. `start` runs
   the same prune first, at most once a day. `--help` names it.
   *Breaks when:* finished jobs pile up for ever and slow every listing.

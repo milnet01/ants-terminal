@@ -207,6 +207,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`cc-job clean --mine` returns at once however many jobs other sessions have kept: it reads a list of the session's own jobs instead of every job's record.** (ANTS-6844)
+  Jobs started before this change are on no list; `cc-job prune` removes
+  them after 30 days as before.
+
 - **`audit_run`'s shortened finding messages keep whole characters instead of ending in a "�" when the cut falls in or after an accented letter, and every text cap in the code now shares one cutter.** (ANTS-6776)
 
 - **`last_audit_summary` answers `not_audited` for an audit report that ran but holds no results, as its spec says; a broken report still answers `parse_failed`.** (ANTS-6819)

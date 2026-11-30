@@ -152,6 +152,9 @@ sed -n 1p <<<"$out" | grep -q 'oldrun: running' ||
 # above was started with CLAUDE_CODE_SESSION_ID=session-leak.
 grep -qx 'owner=session-leak' "$jobs/probe.info" ||
     { echo "FAIL INV-11: start did not record the owning session"; exit 1; }
+# ANTS-6844 — and lists the job under that session, for clean --mine.
+grep -qx 'probe' "$jobs/owners/session-leak.list" 2>/dev/null ||
+    { echo "FAIL INV-11: start did not list the job under its session"; exit 1; }
 out="$(env CC_JOB_DIR="$jobs" PATH="$fake:$PATH" "$bin" status probe)"
 case "$out" in
     *"session session-"*) ;;
@@ -162,13 +165,20 @@ esac
 # was read; --force drops the read condition, never the running one.
 mine="$prefix/mine"
 mkdir "$mine"
-mkjob() { # <name> <owner, or empty> <read|unread>
+mkjob() { # <name> <owner, or empty> <read|unread>; listed as start lists it
     echo out >"$mine/$1.log"; echo 0 >"$mine/$1.exit"
     { echo "started=2026-01-01"; if [ -n "$2" ]; then echo "owner=$2"; fi; } >"$mine/$1.info"
     if [ "$3" = read ]; then : >"$mine/$1.read"; fi
+    if [ -n "$2" ]; then mkdir -p "$mine/owners"; echo "$1" >>"$mine/owners/$2.list"; fi
 }
 mkjob done-a A read; mkjob unread-a A unread; mkjob oldrun A read
 mkjob theirs B read; mkjob legacy "" read
+# ANTS-6844 — clean --mine reads A's list, not every record: a name A listed
+# that B has since reused is B's, and a record of A's that no list names (a
+# job started before the lists) is left to prune.
+echo theirs >>"$mine/owners/A.list"
+mkjob unlisted A read
+sed -i '/^unlisted$/d' "$mine/owners/A.list"
 rm -f "$mine/oldrun.exit"   # oldrun is the job the stand-in systemctl reports running
 : >"$listing"
 rc=0
@@ -178,7 +188,7 @@ env -u CLAUDE_CODE_SESSION_ID CC_JOB_DIR="$mine" PATH="$fake:$PATH" "$bin" clean
 [ -e "$mine/done-a.log" ] || { echo "FAIL INV-12: clean --mine with no session removed a job"; exit 1; }
 out="$(env CLAUDE_CODE_SESSION_ID=A CC_JOB_DIR="$mine" PATH="$fake:$PATH" "$bin" clean --mine 2>&1)"
 [ ! -e "$mine/done-a.log" ] || { echo "FAIL INV-12: this session's read job was kept: $out"; exit 1; }
-for kept in unread-a oldrun theirs legacy; do
+for kept in unread-a oldrun theirs legacy unlisted; do
     [ -e "$mine/$kept.log" ] || { echo "FAIL INV-12: clean --mine removed '$kept': $out"; exit 1; }
 done
 for kept in unread-a oldrun; do
@@ -188,6 +198,9 @@ done
 env CLAUDE_CODE_SESSION_ID=A CC_JOB_DIR="$mine" PATH="$fake:$PATH" "$bin" clean --mine --force >/dev/null 2>&1
 [ ! -e "$mine/unread-a.log" ] || { echo "FAIL INV-12: --force kept an unread job"; exit 1; }
 [ -e "$mine/oldrun.log" ] || { echo "FAIL INV-12: --force removed a running job"; exit 1; }
+# The running job stays listed, so a later clean --mine still finds it.
+[ "$(cat "$mine/owners/A.list")" = oldrun ] ||
+    { echo "FAIL INV-12: A's list after --force: $(tr '\n' ' ' <"$mine/owners/A.list")"; exit 1; }
 case "$("$bin" --help)" in *"clean --mine"*) ;; *) echo "FAIL INV-12: --help omits clean --mine"; exit 1 ;; esac
 
 # INV-13 — wait --summary prints the status line and the last N lines; --grep
@@ -251,8 +264,16 @@ prune() { env CC_JOB_DIR="$old" CLAUDE_CONFIG_DIR="$cfg" PATH="$fake:$PATH" "$bi
 mkold old-gone GONE 40; mkold old-none "" 40; mkold old-live LIVE 40
 mkold young-gone GONE 10; mkold oldrun GONE 40
 rm -f "$old/oldrun.exit"
+# ANTS-6844 — an ended session's owner list goes once it is as old; a live
+# session's, or a recent one, stays.
+mkdir -p "$old/owners"
+for s in GONE LIVE RECENT; do echo x >"$old/owners/$s.list"; done
+touch -d "40 days ago" "$old/owners/GONE.list" "$old/owners/LIVE.list"
 : >"$listing"
 out="$(prune prune 2>&1)" || { echo "FAIL INV-14: prune failed: $out"; exit 1; }
+[ ! -e "$old/owners/GONE.list" ] || { echo "FAIL INV-14: prune kept an ended session's list"; exit 1; }
+[ -e "$old/owners/LIVE.list" ] && [ -e "$old/owners/RECENT.list" ] ||
+    { echo "FAIL INV-14: prune removed a live or recent session's list"; exit 1; }
 for gone in old-gone old-none; do
     [ ! -e "$old/$gone.log" ] && [ ! -e "$old/$gone.info" ] && [ ! -e "$old/$gone.exit" ] ||
         { echo "FAIL INV-14: prune kept '$gone': $out"; exit 1; }

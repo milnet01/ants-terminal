@@ -137,6 +137,7 @@ start_job() {
         # The owner lets a session clean its own jobs and no one else's.
         if [[ -n ${CLAUDE_CODE_SESSION_ID:-} ]]; then echo "owner=$CLAUDE_CODE_SESSION_ID"; fi
     } >"$JOB_DIR/$name.info"
+    if [[ -n ${CLAUDE_CODE_SESSION_ID:-} ]]; then add_owned "$CLAUDE_CODE_SESSION_ID" "$name"; fi
 
     # A unit starts from the user manager's environment, not this shell's. A
     # variable exported for the job must still reach it: dropped, a test job
@@ -186,6 +187,31 @@ info_field() {
     done <"$JOB_DIR/$1.info"
 }
 
+# ANTS-6844 — owners/<session>.list names the jobs a session started, so
+# clean --mine reads one file instead of every job's record: on a cold disk,
+# scanning about 4,000 records took over 40 s. A name can be reused by another
+# session later, so a reader still checks the record's owner.
+owned_list() { printf '%s/owners/%s.list' "$JOB_DIR" "$1"; }
+owner_ok() { [[ $1 =~ ^[A-Za-z0-9_-]+$ ]]; }
+add_owned() { # <session> <name>
+    owner_ok "$1" || return 0
+    mkdir -p "$JOB_DIR/owners"
+    local fd
+    exec {fd}>>"$(owned_list "$1")"
+    flock "$fd"; printf '%s\n' "$2" >&"$fd"
+    exec {fd}>&-
+}
+# Print a session's listed names once each and empty the list, under the lock
+# add_owned takes, so a job started meanwhile is not lost.
+take_owned() { # <session>
+    owner_ok "$1" || return 0
+    local list fd; list=$(owned_list "$1")
+    [[ -f $list ]] || return 0
+    exec {fd}>>"$list"
+    flock "$fd"; sort -u "$list"; : >"$list"
+    exec {fd}>&-
+}
+
 # Remove one finished job. Returns 1 if it is running, 2 if its output is unread
 # and force is off; removes nothing in either case.
 clean_one() {
@@ -222,22 +248,21 @@ clean_cmd() {
     local me=${CLAUDE_CODE_SESSION_ID:-}
     [[ -n $me ]] || die "clean --mine needs CLAUDE_CODE_SESSION_ID, which only a Claude Code session sets"
     shopt -s nullglob
-    local f name removed=0 kept=()
+    local name removed=0 kept=()
     snapshot_running
-    # One grep picks this session's records. Reading each record in its own
-    # subshell took seconds once thousands of old jobs had piled up.
-    local mine
-    mine=$(grep -lxF --include='*.info' -r -e "owner=$me" "$JOB_DIR" 2>/dev/null | sort) || true
-    while IFS= read -r f; do
-        [[ -n $f ]] || continue
-        name=${f##*/}; name=${name%.info}
+    local mine relist=()
+    mine=$(take_owned "$me")
+    while IFS= read -r name; do
+        [[ $name =~ ^[A-Za-z0-9_.-]+$ ]] || continue   # checkname's rule
+        [[ $(info_field "$name" owner) == "$me" ]] || continue
         rc=0; clean_one "$name" "$force" || rc=$?
         case $rc in
             0) removed=$((removed + 1)) ;;
-            1) kept+=("$name (running)") ;;
-            *) kept+=("$name (unread; 'cc-job tail $name' or --force)") ;;
+            1) kept+=("$name (running)"); relist+=("$name") ;;
+            *) kept+=("$name (unread; 'cc-job tail $name' or --force)"); relist+=("$name") ;;
         esac
     done <<<"$mine"
+    for name in "${relist[@]}"; do add_owned "$me" "$name"; done
     echo "removed $removed of this session's jobs"
     local k
     for k in "${kept[@]}"; do echo "kept $k"; done
@@ -266,6 +291,11 @@ prune_jobs() {
         rm -f "$JOB_DIR/$name".{log,exit,info,read,env,prev}
         removed=$((removed + 1))
     done < <(find -H "$JOB_DIR" -maxdepth 1 -name '*.log' -mtime "+$days" -print0)
+    # The job lists of sessions that have ended, untouched for as long.
+    while IFS= read -r -d '' f; do
+        owner=${f##*/}; owner=${owner%.list}
+        [[ -n ${live[$owner]:-} ]] || rm -f "$f"
+    done < <(find -H "$JOB_DIR/owners" -maxdepth 1 -name '*.list' -mtime "+$days" -print0 2>/dev/null)
     ((quiet)) || echo "removed $removed finished jobs older than $days days"
 }
 
