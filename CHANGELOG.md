@@ -27,6 +27,12 @@ for security-relevant changes.
 
 ### Changed
 
+- **Code tidy-up: `workspace_search` handles each output mode in its own small step instead of one long block. No change in behaviour.** (ANTS-6254)
+
+- **Code tidy-up: `workspace_search`, `cited_by` and `co_change_family` read the search program's output through one shared reader. No change in behaviour.** (ANTS-6255)
+
+- **Code tidy-up: the tools that check "is this folder real?" share one check. No change in behaviour.** (ANTS-6263)
+
 - **Code tidy-up: `roadmap_log`'s flip_batch keeps a bullet's line and its database row in separate fields. No change in behaviour.** (ANTS-6249)
 
 - **Code tidy-up: `create_section` and `place_by_release` decide where a release section goes with one shared function. No change in behaviour.** (ANTS-6250)

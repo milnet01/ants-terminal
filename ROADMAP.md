@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7167 -->
+<!-- ants-roadmap-id-high-water: ANTS=7172 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -101242,6 +101242,66 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6652 fix).
   Lanes: spec-engines.
 
+- 📋 [ANTS-7168] **workspace_search's files_only and matches_only replies stop saying hidden folders were skipped whenever anything matched.**
+  cmdWorkspaceSearch sets rowsCut = seenMatchEvents > offset +
+  matches.size(). files_only and matches_only build no rows, so
+  matches is empty and truncated is true on any match; the ANTS-6188
+  block then stamps hidden_dirs_skipped and hidden_dirs_hint on every
+  non-empty reply with include_hidden false. Check whether `truncated`
+  itself reaches those replies too. Fix: rowsCut counts rows only in
+  the rows modes.
+  Hot reload: ants-mcpd rebuild; clients see it on reconnect.
+  **Layman:** Two search modes wrongly add a note that hidden folders were skipped to almost every answer.
+  Kind: fix.
+  Source: self-found-2026-11-30 (ANTS-6254 split).
+  Lanes: mcp-state-workspace.
+
+- 📋 [ANTS-7169] **workspace_search's count_only stops building the rows its reply never sends.**
+  count_only takes the rows capture (ANTS-6254), so it builds up to
+  max_results full rows, context included, and discards them. A
+  count-only capture that counts and builds nothing does the same job.
+  Watch the same rowsCut line as the files_only fix.
+  Hot reload: ants-mcpd rebuild; clients see it on reconnect.
+  **Layman:** Counting search hits builds result rows nobody sees.
+  Kind: optimize.
+  Source: self-found-2026-11-30 (ANTS-6254 split).
+  Lanes: mcp-state-workspace.
+
+- 💭 [ANTS-7170] **One refusal code for a caller_cwd that is not an existing directory, in place of cwd_bad, bad_cwd and bad_path.**
+  After ANTS-6263 the check is one helper
+  (PathValidation::canonicalCallerDir), but callers refuse with three
+  codes: cwd_bad (session_memory, workflow_state, project_layout),
+  bad_cwd (audit_run, audit_poll, indie_review_dispatch) and bad_path
+  (test_audit_*). Unifying them onto docs/standards/mcp-error-codes.md's
+  code is a wire change for clients that branch on the code.
+  Hot reload: ants-mcpd rebuild; clients see it on reconnect.
+  **Layman:** Different tools answer the same bad-folder mistake with three different error codes.
+  Kind: refactor.
+  Source: self-found-2026-11-30 (ANTS-6254 split).
+  Lanes: mcp-review-verbs.
+
+- 📋 [ANTS-7171] **doc_integrity resolves a link that carries a title, [t](x.md "T"), instead of reporting it broken.**
+  2026-11-06 review row 369 (docintegrity.cpp linkRe). linkRe keeps the
+  whole bracket contents, so the title becomes part of the target path
+  and the link is reported broken. Fix: strip a CommonMark link title
+  before resolving.
+  Hot reload: ants-mcpd rebuild; clients see it on reconnect.
+  **Layman:** The document checker calls a working link broken when the link has a hover title.
+  Kind: fix.
+  Source: self-found-2026-11-30 (ANTS-6275 pass).
+  Lanes: doc-engines.
+
+- 📋 [ANTS-7172] **doc_integrity and doc_citations end a quotation's paragraph at the same places, table rows included.**
+  After ANTS-6276 both share MarkdownScan::quoteSpans, but
+  doc_integrity's paragraphs end at a blank line or a fence while
+  doc_citations' also end at a table row, so the two can still
+  disagree about a quotation inside a table.
+  Hot reload: ants-mcpd rebuild; clients see it on reconnect.
+  **Layman:** Two document checkers can still disagree about quotations inside tables.
+  Kind: fix.
+  Source: self-found-2026-11-30 (ANTS-6275 pass).
+  Lanes: doc-engines.
+
 ### Readability (2026-11-06 review)
 
 - ✅ [ANTS-6659] **Make the app-entry-dialogs code the 2026-11-06 reviews flagged easier to follow.**
@@ -112208,7 +112268,7 @@ worked after these.
   Source: review-readability-2026-10-22 (L22-F2).
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-6254] **Split workspace_search's 160-line onLine lambda into one capture and one reply builder per mode.**
+- ✅ [ANTS-6254] **Split workspace_search's 160-line onLine lambda into one capture and one reply builder per mode.**
   From ANTS-6131. The onLine lambda in cmdWorkspaceSearch serves
   context, files_only, matches_only, offset and rows; its early-return
   order is the mode precedence, mirrored by hand in the reply ladder.
@@ -112216,18 +112276,23 @@ worked after these.
   Hot reload: none needed.
   The 2026-11-06 reviews also found this: row 890
   `src/remotecontrol_workspace.cpp:697`. Details: docs/reviews/close-findings-2026-11-06.md.
+  Shipped 2026-11-30: onEvent plus captureFiles, captureDistinct and
+  captureRows, chosen once before the scan. The reply ladder already had
+  one block per mode.
   **Layman:** One block of the code search serves five output modes, and the order of its early exits silently decides which mode wins.
   Kind: refactor.
   Source: review-readability-2026-10-22 (L22-F5).
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-6255] **One shared reader for ripgrep's JSON events in workspace_search, cited_by and co_change_family.**
+- ✅ [ANTS-6255] **One shared reader for ripgrep's JSON events in workspace_search, cited_by and co_change_family.**
   From ANTS-6131. The parse-time budget guard exists three times
   (onLine in cmdWorkspaceSearch, cmdCitedBy, cmdCoChangeFamily), the
   third written differently (% 2048, its own parseClock, a fixed
   budget); the rootCanonical path trim is copied five times. Fix: one
   reader. Feeds ANTS-5796.
   Hot reload: none needed.
+  Shipped 2026-11-30: rcRgEventReader and rcRgEventPath serve the three
+  verbs; clock, budget and counters are arguments.
   **Layman:** Three search tools each carry their own copy of the code that reads the search program's output, and the copies differ.
   Kind: refactor.
   Source: review-readability-2026-10-22 (L22-F6).
@@ -112318,7 +112383,7 @@ worked after these.
   Source: review-readability-2026-10-22 (L23-F3).
   Lanes: mcp-review-verbs.
 
-- 📋 [ANTS-6261] **Fold the ten identical refusal-envelope builders into one shared helper.**
+- ✅ [ANTS-6261] **Fold the ten identical refusal-envelope builders into one shared helper.**
   From ANTS-6132. ceErr, btErr, csErr, irErr, fbErr, sqErr, tpErr,
   lasErr, subsystemErr and rmErr each build {ok:false, error:<text>,
   code:<code>} (remotecontrol_review.cpp, remotecontrol_coldeyes.cpp,
@@ -112328,6 +112393,8 @@ worked after these.
   test_indie_review_dispatch counts `irErr` calls in its handler.
   Feeds ANTS-5796.
   Hot reload: none needed.
+  The ten builders were folded onto mcp::refusal by ANTS-2216 stage 1
+  (27123626); smErr now starts from it too (2026-11-30).
   **Layman:** Ten small pieces of code build the same error reply; keeping one means a change to the reply is made once.
   Kind: refactor.
   Source: review-readability-2026-10-22 (L23-F3).
@@ -112358,7 +112425,7 @@ worked after these.
   Source: review-readability-2026-10-22 (L23-F4).
   Lanes: mcp-review-verbs.
 
-- 📋 [ANTS-6263] **Share the caller_cwd canonicalise-and-is-a-directory check beyond the three cold-eyes verbs.**
+- ✅ [ANTS-6263] **Share the caller_cwd canonicalise-and-is-a-directory check beyond the three cold-eyes verbs.**
   Found by ANTS-6132's sweep, which folded session_memory, workflow_state
   and project_layout onto rcdetail::canonicalCallerDir
   (remotecontrol_coldeyes.cpp). The same check is copied in
@@ -112368,6 +112435,8 @@ worked after these.
   each site. Unifying the codes is a wire change; decide it separately.
   Feeds ANTS-5796.
   Hot reload: none needed.
+  Shipped 2026-11-30: PathValidation::canonicalCallerDir. Code
+  unification is ANTS-7170.
   **Layman:** Several tools each check "is this folder real?" with their own copy of the code, and they answer a bad folder with three different error codes.
   Kind: refactor.
   Source: review-readability-2026-10-22 (L23-F6 sweep).
@@ -112414,10 +112483,13 @@ worked after these.
   Source: review-readability-2026-10-22 L24.
   Lanes: mcp-content-verbs.
 
-- 📋 [ANTS-6267] **feedback_log's id check refuses in two wordings: "must match ^ANTS-[0-9]+$" and "must match ANTS-NNNN".**
+- ✅ [ANTS-6267] **feedback_log's id check refuses in two wordings: "must match ^ANTS-[0-9]+$" and "must match ANTS-NNNN".**
   L24-F7. ANTS-6133 made fbIsAntsId the one check. The four refusal
   messages still use two wordings. Pick one; check tests that pin the
   text first.
+  Already done before this pass: ANTS-4513 (dadbb81e) removed the ops
+  with the second wording; the one refusal left quotes ^ANTS-[0-9]+$.
+  Checked 2026-11-30.
   **Layman:** The same mistake gets two differently worded error messages.
   Kind: refactor.
   Source: review-readability-2026-10-22 L24.
@@ -112520,6 +112592,23 @@ worked after these.
   HIGH): the TOC fixer's headingsOf accepts 0-3 leading spaces and keeps
   closing hashes, unlike DocIntegrity's atxRe/trailHashRe. Moved here
   from ANTS-6135.
+  2026-11-30 plan (helper pass; too big for one pass beside ANTS-6276).
+  Rule: CommonMark ATX via a new MarkdownScan::atxHeading(line) ->
+  {level, text}: 0-3 leading spaces, 1-6 '#' then space/tab/EOL, closing
+  '#' run stripped, text trimmed; headingLevel calls it. HeadingScanner
+  keeps blockquote stripping (read_region, file_outline need it,
+  ANTS-4520) but stops trimming the indent first. doc_integrity
+  (extractHeadings, isHeading; doclint follows via
+  DocIntegrity::headings), docsindex scanDoc and speclint
+  (normalisedHeading, nextH2Re) call it on the raw line, no blockquote
+  stripping. Drop ANTS-3786 INV-7's docsindex exemption:
+  DocsIndexAdoptsTheSharedRule asserts atxHeading( and no headingRx.
+  Amend: ANTS-2139 INV-3, ANTS-3601's heading-text paragraph, ANTS-3786
+  INV-7, tests/features/markdownscan/spec.md INV-12. One test per
+  checker. Row 962 already fixed (doclint uses DocIntegrity::headings).
+  Row 369 is not a heading issue: filed separately. Other copies for a
+  follow-up: doccitations kAtxHeading, docdedup, fileoutline md regex,
+  specparse headingRe, feedbackfile and roadmap_log_batch guards.
   **Layman:** The document checkers disagree about what counts as a heading, so one can flag a heading another ignores.
   Kind: refactor.
   Source: review-readability-2026-10-22 L26.
