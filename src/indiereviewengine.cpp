@@ -10,6 +10,7 @@
 #include "prunedwalk.h"        // ANTS-5058 — never descend a noise directory
 #include "roadmapfoldin.h"
 #include "subsystemmap.h"
+#include "utf8cut.h"
 
 #include <QChar>
 #include <QDir>
@@ -1385,9 +1386,7 @@ const QString kSynthesisCutMarker =
 QString clipUtf8(const QString &text, qsizetype maxBytes) {
     const QByteArray utf = text.toUtf8();
     if (utf.size() <= maxBytes) return text;
-    qsizetype n = std::max<qsizetype>(maxBytes, 0);
-    while (n > 0 && (static_cast<unsigned char>(utf.at(n)) & 0xC0) == 0x80) --n;
-    return QString::fromUtf8(utf.left(n));
+    return QString::fromUtf8(Utf8Cut::prefix(utf, maxBytes));
 }
 
 // Shares `budget` among items of `sizes` bytes: smallest first, each takes

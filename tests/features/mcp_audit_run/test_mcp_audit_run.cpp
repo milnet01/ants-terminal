@@ -176,6 +176,19 @@ TEST(mcp_audit_run, Inv13MessageCap) {
     EXPECT_EQ(0, expect_failures());
 }
 
+// ANTS-6776 — the cap never splits a character: a cut that lands inside
+// one, or just after one, leaves no U+FFFD and keeps every whole character.
+TEST(mcp_audit_run, Ants6776CapMessageKeepsWholeCharacters) {
+    // "é" is 2 bytes; the cut (cap - 3) is odd, so it lands inside one.
+    const QString inside = AuditRunner::internal::capMessage(QString(200, QChar(0xE9)));
+    EXPECT_FALSE(inside.contains(QChar(0xFFFD))) << "a cut inside a character";
+    // An ASCII lead shifts the cut to just after a whole "é".
+    const QString after = AuditRunner::internal::capMessage(
+        QStringLiteral("x") + QString(200, QChar(0xE9)));
+    EXPECT_FALSE(after.contains(QChar(0xFFFD))) << "a cut just after a character";
+    EXPECT_EQ(after.toUtf8().size(), 256) << "a whole character before the cut was dropped";
+}
+
 // INV-15 — scope tag sanitisation (source anchor).
 TEST(mcp_audit_run, Inv15ScopeTagRegex) {
     expect_reset();

@@ -17,6 +17,8 @@
 #include <QMutexLocker>
 #include <QString>
 
+#include "utf8cut.h"
+
 namespace FileContentCache {
 
 // Byte budget for cached bodies (UTF-16 bytes).
@@ -42,17 +44,6 @@ inline State &state() {
     return s;
 }
 inline qint64 bodyBytes(const QString &s) { return s.size() * qint64(sizeof(QChar)); }
-
-// Drops a multi-byte UTF-8 sequence the clip cut through, so the decoded
-// prefix does not end in a replacement character.
-inline void dropPartialUtf8Tail(QByteArray &raw) {
-    qsizetype lead = raw.size() - 1;
-    while (lead >= 0 && raw.size() - lead < 4 && (uchar(raw[lead]) & 0xC0) == 0x80) --lead;
-    if (lead < 0) return;
-    const uchar c = uchar(raw[lead]);
-    const int want = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
-    if (raw.size() - lead < want) raw.truncate(lead);
-}
 }  // namespace detail
 
 // The file's contents decoded as UTF-8, or "" when it cannot be opened.
@@ -82,8 +73,8 @@ inline QString slurpUtf8(const QString &absPath, bool textMode = false,
     QByteArray raw = f.read(kMaxReadBytes + 1);
     const bool clipped = raw.size() > kMaxReadBytes;
     if (clipped) {
-        raw.truncate(kMaxReadBytes);
-        detail::dropPartialUtf8Tail(raw);
+        // The extra byte read lets the cut see whether it splits a character.
+        raw = Utf8Cut::prefix(raw, kMaxReadBytes);
         if (truncated) *truncated = true;
     }
     const QString content = QString::fromUtf8(raw);

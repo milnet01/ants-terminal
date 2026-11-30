@@ -19,6 +19,7 @@
 
 #include "llmclient.h"
 #include "secretredact.h"
+#include "utf8cut.h"
 
 #include <QByteArray>
 #include <QDateTime>
@@ -67,20 +68,10 @@ QString redactAndTruncate(const QByteArray &body, const QString &apiKey,
     // QString::truncate's UTF-16 code-unit count (which under-counts multibyte
     // content, letting the reply exceed maxBytes). Trim any partial trailing
     // UTF-8 sequence so the re-decode stays clean (no U+FFFD tail).
-    QByteArray utf8 = text.toUtf8();
-    if (utf8.size() > maxBytes) {
-        utf8.truncate(maxBytes);
-        while (!utf8.isEmpty() &&
-               (static_cast<unsigned char>(utf8.back()) & 0xC0) == 0x80) {
-            utf8.chop(1);  // drop UTF-8 continuation bytes
-        }
-        if (!utf8.isEmpty() &&
-            (static_cast<unsigned char>(utf8.back()) & 0x80)) {
-            utf8.chop(1);  // drop the now-dangling lead byte
-        }
-        text = QString::fromUtf8(utf8);
-        text += QStringLiteral("\n…<truncated>");
-    }
+    const QByteArray utf8 = text.toUtf8();
+    if (utf8.size() > maxBytes)
+        text = QString::fromUtf8(Utf8Cut::prefix(utf8, maxBytes))
+               + QStringLiteral("\n…<truncated>");
     return text;
 }
 

@@ -50,6 +50,7 @@
 #include "secureio.h"       // setOwnerOnlyPerms — 0600 on SARIF/HTML
 #include "secretredact.h"   // ANTS-2188 scrub secret shapes from raw output
 #include "processgroup.h"   // ANTS-5038 stop a tool's whole process tree
+#include "utf8cut.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -1637,16 +1638,11 @@ std::atomic<int> g_abandonedLaneWorkers{0};
 namespace internal {
 
 QString capMessage(const QString &msg) {
-    QByteArray u = msg.toUtf8();
+    const QByteArray u = msg.toUtf8();
     if (u.size() <= kSampleMessageMaxBytes) return msg;
-    // Trim to ≤ cap-3 to leave room for "…" (3 bytes UTF-8).
-    u.truncate(kSampleMessageMaxBytes - 3);
-    // Drop trailing partial UTF-8 sequence.
-    while (!u.isEmpty() &&
-           (static_cast<unsigned char>(u.back()) & 0xC0) == 0x80) {
-        u.chop(1);
-    }
-    return QString::fromUtf8(u) + QStringLiteral("…");
+    // Leave room for "…" (3 bytes UTF-8).
+    return QString::fromUtf8(Utf8Cut::prefix(u, kSampleMessageMaxBytes - 3))
+           + QStringLiteral("…");
 }
 
 qint64 measureEnvelopeBytes(const QJsonArray &samples,

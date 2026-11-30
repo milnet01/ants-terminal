@@ -352,7 +352,7 @@ TEST(IndieReviewDispatch, G16_ResponseBodyRedaction) {
             "QString redactAndTruncate(");
     ASSERT_FALSE(redactFn.empty());
     const auto replacePos  = redactFn.find("text.replace(apiKey");
-    const auto truncatePos = redactFn.find("utf8.truncate(");
+    const auto truncatePos = redactFn.find("Utf8Cut::prefix(");
     ASSERT_NE(replacePos,  std::string::npos);
     ASSERT_NE(truncatePos, std::string::npos);
     EXPECT_LT(replacePos, truncatePos)

@@ -2,6 +2,7 @@
 #include "mcpprojection.h"   // isProtectedCompactKey — ANTS-4692 floor
 
 #include "secureio.h"   // ensurePrivateDir (0700) + setOwnerOnlyPerms (0600)
+#include "utf8cut.h"
 
 #include <atomic>
 #include <limits>
@@ -52,19 +53,6 @@ QString spillDir() {
 
 QString spillPath(const QString &handle) {
     return spillDir() + handle + QStringLiteral(".json");
-}
-
-// Back `n` down to a UTF-8 character boundary within `utf8` so a slice
-// never splits a multi-byte sequence (INV-2/INV-6). `n` is the number of
-// bytes we would keep; if the byte at index `n` is a continuation byte
-// (10xxxxxx) we are mid-sequence, so retreat until it is a lead/ASCII byte.
-qint64 utf8BoundaryLen(const QByteArray &utf8, qint64 n) {
-    if (n >= utf8.size()) return utf8.size();
-    if (n <= 0) return 0;
-    while (n > 0 && (static_cast<unsigned char>(utf8.at(static_cast<int>(n)))
-                     & 0xC0) == 0x80)
-        --n;
-    return n;
 }
 
 // Drop spill files oldest-mtime-first until both caps hold, never evicting
@@ -541,7 +529,8 @@ QString offloadBody(const QString &toolName, const QString &body,
     // Build the head+pointer envelope. The head guard (offload only fires
     // when total > offloadHeadBytes()) makes the head a strict prefix, so
     // head_truncated is always true here (INV-2).
-    const qint64 hlen = utf8BoundaryLen(utf8, offloadHeadBytes());
+    // A slice never splits a character (INV-2/INV-6).
+    const QByteArray head = Utf8Cut::prefix(utf8, offloadHeadBytes());
     QJsonObject o;
     o[QStringLiteral("ok")]            = true;
     o[QStringLiteral("offloaded")]     = true;
@@ -551,7 +540,7 @@ QString offloadBody(const QString &toolName, const QString &body,
     // against it: a caller cannot otherwise tell a large result from a
     // transient spill.
     o[QStringLiteral("threshold_bytes")] = offloadThresholdFor(toolName, args);
-    o[QStringLiteral("head")]          = QString::fromUtf8(utf8.left(static_cast<int>(hlen)));
+    o[QStringLiteral("head")]          = QString::fromUtf8(head);
     o[QStringLiteral("head_truncated")] = true;
 
     // ANTS-3538 — for a JSON-object body, its dominant array (the direct
@@ -633,12 +622,12 @@ SpillSlice readSpill(const QString &handle, qint64 offset, qint64 maxBytes) {
     const qint64 want = qMin(cap, total - offset);
     // ANTS-5104 — read only this page, not the whole spill, and cut on a
     // character boundary of the BODY. A window exactly `want` bytes long left
-    // utf8BoundaryLen nothing past its end to inspect, so a page could end
+    // Utf8Cut::prefix nothing past its end to inspect, so a page could end
     // mid-character. Three more bytes show whether it does, and finish a
     // character that alone outruns a tiny max_bytes.
     if (!f.seek(offset)) { s = SpillSlice{}; s.code = QStringLiteral("not_found"); return s; }
     const QByteArray window = f.read(want + 3);
-    qint64 keep = utf8BoundaryLen(window, want);
+    qint64 keep = Utf8Cut::prefix(window, want).size();
     if (keep == 0) {
         // max_bytes is smaller than the character at `offset`: return that
         // one character rather than an empty page the caller cannot advance past.
