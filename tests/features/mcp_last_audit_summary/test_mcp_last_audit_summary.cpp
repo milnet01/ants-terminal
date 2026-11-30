@@ -1141,3 +1141,44 @@ TEST(Ants6642, FutureReportMtimeIsNotFresh) {
     EXPECT_FALSE(env.value(QStringLiteral("fresh")).toBool());
     EXPECT_EQ(env.value(QStringLiteral("reason")).toString(), QStringLiteral("stale_mtime"));
 }
+
+// ANTS-6819 — drives cmdLastAuditSummary over one SARIF report holding
+// `body`, so INV-10 is checked at the envelope, not only at the parser.
+static QJsonObject lasOverSarif(const QByteArray &body) {
+    QTemporaryDir tmp;
+    if (!tmp.isValid()) return {};
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    QDir(root).mkpath(QStringLiteral(".audit_cache"));
+    QFile f(root + QStringLiteral("/.audit_cache/audit-2026-01-01T00-00-00Z-abc1234.sarif"));
+    if (!f.open(QIODevice::WriteOnly)) return {};
+    f.write(body);
+    f.close();
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = root;
+    RemoteControl rc(nullptr);
+    return rc.cmdLastAuditSummary(req).object();
+}
+
+// Spec ANTS-1254 INV-10 and § 8: an empty `runs[]` SARIF → `not_audited`.
+TEST(Ants6819, EmptyRunsSarifAnswersNotAudited) {
+    QFile fixture(QString::fromUtf8(FIXTURE_EMPTY_SARIF));
+    ASSERT_TRUE(fixture.open(QIODevice::ReadOnly));
+    const QJsonObject env = lasOverSarif(fixture.readAll());
+    EXPECT_FALSE(env.value(QStringLiteral("ok")).toBool(true))
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(env.value(QStringLiteral("code")).toString(), QStringLiteral("not_audited"))
+        << QJsonDocument(env).toJson().toStdString();
+}
+
+// Spec ANTS-1254 § 2.2: a SARIF that is not valid JSON, or has no `runs`
+// array at all, still answers `parse_failed`.
+TEST(Ants6819, MalformedSarifStillAnswersParseFailed) {
+    const QByteArray bodies[] = {QByteArray("{\"version\":\"2.1.0\",\"runs\":["),
+                                 QByteArray("{\"version\":\"2.1.0\"}")};
+    for (const QByteArray &body : bodies) {
+        const QJsonObject env = lasOverSarif(body);
+        EXPECT_FALSE(env.value(QStringLiteral("ok")).toBool(true)) << body.toStdString();
+        EXPECT_EQ(env.value(QStringLiteral("code")).toString(), QStringLiteral("parse_failed"))
+            << body.toStdString();
+    }
+}

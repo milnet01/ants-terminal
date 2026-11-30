@@ -1003,7 +1003,9 @@ QString htmlReportFor(const QString &sarifPath) {
 std::optional<AuditSummary> summariseSarif(
     const QString &sarifPath,
     int topN,
-    const QString &levelFloor) {
+    const QString &levelFloor,
+    bool *emptyRuns) {
+    if (emptyRuns) *emptyRuns = false;
     QFile f(sarifPath);
     if (!f.open(QIODevice::ReadOnly)) return std::nullopt;
     const QByteArray bytes = f.readAll();
@@ -1015,8 +1017,14 @@ std::optional<AuditSummary> summariseSarif(
         return std::nullopt;
     }
     const QJsonObject root = doc.object();
-    const QJsonArray runs = root.value(QStringLiteral("runs")).toArray();
-    if (runs.isEmpty()) return std::nullopt;  // INV-10 → not_audited
+    const QJsonValue runsValue = root.value(QStringLiteral("runs"));
+    const QJsonArray runs = runsValue.toArray();
+    if (runs.isEmpty()) {
+        // INV-10 → not_audited for `"runs": []`; a missing or non-array
+        // `runs` is malformed.
+        if (emptyRuns) *emptyRuns = runsValue.isArray();
+        return std::nullopt;
+    }
 
     AuditSummary s;
     s.sourcePath   = sarifPath;

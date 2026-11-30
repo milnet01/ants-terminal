@@ -800,6 +800,7 @@ QJsonDocument RemoteControl::cmdLastAuditSummary(const QJsonObject &req) {
         summary = m_auditSummaryCache;
     } else {
         // Cache miss — parse with the format-appropriate engine helper.
+        bool sarifEmptyRuns = false;
         auto parsed = [&]() -> std::optional<AuditEngine::AuditSummary> {
             if (sourceFormat == QLatin1String("cppcheck-xml"))
                 return AuditEngine::summariseCppcheckXml(reportPath, parserTopN, floor);
@@ -807,8 +808,16 @@ QJsonDocument RemoteControl::cmdLastAuditSummary(const QJsonObject &req) {
                 return AuditEngine::summariseClangTidyText(reportPath, parserTopN, floor);
             if (sourceFormat == QLatin1String("semgrep-json"))
                 return AuditEngine::summariseSemgrepJson(reportPath, parserTopN, floor);
-            return AuditEngine::summariseSarif(reportPath, parserTopN, floor);
+            return AuditEngine::summariseSarif(reportPath, parserTopN, floor,
+                                               &sarifEmptyRuns);
         }();
+        if (!parsed && sarifEmptyRuns) {
+            // Spec INV-10: a SARIF with `"runs": []` audited nothing.
+            return QJsonDocument(mcp::refusal(QStringLiteral("not_audited"),
+                QStringLiteral("last_audit_summary: the newest SARIF report "
+                               "holds no runs (empty runs[]). Run audit_run "
+                               "first.")));
+        }
         if (!parsed) {
             QFile f(reportPath);
             if (!f.open(QIODevice::ReadOnly)) {
@@ -817,9 +826,6 @@ QJsonDocument RemoteControl::cmdLastAuditSummary(const QJsonObject &req) {
                                    "report")));
             }
             f.close();
-            // A malformed report and an empty runs[] both land here as
-            // parse_failed; spec INV-10 owes the second not_audited
-            // (ANTS-6819).
             return QJsonDocument(mcp::refusal(QStringLiteral("parse_failed"),
                 QStringLiteral("last_audit_summary: report malformed or "
                                "missing findings (%1)").arg(sourceFormat)));

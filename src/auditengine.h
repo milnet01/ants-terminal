@@ -449,11 +449,14 @@ struct AuditSummary {
 //   `topN`       — server-clamped by caller (this fn trusts the input).
 //   `levelFloor` ∈ {"error","warning","note"} (caller-validated).
 // Returns nullopt on read or parse failure (caller distinguishes by
-// checking QFile::exists() before calling).
+// checking QFile::exists() before calling). When `emptyRuns` is given, it
+// is set true only for a well-formed report whose `runs` is `[]` (INV-10:
+// nothing was audited), so the caller can tell that from a malformed one.
 std::optional<AuditSummary> summariseSarif(
     const QString &sarifPath,
     int topN,
-    const QString &levelFloor);
+    const QString &levelFloor,
+    bool *emptyRuns = nullptr);
 
 // ANTS-1459 — parse cppcheck's native XML output (--xml --xml-version=2)
 // and return the same AuditSummary shape so last_audit_summary callers
