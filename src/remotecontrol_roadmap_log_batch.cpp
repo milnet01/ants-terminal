@@ -135,8 +135,15 @@ int rlNextElementPosition(const QVector<RoadmapStore::ElementRow> &elements) {
 
 // ANTS-1690 — one bullet a flip_batch locator resolved to, as phase 1 of
 // cmdRoadmapLogFlipBatch builds it; both write paths apply from it.
+//
+// A target is located either in the file (it has a line) or, on a store-backed
+// ants-v1 project, in the store (ANTS-4485: it has an item pk and no line).
+// `claimKey` is what phase 1 dedups on and the store path sorts by: the file
+// line, or -itemPk-1 for a store-located target, which no line can equal.
 struct FlipBatchTarget {
-    int     firstLine     = -1;
+    int     claimKey      = -1;
+    int     firstLine     = -1;  // 0-based file line; -1 when store-located
+    qint64  itemPk        = -1;  // store-located only; -1 otherwise
     int     headlineLine  = -1;  // GFM note/anchor target; == firstLine for v1
     QString fromStatus;
     QString id;                  // boldId (GFM) or [PREFIX-NNNN] id (v1)
@@ -196,10 +203,10 @@ QJsonDocument rlFlipBatchToStore(RoadmapStore &store, qint64 projectId,
         rec.id           = t.id;
         rec.headlineFull = t.headline;
         QString pkCode, pkErr;
-        // A target phase 1 already located in the store carries its pk as
-        // the negated dedup key; re-resolving it would repeat the lookup.
-        const auto itemPk = t.firstLine < -1
-            ? std::optional<qint64>(-qint64(t.firstLine) - 1)
+        // A target phase 1 already located in the store carries its pk;
+        // re-resolving it would repeat the lookup.
+        const auto itemPk = t.itemPk >= 0
+            ? std::optional<qint64>(t.itemPk)
             : rlStoreItemPk(store, projectId, rec, &pkCode, &pkErr);
         if (!itemPk) {
             // A locator the store cannot resolve lands in skipped[] like any
@@ -280,12 +287,12 @@ QJsonDocument rlFlipBatchToStore(RoadmapStore &store, qint64 projectId,
     }
 
     // Sorted here rather than at the envelope so the write order is
-    // deterministic too. Not file order, as the markdown path's is: a
-    // target found in the store carries its negated pk as firstLine
-    // (ANTS-4485), so those sort by descending pk, ahead of any file line.
+    // deterministic too. Not file order, as the markdown path's is: by
+    // claimKey, so store-located targets come first by descending pk, then
+    // file-located ones by line.
     std::sort(resolved.begin(), resolved.end(),
         [](const StoreTarget &a, const StoreTarget &b) {
-            return a.t->firstLine < b.t->firstLine;
+            return a.t->claimKey < b.t->claimKey;
         });
 
     // ANTS-3822 § 2.5 — ONE stamp for the whole batch, not one per item: the
@@ -639,7 +646,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     //    and (GFM) whether anchor injection is wanted.
     QVector<FlipBatchTarget> targets;
     QJsonArray skipped;
-    QSet<int> claimedFirstLines;  // dedup: a bullet flips at most once
+    QSet<int> claimedKeys;  // FlipBatchTarget::claimKey: a bullet flips at most once
     QHash<int, int> claimedBy;    // claimed key -> the locator index that claimed it
 
     // ANTS-3565 — walk ants-v1 whenever the file is big enough (not only for a
@@ -768,7 +775,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
 
         // ANTS-4485 — on a store-backed ants-v1 project an id or headline
         // locates in the STORE, so an item absent from the file is still
-        // writable. The target has no file line; its dedup key is the item's
+        // writable. The target has no file line; its claimKey is the item's
         // negated pk, which no file line can equal.
         if (writeTarget && !isGfm && locAnchor.isEmpty() &&
             (!locId.isEmpty() || !locHeadline.isEmpty())) {
@@ -782,13 +789,13 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
                 continue;
             }
             const int key = -int(at.itemPk) - 1;
-            if (claimedFirstLines.contains(key)) {
+            if (claimedKeys.contains(key)) {
                 skipDuplicate(li, key);
                 continue;
             }
             FlipBatchTarget t;
-            t.firstLine    = key;
-            t.headlineLine = key;
+            t.claimKey     = key;
+            t.itemPk       = at.itemPk;
             t.note         = note;
             t.noteScrubbed = noteScrubbed;
             t.locatorIndex = li;
@@ -800,7 +807,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
             t.fromStatus   = rcStatusEmoji(at.status);
             for (const AntsV1Bullet &b : vbs)
                 if (!at.id.isEmpty() && b.id == at.id) t.fromStatus = b.status;
-            claimedFirstLines.insert(key);
+            claimedKeys.insert(key);
             claimedBy.insert(key, li);
             targets.append(t);
             continue;
@@ -861,17 +868,18 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
             continue;
         }
 
-        // Materialise a Target per matched bullet (dedup on firstLine). A
+        // Materialise a Target per matched bullet (dedup on its line). A
         // single-bullet locator that repeats an earlier one is skipped as
         // duplicate_locator; a line_range overlapping earlier locators is
         // skipped only when every bullet it matched was already claimed.
         int dupKey = 0, dupCount = 0;
         for (const int fl : candFirstLines) {
-            if (claimedFirstLines.contains(fl)) {
+            if (claimedKeys.contains(fl)) {
                 if (dupCount++ == 0) dupKey = fl;
                 continue;
             }
             FlipBatchTarget t;
+            t.claimKey     = fl;
             t.firstLine    = fl;
             t.note         = note;
             t.noteScrubbed = noteScrubbed;
@@ -911,7 +919,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
                 t.id           = it->id;
                 t.headline     = it->headline;
             }
-            claimedFirstLines.insert(fl);
+            claimedKeys.insert(fl);
             claimedBy.insert(fl, li);
             targets.append(t);
         }
@@ -1061,8 +1069,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     const QString updated = lines.join(QChar('\n'));
 
     // 9. envelope — `flipped` in firstLine-ascending order. Built once for
-    // the dry run and the write; each adds its own keys below.
-    QList<int> orderedFirstLines = claimedFirstLines.values();
+    // the dry run and the write; each adds its own keys below. Every target
+    // on this path is file-located, so each claim key is its line.
+    QList<int> orderedFirstLines = claimedKeys.values();
     std::sort(orderedFirstLines.begin(), orderedFirstLines.end());
     QJsonArray flipped;
     // ANTS-2089 — confirm-after compact echo, built in the same
