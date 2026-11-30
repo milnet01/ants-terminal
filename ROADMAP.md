@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7145 -->
+<!-- ants-roadmap-id-high-water: ANTS=7149 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -100975,30 +100975,36 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: ANTS-6998 fix 2026-11-29.
 
-- 📋 [ANTS-7135] **read_region blanks a JWT whose first two parts run past the 4 KiB look-ahead.**
+- ✅ [ANTS-7135] **read_region blanks a JWT whose first two parts run past the 4 KiB look-ahead.**
   Found by the ANTS-7125 helper. A JWT starting before the clip whose header and payload together exceed kRedactLookAhead matches no rule, so its header and the start of its payload show (no signature). ANTS-2021 § 2.7 and the code comment name this exception.
+  2026-11-30 (f46bf53d): blankOpenJwt blanks a jwt the cut ends inside.
   **Layman:** Login tokens stay hidden even on extremely long lines.
   Kind: security.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7136] **read_log blanks a private-key block whose BEGIN marker is longer than 128 bytes and split across pieces.**
+- ✅ [ANTS-7136] **read_log blanks a private-key block whose BEGIN marker is longer than 128 bytes and split across pieces.**
   Found by the ANTS-7125 helper. read_region's CutMarkers now carries an unfinished marker in short form (ANTS-7125); read_log's PieceMarkers still has the 128-byte carry limit.
+  2026-11-30 (7f1920ac): PieceMarkers carries an open marker in short
+  form.
   **Layman:** The log reader hides private keys with very long labels too.
   Kind: security.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7137] **Cap CutMarkers' collected markers so a line packed with key markers stays inside INV-9's memory bound.**
+- ✅ [ANTS-7137] **Cap CutMarkers' collected markers so a line packed with key markers stays inside INV-9's memory bound.**
   Found by the ANTS-7125 helper. CutMarkers::m_line keeps the full text of every marker on a cut line, so a line packed with markers can grow it to about the line's size. Keeping the first few alternating BEGIN/END markers would give KeyBlockTracker the same answers.
+  2026-11-30 (46ff9051): CutMarkers keeps at most three marker runs.
   **Layman:** Reading a strange very long line cannot use a lot of memory.
   Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7138] **read_region's private-key block reaches the end of docs/reviews/close-findings-2026-11-06.md from its row 327.**
+- ✅ [ANTS-7138] **read_region's private-key block reaches the end of docs/reviews/close-findings-2026-11-06.md from its row 327.**
   Found by the ANTS-7023 helper (2026-11-29): read_region with redaction on returned every line from 11067 on as [REDACTED:private_key]. Likely a quoted BEGIN marker with no END, which blanks the rest of the file by design. Decide whether a BEGIN inside a code span or quote should open a block.
   2026-11-30: cause found. Raw line 10299 holds a BEGIN marker inside a
   markdown inline code span, and the file has no END, so the block runs
   to the end. The user decided a marker wrapped in backticks on its line
   does not open a block (read_region and read_log alike).
+  2026-11-30 (8e70de84): SecretRedact::unquotedMarker; both trackers
+  skip a marker in inline code. Cut and oversized lines: ANTS-7147.
   **Layman:** A review document is not hidden as if it were a password file.
   Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
@@ -101047,6 +101053,30 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** A tool's help text lists every row style it writes.
   Kind: doc-fix.
   Source: session-356 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7146] **KeyBlockTracker and read_log's PemTracker open a block for a line holding BEGIN, END, then BEGIN.**
+  Found by the ANTS-7137 helper. Outside a block, a line with BEGIN … END … BEGIN leaves the tracker outside, so the key body lines after it show. CutMarkers' three-run cap (ANTS-7137) is tied to the tracker's current questions; revisit it with the fix.
+  **Layman:** A private key stays hidden even when its start line also holds an earlier, finished key.
+  Kind: security.
+  Source: session-357 helper follow-ups 2026-11-30.
+
+- 📋 [ANTS-7147] **A key-block marker in inline code on a cut or oversized line counts as a marker in read_region and read_log.**
+  Found by the ANTS-7138 helper. CutMarkers and PieceMarkers collect bare marker text and drop the backticks, so ANTS-7138's inline-code rule does not reach a line longer than the read keeps. A quoted BEGIN over-redacts; a quoted END inside a real block closes it early.
+  **Layman:** Quoted key markers on very long lines are treated the same as on short ones.
+  Kind: fix.
+  Source: session-357 helper follow-ups 2026-11-30.
+
+- 📋 [ANTS-7148] **read_region's CutMarkers and read_log's PieceMarkers share one key-marker scanner.**
+  Found by the ANTS-7136 helper. openMarker and the marker regex now exist in both src/readregion.cpp and src/readlog.cpp.
+  **Layman:** One copy of the key-marker reader instead of two.
+  Kind: refactor.
+  Source: session-357 helper follow-ups 2026-11-30.
+
+- 📋 [ANTS-7149] **Measure whether the jwt rules' scan grows with the square of a long base64url run full of -eyJ pieces.**
+  Found by the ANTS-7135 helper, not measured. Both SecretRedact's jwt rule and read_region's blankOpenJwt start a fresh attempt at every eyJ after a '-' or '.'.
+  **Layman:** Check that hiding login tokens cannot be made very slow by a strange line.
+  Kind: investigate.
+  Source: session-357 helper follow-ups 2026-11-30.
 
 ### Readability (2026-11-06 review)
 

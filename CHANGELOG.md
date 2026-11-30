@@ -164,6 +164,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **read_region keeps its memory bound when a very long line is packed with private-key markers** (ANTS-7137)
+
+- **read_region and read_log read a private-key marker written in inline code as prose, so a document that quotes one is no longer hidden from that line on** (ANTS-7138)
+
 - **A heading or item inside a code block in a roadmap is read as text, and a code block left open in one item no longer hides the sections after it, in the Roadmap window, roadmap_query and migration alike.** (ANTS-7023)
 
 - **A tool call carrying an argument Ants does not know no longer briefly stalls the window; the note about it is written in the background and flushed when Ants closes.** (ANTS-6990)
@@ -513,6 +517,10 @@ for security-relevant changes.
 - **The status bar's task, background-task and model chips follow the focused tab's own Claude session when two tabs work in the same project** (ANTS-6227)
 
 ### Security
+
+- **read_region hides a login token (JWT) on a very long line even when its first two parts run past the 4 KiB it reads ahead** (ANTS-7135)
+
+- **read_log hides a private-key block whose BEGIN line has a very long label and is split across an oversized line's pieces** (ANTS-7136)
 
 - **read_region hides a URL password on a very long line even when its `@` lies far past the cut, and a private key whose long opening marker falls across a read boundary.** (ANTS-7125)
 
