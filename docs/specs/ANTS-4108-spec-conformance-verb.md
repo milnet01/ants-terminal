@@ -137,7 +137,7 @@ every bucket without a second rule:
 |---|---|
 | `findings[]`, `observations[]`, a per-row refusal (`too_large` on an input) | the expectation ROW |
 | `candidates[]` kind `malformed_expectation_cell` | the offending ROW |
-| `candidates[]` kinds `pattern_without_expectation` / `engine_not_declared`, and a fence-level refusal (`unsupported_engine`, `too_large` on a pattern) | the FENCE's opening line |
+| `candidates[]` kinds `pattern_without_expectation` / `engine_not_declared` / `unterminated_fence`, and a fence-level refusal (`unsupported_engine`, `too_large` on a pattern) | the FENCE's opening line |
 
 `observations[]` carries **one entry per case**, on the same line as the
 finding it would have produced — a per-fence timing could not attribute a
@@ -304,18 +304,25 @@ discovered.
 | Bucket | Meaning | Example |
 |---|---|---|
 | FINDING | a row ran and disagreed | `\d{1,5}(?![0-9])` on `" 123456"` yields `23456`, expected no match |
-| CANDIDATE | a prescribed artefact nothing can check | see the three `kind` values below |
+| CANDIDATE | a prescribed artefact nothing can check | see the four `kind` values below |
 | OBSERVATION | a measured fact, never a verdict | per-pattern match time in µs |
 
-A candidate's `kind` is one of exactly three, because the author action
+A candidate's `kind` is one of exactly four, because the author action
 differs for each: `pattern_without_expectation` (a `regex` fence with no
-table), `engine_not_declared` (a bare ` ```regex ` fence), and
-`malformed_expectation_cell` (a bare empty `expected` cell). Collapsing
-them loses the distinction between "nobody stated an expectation" and
-"the table is broken".
+table), `engine_not_declared` (a bare ` ```regex ` fence),
+`malformed_expectation_cell` (a bare empty `expected` cell), and
+`unterminated_fence` (a top-level fence of any tag that never closes).
+Collapsing them loses the distinction between "nobody stated an
+expectation" and "the table is broken".
+
+An unterminated fence runs to the end of the file, so nothing after it is
+top-level and the scan stops there. The candidate says so; the author's
+action is to close the fence. Without it the stop is silent, and a file
+whose later cases never ran reads as clean.
 
 A CANDIDATE says **nobody stated what this pattern should do**. Its scope
-is a `regex` fence and nothing else — it is not a partial answer to the
+is a `regex` fence, plus the unterminated fence that hides the rest of the
+file — it is not a partial answer to the
 fixture defects, which § 2.2 states this verb does not surface at all.
 
 **A refusal is PER CASE, and per FENCE where the fence yields no case.**
@@ -342,7 +349,7 @@ executed, so a refused case is excluded from it.
 **This table ranges over fences whose info string's FIRST word is `regex`.**
 A fence tagged anything else (` ```cpp `, ` ```jsonc `, ` ```markdown `) is
 not a case, is not a candidate, and is not a refusal — it is invisible to
-this verb. Every spec in the corpus carries such fences, this one included,
+this verb, unless it never closes (§ 2.5). Every spec in the corpus carries such fences, this one included,
 so a rule that refused them would refuse nearly every real document.
 
 | Fence tag | Engine | Notes |
@@ -498,6 +505,13 @@ row is deliberately `nothing` in § 8.
   `observations`. Full byte-identity is **not** claimed: § 2.3 emits
   per-run timings on purpose, and an invariant demanding both would be
   unsatisfiable by any correct implementation.
+- **INV-10** — a top-level fence that never closes yields one
+  `unterminated_fence` candidate on its opening line, whatever its tag, and
+  the cases before it still run. *Test:* `Inv10UnterminatedFenceIsACandidate`
+  — one passing `regex pcre2` case, then a ` ```cpp ` fence left open,
+  asserts `cases_run == 1` and that one candidate. *Breaks when:* the scan
+  stops at the open fence without a word, so a file whose later cases never
+  ran reads as clean.
 
 ## 4. RAM / build cost
 
@@ -550,7 +564,7 @@ external library.
 ## 7. Tests
 
 Feature test: `tests/features/spec_conformance/`, label `features;fast`,
-covering INV-1..7 and INV-9. **INV-8 is a source-scrape, not a runtime
+covering INV-1..7, INV-9 and INV-10. **INV-8 is a source-scrape, not a runtime
 case** — no running test can observe the absence of an interpreter.
 Verb-layer lane: `tests/features/spec_conformance_verb/`, same bundle and
 labels — the handler-local ETag 304 (INV-9's second half, which no engine
@@ -564,7 +578,7 @@ project test convention.
 
 | Invariant | Checked by |
 |---|---|
-| INV-1..7, INV-9 (etag stable across runs) | `tests/features/spec_conformance/` |
+| INV-1..7, INV-9 (etag stable across runs), INV-10 | `tests/features/spec_conformance/` |
 | INV-9 (a matching `etag_match` short-circuits) | `tests/features/spec_conformance_verb/` — the 304 is handler-local, so the engine lane cannot reach it |
 | INV-8 | source-grep for the seven subprocess/interpreter tokens over `src/specconformance.{h,cpp}` only — the shared TUs already carry 34 such lines for other verbs |
 | A pattern's engine matching the one its artefact will really run under | **nothing** — the fence tag is the author's claim, and no check ties it to the consuming code |

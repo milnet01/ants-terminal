@@ -138,7 +138,16 @@ QJsonObject run(const QString &absPath, const Options &opt) {
                 break;
             }
         }
-        if (close < 0) break;   // unterminated fence — nothing further is safe
+        if (close < 0) {
+            // ANTS-6652 — an unterminated fence runs to the end of the file,
+            // so nothing after it is top-level and the scan stops. It says so
+            // (§ 2.5), whatever its tag: a silent stop reads as a clean pass.
+            QJsonObject c;
+            c[QStringLiteral("kind")] = QStringLiteral("unterminated_fence");
+            c[QStringLiteral("line")] = i + 1;   // 1-based
+            addRow(candidates, c);
+            break;
+        }
 
         // Everything between i and close is INSIDE this fence, so a nested
         // ```regex fence is skipped: the loop resumes past the close. This is

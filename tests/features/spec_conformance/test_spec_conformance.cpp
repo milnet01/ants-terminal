@@ -477,3 +477,26 @@ TEST(spec_conformance, Ants6652OnlyPcre2FencesAreExecutable) {
     EXPECT_EQ(arr(env, "candidates").size(), 1);
     EXPECT_EQ(arr(env, "refusals").size(), 1);
 }
+
+// ANTS-6652 / INV-10 — an unterminated fence stops the scan, and says so: one
+// `unterminated_fence` candidate on its opening line, whatever its tag. The
+// case before it still runs.
+TEST(spec_conformance, Inv10UnterminatedFenceIsACandidate) {
+    QTemporaryDir d;
+    ASSERT_TRUE(d.isValid());
+    // Lines 1-7: one passing case. Line 8 blank. Line 9 opens a fence that
+    // never closes.
+    const QString p = writeSpec(d, "open.md",
+        fence("regex pcre2", "^(a)") +
+        "| input | expected |\n|---|---|\n| `abc` | `a` |\n\n"
+        "```cpp\nint x = 0;\n");
+    const QJsonObject env = SpecConformance::run(p);
+    ASSERT_TRUE(env.value("ok").toBool());
+    EXPECT_EQ(env.value("cases_run").toInt(), 1);
+    EXPECT_TRUE(arr(env, "findings").isEmpty());
+    ASSERT_EQ(arr(env, "candidates").size(), 1)
+        << "a fence left open must not stop the scan silently";
+    EXPECT_EQ(at(env, "candidates", 0).value("kind").toString(),
+              QStringLiteral("unterminated_fence"));
+    EXPECT_EQ(at(env, "candidates", 0).value("line").toInt(), 9);
+}

@@ -11,6 +11,7 @@ Record for [`../specs/ANTS-4108-spec-conformance-verb.md`](../specs/ANTS-4108-sp
 | 3 | 2 cold, spec genre | 1 | 2 | 6 | 0 | 9 / 0 | all fixed; **cap reached, not converged** |
 | 3-impl | none — implementation, no reviewer dispatched | 1 | 0 | 0 | 0 | 1 / 0 | § 2.4a added |
 | 3-impl-2 | none — MCP wiring, no reviewer dispatched | 0 | 2 | 0 | 0 | 2 / 0 | § 2.3 deviations stated |
+| 3-impl-3 | none — review fix (ANTS-6652), no reviewer dispatched | 0 | 0 | 1 | 0 | 1 / 0 | § 2.5 gains `unterminated_fence`; INV-10 added |
 
 **Loop 1 (2026-08-12).** Both lanes independently found the same five
 defects, which is what two rolls of a cold read are for.
@@ -187,3 +188,10 @@ same grounds as the row above: the additions state which of two documented
 mechanisms this verb uses and why the other is unavailable, the gate had
 already bound its cap on this document, and the fixtures now pin the choice.
 Recorded as a decision so it is not mistaken for an oversight.
+
+**Row `3-impl-3` (2026-11-30) — review fix, NO reviewer dispatched.**
+Row 375 of `close-findings-2026-11-06.md` (ANTS-6652) found one [Q3] gap:
+§ 2.5 said nothing about a fence that never closes, and the engine stopped
+the scan there without a word. On 2026-11-28 the user chose a fourth
+candidate kind, `unterminated_fence`, over leaving it. § 2.5 and § 2.6 now
+state it, and INV-10 pins it with `Inv10UnterminatedFenceIsACandidate`.

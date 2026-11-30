@@ -44,6 +44,9 @@ no QTemporaryDir gymnastics beyond writing a `.md`, no GUI, no MainWindow.
   `truncated: true`; a `max_cases` outside `[1, 1000]` refuses the call.
 - **INV-9** — two runs over an unchanged file agree except for
   `observations`, and the etag is stable across them.
+- **INV-10** — a top-level fence that never closes, whatever its tag, is one
+  `unterminated_fence` candidate on its opening line; the cases before it
+  still run. *Test:* `Inv10UnterminatedFenceIsACandidate`.
 
 INV-8 (no subprocess, no interpreter) is a source-scrape over
 `src/specconformance.{h,cpp}`, not a runtime case — no running test can
