@@ -440,9 +440,10 @@ TEST(McpOrientation_Inv10, ScriptOutputByteCap) {
     EXPECT_EQ(p.exitCode(), 0);
     const QByteArray out = p.readAllStandardOutput();
     EXPECT_LE(out.size(), 500) << "stdout=" << out.size() << " bytes";
-    // ANTS-6310 INV-12 — sessions learn the know-how store exists.
-    EXPECT_TRUE(out.contains("know_how"))
-        << "ANTS-6310: prelude must name the know_how verb";
+    // ANTS-6310 INV-12 / ANTS-6761 — the know-how hook names know_how;
+    // the prelude must not repeat it.
+    EXPECT_FALSE(out.contains("know_how"))
+        << "ANTS-6761: prelude must not name know_how (the hook does)";
     // ANTS-2140 — the prelude advertises codebase_index (layer-3: query
     // the index instead of grep) so a session reaches for the verb.
     EXPECT_TRUE(out.contains("codebase_index"))
@@ -470,6 +471,14 @@ TEST(McpOrientation_Inv14, FullCatalogNamesToolInfoCatalog) {
         << "INV-14: Full-catalog line must name tool_info";
     EXPECT_TRUE(tail.contains(QStringLiteral("catalog")))
         << "INV-14: Full-catalog line must name the catalog arg";
+}
+
+// ANTS-6761 — the template itself never names know_how: the SessionStart
+// know-how hook says it once, and only when the store exists.
+TEST(McpOrientation_Ants6761, TemplateDoesNotNameKnowHow) {
+    const QString tmpl = MO::orientationScriptTemplate();
+    EXPECT_FALSE(tmpl.contains(QStringLiteral("know_how")));
+    EXPECT_FALSE(tmpl.contains(QStringLiteral("how-to facts")));
 }
 
 // ANTS-1971 — the feedback-tool hint is surfaced CONDITIONALLY: it

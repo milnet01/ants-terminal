@@ -228,10 +228,10 @@ present, prints one line, and otherwise nothing:
 
 It spawns no `ants-mcpd` and no `sqlite3`.
 
-**The prelude.** `kOrientationScriptBody` (`src/mcporientation.cpp`) gains
-`Shared how-to facts: know_how.` That is all the room its 500-byte cap leaves
-(`mcp_orientation_install`'s INV-10). The MCP `initialize` reply has no
-`instructions` field to use instead.
+**The prelude.** `kOrientationScriptBody` (`src/mcporientation.cpp`) does not
+name `know_how`: the hook says it, and only when the store exists, so a session
+reads it once. The MCP `initialize` reply has no `instructions` field to use
+instead.
 
 `session_orient` gains nothing. The hook and the prelude already reach a session
 before it would call `session_orient`.
@@ -343,11 +343,11 @@ rule its fixture isolates. All are in
   § 4.4 line with the store file present, under `XDG_DATA_HOME` set and unset, and
   nothing with it absent, in a directory with no `.ants-project`. Uninstall removes
   its settings entry. Its source names neither `ants-mcpd` nor
-  `sqlite3`. The prelude holds `know_how` and stays within its 500-byte cap.
+  `sqlite3`. The prelude does not name `know_how`.
   *Test:* `tests/features/hook_pack` for the hook;
-  `tests/features/mcp_orientation_install`'s INV-10 and a new text case for the prelude.
-  *Breaks when:* the hook gates on `.ants-project`, spawns a process, or a later
-  prelude line pushes the cap.
+  `tests/features/mcp_orientation_install`'s `McpOrientation_Ants6761`.
+  *Breaks when:* the hook gates on `.ants-project` or spawns a process, or the
+  prelude names `know_how` again.
 
 - **INV-13** — `purge` erases the text from the file, and only what it names. After
   an `add` with a marker in its body, an `update` replacing it and a `purge` of the
@@ -485,10 +485,8 @@ reach clients without the terminal. It is registered in `mcp::registerProjectSco
 serves it. It reaches clients on their next reconnect after `ants-mcpd` is
 rebuilt, with no terminal relaunch.
 
-The hook reaches new sessions once `tools/install-hooks.sh` has run. The prelude
-sentence reaches them after the terminal next relaunches, because
-`MainWindow::setupClaudeMcpProviders` rewrites that script. Nobody needs to
-relaunch for this: until then, the hook line does the job.
+The hook reaches new sessions once `tools/install-hooks.sh` has run. Nobody needs
+to relaunch for this.
 
 ## 13. Cold-eyes loop log
 
