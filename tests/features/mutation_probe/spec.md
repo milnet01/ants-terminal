@@ -182,7 +182,7 @@ gtest's `[  SKIPPED ] N test`, the jest or vitest `Tests` line, and Catch2's
 `skipped` column. A pytest run that only skipped is read from a line shaped
 like its summary (`1 skipped in 0.01s`); `skipped` in other prose is not a
 count. Skips are neither passed nor failed, so a run that only skipped is
-`Empty`. `require_green_baseline` refuses it as `baseline_unreadable`, with
+`Empty`. `require_green_baseline` refuses it as `baseline_empty`, with
 `baseline_skipped`, even under `allow_exit_code_baseline`.
 
 `env` is an object of string values merged over the inherited environment
@@ -191,6 +191,13 @@ value, or an empty key or one holding `=` refuses `bad_args`. *Test:*
 `MutationProbe.Ants4768SkipsAreReadFromEachRunner`,
 `…SkippedOnlyBaselineRefusesEvenWithExitCodeOptIn`,
 `…EnvReachesTheTestCommand`, `…MalformedEnvRefuses`.
+
+## ANTS-6820 — an empty baseline has its own code
+
+Under `require_green_baseline`, an `Empty` baseline (exit 0, parsed as `0`
+passed and `0` failed) refuses `baseline_empty`, and its message points at the
+filter in `test_command`. An `Unreadable` one (counts `-1`) keeps
+`baseline_unreadable`. *Test:* `MutationProbe.Ants6820EmptyBaselineHasItsOwnCode`.
 
 ## ANTS-6642 — a target that is not a regular file
 

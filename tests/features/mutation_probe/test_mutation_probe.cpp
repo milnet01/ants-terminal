@@ -220,6 +220,8 @@ TEST(MutationProbe, Ants4401RefusalIsWiredAndDistinguishesTheTwoCauses) {
     const std::string rc = ants_test::slurpRemoteControl();
     EXPECT_NE(rc.find("baseline_unreadable"), std::string::npos)
         << "the new refusal code must be emitted by the verb";
+    EXPECT_NE(rc.find("baseline_empty"), std::string::npos)
+        << "the empty arm has its own code (ANTS-6820)";
     EXPECT_NE(rc.find("could not be parsed for pass/fail counts"),
               std::string::npos)
         << "the unparsable arm must say the counts could not be read";
@@ -1337,7 +1339,7 @@ TEST(MutationProbe, Ants6359ExitCodeOptInRescuesOnlyUnreadable) {
     EXPECT_EQ(codeOf(probeBaseline(tmp, QStringLiteral("echo broken; exit 1"), true)),
               "baseline_not_green") << "a red exit is never rescued";
     EXPECT_EQ(codeOf(probeBaseline(tmp, QStringLiteral("echo '0 passed'; exit 0"), true)),
-              "baseline_unreadable") << "a parsed run of nothing is not unreadable";
+              "baseline_empty") << "a parsed run of nothing is not unreadable";
 
     const QJsonObject green =
         probeBaseline(tmp, QStringLiteral("echo '1 passed'; exit 0"), true);
@@ -1365,6 +1367,32 @@ TEST(MutationProbe, Ants6359MalformedOrOrphanedFlagRefuses) {
     req[QStringLiteral("mutations")]    = muts;
     req[QStringLiteral("allow_exit_code_baseline")] = true;
     EXPECT_EQ(codeOf(rc.cmdMutationProbe(req).object()), "bad_args");
+}
+
+// ANTS-6820 — a baseline that parsed and ran nothing refused under the same
+// code as one whose output could not be read, so a caller dispatching on
+// `code` could not tell "fix the filter" from "fix the runner's output".
+TEST(MutationProbe, Ants6820EmptyBaselineHasItsOwnCode) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    seedProject(tmp);
+    const QJsonValue noOptIn(QJsonValue::Undefined);
+
+    const QJsonObject empty =
+        probeBaseline(tmp, QStringLiteral("echo '0 passed'; exit 0"), noOptIn);
+    EXPECT_EQ(codeOf(empty), "baseline_empty")
+        << QJsonDocument(empty).toJson().toStdString();
+    EXPECT_EQ(empty.value(QStringLiteral("baseline_passed")).toInt(-1), 0);
+    EXPECT_EQ(empty.value(QStringLiteral("baseline_failed")).toInt(-1), 0);
+    EXPECT_TRUE(empty.value(QStringLiteral("error")).toString()
+                    .contains(QLatin1String("test_command")))
+        << "the refusal must point at the filter in test_command";
+
+    const QJsonObject unreadable =
+        probeBaseline(tmp, QStringLiteral("echo all good; exit 0"), noOptIn);
+    EXPECT_EQ(codeOf(unreadable), "baseline_unreadable")
+        << "output that does not parse keeps its code";
+    EXPECT_EQ(unreadable.value(QStringLiteral("baseline_passed")).toInt(0), -1);
 }
 
 // ANTS-4768 — a baseline whose only tests were SKIPPED executed nothing. pytest
@@ -1411,7 +1439,7 @@ TEST(MutationProbe, Ants4768SkippedOnlyBaselineRefusesEvenWithExitCodeOptIn) {
         QStringLiteral("echo '=== 1 skipped in 0.01s ==='; exit 0");
     for (const QJsonValue &optIn : {QJsonValue(QJsonValue::Undefined), QJsonValue(true)}) {
         const QJsonObject env = probeBaseline(tmp, skippedOnly, optIn);
-        EXPECT_EQ(codeOf(env), "baseline_unreadable")
+        EXPECT_EQ(codeOf(env), "baseline_empty")
             << QJsonDocument(env).toJson().toStdString();
         EXPECT_EQ(env.value(QStringLiteral("baseline_skipped")).toInt(), 1);
         EXPECT_TRUE(env.value(QStringLiteral("error")).toString()

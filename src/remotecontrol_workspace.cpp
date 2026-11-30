@@ -2845,6 +2845,9 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
         // by a batch whose premise was never checked — every mutant it then
         // reports `killed` is unfalsifiable.
         //
+        // ANTS-6820 — the two refuse under different codes, because their
+        // remedies differ: fix the runner's output, or fix the filter.
+        //
         // ANTS-6359 — the caller may opt in to exit code 0 as the evidence
         // for an unreadable run only. A run that parsed and executed nothing
         // stays refused: its exit code adds nothing to what it printed.
@@ -2853,7 +2856,9 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
         if (verdict != MutationProbe::BaselineVerdict::Green && !exitCodeOnly) {
             const bool unreadable =
                 verdict == MutationProbe::BaselineVerdict::Unreadable;
-            QJsonObject o2 = mcp::refusal(QStringLiteral("baseline_unreadable"),
+            QJsonObject o2 = mcp::refusal(
+                unreadable ? QStringLiteral("baseline_unreadable")
+                           : QStringLiteral("baseline_empty"),
                 (unreadable
                      ? QStringLiteral(
                            "mutation_probe: the baseline exited 0 but its "
@@ -2877,10 +2882,12 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
                            .arg(bc.skipped)
                      : QStringLiteral(
                            "mutation_probe: the baseline ran no tests — 0 "
-                           "passed, 0 failed, exit 0. A suite that executes "
-                           "nothing cannot be green, and every mutant would "
-                           "then report `survived` for the wrong reason. "
-                           "Check the filter in baseline_command, or the build, or drop "
+                           "passed, 0 failed, exit 0. Most often the filter "
+                           "in `test_command` matched no test, or the build "
+                           "produced none. A suite that executes nothing "
+                           "cannot be green, and every mutant would then "
+                           "report `survived` for the wrong reason. Fix the "
+                           "filter or the build, or drop "
                            "require_green_baseline to probe anyway.")));
             o2[QStringLiteral("baseline_exit_code")] = base.exitCode;
             o2[QStringLiteral("baseline_timed_out")] = base.timedOut;
