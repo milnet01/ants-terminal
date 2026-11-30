@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7172 -->
+<!-- ants-roadmap-id-high-water: ANTS=7173 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -112614,7 +112614,7 @@ worked after these.
   Source: review-readability-2026-10-22 L26.
   Lanes: doc-engines.
 
-- 📋 [ANTS-6276] **docintegrity and doc_citations find the start and end of a quotation differently.**
+- ✅ [ANTS-6276] **docintegrity and doc_citations find the start and end of a quotation differently.**
   L26-F4 rest. The length floor is now shared
   (DocCitations::Options::quoteMinChars, 2026-10-24). Still different:
   docintegrity quotedSpans toggles on any of " “ ”, so a closing ” can
@@ -112622,6 +112622,8 @@ worked after these.
   pairs only “…” or "…" and measures text with blockquote markers
   stripped. Aligning them changes which links docintegrity skips as
   quoted, so it is a behaviour change, not a tidy-up.
+  Shipped 2026-11-30: MarkdownScan::quoteSpans and foldQuotedText serve
+  both verbs. Table-row paragraph ends still differ: ANTS-7172.
   **Layman:** Two document checkers can disagree about where a quoted sentence begins and ends.
   Kind: refactor.
   Source: review-readability-2026-10-22 L26.
@@ -112668,7 +112670,7 @@ worked after these.
   Source: review-readability-2026-10-22 L27.
   Lanes: spec-engines.
 
-- 📋 [ANTS-6279] **Move the review dialogs' copied fold-in panel, lane list and fold-in flow into ReviewDialogBase (L28-F16 rest).**
+- ✅ [ANTS-6279] **Move the review dialogs' copied fold-in panel, lane list and fold-in flow into ReviewDialogBase (L28-F16 rest).**
   Queued from ANTS-6137 on 2026-10-24. The request fill is shared
   since then (ReviewDialogBase::aiRequest). duplicate_blocks
   (normalise_names) still finds, in coldeyesdialog.cpp,
@@ -112689,6 +112691,9 @@ worked after these.
   matching inline accessors in the three headers). dup:a8cc3560b566
   (rebuildPartitionPanel, renderResults) was dismissed: the copies carry
   different data and endings.
+  Shipped 2026-11-30 in part: the fold-in mode box, lane checklist and
+  lane accessors live in ReviewDialogBase. The fold-in flow is
+  ANTS-7173.
   **Layman:** The three review windows still each build the same fold-in controls and lane list by hand; make that one piece of code.
   Kind: refactor.
   Source: review-readability-2026-10-22 L28.
@@ -112828,7 +112833,7 @@ worked after these.
   Source: review-readability-2026-10-22.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-6302] **Build the tab and window close-confirm dialogs from one helper (L04-F28).**
+- ✅ [ANTS-6302] **Build the tab and window close-confirm dialogs from one helper (L04-F28).**
   showCloseTabConfirmDialog and showCloseWindowConfirmDialog in
   src/mainwindow_tabs.cpp are near-copies (ANTS-5123 had to bring one up
   to the other). Tried 2026-10-29 and reverted: the specs read the
@@ -112836,6 +112841,8 @@ worked after these.
   shared builder fails WindowCloseConfirm.Inv3 (ANTS-5120 INV-3) and
   ConfirmCloseWithProcesses INV-9, INV-12 to INV-14. Amend those
   invariants to accept the builder first, then fold the two.
+  Already done before this pass: buildCloseConfirmDialog (ANTS-6600,
+  4151f635) serves both dialogs. Checked 2026-11-30.
   **Layman:** The two "close anyway?" boxes are built from two copies of the same code; make them share one.
   Kind: refactor.
   Source: review-readability-2026-10-22.
@@ -112853,13 +112860,15 @@ worked after these.
   Source: review-readability-2026-10-22.
   Lanes: chrome-widgets.
 
-- 📋 [ANTS-6304] **Build the four title-bar buttons from one helper (L05-F14).**
+- ✅ [ANTS-6304] **Build the four title-bar buttons from one helper (L05-F14).**
   src/titlebar.cpp builds four QToolButtons with near-identical blocks
   (text, object name, accessible name and description, auto-raise,
   setFixedSize(32, 28)). Not done in the readability pass:
   a11y_chrome_names T8 counts at least four literal setAccessibleName(
   and setAccessibleDescription( calls in titlebar.cpp. Amend T8 to
   accept the helper first.
+  Already done before this pass: titlebar.cpp's addButton lambda builds
+  all four buttons. Checked 2026-11-30.
   **Layman:** The window's title-bar buttons are each set up by a copied block; make one function do it.
   Kind: refactor.
   Source: review-readability-2026-10-22.
@@ -113226,6 +113235,17 @@ worked after these.
   Kind: refactor.
   Source: self-found-2026-11-30 (ANTS-6251 check).
   Lanes: mcp-roadmap-query-log.
+
+- 📋 [ANTS-7173] **Move the cold-eyes and indie-review dialogs' re-review collection and performFoldIn's narrative half into ReviewDialogBase.**
+  The rest of ANTS-6279 (dup:0ce78fb90154). The fold-in mode box and
+  lane checklist moved on 2026-11-30; lanesToReReview,
+  onReReviewClicked and the narrative branch of performFoldIn are still
+  copied in coldeyesdialog.cpp and indiereviewdialog.cpp.
+  Hot reload: none needed; dialogs are built per open.
+  **Layman:** Two review windows still repeat the same "review again" and narrative fold-in steps.
+  Kind: refactor.
+  Source: self-found-2026-11-30 (ANTS-6279 rest).
+  Lanes: review-engines.
 
 ## Readability review 2026-10-22 — possible bugs to investigate
 

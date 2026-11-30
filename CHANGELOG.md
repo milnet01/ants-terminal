@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Code tidy-up: the three review windows share one fold-in mode box and one lane checklist. No change in behaviour.** (ANTS-6279)
+
 - **Code tidy-up: `workspace_search` handles each output mode in its own small step instead of one long block. No change in behaviour.** (ANTS-6254)
 
 - **Code tidy-up: `workspace_search`, `cited_by` and `co_change_family` read the search program's output through one shared reader. No change in behaviour.** (ANTS-6255)
@@ -179,6 +181,8 @@ for security-relevant changes.
   The next query reads the files again.
 
 ### Fixed
+
+- **`doc_integrity` and `doc_citations` agree on where a quotation starts and ends: a stray closing curly quote no longer hides a document's links from the broken-link check, and a very short quotation no longer stops the next one being checked.** (ANTS-6276)
 
 - **`spec_conformance` reports a code fence that never closes as an `unterminated_fence` candidate on the fence's line, instead of stopping the scan with no report.** (ANTS-6652)
 
