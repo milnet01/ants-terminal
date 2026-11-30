@@ -55,7 +55,8 @@ dispatch are locked by source-scrape.
   replacements. A kept line inside a private-key block, including one in a
   `since_cursor` slice that starts mid-block, returns as
   `[REDACTED:private_key]`. A skipped oversized line's markers still open
-  and close blocks. An armoured PGP key's `PRIVATE KEY BLOCK` markers count
+  and close blocks, a marker split across its pieces whatever its length
+  (ANTS-7136). An armoured PGP key's `PRIVATE KEY BLOCK` markers count
   as key-block markers (ANTS-6632). The byte cap counts the scrubbed text.
   `cmdReadLog` sets the option from `claude.mcp_redact_secrets` on each
   call (ANTS-1855 INV-14, ANTS-5707).

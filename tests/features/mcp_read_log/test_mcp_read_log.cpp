@@ -316,6 +316,27 @@ TEST(McpReadLog, OversizedLineStillTracksKeyBlocks) {
                                         "[REDACTED:private_key]", "after"}));
 }
 
+// ANTS-7136 — a BEGIN marker longer than the 128-byte carry, split across
+// the drain's pieces, still opens the block. With max_bytes 4096 each piece
+// is 4097 bytes; the marker starts at byte 3701, so a 600-byte label spans
+// two pieces and a 6000-byte one three.
+TEST(McpReadLog, OversizedLineLongMarkerSplitAcrossPiecesStillOpens) {
+    QTemporaryDir d;
+    ASSERT_TRUE(d.isValid());
+    const QString kind = QStringLiteral("RSA PRIVATE") + QStringLiteral(" KEY-----");
+    const QString big(3700, QLatin1Char('x'));
+    ReadLog::Options o; o.maxBytes = 4096;
+    for (const int label : {600, 6000}) {
+        const QString p = writeLog(d, QStringLiteral("long%1.log").arg(label), {
+            big + " -----BEGIN " + QString(label, QLatin1Char('A')) + " " + kind,
+            "MIIEkeybody", "-----END " + kind, "after"});
+        EXPECT_EQ(linesOf(ReadLog::filter(p, o)),
+                  (QStringList{"[REDACTED:private_key]",
+                               "[REDACTED:private_key]", "after"}))
+            << "label " << label;
+    }
+}
+
 // ANTS-5110 — a line's cost counts its JSON escapes: two lines of 300
 // quotes are 606 bytes raw but 1206 serialised, so a 1000-byte cap keeps one.
 TEST(McpReadLog, ByteCapCountsJsonEscapes) {
