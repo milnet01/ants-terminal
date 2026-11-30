@@ -354,6 +354,16 @@ QJsonArray flattenTrivyResults(const QJsonArray &results);
 // per existing match. Leading space; embed inside the cppcheck command.
 QString cppcheckIgnoreShellExpr();
 
+// ANTS-6894 — impure: the folders git ignores under `root`, each
+// root-relative with a trailing '/' (`git ls-files --others --ignored
+// --exclude-standard --directory`). Empty for a non-git project or when git
+// fails, so excludedDirNames() alone filters there.
+QStringList gitIgnoredDirs(const QString &root);
+
+// True when root-relative `relPath` (a leading "./" allowed) lies inside
+// one of `dirs`, as gitIgnoredDirs() returns them.
+bool inIgnoredDir(const QString &relPath, const QStringList &dirs);
+
 // ANTS-2182 — locate the project's compile_commands.json by probing the
 // canonical build-dir variants (build, build-fast, build-asan,
 // build-workstation, build-release, build-debug, build-test, in that

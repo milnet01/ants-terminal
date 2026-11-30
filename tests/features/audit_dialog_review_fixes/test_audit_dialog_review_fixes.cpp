@@ -9,6 +9,9 @@
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
 
+#include <QDir>
+#include <QFile>
+#include <QProcess>
 #include <QString>
 #include <QTemporaryDir>
 
@@ -238,4 +241,49 @@ TEST(AuditDialogReviewFixes, EarlierRunsBlameIsDropped) {
     const qsizetype check = blame.indexOf(QStringLiteral("generation == m_blameGeneration"));
     ASSERT_GE(check, 0) << "a blame job from the last run refills the cleared cache";
     EXPECT_LT(check, insert);
+}
+
+// INV-16 — ANTS-6894
+TEST(AuditDialogReviewFixes, FindingInAFolderGitIgnoresIsDropped) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    const QDir root(project.path());
+    ASSERT_TRUE(root.mkpath(QStringLiteral(".ci-tools/cmake")));
+    ASSERT_TRUE(root.mkpath(QStringLiteral("src")));
+    for (const char *rel : {".ci-tools/cmake/key.pfx", "src/a.cpp"}) {
+        QFile f(root.filePath(QLatin1String(rel)));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    }
+    const auto finding = [](const QString &file) {
+        Finding f;
+        f.checkId = QStringLiteral("env_files");
+        f.file = file;
+        return f;
+    };
+    const QString key = QStringLiteral("./.ci-tools/cmake/key.pfx");
+    Config cfg;
+    {
+        // Before any ignore rule the folder is the project's, and is kept.
+        AuditDialog dlg(project.path(), nullptr, &cfg);
+        EXPECT_TRUE(dlg.keepsFindingForTest(finding(key)));
+    }
+    QProcess git;
+    git.setWorkingDirectory(project.path());
+    git.start(QStringLiteral("git"), {QStringLiteral("init"), QStringLiteral("-q")});
+    ASSERT_TRUE(git.waitForFinished(10000));
+    ASSERT_EQ(git.exitCode(), 0);
+    QFile ignore(root.filePath(QStringLiteral(".gitignore")));
+    ASSERT_TRUE(ignore.open(QIODevice::WriteOnly));
+    ignore.write(".ci-tools/\n");
+    ignore.close();
+
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    EXPECT_FALSE(dlg.keepsFindingForTest(finding(key)))
+        << "a finding in a folder git ignores was kept";
+    EXPECT_FALSE(dlg.keepsFindingForTest(
+        finding(root.filePath(QStringLiteral(".ci-tools/cmake/key.pfx")))))
+        << "an absolute path into the ignored folder was kept";
+    EXPECT_TRUE(dlg.keepsFindingForTest(finding(QStringLiteral("./src/a.cpp"))))
+        << "a finding outside the ignored folder was dropped";
 }

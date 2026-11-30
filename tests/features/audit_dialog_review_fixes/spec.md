@@ -45,13 +45,20 @@ ANTS-6621. Each invariant names its row in
 - **INV-15 — an earlier run's blame is dropped** (ANTS-6982). `runAudit` bumps
   `m_blameGeneration` with the cache clear, and a blame job caches its result
   only when the generation it started under is current.
+- **INV-16 — a finding in a folder git ignores is dropped** (ANTS-6894). In a
+  git project, `applyPathRules` drops a finding under a folder
+  `git ls-files --others --ignored --exclude-standard --directory` names,
+  spelled `./`-relative or absolute; a finding elsewhere is kept, as is one
+  in the same folder before it is ignored.
 
 ## Test surface
 
-INV-9's hand-off half builds the text with `claudeReviewHandoffForTest`. The rest
+INV-9's hand-off half builds the text with `claudeReviewHandoffForTest`. INV-16
+calls `applyPathRules` through `keepsFindingForTest` on a scratch repository. The rest
 read the AuditDialog sources with comments stripped.
 
 ## Regression history
 
 - **ANTS-6621:** INV-1 to INV-11. Locked by this spec.
 - **ANTS-6982:** INV-12 to INV-15, found by the ANTS-6621 helpers.
+- **ANTS-6894:** INV-16, from the Vestige audit triage (2026-11-22).

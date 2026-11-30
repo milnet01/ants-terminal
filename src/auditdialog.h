@@ -49,6 +49,8 @@ public:
     // ANTS-1677 INV-5 — the check catalogue, for the case comparing the
     // audit_fixture_coverage command's rule ids with audit_self_test.sh's.
     QList<AuditCheck> checksForTest() const;
+    // ANTS-6894 — applyPathRules() on a copy: false when `f` would be dropped.
+    bool keepsFindingForTest(Finding f) const { return applyPathRules(f); }
     // ANTS-6855 — the Review-with-Claude text for `results`, which replace
     // the completed results.
     QString claudeReviewHandoffForTest(const QList<CheckResult> &results);
@@ -318,6 +320,8 @@ private:
         QStringList skipRules;
     };
     QList<PathRule> m_pathRules;
+    // ANTS-6894 — AuditEngine::gitIgnoredDirs(), read at construction.
+    QStringList m_gitIgnoredDirs;
     // Apply path rules + generated-file skip to a single finding; returns
     // false if the finding should be dropped entirely.
     bool applyPathRules(Finding &f) const;

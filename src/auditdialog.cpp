@@ -70,8 +70,9 @@ namespace auditdialogdetail {
 // find / grep / trivy / cppcheck / FeatureCoverage copies can't drift.
 // `external/` + `third_party/` + `vendor/` hold code we don't maintain;
 // the cache/scratch dirs (__pycache__/, .venv/, target/, .tox/, …) are
-// gitignored but the audit isn't git-aware, so the set lists them
-// explicitly (works on non-git projects too). See AuditEngine for the
+// usually gitignored, but the set lists them explicitly so a non-git
+// project skips them too; in a git project applyPathRules() also drops
+// findings in any folder git ignores (ANTS-6894). See AuditEngine for the
 // per-tool formatter rationale.
 const QString kFindExcl = AuditEngine::findExcludeExpr();
 
@@ -211,6 +212,8 @@ AuditDialog::AuditDialog(const QString &projectPath,
             m_projectFsType = QString::fromUtf8(st->readAllStandardOutput()).trimmed();
         auditdialogdetail::releaseProcess(st);
     }
+    // ANTS-6894 — read once, beside the probe above; bounded by runGit's budget.
+    m_gitIgnoredDirs = AuditEngine::gitIgnoredDirs(m_projectPath);
 
     loadBaseline();
     loadSuppressions();
@@ -685,6 +688,9 @@ bool AuditDialog::applyPathRules(Finding &f) const {
         if (relFile.startsWith(prefix))
             relFile = relFile.mid(prefix.size());
     }
+    // ANTS-6894 — a folder git ignores (local tool copies, caches) is not
+    // the project's code, whatever its name.
+    if (AuditEngine::inIgnoredDir(relFile, m_gitIgnoredDirs)) return false;
 
     for (const PathRule &rule : m_pathRules) {
         if (!rule.compiled.match(relFile).hasMatch()) continue;

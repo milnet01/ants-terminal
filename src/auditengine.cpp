@@ -246,6 +246,27 @@ QString cppcheckIgnoreShellExpr() {
            QStringLiteral("; do [ -d \"$d\" ] && printf -- '-i %s ' \"$d\"; done)");
 }
 
+// ANTS-6894 — see the header. --directory names a wholly ignored folder once
+// instead of every file in it; an ignored file elsewhere has no trailing '/'
+// and is left alone.
+QStringList gitIgnoredDirs(const QString &root) {
+    if (root.isEmpty()) return {};   // git would read the process's own cwd
+    const QString out = AuditScope::runGit(root, {
+        QStringLiteral("ls-files"), QStringLiteral("-z"), QStringLiteral("--others"),
+        QStringLiteral("--ignored"), QStringLiteral("--exclude-standard"),
+        QStringLiteral("--directory")});
+    QStringList dirs;
+    for (const QString &entry : out.split(QChar(u'\0'), Qt::SkipEmptyParts))
+        if (entry.endsWith(QLatin1Char('/'))) dirs << entry;
+    return dirs;
+}
+
+bool inIgnoredDir(const QString &relPath, const QStringList &dirs) {
+    const QString p = relPath.startsWith(QLatin1String("./")) ? relPath.mid(2) : relPath;
+    return std::any_of(dirs.cbegin(), dirs.cend(),
+                       [&p](const QString &d) { return p.startsWith(d); });
+}
+
 // ANTS-2182 — see the header. The probe order has `build/` first so a
 // canonical build wins over an iteration tree (build-fast/build-asan).
 // ANTS-3367 — the candidate list + probe live here ONCE. resolveBuildDir
