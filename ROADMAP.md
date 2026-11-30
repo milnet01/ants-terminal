@@ -93948,13 +93948,17 @@ measured Ants adding about 5,250 tokens to every request.
   Source: RetroDB feedback 2026-11-15.
   Lanes: roadmap-write.
 
-- 📋 [ANTS-6844] **cc-job clean --mine, run from a Claude Code Bash call, once printed nothing and did not return.**
+- ✅ [ANTS-6844] **cc-job clean --mine, run from a Claude Code Bash call, once printed nothing and did not return.**
   Reported 2026-11-20 08:10 (mail 2315, sent to claude-config by
   mistake; cc-job is ours, packaging/cc-job/cc-job). The call was
   `cc-job clean --mine 2>&1 | tail -3`. Two later runs the same day,
   from this session, finished at once ("removed 3 of this session's
   jobs", "removed 2 ..."). Find what made the first one wait: a
   `tail`-read gate on an unread log, a lock, or a stdin read.
+  Cause (claude-config, msg 2760): clean --mine grepped every .info
+  record; 42.6 s cold on ~4,000 records. Shipped 17f8a95c: start lists
+  each job in owners/<session>.list and clean --mine reads only that
+  list.
   **Layman:** Cleaning up finished background jobs once hung with no output; find out why.
   Kind: investigate.
   Source: ants-terminal-session-2026-11-20.
