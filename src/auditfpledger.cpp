@@ -2,6 +2,7 @@
 
 #include "auditfpledger.h"
 
+#include "auditcachedir.h"
 #include "secureio.h"
 #include "configbackup.h"  // ConfigWriteLock — ANTS-1989
 
@@ -23,7 +24,7 @@ namespace auditfp {
 namespace {
 
 QString ledgerPath(const QString &projectPath) {
-    return projectPath + QStringLiteral("/.audit_cache/learned-fp.jsonl");
+    return AuditCacheDir::path(projectPath) + QStringLiteral("/learned-fp.jsonl");
 }
 
 // Drop a leading `<path>:<line>[:<col>]:` location prefix. The descriptive
@@ -179,7 +180,7 @@ std::optional<QList<RecordResult>> recordEntries(
         return results;
     }
 
-    const QString dir = projectPath + QStringLiteral("/.audit_cache");
+    const QString dir = AuditCacheDir::path(projectPath);
     if (!ensurePrivateDir(dir)) return std::nullopt;  // ANTS-1988 — 0700 cache dir
     const QString path = ledgerPath(projectPath);
 

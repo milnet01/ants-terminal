@@ -2,6 +2,7 @@
 // See header for v1 scope + deferred items.
 
 #include "testauditengine.h"
+#include "auditcachedir.h"
 #include "markdownscan.h"   // ANTS-4404 — shared CommonMark fence rules
 
 #include "falseposledger.h"
@@ -2038,7 +2039,7 @@ SynthResult synthesize(const SynthRequest &req) {
 
 int pruneReportDirs(const QString &projectRoot, const QString &currentDir,
                     int keep) {
-    const QDir cache(QDir(projectRoot).filePath(QStringLiteral(".audit_cache")));
+    const QDir cache(QDir(projectRoot).filePath(QLatin1String(AuditCacheDir::kName)));
     if (!cache.exists()) return 0;
     // Newest first; real directories only, so a symlink is never followed.
     const QFileInfoList dirs = cache.entryInfoList(

@@ -3,6 +3,7 @@
 #include "auditdialog_internal.h"
 #include "auditautofix.h"
 #include "auditcache.h"
+#include "auditcachedir.h"
 #include "codewalk.h"        // ANTS-4120 — the generated-file predicate
 #include "auditfpledger.h"
 #include "audithygiene.h"
@@ -647,7 +648,9 @@ bool AuditDialog::isGeneratedFile(const QString &path) {
         QRegularExpression::CaseInsensitiveOption);
     if (reAuditReport.match(path).hasMatch()) return true;
     if (base == "audit_rule_quality.json")   return true;
-    if (path.contains("/.audit_cache/"))     return true;
+    static const QString kCacheSegment =
+        QStringLiteral("/") + QLatin1String(AuditCacheDir::kName) + QLatin1Char('/');
+    if (path.contains(kCacheSegment))         return true;
 
     // Audit self-test fixtures — `bad.*` files are intentional trip-wires
     // for the project's own regex rule suite (every file carries an
@@ -1646,7 +1649,7 @@ void AuditDialog::onResultAnchorClicked(const QUrl &url) {
 // kMaxTrendHistory entries (FIFO eviction).
 
 QString AuditDialog::trendPath() const {
-    return m_projectPath + "/.audit_cache/trend.json";
+    return AuditCacheDir::path(m_projectPath) + "/trend.json";
 }
 
 AuditDialog::TrendSnapshot AuditDialog::loadLastSnapshot() const {
@@ -1669,7 +1672,7 @@ AuditDialog::TrendSnapshot AuditDialog::loadLastSnapshot() const {
 }
 
 void AuditDialog::appendSnapshot(const TrendSnapshot &s) {
-    ensurePrivateDir(m_projectPath + "/.audit_cache");   // ANTS-1988 — 0700
+    ensurePrivateDir(AuditCacheDir::path(m_projectPath));   // ANTS-1988 — 0700
     // ANTS-1989 — lock the trend.json read-modify-write against a concurrent
     // Ants instance appending its own snapshot (last-writer-wins drops one run).
     ConfigWriteLock lock(trendPath());
@@ -1710,7 +1713,7 @@ void AuditDialog::appendSnapshot(const TrendSnapshot &s) {
 // ---------------------------------------------------------------------------
 
 QString AuditDialog::baselinePath() const {
-    return m_projectPath + "/.audit_cache/baseline.json";
+    return AuditCacheDir::path(m_projectPath) + "/baseline.json";
 }
 
 QString AuditDialog::outdatedBaselineText() {
@@ -1739,7 +1742,7 @@ void AuditDialog::loadBaseline() {
 }
 
 void AuditDialog::saveBaseline() {
-    ensurePrivateDir(m_projectPath + "/.audit_cache");   // ANTS-1988 — 0700
+    ensurePrivateDir(AuditCacheDir::path(m_projectPath));   // ANTS-1988 — 0700
     QJsonArray arr;
     for (const CheckResult &r : std::as_const(m_completedResults)) {
         // Per-finding fingerprints — stable across unrelated code changes,

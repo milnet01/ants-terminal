@@ -7,6 +7,7 @@
 #include "githooksreport.h"   // ANTS-5505 — git_state op:"hooks"
 #include "processdrain.h"     // ANTS-6795 — focused_test's runner output
 #include "remotecontrol_internal.h"
+#include "auditcachedir.h"
 #include "buildcache.h"
 #include "feedbackfile.h"        // ANTS-1961 / ANTS-1962
 #include "feedbackstore.h"       // ANTS-4513 — feedback_pending from the store
@@ -725,7 +726,7 @@ QJsonDocument RemoteControl::cmdLastAuditSummary(const QJsonObject &req) {
         return QJsonDocument(mcp::refusal(QStringLiteral("not_audited"),
             QStringLiteral("last_audit_summary: project root unresolved")));
     }
-    QDir cacheDir(rootCanonical + QStringLiteral("/.audit_cache"));
+    QDir cacheDir(AuditCacheDir::path(rootCanonical));
     if (!cacheDir.exists()) {
         return QJsonDocument(mcp::refusal(QStringLiteral("not_audited"),
             QStringLiteral("last_audit_summary: no .audit_cache directory")));

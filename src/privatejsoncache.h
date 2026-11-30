@@ -5,6 +5,7 @@
 // owner-only write and the read. Header-only, so neither cache links
 // ants_audit_lib, whose AuditCache uses the same folder (auditcache.h).
 
+#include "auditcachedir.h"
 #include "secureio.h"
 
 #include <QByteArray>
@@ -22,7 +23,7 @@ namespace PrivateJsonCache {
 
 inline QString dir(const QString &canonProject) {
     if (canonProject.isEmpty()) return {};
-    return canonProject + QLatin1String("/.audit_cache");
+    return AuditCacheDir::path(canonProject);
 }
 
 // ANTS-5151 — these files quote the project's code (compiler output, test

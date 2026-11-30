@@ -41,6 +41,7 @@
 #include <QSet>
 
 #include "auditcache.h"     // ANTS-1555
+#include "auditcachedir.h"
 #include "auditdelta.h"     // ANTS-1870 since-last-run findings delta
 #include "auditscope.h"     // ANTS-1504 changed-file resolver
 #include "auditengine.h"    // ANTS-1576 buildVcsProvenanceBlock
@@ -644,7 +645,7 @@ QString writeGitleaksExcludeConfig(const QString &canonProject) {
         "  '''(^|/)build(-[A-Za-z0-9._-]+)?/''',\n"
         "  '''(^|/)\\.audit_cache/''',\n"
         "]\n";
-    const QString dir = canonProject + QLatin1String("/.audit_cache");
+    const QString dir = AuditCacheDir::path(canonProject);
     if (!ensurePrivateDir(dir)) return {};  // ANTS-5085 — 0700, no umask window
     // Lives under the allowlisted .audit_cache/ dir, so it never scans itself.
     QSaveFile f(dir + QLatin1String("/.gitleaks-audit-run.toml"));

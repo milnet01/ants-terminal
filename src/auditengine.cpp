@@ -1,4 +1,5 @@
 #include "auditengine.h"
+#include "auditcachedir.h"
 #include "pathvalidation.h"
 #include "roadmapfoldin.h"
 
@@ -140,7 +141,7 @@ const QStringList &excludedDirNames() {
         QStringLiteral(".cache"),
         QStringLiteral("dist"),
         QStringLiteral("vendor"),
-        QStringLiteral(".audit_cache"),
+        QLatin1String(AuditCacheDir::kName),
         QStringLiteral("external"),
         QStringLiteral("third_party"),
         QStringLiteral("__pycache__"),

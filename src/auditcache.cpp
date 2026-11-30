@@ -2,6 +2,7 @@
 
 #include "auditcache.h"
 
+#include "auditcachedir.h"
 #include "secureio.h"
 #include "configbackup.h"  // ConfigWriteLock — ANTS-2189
 #include "auditscope.h"   // AuditScope::runGit
@@ -30,7 +31,7 @@ constexpr const char *kArtefactKeys[] = {"sarif", "html", "findings_file"};
 
 QString cacheDirImpl(const QString &canonProject) {
     if (canonProject.isEmpty()) return {};
-    return canonProject + QLatin1String("/.audit_cache");
+    return AuditCacheDir::path(canonProject);
 }
 
 bool ensureCacheDir(const QString &canonProject) {

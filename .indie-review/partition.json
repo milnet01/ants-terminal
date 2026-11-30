@@ -150,6 +150,7 @@
         "src/auditautofix.h",
         "src/auditcache.cpp",
         "src/auditcache.h",
+        "src/auditcachedir.h",
         "src/auditdelta.cpp",
         "src/auditdelta.h",
         "src/auditengine.cpp",

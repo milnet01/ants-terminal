@@ -3,6 +3,7 @@
 #include "antsversion.h"
 #include "auditdialog_internal.h"
 #include "auditautofix.h"
+#include "auditcachedir.h"
 #include "auditfpledger.h"
 #include "debtsweepengine.h"
 #include "secureio.h"
@@ -24,8 +25,9 @@ using namespace auditdialogdetail;
 // gives the same write-rename-fsync atomicity as the Config code path.
 void AuditDialog::saveReportPrivately(const QString &label, const QString &savedLabel,
                                       const QString &ext, const QString &body) {
-    ensurePrivateDir(m_projectPath + "/.audit_cache");  // ANTS-5085 — 0700 from the start
-    const QString path = m_projectPath + "/.audit_cache/audit-"
+    const QString cacheDir = AuditCacheDir::path(m_projectPath);
+    ensurePrivateDir(cacheDir);  // ANTS-5085 — 0700 from the start
+    const QString path = cacheDir + "/audit-"
                        + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss")
                        + "." + ext;
     QSaveFile sf(path);

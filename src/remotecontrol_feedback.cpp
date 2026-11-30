@@ -28,6 +28,7 @@
 #include <QSaveFile>
 #include <QSet>
 #include "auditfpledger.h"
+#include "auditcachedir.h"
 
 using namespace rcdetail;  // ANTS-3833
 
@@ -2419,7 +2420,8 @@ QJsonDocument RemoteControl::cmdAuditDismiss(const QJsonObject &req) {
                            "an existing project directory")));
     }
 
-    const QString path = root + QStringLiteral("/.audit_cache/learned-fp.jsonl");
+    const QString path =
+        AuditCacheDir::path(root) + QStringLiteral("/learned-fp.jsonl");
     // dry_run: validate + compute + report the would-be record without the
     // append (ANTS-2227's convention on the sibling write verbs).
     const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();

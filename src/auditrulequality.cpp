@@ -1,5 +1,6 @@
 #include "auditrulequality.h"
 
+#include "auditcachedir.h"
 #include "configbackup.h"
 #include "secureio.h"
 
@@ -39,7 +40,7 @@ void moveRootHistoryIn(const QString &projectPath, const QString &path) {
 
 RuleQualityTracker::RuleQualityTracker(const QString &projectPath)
     : m_projectPath(projectPath),
-      m_path(projectPath + "/.audit_cache/audit_rule_quality.json")
+      m_path(AuditCacheDir::path(projectPath) + "/audit_rule_quality.json")
 {
     moveRootHistoryIn(m_projectPath, m_path);
     load();

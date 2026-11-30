@@ -3,6 +3,7 @@
 
 #include "testauditdialog.h"
 
+#include "auditcachedir.h"
 #include "briefdispatch.h"
 #include "config.h"
 #include "secureio.h"
@@ -91,7 +92,8 @@ void TestAuditDialog::buildControls() {
 }
 
 QString TestAuditDialog::reportsRelDir() const {
-    return QStringLiteral(".audit_cache/test_audit_") + m_token;
+    return QLatin1String(AuditCacheDir::kName) + QStringLiteral("/test_audit_")
+         + m_token;
 }
 
 void TestAuditDialog::setDimensionsCsv(const QString &csv) {
