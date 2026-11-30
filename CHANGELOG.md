@@ -27,6 +27,12 @@ for security-relevant changes.
 
 ### Changed
 
+- **Code tidy-up: `roadmap_log`'s flip_batch keeps a bullet's line and its database row in separate fields. No change in behaviour.** (ANTS-6249)
+
+- **Code tidy-up: `create_section` and `place_by_release` decide where a release section goes with one shared function. No change in behaviour.** (ANTS-6250)
+
+- **Code tidy-up: six workspace tools find the project folder through one shared helper. No change in behaviour.** (ANTS-6253)
+
 - **Code tidy-up: `roadmap_log`'s flip_batch keeps its store write in a function of its own, so the command reads step by step. No change in behaviour.** (ANTS-6246)
 
 - **Code tidy-up: `workspace_search`'s settings and pattern helpers live beside the search code instead of in the roadmap batch file. No change in behaviour.** (ANTS-6248)

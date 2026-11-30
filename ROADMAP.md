@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7165 -->
+<!-- ants-roadmap-id-high-water: ANTS=7167 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -108986,6 +108986,12 @@ asked for them to ship in 0.8.0.
   test_mcp_path_anchor counts eight validatePath( call sites, plus the
   sentinel and check.err anchors. Groups dup:5d9ba7069db5,
   dup:d2fc1e1359e0. Lane C.
+  2026-11-30: ANTS-6253 moved file_outline, read_log, read_region(s),
+  apply_edits and codebase_index onto rcdetail::resolveRootOrGlobal
+  (remotecontrol_workspace.cpp), a starting point for resolveVerbRoot.
+  mutation_probe and build_target_for also skip ~global;
+  co_change_family has no focused-tab fallback. Add them to the
+  decision.
   **Layman:** About a dozen commands each find the project folder and check a path in their own copy, and they disagree on whether the global-config shortcut is allowed.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
@@ -112119,7 +112125,7 @@ worked after these.
   Source: review-readability-2026-10-22 (L21-F11).
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-6249] **flip_batch's Target::firstLine holds -itemPk-1 for store targets; split it into a dedup key and a line field.**
+- ✅ [ANTS-6249] **flip_batch's Target::firstLine holds -itemPk-1 for store targets; split it into a dedup key and a line field.**
   From ANTS-6130. Target::firstLine and claimedFirstLines hold
   -itemPk-1 for store-located targets; the sort claims firstLine-
   ascending (document) order, but store targets sort by descending item
@@ -112130,12 +112136,14 @@ worked after these.
   The 2026-11-06 reviews also found this: row 868
   `src/remotecontrol_roadmap_log_batch.cpp:335`. Details:
   docs/reviews/close-findings-2026-11-06.md.
+  Shipped 2026-11-30: FlipBatchTarget has claimKey, firstLine and
+  itemPk; reply order unchanged.
   **Layman:** A field named as a line number sometimes holds a database row number, so the sort order is not what its comment says.
   Kind: refactor.
   Source: review-readability-2026-10-22 (L21-F15).
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-6250] **One § 2.3a release-placement function for create_section and place_by_release.**
+- ✅ [ANTS-6250] **One § 2.3a release-placement function for create_section and place_by_release.**
   From ANTS-6130. The placement key and lower/higher search exist in
   src/remotecontrol_roadmap_release.cpp (rlPlacementKey and the
   placement loop) and in create_section in
@@ -112144,12 +112152,14 @@ worked after these.
   refuses missing_field. Needs a decision: is the difference wanted?
   Then one function with the fallback as a parameter.
   Hot reload: none needed.
+  Shipped 2026-11-30: rlReleasePlacement returns after/before, with
+  fallbackToEnd as the one difference.
   **Layman:** Two roadmap tools decide where a version section goes with two copies of the same rule, and the copies already differ.
   Kind: refactor.
   Source: review-readability-2026-10-22 (L21-F17).
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-6251] **One caller_cwd-to-roadmap resolver for flip_batch, create_section, bundle_row, append_batch, roadmapSectionOpTarget and convert.**
+- ✅ [ANTS-6251] **One caller_cwd-to-roadmap resolver for flip_batch, create_section, bundle_row, append_batch, roadmapSectionOpTarget and convert.**
   From ANTS-6130. The caller_cwd -> canonical -> findRoadmapUnder ->
   read opening is copied six times; append_batch differs (passes
   &projectRootDir, ANTS-4882) and opens the roadmap up to four times.
@@ -112159,6 +112169,9 @@ worked after these.
   The 2026-11-06 reviews also found this: row 862
   `src/remotecontrol_roadmap_backfill.cpp:368-386`. Details:
   docs/reviews/close-findings-2026-11-06.md.
+  Already done before this pass: rlLocateRoadmap (ANTS-6237, 9bbf4df7)
+  serves all six sites; row 862's relabel folded by ANTS-6247
+  (d3a96585). Checked 2026-11-30.
   **Layman:** Six roadmap tools each repeat the steps for finding a project's roadmap, and two past fixes had to find all six.
   Kind: refactor.
   Source: review-readability-2026-10-22 (L21-F18).
@@ -112179,7 +112192,7 @@ worked after these.
   Source: review-readability-2026-10-22 (L22-F4).
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-6253] **One root-resolution helper for the six workspace verbs that repeat the ~global, resolveRootCanonical and no-focused-project steps.**
+- ✅ [ANTS-6253] **One root-resolution helper for the six workspace verbs that repeat the ~global, resolveRootCanonical and no-focused-project steps.**
   From ANTS-6131. src/remotecontrol_workspace.cpp repeats the
   expandGlobalConfigSentinel -> resolveRootCanonical -> "no focused
   project" refusal six times; other verbs do it differently and no
@@ -112188,6 +112201,8 @@ worked after these.
   Hot reload: none needed.
   The 2026-11-06 reviews also found this: row 883
   `src/remotecontrol_workspace.cpp:4116`. Details: docs/reviews/close-findings-2026-11-06.md.
+  Shipped 2026-11-30: resolveRootOrGlobal and noFocusedProject serve the
+  six verbs. The verbs that still differ are ANTS-6885's.
   **Layman:** Six search tools each repeat the steps for finding which project they work on.
   Kind: refactor.
   Source: review-readability-2026-10-22 (L22-F2).
@@ -112254,12 +112269,14 @@ worked after these.
   Source: review-readability-2026-10-22 (L22-F16).
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-6258] **invariant_check's scan lambdas write captured state, so the near-miss pass must save and restore matched.**
+- ✅ [ANTS-6258] **invariant_check's scan lambdas write captured state, so the near-miss pass must save and restore matched.**
   From ANTS-6131. scanOneDir and runScan in cmdInvariantCheck write
   matched, specsScanned, phasesScanned and activeNeedles; the near-miss
   pass saves and restores matched, and tryTier depends on runScan's
   leftovers. Fix: return a result struct.
   Hot reload: none needed.
+  Already done before this pass: runScan returns a ScanResult (9238f4d9,
+  2026-11-29). Checked 2026-11-30.
   **Layman:** A spec-checking tool's scan steps overwrite each other's results unless each later step remembers to save and restore them.
   Kind: refactor.
   Source: review-readability-2026-10-22 (L22-F20).
@@ -113097,6 +113114,29 @@ worked after these.
   Kind: refactor.
   Source: self-found-2026-11-30 (ANTS-6248 move).
   Lanes: mcp.
+
+- 📋 [ANTS-7166] **append_batch reuses the roadmap text rlLocateRoadmap already read, instead of reading the file again before roadmapWriteTarget.**
+  cmdRoadmapLogAppendBatch calls RoadmapText::fromFile(roadmapPath)
+  after rlLocateRoadmap has already read the file into located.markdown.
+  roadmapRebuildIfAbsent runs between the two reads; check first whether
+  it can rewrite the file, and keep the second read only if it can.
+  Hot reload: none needed.
+  **Layman:** One roadmap command reads the same file twice when once may do.
+  Kind: optimize.
+  Source: self-found-2026-11-30 (ANTS-6251 check).
+  Lanes: mcp-roadmap-batch.
+
+- 📋 [ANTS-7167] **rlStoreOnlyRefusal in remotecontrol_roadmap_log.cpp joins rlStoreOnlyOpRefusal, or says why it maps op_unsupported to unsupported_format.**
+  ANTS-6247's rlStoreOnlyOpRefusal (remotecontrol_roadmap_publish.cpp)
+  serves backfill, publish, release and repair. rlStoreOnlyRefusal is a
+  fifth relabel of op_unsupported with a different code
+  (unsupported_format). It may be deliberate; if so, one comment says
+  why, else it folds onto the shared helper.
+  Hot reload: none needed.
+  **Layman:** Two near-copies of one error reply differ in their error code, and nothing says whether that is on purpose.
+  Kind: refactor.
+  Source: self-found-2026-11-30 (ANTS-6251 check).
+  Lanes: mcp-roadmap-query-log.
 
 ## Readability review 2026-10-22 — possible bugs to investigate
 
