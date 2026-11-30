@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7181 -->
+<!-- ants-roadmap-id-high-water: ANTS=7184 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -94100,6 +94100,43 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: self-found-2026-11-30 (ANTS-6803 fix).
   Lanes: mcp-tools.
+
+- 📋 [ANTS-7182] **doc_lint's doc_facts reads a Python project's version from pyproject.toml [project].version.**
+  Perch (pyproject version = "2.0.2", agreed across 11 files by its
+  own lockstep tool) got version_unavailable:true from doc_lint
+  doc_facts, so no version claim in its docs was checked. Read
+  [project].version (and [tool.poetry].version) from pyproject.toml
+  when no other version source is found.
+  Hot reload: ants-mcpd rebuild; clients see it on reconnect.
+  **Layman:** The document checker cannot find a Python project's version number, so it skips checking version claims.
+  Kind: fix.
+  Source: perch-feedback-2026-11-30 (perch full review).
+  Lanes: doc-engines.
+
+- 📋 [ANTS-7183] **doc_lint does not report X11 atom names and Qt class names as unresolved symbols.**
+  Perch's doc_lint spilled even with fields= narrowed: 123 of 127 rows
+  were unresolved_symbol for X11 atoms (_NET_WM_STATE, WM_CLASS) and Qt
+  classes (QThread, QLockFile). ANTS-5544 and ANTS-6834 quieted Qt API
+  calls and config keys, not these. Fix: treat ^_?[A-Z][A-Z0-9_]+$ in
+  an X11 context and Q[A-Z]\w+ as known external names, or honour a
+  project-level ignore list; check which first.
+  Hot reload: ants-mcpd rebuild; clients see it on reconnect.
+  **Layman:** The document checker floods its report with names that belong to the Linux desktop and Qt, not to the project.
+  Kind: fix.
+  Source: perch-feedback-2026-11-30 (perch full review).
+  Lanes: doc-engines.
+
+- 📋 [ANTS-7184] **roadmap_query mode:ledger finds a commit's id in its body, and check_sync answers or refuses with mode:ledger.**
+  commits_without_id is computed from the subject line, so a commit
+  that names its id only in the body is listed as id-less. check_sync:
+  true with mode:ledger returns no sync fields at all. Fix: scan the
+  whole commit message; honour check_sync in every mode or refuse the
+  combination (bad_mode_combo), as ANTS-4818 did for mode:report.
+  Hot reload: ants-mcpd rebuild; clients see it on reconnect.
+  **Layman:** The roadmap ledger calls a commit unlabelled when its label is in the message body, and silently ignores a sync check.
+  Kind: fix.
+  Source: perch-feedback-2026-11-30 (perch full review).
+  Lanes: mcp-roadmap-query-log.
 
 ### Ants MCP feedback from CC sessions — 2026-11-18 triage
 
