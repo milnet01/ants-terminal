@@ -688,14 +688,12 @@ public:
         static const QRegularExpression kMarker(
             QStringLiteral("-----(BEGIN|END) [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----"));
         const QByteArray window = m_carry.isEmpty() ? piece : m_carry + piece;
-        if (window.contains("PRIVATE KEY")) {
+        if (m_runs < kMaxRuns && window.contains("PRIVATE KEY")) {
             auto it = kMarker.globalMatch(QString::fromLatin1(window));
             while (it.hasNext()) {
                 const QRegularExpressionMatch m = it.next();
-                if (m.capturedEnd() > m_carry.size()) {  // not found last piece
-                    m_line += ' ';
-                    m_line += m.captured().toLatin1();
-                }
+                if (m.capturedEnd() > m_carry.size())  // not found last piece
+                    keep(m);
             }
         }
         // A deep copy: a piece borrows readKeep's scratch, which the next
@@ -707,9 +705,23 @@ public:
         }
     }
     const QByteArray &line() const { return m_line; }
-    void clear() { m_carry.clear(); m_line.clear(); }
+    void clear() { m_carry.clear(); m_line.clear(); m_runs = 0; }
 
 private:
+    // ANTS-7137 — KeyBlockTracker asks of a line only for its first END and
+    // a BEGIN after it, or its first BEGIN and an END after it. A run of
+    // markers of one kind answers both as its first does, and the first
+    // three runs alternate, so they answer both whatever follows. Keeping
+    // only those holds m_line to three markers on a line packed with them.
+    void keep(const QRegularExpressionMatch &m) {
+        const bool begin = m.captured(1) == QLatin1String("BEGIN");
+        if (m_runs == kMaxRuns || (m_runs > 0 && begin == m_lastBegin)) return;
+        ++m_runs;
+        m_lastBegin = begin;
+        m_line += ' ';
+        m_line += m.captured().toLatin1();
+    }
+
     // ANTS-7125 — a marker the window ends inside: its head, the last bytes
     // of its label and any closing dashes so far; else empty. The label
     // holds no '-' or newline, so only its last kLabelTail bytes decide a
@@ -730,8 +742,11 @@ private:
 
     static constexpr int kLabelTail = 17;  // "PRIVATE KEY BLOCK"
     static constexpr int kCarry = 128;
+    static constexpr int kMaxRuns = 3;
     QByteArray m_carry;
     QByteArray m_line;
+    int m_runs = 0;
+    bool m_lastBegin = false;
 };
 
 // ANTS-7017 — bytes read past max_bytes + 1 with redaction on, so scrub()

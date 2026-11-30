@@ -738,3 +738,65 @@ TEST(McpReadRegion, Ants7135LongJwtPastTheLookAheadStillBlanks) {
         EXPECT_EQ(env.value("redacted").toInt(), 1) << "case " << i;
     }
 }
+
+// ANTS-7137 — a cut line packed with alternating key-block markers. Inside a
+// block, END..BEGIN keeps the block open; outside, END..BEGIN..END leaves it
+// closed, which a cap of fewer than three marker runs would get wrong. A
+// 32 MiB such line must not raise peak memory past INV-9's bound, as every
+// marker on it collected used to.
+TEST(McpReadRegion, Ants7137LinePackedWithKeyMarkersStaysBounded) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QByteArray kind = QByteArray("OPENSSH PRIVATE") + " KEY-----";
+    const QByteArray begin = "-----BEGIN " + kind;
+    const QByteArray end = "-----END " + kind;
+    const QString key = QStringLiteral("[REDACTED:private_key]");
+    // `lines`, with `packed` replaced by `size` bytes of END BEGIN pairs.
+    const auto write = [&](const QString &name, const QList<QByteArray> &lines,
+                           qint64 size, bool endLast) {
+        const QString path = dir.path() + "/" + name;
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return QString();
+        const QByteArray pair = end + " " + begin + " ";
+        for (const QByteArray &l : lines) {
+            if (l == "packed") {
+                for (qint64 n = 0; n < size; n += pair.size()) f.write(pair);
+                if (endLast) f.write(end);
+            } else {
+                f.write(l);
+            }
+            f.write("\n");
+        }
+        return path;
+    };
+    const QList<QByteArray> inBlock = {begin, "b3BlbnNzaC1r", "packed", "ZXktdjEAAAAA",
+                                       end, "after"};
+    const QStringList inBlockWant = {key, key, key, key, "after"};
+    ReadRegion::Options o = lineOpts(2, 6);
+    o.maxBytes = 200;
+    o.redactSecrets = true;
+
+    const QString small = write("in.txt", inBlock, 200000, false);
+    ASSERT_FALSE(small.isEmpty());
+    EXPECT_EQ(linesOf(ReadRegion::extract(small, o)), inBlockWant)
+        << "a packed line ending in BEGIN keeps the block open";
+
+    const QString out = write("out.txt", {"plain", "packed", "plain too"}, 200000, true);
+    ASSERT_FALSE(out.isEmpty());
+    ReadRegion::Options o2 = lineOpts(1, 3);
+    o2.maxBytes = 200;
+    o2.redactSecrets = true;
+    EXPECT_EQ(linesOf(ReadRegion::extract(out, o2)), (QStringList{"plain", key, "plain too"}))
+        << "a packed line ending in END leaves no block open";
+
+#ifndef ANTS_TEST_UNDER_ASAN
+    const QString big = write("big.txt", inBlock, qint64(32) * 1024 * 1024, false);
+    ASSERT_FALSE(big.isEmpty());
+    const int grew = ants_test::peakGrowthMiB([&] {
+        return linesOf(ReadRegion::extract(big, o)) == inBlockWant;
+    });
+    EXPECT_NE(grew, 251) << "the packed line must still redact";
+    EXPECT_GE(grew, 0) << "fork failed";
+    EXPECT_LE(grew, 16) << "peak memory grew " << grew << " MiB reading a 32 MiB line";
+#endif
+}
