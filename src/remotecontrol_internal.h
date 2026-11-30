@@ -580,6 +580,14 @@ RlReleasePlace rlReleasePlacement(const QStringList &versions, const QString &wa
 inline QJsonDocument rlErr(const QString &code, const QString &message) {
     return QJsonDocument(mcp::refusal(code, message));
 }
+// ANTS-6816 — rlErr, plus a minimal op:"append" call under `example` when
+// the refusal is missing_field or no_roadmap, so a caller self-corrects.
+QJsonDocument rlAppendErr(const QString &code, const QString &message);
+// rlErr, plus `matched` (locator hit count) and, where the locator can
+// rank near misses, `suggestions` (ANTS-6641).
+QJsonDocument rlMatchErr(const QString &code, const QString &message, int matched);
+QJsonDocument rlMatchErr(const QString &code, const QString &message, int matched,
+                         const QJsonArray &suggestions);
 // Write `text` over the roadmap at `path` in one QSaveFile commit. Empty on
 // success; otherwise the roadmap_write_failed message.
 QString rlAtomicWrite(const QString &path, const QString &text);

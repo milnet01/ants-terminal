@@ -4315,25 +4315,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogDispatch(const QJsonObject &req) {
     // gate catches the empty case upstream for tools/call requests)
     // self-correct in one round-trip without round-tripping through
     // the schema description.
-    auto rlErr = [](const QString &code, const QString &message) {
-        QJsonObject env;
-        env["ok"]    = false;
-        env["code"]  = code;
-        env["error"] = message;
-        if (code == QStringLiteral("missing_field") ||
-            code == QStringLiteral("no_roadmap")) {
-            QJsonObject ex;
-            ex[QStringLiteral("op")]         = QStringLiteral("append");
-            ex[QStringLiteral("caller_cwd")] = QStringLiteral("<your $PWD>");
-            ex[QStringLiteral("section")]    = QStringLiteral("<roadmap H2/H3 slug>");
-            ex[QStringLiteral("status")]     = QStringLiteral("planned");
-            ex[QStringLiteral("headline")]   = QStringLiteral("<one-line bullet headline>");
-            ex[QStringLiteral("kind")]       = QStringLiteral("implement");
-            ex[QStringLiteral("source")]     = QStringLiteral("<origin tag>");
-            env[QStringLiteral("example")] = ex;
-        }
-        return QJsonDocument(env);
-    };
+    const auto rlErr = rlAppendErr;
 
     // ANTS-1428 — `op` dispatch. Default "append" preserves
     // ANTS-1424 behaviour byte-for-byte. "flip" routes to the

@@ -639,6 +639,36 @@ QJsonObject rlSectionSlugRefusal(const QVector<RoadmapIndex::Section> &index,
     return env;
 }
 
+QJsonDocument rlAppendErr(const QString &code, const QString &message) {
+    QJsonObject env = mcp::refusal(code, message);
+    if (code == QStringLiteral("missing_field") ||
+        code == QStringLiteral("no_roadmap")) {
+        QJsonObject ex;
+        ex[QStringLiteral("op")]         = QStringLiteral("append");
+        ex[QStringLiteral("caller_cwd")] = QStringLiteral("<your $PWD>");
+        ex[QStringLiteral("section")]    = QStringLiteral("<roadmap H2/H3 slug>");
+        ex[QStringLiteral("status")]     = QStringLiteral("planned");
+        ex[QStringLiteral("headline")]   = QStringLiteral("<one-line bullet headline>");
+        ex[QStringLiteral("kind")]       = QStringLiteral("implement");
+        ex[QStringLiteral("source")]     = QStringLiteral("<origin tag>");
+        env[QStringLiteral("example")] = ex;
+    }
+    return QJsonDocument(env);
+}
+
+QJsonDocument rlMatchErr(const QString &code, const QString &message, int matched) {
+    QJsonObject env = mcp::refusal(code, message);
+    env[QStringLiteral("matched")] = matched;
+    return QJsonDocument(env);
+}
+
+QJsonDocument rlMatchErr(const QString &code, const QString &message, int matched,
+                         const QJsonArray &suggestions) {
+    QJsonObject env = rlMatchErr(code, message, matched).object();
+    env[QStringLiteral("suggestions")] = suggestions;
+    return QJsonDocument(env);
+}
+
 }  // namespace rcdetail
 
 // ANTS-1424 — append path, split out of cmdRoadmapLog (ANTS-1433) so a
@@ -647,22 +677,9 @@ QJsonObject rlSectionSlugRefusal(const QVector<RoadmapIndex::Section> &index,
 // lives here.
 QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
                                                  int replaceNarrationAt) {
-    auto rlErr = [](const QString &code, const QString &message) {
-        QJsonObject env = mcp::refusal(code, message);
-        if (code == QStringLiteral("missing_field") ||
-            code == QStringLiteral("no_roadmap")) {
-            QJsonObject ex;
-            ex[QStringLiteral("op")]         = QStringLiteral("append");
-            ex[QStringLiteral("caller_cwd")] = QStringLiteral("<your $PWD>");
-            ex[QStringLiteral("section")]    = QStringLiteral("<roadmap H2/H3 slug>");
-            ex[QStringLiteral("status")]     = QStringLiteral("planned");
-            ex[QStringLiteral("headline")]   = QStringLiteral("<one-line bullet headline>");
-            ex[QStringLiteral("kind")]       = QStringLiteral("implement");
-            ex[QStringLiteral("source")]     = QStringLiteral("<origin tag>");
-            env[QStringLiteral("example")] = ex;
-        }
-        return QJsonDocument(env);
-    };
+    // Every refusal here goes through rlAppendErr, so missing_field and
+    // no_roadmap carry the example call.
+    const auto rlErr = rlAppendErr;
 
     // ANTS-1424-INV-6: caller_cwd and section are checked before any IO.
     // status, headline, kind and source are checked after the
@@ -1772,17 +1789,6 @@ QVector<int> rlAntsV1Matches(const QVector<AntsV1Bullet> &v1bullets,
 // content. Counter consumes only on anchor injection. See
 // docs/specs/ANTS-1428-adapter-mode-non-ants-roadmap.md § Tier 2.
 QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
-    auto rlSugErr = [](const QString &code, const QString &message,
-                       const QJsonArray &suggestions, int matched) {
-        QJsonObject env;
-        env["ok"]          = false;
-        env["code"]        = code;
-        env["error"]       = message;
-        env["matched"]     = matched;
-        env["suggestions"] = suggestions;
-        return QJsonDocument(env);
-    };
-
     // ANTS-1717 — annotate mode shares this handler. annotate appends
     // a body note and leaves status untouched (no emoji swap, no anchor
     // injection); flip optionally carries a note too (ANTS-1793).
@@ -2081,11 +2087,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
                     return rlErr(at.code, at.error);
                 // `matched` 2 means "more than one": the store locate
                 // reports no count, unlike the file path.
-                return rlSugErr(at.code, at.error,
+                return rlMatchErr(at.code, at.error,
+                    at.code == QLatin1String("bullet_ambiguous") ? 2 : 0,
                     at.inFileOnly ? QJsonArray()
                                   : rlStoreSuggestions(*target->store,
-                                        target->projectId, locId, locHeadline),
-                    at.code == QLatin1String("bullet_ambiguous") ? 2 : 0);
+                                        target->projectId, locId, locHeadline));
             }
             QString fileStatus;
             for (const AntsV1Bullet &b : fileBullets)
@@ -2299,7 +2305,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
                     : QStringLiteral("roadmap_log: locator matched "
                                      "%1 ants-v1 bullets — narrow with id")
                         .arg(v1matchedCount);
-                return rlSugErr(code, msg, suggestions, v1matchedCount);
+                return rlMatchErr(code, msg, v1matchedCount, suggestions);
             }
             // ANTS-3561 — the surgery + envelope is shared with the
             // mixed-file GFM-no-match fallback (see step 7 below).
@@ -2497,7 +2503,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
             msg = QStringLiteral("roadmap_log: locator matched %1 bullets — "
                                  "narrow with anchor or id").arg(matchedCount);
         }
-        return rlSugErr(code, msg, suggestions, matchedCount);
+        return rlMatchErr(code, msg, matchedCount, suggestions);
     }
     const GfmBullet &target = bullets.at(matchIndices.first());
 
@@ -2828,16 +2834,6 @@ std::optional<QJsonDocument> rlLocateInFile(
         const QStringList &lines, bool bigEnough, const QString &roadmapPath,
         const QString &callerCanonical, const QString &locId,
         const QString &locAnchor, const QString &locHeadline, RlFileLocate &out) {
-    auto rlSugErr = [](const QString &code, const QString &message,
-                       int matched, const QJsonArray &suggestions) {
-        QJsonObject env;
-        env["ok"]      = false;
-        env["code"]    = code;
-        env["error"]   = message;
-        env["matched"] = matched;
-        env["suggestions"] = suggestions;   // ANTS-6641
-        return QJsonDocument(env);
-    };
     int &bodyAnchorLine      = out.bodyAnchorLine;
     int &reportLine          = out.reportLine;
     QString &matchedId       = out.matchedId;
@@ -2900,7 +2896,7 @@ std::optional<QJsonDocument> rlLocateInFile(
                     ids << b.boldId;
                     heads << rcGfmCanonicalHeadline(b.headline);
                 }
-                return rlSugErr(m.isEmpty()
+                return rlMatchErr(m.isEmpty()
                         ? QStringLiteral("bullet_not_found")
                         : QStringLiteral("bullet_ambiguous"),
                     m.isEmpty()
@@ -2945,7 +2941,7 @@ std::optional<QJsonDocument> rlLocateInFile(
                 ids << b.id;
                 heads << b.headline;
             }
-            return rlSugErr(m.isEmpty()
+            return rlMatchErr(m.isEmpty()
                     ? QStringLiteral("bullet_not_found")
                     : QStringLiteral("bullet_ambiguous"),
                 m.isEmpty()
@@ -3003,15 +2999,6 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
     const QString opName = setBodyMode  ? QStringLiteral("set_body")
                          : headlineMode ? QStringLiteral("amend_headline")
                                         : QStringLiteral("amend_body");
-    auto rlSugErr = [](const QString &code, const QString &message,
-                       int matched) {
-        QJsonObject env;
-        env["ok"]      = false;
-        env["code"]    = code;
-        env["error"]   = message;
-        env["matched"] = matched;
-        return QJsonDocument(env);
-    };
 
     const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
 
@@ -3224,7 +3211,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
                 if (at.code == QLatin1String("store_failed"))
                     return rlErr(at.code, at.error);
                 // `matched` 2 means "more than one" (no count on the store path).
-                QJsonObject env = rlSugErr(at.code, at.error,
+                QJsonObject env = rlMatchErr(at.code, at.error,
                     at.code == QLatin1String("bullet_ambiguous") ? 2 : 0).object();
                 if (!at.inFileOnly)
                     env["suggestions"] = rlStoreSuggestions(*target->store,
@@ -3772,13 +3759,10 @@ struct RlFieldChange {
 // ANTS-6641 — `opName` is the op the caller sent, which the refusals name.
 QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
                                  const QString &opName) {
-    auto rlErr = [](const QString &code, const QString &message) {
-        return mcp::refusal(code, message);
-    };
     const QString id    = src.value(QStringLiteral("id")).toString().trimmed();
     const QString field = src.value(QStringLiteral("field")).toString().trimmed();
     if (id.isEmpty())
-        return rlErr(QStringLiteral("missing_field"),
+        return mcp::refusal(QStringLiteral("missing_field"),
             QStringLiteral("roadmap_log: op:\"%1\" needs `id` — the store's "
                            "own key, and the only locator it takes").arg(opName));
     // A new column here needs a branch in BOTH ternary chains below
@@ -3788,14 +3772,14 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
         QStringLiteral("source"), QStringLiteral("lanes"),
         QStringLiteral("evidence")};
     if (!kEditable.contains(field)) {
-        return rlErr(QStringLiteral("bad_args"),
+        return mcp::refusal(QStringLiteral("bad_args"),
             QStringLiteral("roadmap_log: `field` must be one of %1, or "
                            "`section` to move the item. `headline` is op:\"amend_headline\" "
                            "and `status` is op:\"flip\"; body prose is "
                            "op:\"amend_body\".").arg(kEditable.join(QStringLiteral(", "))));
     }
     if (!src.contains(QStringLiteral("value")))
-        return rlErr(QStringLiteral("missing_field"),
+        return mcp::refusal(QStringLiteral("missing_field"),
             QStringLiteral("roadmap_log: op:\"%1\" needs `value` (the key must "
                            "be present; for layman an empty string clears the "
                            "column)").arg(opName));
@@ -3828,7 +3812,7 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
         if (v.isArray()) {
             for (const QJsonValue &e : v.toArray()) {
                 if (!e.isString())
-                    return rlErr(QStringLiteral("bad_args"),
+                    return mcp::refusal(QStringLiteral("bad_args"),
                         QStringLiteral("roadmap_log: `value` for %1 must be an "
                                        "array of strings").arg(field));
                 addItem(e.toString());
@@ -3861,7 +3845,7 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
         // "" is not an absent state for them — it is a constraint failure the
         // caller would meet as a raw SQLite string. Refuse it here, named.
         if (stored.isEmpty() && field != QLatin1String("layman"))
-            return rlErr(QStringLiteral("bad_args"),
+            return mcp::refusal(QStringLiteral("bad_args"),
                 QStringLiteral("roadmap_log: `%1` is NOT NULL and has no absent "
                                "state, so it cannot be set empty. Only `layman` "
                                "is nullable.").arg(field));
@@ -3907,22 +3891,19 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
 QJsonObject rlLocateFieldChange(RoadmapStore &store, qint64 projectId,
                                 const RlFieldChange &c, qint64 *pkOut,
                                 QString *oldValueOut) {
-    auto rlErr = [](const QString &code, const QString &message) {
-        return mcp::refusal(code, message);
-    };
     const QString &id    = c.id;
     const QString &field = c.field;
     QString err;
     const auto pk = store.findItem(projectId, id, &err);
     if (!pk && !err.isEmpty())   // a failed read, not a miss (ANTS-6734)
-        return rlErr(QStringLiteral("store_failed"), err);
+        return mcp::refusal(QStringLiteral("store_failed"), err);
     if (!pk)
-        return rlErr(QStringLiteral("bullet_not_found"),
+        return mcp::refusal(QStringLiteral("bullet_not_found"),
             QStringLiteral("roadmap_log: no bullet with id \"%1\" in this "
                            "project's store").arg(id));
     const auto before = store.readItem(*pk, &err);
     if (!before)
-        return rlErr(QStringLiteral("store_failed"), err);
+        return mcp::refusal(QStringLiteral("store_failed"), err);
 
     // The body wins at render (roadmaprender's shadows(): declared at a line
     // start), AND the next body write recomputes this column by re-parsing the
@@ -3938,7 +3919,7 @@ QJsonObject rlLocateFieldChange(RoadmapStore &store, qint64 projectId,
       : field == QLatin1String("lanes")    ? tv.lanes
       /* evidence, the last kEditable entry */ : tv.evidence;
     if (tm.offset >= 0 && tm.anchored) {
-        return rlErr(QStringLiteral("field_shadowed_by_body"),
+        return mcp::refusal(QStringLiteral("field_shadowed_by_body"),
             QStringLiteral("roadmap_log: this bullet's BODY declares `%1:` at a "
                            "line start, which wins at render and is re-parsed "
                            "into the column by the next body write — so setting "
