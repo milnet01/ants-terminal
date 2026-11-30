@@ -51,7 +51,9 @@ set of paths (see the **Install footprint** table in the repo root
 **AppImage update signing (ANTS-5560).** `release.yml` signs each AppImage's
 update manifest with `tools/sign-update-manifest.sh`. The private key is the
 GitHub secret `ANTS_UPDATE_SIGNING_KEY`; its public half is
-`update-signing/ants-update.pub.pem`, built into the app. A release without
+`update-signing/ants-update.pub.pem`, built into the app. Only the
+`publish` job sees the key. It downloads no build tool; it receives the
+finished AppImage from the `appimage` job. A release without
 the secret fails rather than ship unsigned. The distro recipes do not need
 libsodium: their builds never self-update.
 

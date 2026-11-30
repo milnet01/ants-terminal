@@ -14,6 +14,10 @@
 #   • permissions overridden — `contents: write` is needed only for
 #     `gh release upload`. No `pull_request_target`, no self-hosted
 #     runners, no third-party secrets.
+#   • Two jobs (ANTS-7048). `appimage` builds with downloaded tools
+#     (linuxdeploy) and holds no secret and no write grant. `publish`
+#     receives only the built files as an artifact, downloads no tool,
+#     and alone holds the signing key and `contents: write`.
 #   • actions/* pinned by 40-char SHA with version tag for humans.
 #   • linuxdeploy and its Qt plugin are pinned to a tagged upstream
 #     release, and each download must match a recorded sha256 before it
@@ -43,8 +47,9 @@ jobs:
   appimage:
     name: Build AppImage (x86_64)
     runs-on: ubuntu-22.04
-    permissions:
-      contents: write
+    outputs:
+      ref: ${{ steps.tag.outputs.ref }}
+      version: ${{ steps.tag.outputs.version }}
     # ANTS-4583 — was 25, which is what silently lost the v0.7.105
     # AppImage: that run died at 25m19s and GitHub reports a timed-out
     # job as "cancelled", so the release page was created by the tag and
@@ -61,8 +66,8 @@ jobs:
         # ANTS-4772 — the workflow_dispatch input reaches the shell through
         # env:, never by ${{ }} interpolation into the script body. The
         # template engine expands ${{ }} before the shell parses the line, so
-        # a crafted tag would otherwise become shell source in a runner
-        # holding contents: write.
+        # a crafted tag would otherwise become shell source in the runner
+        # that builds the release.
         env:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
@@ -228,6 +233,41 @@ jobs:
           # ANTS-5321 — the launch switch reaches the bundled MCP helper.
           ./"${OUTPUT}" --appimage-extract-and-run --mcpd --version
 
+      - name: Hand the AppImage and its .zsync to the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: appimage
+          path: |
+            Ants_Terminal-${{ steps.tag.outputs.version }}-x86_64.AppImage
+            Ants_Terminal-${{ steps.tag.outputs.version }}-x86_64.AppImage.zsync
+          if-no-files-found: error
+          # Long enough to re-run a failed publish job alone.
+          retention-days: 7
+
+  # ANTS-7048 — the only job that sees ANTS_UPDATE_SIGNING_KEY. It downloads
+  # no build tool and runs nothing it did not check out from the tag.
+  publish:
+    name: Sign and publish the release
+    needs: appimage
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out source at tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ needs.appimage.outputs.ref }}
+          # ANTS-4773 — `gh` authenticates by GH_TOKEN, not git; keep the
+          # token out of .git/config.
+          persist-credentials: false
+
+      - name: Download the built AppImage and its .zsync
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: appimage
+
       # ANTS-5560 — sign the self-update manifest. The script writes
       # ${OUTPUT}.manifest and ${OUTPUT}.manifest.sig, verifies the signature
       # against the committed public key, and exits non-zero without the
@@ -235,8 +275,8 @@ jobs:
       - name: Sign the update manifest
         env:
           ANTS_UPDATE_SIGNING_KEY: ${{ secrets.ANTS_UPDATE_SIGNING_KEY }}
-          OUTPUT: Ants_Terminal-${{ steps.tag.outputs.version }}-x86_64.AppImage
-          VERSION: ${{ steps.tag.outputs.version }}
+          OUTPUT: Ants_Terminal-${{ needs.appimage.outputs.version }}-x86_64.AppImage
+          VERSION: ${{ needs.appimage.outputs.version }}
         run: tools/sign-update-manifest.sh "${OUTPUT}" "${VERSION}"
 
       # ANTS-5577 — this step CREATES the public release, with its files
@@ -249,16 +289,16 @@ jobs:
       - name: Upload to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          OUTPUT: Ants_Terminal-${{ steps.tag.outputs.version }}-x86_64.AppImage
+          OUTPUT: Ants_Terminal-${{ needs.appimage.outputs.version }}-x86_64.AppImage
           # ANTS-4792 — `ref` and `version` reach the shell through env:, not
           # by ${{ }} interpolation. ANTS-4772 stopped `inputs.tag` being
           # interpolated directly, but the value it guards is written to
-          # $GITHUB_OUTPUT and read back as steps.tag.outputs.ref, so every
+          # $GITHUB_OUTPUT and read back as needs.appimage.outputs.ref, so every
           # `${{ ... }}` of it below was the SAME injection one hop further
           # along -- expanded into the script body before any shell sees it,
           # in a job holding contents: write.
-          REF: ${{ steps.tag.outputs.ref }}
-          VERSION: ${{ steps.tag.outputs.version }}
+          REF: ${{ needs.appimage.outputs.ref }}
+          VERSION: ${{ needs.appimage.outputs.version }}
         run: |
           # The AppImage, its `.zsync` sidecar (AppImageUpdate fetches it to
           # download only the changed blocks), and the signed manifest the
@@ -303,9 +343,9 @@ jobs:
       - name: Verify the release carries its artefacts
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          OUTPUT: Ants_Terminal-${{ steps.tag.outputs.version }}-x86_64.AppImage
+          OUTPUT: Ants_Terminal-${{ needs.appimage.outputs.version }}-x86_64.AppImage
           # ANTS-4792 — `ref` reaches the shell through env:, as above.
-          REF: ${{ steps.tag.outputs.ref }}
+          REF: ${{ needs.appimage.outputs.ref }}
         run: |
           set -euo pipefail
           NAMES=$(gh release view "$REF" \
