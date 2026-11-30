@@ -293,6 +293,22 @@ ScanResult scan(const QString &text, const QString &relPath, const Options &opts
         }
     }
 
+    // ANTS-6834 — last, one lookup for the names both walks left unresolved.
+    // An ambiguous span is dropped unless it resolved, so it is not asked about.
+    QStringList unwalked;
+    for (const Candidate &c : std::as_const(cands))
+        if (!c.ambiguous && state.value(c.needle) == Resolution::Unresolved
+            && !unwalked.contains(c.needle))
+            unwalked << c.needle;
+    if (opts.literalUses && !unwalked.isEmpty()) {
+        const QHash<QString, SymbolQuery::CallMatch> found = opts.literalUses(unwalked);
+        for (const QString &needle : std::as_const(unwalked))
+            if (found.contains(needle)) {
+                state[needle] = Resolution::Referenced;
+                uses[needle]  = found.value(needle);
+            }
+    }
+
     for (const Candidate &c : std::as_const(cands)) {
         const Resolution r = state.value(c.needle, Resolution::NotChecked);
 

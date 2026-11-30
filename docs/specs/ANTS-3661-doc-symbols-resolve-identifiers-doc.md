@@ -544,6 +544,12 @@ fixture does not need a live registry to exercise the exclusion.
   project and defined in `build/_deps/<name>-src` is `resolved`, with that
   path; one only used there is `referenced`. Elsewhere `build/` stays
   skipped. *Test:* `DocSymbols.Ants5669StdSkippedAndDepsResolve`.
+- **INV-14** — A needle both walks leave unresolved is `referenced`, with
+  `used_at`, when a tracked file the walks skip writes it as a whole word: an
+  installer's attribute, a workflow's variable. A document, a code file and an
+  untracked file do not count, so INV-12's comment rule still holds. *Test:*
+  `DocSymbols.Ants6834LiteralUseIsReferenced` and
+  `DocLintVerb.Ants6834NameInASkippedTrackedFileIsNoFinding`.
 
 ## 4. RAM / build cost
 

@@ -1163,6 +1163,18 @@ bool isValidSymbol(const QString &symbol) {
     return true;
 }
 
+bool isWalkedFile(const QString &fileName) {
+    QStringList parts = fileName.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    if (parts.isEmpty()) return false;
+    const QFileInfo fi(parts.takeLast());
+    // A file under a folder the walk does not enter (.github/, build/) is
+    // never read, whatever its extension.
+    for (const QString &dir : std::as_const(parts))
+        if (walkrules::skippedDirName(dir)) return false;
+    return fi.fileName() == QLatin1String("CMakeLists.txt")
+           || langForExt(fi.suffix().toLower()) != Lang::Auto;
+}
+
 namespace {
 // The bad_args refusal for a symbol isValidSymbol rejects.
 template <typename R>

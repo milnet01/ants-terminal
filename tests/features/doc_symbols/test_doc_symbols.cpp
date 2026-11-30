@@ -671,3 +671,41 @@ TEST(DocSymbols, Ants5669StdSkippedAndDepsResolve) {
     EXPECT_EQ(l.located.value(QStringLiteral("JPH::BodyInterface")).toStdString(),
               "build/_deps/jolt-src/Jolt/Physics/BodyInterface.h:2");
 }
+
+// INV-14 (ANTS-6834) — Options::literalUses is asked only about the names
+// both walks left unresolved; a name it answers is `referenced` at the place
+// it names, and one it does not answer stays an unresolved finding.
+TEST(DocSymbols, Ants6834LiteralUseIsReferenced) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ASSERT_TRUE(seedTree(root));
+
+    QStringList asked;
+    DocSymbols::Options opts;
+    opts.rootCanonical = root;
+    opts.literalUses = [&asked](const QStringList &names) {
+        asked = names;
+        QHash<QString, SymbolQuery::CallMatch> out;
+        out.insert(QStringLiteral("UpgradeCode"),
+                   {QStringLiteral("packaging/app.wxs"), 4, QStringLiteral("UpgradeCode=\"x\""), {}});
+        return out;
+    };
+    const DocSymbols::ScanResult r = DocSymbols::scan(
+        QStringLiteral("`UpgradeCode` `parseSpecBody` `GoneForGood()`\n"),
+        QStringLiteral("docs/x.md"), opts);
+
+    EXPECT_EQ(asked, QStringList({QStringLiteral("UpgradeCode"), QStringLiteral("GoneForGood")}));
+    QMap<QString, DocSymbols::Symbol> got;
+    for (const DocSymbols::Symbol &s : r.symbols) got.insert(s.symbol, s);
+    using R = DocSymbols::Resolution;
+    const DocSymbols::Symbol &key = got.value(QStringLiteral("UpgradeCode"));
+    EXPECT_EQ(key.resolution, R::Referenced);
+    ASSERT_TRUE(key.usedAt.has_value());
+    EXPECT_EQ(key.usedAt->file.toStdString(), "packaging/app.wxs");
+    EXPECT_EQ(key.usedAt->line, 4);
+    EXPECT_EQ(got.value(QStringLiteral("parseSpecBody")).resolution, R::Resolved);
+    EXPECT_EQ(got.value(QStringLiteral("GoneForGood()")).resolution, R::Unresolved);
+    EXPECT_EQ(r.referenced, 1);
+    EXPECT_EQ(r.findings.size(), 1);
+}

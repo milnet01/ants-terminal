@@ -20,6 +20,7 @@
 
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QMap>
 #include <QSet>
@@ -46,7 +47,8 @@ namespace DocSymbols {
 // project's code uses the name (SymbolQuery::DefResult::firstUse). A library's
 // name, a standard flag, a build-file option or a parameter lands here. It is
 // what the walk saw, not a guess at where the name lives, and it is no finding:
-// a name the code uses is not rot.
+// a name the code uses is not rot. ANTS-6834 — nor is a name written in a
+// tracked file the walks skip (Options::literalUses).
 enum class Resolution { Resolved, Unresolved, NotChecked, Referenced };
 
 // Wire strings (snake_case) — the CamelCase enum never reaches the wire.
@@ -97,6 +99,13 @@ struct Options {
     // engine's stated exception rather than a contradiction of the rule.
     // Empty root → nothing is looked up and every needle is NotChecked.
     QString rootCanonical;
+
+    // ANTS-6834 — a name both walks left unresolved may be written in a file
+    // they skip: an installer's attribute, a workflow's environment variable.
+    // Given those names, returns where each is first written in such a file;
+    // the name is then Referenced. This engine opens no file itself (ANTS-3664
+    // INV-5), so the caller fills it. Unset → no such lookup.
+    std::function<QHash<QString, SymbolQuery::CallMatch>(const QStringList &)> literalUses;
 };
 
 // ANTS-5099 — resolveDeadlineMs is per scan(), so a caller scanning many

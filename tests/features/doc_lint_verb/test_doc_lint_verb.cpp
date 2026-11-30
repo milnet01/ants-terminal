@@ -773,3 +773,41 @@ TEST(DocLintVerb, Ants6637SiblingInvNumbersAreNoGap) {
                   .value(QStringLiteral("invariant_id_gap")).toInt(), 0)
         << dumpJson(r);
 }
+
+// ANTS-6834 — a backticked name the symbol walks find nowhere raises no
+// unresolved_symbol when a tracked file they skip writes it: an installer's
+// attribute, a workflow's environment variable. A comment in code, another
+// document and an untracked file are no such place, so a removed function
+// still reports.
+TEST(DocLintVerb, Ants6834NameInASkippedTrackedFileIsNoFinding) {
+    Tree t;
+    ASSERT_FALSE(realGit().isEmpty()) << "git is not installed";
+    ASSERT_TRUE(gitRun(t.root, {QStringLiteral("init"), QStringLiteral("-q")}));
+    t.write(QStringLiteral("packaging/app.wxs"), "<Package UpgradeCode=\"FE9B\" />\n");
+    t.write(QStringLiteral(".github/workflows/release.yml"),
+            "env:\n  RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}\n");
+    t.write(QStringLiteral("src/a.cpp"), "// GoneHelper was removed\nint kept = 0;\n");
+    t.write(QStringLiteral("docs/other.md"), "`GoneHelper()` once lived here.\n");
+    t.write(QStringLiteral("docs/a.md"),
+            "# A\n\n`UpgradeCode` `RELEASE_SIGNING_KEY` `GoneHelper()` `UntrackedKey`\n");
+    ASSERT_TRUE(gitRun(t.root, {QStringLiteral("add"), QStringLiteral("-A")}));
+    t.write(QStringLiteral("packaging/new.wxs"), "<Package UntrackedKey=\"1\" />\n");
+
+    QJsonObject q;
+    q[QStringLiteral("checks")] = QJsonArray{QStringLiteral("doc_symbols")};
+    const QJsonObject r = callDocLint(t.root, q);
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dumpJson(r);
+    QStringList unresolved;
+    for (const QJsonValue &v : r.value(QStringLiteral("findings")).toArray()) {
+        const QJsonObject f = v.toObject();
+        if (f.value(QStringLiteral("file")).toString() == QLatin1String("docs/a.md")
+            && f.value(QStringLiteral("kind")).toString() == QLatin1String("unresolved_symbol"))
+            unresolved << f.value(QStringLiteral("message")).toString();
+    }
+    const QString all = unresolved.join(QLatin1Char('|'));
+    EXPECT_EQ(unresolved.size(), 2) << dumpJson(r);
+    EXPECT_TRUE(all.contains(QStringLiteral("`GoneHelper`"))) << dumpJson(r);
+    EXPECT_TRUE(all.contains(QStringLiteral("`UntrackedKey`"))) << dumpJson(r);
+    EXPECT_FALSE(all.contains(QStringLiteral("UpgradeCode"))) << dumpJson(r);
+    EXPECT_FALSE(all.contains(QStringLiteral("RELEASE_SIGNING_KEY"))) << dumpJson(r);
+}

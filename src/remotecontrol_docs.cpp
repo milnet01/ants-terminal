@@ -407,6 +407,37 @@ static QSet<QString> docSymbolsExcludedNames(
     return names;
 }
 
+// ANTS-6834 — DocSymbols::Options::literalUses: the first line of a tracked
+// file the symbol walks skip, documents aside, that writes each name as a
+// whole word. A comment or string in code stays no use (ANTS-5357), or a
+// removed function named in one would never report.
+static std::function<QHash<QString, SymbolQuery::CallMatch>(const QStringList &)>
+docSymbolsLiteralUses(const QString &rootCanonical) {
+    return [rootCanonical](const QStringList &names) {
+        QStringList argv{QStringLiteral("grep"), QStringLiteral("--no-color"),
+                         QStringLiteral("-n"), QStringLiteral("-z"), QStringLiteral("-I"),
+                         QStringLiteral("-w"), QStringLiteral("-F")};
+        for (const QString &n : names) argv << QStringLiteral("-e") << n;
+        argv << QStringLiteral("--") << QStringLiteral(".")
+             << QStringLiteral(":(exclude)*.md") << QStringLiteral(":(exclude)*.markdown");
+        const GitWrap::Result g = GitWrap::run(rootCanonical, argv);
+        QByteArray bytes = g.stdoutBytes;
+        if (g.stdoutTruncated) bytes.truncate(bytes.lastIndexOf('\n') + 1);  // a cut line
+        QList<QRegularExpression> words;
+        for (const QString &n : names)
+            words << QRegularExpression(
+                QStringLiteral("\\b%1\\b").arg(QRegularExpression::escape(n)));
+        QHash<QString, SymbolQuery::CallMatch> out;
+        for (const GitWrap::GrepHit &h : GitWrap::parseGrepZ(bytes, QString())) {
+            if (SymbolQuery::isWalkedFile(h.path)) continue;
+            for (qsizetype i = 0; i < names.size(); ++i)
+                if (!out.contains(names.at(i)) && h.text.contains(words.at(i)))
+                    out.insert(names.at(i), {h.path, h.line, h.text.trimmed(), QString()});
+        }
+        return out;
+    };
+}
+
 // ANTS-3661 — doc_symbols: resolve the identifiers a doc asserts something
 // about, and report — never judge. caller_cwd Required. `path` routes through
 // PathValidation and then the SAME enumeration doc_integrity uses. ETag-304 is
@@ -478,6 +509,7 @@ QJsonDocument RemoteControl::cmdDocSymbols(const QJsonObject &req) {
     opts.rootCanonical = rootCanonical;
     opts.excludedNames =
         docSymbolsExcludedNames(rootCanonical, m_mcpVerbVocabularyProvider);
+    opts.literalUses = docSymbolsLiteralUses(rootCanonical);
 
     QVector<DocSymbols::Symbol> symbols;
     QList<DocFinding::Finding> findings;
@@ -2326,6 +2358,7 @@ QJsonDocument RemoteControl::cmdDocLint(const QJsonObject &req) {
     opts.symbols.rootCanonical = rootCanonical;
     opts.symbols.excludedNames =
         docSymbolsExcludedNames(rootCanonical, m_mcpVerbVocabularyProvider);
+    opts.symbols.literalUses = docSymbolsLiteralUses(rootCanonical);
     opts.spec = specLintProjectOptions(rootCanonical, nullptr);
     // ANTS-6637 — the numbering scheme spec_lint reads, so a project-global
     // INV number a sibling spec owns is no gap here either.

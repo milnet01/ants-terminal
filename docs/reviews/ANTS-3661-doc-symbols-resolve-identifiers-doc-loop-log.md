@@ -6,6 +6,7 @@ Record for [`../specs/ANTS-3661-doc-symbols-resolve-identifiers-doc.md`](../spec
 
 | Loop | Date | Lanes | C | H | M | L | I | Outcome |
 |---|---|---|---|---|---|---|---|---|
+| impl | 2026-11-30 | ANTS-6834 amendment; no reviewer dispatched | 0 | 0 | 0 | 0 | 0 | Amended from roadmap item ANTS-6834: INV-14 added; a name a tracked non-code, non-document file writes is `referenced`. |
 | impl | 2026-11-09 | ANTS-5669 amendment; no reviewer dispatched | 0 | 0 | 0 | 0 | 0 | Amended from roadmap item ANTS-5669: § 2.1 excludes `std::` spans, § 2.2 adds the dependency pass, and INV-13 is added. Measured the same day on Vestige's docs/engine/physics/spec.md: distinct unresolved names fell from 9 to 2, with no needle left not_checked. |
 | impl | 2026-11-09 | ANTS-5357 amendment; no reviewer dispatched | 0 | 0 | 0 | 0 | 0 | Amended from roadmap item ANTS-5357: § 2.2 gains the `referenced` state and INV-12 is added. Measured the same day over the five documents behind ANTS-5357, 5544, 5626, 5669 and 5670: their unresolved counts fell from 6, 6, 22, 58 and 15 to 2, 1, 0, 7 and 0. |
 | impl | 2026-11-01 | ANTS-5470 amendment; no reviewer dispatched | 0 | 0 | 0 | 0 | 0 | Amended from roadmap item ANTS-5470: § 2.1's ambiguous class gains one capitalised word, the keyword exclusion gains naming-convention names, and INV-11 is added. The item's other candidate, defaulting the kind off outside source-adjacent documents, was not taken: the shape rule alone removed the reported population. |

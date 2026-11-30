@@ -29,6 +29,7 @@ vocabulary provider `src/mainwindow.cpp` does.
 | `Inv13EtagNeverSkipsAFix` | INV-13 | The schema carries no `etag_match`, and `isEtagSupportedTool` has no entry. |
 | `Inv26VersionTruthPrefersBumpFile` | INV-26 | `cmdDocLint` resolves `projectVersion` from `.claude/bump.json` before `CMakeLists.txt`: present, a document claim matching the CMake version but not the bump target produces a `version_drift` finding; absent, the same claim (now matching the CMake fallback) produces none. `version_unavailable` is false in both runs. |
 | `Inv28LiveSchemaIsForwarded` | INV-28 | Once an `ants-mcpd` session has served `tools/list`, `doc_facts`'s `verbArgs` map is populated from the live schema: an unknown top-level key on a real verb call is flagged, including `etag_match` (doc_lint is outside `isEtagSupportedTool`, INV-13), and `schema_unavailable` is false. |
+| `Ants6834NameInASkippedTrackedFileIsNoFinding` | ANTS-3661 INV-14 | Against real git, a name written only in a tracked `.wxs` or workflow file raises no `unresolved_symbol`; one only in a code comment, another document or an untracked file still does. |
 
 ## Why INV-2's guard run exists
 

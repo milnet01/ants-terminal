@@ -61,6 +61,11 @@ QStringList dependencyRoots(const QString &rootCanonical);
 // on top as defence in depth).
 bool isValidSymbol(const QString &symbol);
 
+// ANTS-6834 — true for a file the walks read: CMakeLists.txt, or an extension
+// naming a language family, under no folder walkrules::skippedDirName names.
+// `fileName` is a name or a root-relative path; nothing is opened.
+bool isWalkedFile(const QString &fileName);
+
 struct DefMatch {
     QString file;       // project-relative (root prefix stripped)
     int     line = 0;
