@@ -81,20 +81,24 @@ guard.
 
 ### Invariant 5 — the hook installers acquire the lock
 
-In `src/claudesetup.cpp`, `installStatusHooks` and
-`installGitContextHook` each construct
-`ConfigWriteLock writeLock(settingsPath)`, return early unless
-`writeLock.acquired()`, and write through
-`writeClaudeSettings(settingsPath, root)`. ANTS-5558 moved them there
-from `src/settingsdialog.cpp`.
+In `src/claudesetup.cpp`, every hook installer (`installStatusHooks`,
+`installGitContextHook`, `installHookPack`) takes the lock through
+`lockAndReadSettings`, which constructs it, returns early unless it
+was acquired, and only then reads. Each installer writes through
+`writeClaudeSettings(settingsPath, root)`. ANTS-5558 moved the
+installers there from `src/settingsdialog.cpp`.
 
 ### Invariant 6 — the hook installers hold the lock from before the read
 
-In `src/claudesetup.cpp`, each of the two installers constructs
-`ConfigWriteLock writeLock(settingsPath)` before its
-`readClaudeSettings(settingsPath, root)` call and holds it through the
-write. `writeClaudeSettings` takes no lock of its own: a second `flock`
-from the same process would time out against the first (ANTS-5109).
+In `src/claudesetup.cpp`, every installer's read of `settings.json`
+happens while the lock is held. Each installer calls
+`lockAndReadSettings`, which constructs the lock before its
+`readClaudeSettings(settingsPath, root)` call; no installer calls
+`readClaudeSettings` itself. The lock lives in a
+`std::optional<ConfigWriteLock>` the installer owns, so it is held
+through the installer's write, not released when the helper returns.
+`writeClaudeSettings` takes no lock of its own: a second `flock` from
+the same process would time out against the first (ANTS-5109).
 
 ### Invariant 7 — the Allowlist save holds the lock from before the read
 

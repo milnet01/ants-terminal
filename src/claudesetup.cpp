@@ -106,6 +106,20 @@ Outcome settingsLockBusy(const QString &settingsPath) {
                                "again in a moment.").arg(settingsPath));
 }
 
+// The start of every installer's read-modify-write of settings.json: take the
+// lock, then read the file into `root` (ANTS-5109). The lock goes into the
+// caller's `lock`, so it stays held through the caller's merge and write; a
+// lock released here would let a writer landing between this read and that
+// write be overwritten. The lock file sits beside settings.json, so its
+// directory is made first.
+Outcome lockAndReadSettings(const QString &settingsPath,
+                            std::optional<ConfigWriteLock> &lock, QJsonObject &root) {
+    QDir().mkpath(QFileInfo(settingsPath).absolutePath());
+    lock.emplace(settingsPath);
+    if (!lock->acquired()) return settingsLockBusy(settingsPath);
+    return readClaudeSettings(settingsPath, root);
+}
+
 // Writes ~/.claude/settings.json, owner-only. The caller holds
 // ConfigWriteLock on settingsPath from before its read (ANTS-5109): a lock
 // taken only here let a writer landing between the read and this write be
@@ -349,13 +363,9 @@ Outcome installStatusHooks() {
     if (!wrote.ok) return wrote;
 
     const QString settingsPath = claudeSettingsPath();
-    // ANTS-5109 — one hold across read, merge and write. The lock file sits
-    // beside settings.json, so its directory must exist first.
-    QDir().mkpath(QFileInfo(settingsPath).absolutePath());
-    ConfigWriteLock writeLock(settingsPath);
-    if (!writeLock.acquired()) return settingsLockBusy(settingsPath);
+    std::optional<ConfigWriteLock> writeLock;  // held to the end of the install
     QJsonObject root;
-    Outcome read = readClaudeSettings(settingsPath, root);
+    Outcome read = lockAndReadSettings(settingsPath, writeLock, root);
     if (!read.ok) return read;
     QJsonObject hooks = root.value(QStringLiteral("hooks")).toObject();
     bool added = false;
@@ -429,12 +439,9 @@ Outcome installGitContextHook() {
     if (!wrote.ok) return wrote;
 
     const QString settingsPath = claudeSettingsPath();
-    // ANTS-5109 — one hold across read, merge and write, as installStatusHooks.
-    QDir().mkpath(QFileInfo(settingsPath).absolutePath());
-    ConfigWriteLock writeLock(settingsPath);
-    if (!writeLock.acquired()) return settingsLockBusy(settingsPath);
+    std::optional<ConfigWriteLock> writeLock;  // held to the end of the install
     QJsonObject root;
-    Outcome read = readClaudeSettings(settingsPath, root);
+    Outcome read = lockAndReadSettings(settingsPath, writeLock, root);
     if (!read.ok) return read;
     QJsonObject hooks = root.value(QStringLiteral("hooks")).toObject();
     QJsonArray existing = hooks.value(QStringLiteral("UserPromptSubmit")).toArray();
@@ -670,12 +677,9 @@ Outcome installHookPack(const QStringList &packDirs) {
     if (!QDir().mkpath(dst)) return fail(QStringLiteral("Could not create %1").arg(dst));
 
     const QString settingsPath = claudeSettingsPath();
-    // ANTS-5109 — one hold across read, merge and write, as installStatusHooks.
-    QDir().mkpath(QFileInfo(settingsPath).absolutePath());
-    ConfigWriteLock writeLock(settingsPath);
-    if (!writeLock.acquired()) return settingsLockBusy(settingsPath);
+    std::optional<ConfigWriteLock> writeLock;  // held to the end of the install
     QJsonObject root;
-    Outcome read = readClaudeSettings(settingsPath, root);
+    Outcome read = lockAndReadSettings(settingsPath, writeLock, root);
     if (!read.ok) return read;
 
     // Scripts first, so settings.json never names one not yet there. A

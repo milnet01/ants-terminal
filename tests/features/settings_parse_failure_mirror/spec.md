@@ -39,20 +39,18 @@ The code must therefore contain — in the `saveSettings` body —
 both `rotateCorruptFileAside(m_settingsPath)` and a `return false;`
 following it (the early-exit before the write).
 
-### Invariant 2 — settingsdialog.cpp refuses both installers on parse failure
+### Invariant 2 — claudesetup.cpp refuses both installers on parse failure
 
-`installClaudeHooks` and `installClaudeGitContextHook` must each:
+`installStatusHooks` and `installGitContextHook` in
+`src/claudesetup.cpp` must each:
 
-1. Read `claudeSettingsPath()` if it exists.
-2. On parse failure, call `rotateCorruptFileAside(settingsPath)`,
-   present a warning dialog, and return.
+1. Read `claudeSettingsPath()` if it exists, through
+   `lockAndReadSettings`, which returns the result of the shared reader
+   `readClaudeSettings`.
+2. On parse failure, the reader calls
+   `rotateCorruptFileAside(settingsPath)` and returns a failed
+   `Outcome`; the installer returns it (`if (!read.ok) return read;`).
 3. NOT proceed to the QSaveFile write path.
-
-Both installers need the rotation+return pattern. The file must
-contain at least two `rotateCorruptFileAside(settingsPath)` call
-sites (one per installer) — each followed by an early `return;`
-before the QSaveFile write that would otherwise clobber the
-settings file.
 
 ### Invariant 3 — read-OPEN failure also refuses (not just parse failure)
 
@@ -67,7 +65,7 @@ read — same silent-data-loss class. The saver must contain a
 Source-grep both files for:
 
 1. The `rotateCorruptFileAside` calls (count = 1 in allowlist,
-   count ≥ 2 in settingsdialog because two installers).
+   count ≥ 1 in claudesetup, in the one shared reader).
 2. The "exists but cannot be read" guard before the parse path.
 3. An early-return after the rotation so the write path is
    genuinely unreachable on parse failure.

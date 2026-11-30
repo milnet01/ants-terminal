@@ -81,14 +81,17 @@ static int runMain() {
            "I3/allowlist-comment-explains-clobber-risk");
 
     // I2 — claudesetup.cpp: the shared reader rotates a corrupt
-    // settings.json aside, and BOTH installers read through it.
+    // settings.json aside, and BOTH installers read through it. ANTS-6296 —
+    // they reach it through lockAndReadSettings, which returns its result.
     int rotationCount = countMatches(
         settings, "rotateCorruptFileAside(settingsPath)");
     expect(rotationCount >= 1,
            "I2/claudesetup-reader-rotates-corrupt",
            "got " + std::to_string(rotationCount));
+    expect(contains(settings, "return readClaudeSettings(settingsPath, root);"),
+           "I2/claudesetup-helper-returns-the-reader");
     int readerCalls = countMatches(
-        settings, "readClaudeSettings(settingsPath, root)");
+        settings, "lockAndReadSettings(settingsPath, writeLock, root)");
     expect(readerCalls >= 2,
            "I2/claudesetup-two-installers-read-through-it",
            "got " + std::to_string(readerCalls));
@@ -101,7 +104,7 @@ static int runMain() {
         expect(std::regex_search(settings, rotateThenReturn),
                "I2/claudesetup-reader-returns-after-rotation");
         std::regex callThenReturn(
-            R"(readClaudeSettings\(settingsPath, root\);\s*if\s*\(!read\.ok\)\s*return\s+read;)");
+            R"(lockAndReadSettings\(settingsPath, writeLock, root\);\s*if\s*\(!read\.ok\)\s*return\s+read;)");
         int matched = 0;
         auto begin = std::sregex_iterator(settings.begin(), settings.end(),
                                           callThenReturn);

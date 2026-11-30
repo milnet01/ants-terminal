@@ -16,7 +16,6 @@
 
 #include <cstdlib>
 #include <string>
-#include <vector>
 
 #include <fcntl.h>
 #include <sys/file.h>
@@ -159,8 +158,9 @@ void sourceGrepTests() {
     }
 
     {
-        // ANTS-5558 — both hook installers moved to ants::claude_setup and
-        // write settings.json through one helper that takes the lock.
+        // ANTS-5558 — the hook installers live in ants::claude_setup and
+        // write settings.json through one writer. ANTS-6296 — they take the
+        // lock and read the file through one helper, lockAndReadSettings.
         const std::string src = ants_test::slurpFile(SRC_CLAUDESETUP_CPP_PATH);
         auto count = [&src](const std::string &needle) {
             size_t pos = 0;
@@ -171,35 +171,47 @@ void sourceGrepTests() {
             }
             return n;
         };
-        expect(count("ConfigWriteLock writeLock(settingsPath)") >= 1,
-               "I5/claudesetup-writer-constructs-lock",
-               "got " + std::to_string(count("ConfigWriteLock writeLock(settingsPath)")));
+        // A function's body: from its definition to the first closing brace
+        // at column 0. Empty when the definition is missing.
+        auto body = [&src](const std::string &def) {
+            const size_t at = src.find(def);
+            if (at == std::string::npos) return std::string();
+            const size_t end = src.find("\n}\n", at);
+            return end == std::string::npos ? std::string() : src.substr(at, end - at);
+        };
+        const std::string helper = body("Outcome lockAndReadSettings(");
+        const size_t lockAt = helper.find("lock.emplace(settingsPath)");
+        const size_t checkAt = helper.find("if (!lock->acquired()) return settingsLockBusy(");
+        const size_t readAt = helper.find("return readClaudeSettings(settingsPath, root);");
+        expect(lockAt != std::string::npos, "I5/claudesetup-helper-constructs-lock");
         expect(count("writeClaudeSettings(settingsPath, root)") >= 2,
                "I5/claudesetup-both-installers-write-through-it",
                "got " + std::to_string(count("writeClaudeSettings(settingsPath, root)")));
-        expect(src.find("writeLock.acquired()") != std::string::npos,
-               "I5/claudesetup-checks-acquired");
+        expect(checkAt != std::string::npos, "I5/claudesetup-checks-acquired");
 
-        // I6 (ANTS-5109) — each installer takes the lock before it reads, and
-        // holds it through the write; the writer helper takes none, since a
-        // second flock from this process would time out against the first.
-        auto positions = [&src](const std::string &needle) {
-            std::vector<size_t> at;
-            for (size_t pos = src.find(needle); pos != std::string::npos;
-                 pos = src.find(needle, pos + needle.size()))
-                at.push_back(pos);
-            return at;
-        };
-        const auto locks = positions("ConfigWriteLock writeLock(settingsPath)");
-        const auto reads = positions("readClaudeSettings(settingsPath, root)");
+        // I6 (ANTS-5109) — every installer's read happens under the lock.
+        // The helper takes the lock, refuses when busy, then reads; the lock
+        // lives in a std::optional the installer owns, so it is held through
+        // the installer's write; and nothing else calls the reader.
+        expect(lockAt != std::string::npos && checkAt != std::string::npos &&
+                   readAt != std::string::npos && lockAt < checkAt && checkAt < readAt,
+               "I6/claudesetup-helper-locks-before-read");
+        expect(helper.find("std::optional<ConfigWriteLock> &lock") != std::string::npos,
+               "I6/claudesetup-caller-owns-the-lock");
+        expect(count("readClaudeSettings(") == 2,  // its definition + the helper
+               "I6/claudesetup-only-the-helper-reads",
+               "got " + std::to_string(count("readClaudeSettings(")));
         // Every installer: status-bar, git-context and (ANTS-6708) hook pack.
-        bool ordered = locks.size() >= 2 && reads.size() == locks.size();
-        for (size_t k = 0; ordered && k < locks.size(); ++k) {
-            ordered = locks[k] < reads[k] && (k == 0 || reads[k - 1] < locks[k]);
+        for (const char *installer : {"Outcome installStatusHooks()",
+                                      "Outcome installGitContextHook()",
+                                      "Outcome installHookPack("}) {
+            const std::string b = body(installer);
+            const size_t held = b.find("std::optional<ConfigWriteLock> writeLock;");
+            const size_t call =
+                b.find("lockAndReadSettings(settingsPath, writeLock, root)");
+            expect(held != std::string::npos && call != std::string::npos && held < call,
+                   "I6/claudesetup-installers-lock-before-read", installer);
         }
-        expect(ordered, "I6/claudesetup-installers-lock-before-read",
-               "locks " + std::to_string(locks.size()) + ", reads " +
-                   std::to_string(reads.size()));
         const size_t writerDef = src.find("Outcome writeClaudeSettings(const QString");
         const size_t writerEnd =
             writerDef == std::string::npos ? writerDef : src.find("\n}\n", writerDef);

@@ -122,14 +122,23 @@ TEST(ClaudeGitContextHook, Main) {
     // INV-5c: parse-error-refuse pattern — the corrupt settings file is
     // rotated aside, not clobbered. ANTS-5558: both installers read the file
     // through one helper, readClaudeSettings, which does the rotation; the
-    // installer must go through it and return on its refusal.
-    const std::size_t readerPos = csCpp.find("Outcome readClaudeSettings(");
-    const std::string reader = readerPos == std::string::npos
-        ? std::string()
-        : csCpp.substr(readerPos, csCpp.find("\n}\n", readerPos) - readerPos);
+    // installer must go through it and return on its refusal. ANTS-6296: the
+    // installer reaches it only through lockAndReadSettings, which reads under
+    // the settings lock and returns the reader's result.
+    auto body = [&csCpp](const std::string &def) {
+        const std::size_t at = csCpp.find(def);
+        return at == std::string::npos
+            ? std::string()
+            : csCpp.substr(at, csCpp.find("\n}\n", at) - at);
+    };
+    const std::string reader = body("Outcome readClaudeSettings(");
+    const std::string locked = body("Outcome lockAndReadSettings(");
     if (reader.find("rotateCorruptFileAside") == std::string::npos ||
-        installer.find("readClaudeSettings(") == std::string::npos) {
-        fail("INV-5c: installer must call rotateCorruptFileAside() on a "
+        locked.find("return readClaudeSettings(settingsPath, root);") == std::string::npos ||
+        installer.find("lockAndReadSettings(") == std::string::npos ||
+        installer.find("readClaudeSettings(") != std::string::npos) {
+        fail("INV-5c: installer must read only through lockAndReadSettings → "
+             "readClaudeSettings, which calls rotateCorruptFileAside() on a "
              "parse failure — matches the 0.7.12 /indie-review cross-cutting "
              "fix shape (the settings file may contain unrelated Claude-Code "
              "config the user hand-edited)");
@@ -137,7 +146,7 @@ TEST(ClaudeGitContextHook, Main) {
     // And the refusal path must return before writing: the helper returns a
     // failed Outcome after the rotation, and the installer returns it.
     std::regex refuseAndReturn(R"(rotateCorruptFileAside[\s\S]{0,1500}?return\s+fail\()");
-    std::regex installerReturns(R"(readClaudeSettings\([\s\S]{0,200}?if\s*\(!read\.ok\)\s*return\s+read;)");
+    std::regex installerReturns(R"(lockAndReadSettings\([\s\S]{0,200}?if\s*\(!read\.ok\)\s*return\s+read;)");
     if (!std::regex_search(reader, refuseAndReturn) ||
         !std::regex_search(installer, installerReturns)) {
         fail("INV-5c (cont): after rotateCorruptFileAside, installer must "

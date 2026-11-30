@@ -332,7 +332,8 @@ Asserts, against `src/settingsdialog.cpp`:
 - INV-5c: It targets `UserPromptSubmit` in the merged JSON.
 - INV-5d: The JSON-merge path uses the same parse-error-refuse
   pattern as `installClaudeHooks()` (no clobber on corrupt
-  settings).
+  settings): it reads only through `lockAndReadSettings`, which
+  returns `readClaudeSettings`'s refusal, and returns that refusal.
 - INV-5e: `hooks.UserPromptSubmit` existing-array handling uses the
   same "append only if our path not already present" loop as the
   five-event installer.
