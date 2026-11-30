@@ -3,8 +3,6 @@
 #include "remotecontrol.h"
 #include "remotecontrol_internal.h"
 #include "mcprefusal.h"
-#include "projectsettings.h"   // ANTS-3771 — the declared id format
-#include "findsources.h"
 #include "mainwindow.h"
 #include "pathvalidation.h"
 #include "scrollbackerrors.h"
@@ -243,7 +241,7 @@ void RemoteControl::handleSocketLine(QLocalSocket *socket, QTimer *idleTimer,
     // Bound the in-memory buffer for defence-in-depth against
     // a malicious client on the same machine. 1 MB is far
     // more than any realistic Kitty rc_protocol envelope.
-    if (buf.size() > 1 * 1024 * 1024) {
+    if (buf.size() > qsizetype{1} * 1024 * 1024) {
         socket->disconnectFromServer();
         return;
     }
@@ -943,14 +941,16 @@ QJsonDocument RemoteControl::cmdTabList() {
 
 // Shared refusal envelope for the e2e verbs. Mirrors the {ok:false, code,
 // error} shape the harness dispatches on (spec §2.3).
-static QJsonDocument e2eRefusal(const QString &verb, const QString &code,
-                                const QString &msg) {
+namespace {
+QJsonDocument e2eRefusal(const QString &verb, const QString &code,
+                         const QString &msg) {
     QJsonObject o;
     o["ok"]    = false;
     o["code"]  = code;
     o["error"] = verb + QStringLiteral(": ") + msg;
     return QJsonDocument(o);
 }
+}  // namespace
 
 // Offscreen-safe target resolver (spec §2.3 / INV-4). Order: (1) an active
 // modal dialog; else (2) the first visible non-main top-level; else (3) the
@@ -975,8 +975,9 @@ QWidget *RemoteControl::e2eResolveTarget(const QString &objectName) const {
 }
 
 // The refusal for a failed e2eResolveTarget(widget), or a null document.
-static QJsonDocument e2eTargetRefusal(const QString &verb, const QString &widget,
-                                      const QWidget *target) {
+namespace {
+QJsonDocument e2eTargetRefusal(const QString &verb, const QString &widget,
+                               const QWidget *target) {
     if (target) return {};
     if (!widget.isEmpty())
         return e2eRefusal(verb, QStringLiteral("widget_not_found"),
@@ -984,6 +985,7 @@ static QJsonDocument e2eTargetRefusal(const QString &verb, const QString &widget
     return e2eRefusal(verb, QStringLiteral("bad_args"),
                       QStringLiteral("no live top-level window"));
 }
+}  // namespace
 
 QJsonDocument RemoteControl::cmdInjectKey(const QJsonObject &req) {
     const QString widget = req.value(QStringLiteral("widget")).toString();
@@ -1026,7 +1028,7 @@ QJsonDocument RemoteControl::cmdInjectKey(const QJsonObject &req) {
 
     Qt::KeyboardModifiers mods = Qt::NoModifier;
     const QJsonArray modArr = req.value(QStringLiteral("modifiers")).toArray();
-    for (const QJsonValue &m : modArr) {
+    for (const auto &m : modArr) {
         const QString ms = m.toString().toLower();
         if (ms == QLatin1String("ctrl") || ms == QLatin1String("control"))
             mods |= Qt::ControlModifier;
