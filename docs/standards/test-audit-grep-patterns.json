@@ -86,7 +86,7 @@
     {
       "id": "setenv_call",
       "dimension": "isolation",
-      "regex": "\\b(?:setenv|putenv|_putenv)\\s*\\("
+      "regex": "(?<!monkeypatch\\.)\\b(?:setenv|putenv|_putenv)\\s*\\("
     },
     {
       "id": "system_shell_out",

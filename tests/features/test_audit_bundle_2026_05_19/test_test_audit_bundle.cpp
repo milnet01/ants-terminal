@@ -230,6 +230,41 @@ TEST(TestAuditBundle201926519, Ants1616PrePassHitsCppQtSmells) {
     EXPECT_TRUE(hitPatternIds.contains("qputenv_call"));
 }
 
+// ANTS-6901 — pytest's monkeypatch.setenv undoes itself at teardown, so
+// setenv_call skips it; a bare os.putenv still leaks and still hits.
+TEST(TestAuditBundle201926519, Ants6901SetenvSkipsPytestMonkeypatch) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    writeFile(tmp.path() + "/pytest.ini", QStringLiteral("[pytest]\n"));
+    writeFile(tmp.path() + "/tests/test_env.py",
+              QStringLiteral(
+                  "def test_env(monkeypatch):\n"
+                  "    monkeypatch.setenv(\"HOME\", \"/x\")\n"
+                  "    monkeypatch.delenv(\"PATH\")\n"
+                  "    os.putenv(\"LEAK\", \"1\")\n"));
+
+    TestAuditEngine::PartitionRequest preq;
+    preq.callerCwd = tmp.path();
+    preq.scope = QStringLiteral("auto");
+    preq.dimensions = QStringLiteral("auto");
+    preq.chunkSize = 12;
+
+    const auto pr = TestAuditEngine::partition(preq);
+    ASSERT_TRUE(pr.ok) << pr.error.toStdString();
+    ASSERT_FALSE(pr.chunks.isEmpty());
+
+    QList<int> setenvLines;
+    for (const auto &c : pr.chunks) {
+        for (const QJsonValue &v : pr.prePassFindingsByChunk.value(c.id)) {
+            const QJsonObject o = v.toObject();
+            if (o.value(QStringLiteral("pattern_id")).toString()
+                == QStringLiteral("setenv_call"))
+                setenvLines.append(o.value(QStringLiteral("line")).toInt());
+        }
+    }
+    EXPECT_EQ(setenvLines, QList<int>{4});
+}
+
 // ── ANTS-1617 ────────────────────────────────────────────────────────
 
 TEST(TestAuditBundle201926519, Ants1617SynthRecognisesHeadingFindingForm) {

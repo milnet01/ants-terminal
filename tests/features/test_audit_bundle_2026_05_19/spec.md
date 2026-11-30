@@ -24,6 +24,11 @@ on 2026-05-19:
   `stderr_fail_print`, `qputenv_call`, `cpp_sleep_for`. v1's Python-
   only set produced a 0-hit rate across the whole repo on 2026-05-18.
 
+- **ANTS-6901 / `setenv_call` skips pytest's `monkeypatch.setenv`.**
+  The fixture undoes the change at teardown, so it is no isolation
+  breach; a bare `os.putenv` still hits. *Test:*
+  `Ants6901SetenvSkipsPytestMonkeypatch`.
+
 - **ANTS-1617 / synthesis parser counts `### [SEV] dimension: <name>`
   heading-findings AND `## Findings (JSON)` blocks.** Two report
   shapes produced by RetroDB / 3D-Engine subagents previously yielded

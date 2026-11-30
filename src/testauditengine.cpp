@@ -206,8 +206,9 @@ const QVector<PrePattern> &g_kPrePatterns() {
         // ── Env-mutation without restore (isolation breach) ──
         {QStringLiteral("qputenv_call"),        QStringLiteral("isolation"),
             QStringLiteral("\\bqputenv\\s*\\(")},
+        // ANTS-6901 — pytest's monkeypatch.setenv undoes itself at teardown.
         {QStringLiteral("setenv_call"),         QStringLiteral("isolation"),
-            QStringLiteral("\\b(?:setenv|putenv|_putenv)\\s*\\(")},
+            QStringLiteral("(?<!monkeypatch\\.)\\b(?:setenv|putenv|_putenv)\\s*\\(")},
         // ── External process / shell-out from tests ──
         {QStringLiteral("system_shell_out"),    QStringLiteral("isolation"),
             QStringLiteral("\\b(?:std::system|::system|system|popen)\\s*\\("),
