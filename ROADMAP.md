@@ -100738,8 +100738,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 💭 [ANTS-7087] **Remove or keep the 200-character limit on click-to-move (kMaxClickMoveArrows).**
+- 📋 [ANTS-7087] **Remove or keep the 200-character limit on click-to-move (kMaxClickMoveArrows).**
   From ANTS-6690. A click farther than 200 characters from the cursor stops short. Recommendation: remove the cap. The user's call.
+  2026-11-30: the user decided to remove the 200-character cap.
   **Layman:** Clicking to move the cursor stops after 200 characters; decide whether it should go all the way.
   Kind: enhancement.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
@@ -100994,8 +100995,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
 
 - 📋 [ANTS-7138] **read_region's private-key block reaches the end of docs/reviews/close-findings-2026-11-06.md from its row 327.**
   Found by the ANTS-7023 helper (2026-11-29): read_region with redaction on returned every line from 11067 on as [REDACTED:private_key]. Likely a quoted BEGIN marker with no END, which blanks the rest of the file by design. Decide whether a BEGIN inside a code span or quote should open a block.
+  2026-11-30: cause found. Raw line 10299 holds a BEGIN marker inside a
+  markdown inline code span, and the file has no END, so the block runs
+  to the end. The user decided a marker wrapped in backticks on its line
+  does not open a block (read_region and read_log alike).
   **Layman:** A review document is not hidden as if it were a password file.
-  Kind: investigate.
+  Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
 
 - 📋 [ANTS-7139] **focused_test reports ctest_missing or runner_missing when ants-mcpd runs in a Flatpak and the host lacks the runner.**
@@ -101028,8 +101033,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7144] **A store fold-in past id 2147483647 leaves later file-path fold-ins refusing; decide the recovery.**
+- 🚫 [ANTS-7144] **A store fold-in past id 2147483647 leaves later file-path fold-ins refusing; decide the recovery.**
   Found by the ANTS-7026 helper. allocateIds now names id_space_exhausted clearly, but nothing recovers. Needs a decision on what a user does then.
+  2026-11-30: the user decided the clear id_space_exhausted error is
+  enough; it can only be reached by deliberately huge id hints. No
+  recovery tool.
   **Layman:** Decide what happens if a project ever runs out of roadmap numbers.
   Kind: investigate.
   Source: session-356 helper follow-ups 2026-11-29.
