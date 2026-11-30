@@ -113139,12 +113139,14 @@ worked after these.
   Source: review-readability-2026-10-22 L21.
   Lanes: mcp-roadmap-batch, mcp-roadmap-query-log.
 
-- 📋 [ANTS-6821] **Pass RemoteControl::specLintBuildResponse one result struct instead of eleven positional arguments.**
+- ✅ [ANTS-6821] **Pass RemoteControl::specLintBuildResponse one result struct instead of eleven positional arguments.**
   L25 LOW, split from ANTS-6134. Four neighbouring bools
   (sectionsChecked, testCoverageChecked, truncated, surfacesChecked) can
   be swapped at a call without a compiler error. The signature is in
   remotecontrol.h and test_spec_lint_verb calls it positionally, so the
   tests move with it.
+  Shipped 3b42317c: RemoteControl::SpecLintRun, filled by field name;
+  SpecLintSurfaces keeps the ANTS-4127 compile-time requirement.
   **Layman:** Make a spec-checking function harder to call wrongly by grouping its many settings into one named bundle.
   Kind: refactor.
   Source: review-readability-2026-10-22.
