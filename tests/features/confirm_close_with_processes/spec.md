@@ -90,7 +90,9 @@ no `setModal`, no `QDialogButtonBox`).
     and sets the checkbox.
   - `applySettings` writes back via
     `m_config->setConfirmCloseWithProcesses(...)`.
-  - Restore-defaults sets the checkbox back to `true`.
+  - Restore-defaults sets the checkbox from
+    `Config::defaults().confirmCloseWithProcesses()`, the INV-2
+    default `true`.
   Source: ANTS-1102 + the cancel/rollback contract from 0.7.32
   (settings_profile_cancel_rollback).
 

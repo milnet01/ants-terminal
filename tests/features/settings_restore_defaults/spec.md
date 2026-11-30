@@ -30,20 +30,19 @@ test can locate it without depending on the layout structure.
 ### Invariant 2 — Each button resets the tab's full control set
 
 The slot connected to each button must reset every primary
-control on that tab. The reset values match the schema defaults:
+control on that tab. Each value is read from `Config::defaults()`,
+a Config holding no settings, so it is that key's getter default;
+the slot holds no copy of its own (ANTS-6297). The controls:
 
-- General: shellCombo idx 0, sessionPersistence true, sessionLogging
-  false, autoCopy true, confirmDangerousPaste true, editorCmd
-  empty, imagePasteDir empty, notificationTimeout 5,
-  claudeTabStatusIndicator true, tabTitleFormat "title".
-- Appearance: fontSize 11, theme "Dark", opacity 100,
-  backgroundBlur off, terminalPadding 4,
-  badgeText empty, autoColorScheme off, darkTheme "Dark",
-  lightTheme "Light".
-- Terminal: scrollbackLines 50000, showCommandMarks true,
-  quakeMode off, quakeHotkey "F12".
-- AI: aiEnabled false, aiEndpoint empty, aiApiKey empty, aiModel
-  "llama3", aiContextLines 50.
+- General: shellCombo idx 0, sessionPersistence, sessionLogging,
+  autoCopy, confirmDangerousPaste, editorCmd, imagePasteDir,
+  notificationTimeout, claudeTabStatusIndicator, tabTitleFormat.
+- Appearance: fontSize, theme, opacity, backgroundBlur,
+  terminalPadding, badgeText, autoColorScheme, darkTheme,
+  lightTheme.
+- Terminal: scrollbackLines, showCommandMarks, quakeMode,
+  quakeHotkey.
+- AI: aiEnabled, aiEndpoint, aiApiKey, aiModel, aiContextLines.
 
 ### Invariant 3 — Reset doesn't bypass the OK / Cancel pattern
 
@@ -58,8 +57,8 @@ Source-grep:
 
 1. Each setup* method declares a `QPushButton` with the matching
    `setObjectName(...)` call.
-2. Each reset slot's lambda body sets the documented widget
-   values for that tab.
+2. Each reset slot's lambda body sets the documented widgets
+   from the `defaults` Config's getters.
 3. None of the reset slot bodies call `m_config->`. The whole
    block is widget-only.
 
@@ -69,3 +68,5 @@ Source-grep:
 - **Flagged:** ROADMAP "settings dialog: Restore Defaults
   per-tab".
 - **Fixed:** 0.7.32.
+- **ANTS-6297:** the slots read `Config::defaults()` in place of
+  a second hard-coded copy of each default.

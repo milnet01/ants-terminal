@@ -52,6 +52,10 @@ Config::Config() {
     load();
 }
 
+Config Config::defaults() {
+    return Config(NoLoad{});
+}
+
 void Config::migrate(int from, int to) {
     // Placeholder. Future on-disk renames ship as a new
     // arm:

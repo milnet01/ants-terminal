@@ -189,8 +189,9 @@ TEST(ConfirmCloseWithProcesses, Main) {
            "INV-11/applySettings-writes");
     expect(sdCpp.contains(
                QStringLiteral(
-                   "m_confirmCloseWithProcesses->setChecked(true)")),
-           "INV-11/restore-defaults-true");
+                   "m_confirmCloseWithProcesses->setChecked("
+                   "defaults.confirmCloseWithProcesses())")),
+           "INV-11/restore-defaults-reads-getter-default");
 
     // ANTS-5123: the close dialogs conform to dialogs.md D1-D4 via
     // DialogChrome::install, in the builder both share (ANTS-6600).

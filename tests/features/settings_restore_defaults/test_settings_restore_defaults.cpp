@@ -86,11 +86,11 @@ static int runMain() {
     {
         const std::string body = extractResetLambda(src, "restoreDefaultsGeneral");
         expect(!body.empty(), "extract/general-reset-body");
-        expect(contains(body, "m_sessionPersistence->setChecked(true)"),
+        expect(contains(body, "m_sessionPersistence->setChecked(defaults.sessionPersistence())"),
                "I2/general-resets-sessionPersistence");
-        expect(contains(body, "m_autoCopy->setChecked(true)"),
+        expect(contains(body, "m_autoCopy->setChecked(defaults.autoCopyOnSelect())"),
                "I2/general-resets-autoCopy");
-        expect(contains(body, "m_notificationTimeout->setValue(5)"),
+        expect(contains(body, "m_notificationTimeout->setValue(defaults.notificationTimeoutMs() / 1000)"),
                "I2/general-resets-notificationTimeout");
         // I3 — no m_config-> in the reset body.
         expect(!contains(body, "m_config->"),
@@ -99,13 +99,13 @@ static int runMain() {
     {
         const std::string body = extractResetLambda(src, "restoreDefaultsAppearance");
         expect(!body.empty(), "extract/appearance-reset-body");
-        expect(contains(body, "m_fontSize->setValue(11)"),
+        expect(contains(body, "m_fontSize->setValue(defaults.fontSize())"),
                "I2/appearance-resets-fontSize");
-        expect(contains(body, "m_themeCombo->setCurrentText(QStringLiteral(\"Dark\"))"),
+        expect(contains(body, "m_themeCombo->setCurrentText(defaults.theme())"),
                "I2/appearance-resets-theme");
-        expect(contains(body, "m_opacitySlider->setValue(100)"),
+        expect(contains(body, "m_opacitySlider->setValue(static_cast<int>(defaults.opacity() * 100))"),
                "I2/appearance-resets-opacity");
-        expect(contains(body, "m_paddingSpinner->setValue(4)"),
+        expect(contains(body, "m_paddingSpinner->setValue(defaults.terminalPadding())"),
                "I2/appearance-resets-padding");
         expect(!contains(body, "m_config->"),
                "I3/appearance-reset-no-direct-config-write");
@@ -113,13 +113,13 @@ static int runMain() {
     {
         const std::string body = extractResetLambda(src, "restoreDefaultsTerminal");
         expect(!body.empty(), "extract/terminal-reset-body");
-        expect(contains(body, "m_scrollbackLines->setValue(50000)"),
+        expect(contains(body, "m_scrollbackLines->setValue(defaults.scrollbackLines())"),
                "I2/terminal-resets-scrollback");
-        expect(contains(body, "m_showCommandMarks->setChecked(true)"),
+        expect(contains(body, "m_showCommandMarks->setChecked(defaults.showCommandMarks())"),
                "I2/terminal-resets-showCommandMarks");
-        expect(contains(body, "m_quakeMode->setChecked(false)"),
+        expect(contains(body, "m_quakeMode->setChecked(defaults.quakeMode())"),
                "I2/terminal-resets-quakeMode");
-        expect(contains(body, "m_quakeHotkey->setText(QStringLiteral(\"F12\"))"),
+        expect(contains(body, "m_quakeHotkey->setText(defaults.quakeHotkey())"),
                "I2/terminal-resets-quakeHotkey");
         expect(!contains(body, "m_config->"),
                "I3/terminal-reset-no-direct-config-write");
@@ -127,11 +127,11 @@ static int runMain() {
     {
         const std::string body = extractResetLambda(src, "restoreDefaultsAi");
         expect(!body.empty(), "extract/ai-reset-body");
-        expect(contains(body, "m_aiEnabled->setChecked(false)"),
+        expect(contains(body, "m_aiEnabled->setChecked(defaults.aiEnabled())"),
                "I2/ai-resets-aiEnabled");
-        expect(contains(body, "m_aiModel->setText(QStringLiteral(\"llama3\"))"),
+        expect(contains(body, "m_aiModel->setText(defaults.aiModel())"),
                "I2/ai-resets-aiModel");
-        expect(contains(body, "m_aiContextLines->setValue(50)"),
+        expect(contains(body, "m_aiContextLines->setValue(defaults.aiContextLines())"),
                "I2/ai-resets-aiContextLines");
         expect(!contains(body, "m_config->"),
                "I3/ai-reset-no-direct-config-write");

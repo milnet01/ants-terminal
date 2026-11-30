@@ -21,6 +21,11 @@ public:
     Config(const Config &) = default;
     Config &operator=(const Config &) = default;
 
+    // ANTS-6297 — a Config holding no settings, so every getter returns its
+    // own default. The Settings dialog's Restore Defaults buttons read it,
+    // which keeps each default in its getter alone. Never loads or saves.
+    static Config defaults();
+
     // Absolute path to config.json (~/.config/ants-terminal/config.json).
     // Public so callers can stat the file for change-detection without
     // re-parsing it — e.g. the ANTS-2116 mtime-guarded Config cache in the
@@ -632,6 +637,8 @@ public:
     static constexpr int kSchemaVersion = 1;
 
 private:
+    struct NoLoad {};
+    explicit Config(NoLoad) {}   // defaults(): skips load()
     void load();
     // Apply on-disk schema migrations from `from` to `to`. Empty
     // arms today; placeholder so a future rename has a canonical

@@ -481,42 +481,51 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
             this, [mirrorMcpMaster](bool) { mirrorMcpMaster(); });
     mirrorMcpMaster();   // initial combined state
 
-    // Restore Defaults — resets ONLY the General-tab controls to
-    // their schema defaults. Doesn't touch m_config until the user
-    // clicks Apply or OK; Cancel rolls everything back as usual.
+    // Restore Defaults — resets ONLY the General-tab controls to the
+    // defaults Config's getters return (ANTS-6297: read from
+    // Config::defaults(), never a second copy). Doesn't touch m_config
+    // until the user clicks Apply or OK; Cancel rolls everything back.
     auto *generalDefaultsBtn = new QPushButton("Restore Defaults (General tab)", tab);
     generalDefaultsBtn->setObjectName(QStringLiteral("restoreDefaultsGeneral"));
     connect(generalDefaultsBtn, &QPushButton::clicked, this, [this]() {
-        m_shellCombo->setCurrentIndex(0);  // Default (login shell)
+        const Config defaults = Config::defaults();
+        m_shellCombo->setCurrentIndex(0);  // Default (login shell): shellCommand() is ""
         m_shellCustom->clear();
         m_tabTitleFormat->setCurrentIndex(
-            m_tabTitleFormat->findData(QStringLiteral("title")));
-        m_sessionPersistence->setChecked(true);
-        m_sessionLogging->setChecked(false);
-        m_autoCopy->setChecked(true);
-        m_confirmDangerousPaste->setChecked(true);
-        m_confirmCloseWithProcesses->setChecked(true);
-        m_updateCheckOnStartup->setChecked(true);
-        m_editorCmd->clear();
-        m_imagePasteDir->clear();
-        m_notificationTimeout->setValue(5);
-        m_claudeTabStatusIndicator->setChecked(true);
-        if (m_claudeAutoModelSwitch) m_claudeAutoModelSwitch->setChecked(false);
-        if (m_claudeModelSuggestionChip)  // ANTS-5754 default on
-            m_claudeModelSuggestionChip->setChecked(true);
-        // ANTS-1974 — home tier default Sonnet.
-        if (m_claudeAutoModelHomeTier)
+            m_tabTitleFormat->findData(defaults.tabTitleFormat()));
+        m_sessionPersistence->setChecked(defaults.sessionPersistence());
+        m_sessionLogging->setChecked(defaults.sessionLogging());
+        m_autoCopy->setChecked(defaults.autoCopyOnSelect());
+        m_confirmDangerousPaste->setChecked(defaults.confirmDangerousPaste());
+        m_confirmCloseWithProcesses->setChecked(defaults.confirmCloseWithProcesses());
+        m_updateCheckOnStartup->setChecked(defaults.updateCheckOnStartup());
+        m_editorCmd->setText(defaults.editorCommand());
+        m_imagePasteDir->setText(defaults.imagePasteDir());
+        m_notificationTimeout->setValue(defaults.notificationTimeoutMs() / 1000);
+        m_claudeTabStatusIndicator->setChecked(defaults.claudeTabStatusIndicator());
+        const QJsonObject autoModel = defaults.claudeAutoModel();
+        if (m_claudeAutoModelSwitch)
+            m_claudeAutoModelSwitch->setChecked(autoModel.value("switch_enabled").toBool());
+        if (m_claudeModelSuggestionChip)  // ANTS-5754
+            m_claudeModelSuggestionChip->setChecked(defaults.claudeModelSuggestionChipEnabled());
+        if (m_claudeAutoModelHomeTier)  // ANTS-1974
             m_claudeAutoModelHomeTier->setCurrentIndex(
-                m_claudeAutoModelHomeTier->findData(QStringLiteral("sonnet")));
-        // ANTS-1893 — surfacing toggles default TRUE per spec INV-11.
-        if (m_claudeAutoModelToast)     m_claudeAutoModelToast->setChecked(true);
-        if (m_claudeAutoModelChipPulse) m_claudeAutoModelChipPulse->setChecked(true);
-        if (m_claudeAutoModelUndo)      m_claudeAutoModelUndo->setChecked(true);
-        if (m_claudeMcpEnabled) m_claudeMcpEnabled->setChecked(true);  // ANTS-1901 default on
-        if (m_claudeMcpOrientation) m_claudeMcpOrientation->setChecked(true);
-        if (m_claudeMcpTerse) m_claudeMcpTerse->setChecked(true);
-        if (m_claudeMcpOffload) m_claudeMcpOffload->setChecked(true);  // ANTS-2094 default on
-        if (m_claudeContextWindow) m_claudeContextWindow->setValue(1'000'000);
+                m_claudeAutoModelHomeTier->findData(autoModel.value("home_tier").toString()));
+        // ANTS-1893 — surfacing toggles.
+        if (m_claudeAutoModelToast)
+            m_claudeAutoModelToast->setChecked(defaults.claudeAutoModelToastEnabled());
+        if (m_claudeAutoModelChipPulse)
+            m_claudeAutoModelChipPulse->setChecked(defaults.claudeAutoModelChipPulseEnabled());
+        if (m_claudeAutoModelUndo)
+            m_claudeAutoModelUndo->setChecked(defaults.claudeAutoModelUndoEnabled());
+        if (m_claudeMcpEnabled) m_claudeMcpEnabled->setChecked(defaults.claudeMcpEnabled());
+        if (m_claudeMcpOrientation)
+            m_claudeMcpOrientation->setChecked(defaults.claudeMcpOrientationEnabled());
+        if (m_claudeMcpTerse) m_claudeMcpTerse->setChecked(defaults.claudeMcpTerseResponses());
+        if (m_claudeMcpOffload)
+            m_claudeMcpOffload->setChecked(defaults.claudeMcpOffloadLargeResults());
+        if (m_claudeContextWindow)
+            m_claudeContextWindow->setValue(defaults.claudeContextWindowTokens());
     });
     layout->addRow(QString(), generalDefaultsBtn);
 }
@@ -613,19 +622,20 @@ void SettingsDialog::setupAppearanceTab(QWidget *tab) {
         "Restore Defaults (Appearance tab)", tab);
     appearanceDefaultsBtn->setObjectName(QStringLiteral("restoreDefaultsAppearance"));
     connect(appearanceDefaultsBtn, &QPushButton::clicked, this, [this]() {
-        m_fontFamily->setCurrentFont(QFont());
-        m_fontSize->setValue(11);
-        m_themeCombo->setCurrentText(QStringLiteral("Dark"));
-        m_opacitySlider->setValue(100);
-        m_backgroundBlur->setChecked(false);
-        m_paddingSpinner->setValue(4);
-        m_fixedWindowSize->setChecked(false);
-        m_windowColumns->setValue(120);
-        m_windowRows->setValue(36);
-        m_badgeEdit->clear();
-        m_autoColorScheme->setChecked(false);
-        m_darkThemeCombo->setCurrentText(QStringLiteral("Dark"));
-        m_lightThemeCombo->setCurrentText(QStringLiteral("Light"));
+        const Config defaults = Config::defaults();
+        m_fontFamily->setCurrentFont(QFont());  // fontFamily() "" = the system font
+        m_fontSize->setValue(defaults.fontSize());
+        m_themeCombo->setCurrentText(defaults.theme());
+        m_opacitySlider->setValue(static_cast<int>(defaults.opacity() * 100));
+        m_backgroundBlur->setChecked(defaults.backgroundBlur());
+        m_paddingSpinner->setValue(defaults.terminalPadding());
+        m_fixedWindowSize->setChecked(defaults.windowFixedSize());
+        m_windowColumns->setValue(defaults.windowColumns());
+        m_windowRows->setValue(defaults.windowRows());
+        m_badgeEdit->setText(defaults.badgeText());
+        m_autoColorScheme->setChecked(defaults.autoColorScheme());
+        m_darkThemeCombo->setCurrentText(defaults.darkTheme());
+        m_lightThemeCombo->setCurrentText(defaults.lightTheme());
     });
     layout->addRow(QString(), appearanceDefaultsBtn);
 }
@@ -710,11 +720,12 @@ void SettingsDialog::setupTerminalTab(QWidget *tab) {
         "Restore Defaults (Terminal tab)", tab);
     terminalDefaultsBtn->setObjectName(QStringLiteral("restoreDefaultsTerminal"));
     connect(terminalDefaultsBtn, &QPushButton::clicked, this, [this]() {
-        m_scrollbackLines->setValue(50000);
-        m_scrollbackMaxMib->setValue(256);
-        m_showCommandMarks->setChecked(true);
-        m_quakeMode->setChecked(false);
-        m_quakeHotkey->setText(QStringLiteral("F12"));
+        const Config defaults = Config::defaults();
+        m_scrollbackLines->setValue(defaults.scrollbackLines());
+        m_scrollbackMaxMib->setValue(defaults.scrollbackMaxMib());
+        m_showCommandMarks->setChecked(defaults.showCommandMarks());
+        m_quakeMode->setChecked(defaults.quakeMode());
+        m_quakeHotkey->setText(defaults.quakeHotkey());
     });
     layout->addRow(QString(), terminalDefaultsBtn);
 }
@@ -771,11 +782,12 @@ void SettingsDialog::setupAiTab(QWidget *tab) {
     auto *aiDefaultsBtn = new QPushButton("Restore Defaults (AI tab)", tab);
     aiDefaultsBtn->setObjectName(QStringLiteral("restoreDefaultsAi"));
     connect(aiDefaultsBtn, &QPushButton::clicked, this, [this]() {
-        m_aiEnabled->setChecked(false);
-        m_aiEndpoint->clear();
-        m_aiApiKey->clear();
-        m_aiModel->setText(QStringLiteral("llama3"));
-        m_aiContextLines->setValue(50);
+        const Config defaults = Config::defaults();
+        m_aiEnabled->setChecked(defaults.aiEnabled());
+        m_aiEndpoint->setText(defaults.aiEndpoint());
+        m_aiApiKey->setText(defaults.aiApiKey());
+        m_aiModel->setText(defaults.aiModel());
+        m_aiContextLines->setValue(defaults.aiContextLines());
     });
     layout->addRow(QString(), aiDefaultsBtn);
 }
