@@ -260,12 +260,14 @@ private:
     // ANTS-1681 — static: forwards to AuditEngine, no `this` access.
     static void consolidateMypyStubHints(CheckResult &r);
 
-    // Check-definition helpers (collapse repeated boilerplate)
+    // Check-definition helpers (collapse repeated boilerplate).
+    // includeGlobs, when set, replaces the default source --include flags.
     void addGrepCheck(const QString &id, const QString &name,
                       const QString &desc, const QString &category,
                       const QString &pattern, CheckType type, Severity sev,
                       bool autoSelect, const OutputFilter &filter = {},
-                      const QStringList &extraGrepArgs = {});
+                      const QStringList &extraGrepArgs = {},
+                      const QString &includeGlobs = {});
     void addFindCheck(const QString &id, const QString &name,
                       const QString &desc, const QString &category,
                       const QString &findArgs, CheckType type, Severity sev,

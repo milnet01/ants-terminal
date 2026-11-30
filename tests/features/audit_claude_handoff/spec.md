@@ -38,6 +38,16 @@ false alarms.
 - **INV-7 — `system()` with no argument is not command injection**
   (ANTS-6859). `cmd_injection` does not fire on
   `QRandomGenerator::system()->generate()`. It still fires on `system(cmd)`.
+- **INV-9 — a workflow file is not a secret file** (ANTS-6896).
+  `git_sensitive` does not list a tracked `.github/workflows/secret-scan.yml`.
+  It still lists a tracked private-key `.pem`.
+- **INV-10 — `new` counts only in C/C++** (ANTS-6896). `memory_patterns`
+  fires on `new Widget()` in a `.cpp` file, and not on the same text in a
+  `.sh`, `.py` or `.js` file.
+- **INV-11 — test-health counts real skips** (ANTS-6896). `test_health`
+  fires on a `GTEST_SKIP()` call and on a `DISABLED_` test name. It does not
+  fire on `CurveFitter::fit(` or on a line naming `GTEST_SKIP` without a
+  call, and it drops comment-only lines (`codeLinesOnly`).
 
 ## Test
 
@@ -46,6 +56,6 @@ real `AuditDialog` over a scratch project. INV-1 and INV-2 read
 `claudeReviewHandoffForTest`. INV-3 runs the check's filter through
 `AuditEngine::applyFilter` over captured clang-tidy output. INV-8 runs the
 check's command with a stand-in `clang-tidy` first on `PATH`. INV-4 to INV-7
-run each check's own command from the project folder with `/bin/bash -c`, as
+and INV-9 to INV-11 run each check's own command from the project folder with `/bin/bash -c`, as
 `AuditDialog::runNextCheck` does, then its filter. Each failed against the
 code before its item.

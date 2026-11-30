@@ -395,7 +395,8 @@ void AuditDialog::addGrepCheck(const QString &id, const QString &name,
                                const QString &desc, const QString &category,
                                const QString &pattern, CheckType type, Severity sev,
                                bool autoSelect, const OutputFilter &filter,
-                               const QStringList &extraGrepArgs) {
+                               const QStringList &extraGrepArgs,
+                               const QString &includeGlobs) {
     QString extra;
     for (const QString &a : extraGrepArgs) extra += " " + a;
     // Order matters: ALL --include flags (the standard source globs plus any
@@ -404,7 +405,8 @@ void AuditDialog::addGrepCheck(const QString &id, const QString &name,
     // silently disables --include when a file-level --exclude appears first.
     // See the kGrepFileExclSec comment for the regression history.
     const QString cmd =
-        "grep -rnI" + kGrepExcl + kGrepIncludeSource + extra +
+        "grep -rnI" + kGrepExcl +
+        (includeGlobs.isEmpty() ? kGrepIncludeSource : includeGlobs) + extra +
         kGrepFileExclSec + " -E " + pattern + " . 2>/dev/null";
     AuditCheck c{id, name, desc, category, cmd, type, sev, filter, autoSelect, true, nullptr};
     // A source pattern matched inside a comment or string is noise.

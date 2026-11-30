@@ -212,3 +212,50 @@ TEST_F(AuditClaudeHandoff, SecretAndCommandRulesSkipTheFalseAlarms) {
     EXPECT_FALSE(anyContains(cmdHits, QStringLiteral("QRandomGenerator::system()"))) << "INV-7";
     EXPECT_TRUE(anyContains(cmdHits, QStringLiteral("system(cmd)"))) << "INV-7: real call missed";
 }
+
+TEST_F(AuditClaudeHandoff, NoisyRulesSkipHarmlessMatches) {
+    // ANTS-6896 — a workflow named for secrets, `new` outside C/C++, and
+    // calls a skip-marker grep once mistook for skipped tests. Written here,
+    // not in Project::make, so the clang-tidy cap test's file count holds.
+    const QTemporaryDir &d = project.dir;
+    ASSERT_TRUE(writeFile(d.filePath(".github/workflows/secret-scan.yml"),
+                          "name: secret scan\non: push\n"));
+    ASSERT_TRUE(writeFile(d.filePath("src/alloc.cpp"),
+                          "Widget *make() { return new Widget(); }\n"));
+    ASSERT_TRUE(writeFile(d.filePath("scripts/build.sh"), "echo \"new Widget()\"\n"));
+    ASSERT_TRUE(writeFile(d.filePath("scripts/gen.py"), "label = \"a new Widget()\"\n"));
+    ASSERT_TRUE(writeFile(d.filePath("web/app.js"), "const w = new Widget();\n"));
+    ASSERT_TRUE(writeFile(d.filePath("tests/curve.cpp"),
+                          "TEST(Curve, Fits) {\n"
+                          "    const double s = CurveFitter::fit(xs, ys);\n"
+                          "    // see the GTEST_SKIP below\n"
+                          "    GTEST_SKIP() << \"no data\";\n"
+                          "}\n"
+                          "TEST(Curve, DISABLED_Slow) {}\n"));
+    git(project.path(), {"add", "-A"});   // git_sensitive lists tracked files
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    const QList<AuditCheck> checks = dlg.checksForTest();
+
+    const AuditCheck *gitSens = findCheck(checks, QStringLiteral("git_sensitive"));
+    ASSERT_NE(gitSens, nullptr);
+    const QStringList gitHits = runCheck(*gitSens, project.path());
+    EXPECT_FALSE(anyContains(gitHits, QStringLiteral("secret-scan.yml"))) << "INV-9: workflow flagged";
+    EXPECT_TRUE(anyContains(gitHits, QStringLiteral("server.pem"))) << "INV-9: private key missed";
+
+    const AuditCheck *mem = findCheck(checks, QStringLiteral("memory_patterns"));
+    ASSERT_NE(mem, nullptr) << "memory_patterns lane missing for a C++ project";
+    const QStringList memHits = runCheck(*mem, project.path());
+    EXPECT_TRUE(anyContains(memHits, QStringLiteral("src/alloc.cpp"))) << "INV-10: C++ allocation missed";
+    for (const char *f : {"scripts/build.sh", "scripts/gen.py", "web/app.js"})
+        EXPECT_FALSE(anyContains(memHits, QString::fromLatin1(f))) << "INV-10: " << f << " flagged";
+
+    const AuditCheck *health = findCheck(checks, QStringLiteral("test_health"));
+    ASSERT_NE(health, nullptr);
+    const QStringList healthHits = runCheck(*health, project.path());
+    EXPECT_TRUE(anyContains(healthHits, QStringLiteral("GTEST_SKIP() <<"))) << "INV-11: skip missed";
+    EXPECT_TRUE(anyContains(healthHits, QStringLiteral("DISABLED_Slow"))) << "INV-11: disabled test missed";
+    EXPECT_FALSE(anyContains(healthHits, QStringLiteral("CurveFitter::fit("))) << "INV-11: method call flagged";
+    EXPECT_FALSE(anyContains(healthHits, QStringLiteral("see the GTEST_SKIP below")))
+        << "INV-11: macro name without a call flagged";
+    EXPECT_TRUE(health->codeLinesOnly) << "INV-11: a comment-only line is kept";
+}

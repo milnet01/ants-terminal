@@ -166,14 +166,16 @@ void AuditDialog::populateChecks() {
     // Lane 3 — test-health. Surfaces skipped / disabled / xfail / only-
     // blocks inside tests/ subtrees. An "all green" suite with one of
     // these sprinkled in is silently lying about coverage. Runs through
-    // a plain grep so the rule pattern is inspectable and fixture-
-    // testable via tests/audit_fixtures/test_health/ later.
+    // a plain grep so the rule pattern is inspectable; its fixtures are
+    // tests/audit_fixtures/test_health/.
     //
-    // Covers the canonical markers across C++ (GTEST_SKIP, QSKIP),
-    // Python (pytest.mark.skip/xfail, unittest.skip/skipIf),
-    // Java/Kotlin (@Disabled, @Ignore), Jest/Mocha (it.skip, it.only,
-    // describe.skip, xdescribe, fdescribe, xit, fit). The regex is
-    // deliberately anchored — bare `skip` in prose won't trip it.
+    // Covers the canonical markers across C++ (GTEST_SKIP(), QSKIP(),
+    // a DISABLED_ test name), Python (pytest.mark.skip/xfail,
+    // unittest.skip/skipIf), Java/Kotlin (@Disabled, @Ignore), Jest/Mocha
+    // (it.skip, it.only, describe.skip, xdescribe, fdescribe, xit, fit).
+    // The regex is deliberately anchored — bare `skip` in prose won't trip
+    // it, and ANTS-6896: a macro counts only as a call, and xit / fit only
+    // as a bare call, so `CurveFitter::fit(` and `model.fit(` are not skips.
     m_checks.append({
         "test_health", "Test-Health (skipped / disabled / only)",
         "Markers that silently reduce coverage: skipped, disabled, xfail, .only blocks",
@@ -186,11 +188,13 @@ void AuditDialog::populateChecks() {
         " --include='*.go' --include='*.rs' --include='*.java' --include='*.kt'"
         " --include='*.scala' --include='*.rb'"
         + kGrepExcl +
-        " '(GTEST_SKIP|QSKIP|@Disabled|@Ignore|pytest\\.mark\\.(skip|xfail)|unittest\\.skip|skipIf\\(|skipUnless\\(|[[:space:]\\.]it\\.(skip|only)[[:space:]\\(]|[[:space:]\\.]describe\\.(skip|only)[[:space:]\\(]|\\bxdescribe\\(|\\bfdescribe\\(|\\bxit\\(|\\bfit\\(|\\btodo\\.only)'"
+        " '(GTEST_SKIP[[:space:]]*\\(|QSKIP[[:space:]]*\\(|\\b(TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)[[:space:]]*\\([^)]*\\bDISABLED_|@Disabled|@Ignore|pytest\\.mark\\.(skip|xfail)|unittest\\.skip|skipIf\\(|skipUnless\\(|[[:space:]\\.]it\\.(skip|only)[[:space:]\\(]|[[:space:]\\.]describe\\.(skip|only)[[:space:]\\(]|(^|[^[:alnum:]_.:$>])(xdescribe|fdescribe|xit|fit)\\(|\\btodo\\.only)'"
         " \"$d\" 2>/dev/null; "
         "done",
         CheckType::CodeSmell, Severity::Minor, OutputFilter{}, true, true, nullptr
     });
+    // A comment naming a marker ("see the GTEST_SKIP() below") skips nothing.
+    m_checks.last().codeLinesOnly = true;
 
     // Observability: `catch (...) { }` with no logging / rethrow silently
     // swallows errors, masking bugs that only manifest as "nothing happened".
@@ -795,7 +799,8 @@ void AuditDialog::populateChecks() {
             " printf '%s\\n' \"$f\"; done",
             CheckType::Vulnerability, Severity::Critical,
             { {"example", "template", "sample", "test", "mock", "lock", "CLAUDE.md",
-               "settings.local.json" /* Claude Code perms, not secrets */},
+               "settings.local.json" /* Claude Code perms, not secrets */,
+               ".github/workflows/" /* ANTS-6896: CI config, e.g. secret-scan.yml */},
               R"(\.(c|cc|cpp|cxx|h|hh|hpp|hxx|py|js|ts|go|rs|lua|java|sh|md)$)", {}, 20 },
             false, true, nullptr
         });
@@ -951,6 +956,12 @@ void AuditDialog::populateChecks() {
         // (`new QVector<int>(...)`) are acceptable — `<` breaks the class
         // match, so the pattern simply won't fire on those, which is
         // fine because they're rare and not the common FP source.
+        //
+        // ANTS-6896 — both forms read C/C++ files only: `new` in a shell,
+        // Python or JavaScript file is not a C++ allocation.
+        const QString cppOnly =
+            " --include='*.c' --include='*.cc' --include='*.cpp' --include='*.cxx'"
+            " --include='*.h' --include='*.hh' --include='*.hpp' --include='*.hxx'";
         if (isQt) {
             addGrepCheck("memory_patterns", "Memory Management (Qt-aware)",
                          "new X() / new X(nullptr) / malloc family (excl. Qt parent-child)",
@@ -963,7 +974,7 @@ void AuditDialog::populateChecks() {
                                "unique_ptr", "shared_ptr", "make_unique", "make_shared",
                                "nothrow", "placement",
                                "Q_NEW", "qMalloc"
-                           }, "", {}, 30 });
+                           }, "", {}, 30 }, {}, cppOnly);
         } else {
             addGrepCheck("memory_patterns", "Memory Management Patterns",
                          "new/malloc without smart pointers", "C/C++",
@@ -971,7 +982,7 @@ void AuditDialog::populateChecks() {
                          CheckType::CodeSmell, Severity::Minor, false,
                          { {"unique_ptr", "shared_ptr", "make_unique", "make_shared",
                             "delete", "free", "RAII", "nothrow", "placement"},
-                           "", {}, 30 });
+                           "", {}, 30 }, {}, cppOnly);
         }
     }
 
