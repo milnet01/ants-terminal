@@ -113185,7 +113185,7 @@ worked after these.
   Source: review-readability-2026-10-22.
   Lanes: review-engines.
 
-- 📋 [ANTS-6823] **Give the indie-review dialog's narrative fold-in the same heading as the engine and the MCP verb.**
+- ✅ [ANTS-6823] **Give the indie-review dialog's narrative fold-in the same heading as the engine and the MCP verb.**
   From ANTS-6137 (lane report 28, LOW). The dialog's narrative
   mode writes `### 🔍 Indie-review <date>`
   (src/indiereviewdialog.cpp), while the per-finding template and
@@ -113194,6 +113194,9 @@ worked after these.
   Hazard: ANTS-1258's spec names the dialog's heading, so the spec
   needs amending first. Remedy: one heading builder shared by the
   dialog and the engine.
+  Shipped c776c801: IndieReviewEngine::foldInHeading used by both modes;
+  docs/specs/ANTS-1258-indiereviewdialog-native-app-independent.md § 2
+  amended. The MCP verb named above was retired by ANTS-5485.
   **Layman:** One review tool writes two different section titles into the roadmap; make it write one.
   Kind: refactor.
   Source: review-readability-2026-10-22.
