@@ -105,6 +105,26 @@ QJsonObject wsErr(const char *code, const QString &message) {
     return mcp::refusal(QString::fromLatin1(code), message);
 }
 
+// ANTS-6253 — the project root for file_outline, read_log, read_region,
+// read_regions, apply_edits and codebase_index: the `~global` sentinel
+// (ANTS-1390), else caller_cwd's project or the focused tab's (ANTS-1391).
+// Empty when neither resolves; the verb then returns noFocusedProject.
+// workspace_search, cited_by, mutation_probe, build_target_for and
+// co_change_family resolve their roots their own way.
+static QString resolveRootOrGlobal(const ants::RootProvider *roots,
+                                   const QJsonObject &req) {
+    const QString sentinelRoot = ants::expandGlobalConfigSentinel(
+        req.value(QStringLiteral("caller_cwd")).toString());
+    return !sentinelRoot.isEmpty() ? sentinelRoot
+                                   : resolveRootCanonical(roots, req);
+}
+
+// The bad_path refusal for an empty resolveRootOrGlobal.
+static QJsonDocument noFocusedProject(const char *verb) {
+    return rlErr(QStringLiteral("bad_path"),
+        QString::fromLatin1(verb) + QStringLiteral(": no focused project"));
+}
+
 }  // namespace rcdetail
 
 // ANTS-2181 — a regex:true alternation that contains very short (<=3 char)
@@ -2327,22 +2347,9 @@ QJsonDocument RemoteControl::cmdFileOutline(const QJsonObject &req) {
     const QJsonObject clash =
         aliasClash(req, "file_outline", {"path", "file_path"});
     if (!clash.isEmpty()) return QJsonDocument(clash);
-    // ANTS-1391: prefer caller_cwd's project root over the focused tab.
-    // ANTS-1390: `~global` / `~claude-config` sentinel routes to
-    // ~/.claude/ so global-config edits (skills, agents, the global
-    // CLAUDE.md) can be outlined without a project root. Resolved once
-    // and shared across every path in the multi-path form.
-    const QString callerRaw =
-        req.value(QStringLiteral("caller_cwd")).toString();
-    const QString sentinelRoot =
-        ants::expandGlobalConfigSentinel(callerRaw);
-    const QString rootCanonical =
-        !sentinelRoot.isEmpty() ? sentinelRoot
-                                : resolveRootCanonical(m_roots, req);
-    if (rootCanonical.isEmpty()) {
-        return rlErr(QStringLiteral("bad_path"),
-            QStringLiteral("file_outline: no focused project"));
-    }
+    // Resolved once and shared across every path in the multi-path form.
+    const QString rootCanonical = resolveRootOrGlobal(m_roots, req);
+    if (rootCanonical.isEmpty()) return noFocusedProject("file_outline");
 
     // ANTS-1249: mode + flags, parsed once (uniform across a multi-path
     // batch).
@@ -3181,17 +3188,8 @@ QJsonDocument RemoteControl::cmdReadLog(const QJsonObject &req) {
     if (rawPath.isEmpty()) {
         resolved = DebugLog::logFilePath();
     } else {
-        const QString callerRaw =
-            req.value(QStringLiteral("caller_cwd")).toString();
-        const QString sentinelRoot =
-            ants::expandGlobalConfigSentinel(callerRaw);
-        const QString rootCanonical =
-            !sentinelRoot.isEmpty() ? sentinelRoot
-                                    : resolveRootCanonical(m_roots, req);
-        if (rootCanonical.isEmpty()) {
-            return rlErr(QStringLiteral("bad_path"),
-                QStringLiteral("read_log: no focused project"));
-        }
+        const QString rootCanonical = resolveRootOrGlobal(m_roots, req);
+        if (rootCanonical.isEmpty()) return noFocusedProject("read_log");
         const auto check = PathValidation::validatePath(
             rawPath, rootCanonical,
             QStringLiteral("read_log"), QStringLiteral("path"));
@@ -3256,15 +3254,8 @@ QJsonDocument RemoteControl::cmdReadRegion(const QJsonObject &req) {
         return rlErr(QStringLiteral("bad_args"),
             QStringLiteral("read_region: \"path\" is required"));
     }
-    const QString callerRaw = req.value(QStringLiteral("caller_cwd")).toString();
-    const QString sentinelRoot = ants::expandGlobalConfigSentinel(callerRaw);
-    const QString rootCanonical =
-        !sentinelRoot.isEmpty() ? sentinelRoot
-                                : resolveRootCanonical(m_roots, req);
-    if (rootCanonical.isEmpty()) {
-        return rlErr(QStringLiteral("bad_path"),
-            QStringLiteral("read_region: no focused project"));
-    }
+    const QString rootCanonical = resolveRootOrGlobal(m_roots, req);
+    if (rootCanonical.isEmpty()) return noFocusedProject("read_region");
     const auto check = PathValidation::validatePath(
         rawPath, rootCanonical,
         QStringLiteral("read_region"), QStringLiteral("path"));
@@ -3310,16 +3301,8 @@ QJsonDocument RemoteControl::cmdReadRegion(const QJsonObject &req) {
 // loop, validation, per-item etag/304 and shared-budget logic to the pure
 // ReadRegion::extractBatch (core, unit-testable without a MainWindow).
 QJsonDocument RemoteControl::cmdReadRegions(const QJsonObject &req) {
-    const QString callerRaw =
-        req.value(QStringLiteral("caller_cwd")).toString();
-    const QString sentinelRoot = ants::expandGlobalConfigSentinel(callerRaw);
-    const QString rootCanonical =
-        !sentinelRoot.isEmpty() ? sentinelRoot
-                                : resolveRootCanonical(m_roots, req);
-    if (rootCanonical.isEmpty()) {
-        return rlErr(QStringLiteral("bad_path"),
-            QStringLiteral("read_regions: no focused project"));
-    }
+    const QString rootCanonical = resolveRootOrGlobal(m_roots, req);
+    if (rootCanonical.isEmpty()) return noFocusedProject("read_regions");
     // ANTS-3500 — accept `requests`/`paths`/`regions` as aliases for the
     // `items` batch key (natural first-guesses for the array of slice
     // selectors). Canonical `items` wins; otherwise the first array-valued
@@ -3525,15 +3508,8 @@ QJsonDocument RemoteControl::cmdApplyEdits(const QJsonObject &req) {
             QStringLiteral("apply_edits: `all_or_nothing` must be true or false")));
     const bool allOrNothing = aonArg.toBool(false);
 
-    const QString callerRaw = req.value(QStringLiteral("caller_cwd")).toString();
-    const QString sentinelRoot = ants::expandGlobalConfigSentinel(callerRaw);
-    const QString rootCanonical =
-        !sentinelRoot.isEmpty() ? sentinelRoot
-                                : resolveRootCanonical(m_roots, req);
-    if (rootCanonical.isEmpty()) {
-        return rlErr(QStringLiteral("bad_path"),
-            QStringLiteral("apply_edits: no focused project"));
-    }
+    const QString rootCanonical = resolveRootOrGlobal(m_roots, req);
+    if (rootCanonical.isEmpty()) return noFocusedProject("apply_edits");
 
     // Pass 1 — validate args + paths (fail-closed on escape) before writing.
     // ANTS-3711 — an edit names its target EITHER by unique `old` text or by an
@@ -4591,15 +4567,8 @@ QJsonDocument RemoteControl::cmdCodebaseIndex(const QJsonObject &req) {
     const QJsonObject clash =
         aliasClash(req, "codebase_index", {"file_path", "path"});
     if (!clash.isEmpty()) return QJsonDocument(clash);
-    const QString callerRaw = req.value(QStringLiteral("caller_cwd")).toString();
-    const QString sentinelRoot = ants::expandGlobalConfigSentinel(callerRaw);
-    const QString rootCanonical =
-        !sentinelRoot.isEmpty() ? sentinelRoot
-                                : resolveRootCanonical(m_roots, req);
-    if (rootCanonical.isEmpty()) {
-        return rlErr(QStringLiteral("bad_path"),
-            QStringLiteral("codebase_index: no focused project"));
-    }
+    const QString rootCanonical = resolveRootOrGlobal(m_roots, req);
+    if (rootCanonical.isEmpty()) return noFocusedProject("codebase_index");
 
     CodebaseIndex::QueryParams params;
     params.symbol = req.value(QStringLiteral("symbol")).toString();

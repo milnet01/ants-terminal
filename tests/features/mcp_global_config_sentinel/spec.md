@@ -33,7 +33,7 @@ frontmatter-parses + cross-references-resolve check.
 | 2 | `ants::expandGlobalConfigSentinel` is defined in the remotecontrol TUs inside `namespace ants` (alongside `resolveCallerCwdRoot`). |
 | 3 | The definition checks for both literal sentinel values `~global` and `~claude-config` — neither value is left out. |
 | 4 | `cmdWorkspaceSearch` (in the remotecontrol TUs) calls `ants::expandGlobalConfigSentinel` BEFORE the existing caller_cwd / focused-tab resolution. |
-| 5 | `cmdFileOutline` (in the remotecontrol TUs) calls `ants::expandGlobalConfigSentinel` BEFORE the existing `resolveRootCanonical(m_main, req)` call. |
+| 5 | `cmdFileOutline` (in the remotecontrol TUs) resolves its root through `resolveRootOrGlobal(m_roots, req)` (ANTS-6253), which calls `ants::expandGlobalConfigSentinel` BEFORE `resolveRootCanonical`. |
 | 6 | The `workspace_search` tool description in `src/claudeintegration.cpp` documents the sentinel (mentions `~global` and `~/.claude/`). |
 | 7 | The `file_outline` tool description in `src/claudeintegration.cpp` documents the sentinel (mentions `~global` and `~/.claude/`). |
 | 8 | Runtime: `expandGlobalConfigSentinel("~global")` returns a non-empty path that ends in `/.claude`. |

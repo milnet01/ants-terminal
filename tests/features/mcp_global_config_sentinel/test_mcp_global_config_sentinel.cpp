@@ -98,25 +98,29 @@ TEST(McpGlobalConfigSentinel, WiringContract) {
         }
     }
 
-    // INV-5 — cmdFileOutline calls the helper before normal
-    // resolveRootCanonical.
+    // INV-5 — cmdFileOutline resolves its root through resolveRootOrGlobal
+    // (ANTS-6253), which calls the helper before resolveRootCanonical.
     {
-        const size_t foStart =
-            rcCpp.find("RemoteControl::cmdFileOutline(");
-        expect(foStart != std::string::npos,
+        const std::string foBody = ants_test::slurpFunctionBody(
+            rcCpp, "RemoteControl::cmdFileOutline(");
+        expect(!foBody.empty(),
                "INV-5 location",
                "cmdFileOutline implementation not found in "
-               "remotecontrol.cpp");
-        if (foStart != std::string::npos) {
-            const size_t windowEnd =
-                std::min(rcCpp.size(), foStart + 2000);
-            const std::string window =
-                rcCpp.substr(foStart, windowEnd - foStart);
-            expect(contains(window, "expandGlobalConfigSentinel"),
-                   "INV-5 wired",
-                   "cmdFileOutline body does not call "
-                   "ants::expandGlobalConfigSentinel");
-        }
+               "the remotecontrol TUs");
+        expect(contains(foBody, "resolveRootOrGlobal(m_roots, req)"),
+               "INV-5 wired",
+               "cmdFileOutline body does not resolve its root through "
+               "resolveRootOrGlobal");
+        const std::string helper = ants_test::slurpFunctionBody(
+            rcCpp, "QString resolveRootOrGlobal(");
+        const size_t sentinelAt = helper.find("expandGlobalConfigSentinel(");
+        const size_t fallbackAt = helper.find("resolveRootCanonical(");
+        expect(sentinelAt != std::string::npos
+                   && fallbackAt != std::string::npos
+                   && sentinelAt < fallbackAt,
+               "INV-5 sentinel first",
+               "resolveRootOrGlobal does not call "
+               "ants::expandGlobalConfigSentinel before resolveRootCanonical");
     }
 
     // INV-13 (ANTS-4565) — cmdDocCitations calls the helper before normal
