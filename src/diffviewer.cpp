@@ -220,6 +220,459 @@ QStringList untrackedFiles(const QString &status) {
     return out;
 }
 
+// Shared state for one refresh round's async probes. When all finish (or
+// error out), finalize renders the viewer HTML from it and re-installs the
+// copy handler. Held by std::shared_ptr because the probe handlers outlive
+// any single QProcess callback.
+//
+// 0.7.32 — branches + crossUnpushed added so the dialog surfaces
+// work that lives on branches OTHER than HEAD. Pre-fix, the only
+// commit-level signal was `@{u}..HEAD` which is HEAD-only — a
+// user with five feature branches each holding unpushed commits
+// would see "no unpushed" if they happened to be on a clean
+// branch. User feedback 2026-04-25.
+//
+// 0.7.32 (live updates) — every refresh constructs a fresh
+// ProbeState so an in-flight refresh whose probes outlive the
+// next refresh can't decrement the new pending counter and
+// render half-populated HTML. Each round holds its state in a
+// shared_ptr; the generation counter discards an older round.
+struct ProbeState {
+    QString cwd;
+    QString status;
+    QString diff;
+    QString unpushed;
+    QString branches;        // git for-each-ref refs/heads
+    QString crossUnpushed;   // git log --branches --not --remotes
+    // ANTS-6983 — git rev-parse --show-toplevel: the folder the status
+    // and diff paths are relative to, so the files are read from it.
+    QString topLevel;
+    // One per runAsync(...) call at the end of runProbes. A new probe
+    // bumps this, gets a field above, and joins rawKey, the empty
+    // check and the Copy-Diff payload in finalize (topLevel joins
+    // rawKey only: it is not output to show).
+    int pending = 6;
+    quint64 generation = 0;      // ANTS-5059 — which refresh round
+    bool diffTruncated = false;  // ANTS-5059 — diff cut at the cap
+};
+
+// The Review Changes HTML for one finished round: the Work in progress,
+// Status, Unpushed, Branches, Diff and New files sections. `untracked` is
+// untrackedFiles(state->status), which the caller has already worked out.
+QString renderHtml(const ProbeState *state, const QStringList &untracked,
+                   const Theme &lth, const QString &roadmapPath) {
+    QString html = QStringLiteral("<pre style='color: %1; background: %2;'>")
+                       .arg(lth.textPrimary.name(), lth.bgPrimary.name());
+    auto sectionHeader = [&lth](const QString &title) {
+        return QStringLiteral("<span style='color: %1; font-weight:600;'>"
+                              "━━ %2 ━━</span>\n")
+            .arg(lth.ansi[6].name(), title.toHtmlEscaped());
+    };
+    auto section = [&html, &sectionHeader](const QString &title) {
+        html += sectionHeader(title);
+    };
+
+    // ANTS-1965 / ANTS-1966 — paths that have a jump target (a diff
+    // hunk or a New-files synthetic hunk). Only these get clickable
+    // links, so there are never dead links. The key is the repo-
+    // relative path, identical across the Status list, the diff
+    // --stat list, and the `diff --git … b/<path>` header.
+    QSet<QString> anchoredPaths;
+    for (const QString &dl : state->diff.split('\n')) {
+        const QString p = diffHeaderPath(dl);
+        if (!p.isEmpty()) anchoredPaths.insert(p);
+    }
+    // Render `shown` as a link to `path`'s target when it has one,
+    // else as plain escaped text. color:inherit keeps it in the
+    // section's colour; the underline signals it's clickable.
+    auto fileLink = [&anchoredPaths](const QString &path,
+                                     const QString &shown) -> QString {
+        const QString key = path.trimmed();
+        QString esc = shown.toHtmlEscaped();   // non-const: `return esc` moves
+        if (!anchoredPaths.contains(key)) return esc;
+        return QStringLiteral("<a href='#%1'>%2</a>")
+            .arg(fileAnchorId(key), esc);
+    };
+
+    // ANTS-3632 — dimmed " (N lines)" after a Status entry, so the
+    // filename stays the thing the eye lands on. Empty when the count
+    // is unavailable (deleted / binary / unreadable / oversized).
+    // ANTS-5109 — counted for the first kMaxCountedEntries only, so a
+    // Status list of thousands does not stat and scan them all.
+    constexpr int kMaxCountedEntries = 500;
+    int countedEntries = 0;
+    // ANTS-6983 — status and diff paths are repo-root relative.
+    const QString baseDir = state->topLevel.isEmpty() ? state->cwd : state->topLevel;
+    auto countSuffix = [&baseDir, &lth, &countedEntries](const QString &path) -> QString {
+        if (++countedEntries > kMaxCountedEntries) return {};
+        const QString s = lineCountSuffix(baseDir, path);
+        if (s.isEmpty()) return {};
+        return QStringLiteral("<span style='color: %1;'>%2</span>")
+            .arg(lth.textSecondary.name(), s.toHtmlEscaped());
+    };
+
+    // ANTS-1886 — new (untracked) files: render each as a synthetic
+    // addition diff so their content is visible, not just a bare path.
+    // A binary file gets a one-line summary; one over 200 KB is cut at
+    // 200 KB and its hunk header says so.
+    // ANTS-6925 — rendered before Status, so only the files it shows
+    // join anchoredPaths; it is appended after Diff.
+    QString newFilesHtml;
+    if (!untracked.isEmpty()) {
+        newFilesHtml += sectionHeader(QStringLiteral("New files"));
+        // ANTS-6514 — the GUI thread reads and renders at most this
+        // many files and about this much of their content.
+        constexpr int kMaxNewFiles = 50;
+        constexpr qint64 kMaxNewFileBytes = 1024LL * 1024;
+        int shown = 0;
+        qint64 shownBytes = 0;
+        for (const QString &rel : untracked) {
+            if (shown == kMaxNewFiles || shownBytes >= kMaxNewFileBytes) break;
+            ++shown;
+            // ANTS-1965 — jump target so the Status link for an
+            // untracked file lands on its synthetic hunk.
+            anchoredPaths.insert(rel);
+            newFilesHtml += QStringLiteral("<a name='%1'></a>")
+                        .arg(fileAnchorId(rel));
+            const QString abs = baseDir + '/' + rel;
+            QFile nf(abs);
+            // A FIFO (via an untracked symlink) would block open()
+            // on the GUI thread; read regular files only.
+            if (!QFileInfo(abs).isFile() || !nf.open(QIODevice::ReadOnly)) {
+                newFilesHtml += QStringLiteral("<span style='color: %1;'>%2 (unreadable)</span>\n")
+                            .arg(lth.textSecondary.name(), rel.toHtmlEscaped());
+                continue;
+            }
+            constexpr qint64 kCap = 200LL * 1024;
+            const QByteArray raw = nf.read(kCap + 1);
+            nf.close();
+            shownBytes += raw.size();
+            const bool truncated = (raw.size() > kCap);
+            const QByteArray body = truncated ? raw.left(kCap) : raw;
+            if (body.contains('\0')) {
+                newFilesHtml += QStringLiteral(
+                            "<span style='color: %1;'>diff --git a/%2 b/%2"
+                            " (binary, %3 bytes)</span>\n")
+                            .arg(lth.ansi[3].name(), rel.toHtmlEscaped())
+                            .arg(QFileInfo(abs).size());
+                continue;
+            }
+            const QStringList bodyLines = QString::fromUtf8(body).split('\n');
+            newFilesHtml += QStringLiteral(
+                        "<span style='color: %1;'>diff --git a/%2 b/%2</span>\n"
+                        "<span style='color: %1;'>--- /dev/null</span>\n"
+                        "<span style='color: %1;'>+++ b/%2</span>\n")
+                        .arg(lth.ansi[3].name(), rel.toHtmlEscaped());
+            newFilesHtml += QStringLiteral(
+                        "<span style='color: %1;'>@@ -0,0 +1,%2 @@%3</span>\n")
+                        .arg(lth.ansi[4].name())
+                        .arg(bodyLines.size())
+                        .arg(truncated
+                             ? QStringLiteral(" (truncated at 200 KB)")
+                             : QString{});
+            const QString addColor = lth.ansi[2].name();
+            for (const QString &ln : bodyLines)
+                newFilesHtml += QStringLiteral("<span style='color: %1;'>+%2</span>\n")
+                            .arg(addColor, ln.toHtmlEscaped());
+        }
+        if (shown < untracked.size())
+            newFilesHtml += QStringLiteral(
+                "<span style='color: %1;'>… %2 more new files not shown — run "
+                "git status in a terminal for the rest.</span>\n")
+                .arg(lth.ansi[3].name())
+                .arg(untracked.size() - shown);
+    }
+
+    // ANTS-6806 — name the uncommitted work the way its commit will be
+    // named: "<ID>: <summary>" per roadmap id the diff adds.
+    if (!roadmapPath.isEmpty()) {
+        const QStringList wip = reviewwip::lines(
+            state->diff, reviewwip::headlines(roadmapPath));
+        if (!wip.isEmpty()) {
+            section(QStringLiteral("Work in progress"));
+            constexpr int kMaxWipLines = 20;
+            for (int i = 0; i < wip.size() && i < kMaxWipLines; ++i) {
+                const QString &w = wip.at(i);
+                const qsizetype colon = w.indexOf(QStringLiteral(": "));
+                html += QStringLiteral("<span style='color: %1;'>%2</span>%3\n")
+                            .arg(lth.ansi[4].name(), w.left(colon).toHtmlEscaped(),
+                                 w.mid(colon).toHtmlEscaped());
+            }
+            if (wip.size() > kMaxWipLines)
+                html += QStringLiteral("<span style='color: %1;'>… %2 more</span>\n")
+                            .arg(lth.textSecondary.name())
+                            .arg(wip.size() - kMaxWipLines);
+            html += "\n";
+        }
+    }
+    if (!state->status.isEmpty()) {
+        section(QStringLiteral("Status"));
+        for (const QString &line : state->status.split('\n')) {
+            QString esc = line.toHtmlEscaped();
+            if (line.startsWith("##")) {
+                html += QStringLiteral("<span style='color: %1;'>")
+                            .arg(lth.ansi[4].name()) + esc + "</span>\n";
+            } else if (line.startsWith("?? ")) {
+                // Untracked new file — swap the cryptic ?? for a readable
+                // NF marker; the path links to its New-files hunk.
+                const QString rel = statusPath(line.mid(3));   // ANTS-6620
+                html += QStringLiteral("<span style='color: %1;'>NF</span> ")
+                            .arg(lth.ansi[2].name())
+                     + fileLink(rel, line.mid(3))
+                     + countSuffix(rel) + "\n";
+            } else if (line.size() > 3) {
+                // Porcelain short: 2 status chars + space + path. Keep the
+                // status code as plain text; link the path to its diff
+                // hunk. For renames ("old -> new") the target is the new
+                // path, so link on that while keeping the full text shown.
+                const QString code = line.left(3);
+                const QString path = line.mid(3);
+                const int arrow = path.indexOf(QStringLiteral(" -> "));
+                const QString key =   // ANTS-6620 — unquoted
+                    statusPath(arrow >= 0 ? path.mid(arrow + 4) : path);
+                html += code.toHtmlEscaped() + fileLink(key, path);
+                // ANTS-3632 — size of the file as it stands now. Keyed on
+                // the NEW path so a rename reports the file that exists.
+                // A staged deletion ("D ") has no working-tree file, so
+                // fileLineCount fails soft and no suffix is appended.
+                html += countSuffix(key);
+                html += "\n";
+            } else {
+                html += esc + "\n";
+            }
+        }
+        html += "\n";
+    }
+    if (!state->unpushed.isEmpty()) {
+        section(QStringLiteral("Unpushed commits (current branch)"));
+        for (const QString &line : state->unpushed.split('\n'))
+            html += QStringLiteral("<span style='color: %1;'>")
+                        .arg(lth.ansi[3].name())
+                 + line.toHtmlEscaped() + "</span>\n";
+        html += "\n";
+    }
+    if (!state->branches.isEmpty()) {
+        section(QStringLiteral("Branches"));
+        // Each line: "<branch>\t<upstream>\t<track>\t<subject>".
+        // <track> is "[ahead 2, behind 1]" / "[gone]" / empty.
+        // Render as a simple monospaced summary so the user can
+        // scan ahead/behind across every local branch.
+        for (const QString &line : state->branches.split('\n')) {
+            if (line.trimmed().isEmpty()) continue;
+            const QStringList parts = line.split('\t');
+            const QString branch   = parts.value(0);
+            const QString upstream = parts.value(1);
+            const QString track    = parts.value(2);
+            const QString subject  = parts.value(3);
+            QString trackHtml;
+            if (track.contains("ahead") || track.contains("behind")) {
+                trackHtml = QStringLiteral(" <span style='color: %1;'>%2</span>")
+                                .arg(lth.ansi[3].name(), track.toHtmlEscaped());
+            } else if (track.contains("gone")) {
+                trackHtml = QStringLiteral(" <span style='color: %1;'>%2</span>")
+                                .arg(lth.ansi[1].name(), track.toHtmlEscaped());
+            } else if (upstream.isEmpty()) {
+                trackHtml = QStringLiteral(" <span style='color: %1;'>"
+                                          "[no upstream]</span>")
+                                .arg(lth.ansi[1].name());
+            }
+            html += QStringLiteral("<span style='color: %1;'>%2</span>%3 "
+                                  "<span style='color: %4;'>%5</span>\n")
+                        .arg(lth.ansi[4].name(), branch.toHtmlEscaped(),
+                             trackHtml,
+                             lth.textSecondary.name(), subject.toHtmlEscaped());
+        }
+        html += "\n";
+    }
+    if (!state->crossUnpushed.isEmpty()) {
+        section(QStringLiteral("Unpushed across all branches"));
+        for (const QString &line : state->crossUnpushed.split('\n'))
+            html += QStringLiteral("<span style='color: %1;'>")
+                        .arg(lth.ansi[3].name())
+                 + line.toHtmlEscaped() + "</span>\n";
+        html += "\n";
+    }
+    if (!state->diff.isEmpty()) {
+        section(QStringLiteral("Diff"));
+        // ANTS-1640 — normalise leading whitespace in the diffstat
+        // region so the file-list block sits flush against the left
+        // margin. git emits one leading space on every stat row +
+        // the summary row, but QTextEdit's HTML parser collapses
+        // it inconsistently inside <pre> (leading space after a
+        // close tag drops, mid-block space stays) — producing the
+        // ragged left edge the user reported 2026-05-19. Stripping
+        // is safe: git's right-padding of the path column preserves
+        // the `|` column alignment without the leading space.
+        // Switch off the moment we see the first `diff --git ` so
+        // patch-region context lines (which legitimately use a
+        // leading space to indicate "unchanged context") keep
+        // their semantics.
+        bool inStatRegion = true;
+        for (const QString &line : state->diff.split('\n')) {
+            const bool isHeader = line.startsWith("diff --git ");
+            if (inStatRegion && isHeader)
+                inStatRegion = false;
+            // ANTS-1965/1966 — jump-target anchor immediately before
+            // each file's patch header, so Status / diffstat links
+            // land on the hunk.
+            if (isHeader) {
+                const QString hp = diffHeaderPath(line);
+                if (!hp.isEmpty())
+                    html += QStringLiteral("<a name='%1'></a>")
+                                .arg(fileAnchorId(hp));
+            }
+            QString rendered = line;
+            if (inStatRegion) {
+                int i = 0;
+                while (i < rendered.size()
+                       && rendered.at(i) == QLatin1Char(' '))
+                    ++i;
+                if (i > 0) rendered = rendered.mid(i);
+
+                // Linkify the file name in a diffstat row
+                // (`path | 12 ++--`). Preserve the column padding
+                // around the name so the `|` alignment is unchanged.
+                const int bar = rendered.indexOf(QLatin1Char('|'));
+                if (bar > 0) {
+                    const QString pathPart = rendered.left(bar);
+                    const QString key = pathPart.trimmed();
+                    if (!key.isEmpty() && anchoredPaths.contains(key)) {
+                        const int lead = pathPart.indexOf(key);
+                        html += pathPart.left(lead).toHtmlEscaped()
+                              + fileLink(key, key)
+                              + pathPart.mid(lead + key.size())
+                                    .toHtmlEscaped()
+                              + rendered.mid(bar).toHtmlEscaped() + "\n";
+                        continue;
+                    }
+                }
+            }
+            QString esc = rendered.toHtmlEscaped();
+            if (line.startsWith('+') && !line.startsWith("+++"))
+                html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[2].name()) + esc + "</span>\n";
+            else if (line.startsWith('-') && !line.startsWith("---"))
+                html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[1].name()) + esc + "</span>\n";
+            else if (line.startsWith("@@"))
+                html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[4].name()) + esc + "</span>\n";
+            else if (line.startsWith("diff ") || line.startsWith("index "))
+                html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[3].name()) + esc + "</span>\n";
+            else
+                html += esc + "\n";
+        }
+        if (state->diffTruncated)   // ANTS-5059
+            html += QStringLiteral(
+                "<span style='color: %1;'>… diff truncated at 1 MiB — run "
+                "git diff in a terminal for the rest.</span>\n")
+                .arg(lth.ansi[3].name());
+    }
+    html += newFilesHtml;   // rendered above, before Status
+
+    if (state->status.isEmpty() && state->diff.isEmpty() &&
+        state->unpushed.isEmpty() && state->branches.isEmpty() &&
+        state->crossUnpushed.isEmpty()) {
+        html += QStringLiteral(
+            "<span style='color: %1;'>No status, diff, or unpushed commits "
+            "to report.</span>\n"
+            "<span style='color: %2;'>If you expected changes here, check "
+            "that `git status` works in this directory:\n  %3</span>\n")
+            .arg(lth.ansi[3].name(), lth.textSecondary.name(),
+                 state->cwd.toHtmlEscaped());
+    }
+    html += "</pre>";
+    return html;
+}
+
+// Wire the Copy button to this round's raw probe output. This runs on
+// every refresh whose HTML changed, so it disconnects first: each render
+// replaces the last one's handler instead of stacking.
+// ANTS-5774 — only our own clicked handler: a bare disconnect() also cut
+// Qt's style-cache cleanup on destroyed(), so the deleted button crashed
+// the next qApp->setStyleSheet().
+void wireCopyButton(QPushButton *copyBtn,
+                    const std::shared_ptr<ProbeState> &state) {
+    QObject::disconnect(copyBtn, &QPushButton::clicked, copyBtn, nullptr);
+    QObject::connect(copyBtn, &QPushButton::clicked, copyBtn, [state]() {
+        QString combined;
+        if (!state->status.isEmpty())
+            combined += "# Status\n" + state->status + "\n\n";
+        if (!state->unpushed.isEmpty())
+            combined += "# Unpushed (current branch)\n" + state->unpushed + "\n\n";
+        if (!state->branches.isEmpty())
+            combined += "# Branches\n" + state->branches + "\n\n";
+        if (!state->crossUnpushed.isEmpty())
+            combined += "# Unpushed across all branches\n"
+                      + state->crossUnpushed + "\n\n";
+        if (!state->diff.isEmpty())
+            combined += "# Diff\n" + state->diff;
+        if (state->diffTruncated)   // ANTS-5059
+            combined += QStringLiteral("\n[diff truncated at 1 MiB]\n");
+        clipboardguard::writeText(combined,
+            clipboardguard::Source::Trusted);
+    });
+}
+
+// Start one git probe of a refresh round. It writes its output into
+// st->*slot when it finishes, then calls finalize(). No blocking on the UI
+// thread.
+// ANTS-5059 — parented to the dialog, not the caller: closing it kills
+// the probes, and their callbacks cannot outlive it. ANTS-5128 — via
+// the ProbeHost child, which does the killing before they are
+// destroyed rather than leaving it to ~QProcess.
+// ANTS-6515 — stdout is read as git writes it, so QProcess never holds
+// a whole diff. With `cut` set, at most kMaxProbeBytes are kept, ending
+// at a line boundary, and *cut says the rest was dropped.
+template <typename Finalize>
+void startProbe(QDialog *dialog, QObject *probeHost, const QString &cwd,
+                const QProcessEnvironment &gitEnv, const Finalize &finalize,
+                QList<QPointer<QProcess>> &roundProcs,
+                const QStringList &args, QString ProbeState::*slot,
+                ProbeState *st, bool ProbeState::*cut) {
+    constexpr qsizetype kMaxProbeBytes = 1024LL * 1024;
+    auto *p = new QProcess(probeHost);
+    roundProcs.append(p);
+    p->setWorkingDirectory(cwd);
+    p->setProcessEnvironment(gitEnv);
+    p->setProgram("git");
+    p->setArguments(args);
+    QPointer<QProcess> pg = p;
+    auto st_ptr = st;  // raw — lifetime is held by the shared_ptr
+                       // captured through `finalize`
+    auto out = std::make_shared<QByteArray>();
+    auto over = std::make_shared<bool>(false);
+    auto take = [pg, out, over, capped = cut != nullptr]() {
+        if (!pg) return;
+        const QByteArray chunk = pg->readAllStandardOutput();
+        const qsizetype room = capped ? kMaxProbeBytes - out->size() : chunk.size();
+        if (chunk.size() > room) *over = true;
+        if (room > 0) out->append(chunk.constData(), std::min(room, chunk.size()));
+    };
+    QObject::connect(p, &QProcess::readyReadStandardOutput, dialog, take);
+    QObject::connect(p,
+        QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), dialog,
+        [st_ptr, slot, cut, pg, out, over, take, finalize](int /*code*/,
+                                                          QProcess::ExitStatus /*es*/) {
+            take();
+            if (cut && *over) {
+                const qsizetype nl = out->lastIndexOf('\n');
+                if (nl > 0) out->truncate(nl);
+                st_ptr->*cut = true;
+            }
+            st_ptr->*slot = QString::fromUtf8(*out).trimmed();
+            if (pg) pg->deleteLater();
+            finalize();
+        });
+    // ANTS-5109 — only a failed start finishes here: that is the one error
+    // after which finished() never fires. For a crash or a timeout Qt
+    // emits errorOccurred AND finished, so both handlers ran finalize().
+    QObject::connect(p, &QProcess::errorOccurred, dialog,
+        [pg, finalize](QProcess::ProcessError e) {
+            if (e != QProcess::FailedToStart) return;
+            if (pg) pg->deleteLater();
+            finalize();
+        });
+    HostExec::start(*p);
+}
+
 }  // namespace
 
 QDialog *show(QWidget *parent,
@@ -383,42 +836,6 @@ QDialog *show(QWidget *parent,
     dialog->raise();
     dialog->activateWindow();
 
-    // Shared state for the async probes. When all finish (or error
-    // out), we rebuild the viewer HTML with the real data and
-    // re-install the copy handler. std::shared_ptr because lambdas
-    // outlive any single QProcess callback.
-    //
-    // 0.7.32 — branches + crossUnpushed added so the dialog surfaces
-    // work that lives on branches OTHER than HEAD. Pre-fix, the only
-    // commit-level signal was `@{u}..HEAD` which is HEAD-only — a
-    // user with five feature branches each holding unpushed commits
-    // would see "no unpushed" if they happened to be on a clean
-    // branch. User feedback 2026-04-25.
-    //
-    // 0.7.32 (live updates) — every refresh constructs a fresh
-    // ProbeState so an in-flight refresh whose probes outlive the
-    // next refresh can't decrement the new pending counter and
-    // render half-populated HTML. Each round holds its state in a
-    // shared_ptr; the generation counter discards an older round.
-    struct ProbeState {
-        QString cwd;
-        QString status;
-        QString diff;
-        QString unpushed;
-        QString branches;        // git for-each-ref refs/heads
-        QString crossUnpushed;   // git log --branches --not --remotes
-        // ANTS-6983 — git rev-parse --show-toplevel: the folder the status
-        // and diff paths are relative to, so the files are read from it.
-        QString topLevel;
-        // One per runAsync(...) call at the end of runProbes. A new probe
-        // bumps this, gets a field above, and joins rawKey, the empty
-        // check and the Copy-Diff payload in finalize (topLevel joins
-        // rawKey only: it is not output to show).
-        int pending = 6;
-        quint64 generation = 0;      // ANTS-5059 — which refresh round
-        bool diffTruncated = false;  // ANTS-5059 — diff cut at the cap
-    };
-
     QPointer<QDialog> dlgGuard(dialog);
     QPointer<QTextBrowser> viewerGuard(viewer);
     QPointer<QPushButton> copyGuard(copyBtn);
@@ -486,518 +903,117 @@ QDialog *show(QWidget *parent,
         quint64 &currentGeneration = *generation;
         state->generation = ++currentGeneration;   // ANTS-5059
 
-    // Still inside runProbes, though indented one level shallow: finalize
-    // and runAsync are built afresh every refresh round, around that
-    // round's `state`. Per-dialog state goes above runProbes. The lambda
-    // closes at `};  // close runProbes lambda`.
-    //
-    // Finalizer: called once per probe. When pending hits 0, render
-    // the full HTML.
-    auto finalize = [state, dlgGuard, viewerGuard, copyGuard,
-                     liveStatusGuard, themeName, lastHtml, generation,
-                     lastRaw, roadmapPath]() {
-        if (--state->pending > 0) return;
-        if (!dlgGuard || !viewerGuard) return;
-        // ANTS-5059 — a newer round has started; its render wins.
-        if (state->generation != *generation) return;
-        if (liveStatusGuard) {
-            liveStatusGuard->setText(QStringLiteral(
-                "● live — auto-refresh on git changes"));
-            liveStatusGuard->setStyleSheet(
-                QStringLiteral("color: %1; font-size: 11px;")
-                    .arg(Themes::byName(themeName).ansi[2].name()));
-        }
-
-        // ANTS-5059 — skip the build when no probe's output changed. Not when
-        // untracked files are listed: their content is read from disk below,
-        // and an edit to one changes nothing a probe reports.
-        const QStringList untracked = untrackedFiles(state->status);
-        const bool listsUntracked = !untracked.isEmpty();
-        const QString rawKey = state->status + QChar(0x1f) + state->diff
-            + QChar(0x1f) + state->unpushed + QChar(0x1f) + state->branches
-            + QChar(0x1f) + state->crossUnpushed + QChar(0x1f) + state->topLevel;
-        if (!listsUntracked && !lastHtml->isEmpty() && *lastRaw == rawKey)
-            return;
-        *lastRaw = rawKey;
-
-        // Lambda-local alias `lth` (lambda theme) — avoids shadowing the
-        // outer `th` at the enclosing function scope.
-        const Theme &lth = Themes::byName(themeName);
-        QString html = QStringLiteral("<pre style='color: %1; background: %2;'>")
-                           .arg(lth.textPrimary.name(), lth.bgPrimary.name());
-        auto sectionHeader = [&lth](const QString &title) {
-            return QStringLiteral("<span style='color: %1; font-weight:600;'>"
-                                  "━━ %2 ━━</span>\n")
-                .arg(lth.ansi[6].name(), title.toHtmlEscaped());
-        };
-        auto section = [&html, &sectionHeader](const QString &title) {
-            html += sectionHeader(title);
-        };
-
-        // ANTS-1965 / ANTS-1966 — paths that have a jump target (a diff
-        // hunk or a New-files synthetic hunk). Only these get clickable
-        // links, so there are never dead links. The key is the repo-
-        // relative path, identical across the Status list, the diff
-        // --stat list, and the `diff --git … b/<path>` header.
-        QSet<QString> anchoredPaths;
-        for (const QString &dl : state->diff.split('\n')) {
-            const QString p = diffHeaderPath(dl);
-            if (!p.isEmpty()) anchoredPaths.insert(p);
-        }
-        // Render `shown` as a link to `path`'s target when it has one,
-        // else as plain escaped text. color:inherit keeps it in the
-        // section's colour; the underline signals it's clickable.
-        auto fileLink = [&anchoredPaths](const QString &path,
-                                         const QString &shown) -> QString {
-            const QString key = path.trimmed();
-            QString esc = shown.toHtmlEscaped();   // non-const: `return esc` moves
-            if (!anchoredPaths.contains(key)) return esc;
-            return QStringLiteral("<a href='#%1'>%2</a>")
-                .arg(fileAnchorId(key), esc);
-        };
-
-        // ANTS-3632 — dimmed " (N lines)" after a Status entry, so the
-        // filename stays the thing the eye lands on. Empty when the count
-        // is unavailable (deleted / binary / unreadable / oversized).
-        // ANTS-5109 — counted for the first kMaxCountedEntries only, so a
-        // Status list of thousands does not stat and scan them all.
-        constexpr int kMaxCountedEntries = 500;
-        int countedEntries = 0;
-        // ANTS-6983 — status and diff paths are repo-root relative.
-        const QString baseDir = state->topLevel.isEmpty() ? state->cwd : state->topLevel;
-        auto countSuffix = [&baseDir, &lth, &countedEntries](const QString &path) -> QString {
-            if (++countedEntries > kMaxCountedEntries) return {};
-            const QString s = lineCountSuffix(baseDir, path);
-            if (s.isEmpty()) return {};
-            return QStringLiteral("<span style='color: %1;'>%2</span>")
-                .arg(lth.textSecondary.name(), s.toHtmlEscaped());
-        };
-
-        // ANTS-1886 — new (untracked) files: render each as a synthetic
-        // addition diff so their content is visible, not just a bare path.
-        // A binary file gets a one-line summary; one over 200 KB is cut at
-        // 200 KB and its hunk header says so.
-        // ANTS-6925 — rendered before Status, so only the files it shows
-        // join anchoredPaths; it is appended after Diff.
-        QString newFilesHtml;
-        if (!untracked.isEmpty()) {
-            newFilesHtml += sectionHeader(QStringLiteral("New files"));
-            // ANTS-6514 — the GUI thread reads and renders at most this
-            // many files and about this much of their content.
-            constexpr int kMaxNewFiles = 50;
-            constexpr qint64 kMaxNewFileBytes = 1024LL * 1024;
-            int shown = 0;
-            qint64 shownBytes = 0;
-            for (const QString &rel : untracked) {
-                if (shown == kMaxNewFiles || shownBytes >= kMaxNewFileBytes) break;
-                ++shown;
-                // ANTS-1965 — jump target so the Status link for an
-                // untracked file lands on its synthetic hunk.
-                anchoredPaths.insert(rel);
-                newFilesHtml += QStringLiteral("<a name='%1'></a>")
-                            .arg(fileAnchorId(rel));
-                const QString abs = baseDir + '/' + rel;
-                QFile nf(abs);
-                // A FIFO (via an untracked symlink) would block open()
-                // on the GUI thread; read regular files only.
-                if (!QFileInfo(abs).isFile() || !nf.open(QIODevice::ReadOnly)) {
-                    newFilesHtml += QStringLiteral("<span style='color: %1;'>%2 (unreadable)</span>\n")
-                                .arg(lth.textSecondary.name(), rel.toHtmlEscaped());
-                    continue;
-                }
-                constexpr qint64 kCap = 200LL * 1024;
-                const QByteArray raw = nf.read(kCap + 1);
-                nf.close();
-                shownBytes += raw.size();
-                const bool truncated = (raw.size() > kCap);
-                const QByteArray body = truncated ? raw.left(kCap) : raw;
-                if (body.contains('\0')) {
-                    newFilesHtml += QStringLiteral(
-                                "<span style='color: %1;'>diff --git a/%2 b/%2"
-                                " (binary, %3 bytes)</span>\n")
-                                .arg(lth.ansi[3].name(), rel.toHtmlEscaped())
-                                .arg(QFileInfo(abs).size());
-                    continue;
-                }
-                const QStringList bodyLines = QString::fromUtf8(body).split('\n');
-                newFilesHtml += QStringLiteral(
-                            "<span style='color: %1;'>diff --git a/%2 b/%2</span>\n"
-                            "<span style='color: %1;'>--- /dev/null</span>\n"
-                            "<span style='color: %1;'>+++ b/%2</span>\n")
-                            .arg(lth.ansi[3].name(), rel.toHtmlEscaped());
-                newFilesHtml += QStringLiteral(
-                            "<span style='color: %1;'>@@ -0,0 +1,%2 @@%3</span>\n")
-                            .arg(lth.ansi[4].name())
-                            .arg(bodyLines.size())
-                            .arg(truncated
-                                 ? QStringLiteral(" (truncated at 200 KB)")
-                                 : QString{});
-                const QString addColor = lth.ansi[2].name();
-                for (const QString &ln : bodyLines)
-                    newFilesHtml += QStringLiteral("<span style='color: %1;'>+%2</span>\n")
-                                .arg(addColor, ln.toHtmlEscaped());
-            }
-            if (shown < untracked.size())
-                newFilesHtml += QStringLiteral(
-                    "<span style='color: %1;'>… %2 more new files not shown — run "
-                    "git status in a terminal for the rest.</span>\n")
-                    .arg(lth.ansi[3].name())
-                    .arg(untracked.size() - shown);
-        }
-
-        // ANTS-6806 — name the uncommitted work the way its commit will be
-        // named: "<ID>: <summary>" per roadmap id the diff adds.
-        if (!roadmapPath.isEmpty()) {
-            const QStringList wip = reviewwip::lines(
-                state->diff, reviewwip::headlines(roadmapPath));
-            if (!wip.isEmpty()) {
-                section(QStringLiteral("Work in progress"));
-                constexpr int kMaxWipLines = 20;
-                for (int i = 0; i < wip.size() && i < kMaxWipLines; ++i) {
-                    const QString &w = wip.at(i);
-                    const qsizetype colon = w.indexOf(QStringLiteral(": "));
-                    html += QStringLiteral("<span style='color: %1;'>%2</span>%3\n")
-                                .arg(lth.ansi[4].name(), w.left(colon).toHtmlEscaped(),
-                                     w.mid(colon).toHtmlEscaped());
-                }
-                if (wip.size() > kMaxWipLines)
-                    html += QStringLiteral("<span style='color: %1;'>… %2 more</span>\n")
-                                .arg(lth.textSecondary.name())
-                                .arg(wip.size() - kMaxWipLines);
-                html += "\n";
-            }
-        }
-        if (!state->status.isEmpty()) {
-            section(QStringLiteral("Status"));
-            for (const QString &line : state->status.split('\n')) {
-                QString esc = line.toHtmlEscaped();
-                if (line.startsWith("##")) {
-                    html += QStringLiteral("<span style='color: %1;'>")
-                                .arg(lth.ansi[4].name()) + esc + "</span>\n";
-                } else if (line.startsWith("?? ")) {
-                    // Untracked new file — swap the cryptic ?? for a readable
-                    // NF marker; the path links to its New-files hunk.
-                    const QString rel = statusPath(line.mid(3));   // ANTS-6620
-                    html += QStringLiteral("<span style='color: %1;'>NF</span> ")
-                                .arg(lth.ansi[2].name())
-                         + fileLink(rel, line.mid(3))
-                         + countSuffix(rel) + "\n";
-                } else if (line.size() > 3) {
-                    // Porcelain short: 2 status chars + space + path. Keep the
-                    // status code as plain text; link the path to its diff
-                    // hunk. For renames ("old -> new") the target is the new
-                    // path, so link on that while keeping the full text shown.
-                    const QString code = line.left(3);
-                    const QString path = line.mid(3);
-                    const int arrow = path.indexOf(QStringLiteral(" -> "));
-                    const QString key =   // ANTS-6620 — unquoted
-                        statusPath(arrow >= 0 ? path.mid(arrow + 4) : path);
-                    html += code.toHtmlEscaped() + fileLink(key, path);
-                    // ANTS-3632 — size of the file as it stands now. Keyed on
-                    // the NEW path so a rename reports the file that exists.
-                    // A staged deletion ("D ") has no working-tree file, so
-                    // fileLineCount fails soft and no suffix is appended.
-                    html += countSuffix(key);
-                    html += "\n";
-                } else {
-                    html += esc + "\n";
-                }
-            }
-            html += "\n";
-        }
-        if (!state->unpushed.isEmpty()) {
-            section(QStringLiteral("Unpushed commits (current branch)"));
-            for (const QString &line : state->unpushed.split('\n'))
-                html += QStringLiteral("<span style='color: %1;'>")
-                            .arg(lth.ansi[3].name())
-                     + line.toHtmlEscaped() + "</span>\n";
-            html += "\n";
-        }
-        if (!state->branches.isEmpty()) {
-            section(QStringLiteral("Branches"));
-            // Each line: "<branch>\t<upstream>\t<track>\t<subject>".
-            // <track> is "[ahead 2, behind 1]" / "[gone]" / empty.
-            // Render as a simple monospaced summary so the user can
-            // scan ahead/behind across every local branch.
-            for (const QString &line : state->branches.split('\n')) {
-                if (line.trimmed().isEmpty()) continue;
-                const QStringList parts = line.split('\t');
-                const QString branch   = parts.value(0);
-                const QString upstream = parts.value(1);
-                const QString track    = parts.value(2);
-                const QString subject  = parts.value(3);
-                QString trackHtml;
-                if (track.contains("ahead") || track.contains("behind")) {
-                    trackHtml = QStringLiteral(" <span style='color: %1;'>%2</span>")
-                                    .arg(lth.ansi[3].name(), track.toHtmlEscaped());
-                } else if (track.contains("gone")) {
-                    trackHtml = QStringLiteral(" <span style='color: %1;'>%2</span>")
-                                    .arg(lth.ansi[1].name(), track.toHtmlEscaped());
-                } else if (upstream.isEmpty()) {
-                    trackHtml = QStringLiteral(" <span style='color: %1;'>"
-                                              "[no upstream]</span>")
-                                    .arg(lth.ansi[1].name());
-                }
-                html += QStringLiteral("<span style='color: %1;'>%2</span>%3 "
-                                      "<span style='color: %4;'>%5</span>\n")
-                            .arg(lth.ansi[4].name(), branch.toHtmlEscaped(),
-                                 trackHtml,
-                                 lth.textSecondary.name(), subject.toHtmlEscaped());
-            }
-            html += "\n";
-        }
-        if (!state->crossUnpushed.isEmpty()) {
-            section(QStringLiteral("Unpushed across all branches"));
-            for (const QString &line : state->crossUnpushed.split('\n'))
-                html += QStringLiteral("<span style='color: %1;'>")
-                            .arg(lth.ansi[3].name())
-                     + line.toHtmlEscaped() + "</span>\n";
-            html += "\n";
-        }
-        if (!state->diff.isEmpty()) {
-            section(QStringLiteral("Diff"));
-            // ANTS-1640 — normalise leading whitespace in the diffstat
-            // region so the file-list block sits flush against the left
-            // margin. git emits one leading space on every stat row +
-            // the summary row, but QTextEdit's HTML parser collapses
-            // it inconsistently inside <pre> (leading space after a
-            // close tag drops, mid-block space stays) — producing the
-            // ragged left edge the user reported 2026-05-19. Stripping
-            // is safe: git's right-padding of the path column preserves
-            // the `|` column alignment without the leading space.
-            // Switch off the moment we see the first `diff --git ` so
-            // patch-region context lines (which legitimately use a
-            // leading space to indicate "unchanged context") keep
-            // their semantics.
-            bool inStatRegion = true;
-            for (const QString &line : state->diff.split('\n')) {
-                const bool isHeader = line.startsWith("diff --git ");
-                if (inStatRegion && isHeader)
-                    inStatRegion = false;
-                // ANTS-1965/1966 — jump-target anchor immediately before
-                // each file's patch header, so Status / diffstat links
-                // land on the hunk.
-                if (isHeader) {
-                    const QString hp = diffHeaderPath(line);
-                    if (!hp.isEmpty())
-                        html += QStringLiteral("<a name='%1'></a>")
-                                    .arg(fileAnchorId(hp));
-                }
-                QString rendered = line;
-                if (inStatRegion) {
-                    int i = 0;
-                    while (i < rendered.size()
-                           && rendered.at(i) == QLatin1Char(' '))
-                        ++i;
-                    if (i > 0) rendered = rendered.mid(i);
-
-                    // Linkify the file name in a diffstat row
-                    // (`path | 12 ++--`). Preserve the column padding
-                    // around the name so the `|` alignment is unchanged.
-                    const int bar = rendered.indexOf(QLatin1Char('|'));
-                    if (bar > 0) {
-                        const QString pathPart = rendered.left(bar);
-                        const QString key = pathPart.trimmed();
-                        if (!key.isEmpty() && anchoredPaths.contains(key)) {
-                            const int lead = pathPart.indexOf(key);
-                            html += pathPart.left(lead).toHtmlEscaped()
-                                  + fileLink(key, key)
-                                  + pathPart.mid(lead + key.size())
-                                        .toHtmlEscaped()
-                                  + rendered.mid(bar).toHtmlEscaped() + "\n";
-                            continue;
-                        }
-                    }
-                }
-                QString esc = rendered.toHtmlEscaped();
-                if (line.startsWith('+') && !line.startsWith("+++"))
-                    html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[2].name()) + esc + "</span>\n";
-                else if (line.startsWith('-') && !line.startsWith("---"))
-                    html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[1].name()) + esc + "</span>\n";
-                else if (line.startsWith("@@"))
-                    html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[4].name()) + esc + "</span>\n";
-                else if (line.startsWith("diff ") || line.startsWith("index "))
-                    html += QStringLiteral("<span style='color: %1;'>").arg(lth.ansi[3].name()) + esc + "</span>\n";
-                else
-                    html += esc + "\n";
-            }
-            if (state->diffTruncated)   // ANTS-5059
-                html += QStringLiteral(
-                    "<span style='color: %1;'>… diff truncated at 1 MiB — run "
-                    "git diff in a terminal for the rest.</span>\n")
-                    .arg(lth.ansi[3].name());
-        }
-        html += newFilesHtml;   // rendered above, before Status
-
-        if (state->status.isEmpty() && state->diff.isEmpty() &&
-            state->unpushed.isEmpty() && state->branches.isEmpty() &&
-            state->crossUnpushed.isEmpty()) {
-            html += QStringLiteral(
-                "<span style='color: %1;'>No status, diff, or unpushed commits "
-                "to report.</span>\n"
-                "<span style='color: %2;'>If you expected changes here, check "
-                "that `git status` works in this directory:\n  %3</span>\n")
-                .arg(lth.ansi[3].name(), lth.textSecondary.name(),
-                     state->cwd.toHtmlEscaped());
-        }
-        html += "</pre>";
-
-        // 0.7.37 — preserve scroll position across live refreshes. The
-        // 0.7.32 live-update path called setHtml unconditionally on every
-        // probe completion (every git change, every 300ms debounce
-        // window), which resets the QTextEdit document and snaps the
-        // scroll bar back to the top. On a long diff with active live
-        // updates the dialog became unscrollable — every flick of the
-        // wheel races with the next refresh. User report 2026-04-25:
-        // "the constant resetting of the text means that if I scroll, it
-        // resets to the beginning every refresh."
+        // finalize and runAsync are built afresh every refresh round, around
+        // that round's `state`. Per-dialog state goes above runProbes.
         //
-        // Two-layer fix:
-        //   (1) Skip setHtml entirely when the rendered HTML is byte-
-        //       identical to the last render (the common case — branch
-        //       metadata refreshes that don't change anything visible).
-        //       Preserves selection, cursor, AND scroll byte-perfectly.
-        //   (2) When content does change, capture vertical/horizontal
-        //       scroll positions before setHtml and restore them
-        //       (clamped to the new max so a shorter render after a
-        //       commit doesn't over-scroll). Selection is lost in this
-        //       branch — Qt re-parses HTML into a fresh QTextDocument —
-        //       but the dialog still feels stable.
-        if (*lastHtml == html) {
-            return;
-        }
-        const bool isFirstRender = lastHtml->isEmpty();
-        *lastHtml = html;
+        // Finalizer: called once per probe. When pending hits 0, render
+        // the full HTML.
+        auto finalize = [state, dlgGuard, viewerGuard, copyGuard,
+                         liveStatusGuard, themeName, lastHtml, generation,
+                         lastRaw, roadmapPath]() {
+            if (--state->pending > 0) return;
+            if (!dlgGuard || !viewerGuard) return;
+            // ANTS-5059 — a newer round has started; its render wins.
+            if (state->generation != *generation) return;
+            if (liveStatusGuard) {
+                liveStatusGuard->setText(QStringLiteral(
+                    "● live — auto-refresh on git changes"));
+                liveStatusGuard->setStyleSheet(
+                    QStringLiteral("color: %1; font-size: 11px;")
+                        .arg(Themes::byName(themeName).ansi[2].name()));
+            }
 
-        QScrollBar *vbar = viewerGuard->verticalScrollBar();
-        QScrollBar *hbar = viewerGuard->horizontalScrollBar();
-        const int vPos = (vbar && !isFirstRender) ? vbar->value() : 0;
-        const int hPos = (hbar && !isFirstRender) ? hbar->value() : 0;
+            // ANTS-5059 — skip the build when no probe's output changed. Not when
+            // untracked files are listed: their content is read from disk below,
+            // and an edit to one changes nothing a probe reports.
+            const QStringList untracked = untrackedFiles(state->status);
+            const bool listsUntracked = !untracked.isEmpty();
+            const QString rawKey = state->status + QChar(0x1f) + state->diff
+                + QChar(0x1f) + state->unpushed + QChar(0x1f) + state->branches
+                + QChar(0x1f) + state->crossUnpushed + QChar(0x1f) + state->topLevel;
+            if (!listsUntracked && !lastHtml->isEmpty() && *lastRaw == rawKey)
+                return;
+            *lastRaw = rawKey;
 
-        viewerGuard->setHtml(html);
+            const QString html = renderHtml(state.get(), untracked,
+                                            Themes::byName(themeName),
+                                            roadmapPath);
 
-        if (vbar && !isFirstRender) vbar->setValue(std::min(vPos, vbar->maximum()));
-        if (hbar && !isFirstRender) hbar->setValue(std::min(hPos, hbar->maximum()));
+            // 0.7.37 — preserve scroll position across live refreshes. The
+            // 0.7.32 live-update path called setHtml unconditionally on every
+            // probe completion (every git change, every 300ms debounce
+            // window), which resets the QTextEdit document and snaps the
+            // scroll bar back to the top. On a long diff with active live
+            // updates the dialog became unscrollable — every flick of the
+            // wheel races with the next refresh. User report 2026-04-25:
+            // "the constant resetting of the text means that if I scroll, it
+            // resets to the beginning every refresh."
+            //
+            // Two-layer fix:
+            //   (1) Skip setHtml entirely when the rendered HTML is byte-
+            //       identical to the last render (the common case — branch
+            //       metadata refreshes that don't change anything visible).
+            //       Preserves selection, cursor, AND scroll byte-perfectly.
+            //   (2) When content does change, capture vertical/horizontal
+            //       scroll positions before setHtml and restore them
+            //       (clamped to the new max so a shorter render after a
+            //       commit doesn't over-scroll). Selection is lost in this
+            //       branch — Qt re-parses HTML into a fresh QTextDocument —
+            //       but the dialog still feels stable.
+            if (*lastHtml == html) {
+                return;
+            }
+            const bool isFirstRender = lastHtml->isEmpty();
+            *lastHtml = html;
 
-        if (copyGuard) {
-            // Wire the Copy button now that the data is known. This runs on
-            // every refresh whose HTML changed, so disconnect first: each
-            // render replaces the last one's handler instead of stacking.
-            // ANTS-5774 — only our own clicked handler: a bare disconnect()
-            // also cut Qt's style-cache cleanup on destroyed(), so the
-            // deleted button crashed the next qApp->setStyleSheet().
-            QObject::disconnect(copyGuard, &QPushButton::clicked, copyGuard, nullptr);
-            QObject::connect(copyGuard, &QPushButton::clicked, copyGuard, [state]() {
-                QString combined;
-                if (!state->status.isEmpty())
-                    combined += "# Status\n" + state->status + "\n\n";
-                if (!state->unpushed.isEmpty())
-                    combined += "# Unpushed (current branch)\n" + state->unpushed + "\n\n";
-                if (!state->branches.isEmpty())
-                    combined += "# Branches\n" + state->branches + "\n\n";
-                if (!state->crossUnpushed.isEmpty())
-                    combined += "# Unpushed across all branches\n"
-                              + state->crossUnpushed + "\n\n";
-                if (!state->diff.isEmpty())
-                    combined += "# Diff\n" + state->diff;
-                if (state->diffTruncated)   // ANTS-5059
-                    combined += QStringLiteral("\n[diff truncated at 1 MiB]\n");
-                clipboardguard::writeText(combined,
-                    clipboardguard::Source::Trusted);
-            });
-        }
-    };
+            QScrollBar *vbar = viewerGuard->verticalScrollBar();
+            QScrollBar *hbar = viewerGuard->horizontalScrollBar();
+            const int vPos = (vbar && !isFirstRender) ? vbar->value() : 0;
+            const int hPos = (hbar && !isFirstRender) ? hbar->value() : 0;
 
-    // Spawn one async QProcess per probe (still inside runProbes, so one
-    // runAsync per refresh round). Each one writes into its
-    // slot on the shared ProbeState when it finishes, then calls
-    // finalize(). No blocking on the UI thread.
-    // ANTS-5059 — parented to the dialog, not the caller: closing it kills
-    // the probes, and their callbacks cannot outlive it. ANTS-5128 — via
-    // the ProbeHost child, which does the killing before they are
-    // destroyed rather than leaving it to ~QProcess.
-    // ANTS-6515 — stdout is read as git writes it, so QProcess never holds
-    // a whole diff. With `cut` set, at most kMaxProbeBytes are kept, ending
-    // at a line boundary, and *cut says the rest was dropped.
-    auto runAsync = [dialog, probeHost, cwd, gitEnv, finalize, roundProcs](
-                                                    const QStringList &args,
-                                                    QString ProbeState::*slot,
-                                                    ProbeState *st,
-                                                    bool ProbeState::*cut = nullptr) {
-        constexpr qsizetype kMaxProbeBytes = 1024LL * 1024;
-        auto *p = new QProcess(probeHost);
-        roundProcs->append(p);
-        p->setWorkingDirectory(cwd);
-        p->setProcessEnvironment(gitEnv);
-        p->setProgram("git");
-        p->setArguments(args);
-        QPointer<QProcess> pg = p;
-        auto st_ptr = st;  // raw — lifetime is held by the shared_ptr
-                           // captured through `finalize`
-        auto out = std::make_shared<QByteArray>();
-        auto over = std::make_shared<bool>(false);
-        auto take = [pg, out, over, capped = cut != nullptr]() {
-            if (!pg) return;
-            const QByteArray chunk = pg->readAllStandardOutput();
-            const qsizetype room = capped ? kMaxProbeBytes - out->size() : chunk.size();
-            if (chunk.size() > room) *over = true;
-            if (room > 0) out->append(chunk.constData(), std::min(room, chunk.size()));
+            viewerGuard->setHtml(html);
+
+            if (vbar && !isFirstRender) vbar->setValue(std::min(vPos, vbar->maximum()));
+            if (hbar && !isFirstRender) hbar->setValue(std::min(hPos, hbar->maximum()));
+
+            if (copyGuard) wireCopyButton(copyGuard, state);
         };
-        QObject::connect(p, &QProcess::readyReadStandardOutput, dialog, take);
-        QObject::connect(p,
-            QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), dialog,
-            [st_ptr, slot, cut, pg, out, over, take, finalize](int /*code*/,
-                                                              QProcess::ExitStatus /*es*/) {
-                take();
-                if (cut && *over) {
-                    const qsizetype nl = out->lastIndexOf('\n');
-                    if (nl > 0) out->truncate(nl);
-                    st_ptr->*cut = true;
-                }
-                st_ptr->*slot = QString::fromUtf8(*out).trimmed();
-                if (pg) pg->deleteLater();
-                finalize();
-            });
-        // ANTS-5109 — only a failed start finishes here: that is the one error
-        // after which finished() never fires. For a crash or a timeout Qt
-        // emits errorOccurred AND finished, so both handlers ran finalize().
-        QObject::connect(p, &QProcess::errorOccurred, dialog,
-            [pg, finalize](QProcess::ProcessError e) {
-                if (e != QProcess::FailedToStart) return;
-                if (pg) pg->deleteLater();
-                finalize();
-            });
-        HostExec::start(*p);
-    };
 
-    // ANTS-6620 — core.quotePath=false: a non-ASCII path is printed as it
-    // is, so the Status, diffstat and `diff --git` header keys all match.
-    // ANTS-6983 — status.relativePaths=false: status paths are repo-root
-    // relative, as the diff's are, when the dialog opens in a subfolder.
-    runAsync({"-c", "core.quotePath=false", "-c", "status.relativePaths=false",
-              "status", "-b", "--short"},
-             &ProbeState::status, state.get());
-    runAsync({"rev-parse", "--show-toplevel"}, &ProbeState::topLevel, state.get());
-    runAsync({"-c", "core.quotePath=false", "diff", "--stat", "--patch", "HEAD"},
-             &ProbeState::diff, state.get(),
-             &ProbeState::diffTruncated);
-    runAsync({"log", "--oneline", "--decorate", "@{u}..HEAD"},   &ProbeState::unpushed, state.get());
+        // Binds this round's shared pieces to startProbe; called only below.
+        auto runAsync = [&](const QStringList &args, QString ProbeState::*slot,
+                            ProbeState *st, bool ProbeState::*cut = nullptr) {
+            startProbe(dialog, probeHost, cwd, gitEnv, finalize, *roundProcs,
+                       args, slot, st, cut);
+        };
 
-    // 0.7.32 — branch-aware sections. for-each-ref reports every
-    // local branch with its upstream + ahead/behind. The
-    // --branches --not --remotes log lists every commit reachable
-    // from any local branch but NOT reachable from any remote-
-    // tracking branch — i.e. unpushed work across every branch,
-    // not just HEAD's lineage. ANTS-5109 — with no remote-tracking refs
-    // at all, --not --remotes excludes nothing and the log is the whole
-    // history, re-read on every refresh; the count caps it.
-    runAsync({"for-each-ref", "refs/heads",
-              "--format=%(refname:short)\t%(upstream:short)\t"
-              "%(upstream:track)\t%(subject)"},
-             &ProbeState::branches, state.get());
-    runAsync({"log", "--branches", "--not", "--remotes",
-              "--oneline", "--decorate", "--max-count=200"},
-             &ProbeState::crossUnpushed, state.get());
+        // ANTS-6620 — core.quotePath=false: a non-ASCII path is printed as it
+        // is, so the Status, diffstat and `diff --git` header keys all match.
+        // ANTS-6983 — status.relativePaths=false: status paths are repo-root
+        // relative, as the diff's are, when the dialog opens in a subfolder.
+        runAsync({"-c", "core.quotePath=false", "-c", "status.relativePaths=false",
+                  "status", "-b", "--short"},
+                 &ProbeState::status, state.get());
+        runAsync({"rev-parse", "--show-toplevel"}, &ProbeState::topLevel, state.get());
+        runAsync({"-c", "core.quotePath=false", "diff", "--stat", "--patch", "HEAD"},
+                 &ProbeState::diff, state.get(),
+                 &ProbeState::diffTruncated);
+        runAsync({"log", "--oneline", "--decorate", "@{u}..HEAD"},   &ProbeState::unpushed, state.get());
+
+        // 0.7.32 — branch-aware sections. for-each-ref reports every
+        // local branch with its upstream + ahead/behind. The
+        // --branches --not --remotes log lists every commit reachable
+        // from any local branch but NOT reachable from any remote-
+        // tracking branch — i.e. unpushed work across every branch,
+        // not just HEAD's lineage. ANTS-5109 — with no remote-tracking refs
+        // at all, --not --remotes excludes nothing and the log is the whole
+        // history, re-read on every refresh; the count caps it.
+        runAsync({"for-each-ref", "refs/heads",
+                  "--format=%(refname:short)\t%(upstream:short)\t"
+                  "%(upstream:track)\t%(subject)"},
+                 &ProbeState::branches, state.get());
+        runAsync({"log", "--branches", "--not", "--remotes",
+                  "--oneline", "--decorate", "--max-count=200"},
+                 &ProbeState::crossUnpushed, state.get());
     };  // close runProbes lambda
 
     // Initial probe spawn — populates the dialog right after show().
