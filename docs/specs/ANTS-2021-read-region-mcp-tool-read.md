@@ -238,9 +238,9 @@ private-key block becomes `[REDACTED:private_key]`. Block state is tracked
 from the file's first line, so a region that starts inside a block is
 blanked too. A line longer than the read keeps is still scanned whole for
 block markers, of any length. Redaction reads 4 KiB past the cut, so a
-secret that starts before the clip is matched whole, except a jwt whose
-first two segments pass 4 KiB. On a cut line whose kept bytes end inside a
-URL password, the password is blanked to the cut. Redaction runs before the
+secret that starts before the clip is matched whole. On a cut line whose
+kept bytes end inside a URL password or a jwt, that secret is blanked to the
+cut. Redaction runs before the
 per-line clip and before the byte cap is charged, and keeps one output line
 per file line. An agent that edits a
 file it read this way sees the labels, not the secrets.

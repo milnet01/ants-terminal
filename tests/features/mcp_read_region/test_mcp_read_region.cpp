@@ -709,3 +709,32 @@ TEST(McpReadRegion, Ants7125LongSecretPastTheLookAheadStillBlanks) {
             << "offset " << c.offset << " label " << c.label;
     }
 }
+
+// ANTS-7135 — a jwt that starts before the clip but whose kept bytes end
+// inside it matches no scrub() rule, so the cut line blanks it from its
+// header on. With max_bytes 200 the kept head is 4297 bytes: the cut lands
+// in the header, in the payload, and 6 bytes into the signature, short of
+// the 10 the jwt rule needs.
+TEST(McpReadRegion, Ants7135LongJwtPastTheLookAheadStillBlanks) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString head = QString(180, QChar('x')) + " ";
+    const QString shortPart = "eyJ" + QString(20, QChar('h'));
+    const QStringList jwts = {
+        "eyJ" + QString(5000, QChar('A')) + ".eyJpayload0123.sig0123456789",
+        shortPart + ".eyJ" + QString(5000, QChar('P')) + ".sig0123456789",
+        shortPart + ".eyJ" + QString(4082, QChar('P')) + "." + QString(40, QChar('S')),
+    };
+    for (int i = 0; i < jwts.size(); ++i) {
+        const QString p = writeFile(dir, QStringLiteral("j%1.txt").arg(i),
+                                    {head + jwts[i] + " tail"});
+        ReadRegion::Options o = lineOpts(1, 1);
+        o.maxBytes = 200;
+        o.redactSecrets = true;
+        const QJsonObject env = ReadRegion::extract(p, o);
+        const QStringList got = linesOf(env);
+        ASSERT_EQ(got.size(), 1) << "case " << i;
+        EXPECT_EQ(got[0], head + "[REDACTED:jwt]") << "case " << i;
+        EXPECT_EQ(env.value("redacted").toInt(), 1) << "case " << i;
+    }
+}

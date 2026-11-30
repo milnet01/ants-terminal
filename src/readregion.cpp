@@ -737,9 +737,10 @@ private:
 // ANTS-7017 — bytes read past max_bytes + 1 with redaction on, so scrub()
 // sees a secret that starts before the clip whole and the clip never leaves
 // its unmatched head. Every shape scrub() knows needs under 100 bytes past
-// where its secret starts, but two: a URL password, whose closing '@' can lie
-// past this (blankOpenUrlPassword), and a jwt whose first two segments are
-// longer than this.
+// where its secret starts, but two, which a cut line blanks to its end
+// instead: a URL password, whose closing '@' can lie past this
+// (blankOpenUrlPassword), and a jwt whose first two segments are longer than
+// this (blankOpenJwt).
 constexpr qint64 kRedactLookAhead = 4096;
 
 // ANTS-7125 — on a cut line, text that ends inside scrub()'s url_credentials
@@ -753,6 +754,19 @@ int blankOpenUrlPassword(QString &text) {
     if (!m.hasMatch()) return 0;
     text.replace(m.capturedStart(1), m.capturedLength(1),
                  QStringLiteral("[REDACTED:url_credentials]"));
+    return 1;
+}
+
+// ANTS-7135 — on a cut line, text that ends inside scrub()'s jwt shape, a
+// header with its payload or signature unfinished, is blanked from the
+// header on. Returns the number blanked (0 or 1).
+int blankOpenJwt(QString &text) {
+    if (!text.contains(QStringLiteral("eyJ"))) return 0;
+    static const QRegularExpression kOpen(QStringLiteral(
+        "\\beyJ[A-Za-z0-9_\\-]{10,}(?:\\.(?:eyJ[A-Za-z0-9_\\-]*(?:\\.[A-Za-z0-9_\\-]*)?)?)?$"));
+    const QRegularExpressionMatch m = kOpen.match(text);
+    if (!m.hasMatch()) return 0;
+    text.replace(m.capturedStart(), m.capturedLength(), QStringLiteral("[REDACTED:jwt]"));
     return 1;
 }
 
@@ -991,7 +1005,7 @@ QJsonObject extract(const QString &absPath, const Options &opts) {
                 SecretRedact::Result r = SecretRedact::scrub(text);
                 text = std::move(r.text);
                 lineRedacted = r.redactedCount;
-                if (cut) lineRedacted += blankOpenUrlPassword(text);
+                if (cut) lineRedacted += blankOpenUrlPassword(text) + blankOpenJwt(text);
             }
             if (lineRedacted > 0) raw = text.toUtf8();
         }
