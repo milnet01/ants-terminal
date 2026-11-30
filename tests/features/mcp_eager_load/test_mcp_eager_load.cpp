@@ -289,7 +289,8 @@ TEST(McpEagerLoad, Ants6325HiddenArgumentSentAsTextIsHonoured) {
 // ANTS-5725 — an always-loaded verb's wire schema leaves out the arguments
 // used in under 5% of its calls (user decision, 2026-10-16). Each is still
 // accepted: tool_info {name} lists it, and passing it raises no ignored_args.
-// Measured with tools/mcp-arg-usage-survey.py on 2026-10-22.
+// Measured with tools/mcp-arg-usage-survey.py on 2026-10-22. ANTS-6760 adds
+// the two roadmap verbs, whose descriptions then name "Rarer arguments".
 TEST(McpEagerLoad, Ants5725RareArgumentsLeaveTheWire) {
     ClaudeIntegration ci;
     const QJsonArray tools =
@@ -316,6 +317,29 @@ TEST(McpEagerLoad, Ants5725RareArgumentsLeaveTheWire) {
         {"read_region",
          {"call_sequence", "compact", "etag_match", "fields", "max_bytes", "raw", "tail_lines"},
          {"path", "start_line", "end_line", "section", "max_line_bytes", "symbol"}},
+        // ANTS-6760 — measured 2026-11-30.
+        {"roadmap_log",
+         {"accept_ambiguous_rematch", "accept_text_loss", "after_section", "amendments",
+          "anchor", "backup_to", "before_id", "before_section", "cells",
+          "clear_placeholder_source", "commit_evidence", "dry_run", "element_position",
+          "evidence", "field", "force", "header", "id_hint", "id_prefix", "id_strategy",
+          "intro_body", "legend", "level", "max_planned", "minor", "pass", "plan_id",
+          "planned_filter", "position", "preamble", "prefix_hint", "sample_limit",
+          "sort_col", "stable_id", "strip_runs", "targets", "title", "type",
+          "unknown_section", "value"},
+         {"caller_cwd", "op", "id", "note", "to_status", "fields", "section", "status",
+          "source", "kind", "headline", "body", "layman", "locators", "lanes",
+          "new_text", "bullets", "return", "old_text"}},
+        {"roadmap_query",
+         {"body_match_regex", "check_sync", "encoding", "etag_match", "filter",
+          "include_body", "include_narrator_bullets", "include_section_etags",
+          "include_section_headers", "kind", "max_results", "q", "range", "scope",
+          "section_etag_match", "shipped_since", "shipped_until", "since", "slugs_only",
+          "source", "source_group", "stale_days", "until", "version", "whole_word",
+          "with_titles"},
+         {"caller_cwd", "ids", "status", "id", "bullet_fields", "mode", "max_body_bytes",
+          "query", "limit", "body_match", "fields", "regex", "compact", "body_from_end",
+          "section", "offset"}},
     };
     for (const auto &row : rows) {
         const QString verb = QString::fromLatin1(row.verb);
@@ -324,6 +348,13 @@ TEST(McpEagerLoad, Ants5725RareArgumentsLeaveTheWire) {
         for (const QString &a : row.hidden)
             EXPECT_FALSE(props.contains(a)) << row.verb << "/" << a.toStdString()
                                             << " is still on the wire";
+        for (const auto &v : tools) {
+            if (v.toObject().value(QStringLiteral("name")).toString() == verb) {
+                EXPECT_TRUE(v.toObject().value(QStringLiteral("description")).toString()
+                                .contains(QStringLiteral("Rarer arguments")))
+                    << row.verb << "'s description does not say where its hidden arguments are";
+            }
+        }
         for (const QString &a : row.kept)
             EXPECT_TRUE(props.contains(a)) << row.verb << "/" << a.toStdString()
                                            << " was hidden but is used in 5% or more of calls";

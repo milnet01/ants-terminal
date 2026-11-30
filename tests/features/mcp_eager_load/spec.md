@@ -64,7 +64,9 @@ deferred: most sessions call them rarely.
 - **ANTS-5725** — on the wire, `workspace_search`, `file_outline` and
   `read_region` leave out each argument used in under 5% of their calls
   (user decision, 2026-10-16; measured with `tools/mcp-arg-usage-survey.py`
-  on 2026-10-22). Every argument at 5% or more stays. A hidden argument is
+  on 2026-10-22). Since ANTS-6760, `roadmap_log` and `roadmap_query` do the
+  same (measured 2026-11-30), and their descriptions say rarer arguments are
+  in `tool_info`. Every argument at 5% or more stays. A hidden argument is
   still listed by `tool_info {name}` and still in the accepted set the
   dispatcher reads, so passing it is not refused. Breaks if the
   hiding reaches the saved list, or if a kept argument is dropped.
