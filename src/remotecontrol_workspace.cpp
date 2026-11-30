@@ -1024,33 +1024,74 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // Checked every 2048 events so the timer cost is negligible.
     // ANTS-6245 — the fallback's scan moves this deadline on.
     qint64 totalBudgetMs = static_cast<qint64>(budgetMs) * 2;
-    // Once the parse budget is blown the rest of the stream is ignored; rg
-    // itself stays bounded by its own wall budget.
-    const auto onLine = rcRgEventReader(wall, totalBudgetMs, scanCounter,
-                                        parseBudgetExceeded,
-                                        [&](const QJsonObject &ev) {
+    // ANTS-6254 — every event goes through onEvent, which counts what every
+    // mode counts and hands the event's type and `data` to this call's
+    // capture. Each mode has its own capture, chosen once before the scan.
+    // The three row-eliminating flags are exclusive (ANTS-6252), so the choice
+    // has no order; count_only takes the rows capture and emits none of its
+    // rows.
+    std::function<void(const QString &evType, const QJsonObject &data)> capture;
+    const auto onEvent = [&](const QJsonObject &ev) {
         const QString evType = ev.value("type").toString();
+        if (evType == QLatin1String("begin"))
+            ++filesWithMatches;   // ANTS-3537: one begin per matched file
+        else if (evType == QLatin1String("match"))
+            ++seenMatchEvents;
+        capture(evType, ev.value("data").toObject());
+    };
 
+    // ANTS-3549 — files_only: the path comes from the begin event (rg emits
+    // exactly one per matched file), which opens a fresh per-file count slot
+    // for the matches that follow. No row is built and nothing here is
+    // capped, so a file's count reflects ALL its matches, not just the first N.
+    const auto captureFiles = [&](const QString &evType, const QJsonObject &data) {
+        if (evType == QLatin1String("begin")) {
+            filesOnlyCurIdx = filesOnlyOrder.size();
+            filesOnlyOrder.append(rcRgEventPath(data, rootCanonical));
+            filesOnlyHits.append(0);
+        } else if (evType == QLatin1String("match") && filesOnlyCurIdx >= 0) {
+            ++filesOnlyHits[filesOnlyCurIdx];
+        }
+    };
+
+    // ANTS-4388 — matches_only: harvest the distinct matched substrings. rg
+    // --json already carries each match's own text in data.submatches[].match,
+    // so no second scan and no `-o` invocation. The max_results ROW cap is
+    // never reached on purpose: the whole defect was that a 3-string answer
+    // was truncated at 15 rows with no way to tell whether a fourth existed
+    // past the cut. `count` and `files_count` therefore come from the full
+    // uncapped scan, as count_only's `count` already does.
+    const auto captureDistinct = [&](const QString &evType, const QJsonObject &data) {
+        if (evType != QLatin1String("match")) return;
+        const QString mpath = rcRgEventPath(data, rootCanonical);
+        const QJsonArray subs = data.value("submatches").toArray();
+        for (const auto &sv : subs) {
+            const QString mtext =
+                sv.toObject().value("match").toObject()
+                  .value("text").toString();
+            if (mtext.isEmpty()) continue;
+            int idx = distinctIndex.value(mtext, -1);
+            if (idx < 0) {
+                idx = distinctOrder.size();
+                distinctIndex.insert(mtext, idx);
+                distinctOrder.append(mtext);
+                distinctHits.append(0);
+                distinctFiles.append(QSet<QString>());
+            }
+            ++distinctHits[idx];
+            distinctFiles[idx].insert(mpath);
+        }
+    };
+
+    // The rows: every mode not above, count_only included.
+    const auto captureRows = [&](const QString &evType, const QJsonObject &data) {
         // ANTS-1304: file boundaries reset context tracking — a context
         // event in file B never belongs to a match in file A.
         if (evType == QLatin1String("begin") ||
             evType == QLatin1String("end")) {
-            if (evType == QLatin1String("begin")) {
-                ++filesWithMatches;   // ANTS-3537: one begin per matched file
-                if (filesOnly) {
-                    // ANTS-3549 — capture the path from the begin event (rg
-                    // emits exactly one per matched file) and open a fresh
-                    // per-file count slot for the matches that follow.
-                    filesOnlyCurIdx = filesOnlyOrder.size();
-                    filesOnlyOrder.append(rcRgEventPath(
-                        ev.value("data").toObject(), rootCanonical));
-                    filesOnlyHits.append(0);
-                }
-            }
             if (lastPerFile > 0) {
                 if (evType == QLatin1String("begin")) {
-                    filePath = rcRgEventPath(ev.value("data").toObject(),
-                                             rootCanonical);
+                    filePath = rcRgEventPath(data, rootCanonical);
                     fileTotal   = 0;
                     // Spelled so the scrape tests' anchor on the row cap
                     // below stays that line's alone.
@@ -1071,7 +1112,6 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         // file or out-of-window; append to lastMatch.context_after if
         // within +N of its line.
         if (evType == QLatin1String("context") && context > 0) {
-            const QJsonObject data = ev.value("data").toObject();
             const int ctxLine = data.value("line_number").toInt();
             QString ctxText = data.value("lines").toObject().value("text").toString();
             if (ctxText.endsWith(QLatin1Char('\n'))) ctxText.chop(1);
@@ -1095,46 +1135,8 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         }
 
         if (evType != QLatin1String("match")) return;
-        ++seenMatchEvents;
-        // ANTS-3549 — files_only: attribute the match to its file and skip
-        // building the row. The increment sits BEFORE the max_results cap so
-        // a file's count reflects ALL its matches, not just the first N.
-        if (filesOnly) {
-            if (filesOnlyCurIdx >= 0) ++filesOnlyHits[filesOnlyCurIdx];
-            return;
-        }
-        // ANTS-4388 — harvest the distinct matched substrings. rg --json
-        // already carries each match's own text in data.submatches[].match,
-        // so no second scan and no `-o` invocation. Placed BEFORE the
-        // max_results cap on purpose: that cap counts ROWS, and the whole
-        // defect is that a 3-string answer was truncated at 15 rows with no
-        // way to tell whether a fourth existed past the cut. `count` and
-        // `files_count` therefore come from the full uncapped scan, as
-        // count_only's `count` already does.
-        if (matchesOnly) {
-            const QJsonObject mdata = ev.value("data").toObject();
-            const QString mpath = rcRgEventPath(mdata, rootCanonical);
-            const QJsonArray subs = mdata.value("submatches").toArray();
-            for (const auto &sv : subs) {
-                const QString mtext =
-                    sv.toObject().value("match").toObject()
-                      .value("text").toString();
-                if (mtext.isEmpty()) continue;
-                int idx = distinctIndex.value(mtext, -1);
-                if (idx < 0) {
-                    idx = distinctOrder.size();
-                    distinctIndex.insert(mtext, idx);
-                    distinctOrder.append(mtext);
-                    distinctHits.append(0);
-                    distinctFiles.append(QSet<QString>());
-                }
-                ++distinctHits[idx];
-                distinctFiles[idx].insert(mpath);
-            }
-            return;
-        }
         // ANTS-3547 — offset cursor: skip the first `offset` matches. Placed
-        // after ++seenMatchEvents (the total count stays uncapped and
+        // after onEvent's ++seenMatchEvents (the total count stays uncapped and
         // offset-independent) and before the max_results cap (offset pages
         // within the same cap). Context lines buffered for a skipped match are
         // bounded out by the per-match line-distance filter when the first
@@ -1147,7 +1149,6 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
             if (matches.size() >= maxResults) { truncated = true; return; }
         }
 
-        const QJsonObject data = ev.value("data").toObject();
         const QString path = rcRgEventPath(data, rootCanonical);
         const int lineNo = data.value("line_number").toInt();
         QString text = data.value("lines").toObject().value("text").toString();
@@ -1189,7 +1190,16 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
             matches.removeAt(rowsStart);
             --lastMatchIdx;
         }
-    });
+    };
+
+    if (filesOnly) capture = captureFiles;
+    else if (matchesOnly) capture = captureDistinct;
+    else capture = captureRows;
+
+    // Once the parse budget is blown the rest of the stream is ignored; rg
+    // itself stays bounded by its own wall budget.
+    const auto onLine = rcRgEventReader(wall, totalBudgetMs, scanCounter,
+                                        parseBudgetExceeded, onEvent);
 
     // ANTS-3716 § 2.4 — the process run (start, budget, hard kill, stderr cap)
     // lives in rcRunRg() so `cited_by` shares one rg call site (INV-9). The
