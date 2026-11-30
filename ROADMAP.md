@@ -113107,7 +113107,7 @@ worked after these.
   Source: found-while-fixing-ANTS-6269-2026-11-15.
   Lanes: mcp-content-verbs.
 
-- 📋 [ANTS-6816] **One shared refusal builder for the roadmap and state verbs' {ok, code, error} envelopes.**
+- ✅ [ANTS-6816] **One shared refusal builder for the roadmap and state verbs' {ok, code, error} envelopes.**
   L21 LOW (dup:56e49d79f856, 7eee97b9aad0, 284680dfe2ad). The same
   {ok:false, code, error} builder is a local rlErr lambda in
   remotecontrol_roadmap_log.cpp, _log_batch.cpp and _query_verb.cpp,
@@ -113128,6 +113128,12 @@ worked after these.
   missing_field and no_roadmap; the rest do not. Groups
   dup:ba84c75706b4, dup:9270fc723cca, dup:993a5fc2459b,
   dup:f41971a4b6b2.
+  2026-11-30: shipped. Most builders had already moved onto mcp::refusal
+  / rlErr in later passes. The rest: the append example builder (two
+  copies) is rcdetail::rlAppendErr; the three matched/suggestions
+  builders are rcdetail::rlMatchErr; two rename-only wrappers became
+  direct calls. pbErr keeps its own `hint` on top of rlErr. Reply bytes
+  unchanged; full suite green.
   **Layman:** The roadmap tools build their error replies in many separate copies; make them share one.
   Kind: refactor.
   Source: review-readability-2026-10-22 L21.
