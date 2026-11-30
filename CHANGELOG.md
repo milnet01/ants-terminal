@@ -27,6 +27,10 @@ for security-relevant changes.
 
 ### Changed
 
+- **Code tidy-up: `roadmap_log`'s flip_batch keeps its store write in a function of its own, so the command reads step by step. No change in behaviour.** (ANTS-6246)
+
+- **Code tidy-up: `workspace_search`'s settings and pattern helpers live beside the search code instead of in the roadmap batch file. No change in behaviour.** (ANTS-6248)
+
 - **Four leftover copies of roadmap parsing and store code now call the shared helpers** (ANTS-6965)
 
 - **get_text refuses with code no_window when no terminal resolves, as recent_errors and last_selection do** (ANTS-6945)
@@ -163,6 +167,8 @@ for security-relevant changes.
   The next query reads the files again.
 
 ### Fixed
+
+- **`spec_conformance` reports a code fence that never closes as an `unterminated_fence` candidate on the fence's line, instead of stopping the scan with no report.** (ANTS-6652)
 
 - **`audit_run` refuses with `bad_args`, naming the conflict, when `paths` is given with a scope that builds its own file list (`full`, `files`, `branch-diff`, `since-last-run`, `since-tag:<t>`), instead of scanning other files and reporting success.** (ANTS-6897)
 

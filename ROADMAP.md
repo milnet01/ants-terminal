@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7163 -->
+<!-- ants-roadmap-id-high-water: ANTS=7165 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -99283,7 +99283,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (bug).
   Lanes: chrome-widgets.
 
-- 🚧 [ANTS-6626] **Fix the smaller bugs the 2026-11-06 reviews found in claude-integration.**
+- ✅ [ANTS-6626] **Fix the smaller bugs the 2026-11-06 reviews found in claude-integration.**
   23 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 83 `src/claudeintegration.cpp:2882` (Medium)
   - row 84 `src/claudeintegration.cpp:1426` (Medium)
@@ -99324,6 +99324,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   yet applied.
   2026-11-28: row 85 shipped in 70ef7440 (get_session_info framed as
   data; exempt set is token_usage, tool_info).
+  2026-11-30: all 23 rows closed (19 fixed and 1354/1357 already fixed
+  in 8c515d27, 1367 not a bug, row 85 in 70ef7440); left in-progress by
+  oversight.
   **Layman:** Small things in this part of Ants behave wrongly; each is listed in the item.
   Kind: review-fix.
   Source: review-code + review-readability 2026-11-06 (bug).
@@ -100112,7 +100115,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (bug).
   Lanes: shell-surface.
 
-- 🚧 [ANTS-6652] **Fix the smaller bugs the 2026-11-06 reviews found in spec-engines.**
+- ✅ [ANTS-6652] **Fix the smaller bugs the 2026-11-06 reviews found in spec-engines.**
   8 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 373 `featurecoverage.cpp:755-756` (Medium)
   - row 375 `specconformance.cpp:28-32` (Medium)
@@ -100133,6 +100136,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   2026-11-28: the user chose (a) for row 375: add a fourth candidate
   kind `unterminated_fence` and amend ANTS-4108 § 2.5's "exactly three".
   To build.
+  2026-11-30: row 375's remaining half built per the user's option (a):
+  unterminated_fence candidate, ANTS-4108 § 2.5 now four kinds, INV-10.
+  All 8 rows closed.
   **Layman:** Small things in this part of Ants behave wrongly; each is listed in the item.
   Kind: review-fix.
   Source: review-code + review-readability 2026-11-06 (bug).
@@ -101224,6 +101230,17 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Hiding secrets stays fast on lines full of quoted key markers.
   Kind: perf.
   Source: session-357 helper follow-ups 2026-11-30.
+
+- 📋 [ANTS-7165] **spec_conformance's detail text names its four candidate kinds, and the ANTS-4108 spec drops its stale fixture counts.**
+  Found building ANTS-6652 row 375 (2026-11-30): the verb's detail in
+  src/claudeintegration_docs.cpp names only the fence-with-no-table
+  candidate, so unterminated_fence is learnt from the envelope alone.
+  ANTS-4108 § 2.7's "engine lane, 10 fixtures" and "verb lane, 3
+  fixtures" are stale counts. Mind McpEagerLoad on the detail edit.
+  **Layman:** The help text for the spec-checking tool does not list the kinds of warning it can give, and its design document counts tests that have since grown.
+  Kind: doc-fix.
+  Source: self-found-2026-11-30 (ANTS-6652 fix).
+  Lanes: spec-engines.
 
 ### Readability (2026-11-06 review)
 
@@ -112048,7 +112065,7 @@ worked after these.
   Source: review-readability-2026-10-22 (L20-F14).
   Lanes: mcp-roadmap-query-log.
 
-- 📋 [ANTS-6246] **Move flip_batch's store path out of cmdRoadmapLogFlipBatch into its own member.**
+- ✅ [ANTS-6246] **Move flip_batch's store path out of cmdRoadmapLogFlipBatch into its own member.**
   From ANTS-6130. A complete store implementation sits between file
   step 6 and step 6.5 of cmdRoadmapLogFlipBatch
   (src/remotecontrol_roadmap_log_batch.cpp). Fix: a member that receives
@@ -112058,6 +112075,9 @@ worked after these.
   The 2026-11-06 reviews also found this: row 871
   `src/remotecontrol_roadmap_log_batch.cpp:690`. Details:
   docs/reviews/close-findings-2026-11-06.md.
+  Built as a file-local free function (rlFlipBatchToStore), not a
+  member: it calls no RemoteControl member, matching
+  rlAppendBatchToStore. cmdRoadmapLogFlipBatch 950 → 685 lines.
   **Layman:** One roadmap tool's main function holds a whole second implementation in its middle, so a reader loses the numbered steps.
   Kind: refactor.
   Source: review-readability-2026-10-22 (L21-F5).
@@ -112083,7 +112103,7 @@ worked after these.
   Source: review-readability-2026-10-22 (L21-F7).
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-6248] **Move the workspace_search constants and rcRunRg block out of the roadmap batch file into remotecontrol_workspace.cpp.**
+- ✅ [ANTS-6248] **Move the workspace_search constants and rcRunRg block out of the roadmap batch file into remotecontrol_workspace.cpp.**
   From ANTS-6130. The workspace_search block (kWorkspaceSearch*
   constants, resolveRootCanonical declarations) sits in
   src/remotecontrol_roadmap_log_batch.cpp. Its false forward-declaration
@@ -112092,6 +112112,8 @@ worked after these.
   McpWorkspaceSearch.WiringContract and two-anchor scrape windows may
   be order-dependent; check before moving.
   Hot reload: none needed.
+  rcRunRg no longer exists as a function, so only the constants and
+  pattern helpers moved.
   **Layman:** The time limits for code search live in a file about roadmap writes, where nobody would look for them.
   Kind: refactor.
   Source: review-readability-2026-10-22 (L21-F11).
@@ -113061,6 +113083,20 @@ worked after these.
   Kind: fix.
   Source: in-session-2026-11-25 (found doing ANTS-6244).
   Lanes: mcp-roadmap-query-log.
+
+- 📋 [ANTS-7164] **Remove workspace_search's dead wsErr, its repeated resolveRootCanonical declarations, the batch file's unused includes and the stale rcRunRg mentions.**
+  Found moving the block for ANTS-6248 (2026-11-30): wsErr in
+  src/remotecontrol_workspace.cpp has no caller; the moved block repeats
+  the two resolveRootCanonical declarations remotecontrol_internal.h
+  already holds; remotecontrol_roadmap_log_batch.cpp includes <limits>
+  and <tuple> and uses neither; rcRunRg is gone but src/remotecontrol.h's
+  comment, tests/features/cited_by/spec.md INV-14,
+  tests/features/co_change_family/spec.md and its test's comment still
+  name it.
+  **Layman:** Clear out a little leftover code and a few comments that name code which no longer exists.
+  Kind: refactor.
+  Source: self-found-2026-11-30 (ANTS-6248 move).
+  Lanes: mcp.
 
 ## Readability review 2026-10-22 — possible bugs to investigate
 
