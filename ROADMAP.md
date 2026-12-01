@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7195 -->
+<!-- ants-roadmap-id-high-water: ANTS=7197 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -74704,12 +74704,16 @@ suppression that survives line drift.
   Source: Vestige_Ants_MCP_Feedback.md (Vestige audit triage 2026-11-22).
   Lanes: audit-engine, claude-integration.
 
-- 📋 [ANTS-7154] **audit_run's whole-tree tool runs skip the folders a git repository ignores, as the audit dialog now does.**
+- ✅ [ANTS-7154] **audit_run's whole-tree tool runs skip the folders a git repository ignores, as the audit dialog now does.**
   Found fixing ANTS-6894 (2026-11-30). The dialog drops findings under
   AuditEngine::gitIgnoredDirs(); src/auditrunner.cpp's kExclusions is a
   fixed list and is not git-aware. Reuse gitIgnoredDirs + inIgnoredDir
   in the runner's finding filter. Check: a Vestige-shaped .ci-tools/
   folder in .gitignore yields no audit_run finding.
+  Shipped 2026-12-01: parseToolOutput drops a whole-tree finding in an
+  AuditEngine::gitIgnoredDirs folder before counting it. Checked on a
+  scratch repo with .ci-tools/ ignored: cppcheck alone reports
+  .ci-tools/tool.c; audit_run does not.
   **Layman:** The audit command other sessions call still scans folders git ignores, though the audit window no longer does.
   Kind: fix.
   Source: self-found-2026-11-30 (ANTS-6894 fix).
@@ -74752,6 +74756,27 @@ suppression that survives line drift.
   Kind: fix.
   Source: self-found-2026-11-30 (ANTS-6896 fix).
   Lanes: audit-engine.
+
+- 📋 [ANTS-7196] **audit_run does not count cppcheck's "Active checkers" information line as a finding.**
+  Measured 2026-12-01 on a scratch flat-layout repo: audit_run tools:["cppcheck"]
+  returned raw_count 2 for one real error. The second sample is
+  `nofile:0: information: Active checkers: 115/189 ... [checkersReport]`.
+  parseLocatedLine accepts it as a located line. Check: the same run
+  reports raw_count 1.
+  **Layman:** The audit command counts a cppcheck status message as if it were a problem in the code.
+  Kind: fix.
+  Source: self-found-2026-12-01 (ANTS-7154 check).
+  Lanes: auditrunner.
+
+- 📋 [ANTS-7197] **AuditRunOutputCap.SarifExcerptIsBounded passes when run after RunawayOutputIsCapped in one test_audit process.**
+  Measured 2026-12-01: ./test_audit --gtest_filter='AuditRunOutputCap.*' fails
+  SarifExcerptIsBounded every time ("no toolExecutionNotifications in the
+  SARIF"); ctest, which runs each test alone, passes it. Some state from
+  the first test reaches the second. Check: the filtered binary run passes.
+  **Layman:** One audit test passes on its own but fails when run straight after its neighbour, so it depends on test order.
+  Kind: fix.
+  Source: self-found-2026-12-01 (ANTS-7154 test run).
+  Lanes: auditrunner.
 
 ### ⚡ Other improvements (performance, security, optimisations)
 

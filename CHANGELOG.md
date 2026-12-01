@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`audit_run` leaves out findings in folders git ignores on a whole-project run, as the Audit window does; a run over named paths still reports them.** (ANTS-7154)
+
 - **The Roadmap window's Status menu lists the statuses in the same order as the count columns: Shipped, In progress, Planned, Considered, Dropped.** (ANTS-6908)
 
 - **`find_definition` replies leave out `truncated` and `walk_capped` when they are false, so a one-symbol lookup costs fewer tokens; `compact:false` restores them.** (ANTS-6871)
