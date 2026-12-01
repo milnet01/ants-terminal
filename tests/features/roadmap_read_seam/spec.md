@@ -24,7 +24,7 @@ changing what a record contains.
 | `Inv2BackendsAgree` | INV-2 | record-for-record equality, store vs the rendered file |
 | `Inv2Membership` | INV-2's membership half | `dropped` kept, `internal` kept, unfiled kept and last |
 | `Inv3Ceiling` | INV-3's refusal | one item over `kItemCeiling` refuses, exactly `kItemCeiling` does not |
-| `Inv3Latency` | INV-3's budget | p95 < 50 ms on a corpus-sized project |
+| `Inv3Latency` | INV-3's budget | p95 < 50 ms on a corpus-sized project, in one of three attempts |
 | `Ants3863Inv1DispatchReadsOnlyTheDetectorWindow` | 3863 INV-1 | a migrated dispatch over a 3 MiB roadmap reads only the detector's window (`perf`) |
 | `Ants3863Inv1ByteCapBoundsAnAllBlankRoadmap` | 3863 INV-1 | `kDetectorByteCap` bounds a 2 MiB all-blank file the line cap cannot (`perf`) |
 | `Ants3863Inv2BothProducersAgree` | 3863 INV-2 | file reader and in-memory helper return the same `QStringList` over five fixtures (`perf`) |
@@ -141,7 +141,9 @@ something this invariant asserts.
 ### `Inv3Latency`
 
 Warm p95 over repeated whole-project reads of a corpus-sized project, against
-the 50 ms budget.
+the 50 ms budget. It measures up to three times and fails only when every
+attempt misses: runner noise misses one attempt, a read-path regression
+misses all three.
 
 **A timing assertion on a loaded host is a flake generator**, so this case
 carries the `perf` label and the ceiling assertions do not — which is what § 6

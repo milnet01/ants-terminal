@@ -957,25 +957,35 @@ TEST(RoadmapReadSeam, Inv3Latency) {
         ASSERT_TRUE(warm.has_value()) << err.toStdString();
     }
 
+    // Runner noise on a shared host pushes one attempt over the budget now
+    // and then (ANTS-6715); a read-path regression misses every attempt. So
+    // the case passes when any attempt meets the budget, which stays 50 ms.
     constexpr int kRuns = 20;
-    std::vector<qint64> elapsedUs;
-    elapsedUs.reserve(kRuns);
-    for (int i = 0; i < kRuns; ++i) {
-        QElapsedTimer t;
-        t.start();
-        const auto records = RoadmapSource::bulletsFromStore(
-            *interactive, projectId, /*includeArchive=*/false, &why, &err);
-        elapsedUs.push_back(t.nsecsElapsed() / 1000);
-        ASSERT_TRUE(records.has_value()) << err.toStdString();
-        ASSERT_EQ(records->size(), kCorpusItems);
+    constexpr int kAttempts = 3;
+    constexpr qint64 kBudgetUs = 50 * 1000;
+    qint64 p95 = 0;
+    for (int attempt = 1; attempt <= kAttempts; ++attempt) {
+        std::vector<qint64> elapsedUs;
+        elapsedUs.reserve(kRuns);
+        for (int i = 0; i < kRuns; ++i) {
+            QElapsedTimer t;
+            t.start();
+            const auto records = RoadmapSource::bulletsFromStore(
+                *interactive, projectId, /*includeArchive=*/false, &why, &err);
+            elapsedUs.push_back(t.nsecsElapsed() / 1000);
+            ASSERT_TRUE(records.has_value()) << err.toStdString();
+            ASSERT_EQ(records->size(), kCorpusItems);
+        }
+        std::sort(elapsedUs.begin(), elapsedUs.end());
+        p95 = elapsedUs.at(size_t(double(kRuns) * 0.95) - 1);
+        // Printed on a pass too, so the margin to the budget is visible (ANTS-6049).
+        std::printf("[ INV-3    ] attempt %d/%d: p95 %.1f ms over %d warm reads of %d items\n",
+                    attempt, kAttempts, double(p95) / 1000.0, kRuns, kCorpusItems);
+        if (p95 < kBudgetUs)
+            break;
     }
-
-    std::sort(elapsedUs.begin(), elapsedUs.end());
-    const qint64 p95 = elapsedUs.at(size_t(double(kRuns) * 0.95) - 1);
-    // Printed on a pass too, so the margin to the budget is visible (ANTS-6049).
-    std::printf("[ INV-3    ] p95 %.1f ms over %d warm reads of %d items\n",
-                double(p95) / 1000.0, kRuns, kCorpusItems);
-    EXPECT_LT(p95, 50 * 1000)
+    EXPECT_LT(p95, kBudgetUs)
+        << "every one of " << kAttempts << " attempts missed the budget; the last: "
         << "p95 " << (double(p95) / 1000.0) << " ms over " << kRuns
         << " warm reads of a " << kCorpusItems << "-item project. § 4's remedy "
            "is read-path work (ANTS-3816, ANTS-6049 and ANTS-6163 hold what is "
