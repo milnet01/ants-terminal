@@ -121011,6 +121011,18 @@ reports are asked for separately, each time.
   3600, 3636). Left for later: ANTS-1357 § 4 still names
   processToolsCall and onMcpConnection line numbers; ANTS-1113 still
   describes the removed debt_sweep verbs as live.
+  2026-12-01 (session 366), ninth batch: 678 left. Done ANTS-1078, 1337,
+  1348, 1410 (Status only; its three paths are other projects' scripts),
+  1437, 1873, 1883, 1961, 2021, 2090, 3661, 3758. ANTS-1410 and 1883
+  have no CHANGELOG entry, so their Status names none. check-doc.py also
+  reports, outside the drift probe: stale line references in ANTS-1873,
+  2021 (mainwindow.cpp and claudeintegration.cpp lines past the files'
+  end) and an unclosed code fence in ANTS-3661 (present before this
+  batch). Helpers also flagged unflagged stale names: ANTS-1883
+  (dispatch now in mcptoolregistry.cpp, cmdSessionOrient in
+  remotecontrol_state.cpp), ANTS-1961 (cmdFeedbackQuery in
+  remotecontrol_feedback.cpp), tests/features/mcp_read_region/spec.md
+  (nextSymbolLine). ANTS-1372's spec has 7 findings but no roadmap item.
   **Layman:** Many design documents still mention test files and code names that were renamed or never built, so they no longer describe the program truthfully.
   Kind: doc-fix.
   Source: split from ANTS-4994, 2026-11-21.
