@@ -232,6 +232,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`audit_run` no longer counts cppcheck's closing "Active checkers" summary line as a finding.** (ANTS-7196)
+
 - **After the window changes width, the cursor stays on its own line, so Claude Code's redraw no longer leaves an old copy of its reply on screen.** (ANTS-1220)
   Re-wrapping text on a width change now carries the cursor to where its
   line ended up, on the live screen and on the main screen saved behind a

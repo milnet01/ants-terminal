@@ -1068,6 +1068,13 @@ ParsedOutput parseToolOutput(const QString &tool,
             && msg.startsWith(QLatin1String("note:"), Qt::CaseInsensitive)) {
             continue;
         }
+        // ANTS-7196 — cppcheck closes a run with "Active checkers: N/M" on a
+        // nofile:0: location, tagged [checkersReport]: a run summary, never a
+        // finding.
+        if (tool == QLatin1String("cppcheck")
+            && msg.endsWith(QLatin1String("[checkersReport]"))) {
+            continue;
+        }
         // ANTS-3585 — cppcheck tags every finding with its check-id as a
         // trailing `[id]` (default template). A parse-failure id means the
         // whole TU failed to parse (cppcheck's frontend can't handle the

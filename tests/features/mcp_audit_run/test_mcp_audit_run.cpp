@@ -371,6 +371,21 @@ TEST(mcp_audit_run, Ants3472MypyNoteSeverityExcluded) {
     EXPECT_EQ(0, expect_failures());
 }
 
+// ANTS-7196 — cppcheck closes a run with "Active checkers: N/M" on a
+// nofile:0: location, tagged [checkersReport]. It is a run summary, so one
+// real error is one finding, not two.
+TEST(mcp_audit_run, Ants7196CppcheckCheckersReportIsNoFinding) {
+    const QString raw = QStringLiteral(
+        "src/main.c:3:5: error: Array 'a[2]' accessed at index 5, which is out "
+        "of bounds. [arrayIndexOutOfBounds]\n"
+        "nofile:0:0: information: Active checkers: 115/189 (use "
+        "--checkers-report=<filename> to see details) [checkersReport]\n");
+    const auto c = AuditRunner::internal::parseWithSuppression(
+        QStringLiteral("cppcheck"), raw, 10, {});
+    EXPECT_EQ(c.rawCount, 1);
+    EXPECT_EQ(c.findingsCount, 1);
+}
+
 // ANTS-3590 — parseToolOutput's JSON branch must DROP an entry that yields no
 // file, no message AND no rule (e.g. trivy's native `Results[]` are per-target
 // containers, so a clean scan emits one such empty entry that would otherwise
