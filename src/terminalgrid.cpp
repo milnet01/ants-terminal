@@ -2848,10 +2848,14 @@ void TerminalGrid::resize(int rows, int cols) {
     blank.attrs.fg = m_defaultFg;
     blank.attrs.bg = m_defaultBg;
     const CellColor defaultBg(m_defaultBg);
+    // ANTS-1220 — `rowStarts`, when given, receives each emitted row's first
+    // position in the logical line, so the caller can find the cursor's row.
     auto rewrap = [cols, this, &blank, defaultBg](LogicalLine &logical,
                                                   std::vector<TermLine> &out,
-                                                  bool forScrollback) {
+                                                  bool forScrollback,
+                                                  std::vector<int> *rowStarts = nullptr) {
         if (logical.cells.empty()) {
+            if (rowStarts) rowStarts->push_back(0);
             TermLine tl;
             if (!forScrollback) tl.cells = makeRow(cols, m_defaultFg, m_defaultBg);
             out.push_back(std::move(tl));
@@ -2901,6 +2905,7 @@ void TerminalGrid::resize(int rows, int cols) {
                 s.endCol = std::min(sp.endCol, pos + chunk - 1) - pos;
                 tl.hyperlinks.push_back(std::move(s));
             }
+            if (rowStarts) rowStarts->push_back(pos);
             pos += chunk;
             tl.softWrapped = (pos < total);
             out.push_back(std::move(tl));
@@ -3034,11 +3039,40 @@ void TerminalGrid::resize(int rows, int cols) {
     // width and `rows`. Rows that no longer fit go to the main scrollback;
     // the saved main screen and the main scrollback together are the
     // primary screen's history.
-    auto reflowScreen = [&](std::vector<TermLine> &lines) {
+    //
+    // ANTS-1220 — the cursor moves with its line: it keeps its offset into
+    // its logical line, so an app that redraws upward from the cursor after
+    // a resize (Claude Code does) erases its own rows, not older output.
+    auto reflowScreen = [&](std::vector<TermLine> &lines, int &curRow, int &curCol) {
+        // Which logical line holds the cursor, and how far into it. Wrapped
+        // rows before the cursor's count whole, as joinLogical keeps them.
+        int curLogical = 0;
+        int curOffset = curCol;
+        for (int r = 0; r < curRow && r < static_cast<int>(lines.size()); ++r) {
+            if (lines[r].softWrapped) {
+                curOffset += static_cast<int>(lines[r].cells.size());
+            } else {
+                ++curLogical;
+                curOffset = curCol;
+            }
+        }
+
         auto logicals = joinLogical(lines);
         std::vector<TermLine> reflowed;
-        for (auto &logical : logicals)
-            rewrap(logical, reflowed, /*forScrollback=*/false);
+        int curReflowRow = -1;
+        for (int k = 0; k < static_cast<int>(logicals.size()); ++k) {
+            if (k != curLogical) {
+                rewrap(logicals[k], reflowed, /*forScrollback=*/false);
+                continue;
+            }
+            const int first = static_cast<int>(reflowed.size());
+            std::vector<int> starts;
+            rewrap(logicals[k], reflowed, /*forScrollback=*/false, &starts);
+            int i = static_cast<int>(starts.size()) - 1;
+            while (i > 0 && starts[i] > curOffset) --i;
+            curReflowRow = first + i;
+            curCol = curOffset - starts[i];
+        }
 
         // Skip entirely-blank overflow lines — pushing them just pollutes
         // scrollback with empty rows the user sees as "scrollable blank lines
@@ -3052,7 +3086,10 @@ void TerminalGrid::resize(int rows, int cols) {
         };
         // Blank rows at the bottom give way first, so a shrink does not push
         // the prompt into scrollback to keep empty rows below it.
-        while (static_cast<int>(reflowed.size()) > rows && isBlankLine(reflowed.back()))
+        // The cursor's own row is never one of them.
+        while (static_cast<int>(reflowed.size()) > rows &&
+               static_cast<int>(reflowed.size()) - 1 > curReflowRow &&
+               isBlankLine(reflowed.back()))
             reflowed.pop_back();
         // The overflow is moved out front-to-back and erased in one call;
         // erasing the front one line at a time was quadratic in the
@@ -3071,6 +3108,7 @@ void TerminalGrid::resize(int rows, int cols) {
             }
         }
         reflowed.erase(reflowed.begin(), reflowed.begin() + overflow);
+        if (curReflowRow >= 0) curRow = curReflowRow - overflow;
 
         std::vector<TermLine> newLines(rows);
         for (auto &line : newLines)
@@ -3107,21 +3145,7 @@ void TerminalGrid::resize(int rows, int cols) {
 
     // Reflow screen lines when width changes
     if (cols != m_cols && !m_altScreenActive) {
-        reflowScreen(m_screenLines);
-
-        // Reposition cursor on the last content line
-        int lastContent = 0;
-        for (int r = rows - 1; r >= 0; --r) {
-            bool hasContent = false;
-            for (int c = 0; c < cols; ++c) {
-                if (m_screenLines[r].cells[c].codepoint != ' ') {
-                    hasContent = true;
-                    break;
-                }
-            }
-            if (hasContent) { lastContent = r; break; }
-        }
-        m_cursorRow = std::min(m_cursorRow, lastContent + 1);
+        reflowScreen(m_screenLines, m_cursorRow, m_cursorCol);
         m_cursorRow = std::clamp(m_cursorRow, 0, rows - 1);
         m_cursorCol = std::clamp(m_cursorCol, 0, cols - 1);
     } else {
@@ -3152,7 +3176,7 @@ void TerminalGrid::resize(int rows, int cols) {
         if (cols != oldCols) {
             // Width changed — reflow the saved main buffer, pushing overflow to
             // the (already-reflowed) main scrollback.
-            reflowScreen(m_altScreen);
+            reflowScreen(m_altScreen, m_altCursorRow, m_altCursorCol);
         } else {
             // Rows-only resize — no soft-wrap boundary change, so the same
             // copyScreen as the live screen.

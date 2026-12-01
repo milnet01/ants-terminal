@@ -212,6 +212,12 @@ for security-relevant changes.
 
 ### Fixed
 
+- **After the window changes width, the cursor stays on its own line, so Claude Code's redraw no longer leaves an old copy of its reply on screen.** (ANTS-1220)
+  Re-wrapping text on a width change now carries the cursor to where its
+  line ended up, on the live screen and on the main screen saved behind a
+  full-screen app. An app that redraws upward from the cursor erases its own
+  rows instead of older output.
+
 - **A plugin's status-bar message sent while the terminal is still starting, such as during a first-run permission prompt, now appears once the status bar is ready.** (ANTS-6849)
 
 - **`cc-job clean --mine` returns at once however many jobs other sessions have kept: it reads a list of the session's own jobs instead of every job's record.** (ANTS-6844)

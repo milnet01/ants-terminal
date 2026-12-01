@@ -2383,6 +2383,8 @@ if(ANTS_TESTS)
                 tests/features/sixel_decode_pixels/test_sixel_decode_pixels.cpp
                 tests/features/osc8_clear_row/test_osc8_clear_row.cpp
                 tests/features/grid_reflow_wrapped_spaces/test_grid_reflow_wrapped_spaces.cpp
+                # ANTS-1220 — the cursor follows its line through a width reflow.
+                tests/features/reflow_cursor_follows_line/test_reflow_cursor_follows_line.cpp
                 tests/features/hyperlink_resize_clamp/test_hyperlink_resize_clamp.cpp
                 tests/features/osc133_hmac_verification/test_osc133_hmac.cpp
                 tests/features/threaded_parse_equivalence/test_threaded_parse_equivalence.cpp
