@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7191 -->
+<!-- ants-roadmap-id-high-water: ANTS=7192 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -120933,6 +120933,12 @@ reports are asked for separately, each time.
   TestAuditEngine::synthesize. A helper called these false positives:
   check every such verdict against src/. Helpers also stripped backticks
   or blurred names to quiet the check; reverted.
+  2026-12-01, second batch: 784 left. Done ANTS-1146, 1238, 1576 (Status
+  shipped 0.7.92), 3421 (Status opens superseded). check-doc.py also
+  reports stale line references in ANTS-1146 and ANTS-1238
+  (mainwindow.cpp and roadmapdialog.cpp lines past the files' end) and
+  two symbols gone from mainwindow.cpp in ANTS-1146 (commandFailed,
+  applyClaudeStatusLabel); the drift probe does not read those.
   **Layman:** Many design documents still mention test files and code names that were renamed or never built, so they no longer describe the program truthfully.
   Kind: doc-fix.
   Source: split from ANTS-4994, 2026-11-21.
@@ -121127,6 +121133,13 @@ reports are asked for separately, each time.
   Kind: enhancement.
   Source: in-session-2026-12-01 (ANTS-6854 spec pass).
   Lanes: auditengine.
+
+- 📋 [ANTS-7192] **The mcp_last_audit_summary fixture fixture_provenance.sarif and its FIXTURE_PROVENANCE_SARIF define are wired in CMakeLists.txt but read by no test.**
+  Found 2026-12-01 in the ANTS-6854 pass over ANTS-1576's spec: the planned reader test Ants1576ReaderScrapesProvenance was never built, so tests/features/mcp_last_audit_summary/fixture_provenance.sarif and the FIXTURE_PROVENANCE_SARIF compile definition in CMakeLists.txt have no reader. Either write the test (summariseSarif on the fixture yields branch local/test, commit abc1234) or delete the fixture and the define.
+  **Layman:** A test file was prepared for a check that was never written, so it sits unused.
+  Kind: refactor.
+  Source: in-session-2026-12-01 (ANTS-6854 spec pass).
+  Lanes: tests.
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 
