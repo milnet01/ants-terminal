@@ -74793,7 +74793,7 @@ suppression that survives line drift.
   Source: self-found-2026-12-01 (ANTS-7154 test run).
   Lanes: auditrunner.
 
-- 📋 [ANTS-7198] **audit_run reports gitleaks and trivy as whole-project scans when paths is given, since they scan the whole tree.**
+- ✅ [ANTS-7198] **audit_run reports gitleaks and trivy as whole-project scans when paths is given, since they scan the whole tree.**
   Measured 2026-12-01 on a scratch repo, audit_run tools:["gitleaks","trivy"]
   paths:["main.c"]: both report paths_given:1 and scanned_whole_project:false,
   yet trivy reported other.txt, outside paths. resolveScope's applyFullScan
