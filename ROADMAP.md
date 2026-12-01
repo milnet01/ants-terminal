@@ -74772,7 +74772,7 @@ suppression that survives line drift.
   Source: self-found-2026-11-30 (ANTS-6896 fix).
   Lanes: audit-engine.
 
-- 📋 [ANTS-7196] **audit_run does not count cppcheck's "Active checkers" information line as a finding.**
+- ✅ [ANTS-7196] **audit_run does not count cppcheck's "Active checkers" information line as a finding.**
   Measured 2026-12-01 on a scratch flat-layout repo: audit_run tools:["cppcheck"]
   returned raw_count 2 for one real error. The second sample is
   `nofile:0: information: Active checkers: 115/189 ... [checkersReport]`.
