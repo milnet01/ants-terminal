@@ -102087,8 +102087,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7099] **Drop the unused includes left in auditdialog_catalogue.cpp, remotecontrol_roadmap_query_verb.cpp and passheadingwrite.cpp.**
+- ✅ [ANTS-7099] **Drop the unused includes left in auditdialog_catalogue.cpp, remotecontrol_roadmap_query_verb.cpp and passheadingwrite.cpp.**
   auditdialog_catalogue.cpp: QApplication, QLineEdit, QNetworkReply and QUrl look named only in comments and strings (ANTS-6919 helper, unverified). remotecontrol_roadmap_query_verb.cpp: clangd reports guithread.h and passheadingwrite.h unused. passheadingwrite.cpp: <QDate> is no longer used directly (ANTS-6928 helper). Confirm each by building.
+  Shipped 2026-12-01: all named includes removed; the full build is
+  clean.
   **Layman:** Three code files pull in pieces they never use; removing them keeps the code tidier.
   Kind: refactor.
   Source: ANTS-6918-6928 helper follow-ups 2026-11-29.
@@ -120949,9 +120951,10 @@ reports are asked for separately, each time.
   Source: in-session-2026-11-22, found while closing ANTS-5530.
   Lanes: mcp.
 
-- 📋 [ANTS-6869] **clangd reports buildcache.h as an unused include in remotecontrol_state.cpp.**
+- ✅ [ANTS-6869] **clangd reports buildcache.h as an unused include in remotecontrol_state.cpp.**
   Seen 2026-11-22 while closing ANTS-5712. Confirm nothing in the file
   reaches a type or macro only through it, remove it, and build.
+  Shipped 2026-12-01: buildcache.h removed from remotecontrol_state.cpp.
   **Layman:** One source file pulls in code it no longer uses; removing that line makes it a little faster to build.
   Kind: audit-fix.
   Source: in-session-2026-11-22, found while closing ANTS-5712.
