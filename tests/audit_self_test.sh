@@ -115,7 +115,7 @@ run_rule "qimage_load_without_peek" '\.loadFromData\s*\('
 run_rule "refactor_shell_quote_duplicate" '(QString|auto)[[:space:]]+shellQuote[[:space:]]*[=(]|shellQuote[[:space:]]*=[[:space:]]*\['
 run_rule "setPermissions_pair_no_helper" 'setPermissions\s*\([^)]*QFileDevice::ReadOwner\s*\|\s*QFileDevice::WriteOwner\s*\)'
 # test_health is a raw m_checks.append grep, not addGrepCheck(); same sync rule.
-run_rule "test_health"      '(GTEST_SKIP[[:space:]]*\(|QSKIP[[:space:]]*\(|\b(TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)[[:space:]]*\([^)]*\bDISABLED_|@Disabled|@Ignore|pytest\.mark\.(skip|xfail)|unittest\.skip|skipIf\(|skipUnless\(|[[:space:]\.]it\.(skip|only)[[:space:]\(]|[[:space:]\.]describe\.(skip|only)[[:space:]\(]|(^|[^[:alnum:]_.:$>])(xdescribe|fdescribe|xit|fit)\(|\btodo\.only)'
+run_rule "test_health"      '(GTEST_SKIP[[:space:]]*\(|QSKIP[[:space:]]*\(|\b(TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)[[:space:]]*\([^)]*\bDISABLED_|@Disabled|@Ignore|pytest\.mark\.(skip|xfail)|unittest\.skip|skipIf\(|skipUnless\(|(^|[^[:alnum:]_$])(it|describe|test)\.(skip|only)[[:space:]\(]|(^|[^[:alnum:]_.:$>])(xdescribe|fdescribe|xit|fit)\(|\btodo\.only)'
 
 # ---------------------------------------------------------------------------
 # Inline suppression token recognition — the regex in commentSuppresses()

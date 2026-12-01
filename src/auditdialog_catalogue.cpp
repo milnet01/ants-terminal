@@ -175,7 +175,8 @@ void AuditDialog::populateChecks() {
     // Covers the canonical markers across C++ (GTEST_SKIP(), QSKIP(),
     // a DISABLED_ test name), Python (pytest.mark.skip/xfail,
     // unittest.skip/skipIf), Java/Kotlin (@Disabled, @Ignore), Jest/Mocha
-    // (it.skip, it.only, describe.skip, xdescribe, fdescribe, xit, fit).
+    // (it.skip, it.only, describe.skip, test.only, test.skip, xdescribe,
+    // fdescribe, xit, fit), at a line's start too (ANTS-7163).
     // The regex is deliberately anchored — bare `skip` in prose won't trip
     // it, and ANTS-6896: a macro counts only as a call, and xit / fit only
     // as a bare call, so `CurveFitter::fit(` and `model.fit(` are not skips.
@@ -191,7 +192,7 @@ void AuditDialog::populateChecks() {
         " --include='*.go' --include='*.rs' --include='*.java' --include='*.kt'"
         " --include='*.scala' --include='*.rb'"
         + kGrepExcl +
-        " '(GTEST_SKIP[[:space:]]*\\(|QSKIP[[:space:]]*\\(|\\b(TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)[[:space:]]*\\([^)]*\\bDISABLED_|@Disabled|@Ignore|pytest\\.mark\\.(skip|xfail)|unittest\\.skip|skipIf\\(|skipUnless\\(|[[:space:]\\.]it\\.(skip|only)[[:space:]\\(]|[[:space:]\\.]describe\\.(skip|only)[[:space:]\\(]|(^|[^[:alnum:]_.:$>])(xdescribe|fdescribe|xit|fit)\\(|\\btodo\\.only)'"
+        " '(GTEST_SKIP[[:space:]]*\\(|QSKIP[[:space:]]*\\(|\\b(TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P)[[:space:]]*\\([^)]*\\bDISABLED_|@Disabled|@Ignore|pytest\\.mark\\.(skip|xfail)|unittest\\.skip|skipIf\\(|skipUnless\\(|(^|[^[:alnum:]_$])(it|describe|test)\\.(skip|only)[[:space:]\\(]|(^|[^[:alnum:]_.:$>])(xdescribe|fdescribe|xit|fit)\\(|\\btodo\\.only)'"
         " \"$d\" 2>/dev/null; "
         "done",
         CheckType::CodeSmell, Severity::Minor, OutputFilter{}, true, true, nullptr
