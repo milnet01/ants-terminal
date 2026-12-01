@@ -500,7 +500,7 @@ private:
     // literal (per-file state-machine scan). Reference-tool-proven #1 source
     // of pattern-match false positives — e.g. "new" inside "// allocate with
     // new" used to flag every audit.
-    void dropFindingsInCommentsOrStrings(CheckResult &r) const;
+    void dropFindingsInCommentsOrStrings(CheckResult &r, const AuditCheck &check) const;
     // Classify the 1-based line of a file as code / comment-only / string-
     // literal-only. Returns true if the line is safe to keep (code or
     // unknown file), false if it's confined to comments/strings.

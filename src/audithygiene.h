@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include <QRegularExpression>
 #include <QString>
 #include <QStringList>
 
@@ -61,5 +62,17 @@ QStringList semgrepRulePacks(const QStringList &frameworks);
 // so test_audit can exercise the lexer without linking the QDialog TU.
 // `line <= 0` returns true (safe default: treat as code, preserve findings).
 bool lineHasCode(const QString &source, const QString &path, int line);
+
+// ANTS-7162 — `line` of `source` with every character inside a comment or
+// string, and each comment or string delimiter, replaced by a space, so a
+// column in it is the same column in the line. Same lexer as lineHasCode.
+// Empty for `line <= 0` or a line past the end.
+QString codeTextOfLine(const QString &source, const QString &path, int line);
+
+// ANTS-7162 — true when `line` holds code (lineHasCode) and `re` matches it
+// outside its comments and strings (codeTextOfLine): a match that sits only
+// in a trailing comment or a string literal does not count.
+bool matchIsInCode(const QString &source, const QString &path, int line,
+                   const QRegularExpression &re);
 
 } // namespace AuditHygiene

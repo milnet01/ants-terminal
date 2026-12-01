@@ -44,3 +44,9 @@ comment/string. Safe default is true (preserve findings).
   lexer, where `#` is not a comment introducer: the same `# note` line is
   non-code under `.py` (Hash) but code under the default lexer.
 - **AL-8 guard** — `line <= 0` returns true (safe default).
+- **AL-10 code text** (ANTS-7162) — `codeTextOfLine` returns the line with a
+  trailing comment and a string literal blanked to spaces, the same length
+  as the line; empty past the last line.
+- **AL-11 match position** (ANTS-7162) — `matchIsInCode` is true for a `new`
+  in code, and false for one only in a trailing comment, in a string, or on
+  a comment-only line.

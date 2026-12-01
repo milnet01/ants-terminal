@@ -12,6 +12,7 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QList>
+#include <QRegularExpression>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -76,6 +77,14 @@ struct AuditCheck {
     // (AuditDialog::dropFindingsInCommentsOrStrings). Set where the check
     // registers; addGrepCheck sets it. AST-aware tools leave it false.
     bool codeLinesOnly = false;
+    // ANTS-7162 — a grep check's pattern, as addGrepCheck hands it to grep -E
+    // (case-insensitive under -i). Empty when the check is not a grep check.
+    QRegularExpression grepRegex{};
+    // ANTS-7162 — set on a grep check whose pattern is a code construct (a
+    // call, an allocation): a finding is kept only where grepRegex matches
+    // outside the line's comments and strings (AuditHygiene::matchIsInCode).
+    // Off for a check whose target is itself a literal, such as a secret.
+    bool matchInCodeOnly = false;
 };
 
 struct Finding {

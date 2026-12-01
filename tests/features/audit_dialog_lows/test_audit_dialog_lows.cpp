@@ -166,7 +166,7 @@ TEST(AuditDialogLows, CommentFilterIsSetAtRegistration) {
     EXPECT_FALSE(src.contains(QStringLiteral("kSourceScannedChecks")))
         << "an id list, kept apart from the checks, decides the comment filter";
     EXPECT_TRUE(src.contains(QStringLiteral(
-        "if (check.codeLinesOnly) dropFindingsInCommentsOrStrings(r);")));
+        "if (check.codeLinesOnly) dropFindingsInCommentsOrStrings(r, check);")));
     const QString grep = between(src,
         QStringLiteral("void AuditDialog::addGrepCheck("), QStringLiteral("\n}\n"));
     ASSERT_FALSE(grep.isEmpty()) << "addGrepCheck not found";

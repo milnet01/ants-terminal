@@ -50,11 +50,17 @@ ANTS-6621. Each invariant names its row in
   `git ls-files --others --ignored --exclude-standard --directory` names,
   spelled `./`-relative or absolute; a finding elsewhere is kept, as is one
   in the same folder before it is ignored.
+- **INV-17 — a code-construct check judges where its match sits**
+  (ANTS-7162). `memory_patterns`, `unsafe_c_funcs` and `cmd_injection` set
+  `matchInCodeOnly`, and their `grepRegex` (the pattern grep runs) still
+  matches what grep matches. `secrets_scan`, whose target is a literal,
+  does not set it. `-i` carries over to the expression.
 
 ## Test surface
 
 INV-9's hand-off half builds the text with `claudeReviewHandoffForTest`. INV-16
-calls `applyPathRules` through `keepsFindingForTest` on a scratch repository. The rest
+calls `applyPathRules` through `keepsFindingForTest` on a scratch repository. INV-17
+reads `checksForTest` on a scratch C++ project. The rest
 read the AuditDialog sources with comments stripped.
 
 ## Regression history
@@ -62,3 +68,4 @@ read the AuditDialog sources with comments stripped.
 - **ANTS-6621:** INV-1 to INV-11. Locked by this spec.
 - **ANTS-6982:** INV-12 to INV-15, found by the ANTS-6621 helpers.
 - **ANTS-6894:** INV-16, from the Vestige audit triage (2026-11-22).
+- **ANTS-7162:** INV-17, found fixing ANTS-6896.

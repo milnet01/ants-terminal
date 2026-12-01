@@ -7,6 +7,7 @@
 
 #include "audithygiene.h"
 
+#include <QRegularExpression>
 #include <QString>
 
 #include <gtest/gtest.h>
@@ -100,4 +101,40 @@ TEST(AuditLineLexer, UnknownExtensionDefaultsCStyle) {
 TEST(AuditLineLexer, NonPositiveLineIsSafeDefault) {
     EXPECT_TRUE(lineHasCode("whatever\n", "a.py", 0));
     EXPECT_TRUE(lineHasCode("whatever\n", "a.py", -5));
+}
+
+// AL-10 — ANTS-7162: codeTextOfLine blanks a trailing comment and a string
+// literal on a code line, and keeps every column where it was.
+TEST(AuditLineLexer, CodeTextBlanksCommentsAndStrings) {
+    using AuditHygiene::codeTextOfLine;
+    const QString cpp = QStringLiteral(
+        "int x;\n"
+        "auto *p = make(); // new Foo()\n"
+        "log(\"new Foo()\"); run();\n");
+    const QString l2 = codeTextOfLine(cpp, "a.cpp", 2);
+    EXPECT_EQ(l2.size(), QStringLiteral("auto *p = make(); // new Foo()").size());
+    EXPECT_TRUE(l2.startsWith(QStringLiteral("auto *p = make();"))) << l2.toStdString();
+    EXPECT_FALSE(l2.contains(QStringLiteral("new"))) << l2.toStdString();
+    const QString l3 = codeTextOfLine(cpp, "a.cpp", 3);
+    EXPECT_FALSE(l3.contains(QStringLiteral("new"))) << l3.toStdString();
+    EXPECT_TRUE(l3.contains(QStringLiteral("run();"))) << l3.toStdString();
+    EXPECT_FALSE(codeTextOfLine(QStringLiteral("x = f()  # new Foo()\n"), "a.py", 1)
+                     .contains(QStringLiteral("new")));
+    EXPECT_TRUE(codeTextOfLine(cpp, "a.cpp", 9).isEmpty()) << "past the last line";
+}
+
+// AL-11 — ANTS-7162: matchIsInCode keeps a match in code and drops one that
+// sits only in a trailing comment, a string, or a comment-only line.
+TEST(AuditLineLexer, MatchIsInCodeJudgesThePosition) {
+    using AuditHygiene::matchIsInCode;
+    const QRegularExpression re(QStringLiteral("\\bnew [A-Za-z_]+\\s*\\("));
+    const QString cpp = QStringLiteral(
+        "auto *p = new Foo();\n"            // 1 — a real allocation
+        "auto *q = make(); // new Foo()\n"  // 2 — in a trailing comment
+        "log(\"new Foo()\"); run();\n"       // 3 — in a string
+        "// new Foo()\n");                   // 4 — a comment-only line
+    EXPECT_TRUE(matchIsInCode(cpp, "a.cpp", 1, re));
+    EXPECT_FALSE(matchIsInCode(cpp, "a.cpp", 2, re));
+    EXPECT_FALSE(matchIsInCode(cpp, "a.cpp", 3, re));
+    EXPECT_FALSE(matchIsInCode(cpp, "a.cpp", 4, re));
 }

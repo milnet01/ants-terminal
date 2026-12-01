@@ -11,7 +11,9 @@
 
 #include <QDir>
 #include <QFile>
+#include <QHash>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QString>
 #include <QTemporaryDir>
 
@@ -287,3 +289,37 @@ TEST(AuditDialogReviewFixes, FindingInAFolderGitIgnoresIsDropped) {
     EXPECT_TRUE(dlg.keepsFindingForTest(finding(QStringLiteral("./src/a.cpp"))))
         << "a finding outside the ignored folder was dropped";
 }
+
+// INV-17 — ANTS-7162: the grep checks that look for a code construct judge
+// where on the line the match sits; a check whose target is a literal (a
+// secret) does not, or it would drop its own findings.
+TEST(AuditDialogReviewFixes, CodeConstructChecksMatchInCodeOnly) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    for (const char *rel : {"CMakeLists.txt", "a.cpp"}) {
+        QFile f(QDir(project.path()).filePath(QLatin1String(rel)));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("int main() { return 0; }\n");
+    }
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    QHash<QString, AuditCheck> byId;
+    for (const AuditCheck &c : dlg.checksForTest()) byId.insert(c.id, c);
+    for (const char *id : {"memory_patterns", "unsafe_c_funcs", "cmd_injection"}) {
+        ASSERT_TRUE(byId.contains(QLatin1String(id))) << id << " not registered";
+        EXPECT_TRUE(byId[QLatin1String(id)].matchInCodeOnly) << id;
+        EXPECT_TRUE(byId[QLatin1String(id)].grepRegex.isValid()) << id;
+    }
+    ASSERT_TRUE(byId.contains(QStringLiteral("secrets_scan")));
+    EXPECT_FALSE(byId[QStringLiteral("secrets_scan")].matchInCodeOnly);
+    // The expression compiled from grep's pattern finds what grep finds, and
+    // -i carries over.
+    EXPECT_TRUE(byId[QStringLiteral("unsafe_c_funcs")].grepRegex
+                    .match(QStringLiteral("strcpy(dst, src);")).hasMatch());
+    EXPECT_TRUE(byId[QStringLiteral("memory_patterns")].grepRegex
+                    .match(QStringLiteral("auto *p = new Foo();")).hasMatch());
+    EXPECT_TRUE(byId[QStringLiteral("secrets_scan")].grepRegex.patternOptions()
+                & QRegularExpression::CaseInsensitiveOption);
+}
+

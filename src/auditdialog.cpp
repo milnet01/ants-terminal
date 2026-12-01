@@ -392,6 +392,22 @@ bool AuditDialog::toolExists(const QString &tool) {
     return ToolDetectionEngine::exists(tool);
 }
 
+// ANTS-7162 — the ERE addGrepCheck hands grep, unquoted from its single-quoted
+// shell word ('\'' is a literal quote). Any other shape gives an invalid
+// expression, and the check keeps the whole-line test.
+static QRegularExpression grepRegexFor(const QString &shellWord, bool ignoreCase) {
+    if (shellWord.size() < 2 || !shellWord.startsWith(QLatin1Char('\''))
+        || !shellWord.endsWith(QLatin1Char('\'')))
+        return QRegularExpression(QStringLiteral("("));   // invalid on purpose
+    QString pattern = shellWord.mid(1, shellWord.size() - 2);
+    if (QString(pattern).remove(QStringLiteral("'\\''")).contains(QLatin1Char('\'')))
+        return QRegularExpression(QStringLiteral("("));   // more than one word
+    pattern.replace(QStringLiteral("'\\''"), QStringLiteral("'"));
+    return QRegularExpression(pattern, ignoreCase
+        ? QRegularExpression::CaseInsensitiveOption
+        : QRegularExpression::NoPatternOption);
+}
+
 void AuditDialog::addGrepCheck(const QString &id, const QString &name,
                                const QString &desc, const QString &category,
                                const QString &pattern, CheckType type, Severity sev,
@@ -412,6 +428,7 @@ void AuditDialog::addGrepCheck(const QString &id, const QString &name,
     AuditCheck c{id, name, desc, category, cmd, type, sev, filter, autoSelect, true, nullptr};
     // A source pattern matched inside a comment or string is noise.
     c.codeLinesOnly = true;
+    c.grepRegex = grepRegexFor(pattern, extraGrepArgs.contains(QStringLiteral("-i")));
     // Apply the common-noise filter on top of the caller's excludes.
     for (const QString &n : kCommonNoiseExcludes) {
         if (!c.filter.dropIfContains.contains(n))
@@ -469,7 +486,8 @@ bool AuditDialog::lineIsCode(const QString &absPath, int line) {
     return AuditHygiene::lineHasCode(QString::fromUtf8(all), absPath, line);
 }
 
-void AuditDialog::dropFindingsInCommentsOrStrings(CheckResult &r) const {
+void AuditDialog::dropFindingsInCommentsOrStrings(CheckResult &r,
+                                                  const AuditCheck &check) const {
     // Only makes sense for checks that produce file:line findings.
     if (r.findings.isEmpty()) return;
 
@@ -496,8 +514,15 @@ void AuditDialog::dropFindingsInCommentsOrStrings(CheckResult &r) const {
                        && file.size() <= 2LL * 1024 * 1024;
             curSource = curReadable ? QString::fromUtf8(file.readAll()) : QString();
         }
-        if (!curReadable || AuditHygiene::lineHasCode(curSource, abs, f.line))
-            kept.append(f);
+        // ANTS-7162 — a code-construct check also asks where on the line
+        // the match sits, so one in a trailing comment or a string drops.
+        const bool inCode = !curReadable
+            || (check.matchInCodeOnly && check.grepRegex.isValid()
+                && !check.grepRegex.pattern().isEmpty()
+                    ? AuditHygiene::matchIsInCode(curSource, abs, f.line,
+                                                  check.grepRegex)
+                    : AuditHygiene::lineHasCode(curSource, abs, f.line));
+        if (inCode) kept.append(f);
     }
     r.findings = std::move(kept);
 }
@@ -2980,7 +3005,7 @@ void AuditDialog::handleCheckOutput(const QString &output) {
 
     // Comment/string-aware filtering, for the checks that set codeLinesOnly
     // where they register (ANTS-6196).
-    if (check.codeLinesOnly) dropFindingsInCommentsOrStrings(r);
+    if (check.codeLinesOnly) dropFindingsInCommentsOrStrings(r, check);
 
     // Fold mypy "Library stubs not installed" repeats into one Info hint so
     // a missing-types nag doesn't eat 20 finding slots. When the

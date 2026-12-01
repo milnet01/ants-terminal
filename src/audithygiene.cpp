@@ -229,33 +229,37 @@ bool isRawStringPrefix(const QString &src, int rIdx) {
 
 }  // namespace
 
-bool lineHasCode(const QString &source, const QString &path, int line) {
-    // ANTS-2210 — moved verbatim from AuditDialog::lineIsCode (ANTS-1270 /
-    // ANTS-1759) so the lexer is a pure, test-linkable surface. The GUI
-    // method now reads + size-caps the file and forwards `source` here.
-    if (line <= 0) return true;
+namespace {
 
-    enum class Lex {
-        Code,
-        LineComment,   // until \n
-        BlockComment,
-        String,
-        RawString,     // C++ raw string (ANTS-1759)
-        TripleString,  // Python triple-quoted string (ANTS-1270)
-        LongBracket,   // Lua long bracket (ANTS-1270)
-    };
+enum class Lex {
+    Code,
+    LineComment,   // until \n
+    BlockComment,
+    String,
+    RawString,     // C++ raw string (ANTS-1759)
+    TripleString,  // Python triple-quoted string (ANTS-1270)
+    LongBracket,   // Lua long bracket (ANTS-1270)
+};
+
+// ANTS-1270 — comment/string syntax is language-specific. The default
+// C-style lexer (//, /* */, ", ', raw strings) misclassifies # comments
+// (Python / shell / Ruby / YAML / TOML / CMake / Makefile) and Lua
+// -- / [[ ]] forms, so e.g. `# TODO: "10.0.0.1"` was scanned as code and
+// its IP/secret/TODO finding survived. Pick the lexer by file extension.
+enum class Syntax { CStyle, Hash, Lua };
+
+// ANTS-7162 — the lexer lineHasCode and codeTextOfLine share. It walks
+// `source` to the end of `line` and calls visit(i, c, n, inCode, staysCode,
+// syntax) for each character it steps on in that line: `inCode` is the
+// state before the character, `staysCode` the state once it is consumed. A
+// token of several characters (`//`, a triple quote) is reported once, at
+// its first character.
+template <typename Visit>
+void walkLine(const QString &source, const QString &path, int line, Visit visit) {
     Lex state = Lex::Code;
     int curLine = 1;
-    bool hasCodeOnLine = false;
     QChar stringQuote;
     QString rawTerminator;  // ")" + d-char-seq + "\"" for Lex::RawString
-
-    // ANTS-1270 — comment/string syntax is language-specific. The default
-    // C-style lexer (//, /* */, ", ', raw strings) misclassifies # comments
-    // (Python / shell / Ruby / YAML / TOML / CMake / Makefile) and Lua
-    // -- / [[ ]] forms, so e.g. `# TODO: "10.0.0.1"` was scanned as code and
-    // its IP/secret/TODO finding survived. Pick the lexer by file extension.
-    enum class Syntax { CStyle, Hash, Lua };
     Syntax syntax = Syntax::CStyle;
     bool pyTriple = false;
     {
@@ -276,40 +280,7 @@ bool lineHasCode(const QString &source, const QString &path, int line) {
     for (int i = 0; i < source.size(); ++i) {
         const QChar c = source[i];
         const QChar n = (i + 1 < source.size()) ? source[i + 1] : QChar();
-
-        if (curLine == line) {
-            // A line counts as "code" only if there's a real identifier/
-            // operator character outside strings and comments. Structural
-            // punctuation alone (whitespace, argument-list glue like
-            // `,;(){}[]`, and the string-delimiter characters themselves)
-            // doesn't count — that catches continuation lines like
-            //   "system(), popen()…", "Security",
-            // which are pure string-literal data inside a multi-line call,
-            // and shouldn't trigger security regex matches. Escape chars
-            // (`\`) also don't count as code on their own.
-            // This check reads the state BEFORE the switch below moves it,
-            // so an opening quote is still seen in Lex::Code; that is why
-            // the quote characters are excluded here.
-            if (state == Lex::Code && !c.isSpace() &&
-                c != ',' && c != ';' &&
-                c != '(' && c != ')' &&
-                c != '{' && c != '}' &&
-                c != '[' && c != ']' &&
-                c != '"' && c != '\'' && c != '\\' &&
-                // ANTS-1270 / ANTS-2230 — a bare comment-introducer must not
-                // read as code, else an otherwise-comment-only line is kept as
-                // code (a finding inside it survives dropFindingsInComments...).
-                // '#' for Hash, '-' for Lua's '--', and the C-style '/' when it
-                // opens '//' or '/*' (a division '/ ' keeps reading as code).
-                !(syntax == Syntax::Hash && c == '#') &&
-                !(syntax == Syntax::Lua && c == '-') &&
-                !(syntax == Syntax::CStyle && c == '/' &&
-                  (n == QLatin1Char('/') || n == QLatin1Char('*')))) {
-                hasCodeOnLine = true;
-            }
-        } else if (curLine > line) {
-            break;
-        }
+        if (curLine > line) break;
 
         if (c == '\n') {
             if (state == Lex::LineComment) state = Lex::Code;
@@ -317,6 +288,8 @@ bool lineHasCode(const QString &source, const QString &path, int line) {
             continue;
         }
 
+        const int at = i;
+        const bool inCode = state == Lex::Code;
         switch (state) {
         case Lex::Code:
             if (syntax == Syntax::Hash) {
@@ -406,8 +379,75 @@ bool lineHasCode(const QString &source, const QString &path, int line) {
             break;
         default: break;  // every state set above has its case
         }
+        if (curLine == line) visit(at, c, n, inCode, state == Lex::Code, syntax);
     }
+}
+
+}  // namespace
+
+bool lineHasCode(const QString &source, const QString &path, int line) {
+    // ANTS-2210 — moved verbatim from AuditDialog::lineIsCode (ANTS-1270 /
+    // ANTS-1759) so the lexer is a pure, test-linkable surface. The GUI
+    // method now reads + size-caps the file and forwards `source` here.
+    if (line <= 0) return true;
+    bool hasCodeOnLine = false;
+    walkLine(source, path, line, [&](int, QChar c, QChar n, bool inCode, bool,
+                                     Syntax syntax) {
+        // A line counts as "code" only if there's a real identifier/
+        // operator character outside strings and comments. Structural
+        // punctuation alone (whitespace, argument-list glue like
+        // `,;(){}[]`, and the string-delimiter characters themselves)
+        // doesn't count — that catches continuation lines like
+        //   "system(), popen()…", "Security",
+        // which are pure string-literal data inside a multi-line call,
+        // and shouldn't trigger security regex matches. Escape chars
+        // (`\`) also don't count as code on their own.
+        // `inCode` is the state BEFORE the lexer moves it, so an
+        // opening quote is still seen as code; that is why the quote
+        // characters are excluded here.
+        if (inCode && !c.isSpace() &&
+            c != ',' && c != ';' &&
+            c != '(' && c != ')' &&
+            c != '{' && c != '}' &&
+            c != '[' && c != ']' &&
+            c != '"' && c != '\'' && c != '\\' &&
+            // ANTS-1270 / ANTS-2230 — a bare comment-introducer must not
+            // read as code, else an otherwise-comment-only line is kept as
+            // code (a finding inside it survives dropFindingsInComments...).
+            // '#' for Hash, '-' for Lua's '--', and the C-style '/' when it
+            // opens '//' or '/*' (a division '/ ' keeps reading as code).
+            !(syntax == Syntax::Hash && c == '#') &&
+            !(syntax == Syntax::Lua && c == '-') &&
+            !(syntax == Syntax::CStyle && c == '/' &&
+              (n == QLatin1Char('/') || n == QLatin1Char('*')))) {
+            hasCodeOnLine = true;
+        }
+    });
     return hasCodeOnLine;
+}
+
+QString codeTextOfLine(const QString &source, const QString &path, int line) {
+    if (line <= 0) return {};
+    qsizetype start = 0;
+    for (int l = 1; l < line; ++l) {
+        start = source.indexOf(QLatin1Char('\n'), start);
+        if (start < 0) return {};
+        ++start;
+    }
+    qsizetype end = source.indexOf(QLatin1Char('\n'), start);
+    if (end < 0) end = source.size();
+    QString out(end - start, QLatin1Char(' '));
+    walkLine(source, path, line, [&](int i, QChar c, QChar, bool inCode,
+                                     bool staysCode, Syntax) {
+        if (inCode && staysCode) out[i - start] = c;
+    });
+    return out;
+}
+
+bool matchIsInCode(const QString &source, const QString &path, int line,
+                   const QRegularExpression &re) {
+    return lineHasCode(source, path, line)
+        && re.match(codeTextOfLine(source, path, line)).hasMatch();
 }
 
 } // namespace AuditHygiene

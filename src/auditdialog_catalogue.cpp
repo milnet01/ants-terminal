@@ -582,6 +582,7 @@ void AuditDialog::populateChecks() {
                  { .dropIfContains = {"QString::sprintf", "qsnprintf",
                                       "snprintf(", "// safe", "/*safe"},
                    .maxLines = 50 });
+    m_checks.last().matchInCodeOnly = true;   // ANTS-7162 — a call is code
 
     // Command injection: process-exec APIs. Whitelist legit cases:
     //   - menu.exec / app.exec / dialog.exec are Qt event-loop calls
@@ -606,6 +607,7 @@ void AuditDialog::populateChecks() {
                                       // no command (QRandomGenerator::system()).
                                       "system()"},
                    .maxLines = 30 });
+    m_checks.last().matchInCodeOnly = true;   // ANTS-7162 — a call is code
 
     // Python/JS subprocess patterns — separate check
     m_checks.append({
@@ -987,6 +989,8 @@ void AuditDialog::populateChecks() {
                                               "delete", "free", "RAII", "nothrow", "placement"},
                            .maxLines = 30 }, {}, cppOnly);
         }
+        // ANTS-7162 — either form looks for an allocation, which is code.
+        m_checks.last().matchInCodeOnly = true;
     }
 
     // ========== Qt-specific (checks derived from real audit findings) ==========
