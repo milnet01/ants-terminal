@@ -1,8 +1,9 @@
 # ANTS-4646 — set a feedback file's title, and retire a tracking heading nobody can touch
 
 **Status:** implemented (2026-08-25) — shipped in `src/feedbackfile.{h,cpp}`
-(`setTitle`, `retireTrackingHeadings`) + `src/remotecontrol_feedback.cpp`
-(`op:"set_title"`, and the retirement riding on `op:"compact_resolved"`) +
+(`setTitle`; `retireTrackingHeadings` removed in ANTS-4513) +
+`src/remotecontrol_feedback.cpp` (`op:"set_title"`; the retirement rode on
+`op:"compact_resolved"`, removed in ANTS-4513) +
 `src/claudeintegration.cpp` (schema). Written AFTER the build, recording what
 was built: the format standard's "each new/changed verb ships spec-first" rule
 is what obliges a spec here, and this one is a record rather than a contract
@@ -41,7 +42,7 @@ get it wrong.
 
 ## 2. Surface
 
-### 2.1 `retireTrackingHeadings` — pure
+### 2.1 `retireTrackingHeadings` (removed in ANTS-4513) — pure
 
 Rides on `op:"compact_resolved"` rather than becoming an op of its own. The
 gate is the one that verb already resolves — every id ✅ in the live
@@ -50,10 +51,10 @@ gate is the one that verb already resolves — every id ✅ in the live
 one write, one envelope.
 
 All-or-nothing per heading: half a retired tracking list is worse than the
-whole one. Skip codes reuse `ResolvedFinding`'s vocabulary and its
+whole one. Skip codes reuse `ResolvedFinding`'s (removed in ANTS-4513) vocabulary and its
 first-failure-wins order, so one caller path reads both shapes.
 
-**`sole_id_record` is the load-bearing one and does not come from the report.**
+**`sole_id_record` (removed in ANTS-4513) is the load-bearing one and does not come from the report.**
 ANTS-3744 makes this pointer line the source of `mapped_ids` on a fully
 condensed file — one carrying no inline `**Proposed ID:**` at all — so there it
 is that project's ONLY record of what it reported. Retiring it, however shipped
@@ -81,12 +82,12 @@ re-runnable.
 
 | # | Statement | Test surface |
 |---|---|---|
-| INV-1 | A `## Tracked in ROADMAP …` heading whose every id is ✅ is removed, with one following blank line absorbed; nothing else in the file moves. | `FeedbackCompactResolved.Ants4646RetiresAnAllShippedTrackingHeading` |
-| INV-2 | One non-✅ id keeps the whole heading, `code:"has_open_id"`, file byte-identical. | `FeedbackCompactResolved.Ants4646KeepsAHeadingWithAnOpenId` |
-| INV-3 | An id absent from the roadmap is `roadmap_unresolved_ids`, never treated as shipped. | `FeedbackCompactResolved.Ants4646UnresolvedIdIsNotTreatedAsShipped` |
-| INV-4 | A file with no such heading is a byte-identical no-op reporting nothing, so the pass can ride on every `compact_resolved` unconditionally. | `FeedbackCompactResolved.Ants4646NoHeadingIsANoOp` |
-| INV-5 | On a file carrying NO inline `**Proposed ID:**`, the heading is KEPT with `code:"sole_id_record"` even when every id is ✅ (ANTS-3744). | `FeedbackCompactResolved.Ants4646CondensedFileKeepsItsSoleIdRecord` |
-| INV-6 | The verb reports `headings_retired` and `retired_headings[]` on every `compact_resolved` reply, and one write carries both the collapse and the retirement. | `FeedbackCompactResolved.Ants4646VerbRetiresAlongsideCompaction` |
+| INV-1 | A `## Tracked in ROADMAP …` heading whose every id is ✅ is removed, with one following blank line absorbed; nothing else in the file moves. | `FeedbackCompactResolved.Ants4646RetiresAnAllShippedTrackingHeading` (removed in ANTS-4513) |
+| INV-2 | One non-✅ id keeps the whole heading, `code:"has_open_id"`, file byte-identical. | `FeedbackCompactResolved.Ants4646KeepsAHeadingWithAnOpenId` (removed in ANTS-4513) |
+| INV-3 | An id absent from the roadmap is `roadmap_unresolved_ids` (removed in ANTS-4513), never treated as shipped. | `FeedbackCompactResolved.Ants4646UnresolvedIdIsNotTreatedAsShipped` (removed in ANTS-4513) |
+| INV-4 | A file with no such heading is a byte-identical no-op reporting nothing, so the pass can ride on every `compact_resolved` unconditionally. | `FeedbackCompactResolved.Ants4646NoHeadingIsANoOp` (removed in ANTS-4513) |
+| INV-5 | On a file carrying NO inline `**Proposed ID:**`, the heading is KEPT with `code:"sole_id_record"` even when every id is ✅ (ANTS-3744). | `FeedbackCompactResolved.Ants4646CondensedFileKeepsItsSoleIdRecord` (removed in ANTS-4513) |
+| INV-6 | The verb reports `headings_retired` (removed in ANTS-4513) and `retired_headings[]` on every `compact_resolved` reply, and one write carries both the collapse and the retirement. | `FeedbackCompactResolved.Ants4646VerbRetiresAlongsideCompaction` (removed in ANTS-4513) |
 | INV-7 | `setTitle` replaces only the text after the last em dash and preserves the H1 prefix's own casing; everything below the H1 is untouched. | `McpFeedbackLog.Ants4646SetTitleRewritesTheH1` |
 | INV-8 | An already-correct title reports `changed:false` and writes nothing. | `McpFeedbackLog.Ants4646SetTitleIsIdempotentAndReportsNoChange` |
 | INV-9 | A file with no H1 refuses `no_h1`; no heading is invented. | `McpFeedbackLog.Ants4646SetTitleRefusesAFileWithNoH1` |
@@ -99,8 +100,9 @@ Both halves are pure functions over synthetic fixtures, plus a live
 `cmdFeedbackLog` drive, in the two feature suites that already own these
 verbs — no new directory, because neither half is a new subsystem:
 
-- `tests/features/feedback_log_compact_resolved/` — INV-1..6 (the retirement,
-  which rides on that verb).
+- `tests/features/feedback_log_compact_resolved/` — held INV-1..6 (the
+  retirement, which rode on that verb); ANTS-4513 removed the op and those
+  cases.
 - `tests/features/mcp_feedback_log/` — INV-7..11 (`set_title`).
 
 Both build into the `test_claude` bundle. Every invariant above was written

@@ -161,7 +161,8 @@ inside an MCP tool result.
 Three new `ClaudeIntegration` setters, mirroring the existing 5
 provider lambdas (`setScrollbackProvider`, `setCwdProvider`,
 `setLastCommandProvider`, `setGitStatusProvider`,
-`setEnvironmentProvider`). Five providers but six tools — the sixth,
+`setEnvironmentProvider`; all removed, these tools now register through
+`registerToolProvider` in `src/mainwindow_mcp.cpp`). Five providers but six tools — the sixth,
 `get_session_info`, reads `ClaudeIntegration` member state directly
 (`m_state`, `m_activeSessionId`, etc.) without a provider lambda.
 The new three each need a provider because the source of truth is
@@ -175,7 +176,9 @@ void setGetTextProvider(std::function<QString(int tab, int lines)> provider);
 
 Each provider returns the **already-serialised JSON string** (compact
 form) so the MCP dispatcher just wraps it in a content block without
-re-parsing. `setGetTextProvider` takes `tab` and `lines` ints; a
+re-parsing. `setGetTextProvider` (removed; `get_text` registers through
+`registerToolProvider` and its handler reads `tab` and `lines` from the
+argument object) took `tab` and `lines` ints; a
 caller passes `-1` for tab to mean "active tab" and `0` for lines to
 mean "default 100" — matching the IPC verb's defaults.
 
@@ -212,7 +215,7 @@ require the socket to be live — they only read `m_main` state.
 In `tools/list` add 3 entries. In `tools/call` add 3 `else if`
 clauses, each guard-checking the provider before invoking. Tool
 description text matches § 2.b. Same `makeTextContent` helper
-already in place. No JSON-RPC envelope changes (`reqId`,
+(removed; now `ClaudeIntegration::toolCallResult`) already in place. No JSON-RPC envelope changes (`reqId`,
 `haveResult`/`error`, `disconnectFromServer` flow is unchanged).
 
 The `get_text` case extracts the two optional MCP arguments
@@ -372,13 +375,13 @@ sessions; the per-call savings are pure ongoing dividend.
   — they share the implementation, so the IPC-verb feature test
   flags it first. Update both in lockstep.
 - **MCP stdio transport added.** If we later ship a standalone
-  `ants-mcp-server` binary that speaks stdio MCP (per
+  `ants-mcp-server` (not built under that name; shipped as `ants-mcpd`, ANTS-4932) binary that speaks stdio MCP (per
   ANTS-1162 sub-(4)), it should expose the *same* 9-tool surface.
   This spec then becomes the parity baseline.
 
 ## 9. Out of scope
 
-- Standalone `ants-mcp-server` binary (stdio transport). Different
+- Standalone `ants-mcp-server` (not built under that name; shipped as `ants-mcpd`, ANTS-4932) binary (stdio transport). Different
   transport, different shape — covered by ANTS-1162 sub-(4).
 - **Optional `status` filter on `roadmap_query`.** Highest-leverage
   open follow-up: an optional `arguments.status: "active"` / `"all"`

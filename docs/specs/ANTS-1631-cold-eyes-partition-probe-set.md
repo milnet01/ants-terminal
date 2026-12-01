@@ -85,30 +85,27 @@ only the ANTS-NNNN-shape regex is restrictive. Verified by
   `docs/private/specs/PRIVATE-1.md` in the workspace surfaces as a
   `spec/PRIVATE-1` lane. Same for `docs/internal/specs/INTERNAL-1.md`
   and `docs/fork/specs/FORK-1.md`.
-- **INV-3** (dedup across roots). When `docs/specs/A.md` and
-  `docs/private/specs/A.md` both exist (rare, but observed when a
+- **INV-3** (dedup across roots). When `docs/specs/SHARED.md` and
+  `docs/private/specs/SHARED.md` both exist (rare, but observed when a
   project moves specs in-flight), the lane appears once (no duplicate
-  `spec/A` lanes).
+  `spec/SHARED` lanes).
 - **INV-4** (App-Build engine shape). A workspace with
-  `docs/engine/audio/spec.md` and `docs/engine/graphics/spec.md`
-  surfaces both as lanes (`spec/spec` from `audio/spec.md` and
-  `spec/spec` from `graphics/spec.md` — note: lane names from the
-  walker pass through `QFileInfo::completeBaseName`, which strips
-  only the extension; both lanes share the basename `spec`. Caller-
-  facing test asserts on `doc_paths` not `name` to avoid this
-  ambiguity).
+  `docs/engine/audio/spec.md` surfaces it as a lane named
+  `spec/audio` (the lane name comes from the parent dir, so several
+  `spec.md` files do not collide; a clash with a canonical-dir lane
+  gets an `@<parent>` suffix). The test asserts on `doc_paths`.
 - **INV-5** (App-Build src shape). A workspace with
   `src/parser/spec.md` surfaces as a lane with
   `docPaths == ["src/parser/spec.md"]`.
 - **INV-6** (docs/phases). A workspace with
-  `docs/phases/phase_1_design.md` and `docs/phases/2026-04-27-arch.md`
+  `docs/phases/phase_1_design.md` and `docs/phases/2026-04-27-architecture.md`
   surfaces both as lanes.
 - **INV-7** (date-prefix). A workspace with
   `docs/specs/2026-04-27-rfc.md` surfaces as a `spec/2026-04-27-rfc`
   lane (no ANTS-NNNN filter applies — the walker accepts any non-
   ANTS-shape filename).
 - **INV-8** (vendor depth bound). A workspace with
-  `docs/engine/audio/sub/spec.md` does NOT surface the deeper file
+  `docs/engine/audio/deeper/spec.md` does NOT surface the deeper file
   (walker is one level deep by design).
 - **INV-9** (INV-2 cap still applies). Total spec-lane count across all
   probe roots is capped at `kMaxSpecLanes`; `truncated == true` when
@@ -122,7 +119,7 @@ Extended `tests/features/cold_eyes_engine/test_cold_eyes_engine.cpp`:
   three specs in `docs/private/specs/`, `docs/internal/specs/`, and
   `docs/fork/specs/`. Asserts each surfaces as a `spec/<basename>` lane.
 - `Ants1631DedupAcrossSpecRoots` (INV-3) — workspace with
-  `docs/specs/A.md` and `docs/private/specs/A.md`. Asserts the lane
+  `docs/specs/SHARED.md` and `docs/private/specs/SHARED.md`. Asserts the lane
   appears once.
 - `Ants1631DocsEngineSpecMdSurfaces` (INV-4) — workspace with
   `docs/engine/audio/spec.md`. Asserts the file surfaces in some
@@ -135,7 +132,7 @@ Extended `tests/features/cold_eyes_engine/test_cold_eyes_engine.cpp`:
   `docs/specs/2026-04-27-rfc.md` (no ROADMAP, no active filter
   applies). Asserts surfaces.
 - `Ants1631DeepNestedNotSurfaced` (INV-8) — workspace with
-  `docs/engine/audio/sub/spec.md`. Asserts the deeper file does NOT
+  `docs/engine/audio/deeper/spec.md`. Asserts the deeper file does NOT
   appear in any lane (walker is one level deep by design).
 
 ## 5. Out of scope

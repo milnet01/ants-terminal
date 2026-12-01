@@ -1,6 +1,6 @@
 # ANTS-1625 — `last_audit_summary` foreign-format picker preference
 
-**Status:** implementing
+**Status:** shipped in 0.7.92
 **Kind:** enhancement
 **Source:** cross-session-report-2026-05-18 (RetroArch Bundle 69 — narrow
 single-file cppcheck-XML rerun misread as project-wide clean)
@@ -41,8 +41,8 @@ scope cache file when multiple exist."*
 
 ## 2. Fix
 
-Add a `pickForeignReport` helper next to the existing
-`pickLatest` lambda. The SARIF picker keeps lex-max behaviour (audit-
+Add a `pickForeignReport` helper next to the
+`pickForeign` lambda in `cmdLastAuditSummary`, which calls it. The SARIF picker keeps lex-max behaviour (audit-
 cache naming already sorts correctly); the foreign-format paths route
 through the new helper.
 
@@ -172,28 +172,29 @@ honest answer that this project only has a narrow audit cached.
 
 Extend `tests/features/mcp_last_audit_summary/test_mcp_last_audit_summary.cpp`:
 
-- `Ants1625HelperDeclared` (INV-1) — source-grep
-  `src/remotecontrol.cpp` for `pickForeignReport`.
-- `Ants1625PickBasisAlwaysPresent` (INV-2) — runtime; drive
-  `cmdLastAuditSummary` against fixture_min.sarif, assert envelope
-  contains `pick_basis` as a string member.
-- `Ants1625SoleCase` (INV-3) — runtime; only one sarif → `"sole"`.
-- `Ants1625NewestIsBroadest` (INV-4) — runtime; two cppcheck XMLs in
+- `Ants1625.HelperDeclaredInRemoteControl` (INV-1) — source-grep
+  the remote-control sources for `pickForeignReport` (in
+  `src/remotecontrol_state.cpp`).
+- `Ants1625.PickBasisWiredInHandler` (INV-2) — source-grep for
+  `env["pick_basis"]` in the `cmdLastAuditSummary` handler.
+- `Ants1625.SoleCase` (INV-3) — runtime; only one cppcheck XML → `"sole"`.
+- `Ants1625.NewestIsBroadest` (INV-4) — runtime; two cppcheck XMLs in
   temp cache, newest is also largest non-narrow → `"newest"`.
-- `Ants1625BroadestInWindowBeatsLexMaxNarrow` (INV-5) — runtime; the
+- `Ants1625.BroadestInWindowBeatsLexMaxNarrow` (INV-5) — runtime; the
   load-bearing case. Two cppcheck XMLs: `cppcheck-aaa-broad.xml` (older
   by 30 min, larger, no narrow suffix) and
   `cppcheck-zzz-ozone-postfix.xml` (newer, smaller, `-postfix`). Both
   inside 24h window. Picker returns the broad one,
   `pick_basis == "broadest_in_recency_window"`.
-- `Ants1625OutOfWindowNarrowStays` (INV-6) — same shape but
+- `Ants1625.OutOfWindowNarrowStaysAsNewest` (INV-6) — same shape but
   cppcheck-aaa-broad mtime is set 48h before cppcheck-zzz-postfix:
   picker returns the narrow newest, `pick_basis == "newest"`.
-- `Ants1625SarifUnchanged` (INV-7) — runtime; two sarifs with canonical
-  audit-`<iso-utc>`-`<sha>` naming, assert lex-max is picked with
-  `pick_basis == "newest"`.
-- `Ants1625NarrowSuffixLiterals` (INV-8) — source-grep for `-postfix`,
-  `-single`, `-narrow` near `pickForeignReport`.
+- `Ants1625.SarifPathUnchanged` (INV-7) — source-grep; the SARIF branch
+  sets `pick_basis` itself (`"sole"` or `"newest"`) and runs before the
+  `pickForeign` call.
+- `Ants1625.NarrowSuffixLiteralsConsistent` (INV-8) — source-grep for
+  `-postfix`, `-single`, `-narrow` in `hasNarrowReportSuffix`, which
+  `pickForeignReport` and `classifyAuditScope` both call.
 
 All tests GUI-free; link `remotecontrol.cpp` + `auditengine.cpp` +
 existing helpers. Label `features;fast`.
