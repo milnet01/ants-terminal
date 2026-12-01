@@ -386,7 +386,7 @@ public:
             QJsonDocument(base).toJson(QJsonDocument::Compact).size();
 
         QJsonArray kept;
-        for (const QJsonValue &v : items) {
+        for (const auto &v : items) {
             // Standalone element size: `[X]` minus the two bracket bytes.
             const int itemSize =
                 QJsonDocument(QJsonArray{v}).toJson(QJsonDocument::Compact)
@@ -461,7 +461,7 @@ public:
                                                  int line) {
         QString best;
         int bestLine = -1;  // greatest start line <= `line`
-        for (const QJsonValue &sv : symbols) {
+        for (const auto &sv : symbols) {
             const QJsonObject so = sv.toObject();
             const int sl = so.value(QStringLiteral("line")).toInt();
             if (sl <= line && sl > bestLine) {
@@ -1833,7 +1833,7 @@ private:
     // ANTS-1302 — focused_test re-entrancy gate (mirrors m_verifyInFlight).
     mutable bool m_focusedTestInFlight = false;
     static constexpr int    kVerifyCacheCap   = 8;
-    static constexpr qint64 kVerifyCacheTtlMs = 300 * 1000;   // 5 min
+    static constexpr qint64 kVerifyCacheTtlMs = 300'000;   // 5 min
     QJsonDocument cmdVerifyChangesImpl(const QString &root,
                                         const QJsonObject &req);
 
