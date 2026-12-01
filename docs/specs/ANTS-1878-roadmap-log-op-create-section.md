@@ -131,9 +131,8 @@ quotes, no list-item magic). Leading/trailing whitespace per
 paragraph is trimmed.
 
 **Stray-heading guard.** The handler refuses (`bad_intro`) when ANY
-line of the wrapped `intro_body` matches the regex
-`^#{1,6}\s` (1–6 hash chars then whitespace — the exact Markdown
-heading shape) — a stray heading marker would silently add a section
+line of the wrapped `intro_body` is an ATX heading
+(`MarkdownScan::atxHeading`, ANTS-7190) — a stray heading marker would silently add a section
 to the index. A line that starts with `#` followed immediately by a
 non-whitespace character (e.g. `#1234 was tracked`) is NOT a heading
 and is allowed.
@@ -193,8 +192,7 @@ heading spliced into it.
   or `after_section` missing/empty where § 2.3a derives none.
 - `bad_level` — `level` is not 2 or 3.
 - `bad_intro` — any wrapped line of `intro_body` matches the
-  Markdown-heading regex `^#{1,6}\s` (1–6 hash characters then
-  whitespace). A line that starts `#` followed immediately by a
+  Markdown heading (`MarkdownScan::atxHeading`). A line that starts `#` followed immediately by a
   non-whitespace character (e.g. `#1234`) is allowed.
 - `no_roadmap` — `caller_cwd` doesn't canonicalise, or no ROADMAP.md
   under the resolved root.
@@ -282,8 +280,8 @@ bullet allocation).
   and the file is untouched. (A tiny non-parseable file under the
   threshold is allowed through — this matches the single-bullet
   path's behaviour and isn't a separate test case.)
-- **INV-10** — Any wrapped line of `intro_body` matching the regex
-  `^#{1,6}\s` → `bad_intro`. A line starting `#` immediately
+- **INV-10** — Any wrapped line of `intro_body` that is an ATX heading
+  (`MarkdownScan::atxHeading`) → `bad_intro`. A line starting `#` immediately
   followed by a non-whitespace character (e.g. `#1234`) is NOT a
   heading and is allowed. *Test:* feature test feeds a positive
   case (`## stray heading`) and a negative case (`#1234 ticket

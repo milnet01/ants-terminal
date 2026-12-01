@@ -28,6 +28,7 @@ bool endsFieldValue(const QString &line) {
     // a field mid-value.
     static const QRegularExpression markerRe(
         QStringLiteral(R"(^\*\*[^*:]+:\*\*)"));
+    // Not MarkdownScan::atxHeading: ANTS-3785 § 2.1 rules out its indent.
     static const QRegularExpression headingRe(QStringLiteral(R"(^#{1,6}\s)"));
     return line.trimmed().isEmpty() || markerRe.match(line).hasMatch() ||
            headingRe.match(line).hasMatch();
@@ -352,6 +353,8 @@ QJsonObject parseSpecBody(const QString &body) {
                 // permanent-id rule in specs.md pushes authors toward.
                 // takeTestClause below inherits the clamp, since it operates
                 // on whatever this body turned out to be.
+                // Column 0 only, unlike MarkdownScan::atxHeading: a body's
+                // continuation lines are indented.
                 static const QRegularExpression headingRe(
                     QStringLiteral(R"(^#{1,6}\s)"),
                     QRegularExpression::MultilineOption);

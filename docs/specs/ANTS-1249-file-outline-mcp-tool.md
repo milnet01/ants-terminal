@@ -73,7 +73,7 @@ backtracking on minified / obfuscated input).
   - `^(signals|slots|public|private|protected|Q_(?:PROPERTY|INVOKABLE|DECLARE_\w+))\s*[:(]`
     (Qt-specific markers — recognised as `kind:"qt"`)
 - **Python** (1): `^(async\s+)?(def|class)\s+\w+`.
-- **Markdown** (1): `^(#{1,6})\s+(.+)$` → `kind:"heading"`,
+- **Markdown** (1): `MarkdownScan::atxHeading` with non-empty text (ANTS-7190) → `kind:"heading"`,
   signature: full heading text including `##` prefix.
 - **Other** (JSON / TOML / YAML / unknown): `language:"unknown"`,
   `symbols: []`, header_doc empty, `total_lines`/`total_bytes` set

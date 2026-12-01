@@ -152,7 +152,8 @@ implementations that segment differently produce different findings from the
 same document:
 
 - A paragraph is a maximal run of lines that are none of: blank, a heading
-  (`^#{1,6} `), a list marker (`^\s*(?:[-*+]|\d+\.)\s`), a GFM table row
+  (`MarkdownScan::atxHeading`, ANTS-7190; on this corpus the same lines as
+  `^#{1,6} `), a list marker (`^\s*(?:[-*+]|\d+\.)\s`), a GFM table row
   (`^\s*\|`), or masked by `MarkdownScan::fenceMask`.
 - **A masked fence line acts as a blank** — it breaks a run rather than joining
   the prose around it. A code sample is not a sentence in the paragraph that

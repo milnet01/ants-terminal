@@ -86,10 +86,11 @@ TEST(McpFileOutline, WiringContract) {
                   rcAnchors);
     expect(rcAnchors >= 3, "INV-2", detail2);
 
-    // INV-3 — six regex builders + caps in fileoutline.cpp.
+    // INV-3 — the regex builders + caps in fileoutline.cpp. Markdown headings
+    // use MarkdownScan::atxHeading (ANTS-7190).
     const char *regexBuilders[] = {
         "rxCppMember", "rxCppType", "rxCppFunc",
-        "rxCppQt",     "rxPy",      "rxMdHeading",
+        "rxCppQt",     "rxPy",      "MarkdownScan::atxHeading",
     };
     for (const char *b : regexBuilders) {
         char label[64];
@@ -1399,4 +1400,24 @@ TEST(McpFileOutline, Ants6642FilterWithNonPositiveBudgetUsesTheDefault) {
     });
     EXPECT_EQ(code, 0) << "-1: file_outline looped on max_symbols:-1; "
                           "1: a non-positive budget did not keep both matches";
+}
+
+// ANTS-7190 — markdown headings follow MarkdownScan::atxHeading: a closing
+// '#' run is not part of the name, up to three leading spaces still make a
+// heading, and four make code.
+TEST(McpFileOutline, Ants7190MdHeadingsFollowTheSharedRule) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString path = tmp.path() + QStringLiteral("/doc.md");
+    {
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("# Title ##\n\n   ## Indented\n\n    # code, not a heading\n");
+    }
+    QStringList got;
+    const QJsonObject o = FileOutline::compute(path, FileOutline::Mode::Auto, false, 100, false, 0);
+    for (const auto &v : o.value("symbols").toArray())
+        got << v.toObject().value("name").toString();
+    EXPECT_EQ(got, (QStringList{QStringLiteral("Title"), QStringLiteral("Indented")}))
+        << got.join(QStringLiteral(" | ")).toStdString();
 }

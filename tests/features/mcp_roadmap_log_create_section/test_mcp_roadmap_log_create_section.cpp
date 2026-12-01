@@ -248,6 +248,19 @@ TEST(McpRoadmapLogCreateSection, Inv10BadIntroPositive) {
     EXPECT_EQ(out["code"].toString(), QStringLiteral("bad_intro"));
 }
 
+// ANTS-7190 — the guard is MarkdownScan::atxHeading, so a bare '#' line is
+// a heading too.
+TEST(McpRoadmapLogCreateSection, Ants7190BareHashIntroLineRefuses) {
+    QTemporaryDir dir;
+    writeRoadmap(dir.path(), minimalRoadmap());
+    RemoteControl rc(nullptr);
+    auto req = baseReq(dir.path());
+    req["intro_body"] = QStringLiteral("#");
+    const QJsonObject out = rc.cmdRoadmapLogCreateSectionForTest(req).object();
+    EXPECT_EQ(out["code"].toString(), QStringLiteral("bad_intro"))
+        << QJsonDocument(out).toJson().toStdString();
+}
+
 // INV-10 — bad_intro negative case (#1234 is NOT a heading).
 TEST(McpRoadmapLogCreateSection, Inv10BadIntroNegativeHashref) {
     QTemporaryDir dir;

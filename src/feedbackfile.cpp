@@ -36,6 +36,8 @@ using MarkdownScan::fenceOpenerChar;
 // take the first boundary as the file's title, whatever it says. The v2
 // scanner, enumerateFindingBlocks, accepts only a dated or title H1
 // (ANTS-3695) and also stops at `### `.
+// A column-0 format boundary, not MarkdownScan::atxHeading's general rule
+// (mcp-feedback-files.md).
 bool isBoundaryHeading(const QString &line) {
     if (line.startsWith(QStringLiteral("## ")) &&
         !line.startsWith(QStringLiteral("### "))) {

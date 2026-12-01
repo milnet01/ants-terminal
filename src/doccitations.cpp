@@ -1569,14 +1569,13 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
         // (213 of 656 continuations in docs/ crossed a break; every one sampled
         // was misattributed), and a visible `unresolved` beats a confident
         // status about a file the continuation never named.
-        static const QRegularExpression kAtxHeading(QStringLiteral("^#{1,6}(\\s|$)"));
         for (; lineCursor < tok.docLine && lineCursor < fence.size(); ++lineCursor) {
             if (fence.at(lineCursor) || examples.value(lineCursor)) {
                 ante = Antecedent{};
                 continue;
             }
-            const QString trimmed = prefix.at(lineCursor).trimmed();
-            if (trimmed.isEmpty() || kAtxHeading.match(trimmed).hasMatch())
+            const QString &line = prefix.at(lineCursor);
+            if (line.trimmed().isEmpty() || MarkdownScan::atxHeading(line).level > 0)
                 ante = Antecedent{};
         }
 

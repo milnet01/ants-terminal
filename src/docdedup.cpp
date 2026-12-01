@@ -18,11 +18,9 @@ namespace {
 // Segmentation classes, spec § 2.1. Kept byte-identical in meaning to the
 // ANTS-3666 calibration script, because every constant in the spec is that
 // script's output and a segmentation that differs by one rule moves the
-// flagship pair by 23x.
-const QRegularExpression &headingRe() {
-    static const QRegularExpression re(QStringLiteral("^#{1,6} "));
-    return re;
-}
+// flagship pair by 23x. Headings are MarkdownScan::atxHeading (ANTS-7190):
+// on this project's tracked markdown it and the script's `^#{1,6} ` disagree
+// on no line outside a fence (measured 2026-12-01).
 const QRegularExpression &listRe() {
     static const QRegularExpression re(QStringLiteral("^\\s*(?:[-*+]|\\d+\\.)\\s"));
     return re;
@@ -81,7 +79,7 @@ QVector<QPair<int, QString>> segment(const QStringList &lines) {
         // joining it. A code sample is not a sentence in the following
         // paragraph.
         const bool breaks = ln.trimmed().isEmpty() || fence.at(i) ||
-                            headingRe().match(ln).hasMatch() ||
+                            MarkdownScan::atxHeading(ln).level > 0 ||
                             tableRe().match(ln).hasMatch();
         if (breaks) {
             flush();

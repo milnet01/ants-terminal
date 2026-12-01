@@ -471,10 +471,6 @@ const QRegularExpression &rxPy() {
     static const QRegularExpression rx = cppre::optimized(QStringLiteral(R"(^(\s*)(async\s+)?(def|class)\s+(\w+))"));
     return rx;
 }
-const QRegularExpression &rxMdHeading() {
-    static const QRegularExpression rx = cppre::optimized(QStringLiteral(R"(^(#{1,6})\s+(.+)$)"));
-    return rx;
-}
 
 // ANTS-2150 — brace-family generic outline (Mode::Generic). Three regexes
 // cover the top-level declaration surface shared across Rust / Go / JS / TS /
@@ -1143,9 +1139,10 @@ struct MdScanner {
             fenceRun  = openerRun;
             return;
         }
-        const QRegularExpressionMatch m = rxMdHeading().match(mdLine);
-        if (!m.hasMatch()) return;
-        const int level = m.captured(1).size();
+        // ANTS-7190 — the shared CommonMark rule; an empty heading names nothing.
+        const MarkdownScan::AtxHeading h = MarkdownScan::atxHeading(mdLine);
+        if (h.level == 0 || h.text.isEmpty()) return;
+        const int level = h.level;
         if (levelByLine) levelByLine->insert(lineNo, level);
         // ANTS-4396 — the depth filter. Applied at OFFER time rather than as
         // a post-pass, so a filtered outline is not silently competing with
@@ -1153,7 +1150,7 @@ struct MdScanner {
         // room for the `##` headings further down the file, which is the
         // whole point on an append-only log.
         if (maxHeadingLevel <= 0 || level <= maxHeadingLevel)
-            out.offer(lineNo, "heading", m.captured(2), line);
+            out.offer(lineNo, "heading", h.text, line);
     }
 };
 

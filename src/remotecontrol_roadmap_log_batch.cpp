@@ -1435,17 +1435,15 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
         while (!wrapped.isEmpty() && wrapped.last().isEmpty())
             wrapped.removeLast();
 
-        // INV-10 — stray-heading guard. ^#{1,6}\s
-        static const QRegularExpression kHeadingRx(
-            QStringLiteral("^#{1,6}\\s"));
+        // INV-10 — stray-heading guard (MarkdownScan::atxHeading, ANTS-7190).
         for (const QString &ln : wrapped) {
-            if (kHeadingRx.match(ln).hasMatch()) {
+            if (MarkdownScan::atxHeading(ln).level > 0) {
                 QJsonObject env;
                 env["ok"]    = false;
                 env["code"]  = QStringLiteral("bad_intro");
                 env["error"] = QStringLiteral(
-                    "roadmap_log: intro_body line \"%1\" matches a "
-                    "Markdown heading (^#{1,6}\\s) and would silently "
+                    "roadmap_log: intro_body line \"%1\" is a Markdown "
+                    "heading and would silently "
                     "add a section — reword the line").arg(ln);
                 return QJsonDocument(env);
             }
@@ -3918,6 +3916,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogSetIntro(const QJsonObject &req,
 
         // `#` to `###` only: the import makes `##` and `###` sections, and a
         // `#` is the title. Deeper headings stay intro text (ANTS-5373).
+        // Column 0, as the importer reads them, not MarkdownScan::atxHeading.
         static const QRegularExpression kHeading(QStringLiteral("^#{1,3}\\s"));
         static const QRegularExpression kTitle(QStringLiteral("^#\\s"));
         // ANTS-5493 — a `#` line inside a fenced code block is code: the
@@ -4649,7 +4648,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogElement(const QJsonObject &req) {
         newText = req.value(QStringLiteral("new_text")).toString();
         newText.remove(QChar('\r'));
         // A `#` to `###` line outside a fence is a heading the next import
-        // reads as a new section, exactly as set_intro refuses it.
+        // reads as a new section, exactly as set_intro refuses it (column 0,
+        // as the importer reads them).
         static const QRegularExpression kHeading(QStringLiteral("^#{1,3}\\s"));
         const QStringList lines = newText.split(QChar('\n'));
         const QVector<bool> fenced = MarkdownScan::fenceMask(lines);
