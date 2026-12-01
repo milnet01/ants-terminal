@@ -6,6 +6,19 @@
 
 using namespace auditdialogdetail;
 
+namespace {
+
+// ANTS-7176 — each engine skip regex, single-quoted, after `flag`, for the
+// tools that read a path regex (trufflehog, checkov).
+QString quotedRegexArgs(const QString &flag) {
+    QString s;
+    for (const QString &re : AuditEngine::excludedDirRegexes())
+        s += QLatin1Char(' ') + flag + QLatin1Char('\'') + re + QLatin1Char('\'');
+    return s;
+}
+
+}  // namespace
+
 // ---------------------------------------------------------------------------
 // Check catalogue
 // ---------------------------------------------------------------------------
@@ -1240,9 +1253,7 @@ void AuditDialog::populateChecks() {
             "Security",
             // ANTS-5083 — --metrics=off: registry packs send metrics by default.
             "semgrep --timeout 30 --quiet --error --disable-version-check --metrics=off"
-            + cfg + excludeFlags +
-            " --exclude build --exclude 'build-*' --exclude node_modules"
-            " --exclude .audit_cache --exclude vendor"
+            + cfg + excludeFlags + AuditEngine::semgrepExcludeExpr() +
             " . 2>&1 | head -120",
             CheckType::Vulnerability, Severity::Major,
             { .dropIfContains = {"❯", "Scan Status", "Scanning", "Ran ",
@@ -1312,7 +1323,7 @@ void AuditDialog::populateChecks() {
             "Scan filesystem and verify found credentials against the live API",
             "Security",
             "trufflehog filesystem --only-verified --no-update "
-            "--exclude-paths=<(printf '%s\\n' build .git node_modules .audit_cache vendor) "
+            "--exclude-paths=<(printf '%s\\n'" + quotedRegexArgs(QString()) + ") "
             ". 2>&1 | tail -60",
             CheckType::Vulnerability, Severity::Blocker,
             { .dropIfContains = {"🐷", "TruffleHog", "no credentials", "chunks"},
@@ -1355,9 +1366,8 @@ void AuditDialog::populateChecks() {
             "checkov", "Checkov (IaC)",
             "Terraform / K8s / Dockerfile / GH Actions policy checks",
             "Security",
-            "checkov -d . --compact --quiet --output=cli "
-            "--soft-fail --skip-path build --skip-path node_modules "
-            "--skip-path .audit_cache --skip-path vendor 2>&1 | tail -120",
+            "checkov -d . --compact --quiet --output=cli --soft-fail"
+            + quotedRegexArgs(QStringLiteral("--skip-path ")) + " 2>&1 | tail -120",
             CheckType::Hotspot, Severity::Major,
             { .dropIfContains = {"_     _", " By bridgecrew.io", "version: ",
                                  "Update available", "Passed checks:",
@@ -1389,8 +1399,7 @@ void AuditDialog::populateChecks() {
         m_checks.append({
             "bandit", "Bandit Security Scan",
             hasBandit ? "Python security issue detection" : "(bandit not installed)", "Python",
-            "bandit -r . -q --exclude=./build,./build-test,./node_modules,./.audit_cache"
-            + banditSkip +
+            "bandit -r . -q" + AuditEngine::banditExcludeArg() + banditSkip +
             " 2>&1 | head -100",
             CheckType::Vulnerability, Severity::Critical, { .maxLines = 100 },
             hasBandit, hasBandit, nullptr

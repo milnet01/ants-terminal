@@ -69,6 +69,26 @@ trusted local path needs no scheme gate).
   `#ifndef` probe — so a guard sitting behind a long top-of-file doc
   comment is no longer misreported as "unguarded".
 
+## ANTS-7176 — semgrep, bandit, trufflehog and checkov
+
+The catalogue spelled these four tools' skip lists by hand. Each now comes
+from the engine, in the tool's own syntax.
+
+- **INV-15** `semgrepExcludeExpr()` carries one quoted `--exclude` per
+  `excludedDirGlobs()` entry; `banditExcludeArg()` is one quoted
+  `--exclude=` of `*/<dir>/*` globs, build family first. Run on a scratch
+  tree (2026-12-01, semgrep 1.161.0, bandit 1.9.4), both skipped
+  `build/`, `lib/build-fast/`, `web/dist/`, `tools/x/node_modules/`,
+  `.audit_cache/` and `third_party/`, and kept `src/distance.py` and
+  `src/buildinfo.py`.
+- **INV-16** `excludedDirRegexes()` has one regex per glob, matching the
+  folder only as a whole path component: `dist/a.js` and `web/dist/a.js`
+  are skipped, `src/distance.py` and `src/buildinfo.cpp` are not.
+  trufflehog and checkov take these; neither is installed here, so only the
+  regexes are tested.
+- **INV-17** the catalogue calls all three and holds no hand-written skip
+  list for these tools.
+
 ## ANTS-1710 — grep-rule idiom-blind-spot tightenings
 
 The framework-awareness sweep deferred from ANTS-1709. All 25 hardcoded

@@ -14,6 +14,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -251,4 +252,50 @@ TEST(AuditExclusionSet, Ants6463ContextFilterSkipsFileOutsideProject) {
         QStringLiteral("./../out/x.h:1: warning: something\n"), f,
         parent.filePath(QStringLiteral("proj")));
     EXPECT_EQ(r.count, 1) << "the outside file was read: " << r.body.toStdString();
+}
+
+// ANTS-7176 — semgrep, bandit, trufflehog and checkov take their skip lists
+// from the engine too, each in its own syntax.
+TEST(AuditExclusionSet, Ants7176SemgrepAndBanditFormatters) {
+    const QString s = AuditEngine::semgrepExcludeExpr();
+    EXPECT_TRUE(has(s, " --exclude 'build'")) << s.toStdString();
+    EXPECT_TRUE(has(s, " --exclude 'build-*'")) << s.toStdString();
+    for (const QString &d : AuditEngine::excludedDirNames())
+        EXPECT_TRUE(s.contains(QStringLiteral(" --exclude '%1'").arg(d))) << d.toStdString();
+
+    // bandit fnmatches each entry against a ./-prefixed path, where * crosses
+    // '/', so */<dir>/* skips the folder at any depth. Quoted: unquoted, the
+    // shell would expand the globs.
+    const QString b = AuditEngine::banditExcludeArg();
+    EXPECT_TRUE(b.startsWith(QStringLiteral(" --exclude='"))) << b.toStdString();
+    EXPECT_TRUE(has(b, "*/build/*,*/build-*/*,")) << b.toStdString();
+    EXPECT_TRUE(has(b, "*/.audit_cache/*")) << b.toStdString();
+}
+
+TEST(AuditExclusionSet, Ants7176RegexesMatchWholeFolderNames) {
+    const QStringList &res = AuditEngine::excludedDirRegexes();
+    ASSERT_EQ(res.size(), AuditEngine::excludedDirGlobs().size());
+    const auto skipped = [&res](const QString &path) {
+        for (const QString &re : res)
+            if (QRegularExpression(re).match(path).hasMatch()) return true;
+        return false;
+    };
+    for (const char *p : {"dist/a.js", "web/dist/a.js", "./build/x.c", "lib/build-fast/y.c",
+                          ".git/config", "tools/x/node_modules/b.js", ".audit_cache"})
+        EXPECT_TRUE(skipped(QLatin1String(p))) << p;
+    for (const char *p : {"src/distance.py", "src/buildinfo.cpp", "src/agit/x.c",
+                          "docs/target.md", "src/keep.js"})
+        EXPECT_FALSE(skipped(QLatin1String(p))) << p;
+}
+
+TEST(AuditExclusionSet, Ants7176CatalogueRoutesThroughEngine) {
+    const std::string src = ants_test::slurpAuditDialog();
+    ASSERT_FALSE(src.empty()) << "could not read the audit dialog sources";
+    EXPECT_NE(src.find("AuditEngine::semgrepExcludeExpr()"), std::string::npos);
+    EXPECT_NE(src.find("AuditEngine::banditExcludeArg()"), std::string::npos);
+    EXPECT_NE(src.find("AuditEngine::excludedDirRegexes()"), std::string::npos);
+    for (const char *literal : {"--exclude node_modules", "build .git node_modules",
+                                "--skip-path node_modules", "./build,./build-test"})
+        EXPECT_EQ(src.find(literal), std::string::npos)
+            << "a hand-written skip list is back: " << literal;
 }

@@ -346,6 +346,26 @@ QString findExcludeExpr();
 // `--exclude`, which silently disables a later `--include`).
 QString grepExcludeExpr();
 
+// The audit dialog's semgrep, bandit, trufflehog and checkov skip lists
+// (ANTS-7176). audit_run formats a wider set for semgrep and bandit in argv
+// form (AuditRunner's toolExclusionArgs); the two sets differ on purpose.
+//
+// semgrep `--exclude`: one quoted flag per excludedDirGlobs() entry; semgrep
+// matches each against every path component. Leading space.
+QString semgrepExcludeExpr();
+
+// bandit `--exclude`, quoted: comma-joined `*/<dir>/*` globs. bandit
+// fnmatches each against a `./`-prefixed path, where `*` crosses `/`, so a
+// folder is skipped at any depth. Leading space.
+QString banditExcludeArg();
+
+// One regular expression per excludedDirGlobs() entry, matching the folder
+// as a whole path component (`(^|/)\.git(/|$)`; `build-*` as
+// `build-[^/]*`). For trufflehog --exclude-paths and checkov --skip-path,
+// which search each path with a regex, so a bare `dist` would also skip
+// `distance.py`. None holds a single quote.
+const QStringList &excludedDirRegexes();
+
 // trivy `--skip-dirs`: comma-joined dir list, build glob first. trivy's
 // skip-dirs honours shell-style globs, so `build-*` covers every preset.
 QString trivySkipDirsCsv();

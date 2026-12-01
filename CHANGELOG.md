@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The audit's semgrep, bandit, trufflehog and checkov checks skip the same folders as its other scanners, at any depth, and trufflehog and checkov no longer skip a file just because its name contains a skipped folder's name.** (ANTS-7176)
+
 - **Code tidy-up: the cold-eyes and indie-review windows share one re-review button and one narrative fold-in. No change in behaviour.** (ANTS-7173)
 
 - **`roadmap_log`'s `amend_field`, `amend_field_batch`, `amend_batch`, `replace_text` and section moves answer `project_not_registered` on a project with no store row, and name `roadmap_migrate`, as the other store-only ops do.** (ANTS-7167)

@@ -183,6 +183,33 @@ const QStringList &excludedDirGlobs() {
     return kGlobs;
 }
 
+QString semgrepExcludeExpr() {
+    QString s;
+    for (const QString &d : excludedDirGlobs())
+        s += QStringLiteral(" --exclude '") + d + QLatin1Char('\'');
+    return s;
+}
+
+QString banditExcludeArg() {
+    QStringList globs;
+    for (const QString &d : excludedDirGlobs())
+        globs << QStringLiteral("*/") + d + QStringLiteral("/*");
+    return QStringLiteral(" --exclude='") + globs.join(QLatin1Char(',')) + QLatin1Char('\'');
+}
+
+const QStringList &excludedDirRegexes() {
+    static const QStringList kRegexes = [] {
+        QStringList out;
+        for (const QString &d : excludedDirGlobs())
+            out << QStringLiteral("(^|/)")
+                       + QRegularExpression::escape(d).replace(QStringLiteral("\\*"),
+                                                               QStringLiteral("[^/]*"))
+                       + QStringLiteral("(/|$)");
+        return out;
+    }();
+    return kRegexes;
+}
+
 QString trivySkipDirsCsv() {
     return excludedDirGlobs().join(QLatin1Char(','));
 }
