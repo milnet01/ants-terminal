@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7190 -->
+<!-- ants-roadmap-id-high-water: ANTS=7191 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -105680,7 +105680,7 @@ protocol.
 
 ### 🐛 User-feedback fixes (2026-05-08)
 
-- 💭 [ANTS-1220] **Scrollback duplication while terminal was idle / user away — content re-rendered without input.**
+- ✅ [ANTS-1220] **Scrollback duplication while terminal was idle / user away — content re-rendered without input.**
   User report
   2026-05-10 (screenshot: a Claude Code response with a horizontal
   underscore band partway down, beneath which an *earlier* portion
@@ -105726,6 +105726,13 @@ protocol.
   Triaged 2026-11-25: unclear, stays an idea. One sighting in May, none
   since. Settles it: a recurrence with a screenshot and an ANTS_PTY_DUMP
   capture.
+  2026-12-01 08996bf0: a width reflow left the cursor on its old row
+  number, so Claude Code's resize redraw erased older rows and left its
+  previous frame on screen; the cursor now follows its line
+  (tests/features/reflow_cursor_follows_line). This matches hypothesis
+  (1); it is the likely cause, not a proven one. If the duplication
+  recurs, reopen with a screenshot and an ANTS_PTY_DUMP capture. Second
+  candidate filed as ANTS-7191.
   Source: user-2026-05-10.
 
 ---
@@ -105753,6 +105760,22 @@ protocol.
   **Layman:** Stops a garbled tool call from silently merging two roadmap fields into one.
   Kind: fix.
   Source: in-session-2026-09-26.
+
+- 💭 [ANTS-7191] **Check whether a repaint's scrollback de-duplication window can close mid-replay and copy earlier output into scrollback.**
+  ANTS-1220's read-only review named a second candidate after the
+  cursor reflow fix. After a full-screen clear with scrollback kept
+  (2J 3J H), TerminalGrid drops replayed lines that scroll off for
+  250 ms (eraseInDisplay and scrollUp; constants in terminalgrid.h).
+  The clock runs on the GUI thread, so a stall between parsed batches
+  could close the window and push the rest of a replay into scrollback
+  as a second copy. ScrollbackRedraw.InkOverflowRepaint feeds the
+  replay with no gap. A test would make the timer controllable, feed
+  2J 3J H, fill the screen, wait past 250 ms, feed more replay, and
+  assert scrollback does not grow. Unverified: no sighting points here.
+  **Layman:** A second, less likely way the terminal could show part of a reply twice; worth a timed test before anyone changes code.
+  Kind: investigate.
+  Source: split from ANTS-1220, 2026-12-01.
+  Lanes: terminalgrid.
 
 ## scoped indie-review #3 on TerminalGrid + TerminalWidget — shipped 2026-05-08 (0.7.79 wave)
 
