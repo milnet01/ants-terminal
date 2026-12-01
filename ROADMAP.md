@@ -121047,6 +121047,21 @@ reports are asked for separately, each time.
   cmdColdEyesPartition and cmdDocIntegrity in remotecontrol.cpp; ANTS-3579
   and 1355 keep claudeintegration.cpp line cites. Next: the one-finding
   shipped specs.
+  2026-12-01 (session 367), batches 13 and 14: 637 left. Done the
+  shipped specs with one finding not yet handled (60 specs). Most of
+  the one-finding tail is correct as written: placeholders (INV-N,
+  YYYY-...), external tool and Qt names (strace, inotifywait, readelf's
+  NEEDED, QBrush, QArrayData), other repos' paths and commits, and
+  names tagged removed or not built. Where no CHANGELOG entry names an
+  id (1435, 1877, 3664) the Status release comes from the first release
+  tag holding its commit. Left for later, outside the probe: ANTS-1336
+  test items 2-3 describe RcGate tests not found; ANTS-1405 still names
+  RoadmapDialog::parseBullets; ANTS-1446's test spec.md names
+  not_runnable; ANTS-3572 § 2.2 (b) still describes the removed tooltip
+  waste line; ANTS-1333's tests/features/osc8_clear_row/spec.md names
+  m_screenHyperlinks. Next: the remaining findings sit in specs already
+  corrected (tagged names and examples) or in unbuilt specs (ANTS-7189);
+  re-tally to see what is left untouched.
   **Layman:** Many design documents still mention test files and code names that were renamed or never built, so they no longer describe the program truthfully.
   Kind: doc-fix.
   Source: split from ANTS-4994, 2026-11-21.
