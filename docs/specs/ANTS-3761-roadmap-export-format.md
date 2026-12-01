@@ -157,7 +157,7 @@ doc-anchored).
 - **The `item` record carries NO `section`.** An item's filing is its `element`
   record, which names the section and the position together — ANTS-3756 § 2.3
   removed the `item.section_id` column for the same reason it has no
-  `sort_order` column, and the export follows the store rather than
+  `sort_order` column (not built), and the export follows the store rather than
   re-introducing the second copy at serialisation time. A rebuild reads the
   `element` line to file the item, which is also why `section` records are
   emitted before `element` records (§ 2.4).

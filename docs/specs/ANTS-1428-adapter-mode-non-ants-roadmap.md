@@ -1,6 +1,6 @@
 # ANTS-1428 — Adapter mode for non-Ants ROADMAP formats
 
-**Status:** in flight (Bundle C pull 13, 2026-05-16).
+**Status:** shipped (Bundle C pulls 13 and 14, 2026-05-16; 0.7.92).
 **Kind:** implement.
 **Lanes:** `remotecontrol`, `roadmapdialog`, `session_memory`.
 **Source:** user-request-2026-05-16 + vestige-cc-feedback-2026-05-16.
@@ -78,12 +78,9 @@ permissive parser branch:
     collapse whitespace, drop trailing punctuation).
   - `FNV-1a` **64-bit** hash of the normalised key.
   - Encode as base36, take first 10 chars.
-  - Prefix with the project's `prefix_hint` from the
-    `project_layout` envelope (default: `RoadmapParse::leafIdPrefix()`
-    of the project root's leaf directory; override via
-    the `prefix_hint` arg to `roadmap_log` — see § Write-side
-    schema additions).
-  - Example: `VESTIGE-a8f3kp2qm1`.
+  - No prefix is added: the ID is the bare hash (`RoadmapParse`
+    in `src/roadmapparse.cpp` sets it from `fnv1a64`).
+  - Example: `a8f3kp2qm1`.
   - Stable across line reorders; only changes when the
     headline text itself changes. Line-number-based synthetic
     IDs (the earlier draft of this spec) were strictly worse —
@@ -382,9 +379,9 @@ existing line-oriented parser handles 95% of cases and is
 auditable; adapter mode adds:
 
 - ~150 LoC of shape-detection on the read side
-  (`roadmapdialog.cpp::parseBulletsGfm`).
+  (`roadmapparse.cpp`, the `gfmHere` branch of the bullet parser; `roadmapdialog.cpp::parseBulletsGfm` not built).
 - ~250 LoC of locator-surgery on the write side
-  (`remotecontrol_roadmap_query.cpp::cmdRoadmapLog` extension).
+  (`remotecontrol_roadmap_query_verb.cpp::cmdRoadmapLog` extension).
 - ~80 LoC for the dialog renderer to recognize the GFM bullet
   shape (`roadmapdialog.cpp::renderCardsHtml` GFM branch).
 
@@ -425,7 +422,7 @@ deciding which parser branch to run.
   `project_layout.roadmap.format` is fresh in the
   `session_memory` cache (ANTS-1430).
 - **INV-2 / Existing-ID preservation.** A bullet with a
-  `**Bold-ID.**` token reports that token as `BulletRecord.id`
+  `**Bold-ID.**` token reports that token as `RoadmapParse::BulletRecord.id`
   with `synthetic == false`. Multi-prefix projects work without
   any per-project configuration.
 - **INV-3 / Synthetic-ID stability.** A bullet with no bold-ID
@@ -467,7 +464,7 @@ deciding which parser branch to run.
     `BulletRecord` field is empty (degraded gracefully, no
     placeholder text);
   - bullet ID rendered (bold-ID token verbatim if present,
-    synthetic ID with `prefix-hash` shape otherwise);
+    the bare 10-character hash (`prefix-hash` shape not built) otherwise);
   - `synthetic == true` cards get a small marker (CSS class
     `rm-card-synthetic`) so the user can tell hand-authored
     bullets from auto-anchored ones at a glance.
@@ -566,7 +563,7 @@ a bullet that crosses an HTML comment boundary).
   - Status icon mapping (`- [x]` → ✅ icon span,
     `- [ ]` → 📋 icon span).
   - Empty `kind`/`lanes`/`layman` → chip suppressed (assert
-    no `rm-chip-kind` etc. spans in the emitted HTML).
+    no `rm-chip-kind` (not built) etc. spans in the emitted HTML).
   - `synthetic == true` cards carry `rm-card-synthetic` CSS
     class. The class rule lives in the inline stylesheet
     emitted by `RoadmapDialog::renderCardsHtml` near
@@ -574,16 +571,17 @@ a bullet that crosses an HTML comment boundary).
     degrades visually if the stylesheet doesn't load (dashed
     left border preferred over solid fill).
 
-Fixtures (same directory):
-- `fixtures/vestige_excerpt.md` — Vestige's first 200 lines,
+Fixtures (none of these files exist; the read and render tests embed their markdown inline in
+`tests/features/mcp_adapter_github_tasklist/`, bundle `test_claude`):
+- `fixtures/vestige_excerpt.md` (not built) — Vestige's first 200 lines,
   exercises multi-prefix bold IDs + section-heading
   completion markers.
-- `fixtures/anchored_roadmap.md` — synthetic fixture with
+- `fixtures/anchored_roadmap.md` (not built) — synthetic fixture with
   existing caret anchors to test the anchor-as-locator path.
-- `fixtures/native_marker.md` — minimal Ants-format file with
+- `fixtures/native_marker.md` (not built) — minimal Ants-format file with
   the `<!-- ants-roadmap-format: 1 -->` marker to confirm
   adapter does **not** engage.
-- `fixtures/fenced_codeblock.md` — bullet whose headline lives
+- `fixtures/fenced_codeblock.md` (not built) — bullet whose headline lives
   inside a triple-backtick fence, used to test the
   `anchor_unsafe_context` refusal.
 

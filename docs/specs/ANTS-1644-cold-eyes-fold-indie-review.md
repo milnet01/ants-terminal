@@ -1,6 +1,6 @@
 # ANTS-1644 — cold_eyes_fold_in + indie_review_fold_in narrative_mode
 
-**Status:** in flight 2026-05-19 (pull 30)
+**Status:** superseded by ANTS-5485 (2026-10-01). Shipped 2026-05-19 (pull 30); the verbs were later removed.
 **Superseded by:** ANTS-5485 (the verb was removed, 2026-10-01).
 **Kind:** enhancement
 **Source:** ANTS-1635 fold-in note — "sibling-tool gap, port the

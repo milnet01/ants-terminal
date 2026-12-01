@@ -1,6 +1,9 @@
 # ANTS-1455 — `test_audit_*` MCP usability gaps (RetroDB cross-session report)
 
-**Status:** draft → implementation
+**Status:** shipped in 0.7.92 (2026-05-28). ANTS-5485 later removed the
+`test_audit_synthesis_prompt` verb; the reply fields marked "removed"
+below were its own. The `test_audit_partition` fix and
+`reports_dir_outside_root` remain.
 **Kind:** enhancement
 **Source:** cross-session-report-2026-05-17 (RetroDB CC instance running `/test-audit` on a Flask app, full write-up at `/mnt/Games/Scripts/Linux/RetroDB/.test-audit-reports/ANTS_MCP_FEEDBACK.md`).
 **Reuses:** ANTS-1295 PathValidation, ANTS-1353 error-code taxonomy, roadmap_query pagination pattern.
@@ -178,10 +181,10 @@ Two valid values:
 
 `mode:"full"` envelope additions:
 
-- `chunks_total` — total report count.
-- `chunks_returned` — count in this response.
+- `chunks_total` (removed) — total report count.
+- `chunks_returned` (removed) — count in this response.
 - `next_offset` — cursor for follow-up call (-1 when exhausted).
-- `truncated_by_limit:bool` — explicit signal when more chunks
+- `truncated_by_limit:bool` (removed) — explicit signal when more chunks
   remain.
 
 `mode:"summary"` envelope additions:
@@ -195,7 +198,7 @@ Two valid values:
   referenced source files (parsed from existing `file:line`
   patterns inside chunk markdown via a bounded regex
   `[\w./-]+\.(py|cpp|h|js|ts|go|rs):\d+`), capped at 30 entries.
-- `truncated:bool` — true when either list was clipped by its cap.
+- `truncated:bool` (removed) — true when either list was clipped by its cap.
 
 The chunk-report markdown is NOT parsed for per-finding
 severity / file / line as structured records — the engine has
@@ -308,8 +311,8 @@ existing taxonomy — `mcp-error-codes.md` § 1, no new row needed).
   than `limit:-1` prevents v1 callers transitioning to
   `mode:"full"` from re-creating the 112 KB-blob bug.
 - **INV-14** — `mode:"full"` envelope additions
-  (`chunks_total`, `chunks_returned`, `next_offset`,
-  `truncated_by_limit`) are additive on the v1 fields; existing
+  (`chunks_total` (removed), `chunks_returned` (removed), `next_offset`,
+  `truncated_by_limit` (removed)) are additive on the v1 fields; existing
   consumers that don't read them are unaffected.
 - **INV-14a** — `top_dimensions` and `file_index` derive from
   the existing `perDimensionCount` heuristic + a bounded regex
@@ -354,9 +357,8 @@ existing taxonomy — `mcp-error-codes.md` § 1, no new row needed).
 
 ## 5. Tests
 
-`tests/features/test_audit_partition_test_globs/`,
-`tests/features/test_audit_reports_outside/`, and
-`tests/features/test_audit_synth_summary_mode/`.
+`tests/features/test_audit_glob_walk_synth_mode/` (bundle target
+`test_audit`).
 
 - **G-1 (INV-1, INV-3)** — Fixture project with `app.py`,
   `routes/scraper.py`, `tests/test_a.py`, `tests/conftest.py`,
@@ -374,7 +376,7 @@ existing taxonomy — `mcp-error-codes.md` § 1, no new row needed).
   the new glob filter.
 - **G-4 (INV-6)** — `synthesize` with default
   `allowOutsideProject:false` and `reports_dir:"/tmp/foo"`
-  refuses with `reports_dir_outside_project_root` (NOT the
+  refuses with `reports_dir_outside_root` (NOT the
   old `reports_dir_missing`).
 - **G-5 (INV-7)** — `synthesize` with
   `allowOutsideProject:true` and a `/tmp` reports dir

@@ -1,6 +1,6 @@
 # ANTS-1359 — `verify_changes` session build-cache
 
-**Status:** spec draft, pre cold-eyes (2026-05-15).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** perf.
 **Source:** ROADMAP.md ANTS-1359 (deferred from the ANTS-1357/1346/1364
 bundle on 2026-05-15 for an invalidation-correctness pass).
@@ -161,16 +161,16 @@ key         = QCryptographicHash::hash(keyMaterial.toUtf8(), Sha256)
   (`remotecontrol.cpp:1349`) which terminates in `QFileInfo::
   canonicalFilePath`, so a symlinked invocation and a direct invocation
   hash identically.
-- `gitHeadSha` — output of `git -C <root> rev-parse HEAD` (exit 0 only),
+- `VerifyGitSnapshot::head` — output of `git -C <root> rev-parse HEAD` (exit 0 only),
   trimmed to 40 hex chars. HEAD inherently captures the tree-sha via
   commit→tree pointer, so `commit --amend` over an identical tree
   produces a NEW HEAD and busts the cache (conservative false-miss,
   never a false-hit — explicitly accepted, see § 2.6 limitation 4).
-- `gitStatusSha` — SHA256-hex16 of `git -C <root> status --porcelain=v1 -z`
+- `VerifyGitSnapshot::statusSha` — SHA256-hex16 of `git -C <root> status --porcelain=v1 -z`
   output (NUL-terminated entries, locale-independent, includes untracked
   AND modified-tracked files). Hashing keeps the key bounded — raw
   output can be hundreds of KB on a freshly-cloned repo.
-- `trustOutcomeSha` — SHA256-hex16 of
+- `trustSha` (local in `verifyCacheKey`) — SHA256-hex16 of
   `cfgSource + ':' + int(verifyUntrusted)` where `cfgSource` is the
   string `loadGateConfig` set (`".ants/verify.json"`, `"auto-detected"`,
   `"auto (untrusted-bespoke)"`, `"none"`, or `"bad_config"`) and
@@ -191,7 +191,7 @@ key         = QCryptographicHash::hash(keyMaterial.toUtf8(), Sha256)
   between calls changes which config is used. Including it in the key
   prevents a hit on a key computed under one autotrust state from
   serving a request under the other.
-- `optionsCompactJson` — `QJsonDocument(canonOpts, Compact).toJson()`
+- `canonOpts` serialised in `verifyCacheKey` — `QJsonDocument(canonOpts).toJson(Compact)`
   where `canonOpts` holds the parsed options that affect the result:
   `gates` (sorted), `max_log_lines`, `timeout_sec`. **`caller_cwd` is
   excluded** because `resolveRootCanonical` canonicalises it into
@@ -476,13 +476,13 @@ lambda fires on every return path including exceptions and
 - **INV-3 (no mid-run contamination)** If the pre-run git snapshot
   ≠ post-run git snapshot, the result is RETURNED to the caller
   (correct for this call) but NOT inserted into the cache. Verified
-  by `MidRunEditNotCached` test. Acknowledges the bounded-race
+  by `MidRunEditNotCached` test (not built; the helper-level cases in the bundle cover it). Acknowledges the bounded-race
   window per § 2.3.2 — a write completing during `git status` is
   caught on the NEXT call's pre-snapshot.
 - **INV-4 (failure modes never cached)** The seven exclusion classes
   in § 2.5 each bypass insert. Verified by tests
-  `BadConfigNotCached`, `NoneConfigNotCached`, `UntrustedNotCached`,
-  `NonGitNotCached`, `CommandNotResolvableNotCached`,
+  `BadConfigNotCached`, `NoneConfigNotCached`, `UntrustedNotCached` (not built),
+  `NonGitNotCached`, `CommandNotResolvableNotCached` (not built),
   `TimeoutKilledNotCached`. The mid-run case is INV-3.
   Test-failures ARE cached.
 - **INV-5 (git-snapshot invalidation)** Editing a tracked file
@@ -496,7 +496,7 @@ lambda fires on every return path including exceptions and
   `trustOutcomeSha` (§ 2.3) AND `verify_untrusted == true` responses
   are excluded at insert. A trust grant or revoke between two calls
   (which flips `outcomeForConfig`) flips the key and forces a miss.
-  Verified by `TrustGrantBustsCache` test. Spelled out as INV so a
+  Verified by `TrustGrantBustsCache` test (not built). Spelled out as INV so a
   future refactor of `VerifyEngine::loadGateConfig` doesn't drift
   the cache semantics — INV-7 is the contract the trust gate relies
   on for "the user can grant trust mid-session and re-run."
@@ -620,7 +620,7 @@ the verb end-to-end against the synthetic git project.
    verify returns `ok:true, config_source:"none", all_passed:false,
    ran_count:0` (ANTS-1289 INV-14); cache size 0. INV-4 class 2.
 9. **UntrustedNotCached** — `verify_untrusted=true` response is not
-   inserted. INV-4 class 3. Test owns a `FakeTrustClient` subclass
+   inserted. INV-4 class 3. Test owns a `FakeTrustClient` (not built) subclass
    of `VerifyTrust::Client` whose `outcomeForConfig` returns a
    stub-controlled `Decision`; the fake's setter (e.g.,
    `setOutcome(Outcome::UntrustedFellBack)`) flips the return value
@@ -656,7 +656,7 @@ the verb end-to-end against the synthetic git project.
     code (which busts the key) to re-run.
 15. **ForceRefreshBypassesLookup** — verify; verify again with
     `force_refresh:true`; second call's `cache_hit:false` AND the
-    underlying VerifyEngine ran (instrument via a `runCount` shim
+    underlying VerifyEngine ran (instrument via a `runCount` (not built) shim
     on the gate command — e.g., `build: "sh -c 'echo $$ >>
     /tmp/runcount.log && /bin/true'"`).
 16. **CacheOnlyProbe** — first call with `cache_only:true` returns
