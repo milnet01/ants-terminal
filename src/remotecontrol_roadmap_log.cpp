@@ -1781,6 +1781,40 @@ QVector<int> rlAntsV1Matches(const QVector<AntsV1Bullet> &v1bullets,
 
 }  // namespace
 
+QJsonObject rcdetail::rlFlipReply(const RlFlipReplyArgs &a) {
+    QJsonObject out;
+    out["ok"]              = true;
+    out["op"]              = a.annotate ? QStringLiteral("annotate")
+                                        : QStringLiteral("flip");
+    out["format"]          = a.format;
+    out["file"]            = a.file;
+    out["line"]            = a.line + 1;
+    out["anchor_injected"] = a.anchorInjected;
+    // ANTS-4464 — every file-path write is a patch; stated so a caller can
+    // read the field unconditionally.
+    out["write_path"]      = QStringLiteral("patch");
+    if (!a.id.isEmpty())         out["id"]          = a.id;
+    if (!a.fromStatus.isEmpty()) out["from_status"] = a.fromStatus;
+    if (!a.toStatus.isEmpty())   out["to_status"]   = a.toStatus;
+    if (a.noteGiven) {
+        out["note_appended"] = !a.noteAlreadyPresent;
+        out["note_line"]     = a.noteLine + 1;
+        if (a.noteAlreadyPresent) out["note_already_present"] = true;
+    }
+    rcPutScrubbed(out, QStringLiteral("note_scrubbed_params"), a.scrubbed);
+    if (a.echoCompact) {
+        out["post_bullets"] = QJsonArray{ rcCompactBullet(
+            a.id, rcStatusWord(a.toStatus), a.headline) };
+    }
+    // ANTS-2136 — a dry run carries the would-be size instead of the
+    // write's byte counts.
+    if (a.dryRun) {
+        out["dry_run"] = true;
+        out["bytes"]   = a.bytes;
+    }
+    return out;
+}
+
 // ANTS-1428 — roadmap_log op:"flip". Adapter-mode write path for
 // GFM-format ROADMAP.md files. Locator: bold-ID → caret anchor →
 // headline-hash; on first touch of a bullet that has neither a
@@ -2197,49 +2231,25 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
                                       &noteAlreadyPresent);
         }
         const QString updated = lines.join(QChar('\n'));
-        // The dry run and the write share these keys; each adds its own below.
-        QJsonObject out;
-        out["ok"]              = true;
-        out["op"]              = annotateMode
-                                   ? QStringLiteral("annotate")
-                                   : QStringLiteral("flip");
-        out["format"]          = QStringLiteral("ants-v1");
-        out["from_status"]     = fromStatus;
-        out["to_status"]       = annotateMode ? fromStatus
-                                              : targetEmoji;
-        out["file"]            = QStringLiteral("ROADMAP.md");
-        out["line"]            = v1target.firstLine + 1;
-        out["anchor_injected"] = false;
-        out["write_path"]      = QStringLiteral("patch");   // ANTS-4464
-        out["id"]              = v1target.id;
-        if (!note.isEmpty()) {
-            out["note_appended"] = !noteAlreadyPresent;
-            out["note_line"]     = noteLine + 1;
-            if (noteAlreadyPresent)
-                out["note_already_present"] = true;
-        }
-        // ANTS-6641 — the dry run carries these too, as the store path's does.
-        rcPutScrubbed(out, QStringLiteral("note_scrubbed_params"), noteScrubbedNames);
-        // ANTS-2089 — confirm-after compact echo (ants-v1 flip).
-        if (rcReturnHeadlineOnly(req)) {
-            out["post_bullets"] = QJsonArray{ rcCompactBullet(
-                v1target.id,
-                rcStatusWord(out.value(QStringLiteral("to_status"))
-                                 .toString()),
-                v1target.headline) };
-        }
-        // ANTS-2136 — dry_run preview (ants-v1 path): the locator
-        // resolved and the surgery is computed in-memory; return the
-        // would-be edit WITHOUT writing ROADMAP.md.
-        if (dryRun) {
-            out["dry_run"]         = true;
-            out["bytes"]           = static_cast<qint64>(updated.toUtf8().size());
+        const qint64 newBytes = updated.toUtf8().size();
+        // ants-v1 never injects an anchor, so anchorInjected stays false.
+        QJsonObject out = rlFlipReply({
+            .annotate = annotateMode, .format = QStringLiteral("ants-v1"),
+            .file = QStringLiteral("ROADMAP.md"), .line = v1target.firstLine,
+            .id = v1target.id, .fromStatus = fromStatus,
+            .toStatus = annotateMode ? fromStatus : targetEmoji,
+            .noteGiven = !note.isEmpty(), .noteLine = noteLine,
+            .noteAlreadyPresent = noteAlreadyPresent,
+            .scrubbed = noteScrubbedNames,
+            .echoCompact = rcReturnHeadlineOnly(req),
+            .headline = v1target.headline,
+            .dryRun = dryRun, .bytes = newBytes});
+        if (dryRun)   // ROADMAP.md is left untouched
             return QJsonDocument(out);
-        }
         const qint64 sizeBefore = QFileInfo(roadmapPath).size();  // ANTS-3702
         if (const QString err = rlAtomicWrite(roadmapPath, updated); !err.isEmpty())
             return rlErr(QStringLiteral("roadmap_write_failed"), err);
-        rcSetWriteBytes(out, sizeBefore, static_cast<qint64>(updated.toUtf8().size()));
+        rcSetWriteBytes(out, sizeBefore, newBytes);
         return QJsonDocument(out);
     };
 
@@ -2576,53 +2586,30 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
                                   &noteAlreadyPresent);
     }
     const QString updated = lines.join(QChar('\n'));
+    const qint64 newBytes = updated.toUtf8().size();
 
-    // The dry run and the write share these keys; each adds its own below.
-    QJsonObject out;
-    out["ok"]              = true;
-    out["op"]              = annotateMode ? QStringLiteral("annotate")
-                                          : QStringLiteral("flip");
-    out["from_status"]     = target.status;
-    out["to_status"]       = annotateMode ? target.status : targetEmoji;
-    out["file"]            = QStringLiteral("ROADMAP.md");
-    out["line"]            = target.firstLine + 1;  // 1-based
-    out["anchor_injected"] = !anchorToInject.isEmpty();
-    // ANTS-4464 — GFM is reachable only on a file-backed project (a
-    // migrated project's ROADMAP.md is the render's own ants-v1 output), so
-    // this arm is always the patch path. Declared anyway: the field is
-    // useful precisely because a caller can read it unconditionally.
-    out["write_path"]      = QStringLiteral("patch");
+    // GFM is reachable only on a file-backed project (a migrated project's
+    // ROADMAP.md is the render's own ants-v1 output), so this arm always
+    // patches the file.
+    QJsonObject out = rlFlipReply({
+        .annotate = annotateMode, .format = QStringLiteral("gfm"),
+        .file = QStringLiteral("ROADMAP.md"), .line = target.firstLine,
+        .id = target.boldId, .fromStatus = target.status,
+        .toStatus = annotateMode ? target.status : targetEmoji,
+        .anchorInjected = !anchorToInject.isEmpty(),
+        .noteGiven = !note.isEmpty(), .noteLine = noteLine,
+        .noteAlreadyPresent = noteAlreadyPresent,
+        .scrubbed = noteScrubbedNames,
+        .echoCompact = rcReturnHeadlineOnly(req),
+        .headline = target.headline,
+        .dryRun = dryRun, .bytes = newBytes});
     if (!anchorToInject.isEmpty()) out["anchor"] = anchorToInject;
-    if (!target.boldId.isEmpty()) out["id"]      = target.boldId;
     if (needInjection && newCounter >= 0)
         out["counter"] = newCounter;
-    if (!note.isEmpty()) {
-        out["note_appended"] = !noteAlreadyPresent;
-        out["note_line"]     = noteLine + 1;
-        if (noteAlreadyPresent) out["note_already_present"] = true;
-    }
-    // ANTS-6641 — the format key, and the dry run's scrub report and compact
-    // echo, as the ants-v1 and store paths give them.
-    out["format"] = QStringLiteral("gfm");
-    rcPutScrubbed(out, QStringLiteral("note_scrubbed_params"), noteScrubbedNames);
-    // ANTS-2089 — confirm-after compact echo (GFM flip).
-    if (rcReturnHeadlineOnly(req)) {
-        out["post_bullets"] = QJsonArray{ rcCompactBullet(
-            target.boldId,
-            rcStatusWord(out.value(QStringLiteral("to_status")).toString()),
-            target.headline) };
-    }
 
-    // ANTS-2136 — dry_run preview: the locator resolved, the surgery is
-    // computed in-memory (status emoji / appended note / would-be anchor),
-    // and we return the preview WITHOUT writing ROADMAP.md or bumping
-    // .roadmap-counter. It carries dry_run:true and `bytes` (would-be)
-    // instead of bytes_written.
-    if (dryRun) {
-        out["dry_run"]         = true;
-        out["bytes"]           = static_cast<qint64>(updated.toUtf8().size());
+    // ANTS-2136 — the preview writes neither ROADMAP.md nor .roadmap-counter.
+    if (dryRun)
         return QJsonDocument(out);
-    }
 
     // 12. Counter first — only when an anchor was injected (INV-8).
     // ANTS-5094: a failure refuses with ROADMAP.md untouched.
@@ -2639,7 +2626,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
         return rlErr(QStringLiteral("roadmap_write_failed"), err);
 
     // 14. The write's own keys.
-    rcSetWriteBytes(out, sizeBefore, static_cast<qint64>(updated.toUtf8().size()));
+    rcSetWriteBytes(out, sizeBefore, newBytes);
     return QJsonDocument(out);
 }
 

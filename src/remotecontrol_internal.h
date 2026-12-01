@@ -731,6 +731,29 @@ void rcScrubLeakedToolXml(QString &text, QStringList &scrubbedNames,
                           QStringList *removedFragments = nullptr);
 QString rcRightStrip(QString s);
 void rcSetWriteBytes(QJsonObject &out, qint64 before, qint64 after);
+// ANTS-6873 — the success reply of a file-path flip or annotate (ants-v1, GFM,
+// pass-headings), shared by the dry run and the write. An empty id, from or
+// to status is left out. A format's own keys (GFM's anchor and counter) and
+// the write's byte counts are added by the caller.
+struct RlFlipReplyArgs {
+    bool    annotate = false;
+    QString format{};
+    QString file{};
+    int     line = 0;                   // 0-based
+    QString id{};
+    QString fromStatus{};               // pass-headings has none
+    QString toStatus{};
+    bool    anchorInjected = false;
+    bool    noteGiven = false;
+    int     noteLine = 0;               // 0-based
+    bool    noteAlreadyPresent = false;
+    QStringList scrubbed{};
+    bool    echoCompact = false;        // return:"headline_only" (ANTS-2089)
+    QString headline{};                 // the compact echo's headline
+    bool    dryRun = false;
+    qint64  bytes = 0;                  // the would-be size, on a dry run
+};
+QJsonObject rlFlipReply(const RlFlipReplyArgs &a);
 int appendBodyNote(QStringList &lines, int headlineLine, const QString &note, bool *alreadyPresent = nullptr);
 // Returns hits, or -1 when the unique hit was DECLINED because a continuation
 // line of its span carries structure a re-flow would destroy (ANTS-4612) —

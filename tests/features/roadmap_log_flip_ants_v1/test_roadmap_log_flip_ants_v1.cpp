@@ -128,15 +128,29 @@ TEST(roadmap_log_flip_ants_v1, Inv7FencedRefusal) {
     EXPECT_EQ(0, expect_failures());
 }
 
+// The ants-v1 file path's rlFlipReply call (ANTS-6873): the first one after
+// the flip is applied. The store path's call above it carries the same
+// `.format` and `.id` strings, so the scope is what makes these pins bite.
+static std::string antsV1ReplyCall(const std::string &cpp) {
+    const auto flip = cpp.find("applyAntsV1Flip(lines, v1target, targetEmoji)");
+    if (flip == std::string::npos) return {};
+    const auto start = cpp.find("rlFlipReply({", flip);
+    if (start == std::string::npos) return {};
+    return cpp.substr(start, cpp.find("});", start) - start);
+}
+
 // INV-8 — success envelope carries format:"ants-v1".
 TEST(roadmap_log_flip_ants_v1, Inv8SuccessEnvelopeFormat) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
-    expect(contains(cpp, "out[\"format\"]          = QStringLiteral(\"ants-v1\")"),
+    const std::string call = antsV1ReplyCall(cpp);
+    expect(contains(call, ".format = QStringLiteral(\"ants-v1\")"),
            "INV-8: success envelope echoes format:\"ants-v1\"");
-    expect(contains(cpp, "out[\"anchor_injected\"] = false"),
+    expect(!call.empty() && !contains(call, ".anchorInjected"),
            "INV-8: anchor_injected:false (never injects on ants-v1)");
-    expect(contains(cpp, "out[\"id\"]              = v1target.id"),
+    expect(contains(cpp, "out[\"anchor_injected\"] = a.anchorInjected"),
+           "INV-8: the reply builder emits anchor_injected");
+    expect(contains(call, ".id = v1target.id"),
            "INV-8: id field carries the bracket-id");
     EXPECT_EQ(0, expect_failures());
 }
@@ -149,9 +163,10 @@ TEST(roadmap_log_flip_ants_v1, Inv9HeadlineOnlyEcho) {
     const std::string cpp = ants_test::slurpRemoteControl();
     expect(contains(cpp, "rcStatusWord"),
            "INV-9: emoji->word helper rcStatusWord defined");
-    expect(contains(cpp, "rcReturnHeadlineOnly(req)") &&
+    const std::string call = antsV1ReplyCall(cpp);
+    expect(contains(call, ".echoCompact = rcReturnHeadlineOnly(req)") &&
                contains(cpp, "out[\"post_bullets\"]") &&
-               contains(cpp, "v1target.headline"),
+               contains(call, ".headline = v1target.headline"),
            "INV-9: ants-v1 flip echoes post_bullets from v1target.headline "
            "under return:headline_only");
     EXPECT_EQ(0, expect_failures());

@@ -753,41 +753,25 @@ QJsonDocument rcdetail::cmdRoadmapLogPassFlip(
     if (!r.ok)
         return err(r.code, QStringLiteral("no pass matched the locator"));
 
-    // ANTS-2136 — dry_run preview: the locator resolved and the would-be
-    // markdown is computed; return the preview (located id, target line,
-    // would-be bytes) WITHOUT writing ROADMAP.md. A dry_run that returns
-    // ok:true proves the locator resolves on a pass-headings roadmap —
-    // the exact verification gap RetroDB flagged for flip/annotate.
-    // The preview and the write share every key but the byte counts and
-    // `to_status`, which only the write carries.
-    QJsonObject out;
-    out["ok"]            = true;
-    out["op"]            = annotateMode ? QStringLiteral("annotate")
-                                        : QStringLiteral("flip");
-    out["id"]            = r.matchedId;
-    out["file"]          = QFileInfo(roadmapPath).fileName();   // ANTS-4116
-    out["line"]          = r.headingLine + 1;
-    out["format"]        = QStringLiteral("pass-headings");
-    if (annotateMode) {
-        out["note_appended"] = true;
-        out["note_line"]     = r.changedLine + 1;
-    }
-    rcPutScrubbed(out, QStringLiteral("note_scrubbed_params"), scrubbed);
+    // ANTS-2136 — a dry run that returns ok:true proves the locator resolves
+    // on a pass-headings roadmap, and writes nothing.
     const qint64 newBytes = r.markdown.toUtf8().size();
-
-    if (req.value(QStringLiteral("dry_run")).toBool()) {
-        out["dry_run"] = true;
-        out["bytes"]   = newBytes;
+    const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
+    QJsonObject out = rlFlipReply({
+        .annotate = annotateMode, .format = QStringLiteral("pass-headings"),
+        .file = QFileInfo(roadmapPath).fileName(),   // ANTS-4116
+        .line = r.headingLine, .id = r.matchedId,
+        .toStatus = toKeyword,   // empty under annotate
+        .noteGiven = annotateMode, .noteLine = r.changedLine,
+        .scrubbed = scrubbed, .dryRun = dryRun, .bytes = newBytes});
+    if (dryRun)
         return QJsonDocument(out);
-    }
 
     const qint64 sizeBefore = QFileInfo(roadmapPath).size();   // ANTS-3702
     if (!rcAtomicWriteRoadmap(roadmapPath, r.markdown))
         return err(QStringLiteral("roadmap_write_failed"),
             QStringLiteral("atomic write of \"%1\" failed").arg(roadmapPath));
     rcSetWriteBytes(out, sizeBefore, newBytes);
-    if (!annotateMode)
-        out["to_status"] = toKeyword;
     return QJsonDocument(out);
 }
 

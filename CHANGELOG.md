@@ -27,6 +27,12 @@ for security-relevant changes.
 
 ### Changed
 
+- **roadmap_log flip and annotate send one reply shape across ants-v1, GFM and pass-headings roadmaps** (ANTS-6873)
+  A pass-headings roadmap's reply now carries `write_path` and
+  `anchor_injected`, and its dry run carries `to_status`, as the other two
+  formats' replies do. An ants-v1 item with no id leaves `id` out of the
+  reply rather than sending it empty.
+
 - **`file_outline`, `doc_citations`, `doc_dedup` and `roadmap_log op:"create_section"` read a markdown heading by the same CommonMark rule as the other doc checkers: an outline heading's name drops a closing `#` run, and a heading may be indented up to three spaces.** (ANTS-7190)
 
 - **The audit's semgrep, bandit, trufflehog and checkov checks skip the same folders as its other scanners, at any depth, and trufflehog and checkov no longer skip a file just because its name contains a skipped folder's name.** (ANTS-7176)
