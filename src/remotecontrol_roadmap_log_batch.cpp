@@ -2660,15 +2660,12 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
     }
     std::optional<RoadmapWriteTarget> writeTarget;
     {
-        // ANTS-3863 § 1 — this read had NO consumer at all: `probe` was filled,
-        // handed to the seam, and fell out of scope at the closing brace, so on
-        // a migrated project 3 MiB was read and discarded unexamined. The block
-        // does NOT branch on the open today — a failed open simply left `probe`
-        // empty and let it reach the seam — and an unopenable RoadmapText
-        // yields exactly that empty prefix, so the behaviour survives without a
-        // guard being added. (op:append above DOES branch; the two differ, and
-        // INV-4 keeps both.)
-        auto probe = RoadmapSource::RoadmapText::fromFile(roadmapPath);
+        // ANTS-7166 — the text rlLocateRoadmap() read above. The rebuild between
+        // that read and this one never writes the file (ANTS-4482), so a second
+        // read would return the same bytes. A failed read already refused at
+        // located.ok(), so the seam is reached with the text, as ANTS-3863 INV-4
+        // requires.
+        auto probe = RoadmapSource::RoadmapText::fromMemory(located.markdown);
         RoadmapSource::ReadError why = RoadmapSource::ReadError::None;
         QString seamErr;
         writeTarget = roadmapWriteTarget(callerCanonical, probe, &why, &seamErr);

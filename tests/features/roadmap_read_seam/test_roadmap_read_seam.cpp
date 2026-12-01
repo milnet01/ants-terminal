@@ -1560,3 +1560,57 @@ TEST(RoadmapReadSeam, Ants4431RoadmapQueryConstructsOneProvider) {
            "read in one call (ANTS-4431). Hoist it above `if (!fresh)` and let "
            "every branch share it.";
 }
+
+// --------------------------------------------------------------- ANTS-7166 --
+//
+// op:append_batch read ROADMAP.md twice: rlLocateRoadmap() reads it into
+// located.markdown, and the write-target probe opened it again. The rebuild
+// between the two (roadmapRebuildIfAbsent) never writes the file (ANTS-4482),
+// so the probe takes the text already held. Like the cases above, a second read
+// changes no answer, only the cost, so the witness is a source scrape.
+TEST(RoadmapReadSeam, Ants7166AppendBatchReadsRoadmapOnce) {
+    const QString path = QStringLiteral(ANTS_SRC_DIR)
+                       + QStringLiteral("/remotecontrol_roadmap_log_batch.cpp");
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly))
+        << "cannot read " << path.toStdString()
+        << " — the TU has moved and this case is scanning nothing";
+    const QStringList lines =
+        QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'));
+
+    const QString opener =
+        QStringLiteral("QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(");
+    const QString anyDefn = QStringLiteral("QJsonDocument RemoteControl::");
+    int begin = -1;
+    int end   = -1;
+    for (int i = 0; i < lines.size(); ++i) {
+        if (begin < 0) {
+            if (lines.at(i).startsWith(opener))
+                begin = i;
+            continue;
+        }
+        if (lines.at(i).startsWith(anyDefn)) {
+            end = i;
+            break;
+        }
+    }
+    ASSERT_GE(begin, 0)
+        << "cmdRoadmapLogAppendBatch's definition line has changed shape — this "
+           "case is scanning nothing";
+    ASSERT_GT(end, begin)
+        << "no top-level definition follows cmdRoadmapLogAppendBatch — the slice "
+           "ran to EOF and is not the function";
+
+    int reads = 0;
+    for (int i = begin; i < end; ++i) {
+        const QString &line = lines.at(i);
+        const int slashes   = line.indexOf(QStringLiteral("//"));
+        const QString code  = (slashes >= 0 ? line.left(slashes) : line);
+        reads += static_cast<int>(code.count(QStringLiteral("RoadmapText::fromFile")));
+        reads += static_cast<int>(code.count(QStringLiteral("readAll(")));
+    }
+    EXPECT_EQ(reads, 0)
+        << "cmdRoadmapLogAppendBatch reads ROADMAP.md " << reads << " more "
+           "time(s) after rlLocateRoadmap() already read it. Take "
+           "located.markdown through RoadmapText::fromMemory() (ANTS-7166).";
+}

@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`roadmap_log op:append_batch` reads the roadmap file once per call instead of twice.** (ANTS-7166)
+
 - **The audit's test-health check counts Jest's test.only and test.skip, and it.only or describe.only at the start of a line.** (ANTS-7163)
 
 - **The audit's memory, unsafe-C-function and command-injection checks no longer report a match that sits only in a trailing comment or a string on a code line.** (ANTS-7162)
