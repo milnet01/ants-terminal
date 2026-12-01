@@ -113443,7 +113443,7 @@ worked after these.
   Source: self: ANTS-6215 sweep 2026-11-23.
   Lanes: roadmap-parse-render, mcp-roadmap-query-log-a.
 
-- 📋 [ANTS-6908] **The Roadmap dialog drives its status filters, counts and labels from one dialog status table.**
+- ✅ [ANTS-6908] **The Roadmap dialog drives its status filters, counts and labels from one dialog status table.**
   docs/reviews/close-findings-2026-11-06.md row 695: roadmapdialog.cpp
   hand-lists the statuses in kStatusLabels, bulletPayload's strip calls,
   filterFor and kStatusBits, passesFilter, SectionCounts and its tally,
@@ -113456,6 +113456,10 @@ worked after these.
   text: tr("✅ Shipped") and the .rm-count CSS (see the review row).
   Hot reload: none needed; no new running state. The dialog is terminal
   code, so a build reaches it on the next terminal launch.
+  Shipped 2026-12-01: kFilterRows in roadmapdialog.cpp is the one table;
+  every per-status list in the dialog loops over it. A before/after
+  render of nine filter masks was identical; the Status menu now follows
+  the count-column order.
   **Layman:** The Roadmap window lists the five statuses by hand in about ten places; one list would stop a new status being missed in one of them.
   Kind: refactor.
   Source: review-readability-2026-11-06 row 695, split from ANTS-6215.

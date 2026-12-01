@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The Roadmap window's Status menu lists the statuses in the same order as the count columns: Shipped, In progress, Planned, Considered, Dropped.** (ANTS-6908)
+
 - **`find_definition` replies leave out `truncated` and `walk_capped` when they are false, so a one-symbol lookup costs fewer tokens; `compact:false` restores them.** (ANTS-6871)
 
 - **doc_integrity, docs_index, spec_lint, doc_lint and read_region now agree on what a markdown heading is.** (ANTS-6275)
