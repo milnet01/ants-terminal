@@ -158,10 +158,11 @@ const QStringList &excludedDirNames() {
 }
 
 QString findExcludeExpr() {
-    QString s = QStringLiteral(" -not -path './build/*' -not -path './build-*/*'");
-    // ANTS-6895 — at any depth, as grep's --exclude-dir matches: a nested
-    // tools/x/node_modules/ is as foreign as a top-level one.
-    for (const QString &d : excludedDirNames())
+    // ANTS-6895 / ANTS-7155 — every folder at any depth, as grep's
+    // --exclude-dir matches: a nested tools/x/node_modules/ or tools/x/build/
+    // is as foreign as a top-level one.
+    QString s;
+    for (const QString &d : excludedDirGlobs())
         s += QStringLiteral(" -not -path '*/") + d + QStringLiteral("/*'");
     return s;
 }

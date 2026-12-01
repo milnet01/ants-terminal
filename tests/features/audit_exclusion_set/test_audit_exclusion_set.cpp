@@ -52,8 +52,9 @@ TEST(AuditExclusionSet, CanonicalNamesPresentBuildExcluded) {
 // INV-2
 TEST(AuditExclusionSet, FindExprCoversBuildGlobAndNestedPycache) {
     const QString e = AuditEngine::findExcludeExpr();
-    EXPECT_TRUE(has(e, "-not -path './build/*'"));
-    EXPECT_TRUE(has(e, "-not -path './build-*/*'"));      // build-fast / -workstation
+    // ANTS-7155 — the build family at any depth too, as grep's --exclude-dir.
+    EXPECT_TRUE(has(e, "-not -path '*/build/*'"));
+    EXPECT_TRUE(has(e, "-not -path '*/build-*/*'"));      // build-fast / -workstation
     EXPECT_TRUE(has(e, "-not -path '*/__pycache__/*'"));  // any depth
     // ANTS-6895 — any depth, as grep's --exclude-dir (was './node_modules/*').
     EXPECT_TRUE(has(e, "-not -path '*/node_modules/*'"));
@@ -66,7 +67,8 @@ TEST(AuditExclusionSet, Ants6895FindSkipsNestedExcludedDir) {
     ASSERT_TRUE(tmp.isValid());
     const QDir root(tmp.path());
     for (const char *rel : {"node_modules/a.js", "tools/bridge/node_modules/b.js",
-                            "src/keep.js"}) {
+                            "src/keep.js", "build/c.js", "tools/x/build/d.js",
+                            "lib/build-fast/e.js"}) {
         const QString path = root.filePath(QLatin1String(rel));
         ASSERT_TRUE(QDir().mkpath(QFileInfo(path).path()));
         QFile f(path);
@@ -82,6 +84,10 @@ TEST(AuditExclusionSet, Ants6895FindSkipsNestedExcludedDir) {
     EXPECT_FALSE(out.contains(QStringLiteral("node_modules/a.js"))) << out.toStdString();
     EXPECT_FALSE(out.contains(QStringLiteral("tools/bridge/node_modules/b.js")))
         << "a nested node_modules/ was scanned: " << out.toStdString();
+    // ANTS-7155 — the build family is skipped at any depth as well.
+    for (const char *rel : {"./build/c.js", "tools/x/build/d.js", "lib/build-fast/e.js"})
+        EXPECT_FALSE(out.contains(QLatin1String(rel)))
+            << rel << " was scanned: " << out.toStdString();
 }
 
 // INV-3
