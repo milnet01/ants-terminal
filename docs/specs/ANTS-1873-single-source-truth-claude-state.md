@@ -1,6 +1,6 @@
 # ANTS-1873 — Single-source-of-truth Claude state resolver
 
-**Status:** accepted (2026-05-26) — cold-eyes loops 1–13 folded; converged on polish carry-overs at loop 13.
+**Status:** shipped in 0.7.93 (2026-05-28) — cold-eyes loops 1–13 folded; converged on polish carry-overs at loop 13.
 **Kind:** fix.
 **Source:** ROADMAP.md ANTS-1873 (user-report-2026-05-25 + clarifier; see § 1).
 **Pairs with:** ANTS-1735 (spec draft) — the autonomous model-switch
@@ -52,8 +52,8 @@ These three paths drift in both directions:
   *"dot shows prompting but status bar doesn't"*).
 - **Prompt-state lag.** The PermissionRequest path updates both surfaces
   (tracker via `markShellAwaitingInput`
-  `src/mainwindow.cpp:2256,2262,2332,2341`, status bar via
-  `setPromptActive` `src/mainwindow.cpp:2260,2276,2334,2343`). But the
+  in `src/mainwindow_tabs.cpp`, status bar via `setPromptActive`
+  in the same file). But the
   clear-prompt lambda at `src/claudestatuswidgets.cpp:431-438` writes
   `m_promptActive = false` *before* the tracker is updated, so for one
   frame the cached scalar disagrees with the tracker. The status bar's
@@ -205,14 +205,14 @@ keep working. The setter call sites split into two groups:
   carries the `belongsToFocused` wrapper. After the refactor the
   setter is gone and `apply()` re-derives from the tracker entry, so
   the `belongsToFocused` wrapper is unnecessary.
-- **TUI scroll-scan prompt detected** (`mainwindow.cpp:2256` tracker,
-  `:2276` setter) — both in the same outer slot, separated by the
-  `clearPromptActive` lambda + button-connect block.
-- **TUI scroll-scan prompt resolved** (`mainwindow.cpp:2260` setter,
-  `:2262` tracker — fire order) — both inside the `clearPromptActive`
-  lambda.
-- **Question-prompt detected / cleared** (`mainwindow.cpp:2332/2341`
-  tracker, `:2334/2343` setter) — adjacent statements in each slot.
+- **TUI scroll-scan prompt detected** (`mainwindow_tabs.cpp` tracker
+  and setter) — both in the same outer slot, separated by the
+  `retract` lambda + button-connect block.
+- **TUI scroll-scan prompt resolved** (`mainwindow_tabs.cpp` setter,
+  then tracker) — both inside the `retract` lambda.
+- **Question-prompt detected / cleared** (`mainwindow_tabs.cpp`,
+  `claudeQuestionCleared` slot and its detected twin) — tracker then
+  setter, adjacent statements in each slot.
 
 **Unpaired (tab-switch resets with no tracker update):**
 

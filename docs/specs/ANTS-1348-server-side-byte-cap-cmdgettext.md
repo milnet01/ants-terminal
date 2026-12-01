@@ -1,6 +1,6 @@
 # ANTS-1348 — Server-side byte cap on `cmdGetText` (`mcp__ants__get_text`)
 
-**Status:** shipped (get_text byte cap is live in `src/remotecontrol.h`
+**Status:** shipped in 0.7.92 (2026-05-20) (get_text byte cap is live in `src/remotecontrol.h`
 `trimScrollbackForGetText` + `kGetTextDefaultBytesCap`).
 **Kind:** fix (truncation-surfacing)
 **Source:** indie-review-2026-05-14 (lane-2 M4)
@@ -233,7 +233,7 @@ matches the project's no-premature-DRY rule from CLAUDE.md.)
 This change adds zero new rejection paths — `max_bytes` is bounds-
 checked and silently clamped rather than rejected. The error envelope
 shape is unchanged for the existing failure modes
-(`no_window`/`bad_tab`/etc.).
+(`no_window`/`bad_tab` (not built)/etc.).
 
 ## 7. Test plan
 
@@ -261,7 +261,7 @@ shape is unchanged for the existing failure modes
 - **GT-8 `lines_dropped` counts correctly** — fixture with N
   known lines pre-cut, assert `lines_dropped == N`.
 - **GT-9 ASCII byte counting** — `bytes_dropped + bytes_kept +
-  sentinel_size == original_utf8_size` (with `bytes_kept` =
+  sentinel_size == original_utf8_size` (with `bytes_kept` (a test-local quantity, not a response field; the test calls it `kept_payload_bytes`) =
   `text.toUtf8().size() - sentinel_size`).
 - **GT-10 UTF-8 multi-byte cut safety** — scrollback containing
   CJK + emoji. The cut point should never split a multi-byte

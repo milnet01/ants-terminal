@@ -1,6 +1,6 @@
 # ANTS-1961 — `feedback_query` MCP tool (read the un-triaged tail of a `*_Ants_MCP_Feedback.md` file)
 
-**Status:** accepted (2026-06-03) — implemented on main, feature tests green (cold-eyes loops 1–4 folded). Amended 2026-06-30 (ANTS-3366/3371/3376/3384, INV-12/13/14) and re-run through a fresh 4-loop cold-eyes pass — see § 8.
+**Status:** shipped in 0.7.94 (2026-06-04) — feature tests green (cold-eyes loops 1–4 folded). Amended 2026-06-30 (ANTS-3366/3371/3376/3384, INV-12/13/14) and re-run through a fresh 4-loop cold-eyes pass — see § 8.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1961 (user-request-2026-06-03, Vestige
 feedback-file ingestion).
@@ -35,10 +35,9 @@ New MCP read tool `feedback_query`, wired across the standard sites:
   delegating the parse to the pure `FeedbackFile::parse`
   (`src/feedbackfile.{h,cpp}`, new, in `ants_core_lib`).
 - A JSON `inputSchema` built **inside** the `tools/list` builder block of
-  `src/claudeintegration.cpp` (the same scope where the `makeFieldsProp` /
-  `makeEtagMatchProp` block-local lambdas live — there is no
-  `registerBuiltinTools` function; the schema is added in that block,
-  in the `read_log` schema region).
+  `src/claudeintegration_docs.cpp` (the same scope where the `makeFieldsProp` /
+  `makeEtagMatchProp` block-local lambdas are used — there is no
+  `registerBuiltinTools` function (not built); the schema is added in that block).
 - `registerToolProvider("feedback_query", CallerCwdContract::Required,
   rcDelegate(&RemoteControl::cmdFeedbackQuery))` in `MainWindow`,
   following the **Required**-contract registration pattern used by

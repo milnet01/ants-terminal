@@ -1,6 +1,6 @@
 # ANTS-1883 — `session_orient` bundle verb
 
-**Status:** spec draft, cold-eyes loops 1 + 2 folded (2026-05-26).
+**Status:** shipped (resolved 2026-05-26; no CHANGELOG entry names ANTS-1883).
 **Kind:** enhancement.
 **Source:** ROADMAP.md ANTS-1883 (vestige-feedback-2026-05-26
 Wishlist #3).
@@ -71,12 +71,13 @@ partial implementation can't ship):
 
 - `src/remotecontrol.cpp` + `src/remotecontrol.h` —
   `RemoteControl::cmdSessionOrient` new method, same shape as
-  `cmdSessionBrief`.
+  `cmdSessionBrief` (removed in ANTS-5485).
 - `src/mainwindow.cpp` (the dispatch table at line ~4805) — add
   `rcDelegate(&RemoteControl::cmdSessionOrient)`.
 - `src/claudeintegration.cpp` — register in FOUR places:
-  1. `tools/list` descriptor (new `sessionOrientTool` block,
-     placed alongside the `sessionBriefTool` block).
+  1. `tools/list` descriptor (the `session_orient` block, now in
+     `src/claudeintegration_orientation.cpp`; the `sessionBriefTool`
+     block was removed in ANTS-5485).
   2. `isEtagSupportedTool` allowlist: add
      `"session_orient"`.
   3. `callerCwdContractFor`: add an explicit row mapping
@@ -159,9 +160,9 @@ None. Additive verb. Existing `current_state`, `project_layout`,
 
 ## 7. Tool-descriptor update
 
-New `sessionOrientTool` block registered alongside
-`sessionBriefTool` in `claudeintegration.cpp`'s `tools/list`
-builder. Description: *"Single-call session-orientation bundle:
+The `session_orient` descriptor block lives in
+`src/claudeintegration_orientation.cpp`; the `sessionBriefTool`
+block beside it was removed in ANTS-5485. Description: *"Single-call session-orientation bundle:
 composes current_state (project / git / audit state) +
 project_layout (where docs/specs/roadmap live) + roadmap_query
 mode:section_index status:\"active\" (active roadmap sections)

@@ -1,6 +1,6 @@
 # ANTS-1410 — `/audit` skill enumerates project-specific CI gates
 
-**Status:** in flight (Bundle D pull 1, 2026-05-16).
+**Status:** shipped (the roadmap files it under 0.7.92; no CHANGELOG entry names ANTS-1410).
 **Kind:** implement (cross-session report).
 **Lanes:** global skill `~/.claude/skills/audit/SKILL.md` (out-of-tree);
 this repo carries the spec + the close-out roadmap entry.

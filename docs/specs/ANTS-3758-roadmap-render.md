@@ -1,6 +1,6 @@
 # ANTS-3758 — generate ROADMAP.md from the store at full fidelity
 
-**Status:** accepted (2026-08-03) — cold-eyes loops 1–3 folded, converged at the cap.
+**Status:** shipped in 0.7.104 (2026-08-12).
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-3758 (ANTS-3753 split, spec seam 3a of 5; render
 fidelity decided by the user 2026-08-01/08-03).
@@ -214,7 +214,7 @@ headings on the next reparent.
 
 | `source_path` | Rendered into |
 |---|---|
-| SQL `NULL` | the live roadmap, at `RenderOptions::liveRoadmapPath` (the caller resolves `project.json`'s `roadmap` override) |
+| SQL `NULL` | the live roadmap, at `Options::liveRoadmapPath` (the caller resolves `project.json`'s `roadmap` override) |
 | a relative path | that path **resolved against `projectRoot`** (`docs/roadmap/0.5.md`, `docs/roadmap/0.6.md`) |
 | an absolute path | accepted **only if** it canonicalises under `projectRoot`; the column is relative by convention and nothing enforces it, so the containment check is what decides |
 | `''`, or any path resolving outside `projectRoot` | **refusal** — see below |
@@ -325,7 +325,7 @@ items a write touched, and this write touched none.
 why a project with published history can satisfy the gate at all.
 
 **A gate failure is a result, not an error.** The call returns a populated
-`RenderOutcome` with `filesWritten` empty and `gateFailures` naming every
+`Outcome` with `filesWritten` empty and `gateFailures` naming every
 offending id; `std::nullopt` is reserved for failures **before the commit
 phase** — SQL errors, a render error, a path refusal — where there is nothing
 to report. **A commit-phase I/O failure is the exception and does *not* return
@@ -441,7 +441,7 @@ of wrapping and blank lines, reviewable as a diff before it is committed, and
 ### 2.7 Entry point
 
 ```cpp
-struct RenderOptions {
+struct Options {
     // Where a NULL source_path routes. Required: this lib cannot read
     // .ants/project.json (§ 2), so the caller resolves it.
     QString liveRoadmapPath;
@@ -458,7 +458,7 @@ struct RenderOptions {
     // this field exists to release.
     std::optional<QSet<qint64>> gateScope;
 };
-struct RenderOutcome {
+struct Outcome {
     QStringList filesWritten;   // what landed (or, under dryRun, what would have)
     bool committed = false;     // false + non-empty filesWritten = partial commit
     int  itemsRendered = 0, itemsExcluded = 0, sectionsRendered = 0;
@@ -467,9 +467,9 @@ struct RenderOutcome {
 // The counters are populated on every engaged return, gate failures included:
 // knowing how many items WOULD have rendered is exactly what a caller staring
 // at a gate failure wants.
-std::optional<RenderOutcome> render(RoadmapStore &store, qint64 projectId,
+std::optional<Outcome> render(RoadmapStore &store, qint64 projectId,
                                     const QString &projectRoot,
-                                    const RenderOptions &opts = {},
+                                    const Options &opts = {},
                                     QString *error = nullptr);
 ```
 
@@ -482,7 +482,7 @@ still land some files. That window is not closable without a journal, so it is
 reported rather than hidden — and reporting it needs a channel that survives,
 which `std::nullopt` is not:
 
-**A commit-phase failure returns an engaged `RenderOutcome` with `committed =
+**A commit-phase failure returns an engaged `Outcome` with `committed =
 false`, `filesWritten` naming exactly what landed, and `*error` set.** This is
 the same rule as the gate's, for the same reason: a refusal that returns
 `nullopt` throws away the one field the caller needs. `std::nullopt` is
@@ -524,7 +524,7 @@ So the preamble is **stored data replayed**, with one exception:
 | Emitted | Source |
 |---|---|
 | format marker, H1, and any prose above the first heading | the synthetic root's `SectionRow::intro`, emitted **verbatim** |
-| `roadmap-data-model.md` § 5.1's status legend | `project.legendText` — the **exception**, because the migration lifts the legend *out* of the intro into its own record (`looksLikeLegendLine()` closes the intro at the first legend run in source 0), so replaying the intro alone would lose it. **It is stored STRUCTURED, so rendering it is the inverse of that parse and not a verbatim replay** (amended at implementation): the column holds a JSON object of status → wording, and emitting its text would publish JSON into the roadmap. The render emits one `- <emoji> <wording>` line per entry, in the same order as the export's `kStatusOrder`, skipping `dropped` because `roadmap-format.md` § 3.11 gives it no glyph |
+| `roadmap-data-model.md` § 5.1's status legend | `project.legendText` — the **exception**, because the migration lifts the legend *out* of the intro into its own record (`looksLikeLegendLine()` closes the intro at the first legend run in source 0), so replaying the intro alone would lose it. **It is stored STRUCTURED, so rendering it is the inverse of that parse and not a verbatim replay** (amended at implementation): the column holds a JSON object of status → wording, and emitting its text would publish JSON into the roadmap. The render emits one `- <emoji> <wording>` line per entry, in the same order as `RoadmapParse::kStatuses`, which the export also uses, skipping `dropped` because `roadmap-format.md` § 3.11 gives it no glyph |
 | a non-root section's intro prose | that `SectionRow::intro`, between its heading and its first element |
 
 **Emission order for the live roadmap**, which is load-bearing because the
@@ -600,9 +600,9 @@ project's vocabulary, and substituting a default would quietly undo that.
 - **INV-5** — **A public open item with an empty `layman` IN THE GATE'S SCOPE
   makes the whole project render nothing.** One in-scope offender withholds
   every file: no partial file, no file with gaps. The call returns an
-  **engaged** `RenderOutcome` whose non-empty `gateFailures` names every
+  **engaged** `Outcome` whose non-empty `gateFailures` names every
   in-scope offender — never `std::nullopt`, which § 2.5 reserves for failures
-  before the commit phase. Scope is `RenderOptions::gateScope`, and **unset
+  before the commit phase. Scope is `Options::gateScope`, and **unset
   means every item**, so the narrowing is opt-in per caller and never a
   default. *Breaks when:* an in-scope offender is skipped rather than
   withholding the whole render, an UNSET scope gates anything less than every

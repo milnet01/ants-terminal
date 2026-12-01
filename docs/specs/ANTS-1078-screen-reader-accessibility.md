@@ -1,7 +1,6 @@
 # ANTS-1078 — Screen-reader accessibility for `TerminalWidget` (H9 core slice)
 
-**Status:** accepted — cold-eyes loops 1–5 folded, converged to
-polish/precision (2026-06-29).
+**Status:** shipped in 0.7.98 (2026-07-09).
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1078 (H9 — AT-SPI/ATK support, 0.9.0 Accessibility); also closes ANTS-2205 (4) (indie-review-8 2026-06-26 LOW cluster — "terminalwidget sets no QAccessible name/role").
 **Pairs with:** ANTS-3362 (colourblind-safe themes), ANTS-1079 (high-contrast variants) — sibling a11y items, different surface.
@@ -50,7 +49,7 @@ Delivered here — the "a blind user can read the terminal" core:
 Deferred to later H9 work (§ 5):
 
 - Per-character a11y text **attributes** (colour/bold relayed to the AT).
-- Finer-grained `text-inserted` events gated precisely on OSC 133 `D`
+- Finer-grained `text-inserted` (not built) events gated precisely on OSC 133 `D`
   command boundaries (beyond the existing 300 ms output debounce).
 - Exposing the terminal **selection** as an AT selection, and
   `setCursorPosition` / `scrollToSubstring` write-back.
@@ -128,10 +127,10 @@ frozen-or-live policy `cellAtGlobal` follows, so the caret never points
 into the live screen while the text shows the frozen one. Because
 `effectiveCursorRow()` is **screen-relative** (`0..rows-1`) while
 `accessibleText()` is indexed by viewport row, the conversion is:
-`caretViewportRow = effectiveCursorRow() + m_scrollOffset` (equivalently
+`caretRow = effectiveCursorRow() + m_scrollOffset` (equivalently
 `(scrollbackSize() + effectiveCursorRow()) - firstVisibleGlobalLine()`);
 the offset is the summed lengths of the emitted lines above
-`caretViewportRow` plus the in-line column. If `caretViewportRow` falls
+`caretRow` plus the in-line column. If `caretRow` falls
 outside `[0, emitted-line-count)` — the caret has been scrolled out of
 the viewport — `cursorPosition()` returns `characterCount()` (caret not
 in the exposed text). Offsets in the returned string are UTF-16
@@ -287,9 +286,9 @@ moves down with each new command/prompt. It is *not* a general
 new-output announcer: output that streams **above a fixed prompt**
 without moving the caret may not be auto-announced (the read path still
 exposes it to review commands on demand). ROADMAP ANTS-1078 phrases the
-eventual mechanism as `text-changed` / `text-inserted`; v1 deliberately
+eventual mechanism as `text-changed` (not built) / `text-inserted` (not built); v1 deliberately
 substitutes a single throttled `QAccessibleTextCursorEvent` (no
-old/new-text diff to compute) and defers granular `text-inserted` events
+old/new-text diff to compute) and defers granular `text-inserted` (not built) events
 gated on OSC 133 `D` command boundaries — which would close the
 fixed-prompt gap — to ANTS-3363 (§ 5). The Orca behaviour is verified by
 the manual recipe in § 6.
@@ -455,7 +454,7 @@ behaviour for the corner cases an implementer would otherwise guess:
 
 - Per-character a11y **text attributes** (colour/bold) — `attributes()`
   returns an empty run in v1; tracked by ANTS-3363.
-- OSC 133 `D`-gated `text-inserted` granularity beyond the ~300 ms
+- OSC 133 `D`-gated `text-inserted` (not built) granularity beyond the ~300 ms
   output throttle — ANTS-3363.
 - Exposing the terminal **selection** as an AT selection and
   `setCursorPosition` / `scrollToSubstring` write-back — ANTS-3363.

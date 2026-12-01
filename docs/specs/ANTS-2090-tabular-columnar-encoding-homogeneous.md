@@ -1,12 +1,11 @@
 # ANTS-2090 — Tabular (columnar) encoding for homogeneous-array MCP replies
 
-**Status:** implemented (2026-06-29) — `mcp::tabularize` + `encoding:"tabular"` on the 7 list-shaped read verbs; 9 McpTabular feature tests green. Cold-eyes loops 1–3 clean (loop 3 2026-06-25).
-(2026-06-25). Awaiting design sign-off before implementation.
+**Status:** shipped in 0.7.98 (2026-07-09) — `mcp::tabularize` + `encoding:"tabular"` on the 7 list-shaped read verbs; 9 McpTabular feature tests green. Cold-eyes loops 1–3 clean (loop 3 2026-06-25).
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-2090 (2026-06-11 token-saving brainstorm; promoted
 considered→planned 2026-06-25 as the first phase-2 token-savings design after
 the ANTS-2094 offload fast-follow shipped).
-**Composes with:** ANTS-1720 (`fields=` projection, `docs/specs/ANTS-1720.md`),
+**Composes with:** ANTS-1720 (`fields=` projection, `tests/features/mcp_projection/spec.md`),
 ANTS-2091 (`compact`/`compactEnvelope` — code only, no spec doc), ANTS-2085
 (terse default — code only, no spec doc), ANTS-2094 (result offload,
 `docs/specs/ANTS-2094-proactive-server-side-result-offload.md`). Same dispatch pipeline, same
@@ -72,7 +71,7 @@ same file), `tabularize` is
 **self-guarding per array** (§2.3): on any envelope it transforms only the
 arrays that qualify and shrink, and no-ops on everything else. So the only
 runtime gate is the per-call `encoding` arg (§2.4) — there is deliberately no
-`isTabularEligible` predicate. Reusing either existing predicate set would be
+`isTabularEligible` predicate (not built). Reusing either existing predicate set would be
 *wrong*, not just unnecessary: their membership diverges from this feature's
 target list (`find_caller` is in **neither** set; `find_sources` is in
 `isOffloadEligible` but not the projection set). The §2.4 verb list is
@@ -266,7 +265,7 @@ precisely because its envelope is safe to ignore.)
   `s.indexOf("mcp::appendReadHints(") < s.indexOf("mcp::tabularize(") <
   s.indexOf("mcp::offloadBody(")` — never by hard-coded line number (adopts the
   ANTS-2094 Loop-5 by-symbol rule, not the pre-Loop-5 literal form; cf. the
-  `project_source_scrape_test_windows` drift hazard).
+  `project_source_scrape_test_windows` drift hazard, a session memory note outside the repo).
 - **INV-9** — Composition with offload: when a tabularized body still exceeds
   the offload threshold it spills via `offloadBody`; the spill file holds the
   tabular JSON and `read_spill` returns it verbatim (the `head` preview may cut

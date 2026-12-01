@@ -1,6 +1,6 @@
 # ANTS-1437 — `roadmap_query` section-index mode
 
-**Status:** in flight (Vestige sweep pull 1, 2026-05-16).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** implement (cross-session report).
 **Lanes:** `remotecontrol` (`cmdRoadmapQuery`).
 **Source:** vestige-cc-feedback-2026-05-16.
@@ -136,8 +136,8 @@ them per ANTS-1287 INV-3.
 
 ### Cache reuse
 
-The existing roadmap cache (`m_roadmapCachePath` / `_MtimeMs` /
-`_StampMs` / `_Bullets` / `m_roadmapIndex`) is the source of truth.
+The existing roadmap cache (`m_roadmapCachePath` / `m_roadmapCacheMtimeMs` /
+`m_roadmapCacheStampMs` / `m_roadmapCacheBullets` / `m_roadmapIndex`) is the source of truth.
 section_index mode warms both caches if cold:
 
 1. Cache check (path + mtime + 100ms wall-clock TTL): if fresh,

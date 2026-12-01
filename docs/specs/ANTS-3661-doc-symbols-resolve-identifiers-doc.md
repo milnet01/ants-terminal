@@ -1,6 +1,6 @@
 # ANTS-3661 — `doc_symbols`: resolve the identifiers a doc asserts something about
 
-**Status:** accepted (2026-07-28); implemented and calibrated the same day.
+**Status:** shipped in 0.7.102 (2026-08-05).
 Cold-eyes loop 4 folded. Loop 4's deferred CRITICAL — an elided needle reported
 as `unresolved` — is fixed here as § 2.2's `not_checked` third state plus INV-7.
 The remaining MEDIUM/LOW tail is ANTS-3677.
@@ -130,7 +130,7 @@ walk more than `maxSymbolsPerRun` needles however many documents it reads.
 
 **267 docs, 16,681 candidate occurrences emitted (680 resolved / 385
 unresolved / 15,616 `not_checked`), and 500 needle walks spent** — Σ
-`needlesResolved`, which is the budget exhausted exactly, and the only true
+`needlesLookedUp`, which is the budget exhausted exactly, and the only true
 walk count. Distinct spans 4,494; distinct needles 3,638.
 
 | Population | Unresolved | Share |
@@ -373,7 +373,7 @@ Engine `src/docsymbols.{h,cpp}` in `ants_core_lib`, Qt6::Core-only, consuming
 one pure static, `docSymbolsBuildResponse`.
 
 **The `*.md` walk is REUSED, not cloned.** Earlier drafts of this section
-specified a `docSymbolsEnumerate` copied from `docIntegrityEnumerate`; the
+specified a `docSymbolsEnumerate` (not built) copied from `docIntegrityEnumerate`; the
 implementation calls `docIntegrityEnumerate` directly instead. It is already a
 public pure static with exactly the required contract, and two enumerations
 that must agree forever are two that will eventually disagree — CLAUDE.md § 3
@@ -567,7 +567,7 @@ optional: candidates are **de-duplicated by resolved needle before resolving**,
 so a doc naming `parse` forty times pays one walk; and
 **The budget is RUN-WIDE, not per-document, and that belongs here rather than
 only in the header** (ANTS-3721). A caller sweeping a corpus debits
-`maxSymbolsPerRun` by each scan's `ScanResult::needlesResolved` and passes the
+`maxSymbolsPerRun` by each scan's `ScanResult::needlesLookedUp` and passes the
 remainder to the next document, so the whole sweep walks at most
 `maxSymbolsPerRun` needles however many documents it reads. That is why the
 measured 267-document run above spent exactly 500 walks, and why an occurrence

@@ -1,6 +1,6 @@
 # ANTS-2021 — `read_region` MCP tool (read a line range or symbol body from a project file)
 
-**Status:** shipped (unreleased — landed 2026-06-05) — 5 cold-eyes loops,
+**Status:** shipped in 0.7.96 (2026-06-12) — 5 cold-eyes loops,
 converged; implemented + feature-tested (tests/features/mcp_read_region/,
 951/951 bundle green).
 **Kind:** feature.
@@ -57,7 +57,7 @@ without a live tab (mirrors `readlog` / `fileoutline`):
 - inputSchema built **inside** the `tools/list` builder block of
   `src/claudeintegration.cpp` (the block-local `makeEtagMatchProp()` /
   `makeFieldsProp()` lambdas are defined and reused there — there is no
-  `registerBuiltinTools` function).
+  `registerBuiltinTools` function (not built)).
 - Dispatch `registerToolProvider("read_region",
   ClaudeIntegration::CallerCwdContract::Required,
   rcDelegate(&RemoteControl::cmdReadRegion))`
@@ -113,9 +113,9 @@ tracks any future `kMaxSymbolsCap` change. Second caveat:
 whose *declaration line* exceeds 1024 bytes may have that line truncated
 before the scanner matches it, so the symbol can be missed — also rare,
 same line-mode fallback. The body is the half-open line range
-`[match.line, nextSymbolLine)` where `nextSymbolLine` is the `line` of the
-**next entry in `symbols[]`** (outline order), or EOF when the match is the
-last symbol. The outline is a **flat list with no nesting level** —
+`[match.line, nextLine)` where `nextLine` is the smallest `line` in
+`symbols[]` greater than the match's line (by line, not list order), or EOF
+when the match is the last symbol. The outline is a **flat list with no nesting level** —
 `appendSymbol` (`src/fileoutline.cpp:115-126`) emits only
 `{line, kind, name, signature}`, no depth field — so this is the only range
 the outline supports. Consequence (state it plainly): for a **leaf** symbol
@@ -253,8 +253,8 @@ file it read this way sees the labels, not the secrets.
   A `start_line` past EOF returns `ok:true, lines:[]`. *Test:* fixture
   file, assert slice bytes + echoed range + past-EOF empty.
 - **INV-2** — Symbol mode resolves via `FileOutline::compute` and returns
-  `[match.line, nextSymbolLine)` where `nextSymbolLine` is the next
-  `symbols[]` entry's line (flat outline order; no nesting level exists),
+  `[match.line, nextLine)` where `nextLine` is the next
+  `symbols[]` entry's line by line number (flat outline; no nesting level exists),
   or EOF; a leaf function returns its whole body, and a struct/class/union
   aggregate is brace-matched to its full body (ANTS-2222). Resolution sees
   only the first

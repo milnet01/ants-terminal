@@ -1,6 +1,6 @@
 # ANTS-1337 — First-run trust gate on `.ants/verify.json` (hostile-clone defense)
 
-**Status:** spec draft → review → implement
+**Status:** shipped in 0.7.92 (2026-05-20)
 **Kind:** security (content-trust boundary)
 **Source:** indie-review-2026-05-14 (lane-5 HI-2)
 **Pairs with:** ANTS-1294 (MCP content-trust boundary on response
@@ -19,7 +19,7 @@ are the same project, 1337 ensures the target's config is trusted).
 Users routinely clone untrusted repos for inspection (security
 research, dependency audits, "what's in this PR?"). A hostile
 `.ants/verify.json` in such a repo runs arbitrary shell the first
-time the user fires `mcp__ants__verify_changes` from a Claude Code
+time the user fires the `verify_changes` MCP verb from a Claude Code
 session inside that repo.
 
 Fix: gate honour of `.ants/verify.json` on a **first-run trust
@@ -62,7 +62,7 @@ one engine that turns config into shell.
 
 User clones the repo to inspect a PR, opens Ants in that directory,
 asks Claude "is the build green?" — Claude fires
-`mcp__ants__verify_changes`, Ants runs the command, exfiltration
+the `verify_changes` MCP verb, Ants runs the command, exfiltration
 runs. The user never typed `cmake --build`; they typed a question.
 
 ### 2.2 Why ANTS-1372 doesn't close this
@@ -133,9 +133,9 @@ loadGateConfig(projectPath):
   case result of:
     TrustSha:   add sha to trusted_shas; honour; return gates
     TrustRepo:  add path to trusted_repos with this sha; honour
-    DenyOnce:   auto-detect gates (INV-5); nothing written to disk;
+    `Outcome::UntrustedFellBack` (Deny once): auto-detect gates (INV-5); nothing written to disk;
                 the SHA is remembered as denied for the session (INV-9)
-    Cancel:     same as DenyOnce
+    Cancel:     same as Deny once
 ```
 
 ### 4.3 Trust prompt UX
@@ -179,7 +179,7 @@ socket, and the terminal shows this modal
 
 ### 4.4 MCP response on untrusted
 
-If trust prompt resolves to `DenyOnce`/`Cancel` OR if no
+If trust prompt resolves to Deny once/`Cancel` OR if no
 MainWindow is available to show a prompt (headless CI run), the
 verify engine falls through to **auto-detect gates** (the existing
 path for projects without `.ants/verify.json`). The response
@@ -229,10 +229,10 @@ CLAUDE.md — pure-function engine, side-effecting UI client.
 
 ### 4.6 Trust file write atomicity
 
-The codebase doesn't expose a `Config::saveAtomic` helper as such;
-`config.cpp:203` performs `std::rename(tmpPath, dstPath)` after
-writing to a `<dst>.tmp` sibling. This spec composes the same
-pattern using existing helpers from `secureio.h`:
+`Config::saveAtomic` (not built). `secureio.h` writes a
+`tmpPath` the caller names, then `std::rename`s it over the target.
+This spec composes the same pattern using helpers from
+`secureio.h`:
 
 ```cpp
 // FilePersistedTrustClient::saveToDisk() — pseudo-code
@@ -331,7 +331,7 @@ losing the rename on power failure (ANTS-1141 pattern).
 | Trust file corrupt JSON | Log warning, treat as empty trust set, prompt on every verify_changes (loud) |
 | Trust file 0644 or world-readable | Log warning + auto-chmod 0600 on next write; honoured for read |
 | `.ants/verify.json` unreadable | Falls through to auto-detect (existing path; no trust check needed) |
-| Modal cancelled / closed | Treated as DenyOnce (one-shot deny + session-cache to avoid re-prompt this session) |
+| Modal cancelled / closed | Treated as Deny once (one-shot deny + session-cache to avoid re-prompt this session) |
 | No MainWindow available | `outcome = Headless` → auto-detect fallback |
 
 ## 7. Test plan
