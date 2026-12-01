@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The audit's test-health check counts Jest's test.only and test.skip, and it.only or describe.only at the start of a line.** (ANTS-7163)
+
 - **The audit's memory, unsafe-C-function and command-injection checks no longer report a match that sits only in a trailing comment or a string on a code line.** (ANTS-7162)
 
 - **The audit's file-search checks skip a build folder at any depth, as its text-search checks already do.** (ANTS-7155)

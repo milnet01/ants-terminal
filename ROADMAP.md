@@ -74759,11 +74759,14 @@ suppression that survives line drift.
   Source: self-found-2026-11-30 (ANTS-6896 fix).
   Lanes: audit-engine.
 
-- 📋 [ANTS-7163] **test_health counts it.only( and describe.only( at a line's start, and Jest's test.only( and test.skip(.**
+- ✅ [ANTS-7163] **test_health counts it.only( and describe.only( at a line's start, and Jest's test.only( and test.skip(.**
   Found fixing ANTS-6896 (2026-11-30). The pattern needs a space or dot
   before it.only / describe.only, so a call at column 0 is missed, and
   Jest's test.only / test.skip are not covered. Add fixtures under
   tests/audit_fixtures/test_health/.
+  Shipped 2026-12-01: one alternative covers it/describe/test
+  .skip/.only after a non-name character or at a line's start. Fixtures
+  added under tests/audit_fixtures/test_health/.
   **Layman:** The audit's skipped-test count misses some JavaScript ways of skipping or focusing a test.
   Kind: fix.
   Source: self-found-2026-11-30 (ANTS-6896 fix).
