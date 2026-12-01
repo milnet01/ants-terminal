@@ -120986,6 +120986,14 @@ reports are asked for separately, each time.
   longer exist; the drift probe does not read those. Next heaviest
   shipped and untouched: run the probe tally again (the top of the list
   is now noise in specs already corrected).
+  2026-12-01 (session 366), sixth batch: 723 left. Done ANTS-1624 (tests
+  renamed Inv1..Inv6; Status shipped 0.7.92), 3447 (0.7.99), 3833
+  (0.7.105), 4513 (0.7.116), 3368 (0.7.106), 1154, 3756 (qt62-guard.sh
+  reads its apt set from ci.yml). What stays in these is correct: names
+  tagged removed or not built, SQLite file and function names (3756),
+  provenance labels (3368), the INV-N placeholder (1154). ANTS-1154 also
+  names Config::roadmapScrollAnchor; the key is roadmapScrollAnchors.
+  Next: run the probe tally and pick untouched shipped specs.
   **Layman:** Many design documents still mention test files and code names that were renamed or never built, so they no longer describe the program truthfully.
   Kind: doc-fix.
   Source: split from ANTS-4994, 2026-11-21.
