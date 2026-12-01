@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7194 -->
+<!-- ants-roadmap-id-high-water: ANTS=7195 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -74411,7 +74411,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   Source: self-found-2026-11-18.
   Lanes: claudeintegration.
 
-- 📋 [ANTS-6871] **find_definition's default reply for one symbol is about three times the raw grep that finds it.**
+- ✅ [ANTS-6871] **find_definition's default reply for one symbol is about three times the raw grep that finds it.**
   Measured 2026-11-22 (mcp_trace resp_bytes vs wc -c): find_definition
   symbol:overlaySessionOnReply returned 519 B; `git grep -n 'QByteArray
   overlaySessionOnReply' -- src` printed 180 B for the same two sites.
@@ -74419,6 +74419,12 @@ fixes don't address. Roadmapped here as their own design tasks.
   definitions_count) and per-row kind/lang. Options: drop false and
   zero fields by default, or name `fields:["definitions"]` in the hook
   nudge. Refute by re-measuring the same query.
+  Shipped 2026-12-01 (8496503b): find_definition joined the default
+  compaction table, so its false truncated/walk_capped flags are folded
+  away. Re-measured over stdio for symbol:overlaySessionOnReply: 519 B
+  before, 481 B after, against 179 B of git grep. The rest of the gap is
+  the JSON row shape (keys, per-row kind and lang) that ANTS-1303
+  specifies; ANTS-7195 holds the option of changing it.
   **Layman:** Looking up where a function is defined through the Ants tool costs more text than a plain search does, so it does not save what it should.
   Kind: optimize.
   Source: ANTS-5776 measurement (2026-11-22).
@@ -74433,6 +74439,19 @@ fixes don't address. Roadmapped here as their own design tasks.
   **Layman:** Reading a few lines through the Ants tool costs a bit more text than reading them directly, which works against the tool's purpose.
   Kind: optimize.
   Source: ANTS-5776 measurement (2026-11-22).
+  Lanes: mcp.
+
+- 💭 [ANTS-7195] **Decide whether find_definition's rows can drop per-row `kind` and `lang`, the rest of its gap to raw grep.**
+  After ANTS-6871, a one-symbol reply (symbol:overlaySessionOnReply) is 481 B against
+  179 B of git grep. What is left is the row shape ANTS-1303 specifies: each row's
+  keys, `kind` (definition/declaration/local, which grep does not give) and `lang`
+  (derivable from the file extension). Options: omit `kind` when it is
+  "definition", omit row `lang` when the request named one language, or a
+  plain-text row form. Each changes ANTS-1303's contract, so it needs a spec
+  amendment first. Callers can already pass fields:["definitions"].
+  **Layman:** Looking up a function through the Ants tool still costs more text than a plain search; trimming it further means changing the reply's agreed shape.
+  Kind: optimize.
+  Source: ANTS-6871 re-measurement (2026-12-01).
   Lanes: mcp.
 
 ### 🔬 Project Audit false-positive reduction (self-audit 2026-05-20)

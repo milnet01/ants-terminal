@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`find_definition` replies leave out `truncated` and `walk_capped` when they are false, so a one-symbol lookup costs fewer tokens; `compact:false` restores them.** (ANTS-6871)
+
 - **doc_integrity, docs_index, spec_lint, doc_lint and read_region now agree on what a markdown heading is.** (ANTS-6275)
   They share one rule, CommonMark's: up to three leading spaces, a space or
   tab after the `#` run, and a closing `#` run that is not part of the text.
