@@ -2271,8 +2271,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "scopes build their own file list, so pairing "
                         "paths with one refuses with code:\"bad_args\".");
                     // ANTS-3710 — the negative counterpart to `paths`.
-                    // Narrowing is not excluding: `paths` also drops the
-                    // repo-global tools and the project's own sibling lanes.
+                    // Narrowing is not excluding: `paths` limits only the
+                    // file-scoped tools, and to the listed files.
                     QJsonObject exclProp;
                     exclProp["type"] = "array";
                     exclProp["description"] = QStringLiteral(
@@ -2280,10 +2280,9 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "[\"mingw-deps\", \"third_party\"]) — for code that "
                         "is present but not yours: a vendored dependency "
                         "tree, a staged cross-build SDK, a single-header "
-                        "library. Unlike `paths` (which narrows, and so also "
-                        "skips gitleaks/trivy and your own sibling lanes), "
-                        "this keeps the sweep whole and removes only the "
-                        "named subtrees. Applied two ways: every positional "
+                        "library. Unlike `paths`, which narrows the file-scoped "
+                        "tools to the listed files, this keeps the sweep "
+                        "whole and removes only the named subtrees. Applied two ways: every positional "
                         "file list is prefix-filtered at a path-segment "
                         "boundary, and each tool with a native exclusion "
                         "flag gets them on its whole-tree run (cppcheck -i, "

@@ -2578,7 +2578,7 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
             {QStringLiteral("audit_run/exclude_paths"), QStringLiteral("Path prefixes to leave out (vendored code); exclude_paths_ignored_by names tools that cannot honour it.")},
             {QStringLiteral("audit_run/save_baseline"), QStringLiteral("Pin this run's findings as the baseline (whole-tree runs only); later runs add since_baseline:{new[], new_count}.")},
             {QStringLiteral("audit_run/min_confidence"), QStringLiteral("Hide findings scored below this (0-100, default 0 = off) from counts and samples; adds below_confidence_floor_count.")},
-            {QStringLiteral("audit_run/paths"), QStringLiteral("Paths to narrow file-scoped tools to; gitleaks and trivy then skip. Scope auto only: full or a narrowing scope refuses bad_args.")},
+            {QStringLiteral("audit_run/paths"), QStringLiteral("Paths to narrow file-scoped tools to; gitleaks and trivy ignore them. Scope auto only: full or a narrowing scope refuses bad_args.")},
             {QStringLiteral("audit_run/scope"), QStringLiteral("auto (default), full (whole tracked src/, deterministic), files, since-last-run (adds delta), since-tag:<tag>, branch-diff.")},
             {QStringLiteral("audit_run/suppressions"), QStringLiteral("auto (default: learned-FP ledger + allowlist), none, or path:<file>.")},
             {QStringLiteral("audit_run/tools"), QStringLiteral("Subset of cppcheck, clazy, clang-tidy, ruff, bandit, semgrep, gitleaks, trivy, shellcheck, mypy; default all but mypy.")},
