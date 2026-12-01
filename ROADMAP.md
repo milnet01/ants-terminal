@@ -74745,10 +74745,15 @@ suppression that survives line drift.
   Source: self-found-2026-11-30 (ANTS-6897 fix).
   Lanes: auditrunner.
 
-- 📋 [ANTS-7162] **The audit's comment and string filter judges where a match sits on a line, not only whether the line holds code.**
+- ✅ [ANTS-7162] **The audit's comment and string filter judges where a match sits on a line, not only whether the line holds code.**
   Found fixing ANTS-6896 (2026-11-30). codeLinesOnly drops a line that
   is only a comment or string; a `new` in a trailing comment or a
   string on a code line survives. The change touches every grep check.
+  Shipped 2026-12-01: memory_patterns, unsafe_c_funcs and cmd_injection
+  judge where the match sits (AuditHygiene::matchIsInCode);
+  literal-target checks such as secrets_scan keep the whole-line test.
+  On this tree it dropped 18 string-literal matches in tests and nothing
+  else.
   **Layman:** An audit match inside a trailing comment or a quoted string on a code line is still reported.
   Kind: fix.
   Source: self-found-2026-11-30 (ANTS-6896 fix).
