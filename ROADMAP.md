@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7199 -->
+<!-- ants-roadmap-id-high-water: ANTS=7200 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -113582,7 +113582,7 @@ worked after these.
   Source: self-found-2026-11-30 (ANTS-6279 rest).
   Lanes: review-engines.
 
-- 📋 [ANTS-7176] **The audit catalogue's semgrep, bandit and grep exclude flags come from AuditEngine::excludedDirNames instead of four hand-typed lists.**
+- ✅ [ANTS-7176] **The audit catalogue's semgrep, bandit and grep exclude flags come from AuditEngine::excludedDirNames instead of four hand-typed lists.**
   src/auditdialog_catalogue.cpp spells the excluded folders four times:
   semgrep --exclude, the printf list, --skip-path and bandit --exclude.
   AuditEngine::excludedDirNames already holds the set, .audit_cache
@@ -113611,6 +113611,13 @@ worked after these.
   **Layman:** Two review windows still repeat how they list findings and file them on the roadmap.
   Kind: refactor.
   Source: self-found-2026-12-01 (ANTS-7173 pass).
+
+- 📋 [ANTS-7200] **The audit dialog's semgrep and bandit skip flags and audit_run's toolExclusionArgs share one per-tool formatter, each fed its own folder set.**
+  AuditEngine::semgrepExcludeExpr and banditExcludeArg (shell strings, excludedDirGlobs) and AuditRunner's file-local toolExclusionArgs (argv, kExclusions, which adds data, env, logs and others) encode the same tool syntax. The sets must stay different (kExclusions' comment); the syntax need not. Check: one function per tool takes a folder list and both callers use it.
+  Hot reload: none needed.
+  **Layman:** Two parts of the audit feature each know how to tell semgrep and bandit which folders to skip.
+  Kind: refactor.
+  Source: self-found-2026-12-01 (ANTS-7176 pass).
 
 ## Readability review 2026-10-22 — possible bugs to investigate
 
