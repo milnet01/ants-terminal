@@ -1,9 +1,9 @@
 # ANTS-3421 — `feedback_log op:"compact_shipped"`: collapse a confirmed-shipped finding write-up to a one-line stub
 
 **Retired:** 2026-11-04 by ANTS-4513 — `compact_shipped` now refuses `retired`; the feedback corpus lives in the roadmap store.
-**Status:** shipped (2026-07-02) — implemented; feature test
-`feedback_log_compact_shipped` (INV-1..15) green. Cold-eyes loops 1–5
-folded, converged (2026-07-02).
+**Status:** superseded by ANTS-4513 (2026-11-04), which removed the op,
+its code and its feature test `feedback_log_compact_shipped`. Shipped
+2026-07-02; cold-eyes loops 1–5 folded, converged (2026-07-02).
 **Kind:** enhancement.
 **Source:** ROADMAP.md ANTS-3421 (user-request-2026-07-02).
 **Composes with:** ANTS-1961 (`feedback_query` / `FeedbackFile::parse`), ANTS-1962 (`feedback_log` / block renderers), ANTS-3371 (`ParseResult::trackingRows`).

@@ -1,6 +1,6 @@
 # ANTS-1576 — `last_audit_summary` hardening (scope-aware picker + write-side git provenance + null-or-omit)
 
-**Status:** implementing
+**Status:** shipped (0.7.92)
 **Kind:** enhancement
 **Source:** cross-session-reports-2026-05-18 (RetroArch Bundles 66 + 67 + 69)
 **Pull:** 14 (MCP audit-surface git/scope-awareness fold-in, 0.7.92)
@@ -326,42 +326,42 @@ Extend `tests/features/mcp_last_audit_summary/`:
   as the no-provenance baseline; renamed nothing.)
 - New runtime test cases (in the existing
   `test_mcp_last_audit_summary.cpp`):
-  - `Ants1576HelperPopulatesAgainstOwnRoot` (INV-2) — calls
+  - `Ants1576.HelperPopulatesAgainstOwnRoot` (INV-2) — calls
     `AuditEngine::buildVcsProvenanceBlock(ANTS_SOURCE_DIR)`,
     asserts size 1, `revisionId` matches `/^[0-9a-f]{40}$/`.
-  - `Ants1576HelperEmptyOnNonGit` (INV-3) — `QTemporaryDir`,
+  - `Ants1576.HelperEmptyOnNonGit` (INV-3) — `QTemporaryDir`,
     calls helper, asserts `.size() == 0`.
-  - `Ants1576ReaderScrapesProvenance` (existing ANTS-1539 path,
+  - `Ants1576ReaderScrapesProvenance` (not built; existing ANTS-1539 path,
     runtime) — drives `summariseSarif("fixture_provenance.sarif")`,
     asserts `branch == "local/test"`, `commit == "abc1234"`.
-  - `Ants1576ScopeSingleFile` (INV-8) — drives the scope helper
+  - `Ants1576.ScopeSingleFile` (INV-8) — drives the scope helper
     directly on an `AuditSummary` whose `topFindings` has 1
     distinct file, basename without hint → returns `"single_file"`.
-  - `Ants1576ScopeNarrowFilenameHint` (INV-9) — same helper,
+  - `Ants1576.ScopeNarrowFilenameHint` (INV-9) — same helper,
     basename `cppcheck-b68-ozone-postfix.xml` → returns `"narrow"`.
-  - `Ants1576ScopeNarrowMultiFile` (INV-9) — 3 distinct files,
+  - `Ants1576.ScopeNarrowMultiFile` (INV-9) — 3 distinct files,
     no hint → `"narrow"`.
-  - `Ants1576ScopeBroad` (INV-10) — 6 distinct files → `"broad"`.
-  - `Ants1576RuleIdsFilterBehavioural` (INV-12) — fold
+  - `Ants1576.ScopeBroad` (INV-10) — 6 distinct files → `"broad"`.
+  - `Ants1576.RuleIdsFilterBehavioural` (INV-12) — fold
     `applyRuleIdsFilter` test against `fixture_min.sarif`.
 - Source-grep test cases (cheap tripwires for wiring):
-  - `Ants1576HelperDeclaredInEngine` (INV-1) — greps
+  - `Ants1576.HelperDeclaredInEngine` (INV-1) — greps
     `auditengine.h` for `buildVcsProvenanceBlock` declaration +
     `auditengine.cpp` for the definition.
-  - `Ants1576WriterAuditRunner` (INV-4) — greps
+  - `Ants1576.WriterAuditRunnerWired` (INV-4) — greps
     `auditrunner.cpp::writeSarif` for `buildVcsProvenanceBlock(`
     + the new `rootCanonical` parameter.
-  - `Ants1576WriterAuditDialog` (INV-5) — greps
-    `auditdialog.cpp::exportSarif` for the same helper call.
-  - `Ants1576ReaderFallbackWiring` (INV-6) — greps
-    `remotecontrol.cpp::cmdLastAuditSummary` for the
+  - `Ants1576.WriterAuditDialogWired` (INV-5) — greps
+    `auditdialog_export.cpp::exportSarif` for the same helper call.
+  - `Ants1576.ReaderFallbackWired` (INV-6) — greps
+    `remotecontrol_state.cpp::cmdLastAuditSummary` for the
     `"read_time"` / `"file_provenance"` literals + the
     `runGit(.*"rev-parse"` call inside the cache-miss block.
-  - `Ants1576ReaderCacheAnchor` (INV-7) — greps that the
+  - `Ants1576.ReaderFallbackBeforeCacheStore` (INV-7) — greps that the
     branchSource assignment appears between
     `summariseSarif(`/`summariseCppcheckXml(` and the
     `m_auditSummaryCache =` assignment.
-  - `Ants1576NullOrOmitRunAt` (INV-11) — greps `buildLasEnvelope`
+  - `Ants1576.NullOrOmitRunAtAndHtmlPath` (INV-11) — greps `buildLasEnvelope`
     for `if (!s.runAtIso.isEmpty())` + `htmlPath` guard.
 
 `tests/features/mcp_last_audit_summary/spec.md` updated with the

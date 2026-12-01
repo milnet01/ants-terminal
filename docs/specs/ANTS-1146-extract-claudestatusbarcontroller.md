@@ -132,26 +132,26 @@ returns the `QStatusBar*`).
 
 Private members migrating from `MainWindow` → `ClaudeStatusBarController`:
 
-| MainWindow member | Type | Why moves |
+| Controller member | Type | Why moves |
 |---|---|---|
-| `m_claudeStatusLabel` | `QLabel*` | Claude-specific status chrome |
-| `m_claudeContextBar` | `QProgressBar*` | Claude-specific |
-| `m_claudeReviewBtn` | `QPushButton*` | Claude-specific |
-| `m_claudeErrorLabel` | `QLabel*` | Claude-specific |
-| `m_claudeBgTasks` | `ClaudeBgTaskTracker*` | Claude-specific |
-| `m_claudeBgTasksBtn` | `QPushButton*` | Claude-specific |
-| `m_claudeLastState` | `ClaudeState` | Render state |
-| `m_claudeLastDetail` | `QString` | Render state |
-| `m_claudePromptActive` | `bool` | Render state |
-| `m_claudePlanMode` | `bool` | Render state |
-| `m_claudeAuditing` | `bool` | Render state |
+| `m_statusLabel` | `QLabel*` | Claude-specific status chrome |
+| `m_contextBar` | `QProgressBar*` | Claude-specific |
+| `m_reviewBtn` | `QPushButton*` | Claude-specific |
+| `m_errorLabel` | `QLabel*` | Claude-specific |
+| `m_bgTrackers` | `QHash<pid_t, ClaudeBgTaskTracker*>` (one per shell PID, ANTS-1053) | Claude-specific |
+| `m_bgTasksBtn` | `QPushButton*` | Claude-specific |
+| `m_claudeLastState` (removed in ANTS-1873) | `ClaudeState` | Render state |
+| `m_claudeLastDetail` (removed in ANTS-1873) | `QString` | Render state |
+| `m_claudePromptActive` (removed in ANTS-1873) | `bool` | Render state |
+| `m_claudePlanMode` (removed in ANTS-1873) | `bool` | Render state |
+| `m_claudeAuditing` (removed in ANTS-1873) | `bool` | Render state |
 
 ### State that **stays** on MainWindow (services, not chrome)
 
 | MainWindow member | Why stays |
 |---|---|
 | `m_claudeIntegration` | Service object; many sites outside the status bar reference it (newTab plumbing, MCP server, allowlist, transcript dialog). Owned by MainWindow; controller observes it via the `attach()` argument. |
-| `m_claudeTabTracker` | Service object; tab-bar glyph + per-tab tracking lives across MainWindow methods (`onTabClose`, `onTabChanged`, `newTab`). Same pattern: MainWindow owns; controller observes. |
+| `m_claudeTabTracker` | Service object; tab-bar glyph + per-tab tracking lives across MainWindow methods (`closeTab`, `onTabChanged`, `newTab`). Same pattern: MainWindow owns; controller observes. |
 | `m_claudeTranscript` | Lives on the View Transcript menu action only — not status-bar chrome. |
 
 ### Three orphans that **stay** on MainWindow (not Claude state)
@@ -217,9 +217,8 @@ The controller talks back to MainWindow via two channels:
    ctor time.
 2. **`std::function` providers**: `setCurrentTerminalProvider`,
    `setFocusedTerminalProvider`, `setTerminalAtTabProvider`.
-   Pattern matches the existing
-   `ClaudeIntegration::setScrollbackProvider` /
-   `setCwdProvider` etc — codebase reads consistently.
+   Pattern matched `ClaudeIntegration::setScrollbackProvider` /
+   `setCwdProvider` (both since removed).
 
 A single abstract `Bridge` interface (option Q2/(i)) was
 considered and rejected: there is one consumer, no plans for
@@ -376,13 +375,13 @@ Two semantics named explicitly so a future reader doesn't
   `<QPushButton>`, `<QHBoxLayout>`, `<QVBoxLayout>`,
   `<QWidget>`, `<QTimer>`, `<QPointer>`, `<QFile>`,
   `<QDir>`, `<QStandardPaths>`, `<QApplication>`,
-  `claudeallowlistdialog.h`, `claudebgtasks.h`,
+  `claudeallowlist.h`, `claudebgtasks.h`,
   `claudeintegration.h`, `claudetabtracker.h`,
   `coloredtabbar.h`, `terminalwidget.h`, `themes.h`).
 
 ## Acceptance (INVs)
 
-Tests live in `tests/features/claude_statusbar_extraction/`.
+Tests live in `tests/features/claude_statusbar_extraction/` (removed in ANTS-1381).
 Source-grep only — the controller's behaviour stays exercised
 by the existing `claude_state_dot_palette` and
 `claude_bg_tasks_button` tests after they're re-pointed per

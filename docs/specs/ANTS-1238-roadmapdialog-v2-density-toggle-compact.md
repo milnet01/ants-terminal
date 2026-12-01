@@ -439,8 +439,9 @@ adds them in the ship commit)
 
 ## 5. Acceptance tests
 
-`tests/features/roadmap_density/` — one spec.md plus the test
-source files below, all wired into `tests/CMakeLists.txt`. The
+`tests/features/roadmap_density/` — one spec.md plus one test file,
+`test_roadmap_density.cpp` (bundle `test_dialogs`), which holds every
+case below; the per-case file names below were not built. The
 renderer-side tests (5.a, 5.b, 5.e) link the existing
 `src/roadmapdialog.cpp` + `src/config.cpp` + `src/themes.cpp`
 objects in a GUI-free build (no QApplication, no QTextBrowser
@@ -449,7 +450,7 @@ a `QApplication` for QComboBox + QCheckBox construction; they go
 in the same bundle but run cleanly under `QT_QPA_PLATFORM=
 offscreen` (the test runner already exports this).
 
-5.a `test_density_default_byte_equal.cpp` — covers **INV-1**.
+5.a `test_density_default_byte_equal.cpp` (not built) — covers **INV-1**.
 Renders one fixture twice: the first with a default-constructed
 `CardRenderOptions o1;`, the second with an explicit-cozy
 `CardRenderOptions o2; o2.density = Density::Cozy;`. Calls
@@ -462,7 +463,7 @@ default drifted away from the pre-1238 baseline.
 the struct has a user-provided default ctor — see INV-1 row of
 § 4 and `src/roadmapdialog.h:217`.)
 
-5.b `test_density_three_tiers_distinct.cpp` — covers **INV-2 +
+5.b `test_density_three_tiers_distinct.cpp` (not built) — covers **INV-2 +
 INV-8**. For the same fixture, renders three outputs, one per
 density. Asserts:
   - (INV-2 pairwise distinct) all three are pairwise `!=`.
@@ -475,14 +476,14 @@ density. Asserts:
   - (INV-8) every `font-size:N` captured by `QRegularExpression`
     has N ≥ 9, across all three outputs.
 
-5.c `test_density_config_roundtrip.cpp` — covers **INV-3 + INV-4**.
+5.c `test_density_config_roundtrip.cpp` (not built) — covers **INV-3 + INV-4**.
 Uses a temp `Config` backed by `QTemporaryFile`. For each name in
 `{"compact", "cozy", "comfortable"}`: write via setter, re-read,
 assert equal. Then write each of `{"", "humungous", non-string-
 JSON}` and assert getter returns `"cozy"`. Then delete the key
 and assert getter returns `"cozy"`.
 
-5.d `test_density_state_preservation.cpp` — covers **INV-5**.
+5.d `test_density_state_preservation.cpp` (not built) — covers **INV-5**.
 Constructs a `RoadmapDialog` under `offscreen` QPA. Seeds
 `m_expandedItems`, `m_expandedSections`, `m_searchBox` text,
 `m_kindFilter`, two of the five filter checkboxes' checked-state,
@@ -492,7 +493,7 @@ state values into a snapshot. Calls
 to force a density flip + `rebuild()`. Re-reads the eight values
 and asserts byte-equal against the snapshot.
 
-5.e `test_density_content_unaffected.cpp` — covers **INV-6**.
+5.e `test_density_content_unaffected.cpp` (not built) — covers **INV-6**.
 Renders the same fixture markdown through `renderCardsHtml` three
 times (one per density). For each output, strips the embedded
 `<style>...</style>` block via regex
@@ -503,12 +504,12 @@ parser/renderer split: density influences only the CSS, never the
 card content (IDs, headlines, status emoji, body paragraphs,
 links).
 
-5.f `test_density_combo_a11y.cpp` — covers **INV-7**. Under
+5.f `test_density_combo_a11y.cpp` (not built) — covers **INV-7**. Under
 offscreen QPA, constructs a `RoadmapDialog` and reads
 `m_densityCombo->accessibleName()`. Asserts equal to
 `"Roadmap card density"` (matching the `tr(...)` literal).
 
-5.g `test_density_persistence_failure.cpp` — covers **INV-9**.
+5.g `test_density_persistence_failure.cpp` (not built) — covers **INV-9**.
 Constructs a `Config` whose backing JSON file is set to mode `0400`
 (read-only) via `QFile::setPermissions(QFile::ReadOwner)` in
 `setUp()`. Constructs a `RoadmapDialog`, reads initial
@@ -721,7 +722,7 @@ commit `dbcdc15`, 2026-05-11).
   pairs (`roadmapDialogGeometry`, `roadmapActivePreset`,
   `roadmapKindFilters`, `roadmapStatusFilters`,
   `roadmapExpandedItems`, `roadmapExpandedSections`,
-  `roadmapTableSections`, `roadmapScrollAnchors`). New
+  `roadmapTableSections` (removed), `roadmapScrollAnchors`). New
   `roadmapDensity` is the 9th. (Roadmap bullet's "sixth" count
   is approximate — predates several additions.)
 - `src/roadmapdialog.cpp:2614-2644` — `filterRow` layout +
