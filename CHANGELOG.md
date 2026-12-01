@@ -234,6 +234,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`audit_run` reports gitleaks and trivy as whole-project scans when `paths` is given, since both scan the whole tree.** (ANTS-7198)
+
 - **`audit_run` looks a tool up again when the path it remembered for it no longer runs, instead of reporting the tool as crashed until the cache expires.** (ANTS-7197)
 
 - **`audit_run` no longer counts cppcheck's closing "Active checkers" summary line as a finding.** (ANTS-7196)

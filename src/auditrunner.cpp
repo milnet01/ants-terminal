@@ -2243,11 +2243,14 @@ bool resolveScope(const RunRequest &req, const QString &canonProject,
                   QHash<QString, QString> &toolAbsPath, ScopePlan &plan,
                   RunResult &r) {
     QHash<QString, QStringList> &perToolPaths = plan.perToolPaths;
+    // ANTS-7198 — gitleaks and trivy scan the whole tree whatever `paths`
+    // says, so they get none, and their coverage fields say so.
     const auto applyFullScan = [&](const QString &resolvedLabel) {
         r.scopeResolved = resolvedLabel;
         for (auto it = toolAbsPath.constBegin();
              it != toolAbsPath.constEnd(); ++it)
-            perToolPaths[it.key()] = req.paths;
+            perToolPaths[it.key()] =
+                AuditScope::isFileScopedTool(it.key()) ? req.paths : QStringList{};
     };
 
     // ── ANTS-2015 — `full`: deterministic whole-tree sweep, independent
@@ -2266,7 +2269,7 @@ bool resolveScope(const RunRequest &req, const QString &canonProject,
              it != toolAbsPath.constEnd(); ++it) {
             const QString &tool = it.key();
             if (!AuditScope::isFileScopedTool(tool)) {
-                perToolPaths[tool] = req.paths;  // gitleaks/trivy: full repo
+                perToolPaths[tool] = {};  // gitleaks/trivy: full repo (ANTS-7198)
                 continue;
             }
             QStringList safe;

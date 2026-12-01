@@ -221,3 +221,40 @@ TEST(AuditRunPartialEnvelope, Inv5FailedSarifWriteIsReported) {
     EXPECT_TRUE(htmlWhy.contains(fallbackDir))
         << "INV-6: html_error does not name the fallback path: " << htmlWhy.toStdString();
 }
+
+// ANTS-7198 — gitleaks and trivy scan the whole tree whatever `paths` says, so
+// their coverage fields say so: paths_given 0, scanned_whole_project true.
+TEST(AuditRunPartialEnvelope, Ants7198RepoWideToolsReportWholeProject) {
+    QTemporaryDir project, cacheHome, bin;
+    ASSERT_TRUE(project.isValid() && cacheHome.isValid() && bin.isValid());
+    {
+        QFile src(project.path() + QStringLiteral("/main.c"));
+        ASSERT_TRUE(src.open(QIODevice::WriteOnly));
+        src.write("int main(void) { return 0; }\n");
+    }
+    for (const char *tool : {"gitleaks", "trivy"}) {
+        QFile f(bin.path() + QLatin1Char('/') + QLatin1String(tool));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("#!/bin/sh\nexit 0\n");
+        f.close();
+        ASSERT_TRUE(f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                     | QFileDevice::ExeOwner));
+    }
+    AuditRunner::RunResult r;
+    {
+        ants_test::XdgGuard env;
+        env.setEnv("XDG_CACHE_HOME", cacheHome.path().toLocal8Bit());
+        env.setEnv("PATH", bin.path().toLocal8Bit());
+        AuditRunner::RunRequest req;
+        req.projectRoot = project.path();
+        req.tools = {QStringLiteral("gitleaks"), QStringLiteral("trivy")};
+        req.paths = {QStringLiteral("main.c")};
+        r = AuditRunner::runAudit(req);
+    }
+    ASSERT_TRUE(r.ok) << r.code.toStdString() << ": " << r.error.toStdString();
+    for (const QString &tool : {QStringLiteral("gitleaks"), QStringLiteral("trivy")}) {
+        ASSERT_TRUE(r.byTool.contains(tool)) << tool.toStdString() << " did not run";
+        EXPECT_EQ(r.byTool.value(tool).pathsGiven, 0) << tool.toStdString();
+        EXPECT_TRUE(r.byTool.value(tool).wholeProject) << tool.toStdString();
+    }
+}
