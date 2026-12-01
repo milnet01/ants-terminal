@@ -1,6 +1,6 @@
 # ANTS-2094 — Proactive server-side result offload (observation masking)
 
-**Status:** accepted (2026-06-16) — cold-eyes loops 1–5 clean; OQ-1 resolved (default OFF for v1). Amended 2026-07-16 (ANTS-3538 — additive structured preview for array bodies, § 2.3.1 / INV-13; 6-loop cold-eyes amendment review converged to polish — INV-2/9/12 preservation affirmed sound by both reviewers). Amended 2026-07-16 (ANTS-3552 — INV-1/INV-6 test-notes updated for the extracted `mcp::shouldOffload` predicate + read_spill edge coverage; 1-loop 2-lane cold-eyes affirmed the amended sections clean, surfaced pre-existing drift elsewhere → ANTS-3554). Amended 2026-07-16 (ANTS-3554 — corrected the INV-5/7/9/11/14 + § 6 test-notes to match the tests and backfilled the offload/read_spill coverage they claimed: fault-injection fail-open, row-mode `too_large`, empty-array / root-array `not_array`, and the refusal-`hint` source-scrape; cold-eyes below). Amended 2026-08-26 (ANTS-4692 — § 2.3.2 / INV-15: the body's own top-level fields survive an offload, with an `isProtectedCompactKey` floor and a `preserved_omitted` signal so a dropped field is never mistaken for one never requested).
+**Status:** shipped in 0.7.98 (2026-07-09) — cold-eyes loops 1–5 clean; OQ-1 resolved (default OFF for v1). Amended 2026-07-16 (ANTS-3538 — additive structured preview for array bodies, § 2.3.1 / INV-13; 6-loop cold-eyes amendment review converged to polish — INV-2/9/12 preservation affirmed sound by both reviewers). Amended 2026-07-16 (ANTS-3552 — INV-1/INV-6 test-notes updated for the extracted `mcp::shouldOffload` predicate + read_spill edge coverage; 1-loop 2-lane cold-eyes affirmed the amended sections clean, surfaced pre-existing drift elsewhere → ANTS-3554). Amended 2026-07-16 (ANTS-3554 — corrected the INV-5/7/9/11/14 + § 6 test-notes to match the tests and backfilled the offload/read_spill coverage they claimed: fault-injection fail-open, row-mode `too_large`, empty-array / root-array `not_array`, and the refusal-`hint` source-scrape; cold-eyes below). Amended 2026-08-26 (ANTS-4692 — § 2.3.2 / INV-15: the body's own top-level fields survive an offload, with an `isProtectedCompactKey` floor and a `preserved_omitted` signal so a dropped field is never mistaken for one never requested).
 **Kind:** enhancement.
 **Source:** ROADMAP.md ANTS-2094 (in-session-2026-06-11, observation-masking /
 context-offload research).
@@ -267,7 +267,7 @@ Row budget — a **small** preview, INV-9 airtight by construction:
 - The preview is deliberately kept small (a few rows, not the whole body —
   else it would not be a *preview* and offload would save nothing): the
   `head_rows` **content** is capped at
-  `headRowsBudget = min(offloadHeadBytes(), bytes − S0 − 1)`, where `S0` is
+  `budget = min(offloadHeadBytes(), bytes − S0 − 1)` (the local in `addHeadRows`, `src/mcpspill.cpp`), where `S0` is
   the measured compact UTF-8 size of the envelope built with all pre-3538
   fields + the § 2.3.2 preserved members + `head_rows_key` + `row_count` +
   `head_rows_truncated` + an **empty** `head_rows`. The `offloadHeadBytes()` term caps the preview
@@ -282,7 +282,7 @@ Row budget — a **small** preview, INV-9 airtight by construction:
   exactly `bytes`.)
 - Append a complete element only while the cumulative serialized size of the
   head_rows content (elements + their separators) stays within
-  `headRowsBudget` **and** the appended count does not exceed `kHeadRowsMax`
+  `budget` **and** the appended count does not exceed `kHeadRowsMax`
   (`mcpspill.h`, = 25). `S0` already counts the **escaped** `head` and every
   other envelope byte at its widest, so the finished envelope size is
   `S0 + content ≤ S0 + (bytes − S0 − 1) = bytes − 1 < bytes` — INV-9 holds
@@ -303,7 +303,7 @@ Row budget — a **small** preview, INV-9 airtight by construction:
   be strictly smaller than the body. So INV-9 now holds for *every* offloaded
   envelope at *every* config: the 3538 structured path never added an exposure,
   and the base path no longer has one either.
-- If not even the **first** complete element fits within `headRowsBudget`
+- If not even the **first** complete element fits within `budget`
   (a body only marginally over the head guard, or a single very large row),
   the four `head_rows` fields above are omitted. The envelope is **not** the
   non-array fallback there, and this is the case the shape preview was added
@@ -550,7 +550,7 @@ paging) is a row-mode addition; byte-mode `read_spill` refusals carry no
   sibling — the same array its `head_rows_key` preview names.
 - **Slice.** Guard the past-end case **first** (`row_offset >= total_rows` →
   **empty** `rows`, `truncated:false` — past-end, mirroring byte mode's
-  offset-past-end), then take `effective_count = min(row_count, total_rows −
+  offset-past-end), then read `take = min(row_count, total_rows −
   row_offset)` rows starting at `row_offset`. Compute the window length by
   **subtraction** (`total_rows − row_offset`, guaranteed ≥ 0 after the guard),
   never as `row_offset + row_count` — an addition of two caller-controlled
@@ -562,7 +562,7 @@ paging) is a row-mode addition; byte-mode `read_spill` refusals carry no
   ceiling is applied: the parse cap already bounds the **whole** body at 1 MiB
   (< `kReadCeilingBytes` = 4 MiB), so any row window — a subset of that body —
   is under the byte ceiling by construction, and a page is never cut short
-  *below* `effective_count` for size. `row_count` and `total_rows` alone bound
+  *below* `take` for size. `row_count` and `total_rows` alone bound
   the window; a large `row_count` returns up to the remaining rows (≤ the
   ≤ 1 MiB body), which the caller sized deliberately. Note the **default**
   page (`row_count` omitted ⇒ `kSpillRowsDefault = 100`) is bounded by *row
@@ -826,7 +826,7 @@ provides.
   array member, is tabular-encoded (no root-level array member — § 2.3.1),
   or exceeds `kStructuredParseMaxBytes` emits **no** structured preview
   (byte-prefix head only); a body whose first complete element does not fit
-  within `headRowsBudget` (§ 2.3.1 — only marginally over the head guard, or
+  within `budget` (§ 2.3.1 — only marginally over the head guard, or
   a single very large row) omits the four `head_rows` fields but still carries
   the § 2.3.1 shape preview and the row-paging `hint`. *Test:*
   offload a `workspace_search`-shaped body with N > K rows; assert
@@ -836,14 +836,14 @@ provides.
   the corresponding element of the spilled body's array; assert the
   offloaded envelope's byte size stays `< bytes` (INV-9 preserved). Add a
   **budget-driven** truncation case — a few large-but-fitting rows so
-  `headRowsBudget` (not `kHeadRowsMax`) forces the cut — and assert
+  `budget` (not `kHeadRowsMax`) forces the cut — and assert
   `head_rows_truncated==true` with `head_rows.size() < row_count`. Then
   cover the omission edges that carry the INV-9-preserving fallback, each
   asserting the four `head_rows` fields absent while `head` / `head_truncated`
   remain: a scalar-only (no-array) body; a body whose only array member is
   empty (`{"matches":[]}`); an unparseable / non-JSON-object-root body; a
   body `> kStructuredParseMaxBytes` (parse skipped); and a single-oversized-row
-  body whose first element exceeds `headRowsBudget`
+  body whose first element exceeds `budget`
   (`Inv13SingleOversizedRowOmitted`). (A body marginally over a head≈threshold
   config no longer reaches the structured path at all — the whole offload fails
   open per ANTS-3540, covered by `Inv9BaseEnvelopeNeverExceedsBody`.) For the
@@ -1052,7 +1052,7 @@ the implementation (offload absent → no `offloaded:true` envelope;
   array count computed at the top of the ≤ 1 MiB structured-preview block,
   **before** the `head_rows` budget check. Gating on `domCount`, **not** on
   `head_rows_key` being emitted, is deliberate: a body whose first row exceeds
-  `headRowsBudget` omits the whole preview (no `head_rows_key`) yet still has a
+  `budget` omits the whole preview (no `head_rows_key`) yet still has a
   pageable dominant array — and that large-row body is exactly where byte
   paging lands mid-row and row paging helps most. This gate also correctly
   stays byte-only for a `> 1 MiB` body (row mode would refuse `too_large`, and

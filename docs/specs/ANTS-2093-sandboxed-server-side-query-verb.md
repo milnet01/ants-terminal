@@ -1,12 +1,11 @@
 # ANTS-2093 — Sandboxed server-side query verb (`project_query`)
 
-**Status:** **implemented on main** (2026-06-25). Cold-eyes loops 1–5 folded
+**Status:** **shipped in 0.7.98 (2026-07-09).** Cold-eyes loops 1–5 folded
 (clean pass loop 5). Implemented per this spec with one layering correction
 (see *Implementation note* below — the handler is `LuaEngine::projectQueryVerb`
-in `ants_lua_lib`, not `cmdProjectQuery` in core-lib `remotecontrol.cpp`).
+in `ants_lua_lib`, not `cmdProjectQuery` (not built) in core-lib `remotecontrol.cpp`).
 11 feature tests in `tests/features/project_query/` (test_claude bundle) green;
-test_lua + full test_claude (1216) still pass. Flips to shipped X.Y.Z at next
-release.
+test_lua + full test_claude (1216) still pass.
 **Kind:** feature.
 **Source:** ROADMAP.md ANTS-2093 (in-session-2026-06-11 — the code-execution /
 "code-mode" pattern, Anthropic-documented ~98.7% token reduction; promoted
@@ -103,7 +102,7 @@ this does **not** widen that trust boundary — `project_query` adds a
 
 ### 2.1 New verb `project_query`
 
-A new read MCP verb (`cmdProjectQuery` in `src/remotecontrol.cpp`, registered in
+A new read MCP verb (`LuaEngine::projectQueryVerb` in `src/luaengine.cpp`, registered in
 the dispatch registry like the existing `project_*` verbs — `project_layout` /
 `project_settings` / `project_conventions`). `CallerCwdContract::Required`:
 `caller_cwd` both routes the project **and** is the filesystem allowlist root.
@@ -301,7 +300,7 @@ tuning, all under the ANTS-1901 master `claude.mcp_enabled` gate.
   capped, no network/exec/write), so the safe default is the one that actually
   saves tokens. When false, the verb refuses with **`query_disabled`** *before*
   a VM is constructed. The feature gate is the **first** statement inside
-  `cmdProjectQuery`, *before* the `caller_cwd` / `code` argument validation, so a
+  `LuaEngine::projectQueryVerb`, *before* the `caller_cwd` / `code` argument validation, so a
   feature-off call yields `query_disabled` regardless of the verb's own
   arguments. An empty `caller_cwd` is the exception: `project_query` is
   `CallerCwdContract::Required`, so the dispatcher refuses it with
@@ -332,8 +331,8 @@ itself, not this feature).
 **Optional-Lua build.** The Lua plugin subsystem is optional, gated on the
 `ANTS_LUA_PLUGINS` compile definition (`CMakeLists.txt:378`, `:499`, `:1676`;
 built with `-DANTS_LUA_PLUGINS=OFF`). When Ants is built without it,
-`cmdProjectQuery` is compiled out under the same `#ifdef ANTS_LUA_PLUGINS`
-guard and the verb is **not registered** — it simply does not appear in the
+its registration in `src/mcptoolregistry.cpp` is compiled out under the same
+`#ifdef ANTS_LUA_PLUGINS` guard and the verb is **not registered** — it simply does not appear in the
 catalogue (cleanest: no dead refusal path, mirrors how other optional surfaces
 drop out). The `tool_info` catalogue therefore lists it only in
 `ANTS_LUA_PLUGINS`-enabled builds (tested per §6).
@@ -381,7 +380,7 @@ drop out). The `tool_info` catalogue therefore lists it only in
 - **INV-5** — No cross-call state bleed. Each `project_query` runs in a **fresh
   `lua_State`**, constructed for the call and torn down on return; a global,
   table, or file handle from one call is invisible to the next. *Test:* call A
-  sets `_G.x`; call B observes `x == nil`.
+  sets the global `g_leak`; call B observes `g_leak == nil`.
 - **INV-6** — Result fidelity & type floor. A scalar return marshals to the
   matching JSON scalar; an array-like table → JSON array, a string-keyed table
   → JSON object (recursively, within the depth bound); `nil`/no-return →
@@ -431,8 +430,8 @@ drop out). The `tool_info` catalogue therefore lists it only in
   rare: it needs an uninterruptible C spin that outlives the join.
 - **Build:** no new translation unit and no new external dependency — a
   `registerQueryApi()` + `runQuery()` added to the existing `luaengine` TU
-  (already compiled when `ANTS_LUA=ON`) and a `cmdProjectQuery` in
-  `remotecontrol.cpp`. Compiled out entirely under `-DANTS_LUA=OFF` (verb
+  (already compiled when `ANTS_LUA=ON`) and `LuaEngine::projectQueryVerb` in
+  the same file. Compiled out entirely under `-DANTS_LUA=OFF` (verb
   unregistered, §2.5). Tests join an existing feature bundle (no
   `add_executable`).
 
@@ -471,7 +470,7 @@ Covers INV-1..INV-9:
   an in-root symlink pointing outside, and assert `../../`, an absolute escape,
   and the symlink each raise while an in-root read succeeds.
 - **Refusal-code cases** (INV-8): one snippet per code path **reachable inside
-  `cmdProjectQuery`** asserts the exact `code` — `query_error` (syntax/runtime
+  `LuaEngine::projectQueryVerb`** asserts the exact `code` — `query_error` (syntax/runtime
   error, path-escape, unsupported return type, **invalid UTF-8** rejected at
   encode time, a table nested **33 levels** over the depth bound, and a
   **circular** table `t={}; t.self=t` — caught by that same depth bound, not by
@@ -480,7 +479,7 @@ Covers INV-1..INV-9:
   (allocator-fault — the refusal, not a nil result), `result_too_large`, and
   `query_disabled` (feature gate off). The master-gate precedence (`mcp_disabled`
   before the handler, §2.5) is exercised by the shared dispatch-level MCP gating
-  tests (ANTS-1901), **not** the `cmdProjectQuery` unit suite — the handler never
+  tests (ANTS-1901), **not** the `projectQueryVerb` unit suite — the handler never
   runs when the master gate fires.
 - **Offload composition** (INV-9): a source-scrape that greps the
   `isOffloadEligible` body (`mcpprojection.cpp:46–54`, the `||` verb-name chain;
@@ -492,7 +491,7 @@ Covers INV-1..INV-9:
   (`result.tools` omits it) and a `tools/call` to it returns `unknown_tool`.
 
 Each new assertion must **fail against pre-implementation source first**
-(`runQuery`/`cmdProjectQuery` absent → link/scrape miss), then pass once
+(`runQuery`/`projectQueryVerb` absent → link/scrape miss), then pass once
 implemented — the established fail-first feature-test discipline.
 
 ## 7. Cross-doc impact
@@ -522,7 +521,7 @@ implemented — the established fail-first feature-test discipline.
 
 ## Implementation note (2026-06-25) — verb placement correction
 
-The spec (§2.1, §4) located the handler as `cmdProjectQuery` in
+The spec (§2.1, §4) located the handler as `cmdProjectQuery` (not built) in
 `src/remotecontrol.cpp`. Implementation found that **infeasible**:
 `remotecontrol.cpp` compiles into `ants_core_lib`, the **lowest** library
 layer; `LuaEngine` lives in `ants_lua_lib`, which depends on
@@ -537,10 +536,10 @@ placement moved to respect the layering:
 - The worker-thread orchestration (§2.4) is a static
   **`LuaEngine::runQueryThreaded`**; the in-VM run + marshal is the
   instance method **`runQuery`**; `registerQueryApi` installs `project.*`.
-- The thin **provider lambda** is registered in `src/mainwindow.cpp`
-  (chrome_lib, which links lua_lib) under `#ifdef ANTS_LUA_PLUGINS`; it
-  reads the three `claude.mcp_project_query_*` keys from `Config` and
-  delegates to `projectQueryVerb`.
+- The thin **provider lambda** is registered in `src/mcptoolregistry.cpp`
+  under `#ifdef ANTS_LUA_PLUGINS`; it reads the three
+  `claude.mcp_project_query_*` keys through `host.projectQueryConfig` (set in
+  `src/mainwindow_mcp.cpp`) and delegates to `projectQueryVerb`.
 - The shared VM construction (5-lib allowlist + allocator + hook) was
   extracted from `initialize()` into a private `buildVm(queryMode, root)`
   so the plugin and query paths cannot drift on a future sandbox fix; the

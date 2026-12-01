@@ -1,6 +1,6 @@
 # ANTS-4485 — Locate a write target in the store on a store-backed project
 
-**Status:** implemented (2026-09-25); cold-eyes loops 1 + 2 folded (2026-09-20).
+**Status:** shipped in 0.7.112 (2026-09-30); cold-eyes loops 1 + 2 folded (2026-09-20).
 **Kind:** implement.
 **Source:** ROADMAP ANTS-4485 (cc-feedback-2026-08-18, Fin Break).
 
@@ -108,8 +108,8 @@ selects.
   `SELECT item_pk FROM item WHERE project_id = ? AND id_fold = lower(?)`.
 - **headline** — `RoadmapStore::listItems(projectId)`, comparing the
   **request's** `headline` against each row's stored `headline` as the file
-  walk compares them: normalised, then hashed (`rcNormaliseHeadline`,
-  `rcFnv1a64`). A headline that matched a rendered bullet therefore still
+  walk compares them: normalised, then hashed (`RoadmapParse::normaliseHeadline`,
+  `RoadmapParse::fnv1a64`, in `src/roadmapparse.h`). A headline that matched a rendered bullet therefore still
   matches its row. The resolver takes the locator strings and the file's ids
   and headlines, never a parsed file bullet, so the file is consulted only on
   a miss. More than one match is `bullet_ambiguous`; none is

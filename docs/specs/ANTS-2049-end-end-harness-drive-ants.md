@@ -1,6 +1,6 @@
 # ANTS-2049 — End-to-end harness to drive Ants Terminal as a user and observe the result
 
-**Status:** accepted — cold-eyes loops 1–6 folded clean, user sign-off 2026-06-10.
+**Status:** shipped in 0.7.100 (2026-07-22) — cold-eyes loops 1–6 folded clean, user sign-off 2026-06-10.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-2049 (user-request-2026-06-10).
 **Blocker for:** ANTS-2050 (feature-covering test-case suite runs on this harness).
@@ -411,8 +411,8 @@ target under label `e2e` (opt-in, excluded from the default run). Each case is
 `drive → observe → assert`, exit 0/non-zero with diagnostic output. Cases cover
 the invariants and prove each harness capability end-to-end:
 
-1. **Terminal echo** — `send-text "echo ANTS_E2E_OK\n"` → `get-text` contains
-   `ANTS_E2E_OK`. (Proves launch + terminal drive + observe; INV-3, INV-9.)
+1. **Terminal echo** — `send-text "echo ANTS_E2E_$((6*7))_OK\n"` → `get-text` contains
+   `ANTS_E2E_42_OK`. (Proves launch + terminal drive + observe; INV-3, INV-9.)
 2. **GUI key event** — `inject-key` a sentinel string (e.g. `ANTS_E2E_KEY`) into
    the focused terminal grid → `get-text` contains it. This proves the synthetic
    `QKeyEvent` path end-to-end (a real Qt key event reaching a widget's

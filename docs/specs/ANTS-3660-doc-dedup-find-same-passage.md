@@ -1,6 +1,6 @@
 # ANTS-3660 — `doc_dedup`: find the same passage written twice
 
-**Status:** implemented (2026-07-28) — cold-eyes loops 1, 2 and 4 folded, plus loop 4's deferred tail (ANTS-3677). `src/docdedup.{h,cpp}` + the `doc_dedup` verb ship; all 9 invariants covered and proved RED by mutation.
+**Status:** shipped in 0.7.102 (2026-08-05) — cold-eyes loops 1, 2 and 4 folded, plus loop 4's deferred tail (ANTS-3677). `src/docdedup.{h,cpp}` + the `doc_dedup` verb ship; all 9 invariants covered and proved RED by mutation.
 
 **Amended 2026-11-01 by ANTS-5471**: § 2.4's `exclude_headings` and INV-11. No
 reviewer was dispatched.
@@ -333,7 +333,7 @@ is **ignore the mask**, on three numbers:
   real duplication inside them while buying a report 0.8% shorter.
 
 That is the whole of ANTS-3659 § 2.1's per-verb policy for this verb; there is
-no `honourExampleRegions` option, because an option here is a way to get a
+no `honourExampleRegions` option (not built), because an option here is a way to get a
 different answer to a question that has been measured.
 
 **Deleted: the structural-boilerplate exclusion.** The first draft excluded
@@ -432,7 +432,7 @@ enforce.
   non-stop shingle) at or above `minSimilarity` reports; below it, none. The
   score is the exact Jaccard over both passages' **full** shingle sets, so a
   pruned shingle changes which pairs are looked at and never what one scores.
-  *Test:* with `minSimilarity:0.40`, a constructed pair scoring exactly 0.40 and
+  *Test:* with `minSimilarity = 0.40`, a constructed pair scoring exactly 0.40 and
   one scoring 0.39 → one pair. The boundary must be asserted from **both**
   sides: either alone passes under both `>` and `>=`, the trap ANTS-3653 INV-40
   records. Concrete values are what make this writable at all.

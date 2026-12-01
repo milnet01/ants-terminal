@@ -1,6 +1,6 @@
 # ANTS-3765 — Roadmap migration, load half: atomicity, re-run matching and the cutover interim
 
-**Status:** accepted — cold-eyes loops 1–3 folded, converged by cap (2026-07-31). **Amended 2026-09-27 (ANTS-5287)** — an item absent from source is deleted, with a mass-deletion guard: § 2.1, § 2.6, § 2.7, § 2.11, § 3, § 5, § 6, § 7. Gated by review-contract loops 8–9, capped; ready to implement. **Amended 2026-10-02 (ANTS-4343, ANTS-4656)** — a synthesised row the source starts declaring becomes `parsed`; a `field_conflict` note carries the item id in `Note::id`: § 2.4, § 2.6, § 2.11, § 3, § 6, § 7. Gated by review-contract loops 10–11, capped; ready to implement.
+**Status:** shipped in 0.7.104 (2026-08-12); the ANTS-5287 amendment shipped in 0.7.112 (2026-09-30), and the ANTS-4343 / ANTS-4656 amendment in 0.7.114 (2026-10-12). Accepted — cold-eyes loops 1–3 folded, converged by cap (2026-07-31). **Amended 2026-09-27 (ANTS-5287)** — an item absent from source is deleted, with a mass-deletion guard: § 2.1, § 2.6, § 2.7, § 2.11, § 3, § 5, § 6, § 7. Gated by review-contract loops 8–9, capped; ready to implement. **Amended 2026-10-02 (ANTS-4343, ANTS-4656)** — a synthesised row the source starts declaring becomes `parsed`; a `field_conflict` note carries the item id in `Note::id`: § 2.4, § 2.6, § 2.11, § 3, § 6, § 7. Gated by review-contract loops 10–11, capped; ready to implement.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-3765 (split out of ANTS-3757 at the read/load seam, 2026-07-31).
 **Blocked by:** ANTS-3767 — **cleared 2026-07-31**; `ItemWrite` now carries `lanes`/`evidence`/`extras` and ANTS-3756 INV-21 locks them.
@@ -498,9 +498,9 @@ The **initial** load of an item writes no `history` rows — there is no prior v
 
 ### 2.10 The cutover interim
 
-Some projects are migrated and others are not, for as long as the rollout takes, and **`project.root` is the marker** — a project row exists exactly when that project has been loaded, and it carries the canonical root that ANTS-3756 INV-8 keys on. No schema change, no `migrated_at` column, no `PRAGMA user_version` bump: the fact is already recorded by the data.
+Some projects are migrated and others are not, for as long as the rollout takes, and **`project.root` is the marker** — a project row exists exactly when that project has been loaded, and it carries the canonical root that ANTS-3756 INV-8 keys on. No schema change, no `migrated_at` column (not built), no `PRAGMA user_version` bump: the fact is already recorded by the data.
 
-That works because per-project atomicity (§ 2.5) makes "half a project" unreachable. A project row that exists is a project whose whole plan committed, so the marker cannot be observed in a partial state — which is exactly the property a `migrated_at` column would have had to be maintained by hand to provide.
+That works because per-project atomicity (§ 2.5) makes "half a project" unreachable. A project row that exists is a project whose whole plan committed, so the marker cannot be observed in a partial state — which is exactly the property a `migrated_at` column (not built) would have had to be maintained by hand to provide.
 
 What consumes the marker is **ANTS-3793**, not this half: `RoadmapSource::migratedProject()` canonicalises the caller's project root, asks `RoadmapStore::readProjectByRoot()` whether it has a row, and falls back to the markdown path when it does not. This spec states the marker and its guarantee; it does not build the fallback. (It named ANTS-3758 until 2026-08-04 — that id built the render these consumers read back, and left the fallback unbuilt.)
 

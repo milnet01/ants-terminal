@@ -1,6 +1,6 @@
 # ANTS-3579 — Scope the tokens-saved status-bar pill to the current project
 
-**Status:** implemented + shipped 2026-07-20 (test-first; H-1 confirmed by user:
+**Status:** shipped in 0.7.101 (2026-07-29) (test-first; H-1 confirmed by user:
 show a history-only project's pill on tab-switch). Cold-eyes converged at loop 5
 (§ 9). Full suite green (2794 features). Tests: pure fold/prune in
 `tests/features/tokens_saved_by_project/test_tokens_saved_by_project.cpp`
@@ -21,7 +21,7 @@ verbatim as the "all projects" surface.
 - `ClaudeIntegration::recordDispatch(toolName, argsObj, argBytes, rawBytes,
   outBytes, wrapBytes, durUs, cachedHit, result)` — `src/claudeintegration.cpp:1439`
   (decl `claudeintegration.h:724`). The single dispatch-observation hook
-  (ANTS-1402), self-called at `claudeintegration.cpp:10739/10758`. Holds
+  (ANTS-1402), self-called in `src/claudeintegration.cpp` (the success path and the tool-not-found branch). Holds
   `argsObj` (carries `caller_cwd`), `argBytes`, `outBytes`, and `result`. It has
   **no** `MainWindow` handle (see § 2.1 — the attribution key is derived from
   `caller_cwd` alone, no `MainWindow` needed).
@@ -54,7 +54,7 @@ verbatim as the "all projects" surface.
   runs only via the signal, which `endTokenSession()` at
   `src/mainwindow.cpp:5768` fires at quit).
 - Config precedents: `claude.tokens_saved_monthly` (store-only `QJsonObject`,
-  `config.cpp:528/531`); cap/eviction precedents — rate-limit buckets
+  `Config::claudeTokensSavedMonthly` and `Config::setClaudeTokensSavedMonthly` in `src/config.cpp`); cap/eviction precedents — rate-limit buckets
   (`kRateLimitMapCap = 256`, LRU, `claudeintegration.h:607`) and the audit-job
   registry (`kAuditJobsMax`, evict-oldest, `claudeintegration.cpp:10978`).
 **Distinct from:** ANTS-3572 (global pill — unchanged and reused for the "all

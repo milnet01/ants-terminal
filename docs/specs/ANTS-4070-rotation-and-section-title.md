@@ -1,6 +1,6 @@
 # ANTS-4070 — move a closed minor's sections to its archive, and let a section be retitled
 
-**Status:** accepted (2026-08-10) — 25 findings verified across five passes, all
+**Status:** shipped in 0.7.105 (2026-08-19). Accepted 2026-08-10 — 25 findings verified across five passes, all
 fixed. **Loop 4 falsified this document's own headline claim**: rotation does
 need a new store primitive, and its archive path was anchored in the wrong
 place. Review is closed in favour of building test-first, on the evidence in the

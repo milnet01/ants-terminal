@@ -1,6 +1,6 @@
 # ANTS-2141 — soft-warn the `grep`/`find`-over-source veto into a non-blocking MCP-index nudge
 
-**Status:** shipped (2026-06-16, hook-pack — no binary version bump) — cold-eyes
+**Status:** shipped in 0.7.97 (2026-06-24) — cold-eyes
 loops 1-5 folded (loop 5 returned only minor polish; all 17 cross-file cites
 verified exact by both reviewers); implemented + tested (hook_pack ctest green,
 new assertions verified red against pre-change hooks).
@@ -425,7 +425,7 @@ existing sub-millisecond stat-ascent (ANTS-1252 INV-9), zero tokens, zero files.
 - **Token cost:** a warn injects its `additionalContext` body (≤ 400 B ≈ ~100
   tokens, INV-3), throttled to ~once per session per window (§2.3). This is a
   *new* cost class not in ANTS-1252 §0's table, which predates PreToolUse
-  `additionalContext` (it priced only `decision:block` reasons); the throttle
+  `additionalContext` (it priced only top-level `decision:"block"` reasons, since replaced by `permissionDecision` `deny`, ANTS-6651); the throttle
   exists precisely to bound it.
 - **Memory / latency:** within the ANTS-1252 §4 budget (bash + jq, ≤ 20 ms p99
   PreToolUse), but it does add filesystem work per *eligible* match — the

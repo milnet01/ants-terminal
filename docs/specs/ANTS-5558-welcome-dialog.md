@@ -1,6 +1,6 @@
 # ANTS-5558 — A welcome dialog with one-click setup
 
-**Status:** accepted (2026-09-29), review-contract loops 1 + 2 folded, cap reached.
+**Status:** shipped in 0.7.112 (2026-09-30); review-contract loops 1 + 2 folded, cap reached.
 **Kind:** feature.
 **Source:** ROADMAP.md ANTS-5558 (user-request-2026-09-29; decisions recorded in the item's body and its 2026-09-29 note).
 **Amended by:** ANTS-5744 (install Claude Code from the dialog: § 2.8, INV-11 to INV-14); ANTS-6708 (the hook pack: § 2.4 row 5, INV-16, INV-17).

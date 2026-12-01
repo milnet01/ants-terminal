@@ -1,6 +1,6 @@
 # ANTS-3766 — Roadmap migration: rotated archives as additional sources
 
-**Status:** shipped (2026-08-01). **Split at loop 4:** the persistence half is
+**Status:** shipped in 0.7.104 (2026-08-12). **Split at loop 4:** the persistence half is
 [ANTS-3782](ANTS-3782-roadmap-section-provenance.md), which shipped in the
 same change; this document is the read half. The loop log below is the review
 history, and this field does not restate it.
@@ -823,7 +823,7 @@ subject; restating it here would leave two copies of one argument to diverge.
   is the only leg that distinguishes them, and § 2.1.1's argument had no test
   behind it until it was added.
 - **INV-12** — *withdrawn — 2026-08-01, never implemented and never referenced.*
-  It required an `archive_duplicate_minor` refusal for two entries
+  It required an `archive_duplicate_minor` (not built) refusal for two entries
   parsing to the same `(major, minor)` tuple. § 2.2 now forbids leading zeros
   in the name regex, which makes the name→tuple map injective and removes the
   condition by construction rather than detecting it. The id is tombstoned
@@ -1102,7 +1102,7 @@ here. Everything below is still outstanding.
     and `archive_slug_collision`. The split matters: of the **three** new codes
     (§ 2.2's table) **one is a refusal and two are notes**, and filing all three
     into § 2.10 would leave the refusal vocabulary unamended. Three, not four —
-    `archive_duplicate_minor` died with INV-12's withdrawal.
+    `archive_duplicate_minor` (not built) died with INV-12's withdrawal.
   - § 2.11's rule that a section's slug comes from one running `seen` set — so
     a section's slug equals the reader's own `sectionSlug` by construction — is
     false by design for every archive section (§ 2.3).

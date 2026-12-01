@@ -1,7 +1,7 @@
 <!-- ants-spec-format: 1 -->
 # ANTS-6724 — Convert a pass-headings roadmap to ants-v1, keeping its Pass ids
 
-**Status:** accepted (2026-11-09).
+**Status:** shipped in 0.7.116 (2026-11-24).
 **Kind:** feature.
 **Source:** ROADMAP ANTS-6724 (feedback-RetroDB-2026-11-09).
 

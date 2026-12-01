@@ -1,10 +1,8 @@
 # ANTS-3815 — record the source roadmap format on `project`, and make the first schema bump
 
-**Status:** accepted (2026-08-07) — `project.source_format`,
-`RoadmapStore::kSchemaVersion` 2 and `upgradeLadder()`'s first rung are built and
-green; cold-eyes loops 1–5 folded. Becomes `shipped X.Y.Z` at the release that
-carries it (`specs.md` § 5.6's vocabulary has no state for built-but-unreleased,
-which is filed as ANTS-3864).
+**Status:** shipped in 0.7.105 (2026-08-19) — `project.source_format`, the
+first schema bump (`RoadmapStore::kSchemaVersion` 1 to 2) and `upgradeLadder()`'s
+first rung are built and green; cold-eyes loops 1–5 folded.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-3815 (ANTS-3793 spec § 7, 2026-08-04 — filed while
 resolving cold-eyes finding H4; scope narrowed to the column by user decision,

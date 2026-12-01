@@ -1,6 +1,6 @@
 # ANTS-3662 — `spec_lint`: the greppable half of the spec-format contract
 
-**Status:** accepted (2026-09-29, with the ANTS-5537 amendment); first accepted (2026-07-28); ANTS-3677's deferred item folded and the loop-log balance check dropped with its measurement (§ 5), the prerequisite filed as ANTS-3682.
+**Status:** shipped in 0.7.102 (2026-08-05); the ANTS-5537 amendment shipped in 0.7.112 (2026-09-30); accepted (2026-09-29, with the ANTS-5537 amendment); first accepted (2026-07-28); ANTS-3677's deferred item folded and the loop-log balance check dropped with its measurement (§ 5), the prerequisite filed as ANTS-3682.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-3662 (user-request-2026-07-27).
 **Blocked by:** ANTS-3664 (the finding shape). **ANTS-3665 has shipped**
@@ -387,8 +387,8 @@ inside `remotecontrol.cpp` until ANTS-3665 hoisted it (2026-07-28) alongside the
 `test_surface` repair — one move, not two, so this engine never had to grow a
 second spec parser beside the first.
 
-Verb layer mirrors `doc_integrity`: `cmdSpecLint` plus `specLintEnumerate` /
-`specLintBuildResponse`, and the registration set ANTS-3661 § 2.4 enumerates.
+Verb layer mirrors `doc_integrity`: `cmdSpecLint` plus `specLintEnumerate` (not built; the walk is
+`docIntegrityEnumerate`) / `specLintBuildResponse`, and the registration set ANTS-3661 § 2.4 enumerates.
 
 ### 2.4 Diff scope (ANTS-5537)
 
