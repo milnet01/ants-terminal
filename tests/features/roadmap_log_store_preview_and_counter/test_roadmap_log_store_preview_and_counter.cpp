@@ -11,6 +11,7 @@
 // serves the store only for that dialect, so a plain markdown fixture would
 // silently exercise the branch that already passes and prove nothing.
 
+#include "../../_support/roadmap_migrated_store.h"
 #include "../../_support/xdg_guard.h"
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -64,36 +65,6 @@ public:
 private:
     ants_test::XdgGuard m_env;
 };
-
-// Bulk, because RoadmapMigrateLoad::load() refuses an Interactive connection
-// (ANTS-3765 INV-12).
-bool migrateDefaultStore(const QString &root) {
-    const QString dbPath = RoadmapStore::defaultPath();
-    QDir().mkpath(QFileInfo(dbPath).path());
-    RoadmapStore store(dbPath, RoadmapStore::kDefaultHistoryCapBytes,
-                       RoadmapStore::Access::Bulk);
-    QString err;
-    if (!store.open(&err)) {
-        ADD_FAILURE() << "store open: " << err.toStdString();
-        return false;
-    }
-    const auto disc = RoadmapMigrate::findRoadmaps(root, &err);
-    if (!disc) {
-        ADD_FAILURE() << "findRoadmaps: " << err.toStdString();
-        return false;
-    }
-    const auto plan = RoadmapMigrate::planFrom(*disc, QStringLiteral("Demo"),
-                                               QStringLiteral("demo"));
-    RoadmapMigrateLoad::Options opts;
-    opts.changedAt   = QStringLiteral("2026-08-24T10:00:00Z");
-    opts.projectRoot = root;
-    const auto out = RoadmapMigrateLoad::load(store, plan, opts);
-    if (!out.ok) {
-        ADD_FAILURE() << "migration load: " << out.error.toStdString();
-        return false;
-    }
-    return true;
-}
 
 // A migrated fixture plus the counter cache a real project carries. The
 // counter must EXIST: the reconciliation deliberately does not create one, so
@@ -172,7 +143,7 @@ TEST(RoadmapLogStorePreviewAndCounter, AppendDryRunReportsWouldBeIdNotId) {
     Fixture fx;
     ASSERT_TRUE(fx.setUp(7));
     XdgRedirect redirect(fx.xdg.path());
-    ASSERT_TRUE(migrateDefaultStore(fx.root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(fx.root));
 
     RemoteControl rc(nullptr);
     QJsonObject req = appendReq(fx.root, QStringLiteral("Preview only."));
@@ -196,7 +167,7 @@ TEST(RoadmapLogStorePreviewAndCounter, AppendRealWriteStillReportsId) {
     Fixture fx;
     ASSERT_TRUE(fx.setUp(7));
     XdgRedirect redirect(fx.xdg.path());
-    ASSERT_TRUE(migrateDefaultStore(fx.root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(fx.root));
 
     RemoteControl rc(nullptr);
     const QJsonObject env = rc.cmdRoadmapLogAppendForTest(
@@ -217,7 +188,7 @@ TEST(RoadmapLogStorePreviewAndCounter, BatchDryRunReportsWouldBeIdsNotIds) {
     Fixture fx;
     ASSERT_TRUE(fx.setUp(7));
     XdgRedirect redirect(fx.xdg.path());
-    ASSERT_TRUE(migrateDefaultStore(fx.root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(fx.root));
 
     RemoteControl rc(nullptr);
     QJsonObject req = batchReq(fx.root, {QStringLiteral("First preview."),
@@ -241,7 +212,7 @@ TEST(RoadmapLogStorePreviewAndCounter, BatchRealWriteStillReportsIds) {
     Fixture fx;
     ASSERT_TRUE(fx.setUp(7));
     XdgRedirect redirect(fx.xdg.path());
-    ASSERT_TRUE(migrateDefaultStore(fx.root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(fx.root));
 
     RemoteControl rc(nullptr);
     const QJsonObject env = rc.cmdRoadmapLogAppendBatchForTest(
@@ -265,7 +236,7 @@ TEST(RoadmapLogStorePreviewAndCounter, BatchReconcilesTheCounterCache) {
     // counter trails the real high-water mark.
     ASSERT_TRUE(fx.setUp(7));
     XdgRedirect redirect(fx.xdg.path());
-    ASSERT_TRUE(migrateDefaultStore(fx.root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(fx.root));
 
     RemoteControl rc(nullptr);
     const QJsonObject env = rc.cmdRoadmapLogAppendBatchForTest(
@@ -303,7 +274,7 @@ TEST(RoadmapLogStorePreviewAndCounter, Ants4969StoreCounterMoveIsMarkedMirrored)
     Fixture fx;
     ASSERT_TRUE(fx.setUp(7));
     XdgRedirect redirect(fx.xdg.path());
-    ASSERT_TRUE(migrateDefaultStore(fx.root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(fx.root));
 
     RemoteControl rc(nullptr);
     const QJsonObject env = rc.cmdRoadmapLogAppendBatchForTest(
@@ -337,7 +308,7 @@ TEST(RoadmapLogStorePreviewAndCounter, Ants4861EmptyStoreAnswersFromTheStore) {
         text += "Prose naming no item, padding the file past the stub size.\n";
     ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), text));
     XdgRedirect redirect(xdg.path());
-    ASSERT_TRUE(migrateDefaultStore(root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
 
     for (const bool sectionIndex : {false, true}) {
         const char *arm = sectionIndex ? "section_index" : "bullets";

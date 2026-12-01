@@ -15,6 +15,7 @@
 #include "roadmapmigrate.h"
 #include "roadmapmigrateload.h"
 #include "roadmapstore.h"
+#include "../../_support/roadmap_migrated_store.h"
 #include "../../_support/xdg_guard.h"
 #include <QDir>
 #include <QFileInfo>
@@ -126,37 +127,6 @@ QString handFiledBullet() {
         "  Layman: A thing.\n"
         "  Kind: implement.\n"
         "  Source: test.\n");
-}
-
-// findRoadmaps -> planFrom -> load, the migration as a consumer runs it. Bulk,
-// because RoadmapMigrateLoad::load() refuses an Interactive connection
-// (ANTS-3765 INV-12).
-bool migrateDefaultStore(const QString &root) {
-    const QString dbPath = RoadmapStore::defaultPath();
-    QDir().mkpath(QFileInfo(dbPath).path());
-    RoadmapStore store(dbPath, RoadmapStore::kDefaultHistoryCapBytes,
-                       RoadmapStore::Access::Bulk);
-    QString err;
-    if (!store.open(&err)) {
-        ADD_FAILURE() << "store open: " << err.toStdString();
-        return false;
-    }
-    const auto disc = RoadmapMigrate::findRoadmaps(root, &err);
-    if (!disc) {
-        ADD_FAILURE() << "findRoadmaps: " << err.toStdString();
-        return false;
-    }
-    const auto plan = RoadmapMigrate::planFrom(*disc, QStringLiteral("Demo"),
-                                               QStringLiteral("demo"));
-    RoadmapMigrateLoad::Options opts;
-    opts.changedAt   = QStringLiteral("2026-08-18T10:00:00Z");
-    opts.projectRoot = root;
-    const auto out = RoadmapMigrateLoad::load(store, plan, opts);
-    if (!out.ok) {
-        ADD_FAILURE() << "migration load: " << out.error.toStdString();
-        return false;
-    }
-    return true;
 }
 
 QJsonObject migratedAppendReq(const QString &dir, const QString &headline) {
@@ -341,7 +311,7 @@ TEST(roadmap_log_possible_duplicates, Ants4426FileAheadRefusesSoBackendsCannotDi
     const QString root = dir.filePath(QStringLiteral("proj"));
     ASSERT_TRUE(QDir().mkpath(root));
     ASSERT_TRUE(writeRoadmap(root, migratedRoadmap()));
-    ASSERT_TRUE(migrateDefaultStore(root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
     // ANTS-4141's documented workaround, performed literally.
     ASSERT_TRUE(writeRoadmap(root, migratedRoadmap() + handFiledBullet()));
 
@@ -372,7 +342,7 @@ TEST(roadmap_log_possible_duplicates, Ants4426StoreItemStillSurfaces) {
     const QString root = dir.filePath(QStringLiteral("proj"));
     ASSERT_TRUE(QDir().mkpath(root));
     ASSERT_TRUE(writeRoadmap(root, migratedRoadmap()));
-    ASSERT_TRUE(migrateDefaultStore(root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
 
     RemoteControl rc(nullptr);
     QJsonObject req = migratedAppendReq(root,

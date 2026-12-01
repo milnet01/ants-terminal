@@ -6,6 +6,7 @@
 // — which cmdRoadmapQuery resolves internally and no argument overrides —
 // lands in a QTemporaryDir instead of the developer's REAL store.
 
+#include "../../_support/roadmap_migrated_store.h"
 #include "../../_support/xdg_guard.h"
 #include "remotecontrol.h"
 #include "roadmaprender.h"
@@ -75,38 +76,6 @@ public:
 private:
     ants_test::XdgGuard m_env;
 };
-
-// findRoadmaps → planFrom → load, the migration as a consumer runs it. Bulk,
-// because RoadmapMigrateLoad::load() refuses an Interactive connection
-// (ANTS-3765 INV-12).
-bool migrateDefaultStore(const QString &root) {
-    const QString dbPath = RoadmapStore::defaultPath();
-    QDir().mkpath(QFileInfo(dbPath).path());
-    RoadmapStore store(dbPath, RoadmapStore::kDefaultHistoryCapBytes,
-                       RoadmapStore::Access::Bulk);
-    QString err;
-    if (!store.open(&err)) {
-        ADD_FAILURE() << "store open: " << err.toStdString();
-        return false;
-    }
-    const auto disc = RoadmapMigrate::findRoadmaps(root, &err);
-    if (!disc) {
-        ADD_FAILURE() << "findRoadmaps: " << err.toStdString();
-        return false;
-    }
-    const auto plan =
-        RoadmapMigrate::planFrom(*disc, QStringLiteral("Demo"),
-                                 QStringLiteral("demo"));
-    RoadmapMigrateLoad::Options opts;
-    opts.changedAt = QStringLiteral("2026-08-15T10:00:00Z");
-    opts.projectRoot = root;
-    const auto out = RoadmapMigrateLoad::load(store, plan, opts);
-    if (!out.ok) {
-        ADD_FAILURE() << "migration load: " << out.error.toStdString();
-        return false;
-    }
-    return true;
-}
 
 // ANTS-4462 — PUBLISH the store over the file, so the file becomes the render's
 // own output. Without this the fixture is hand-written markdown the render has
@@ -191,7 +160,7 @@ TEST(RoadmapSourceWitness, Inv2StoreSource) {
 
     const QString root = dir.filePath(QStringLiteral("proj"));
     ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), roadmapText()));
-    ASSERT_TRUE(migrateDefaultStore(root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
 
     const QJsonObject out = query(root);
     ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << "query refused";
@@ -212,7 +181,7 @@ TEST(RoadmapSourceWitness, Inv3FileAheadOfStoreWarns) {
     const QString root = dir.filePath(QStringLiteral("proj"));
     const QString rmPath = root + QStringLiteral("/ROADMAP.md");
     ASSERT_TRUE(writeFile(rmPath, roadmapText()));
-    ASSERT_TRUE(migrateDefaultStore(root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
 
     // The ANTS-4141 workaround, performed literally: append a bullet to the
     // file the store has already been built from. Nothing re-imports it.
@@ -250,7 +219,7 @@ TEST(RoadmapSourceWitness, Inv4CheckSyncSeesAHandFlipTheIdWitnessCannot) {
     const QString root = dir.filePath(QStringLiteral("proj"));
     const QString rmPath = root + QStringLiteral("/ROADMAP.md");
     ASSERT_TRUE(writeFile(rmPath, roadmapText()));
-    ASSERT_TRUE(migrateDefaultStore(root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
     ASSERT_TRUE(renderStore(root));
 
     // The baseline, on the published file, before anything is edited.
@@ -321,7 +290,7 @@ TEST(RoadmapSourceWitness, Ants4818ReportModeAnswersCheckSync) {
     ASSERT_TRUE(dir.mkpath(QStringLiteral("proj")));
     const QString root = dir.filePath(QStringLiteral("proj"));
     ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), roadmapText()));
-    ASSERT_TRUE(migrateDefaultStore(root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
     ASSERT_TRUE(renderStore(root));
 
     RemoteControl rc(nullptr);
@@ -361,7 +330,7 @@ TEST(RoadmapSourceWitness, Inv4CheckSyncIsQuietOnAnUneditedProject) {
     ASSERT_TRUE(dir.mkpath(QStringLiteral("proj")));
     const QString root = dir.filePath(QStringLiteral("proj"));
     ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), roadmapText()));
-    ASSERT_TRUE(migrateDefaultStore(root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
     ASSERT_TRUE(renderStore(root));
 
     RemoteControl rc(nullptr);
@@ -488,7 +457,7 @@ TEST(RoadmapSourceWitness, Inv6FreshlyMigratedProjectIsNotAheadOfItsStore) {
 
     const QString root = dir.filePath(QStringLiteral("proj"));
     ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), roadmapText()));
-    ASSERT_TRUE(migrateDefaultStore(root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
     // Deliberately NO append between the migration and the query: an append is
     // what writes the id_prefix row, so appending here would paper over the
     // exact condition this case exists to cover.
@@ -520,7 +489,7 @@ TEST(RoadmapSourceWitness, Ants5350RenderOnlyLineIsCountedAsGained) {
     ASSERT_TRUE(dir.mkpath(QStringLiteral("proj")));
     const QString root = dir.filePath(QStringLiteral("proj"));
     ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), roadmapText()));
-    ASSERT_TRUE(migrateDefaultStore(root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
     ASSERT_TRUE(renderStore(root));
 
     // Drop the banner the render wrote, and nothing else.
@@ -558,7 +527,7 @@ TEST(RoadmapSourceWitness, Ants5382HeaderOnlyDriftIsFlaggedAndSampled) {
     ASSERT_TRUE(dir.mkpath(QStringLiteral("proj")));
     const QString root = dir.filePath(QStringLiteral("proj"));
     ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), roadmapText()));
-    ASSERT_TRUE(migrateDefaultStore(root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
     ASSERT_TRUE(renderStore(root));
 
     const QString path = root + QStringLiteral("/ROADMAP.md");
@@ -596,7 +565,7 @@ TEST(RoadmapSourceWitness, Ants5382BodyDriftSamplesBothSides) {
     ASSERT_TRUE(dir.mkpath(QStringLiteral("proj")));
     const QString root = dir.filePath(QStringLiteral("proj"));
     ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), roadmapText()));
-    ASSERT_TRUE(migrateDefaultStore(root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
     ASSERT_TRUE(renderStore(root));
 
     const QString path = root + QStringLiteral("/ROADMAP.md");
@@ -640,7 +609,7 @@ TEST(RoadmapSourceWitness, Ants5381DriftCauseNamesTheSideThatMoved) {
     const QString root = tmp.filePath(QStringLiteral("proj"));
     const QString rmPath = root + QStringLiteral("/ROADMAP.md");
     ASSERT_TRUE(writeFile(rmPath, roadmapText()));
-    ASSERT_TRUE(migrateDefaultStore(root));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
     ASSERT_TRUE(renderStore(root));
 
     const QString stampPath = RoadmapRender::publishStampPath(rmPath);
