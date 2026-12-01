@@ -6,7 +6,6 @@
 #include "roadmapparse.h"   // ANTS-4989
 #include <QRegularExpression>
 #include "remotecontrol_internal.h"
-#include "guithread.h"
 #include "projectsettings.h"   // ANTS-3771 — the declared id format
 #include "mcpspill.h"        // ANTS-2094 — read_spill
 #include "mcpprojection.h"
@@ -18,7 +17,6 @@
 #include "roadmapledger.h"  // ANTS-5516 — mode:"ledger"
 #include "gitwrap.h"        // ANTS-5516 — mode:"ledger" reads tags and the log
 #include "roadmapwrite.h"   // ANTS-4462 — measureDrift, the read-side staleness check
-#include "passheadingwrite.h"   // ANTS-2126 — the pass-headings writer (moved from TU 2)
 #include <QDateTime>
 #include <QFile>
 #include <QSaveFile>   // ANTS-4635 — the shared .roadmap-counter cache refresh

@@ -2,11 +2,7 @@
 #include "auditdialog.h"
 #include "auditdialog_internal.h"
 #include "audithygiene.h"
-#include <QApplication>
 #include <QFile>
-#include <QLineEdit>
-#include <QNetworkReply>
-#include <QUrl>
 
 using namespace auditdialogdetail;
 

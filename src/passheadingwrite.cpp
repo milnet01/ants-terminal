@@ -6,7 +6,6 @@
 #include "roadmapparse.h"   // ANTS-3768 — the format's status vocabulary
 #include "roadmapclock.h"   // the "today" seam the store route reads
 
-#include <QDate>
 #include <QHash>
 #include <QRegularExpression>
 #include <QStringList>
