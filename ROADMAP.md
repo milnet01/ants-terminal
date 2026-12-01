@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7192 -->
+<!-- ants-roadmap-id-high-water: ANTS=7193 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -101464,6 +101464,21 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: self-found-2026-11-30 (ANTS-6820 fix).
   Lanes: mcp-state-workspace.
+
+- 📋 [ANTS-7193] **The e2e case "terminal: CR overwrite" timed out once in the push gate's CI-image run.**
+  Push gate for d25fafab (2026-12-01), ci.yml build-test job in the
+  ubuntu 24.04 image: e2e_cases failed on one assertion, "terminal: CR
+  overwrite (expected YYXX)". wait_text (tools/e2e/run.sh) polled
+  get-text until E2E_TEXT_WAIT_S ran out without seeing YYXX. The
+  pushed range touched no src/ file (a test and spec documents). The
+  same ctest -R e2e_cases passed locally straight after. Compare
+  ANTS-7122 (the scrollback case, same harness): both may be one cause,
+  the harness's wait under load. Gate log kept in the scratchpad as
+  pre-push/gate-d25fafab17a0.log.
+  **Layman:** An automatic check of the terminal failed once while the computer was busy; it passed when run again.
+  Kind: test.
+  Source: in-session-2026-12-01 (session 365 push gate).
+  Lanes: tests.
 
 ### Readability (2026-11-06 review)
 
