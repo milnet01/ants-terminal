@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7185 -->
+<!-- ants-roadmap-id-high-water: ANTS=7188 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -113404,7 +113404,7 @@ worked after these.
   Source: in-session-2026-11-25 (found doing ANTS-6244).
   Lanes: mcp-roadmap-query-log.
 
-- 📋 [ANTS-7164] **Remove workspace_search's dead wsErr, its repeated resolveRootCanonical declarations, the batch file's unused includes and the stale rcRunRg mentions.**
+- ✅ [ANTS-7164] **Remove workspace_search's dead wsErr, its repeated resolveRootCanonical declarations, the batch file's unused includes and the stale rcRunRg mentions.**
   Found moving the block for ANTS-6248 (2026-11-30): wsErr in
   src/remotecontrol_workspace.cpp has no caller; the moved block repeats
   the two resolveRootCanonical declarations remotecontrol_internal.h
@@ -113413,6 +113413,9 @@ worked after these.
   comment, tests/features/cited_by/spec.md INV-14,
   tests/features/co_change_family/spec.md and its test's comment still
   name it.
+  Shipped 2026-12-01: the repeated resolveRootCanonical declarations and
+  the batch file's <limits>/<tuple> are gone. wsErr has callers and
+  rcRunRg still exists, so those parts no longer applied.
   **Layman:** Clear out a little leftover code and a few comments that name code which no longer exists.
   Kind: refactor.
   Source: self-found-2026-11-30 (ANTS-6248 move).
@@ -121014,6 +121017,37 @@ reports are asked for separately, each time.
   Kind: chore.
   Source: close-findings sweep 2026-11-25 (ANTS-6548).
   Lanes: build-system.
+
+- 📋 [ANTS-7186] **Test ANTS-1893's switch surfacing: INV-1 to INV-10 and INV-13 to INV-15 have no test.**
+  Only INV-11 (ConfigSurfacingDefaults) and INV-12
+  (StatusBarFixedSlots.Inv6OccasionalLeftSteadyInOrder) are tested.
+  tests/features/auto_switch_surfacing/spec.md says the rest wait on a
+  TerminalWidget test seam (shellPid, sendToPty, shellCwd). Decide the
+  seam, or test the controller side without one.
+  **Layman:** Most of the rules for the pop-up shown after an automatic model switch are not checked by any test.
+  Kind: test.
+  Source: in-session-2026-12-01 (ANTS-6854 spec pass).
+  Lanes: claude-integration, tests.
+
+- 📋 [ANTS-7187] **ANTS-1891's spec still words the low-sample headline "insufficient data"; the code says "calibrating".**
+  src/modelswitchledger.cpp and ModelSwitchStatsV2_INV6.
+  HeadlineFloorCalibrating use "calibrating (N/F measured)" with a
+  dwell= part. The spec's INV-6, section 5 and other places still say
+  "insufficient data". INV-7's example numbers and INV-13's upgrade case
+  also differ from HeadlineFullForm and QuietWindowSettlement. Make the
+  spec describe what the tests check.
+  **Layman:** A design document describes a status message with older wording than the program now shows.
+  Kind: doc-fix.
+  Source: in-session-2026-12-01 (ANTS-6854 spec pass).
+  Lanes: docs, specs.
+
+- 📋 [ANTS-7188] **tests/features/auto_switch_surfacing/spec.md names the suite AutoSwitchSurfacing; the built suite is ConfigSurfacingDefaults.**
+  It also lists INV-12 as deferred; StatusBarFixedSlots.
+  Inv6OccasionalLeftSteadyInOrder covers it.
+  **Layman:** A test folder's notes give the wrong name for its own tests.
+  Kind: doc-fix.
+  Source: in-session-2026-12-01 (ANTS-6854 spec pass).
+  Lanes: tests.
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 
