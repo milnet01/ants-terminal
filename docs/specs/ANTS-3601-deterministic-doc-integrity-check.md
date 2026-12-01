@@ -101,8 +101,8 @@ live TOC:
   `-1` (2nd occurrence of `foo` → `foo-1`).
 
 The heading **text** first has any trailing ATX closing-hash sequence removed
-(`## Foo ##` → `Foo`), reusing the same trailing-hash strip `docsindex`'s
-`scanDoc` already applies (`trailFenceRx`, `docsindex.cpp`). Then
+(`## Foo ##` → `Foo`) by `MarkdownScan::atxHeading`, the ATX rule
+`docsindex`'s `scanDoc` shares (ANTS-6275). Then
 `gfmSlug(headingText)` rules (in order): (1) remove backtick code-span markers,
 keeping inner text; (2) lowercase; (3) delete every character that is not a
 letter, digit, space, hyphen, or underscore — this strips punctuation (`'`,

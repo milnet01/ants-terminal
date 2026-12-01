@@ -298,13 +298,22 @@ QVector<bool> exampleMask(const QStringList &lines, const QVector<bool> &fence,
     return mask;
 }
 
-int headingLevel(const QString &trimmedLine) {
-    int h = 0;
-    while (h < trimmedLine.size() && trimmedLine.at(h) == QLatin1Char('#')) ++h;
-    if (h >= 1 && h <= 6 &&
-        (h == trimmedLine.size() || trimmedLine.at(h) == QLatin1Char(' ')))
-        return h;
-    return 0;
+AtxHeading atxHeading(const QString &line) {
+    int i = 0;
+    while (i < 3 && i < line.size() && line.at(i) == QLatin1Char(' ')) ++i;
+    int level = 0;
+    while (i + level < line.size() && line.at(i + level) == QLatin1Char('#')) ++level;
+    const int after = i + level;
+    if (level < 1 || level > 6 ||
+        (after < line.size() && line.at(after) != QLatin1Char(' ') &&
+         line.at(after) != QLatin1Char('\t')))
+        return {};
+    QString text = line.mid(after).trimmed();
+    int end = text.size();
+    while (end > 0 && text.at(end - 1) == QLatin1Char('#')) --end;
+    if (end == 0 || text.at(end - 1) == QLatin1Char(' ') || text.at(end - 1) == QLatin1Char('\t'))
+        text = text.left(end).trimmed();
+    return {level, text};
 }
 
 QString headingSlug(const QString &text) {
@@ -350,15 +359,13 @@ QVector<Heading> headings(const QStringList &lines) {
 void HeadingScanner::feed(const QString &line) {
     ++m_lineNo;
     if (m_fence.feed(line)) return;   // opener, closer and body are all masked
-    const QString trimmed = line.trimmed();
     // ANTS-4520 — a blockquoted heading is a heading. The fence mask above
-    // still wins, so `> ## x` inside a fenced block stays sample text.
+    // still wins, so `> ## x` inside a fenced block stays sample text. The
+    // line is not trimmed first: atxHeading reads a four-space indent as code.
     int quoteDepth = 0;
-    const QString content = stripBlockquote(trimmed, &quoteDepth);
-    const int level = headingLevel(content);
-    if (level == 0) return;
-    const QString text = content.mid(level).trimmed();
-    m_out.push_back({m_lineNo, level, text, headingSlug(text), 0, quoteDepth});
+    const AtxHeading h = atxHeading(stripBlockquote(line, &quoteDepth));
+    if (h.level == 0) return;
+    m_out.push_back({m_lineNo, h.level, h.text, headingSlug(h.text), 0, quoteDepth});
 }
 
 QVector<Heading> HeadingScanner::finish() {

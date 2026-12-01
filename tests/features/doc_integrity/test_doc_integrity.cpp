@@ -132,6 +132,21 @@ TEST(DocIntegrity, DuplicateHeadingSlugs) {
     EXPECT_EQ(countKind(DocIntegrity::check(root, {"docs/b.md"}), Kind::DeadAnchor), 1);
 }
 
+// ANTS-6275 — headings follow MarkdownScan::atxHeading: an indented heading
+// still owns its anchor, a four-space indent is code, and a closing '#' run is
+// not part of the text.
+TEST(DocIntegrity, Ants6275HeadingsFollowTheSharedAtxRule) {
+    const QStringList lines{QStringLiteral("  ## Indented ##"),
+                            QStringLiteral("    ## Code block"),
+                            QStringLiteral("#\tTabbed")};
+    const auto hs = DocIntegrity::headings(lines, QVector<bool>(lines.size(), false));
+    ASSERT_EQ(hs.size(), 2);
+    EXPECT_EQ(hs[0].level, 2);
+    EXPECT_EQ(hs[0].text, QStringLiteral("Indented"));
+    EXPECT_EQ(hs[0].slug, QStringLiteral("indented"));
+    EXPECT_EQ(hs[1].text, QStringLiteral("Tabbed"));
+}
+
 // INV-4 — broken vs existing relative link (any extension). INV-5 — external
 // and pure-anchor links are never broken.
 TEST(DocIntegrity, BrokenLinks) {

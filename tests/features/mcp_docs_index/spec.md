@@ -8,6 +8,7 @@ source-scrape the registration sites. Full design: `docs/specs/ANTS-2139-docs-in
 | 1  | `BuildShapeAndEmptyRoot`     | cold build over a fixture tree → known doc entry shape + heading; doc-less root → `doc_count:0`, `ok:true`. |
 | 2  | `RefreshDeltaAddedRemoved`   | refresh re-scans changed+added, drops removed, reuses untouched; `refreshedOut == changed+added`. |
 | 3  | `HeadingLevelsTitleLongLine` | ATX levels 1..3, 1-based line, first H1 → title; no-H1 → `""`; a line > `kMaxLineBytes` skipped. |
+| 3  | `Ants6275HeadingsFollowTheSharedAtxRule` | up to three leading spaces and a tab are a heading, the closing `#` run is dropped, a four-space indent is not a heading. |
 | 4  | `LinkExtraction`             | relative `.md` resolved against the doc dir, `#anchor` stripped, deduped+sorted; external/img/anchor dropped; a kept target need not be indexed. |
 | 5  | `SelectorArity`              | ≥2 selectors → `bad_args`; empty-string selector → summary; no selector → summary keys. |
 | 6  | `TopicScoreCapMiss`          | topic scored title×3/path×2/heading×1; `maxTopicHits` cap + `topic_truncated`; no-hit → `found:false`. |

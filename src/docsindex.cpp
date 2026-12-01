@@ -75,12 +75,8 @@ ScanResult scanDoc(const QString &absPath, const QString &relDir,
     QFile f(absPath);
     if (!f.open(QIODevice::ReadOnly)) return r;
 
-    static const QRegularExpression headingRx(
-        QStringLiteral("^(#{1,6})\\s+(.+)$"));
     static const QRegularExpression linkRx(
         QStringLiteral("\\[[^\\]]*\\]\\(([^)\\s]+)\\)"));
-    static const QRegularExpression trailFenceRx(
-        QStringLiteral("\\s+#+\\s*$"));
 
     QSet<QString> linkSet;
     qint64 budget = 0;
@@ -140,14 +136,12 @@ ScanResult scanDoc(const QString &absPath, const QString &relDir,
             continue;
         }
 
-        const auto hm = headingRx.match(line);
-        if (hm.hasMatch()) {
+        const MarkdownScan::AtxHeading hm = MarkdownScan::atxHeading(line);
+        if (hm.level > 0) {
             if (r.headings.size() < opts.maxHeadingsPerDoc) {
                 Heading h;
-                h.level = hm.captured(1).size();
-                QString text = hm.captured(2);
-                text.remove(trailFenceRx);  // ATX closing fence
-                h.text = text.trimmed();
+                h.level = hm.level;
+                h.text = hm.text;
                 h.line = lineNo;
                 r.headings << h;
                 if (h.level == 1 && r.title.isEmpty()) r.title = h.text;

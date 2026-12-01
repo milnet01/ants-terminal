@@ -175,9 +175,16 @@ QVector<CodeSpan> codeSpans(const QStringList &lines, const QVector<bool> &fence
 QVector<bool> exampleMask(const QStringList &lines, const QVector<bool> &fence,
                           int *unterminatedOpenerLine = nullptr);
 
-// ANTS-3740 — ATX heading level: the leading '#' run when it is 1-6 long and
-// followed by a space or end-of-line, else 0. Pass the TRIMMED line.
-int headingLevel(const QString &trimmedLine);
+// ANTS-6275 — the one ATX heading rule every doc checker shares (CommonMark
+// § 4.2): up to three leading spaces, a 1-6 '#' run, then a space, a tab or
+// the end of the line. `text` drops a closing '#' run that follows a space or
+// tab (or is the whole text) and is trimmed. Pass the raw line: a four-space
+// indent is code, not a heading. `level` is 0 when the line is no heading.
+struct AtxHeading {
+    int     level = 0;
+    QString text;
+};
+AtxHeading atxHeading(const QString &line);
 
 // ANTS-3740 — the heading slug `read_region section=` resolves against:
 // lowercase, every run of non-alphanumeric characters collapses to a single

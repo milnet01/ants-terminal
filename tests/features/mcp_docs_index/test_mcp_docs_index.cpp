@@ -151,6 +151,23 @@ TEST(DocsIndex, HeadingLevelsTitleLongLine) {
     EXPECT_EQ(ll->headings[0].text, QStringLiteral("Good Head"));
 }
 
+// ANTS-6275 — scanDoc reads headings by MarkdownScan::atxHeading: up to three
+// leading spaces, a closing '#' run dropped, a four-space indent is code.
+TEST(DocsIndex, Ants6275HeadingsFollowTheSharedAtxRule) {
+    QTemporaryDir dir;
+    writeFile(dir.path() + "/docs/atx.md",
+              QStringLiteral("   # Title ##\n    ## Code\n##\tTabbed\n"));
+    Index idx = build(dir.path(), 1000);
+
+    const DocEntry *d = findEntry(idx, QStringLiteral("docs/atx.md"));
+    ASSERT_NE(d, nullptr);
+    ASSERT_EQ(d->headings.size(), 2);
+    EXPECT_EQ(d->headings[0].text, QStringLiteral("Title"));
+    EXPECT_EQ(d->title, QStringLiteral("Title"));
+    EXPECT_EQ(d->headings[1].text, QStringLiteral("Tabbed"));
+    EXPECT_EQ(d->headings[1].line, 3);
+}
+
 // INV-4 — link extraction: a doc at docs/specs/d.md.
 TEST(DocsIndex, LinkExtraction) {
     QTemporaryDir dir;

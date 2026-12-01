@@ -30,19 +30,6 @@ const QRegularExpression &linkRe() {
     return re;
 }
 
-// ATX heading: 1-6 leading `#` then at least one space then the text.
-const QRegularExpression &atxRe() {
-    static const QRegularExpression re(QStringLiteral(R"(^(#{1,6})[ \t]+(.*)$)"));
-    return re;
-}
-
-// Trailing ATX closing-hash sequence (` ##` at end of a heading) — stripped
-// before slugging, matching docsindex's scanDoc.
-const QRegularExpression &trailHashRe() {
-    static const QRegularExpression re(QStringLiteral(R"([ \t]+#+[ \t]*$)"));
-    return re;
-}
-
 // A markdown list item: bullet (`-`/`*`/`+`) or ordered (`N.`/`N)`) marker,
 // at any indent, followed by whitespace. (A `---` rule has no space, so it is
 // not a list item.)
@@ -124,14 +111,9 @@ QList<Heading> extractHeadings(const QStringList &lines,
     QHash<QString, int> seen;
     for (int i = 0; i < lines.size() && out.size() < cap; ++i) {
         if (fence.value(i)) continue;
-        const auto m = atxRe().match(lines[i]);
-        if (!m.hasMatch()) continue;
-        const int level = m.captured(1).size();
-        QString text = m.captured(2);
-        text.remove(trailHashRe());
-        text = text.trimmed();
-        const QString slug = gfmSlug(text, seen);
-        out.append({slug, level, i + 1, text});
+        const MarkdownScan::AtxHeading h = MarkdownScan::atxHeading(lines[i]);
+        if (h.level == 0) continue;
+        out.append({gfmSlug(h.text, seen), h.level, i + 1, h.text});
     }
     return out;
 }
@@ -658,7 +640,7 @@ const QRegularExpression &markerRe() {
     return re;
 }
 
-bool isHeading(const QString &l) { return atxRe().match(l).hasMatch(); }
+bool isHeading(const QString &l) { return MarkdownScan::atxHeading(l).level > 0; }
 
 // "two" → 2, "7" → 7, anything else → -1. Zero and one are numbers too, so a
 // sentence holding "one" alongside "three" is ambiguous, not a count of three.

@@ -122,12 +122,14 @@ cover `fenceOpenerChar` and the masking policy through their own behaviour.
   order as `{line, level, text, slug, endLine}`, all lines **1-based**.
   `endLine` is the line before the next heading of the same or a **higher**
   level, or `lines.size()` for the final section — so a section owns its deeper
-  subsections. `headingLevel` accepts a 1–6 `#` run followed by a space or
-  end-of-line and nothing else. Fence-aware via `fenceMask`, so INV-8's
+  subsections. `atxHeading` (ANTS-6275) is CommonMark's ATX rule, shared by
+  every doc checker: up to three leading spaces, a 1–6 `#` run followed by a
+  space, a tab or end-of-line, and the closing `#` run dropped from the text. Fence-aware via `fenceMask`, so INV-8's
   fence-teaching document keeps the headings below it. *Test:* a 4-heading
   fixture asserts each level, line and span; a fenced `# …` and a
   ```` ``` ````-demonstrating inline span both yield no heading;
-  `#######` / `#nospace` → level 0.
+  `#######` / `#nospace` / a four-space indent → level 0; `## Foo ##` →
+  `Foo`.
 - **INV-13** (ANTS-3740) — `headingSlug` is the key `read_region section=`
   resolves: lowercase, every run of non-alphanumerics to a single `-`,
   leading/trailing `-` trimmed, and **idempotent** (the slug of a slug is

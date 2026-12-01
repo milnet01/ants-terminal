@@ -454,15 +454,36 @@ TEST(MarkdownScanHeadings, FenceAwareness) {
     EXPECT_EQ(teaches[0].text, QStringLiteral("Still found"));
 }
 
-// ANTS-3740 — headingLevel: 1-6 '#' followed by a space or end-of-line. A
+// ANTS-3740, ANTS-6275 — atxHeading is CommonMark's ATX rule, shared by every
+// doc checker: up to three leading spaces, a 1-6 '#' run, then a space, a tab
+// or the end of the line. A closing '#' run after a space is not text. A
 // 7-hash run and `#foo` are not headings, so they must not be indexed.
-TEST(MarkdownScanHeadings, LevelRule) {
-    EXPECT_EQ(MarkdownScan::headingLevel(QStringLiteral("# a")), 1);
-    EXPECT_EQ(MarkdownScan::headingLevel(QStringLiteral("######")), 6);
-    EXPECT_EQ(MarkdownScan::headingLevel(QStringLiteral("#######")), 0);
-    EXPECT_EQ(MarkdownScan::headingLevel(QStringLiteral("#nospace")), 0);
-    EXPECT_EQ(MarkdownScan::headingLevel(QStringLiteral("not a heading")), 0);
-    EXPECT_EQ(MarkdownScan::headingLevel(QString()), 0);
+TEST(MarkdownScanHeadings, AtxHeadingRule) {
+    using MarkdownScan::atxHeading;
+    EXPECT_EQ(atxHeading(QStringLiteral("# a")).level, 1);
+    EXPECT_EQ(atxHeading(QStringLiteral("######")).level, 6);
+    EXPECT_EQ(atxHeading(QStringLiteral("#######")).level, 0);
+    EXPECT_EQ(atxHeading(QStringLiteral("#nospace")).level, 0);
+    EXPECT_EQ(atxHeading(QStringLiteral("not a heading")).level, 0);
+    EXPECT_EQ(atxHeading(QString()).level, 0);
+    EXPECT_EQ(atxHeading(QStringLiteral("##\tTabbed")).text, QStringLiteral("Tabbed"));
+    EXPECT_EQ(atxHeading(QStringLiteral("   ### Three spaces")).level, 3);
+    EXPECT_EQ(atxHeading(QStringLiteral("    # Four spaces is code")).level, 0);
+    EXPECT_EQ(atxHeading(QStringLiteral("## Foo ##  ")).text, QStringLiteral("Foo"));
+    EXPECT_EQ(atxHeading(QStringLiteral("# Foo#")).text, QStringLiteral("Foo#"));
+    EXPECT_EQ(atxHeading(QStringLiteral("### ###")).level, 3);
+    EXPECT_EQ(atxHeading(QStringLiteral("### ###")).text, QString());
+
+    // headings() applies the same rule behind a blockquote prefix.
+    const auto hs = MarkdownScan::headings(QStringList{
+        QStringLiteral("  ## Indented ##"),
+        QStringLiteral("    ## Code"),
+        QStringLiteral("> ## Quoted ##"),
+    });
+    ASSERT_EQ(hs.size(), 2);
+    EXPECT_EQ(hs[0].text, QStringLiteral("Indented"));
+    EXPECT_EQ(hs[1].text, QStringLiteral("Quoted"));
+    EXPECT_EQ(hs[1].quoteDepth, 1);
 }
 
 // ANTS-4520 — the shared blockquote strip, and the depth rule it feeds.

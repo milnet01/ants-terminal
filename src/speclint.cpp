@@ -224,23 +224,12 @@ bool headingSatisfies(const QString &heading, const QString &want,
            !heading.at(want.size()).isLetterOrNumber();
 }
 
-const QRegularExpression &headingRe() {
-    static const QRegularExpression re(
-        QStringLiteral(R"(^ {0,3}(#{1,6})\s+(\S.*?)\s*$)"));
-    return re;
-}
-
-const QRegularExpression &nextH2Re() {
-    static const QRegularExpression re(QStringLiteral(R"(^ {0,3}##\s+\S)"));
-    return re;
-}
-
 // A heading line as the section check compares it: `## 6. Tests`, or empty.
 QString normalisedHeading(const QString &line) {
-    const auto m = headingRe().match(line);
-    return m.hasMatch() ? collapseWs(m.captured(1) + QLatin1Char(' ') +
-                                     m.captured(2))
-                        : QString();
+    const MarkdownScan::AtxHeading h = MarkdownScan::atxHeading(line);
+    return h.level > 0 ? collapseWs(QString(h.level, QLatin1Char('#')) +
+                                    QLatin1Char(' ') + h.text)
+                       : QString();
 }
 
 // The id an invariant anchor line declares, in either form, or empty.
@@ -283,7 +272,7 @@ QPair<int, int> testsSectionRange(const QStringList &lines,
     int end = lines.size();
     for (int i = hdr + 1; i < lines.size(); ++i) {
         if (i < fence.size() && fence[i]) continue;
-        if (nextH2Re().match(lines[i]).hasMatch()) { end = i; break; }
+        if (MarkdownScan::atxHeading(lines[i]).level == 2) { end = i; break; }
     }
     return {hdr, end};
 }

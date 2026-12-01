@@ -430,9 +430,10 @@ TEST(DocLintFix, Ants6135RepairReadsTheRegionDocIntegrityReads) {
         << renderResult(r2);
 }
 
-// ANTS-6598 — the repair reads headings as DocIntegrity reads them. An indented
-// `### Setup` is no heading there, so the real `## Setup` is slug `setup`; and
-// `## Gamma ##` is text `Gamma`, the name its toc_gap message carries.
+// ANTS-6598 — the repair reads headings as DocIntegrity reads them. A
+// four-space-indented `### Setup` is code there (ANTS-6275), so the real
+// `## Setup` is slug `setup`; and `## Gamma ##` is text `Gamma`, the name its
+// toc_gap message carries.
 TEST(DocLintFix, Ants6598RepairReadsTheHeadingsDocIntegrityReads) {
     const QString doc = QStringLiteral(
         "# Doc\n"
@@ -445,7 +446,7 @@ TEST(DocLintFix, Ants6598RepairReadsTheHeadingsDocIntegrityReads) {
         "\n"
         "Intro text.\n"
         "\n"
-        "  ### Setup\n"
+        "    ### Setup\n"
         "\n"
         "## Setup\n"
         "\n"

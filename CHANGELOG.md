@@ -27,6 +27,11 @@ for security-relevant changes.
 
 ### Changed
 
+- **doc_integrity, docs_index, spec_lint, doc_lint and read_region now agree on what a markdown heading is.** (ANTS-6275)
+  They share one rule, CommonMark's: up to three leading spaces, a space or
+  tab after the `#` run, and a closing `#` run that is not part of the text.
+  A line indented four spaces is code, not a heading.
+
 - **`codebase_index` and `find_sources` give a file the same role: a `tests/` path, a `/tests/` directory or a `test_` name is a test, then `.h`/`.hpp`/`.hh`/`.hxx` is a header, else impl.** (ANTS-6824)
   `codebase_index` had called a header under `tests/` a header, `.hxx` impl,
   and a nested `tests/` folder impl; `find_sources` had missed the `test_`

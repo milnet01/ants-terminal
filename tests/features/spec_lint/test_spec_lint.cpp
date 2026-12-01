@@ -165,6 +165,29 @@ TEST(SpecLint, Inv1SectionListIsReadNotAssumed) {
 // built from § 7's skeleton fired on 188 of them, and `## 6. Tests` alone was
 // absent-as-written in 174 — almost none of that missing structure, just a
 // number the standard never mandated.
+// ANTS-6275 — section headings are read by MarkdownScan::atxHeading, so a
+// closing '#' run is not part of the heading a required section matches.
+TEST(SpecLint, Ants6275ClosingHashesAreNotPartOfTheHeading) {
+    const QString doc = QStringLiteral(
+        "# ANTS-1 — t\n"
+        "\n"
+        "**Status:** spec draft (2026-08-14).\n"
+        "\n"
+        "## 1. Problem ##\n"
+        "\n"
+        "p\n");
+    SpecLint::Options opts;
+    opts.requiredSections = SpecLint::parseRequiredSections(QStringLiteral(
+        "<!-- required-sections -->\n"
+        "```\n"
+        "## 1. Problem\n"
+        "```\n"));
+    ASSERT_EQ(opts.requiredSections.size(), 1);
+    const SpecLint::Result r = SpecLint::check(doc, QStringLiteral("s.md"), opts);
+    EXPECT_TRUE(r.sectionsChecked);
+    EXPECT_EQ(countKind(r, "missing_section"), 0);
+}
+
 TEST(SpecLint, RequiredSectionMatchesByNameWhenUnnumbered) {
     const QString doc = QStringLiteral(
         "# ANTS-1 — t\n"

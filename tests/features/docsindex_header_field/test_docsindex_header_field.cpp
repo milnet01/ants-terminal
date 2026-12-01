@@ -286,11 +286,11 @@ TEST(DocsIndexHeaderField, DocsIndexAdoptsTheSharedRule) {
         << "an implementation that adopts headerField but re-writes the "
            "block-end bound is still a second copy of it";
 
-    // headingRx is EXPLICITLY exempt: the heading harvest is docsindex's own
-    // job, not the header-field rule. Asserting it survives keeps a later
-    // over-eager sweep from deleting it in this invariant's name.
-    EXPECT_NE(src.find("headingRx"), std::string::npos)
-        << "the heading harvest is exempt from this invariant";
+    // ANTS-6275 — the heading harvest shares MarkdownScan's ATX rule too.
+    EXPECT_NE(src.find("atxHeading("), std::string::npos)
+        << "docsindex.cpp must read headings by the shared ATX rule";
+    EXPECT_EQ(src.find("headingRx"), std::string::npos)
+        << "docsindex.cpp must carry no heading regex of its own";
 }
 
 // INV-9 — the corpus figures are reproducible from the shipped tree. `other`

@@ -437,11 +437,9 @@ appear, which § 7 corrects.
   same treatment by **identifier**: the file must contain `isHeaderBlockEnd(`
   and must not contain a `blockEndRx` (the name a hand-rolled bound would
   take), so an implementation that adopts `headerField` but re-writes the
-  bound fails too. **`headingRx` is explicitly exempt** — `docsindex.cpp`
-  legitimately keeps `^(#{1,6})\s+(.+)$` for its heading harvest, and a scrape
-  shaped at `^#` rather than at the identifier would fail against a correct
-  implementation, which is the failure ANTS-3785 INV-6 warns about in the same
-  words.
+  bound fails too. The heading harvest gets the same treatment since
+  ANTS-6275: the file must contain `atxHeading(` and must not contain a
+  `headingRx`.
 - **INV-8** — A document with a `**Status:**` line and **no `^## ` heading
   anywhere** still yields that status: the header block is flushed at EOF, not
   abandoned. *Test:* a fixture with a header block, a status line and no `##`

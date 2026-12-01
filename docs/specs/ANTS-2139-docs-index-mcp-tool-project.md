@@ -173,8 +173,9 @@ accumulating bytes read so the scan **stops once the cumulative read exceeds
 headings/links were collected before the cutoff (a silent per-doc guard against
 a multi-MB generated file; INV-19):
 
-- **Heading** — `^(#{1,6})\s+(.+)$`: `level` = captured-group-1 length, `text`
-  = group 2 trimmed with a trailing ` #…` run stripped (ATX closing fence).
+- **Heading** — `MarkdownScan::atxHeading`, the ATX rule every doc checker
+  shares (ANTS-6275): `level` = the `#` count, `text` trimmed with the
+  closing `#` run stripped.
   The first `level==1` heading sets `title`. Collect up to
   `kMaxHeadingsPerDoc` (1000) headings, then stop appending (silent per-doc
   cap — far above any real doc; a caller wanting certainty reads the file).
@@ -198,10 +199,7 @@ the line *text*, and the line *number* comes from a separate `totalLines`
 counter inside `appendSymbol`, so nesting level is never captured — and it
 extracts **no links** at all. Capturing level + links would change
 `FileOutline`'s symbol schema, which the `file_outline` tool's output depends
-on — an orthogonal edit. The heading regex itself is one line (the same
-`^(#{1,6})\s+(.+)$` shape as `fileoutline.cpp:84`); the duplication is
-deliberate and noted in-code (the roadmap's "else a small heading+link
-parser" branch).
+on — an orthogonal edit.
 
 ### 2.3 Pure helper API
 
@@ -452,13 +450,15 @@ listed here only for the `docs_index` wiring sites:
   analogue). *Test:* build, then in one `refresh` bump one doc's mtime
   (re-scanned), delete a second (gone), add a third (present) →
   `refreshedOut==2`, untouched docs byte-identical.
-- **INV-3** — The scanner recognises ATX headings `^(#{1,6})\s+(.+)$` with
-  `level` ∈ 1..6, `line` 1-based, trailing `#` fence stripped; the first
+- **INV-3** — The scanner recognises ATX headings by `MarkdownScan::atxHeading`
+  (ANTS-6275), with `level` ∈ 1..6, `line` 1-based, the closing `#` run stripped; the first
   `level==1` heading is the doc `title` (`""` when none). A line longer than
   `kMaxLineBytes` is skipped, never partial-matched (§ 2.2). *Test:* fixture doc
   with `#`/`##`/`###` headings → levels {1,2,3}, correct lines, title == the H1
   text; a doc opening with `##` → `title==""`; a `#`-heading line padded past
-  `kMaxLineBytes` is absent from `headings[]`.
+  `kMaxLineBytes` is absent from `headings[]`. *Test (ANTS-6275):* a
+  three-space-indented H1 with a closing `##` → title without the run; a
+  four-space indent is no heading; a tab after the `#` run is a heading.
 - **INV-4** — Link extraction keeps only relative `.md` targets, resolved
   relative to the doc's directory + `cleanPath`-normalised to project-relative,
   deduped + sorted; `http(s)`/`mailto`/pure-anchor/non-`.md`/escaping targets
