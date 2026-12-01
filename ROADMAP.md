@@ -121023,6 +121023,16 @@ reports are asked for separately, each time.
   remotecontrol_state.cpp), ANTS-1961 (cmdFeedbackQuery in
   remotecontrol_feedback.cpp), tests/features/mcp_read_region/spec.md
   (nextSymbolLine). ANTS-1372's spec has 7 findings but no roadmap item.
+  2026-12-01 (session 367), tenth batch: 675 left. Done ANTS-1372
+  (0.7.92; no roadmap item, dated from CHANGELOG.md), 2139 (0.7.97),
+  3492 (0.7.100), 3533 (0.7.101), 3601 (0.7.102), 3782, 3808 (0.7.104),
+  4500 (0.7.112), 5236 (0.7.113). What stays is correct: names tagged
+  removed or not built, placeholders and examples (2139 packaging/x.md,
+  3601 slugs, 3782 archive paths, 3808 KIND:, 4500 FOO-S and ANTS-S0001),
+  verb.param shorthand (3533). Left for later: ANTS-1372 §§ on
+  session_memory and verify_changes still describe the gate's call sites
+  from before remotecontrolgate.cpp; ANTS-3601 has an unclosed code
+  fence and a mainwindow.cpp line past the file's end.
   **Layman:** Many design documents still mention test files and code names that were renamed or never built, so they no longer describe the program truthfully.
   Kind: doc-fix.
   Source: split from ANTS-4994, 2026-11-21.
