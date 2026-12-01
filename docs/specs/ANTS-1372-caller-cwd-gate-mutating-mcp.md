@@ -1,6 +1,6 @@
 # ANTS-1372 — Caller-cwd gate on mutating MCP fold-in verbs (+ ANTS-1342 counter-path canonicalisation)
 
-**Status:** spec draft → review → implement
+**Status:** shipped in 0.7.92 (2026-05-20)
 **Kind:** security
 **Source:** incident-2026-05-14 (ANTS-1372) + indie-review-2026-05-14 lane-5 ME-3 (ANTS-1342)
 **Pairs with:** ANTS-1295 (per-tool path-anchor enforcement — same defense-in-depth
@@ -158,13 +158,13 @@ project-scoped ID):**
 
 | Verb | Effect | Handler |
 |---|---|---|
-| `indie_review_fold_in` | `.roadmap-counter` + `ROADMAP.md` | `cmdIndieReviewFoldIn` (`src/remotecontrol_review.cpp`) |
-| `debt_sweep_apply_fix` | source file under project root | `cmdDebtSweepApplyFix` (`src/remotecontrol_review.cpp`) |
-| `debt_sweep_defer` | `.roadmap-counter` + `ROADMAP.md` | `cmdDebtSweepDefer` (`src/remotecontrol_review.cpp`) |
-| `cold_eyes_fold_in` | `.roadmap-counter` + `ROADMAP.md` | `cmdColdEyesFoldIn` (`src/remotecontrol_coldeyes.cpp`) |
+| `indie_review_fold_in` | `.roadmap-counter` + `ROADMAP.md` | `cmdIndieReviewFoldIn` (removed in ANTS-5485) |
+| `debt_sweep_apply_fix` | source file under project root | `cmdDebtSweepApplyFix` (removed in ANTS-5485) |
+| `debt_sweep_defer` | `.roadmap-counter` + `ROADMAP.md` | `cmdDebtSweepDefer` (removed in ANTS-5485) |
+| `cold_eyes_fold_in` | `.roadmap-counter` + `ROADMAP.md` | `cmdColdEyesFoldIn` (removed in ANTS-5485) |
 | `session_memory` (set/delete only) | `~/.config/.../session-memory/<project>.json` | `cmdSessionMemory` (`src/remotecontrol_coldeyes.cpp`) |
 | `verify_changes` | spawns `cmake --build` + `ctest` in project root | `cmdVerifyChanges` (`src/remotecontrol_review.cpp`) |
-| `plan_template` | always — even in dry-run mode reads `.roadmap-counter` to derive a project-scoped ANTS-NNNN id (and writes `docs/plans/<id>.md` when `save=true`) | `cmdPlanTemplate` (`src/remotecontrol_review.cpp`) |
+| `plan_template` | always — even in dry-run mode reads `.roadmap-counter` to derive a project-scoped ANTS-NNNN id (and writes `docs/plans/<id>.md` when `save=true`) | `cmdPlanTemplate` (removed in ANTS-5485) |
 
 **`session_memory` deprecates its `cwd` argument.** The pre-fix
 handler accepted an arbitrary optional `cwd` arg (in `cmdSessionMemory`,
@@ -358,9 +358,9 @@ R1. **Symlinked counter escape** — create two `QTemporaryDir`s
 
 R2. **Counter file does not exist yet** — create empty dir `A`, no
     `.roadmap-counter`, no symlinks. `allocateIds(A, 1)` falls through
-    the original "open returns empty" path and returns empty (existing
-    behaviour preserved per test
-    `RoadmapFoldIn.AllocateMissingCounterFails`). Asserts the guard
+    the guard, auto-initialises the counter and returns `{1}` (test
+    `RoadmapFoldIn.R3FirstAllocationStillFallsThroughExistingPath` in
+    `tests/features/roadmap_fold_in/test_roadmap_fold_in.cpp`). Asserts the guard
     doesn't reject the legitimate first-allocation path.
 
 R3. **Well-formed call still allocates** — single `QTemporaryDir` with
@@ -437,7 +437,7 @@ own QFile usage. No memoisation, no cache.
 Build cost: one new helper function in each of two TUs (estimated
 ≤ 60 lines of code total). PCH already includes the headers used
 (`QFileInfo`, `QJsonObject`). Expect ≤ 1s additional compile on
-`remotecontrol.cpp.o` + `roadmapfoldin.cpp.o`.
+`remotecontrolgate.cpp` + `roadmapfoldin.cpp`.
 
 ## 8. Migration / compatibility
 

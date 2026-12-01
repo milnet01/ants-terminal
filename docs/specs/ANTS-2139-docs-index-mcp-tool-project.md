@@ -1,6 +1,6 @@
 # ANTS-2139 — `docs_index` MCP tool (project-agnostic documentation map, lazy + disk-cached)
 
-**Status:** accepted (2026-06-15) — 4 cold-eyes loops, converged.
+**Status:** shipped in 0.7.97 (2026-06-24) — 4 cold-eyes loops, converged.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-2139 (user-request-2026-06-15 — "docs_index MCP
 verb … so sessions find the right doc in one call"). The 2026-06-15
@@ -98,7 +98,7 @@ without a live tab — the exact posture of `codebase_index` / `findsources`:
 - inputSchema built **inside** the `tools/list` builder block of
   `src/claudeintegration.cpp` (next to the `codebase_index` descriptor at
   `:3222-3226`); the block-local `makeEtagMatchProp()` / `makeFieldsProp()`
-  lambdas are reused there (no `registerBuiltinTools` function — ANTS-2021 § 2).
+  lambdas are reused there (`registerBuiltinTools` was not built — ANTS-2021 § 2).
 - Dispatch `registerToolProvider("docs_index",
   ClaudeIntegration::CallerCwdContract::Required,
   rcDelegate(&RemoteControl::cmdDocsIndex))` in `MainWindow`, beside the
@@ -308,7 +308,7 @@ The warm path is *one `stat` per indexed doc + one JSON parse + serve* — zero
 | *(none)* | summary: `{docs:[{path, id, title, status, heading_count}], dirs:[{dir, doc_count}]}` (`doc_count` + `docs_truncated` ride the meta block) | — (zero-doc root → `ok:true` empty summary, not a miss) |
 | `topic=` | `{matches:[{path, id, title, score, evidence:[…≤3]}]}` ranked desc, capped at `maxTopicHits` (`topic_truncated` rides the meta block) | no scoring doc → `ok:true, found:false, matches:[]` |
 | `doc_path=` | the doc's entry `{path, id, title, status, lines, headings:[{level,text,line}], links:[…], linked_from:[…]}` (`linked_from` = reverse edges from the in-memory index, capped at `maxLinkedFrom`; `linked_from_truncated` rides the meta block) | in-root but unindexed (incl. a directory) → `ok:true, found:false`; outside-root/malformed, **or an in-root symlink canonicalising outside root** → `ok:false, code:"bad_path"` |
-| `id=` | `{matches:[{path, title, status}], found:true}` — **all** docs whose filename stem == `id` (e.g. `docs/specs/ANTS-1637-codebase-index-mcp-tool-pre.md` + `docs/journal/ANTS-1637-codebase-index-mcp-tool-pre.md`), exact case-sensitive (`id` is omitted from each entry — it equals the queried value) | no stem match → `ok:true, found:false, matches:[]` |
+| `id=` | `{matches:[{path, title, status}], found:true}` — **all** docs whose filename stem == `id` (e.g. `docs/decisions/README.md` + `docs/standards/README.md`, both id `README`), exact case-sensitive (`id` is omitted from each entry — it equals the queried value) | no stem match → `ok:true, found:false, matches:[]` |
 | *(≥2 selectors)* | — | `ok:false, code:"bad_args"` |
 
 Caveats:

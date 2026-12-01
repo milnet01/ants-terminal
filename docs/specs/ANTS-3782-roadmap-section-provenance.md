@@ -1,6 +1,6 @@
 # ANTS-3782 — Roadmap section provenance: the `source_path` column, its writer and its reader
 
-**Status:** shipped (2026-08-01). **Followed up 2026-08-03 by
+**Status:** shipped in 0.7.104 (2026-08-12). **Followed up 2026-08-03 by
 [ANTS-3797](ANTS-3796-section-record-completeness.md)** (specified jointly with
 ANTS-3796): INV-14 and INV-26 stand unchanged, and what changed is that the
 column they pin now also survives a **rebuild**. Worth recording here because
@@ -291,7 +291,7 @@ rule, and `RoadmapMigrate::parseArchiveName` is that one test at both ends.
 Nothing else matches: `0.6.1.md`, `00.07.md` and `v0.7.md` are not archives
 at either end.
 
-**No `isArchive` flag.** The path is the discriminator and the regex is the
+**No `isArchive` flag (not built).** The path is the discriminator and the regex is the
 test — a boolean would be a second encoding of a fact the path already carries,
 and the two would eventually disagree.
 

@@ -1,6 +1,6 @@
 # ANTS-3601 — Deterministic doc-integrity check
 
-**Status:** accepted (2026-07-24) — user sign-off; cold-eyes loops 1–7 folded.
+**Status:** shipped in 0.7.102 (2026-08-05) — user sign-off 2026-07-24; cold-eyes loops 1–7 folded.
 **Kind:** feature.
 **Source:** ROADMAP.md ANTS-3601 (in-session-2026-07-24, ANTS-3599 follow-up).
 **Blocked by:** ANTS-3603 (shared fence-aware markdown scanner — defined in § 2.2 here, built first).
@@ -500,7 +500,7 @@ gate on is worse than none:
 |---|---|---|
 | `docs/**/*.md` (this project) | 275 | **2** |
 | `~/.claude/skills/**/*.md` | 69 | **0** |
-| `skills/_shared/spec-format.md` @ `1d9d807` (the pre-fix file that motivated this) | 1 | **1** — `:342 section 5.7 is out of order — it follows 5.8` |
+| `skills/_shared/spec-format.md` (removed; now `standards/spec-format.md` in the `~/.claude` repo) @ `1d9d807` (the pre-fix file that motivated this) | 1 | **1** — `:342 section 5.7 is out of order — it follows 5.8` |
 
 The reported defect is caught at its exact line in the exact revision that
 shipped it, with nothing else raised alongside it. Both live findings are

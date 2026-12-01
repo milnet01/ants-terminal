@@ -1,6 +1,6 @@
 # ANTS-4500 — Give a synthesised id its own namespace and its own counter
 
-**Status:** accepted, cold-eyes loops 1 + 2 folded (2026-09-20).
+**Status:** shipped in 0.7.112 (2026-09-30).
 **Kind:** implement.
 **Source:** ROADMAP ANTS-4500 (cc-feedback-2026-08-18, Vestige; split from ANTS-4493).
 

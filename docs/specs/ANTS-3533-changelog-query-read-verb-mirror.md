@@ -1,6 +1,6 @@
 # ANTS-3533 — `changelog_query` read verb (mirror `roadmap_query` over CHANGELOG.md)
 
-**Status:** implemented + shipped (2026-07-19); cold-eyes converged (5 loops —
+**Status:** shipped in 0.7.101 (2026-07-29); cold-eyes converged (5 loops —
 accuracy clean the final 2). Full suite green (2773/2773). Parser + handler +
 wiring in `src/changelogquery.{h,cpp}`, `RemoteControl::cmdChangelogQuery`; tests
 in `tests/features/changelog_query/`. Loop log at end (§ 9).

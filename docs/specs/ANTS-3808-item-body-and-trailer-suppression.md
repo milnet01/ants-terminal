@@ -1,10 +1,12 @@
 # ANTS-3808 — `item.body`: what the migration stores and what the render re-derives
 
-**Status:** accepted (2026-08-04) — cold-eyes loops 1–3 folded, converged by
+**Status:** shipped in 0.7.104 (2026-08-12); the amendments ANTS-4497 / ANTS-4504
+shipped in 0.7.106 (2026-08-26) and ANTS-4505 / ANTS-4506 in 0.7.107
+(2026-09-04) — cold-eyes loops 1–3 folded, converged by
 cap; the loop-3 tail folded in post-cap and § 4's build decision settled. The
 two 2026-08-19 amendments (ANTS-4505, ANTS-4506) ran their own gate — loop-log
 rows 3 and 4, dated 2026-08-19 — converged by cap. No further review gate is owed.
-**SHIPPED 2026-08-19.** The whole surface is now built: § 2.2's accessor and
+The whole surface is built: § 2.2's accessor and
 § 2.4's export under ANTS-4497 / ANTS-4504, § 2.1's prefix strip with it, and
 § 2.1's trailing-trailer strip plus § 2.3's presence suppression under
 ANTS-4506 / ANTS-4505. Tests: `tests/features/roadmap_item_body/`, six cases.
@@ -681,7 +683,7 @@ only place either is argued.**
   |---|---|
   | `src/roadmapparse.cpp` | the grammar itself — **exempt** by definition |
   | `rxBoldLayman` in `src/remotecontrol_changelog.cpp` (ANTS-1933) | **exempt, and it cannot be otherwise.** Both deliberately capture the Layman sentence *including* its trailing period, because `rec.layman` is period-stripped by ANTS-1154 INV-4 and a period-less CHANGELOG body was the bug ANTS-1933 fixed. `trailerValuesIn()` returns the stripped value, so routing these through it re-introduces that defect. Two sites: the single-entry and batch `add_from_roadmap` paths carry the same block |
-  | `src/roadmapdialog.cpp:640` (`rxKind`) | **moves to `RoadmapParse::trailerValuesIn(bodyFull).kind.value`** — a deliverable of this spec. It re-implements both the trailer regex *and* `parseBullets()`'s continuation-line assembly to build a kind-filter map, which is the second grammar this invariant exists to forbid. **Not behaviour-preserving** — the local pattern omits `CaseInsensitiveOption`; § 7 states the widening, § 4 the cost |
+  | `src/roadmapdialog.cpp:640` (`rxKind`) | **moves to `RoadmapParse::trailerValuesIn(bodyFull).kind.value`** (`bodyFull` and the pre-walk are removed; the filter reads `rec.kind` from `RoadmapParse::parseBullets()`, which assigns it from `trailerValuesIn()`) — a deliverable of this spec. It re-implemented both the trailer regex *and* `parseBullets()`'s continuation-line assembly to build a kind-filter map, which is the second grammar this invariant exists to forbid. **Not behaviour-preserving** — the local pattern omits `CaseInsensitiveOption`; § 7 states the widening, § 4 the cost |
   | `src/remotecontrol_coldeyes.cpp` (`rxCommitSha()`) | **exempt.** Its pattern embeds `\bSource:\s*` as one alternative in a commit-SHA locator — the trailer key is a lead-in it skips past, not a value it extracts, so routing it through the accessor is meaningless. Listed because the scrape **will** match it |
 
   **The table above is today's inventory. The invariant's allowlist is a
@@ -707,9 +709,9 @@ only place either is argued.**
   **INV-2 catches the regex only, and that is a deliberate narrowing.** The
   dialog also hand-rolls continuation-line assembly (its inventory row above
   says so),
-  and its `bodyFull` is *not* `parseBullets()`'s `body`: it is built from
+  and its `bodyFull` (removed) was *not* `parseBullets()`'s `body`: it was built from
   `row.mid(2)`, which strips `"- "` but leaves the status emoji, and its walk
-  breaks on the first blank line rather than applying ANTS-1426's loose-list
+  broke on the first blank line rather than applying ANTS-1426's loose-list
   tolerance. Routing the *regex* through `trailerValuesIn()` therefore removes
   the second grammar without making the two assemblers agree. Closing that gap
   is ANTS-3809's, which owns the consumer-write paths; INV-2 is scoped to regex
@@ -872,7 +874,8 @@ Follow it rather than introducing six non-POD globals.
 The one place this ratio matters is **`src/roadmapdialog.cpp`'s kind filter**,
 which INV-2 moves onto the accessor: that pre-walk runs one regex per bullet
 today and would run up to six, on a path memoised by `s_lastInput` /
-`s_lastKindMap` *precisely because* it was once the dominant render cost
+`s_lastKindMap` (`s_lastKindMap` is removed with the pre-walk; `s_lastInput` now
+memoises `parseBullets()` in `src/roadmapparse.cpp`) *precisely because* it was once the dominant render cost
 (ANTS-2119). The memo is keyed on the whole source text and is unaffected by
 this change, so the 6× lands only on a cache miss — a filter toggle or an edit,
 not a keystroke. **Threshold: if a cache-miss pre-walk over this project's

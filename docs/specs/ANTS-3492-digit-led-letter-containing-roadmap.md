@@ -1,6 +1,6 @@
 # ANTS-3492 — Digit-led (letter-containing) roadmap ID prefixes
 
-**Status:** Shipped 2026-07-10 (full suite 2607/2607 green)
+**Status:** shipped in 0.7.100 (2026-07-22).
 **Kind:** fix
 **Source:** 3D_Engine/Vestige-feedback-2026-07-10
 
@@ -144,10 +144,10 @@ id-lookup + allocation path gains the `contains-a-letter` lookahead:
   injection hint on flip — cosmetic, upper-case-only by its own design;
   not an id recogniser. Left. ANTS-6236 (2026-11-13) widened it to
   `kIdPrefixShape`.
-- **plan_template `isValidAntsId`** (plantemplateengine.cpp:37/229,
-  `^[A-Z][A-Z0-9]{0,15}-[0-9]{1,9}$`): a distinct upper-case-only internal
-  validator for `plan_template`'s `ants_id` field, not roadmap parsing.
-  Left; noted as a related follow-up if a 3D_Engine session needs it.
+- **plan_template `isValidAntsId`** (`src/plantemplateengine.cpp`, removed in
+  ANTS-5485; `^[A-Z][A-Z0-9]{0,15}-[0-9]{1,9}$`): a distinct upper-case-only
+  internal validator for `plan_template`'s `ants_id` field (removed), not
+  roadmap parsing. Left.
 - **spec-file id/title parsers** (`src/remotecontrol_state.cpp`, beside
   `cmdSpecQuery`): the
   `spec_query`/`spec_log` domain, separate from roadmap id-lookup (and the
@@ -177,7 +177,7 @@ one module is noted as a separate follow-up (not this fix).
   explicit "id-shaped but not canonical" refusal — rather than
   `bullet_not_found`. This is unchanged from today.)
 - **INV-3** — Every pre-existing letter-led id still matches unchanged
-  (`ANTS-0001`, `RETRO-1234`, `MYPRJ-0042`).
+  (`ANTS-0001`, `RETRO-1234`, `MYPRJ-42`).
 - **INV-4** — `sniffIdPrefix` / allocation resolves a digit-led prefix:
   a roadmap whose dominant ids are `3D_E-NNNN` sniffs prefix `3D_E`, and
   `op:append` allocates the next `3D_E-NNNN` (not the `ANTS` fallback).

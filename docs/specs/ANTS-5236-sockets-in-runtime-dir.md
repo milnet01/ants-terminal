@@ -1,6 +1,6 @@
 # ANTS-5236 — Bind the Claude hook and MCP sockets in the private runtime directory
 
-**Status:** accepted (2026-10-01); amended 2026-10-02 — the legacy `/tmp`
+**Status:** shipped in 0.7.113 (2026-10-01); amended 2026-10-02 — the legacy `/tmp`
 readers were removed one release later (ANTS-5587).
 **Kind:** security.
 **Source:** ROADMAP.md ANTS-5236 (code-quality-review-2026-09-11 perf pass,
@@ -31,7 +31,7 @@ The names are guessable from the terminal's pid. Consequences:
 2. Every client must defend itself against a foreign socket at the name. The
    installed hook forwarder checks `SO_PEERCRED`
    (`claude_setup::installStatusHooks`), and `mcpd::pickTerminalSocket` and
-   `tools/mcp-bridge.py::pick_socket` check the owner uid. Each is a check a
+   `tools/mcp-bridge.py::pick_socket` (removed in ANTS-5308) check the owner uid. Each is a check a
    future client can forget.
 
 The remote-control socket already avoids both: `RemoteControl::defaultSocketPath`
@@ -135,12 +135,13 @@ Outcome refreshStatusHookScript();   // rewrite an installed forwarder when stal
   Without it, it ranks the `mcp-*` candidates in `antsRuntimeDir()`. The ranking
   and the per-candidate checks do not change: `lstat` socket owned by the uid,
   live pid first, then newest mtime. The `whyNot` text names the directory.
-- `tools/mcp-bridge.py::pick_socket` does the same, with
+- `tools/mcp-bridge.py::pick_socket` (removed in ANTS-5308) did the same, with
   `$XDG_RUNTIME_DIR/ants-terminal/mcp-*` checked when `XDG_RUNTIME_DIR` is set.
-  That pattern is the module variable `RUNTIME_SOCK_GLOB`, so a test can point
-  it elsewhere. The bridge is kept through the next release only (ANTS-5308), so  it gets no equivalent of Qt's fallback, and misses a terminal that took it.
-- Outside an Ants tab, both pickers resolve the runtime directory from their
-  own environment. A picker whose environment resolves it differently from the
+  That pattern was the module variable `RUNTIME_SOCK_GLOB` (removed in
+  ANTS-5308), so a test could point it elsewhere. The bridge had no equivalent
+  of Qt's fallback, and missed a terminal that took it.
+- Outside an Ants tab, `mcpd::pickTerminalSocket` resolves the runtime
+  directory from its own environment. A picker whose environment resolves it differently from the
   terminal's finds nothing. That case is accepted.
 
 ### 2.5 How it reaches a running terminal
@@ -177,7 +178,7 @@ its next launch. Until then:
   legacy name. *Test:* `tests/features/claude_socket_runtime_dir/` case
   `Inv3PickerIgnoresLegacyName`.
 - **INV-4** — retired 2026-10-12 with `tools/mcp-bridge.py` (ANTS-5308).
-  It held that the bridge's `pick_socket` read the runtime directory, never
+  It held that the bridge's `pick_socket` (removed in ANTS-5308) read the runtime directory, never
   the legacy name. `ants-mcpd`'s picker is INV-3.
 - **INV-5** — The script from `statusHookScript()` delivers stdin to
   `$ANTS_CLAUDE_HOOK_SOCKET` when that socket exists, and with the variable
@@ -227,10 +228,10 @@ feature test joins an existing bundle.
 Feature test: `tests/features/claude_socket_runtime_dir/`, with a `spec.md`
 mapping each case to its invariant. Covers INV-1, INV-2, INV-3, INV-5, INV-6,
 INV-7 and INV-9. Each case points `XDG_RUNTIME_DIR` and `TMPDIR` at scratch
-directories, so nothing touches the real ones. INV-4 is a case added to
-`tests/features/mcp_bridge_client/test_mcp_bridge_client.py`, and every case in
-that file clears `ANTS_MCP_SOCKET` and points both of the bridge's patterns at
-scratch directories. The new cases clear `ANTS_MCP_SOCKET` and
+directories, so nothing touches the real ones. INV-4 was a case added to
+`tests/features/mcp_bridge_client/test_mcp_bridge_client.py` (removed in
+ANTS-5308); every case in that file cleared `ANTS_MCP_SOCKET` and pointed both
+of the bridge's patterns at scratch directories. The new cases clear `ANTS_MCP_SOCKET` and
 `ANTS_CLAUDE_HOOK_SOCKET` too, since a test run inside an Ants tab inherits
 both. INV-8 is the existing tests, unmodified.
 
