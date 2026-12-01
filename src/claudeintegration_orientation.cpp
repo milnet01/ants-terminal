@@ -1345,6 +1345,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                             "returned without a body (ANTS-2087).");
                         props["include_body"] = p;
                     }
+                    props["compact"]    = makeCompactProp();     // ANTS-6871
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     schema["properties"] = props;
                     QJsonArray req;

@@ -219,6 +219,10 @@ constexpr const char *kCompactArgTools[] = {
     "get_environment", "tab_list", "subsystem", "git_state", "read_log",
     "model_switch_stats", "read_region", "codebase_index", "docs_index",
     "co_change_family", "session_orient",
+    // ANTS-6871 — a one-symbol reply was three times the grep that finds it;
+    // its false truncated/walk_capped flags carry no meaning a caller branches
+    // on, since only their true values do.
+    "find_definition",
     // ANTS-4429 — the migrate envelope is the largest a project-adoption
     // session sees, and none of it was narrowable. Measured on this project:
     // a no-op dry run returns ~25 KB, of which `notes` (~150 rows, mostly
