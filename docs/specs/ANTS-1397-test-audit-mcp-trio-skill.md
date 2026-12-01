@@ -1,8 +1,9 @@
 # ANTS-1397 — `test_audit_*` MCP trio (skill-displacement migration)
 
-**Status:** implemented (the verb family ships; a fifth verb,
-`test_audit_recheck`, was added later under ANTS-1722 and is not covered
-below). Cold-eyes loops 1 + 2 + 3 folded (2026-05-17); reconciled against
+**Status:** shipped in 0.7.92 (2026-05-20). ANTS-5485 later removed
+`test_audit_synthesis_prompt`, `test_audit_fold_in` and
+`test_audit_recheck`; `test_audit_partition` and `test_audit_brief` remain.
+Cold-eyes loops 1 + 2 + 3 folded (2026-05-17); reconciled against
 shipped code 2026-07-25 (ANTS-3612 pool correction + the INV-5
 contract correction — see § 10), and again 2026-07-25 for the § 2
 envelope shapes, then four further passes the same day (see § 10).
@@ -59,8 +60,8 @@ inherent and unchanged.
 |---|---|---|
 | `test_audit_partition` | Probe framework + enumerate test files; pack into chunks. | `{ok, framework, test_globs[], chunks[], total_files, chunks_count, dimensions_active[], pre_pass_findings_by_chunk{}?, pre_pass_cached, pre_pass_chunk_ids[], pre_pass_omitted?, pre_pass_omitted_bytes?, additional_frameworks[]? (omitted when empty), partition_token, byte_count, offset, limit, total, truncated, next_offset?}` |
 | `test_audit_brief` (lane=chunk_id) | Structured per-chunk manifest. | `{ok, chunk_id, source_paths[], dimensions[], framework_context{}, pre_pass_findings[], prior_false_positives[], byte_count}` |
-| `test_audit_synthesis_prompt` | Render cross-chunk dedup + triage prompt. | `{ok, prompt, mode, dimension_summaries{}, top_dimensions[], file_index[], severity_histograms{}, reports_read, chunks_total, chunks_returned, truncated, truncated_by_limit, next_offset, byte_count}` (synth emits `next_offset` unconditionally, `-1` when no more pages; partition's is conditional) |
-| `test_audit_fold_in` | Render actionable findings via `RoadmapFoldIn::*` direct calls. | `{ok, block, allocated_ids[], written, written_count, failed_count, partial, release_block_heading, bytes_written, dry_run?, counter_path?}` |
+| `test_audit_synthesis_prompt` (removed in ANTS-5485) | Render cross-chunk dedup + triage prompt. | `{ok, prompt, mode, dimension_summaries{}, top_dimensions[], file_index[], severity_histograms{}, reports_read, chunks_total, chunks_returned, truncated, truncated_by_limit, next_offset, byte_count}` (synth emits `next_offset` unconditionally, `-1` when no more pages; partition's is conditional) |
+| `test_audit_fold_in` (removed in ANTS-5485) | Render actionable findings via `RoadmapFoldIn::*` direct calls. | `{ok, block, allocated_ids[], written, written_count, failed_count, partial, release_block_heading, bytes_written, dry_run?, counter_path?}` |
 
 ### 2.2 `test_audit_partition` request/response
 
@@ -229,8 +230,8 @@ Shapes verified against `synthesize()` 2026-07-25: `top_dimensions` is
 an **array of {dimension, count}** capped at 10 (not a string list);
 `file_index` is an **array of {file, dimension_hits_total}** capped at 30
 (not a map); `severity_histograms` keys are **lowercase**
-`crit/high/med/low/info`; `dimension_summaries` carries `count` **only**
-(no `files`, no `cross_chunk`). Paths are **absolute**, as everywhere in
+`crit/high/med/low/info`; `dimension_summaries` (removed in ANTS-5485) carries `count` **only**
+(no `files`, no `cross_chunk` (removed in ANTS-5485)). Paths are **absolute**, as everywhere in
 this family — **except `file_index`**, whose keys are scraped out of the
 per-chunk report text by a file-reference regex and merged by basename,
 so they are whatever the subagent wrote (usually repo-relative). Absolute
@@ -240,8 +241,8 @@ applies to `chunks[].paths`, `source_paths[]` and
 `mode` (ANTS-1455) selects `summary` / `full` / `hybrid`; an unknown
 value refuses `bad_mode`. `top_dimensions`, `file_index` and
 `severity_histograms` are ANTS-1488. `offset`/`limit` page the chunk
-set — `chunks_total` / `chunks_returned` / `truncated` /
-`truncated_by_limit` / `next_offset` describe that paging; `next_offset`
+set — `chunks_total` / `chunks_returned` (both removed in ANTS-5485) /
+`truncated` / `truncated_by_limit` (removed in ANTS-5485) / `next_offset` describe that paging; `next_offset`
 is emitted unconditionally, using `-1` as the no-more-pages sentinel.
 `allow_outside_project` relaxes the `reports_dir` root anchor (INV-14),
 and is what `reports_dir_outside_root` refuses without.
@@ -635,8 +636,8 @@ limitation rather than closing it).
 | `bad_mode` | — | synth `mode` outside `{summary, full, hybrid}` |
 | `bad_actionable` | INV-3 | An `actionable[]` **entry** carries no `headline`/`summary`/`claim`. An **empty array** is `missing_field`, not this. Both refuse before any id is allocated |
 | `narrative_md_required` | INV-3 | fold_in in narrative mode with an empty/absent `narrative_md` |
-| `id_counter_failed` | INV-3 | `.roadmap-counter` unreadable or unadvanceable; envelope carries `counter_path` (ANTS-1527) |
-| `id_space_exhausted` | INV-3 | The ids asked for would pass 2147483647; envelope carries `counter_path` (ANTS-7026) |
+| `id_counter_failed` | INV-3 | `.roadmap-counter` unreadable or unadvanceable; the engine result's `counterPath` names the counter file (ANTS-1527); the verb key `counter_path` was removed in ANTS-5485 |
+| `id_space_exhausted` | INV-3 | The ids asked for would pass 2147483647; the engine result's `counterPath` names the counter file (ANTS-7026); no verb sends it since ANTS-5485 |
 | `no_project` | — | **`test_audit_recheck` only** (out of scope for this spec): its `caller_cwd` fails to canonicalise. `fold_in` does *not* emit this — it returns `bad_path` for the same condition |
 | `no_roadmap` | — | **`test_audit_recheck` only**: no ROADMAP.md under the resolved root. `fold_in` surfaces a missing/unwritable roadmap as `write_failed`, not this |
 | `server_busy` | INV-9 (ANTS-1351) | ANTS-3612 — `audit_run`'s aggregate concurrency cap (`kMaxConcurrentRuns = 2`) is taken; `retry_after_ms: 5000`. Emitted by the audit engine, not by a pool, and **not** currently emitted by any verb in this spec — see § 2.7's correction |
@@ -665,14 +666,14 @@ limitation rather than closing it).
 
 `tests/features/mcp_test_audit_trio/` (new). **Bundle: `test_claude`**.
 
-1. **Inv1PartitionNoShell + AlternationOrder** — no QProcess.
+1. **Inv1PartitionNoShell + `AlternationOrder` (not built)** — no QProcess.
    Source-scrape: patterns are pre-compiled. (The planned
    `AlternationOrder` half is dropped — INV-1 has no alternation to
    order; the shipped test is `Inv1PartitionNoShell` alone.)
-2. **Inv2BriefPathOnly** — fixture file with `MAGIC_BODY_MARKER`;
+2. **Inv2BriefPathOnly** (not built) — fixture file with `MAGIC_BODY_MARKER` (not built);
    assert `source_paths.length > 0` AND `MAGIC_BODY_MARKER` absent
    from any envelope field. (No `brief` string field to check.)
-3. **Inv3FoldInBatchedSingleWrite** — source-scrape: no `QSaveFile`
+3. **Inv3FoldInBatchedSingleWrite** (shipped as `Inv3FoldInBatchedDelegate`) — source-scrape: no `QSaveFile`
    in `testauditengine.cpp`; exactly ONE `RoadmapFoldIn::allocateIds`
    call per foldIn (with `count=N`); exactly ONE
    `RoadmapFoldIn::insertBlock` call. Runtime: foldIn of 10
@@ -732,7 +733,7 @@ limitation rather than closing it).
     `limit:10` page 1 → `pre_pass_findings_by_chunk` present,
     `pre_pass_cached:false`. Page 2 → field omitted,
     `pre_pass_cached:true`.
-11. **Inv11FoldInRotation** — foldIn(3 findings) advances
+11. **Inv11FoldInRotation** (not built) — foldIn(3 findings) advances
     `.roadmap-counter` by exactly 3 (single allocateIds call).
 12. ~~**Inv12ConcurrencyOrphanReaper**~~ — **not applicable.** The
     in-flight gate this test exercised was never wired (INV-12), so
@@ -743,11 +744,11 @@ limitation rather than closing it).
     finding writer sets `file`, `line`, `pattern_id` and `dimension`
     and no `matched` or `line_content` field; the engine type doesn't
     even have one.
-14. **Inv14PathValidationCsv** — `scope:"path:../etc"` → `bad_path`;
+14. **Inv14PathValidationCsv** (not built) — `scope:"path:../etc"` → `bad_path`;
     `files:"a.py,,b.py"` → `bad_path` (empty entry);
     `files:"a\\.py"` → `bad_path` (backslash);
     `reports_dir:"../../etc"` → `bad_path`.
-15. **Inv15MtimeRateLimit** — call brief twice within 5 s; second
+15. **Inv15MtimeRateLimit** (shipped as `Inv15RecheckRateLimit`) — call brief twice within 5 s; second
     call rides cache (no stat syscalls beyond the rate-limit check).
 
 Plus regression in `mcp_caller_cwd_contracts/`: add all five verbs
@@ -892,7 +893,7 @@ Skill markdown NOT deleted — fallback + documentation of record.
   slot, so this family has no gate at all. See INV-12 and § 9 Q3.
 - **Patterns ship as project-internal JSON resource.** Engine
   self-contained; skill markdown documents inline.
-- **No `with_timing` v1.** Suite side-effects.
+- **No `with_timing` v1** (not built). Suite side-effects.
 
 ## 9. Open questions
 

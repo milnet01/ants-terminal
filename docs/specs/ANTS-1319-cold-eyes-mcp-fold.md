@@ -1,6 +1,6 @@
 # ANTS-1319 — `/cold-eyes` MCP fold-in
 
-**Status:** 📋 → 🚧 (this spec)
+**Status:** shipped in 0.7.92 (2026-05-20)
 **Kind:** implement
 **Source:** roadmap (mirror to ANTS-1112 / ANTS-1113 fold-in pattern)
 **Date:** 2026-05-14
@@ -105,7 +105,7 @@ tool, matching the ANTS-1281 contract.
 }
 ```
 
-#### 2.1.3 `cold_eyes_cross_doc_diff`
+#### 2.1.3 `cold_eyes_cross_doc_diff` (removed in ANTS-5485)
 
 **Args:** `reports_dir` (string, required, project-relative path under
 `<project>/.cold-eyes/reports-loop-N/` by convention). Optional
@@ -130,11 +130,11 @@ parent-context pile-up).
 }
 ```
 
-#### 2.1.4 `cold_eyes_fold_in`
+#### 2.1.4 `cold_eyes_fold_in` (removed in ANTS-5485)
 
 **Args:** `actionable` (array, required — each entry
-`{file, line, citing_lanes}`). Optional `date_iso` (ISO date string,
-default = today), `release_block_heading` (string, default = auto via
+`{file, line, citing_lanes}`). Optional `date_iso` (removed; ISO date string,
+default = today), `release_block_heading` (removed; string, default = auto via
 `RoadmapFoldIn::findActiveReleaseHeading`).
 
 **Returns:**
@@ -197,7 +197,7 @@ QString         templateColdEyesFoldInBlock(
 }  // namespace ColdEyesEngine
 ```
 
-`crossDocDiffFromDir` and the `CorroboratedFinding` type are intentionally
+`crossDocDiffFromDir` (removed; the engine now has `crossDocDiffFromReports`) and the `CorroboratedFinding` type are intentionally
 shared with `IndieReviewEngine`: same algorithm, same regex, same 64 KiB
 truncate, same `(file, -1) != (file, 42)` keying. Re-using the type
 avoids a parallel `ColdEyesEngine::CorroboratedFinding` that would force
@@ -206,9 +206,9 @@ later if either side adds a field.
 
 ### 2.3 Wiring
 
-- `RemoteControl::cmdColdEyes{Partition,Brief,CrossDocDiff,FoldIn}`
+- `RemoteControl::cmdColdEyes{Partition,Brief}` (`CrossDocDiff` and `FoldIn` removed)
   added to `remotecontrol.{h,cpp}`. Same `*Err()` helper pattern as
-  `irErr` / `dsErr`.
+  `irErr` / `dsErr` (both removed).
 - `mainwindow.cpp::wireClaudeIntegrationProviders()` registers four
   new provider lambdas, mirroring the indie-review wiring at
   `mainwindow.cpp:3807+`.
@@ -306,7 +306,7 @@ Mirrors `.indie-review/partition.json`. Missing file → use heuristic.
 | `reports_dir` empty / absolute / escapes project | `bad_args` | Matches `indie_review_corroborate` wording |
 | `actionable[]` empty after filter | `bad_args` | Matches `indie_review_fold_in` |
 | `.roadmap-counter` flock fails (5 s budget) | `counter_failed` | Per indie-review fold-in |
-| `release_block_heading` not found in ROADMAP | `ok:true, written:false` | Block emitted for hand-placement |
+| `release_block_heading` (removed) not found in ROADMAP | `ok:true, written:false` | Block emitted for hand-placement |
 | `.cold-eyes/partition.json` malformed | falls back to heuristic | No error; `path` echo reports `"<default>"` |
 | `scope` arg not in enum | `bad_scope` | Cold-eyes-specific |
 
@@ -357,7 +357,7 @@ Status of a spec's ROADMAP entry is determined by:
 | ENG-4 | `assembleBriefManifest` is paths-only (INV-3) | `brief` text contains "Read the doc files"; no inlined body |
 | ENG-5 | `crossReferenceDocs` is contract trio + CHANGELOG (INV-4) | exact authored order |
 | ENG-6 | `extractCitedCodePaths` resolves `src/foo.{h,cpp}` mentions | file:line + plain-path mentions; rejects escapes |
-| ENG-7 | `crossDocDiffFromDir` delegates to indie-review engine | feeds 3 reports, expects same finding set |
+| ENG-7 | `crossDocDiffFromDir` (removed) delegates to indie-review engine | feeds 3 reports, expects same finding set |
 | ENG-8 | `templateColdEyesFoldInBlock` heading matches INV-7 | regex `^### 📝 Cold-eyes \d{4}-\d{2}-\d{2}$` |
 | ENG-9 | Path-rule defence on cited-code paths (INV-13) | symlink escape returns empty list |
 | ENG-10 | Partition override `.cold-eyes/partition.json` wins | hand-built JSON, expect echo |
@@ -371,19 +371,19 @@ Status of a spec's ROADMAP entry is determined by:
 |---|---|---|
 | REG-1 | 4 tool names present in `claudeintegration.cpp` | grep `"cold_eyes_partition"`, etc. + `// ANTS-1319` anchor |
 | REG-2 | Schema required-arrays match INV-10 (partition: none; brief: `["lane"]`; cross_doc_diff: `["reports_dir"]`; fold_in: `["actionable"]`) | INV-10 |
-| REG-3 | `cmdColdEyes*` extract args via `req.value(…)` | `lane`, `scope`, `reports_dir`, `actionable`, `date_iso` |
+| REG-3 | `cmdColdEyes*` extract args via `req.value(…)` | `lane`, `scope`, `reports_dir`, `actionable` (removed), `date_iso` (removed) |
 | REG-4 | `bad_scope` code present | INV-8 |
 | REG-5 | INV-11 hygiene on `bad_args`/`not_found` echo | `ceSanitiseEcho` caps at 64 and turns control characters into `?` |
 | REG-6 | `m_coldEyes*` cache members declared in header | mtime-cache fields per INV-12 |
 | REG-7 | Provider lambdas forward all args (INV-9) | `args.value("lane")`, etc. extracted in `mainwindow.cpp` |
-| REG-8 | `RoadmapFoldIn::allocateIds` + `insertBlock` called from `cmdColdEyesFoldIn` | per INV-6 |
+| REG-8 | `RoadmapFoldIn::allocateIds` + `insertBlock` called from `cmdColdEyesFoldIn` (removed) | per INV-6 |
 
 ### 6.3 Regression coverage
 
 - `tests/features/mcp_roadmap_section_slice/` — unchanged (cold-eyes
   is additive; doesn't touch roadmap_query).
 - `tests/features/indie_review_corroborate_dir/` — unchanged;
-  `crossDocDiffFromDir` is a thin wrapper, not a re-implementation.
+  `crossDocDiffFromDir` (removed) was a thin wrapper, not a re-implementation.
 - `verify_changes` MCP test scan region — re-tighten to absorb the
   four new tool registrations (mirror the ANTS-1290 follow-up).
 
@@ -415,9 +415,9 @@ test bundle adds one compile unit. Conservative build-time delta:
   (~50 files) + ROADMAP.md status regex pass. Order: tens of ms.
 - `cmdColdEyesBrief` cold path: re-uses partition cache; per-lane
   manifest assembly is a few QString concatenations. Sub-ms.
-- `cmdColdEyesCrossDocDiff`: dominated by report-file IO + regex
+- `cmdColdEyesCrossDocDiff` (removed): dominated by report-file IO + regex
   cost (already characterised under ANTS-1282).
-- `cmdColdEyesFoldIn`: dominated by `allocateIds` flock budget
+- `cmdColdEyesFoldIn` (removed): dominated by `allocateIds` flock budget
   (≤ 5 s ceiling; typical < 10 ms).
 
 ## 8. Workflow integration

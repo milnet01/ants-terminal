@@ -1,6 +1,6 @@
 # ANTS-1281 — `indie_review_brief` returns template, not source bodies
 
-**Status:** spec draft, pre cold-eyes (2026-05-13). Loop log at end (§ 11).
+**Status:** superseded by ANTS-5485 (the `indie_review_brief` verb was removed). Loop log at end (§ 11).
 **Kind:** refactor.
 **Superseded by:** ANTS-5485 (the verb was removed, 2026-10-01).
 **Source:** ROADMAP.md ANTS-1281 (line in `🔌 MCP integration deepening

@@ -333,7 +333,7 @@ not a pool — see INV-9). Implementation:
   `build` / `build-*` family, and adds `_build`, `logs`, `data`,
   `database` and `env`, which stay out of the shared list because the
   GUI's `grep --exclude-dir` matches at any depth.** A glob's `*` stays
-  inside one path segment in mypy's regex. The `/audit` skill markdown documents an
+  inside one path segment in mypy's regex. The `check-code` skill (`~/.claude/skills/check-code/SKILL.md`, the successor of the retired `audit` skill) documents an
   **overlapping superset** inline — it adds `static/images/*` and
   `static/videos/` media dirs that `kExclusions()` does not carry. **ANTS-3394 — the set is wired into each find-everything
   tool's whole-tree (non-scoped) invocation via
@@ -456,7 +456,7 @@ not a pool — see INV-9). Implementation:
   `<sha>` = short commit) — set on both `sarifPath` and `cachePath`. When
   the cache dir is unwritable, `allocFallbackPath` falls back to
   `$XDG_CACHE_HOME/Ants Terminal/audit/…` then last-resort
-  `/tmp/audit-<sid>-<seq>-<rand>.sarif` (`<sid>` = `PID-epoch`, a function-local static built on the FIRST fallback allocation (not at process start),
+  `/tmp/audit-<sid>-<seq>-<rand>.sarif` (`<sid>` = `sessionIdToken()`, the PID and the start-time epoch seconds joined by `-`, a function-local static built on the FIRST fallback allocation (not at process start),
   `<seq>` = monotonic counter, `<rand>` = 16-hex UUID tail defeating the
   predictable-filename squat — indie-review-2026-05-19 H2); `cachePath`
   stays empty on this branch. The `<rand>` fallback is per-call unique;
@@ -818,18 +818,16 @@ call = ~25 syscalls ≈ 5 ms cold cache. Negligible.
 ## 7. Skill-side change
 
 > **Status: APPLIED 2026-07-25 (ANTS-3613).** The live
-> `~/.claude/skills/audit/SKILL.md` now carries a `## Fast path (Ants
-> Terminal)` block between `## Usage` and `## Procedure`, and its
+> `~/.claude/skills/check-code/SKILL.md` (the retired `audit` skill's
+> successor) routes to the verb in its step 5, and its
 > `allowed-tools` frontmatter lists `mcp__ants__audit_run`,
 > `mcp__ants__audit_poll` and `mcp__ants__last_audit_summary` (without
-> which the skill could not call the verb at all). The applied block
-> extends the sketch below with the async/transport-cap guidance (INV-20)
-> and the busy-refusal codes, both of which post-date the original draft.
+> which the skill could not call the verb at all). The sketch
+> below is the original draft for the retired `audit` skill.
 > Note this file lives under `~/.claude/`, outside the repo — it is not
 > version-controlled here.
 
-The sketch below is the original draft; the applied block extends it —
-see the status note above for what was added and where it sits.
+The sketch below is the original draft; the live skill differs from it.
 
 ```markdown
 ## Fast path (Ants Terminal)

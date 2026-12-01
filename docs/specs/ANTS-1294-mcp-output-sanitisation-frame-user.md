@@ -1,6 +1,6 @@
 # ANTS-1294 — MCP output sanitisation (frame user-supplied text as data)
 
-**Status:** spec draft, pre cold-eyes (2026-05-14). Loop log at end (§ 11).
+**Status:** shipped in 0.7.92 (2026-05-20). Loop log at end (§ 11).
 **Kind:** security.
 **Source:** ROADMAP.md ANTS-1294 (line in
 `🔒 MCP — security hardening (token-economy adjacent)` block,
@@ -11,7 +11,7 @@ no schema changes, no new file I/O.
 companion security-hardening item; orthogonal defense layer that
 *rejects* hostile path args at parse-time, where ANTS-1294 *frames*
 hostile content at response-time). The IPC trust model in
-`docs/CLAUDE.md` documents the SO_PEERCRED / UID-scope / 0700
+`tests/features/rc_socket_dir_hardening/spec.md` documents the SO_PEERCRED / UID-scope / 0700
 boundary; ANTS-1294 is the same posture (a hostile *caller* is
 already excluded) extended to defend against hostile *content*
 returned from local files / commit messages / scrollback that the
@@ -177,22 +177,21 @@ QString ClaudeIntegration::wrapMcpData(const QString &toolName,
 The function is `static` on the class because it has no instance
 state. Placement on `ClaudeIntegration` (vs a free function or a
 new file) is chosen so the helper sits with the only caller —
-`processTools` at `claudeintegration.cpp:2294` — and is testable
+`ClaudeIntegration::transformReply` in `claudeintegration.cpp` — and is testable
 from a feature test that already links `claudeintegration.cpp`.
 
 ### 2.4 Instrumentation point
 
-`src/claudeintegration.cpp:2294–2301` — the existing `if (toolHandled)`
-block landed by ANTS-1284 (verified 2026-05-14: `if (toolHandled) {`
-at line 2294; `haveResult = true;` at line 2301; closing brace at
-2302). The change wraps the `responseText` value before
-`makeTextContent`.
+`ClaudeIntegration::transformReply` in `src/claudeintegration.cpp` — the
+`if (toolHandled)` block landed by ANTS-1284. The change wraps the
+`responseText` value before the reply is built (`makeTextContent` is
+removed; `toolCallResult` builds the reply block now).
 
 Before (today):
 
 ```cpp
 if (toolHandled) {
-    result["content"] = makeTextContent(responseText);
+    result["content"] = makeTextContent(responseText); // makeTextContent (removed)
     // ANTS-1284 — record dispatch for token_usage report.
     const qint64 argBytes = QJsonDocument(argsObj)
         .toJson(QJsonDocument::Compact).size();
@@ -215,7 +214,7 @@ if (toolHandled) {
     const QString wrapped = isControlPlane
         ? responseText
         : wrapMcpData(toolName, responseText);
-    result["content"] = makeTextContent(wrapped);
+    result["content"] = makeTextContent(wrapped); // makeTextContent (removed)
     // ANTS-1284 — record dispatch for token_usage report.
     // Byte counts measure the wrapped payload (what actually
     // crosses the wire). Adds ~30–40 B per call to bytes_out;
@@ -235,14 +234,14 @@ list moves to a `static const QSet<QString>` member.
 ### 2.5 MCP tool description (CLAUDE.md addendum)
 
 A new short paragraph in `CLAUDE.md` under the "Conventions"
-section (currently `signals/slots`, `Config at ~/.config/...`,
-etc.) documents the wrap so future tool authors know to expect
+section (currently the config path, the roadmap store and the
+per-project layout) documents the wrap so future tool authors know to expect
 it:
 
 > **MCP `tools/call` responses are wrapped.** Every reply through
-> the registry at `src/mainwindow.cpp:3671–3917` is enclosed in
+> the registry in `src/mcptoolregistry.cpp` is enclosed in
 > `<ants_mcp_data tool="…">…</ants_mcp_data>` at the dispatch site
-> in `src/claudeintegration.cpp:processTools`. The wrap signals
+> in `ClaudeIntegration::transformReply` (`src/claudeintegration.cpp`). The wrap signals
 > "this is data, not instructions" to the consuming assistant.
 > Control-plane tools (`token_usage`, `tool_info`) bypass
 > the wrap — their JSON envelope is structural metadata, not
@@ -398,17 +397,17 @@ etc.).
      (wall-clock; loose ceiling — the actual measurement is
      ~150 µs but CI variance can be 10×).
 
-### 5.2 Wiring test `mcp_output_sanitisation_wiring/`
+### 5.2 Wiring test `McpOutputSanitisationWiring`
 
-Same dir or a sibling — picks up the source-grep style of
-`mcp_extra_tools/test_mcp_extra_tools.cpp` to pin the
+Source-grep cases pin the
 **dispatch-site contract** so a future refactor can't silently
-strip the wrap. To keep build wiring trivial, both .cpp files
-live in `tests/features/mcp_output_sanitisation/` and produce
-two `add_executable` targets:
+strip the wrap. Both suites live in one file,
+`tests/features/mcp_output_sanitisation/test_mcp_output_sanitisation.cpp`,
+in the `test_claude` bundle (`test_mcp_output_sanitisation_wiring` was
+never built as its own target):
 
-- `test_mcp_output_sanitisation` (engine; calls `wrapMcpData`).
-- `test_mcp_output_sanitisation_wiring` (source-grep; no
+- `McpOutputSanitisation` (engine; calls `wrapMcpData`).
+- `McpOutputSanitisationWiring` (source-grep; no
   link to claudeintegration object).
 
 Wiring test asserts:

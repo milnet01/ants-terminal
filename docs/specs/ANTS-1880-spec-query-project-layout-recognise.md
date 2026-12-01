@@ -1,6 +1,6 @@
 # ANTS-1880 — `spec_query` + `project_layout` recognise `docs/phases/`
 
-**Status:** spec draft, cold-eyes loops 1 + 2 folded (2026-05-26).
+**Status:** shipped (2026-05-26, commit b591db55).
 **Kind:** enhancement.
 **Source:** ROADMAP.md ANTS-1880 (vestige-feedback-2026-05-26 Obs
 #23 + Wishlist #6).
@@ -108,7 +108,7 @@ existing no-short-circuit walk in `cmdInvariantCheck`'s
 ### 2.4 Out-of-scope
 
 The Vestige bullet also suggested `path_prefix` + `id_pattern`
-config args on `spec_query`. This spec covers the more common
+(both not built) config args on `spec_query`. This spec covers the more common
 case (the docs/phases convention) with zero new args, keeping the
 caller surface identical. Configurable path prefixes are deferred
 under a follow-up to ANTS-1880 (no separate ID until needed).
