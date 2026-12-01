@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7188 -->
+<!-- ants-roadmap-id-high-water: ANTS=7189 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -120873,6 +120873,15 @@ reports are asked for separately, each time.
   scrollback_hyperlink_restore_sync/spec.md. The latter's Problem and
   Fix sections still describe the old two-deque span storage; spans are
   now keyed by m_scrollbackHlBase + index (terminalgrid.h).
+  2026-12-01 progress: 1,003 findings measured, 839 left. Done:
+  ANTS-1893, 1891, 1897, 1160; ANTS-1290, 1583 and 3446 described
+  retired verbs and now open their Status with "superseded", which the
+  check skips. Unbuilt specs (171 findings) are out of this item's
+  scope: ANTS-7189. Method: a scratch probe linking build/libants_*.a
+  that calls FeatureCoverage::runContractDocDriftSpecsCheck(root) prints
+  one line per finding; one sonnet helper per one or two specs, then
+  check its claims. Next heaviest shipped: ANTS-4487 (20), 5485 (18),
+  4065, 3443, 1397 (17 each).
   **Layman:** Many design documents still mention test files and code names that were renamed or never built, so they no longer describe the program truthfully.
   Kind: doc-fix.
   Source: split from ANTS-4994, 2026-11-21.
@@ -121048,6 +121057,20 @@ reports are asked for separately, each time.
   Kind: doc-fix.
   Source: in-session-2026-12-01 (ANTS-6854 spec pass).
   Lanes: tests.
+
+- 📋 [ANTS-7189] **contract_doc_drift_specs flags specs not yet built, and names a spec marks "not built", with no way to say so.**
+  Measured 2026-12-01: 171 of 1,003 findings sat in eight specs whose
+  roadmap item is considered, planned or in progress (ANTS-1895, 1896,
+  5719, 5734, 3578, 1894, 1735, 1677). A spec for unbuilt work must name
+  things that do not exist yet. ANTS-1160 now marks never-built verbs
+  "not built", and its 30 findings stay. The check skips only a Status
+  line opening "superseded". Options: skip a spec whose roadmap item is
+  not shipped, honour ANTS-3659's examples region, or read a "not built"
+  marker on the line.
+  **Layman:** The check that looks for stale names in design documents also complains about plans that are not built yet, so its list never empties.
+  Kind: enhancement.
+  Source: in-session-2026-12-01 (ANTS-6854 spec pass).
+  Lanes: auditengine.
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 
