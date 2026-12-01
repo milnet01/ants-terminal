@@ -4,7 +4,11 @@
 polish-converged). Marker-aware `FeedbackFile::parse()` (shared `markerVersion` +
 hoisted `closureRe`/`bulletArmRe`) + `feedback_query` `format_version` /
 `suspected_untagged[]` + `tests/features/feedback_query_v2_delta/` + the three
-standard amendments (goes live on next relaunch).
+standard amendments (goes live on next relaunch). The write ops `migrate_v2`,
+`compact_resolved`, `compact_shipped`, `prune_tracking`, `append_tracking` and
+`set_format_version`, and the functions behind them (`migrateV2`, `compactResolved`,
+`compactShipped`, `pruneTracking`), are removed in ANTS-4513; `feedback_log` refuses
+them `retired`. Mentions below describe the design as built.
 **Kind:** enhancement
 **Source:** in-session-2026-07-05 (v2 feedback-file redesign; the read-side change
 that completes the v2 chain — migrate_v2/assign_id/compact_resolved are the write
@@ -53,7 +57,7 @@ computations that other callers depend on are **unchanged**:
 - The `#`/`## ` boundary scan → `lastMaintainerLine`, `maintainerBlockCount`,
   `trackingRows` runs **on both versions**, verbatim. The compaction ops
   (`compactShipped` / `pruneTracking` for v1 tables; `migrateV2` for the
-  watermark) read only these, so a migrated `: 2` file still exposes its retained
+  watermark; all removed in ANTS-4513) read only these, so a migrated `: 2` file still exposes its retained
   v1 tables to them exactly as before (INV-6).
 - Only the **delta fields** (`delta`, `deltaPresent`, `deltaStartLine`,
   `deltaLineCount`) and `mappedIds` are computed **per version**, and two new
@@ -97,7 +101,7 @@ fence-aware `enumerateFindingBlocks` (ANTS-3443):
    This covers the empty value, the `_(maintainer to assign)_` placeholder, and
    **any** other non-id, non-`n/a` free text. A finding is **triaged** iff the
    value holds an `ANTS-[0-9]+` id **or** begins `n/a` (a closure). To share the
-   closure test with `compactResolved` (whose `closureRe` is a function-local
+   closure test with `compactResolved` (removed in ANTS-4513; its `closureRe` is a function-local
    `static` today), **hoist that `^n/a\b` regex to an anonymous-namespace helper**
    (like the existing `fenceRe` / `maintainerAnchorRe`) that both `compactResolved`
    and `parse()` call, so the closure classification cannot drift (§7). This
@@ -431,8 +435,8 @@ count check + schema/source greps). Cases cover INV-1…INV-12:
   the gloss is narrower than the parser it describes.
 - `docs/standards/mcp-error-codes.md` — no new refusal code (the query path adds
   no refusal; a malformed marker degrades to the v1 rule, not an error).
-- `op:migrate_v2` (ANTS-3446) / `op:assign_id` (ANTS-3447) / `op:compact_resolved`
-  (ANTS-3443) — the write side; this reader is what makes an `assign_id` fill
+- `op:migrate_v2` (ANTS-3446, removed in ANTS-4513) / `op:assign_id` (ANTS-3447) /
+  `op:compact_resolved` (ANTS-3443, removed in ANTS-4513) — the write side; this reader is what makes an `assign_id` fill
   visibly shrink the delta. Together they are the full v2 lifecycle.
 - Parent roadmap bullet **ANTS-3448** — this spec; flips ✅ when the reader ships.
 

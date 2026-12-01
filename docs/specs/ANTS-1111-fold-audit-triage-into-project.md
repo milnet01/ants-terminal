@@ -500,9 +500,9 @@ unbounded growth — both reset per audit run.
 | `src/roadmapfoldin.h` | New | ~30 |
 | `src/roadmapfoldin.cpp` | New | ~120 |
 | `tests/features/audit_corroboration_shift/` | New (spec + test) | ~150 |
-| `tests/features/audit_allow_widening/` | New | ~120 |
+| `tests/features/audit_allow_widening/` (not built; INV-13 lives in `tests/features/audit_dialog_v2/`) | New | ~120 |
 | `tests/features/audit_drop_alias/` | New | ~80 |
-| `tests/features/audit_since_baseline/` | New | ~120 |
+| `tests/features/audit_since_baseline/` (not built; INV-11 lives in `tests/features/audit_dialog_v2/`) | New | ~120 |
 | `tests/features/roadmap_fold_in/` | New | ~200 |
 | `src/auditrulequality.h`, `.cpp` | Edit (add `noisyRuleIds` accessor, ~15 LoC) | +~15 |
 | `CMakeLists.txt` | Edit (wire 5 new feature tests + roadmapfoldin source) | +~55 |
@@ -536,9 +536,9 @@ No refactor of the existing pipeline.
 - `src/roadmapfoldin.h`, `src/roadmapfoldin.cpp` (NEW)
 - `CMakeLists.txt` (NEW source + test wiring)
 - `tests/features/audit_corroboration_shift/{spec.md, test_*.cpp}`
-- `tests/features/audit_allow_widening/{spec.md, test_*.cpp}`
+- `tests/features/audit_allow_widening/{spec.md, test_*.cpp}` (not built)
 - `tests/features/audit_drop_alias/{spec.md, test_*.cpp}`
-- `tests/features/audit_since_baseline/{spec.md, test_*.cpp}`
+- `tests/features/audit_since_baseline/{spec.md, test_*.cpp}` (not built)
 - `tests/features/roadmap_fold_in/{spec.md, test_*.cpp, fixture_roadmap.md}`
 
 **Ship phase (not part of this spec's implementation; happens at
@@ -602,13 +602,13 @@ No refactor of the existing pipeline.
 3. Add `detectProjectFrameworks` to audithygiene + INV-4 fixture
    tests → verify: each framework probe matches.
 4. Widen `allowlisted` call site in handleCheckOutput +
-   `tests/features/audit_allow_widening/` → verify: a clazy rule
+   `tests/features/audit_allow_widening/` (not built; covered by `audit_dialog_v2`) → verify: a clazy rule
    listed in `.audit_allowlist.json` is dropped from the finding
    list.
 5. Add `audit: drop` regex alias + `tests/features/audit_drop_alias/`
    → verify: `commentSuppresses` accepts both forms identically.
 6. Add "Since baseline" filter pill +
-   `tests/features/audit_since_baseline/` → verify: combined mode
+   `tests/features/audit_since_baseline/` (not built; covered by `audit_dialog_v2`) → verify: combined mode
    only shows findings on changed lines that aren't in baseline.
 7. Add "Allow this finding" button (UI test deferred — covered by
    widened-allowlist behavior test, since the button just appends
@@ -658,8 +658,9 @@ affordances to v2.**
   `m_showNewOnly` + `m_recentLinesOnly` toggles).
 - Wire `audithygiene::semgrepRulePacks` into the semgrep
   invocation (consumes v1's framework-detect output).
-- Tests: `audit_allow_widening_ui/`, `audit_since_baseline/`,
-  `audit_fold_into_roadmap_ui/`.
+- Tests: `audit_allow_widening_ui/` (not built), `audit_since_baseline/`
+  (not built), `audit_fold_into_roadmap_ui/` (not built); all three are
+  covered by `tests/features/audit_dialog_v2/`.
 
 ### v2 (shipped — ANTS-1257, 2026-05-21)
 

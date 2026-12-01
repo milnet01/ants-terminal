@@ -1,7 +1,6 @@
 # ANTS-1279 — `indie_review_orchestrate` MCP tool (single-call dispatch manifest)
 
-**Status:** shipped 2026-05-22.
-**Superseded by:** ANTS-5485 (the verb was removed, 2026-10-01).
+**Status:** superseded by ANTS-5485 (the verb was removed in 0.7.113, 2026-10-01). It shipped 2026-05-22.
 **Kind:** implement.
 **Source:** indie-review-2026-05-13 (token + perf bundle).
 **Siblings:** ANTS-1112 (engine), ANTS-1281 (brief manifest v2), ANTS-1288

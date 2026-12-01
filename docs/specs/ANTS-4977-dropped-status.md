@@ -1,6 +1,6 @@
 # ANTS-4977 — publish `dropped` roadmap items with a 🚫 marker
 
-**Status:** accepted (2026-09-19), review-contract loops 1 + 2 folded (cap reached).
+**Status:** shipped (0.7.112, 2026-09-30); review-contract loops 1 + 2 folded (cap reached).
 **Kind:** feature.
 **Source:** ROADMAP.md ANTS-4977 (DOOM_Ants_MCP_Feedback.md 2026-09-08; user decisions 2026-09-19).
 **Supersedes:** the `dropped` half of ANTS-3758 INV-4, ANTS-3757 INV-5, and ANTS-3793 § 2.1.2's `dropped` exclusion (§ 2.9 below).
@@ -48,7 +48,7 @@ status table that lists the four markers lists five. That covers
 `roadmapparse.cpp::stripInlineEmoji`, `detectRoadmapFormat`'s bullet regex,
 `projectlayoutengine.cpp`'s `kAntsPrefixes`, `remotecontrol.cpp`'s
 `rcStatusWord` / `rcStatusEmoji` / `kAdapterEmoji*` / `walkAntsV1Bullets`,
-`roadmapmigrate.cpp::passKeyword` and `keywordIsNamed`, the
+`roadmapparse.h`'s `kStatuses` table (its `passKeyword` field) and `passKeywordStatus`'s word list (`keywordIsNamed` removed in ANTS-6215), the
 `kUnrecognisedFormatHint` text, and `roadmapmigrateverb.cpp`'s skeleton legend.
 
 `dropped` is **closed and not shipped**. It is never "active" and never
@@ -59,7 +59,8 @@ status table that lists the four markers lists five. That covers
 - `emojiFor("dropped")` returns 🚫.
 - `isRenderable` excludes `internal` items only. A dropped item renders in
   its section, in position order, like any other item.
-- `renderLegend`'s `kStatusOrder` gains `dropped` after `considered`.
+- `renderLegend` walks `RoadmapParse::kStatuses`, where `dropped` follows
+  `considered` (`kStatusOrder` removed in ANTS-6215).
   `renderLegend` emits only the keys a project's stored legend holds, and no
   stored legend holds `dropped`. So every project with a stored legend lacking
   that key renders the default row `🚫 Dropped (closed, not done)`, whether or
@@ -82,10 +83,11 @@ status table that lists the four markers lists five. That covers
   `parsePassHeadingBullets`, maps the keywords `dropped`, `abandoned` and
   `wontfix` to 🚫, and its bare-glyph map (a Status line holding only an
   emoji) maps 🚫 to `dropped`. Its fallback for an unknown keyword stays 📋.
-  `keywordIsNamed` gains the same three words, so they migrate `asserted`.
+  `passKeywordStatus` (`keywordIsNamed` removed in ANTS-6215) gains the same
+  three words, so they migrate `asserted`.
 - **GFM:** `applyGfmFlip` writes a dropped item as `- [x] 🚫 <text>`. The box
-  is checked because the item is closed. Its `kEmojiPrefixes` strip list gains
-  🚫, so a flip out of `dropped` removes the marker. `walkGfmBullets`' inline
+  is checked because the item is closed. Its strip loop walks `kStatuses`, which holds
+  🚫 (`kEmojiPrefixes` removed in ANTS-6215), so a flip out of `dropped` removes the marker. `walkGfmBullets`' inline
   override chain (`tryStrip`) gains a 🚫 arm, so the line reads back as
   dropped. `gfmStatusFromCheckbox` is unchanged.
 - `roadmapmigrate.cpp::makeItem` sets `closed` for `shipped` and `dropped`.
@@ -134,8 +136,9 @@ payoff: a closure the tooling can read without parsing prose.
   `🚫 Dropped`, and `Filter` gains `ShowDropped`. That makes six checkboxes
   with "Currently being tackled".
 - `kStatusLabels` gains `🚫` → "Dropped", and its `static_assert` moves to 5.
-- `renderHtml`'s `BulletKind` gains `Dropped`, so a 🚫 bullet obeys the filter
-  instead of falling to `Other`, which always renders.
+- `renderHtml`'s `BulletKind` (removed in ANTS-1263 with the v1 `renderHtml`;
+  `passesFilter` now reads `BulletRecord::status`) gains a 🚫 arm, so a 🚫
+  bullet obeys the filter.
 - `renderCardsHtml` gains a `dropped` chip count and a `passesFilter` arm.
 - The "currently being tackled" match holds back a 🚫 bullet unless Dropped
   is ticked, as it already holds back ✅ unless Done is, so `Current` stays
@@ -152,7 +155,8 @@ Fold-in writers (`auditengine.cpp`, `indiereviewengine.cpp`,
 `debtsweepengine.cpp`, `coldeyesengine.cpp`, `testauditengine.cpp`) emit 📋
 only. `coldeyesengine.cpp::activeSpecIds` and
 `debtsweepengine.cpp::detectRoadmapShippedWithoutCommit` key on 📋 / 🚧 / ✅
-and stay correct. `roadmapexport.cpp::kStatusOrder` already lists `dropped`.
+and stay correct. `roadmapexport.cpp` walks `RoadmapParse::kStatuses`, which lists `dropped`
+  (`kStatusOrder` removed in ANTS-6215).
 The store schema is untouched. **No `kSchemaVersion` bump.**
 
 ### 2.9 Standards and superseded clauses
@@ -198,7 +202,7 @@ ships.
 - **INV-3** — Pass-headings: a `dropped` item writes `- **Status**: dropped`,
   and `dropped`, `abandoned`, `wontfix` and a bare `🚫` read back as 🚫, not
   📋, with `asserted` provenance. Breaks when the reader's fallback is reached,
-  or when `keywordIsNamed` or `passKeyword` lacks the word. *Test:*
+  or when `passKeywordStatus` (`keywordIsNamed` removed in ANTS-6215) or `passKeyword` lacks the word. *Test:*
   `tests/features/roadmap_dropped_status` — each keyword through
   `parsePassHeadingBullets`; each keyword and a bare 🚫 through migration's
   `planFrom()`, asserting status `dropped` with `asserted` provenance; and one
@@ -226,7 +230,7 @@ ships.
 - **INV-9** — The roadmap dialog filters 🚫 like any other status. With
   Dropped unticked no 🚫 card renders, and `History` shows ✅ and 🚫. An
   absent `dropped` config key reads as ticked. Breaks when a 🚫 bullet falls
-  to `BulletKind::Other`. *Test:* `tests/features/roadmap_dropped_status`
+  to `BulletKind::Other` (removed in ANTS-1263; the filter reads `BulletRecord::status`). *Test:* `tests/features/roadmap_dropped_status`
   dialog half, in the dialogs bundle.
 - **INV-10** — A roadmap whose first status bullet is 🚫 is detected as
   ants-v1, by `detectRoadmapFormat` and by `project_layout`. Breaks when either

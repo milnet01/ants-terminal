@@ -1,9 +1,10 @@
 # ANTS-3504 — ship-date stamp on shipped feedback findings (stale-binary self-check)
 
-**Status:** Implemented (2026-07-12) — cold-eyes clean (4 loops); shipped as
-`FeedbackFile::shipDateFromRoadmapBody` + the `compactResolved` dated stub +
-`cmdFeedbackQuery` `shipped_date`, tests
-`tests/features/feedback_log_compact_resolved/` (`FeedbackShipDate.*`, 6 cases).
+**Status:** shipped (0.7.100, 2026-07-22) — cold-eyes clean (4 loops); shipped as
+`FeedbackFile::shipDateFromRoadmapBody` + the `compactResolved` (removed in
+ANTS-4513) dated stub + `cmdFeedbackQuery` `shipped_date`, tests
+`tests/features/feedback_log_compact_resolved/` (`FeedbackShipDate.*`; the stub
+cases went with the retired op, the extractor and query cases remain).
 Goes live in a session once its MCP server is relaunched onto this build.
 **Kind:** enhancement
 **Source:** user-request-2026-07-12 (stamp the shipping build into feedback files so other CC sessions self-check before re-reporting)
@@ -48,7 +49,7 @@ Two touch-points, both fed from the same ship-date source.
 
 ### 2.1 Ship-date source
 
-`shipDateFor(id)` = the ISO date captured by the **last** line of the id's
+`shipDateFromRoadmapBody` (the id's ship-date) = the ISO date captured by the **last** line of the id's
 `ROADMAP.md` bullet body (`RoadmapDialog::BulletRecord::body`, which carries the
 bullet's continuation lines — the parser stores them with leading indent
 trimmed) matching the anchored regex
@@ -78,7 +79,7 @@ resolution is the ship date. This intra-bullet rule is **positional-last** (the
 last matching line, by design), which is distinct from the cross-id rule when a
 finding maps to several ids — there the stamped date is the **max** across the
 per-id dates (§2.2, INV-3). When no body line matches, the id has **no**
-ship-date (graceful — never fabricated). `shipDateFor(id)` is the single helper
+ship-date (graceful — never fabricated). `shipDateFromRoadmapBody` is the single helper
 both surfaces below (§2.2 compaction, §2.3 query) consume; it applies the regex
 per body line (the `body` is one `\n`-joined string, so split on `\n` or use
 `QRegularExpression::MultilineOption`) and takes the **last** match.
@@ -104,9 +105,9 @@ regression. A finding with multiple shipped ids stamps the **latest** (max) of
 their ship-dates (conservative: "relaunch if your build predates the newest fix
 folded in here").
 
-**Plumbing.** The pure `FeedbackFile::compactResolved(content, opts)` renders the
+**Plumbing.** The pure `FeedbackFile::compactResolved(content, opts)` (removed in ANTS-4513) renders the
 stub but receives the roadmap only as the `ResolveOptions.roadmapIds` /
-`.shippedIds` *sets*. ANTS-3504 adds one `ResolveOptions` field — an id→ship-date
+`.shippedIds` (`ResolveOptions` removed in ANTS-4513) *sets*. ANTS-3504 adds one `ResolveOptions` field — an id→ship-date
 map — that the `cmdFeedbackLog` wrapper fills from the **same**
 `RoadmapDialog::parseBullets` pass that already fills those sets (running the
 §2.1 regex over each ✅ bullet's `body`). The pure helper only looks the date up
@@ -116,7 +117,7 @@ lookup, not inside a roadmap parser.
 
 The first-collapse date is **frozen** by INV-2's never-re-collapse rule: if the
 maintainer later amends the bullet's `Resolved` date, the already-stubbed finding
-keeps the date captured at collapse time (a re-run is a no-op — the `hasStub`
+keeps the date captured at collapse time (a re-run is a no-op — the `hasStub` (removed in ANTS-4513)
 probe skips it). This is by design and consistent with the ANTS-3443
 never-re-collapse contract; git retains the bullet's history.
 
@@ -135,12 +136,12 @@ parseable for that id. This is the actionable surface: a contributor's normal
 
 **Plumbing.** `cmdFeedbackQuery` already resolves each mapped id's live status
 against `ROADMAP.md` (the `mapped_id_status` builder, ANTS-3478). ANTS-3504
-extends that same resolution to also run `shipDateFor(id)` (§2.1) over the id's
+extends that same resolution to also run `shipDateFromRoadmapBody` (§2.1) over the id's
 `RoadmapDialog::parseBullets` `body` and attach the result as `shipped_date` on
 the ✅ entries. The existing builder's id→status map keeps only `status` (it
 discards `body`), so the companion id→ship-date capture is added to that same
 `parseBullets` loop — the query surface's own path, distinct from §2.2's
-`ResolveOptions` map but sharing the one `shipDateFor` extraction rule.
+`ResolveOptions` map but sharing the one `shipDateFromRoadmapBody` extraction rule.
 
 ### 2.4 Contributor convention (documented, not enforced)
 
@@ -181,7 +182,7 @@ conformance across two directories. Recorded rather than repaired, because
 the tests exist and pass — what was false was this paragraph, which named a
 directory no reader could open while the spec's status said *Implemented*.
 
-Originally planned as `tests/features/feedback_ship_date/` (new bundle) +
+Originally planned as `tests/features/feedback_ship_date/` (not built) +
 extensions to the existing `feedback_log_compact_resolved` / `feedback_query`
 conformance:
 

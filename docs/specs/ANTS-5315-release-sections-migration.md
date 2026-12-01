@@ -1,6 +1,6 @@
 # ANTS-5315 — `roadmap_log op:"place_by_release"`: file shipped items under the release they shipped in
 
-**Status:** accepted (2026-10-19).
+**Status:** shipped in 0.7.115 (2026-10-30).
 **Kind:** feature.
 **Source:** ROADMAP.md ANTS-5315 step 4 (claude-ab-request-2026-09-24; user decisions 2026-10-19).
 **Amended by:** ANTS-6725 (2026-11-09): status text, YAML changelogs, spelled and mid-subject citations, and `unknown_section`; `commit_evidence` (2026-11-10).

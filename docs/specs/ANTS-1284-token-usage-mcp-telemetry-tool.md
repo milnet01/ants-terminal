@@ -1,6 +1,6 @@
 # ANTS-1284 — `token_usage` MCP telemetry tool
 
-**Status:** spec draft, pre cold-eyes (2026-05-14). Loop log at end (§ 11).
+**Status:** shipped in 0.7.92 (2026-05-20). Loop log at end (§ 11).
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1284 (line in `📊 Performance — MCP telemetry`
 block).
@@ -153,12 +153,12 @@ activity): response has `calls: []`, `tools_called: 0`,
 | `n_calls` | int | Number of times this tool's dispatch handler completed since `since` |
 | `bytes_in` | int | Sum of compact-JSON `arguments` object size in bytes across all calls (`QJsonDocument::toJson(Compact).size()`) |
 | `bytes_out` | int | Sum of the provider lambda's returned `QString` size in **wire bytes** (`QString::toUtf8().size()` — same UTF-8 encoding the response is serialised to over the local socket) |
-| `est_tokens_saved` | int | `max(0, (baseline_bytes_per_call × n_calls) - bytes_in - bytes_out) / 4`; floors at 0 |
+| `est_tokens_saved` | int | `max(0, (Tracker::baselineFor(tool) × n_calls) - bytes_in - bytes_out) / 4`; floors at 0 |
 
 The `est_tokens_saved` formula is an **order-of-magnitude
 estimate**, not a billing-grade metric:
 
-- `baseline_bytes_per_call` is a per-tool static constant in the
+- `Tracker::baselineFor` reads a per-tool static constant from `kBaselines` in the
   engine (§ 2.4). Unknown tools default to 0 → `est_tokens_saved`
   is then 0 regardless of `bytes_in`/`bytes_out`.
 - The `/4` divisor approximates Anthropic's BPE-style tokenisation
@@ -183,7 +183,7 @@ verified against documented spec sections); the rest default to 0
 | (all others) | 0 | Not yet measured; future updates extend the table |
 
 The table lives in `src/tokenusageengine.cpp` as a
-`static const QHash<QString, qint64> kBaselineBytes` initialised
+`static const QHash<QString, qint64> kBaselines` initialised
 at static-init time. Adding a tool to the table is a one-line
 code change + commit; the spec does not need to list every
 future entry.
@@ -251,8 +251,8 @@ private:
 ```
 
 Layering: `src/tokenusageengine.{h,cpp}` is added to `ants_core_lib`
-in `CMakeLists.txt` alongside `verifyengine.cpp` and
-`plantemplateengine.cpp` (verified at `CMakeLists.txt:217–236`).
+in `CMakeLists.txt` alongside `verifyengine.cpp`. (`plantemplateengine.cpp` was removed
+in ANTS-5485.)
 Qt6::Core only — no Qt6::Widgets dependency.
 
 The `Tracker` lives as a `TokenUsageEngine::Tracker m_tokenUsage`
@@ -382,7 +382,7 @@ trip. No required args.
   + bytes_out directly.
 
 - **INV-5** — Baseline lookup is O(1). `baselineFor(toolName)`
-  returns 0 for any tool not in the static `kBaselineBytes`
+  returns 0 for any tool not in the static `kBaselines`
   table. Adding a new baseline requires a code edit + commit (no
   runtime config). Reason: this is documentation of an estimate;
   user-tunable values would invite drift between docs and runtime.
@@ -521,7 +521,7 @@ trip. No required args.
 Wire in `CMakeLists.txt` via `target_sources(test_audit PRIVATE
 tests/features/token_usage_engine/test_token_usage_engine.cpp)`
 (bundle: `test_audit` — same family as `test_verify_changes_engine`
-and `test_plan_template_engine`). Add ctest label
+and `test_plan_template_engine` (removed in ANTS-5485)). Add ctest label
 `features;fast`.
 
 **Additional MCP-layer test required.** A new bundle

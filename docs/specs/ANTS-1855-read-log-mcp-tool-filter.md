@@ -1,7 +1,7 @@
 # ANTS-1855 — `read_log` MCP tool (filter a log file, return only matching lines)
 
-**Status:** accepted (2026-05-25) — design forks signed off (§ 8); 6
-cold-eyes loops, converged (loop 6: 0 CRITICAL / 0 HIGH). Amended
+**Status:** shipped in 0.7.93 (2026-05-28) — design forks signed off
+(§ 8); 6 cold-eyes loops, converged (loop 6: 0 CRITICAL / 0 HIGH). Amended
 2026-10-19 (ANTS-5707): returned lines are secret-scrubbed (§ 2.6
 step 6, INV-14).
 **Kind:** feature.
@@ -223,10 +223,10 @@ A single call applies these stages in this exact order:
    - `scanned` = lines read in step 1 (whole file, or only the delta
      under `since_cursor`).
    - `matched` = survivors of step 2 (pre-tail, pre-cap).
-   - `tail_selected` (intermediate, **not** an emitted field) =
-     `min(matched, N)` when `tail:N` is set, else `matched`.
+   - `tailSelected` (intermediate, **not** an emitted field) =
+     `min(matched, N)` when `tail` is set to N, else `matched`.
    - `returned` = `lines.length` as emitted, after step 6.
-   - `lines_dropped` = `tail_selected − returned` — the count the byte
+   - `lines_dropped` = `tailSelected − returned` — the count the byte
      cap removed in steps 4 and 6; present iff above zero.
 6. **Redact** (ANTS-5707) — when `claude.mcp_redact_secrets` is on,
    `ReadLog::filter` passes each kept line through `SecretRedact::scrub`
@@ -252,8 +252,8 @@ Edge cases: an empty file or zero survivors returns `ok:true,
 lines:[], matched:0` with `cursor` at the file size (`0` for an empty
 file). Filters (including `since`) apply to whatever the read slice is,
 so `since` + `since_cursor` together filter the delta. A held partial
-trailing line (§ 2.5) is not counted in this call's `scanned`. `tail:N`
-is per-call (the last N survivors of *this* read slice), not a cumulative
+trailing line (§ 2.5) is not counted in this call's `scanned`. `tail`
+(N) is per-call (the last N survivors of *this* read slice), not a cumulative
 window across `since_cursor` polls.
 
 ## 3. Invariants
@@ -276,13 +276,13 @@ window across `since_cursor` polls.
   `exclude` (when set); an invalid or over-long pattern refuses with
   `bad_args`.
   *Test:* fixture log + good/bad patterns.
-- **INV-5** — `contains:S` keeps only lines whose text contains the
+- **INV-5** — `contains` keeps only lines whose text contains the
   literal substring S. *Test:* fixture.
-- **INV-6** — `since:T` keeps only lines whose leading local-time
+- **INV-6** — `since` keeps only lines whose leading local-time
   `[yyyy-MM-ddTHH:mm:ss.zzz]` prefix (no offset) is lexically `>= T`,
   compared as raw bytes; lines with no bracket prefix are dropped when
   `since` is set. *Test:* fixture with mixed timestamps.
-- **INV-7** — `tail:N` is clamped (not refused): `N > 10000` → 10000,
+- **INV-7** — `tail` (N) is clamped (not refused): `N > 10000` → 10000,
   `N <= 0`/omitted → no tail limit; when applied it returns the last N
   post-filter lines and `matched` reports the full pre-tail count.
   *Test:* fixture with `matched > N` + an out-of-range value (asserts

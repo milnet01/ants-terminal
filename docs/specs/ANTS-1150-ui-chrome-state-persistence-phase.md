@@ -14,7 +14,7 @@
   toggle, AuditDialog recent-only / recent-lines-only toggles,
   SettingsDialog last-active sub-state inside any tab,
   CommandPalette recent-actions cache. Splitters are deferred
-  because they require base64 `saveState/restoreState` blobs
+  because they require base64 `saveState` and `restoreState` (both not built) blobs
   (cheap, but adds JSON shape) and the user signed off on the
   "obvious-yes" Phase 1 only.
 
@@ -102,7 +102,7 @@ below.
    `"ux"`). Restored in ctor before `applyPreset` (so the kind
    checkboxes reflect the persisted set when the dialog first
    paints); saved in the per-checkbox lambda alongside
-   `m_kindFilter.insert/remove` (`roadmapdialog.cpp:865-871`).
+   `m_kindFilter.insert` and `m_kindFilter.remove` (`roadmapdialog.cpp`).
 4. **RoadmapDialog 5 status-emoji checkboxes** —
    `roadmap_status_filters` (object: `{ "done": bool, "planned":
    bool, "in_progress": bool, "considered": bool, "current":
@@ -118,7 +118,7 @@ below.
    the filter bar is built (`auditdialog.cpp:3442`-`3462`) — pill
    `setChecked()` reads the persisted bool; saved in the
    per-pill `toggled` lambda alongside the existing
-   `m_activeSeverities.insert/remove`.
+   `m_activeSeverities.insert` and `m_activeSeverities.remove`.
 6. **AuditDialog show-new-only toggle** — `audit_show_new_only`
    (bool). Restored when `m_newOnlyBtn` is built
    (`auditdialog.cpp:3232`-`3243`) — `setChecked()` reads the
@@ -382,7 +382,7 @@ Compiler `-Wswitch-enum` catches future Preset additions.
   }
   ```
 - Inside the per-pill `toggled` lambda at `auditdialog.cpp:3455`-`3459`,
-  after the `insert/remove` and `renderResults()` call, save:
+  after the `m_activeSeverities.insert` and `m_activeSeverities.remove` calls and `renderResults()` call, save:
   ```cpp
   if (m_config) {
       QJsonObject sf;
@@ -551,8 +551,8 @@ bullet ANTS-1150 with an updated cohort). Surfaced here so the
 candidates don't get lost:
 
 - RoadmapDialog QSplitter sidebar position — needs base64
-  `saveState/restoreState` blob on a new key
-  `roadmap_dialog_splitter_state`.
+  `saveState` and `restoreState` (both not built) blob on a new key
+  `roadmap_dialog_splitter_state` (not built).
 - AuditDialog confidence-sort + recent-only + recent-lines-only
   toggles — three more bools, same shape as `audit_show_new_only`.
 - AuditDialog last-selected finding — fragile (finding IDs

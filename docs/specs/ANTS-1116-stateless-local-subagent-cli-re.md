@@ -56,8 +56,8 @@ bullet: ANTS-1119 (audit-engine extraction). Once 1119 lands,
 - **`test-runner`** — `ctest --output-on-failure` is already
   human-parseable. Structured JSON has some value but isn't
   the highest-leverage gap.
-- **`audit-fold-in`, `roadmap-status`, `changelog-flip`,
-  `bump`, `spec-parse`, …** — twelve other subcommands listed
+- **`audit-fold-in`, `roadmap-status` (not built), `changelog-flip` (not built),
+  `bump`, `spec-parse` (not built), …** — twelve other subcommands listed
   in the original ROADMAP entry. All deferred until ANTS-1120
   measurement validates the shape.
 
@@ -144,7 +144,7 @@ bullet: ANTS-1119 (audit-engine extraction). Once 1119 lands,
 ## Test plan
 
 `tests/features/local_subagent_framework/`. The test links
-`ants-helper.cpp` directly and calls the pure handler function
+`src/antshelper.cpp` directly and calls the pure handler function
 (`AntsHelper::driftCheck`) against synthetic inputs — exercises
 the handler without spawning a subprocess, keeping CI fast. (The
 v2 surface adds `AntsHelper::auditRun` once ANTS-1119 lands; that
@@ -164,7 +164,7 @@ stdin handling, exit codes).
 5. `tests/features/local_subagent_framework/`
    (spec.md + test_*.cpp).
 6. CHANGELOG entry; ROADMAP status flip; journal at
-   `docs/journal/ANTS-1116-stateless-local-subagent-cli-re.md`.
+   `docs/journal/ANTS-1116-stateless-local-subagent-cli-re.md` (not written).
 
 ## Open questions for sign-off
 
