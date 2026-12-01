@@ -1,6 +1,6 @@
 # ANTS-1637 — `codebase_index` MCP tool (pre-computed project structural map, lazy + disk-cached)
 
-**Status:** accepted (2026-06-05) — 5 cold-eyes loops, converged.
+**Status:** shipped in 0.7.96 (2026-06-12).
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1637 (user-request-2026-05-19 — "Can Ants MCP
 build a map and index of the codebase it is managing which should allow CC
@@ -86,7 +86,7 @@ logic is unit-testable without a live tab (mirrors `readregion` /
 - inputSchema built **inside** the `tools/list` builder block of
   `src/claudeintegration.cpp` (the block-local `makeEtagMatchProp()` /
   `makeFieldsProp()` lambdas are defined and reused there — there is no
-  `registerBuiltinTools` function; per ANTS-2021 § 2).
+  `registerBuiltinTools` function (not built); per ANTS-2021 § 2).
 - Dispatch `registerToolProvider("codebase_index",
   ClaudeIntegration::CallerCwdContract::Required,
   rcDelegate(&RemoteControl::cmdCodebaseIndex))` in `MainWindow`, alongside

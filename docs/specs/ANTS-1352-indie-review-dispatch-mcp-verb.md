@@ -1,6 +1,6 @@
 # ANTS-1352 — `indie_review_dispatch` MCP verb: server-side reviewer orchestrator
 
-**Status:** spec draft, cold-eyes loops 1 + 2 folded (2026-05-17). Loop log § 9.
+**Status:** shipped in 0.7.92 (2026-05-20). Loop log § 9.
 **Kind:** implement
 **Source:** ROADMAP.md ANTS-1352. Cross-references:
 - ANTS-1112 (existing five `indie_review_*` tools — partition, brief, corroborate, synthesis_prompt, fold_in).
@@ -183,15 +183,15 @@ The same pattern as `AuditRunner::runAudit` (QEventLoop + QProcess
 multiplexer in `auditrunner.cpp`), substituting QNetworkReply for
 QProcess.
 
-**Threading note.** `processTools` invokes the provider lambda on
-the MCP socket thread (not the main UI thread). The QEventLoop
-inside `dispatchLanes` is local to that call; it processes
-QNetworkReply events on that thread while blocking the MCP
-response. The Qt UI's main event loop is unaffected — the UI stays
-responsive during a 5-minute sweep. Matches the `audit_run`
-precedent (sync engine on the MCP thread's local event loop;
-ANTS-1351's "v2 will route through dedicated m_auditPool worker"
-note applies here too, deferred as out-of-scope for v1).
+**Threading note.** The provider lambda registered with
+`registerToolProvider` runs `cmdIndieReviewDispatch` on a
+`QThread::create` worker and joins it with `wait()` (ANTS-2104).
+The QEventLoop inside `dispatchLanes` is local to that call; it
+processes QNetworkReply events on the worker. The GUI thread is
+parked in `wait()` for the whole sweep, so the UI freezes
+meanwhile; ANTS-4682 keeps it so deliberately. Matches the
+`audit_run` precedent. ANTS-1351's `m_auditPool` worker pool
+(not built) is not used here either.
 
 ### 2.4 In-flight gate
 
@@ -370,7 +370,7 @@ into the envelope.
 - **INV-4 / in-flight gate.** Two concurrent calls with the same canonical `caller_cwd` → second returns `code:"already_running"` without touching the engine.
 - **INV-5 / API key not echoed.** Source-grep: the `apiKey` field appears ONLY in the QNetworkRequest header setter; never in `qDebug`, `qWarning`, envelope fields, or error strings. Verified by feature-test source-scan.
 - **INV-6 / atomic write.** Successful lane writes go through `QSaveFile::commit`. Partial-write on crash leaves the old file (or no file) in place, never a half-written one.
-- **INV-7 / no overwrite.** Pre-dispatch sweep refuses if any `<reports_dir>/<lane>.md` already exists for any lane in the planned set. Refusal code `plan_exists`, envelope carries the colliding lane list. Retry path: caller deletes the stale dir contents (or picks a fresh dir) and re-invokes. See § 8 future-work for `overwrite:bool`.
+- **INV-7 / no overwrite.** Pre-dispatch sweep refuses if any `<reports_dir>/<lane>.md` already exists for any lane in the planned set. Refusal code `plan_exists`, envelope carries the colliding lane list. Retry path: caller deletes the stale dir contents (or picks a fresh dir) and re-invokes. See § 8 future-work for `overwrite:bool` (not built).
 - **INV-8 / per-lane timeout.** Each `QNetworkReply` gets `setTransferTimeout(perLaneTimeoutMs)`. Hitting the cap → `status:"timeout"`, the in-flight reply is aborted, the slot proceeds to the next-in-queue.
 - **INV-9 / concurrency cap honoured.** At any instant, the dispatcher holds at most `concurrency` active `QNetworkReply`s. Enforced by a hand-rolled queue in `dispatchLanes` (incoming lanes wait in a `QQueue<LaneRequest>`; `finished` slot pops the next-in-queue and starts it). Verified by **(a)** structural code-read of `dispatchLanes`, **(b)** an `inFlightCountForTest()` probe accessor that returns the live count, exercised by the feature test with N=8 lanes + `concurrency=2`. Qt has no public API to query QNAM's in-flight count — the probe reads the dispatcher's own queue depth, not QNAM's.
 - **INV-10 / partial failure non-fatal.** If lane K fails (any reason), lanes K+1…N still dispatch. The envelope's `failed` count + per-lane `status` carries the result; `ok:true` always at the top level when caller_cwd + reports_dir validated (a lane LLM failure is data, not a tool error).
@@ -496,7 +496,7 @@ the dispatch queue without QNetworkAccessManager. Mirrors the
   `Config::aiEndpoint()` users are OpenAI-compatible. File as 💭
   ANTS-1352-followup if any user reports needing native Anthropic
   shape.
-- **Idempotent retry / `overwrite:bool`.** INV-7 refuses on any
+- **Idempotent retry / `overwrite:bool` (not built).** INV-7 refuses on any
   collision. A future flag `overwrite:bool` (default false) would
   let retry-after-partial-failure re-fire only the failed lanes.
   File as 📋 ANTS-1352-followup once the v1 surface is stable.

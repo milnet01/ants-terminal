@@ -1,6 +1,6 @@
 # ANTS-1360 — MCP debug-log tap (`mcp_trace` tool)
 
-**Status:** spec, ship-ready after cold-eyes pass.
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** refactor.
 **Source:** indie-review-2026-05-14 (self-observed).
 **Sibling:** ANTS-1284 (per-tool byte counters in `TokenUsageEngine`).
@@ -250,7 +250,7 @@ the right time?" — not enough to read the text.
 
 ### 2.6 Cache interaction (ANTS-1357)
 
-`mcp_trace` is **NOT** in the `kIdempotentReadTools` allowlist.
+`mcp_trace` is **NOT** in the `isIdempotentReadTool` allowlist.
 Two reasons:
 
 1. The ring mutates on every dispatch, so a 100 ms cache hit
@@ -389,7 +389,7 @@ int  mcpTraceSizeForTest() const;
 void clearMcpTraceForTest();
 ```
 
-Integration with `processTools` rides on code review of the
+Integration with `ClaudeIntegration::mcpToolsCall` rides on code review of the
 small dispatch-site diff (4–6 LOC) — same trade as ANTS-1357.
 
 ### 3.2 Tests (`tests/features/mcp_trace_ring_buffer/`)

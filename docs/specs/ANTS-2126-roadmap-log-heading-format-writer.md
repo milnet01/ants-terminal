@@ -1,6 +1,6 @@
 # ANTS-2126 — `roadmap_log` heading-format writer (`#### Pass N.M`)
 
-**Status:** implemented + shipped (2026-06-15); accepted 2026-06-12, cold-eyes loops 1–5 folded. See commit `ANTS-2126` + `tests/features/mcp_roadmap_log_pass_writer/`.
+**Status:** shipped in 0.7.97 (2026-06-24). See commit `ANTS-2126` + `tests/features/mcp_roadmap_log_pass_writer/`.
 **Kind:** enhancement.
 **Source:** ROADMAP.md ANTS-2126 (cross-session-2026-06-12 RetroDB, follow-on to ANTS-2031).
 **Pairs with:** ANTS-2031 (shipped the `format_mismatch` refusal this spec replaces with a real writer).
@@ -142,11 +142,11 @@ locator arg. `headline` (hash-match on the pass title) is also accepted.
 Algorithm (pure helper `flipPassStatus`):
 
 1. Walk lines for the `#### Pass <major>.<minor>[.<sub>] …` heading whose
-   synthesised id equals the locator (reuse `rxHead` from the reader).
+   synthesised id equals the locator (reuse `passHeadingPattern()` from the reader).
 2. From the heading, scan forward (bounded by the next `#`-heading of
    level ≤ 4, or EOF — same span as the reader; ANTS-5337 removed a 50-line
    cap from both) for the **first**
-   `- **Status**:` line (reuse `rxStatusLine`).
+   `- **Status**:` line (reuse `passStatusLinePattern()`).
 3. Rewrite that line's value to `passStatusKeyword(to_status)`,
    **preserving the line's existing style** (INV-5):
    - keyword-only (`- **Status**: todo`) → `- **Status**: done`

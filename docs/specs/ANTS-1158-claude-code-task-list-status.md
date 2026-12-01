@@ -151,8 +151,8 @@ shell PID — same lookup the bg-task tracker uses.
 
 - **Placement:** `m_statusBar` permanent-widget area, right of
   `m_bgTasksBtn`.
-- **Glyph:** `assets/icons/tasklist.svg` (committed to QRC).
-  Fallback: `U+2630` (☰).
+- **Glyph:** `U+2630` (☰), as button text. `assets/icons/tasklist.svg`
+  (not built).
 - **Label:** `"<unfinished>/<total>"` where unfinished =
   in_progress + pending. Example: `3/5`.
 - **Hidden** when the focused tab has no transcript, the
@@ -218,7 +218,8 @@ Hide-on-empty applies to the chip only.
 
 Standalone C++ test linking the source under test
 (`claudetasklist.cpp`, `claudetasklistdialog.cpp`), GUI-free.
-Same harness shape as `tests/features/claude_bg_tasks/`.
+Same harness shape as `tests/features/claude_bg_tasks_button/` and
+`tests/features/claude_bg_tasks_dialog_reads/`.
 
 | # | Lane | Statement |
 |---|------|-----------|

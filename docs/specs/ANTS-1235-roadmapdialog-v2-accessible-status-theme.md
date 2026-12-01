@@ -299,16 +299,15 @@ Each invariant gets a direct assertion:
    `QTextDocument`, call `toPlainText()`, assert all four label
    words appear in document order with the same counts as the
    cards.
-5. **Filter checkbox accessibleNames** — checked via a separate
-   short test (or extended into the existing
-   `tests/features/roadmap_dialog_cards` runner) that constructs
-   the QCheckBoxes and asserts `accessibleName()` returns the
-   expected string. **Caveat:** the existing
+5. **Filter checkbox accessibleNames** — checked in the existing
+   `tests/features/roadmap_dialog_cards` runner (INV-22) by a
+   source grep for the `setAccessibleName` calls and their expected
+   strings. **Caveat:** the existing
    `roadmap_dialog_cards` test is renderer-only (no QDialog
-   instantiation). If the QCheckBox test would require pulling in
-   QApplication + the full RoadmapDialog ctor, it lives in a new
-   `tests/features/roadmap_dialog_a11y_filter_names/` directory
-   instead (decision deferred to implementation).
+   instantiation). A QCheckBox test would need
+   QApplication + the full RoadmapDialog ctor, so
+   `tests/features/roadmap_dialog_a11y_filter_names/` (not built) was
+   not added.
 6. **Source grep** — assert the CSS rule `.rm-state-label` is
    present in `renderCardsHtml`. Locks the CSS in place.
 

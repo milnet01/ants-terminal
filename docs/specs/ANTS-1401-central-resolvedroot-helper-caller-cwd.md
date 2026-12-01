@@ -80,7 +80,7 @@ struct ResolvedRoot {
 
 The header has zero Qt dependencies beyond `QString` and `<optional>`;
 it is includable from `remotecontrol.cpp`, `mainwindow.cpp`, and the
-future `tests/features/caller_cwd_resolution/` test without dragging
+future `tests/features/caller_cwd_resolution/` (not built) test without dragging
 a transitive include of either header.
 
 ### `resolveCallerCwdRoot`
@@ -219,7 +219,8 @@ new helper transparently.
 
 ## Test
 
-`tests/features/caller_cwd_resolution/`:
+`tests/features/caller_cwd_resolution/` (not built; the helper is covered by the source-scrape cases in
+`tests/features/terminal_for_caller_isolation/`):
 
 1. **EmptyFallback** — `resolveCallerCwdRoot(main, {})` with one tab
    open in `/tmp/proj_a`. Assert `source == EmptyFallback`, `cwd
@@ -252,7 +253,7 @@ Label `features;fast`. The test links the three relevant `.cpp`
 TUs without GUI deps; tabs are simulated with a stub
 `MainWindow` shim that returns canned `shellCwd()` strings (same
 pattern as the ANTS-1396 regression test in
-`tests/features/caller_cwd_silent_fallback/`).
+`tests/features/terminal_for_caller_isolation/`).
 
 ## Implementation order
 
@@ -263,9 +264,9 @@ pattern as the ANTS-1396 regression test in
    helper.
 3. Rewrite `MainWindow::terminalForCaller` as a wrapper.
 4. Add the 6-case regression test under
-   `tests/features/caller_cwd_resolution/`.
+   `tests/features/caller_cwd_resolution/` (not built).
 5. Verify the four ANTS-1396 test cases (in
-   `tests/features/caller_cwd_silent_fallback/`) still pass without
+   `tests/features/terminal_for_caller_isolation/`) still pass without
    modification — they exercise `terminalForCaller`'s wrapper path.
 6. Confirm `ctest --output-on-failure --label features` is green.
 

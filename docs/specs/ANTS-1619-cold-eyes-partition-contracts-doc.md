@@ -1,6 +1,6 @@
 # ANTS-1619 — cold_eyes_partition contracts-doc visibility + summary alignment
 
-**Status:** shipped
+**Status:** shipped in 0.7.92 (2026-05-20)
 **Kind:** enhancement
 **Source:** cross-session-reports-2026-05-17/18 (RetroDB Issues 1/2/7, RetroDB Observation A)
 **Pull:** 22 (MCP cold-eyes partition fold-in)
@@ -96,9 +96,12 @@ project-style "if you have one" surface, not a required contract.
 envelope (`env["partition_source"] = m_coldEyesCache.partitionSource`).
 Combined with the existing `path` field (`"<default>"` vs.
 `".cold-eyes/partition.json"`) and `override_warning` (set iff the override
-was found but rejected), callers can disambiguate the four states
-(`absent`, `loaded`, `parse_error`, `version_mismatch`) without
-heuristics.
+was found but rejected), callers can disambiguate three outcomes without heuristics: no override
+(`override_warning` unset), a loaded override (`partition_source` is
+`"override"`) and a rejected override (`override_warning` set). The engine's
+`OverrideReadResult` statuses `ParseError` and `BadVersion` are two of the
+rejection causes; the strings `parse_error` and `version_mismatch` are not
+emitted (not built).
 
 ## 3. Invariants
 
@@ -170,7 +173,7 @@ Extended `tests/features/cold_eyes_engine/test_cold_eyes_engine.cpp`:
   ≤ 8 entries (4 canonical + 4 community), bounded by the probe table.
   Negligible vs. the existing `lanes` list.
 - Cache: `m_coldEyesCache` already stores `PartitionResult` by value
-  (`remotecontrol.h:m_coldEyesCache`). New fields ride along; no extra
+  (`m_coldEyesCache` in `src/remotecontrol.h`). New fields ride along; no extra
   allocation pattern.
 - Engine cost: same probe loop (no extra `stat` calls — the existing
   `caseInsensitiveResolve` short-circuits the canonical case). The

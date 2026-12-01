@@ -1,6 +1,7 @@
 # ANTS-1289 — `verify_changes` MCP tool
 
-**Status:** accepted (2026-09-28). Loop log at end (§ 11).
+**Status:** shipped in 0.7.92 (2026-05-20); the ANTS-5498 amendment shipped
+in 0.7.112 (2026-09-30). Loop log at end (§ 11).
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1289 (line in `🔌 MCP — skill displacement` block).
 **Blocked by:** none — engine is shell-out to the project's own build/test
@@ -474,12 +475,12 @@ Wire in `CMakeLists.txt` via `add_executable` + `add_test` with labels
 
 **Additional MCP-layer test required.** A new bundle
 `tests/features/mcp_verify_changes_tool/` mirrors the existing
-`test_mcp_indie_review_tools.cpp` / `test_mcp_debt_sweep_tools.cpp`
+`test_mcp_indie_review_tools.cpp` / `test_mcp_debt_sweep_tools.cpp` (removed in ANTS-5485)
 pattern (each is region-scoped to its own family — verified
 2026-05-14: `test_mcp_indie_review_tools.cpp:94–121` reads only the
 substring between `"indie_review_partition"` and the next family
 delimiter; debt-sweep counterpart at
-`test_mcp_debt_sweep_tools.cpp:93–112`). The new test asserts:
+`test_mcp_debt_sweep_tools.cpp:93–112`, removed in ANTS-5485). The new test asserts:
 - `"verify_changes"` appears in the registration block.
 - Its `inputSchema` declares `additionalProperties: false`.
 - The optional args (`gates`, `max_log_lines`, `timeout_sec`)
@@ -492,7 +493,7 @@ AFTER the `// ANTS-1113 — debt_sweep_*` block (around
 registration; full registration list closes at `result["tools"] = tools;`
 at line 1874).
 
-**Required: tighten `test_mcp_debt_sweep_tools.cpp` scan region before
+**Required: tighten `test_mcp_debt_sweep_tools.cpp` (removed in ANTS-5485) scan region before
 insertion.** Today the debt_sweep test scans from `"debt_sweep_scan"`
 to `result["tools"] = tools;` (lines 98–112) — that range encompasses
 *anything* inserted between the last debt_sweep tool block and the

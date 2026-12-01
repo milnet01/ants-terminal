@@ -1,6 +1,6 @@
 # ANTS-1555 — per-project `.audit_cache/` infrastructure for `audit_run`
 
-**Status:** spec draft (2026-05-18).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1555 (in-session-2026-05-18, pull-8 dependency
 surfaced while sizing ANTS-1504).
@@ -209,7 +209,7 @@ debuggable (the file itself is harmless — no manifest points at it).
 ## 5. Module split
 
 New files:
-- `src/auditcache.h` — `Manifest`, `ManifestEntry`, `recordRun(...)`,
+- `src/auditcache.h` — `Manifest`, `ManifestEntry` (not built; the run history is a JSON array read from `raw["history"]`), `recordRun(...)`,
   `loadManifest(...)`, `cacheDirFor(...)`, `cachePathFor(...)`.
 - `src/auditcache.cpp` — implementation.
 
@@ -238,7 +238,9 @@ Feature test directory: `tests/features/audit_run_cache/`.
   branch.
 - Label `features;fast` per the project test convention.
 
-The existing `audit_run_*` feature tests (`audit_run_inflight_gate`,
+The existing `audit_run_*` feature tests (`audit_run_inflight_gate` (not built;
+the gate is checked by `Inv9InFlightGateInline` in
+`tests/features/mcp_audit_run/test_mcp_audit_run.cpp`),
 `audit_run_scoped_check`, etc.) keep working — they ignore
 `cachePath`/`priorRun`. Add an assertion to one of them that the
 new fields are present on the envelope.

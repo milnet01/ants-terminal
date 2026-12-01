@@ -1,7 +1,6 @@
 # ANTS-1112 — Fold `/indie-review` orchestration into Ants Terminal
 
-**Status:** spec, ship-ready after 2-loop cold-eyes convergence
-(2026-05-13). Loop-by-loop fixes documented at end of file (§ 11).
+**Status:** shipped in 0.7.89 (2026-05-13). Loop-by-loop fixes documented at end of file (§ 11).
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1112; ADR-0002 dec 8 relaxed by
 [ADR-0003](../decisions/0003-cc-fold-relax-gate-and-draw-boundary.md).
@@ -177,7 +176,7 @@ lambda)` call in `MainWindow::setupClaudeMcpProviders`).
 | `indie_review_brief` | `{lane: "<name>"}` | `{ok, brief, lane, source_count, byte_count}` |
 | `indie_review_corroborate` | `{reports: {"<lane>":"<report text>", …}, min_lanes?: int = 2}` | `{ok, findings:[{file,line,citing_lanes,contexts}], total_input_bytes, total_findings}` |
 | `indie_review_synthesis_prompt` | `{reports: {…}, include_threat_model_extras?: bool = true}` | `{ok, prompt, byte_count}` |
-| `indie_review_fold_in` | `{actionable:[{file,line,context}], date_iso?: <today>, release_block_heading?: <auto>}` | `{ok, block, allocated_ids, written: bool}` — when `release_block_heading` is omitted, the handler calls `RoadmapFoldIn::findActiveReleaseHeading(projectPath)` and uses the result; if that returns empty (no recognisable release block) the tool returns `written: false` + the rendered block for the caller to write manually. `written: true` iff a heading was found AND `RoadmapFoldIn::insertBlock` succeeded. |
+| `indie_review_fold_in` | `{actionable:[{file,line,context}], date_iso?: <today>, release_block_heading?: <auto>}` (`release_block_heading` removed with the verb in ANTS-5485) | `{ok, block, allocated_ids, written: bool}` — when `release_block_heading` is omitted, the handler calls `RoadmapFoldIn::findActiveReleaseHeading(projectPath)` and uses the result; if that returns empty (no recognisable release block) the tool returns `written: false` + the rendered block for the caller to write manually. `written: true` iff a heading was found AND `RoadmapFoldIn::insertBlock` succeeded. |
 
 **Project-path resolution.** All five tools resolve the active
 project via `MainWindow::focusedTerminal()->shellCwd()` (the
@@ -506,7 +505,7 @@ LoC counts hand-written code only — `moc_*.cpp` regen excluded.
   trust model from `claudeintegration.cpp` — no new transport.
 - `indie_review_fold_in` writes to ROADMAP.md via
   `RoadmapFoldIn::insertBlock` (atomic, preserves perms). The
-  `release_block_heading` arg defaults to
+  `release_block_heading` (removed in ANTS-5485) arg defaults to
   `RoadmapFoldIn::findActiveReleaseHeading()`; if no active block
   exists, the tool returns the rendered block + `written: false`
   for the caller to handle manually.

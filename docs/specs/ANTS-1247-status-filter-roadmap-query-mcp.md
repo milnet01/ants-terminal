@@ -1,6 +1,6 @@
 # ANTS-1247 — `status` filter on `roadmap_query` (MCP + IPC)
 
-**Status:** spec, ship-ready after cold-eyes pass.
+**Status:** shipped in 0.7.86 (2026-05-12).
 **Kind:** feature.
 **Source:** user-2026-05-12 (token-reduction priority).
 **Predecessor:** ANTS-1244 § 9 flagged this as the highest-leverage open
@@ -67,7 +67,7 @@ Accepted values: `"all"` (default), `"active"`, `"shipped"`.
 Case-insensitive. Empty string / missing → `"all"`.
 
 **Provider signature widens** (Karpathy §3 surgical — narrow change,
-no incidental refactor): `setRoadmapQueryProvider`'s argument changes
+no incidental refactor): `setRoadmapQueryProvider` (removed in ANTS-1253; `roadmap_query` now registers through `registerToolProvider` in `src/mcptoolregistry.cpp`) had its argument change
 from `std::function<QString()>` to `std::function<QString(const QString
 &status)>`. The MainWindow lambda builds a `QJsonObject{{"status",
 status}}` (when non-empty) and calls `m_remoteControl->cmdRoadmapQuery(req)`.
@@ -198,7 +198,7 @@ the test.
 |------|--------|---------:|
 | `src/remotecontrol.h` | `cmdRoadmapQuery()` → `cmdRoadmapQuery(const QJsonObject &req)` | 1 |
 | `src/remotecontrol_roadmap_query.cpp` | Filter parse + switch + response shape | ~30 |
-| `src/claudeintegration.h` | Widen `setRoadmapQueryProvider` + `m_roadmapQueryProvider` to `std::function<QString(const QString&)>` | 2 |
+| `src/claudeintegration.h` | Widen `setRoadmapQueryProvider` (removed in ANTS-1253) + `m_roadmapQueryProvider` (removed in ANTS-1253) to `std::function<QString(const QString&)>` | 2 |
 | `src/claudeintegration.cpp` | tools/list schema + tools/call dispatch + provider setter body | ~15 |
 | `src/mainwindow.cpp` | Provider lambda threads `status` through | ~5 |
 | `tests/features/mcp_roadmap_status_filter/` (new) | spec.md + test_*.cpp | ~120 |
@@ -262,7 +262,7 @@ the same size as today's error path.
    reports 2 (INVs 8, 9); sum = 10.
 3. Provider lambda + header (`claudeintegration.h` widen +
    `mainwindow.cpp` forward).
-   → verify: `grep -A 1 'setRoadmapQueryProvider' src/claudeintegration.h`
+   → verify: `grep -A 1 'setRoadmapQueryProvider' src/claudeintegration.h` (removed in ANTS-1253)
    shows `std::function<QString(const QString` signature; provider
    member at the same site has matching shape.
 4. MCP tools/list entry + tools/call dispatch case

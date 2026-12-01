@@ -1,6 +1,6 @@
 # ANTS-1355 — `token_usage` v2: wrap-overhead + latency breakdown
 
-**Status:** spec draft, pre cold-eyes (2026-05-15). Loop log at end (§ 10).
+**Status:** shipped in 0.7.92 (2026-05-20). Loop log at end (§ 10).
 **Kind:** refactor.
 **Source:** indie-review-2026-05-14 lane-3 follow-up — "`token_usage` v2:
 break out wrap overhead + latency." ROADMAP.md ANTS-1355.
@@ -113,7 +113,7 @@ No new args. Backwards-compatible by construction.
 | `wrap_bytes` | int (bytes) | Cumulative ANTS-1294 framing overhead across `n_calls`. Computed at dispatch as the frame's size (INV-3). Always `0` for control-plane tools (`token_usage`, `tool_info`) whose responses bypass the wrap (verified `claudeintegration.cpp:2700–2705`). |
 | `duration_us_min` | int (µs) | Smallest single-call latency observed since `since`. `0` if `n_calls == 0` (the entry only exists when `n_calls ≥ 1`, so `0` here means a genuine sub-µs sample, not "uninitialised"). |
 | `duration_us_max` | int (µs) | Largest single-call latency observed. |
-| `duration_us_mean` | int (µs) | Integer arithmetic mean: `floor(duration_us_sum / n_calls)`. Sum is not surfaced (chosen over `_p95` because v2 has no reservoir; see § 9 out-of-scope). |
+| `duration_us_mean` | int (µs) | Integer arithmetic mean: `floor(duration_us_sum / n_calls)`. Sum is not surfaced (chosen over `_p95` (not built) because v2 has no reservoir; see § 9 out-of-scope). |
 
 **New field, envelope-level:**
 
@@ -225,15 +225,15 @@ m_tokenUsage.recordCall(toolName, argBytes, outBytes, wrapBytes, durUs);
 Reuses the same `mcpTraceTimer` ANTS-1360 already starts before the
 cache lookup (line 2643). One QElapsedTimer, two consumers.
 
-**Failure-path symmetry.** The `tool_not_found` branch at
-`claudeintegration.cpp:2721–2733` does *not* call `recordCall`
-in v1 (token_usage v1 only counts successful dispatches —
-verified by reading the `if (toolHandled)` guard). v2 keeps this:
-unknown tools never appear in `token_usage` (they appear in
-`mcp_trace` with `result:"tool_not_found"` per ANTS-1360 INV-7).
-Rationale: token_usage measures displacement of *real* tools;
-counting non-existent ones distorts the per-tool totals (`n_calls`
-for `foo_misspelled` is not actionable).
+**Failure-path symmetry.** The `tool_not_found` branch reaches
+`recordCall` through `recordDispatch`, which records every
+dispatch, failed or not (ANTS-1432). Unknown-tool calls are counted
+as failed calls under the single entry `(unknown tool)`, so
+invented names cannot grow the counter map (ANTS-5104). They also
+appear in `mcp_trace` with `result:"tool_not_found"` per
+ANTS-1360 INV-7. Rationale: one shared entry keeps the per-tool
+totals of *real* tools clean (an invented name such as
+`foo_misspelled` (example, no such tool) gets no entry of its own).
 
 ### 2.6 Response builder (delta in `remotecontrol.cpp`)
 
@@ -353,12 +353,11 @@ the v1 entry lives at line 2310 in the visible block).
   33 × 128 B = ~4.2 KiB. (v1 INV-8's 6 KiB estimate already
   rounded up; v2 stays well inside.)
 
-- **INV-14 (new — failure path is not counted).** Unknown-tool
-  dispatches (the `tool_not_found` branch at line 2721) do NOT
-  invoke `recordCall`. Their record exists only in `mcp_trace`
-  with `result:"tool_not_found"`. Verified by re-reading
-  `claudeintegration.cpp:2694–2733`: `recordCall` is inside the
-  `if (toolHandled)` arm.
+- **INV-14 (failure path shares one entry).** Unknown-tool
+  dispatches (the `tool_not_found` branch) reach `recordCall`
+  through `recordDispatch` as failed calls under the single entry
+  `(unknown tool)`. They also appear in `mcp_trace` with
+  `result:"tool_not_found"`.
 
 ## 4. Failure modes
 

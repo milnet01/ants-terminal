@@ -1,6 +1,6 @@
 # ANTS-1365 — `/tmp` socket-path fallback hardening (per-user 0700 subdir)
 
-**Status:** spec draft → review → implement
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** security (DoS-resistance + path-squat closure)
 **Source:** indie-review-2026-05-14 (lane-2 M1)
 **Pairs with:** ANTS-1132 (existing same-UID SO_PEERCRED + 0700 +
@@ -313,7 +313,7 @@ attacker tune their squat attempt).
 
 ### Integration test
 
-- **INT-1 same-UID DoS resistance** — in an isolated `QTemporaryDir`:
+- **INT-1 same-UID DoS resistance** (not built) — in an isolated `QTemporaryDir`:
   pre-create `tmpdir/ants-N` as a regular file. Spawn an in-process
   `RemoteControl` pointed at `tmpdir/ants-N/ants-terminal.sock`
   via `ANTS_REMOTE_SOCKET`. Expect `start()` to return false

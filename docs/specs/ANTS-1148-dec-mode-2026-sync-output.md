@@ -438,10 +438,10 @@ instantiating TerminalWidget).
 A direct unit test on `batchEntersSyncOutput` was scoped during
 spec drafting but dropped: the helper sits in an anonymous
 namespace inside `terminalwidget.cpp`, and pulling it into a new
-`vtbatch.h` header just to make it testable cost more than it
+`vtbatch.h` (not built) header just to make it testable cost more than it
 saved. The behavioural coverage comes from INVs 1-9 (structural
 shape) plus the smoke step below. If a future regression demands
-this surface, promote `entersSyncOutput` into a public helper at
+this surface, promote `batchEntersSyncOutput` into a public helper at
 that point and add the truth-table fixture (BSU alone /
 BSU-with-other-modes / ESU / unrelated mode / non-CSI byte
 match) then.
