@@ -3940,20 +3940,6 @@ QJsonObject rlLocateFieldChange(RoadmapStore &store, qint64 projectId,
     return {};
 }
 
-// A store-only op's refusal from roadmapSectionOpTarget. Remapped for
-// cmdRoadmapLogRender's reason: the shared prologue says `op_unsupported`, and
-// a caller branching on `code` should get one this op's contract promises —
-// with `error` naming the route that DOES work on a markdown project.
-QJsonDocument rlStoreOnlyRefusal(const QJsonDocument &refusal, const QString &error) {
-    QJsonObject env = refusal.object();
-    if (env.value(QStringLiteral("code")).toString()
-            == QLatin1String("op_unsupported")) {
-        env[QStringLiteral("code")]  = QStringLiteral("unsupported_format");
-        env[QStringLiteral("error")] = error;
-    }
-    return QJsonDocument(env);
-}
-
 }  // namespace
 
 // ANTS-4667 — op:"amend_field": write one TRAILER COLUMN after creation.
@@ -4008,11 +3994,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendField(const QJsonObject &req) {
     const auto target = roadmapSectionOpTarget(req, &root, &roadmapPath, &refusal);
     if (!target) {
         // On a markdown project the trailer line is body text.
-        return rlStoreOnlyRefusal(refusal, QStringLiteral(
-            "roadmap_log: op:\"amend_field\" writes a STORE column, so it "
-            "needs a store-migrated project. On a markdown-backed project "
-            "the trailer line is body text — use op:\"amend_body\" on the "
-            "`%1:` line itself.").arg(field));
+        return rlStoreOnlyOpRefusal(refusal, root, roadmapPath,
+            QStringLiteral("op:\"amend_field\" writes a STORE column, so it needs "
+                           "a store-served project"),
+            QStringLiteral("Run roadmap_migrate first, or use op:\"amend_body\" "
+                           "on the `%1:` line itself.").arg(field));
     }
 
     RoadmapStore &store = *target->store;
@@ -4093,10 +4079,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendFieldBatch(const QJsonObject &req
     QJsonDocument refusal;
     const auto target = roadmapSectionOpTarget(req, &root, &roadmapPath, &refusal);
     if (!target) {
-        return rlStoreOnlyRefusal(refusal, QStringLiteral(
-            "roadmap_log: op:\"amend_field_batch\" writes STORE columns, so "
-            "it needs a store-migrated project. On a markdown-backed "
-            "project the trailer lines are body text — use op:\"amend_body\"."));
+        return rlStoreOnlyOpRefusal(refusal, root, roadmapPath,
+            QStringLiteral("op:\"amend_field_batch\" writes STORE columns, so it "
+                           "needs a store-served project"),
+            QStringLiteral("Run roadmap_migrate first, or use op:\"amend_body\" "
+                           "on each trailer line."));
     }
     RoadmapStore &store = *target->store;
 
@@ -4321,10 +4308,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBatch(const QJsonObject &req) {
     QJsonDocument refusal;
     const auto target = roadmapSectionOpTarget(req, &root, &roadmapPath, &refusal);
     if (!target) {
-        return rlStoreOnlyRefusal(refusal, QStringLiteral(
-            "roadmap_log: op:\"amend_batch\" edits STORED bodies, so it needs "
-            "a store-served project. On a markdown-backed project use "
-            "op:\"amend_body\", once per bullet."));
+        return rlStoreOnlyOpRefusal(refusal, root, roadmapPath,
+            QStringLiteral("op:\"amend_batch\" edits STORED bodies, so it needs a "
+                           "store-served project"),
+            QStringLiteral("Run roadmap_migrate first, or use op:\"amend_body\", "
+                           "once per bullet."));
     }
     RoadmapStore &store = *target->store;
 
@@ -4479,10 +4467,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogReplaceText(const QJsonObject &req) {
     QJsonDocument refusal;
     const auto target = roadmapSectionOpTarget(req, &root, &roadmapPath, &refusal);
     if (!target) {
-        return rlStoreOnlyRefusal(refusal, QStringLiteral(
-            "roadmap_log: op:\"replace_text\" edits STORED bodies, so it "
-            "needs a store-served project. On a markdown-backed project use "
-            "op:\"amend_body\", once per bullet."));
+        return rlStoreOnlyOpRefusal(refusal, root, roadmapPath,
+            QStringLiteral("op:\"replace_text\" edits STORED bodies, so it needs a "
+                           "store-served project"),
+            QStringLiteral("Run roadmap_migrate first, or use op:\"amend_body\", "
+                           "once per bullet."));
     }
     RoadmapStore &store = *target->store;
     QString err;
@@ -4632,10 +4621,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendSection(const QJsonObject &req) {
     QJsonDocument refusal;
     const auto target = roadmapSectionOpTarget(req, &root, &roadmapPath, &refusal);
     if (!target) {
-        return rlStoreOnlyRefusal(refusal, QStringLiteral(
-            "roadmap_log: moving an item to another section needs a "
-            "store-migrated project. On a markdown-backed project, move the "
-            "bullet in ROADMAP.md itself."));
+        return rlStoreOnlyOpRefusal(refusal, root, roadmapPath,
+            QStringLiteral("moving an item to another section needs a "
+                           "store-served project"),
+            QStringLiteral("Run roadmap_migrate first, or move the bullet in "
+                           "ROADMAP.md itself."));
     }
     RoadmapStore &store = *target->store;
     QString err;

@@ -38,8 +38,9 @@ value rather than patching a matched substring, so the body machinery
 would be dead weight around it.
 
 **Store-only, and id-only.** On a markdown project the trailer line IS
-body text and `amend_body` already reaches it, so this refuses
-`unsupported_format` naming that route. An id is the store's own key; a
+body text and `amend_body` already reaches it. With no store row this
+refuses `project_not_registered`, naming `roadmap_migrate` and that route
+(`RoadmapLogAmendField.Ants7167MarkdownProjectRefusesNotRegistered`). An id is the store's own key; a
 headline or anchor locator would re-introduce an ambiguity the key
 removes, on a write that replaces rather than matches.
 
@@ -160,8 +161,8 @@ wrap-tolerant match (`body_match_not_found`, `body_match_ambiguous`,
 `body_match_wrapped_block`), `bullet_not_found`. A refused locator lands in
 `skipped[]` with its index; two aimed at one item apply in order, the second
 matching the first's result. All refused writes nothing. Store-only: a
-markdown project refuses `unsupported_format` and is pointed at
-`amend_body`. *Tests:* `RoadmapLogAmendBatch.EditsSeveralBodiesInOneCall`,
+project with no store row refuses `project_not_registered` and is pointed
+at `roadmap_migrate` or `amend_body`. *Tests:* `RoadmapLogAmendBatch.EditsSeveralBodiesInOneCall`,
 `RoadmapLogAmendBatch.AllRefusedWritesNothing`.
 
 ## ANTS-5760 — `op:"replace_text"`

@@ -1537,3 +1537,42 @@ TEST(RoadmapLogAppendStore, BodyKindInAnotherSpellingDoesNotShadow) {
             << spelling.toStdString() << ": " << QJsonDocument(resp).toJson().toStdString();
     }
 }
+
+// ANTS-7167 — on a project the store does not serve, the five store-only edit
+// ops refuse as every other store-only op does (docs/standards/
+// mcp-error-codes.md, the op_unsupported row): no project row is
+// project_not_registered, and the error still names the markdown route.
+TEST(RoadmapLogAmendField, Ants7167MarkdownProjectRefusesNotRegistered) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    guard.setEnv("XDG_DATA_HOME", QDir(tmp.path()).filePath(QStringLiteral("xdg")).toUtf8());
+    const QString rawRoot = QDir(tmp.path()).filePath(QStringLiteral("proj"));
+    ASSERT_TRUE(writeFile(rawRoot + QStringLiteral("/ROADMAP.md"), fixture()));
+    const QString root = QFileInfo(rawRoot).canonicalFilePath();
+    const QByteArray before = readAll(roadmapPath(root));
+
+    const QJsonObject requests[] = {
+        fieldReq(root, QStringLiteral("DEMO-0007"), QStringLiteral("layman"),
+                 QStringLiteral("A thing.")),
+        batchReq(root, QJsonArray{amendment(QStringLiteral("DEMO-0007"),
+                                            QStringLiteral("kind"), QStringLiteral("fix"))}),
+        amendBatchReq(root, QJsonArray{edit(QStringLiteral("DEMO-0007"),
+                                            QStringLiteral("Closing prose line."),
+                                            QStringLiteral("Other prose."))}),
+        replaceReq(root, QStringLiteral("Closing prose line."), QStringLiteral("Other prose.")),
+        moveReq(root, {QStringLiteral("DEMO-0007")}, QStringLiteral("later")),
+    };
+    RemoteControl rc(nullptr);
+    for (const QJsonObject &req : requests) {
+        const QJsonObject resp = rc.cmdRoadmapLog(req).object();
+        const std::string dump = QJsonDocument(resp).toJson().toStdString();
+        EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
+                  QStringLiteral("project_not_registered")) << dump;
+        const QString error = resp.value(QStringLiteral("error")).toString();
+        EXPECT_TRUE(error.contains(QStringLiteral("roadmap_migrate"))) << dump;
+        EXPECT_TRUE(error.contains(QStringLiteral("amend_body"))
+                    || error.contains(QStringLiteral("ROADMAP.md itself"))) << dump;
+    }
+    EXPECT_EQ(readAll(roadmapPath(root)), before);
+}

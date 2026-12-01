@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`roadmap_log`'s `amend_field`, `amend_field_batch`, `amend_batch`, `replace_text` and section moves answer `project_not_registered` on a project with no store row, and name `roadmap_migrate`, as the other store-only ops do.** (ANTS-7167)
+
 - **`roadmap_log op:append_batch` reads the roadmap file once per call instead of twice.** (ANTS-7166)
 
 - **The audit's test-health check counts Jest's test.only and test.skip, and it.only or describe.only at the start of a line.** (ANTS-7163)
