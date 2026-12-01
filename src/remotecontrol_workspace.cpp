@@ -58,11 +58,6 @@ using namespace rcdetail;  // ANTS-3833
 // Stderr capped at 4 KiB and surfaced only in the ok:false branch
 // to avoid path enumeration on the ok:true path (INV-8).
 namespace rcdetail {
-// Declarations only; both overloads are defined in remotecontrol_feedback.cpp,
-// next to the rest of the git_state helpers.
-QString resolveRootCanonical(const ants::RootProvider *roots);
-// ANTS-1391 — read-verb overload.
-QString resolveRootCanonical(const ants::RootProvider *roots, const QJsonObject &req);
 // ANTS-1565: default budget raised from 2 s (ANTS-1248) to 5 s — the
 // pre-rg setup (gitignore parse, glob expansion, ANTS-1501 dedup
 // grouping) is a fixed-cost floor that left the original 2 s ceiling

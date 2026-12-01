@@ -14,8 +14,6 @@
 #include "roadmaplinks.h"   // ANTS-4079
 #include "readregion.h"   // ANTS-4949 — the shared section-slug ranker
 #include "roadmapmigrate.h"  // ANTS-6737 — kUnversionedArchive
-#include <limits>
-#include <tuple>
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
