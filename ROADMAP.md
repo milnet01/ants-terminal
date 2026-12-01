@@ -120994,6 +120994,15 @@ reports are asked for separately, each time.
   provenance labels (3368), the INV-N placeholder (1154). ANTS-1154 also
   names Config::roadmapScrollAnchor; the key is roadmapScrollAnchors.
   Next: run the probe tally and pick untouched shipped specs.
+  2026-12-01 (session 366), seventh batch: 708 left. Done ANTS-1111,
+  1116, 1150, 1279 (Status opens superseded), 1284 (0.7.92), 1855
+  (0.7.93), 3448, 3504 (0.7.100), 4977 (0.7.112), 5315 (0.7.115). What
+  stays is correct: names tagged removed or not built, placeholders and
+  a commit hash (5315), sample values quoted from RetroDB (5315).
+  ANTS-1150 still cites auditdialog.cpp line numbers the checker does
+  not read; ANTS-3504 § 4 still lists compact_resolved test rows. A
+  helper replaced a code name with a plain word in 1284; restored to
+  Tracker::baselineFor.
   **Layman:** Many design documents still mention test files and code names that were renamed or never built, so they no longer describe the program truthfully.
   Kind: doc-fix.
   Source: split from ANTS-4994, 2026-11-21.
