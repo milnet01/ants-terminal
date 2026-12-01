@@ -121003,6 +121003,14 @@ reports are asked for separately, each time.
   not read; ANTS-3504 § 4 still lists compact_resolved test rows. A
   helper replaced a code name with a plain word in 1284; restored to
   Tracker::baselineFor.
+  2026-12-01 (session 366), eighth batch: 692 left. Done ANTS-1113,
+  1117, 1236, 1252 (0.7.87), 1283, 1295, 1357 (0.7.92), 1436, 1630
+  (Status opens superseded), 2132 (0.7.107), 2161 (0.7.97), 3600
+  (0.7.102), 3636. What stays is correct: tagged names, an external URL
+  (1252), Qt's NativeText (1236), example values and placeholders (1436,
+  3600, 3636). Left for later: ANTS-1357 § 4 still names
+  processToolsCall and onMcpConnection line numbers; ANTS-1113 still
+  describes the removed debt_sweep verbs as live.
   **Layman:** Many design documents still mention test files and code names that were renamed or never built, so they no longer describe the program truthfully.
   Kind: doc-fix.
   Source: split from ANTS-4994, 2026-11-21.
