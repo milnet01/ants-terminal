@@ -754,6 +754,9 @@ struct RlFlipReplyArgs {
     qint64  bytes = 0;                  // the would-be size, on a dry run
 };
 QJsonObject rlFlipReply(const RlFlipReplyArgs &a);
+// ANTS-6874 — why a line_range locator is refused on a store-backed roadmap,
+// which has no lines to range over (ANTS-4485 INV-6). Code: locator_unsupported.
+QString rlStoreLineRangeMessage();
 int appendBodyNote(QStringList &lines, int headlineLine, const QString &note, bool *alreadyPresent = nullptr);
 // Returns hits, or -1 when the unique hit was DECLINED because a continuation
 // line of its span carries structure a re-flow would destroy (ANTS-4612) —

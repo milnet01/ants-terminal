@@ -223,6 +223,18 @@ QString formatPassBlock(const QString &pass, const QString &headline,
     return out;
 }
 
+WriteResult findPass(const QString &markdown,
+                     const QString &locatorId,
+                     const QString &locatorHeadline) {
+    WriteResult r;
+    r.headingLine = locatePass(markdown.split(QChar('\n')), locatorId,
+                               locatorHeadline, &r.matchedId, &r.matchedHeadline);
+    r.ok = r.headingLine >= 0;
+    if (!r.ok)
+        r.code = QStringLiteral("bullet_not_found");
+    return r;
+}
+
 WriteResult flipPassStatus(const QString &markdown,
                            const QString &locatorId,
                            const QString &locatorHeadline,

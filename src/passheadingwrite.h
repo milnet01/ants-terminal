@@ -95,6 +95,14 @@ WriteResult annotatePass(const QString &markdown,
                          const QString &locatorHeadline,
                          const QString &note);
 
+// ANTS-6874 — locate the pass (same rule as flipPassStatus) and edit nothing:
+// fills ok, code, matchedId, matchedHeadline and headingLine; markdown stays
+// empty. For a store write, which edits the store, not the file.
+// code: bullet_not_found.
+WriteResult findPass(const QString &markdown,
+                     const QString &locatorId,
+                     const QString &locatorHeadline);
+
 // ANTS-5395 — the store route's two body edits, for a pass block's BODY
 // (everything under its heading, as the store holds it).
 // Inserts `note` after the body's last content line, above a trailing

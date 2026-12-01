@@ -766,8 +766,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
         if (writeTarget && hasRange && locId.isEmpty() &&
             locAnchor.isEmpty() && locHeadline.isEmpty()) {
             skip(li, QStringLiteral("locator_unsupported"),
-                 QStringLiteral("line_range cannot be served by this project's "
-                                "roadmap store — locate by id or headline"));
+                 rlStoreLineRangeMessage());
             continue;
         }
 

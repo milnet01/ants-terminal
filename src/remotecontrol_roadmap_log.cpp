@@ -1758,6 +1758,29 @@ QJsonDocument rlStoreFlipOrAnnotate(const RlStoreFlipCall &c) {
     return QJsonDocument(env);
 }
 
+QJsonDocument rlRefuseStoreLocator() {
+    return rlErr(QStringLiteral("locator_unsupported"),
+                 QStringLiteral("roadmap_log: ") + rlStoreLineRangeMessage());
+}
+
+// ANTS-6874 — locate a pass in a store-backed pass-headings roadmap's file,
+// for flip's and amend_body's store writes. Fills *id and *headline, or
+// *refusal, and says which.
+bool rlLocatePassInStore(const QString &markdown, const QString &locId,
+                         const QString &locHeadline, QString *id,
+                         QString *headline, QJsonDocument *refusal) {
+    const PassHeadingWrite::WriteResult hit =
+        PassHeadingWrite::findPass(markdown, locId, locHeadline);
+    if (!hit.ok) {
+        *refusal = rlErr(hit.code,
+            QStringLiteral("roadmap_log: no pass matched the locator"));
+        return false;
+    }
+    *id       = hit.matchedId;
+    *headline = hit.matchedHeadline;
+    return true;
+}
+
 // ANTS-6953 — the one ants-v1 file locate, for flip's and amend_body's
 // pure-ants-v1 and mixed-file paths: an id matches the `[ID]` bracket, else a
 // non-empty headline matches by normalised hash. An empty locator matches
@@ -1780,6 +1803,11 @@ QVector<int> rlAntsV1Matches(const QVector<AntsV1Bullet> &v1bullets,
 }
 
 }  // namespace
+
+QString rcdetail::rlStoreLineRangeMessage() {
+    return QStringLiteral("line_range cannot be served by this project's "
+                          "roadmap store — locate by id or headline");
+}
 
 QJsonObject rcdetail::rlFlipReply(const RlFlipReplyArgs &a) {
     QJsonObject out;
@@ -2036,10 +2064,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
     // is GFM / ants-v1, or a STORE-served pass-headings roadmap (ANTS-5334).
     if (passStoreTarget) {
         if (lineRangeOnly)   // ANTS-4485 INV-6
-            return rlErr(QStringLiteral("locator_unsupported"),
-                QStringLiteral("roadmap_log: line_range cannot be served by "
-                               "this project's roadmap store — locate by id "
-                               "or headline"));
+            return rlRefuseStoreLocator();
         // A pass has no anchor: it is addressed by its synthesised PASS-N-M id
         // or its heading tail, the pass writer's own locate rule.
         if (!locAnchor.isEmpty())
@@ -2055,19 +2080,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
             passStoreTarget->store->findItem(passStoreTarget->projectId, locId)) {
             passId = locId;
         } else {
-            // Only the locate is used. The markdown these compute is discarded:
-            // the store is written, and its render publishes the file.
-            const PassHeadingWrite::WriteResult passHit = annotateMode
-                ? PassHeadingWrite::annotatePass(markdown, locId, locHeadline, note)
-                : PassHeadingWrite::flipPassStatus(
-                      markdown, locId, locHeadline,
-                      PassHeadingWrite::passStatusKeyword(targetStatusWord));
-            if (!passHit.ok)
-                return rlErr(passHit.code.isEmpty() ? QStringLiteral("bullet_not_found")
-                                                    : passHit.code,
-                    QStringLiteral("roadmap_log: no pass matched the locator"));
-            passId       = passHit.matchedId;
-            passHeadline = passHit.matchedHeadline;
+            QJsonDocument refusal;
+            if (!rlLocatePassInStore(markdown, locId, locHeadline, &passId,
+                                     &passHeadline, &refusal))
+                return refusal;
         }
         return rlStoreFlipOrAnnotate({
             .req = &req, .store = passStoreTarget->store,
@@ -2103,10 +2119,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
             return QJsonDocument(refusal);
         if (target) {
             if (lineRangeOnly)
-                return rlErr(QStringLiteral("locator_unsupported"),
-                    QStringLiteral("roadmap_log: line_range cannot be served by "
-                                   "this project's roadmap store — locate by id "
-                                   "or headline"));
+                return rlRefuseStoreLocator();
             const QVector<AntsV1Bullet> fileBullets = walkAntsV1Bullets(lines);
             QStringList fileIds, fileHeads;
             for (const AntsV1Bullet &b : fileBullets) {
@@ -3149,25 +3162,16 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
     bool storeLocated = false;
     if (passStoreTarget) {
         if (lineRangeOnly)   // ANTS-4485 INV-6
-            return rlErr(QStringLiteral("locator_unsupported"),
-                QStringLiteral("roadmap_log: line_range cannot be served by "
-                               "this project's roadmap store — locate by id "
-                               "or headline"));
+            return rlRefuseStoreLocator();
         if (!locAnchor.isEmpty())
             return rlErr(QStringLiteral("bad_op_combo"),
                 QStringLiteral("roadmap_log: a pass-headings roadmap has no "
                                "anchors — address the pass by `id` (PASS-N-M) "
                                "or `headline`"));
-        // Only the locate is used; the markdown it computes is discarded.
-        const PassHeadingWrite::WriteResult passHit =
-            PassHeadingWrite::flipPassStatus(markdown, locId, locHeadline,
-                PassHeadingWrite::passStatusKeyword(QStringLiteral("planned")));
-        if (!passHit.ok)
-            return rlErr(passHit.code.isEmpty() ? QStringLiteral("bullet_not_found")
-                                                : passHit.code,
-                QStringLiteral("roadmap_log: no pass matched the locator"));
-        matchedId       = passHit.matchedId;
-        matchedHeadline = passHit.matchedHeadline;
+        QJsonDocument refusal;
+        if (!rlLocatePassInStore(markdown, locId, locHeadline, &matchedId,
+                                 &matchedHeadline, &refusal))
+            return refusal;
         format          = QStringLiteral("pass-headings");
         storeLocated    = true;
     } else if (locAnchor.isEmpty() &&
@@ -3182,10 +3186,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
             return QJsonDocument(refusal);
         if (target) {
             if (lineRangeOnly)
-                return rlErr(QStringLiteral("locator_unsupported"),
-                    QStringLiteral("roadmap_log: line_range cannot be served by "
-                                   "this project's roadmap store — locate by id "
-                                   "or headline"));
+                return rlRefuseStoreLocator();
             QStringList fileIds, fileHeads;
             for (const AntsV1Bullet &b : walkAntsV1Bullets(lines)) {
                 fileIds << b.id;
