@@ -1,6 +1,6 @@
 # ANTS-1330 — floating prompt-jump chips in scrollback
 
-**Status:** Implemented (2026-07-13) — design cold-eyes-clean (5 loops, §5);
+**Status:** shipped in 0.7.100 (2026-07-22) — design cold-eyes-clean (5 loops, §5);
 shipped as the `m_promptPrevBtn`/`m_promptNextBtn` chips in `TerminalWidget`
 (constructor + `styleScrollToBottomButton` + `updateScrollToBottomButton`),
 reusing `navigatePrompt(∓1)`. Test-first: `tests/features/prompt_jump_chip/`
@@ -133,9 +133,9 @@ already-computed local `x` and `y`** (`terminalwidget.cpp:4747-4749`:
 from that shared base with a 40 px stride (32 px chip + 8 px gap):
 
 ```
-scroll-to-bottom : move(x, y)          [ ▼ ] bottom (unchanged)
-prompt-next      : move(x, y - 40)      [ ↓ ]
-prompt-prev      : move(x, y - 80)      [ ↑ ] top
+m_scrollToBottomBtn : move(x, y)          [ ▼ ] bottom (unchanged)
+m_promptNextBtn     : move(x, y - 40)      [ ↓ ]
+m_promptPrevBtn     : move(x, y - 80)      [ ↑ ] top
 ```
 
 Reusing `x`/`y` rather than re-deriving `width()`/`height()` per chip is the
@@ -171,7 +171,7 @@ the chips hidden.
 
 **Short terminal / search-open overflow** — on a terminal too short for the
 three-chip stack (`height() < ~132 px`, less again with the search bar open),
-the top (`prompt-prev`) chip's `y - 80` approaches or crosses 0 and it clips
+the top (`m_promptPrevBtn`) chip's `y - 80` approaches or crosses 0 and it clips
 against the widget's top edge. This is declared **out of scope**. Such a
 window is already below a usable terminal size; the degradation is graceful
 (Qt clips the child to the parent bounds — no crash, no overlap of the lower

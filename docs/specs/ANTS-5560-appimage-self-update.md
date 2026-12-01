@@ -1,6 +1,6 @@
 # ANTS-5560 — The AppImage updates itself
 
-**Status:** accepted (2026-09-29), review-contract loops 1 + 2 folded, cap reached.
+**Status:** shipped in 0.7.112 (2026-09-30), review-contract loops 1 + 2 folded, cap reached.
 **Kind:** feature.
 **Source:** ROADMAP.md ANTS-5560 (user-request-2026-09-29; decisions and the finbreak research recorded in the item's 2026-09-29 notes).
 **Composes with:** `tests/features/update_available_menubar/spec.md` (the menu-bar indicator this reuses), ANTS-1318 (release channels in `release.yml`), finbreak's `docs/specs/FIBR-0054.md` (the design this follows).

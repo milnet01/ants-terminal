@@ -1,6 +1,6 @@
 # ANTS-6245 — Finish a timed-out plain-text search through the git index
 
-**Status:** implemented (2026-11-13).
+**Status:** shipped in 0.7.116 (2026-11-24).
 **Kind:** perf.
 **Source:** ROADMAP ANTS-6245 (ANTS-5323 follow-up 2026-10-24; five peer reports).
 **Composes with:** ANTS-1248 (`workspace_search`), ANTS-1565 (its wall budget), ANTS-5323 (`truncated_reason`).

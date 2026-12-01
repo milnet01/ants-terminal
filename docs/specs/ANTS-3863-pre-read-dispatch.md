@@ -1,8 +1,8 @@
 # ANTS-3863 — dispatch before reading, so a migrated project never loads its `ROADMAP.md` body to dispatch
 
-**Status:** accepted (2026-08-08) — rule-14 gate run to its 3-loop cap,
-converged, nothing verified left unfixed and no deferred tail. Ready to
-implement; no further review gate is owed.
+**Status:** shipped in 0.7.106 (2026-08-26) — rule-14 gate run to its 3-loop cap,
+converged, nothing verified left unfixed and no deferred tail. No further
+review gate is owed.
 
 <!--
 ANTS-3863: this line read "spec draft (2026-08-08)" until 2026-08-17, while the

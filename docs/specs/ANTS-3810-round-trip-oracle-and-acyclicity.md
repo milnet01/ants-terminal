@@ -1,6 +1,6 @@
 # ANTS-3810 — the round-trip oracle, and whole-store relationship acyclicity
 
-**Status:** **implemented (2026-10-02)** — `tests/features/roadmap_round_trip/`,
+**Status:** **shipped in 0.7.114 (2026-10-12)** — `tests/features/roadmap_round_trip/`,
 the four `RoadmapRoundTrip` cases, each shown red against its mutation. An
 earlier `implemented` (ANTS-4135, 2026-08-15) counted ANTS-3761's export
 round-trip tests, which use the same invariant numbers; nothing had been built. Accepted (2026-08-04) — rule-14 gate run to its 3-loop cap, no
@@ -9,7 +9,7 @@ themselves cold-read**, which is what the cap means; and collateral outran draft
 defects for two loops, so a further split is available and is the user's call.
 The loop log carries the numbers. **Amended 2026-10-02** — § 2.2's checker
 reads through `edgesOfType()`, `listProjects()`, `listItems()` and a new
-`unresolvedEdgeCount()`, not the private `db()`; § 7 to match. Gated by review-contract loops 4–5, capped; ready to implement. The same run moved `rel` records into the oracle's compared set (§ 2.1.1).
+`unresolvedEdgeCount()`, not the private `db()`; § 7 to match. Gated by review-contract loops 4–5, capped. The same run moved `rel` records into the oracle's compared set (§ 2.1.1).
 **Kind:** test.
 **Source:** ROADMAP.md ANTS-3810 (ANTS-3793 cold-eyes loop-3 split, 2026-08-03).
 Split from the 934-line umbrella `docs/specs/ANTS-3793-roadmap-consumer-cutover.md`,

@@ -1,7 +1,7 @@
 <!-- ants-spec-format: 1 -->
 # ANTS-5503 — Teach `test_results` and `focused_test` pytest, jest, vitest, cargo and go
 
-**Status:** shipped (2026-10-21).
+**Status:** shipped in 0.7.115 (2026-10-30).
 **Kind:** feature.
 **Source:** ROADMAP.md ANTS-5503 (claude-config joint review 2026-09-27, A2).
 **Pairs with:** ANTS-1300 (`test_results`), ANTS-1302 (`focused_test`).

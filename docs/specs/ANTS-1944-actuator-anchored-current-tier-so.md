@@ -1,6 +1,6 @@
 # ANTS-1944 — Actuator-anchored current-tier so the auto-switcher stops thrashing on a stale transcript
 
-**Status:** ready for implementation (cold-eyes clean 2026-06-02).
+**Status:** shipped in 0.7.94 (2026-06-04); cold-eyes clean 2026-06-02.
 **Kind:** fix.
 **Source:** user-report-2026-06-02 (observed `/model sonnet` × 8 at 100 % context).
 **Pairs with:** ANTS-1916 (the user-`/model` current-model read this must not regress; no standalone spec — landed under the comment block at `modelrecommender.cpp:246-252`).
@@ -112,7 +112,7 @@ In `score()` (`modelrecommender.cpp`), the two fields are populated on the local
   duplication is accepted because the "logic" is a single stdlib call with one
   validity guard — below the bar where extracting a shared helper pays for the
   module coupling it would impose on the leaf scorer. If a fourth site appears,
-  promote it to a Qt6::Core-only `isotime.h` leaf header instead.
+  promote it to a Qt6::Core-only `isotime.h` (not built) leaf header instead.
 - When the ANTS-1916 branch overrides `currentModel` with `pendingModelTier`
   (`:251-252`), set `def.currentModelFromCommand = true`. The flag alone marks it
   authoritative — no command timestamp is needed (and `local_command` events are

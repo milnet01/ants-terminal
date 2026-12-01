@@ -1,6 +1,6 @@
 # ANTS-3572 — MCP tokens-saved status-bar chip + persisted month / YTD / all-time aggregate
 
-**Status:** implemented + shipped (2026-07-18); cold-eyes converged (4 loops). Full
+**Status:** shipped in 0.7.101 (2026-07-29); cold-eyes converged (4 loops). Full
 suite green (2758/2758). Loop log at end (§ 10).
 **Kind:** feature.
 **Source:** ROADMAP.md ANTS-3572 (`📊 Claude Code token-usage tracking + reports`
@@ -94,8 +94,8 @@ next to the context-% bar (`m_contextBar`, built at
   ```
   with a trailing `net of <N> wasted on failed
   calls` line **only when** the session's failed-byte waste
-  (`totalFailedBytes/4`, where 4 is the engine's `kCharsPerToken`; § 2.2) is
-  non-zero. The "since" date is the **first-fold** date (§ 2.3), not any ship
+  (`totalFailedBytes` divided by the engine's `kCharsPerToken`; § 2.2) is
+  non-zero. That line is removed (ANTS-3579); the tooltip no longer shows failed-call waste. The "since" date is the **first-fold** date (§ 2.3), not any ship
   date. `setAccessibleName` /
   `setAccessibleDescription` kept in sync (documentation.md § 7). Note the pill
   *face* shows the live session only; the cumulative month / YTD / all-time figures
@@ -421,8 +421,8 @@ calls `TokenUsageEngine::humanizeCount(...)`.
 
 - **INV-12 — Aggregate is gross saved; failed-waste is session-only.** The
   monthly/YTD/all-time buckets accumulate `tokenUsageReport(false).totalSaved`
-  (gross, floored at 0). The failed-call waste (`totalFailedBytes/4`) is surfaced
-  only in the live tooltip's "net of …" clause, never persisted — so the stored
+  (gross, floored at 0). The failed-call waste (`totalFailedBytes` divided by `kCharsPerToken`) is never
+  persisted, and the live tooltip's "net of …" clause is removed (ANTS-3579) — so the stored
   periods are a single consistent gross-saved series. *Documented.*
 
 ## 4. Failure modes

@@ -1,6 +1,6 @@
 # ANTS-1462 — `roadmap_query` header-inventory fallback for non-bullet roadmaps
 
-**Status:** in flight (Bundle E follow-up, 2026-05-17).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** enhancement.
 **Lanes:** `remotecontrol` (cmdRoadmapQuery, both bullets-mode +
 section_index-mode emission paths).
@@ -131,12 +131,10 @@ fourth test, `Inv4HeaderInventoryFallback`, source-grep against
 - The bounded slice also still contains `unrecognised_format`
   (HI-5 — the refusal arm for the no-headings case stays).
 
-The `kMaxBound` ceiling in
-`tests/features/mcp_roadmap_unrecognised_format/test_*.cpp:52`
-(currently 32 KB after ANTS-1436) will need a bump in line
-with the fallback path's ~1.5 KB addition. Bump to 40 KB with
-an updated comment citing ANTS-1462 alongside the prior
-ANTS-1436/1437/1438 lineage.
+The `kMaxBound` size ceiling (removed in ANTS-3633) no longer
+exists in
+`tests/features/mcp_roadmap_unrecognised_format/test_mcp_roadmap_unrecognised_format.cpp`,
+so the fallback path's added size needs no bump.
 
 ## Out of scope
 

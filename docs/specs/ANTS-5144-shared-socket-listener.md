@@ -1,6 +1,6 @@
 # ANTS-5144 — One socket listener per path, shared by every window
 
-**Status:** accepted (2026-09-13), review-contract loops 1 + 2 folded; cap
+**Status:** shipped in 0.7.110 (2026-09-22), review-contract loops 1 + 2 folded; cap
 reached.
 **Kind:** fix.
 **Source:** ROADMAP.md ANTS-5144 (in-session-2026-09-13, ANTS-5121

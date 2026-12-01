@@ -1,6 +1,6 @@
 # ANTS-2129 — `audit_falsepos_log` MCP write verb (false-positive ledger)
 
-**Status:** implemented + shipped (2026-06-15); accepted after cold-eyes loops 1–6. See tests/features/audit_falsepos_log/ + the audit-false-positives.md / audit-skill updates.
+**Status:** shipped in 0.7.97 (2026-06-24); accepted after cold-eyes loops 1–6. See tests/features/audit_falsepos_log/ + the audit-false-positives.md / audit-skill updates.
 **Kind:** feature.
 **Source:** ROADMAP.md ANTS-2129 (cross-session-2026-06-12 DOOM; carve-out of ANTS-2106 idea 3).
 **Composes with:** ANTS-1457 (the `.ants_review_falsepos.jsonl` read side + standard whose model this mirrors); ANTS-1962 (`feedback_log`, the nearest write-verb sibling — its `QSaveFile` mechanism is deliberately **not** reused; § 2.4).
@@ -266,7 +266,7 @@ Refusal: `{ok:false, code, error}` with `code` ∈ {`bad_args`, `no_project`,
   (the observable contract of the `QIODevice::Append` /
   `O_WRONLY|O_CREAT|O_APPEND` mechanism in § 2.4 — the "no read-modify-write"
   property is the *mechanism*, stated there, not a black-box-testable claim
-  here). *Test:* append to a pre-populated ledger; `bytes_before` of the file
+  here). *Test:* append to a pre-populated ledger; the prior bytes of the file (`afterA` in `AppendIsStrictSuffix`)
   are byte-identical and the appended record is the remaining suffix
   (`audit_falsepos_log` INV-1).
 - **INV-2** — each appended record is bracketed by a leading `\n` and a

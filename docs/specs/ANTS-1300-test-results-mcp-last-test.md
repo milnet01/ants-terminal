@@ -1,14 +1,13 @@
 # ANTS-1300 — `test_results` MCP — last test run summary + failure excerpts
 
-**Status:** spec draft (2026-05-19).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1300 (mcp-general-claude-code-workflows-2026-05-13,
 pull 34 of the post-1308 bundle plan; sibling of ANTS-1299).
 **Pairs with:** ANTS-1299 (`build_status` — sibling tool, same
 `.audit_cache/` cache directory, same record/read op shape).
-ANTS-1310 (`validate_commit`, future — no spec yet, ROADMAP
-entry only) is the planned wrapper that will gate a commit on
-both caches reading clean.
+ANTS-1310 (`validate_commit`, not built; the roadmap item is dropped)
+was to be a wrapper that gates a commit on both caches reading clean.
 **Extended by:** ANTS-5503 (`ANTS-5503-multi-runner-tests.md`) — pytest,
 jest, vitest, cargo and go beside ctest.
 

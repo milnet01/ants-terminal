@@ -1,6 +1,6 @@
 # ANTS-1306 — `task_priors` MCP — bundled context for a task description
 
-**Status:** spec draft (2026-05-20).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** implement.
 **Source:** indie-review-2026-05-13 (roadmap bundle plan pull 37).
 

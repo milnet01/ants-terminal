@@ -1,6 +1,6 @@
 # ANTS-4932 — Serve the project-scoped MCP verbs from a standalone process
 
-**Status:** accepted (2026-09-24).
+**Status:** shipped in 0.7.112 (2026-09-30).
 **Kind:** refactor.
 **Source:** ROADMAP.md ANTS-4932 (user-request-2026-09-07; measurements and
 four design decisions recorded on the item 2026-09-21; two further forks

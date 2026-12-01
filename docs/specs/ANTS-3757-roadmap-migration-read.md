@@ -1,6 +1,6 @@
 # ANTS-3757 — Roadmap migration, read half: parsing the corpus into a plan
 
-**Status:** implemented (2026-07-31) — `src/roadmapmigrate.{h,cpp}` in `ants_core_lib`, behind `tests/features/roadmap_migrate_read/`. ANTS-3765 owns the load half.
+**Status:** shipped in 0.7.104 (2026-08-12) — `src/roadmapmigrate.{h,cpp}` in `ants_core_lib`, behind `tests/features/roadmap_migrate_read/`. ANTS-3765 owns the load half.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-3757 (ANTS-3753 split, spec seam 2 of 3; read/load split 2026-07-31).
 **Blocked by:** [ANTS-3764](../../ROADMAP.md) (the reader extraction), [ANTS-3756](ANTS-3756-roadmap-store-schema.md) (the field vocabulary a plan is written against).
@@ -431,8 +431,8 @@ Two rules the corpus forced that the model does not state:
   ```bash
   # run from /mnt/Games/Scripts/Linux — prints: headings, Status lines,
   # headings with none, lines before the first heading, extra lines in a block.
-  # The Status pattern is the shipped reader's own (roadmapdialog.cpp
-  # rxStatusLine): `[-*]`, optional space before `**`, case-insensitive.
+  # The Status pattern is the shipped reader's own (roadmapparse.cpp
+  # passStatusLinePattern()): `[-*]`, optional space before `**`, case-insensitive.
   python3 - RetroDB/roadmap.md <<'EOF'
   import re,sys
   L=open(sys.argv[1],encoding='utf-8',errors='replace').read().split('\n')
@@ -613,10 +613,10 @@ kills the second — the reader's vocabulary has always been **total**:
 Migration uses **this table and no other**, and it applies the shipped reader's
 own matching rather than a second one. That matters because an earlier draft
 proposed adding a case-fold and a leading-`*` strip on the grounds the reader
-lacked both — **it has both already**, verified in `src/roadmapdialog.cpp`:
-`rxStatusLine` is built with `QRegularExpression::CaseInsensitiveOption`, its
-optional leading group `([^\sA-Za-z0-9_-]+)?` absorbs the `**` in the corpus's
-`**un-gated (2026-07-05).**`, and the captured keyword is `.toLower()`-ed before
+lacked both — **it has both already**, verified in `src/roadmapparse.cpp`:
+`passStatusLinePattern()` is built with `QRegularExpression::CaseInsensitiveOption`,
+the optional leading group `([^\sA-Za-z0-9_-]+)?` of `passStatusValuePattern()` absorbs the `**` in the corpus's
+`**un-gated (2026-07-05).**`, and `passStatusKeywordIn()` lowercases the captured keyword before
 comparison. The proposed divergence did not exist, so there is none to declare
 and none for § 7 to cost.
 

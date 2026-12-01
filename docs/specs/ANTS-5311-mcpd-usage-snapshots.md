@@ -1,6 +1,6 @@
 # ANTS-5311 — Count the calls `ants-mcpd` serves in `token_usage` and the savings chip
 
-**Status:** accepted (2026-09-26), review-contract loops 1 + 2 folded, cap reached.
+**Status:** shipped in 0.7.112 (2026-09-30), review-contract loops 1 + 2 folded, cap reached.
 **Kind:** enhancement.
 **Source:** ROADMAP.md ANTS-5311 (review-contract-ANTS-4932-loop-2; deferred from `docs/specs/ANTS-4932-standalone-mcp-server.md` § 2.3).
 **Composes with:** ANTS-1284 (`token_usage`), ANTS-3572 (saved-token aggregate + chip), ANTS-3579 (per-project chip).

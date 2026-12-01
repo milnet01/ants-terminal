@@ -1,6 +1,6 @@
 # ANTS-1721 — `ColdEyesDialog`: native in-app documentation review
 
-**Status:** shipped 2026-05-21 (TDD; `tests/features/cold_eyes_dialog/` INV-1..8 green). Accepted via cold-eyes loop 1 + user sign-off (2026-05-21). Loop log § end.
+**Status:** shipped in 0.7.93 (2026-05-28) (TDD; `tests/features/cold_eyes_dialog/` INV-1..8 green). Accepted via cold-eyes loop 1 + user sign-off (2026-05-21). Loop log § end.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1721 (user-request-2026-05-21).
 **Blocked by:** ANTS-1727 (review-dialog foundation — `ReviewDialogBase`,
@@ -127,9 +127,10 @@ user-selected modes, both built from the base helpers:
   actionable, allocatedIds, dateIso)` (`src/coldeyesengine.h:177-180`)
   → `insertFoldInBlock(activeReleaseHeading(), block)`.
 - **Narrative** — a free-text prose block the user writes (grouped
-  Closed-inline / Deferred / False-positives), rendered via
-  `templateColdEyesFoldInBlockFreeform` (`src/coldeyesengine.h:188-190`)
-  and `insertFoldInBlock`'d under `activeReleaseHeading()` with **no**
+  Closed-inline / Deferred / False-positives), wrapped by
+  `performFoldIn` itself under a `### 📝 Cold-eyes <date>` heading
+  (`templateColdEyesFoldInBlockFreeform` not built) and
+  `insertFoldInBlock`'d under `activeReleaseHeading()` with **no**
   ID allocation.
 
 ## 3. Invariants

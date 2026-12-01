@@ -1,6 +1,6 @@
 # ANTS-1634 — cold_eyes_partition UX polish (sparse_partition_hint + audit-infra lane + prior_loop_fixes)
 
-**Status:** shipped (parts a + b + c all complete)
+**Status:** shipped in 0.7.92 (2026-05-20), parts a + b + c
 **Kind:** enhancement
 **Source:** cross-session-reports-2026-05-18 (RetroDB Obs B + Obs G, Vestige
 3D_Engine #15, RetroArch /cold-eyes audit-infra)
@@ -38,7 +38,7 @@ Three small ergonomic asks observed across four cross-session reports:
 
 ### 2.1 Part (a): extend `sparse_partition_hint`
 
-`remotecontrol.cpp::cmdColdEyesPartition` extends the hint string from
+`remotecontrol_coldeyes.cpp::cmdColdEyesPartition` extends the hint string from
 
 > "Default scope returned N lane(s). Check that the project root carries
 > CLAUDE.md / README.md / ROADMAP.md / CHANGELOG.md (case-insensitive
@@ -209,7 +209,7 @@ Extended `tests/features/cold_eyes_engine/test_cold_eyes_engine.cpp`:
 Extended `tests/features/mcp_cold_eyes/test_mcp_cold_eyes.cpp`:
 
 - `Ants1634SparsePartitionHintMentionsBriefAndOverride` (INV-1, INV-2)
-  — source-grep on `remotecontrol.cpp`'s sparse-partition hint block
+  — source-grep on `remotecontrol_coldeyes.cpp`'s sparse-partition hint block
   for the literal substrings `"cold_eyes_brief"`, `"ANTS-1508"`,
   `".cold-eyes/partition.json"`, `"ANTS-1412"`.
 
@@ -232,7 +232,7 @@ Extended `tests/features/mcp_cold_eyes/test_mcp_cold_eyes.cpp`:
 - Engine: one new helper (`scanAuditInfra` ~25 LOC) + one call site
   in `derivePartition`. Cost: 1-3 `QDir::entryList` calls per
   `derivePartition` run (cached via the engine's existing 5 s mtime
-  cache at `remotecontrol.cpp:m_coldEyesCacheStampMs`).
+  cache at `remotecontrol_coldeyes.cpp:m_coldEyesCacheStampMs`).
 - MCP envelope: hint string grows by ~140 bytes when sparse path
   fires (rare — by construction, only when ≤ 1 lane in default scope).
 - No new state; lane plugs into the existing `result.lanes` vector.

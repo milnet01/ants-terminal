@@ -1,6 +1,6 @@
 # ANTS-1305 — `similar_code` MCP — pattern matcher for existing project shapes
 
-**Status:** spec draft (2026-05-20).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** implement.
 **Source:** indie-review-2026-05-13 (roadmap bundle plan pull 39).
 
@@ -271,7 +271,7 @@ ANTS-1404 before the handler runs, when `caller_cwd` is absent.)
 - Worst-case heap: `K` matches × (≤ 1 KiB) + one file's outline
   (≤ 1000 symbols × ~1 KiB FileOutline cap) ≈ ≤ ~2 MiB transient; the
   outline is freed before the next file. `max_results` is the only
-  result-side knob; `max_files` bounds the walk.
+  result-side knob; `maxFiles` (a lib option, not a tool argument) bounds the walk.
 - Time: streamed single pass per file, bounded by `maxFiles`. On this
   repo's ~350 source files a query is well under ~100 ms (FileOutline
   per-file cost × file count).

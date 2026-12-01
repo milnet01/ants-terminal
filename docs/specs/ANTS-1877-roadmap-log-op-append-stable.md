@@ -1,6 +1,6 @@
 # ANTS-1877 — `roadmap_log op:append` stable-prefix project hint
 
-**Status:** spec draft, cold-eyes loops 1 + 2 folded (2026-05-26).
+**Status:** shipped in 0.7.93 (2026-05-28; from the release tag, no CHANGELOG entry names it), cold-eyes loops 1 + 2 folded.
 **Kind:** enhancement.
 **Source:** ROADMAP.md ANTS-1877 (vestige-feedback-2026-05-26 Obs
 #20).

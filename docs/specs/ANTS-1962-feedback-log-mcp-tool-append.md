@@ -1,7 +1,7 @@
 # ANTS-1962 — `feedback_log` MCP tool (append to a `*_Ants_MCP_Feedback.md` file)
 
 **Note (ANTS-4513, 2026-11-04):** each write now commits to the roadmap store first, and the file is rewritten from it as a read-only export. The invariants are otherwise unchanged.
-**Status:** accepted (2026-06-03) — implemented on main, feature tests green (cold-eyes loops 1–4 folded). Amended 2026-06-30 (ANTS-3376 default-path derivation, INV-15; `dry_run` documented) and re-run through a fresh 4-loop cold-eyes pass — see § 8.
+**Status:** shipped in 0.7.94 (2026-06-04), accepted 2026-06-03; the ANTS-3376 amendment shipped in 0.7.98 (2026-07-09); feature tests green (cold-eyes loops 1–4 folded). Amended 2026-06-30 (ANTS-3376 default-path derivation, INV-15; `dry_run` documented) and re-run through a fresh 4-loop cold-eyes pass — see § 8.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1962 (user-request-2026-06-03).
 **Pairs with:** ANTS-1961 (`feedback_query`, the read counterpart — shares
@@ -55,7 +55,7 @@ QString renderFindingBlock(const QString &date, const QString &sessionLabel,
                            bool h1Heading, const QString &note,
                            const QVector<Finding> &findings);
 QString renderTrackingBlock(const QString &date, const QString &note,
-                            const QVector<TrackingRow> &rows, bool sentinel);
+                            const QVector<TrackingRow> &rows, bool sentinel); // removed in ANTS-4513
 QString skeleton(const QString &projectTitle); // marker + H1 + pointer blockquote
 }
 ```
@@ -244,7 +244,7 @@ End of 2026-06-03 maintainer roadmap-tracking update.
   advances and the delta empties — i.e. the rendered tracking heading
   matches the ANTS-1961 anchor regex exactly (the writer emits precisely
   what the reader recognises). *Test:* T3.
-- **INV-13** — `renderFindingBlock`, `renderTrackingBlock`, and `skeleton`
+- **INV-13** — `renderFindingBlock`, `renderTrackingBlock` (removed in ANTS-4513), and `skeleton`
   are pure functions in `ants_core_lib`, unit-testable without the MCP
   layer. *Test:* T1, T2, T4 drive them directly.
 - **INV-14** — A successful call returns `{ok:true, op, path,

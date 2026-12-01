@@ -1,6 +1,6 @@
 # ANTS-1635 — test_audit_fold_in narrative_mode
 
-**Status:** shipped 2026-05-19 (pull 29 + pull 30 — combined commit)
+**Status:** shipped in 0.7.92 (2026-05-20)
 **Superseded by:** ANTS-5485 (the verb was removed, 2026-10-01).
 **Kind:** enhancement
 **Source:** cross-session report 2026-05-18 (Music Production
@@ -140,11 +140,11 @@ req.narrativeMd   = args.value("narrative_md").toString();
 
 `tests/features/mcp_test_audit_trio/test_mcp_test_audit_trio.cpp`:
 
-- `Ants1635NarrativeModeSchemaAndHandler` — schema declares
-  `narrative_mode` + `narrative_md` props; mainwindow.cpp handler
-  extracts both args.
+- `Ants1635NarrativeModeSchemaAndHandler` (removed in ANTS-5485 with the
+  `test_audit_fold_in` verb; schema declares `narrative_mode` +
+  `narrative_md` props; mainwindow.cpp handler extracts both args).
 
-Total: 5 new tests; full suite 1200/1200 green.
+The other tests above remain.
 
 ## 5. Out of scope
 

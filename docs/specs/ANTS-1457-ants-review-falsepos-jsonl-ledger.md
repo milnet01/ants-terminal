@@ -1,6 +1,6 @@
 # ANTS-1457 — `.ants_review_falsepos.jsonl` ledger + brief-assembly read contract
 
-**Status:** draft → implementation
+**Status:** shipped in 0.7.92 (2026-05-20)
 **Standard:** [`docs/standards/audit-false-positives.md`](../standards/audit-false-positives.md)
 **Reuses:** ANTS-1352 fence-hardening, ANTS-1353 error-code taxonomy
 **Kind:** implement
@@ -48,11 +48,11 @@ re-explain the same rationale every cycle.
   purely additive — no existing on-the-wire consumers
   deserialise this struct other than the test-audit MCP
   provider lambda.
-- **`test_audit_brief` MCP provider — `src/mainwindow.cpp`
+- **`test_audit_brief` MCP provider — `src/mcptoolregistry.cpp`
   lambda registered via `registerToolProvider("test_audit_brief",
   …)`.** There is no `RemoteControl::cmdTestAuditBrief` member —
-  unlike `cold_eyes_brief` and `indie_review_brief`, the
-  test-audit handler is inline. Insert
+  unlike `cold_eyes_brief` (`RemoteControl::cmdColdEyesBrief`) and
+  `indie_review_brief` (removed), the test-audit handler is inline. Insert
   `env["prior_false_positives"] = r.priorFalsePositives;`
   adjacent to the existing `env["pre_pass_findings"]` line.
 
@@ -257,8 +257,8 @@ QJsonArray formatForJsonArray(const QList<LedgerEntry> &entries,
   `BriefResult.priorFalsePositives` via `formatForJsonArray`.
   Per INV-9's bidirectional empty-match, this correctly captures
   both lane-tagged and untagged entries.
-- **INV-22** — `RemoteControl::cmdTestAuditBrief` serialises
-  `priorFalsePositives` into the response under the key
+- **INV-22** — the `test_audit_brief` provider lambda in
+  `src/mcptoolregistry.cpp` serialises `priorFalsePositives` into the response under the key
   `prior_false_positives`.
 
 ### Performance / RAM

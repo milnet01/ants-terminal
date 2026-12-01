@@ -1,6 +1,6 @@
 # ANTS-3663 — `doc_lint`: every deterministic doc check in one call
 
-**Status:** accepted for implementation (2026-07-28). Cold-eyes loops 1–7
+**Status:** shipped in 0.7.109 (2026-09-15). Cold-eyes loops 1–7
 folded; ANTS-3669 merged back. Loop 7 was a consolidation rather than a review —
 § 6's *Accepted residue* names what ships unasserted and why. Amended
 2026-09-28 by ANTS-5506: a sixth checker, `doc_facts` (§ 2.6, INV-22 to
@@ -675,7 +675,7 @@ one `registerToolProvider` with `CallerCwdContract::Required` in
 `tools/list` entry, the token-cost row, the `kindForName` bucket,
 `callerCwdContractFor`, `isEtagSupportedTool`).
 
-**The walk is reused, not cloned — there is no `docLintEnumerate`.**
+**The walk is reused, not cloned: `docLintEnumerate` (not built).**
 `cmdDocLint` calls `RemoteControl::docIntegrityEnumerate` directly, as all three
 shipped siblings do (`cmdDocSymbols`, `cmdSpecLint` — passing `specsDir` — and
 `cmdDocDedup`; the comment beside the last reads "reusing `docIntegrityEnumerate`

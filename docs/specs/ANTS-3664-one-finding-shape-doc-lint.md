@@ -1,7 +1,7 @@
 # ANTS-3664 — one finding shape for the doc-lint verbs
 
-**Status:** spec draft, cold-eyes loop 4 folded and ANTS-3677's tail closed
-(2026-07-28). § 2.4 was added the same day, when the ANTS-3663/3669 split was
+**Status:** shipped in 0.7.102 (2026-08-05; from the release tag, no CHANGELOG entry names it) — `src/docfinding.{h,cpp}`, behind `tests/features/doc_finding/`;
+cold-eyes loop 4 folded and ANTS-3677's tail closed (2026-07-28). § 2.4 was added the same day, when the ANTS-3663/3669 split was
 unwound, making this document the family's wire-convention owner — for the
 finding element and the conventions, **not** for each verb's envelope (§ 2.4's
 closing paragraph draws that line).

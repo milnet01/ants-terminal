@@ -1,6 +1,6 @@
 # ANTS-1303 — `find_definition` + `find_caller` MCP — cheap symbol queries without full LSP
 
-**Status:** spec draft (2026-05-20).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** implement.
 **Source:** indie-review-2026-05-13 (roadmap bundle plan pull 35).
 
@@ -109,10 +109,9 @@ Included files, by extension (lowercased):
 | Lua  | `lua` |
 | Sh   | `sh bash` |
 
-(The Cpp set deliberately extends `fileoutline.cpp`'s `cpp/cc/cxx/h/hpp/hh`
-with `c` and `hxx` so plain C sources and `.hxx` headers are covered —
-a wider net is correct for a tree-wide symbol query than for a
-single-file outline.)
+(The Cpp set is `FileOutline::isCFamilyExt` in `fileoutline.cpp`, shared
+with the outline tool, so plain C sources and `.hxx` headers are covered
+in both.)
 
 In `Auto` (`opts.lang == Lang::Auto`) all four families are scanned;
 with an explicit `opts.lang`, only that family's files. Each emitted

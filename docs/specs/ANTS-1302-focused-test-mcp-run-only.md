@@ -1,6 +1,6 @@
 # ANTS-1302 — `focused_test` MCP — run only the tests touching the changed files
 
-**Status:** spec draft (2026-05-20).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** implement.
 **Source:** indie-review-2026-05-13 (roadmap bundle plan pull 38).
 **Extended by:** ANTS-5503 (`ANTS-5503-multi-runner-tests.md`) — pytest,

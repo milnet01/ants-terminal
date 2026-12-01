@@ -102,6 +102,6 @@ continues to pass.
 - `cmake --build build` succeeds.
 - `ctest --test-dir build` reports 1191 / 1191 pass (1187
   baseline + 4 new INV).
-- `mcp__ants__cold_eyes_brief` envelope carries the new
+- `cold_eyes_brief` envelope carries the new
   `stale_citations[]` field; absent or empty arrays remain
   the common case for healthy docs.

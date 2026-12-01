@@ -1,6 +1,6 @@
 # ANTS-1292 — Split CLAUDE.md: module map → `docs/subsystems.md` (served via `subsystem` MCP)
 
-**Status:** shipped 2026-05-22.
+**Status:** shipped in 0.7.93 (2026-05-28).
 **Kind:** refactor.
 **Source:** indie-review-2026-05-13 (token + perf bundle).
 **Siblings:** ANTS-1251 (`subsystem` tool), ANTS-1258 (`indie_review`).
