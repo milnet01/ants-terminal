@@ -1,15 +1,9 @@
 # ANTS-3446 — `feedback_log op:"migrate_v2"`: one-shot mechanical v1→v2 feedback-file migration
 
-**Retired:** 2026-11-04 by ANTS-4513 — `migrate_v2` now refuses `retired`; the feedback corpus lives in the roadmap store.
-**Status:** Implemented (2026-07-05) — `FeedbackFile::migrateV2` +
-`cmdFeedbackLog op:migrate_v2` + schema; 18 conformance tests
-(`tests/features/feedback_log_migrate_v2/`) green (17 at the 2026-07-05 ship,
-full suite 2531 pass; the 18th — `Ants3474BackfillFromTracking` — landed with
-ANTS-3474). §7 standard reconciliation (ten items) landed in the same change.
-Cold-eyes clean (9 loops incl. a mid-review design pivot from relocate-tables to
-leave-in-place). **Amended 2026-07-13 (ANTS-3475)** for the ANTS-3474 opt-in
-`backfill_from_tracking` pass (§2.2.1, INV-12): the mechanical default is
-unchanged; backfill adds the one migrate path that can shrink content.
+**Status:** superseded (2026-11-04) — ANTS-4513 retired the op. `migrate_v2`
+now refuses `retired`, and the feedback corpus lives in the roadmap store. The
+op's code and conformance tests are removed, so the names below describe the
+retired design and match no source.
 **Kind:** enhancement
 **Source:** in-session-2026-07-05 (v2 feedback-file redesign; the verb that
 produces `: 2` files so `compact_resolved` — ANTS-3443 — can act on them)

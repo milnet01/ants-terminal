@@ -1,7 +1,10 @@
 # ANTS-1583 — `roadmap_branch_drift` MCP verb
 
-**Status:** implementing
-**Superseded by:** ANTS-5485 (the verb was removed, 2026-10-01).
+**Status:** superseded (2026-10-01) — ANTS-5485 removed the verb.
+**Superseded by:** ANTS-5485. A call to `roadmap_branch_drift` now returns
+`verb_removed`, naming `roadmap_query` with `git_state` as the replacement.
+Its code and its tests are gone, so the names below are kept as the
+original design, not as code that exists.
 **Kind:** implement
 **Source:** cross-session-report-2026-05-18 (RetroArch Bundle 67)
 **Pull:** 14 (MCP audit-surface git/scope-awareness fold-in, 0.7.92)

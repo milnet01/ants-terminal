@@ -1,8 +1,11 @@
 # ANTS-1290 — `plan_template` MCP tool
 
-**Status:** spec draft, pre cold-eyes (2026-05-14). Loop log at end (§ 11).
+**Status:** superseded (2026-10-01) — ANTS-5485 removed the verb. Loop log at end (§ 11).
 **Kind:** implement.
-**Superseded by:** ANTS-5485 (the verb was removed, 2026-10-01).
+**Superseded by:** ANTS-5485. A call to `plan_template` now returns
+`verb_removed`, naming the write-spec skill as the replacement. Its code
+and its tests are gone, so the names below are kept as the original
+design, not as code that exists.
 **Source:** ROADMAP.md ANTS-1290 (line in `🔌 MCP — skill displacement` block).
 **Blocked by:** none — pure template emission; no shell-out, no file I/O on
 the hot path.

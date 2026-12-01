@@ -1,6 +1,6 @@
 # ANTS-1891 — Auto-switcher trust signal v2: inconclusive bucket, harm signal, sample-size floor, session-end positive
 
-**Status:** spec draft, cold-eyes loops 1–10 folded (2026-05-26).
+**Status:** shipped (cold-eyes loops 1–10 folded, 2026-05-26).
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1891 (in-session-2026-05-26 — ANTS-1890
 follow-up; the §8 OQ-3 default-ON flip gate cannot trust a structurally
@@ -119,11 +119,7 @@ JSON field name: `session_cleanly_ended_on_new_tier`
 three signal keys carry deliberately does **not** apply here: this
 signal is a quiet-window measurement, not a turn-count window).
 `fromJson` defaults missing field to `false` (back-compat for ledger
-records written before this spec lands — see § 6). The ROADMAP entry's
-wording (`session_completed_cleanly_on_new_tier`) was an informal
-working name during item write-up; this spec's name (`session_cleanly_ended_on_new_tier`)
-is canonical and the ROADMAP entry is updated in the same commit
-(§ 8 Cross-doc).
+records written before this spec lands — see § 6). The field name is `session_cleanly_ended_on_new_tier`.
 
 **Detection** (extends `computeOutcome` at
 `src/modelswitchledger.cpp` L203–296). The detection has two paired
@@ -534,7 +530,8 @@ automatically.
   `sessionCleanlyEndedOnNewTier`). Settled downgrades with neither
   contribute to `inconclusive_count` instead. (Excludes 0-turn-zero-
   signal records from the regret denominator — addresses (a).) *Test:*
-  `tests/features/model_switch_stats_v2/test_inconclusive_bucket.cpp`.
+  `tests/features/model_switch_stats_v2/test_model_switch_stats_v2.cpp`
+  (`ModelSwitchStatsV2_INV2.InconclusiveBucketExcludesFromMeasured`).
 - **INV-3** — `regret_rate = 100.0 * regret_count /
   measured_downgrades` when `measured_downgrades > 0`, else `0.0`.
   (The denominator is the *new* tightened count.) Envelope consumers
@@ -543,18 +540,21 @@ automatically.
   ledger of entirely inconclusive records emits `regret_rate=0.0`
   identical to "no records at all," and the headline / new
   `inconclusive_count` field are the disambiguators. *Test:*
-  `tests/features/model_switch_stats_v2/test_regret_rate_denominator.cpp`.
+  `tests/features/model_switch_stats_v2/test_model_switch_stats_v2.cpp`
+  (`ModelSwitchStatsV2_INV3.RegretRateDenominatorTightened`).
 - **INV-4** — On a settled downgrade, `sessionCleanlyEndedOnNewTier`
   is `true` iff (a) no negative signal is set, **and** (b) either
   `turnsOnToTier > 0` or the last assistant turn in
   `postSwitchTurns` is at least `kCleanEndQuietMs` (10 min) before
   `nowMs`. Upgrades and pending records never set it. *Test:*
-  `tests/features/model_switch_stats_v2/test_session_clean_end.cpp`.
+  `tests/features/model_switch_stats_v2/test_model_switch_stats_v2.cpp`
+  (`ModelSwitchStatsV2_INV4.SessionCleanlyEndedPredicate`).
 - **INV-5** — `clean_end_count` equals the count of settled downgrade
   records whose `sessionCleanlyEndedOnNewTier` is true.
   `weighted_avoided = opus_turns_avoided + 0.5 * clean_end_count`.
   *Test:*
-  `tests/features/model_switch_stats_v2/test_weighted_avoided.cpp`.
+  `tests/features/model_switch_stats_v2/test_model_switch_stats_v2.cpp`
+  (`ModelSwitchStatsV2_INV5.WeightedAvoidedFormula`).
 - **INV-6** — When `cfg.switchEnabled` is true and `recs` is non-empty
   and `measuredDowngrades < kHeadlineFloorMeasured`, the `headline`
   string starts with `"auto-switch ON (floor=<floor>) "` +
@@ -564,31 +564,36 @@ automatically.
   reads the constant rather than the literal so a future bump
   per OQ-1 doesn't invalidate INV-6 textually). (Headline does not
   publish a ratio until the floor is met — addresses (c).) *Test:*
-  `tests/features/model_switch_stats_v2/test_headline_floor.cpp`.
+  `tests/features/model_switch_stats_v2/test_model_switch_stats_v2.cpp`
+  (`ModelSwitchStatsV2_INV6.HeadlineFloorCalibrating`).
 - **INV-7** — At/above the floor, the `headline` string contains the
   substring `"avoided <X> Opus turns (+<Y> clean end)"` where
   X = `opus_turns_avoided` and Y = `clean_end_count`, and the
   substring `"<R> regretted (regret <P>%)"` where R = `regret_count`
   and P is `regret_rate` to 1 decimal place. The floor phrase
   `"(floor=<floor>)"` always appears in any "ON" headline. *Test:*
-  `tests/features/model_switch_stats_v2/test_headline_full.cpp`.
+  `tests/features/model_switch_stats_v2/test_model_switch_stats_v2.cpp`
+  (`ModelSwitchStatsV2_INV7.HeadlineFullForm`).
 - **INV-8** — When `recs.isEmpty()`, the headline contains the
   substring `"no switches yet"` and the floor phrase
   `"(floor=<floor>)"`. (Improvement E — empty headline carries floor.)
   *Test:*
-  `tests/features/model_switch_stats_v2/test_headline_empty_scope.cpp`.
+  `tests/features/model_switch_stats_v2/test_model_switch_stats_v2.cpp`
+  (`ModelSwitchStatsV2_INV8.HeadlineEmptyScope`).
 - **INV-9** — `inconclusive_count`, `clean_end_count`,
   `weighted_avoided`, and `headline_floor` are present on every "ON"
   envelope in v1 of this spec. `headline_floor` value equals
   `kHeadlineFloorMeasured`. (Removal of any of these fields in a
   future change requires a superseding spec; this invariant
   contracts presence, not perpetual immutability.) *Test:*
-  `tests/features/model_switch_stats_v2/test_envelope_fields_present.cpp`.
+  `tests/features/model_switch_stats_v2/test_model_switch_stats_v2.cpp`
+  (`ModelSwitchStatsV2_INV9.EnvelopeFieldsPresent`).
 - **INV-10** — `fromJson` of a Record whose JSON omits
   `session_cleanly_ended_on_new_tier` returns an Outcome with that
   field defaulted to `false`. (Back-compat — pre-1891 ledger records
   round-trip without loss; § 6.) *Test:*
-  `tests/features/model_switch_stats_v2/test_legacy_record_roundtrip.cpp`.
+  `tests/features/model_switch_stats_v2/test_model_switch_stats_v2.cpp`
+  (`ModelSwitchStatsV2_INV10.LegacyRecordRoundTrip`).
 - **INV-11** — `computeOutcome` of a downgrade with
   `turnsOnToTier=0`, no negative signals, and a transcript whose
   last assistant turn is `(nowMs - kCleanEndQuietMs - 1)` produces
@@ -599,7 +604,8 @@ automatically.
   `(nowMs - kCleanEndQuietMs + 1000)` produces `false` (1 s short
   of the boundary, well away from any rounding edge). (Quiet-window
   edge.) *Test:*
-  `tests/features/model_switch_stats_v2/test_quiet_window_edge.cpp`.
+  `tests/features/model_switch_stats_v2/test_model_switch_stats_v2.cpp`
+  (`ModelSwitchStatsV2_INV11.QuietWindowBoundary`).
 - **INV-12** — `OutcomeFillResult.changed` is `true` whenever
   `outcome.sessionCleanlyEndedOnNewTier` differs from
   `inputBefore.sessionCleanlyEndedOnNewTier`. **Defensive**: on the
@@ -615,7 +621,8 @@ automatically.
   `if (!r.outcome.pending) continue;`) to retroactively scan settled
   records for the new signal. Without the sixth comparison, either
   scenario would silently drop the clean-end credit. *Test:*
-  `tests/features/model_switch_stats_v2/test_changed_flag_clean_end.cpp`.
+  `tests/features/model_switch_stats_v2/test_model_switch_stats_v2.cpp`
+  (`ModelSwitchStatsV2_INV12.ChangedFlagOnCleanEndFlip`).
 - **INV-13** — `computeOutcome` settles a pending downgrade
   (sets `outcome.pending = false`) via the new
   `dwellEndedByQuietWindow` clause when
@@ -638,7 +645,8 @@ automatically.
   clauses are unchanged — this clause is additive. Upgrades are
   unaffected by this clause (the three pre-existing paths continue
   to govern upgrade settlement). *Test:*
-  `tests/features/model_switch_stats_v2/test_quiet_window_settles.cpp`
+  `tests/features/model_switch_stats_v2/test_model_switch_stats_v2.cpp`
+  (`ModelSwitchStatsV2_INV13.QuietWindowSettlement`)
   (the test bundle includes a malformed-ts case: `switchTsMs=0`,
   `nowMs - 0 ≥ kCleanEndQuietMs` must NOT settle and must NOT set
   the clean-end signal).
@@ -654,16 +662,16 @@ automatically.
 - New stats envelope fields are ~80 bytes per response total.
 - New constants are `constexpr int` / `constexpr qint64`.
 - New feature-test directory `tests/features/model_switch_stats_v2/`
-  with 13 `test_*.cpp` files (one per invariant). All test files are
-  added as **SOURCES entries on the existing `test_core` bundle**
+  with one file, `test_model_switch_stats_v2.cpp` (one `TEST` per
+  invariant). It is added as a **SOURCES entry on the existing
+  `test_core` bundle**
   (`ants_add_core_bundle(test_core ...)` in `CMakeLists.txt` near
   L1507; the existing `model_switch_ledger` tests at L1560 sit on the
   same bundle). **No new `add_executable`** — per the ANTS-1217
   bundle-consolidation policy and `tests/features/README.md` §
   "Bundles", new tests join an existing bundle exe unless they
   legitimately need process isolation (these don't). Compile cost:
-  13 small TUs (one per invariant; future INVs add one TU each)
-  totalling on the order of ~600 lines; zero new link targets.
+  one small TU (future INVs add a `TEST` each); zero new link targets.
 - No new external libraries; no new MCP tools.
 
 ## 5. Out of scope
@@ -754,30 +762,31 @@ automatically.
 ## 7. Tests
 
 Feature directory: **`tests/features/model_switch_stats_v2/`** (new).
-Each test `.cpp` is added as a SOURCES entry on the existing
-`test_core` bundle in `CMakeLists.txt` (the same bundle that owns
+The single test file, `test_model_switch_stats_v2.cpp`, is a SOURCES
+entry on the existing `test_core` bundle in `CMakeLists.txt` (the same bundle that owns
 `tests/features/model_switch_ledger/test_model_switch_ledger.cpp` at
 L1560 and `tests/features/mcp_model_switch_stats/test_mcp_model_switch_stats.cpp`
 at L1564). Per `tests/features/README.md` § "Bundles" — **no new
 `add_executable`**. Label: `features;fast` (inherited from the bundle).
 
-Test coverage (13 tests; one per invariant):
+Test coverage (one `TEST` per invariant, all in
+`test_model_switch_stats_v2.cpp`):
 
-| Test file | Invariants | Approach |
-|---|---|---|
-| `test_regret_includes_under_route.cpp` | INV-1 | Build 3 records: one under-route only, one user-override only, one with both → `regret_count == 3`. Re-run with under-route omitted → `regret_count == 1`. |
-| `test_inconclusive_bucket.cpp` | INV-2 | Build settled downgrades: 2 with `turnsOnToTier=0`+no signals → `inconclusive_count == 2`, `measured_downgrades == 0`. Add 1 with `turnsOnToTier=3` → `measured_downgrades == 1`, `inconclusive_count == 2`. |
-| `test_regret_rate_denominator.cpp` | INV-3 | 1 record with `userOverrideWithin5=true, turnsOnToTier=0` + 4 inconclusive records → denominator = 1, `regret_rate == 100.0`. (Pre-1891 would have been 1/5 = 20%.) |
-| `test_session_clean_end.cpp` | INV-4 | Five `computeOutcome` calls: (a) `turnsOnToTier=2`, no signals → true; (b) `turnsOnToTier=0`, no signals, last asst turn = `nowMs - 11min` → true; (c) same as (b) with override=true → false; (d) upgrade case → false; (e) **empty `postSwitchTurns`** + `nowMs - switchTsMs ≥ kCleanEndQuietMs + 1s` (no transcript activity at all since the switch) → true (the `max(switchTsMs, lastAssistantTurnTsMs)` fallback uses `switchTsMs` when no turns are present). |
-| `test_weighted_avoided.cpp` | INV-5 | 2 records `turnsOnToTier=3`+true clean-end + 4 records `turnsOnToTier=0`+true clean-end → `opus_turns_avoided == 6`, `clean_end_count == 6`, `weighted_avoided == 9.0`. |
-| `test_headline_floor.cpp` | INV-6 | Enabled config + 3 measured downgrades → headline contains the substring formed by `QStringLiteral("%1/%2 measured").arg(3).arg(kHeadlineFloorMeasured)` and `"(floor=haiku)"`. (Test reads the constant, not the literal — INV-6 is OQ-1-stable.) |
-| `test_headline_full.cpp` | INV-7 | `kHeadlineFloorMeasured` measured downgrades, `opus_turns_avoided=5`, `clean_end_count=2`, `regret_count=1`, `regret_rate=9.1` → headline contains `"avoided 5 Opus turns (+2 clean end), 1 regretted (regret 9.1%)"` and `"(floor=haiku)"`. |
-| `test_headline_empty_scope.cpp` | INV-8 | Enabled config + zero records, scope=project → `"no switches yet"` + `"in this project"` + `"(floor=haiku)"`. Same with scope=global → `"globally"`. |
-| `test_envelope_fields_present.cpp` | INV-9 | Inspect envelope keys for a non-empty ON config → assert all four new keys present; `env["headline_floor"].toInt() == kHeadlineFloorMeasured`. |
-| `test_legacy_record_roundtrip.cpp` | INV-10 | Hand-craft a Record JSON object without `session_cleanly_ended_on_new_tier` → `fromJson` produces `outcome.sessionCleanlyEndedOnNewTier == false`; `toJson(round-tripped) == toJson(direct)` for all other fields. |
-| `test_quiet_window_edge.cpp` | INV-11 | Two `computeOutcome` calls differing only in last-asst-turn ts by 2 s either side of `nowMs - kCleanEndQuietMs`; assert the false/true split at the boundary. |
-| `test_changed_flag_clean_end.cpp` | INV-12 | Call `computeOutcome` with `inputBefore.sessionCleanlyEndedOnNewTier=false` and conditions that flip it to `true`; assert `result.changed == true`. Same call with `inputBefore.sessionCleanlyEndedOnNewTier=true` already → assert `result.changed` reflects only other field changes (no false positive from the new field). |
-| `test_quiet_window_settles.cpp` | INV-13 | Pending downgrade, `turnsOnToTier=0`, no subsequent autos, no further asst turns since switch, `nowMs - switchTsMs = kCleanEndQuietMs + 1s` → `outcome.pending == false`. Mirror with `nowMs - switchTsMs = kCleanEndQuietMs - 1s` → `outcome.pending == true`. Upgrade variant with the same setup → not affected by this clause (pending governed by the pre-existing three paths). |
+| Invariant | Test case |
+|---|---|
+| INV-1 | `ModelSwitchStatsV2_INV1.RegretFoldsInUnderRoute` |
+| INV-2 | `ModelSwitchStatsV2_INV2.InconclusiveBucketExcludesFromMeasured` |
+| INV-3 | `ModelSwitchStatsV2_INV3.RegretRateDenominatorTightened` |
+| INV-4 | `ModelSwitchStatsV2_INV4.SessionCleanlyEndedPredicate` |
+| INV-5 | `ModelSwitchStatsV2_INV5.WeightedAvoidedFormula` |
+| INV-6 | `ModelSwitchStatsV2_INV6.HeadlineFloorCalibrating` |
+| INV-7 | `ModelSwitchStatsV2_INV7.HeadlineFullForm` |
+| INV-8 | `ModelSwitchStatsV2_INV8.HeadlineEmptyScope` |
+| INV-9 | `ModelSwitchStatsV2_INV9.EnvelopeFieldsPresent` |
+| INV-10 | `ModelSwitchStatsV2_INV10.LegacyRecordRoundTrip` |
+| INV-11 | `ModelSwitchStatsV2_INV11.QuietWindowBoundary` |
+| INV-12 | `ModelSwitchStatsV2_INV12.ChangedFlagOnCleanEndFlip` |
+| INV-13 | `ModelSwitchStatsV2_INV13.QuietWindowSettlement` |
 
 **Pre-fix failure check.** Per the project test convention, every new
 test is run against the pre-spec source (i.e. the test compiles +
@@ -838,10 +847,7 @@ links + fails) before the spec's code lands. Test names follow the
   the README; the user reads it via `model_switch_stats`).
 - **ROADMAP.md** — Promote ANTS-1891 to ✅ in the same commit that
   ships the implementation; migrate the bullet body to CHANGELOG
-  per the project convention. The ROADMAP body's working name
-  `session_completed_cleanly_on_new_tier` is renamed in-place to the
-  canonical spec name `session_cleanly_ended_on_new_tier` in the
-  spec-drafting commit so the two stay in sync until promotion.
+  per the project convention.
 - **`docs/specs/ANTS-1735-autonomous-claude-code-model-switcher.md`** — No change. ANTS-1735's invariants
   (INV-1 .. INV-14) all stay verbatim. This spec's INV-1..INV-13 are
   *new* invariants in a new spec; they do not renumber ANTS-1735's.

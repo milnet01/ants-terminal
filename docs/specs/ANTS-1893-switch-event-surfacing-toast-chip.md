@@ -1,6 +1,6 @@
 # ANTS-1893 — Switch-event surfacing: toast + chip-pulse + Undo
 
-**Status:** accepted (2026-05-28). Cold-eyes loops 1+2+3+4+5+6+7
+**Status:** shipped (accepted 2026-05-28). Cold-eyes loops 1+2+3+4+5+6+7
 folded; user gated stop at loop 7 with remaining clarifications
 deferred to implementation time.
 **Kind:** implement.
@@ -595,21 +595,18 @@ Wire each `QCheckBox::stateChanged` to the corresponding
   toast + chip-pulse + Undo affordances tied to an auto-switch
   firing. Manual `/model` clicks via the ANTS-1226 recommender chip
   (`claudestatuswidgets.cpp:146-172` lambda) do NOT trigger the
-  surfacing. *Test:*
-  `tests/features/auto_switch_surfacing/test_manual_click_no_surfacing.cpp`.
+  surfacing. *Test:* none yet (§ 7).
 - **INV-2** — When `claude.auto_model_switch` is FALSE,
   `refreshAutoModelSwitch` returns at `claudestatuswidgets.cpp:1350`
   before any `decide()`/`sendToPty` happens; `emitSwitchSurfacing`
   is never reached. The three surfacing toggles (toast/pulse/undo)
-  have no effect when the master is OFF. *Test:*
-  `tests/features/auto_switch_surfacing/test_master_off_no_surfacing.cpp`.
+  have no effect when the master is OFF. *Test:* none yet (§ 7).
 - **INV-3** — Toast body format: `"Ants switched: <FromTitle> →
   <ToTitle> (<reason>)"` where `FromTitle`/`ToTitle` are the
   capitalised tier names (`tierTitle(Tier)`) and `<reason>` is the
   precedence-ordered short label from `shortenReason` (§ 2.5).
   Timeout = `kSwitchToastTimeoutMs` (6 s). Emitted via the existing
-  `statusMessageRequested(text, ms)` signal. *Test:*
-  `tests/features/auto_switch_surfacing/test_toast_body_format.cpp`.
+  `statusMessageRequested(text, ms)` signal. *Test:* none yet (§ 7).
 - **INV-4** — When `claude.auto_model_toast_enabled` is FALSE the
   **firing-side toast** (the "Ants switched: …" body emitted by
   `emitSwitchSurfacing` per § 2.2) is NOT emitted; the other two
@@ -619,24 +616,20 @@ Wire each `QCheckBox::stateChanged` to the corresponding
   …", "the original session has ended") are NOT gated by this
   toggle — they fire whenever the corresponding action runs,
   because muting them would silently swallow user-action
-  feedback. *Test:*
-  `tests/features/auto_switch_surfacing/test_toast_mute_independent.cpp`.
+  feedback. *Test:* none yet (§ 7).
 - **INV-5** — Chip-pulse sets the dynamic property
   `m_modelStateBtn->property("pulse")` to `true` for exactly
   `kModelChipPulseMs` (600 ms), then clears to `false`. A second
   pulse arriving inside the window restarts the timer (extends to
   600 ms from the second emit) but does NOT re-emit the property
   (it's already `true`). When `claude.auto_model_chip_pulse_enabled`
-  is FALSE, the property is never set. *Test:*
-  `tests/features/auto_switch_surfacing/test_pulse_property_window.cpp`.
+  is FALSE, the property is never set. *Test:* none yet (§ 7).
 - **INV-6** — `shortenReason` returns the FIRST matching token in
   precedence order: `commit_intent` → `mechanical` →
   `plan_keyword` → `many_writes` → `long_prompts` →
   `tool_diversity` → fallback `recommender`. An empty input
   returns the fallback; an unknown token returns the fallback.
-  *Test:* `tests/features/auto_switch_surfacing/test_shorten_reason.cpp`
-  (table-driven across the 7 mappings + 3 edge cases: empty, unknown,
-  multi-token containing two mapped values).
+  *Test:* none yet (§ 7).
 - **INV-7** — `onUndoSwitchClicked` injects `/model <fromTier>\n`
   into the focused PTY iff BOTH `focused->shellCwd() ==
   m_undoSwitchPendingProject` AND `focused->shellPid() ==
@@ -645,18 +638,13 @@ Wire each `QCheckBox::stateChanged` to the corresponding
   repo share `shellCwd()` but have distinct `shellPid()`). On
   either mismatch, the click surfaces the "Undo unavailable —
   switch was on a different session" toast and is otherwise a
-  no-op. *Test:*
-  `tests/features/auto_switch_surfacing/test_undo_project_match.cpp`
-  covers BOTH match-failure modes: (a) different project (cwd
-  mismatch); (b) same project, different PID (cwd match, PID
-  mismatch — simulates two tabs in the same repo).
+  no-op. *Test:* none yet (§ 7).
 - **INV-8** — A successful Undo writes
   `m_lastOverrideMsByProject[project] = nowMs` AND clears the
   pending fields + hides the button + stops the hide timer. The
   next `refreshAutoModelSwitch` tick sees `msSinceLastOverride <
   kOverrideCooldownMs` and decide() returns `act=false` with
-  `blockedBy` containing `override_cooldown_active`. *Test:*
-  `tests/features/auto_switch_surfacing/test_undo_seeds_cooldown.cpp`.
+  `blockedBy` containing `override_cooldown_active`. *Test:* none yet (§ 7).
 - **INV-9** — `m_undoSwitchHideTimer` is single-shot, owned by the
   controller, and hides the Undo button after `kUndoVisibleMs`
   (10 s). A second switch firing inside the window restarts the
@@ -667,29 +655,28 @@ Wire each `QCheckBox::stateChanged` to the corresponding
   fires within 10 s. Acceptable for v1 — undo refers to the
   most-recent action, not a stack. A future ID can add a
   short undo stack if user request emerges.
-  *Test:*
-  `tests/features/auto_switch_surfacing/test_undo_visibility_window.cpp`.
+  *Test:* none yet (§ 7).
 - **INV-10** — When `claude.auto_model_undo_enabled` is FALSE the
   Undo button stays hidden + the pending fields stay empty; a
   click on the (hidden) button is impossible but defensive code
   in `onUndoSwitchClicked` short-circuits on empty pending fields
-  anyway. *Test:*
-  `tests/features/auto_switch_surfacing/test_undo_mute.cpp`.
+  anyway. *Test:* none yet (§ 7).
 - **INV-11** — The three config keys default TRUE on first read
   of a config file that lacks them. A user upgrading from
   pre-1893 sees all three surfaces ON by default; flipping any
   one off persists the `false` value. *Test:*
-  `tests/features/auto_switch_surfacing/test_config_defaults.cpp`.
-- **INV-12** — The Undo button's position in the status bar is
-  AFTER `m_modelStateBtn` and BEFORE `m_errorLabel`
-  (addPermanentWidget order in the controller ctor). Reading
-  left-to-right: recommender-chip · model-chip · Undo · error.
-  *Test:* `tests/features/auto_switch_surfacing/test_status_bar_order.cpp`
-  (introspects the QStatusBar's children).
+  `tests/features/auto_switch_surfacing/test_config_surfacing_defaults.cpp`
+  (`ConfigSurfacingDefaults.AllThreeDefaultTrue`,
+  `ConfigSurfacingDefaults.RoundTripToFalsePersists`).
+- **INV-12** — The Undo button sits with the occasional pills at the
+  left of the status bar: AFTER `m_tasksBtn` and BEFORE `m_errorLabel`,
+  so before the model chips (addPermanentWidget order in the controller
+  ctor). *Test:*
+  `tests/features/status_bar_fixed_slots/test_status_bar_fixed_slots.cpp`
+  (`StatusBarFixedSlots.Inv6OccasionalLeftSteadyInOrder`).
 - **INV-13** — On controller construction `m_undoSwitchBtn` is
   hidden and the pending fields are empty. No firing-on-startup.
-  *Test:*
-  `tests/features/auto_switch_surfacing/test_initial_hidden.cpp`.
+  *Test:* none yet (§ 7).
 - **INV-14** — The three Settings sub-toggles
   (`auto_model_toast_enabled` / `auto_model_chip_pulse_enabled`
   / `auto_model_undo_enabled`) follow the master
@@ -700,11 +687,7 @@ Wire each `QCheckBox::stateChanged` to the corresponding
   event. Their persisted values default TRUE (per INV-11);
   defaulting them FALSE would require a second opt-in dance
   after the user enables the master, which is more friction
-  than the no-op-while-master-off path. *Test:*
-  `tests/features/auto_switch_surfacing/test_settings_master_mirror.cpp`
-  drives the master `QCheckBox::stateChanged(Qt::Unchecked /
-  Qt::Checked)` signals and asserts the three sub-toggles'
-  `isEnabled()` mirrors.
+  than the no-op-while-master-off path. *Test:* none yet (§ 7).
 - **INV-15** — Flipping `claude.auto_model_undo_enabled` from
   true → false while an Undo button is in its 10 s visible
   window hides the button immediately, clears the pending
@@ -714,8 +697,7 @@ Wire each `QCheckBox::stateChanged` to the corresponding
   stale-visible Undo button. The success path of
   `onUndoSwitchClicked` mirrors the same cleanup — both pending
   fields AND `m_undoSwitchPendingShellPid`/`…FromTierEnum` are
-  reset — so the two cleanup sites are byte-identical. *Test:*
-  `tests/features/auto_switch_surfacing/test_undo_mute_midwindow.cpp`.
+  reset — so the two cleanup sites are byte-identical. *Test:* none yet (§ 7).
 
 ## 4. RAM / build cost
 
@@ -832,42 +814,14 @@ this spec's writing — no `docs/specs/<id>.md` file exists yet.)
 
 ## 7. Tests
 
-One new feature directory:
-- **`tests/features/auto_switch_surfacing/`** — 15 `test_*.cpp`
-  files (INV-1..15). Suite name `AutoSwitchSurfacing` per
-  `tests/features/README.md` § "Suite-name convention".
+Built: `tests/features/auto_switch_surfacing/test_config_surfacing_defaults.cpp`
+(suite `ConfigSurfacingDefaults`), on the `test_claude` bundle, covering
+INV-11. INV-12 is checked by `StatusBarFixedSlots.Inv6OccasionalLeftSteadyInOrder`
+in `tests/features/status_bar_fixed_slots/`.
 
-**Bundle membership.** All 15 tests live in
-`test_claude` (links `ants_claude_lib` — every test exercises
-`ClaudeStatusBarController` or `SettingsDialog`). No new
-`add_executable` per the ANTS-1217 bundle-consolidation policy.
-
-**Test label.** All 15 test blocks inherit the `features;fast`
-label via `test_claude`.
-
-| Test file | Invariants | Approach |
-|---|---|---|
-| `test_manual_click_no_surfacing.cpp` | INV-1 | Drive a click on the ANTS-1226 recommender chip (the `m_modelBtn` lambda at `claudestatuswidgets.cpp:146`); spy on `statusMessageRequested` and the `m_modelStateBtn` `pulse` property; assert no surfacing. |
-| `test_master_off_no_surfacing.cpp` | INV-2 | Set `claude.auto_model_switch=false`; trigger refreshAutoModelSwitch; assert no surfacing emitted. |
-| `test_toast_body_format.cpp` | INV-3 | Spy on `statusMessageRequested`; drive a switch with `dec.currentTier=Opus`, `recommendedTier=Haiku`, `rec.reason="commit_intent"`; assert body == `"Ants switched: Opus → Haiku (commit intent)"` and timeout == 6000. |
-| `test_toast_mute_independent.cpp` | INV-4 | Set `claude.auto_model_toast_enabled=false`; drive a switch; assert no `statusMessageRequested` but pulse property AND Undo button DO change state. |
-| `test_pulse_property_window.cpp` | INV-5 | Spy on `m_modelStateBtn` property + the single-shot timer; drive a switch; assert `pulse=true` immediately, `pulse=false` after 600 ms; a second switch at +300 ms extends the window. When toggle is off, property never changes. |
-| `test_shorten_reason.cpp` | INV-6 | Table-driven across 10 reason strings (7 mappings + empty + unknown + multi-token "many_writes commit_intent" → "commit intent"). |
-| `test_undo_project_match.cpp` | INV-7 | Drive a switch on project A; switch focus to project B; click Undo; assert `sendToPty` was NOT called + an "Undo unavailable" toast was emitted. Then switch focus back to A; click Undo; assert `sendToPty` carried `/model <fromTier>\n`. |
-| `test_undo_seeds_cooldown.cpp` | INV-8 | Drive a switch on project A; click Undo; assert `lastOverrideMsForProject("A") > 0`. Drive a second `refreshAutoModelSwitch` tick with all other gates passing; assert decide returned `act=false` with `blockedBy` containing `override_cooldown_active`. |
-| `test_undo_visibility_window.cpp` | INV-9 | Drive a switch; assert Undo button visible; advance time 10 s; assert button hidden + pending fields empty. Drive a switch; +5 s drive a second switch; assert button text reflects the SECOND switch's fromTier; the window resets (button still visible at +9 s relative to switch 1 == +4 s relative to switch 2). |
-| `test_undo_mute.cpp` | INV-10 | Set `claude.auto_model_undo_enabled=false`; drive a switch; assert Undo button stays hidden + pending fields stay empty. Other surfaces unaffected. |
-| `test_config_defaults.cpp` | INV-11 | Construct a `Config` under a `setenv("XDG_CONFIG_HOME", tempDir)` override (matches the isolation pattern in sibling `mcp_session_memory_state` / `model_auto_switch_outcome_fillin` test bundles) with a stripped-down JSON missing all three keys; assert all three accessors return TRUE. Set each to false in turn; assert persistence round-trips. The XDG override ensures the test does not read or write the user's real `~/.config/ants-terminal/config.json`. |
-| `test_status_bar_order.cpp` | INV-12 | Introspect `m_statusBar->children()`; assert `m_modelStateBtn` index < `m_undoSwitchBtn` index < `m_errorLabel` index (the three are addPermanentWidget'd in that order). |
-| `test_initial_hidden.cpp` | INV-13 | Construct a fresh controller; assert `m_undoSwitchBtn->isHidden() == true` and `m_undoSwitchPendingFromTier.isEmpty() == true`. |
-| `test_settings_master_mirror.cpp` | INV-14 | Construct a Settings dialog with the master `auto_model_switch=false`; assert the three sub-toggle `QCheckBox`es report `isEnabled() == false`. Toggle the master ON via `setCheckState(Qt::Checked)`; assert all three become `isEnabled() == true`. Toggle the master OFF again; assert all three become `isEnabled() == false`. Persisted values are unaffected by enabled-state changes (verified separately by `test_config_defaults.cpp` per INV-11). |
-| `test_undo_mute_midwindow.cpp` | INV-15 | Drive a switch with `auto_model_undo_enabled=true`; assert Undo button visible + pending fields populated. Flip `auto_model_undo_enabled=false` mid-window; assert button immediately hidden + all pending fields cleared (string fields empty, `pid=0`, `tierEnum=Sonnet`) + hide-timer stopped. Then drive the success path (re-enable, fire a switch, click Undo); assert the same cleanup byte-set runs. |
-
-**Pre-fix failure check.** Per the project test convention, every
-new test runs against pre-spec source (the test source compiles +
-links + fails the assertion) before the spec's code lands. The
-"hide the fix → tests RED → restore → tests GREEN" loop applies
-to every new test in the bundle.
+INV-1 to INV-10 and INV-13 to INV-15 have no test. Driving them needs a
+`TerminalWidget` test seam (`shellPid()`, `sendToPty()`, `shellCwd()`);
+`tests/features/auto_switch_surfacing/spec.md` tracks the gap.
 
 ## 8. Cross-doc impact
 

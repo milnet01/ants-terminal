@@ -255,8 +255,9 @@ On every launch of Ants Terminal, the integration layer reads
 Ants SessionStart hook entry, and writes back atomically:
 
 - **Read:** parse via `QJsonDocument`; refuse to merge if the parse
-  fails (log + emit a `claudeIntegrationWarning` chip; the user can
-  fix their settings.json manually).
+  fails (the install returns `ok:false` with a warning, which the
+  terminal logs; no chip is shown; the user can fix their
+  settings.json manually).
 - **Merge rule:** the Ants hook entry is identified by a stable
   marker — the `command` string contains the literal substring
   `ants-terminal/hooks/mcp-orientation.sh` (substring match, not
@@ -480,15 +481,16 @@ review is a judgment call that doesn't compile to a unit test.
   such difference (it changes the marker line); an in-version body
   edit (ANTS-2038) is another. A byte-identical body is the
   idempotent skip. *Tests:*
-  `tests/features/mcp_orientation_install/` cases
-  `idempotent_rewrite` (byte-identical → no rewrite) and
-  `in_version_body_refresh` (same version, stale body → rewritten).
+  `tests/features/mcp_orientation_install/test_mcp_orientation_install.cpp`
+  cases `McpOrientation_Inv1.IdempotentRewrite` (byte-identical → no
+  rewrite) and `McpOrientation_Inv1.InVersionBodyRefresh` (same version,
+  stale body → rewritten).
 - **INV-2** — When the file exists **without** the marker line
   (user-owned), Ants logs a warning and does not overwrite. When
   the file does **not exist at all** (first launch), Ants writes
   it fresh — INV-2 does not block the bootstrap path. *Test:*
-  same dir, cases `user_owned_preserved` and
-  `first_launch_writes_fresh`.
+  same file, cases `McpOrientation_Inv2.UserOwnedPreserved` and
+  `McpOrientation_Inv2.FirstLaunchWritesFresh`.
 - **INV-3** — Merging the SessionStart hook into
   `~/.claude/settings.json` is idempotent **and self-healing**.
   Every install sweeps every existing entry whose `command`
@@ -499,23 +501,26 @@ review is a judgment call that doesn't compile to a unit test.
   single canonical entry. The `command` value bash-single-quotes
   the script path so a space in it does not tokenise at hook-run
   time.
-  *Tests:* same dir, cases `settings_merge_idempotent`,
-  `sweeps_existing_duplicates`, `command_runnable_with_spaces_in_path`
-  (ANTS-1902 fold-in).
+  *Tests:* same file, cases `McpOrientation_Inv3.SettingsMergeIdempotent`,
+  `McpOrientation_Inv3.SweepsExistingDuplicates`,
+  `McpOrientation_Inv3.CommandRunnableWithSpacesInPath` (ANTS-1902 fold-in).
 - **INV-4** — Merging preserves all unrelated entries in
   `~/.claude/settings.json` (existing `UserPromptSubmit` hooks,
   other `SessionStart` entries from other tools, top-level keys).
-  *Test:* same dir, case `settings_merge_preserves_unrelated`.
+  *Test:* same file, case `McpOrientation_Inv4.SettingsMergePreservesUnrelated`.
 - **INV-5** — Setting `claude.mcp_orientation_enabled = false`
   removes the Ants hook entry from `~/.claude/settings.json` on
-  next launch and skips the script install. *Test:* same dir,
-  case `disable_removes_entry`.
+  next launch and skips the script install. *Test:* same file,
+  case `McpOrientation_Inv5.DisableRemovesEntry`.
 - **INV-6** — Every MCP tool descriptor returned by the live
   `tools/list` response has a non-empty `selection_hint` field
   (covers the 65 `registerToolProvider`-routed tools *and* the 2
-  inline-dispatched control-plane tools). *Test:* `tests/features/
-  mcp_selection_hint_coverage/` case `every_descriptor_has_hint`
-  (parses the live `tools/list` MCP response and asserts).
+  inline-dispatched control-plane tools). *Tests:*
+  `McpOrientation_Inv6.SelectionHintCoverage` in
+  `tests/features/mcp_orientation_install/` and
+  `McpSelectionHint.EveryToolDeclaresSelectionHint` in
+  `tests/features/mcp_selection_hint/`. Both read the descriptor source
+  text; neither parses a live `tools/list` response.
   Coverage is already 67/67 today (§ 1.1) — INV-6 is a
   *regression guard* against future descriptor additions
   forgetting the field, not a gap-closing claim.
@@ -523,39 +528,28 @@ review is a judgment call that doesn't compile to a unit test.
   with the case-insensitive prefix `"Use "`. (The one existing
   non-conforming hint —
   `"Call once at session start instead of …"` — is rewritten by
-  the sweep to satisfy the prefix.) *Test:* same dir, case
-  `selection_hint_format`.
-- **INV-8** — The first-run nudge fires at most once per user:
+  the sweep to satisfy the prefix.) *Test:*
+  `McpOrientation_Inv7.SelectionHintFormat` in
+  `tests/features/mcp_orientation_install/`.
+- **INV-8** — The first-run nudge latch is set at most once per user:
   `claude.mcp_orientation_nudge_shown` is set to `true` after the
-  toast is queued. *Test:* `tests/features/mcp_orientation_install/`
-  case `nudge_latch`.
+  first successful install. Only the latch is built: the terminal shows
+  no toast. No test covers the latch.
 - **INV-9** — The hook script exits 0 on every code path,
   including the "Ants MCP socket not reachable" branch — Claude
   Code session-start must never fail because of an Ants hook.
-  *Test:* same dir, case `script_exit_zero` (runs the script
-  in three scenarios: socket present, socket missing, malformed
-  env).
-- **INV-10** — The hook script's stdout output is ≤ 1200 chars
-  (~300 tokens at ~4 chars/token) — token-cost cap, the prelude
-  must stay cheap. The current draft body's heredoc content in
-  § 2.1.1 measures **876 bytes** when un-indented — reproducible
-  via `ANTS_MCP_SOCKET=/tmp/x bash /home/<user>/.config/
-  ants-terminal/hooks/mcp-orientation.sh | wc -c` against an
-  actual socket-bearing file at `/tmp/x` (or just measure the
-  heredoc content directly with `wc -c` on the column-0
-  un-indented body). That leaves ~27 % headroom for future tool
-  additions (1200 − 876 = 324). *Test:* `tests/features/
-  mcp_orientation_install/` case `script_output_byte_cap` —
-  runs the installed script in a controlled `ANTS_MCP_SOCKET`
-  env (touch a fake socket file, override `[ -S "$ANTS_MCP_SOCKET
-  " ]` by symlinking to a `/dev/null`-like target — or stub the
-  guard via env-var override in a wrapper), captures stdout,
-  asserts `len <= 1200`.
+  *Test:* `McpOrientation_Inv9.ScriptExitZero` (runs the script
+  with no socket: exit 0, empty stdout).
+- **INV-10** — The hook script's stdout output is ≤ 500 bytes
+  (ANTS-5715) — token-cost cap, the prelude must stay cheap. *Test:*
+  `McpOrientation_Inv10.ScriptOutputByteCap` runs the installed script
+  against a real unix socket file in `ANTS_MCP_SOCKET`, captures stdout
+  and asserts it is between 100 and 500 bytes.
 - **INV-11** — `settings.json` is written with owner-only
-  permissions (`0600`); a wider mode pre-merge is preserved by
-  the write back (we never widen, but we don't narrow either if
-  the user explicitly chose a broader mode). *Test:* same dir,
-  case `settings_perms_preserved`.
+  permissions (`0600`): after each write the installer sets the file
+  owner-only, so a wider mode set before the merge is narrowed. *Test:*
+  `McpOrientation_Inv11.SettingsPermsOwnerOnly` (a fresh file is
+  owner-only; no test starts from a wider mode).
 - **INV-12** — **Whenever the script exists and carries the marker
   prefix (Ants-managed)**, after install its body is byte-identical
   to `orientationScriptTemplate().arg(ANTS_VERSION).toUtf8()` — the
@@ -576,17 +570,14 @@ review is a judgment call that doesn't compile to a unit test.
   `grep -oE '%[0-9]|%%' src/mcporientation.cpp` is **not** a valid
   check — the `.arg()`-bearing `QStringLiteral` warning strings
   elsewhere in the file legitimately contain `%1`; scope any check
-  to the `kOrientationScriptBody` constant body.) *Test:* same
-  dir, case `script_matches_constant` — start from an empty
-  `~/.config/ants-terminal/hooks/` dir, trigger the installer
-  (forcing the fresh-write path), open the result with `QFile`
-  in `ReadOnly` mode (binary, no `QTextStream` line-ending
-  normalisation), compute `template.arg(ANTS_VERSION).toUtf8()`,
-  compare with `==`.
+  to the `kOrientationScriptBody` constant body.) *Test:*
+  `McpOrientation_Inv2.FirstLaunchWritesFresh` — install into an empty
+  temp dir (the fresh-write path), read the script back as bytes and
+  compare it with `template.arg(ANTS_VERSION).toUtf8()`.
 - **INV-13** — When `~/.claude/settings.json` fails to parse,
-  Ants does **not** overwrite it and emits a
-  `claudeIntegrationWarning` chip. *Test:* same dir, case
-  `bad_json_no_clobber`. The same refusal covers valid JSON whose `hooks`
+  Ants does **not** overwrite it; the install returns `ok:false` with a
+  warning. *Test:* `McpOrientation_Inv13.BadJsonNoClobber`. The same
+  refusal covers valid JSON whose `hooks`
   is not an object or whose `SessionStart` is not an array, and a merge
   that changes nothing does not rewrite the file.
   *Tests:* `WrongTypedHooksNoClobber`,
@@ -677,45 +668,34 @@ review is a judgment call that doesn't compile to a unit test.
 ## 6. Tests
 
 - **`tests/features/mcp_orientation_install/`** — covers
-  INV-1..INV-5, INV-8..INV-13, INV-15 (filesystem + settings.json
+  INV-1..INV-5, INV-8 (no test), INV-9..INV-15 (filesystem + settings.json
   harness against `QStandardPaths::setTestModeEnabled(true)`
   + `QTemporaryDir`).
-- **`tests/features/mcp_pty_env_carries_socket/`** — covers
-  INV-14 (separate dir — PTY harness against a real
-  `/dev/ptmx`, distinct from the temp-HOME filesystem harness).
-  **Not built (ANTS-4135, 2026-08-15).** INV-14 is locked by
-  `McpOrientation_Inv14.MainWindowExportsSocket` and
-  `…FullCatalogNamesToolInfoCatalog` in the orientation bundle
-  above; the `/dev/ptmx` harness was never written.
   - `spec.md` references this spec.
   - `test_mcp_orientation_install.cpp` exercises the installer
-    against a temp HOME (Qt `QStandardPaths::setTestModeEnabled`
-    + `QTemporaryDir`), each case as a TEST() in the bundled
-    `test_core` shared bundle per ANTS-1217.
+    against a temp HOME, each case as a TEST() in a shared test bundle.
   - Label `features;fast`.
   - Each case must FAIL against pre-fix source — verified before
     restoring the implementation.
+- **A separate PTY-env test directory for INV-14** (a harness against a
+  real `/dev/ptmx`). **Not built.** INV-14 is locked by
+  `McpOrientation_Inv14.MainWindowExportsSocket` and
+  `McpOrientation_Inv14.FullCatalogNamesToolInfoCatalog` in the
+  orientation test file above.
 
-- **`tests/features/mcp_selection_hint_coverage/`** — covers
-  INV-6, INV-7. **Shipped under two other names (ANTS-4135,
-  2026-08-15):** `McpOrientation_Inv6.SelectionHintCoverage` and
+- **INV-6 and INV-7 have no test directory of their own.** They are
+  locked by `McpOrientation_Inv6.SelectionHintCoverage` and
   `McpOrientation_Inv7.SelectionHintFormat` in
   `tests/features/mcp_orientation_install/`, plus
   `tests/features/mcp_selection_hint/` for the tool-info and
-  size-budget angles. Both invariants are locked; only this
-  directory name is fiction.
-  - `test_mcp_selection_hint_coverage.cpp` boots a minimal
-    `ClaudeIntegration` instance, calls the internal
-    tool-descriptor build path, and asserts the live JSON
-    response from `tools/list` has every descriptor carrying a
-    non-empty `selection_hint` ≤ 280 chars starting with `"Use "`.
-  - Same bundle, same label.
+  size-budget angles. Each reads the descriptor source text in
+  `src/claudeintegration*.cpp`; none boots `ClaudeIntegration` or
+  parses a live `tools/list` response.
 
-- **Build-time grep test (cheap regression):**
-  `tests/audit_fixtures/mcp_selection_hint/bad.cpp` triggers
-  on a descriptor pattern missing `selection_hint`; the
-  `tests/audit_self_test.sh` harness asserts the rule fires.
-  Catches the gap at edit time before the runtime test.
+- **No audit fixture was built** for a descriptor missing
+  `selection_hint`. The edit-time check is
+  `McpSelectionHint.EveryToolDeclaresSelectionHint` in
+  `tests/features/mcp_selection_hint/`.
 
 ## 7. Cross-doc impact
 
