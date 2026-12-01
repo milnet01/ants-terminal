@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7197 -->
+<!-- ants-roadmap-id-high-water: ANTS=7198 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -74732,10 +74732,14 @@ suppression that survives line drift.
   Source: self-found-2026-11-30 (ANTS-6895 fix).
   Lanes: audit-engine.
 
-- 📋 [ANTS-7161] **audit_run's paths description says truly what gitleaks and trivy do when paths is given.**
+- ✅ [ANTS-7161] **audit_run's paths description says truly what gitleaks and trivy do when paths is given.**
   Found fixing ANTS-6897 (2026-11-30). The lean audit_run/paths summary
   says gitleaks and trivy "then skip"; under scope auto resolveScope
   hands them req.paths. Read toolArgv for both and make the text match.
+  Shipped 2026-12-01: the lean paths description says gitleaks and trivy
+  ignore paths; the exclude_paths description and ANTS-1351's row no
+  longer claim paths drops them or the sibling lanes. Measured: all run
+  with paths set.
   **Layman:** The audit command's help text may describe two of its tools wrongly when it is pointed at named files.
   Kind: doc-fix.
   Source: self-found-2026-11-30 (ANTS-6897 fix).
@@ -74779,6 +74783,19 @@ suppression that survives line drift.
   **Layman:** One audit test passes on its own but fails when run straight after its neighbour, so it depends on test order.
   Kind: fix.
   Source: self-found-2026-12-01 (ANTS-7154 test run).
+  Lanes: auditrunner.
+
+- 📋 [ANTS-7198] **audit_run reports gitleaks and trivy as whole-project scans when paths is given, since they scan the whole tree.**
+  Measured 2026-12-01 on a scratch repo, audit_run tools:["gitleaks","trivy"]
+  paths:["main.c"]: both report paths_given:1 and scanned_whole_project:false,
+  yet trivy reported other.txt, outside paths. resolveScope's applyFullScan
+  hands req.paths to every tool, while toolArgv for these two ignores it.
+  Giving the non-file-scoped tools empty paths there makes the coverage
+  fields true, and lets ANTS-7154's git-ignore filter apply to them.
+  Check: the same run reports paths_given:0, scanned_whole_project:true.
+  **Layman:** When the audit command is told to check only some files, it says two of its scanners looked only at those files, but they looked at everything.
+  Kind: fix.
+  Source: self-found-2026-12-01 (ANTS-7161 measurement).
   Lanes: auditrunner.
 
 ### ⚡ Other improvements (performance, security, optimisations)
