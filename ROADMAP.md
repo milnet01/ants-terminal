@@ -120954,6 +120954,23 @@ reports are asked for separately, each time.
   with a **Retired:** or **Superseded by:** line still count until the
   Status line opens "superseded". Next heaviest shipped: ANTS-4646,
   1244, 3442, 1625, 1631.
+  2026-12-01 (session 365), fourth batch: 742 left. Done ANTS-4646
+  (retirement half marked removed in ANTS-4513; set_title still ships),
+  3442 (Status opens superseded), 1244, 1625 (Status shipped 0.7.92),
+  1631. What stays in these is correct: names tagged removed, a
+  memory-note name and a JSON-RPC path in 1244, and lane names the
+  cold-eyes walker builds at run time in 1631 (spec/ plus a base name).
+  Fifth batch under way: ANTS-1397 (§ 2 synth keys), 1294, 1351, 1281,
+  1319, 1880.
+  2026-12-01 (session 365), fifth batch: 729 left. Done ANTS-1397 (§ 2
+  synth keys and fold-in counter_path marked removed in ANTS-5485),
+  1319, 1294, 1351, 1281 (Status opens superseded), 1880. 0.7.92 is
+  2026-05-20 per CHANGELOG.md; a roadmap section slug says 2026-05-28,
+  so date from the CHANGELOG. check-doc.py also reports ANTS-1319 § 2.3
+  naming wireClaudeIntegrationProviders and registerMcpTools, which no
+  longer exist; the drift probe does not read those. Next heaviest
+  shipped and untouched: run the probe tally again (the top of the list
+  is now noise in specs already corrected).
   **Layman:** Many design documents still mention test files and code names that were renamed or never built, so they no longer describe the program truthfully.
   Kind: doc-fix.
   Source: split from ANTS-4994, 2026-11-21.
