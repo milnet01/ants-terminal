@@ -1,7 +1,7 @@
 # ANTS-1217 — Hybrid GoogleTest bundle consolidation
 
 **Theme:** 🧪 Build hygiene
-**Status:** ✅ All phases shipped (2026-05-10)
+**Status:** shipped in 0.7.80 (2026-05-10), all phases
 **Post-ship reconciliation:** the architectural sections below
 discuss `-j6` for the workstation preset and `link_pool=2`. The
 shipped values are **`-j3`** (workstation preset jobs cap) and
@@ -495,9 +495,9 @@ ctest --test-dir build -R <feature-name>  # must PASS
 
 | Risk | Mitigation |
 |---|---|
-| **Static-init ordering** — tests in a bundle share QApplication. If any test relies on `qApp` being null at TEST entry → that test fails | Wrap in a gtest fixture `class FreshAppFixture : public ::testing::Test { … };` that handles app-state assumptions explicitly. Inventory at migration time; expected count: 0–2 tests. |
+| **Static-init ordering** — tests in a bundle share QApplication. If any test relies on `qApp` being null at TEST entry → that test fails | Wrap in a gtest fixture `class FreshAppFixture : public ::testing::Test { … };` (not built) that handles app-state assumptions explicitly. Inventory at migration time; expected count: 0–2 tests. |
 | **Source-grep tests with hardcoded paths** — some tests use `SRC_MAINWINDOW_PATH` baked in via `target_compile_definitions` | Move the `target_compile_definitions` from the per-test target to the bundle target. Each affected test_*.cpp keeps its `#ifdef SRC_MAINWINDOW_PATH` guard. |
-| **Tests that mutate environment variables** — `qputenv`/`qunsetenv` calls leak across TEST cases in same process | Add a base fixture `EnvIsolationFixture` that snapshots/restores the env on `SetUp`/`TearDown`. Tests opt in via inheritance. |
+| **Tests that mutate environment variables** — `qputenv`/`qunsetenv` calls leak across TEST cases in same process | Add a base fixture `EnvIsolationFixture` (not built) that snapshots/restores the env on `SetUp`/`TearDown`. Tests opt in via inheritance. |
 | **FetchContent network access at configure time** | `find_package(GTest 1.13 QUIET)` is tried first — Tumbleweed's `gtest-devel` and Ubuntu's `libgtest-dev` both satisfy it, no network. FetchContent only fires on hosts without a system GoogleTest, and CMake caches the download in `<build>/_deps/googletest-src/` so re-configure is offline. CI workflow files explicitly install `libgtest-dev` so the FetchContent path is never taken in CI. |
 | **GoogleTest version too old on system pkg** — Ubuntu 22.04 ships gtest 1.11; Ubuntu 24.04 ships 1.14. We pin a 1.13 floor for `DISCOVERY_MODE PRE_TEST` semantics | `find_package(GTest 1.13 QUIET)` returns `GTest_FOUND=FALSE` on too-old system pkgs, FetchContent fallback fetches v1.15.2. CI uses `ubuntu-24.04` (gtest 1.14) which satisfies the floor. Workstation users on Tumbleweed get the rolling release (≥1.15 today). |
 | **`TEST(Suite, Name)` collisions across files in the same bundle** — two test files inside `test_vt` both writing `TEST(VtParser, BasicCsi)` link cleanly (gtest disambiguates registration symbols by file/line) but produce two ctest entries with identical Suite.Test names, indistinguishable to `ctest -R` and dropped by `gtest_discover_tests`'s set-uniquification | Suite-naming convention in `tests/features/README.md`: each subdir owns a unique Suite name derived from the directory (`scrollback_redraw` → `ScrollbackRedraw`); within a Suite, the Name is the assertion topic. Phase 2's commit establishes the convention; later phases follow it mechanically. CI grep for duplicate `TEST(Suite, Name)` lines per bundle catches drift. |
