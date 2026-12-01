@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7189 -->
+<!-- ants-roadmap-id-high-water: ANTS=7190 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -112738,7 +112738,7 @@ worked after these.
   Source: review-readability-2026-10-22 L25.
   Lanes: mcp-content-verbs.
 
-- 📋 [ANTS-6275] **Five doc checkers recognise a markdown heading line by five different rules.**
+- ✅ [ANTS-6275] **Five doc checkers recognise a markdown heading line by five different rules.**
   L26-F3. doclint headingsOf allows 0-3 leading spaces and keeps
   closing hashes; docintegrity atxRe takes no leading space and strips
   them; docsindex headingRx is `\s+(.+)`; MarkdownScan::headings reads
@@ -112770,6 +112770,9 @@ worked after these.
   Row 369 is not a heading issue: filed separately. Other copies for a
   follow-up: doccitations kAtxHeading, docdedup, fileoutline md regex,
   specparse headingRe, feedbackfile and roadmap_log_batch guards.
+  2026-12-01 dd22848b: MarkdownScan::atxHeading is the one rule;
+  doc_integrity, docs_index, spec_lint and HeadingScanner call it.
+  Remaining copies: ANTS-7190.
   **Layman:** The document checkers disagree about what counts as a heading, so one can flag a heading another ignores.
   Kind: refactor.
   Source: review-readability-2026-10-22 L26.
@@ -113466,6 +113469,17 @@ worked after these.
   Kind: refactor.
   Source: self-found-2026-11-30 (ANTS-6299 pass).
   Lanes: audit-dialog.
+
+- 📋 [ANTS-7190] **The remaining markdown heading matchers call MarkdownScan::atxHeading, as doc_integrity, docs_index and spec_lint now do.**
+  ANTS-6275 moved four checkers onto one CommonMark ATX rule and left
+  these copies: doccitations kAtxHeading, docdedup headingRe,
+  fileoutline's markdown regex, specparse's two headingRe, and the
+  feedbackfile and roadmap_log batch heading guards. Each changes what
+  its verb reports, so check the spec naming each rule before moving it.
+  **Layman:** A few more tools still have their own idea of what a heading is, so they can disagree with the checkers that were just aligned.
+  Kind: refactor.
+  Source: split from ANTS-6275, 2026-12-01.
+  Lanes: doc-engines.
 
 ## Readability review 2026-10-22 — possible bugs to investigate
 
