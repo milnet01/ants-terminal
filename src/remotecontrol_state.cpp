@@ -8,7 +8,6 @@
 #include "processdrain.h"     // ANTS-6795 — focused_test's runner output
 #include "remotecontrol_internal.h"
 #include "auditcachedir.h"
-#include "buildcache.h"
 #include "feedbackfile.h"        // ANTS-1961 / ANTS-1962
 #include "feedbackstore.h"       // ANTS-4513 — feedback_pending from the store
 #include "findsources.h"
