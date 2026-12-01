@@ -74430,14 +74430,14 @@ fixes don't address. Roadmapped here as their own design tasks.
   Source: ANTS-5776 measurement (2026-11-22).
   Lanes: mcp.
 
-- 📋 [ANTS-6872] **read_region's reply for a line range is about a fifth larger than the raw lines.**
+- 🚫 [ANTS-6872] **read_region's reply for a line range is about a fifth larger than the raw lines.**
   Measured 2026-11-22: read_region src/tokenusageengine.cpp 600-640 (41
   lines) returned 1944 B; `sed -n 600,640p` printed 1634 B. The JSON
   lines array escapes quotes and adds a quoted, comma-joined string per
   line. Options: an opt-in plain-text body, or encoding the lines as one
   string. Refute by re-measuring the same range.
   Re-measured 2026-12-01 over stdio (src/tokenusageengine.cpp 600-640, 41 lines): 2165 B against 1746 B of sed. next_call_hint is 113 B of that and is latched to the session's first read, so a steady-state read is about 17% over. The rest: the lines[] quoting (90 B; one joined string would save only 42 B), the absolute `path` echo (72 B), etag and line numbers (~50 B), the data wrapper (~60 B). Each further cut changes the reply every read_region consumer parses, or adds an opt-in format callers must remember to pass.
-  Waiting-on: user (keep this open for an opt-in plain-text read_region reply, or close it as the accepted cost of a structured reply? Recommendation: close it, 2026-12-01).
+  Closed 2026-12-01 as the accepted cost of a structured reply (user decision).
   **Layman:** Reading a few lines through the Ants tool costs a bit more text than reading them directly, which works against the tool's purpose.
   Kind: optimize.
   Source: ANTS-5776 measurement (2026-11-22).

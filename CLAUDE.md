@@ -137,8 +137,7 @@ shared root. Format: [`docs/standards/mcp-feedback-files.md`](docs/standards/mcp
 `session_orient`'s `feedback_pending` lists files with untriaged findings.
 
 Triage: `feedback_query` the tail → `roadmap_log op:append` →
-`feedback_log op:"assign_id"` (or an `n/a — <reason>` closure) → once the id
-ships, `feedback_log op:"compact_resolved"`.
+`feedback_log op:"assign_id"` (or an `n/a — <reason>` closure).
 
 This session is the Ants MCP maintainer. An Ants MCP issue it finds itself
 goes straight onto this roadmap with `roadmap_log`, not into a feedback file.
