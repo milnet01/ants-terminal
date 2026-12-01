@@ -1,7 +1,6 @@
 # ANTS-1254 — `last_audit_summary` MCP tool
 
-**Status:** spec, ship-ready after 5-loop cold-eyes pass
-(2026-05-13). Loop-by-loop fixes documented at end of file (§ 11).
+**Status:** shipped in 0.7.87 (2026-05-13). Loop-by-loop fixes documented at end of file (§ 11).
 **Kind:** feature.
 **Source:** cold-eyes pass 3 finding on the 1247-1252 token-reduction
 pack, 2026-05-12.

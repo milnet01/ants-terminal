@@ -1,6 +1,6 @@
 # ANTS-1282 — `indie_review_corroborate` accepts a directory path
 
-**Status:** spec draft, pre cold-eyes (2026-05-13). Loop log at end
+**Status:** shipped in 0.7.92 (2026-05-20). Loop log at end
 (§ 11).
 **Kind:** refactor.
 **Source:** ROADMAP.md ANTS-1282 (`🔌 MCP integration deepening —
@@ -237,7 +237,7 @@ Add `tests/features/indie_review_corroborate_dir/` with:
      `reports_dir: "../../etc"` — assert engine returns empty
      (path-guard tripped).
   3. **NonMarkdownIgnored** (INV-4): dir with `vtparser.md` +
-     `summary.json` + `subdir/other.md`. Only `vtparser.md` consumed.
+     `summary.json` + `subdir/nested.md`. Only `vtparser.md` consumed.
   4. **MissingDirEmpty** (INV-6): dir doesn't exist — engine
      returns empty list (no crash).
   5. **NoMarkdownFiles** (INV-6): dir exists but contains zero

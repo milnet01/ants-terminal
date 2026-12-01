@@ -124,7 +124,7 @@ engine:
 4. `tests/features/audit_engine_extraction/`
    (spec.md + test_*.cpp).
 5. CHANGELOG entry; ROADMAP status flip; journal at
-   `docs/journal/ANTS-1119-extract-audit-logic-into-gui.md` documenting what was extracted,
+   `docs/journal/ANTS-1119-extract-audit-logic-into-gui.md` (not written) documenting what was extracted,
    what stayed in the dialog, and what surface changes were
    needed for the byte-identical INVs to pass.
 

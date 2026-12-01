@@ -145,7 +145,7 @@ yields data.
   carries a `debug` object with the same pointer fields
   (`m_main_ptr:"0x0"`) so the two failure modes are
   distinguishable.
-- **INV-3.** The legacy `tuErr` helper is retired — both error
+- **INV-3.** The legacy `tuErr` helper (removed) is retired — both error
   branches use inline envelope construction. Anchor: the
   retirement comment block at the cmdTokenUsage definition.
 - **INV-4.** Successful path is unchanged — no diagnostic

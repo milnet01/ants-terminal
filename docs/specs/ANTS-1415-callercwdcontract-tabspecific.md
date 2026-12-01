@@ -1,6 +1,6 @@
 # ANTS-1415 — `CallerCwdContract::TabSpecific` enforcement (Phase 3b)
 
-**Status:** spec draft (2026-05-20).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** security.
 **Source:** in-session-2026-05-16 (deferred from ANTS-1404 § Out of
 scope); roadmap bundle plan pull 40.
@@ -75,10 +75,10 @@ condition: provide a tab index or a caller_cwd.
 
 ### 3.2 Dispatch-site enforcement
 
-In the `tools/call` branch of `processTools`
+In `ClaudeIntegration::mcpToolsCall`
 (`claudeintegration.cpp`), immediately **after** the Phase 3a
-`Required` refusal block (~line 5884) and **before** the rate-limit
-check (~line 5893):
+`Required` refusal block and **before** the rate-limit
+check:
 
 ```cpp
 // ANTS-1415 — Phase 3b: TabSpecific contract enforcement. The per-tab

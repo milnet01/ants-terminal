@@ -107,7 +107,7 @@ Every QSS template moves byte-for-byte from `mainwindow.cpp` to
   verbatim alongside the splices.** Without the comment a future
   reader sees `QStringLiteral("%23") + name.mid(1)` and assumes
   it's dead code.
-- Per-call-site arguments (`primaryBranch` flag for the chip,
+- Per-call-site arguments (`primaryBranch` flag for the chip (not built: the caller turns the branch into the colour with `branchchip::chipColour`),
   `fgColor` for the chip, `leftMarginPx` for the chip) become
   explicit parameters.
 - All three pre-1147 chip sites (`applyTheme:3118`,

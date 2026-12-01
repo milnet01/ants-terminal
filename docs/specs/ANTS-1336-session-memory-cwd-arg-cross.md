@@ -160,7 +160,11 @@ points them at the new field.)
 
 ## Test
 
-`tests/features/session_memory_caller_cwd_gate/`:
+`tests/features/session_memory_caller_cwd_gate/` (not built). Item 1 lives in the
+`test_claude` bundle, in `tests/features/mcp_session_memory/test_mcp_session_memory.cpp`
+(`CmdExtractsAllArgs`, `RcGateOnWriteOpsOnly`). ANTS-1435's
+`tests/features/session_memory_read_caller_cwd/test_session_memory_read_caller_cwd.cpp`
+runs the read-op refusals:
 
 1. **Schema-side (source-scrape).** Modified
    `tests/features/mcp_session_memory/test_mcp_session_memory.cpp`

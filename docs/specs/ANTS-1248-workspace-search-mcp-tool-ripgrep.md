@@ -1,6 +1,6 @@
 # ANTS-1248 — `workspace_search` MCP tool (ripgrep wrapper)
 
-**Status:** spec, ship-ready after cold-eyes pass.
+**Status:** shipped in 0.7.87 (2026-05-13).
 **Kind:** feature.
 **Source:** user-2026-05-12 (token-reduction priority).
 **Sibling specs:** ANTS-1247 (status filter), 1249 (file_outline),
@@ -165,7 +165,7 @@ Estimated per-session saving on a typical "investigate a bug" run
 |------|--------|---------:|
 | `src/remotecontrol.h` | Add `cmdWorkspaceSearch(const QJsonObject &req)` public | 1 |
 | `src/remotecontrol.cpp` | Body — QProcess + parse + clamp + INV anchors | ~120 |
-| `src/claudeintegration.h` | Add `setWorkspaceSearchProvider` + member | 2 |
+| `src/claudeintegration.h` | Add `setWorkspaceSearchProvider` (removed in ANTS-1253) + member | 2 |
 | `src/claudeintegration.cpp` | tools/list entry + tools/call case + setter body | ~25 |
 | `src/mainwindow.cpp` | Provider lambda | ~6 |
 | `tests/features/mcp_workspace_search/` (new) | spec.md + test_*.cpp | ~140 |
@@ -214,7 +214,7 @@ Error codes follow the families in
 
 1. Header decl → verify: `grep -n cmdWorkspaceSearch src/remotecontrol.h` returns 1 line.
 2. Body + INV anchors → verify: `grep -c ANTS-1248-INV src/remotecontrol.cpp` = 6.
-3. Provider widen → verify: `grep -A 1 setWorkspaceSearchProvider src/claudeintegration.h` shows `std::function<QString(const QJsonObject&)>`.
+3. Provider registration → verify: `grep -n 'registerToolProvider("workspace_search"' src/mcptoolregistry.cpp` returns 1 line.
 4. MCP entry + dispatch → verify: `tools/list` includes `workspace_search`; dispatch case extracts the 7 args.
 5. Feature test pre-fix red, post-fix green (TDD).
 6. Build + ctest green; new entries appear in `ctest -N`.

@@ -58,7 +58,9 @@ User toggles: each checkbox's `toggled` signal updates the
   `const QSet<QString> &kindFilter = {}`. Existing callers that
   pass 6 args continue to work.
 - Inside the existing bullet-emission walk in `renderHtml`,
-  after the current `keepStatus` / `keepSearch` checks, peek
+  after the current `keepStatus` / `keepSearch` checks (both
+  removed with `renderHtml` in ANTS-1263; the Kind check now sits in
+  the `passesFilter` lambda of `renderCardsHtml`), peek
   ahead to assemble the bullet's full body (continuation lines
   indented by two spaces) and extract the `Kind:` line via the
   same regex `parseBullets` already uses. Add a

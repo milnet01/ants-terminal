@@ -274,9 +274,9 @@ contract:
   — re-anchored to `completedCount()` (not `total - unfinished`)
   and re-asserted that pending → in_progress no longer bumps
   the numerator.
-- `test_claude_task_list.cpp::testAnts1221Inv2_allRunningHidesChip`
-  → renamed to `…ChipStaysVisible`, assertion flipped — chip now
-  stays visible at `0/N` for an all-running list.
+- `test_claude_task_list.cpp::testAnts1221Inv2_allRunningChipStaysVisible`
+  — assertion flipped: chip now stays visible at `0/N` for an
+  all-running list.
 - `test_claude_task_list_session_isolation.cpp::testInv3HideBranch`
   — grep updated from `unfinished <= 0` to `done >= total`.
 

@@ -1,7 +1,8 @@
 # ANTS-1456 — `audit_run` flat-layout v1 usability fixes + ANTS-1464 fold-in
 
-**Status:** shipped (b0f3d18) + cold-eyes follow-up
-(`isAuditArgSafe` + `kAuditConfigMaxBytes` cap), 2026-05-17.
+**Status:** shipped in 0.7.92 (2026-05-20), with a cold-eyes follow-up
+(`isAuditArgSafe` + `kAuditConfigMaxBytes` cap, the cap removed in
+ANTS-5045).
 **Kind:** enhancement.
 **Lanes:** `auditrunner` (toolArgv + runAudit + writeSarif),
 `claudeintegration` (audit_run descriptor), tests under
@@ -92,7 +93,7 @@ point per § 3.20.16 of the SARIF 2.1.0 spec).
   `["-I", ".", "."]` otherwise (last two args).
 - **AR-2.** `toolArgv("bandit", root)` returns `["-r", "src", ...]`
   when `src/` exists and `["-r", ".", ...]` otherwise.
-- **AR-3 and AR-4 are withdrawn by ANTS-5045.** They are kept as written
+- **AR-3, AR-4, AR-7 and AR-9 are withdrawn by ANTS-5045.** They are kept as written
   below; `mcp_audit_run.Ants5045NoProjectArgvOverride` now asserts the
   override is absent.
 - **AR-3.** `loadProjectAuditConfig(root)` returns the parsed JSON
@@ -110,8 +111,8 @@ point per § 3.20.16 of the SARIF 2.1.0 spec).
   description contains the phrase "deterministic full sweep" so a
   caller reading `tools/list` sees the recommended override
   (`since-tag:<tag>`) for the "audit truly clean" case.
-- **AR-7.** `loadProjectAuditConfig` rejects files larger than
-  `kAuditConfigMaxBytes` (64 KiB) — bounded read prevents
+- **AR-7.** `loadProjectAuditConfig` (removed) rejects files larger than
+  `kAuditConfigMaxBytes` (removed; 64 KiB) — bounded read prevents
   OOM-via-malformed-config on a hostile project tree.
 - **AR-8.** `isAuditArgSafe(arg)` returns `false` for: empty,
   length > 256, any character outside

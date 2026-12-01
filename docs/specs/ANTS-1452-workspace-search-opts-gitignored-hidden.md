@@ -1,6 +1,6 @@
 # ANTS-1452 — `workspace_search` opts in to gitignored / hidden files
 
-**Status:** in flight (Bundle C follow-up, 2026-05-17).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** feat.
 **Lanes:** `remotecontrol` (`cmdWorkspaceSearch`),
 `claudeintegration` (tools/list schema), `mcp_workspace_search`

@@ -1,6 +1,6 @@
 # ANTS-1432 — `token_usage` failed-call metric
 
-**Status:** in flight (Bundle C pull 11, 2026-05-16).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** perf (observability).
 **Lanes:** `tokenusageengine`, `claudeintegration`, `remotecontrol`.
 **Source:** vestige-cc-feedback-2026-05-16.

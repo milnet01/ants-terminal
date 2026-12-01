@@ -70,7 +70,8 @@ bundle can drive them:
   (fallback: `<canonProject>/compile_commands.json`), parses, and
   walks every entry. Returns true when the file is absent,
   unreadable, or malformed (the downstream tool surfaces its own
-  `not_runnable` in those cases).
+  diagnostic in those cases; `not_runnable` is not a status, see
+  ANTS-1351).
 
 ### 3.2 Allowlisted system prefixes
 

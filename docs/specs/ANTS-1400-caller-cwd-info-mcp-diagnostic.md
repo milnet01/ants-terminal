@@ -46,7 +46,7 @@ file IO beyond the canonicalisations the helper already performs).
 
 No `ok:false` path — every input maps to one of the four `Source`
 values. The MCP-level refusal codes (`caller_cwd_required`,
-`tab_specific`) do not apply: this tool's whole job is to inspect
+`tab_or_cwd_required`) do not apply: this tool's whole job is to inspect
 the caller_cwd argument, so it must accept the call regardless
 of whether the arg is empty.
 

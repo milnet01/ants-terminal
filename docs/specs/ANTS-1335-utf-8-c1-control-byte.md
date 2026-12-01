@@ -1,6 +1,6 @@
 # ANTS-1335 — UTF-8 C1 control-byte strip in `filterControlChars`
 
-**Status:** spec draft → review → implement
+**Status:** shipped in 0.7.92 (2026-05-20)
 **Kind:** security
 **Source:** indie-review-2026-05-14 (lane-2 M2)
 **Pairs with:** ANTS-1294 (MCP output sanitisation — same defense-in-depth
@@ -21,8 +21,9 @@ continuation bytes.
 
 That deferral is wrong for the rc/MCP path: bytes coming from
 `cmdSendText`/`cmdLaunch`/`cmdNewTab` never traverse the AI-dialog
-layer — they go straight to `target->sendToPty()` at
-`remotecontrol.cpp:336/527/578`. Stripping C0 but not C1 means a
+layer — they go straight to the PTY: `cmdSendText` calls `target->sendToPty()`
+(`src/remotecontrol_terminal.cpp`), and `cmdLaunch` / `cmdNewTab` hand the
+command to `newTabForRemote`, which calls `sendToPty` (`src/mainwindow_tabs.cpp`). Stripping C0 but not C1 means a
 same-UID rc-socket peer can deliver the UTF-8 encoding of U+009B (CSI
 introducer, encoded as `0xC2 0x9B`), U+009D (OSC), U+009E (PM), or
 U+009F (APC) to a parser that honours 8-bit C1 controls — bypassing

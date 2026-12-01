@@ -1,6 +1,6 @@
 # ANTS-1430 — `session_memory` `project_layout` scan helper
 
-**Status:** in flight (Bundle C pull 12, 2026-05-16).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** implement (perf-driven).
 **Lanes:** `session_memory`, `remotecontrol`, new `projectlayoutengine`.
 **Source:** vestige-cc-feedback-2026-05-16.
@@ -31,7 +31,7 @@ rather than re-parsing the first 4 KB of the file.
 A single `project_layout` envelope per project, written to
 `session_memory` under the well-known key `project_layout`, with
 a 7-day TTL + mtime invalidation. New MCP read verb
-`mcp__ants__project_layout` runs scan-if-stale and returns the
+`project_layout` runs scan-if-stale and returns the
 cached envelope.
 
 ## Design
@@ -167,7 +167,7 @@ re-check doesn't false-invalidate. Directory probes use the
 directory's own mtime (entry-level change), not a recursive scan
 — see § Scan logic above for the rationale.
 
-### MCP verb (`mcp__ants__project_layout`)
+### MCP verb (`project_layout`)
 
 Schema: zero required user args. `caller_cwd` required (gate-
 classified `Required` — the verb is fundamentally per-project).

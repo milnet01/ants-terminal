@@ -1,10 +1,7 @@
 # ANTS-1458 — Tasks chip + Task List dialog refresh latency
 
 **Status:** shipped — phase 1 (instrumentation) in 0.7.92
-(2026-05-20); phase 2 (the latency fix) in 0.7.97 (implemented
-2026-06-17; 0.7.97 is the current `project(... VERSION)`, an
-unreleased Patron-RC preview cutting at the next release, so the
-phase-2 entry sits in CHANGELOG `[Unreleased]` until then).
+(2026-05-20); phase 2 (the latency fix) in 0.7.97 (2026-06-24).
 **Kind:** implement.
 **Layman:** when Claude Code logged several tasks at once, the
 bottom-bar task count and Task List could lag well past the usual
@@ -41,7 +38,7 @@ reproduction by the user yields data instead of guesses:
   `(mtime, rescan-mtime, mtime-delta-ms, poll-dur-us, delta)`
   per tick and extends the existing
   `tasks/refresh:` debug log with those five new columns. The
-  roadmap entry called the parse-timing column `parse_dur_ms`;
+  roadmap entry called the parse-timing column `parse_dur_ms` (not built);
   the implementation lands it as `poll-dur-us` (microseconds) —
   parses are sub-millisecond when cheap so ms granularity
   would round most ticks to 0. The log is already gated on

@@ -50,7 +50,8 @@ index. "Empty span list" below means the line has no map entry.
 - **INV-4.** Screen-reflow overflow push at `:2548–2553` emits an
   empty `vector<HyperlinkSpan>{}` per push to `m_scrollback`. The
   `reflowed` lines come from `joinLogical(m_screenLines) → rewrap`,
-  so their indices don't map back to `m_screenHyperlinks` —
+  so their indices don't map back to `TermLine::hyperlinks`
+  (which replaced `m_screenHyperlinks`, removed in ANTS-6177) —
   conservative-drop matches the slow-path semantics of INV-3.
 - **INV-5.** Trim-to-`m_maxScrollback` raises `m_scrollbackHlBase` once
   per evicted line and drops the map entries below it.
@@ -58,7 +59,8 @@ index. "Empty span list" below means the line has no map entry.
 ## Out of scope
 
 - Screen-side hyperlink reflow across width change
-  (`m_screenHyperlinks.resize(m_rows)` at `:2688` is unchanged).
+  (screen spans live in each `TermLine::hyperlinks`, which replaced
+  `m_screenHyperlinks` (removed in ANTS-6177); this spec does not touch them).
   That's a separate concern — existing behaviour drops spans on
   trailing rows that disappear, which is acceptable for the screen
   buffer because OSC 8 spans rarely outlive their cells there.

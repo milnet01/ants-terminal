@@ -1,8 +1,8 @@
 # ANTS-1454 — `caller_cwd_required` refusals count as failed calls in `token_usage`
 
-**Status:** in flight (Bundle E follow-up, 2026-05-17).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** fix.
-**Lanes:** `claudeintegration` (`processTools` dispatch site),
+**Lanes:** `claudeintegration` (`mcpToolsCall` dispatch site),
 `mcp_caller_cwd_contracts` feature test.
 **Source:** cold-eyes-review-2026-05-17 (during ANTS-1356); roadmap
 entry under `ROADMAP.md § Ants-MCP follow-ups from ANTS-1356`.

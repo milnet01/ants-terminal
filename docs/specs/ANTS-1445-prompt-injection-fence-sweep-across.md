@@ -42,7 +42,7 @@ already wrap with 4-backtick data fences + sentinels (precedent).
 ## 3. Implementation
 
 `IndieReviewEngine::synthesisPrompt`
-(`src/indiereviewengine.cpp:613`) now wraps each per-lane report in
+(`src/indiereviewengine.cpp`) now wraps each per-lane report in
 `<lane_report lane="…">…</lane_report>`. Both the open marker
 (`<lane_report`) and the close marker (`</lane_report>`) are
 escaped to `&lt;lane_report` / `&lt;/lane_report&gt;` inside the
@@ -50,7 +50,7 @@ content so the outer fence pair stays unique. The `## Lane: <name>`
 markdown heading is retained outside the fence for human-readable
 sectioning.
 
-When the optional `threat_model_extras` argument is non-empty the
+When the `threatModelExtras` argument is non-empty the
 helper applies the same fence pair (`<threat_model>…</threat_model>`)
 with both open and close tags escaped. Even though today's extras
 come from project-controlled docs (CLAUDE.md / SECURITY.md /

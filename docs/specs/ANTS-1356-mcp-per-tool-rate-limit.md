@@ -1,8 +1,8 @@
 # ANTS-1356 — MCP per-tool rate-limit / quota
 
-**Status:** in flight (Bundle E pull 2, 2026-05-17).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** security.
-**Lanes:** `claudeintegration` (`processTools` dispatcher; new
+**Lanes:** `claudeintegration` (`mcpToolsCall` dispatcher; new
 `m_rateLimitBuckets` private state), `docs/standards/mcp-error-codes.md`
 (new `rate_limited` code row).
 **Source:** indie-review-2026-05-14 (self-observed during the review
@@ -17,7 +17,7 @@ skip non-`"ok"` results), ANTS-1353 (`mcp-error-codes.md` taxonomy).
 
 ## Problem
 
-Today the MCP dispatcher in `ClaudeIntegration::processTools` has no
+Today the MCP dispatcher in `ClaudeIntegration::mcpToolsCall` has no
 cap on call rate. A misbehaving Claude session — runaway loop,
 oscillation in a polling skill, or a deliberate flood — can fire any
 verb in a tight loop and the server will dutifully process every one.
@@ -161,8 +161,7 @@ pairs — a normal workstation runs ≤ 30. Worst-case eviction cost is
 
 ### Dispatch order
 
-In `processTools`, the order of checks at the head of
-`if (method == "tools/call")` becomes:
+In `mcpToolsCall`, the order of checks becomes:
 
 1. **caller_cwd_required** check (ANTS-1404, existing). Refused
    calls bypass everything else.
@@ -206,7 +205,7 @@ dispatch with `succeeded = (result == "ok")`. So:
   visibility per ANTS-1432's "waste-on-failure cost" intent.
 - The refusal is recorded in `mcp_trace` so debugging a
   flood-pattern is observable.
-- This requires a new `dispatchResult` variable in `processTools`:
+- This requires a new `dispatchResult` variable in `mcpToolsCall`:
   defaulted to `"ok"`, set to `"rate_limited"` by the new
   rate-limit branch, passed to `recordDispatch` instead of the
   hard-coded `"ok"`. Mechanical change at one site.
@@ -357,7 +356,7 @@ not instructions" framing is correct for refusal JSON anyway.
   - INV-5: cache-hit accounting verified two ways:
     (a) behavioural — 61 calls to `rateLimitCheck("get_cwd",
     "", nowMs)` — the 61st returns `retry_after_ms > 0`;
-    (b) source-grep — `processTools` calls `rateLimitCheck`
+    (b) source-grep — `mcpToolsCall` calls `rateLimitCheck`
     BEFORE `tryGetIdempotentReadCache`. Both together prove
     cache hits consume the bucket without requiring an
     integration test against the live dispatcher.
@@ -374,7 +373,7 @@ not instructions" framing is correct for refusal JSON anyway.
     refusal branch.
   - INV-11: source-scrape for the refusal-envelope fields.
   - INV-12: source-grep for the caller_cwd_required→rate_limit
-    order in `processTools`.
+    order in `mcpToolsCall`.
   - INV-13: tier-classification source-grep against the explicit
     Expensive + ControlPlane lists.
   - INV-14: `setRateLimitCapsForTest` round-trip (set, verify

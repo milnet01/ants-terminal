@@ -1,6 +1,6 @@
 # ANTS-1250 — `git_state` MCP tool (consolidated; status / log / diff)
 
-**Status:** spec, ship-ready after cold-eyes pass 2 fix-pass.
+**Status:** shipped in 0.7.87 (2026-05-13).
 **Kind:** feature.
 **Source:** user-2026-05-12 (token-reduction priority).
 **Cold-eyes pass 2 decisions** (2026-05-12):
@@ -140,8 +140,8 @@ path filter).
 - **INV-10.** Non-zero git exit → `{ok:false, code:"git_failed",
   stderr:"…"}` with stderr capped per INV-7.
 - **INV-11.** Not a git repo → `{ok:false, code:"not_git_repo"}`
-  (renamed from earlier `not_a_repo` for consistency with
-  `not_<thing>` pattern; per cold-eyes M1/M2 error-code naming).
+  (`not_a_repo` not built; follows the
+  `not_<thing>` pattern, per cold-eyes M1/M2 error-code naming).
 - **INV-12.** Wall-clock kill: `waitForFinished(kHardKillMs)` (5 s)
   times out, then `terminate()`; 200 ms grace then `kill()`. Two-tier kill mirrors
   ANTS-1248 INV-5.

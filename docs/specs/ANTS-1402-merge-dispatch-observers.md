@@ -136,9 +136,9 @@ recordDispatch(toolName, argsObj, argBytes,
    `"tool_not_found"` argument.
 
 5. **INV-5 (source-scrape).** Anchor comments
-   `ANTS-1402-INV-N` present at the recordDispatch
-   definition + the two call sites for grep-stable future
-   diffs.
+   `ANTS-1402-INV-2`, `ANTS-1402-INV-3` and `ANTS-1402-INV-4`
+   present at the recordDispatch definition + the two call sites
+   for grep-stable future diffs.
 
 Label `features;fast`. Source-scrape only — token_usage
 and mcp_trace already have their own behavioural tests

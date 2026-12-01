@@ -1,6 +1,6 @@
 # ANTS-1435 — `session_memory` (+ `project_layout`) reads honour `caller_cwd`
 
-**Status:** spec drafting (Vestige sweep — pending implementation).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** fix (security-model adjustment).
 **Lanes:** `remotecontrol` (`cmdSessionMemory`, `cmdProjectLayout`),
 `remotecontrolgate`, `ANTS-1336` (amend INV-7).
@@ -297,9 +297,8 @@ the new code (they grep for absence of long-removed shapes), but
 the test name + docstring would lie about behaviour. Rewrite is
 required, not optional.
 
-The phantom directory `tests/features/mcp_session_memory_caller_cwd_gate/`
-referenced in the v1 draft does NOT exist; this fold-in corrects
-the path to the actual test above.
+The directory `tests/features/mcp_session_memory_caller_cwd_gate/` (not built)
+does not exist; the test above is the one that carries the gate.
 
 ## RAM / build cost
 

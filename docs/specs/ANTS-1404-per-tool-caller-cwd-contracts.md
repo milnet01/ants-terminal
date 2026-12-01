@@ -116,9 +116,9 @@ Notes:
 
 ### Dispatch-site enforcement
 
-In `processTools` (around `claudeintegration.cpp:2628`), before
-the idempotent-read cache check at line 2657, look up the
-contract for `toolName`:
+In `ClaudeIntegration::mcpToolsCall` (`claudeintegration.cpp`), before
+the idempotent-read cache check, look up the contract for
+`toolName`:
 
 ```cpp
 // ANTS-1404 — per-tool caller_cwd contract enforcement. Run
@@ -229,7 +229,7 @@ and names the four tools affected.
    in `claudeintegration.cpp`.
 
 2. **Dispatch-site refusal (source-scrape).** Verify the
-   `processTools` body contains `code:"caller_cwd_required"`,
+   `mcpToolsCall` body contains `code:"caller_cwd_required"`,
    refuses for `CallerCwdContract::Required + callerCwd.isEmpty()`,
    and runs the contract check BEFORE
    `tryGetIdempotentReadCache`.

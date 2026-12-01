@@ -41,10 +41,11 @@ descriptor sentence.
 
 Out of scope:
 
-- Other ANTS-hardcoded write paths (`debtsweepengine.cpp:466`,
-  `roadmapdialog.cpp:1657/1978`). Those are Ants-internal allocator
-  and headline-stripping callsites; generalising them is a separate
-  concern with no cross-project user evidence yet.
+- Other ANTS-hardcoded write paths: the ID allocator
+  (`RoadmapFoldIn::allocateIds` in `src/roadmapfoldin.cpp`) and the
+  in-progress bullet scan in `src/roadmapdialog.cpp`, which now
+  matches any prefix through `RoadmapParse::idTokenPattern()`.
+  Generalising them is a separate concern from the parser.
 - The `cmdRoadmapLog` flip-op locator. `rxAntsV1IdBracket`
   (`src/remotecontrol.cpp`) already accepts uppercase `[A-Z][A-Z0-9_-]*-\d{1,8}`
   for that path; it covers the standard-conforming uppercase case
