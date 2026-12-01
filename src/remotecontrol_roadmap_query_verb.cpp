@@ -45,7 +45,8 @@ using namespace rcdetail;  // ANTS-3833
 // ANTS-3793 — takes RECORDS rather than markdown now: the backend choice is the
 // caller's (RemoteControl::roadmapBullets), and this builder has no
 // RemoteControl to ask. Same array, same fields.
-static QJsonArray rcBuildBulletCacheArray(
+namespace {
+QJsonArray rcBuildBulletCacheArray(
         const QVector<RoadmapParse::BulletRecord> &bullets,
         int bodyCap = kRoadmapQueryBodyCacheCap) {
     QJsonArray arr;
@@ -84,6 +85,7 @@ static QJsonArray rcBuildBulletCacheArray(
     }
     return arr;
 }
+}  // namespace
 
 // ANTS-1922 — pure work-bundle builder over a cached bullet array.
 // Static + public (see remotecontrol.h) so the feature test drives it
@@ -1016,11 +1018,13 @@ struct RemoteControl::RoadmapQueryCall {
 // row-shaping or row-filtering argument (bullet_fields, body_match, version)
 // is refused under them rather than ignored. headline_only emits rows, but
 // owns their shape and carries no body, so those two checks name it too.
-static bool modeEmitsRows(const QString &mode) {
+namespace {
+bool modeEmitsRows(const QString &mode) {
     return mode != QLatin1String("section_index") && mode != QLatin1String("bundles")
         && mode != QLatin1String("report") && mode != QLatin1String("sources")
         && mode != QLatin1String("ledger");
 }
+}  // namespace
 
 // ANTS-1117 v1: roadmap-query — parse the active tab's ROADMAP.md
 // (cached on mtime; INV-10 rate-limit) into a structured bullet
@@ -1811,7 +1815,7 @@ auto RemoteControl::RoadmapQueryCall::parseMode() -> std::optional<QJsonDocument
         const QJsonValue bf = req.value(QStringLiteral("bullet_fields"));
         if (bf.isArray()) {
             const QJsonArray a = bf.toArray();
-            for (const QJsonValue &v : a) {
+            for (const auto &v : a) {
                 const QString k = v.toString();
                 if (v.isString() && !k.isEmpty() && !bulletFields.contains(k))
                     bulletFields.append(k);
@@ -2936,7 +2940,7 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
                 kept.append(v);
             }
         }
-        sections = kept;
+        sections = std::move(kept);
         out["query"]                 = queryArg;
         out["sections_considered"]   = considered;
         out["sections_filtered_out"] = considered - sections.size();
@@ -2978,7 +2982,7 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
     // every index-shaped reply and is left open on the item.
     if (slugsOnly) {
         QJsonArray slugs;
-        for (const QJsonValue &v : std::as_const(sections))
+        for (const auto &v : std::as_const(sections))
             slugs.append(v.toObject().value(QStringLiteral("slug")));
         out["slugs"]       = slugs;
         out["slugs_only"]  = true;
@@ -2986,7 +2990,7 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
         // ANTS-5154 — opt-in, so the default list stays the small one.
         if (req.value(QStringLiteral("with_titles")).toBool()) {
             QJsonArray pairs;
-            for (const QJsonValue &v : std::as_const(sections)) {
+            for (const auto &v : std::as_const(sections)) {
                 const QJsonObject o = v.toObject();
                 pairs.append(QJsonObject{
                     {QStringLiteral("slug"), o.value(QStringLiteral("slug"))},

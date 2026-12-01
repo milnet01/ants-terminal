@@ -126,7 +126,7 @@ TEST(gfm_adapter_bold_id_multitoken, Inv6EnvelopeEmitsBoldId) {
         const auto e = cpp.find(end, s + start.size());
         return cpp.substr(s, e == std::string::npos ? std::string::npos : e - s);
     };
-    expect(slice("static QJsonArray rcBuildBulletCacheArray(", "\n}\n")
+    expect(slice("QJsonArray rcBuildBulletCacheArray(", "\n}\n")
                .find(needle) != std::string::npos,
            "INV-6: the shared cache builder emits bold_id (full-file and "
            "section_index lazy-fill rows)");

@@ -211,7 +211,7 @@ TEST(roadmap_query_section_index, Inv7SectionSlugOnEveryCacheFill) {
     expect(!fn.empty(),
            "INV-7: cmdRoadmapQuery body must be locatable");
     // The shared builder sets section_slug on every row.
-    const auto h = cpp.find("static QJsonArray rcBuildBulletCacheArray(");
+    const auto h = cpp.find("QJsonArray rcBuildBulletCacheArray(");
     expect(h != std::string::npos,
            "INV-7: rcBuildBulletCacheArray must be locatable");
     const std::string helper =
