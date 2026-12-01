@@ -113594,7 +113594,7 @@ worked after these.
   Source: self-found-2026-11-30 (ANTS-6299 pass).
   Lanes: audit-dialog.
 
-- 📋 [ANTS-7190] **The remaining markdown heading matchers call MarkdownScan::atxHeading, as doc_integrity, docs_index and spec_lint now do.**
+- ✅ [ANTS-7190] **The remaining markdown heading matchers call MarkdownScan::atxHeading, as doc_integrity, docs_index and spec_lint now do.**
   ANTS-6275 moved four checkers onto one CommonMark ATX rule and left
   these copies: doccitations kAtxHeading, docdedup headingRe,
   fileoutline's markdown regex, specparse's two headingRe, and the
