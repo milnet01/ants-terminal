@@ -109165,7 +109165,7 @@ asked for them to ship in 0.8.0.
   Source: in-session-2026-10-20 (first comment_claims run over src/).
   Lanes: mcp.
 
-- 📋 [ANTS-6873] **Build roadmap_log's flip and annotate success reply in one function instead of six copies.**
+- ✅ [ANTS-6873] **Build roadmap_log's flip and annotate success reply in one function instead of six copies.**
   Sites: remotecontrol_roadmap_log.cpp (ants-v1 lambda dry-run and
   write, GFM dry-run and write) and remotecontrol_roadmap_query.cpp's
   pass-headings dry-run and write. The copies already differ: only the
@@ -109175,6 +109175,9 @@ asked for them to ship in 0.8.0.
   in test_roadmap_log_annotate and test_roadmap_log_flip_ants_v1.
   Groups dup:94aa93b5868f, dup:6e8c02eb5f12, dup:8f8fb646e4e2,
   dup:6aa16bee4d4a. Lane A, .indie-review/reports-2026-11-22-dup/.
+  2026-12-01: one rlFlipReply builds the reply for the ants-v1, GFM and
+  pass-headings file paths; pass-headings now also reports write_path,
+  anchor_injected and (dry run) to_status.
   **Layman:** The reply a roadmap status change sends back is written out six times and the copies already list different fields; one builder makes them agree.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
