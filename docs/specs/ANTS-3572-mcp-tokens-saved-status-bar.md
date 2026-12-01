@@ -166,10 +166,13 @@ Consumers read the session total + failed-byte waste through the existing
 `ClaudeIntegration::tokenUsageReport(bool includeZero)` accessor
 (`src/claudeintegration.h:334`), whose `Snapshot` carries `totalSaved` and
 `totalFailedBytes` (ANTS-1284/1432) — no new getter required. The chip's tooltip
-(§ 2.1) is assembled entirely in the controller from *(a)* the live `sessionSaved`
-(the signal arg), *(b)* the failed-byte waste via
-`m_integration->tokenUsageReport(false).totalSaved` (the "All projects" line; no failed-byte waste is read, removed in ANTS-3579), and *(c)* the stored monthly map /
-lifetime / since via `cachedConfig()` — so the tooltip needs neither `MainWindow`
+(§ 2.1) is assembled entirely in the controller from *(a)* the focused project's live session,
+`m_integration->sessionSavedBytesForProject(root)` (bytes, divided once by
+`TokenUsageEngine::kCharsPerToken`) plus that project's peer snapshots from
+`TokenUsageEngine::readPeerSnapshots` (ANTS-5311), *(b)* the failed-byte waste via
+`m_integration->tokenUsageReport(false).totalSaved` (the "All projects" line; no failed-byte waste is read, removed in ANTS-3579), and *(c)* the project's stored bucket in
+`claudeTokensSavedByProject()` (its `monthly` map, `lifetime` and `since`) via
+`cachedConfig()` — so the tooltip needs neither `MainWindow`
 nor the § 2.5 summary POD.
 
 ### 2.3 Persistence schema (`config.json`, via `src/config.{h,cpp}`)

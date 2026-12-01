@@ -157,7 +157,7 @@ have shaped the absent result.
 
 ### Schema extension
 
-`claudeintegration.cpp` tools/list registration. Two new
+`claudeintegration_codenav.cpp` tools/list registration. Two new
 properties added to `inputSchema.properties`, alongside the
 existing seven:
 
@@ -224,7 +224,7 @@ schema, surfaced via the envelope echo.
   no `--hidden` entries — byte-identical to the ANTS-1248 baseline
   argv. Existing callers see no change.
 - **INV-7 / `.git/` carve-out documented.** Tool description
-  in `claudeintegration.cpp` names the `.git/` exclusion that
+  in `claudeintegration_codenav.cpp` names the `.git/` exclusion that
   survives `include_hidden=true`. This is documentation-only;
   no source check.
 
@@ -246,7 +246,7 @@ Test additions (all source-scrape, no rg fork):
   guard stays explicit).
 - **INV-4:** `remotecontrol_workspace.cpp` sets `out["respect_gitignore"]`
   and `out["include_hidden"]` in the `ok:true` builder.
-- **INV-5:** `claudeintegration.cpp` registers both property
+- **INV-5:** `claudeintegration_codenav.cpp` registers both property
   names as JSON keys; tool description mentions
   "respect_gitignore" or "gitignore".
 - **INV-6:** parse-side reads use `.toBool(true)` /
@@ -270,7 +270,7 @@ against the 1–50 KiB typical body. No new heap allocations.
 Schema bytes: ~250 B added to `tools/list` for the two new
 property entries — emitted once per session at the MCP handshake.
 
-LoC: ~12 in `remotecontrol_workspace.cpp`, ~18 in `claudeintegration.cpp`,
+LoC: ~12 in `remotecontrol_workspace.cpp`, ~18 in `claudeintegration_codenav.cpp`,
 ~40 in the feature test. ~70 LoC total.
 
 ## Migration
@@ -288,7 +288,7 @@ explicitly.
    fails on the 6 new invariants.
 2. Extend `cmdWorkspaceSearch` parse + argv (12 LoC) and ok:true
    envelope build (2 LoC). → verify: same ctest passes.
-3. Extend schema in `claudeintegration.cpp`. → verify: same
+3. Extend schema in `claudeintegration_codenav.cpp`. → verify: same
    ctest passes; manual `tools/list` smoke shows both props.
 4. Update tool description with the stale-path-audit sentence.
    → verify: source-grep test for INV-5 still green.

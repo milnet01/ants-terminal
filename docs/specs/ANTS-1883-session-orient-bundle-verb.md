@@ -74,7 +74,8 @@ partial implementation can't ship):
   `cmdSessionBrief` (removed in ANTS-5485).
 - `src/mcptoolregistry.cpp` — add
   `registerToolProvider("session_orient", ..., rcDelegate(rc, &RemoteControl::cmdSessionOrient))`.
-- `src/claudeintegration.cpp` — register in FOUR places:
+- `src/claudeintegration_orientation.cpp`, `src/claudeintegration_callpolicy.cpp` and
+  `src/claudeintegration.cpp` — register in FOUR places:
   1. `tools/list` descriptor (the `session_orient` block, now in
      `src/claudeintegration_orientation.cpp`; the `sessionBriefTool`
      block was removed in ANTS-5485).
@@ -85,7 +86,7 @@ partial implementation can't ship):
      `src/claudeintegration_callpolicy.cpp`): add an explicit row mapping
      `"session_orient"` → `Required` (matches `session_brief`
      precedent).
-  4. `tokenCostFor` table: add `{"session_orient", {2500, 17000}}`
+  4. `tokenCostFor` table (in `src/claudeintegration.cpp`): add `{"session_orient", {2500, 17000}}`
      — composer of three large reads, so the typical / worst-case
      bucket is the sum of the constituents.
 
@@ -143,7 +144,8 @@ polling is better served by the individual verbs.
 
 `tests/features/session_orient_bundle/` (added to `test_claude`
 bundle, label `features;fast`). Source-grep style against
-`cmdSessionOrient` + `claudeintegration.cpp` registration sites.
+`cmdSessionOrient` + the registration sites in `src/claudeintegration_orientation.cpp`,
+`src/claudeintegration_callpolicy.cpp` and `src/claudeintegration.cpp`.
 Per project convention, each invariant first verified to FAIL
 against pre-fix code (the `cmdSessionOrient` symbol absent), then
 GREEN after the fix.

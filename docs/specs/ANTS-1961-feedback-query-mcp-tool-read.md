@@ -35,8 +35,9 @@ New MCP read tool `feedback_query`, wired across the standard sites:
   delegating the parse to the pure `FeedbackFile::parse`
   (`src/feedbackfile.{h,cpp}`, new, in `ants_core_lib`).
 - A JSON `inputSchema` built **inside** the `tools/list` builder block of
-  `src/claudeintegration_docs.cpp` (the same scope where the `makeFieldsProp` /
-  `makeEtagMatchProp` block-local lambdas are used — there is no
+  `src/claudeintegration_docs.cpp` (that block calls `makeFieldsProp` /
+  `makeEtagMatchProp`, defined in `src/claudeintegration.cpp` and declared in
+  `src/claudeintegration_internal.h` — there is no
   `registerBuiltinTools` function (not built); the schema is added in that block).
 - `registerToolProvider("feedback_query", CallerCwdContract::Required,
   rcDelegate(rc, &RemoteControl::cmdFeedbackQuery))` in `src/mcptoolregistry.cpp`,
@@ -224,7 +225,7 @@ envelope). Parsed by the same `FeedbackFile::parse` pass that builds
 `feedback_query` clause to the `isEtagSupportedTool()` `||`-chain
 (`src/claudeintegration_callpolicy.cpp`, the chain currently listing `roadmap_query`
 / `current_state` etc. — `read_log` is deliberately NOT in it) and using
-the block-local `makeEtagMatchProp()` lambda in the schema builder. The
+`makeEtagMatchProp()` (defined in `src/claudeintegration.cpp`) in the schema builder. The
 etag is computed by the centralized dispatch-layer `applyEtagPattern`
 (a `sha256` of the response body), so it changes iff the emitted delta /
 `mapped_ids` change — the handler supplies no `etag` field of its own. A

@@ -77,7 +77,7 @@ correctness bug; the canonical resolution note (§ below) is line-leading.
 `Resolved`/`Progress` updates before its final `Resolved` line; the final
 resolution is the ship date. This intra-bullet rule is **positional-last** (the
 last matching line, by design), which is distinct from the cross-id rule when a
-finding maps to several ids — there the stamped date is the **max** across the
+finding maps to several ids — there the date `compact_resolved` (removed in ANTS-4513) stamped is the **max** across the
 per-id dates (§2.2, INV-3). When no body line matches, the id has **no**
 ship-date (graceful — never fabricated). `shipDateFromRoadmapBody` is the single helper
 both surfaces below (§2.2 compaction, §2.3 query) consume; it applies the regex
@@ -161,7 +161,7 @@ no verb blocks on it.
   already carry dates is a byte-identical no-op. The `→ shipped` already-stub
   probe still matches the dated stub, so a collapsed finding is never
   re-collapsed or double-stamped.
-- **INV-3** — a finding with multiple shipped ids stamps the **maximum**
+- **INV-3** — `compact_resolved` (removed in ANTS-4513): a finding with multiple shipped ids stamps the **maximum**
   (latest, lexicographic == chronological for `YYYY-MM-DD`) ship-date among its
   ids that have one; ids without a ship-date do not lower the max.
 - **INV-4** — `feedback_query.mapped_id_status[i].shipped_date` is present iff
