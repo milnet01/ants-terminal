@@ -88957,7 +88957,7 @@ finish it and to make it the default rather than the alternative.
   Lanes: docs, standards, specs.
   Blocked-by: ANTS-4934.
 
-- 📋 [ANTS-6852] **ANTS-3659's spec cites lines 1805 and 1829 of ANTS-3636's spec, which no longer hold the text it describes.**
+- ✅ [ANTS-6852] **ANTS-3659's spec cites lines 1805 and 1829 of ANTS-3636's spec, which no longer hold the text it describes.**
   Measured 2026-11-21 with ~/.claude/tools/check-doc.py: five citations in
   docs/specs/ANTS-3659-examples-region-doc-scanners-honour.md name
   ANTS-3636-doc-citations-resolve-doc-s.md:1805 and :1829. At 7d5e2916,
@@ -88968,6 +88968,8 @@ finish it and to make it the default rather than the alternative.
   docs/reviews/ANTS-3636-doc-citations-resolve-doc-s-loop-log.md now) and
   cite it by section or file:N:token, or mark the passage as a dated
   measurement.
+  Shipped 2026-12-01: the citations are prose, dated 2026-07-27, with a
+  link to ANTS-3636's loop log.
   **Layman:** One spec points at line numbers in another spec, and those lines have moved, so the pointers lead to the wrong text.
   Kind: doc-fix.
   Source: ANTS-4935-2026-11-21.
@@ -113315,7 +113317,7 @@ worked after these.
   Source: ants-terminal-session-2026-11-20 (found in ANTS-6184).
   Lanes: statusbar.
 
-- 📋 [ANTS-6849] **Keep a plugin's status text sent during a start-up permission prompt, which arrives before the status label exists.**
+- ✅ [ANTS-6849] **Keep a plugin's status text sent during a start-up permission prompt, which arrives before the status label exists.**
   ANTS-6846 connected setupPlugins' slots before scanAndLoad(), so a
   permission prompt's nested event loop now delivers an earlier plugin's
   statusMessage to MainWindow::showStatusMessage. That is start-up step 2;
@@ -113326,6 +113328,9 @@ worked after these.
   start-up shows. Decide the narrower fix: hold only plugin status text
   until the label exists, or create the label before setupPlugins.
   Hot reload: none needed; a fix.
+  Shipped 2026-12-01: plugin text is held until the label exists
+  (showPluginStatus); other start-up messages unchanged. The
+  invalid-keybinding warning was a fourth plugin path and is held too.
   **Layman:** If a plugin asks for permissions the first time the terminal starts, another plugin's status-bar text can still go missing.
   Kind: fix.
   Source: ants-terminal-session-2026-11-21 (split from ANTS-6846).
@@ -120931,12 +120936,14 @@ reports are asked for separately, each time.
   Kind: security.
   Source: ANTS-5444 misc-no-recursion review 2026-11-21.
 
-- 📋 [ANTS-6868] **clangd reports guithread.h, claudeintegration.h and falseposledger.h as unused includes in remotecontrol_workspace.cpp.**
+- ✅ [ANTS-6868] **clangd reports guithread.h, claudeintegration.h and falseposledger.h as unused includes in remotecontrol_workspace.cpp.**
   Seen 2026-11-22 while closing ANTS-5530: clangd's unused-includes
   check flags all three. Confirm each is truly unused (a macro or a
   type reached only through it keeps it), remove the rest, and build.
   2026-11-22: clangd also flags projectsettings.h and findsources.h as
   unused in src/remotecontrol_terminal.cpp.
+  Shipped 2026-12-01: the three includes are gone;
+  remotecontrol_terminal.cpp's two had already been removed.
   **Layman:** Three lines at the top of one source file pull in code it no longer uses; removing them makes the file a little faster to build.
   Kind: audit-fix.
   Source: in-session-2026-11-22, found while closing ANTS-5530.
