@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7198 -->
+<!-- ants-roadmap-id-high-water: ANTS=7199 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -113571,7 +113571,7 @@ worked after these.
   Source: self-found-2026-11-30 (ANTS-6251 check).
   Lanes: mcp-roadmap-query-log.
 
-- 📋 [ANTS-7173] **Move the cold-eyes and indie-review dialogs' re-review collection and performFoldIn's narrative half into ReviewDialogBase.**
+- ✅ [ANTS-7173] **Move the cold-eyes and indie-review dialogs' re-review collection and performFoldIn's narrative half into ReviewDialogBase.**
   The rest of ANTS-6279 (dup:0ce78fb90154). The fold-in mode box and
   lane checklist moved on 2026-11-30; lanesToReReview,
   onReReviewClicked and the narrative branch of performFoldIn are still
@@ -113604,6 +113604,13 @@ worked after these.
   Kind: refactor.
   Source: split from ANTS-6275, 2026-12-01.
   Lanes: doc-engines.
+
+- 📋 [ANTS-7199] **The cold-eyes and indie-review dialogs share their per-finding fold-in, results-pane setup and finding-row rendering through ReviewDialogBase.**
+  After ANTS-7173, coldeyesdialog.cpp and indiereviewdialog.cpp still copy three things: performFoldIn's per-finding half (differs only in the block template), the results QPlainTextEdit setup in buildControls, and renderResultsWidget's corroborated/uncorroborated row loop. Check: each appears once, in ReviewDialogBase.
+  Hot reload: none needed; dialogs are built per open.
+  **Layman:** Two review windows still repeat how they list findings and file them on the roadmap.
+  Kind: refactor.
+  Source: self-found-2026-12-01 (ANTS-7173 pass).
 
 ## Readability review 2026-10-22 — possible bugs to investigate
 
