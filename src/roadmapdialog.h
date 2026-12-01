@@ -234,7 +234,7 @@ public:
         // `legendFromStore` is set, and then it is the whole vocabulary: a
         // status the stored legend does not name renders no label, per that
         // section's second row. On every other path the dialog's compile-time
-        // kStatusLabels table is used, unchanged — which is the third row, and
+        // kFilterRows table is used, unchanged — which is the third row, and
         // the one a careless implementation of the first two deletes.
         QHash<QString, QString> legend;
         bool legendFromStore;
@@ -376,7 +376,7 @@ public:
     // ANTS-1235 — return the screen-reader-readable label
     // ("shipped" / "in progress" / …) for one status emoji. Returns an
     // empty QString if `emoji` is not a recognised status glyph. Lookup
-    // is a linear scan over the file-scope `kStatusLabels` table; tr()-resolved at call time so future translations work.
+    // is a linear scan over the file-scope `kFilterRows` table; tr()-resolved at call time so future translations work.
     static QString statusAccessibleLabel(const QString &emoji);
 
     // Heading entry surfaced in the TOC sidebar. `level` is 1..4,
@@ -560,7 +560,7 @@ private:
     // handlers.
     void showTabFilters(const TabFilters &f);
     unsigned statusMaskFromBoxes() const;
-    // The six status checkboxes in kStatusBits order (the .cpp checks the
+    // The six status checkboxes in kFilterRows order (the .cpp checks the
     // count). Every loop over them uses this list.
     std::array<QCheckBox *, 6> statusBoxes() const;
     // Write the active tab and every tab's filters to Config.
@@ -656,12 +656,8 @@ private:
     QPointer<QListWidget> m_toc;
     QPointer<QTabBar> m_tabs;
     QPointer<QLineEdit> m_searchBox;
-    QPointer<QCheckBox> m_filterDone;
-    QPointer<QCheckBox> m_filterPlanned;
-    QPointer<QCheckBox> m_filterInProgress;
-    QPointer<QCheckBox> m_filterConsidered;
-    QPointer<QCheckBox> m_filterDropped;     // ANTS-4977
-    QPointer<QCheckBox> m_filterCurrent;
+    // ANTS-6908 — in kFilterRows order; read them through statusBoxes().
+    std::array<QPointer<QCheckBox>, 6> m_statusBoxes;
     // ANTS-1106 — Kind-faceted secondary filter. Empty set = no
     // narrowing (current behaviour). Populated from the Kind row's
     // checkboxes; passed through to renderCardsHtml on every rebuild().

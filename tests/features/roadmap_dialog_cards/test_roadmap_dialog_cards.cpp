@@ -841,36 +841,17 @@ static int runMain(int argc, char **argv) {
             fail("Ants2012",
                 "collectCurrentWorkSignals must cache external signals "
                 "(kExternalSignalsTtlMs TTL) to avoid per-keystroke git jank");
-        // INV-19: kStatusLabels table + static_assert.
-        if (!contains(src, "constexpr StatusLabel kStatusLabels[]"))
+        // INV-19: the kFilterRows table + its static_assert against
+        // RoadmapParse::kStatuses (ANTS-6908).
+        if (!contains(src, "constexpr FilterRow kFilterRows[]"))
             fail("StateLabel",
-                "kStatusLabels file-scope table missing");
-        if (!contains(src, "static_assert(std::size(kStatusLabels) == 5"))
+                "kFilterRows file-scope table missing");
+        if (!contains(src, "static_assert(std::size(kFilterRows) == kStatusRows + 1"))
             fail("StateLabel",
-                "static_assert on kStatusLabels count missing — "
-                "a fifth status emoji could land without a label");
-        // INV-22: filter accessibleName setters + visible label rename.
-        if (!contains(src, "setAccessibleName(tr(\"Show shipped items\"))"))
-            fail("FilterA11y",
-                "m_filterDone->setAccessibleName(\"Show shipped items\") missing");
-        if (!contains(src, "setAccessibleName(tr(\"Show planned items\"))"))
-            fail("FilterA11y",
-                "m_filterPlanned->setAccessibleName(\"Show planned items\") missing");
-        if (!contains(src, "setAccessibleName(tr(\"Show in-progress items\"))"))
-            fail("FilterA11y",
-                "m_filterInProgress->setAccessibleName(\"Show in-progress items\") missing");
-        if (!contains(src, "setAccessibleName(tr(\"Show considered items\"))"))
-            fail("FilterA11y",
-                "m_filterConsidered->setAccessibleName(\"Show considered items\") missing");
-        // Visible label rename: ✅ Done → ✅ Shipped.
-        if (contains(src, "tr(\"\\xe2\\x9c\\x85 Done\")") ||
-            contains(src, "tr(\"✅ Done\")"))
-            fail("FilterA11y",
-                "m_filterDone still labelled \"✅ Done\" — should "
-                "be \"✅ Shipped\" per ANTS-1235");
-        if (!contains(src, "tr(\"✅ Shipped\")"))
-            fail("FilterA11y",
-                "m_filterDone visible label must be \"✅ Shipped\"");
+                "static_assert on kFilterRows count missing — "
+                "a new status could land without a label");
+        // INV-22 is read off the live checkboxes by
+        // RoadmapFilterBar.StatusBoxesKeepTheirWords (ANTS-6908).
         // INV-23: CSS rule for rm-state-label + nowrap on section counts.
         // ANTS-1238 — `.rm-state-label` font-size was parameterised
         // to the labelPx tier slot (@labelPx@); cozy value (10px) lives in

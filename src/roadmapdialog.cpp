@@ -64,28 +64,56 @@ namespace {
 // the legend block at the top of ROADMAP.md and with INV-3 of the
 // roadmap_viewer feature test.
 // ANTS-3764 — the status-emoji vocabulary moved to roadmapparse.h with the
-// parser that reads it. Pulled back into scope here for kStatusLabels and
-// bulletPayload below.
+// parser that reads it. Pulled back into scope here for kFilterRows.
 using RoadmapParse::kEmojiDone;
 using RoadmapParse::kEmojiPlanned;
 using RoadmapParse::kEmojiInProgress;
 using RoadmapParse::kEmojiConsidered;
 using RoadmapParse::kEmojiDropped;
 
-// ANTS-1235 — screen-reader-readable label for each status emoji.
-// QT_TR_NOOP marks the label strings for lupdate extraction; the
-// runtime translation happens at RoadmapDialog::statusAccessibleLabel
-// lookup time via the RoadmapDialog tr() context.
-struct StatusLabel { const char *emoji; const char *label; };
-constexpr StatusLabel kStatusLabels[] = {
-    {kEmojiDone,       QT_TR_NOOP("shipped")},
-    {kEmojiInProgress, QT_TR_NOOP("in progress")},
-    {kEmojiPlanned,    QT_TR_NOOP("planned")},
-    {kEmojiConsidered, QT_TR_NOOP("considered")},
-    {kEmojiDropped,    QT_TR_NOOP("dropped")},     // ANTS-4977
+// ANTS-6908 — the dialog's one table of status filters. Every list the
+// dialog keeps per status reads it: the count columns and the title's totals
+// (in row order), the Status menu's checkboxes and their saved names, the
+// screen-reader labels (ANTS-1235) and the glyphs bulletPayload strips. The
+// five lifecycle statuses come first; the last row is "currently being
+// tackled", a filter with no glyph and no count column. QT_TR_NOOP marks the
+// strings for lupdate; RoadmapDialog's tr() resolves them at use.
+struct FilterRow {
+    const char *glyph;     // nullptr on the Current row
+    unsigned bit;          // RoadmapDialog::Filter
+    const char *key;       // the name in the saved filter JSON
+    const char *label;     // statusAccessibleLabel's answer
+    const char *boxText;   // the checkbox's visible text
+    const char *boxName;   // the checkbox's objectName
+    const char *boxA11y;   // the checkbox's accessibleName
 };
-static_assert(std::size(kStatusLabels) == 5,
-              "Add a label here when introducing a new status emoji.");
+constexpr FilterRow kFilterRows[] = {
+    {kEmojiDone, RoadmapDialog::ShowDone, "done", QT_TR_NOOP("shipped"),
+     QT_TR_NOOP("✅ Shipped"), "roadmap-filter-done", QT_TR_NOOP("Show shipped items")},
+    {kEmojiInProgress, RoadmapDialog::ShowInProgress, "in_progress",
+     QT_TR_NOOP("in progress"), QT_TR_NOOP("🚧 In progress"),
+     "roadmap-filter-in-progress", QT_TR_NOOP("Show in-progress items")},
+    {kEmojiPlanned, RoadmapDialog::ShowPlanned, "planned", QT_TR_NOOP("planned"),
+     QT_TR_NOOP("📋 Planned"), "roadmap-filter-planned", QT_TR_NOOP("Show planned items")},
+    {kEmojiConsidered, RoadmapDialog::ShowConsidered, "considered",
+     QT_TR_NOOP("considered"), QT_TR_NOOP("💭 Considered"),
+     "roadmap-filter-considered", QT_TR_NOOP("Show considered items")},
+    {kEmojiDropped, RoadmapDialog::ShowDropped, "dropped", QT_TR_NOOP("dropped"),
+     QT_TR_NOOP("🚫 Dropped"), "roadmap-filter-dropped", QT_TR_NOOP("Show dropped items")},
+    {nullptr, RoadmapDialog::ShowCurrent, "current", nullptr,
+     QT_TR_NOOP("Currently being tackled"), "roadmap-filter-current",
+     QT_TR_NOOP("Show only items currently being worked on")},
+};
+constexpr size_t kStatusRows = std::size(RoadmapParse::kStatuses);
+static_assert(std::size(kFilterRows) == kStatusRows + 1,
+              "one row per lifecycle status, then the Current row");
+
+// The kFilterRows index of a status glyph, or -1 for a bullet with none.
+int statusRowOf(const QString &glyph) {
+    for (size_t i = 0; i < kStatusRows; ++i)
+        if (glyph == QString::fromUtf8(kFilterRows[i].glyph)) return int(i);
+    return -1;
+}
 
 // ANTS-1236 — file-scope cheatsheet data table. Single source of truth
 // for the Roadmap dialog's keyboard surface; the cheatsheet sub-dialog
@@ -356,11 +384,7 @@ QString bulletPayload(QString body) {
             while (!body.isEmpty() && body.front().isSpace()) body.remove(0, 1);
         }
     };
-    stripPrefix(kEmojiDone);
-    stripPrefix(kEmojiPlanned);
-    stripPrefix(kEmojiInProgress);
-    stripPrefix(kEmojiConsidered);
-    stripPrefix(kEmojiDropped);
+    for (size_t i = 0; i < kStatusRows; ++i) stripPrefix(kFilterRows[i].glyph);
     if (body.startsWith(QStringLiteral("**"))) body.remove(0, 2);
     int closeBold = body.indexOf(QStringLiteral("**"));
     if (closeBold > 0 && closeBold < 80) body.truncate(closeBold);
@@ -550,20 +574,6 @@ unsigned RoadmapDialog::filterFor(Preset p) {
     }
     return 0;
 }
-
-namespace {
-// The six status bits and their saved names, in one table so the mask, the
-// checkboxes and the saved JSON cannot disagree about which is which.
-struct StatusBit { unsigned bit; const char *key; };
-constexpr StatusBit kStatusBits[] = {
-    {RoadmapDialog::ShowDone, "done"},
-    {RoadmapDialog::ShowPlanned, "planned"},
-    {RoadmapDialog::ShowInProgress, "in_progress"},
-    {RoadmapDialog::ShowConsidered, "considered"},
-    {RoadmapDialog::ShowDropped, "dropped"},
-    {RoadmapDialog::ShowCurrent, "current"},
-};
-}  // namespace
 
 RoadmapDialog::SortOrder RoadmapDialog::sortFor(Preset p) {
     if (p == Preset::History) return SortOrder::DescendingChronological;
@@ -948,11 +958,6 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
     const Theme &th = Themes::byName(themeName);
     const QString currentColor =
         ClaudeTabIndicator::color(ClaudeTabIndicator::Glyph::ToolUse).name();
-    const bool wantDone = (filter & ShowDone) != 0;
-    const bool wantPlanned = (filter & ShowPlanned) != 0;
-    const bool wantInProgress = (filter & ShowInProgress) != 0;
-    const bool wantConsidered = (filter & ShowConsidered) != 0;
-    const bool wantDropped = (filter & ShowDropped) != 0;   // ANTS-4977
     const bool wantCurrent = (filter & ShowCurrent) != 0;
 
     // The match below is substring either way round, so a short string
@@ -1000,22 +1005,17 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
 
     auto passesFilter = [&](const BulletRecord &rec) -> bool {
         // Status filter
-        bool statusOk = false;
-        // NOLINTNEXTLINE(bugprone-branch-clone): deliberate
-        if (rec.status == QStringLiteral("✅") && wantDone) statusOk = true;
-        else if (rec.status == QStringLiteral("📋") && wantPlanned) statusOk = true;
-        else if (rec.status == QStringLiteral("🚧") && wantInProgress) statusOk = true;
-        else if (rec.status == QStringLiteral("💭") && wantConsidered) statusOk = true;
-        else if (rec.status == QString::fromUtf8(kEmojiDropped) && wantDropped) statusOk = true;
+        const int row = statusRowOf(rec.status);
+        const bool statusOk = row >= 0 && (filter & kFilterRows[row].bit) != 0;
         // Current signal: rec is "current" if its body matches a
         // CHANGELOG/[Unreleased] or recent-commit fuzzy hit.
-        // ANTS-1423 — gated on (wantDone || status != "✅"). The
-        // signal includes just-shipped items via CHANGELOG
-        // [Unreleased]; without the gate, ✅ bullets slip through
-        // the Current preset which explicitly excludes ShowDone.
-        const bool isCur = wantCurrent && isCurrent(rec.body) &&
-            (wantDone || rec.status != QStringLiteral("✅")) &&
-            (wantDropped || rec.status != QString::fromUtf8(kEmojiDropped));   // ANTS-4977
+        // ANTS-1423 / ANTS-4977 — a closed status (shipped, dropped) shows as
+        // current only while its own box is on. The signal includes
+        // just-shipped items via CHANGELOG [Unreleased]; without the gate, ✅
+        // bullets slip through the Current preset, which excludes ShowDone.
+        const bool closedAndOff = row >= 0 && !statusOk
+            && !RoadmapParse::statusByGlyph(rec.status)->open;
+        const bool isCur = wantCurrent && isCurrent(rec.body) && !closedAndOff;
         if (!statusOk && !isCur) return false;
 
         // Kind filter
@@ -1040,17 +1040,13 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
     // Group bullets by sectionSlug + count per status.
     QHash<QString, QVector<const BulletRecord *>> bySection;
     struct SectionCounts {
-        int done = 0, planned = 0, inProgress = 0, considered = 0, dropped = 0;
+        std::array<int, kStatusRows> byStatus{};   // in kFilterRows' order
         int visible = 0;
         // ANTS-1693 — lets RoadmapIndex::rollupCounts bubble a child
         // section's tally into its ancestors (same tree-walk the MCP
         // section_index uses), so a parent chip sums its descendants.
         SectionCounts &operator+=(const SectionCounts &o) {
-            done += o.done;
-            planned += o.planned;
-            inProgress += o.inProgress;
-            considered += o.considered;
-            dropped += o.dropped;
+            for (size_t i = 0; i < kStatusRows; ++i) byStatus[i] += o.byStatus[i];
             visible += o.visible;
             return *this;
         }
@@ -1062,11 +1058,7 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         bySection[slug].append(&rec);
         SectionCounts &c = countsBySection[slug];
         c.visible++;
-        if (rec.status == QStringLiteral("✅")) c.done++;
-        else if (rec.status == QStringLiteral("📋")) c.planned++;
-        else if (rec.status == QStringLiteral("🚧")) c.inProgress++;
-        else if (rec.status == QStringLiteral("💭")) c.considered++;
-        else if (rec.status == QString::fromUtf8(kEmojiDropped)) c.dropped++;
+        if (const int row = statusRowOf(rec.status); row >= 0) c.byStatus[row]++;
     }
 
     // ANTS-1693 — parent (level-2) chips previously showed only their
@@ -1292,11 +1284,9 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         if (!colHeadEmitted) {
             colHeadEmitted = true;
             html += QStringLiteral("<tr class=\"rm-colhead\"><td class=\"rm-hd\"></td>");
-            // The same order as the per-section counts below.
-            for (const char *e : {kEmojiDone, kEmojiInProgress, kEmojiPlanned,
-                                  kEmojiConsidered, kEmojiDropped})
+            for (size_t i = 0; i < kStatusRows; ++i)
                 html += QStringLiteral("<td class=\"rm-hd rm-count\">%1</td>")
-                            .arg(QString::fromUtf8(e));
+                            .arg(QString::fromUtf8(kFilterRows[i].glyph));
             for (int col = kColLabel; col < kGridColumns; ++col)
                 html += QStringLiteral("<td class=\"rm-hd\"></td>");
             html += QStringLiteral("</tr>");
@@ -1321,8 +1311,7 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
             "<a class=\"rm-section-toggle\" href=\"ants://%2/%3\">%4"
             "<span class=\"rm-section-state\">%5</span></a>"
             "</td>").arg(anchor, verb, slug, chevron, htmlEscape(stateWord));
-        for (const int n : {c.done, c.inProgress, c.planned, c.considered,
-                            c.dropped})
+        for (const int n : c.byStatus)
             html += QStringLiteral("<td class=\"rm-hd rm-count\">%1</td>")
                         .arg(n > 0 ? QString::number(n) : QString());
         // Title is also a toggle target — clicking the heading text
@@ -1608,15 +1597,10 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
             // File title (large heading), on every tab, followed by the
             // per-status totals in the count columns' order (ANTS-6960).
             QString totalsText;
-            const std::pair<const char *, int> perStatus[] = {
-                {kEmojiDone, totals.done}, {kEmojiInProgress, totals.inProgress},
-                {kEmojiPlanned, totals.planned},
-                {kEmojiConsidered, totals.considered},
-                {kEmojiDropped, totals.dropped}};
-            for (const auto &[emoji, n] : perStatus)
+            for (size_t i = 0; i < kStatusRows; ++i)
                 totalsText += QStringLiteral("&nbsp;&nbsp;&nbsp;%1&nbsp;%2")
-                                  .arg(QString::fromUtf8(emoji))
-                                  .arg(n);
+                                  .arg(QString::fromUtf8(kFilterRows[i].glyph))
+                                  .arg(totals.byStatus[i]);
             emitFullRow(QStringLiteral("<a name=\"%1\"></a>").arg(anchor)
                         + QStringLiteral("<h1>") + applyInline(hText)
                         + QStringLiteral("<span class=\"rm-totals\">%1</span>")
@@ -1715,19 +1699,11 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
     return html;
 }
 
-// ANTS-1235 — screen-reader-readable label for a status emoji.
-// File-scope `kStatusLabels` is the source of truth; this method
-// looks the emoji up and resolves the label through RoadmapDialog's
-// tr() context (so a future translation pass works).
+// ANTS-1235 — screen-reader-readable label for a status emoji, from
+// kFilterRows, resolved through RoadmapDialog's tr() context.
 QString RoadmapDialog::statusAccessibleLabel(const QString &emoji) {
-    // kStatusLabels::emoji is a UTF-8 multi-byte const char * (the
-    // status emojis are outside the Latin1 range), so QLatin1String
-    // would mis-decode it. Compare via fromUtf8.
-    for (const auto &row : kStatusLabels) {
-        if (emoji == QString::fromUtf8(row.emoji))
-            return tr(row.label);
-    }
-    return {};
+    const int row = statusRowOf(emoji);
+    return row >= 0 ? tr(kFilterRows[row].label) : QString();
 }
 
 // ANTS-1236 — render the file-scope `kRoadmapShortcuts` table into the
@@ -2051,34 +2027,17 @@ RoadmapDialog::RoadmapDialog(const QString &roadmapPath,
     m_tocToggleBtn->setToolTip(tr("Show or hide the table of contents"));
     filterRow->addWidget(m_tocToggleBtn.data());
 
-    // ANTS-1235 — visible label is "Shipped" (not "Done") to align
-    // with the rest of the roadmap-format vocabulary; accessibleName
-    // is what Orca / NVDA speak, kept terse and verb-led.
-    m_filterDone = new QCheckBox(tr("✅ Shipped"), this);
-    m_filterDone->setObjectName(QStringLiteral("roadmap-filter-done"));
-    m_filterDone->setAccessibleName(tr("Show shipped items"));
-    m_filterDone->setChecked(true);
-    m_filterPlanned = new QCheckBox(tr("📋 Planned"), this);
-    m_filterPlanned->setObjectName(QStringLiteral("roadmap-filter-planned"));
-    m_filterPlanned->setAccessibleName(tr("Show planned items"));
-    m_filterPlanned->setChecked(true);
-    m_filterInProgress = new QCheckBox(tr("🚧 In progress"), this);
-    m_filterInProgress->setObjectName(QStringLiteral("roadmap-filter-in-progress"));
-    m_filterInProgress->setAccessibleName(tr("Show in-progress items"));
-    m_filterInProgress->setChecked(true);
-    m_filterConsidered = new QCheckBox(tr("💭 Considered"), this);
-    m_filterConsidered->setObjectName(QStringLiteral("roadmap-filter-considered"));
-    m_filterConsidered->setAccessibleName(tr("Show considered items"));
-    m_filterConsidered->setChecked(true);
-    m_filterDropped = new QCheckBox(tr("🚫 Dropped"), this);   // ANTS-4977
-    m_filterDropped->setObjectName(QStringLiteral("roadmap-filter-dropped"));
-    m_filterDropped->setAccessibleName(tr("Show dropped items"));
-    m_filterDropped->setChecked(true);
-    m_filterCurrent = new QCheckBox(tr("Currently being tackled"), this);
-    m_filterCurrent->setObjectName(QStringLiteral("roadmap-filter-current"));
-    m_filterCurrent->setAccessibleName(
-        tr("Show only items currently being worked on"));
-    m_filterCurrent->setChecked(true);
+    // ANTS-1235 — the visible word is "Shipped" (not "Done") to match the
+    // roadmap-format vocabulary; accessibleName is what Orca / NVDA speak,
+    // kept terse and verb-led. Every status box starts checked.
+    for (size_t i = 0; i < std::size(kFilterRows); ++i) {
+        const FilterRow &row = kFilterRows[i];
+        auto *cb = new QCheckBox(tr(row.boxText), this);
+        cb->setObjectName(QLatin1String(row.boxName));
+        cb->setAccessibleName(tr(row.boxA11y));
+        cb->setChecked(true);
+        m_statusBoxes[i] = cb;
+    }
     // ANTS-4412 — the status boxes go into a popup instead of edge to
     // edge. They are the SAME widgets, re-parented: every connect() above and
     // below, every objectName, every accessibleName and the whole persistence
@@ -3128,16 +3087,17 @@ RoadmapDialog::TabFilters RoadmapDialog::tabFiltersFor(Preset p) const {
 }
 
 std::array<QCheckBox *, 6> RoadmapDialog::statusBoxes() const {
-    static_assert(std::size(kStatusBits) == 6, "one checkbox per status bit");
-    return {m_filterDone.data(), m_filterPlanned.data(), m_filterInProgress.data(),
-            m_filterConsidered.data(), m_filterDropped.data(), m_filterCurrent.data()};
+    static_assert(std::size(kFilterRows) == 6, "one checkbox per filter row");
+    std::array<QCheckBox *, 6> boxes{};
+    for (size_t i = 0; i < boxes.size(); ++i) boxes[i] = m_statusBoxes[i].data();
+    return boxes;
 }
 
 unsigned RoadmapDialog::statusMaskFromBoxes() const {
     unsigned mask = 0;
     const auto boxes = statusBoxes();
     for (size_t i = 0; i < boxes.size(); ++i)
-        if (boxes[i] && boxes[i]->isChecked()) mask |= kStatusBits[i].bit;
+        if (boxes[i] && boxes[i]->isChecked()) mask |= kFilterRows[i].bit;
     return mask;
 }
 
@@ -3148,7 +3108,7 @@ void RoadmapDialog::showTabFilters(const TabFilters &f) {
     m_suppressCheckboxSignal = true;
     const auto boxes = statusBoxes();
     for (size_t i = 0; i < boxes.size(); ++i)
-        if (boxes[i]) boxes[i]->setChecked((f.mask & kStatusBits[i].bit) != 0);
+        if (boxes[i]) boxes[i]->setChecked((f.mask & kFilterRows[i].bit) != 0);
     m_suppressCheckboxSignal = false;
     m_kindFilter = f.kinds;
     for (auto it = m_kindCheckboxes.constBegin(); it != m_kindCheckboxes.constEnd(); ++it) {
@@ -3174,7 +3134,7 @@ RoadmapDialog::Preset RoadmapDialog::restoreViewState() {
     };
     const auto maskFrom = [](const QJsonObject &status, unsigned fallback) {
         unsigned mask = 0;
-        for (const StatusBit &b : kStatusBits)
+        for (const FilterRow &b : kFilterRows)
             if (status.value(QLatin1String(b.key)).toBool((fallback & b.bit) != 0))
                 mask |= b.bit;
         return mask;
@@ -3236,7 +3196,7 @@ void RoadmapDialog::saveViewState() {
     QJsonObject tabs;
     for (auto it = m_tabFilters.constBegin(); it != m_tabFilters.constEnd(); ++it) {
         QJsonObject status;
-        for (const StatusBit &b : kStatusBits)
+        for (const FilterRow &b : kFilterRows)
             status[QLatin1String(b.key)] = (it.value().mask & b.bit) != 0;
         QStringList kinds(it.value().kinds.begin(), it.value().kinds.end());
         kinds.sort();   // stable on disk, whatever QSet's order

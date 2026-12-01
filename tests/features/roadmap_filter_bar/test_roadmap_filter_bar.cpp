@@ -452,3 +452,29 @@ TEST(RoadmapFilterBar, Ants6541RejectSavesTheOpenCards) {
     EXPECT_TRUE(open.contains(QStringLiteral("ANTS-0001")))
         << "the card opened before Esc was not saved";
 }
+
+// ANTS-1235 / ANTS-6908 — the words a sighted user and a screen reader get on
+// each status box. They come from one table now, so this reads the live
+// widgets rather than the source lines that used to spell each one out.
+TEST(RoadmapFilterBar, StatusBoxesKeepTheirWords) {
+    Harness h;
+    Config cfg;
+    RoadmapDialog dlg(h.path, QStringLiteral("light"), nullptr, &cfg);
+
+    struct Want { const char *name, *text, *a11y; };
+    const Want want[] = {
+        {"roadmap-filter-done", "✅ Shipped", "Show shipped items"},
+        {"roadmap-filter-in-progress", "🚧 In progress", "Show in-progress items"},
+        {"roadmap-filter-planned", "📋 Planned", "Show planned items"},
+        {"roadmap-filter-considered", "💭 Considered", "Show considered items"},
+        {"roadmap-filter-dropped", "🚫 Dropped", "Show dropped items"},
+        {"roadmap-filter-current", "Currently being tackled",
+         "Show only items currently being worked on"},
+    };
+    for (const Want &w : want) {
+        QCheckBox *cb = box(dlg, w.name);
+        ASSERT_NE(cb, nullptr) << w.name;
+        EXPECT_EQ(cb->text(), QString::fromUtf8(w.text)) << w.name;
+        EXPECT_EQ(cb->accessibleName(), QString::fromUtf8(w.a11y)) << w.name;
+    }
+}
