@@ -113225,13 +113225,15 @@ worked after these.
   Source: review-readability-2026-11-06.
   Lanes: code-index-search.
 
-- 📋 [ANTS-6840] **Three clang-tidy notes in remotecontrol.h: two loop variables that convert, one int multiply widened to qint64.**
+- ✅ [ANTS-6840] **Three clang-tidy notes in remotecontrol.h: two loop variables that convert, one int multiply widened to qint64.**
   Seen in the editor diagnostics on 2026-11-19 while closing ANTS-6164;
   not caused by it. src/remotecontrol.h: two range-for loops declare
   `const QJsonValue &` over a QJsonArray (performance-implicit-conversion-
   in-loop), and one multiplication is done in int and then widened to
   qint64 (bugprone-implicit-widening-of-multiplication-result). Line
   numbers left out: find them with clang-tidy on the header.
+  Shipped 2026-12-01: loops take const auto &; TTL is 300'000.
+  clang-tidy clean on the header.
   **Layman:** Tidy three small compiler-checker notes in one header file.
   Kind: audit-fix.
   Source: clang-tidy-2026-11-19.
@@ -120811,17 +120813,19 @@ reports are asked for separately, each time.
   Source: review-readability-2026-10-22 L22.
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-6842] **Three roadmap tests fold their own copy of migrateDefaultStore into tests/_support/roadmap_migrated_store.h.**
+- ✅ [ANTS-6842] **Three roadmap tests fold their own copy of migrateDefaultStore into tests/_support/roadmap_migrated_store.h.**
   ANTS-6176 added the shared helper for a new case. The copies:
   roadmap_log_possible_duplicates, roadmap_source_witness and
   roadmap_log_store_preview_and_counter. Each fixture's project name
   and changedAt must match the helper's, or it takes parameters.
+  Shipped 2026-12-01: the three tests include
+  tests/_support/roadmap_migrated_store.h.
   **Layman:** Three tests each carry the same setup code for a test roadmap database; point them at the one shared copy.
   Kind: refactor.
   Source: in-session-2026-11-20 (ANTS-6176 edit).
   Lanes: tests.
 
-- 📋 [ANTS-6843] **Clear nine clang-tidy notes in remotecontrol_roadmap_query_verb.cpp: five missed moves, three converting loop variables, one file-static.**
+- ✅ [ANTS-6843] **Clear nine clang-tidy notes in remotecontrol_roadmap_query_verb.cpp: five missed moves, three converting loop variables, one file-static.**
   clangd showed these on 2026-11-20; none from that edit.
   - performance-use-std-move: `kept` (three sites), `pruned`,
     `trulyMissing`.
@@ -120829,6 +120833,9 @@ reports are asked for separately, each time.
     loops over a QJsonArray.
   - misc-use-anonymous-namespace: rcBuildBulletCacheArray.
   The bugprone-optional-value-conversion note there is ANTS-5452's.
+  Shipped 2026-12-01: three loops, one move, two file-statics into
+  anonymous namespaces (modeEmitsRows drew the same note). The other
+  moves were already done.
   **Layman:** Small speed and tidiness warnings a code checker raises in the roadmap query code.
   Kind: audit-fix.
   Source: in-session-2026-11-20 (ANTS-6176 edit).
