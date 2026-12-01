@@ -113548,7 +113548,7 @@ worked after these.
   Source: self-found-2026-11-30 (ANTS-6248 move).
   Lanes: mcp.
 
-- 📋 [ANTS-7166] **append_batch reuses the roadmap text rlLocateRoadmap already read, instead of reading the file again before roadmapWriteTarget.**
+- ✅ [ANTS-7166] **append_batch reuses the roadmap text rlLocateRoadmap already read, instead of reading the file again before roadmapWriteTarget.**
   cmdRoadmapLogAppendBatch calls RoadmapText::fromFile(roadmapPath)
   after rlLocateRoadmap has already read the file into located.markdown.
   roadmapRebuildIfAbsent runs between the two reads; check first whether
