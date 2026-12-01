@@ -90,6 +90,14 @@ rather than duplicating the matcher.
   incomplete", which is a different question from "did the emitted SARIF
   shed results".
 
+- **INV-9 / A whole-tree finding in a git-ignored folder is out of scope
+  (ANTS-7154).** On a whole-tree tool run, a finding whose path lies in a
+  folder `AuditEngine::gitIgnoredDirs` names is dropped before it is
+  counted: it reaches neither `rawCount` nor the samples nor the SARIF
+  findings. A root-relative, a `./` and an absolute path are all matched.
+  *Test:* `Inv9FindingInAGitIgnoredFolderIsOutOfScope`, through the
+  `parseWithSuppression` hook, on both the line-based and the JSON parser.
+
 ## Out of scope
 
 - `.audit_suppress` stays GUI-only. It is keyed by the line-grain

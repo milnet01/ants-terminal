@@ -375,7 +375,11 @@ struct ParsedCounts {
 ParsedCounts parseWithSuppression(const QString &tool, const QString &raw,
                                   int sampleCap,
                                   const QSet<QString> &learnedFps,
-                                  const QString &allowlistPath = {});
+                                  const QString &allowlistPath = {},
+                                  // ANTS-7154 — parseToolOutput's
+                                  // git-ignored folders and root.
+                                  const QStringList &ignoredDirs = {},
+                                  const QString &root = {});
 
 // ANTS-1446 — compile_commands.json include-path validation.
 //

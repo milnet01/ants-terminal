@@ -348,7 +348,10 @@ not a pool — see INV-9). Implementation:
   filtered via its generated `--config` (ANTS-2016), so none take
   exclusion args. ruff + semgrep additionally honour `.gitignore`
   by default; the explicit set covers the gitignore-unaware tools
-  (bandit, mypy, trivy).** **Second half — `.audit_allowlist.json`, now
+  (bandit, mypy, trivy).** **ANTS-7154 — a whole-tree tool's finding in a
+  folder git ignores (`AuditEngine::gitIgnoredDirs`) is dropped before it
+  is counted, as the audit dialog drops it (ANTS-6894).** A scoped
+  invocation keeps it. **Second half — `.audit_allowlist.json`, now
   shared by both paths (ANTS-3615).** The custom-regex allowlist was
   GUI-only: its loader and matcher were `AuditDialog` methods, so an entry
   that hid a finding in the Audit dialog did nothing at all under MCP or

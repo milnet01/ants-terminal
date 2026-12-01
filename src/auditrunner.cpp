@@ -885,9 +885,24 @@ ParsedOutput parseToolOutput(const QString &tool,
                              // at the same seam as the learned-FP ledger so both
                              // suppression sources share one drop point.
                              const QList<AuditEngine::AllowlistEntry> &allowlist
-                                 = {}) {
+                                 = {},
+                             // ANTS-7154 — on a whole-tree run, the folders git
+                             // ignores (AuditEngine::gitIgnoredDirs) and the
+                             // root a tool's absolute paths start with.
+                             const QStringList &ignoredDirs = {},
+                             const QString &root = {}) {
     ParsedOutput out;
     if (raw.trimmed().isEmpty()) return out;
+    // ANTS-7154 — a finding in a folder git ignores is out of scope, as the
+    // audit dialog treats it (ANTS-6894). It is dropped before anything
+    // counts it, as if the tool had skipped the folder.
+    const auto outOfScope = [&](const QString &fileStr) {
+        if (ignoredDirs.isEmpty()) return false;
+        const QString prefix = root + QLatin1Char('/');
+        const QString rel = !root.isEmpty() && fileStr.startsWith(prefix)
+            ? fileStr.mid(prefix.size()) : fileStr;
+        return AuditEngine::inIgnoredDir(rel, ignoredDirs);
+    };
     // The per-finding steps both branches below share. `checkId` keys the
     // learned-FP ledger (ANTS-1820), the `.audit_allowlist.json` match
     // (ANTS-3615) and the fingerprint (ANTS-1870): a JSON tool's own check
@@ -957,6 +972,7 @@ ParsedOutput parseToolOutput(const QString &tool,
             // ANTS-3590 — count of non-finding placeholder entries dropped
             // below; rawCount is set after the loop, without them.
             int emptyEntries = 0;
+            int outOfScopeEntries = 0;   // ANTS-7154
             // ANTS-1870 — iterate EVERY entry so `findings` collects the full
             // non-suppressed set; the `< sampleCap` gate now applies only to
             // the `samples` preview append below.
@@ -991,6 +1007,10 @@ ParsedOutput parseToolOutput(const QString &tool,
                     ++emptyEntries;
                     continue;
                 }
+                if (outOfScope(fileStr)) {
+                    ++outOfScopeEntries;
+                    continue;
+                }
                 // rawCount keeps the tool's raw total, suppressions included.
                 if (suppressed(ruleStr, fileStr, msg)) continue;
                 QJsonObject s;
@@ -1012,7 +1032,7 @@ ParsedOutput parseToolOutput(const QString &tool,
             // ANTS-6622 — not capped at kSarifFindingsMax: suppressedCount is
             // not, so `raw - suppressed` came out too low past the cap. The
             // SARIF's own cap is flagged by findingsTruncated.
-            out.rawCount = arr.size() - emptyEntries;
+            out.rawCount = arr.size() - emptyEntries - outOfScopeEntries;
             return out;
         }
         // ANTS-3395 — a JSON tool with no parseable findings doc. Do NOT fall
@@ -1035,6 +1055,7 @@ ParsedOutput parseToolOutput(const QString &tool,
         if (!loc) continue;
         const QString &fileStr = loc->file;
         const QString &msg     = loc->message;
+        if (outOfScope(fileStr)) continue;   // ANTS-7154, before it is counted
         // ANTS-3472 — mypy `note:` lines (the [annotation-unchecked] /
         // check-untyped-defs hints, and the "see here" context under an
         // error) are informational, never a standalone finding. A deps-less
@@ -1863,14 +1884,17 @@ QStringList toolArgv(const QString &tool, const QString &projectRoot,
 ParsedCounts parseWithSuppression(const QString &tool, const QString &raw,
                                   int sampleCap,
                                   const QSet<QString> &learnedFps,
-                                  const QString &allowlistPath) {
+                                  const QString &allowlistPath,
+                                  const QStringList &ignoredDirs,
+                                  const QString &root) {
     // ANTS-3615 — compile the allowlist through the same engine loader
     // runAudit uses, so the test exercises the real path (hardening included).
     const QList<AuditEngine::AllowlistEntry> allowlist =
         allowlistPath.isEmpty() ? QList<AuditEngine::AllowlistEntry>{}
                                 : AuditEngine::loadAllowlist(allowlistPath);
     const ParsedOutput p =
-        parseToolOutput(tool, raw, sampleCap, learnedFps, allowlist);
+        parseToolOutput(tool, raw, sampleCap, learnedFps, allowlist,
+                        ignoredDirs, root);
     // ANTS-1870 — every finding must carry a 16-lowercase-hex fp.
     static const QRegularExpression rxFp(QStringLiteral("^[0-9a-f]{16}$"));
     bool allHex = !p.findings.isEmpty();
@@ -2573,6 +2597,10 @@ RunResult runAudit(const RunRequest &req) {
     const QList<AuditEngine::AllowlistEntry> allowlist = suppressionsOn
         ? AuditEngine::loadAllowlist(allowlistPath)
         : QList<AuditEngine::AllowlistEntry>{};
+    // ── ANTS-7154 — the folders git ignores, read once per run; only the
+    // whole-tree tool runs drop findings in them (finish() below). Not a
+    // suppression, so suppressions:"none" leaves it on.
+    const QStringList gitIgnored = AuditEngine::gitIgnoredDirs(canonProject);
 
     // ── INV-10 / resolve absolute paths for the requested tool list.
     QStringList wantedTools = req.tools;
@@ -2730,7 +2758,9 @@ RunResult runAudit(const RunRequest &req) {
         rawByTool[tool] = scrubbed;
         const ParsedOutput parsed =
             parseToolOutput(tool, scrubbed, kSamplesPerToolDefault,
-                            learnedFps, allowlist);
+                            learnedFps, allowlist,
+                            tr.wholeProject ? gitIgnored : QStringList{},
+                            canonProject);
         tr.rawCount         = parsed.rawCount;
         // ANTS-1820 / ANTS-3615 — the runner's two suppression sources (the
         // learned-FP ledger and `.audit_allowlist.json`) both drop into

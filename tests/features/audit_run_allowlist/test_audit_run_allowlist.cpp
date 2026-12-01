@@ -373,3 +373,35 @@ TEST(AuditRunAllowlist, LinelessFindingEmitsNoZeroStartLine) {
         << "a line-less finding was written with startLine 0";
     EXPECT_TRUE(bytes.contains("src/f0.cpp")) << "the finding itself was dropped";
 }
+
+// INV-9 — ANTS-7154: on a whole-tree run a finding in a folder git ignores is
+// out of scope, as the audit dialog treats it (ANTS-6894). It drops before it
+// is counted, so rawCount does not see it either. Covers the line-based and
+// JSON parsers, and a root-relative, a "./" and an absolute path.
+TEST(AuditRunAllowlist, Inv9FindingInAGitIgnoredFolderIsOutOfScope) {
+    using AuditRunner::internal::parseWithSuppression;
+    const QString root = QStringLiteral("/proj");
+    const QStringList ignored{QStringLiteral(".ci-tools/")};
+
+    const QString lines = QStringLiteral(
+        "src/foo.cpp:1:1: warning: kept [a]\n"
+        ".ci-tools/x.cpp:2:1: warning: ignored relative [b]\n"
+        "./.ci-tools/y.cpp:3:1: warning: ignored dot [c]\n"
+        "/proj/.ci-tools/z.cpp:4:1: warning: ignored absolute [d]\n");
+    const auto all = parseWithSuppression("cppcheck", lines, 10, {});
+    ASSERT_EQ(all.rawCount, 4) << "fixture must parse as four findings";
+    const auto lineRun =
+        parseWithSuppression("cppcheck", lines, 10, {}, {}, ignored, root);
+    EXPECT_EQ(lineRun.rawCount, 1) << "INV-9: ignored-folder lines not counted";
+    EXPECT_EQ(lineRun.afterFilterCount, 1);
+    EXPECT_EQ(lineRun.sampleCount, 1);
+
+    const QString json = QStringLiteral(
+        "{\"results\":["
+        "{\"path\":\"src/a.py\",\"check_id\":\"r\",\"message\":\"kept\"},"
+        "{\"path\":\"/proj/.ci-tools/b.py\",\"check_id\":\"r\",\"message\":\"gone\"}]}");
+    const auto jsonRun =
+        parseWithSuppression("semgrep", json, 10, {}, {}, ignored, root);
+    EXPECT_EQ(jsonRun.rawCount, 1) << "INV-9: ignored-folder entries not counted";
+    EXPECT_EQ(jsonRun.findingsCount, 1);
+}
