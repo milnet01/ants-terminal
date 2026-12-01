@@ -121033,6 +121033,20 @@ reports are asked for separately, each time.
   session_memory and verify_changes still describe the gate's call sites
   from before remotecontrolgate.cpp; ANTS-3601 has an unclosed code
   fence and a mainwindow.cpp line past the file's end.
+  2026-12-01 (session 367), batches 11 and 12: 655 left. Done the
+  shipped specs with two findings: ANTS-1112, 1145, 1148, 1158, 1235,
+  1247, 1289, 1352, 1355, 1360, 1365, 1401, 1555, 1619, 1637, 2049,
+  2093, 2094, 2126, 2141, 3579, 3660, 3662, 3765, 3766, 3815, 3855,
+  4070, 4485, 5558, 6724. A Status line names a later amendment's
+  release where the spec carries one that shipped (1289, 3662, 3765,
+  3855). Left for later, outside the probe: ANTS-1158's label reads
+  <unfinished>/<total> but the button shows done/total;
+  tests/features/mcp_extra_tools/spec.md names setRoadmapQueryProvider
+  (removed in ANTS-1253); ANTS-1365 lists SD-5..SD-7 as tests (SD-5
+  skipped, SD-6 folded into WI-2, SD-7 absent); ANTS-1619 and 3660 name
+  cmdColdEyesPartition and cmdDocIntegrity in remotecontrol.cpp; ANTS-3579
+  and 1355 keep claudeintegration.cpp line cites. Next: the one-finding
+  shipped specs.
   **Layman:** Many design documents still mention test files and code names that were renamed or never built, so they no longer describe the program truthfully.
   Kind: doc-fix.
   Source: split from ANTS-4994, 2026-11-21.
