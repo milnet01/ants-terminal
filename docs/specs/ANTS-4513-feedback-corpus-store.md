@@ -1,7 +1,7 @@
 <!-- ants-spec-format: 1 -->
 # ANTS-4513 — Move the feedback corpus into the roadmap store
 
-**Status:** accepted (2026-11-04).
+**Status:** shipped (0.7.116, 2026-11-24).
 **Kind:** feature.
 **Source:** ROADMAP ANTS-4513 (user-request-2026-08-19).
 **Pairs with:** ANTS-3781 (the schema-upgrade ladder this adds a rung to),
@@ -390,13 +390,14 @@ INV-11 is the existing ANTS-3781 INV-8 test in
 `feedback_query_shared_root`. INV-13 extends `mcp_feedback_log` and
 `mcp_feedback_query`.
 
-The existing feedback bundles for retired ops (`feedback_log_compact_shipped`,
-`feedback_log_prune_tracking`, `feedback_log_compact_resolved`,
-`feedback_log_migrate_v2`) lose their op-level cases. Their pure text
-functions are unused after this, so the cases go with them. Of the
-`FeedbackShipDate` cases in that bundle, the compaction ones go
+The feedback bundles for retired ops (`feedback_log_compact_shipped`
+(removed), `feedback_log_prune_tracking` (removed),
+`feedback_log_compact_resolved`, `feedback_log_migrate_v2` (removed))
+lost their op-level cases. Their pure text functions are unused after this,
+so the cases went with them. Only `feedback_log_compact_resolved` remains,
+for its `FeedbackShipDate` cases. The compaction cases
 (`StubCarriesMaxDateAndDatelessFallback`, `DatedStubIsIdempotent`,
-`LiveCompactStampsShipDate`). The rest stay, because `feedback_query` still
+`LiveCompactStampsShipDate`) are removed. The rest stay, because `feedback_query` still
 calls `shipDateFromRoadmapBody` (ANTS-3504). In `mcp_feedback_log`, every `append_tracking` and
 `set_format_version` case now expects `retired`.
 

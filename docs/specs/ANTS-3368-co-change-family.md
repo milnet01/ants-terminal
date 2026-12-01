@@ -1,6 +1,6 @@
 # ANTS-3368 — `co_change_family`: the grouped edit-site checklist for a settings-backed field
 
-**Status:** accepted (2026-08-14), review-contract loops 1 + 2 folded, cap reached.
+**Status:** shipped (0.7.106, 2026-08-26), review-contract loops 1 + 2 folded, cap reached.
 **Kind:** feature.
 **Source:** ROADMAP.md ANTS-3368 (cc-feedback-2026-06-30, Vestige Sug-A, 6 consecutive slices).
 **Pairs with:** ANTS-2156 (`similar_code include_bodies` — the exemplar's *body*; this verb is the exemplar's *edit sites*).
@@ -108,7 +108,7 @@ What *is* reused, rather than rebuilt:
   TU is also strictly cheaper: a thirteenth TU would renumber every `TU N/M`
   head marker in the sibling `remotecontrol*.cpp` files, which
   `RcTuSplit.TuOrdinalMarkersAscend` asserts. **An implementer must not create
-  `src/remotecontrol_cochangefamily.cpp`** — that is the diff this paragraph
+  `src/remotecontrol_cochangefamily.cpp` (not built)** — that is the diff this paragraph
   exists to prevent.
 - **The refusal taxonomy** — `caller_cwd_required`, `bad_args`, `no_project`,
   `rg_failed`, all already in `mcp-error-codes.md`. No new code is minted, and `bad_path`
@@ -206,7 +206,7 @@ not recoverable from a token's shape (an apply sink is a mutator on a class
 that happens not to be the settings store), and guessing them needs type
 resolution this scanner does not have. A caller reads the *path* for that:
 `src/settingsdialog.cpp` is the editor, `src/claudeintegration.h` is the sink.
-Emitting a confident wrong `apply_sink` is worse than emitting `mutator` and
+Emitting a confident wrong `apply_sink` (not a role value) is worse than emitting `mutator` and
 a path.
 
 ### 2.4 Request
@@ -347,7 +347,7 @@ this stem matches 74 files, most of them prose under `docs/specs/`.
   header's exact-run site in favour of a doc's weak one. *Test:* case
   `PartialAnswersAreFlagged`, asserting both the flag and the retained set.
 - **INV-8** — *withdrawn — 2026-08-14, the count it defined was uncomputable.*
-  It promised a `weak_matches_available` field counting candidates rejected by
+  It promised a `weak_matches_available` (not built) field counting candidates rejected by
   `min_run` alone. The pairs-only scan pattern never produces a one-word
   candidate, so at the default `min_run` there was nothing to count, and the
   `min_run: 1` re-run it advertised would have returned identical results.

@@ -1,6 +1,6 @@
 # ANTS-3833 — Split remotecontrol.cpp into per-family translation units
 
-**Status:** accepted (2026-08-06) — rule-14 gate run to its 3-loop cap, 3 independent cold lanes per loop, 85 findings verified and all 85 fixed; deferred tail empty.
+**Status:** shipped (0.7.105, 2026-08-19) — rule-14 gate run to its 3-loop cap, 3 independent cold lanes per loop, 85 findings verified and all 85 fixed; deferred tail empty.
 **Kind:** refactor.
 **Source:** ROADMAP.md ANTS-3833 (user-question-2026-08-05; groundwork
 measured 2026-08-06).
@@ -265,7 +265,7 @@ echo "total=$tot promoted=$out"
 
 The seven that stay internal are used only within the head block itself:
 `rcClipMatchBytes`, `rcElideBody`, `rcEscapeUnclosedFence`,
-`rcExtractBoldId`, `rcExtractCaretAnchor`, `rlLeafDirPrefix`,
+`rcExtractBoldId` (renamed), `rcExtractCaretAnchor` (renamed), `rlLeafDirPrefix`,
 `rxAntsV1IdBracket`. The two extract helpers are now
 `RoadmapParse::extractBoldId` and `RoadmapParse::extractCaretAnchor`, in
 `src/roadmapparse.cpp`.
@@ -320,7 +320,7 @@ moment the seam exists. Measured over the 23 non-head blocks: **22 of their 73
 symbols are referenced outside their own TU**, among them `resolveRootCanonical`
 (reaching eight other TUs), `runGit`, `collectGitSnapshot`, `isValidSpecId`,
 `parseStatusHeader`, `runDiffOp` / `runLogOp` / `runStatusOp`, and the
-`ceErr` / `csErr` / `fbErr` / `gitErr` / `irErr` / `wsErr` refusal helpers.
+`ceErr` / `csErr` (removed) / `fbErr` (removed) / `gitErr` / `irErr` (removed) / `wsErr` refusal helpers (the removed ones gave way to `mcp::refusal` in ANTS-2216).
 
 So the promotion set is roughly **74 symbols** (52 head + 22 non-head), not 52,
 and the derivation below runs over every anonymous namespace in the file. The
@@ -441,7 +441,7 @@ verified separately (§ 2.3).
 **What decides reach is window length against distance-to-seam, not where the
 anchor sits.** The anchors those windows use against remotecontrol text
 include `RemoteControl::start()`, `cmdSetTitle`, `cmdReadRegions`,
-`cmdLastAuditSummary`, `cmdIndieReviewOrchestrate`, `cmdRoadmapBranchDrift`,
+`cmdLastAuditSummary`, `cmdIndieReviewOrchestrate` (removed in ANTS-5485), `cmdRoadmapBranchDrift` (removed in ANTS-5485),
 and a `find("sparse_partition_hint", fn)` offset. None is a TU-last member,
 which helps, but it does not settle anything on its own: `RemoteControl::start()`
 is at line 1961 and the nearest seam is 2262, roughly 300 lines away, and the

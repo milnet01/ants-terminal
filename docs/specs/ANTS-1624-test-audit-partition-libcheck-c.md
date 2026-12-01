@@ -1,6 +1,6 @@
 # ANTS-1624 — `test_audit_partition` libcheck C-unit-test detection
 
-**Status:** implementing
+**Status:** shipped in 0.7.92
 **Kind:** enhancement
 **Source:** cross-session-report-2026-05-18 (RetroArch Bundle 70 — `/test-audit`
 on libretro-common's libcheck suite)
@@ -98,20 +98,21 @@ keeps these out of vendor trees.
 
 ## 4. Test
 
-Extend `tests/features/mcp_test_audit_trio/test_mcp_test_audit_trio.cpp`:
+Tests live in `tests/features/test_audit_libcheck_detection/test_libcheck_detection.cpp`
+(suite `TestAuditLibcheckDetection`):
 
-- `Ants1624LibcheckEntryPresent` (INV-1) — source-grep
+- `Inv1ProbeEntryExists` (INV-1) — source-grep
   `src/testauditengine.cpp` for `"libcheck"` + `"Makefile.test"` +
   `"tests/**/test_*.c"`.
-- `Ants1624LibcheckBeforeCtest` (INV-2) — source-grep for the literal
+- `Inv2LibcheckBeforeCtest` (INV-2) — source-grep for the literal
   positions; assert the `libcheck` line number < `ctest` line number.
-- `Ants1624BareMakefileTest` (INV-3) — runtime; `QTemporaryDir` +
+- `Inv3BareMakefileTest` (INV-3) — runtime; `QTemporaryDir` +
   `Makefile.test` + `tests/test_hash.c` + `partition()` call.
-- `Ants1624LibretroCommonShape` (INV-4) — runtime; same temp dir
+- `Inv4LibretroCommonStyle` (INV-4) — runtime; same temp dir
   shape, five test files in `libretro-common/test/<sub>/`.
-- `Ants1624CMakeAndMakefileTestPrefersLibcheck` (INV-5) — runtime;
+- `Inv5CMakeAndMakefileTestPrefersLibcheck` (INV-5) — runtime;
   temp dir with both `Makefile.test` and `CMakeLists.txt` + one C test.
-- `Ants1624PureCMakeStillCtest` (INV-6) — runtime; temp dir with
+- `Inv6PureCMakeStillCtest` (INV-6) — runtime; temp dir with
   `CMakeLists.txt` only + one `tests/test_x.cpp`, assert framework is
   `"ctest"` (backwards-compat).
 

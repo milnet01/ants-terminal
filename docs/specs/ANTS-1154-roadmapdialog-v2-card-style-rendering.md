@@ -13,7 +13,7 @@ the card container.
 > table.**
 >
 > **Source:** user 2026-05-02 (original), reframed 2026-05-11 after the
-> brainstorm synthesis in `RoadMap_Design/` was lost. The user is
+> brainstorm synthesis in `RoadMap_Design/` (not in the repository) was lost. The user is
 > partially sighted and wants the dialog to be scan-friendly at a
 > glance, not a wall of HTML-rendered markdown.
 >
@@ -71,7 +71,7 @@ What's added on the backend (gaps surfaced by the card design):
 | `parseBullets` exposes status/id/headline/kind/lanes but not body prose | Expanded view needs the body | New `BulletRecord::body` field — populated lazily on first `expandedItems` hit (cold-open parse cost unchanged) |
 | No `Layman:` line parsing | §3.3 — card shows layman text when present | New `BulletRecord::layman` field + format spec §3.5 additive amendment |
 | No section context per bullet | Section-header collapse needs to know which bullets belong under it | New `BulletRecord::sectionSlug` (heading text → slug) populated during walk |
-| No CHANGELOG date lookup | ✅ cards show shipped-date | New `parseShippedDates` builder (design name `dateForId`) maps `[ANTS-NNNN]` → date from the existing CHANGELOG file; the dialog pre-computes it into `opts.shippedDates` |
+| No CHANGELOG date lookup | ✅ cards show shipped-date | New `parseShippedDates` builder (`dateForId` was the design name; no such symbol exists) maps `[ANTS-NNNN]` → date from the existing CHANGELOG file; the dialog pre-computes it into `opts.shippedDates` |
 | `renderHtml` always includes prose / narration / section-intros under every tab | Non-Full tabs must hide non-status content | `renderHtml` takes an extra `Preset activePreset` argument (default `Full` for back-compat); non-Full presets drop prose nodes during emission |
 | `renderHtml` emits markdown-flavoured HTML — no per-item card containers | Cards need visual separation + an expand-anchor target | `renderCardsHtml` emits each top-level status-emoji bullet as a `<tr class="rm-card" id="rm-ID">` (four `<td class="rm-col-*">` cells) inside a per-section `<table class="rm-cards">` — state icon + type chip + layman/headline + date + expand link, one aligned column each (ANTS-3392; pre-3392 this was a `<div class="rm-card">`) |
 | No expand/collapse state plumbing | Per-item + per-section collapse with persistence | Three new `Config` keys (§3.5) + `QTextBrowser::anchorClicked` → `rebuild()` round-trip |
@@ -79,7 +79,7 @@ What's added on the backend (gaps surfaced by the card design):
 ### 1.6 Requirements coverage
 
 Cross-referenced against (a) the original brainstorm prompt
-(`RoadMap_Design/RoadMap Design - Prompt.txt`) and (b) the user's
+(`RoadMap_Design/RoadMap Design - Prompt.txt`, not in the repository) and (b) the user's
 2026-05-11 reframe.
 
 | # | Requirement (origin) | Coverage |
@@ -324,8 +324,8 @@ Four new `Config` keys:
 - `Config::roadmapExpandedSections` — `QSet<QString>` of expanded
   section slugs (heading text → lowercase, non-alnum → `-`).
 - `Config::roadmapTableSections` — `QSet<QString>` of section slugs
-  toggled to compact-table view (§3.6). **Retained but unused — §3.6
-  is superseded by ANTS-3392 (never built).**
+  toggled to compact-table view (§3.6). **Not built — §3.6
+  is superseded by ANTS-3392; `Config` has no such key.**
 - `Config::roadmapScrollAnchor` — `QHash<QString, ScrollAnchor>` keyed
   by tab name; `ScrollAnchor = { sectionSlug, idIfAny, offsetPx }`.
   See §4.5 for restore semantics.
@@ -347,7 +347,7 @@ threads, no new write triggers.
 > second table-inside-the-card-table would have no defined semantics.
 > This mode was never implemented (no `ants://table/<slug>` path exists
 > in `renderCardsHtml`); the `Config::roadmapTableSections` key (§3.5)
-> is retained but unused. The paragraphs below are the original
+> was not built. The paragraphs below are the original
 > (unbuilt) design, kept for provenance only.
 
 When a section's filtered card set is "≥ 4 cards all of the same
@@ -360,8 +360,8 @@ the existing ANTS-1139 path uses) with columns: state · ID · summary
   place: the row's `<td>` group is replaced with the expanded-card
   HTML block (§3.2). On collapse, the row returns.
 - Toggle state is per-section, persisted via
-  `Config::roadmapTableSections` (a `QSet<QString>` of section
-  slugs).
+  `Config::roadmapTableSections` (not built; a `QSet<QString>` of
+  section slugs).
 - Sections explicitly authored as markdown tables (existing
   ANTS-1139 behaviour) always render as tables and don't show the
   toggle.
@@ -452,7 +452,7 @@ only Close):
 
 ## 5. Invariants
 
-INV labels qualified `ANTS-1154-INV-N`. Citations against post-fix
+INV labels qualified `ANTS-1154-INV-N` (N is a placeholder for the number). Citations against post-fix
 source.
 
 > **INV-1 / INV-2 shipped (ANTS-3392).** INV-1 and INV-2 describe the
@@ -485,7 +485,7 @@ source.
 - **INV-12** — (renderer) On every preset except `Full`, a section header MUST NOT render unless its filtered bullet count > 0. Empty sections suppressed.
 - **INV-13** — (scroll) On dialog close, the topmost visible card's `(sectionSlug, idIfAny, offsetPx)` is written to `Config::roadmapScrollAnchor[activeTab]`. On reopen, the resolver in §4.5 restores. Best-effort: never crashes; if the target is gone, fall through to section then top.
 - **INV-14** — (size) History tab + non-empty search are the only triggers for archive loading (`shouldLoadHistory`). Archive sections only enter the rendered HTML when the trigger fires. Full and non-search Current/Next/Far Future tabs don't pay the archive parse cost.
-- **INV-15** — (reset) Reset View clears `Config::roadmapExpandedItems` ∩ active-tab cards, `roadmapExpandedSections` ∩ active-tab sections, `roadmapTableSections` ∩ active-tab sections (unused since ANTS-3392 superseded §3.6 — cleared as a harmless no-op), `roadmapScrollAnchor[activeTab]`, the Kind filter set, the search box text, and resets the status filter mask to the active preset's default. It does NOT change the active tab.
+- **INV-15** — (reset) Reset View clears `Config::roadmapExpandedItems` ∩ active-tab cards, `roadmapExpandedSections` ∩ active-tab sections, `roadmapTableSections` (not built; ANTS-3392 superseded §3.6, so there is nothing to clear) ∩ active-tab sections, `roadmapScrollAnchor[activeTab]`, the Kind filter set, the search box text, and resets the status filter mask to the active preset's default. It does NOT change the active tab.
 - **INV-16** — (backward) When `renderHtml` is called with `activePreset == Full` (the default for non-dialog callers like `roadmap-query` IPC), it produces output identical in shape to today's renderer modulo the added `rm-*` HTML wrappers. The `parseBullets` output remains parseable by all existing consumers — additions to `BulletRecord` are appended fields, not removals or renames.
 
 ## 6. Memory budget
@@ -608,7 +608,7 @@ Pure-function tests (no GUI):
    preserved). Existing `roadmap-query` consumers via `parseBullets`
    are unaffected (additive fields).
 
-### 7.2 `roadmap_dialog_persistence` — state round-trip
+### 7.2 `roadmap_dialog_persistence` (not built) — state round-trip
 
 1. **INV-6 / INV-7:** build a state with N items expanded, M
    sections expanded; round-trip through `Config`; assert equality.
@@ -640,9 +640,9 @@ Rough ordering (will be re-derived in the plan):
 1. Add `Layman:`, `body`, `sectionSlug` to `parseBullets` +
    `BulletRecord`. Update `roadmap-format.md` §3.5 with the new
    optional `Layman:` line. INV-4, INV-5.
-2. Add four `Config` keys: `roadmapExpandedItems`,
-   `roadmapExpandedSections`, `roadmapTableSections` (retained but
-   unused — §3.6 superseded by ANTS-3392), `roadmapScrollAnchor`.
+2. Add `Config` keys: `roadmapExpandedItems`,
+   `roadmapExpandedSections`, `roadmapTableSections` (not built —
+   §3.6 superseded by ANTS-3392), `roadmapScrollAnchor`.
    Round-trip getters/setters.
 3. Extend `renderHtml`:
    - New optional `Preset activePreset` argument (default `Full`).

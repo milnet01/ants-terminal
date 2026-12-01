@@ -1,7 +1,7 @@
 # ANTS-3447 — `feedback_log op:"assign_id"`: v2 inline triage write
 
 **Note (ANTS-4513, 2026-11-04):** the write now commits to the roadmap store first, and the file is rewritten from it as a read-only export. The invariants are otherwise unchanged.
-**Status:** Implemented (2026-07-05) — cold-eyes clean (2 loops; loop 2 = 0C/0H,
+**Status:** Shipped in 0.7.99 (2026-07-17) — cold-eyes clean (2 loops; loop 2 = 0C/0H,
 polish-converged). `FeedbackFile::assignId` + `cmdFeedbackLog op:assign_id` +
 schema + `tests/features/feedback_log_assign_id/` (goes live on next relaunch).
 **Kind:** enhancement
@@ -32,7 +32,7 @@ replacement: it edits **one finding's `**Proposed ID:**` line in place**.
   Qt6::Core-only) locates the finding, writes/inserts its id line over a string,
   and returns the new content + a structured outcome. No roadmap, no filesystem,
   no MainWindow — fully unit-testable over synthetic content (same posture as
-  `compactResolved` / `migrateV2`).
+  `compactResolved` (removed) / `migrateV2` (removed)).
 - **Wrapper** `cmdFeedbackLog` (remotecontrol.cpp) does path resolution, the
   `*_Ants_MCP_Feedback.md` suffix guard, PathValidation, the `caller_cwd`
   contract, `dry_run`, and the atomic `QSaveFile` write — identical plumbing to
@@ -250,7 +250,7 @@ inserted:false, changed:true, bytes_delta:-15}` (the 24-char placeholder
   fires post-transform on a failed commit. A *wholly-absent* required scalar may
   be reported as `missing_field` (the `feedback_log` field-guard convention,
   mcp-error-codes.md) — a present-but-empty `heading` is `bad_args`. No `not_v2`,
-  no `roadmap_unavailable` (no roadmap read). `path_derived:true` is echoed iff
+  no `roadmap_unavailable` (not built; no roadmap read). `path_derived:true` is echoed iff
   `path` was omitted and the conventional name derived (§2.1, ANTS-3376).
 - **INV-10** — fenced regions are inert: a `### `/`**Proposed ID:**` line inside
   a ``` fence is neither a resolution target nor the line written, because both
@@ -348,7 +348,7 @@ INV-1…INV-11:
   `(new; spec id TBA)` marker now reads `(new, ANTS-3447)`, the closing spec-ids
   sentence names ANTS-3447, the row states resolution is over the `### `
   enumerator (the gate *shape* is inherited, not the `#`/`## ` heading universe),
-  and the impossible cross-target `duplicate_target` was dropped (assign_id is
+  and the impossible cross-target `duplicate_target` (not built) was dropped (assign_id is
   single-target). The standard already describes the inline-triage model
   (§"Maintainer triage", §"The un-triaged delta"); `assign_id` implements it, so
   no further standard content changes when the verb ships.
@@ -359,10 +359,9 @@ INV-1…INV-11:
   `assign_id` reuses both. `assign_id` mints **no** new code; its other refusals
   (`bad_mode`, `bad_args`, `not_feedback_file`, `not_found`, `read_failed`,
   `write_failed`) were already registered.
-- `op:migrate_v2` (ANTS-3446, shipped) — stamps the placeholders `assign_id`
-  fills; `op:compact_resolved` (ANTS-3443, shipped) — collapses the finding once
-  the assigned id ships. `migrate_v2` + `assign_id` + `compact_resolved` are the
-  full v2 maintainer write path; this spec is the middle (triage) step.
+- `op:migrate_v2` (ANTS-3446; retired by ANTS-4513) — stamped the placeholders `assign_id`
+  fills; `op:compact_resolved` (ANTS-3443; retired by ANTS-4513) — collapsed the finding once
+  the assigned id shipped. Of the three, only `assign_id` remains.
 - Parent roadmap bullet **ANTS-3447** — this spec; flips ✅ when the op ships.
 
 ## Cold-eyes loop log
