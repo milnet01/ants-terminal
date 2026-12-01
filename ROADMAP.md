@@ -113559,7 +113559,7 @@ worked after these.
   Source: self-found-2026-11-30 (ANTS-6251 check).
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-7167] **rlStoreOnlyRefusal in remotecontrol_roadmap_log.cpp joins rlStoreOnlyOpRefusal, or says why it maps op_unsupported to unsupported_format.**
+- ✅ [ANTS-7167] **rlStoreOnlyRefusal in remotecontrol_roadmap_log.cpp joins rlStoreOnlyOpRefusal, or says why it maps op_unsupported to unsupported_format.**
   ANTS-6247's rlStoreOnlyOpRefusal (remotecontrol_roadmap_publish.cpp)
   serves backfill, publish, release and repair. rlStoreOnlyRefusal is a
   fifth relabel of op_unsupported with a different code
