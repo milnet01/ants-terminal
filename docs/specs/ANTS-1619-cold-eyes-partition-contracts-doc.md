@@ -58,7 +58,7 @@ exact probe order:
   `LEGAL.md`, `CODE_OF_CONDUCT.md`): same pattern — `discoveredContractFiles`
   on hit, name verbatim into `missingContractFiles` on miss.
 
-`remotecontrol.cpp::cmdColdEyesPartition` emits both arrays unconditionally
+`remotecontrol_coldeyes.cpp::cmdColdEyesPartition` emits both arrays unconditionally
 (empty arrays are fine; absence-encoding is reserved for fields with
 absence-semantics, e.g. `override_warning`).
 
@@ -92,7 +92,7 @@ project-style "if you have one" surface, not a required contract.
 - `"default"` — the type's default; left unchanged in every other path
   (absent override, malformed override, AllLanesFiltered override).
 
-`remotecontrol.cpp::cmdColdEyesPartition` always emits the field on the
+`remotecontrol_coldeyes.cpp::cmdColdEyesPartition` always emits the field on the
 envelope (`env["partition_source"] = m_coldEyesCache.partitionSource`).
 Combined with the existing `path` field (`"<default>"` vs.
 `".cold-eyes/partition.json"`) and `override_warning` (set iff the override

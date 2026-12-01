@@ -288,14 +288,16 @@ attacker tune their squat attempt).
   to a valid 0700 dir → returns false (S_ISLNK fails).
 - **SD-4 wrong-mode reject** — pre-create `tmpdir/ants-N` as a
   0755 dir → returns false.
-- **SD-5 different-UID reject** — fixture pre-creates dir with
+- **SD-5 different-UID reject** (not built) — fixture pre-creates dir with
   st_uid != getuid() (test runs the path through a fake
-  syscall layer; in CI we may skip and fold this into doc).
-- **SD-6 fallback override** — set `ANTS_REMOTE_SOCKET` →
+  syscall layer; in CI we may skip and fold this into doc). The test skips it:
+  the fixture needs CAP_CHOWN; the `st_uid` check is covered by code review.
+- **SD-6 fallback override** (not built as its own test; folded into WI-2's
+  source-grep) — set `ANTS_REMOTE_SOCKET` →
   `defaultSocketPath` returns the override unchanged;
   `ensureSocketDir` is called on the override's parent (sanity
   check the helper handles arbitrary paths).
-- **SD-7 XDG primary path still works** — set
+- **SD-7 XDG primary path still works** (not built; the test has no SD-7) — set
   `XDG_RUNTIME_DIR=/tmp/xdg-N`; pre-create dir as 0700 us-owned
   → `defaultSocketPath` returns the XDG path;
   `ensureSocketDir` accepts.

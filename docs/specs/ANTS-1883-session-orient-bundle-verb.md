@@ -69,21 +69,23 @@ upstreams succeeded — the caller never has to merge partial data.
 Implementer touchpoints (four files, named explicitly so a
 partial implementation can't ship):
 
-- `src/remotecontrol.cpp` + `src/remotecontrol.h` —
+- `src/remotecontrol_state.cpp` + `src/remotecontrol.h` —
   `RemoteControl::cmdSessionOrient` new method, same shape as
   `cmdSessionBrief` (removed in ANTS-5485).
-- `src/mainwindow.cpp` (the dispatch table at line ~4805) — add
-  `rcDelegate(&RemoteControl::cmdSessionOrient)`.
+- `src/mcptoolregistry.cpp` — add
+  `registerToolProvider("session_orient", ..., rcDelegate(rc, &RemoteControl::cmdSessionOrient))`.
 - `src/claudeintegration.cpp` — register in FOUR places:
   1. `tools/list` descriptor (the `session_orient` block, now in
      `src/claudeintegration_orientation.cpp`; the `sessionBriefTool`
      block was removed in ANTS-5485).
-  2. `isEtagSupportedTool` allowlist: add
+  2. `isEtagSupportedTool` allowlist (now in
+     `src/claudeintegration_callpolicy.cpp`): add
      `"session_orient"`.
-  3. `callerCwdContractFor`: add an explicit row mapping
+  3. `callerCwdContractFor` (now in
+     `src/claudeintegration_callpolicy.cpp`): add an explicit row mapping
      `"session_orient"` → `Required` (matches `session_brief`
      precedent).
-  4. `tokenCostFor` table: add `{"session_orient", {2500, 15000}}`
+  4. `tokenCostFor` table: add `{"session_orient", {2500, 17000}}`
      — composer of three large reads, so the typical / worst-case
      bucket is the sum of the constituents.
 
@@ -133,7 +135,7 @@ polling is better served by the individual verbs.
   envelope is embedded at its respective key. *Test:*
   `…::Inv6PartialUpstreamFailure`.
 - **INV-7** — `tokenCostFor` table carries
-  `{"session_orient", {2500, 15000}}` (or a similar bucket
+  `{"session_orient", {2500, 17000}}` (or a similar bucket
   matching the bundled sum of the three constituents). *Test:*
   `…::Inv7TokenCostBucketRegistered`.
 

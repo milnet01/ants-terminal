@@ -46,7 +46,9 @@ prefix (`/usr/include`, `/usr/lib`, `/opt`, …).
   root when `directory` is empty.
 - INV-9: `validateCompileCommands` returns true (no error) when
   `compile_commands.json` is absent — the downstream tool
-  surfaces its own `not_runnable` diagnostic.
+  fails on its own and surfaces as `by_tool[]` status `crashed`
+  (there is no `not_runnable` status; see
+  `docs/specs/ANTS-1351-audit-run-mcp-verb-server.md`).
 - INV-10: `validateCompileCommands` returns true when the JSON
   contains only project-internal and system-prefix include paths.
 - INV-11: `validateCompileCommands` returns false with an

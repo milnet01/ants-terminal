@@ -415,7 +415,7 @@ hands each document's text to its three native checkers from a single read, and
 a `doc_dedup` that took a *path* would re-open every file in the tree, defeating
 the composition it is being written for.
 
-Verb layer mirrors `doc_integrity` (`src/remotecontrol.cpp::cmdDocIntegrity()`): a
+Verb layer mirrors `doc_integrity` (`src/remotecontrol_docs.cpp::cmdDocIntegrity()`): a
 `cmdDocDedup` handler plus **one** pure static, `docDedupBuildResponse`. The
 walk **calls `docIntegrityEnumerate` directly** rather than cloning it — a
 third `*Enumerate` differing from the first two only in its verb name is the

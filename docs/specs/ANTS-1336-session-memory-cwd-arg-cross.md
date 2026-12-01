@@ -172,34 +172,27 @@ runs the read-op refusals:
    in `cmdSessionMemory`'s body (regression-lock that the cwd arg
    stays dropped).
 
-2. **Behaviour-side (runtime).** Tests written under a real
-   `RcGate` invocation:
-   - **get** with `caller_cwd` matching `resolveRootCanonical` ⇒
-     `ok=true`, payload matches what a `set` from the same caller
-     stored.
-   - **get** with `caller_cwd` empty ⇒
-     `{ok:false, code:"cwd_missing"}`.
-   - **get** with `caller_cwd` mismatching focused tab ⇒
-     `{ok:false, code:"cwd_mismatch"}`.
-   - **list** with `caller_cwd` empty ⇒
-     `{ok:false, code:"cwd_missing"}`. (List was previously the
-     least-gated op; this is the highest-leverage refusal.)
-   - **cross-tenant attempt** — `set` from caller_cwd=A,
-     followed by `get` from caller_cwd=B (still passes the gate
-     because the *focused tab* is B's root in the test fixture):
-     `get` returns `{ok:true, found:false}`. The B-side store
-     does NOT see A's keys; A's keys remain readable from a
-     caller_cwd=A session. Locks in tenant isolation.
+2. **Behaviour-side (runtime).** Reads anchor to `caller_cwd`
+   directly since ANTS-1435, with no focused-tab match, so a read
+   never returns `cwd_mismatch`. Only the refusals that need no
+   focused tab run: `ReadRefusalsRun` in
+   `tests/features/session_memory_read_caller_cwd/test_session_memory_read_caller_cwd.cpp`
+   calls `cmdSessionMemory` through `ants::ServerCwdRootProvider`
+   and checks `cwd_bad` for a missing path and for a file. The
+   `cwd_missing` refusal on an empty `caller_cwd` (get and list) is
+   checked as a source scrape (`Inv3_4_4bReadRefusalCodes`) in the
+   same file. Runtime tests for a `get` that returns the stored
+   payload, and for the cross-tenant `set` from A then `get` from B
+   case, are not built.
 
 3. **Regression — pre-ANTS-1372 callers** — request with
    `cwd="/path/to/B"` but no `caller_cwd` ⇒
    `{ok:false, code:"cwd_missing"}`. The deprecated `cwd` field
-   is ignored, not silently honoured.
+   is ignored, not silently honoured. No test sends this request
+   (not built); `CmdExtractsAllArgs` (item 1) locks that the handler
+   never reads `cwd`.
 
-Label `features;fast`. The runtime tests use `RcGate` directly
-plus a stub `MainWindow::resolveRootCanonical` (the test bundle
-already has the `terminal_for_caller_isolation` stubbing pattern
-to follow).
+Label `features;fast`.
 
 ## Migration
 

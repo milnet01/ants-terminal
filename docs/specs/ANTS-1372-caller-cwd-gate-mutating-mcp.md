@@ -12,8 +12,9 @@ philosophy applied to project-root resolution).
 
 Every mutating MCP verb whose effect is **scoped to a project root**
 (`indie_review_fold_in`, `debt_sweep_apply_fix`, `debt_sweep_defer`,
-`cold_eyes_fold_in`, `session_memory` set/delete, `verify_changes`)
-must verify that the **calling Claude Code session's cwd** matches the
+`cold_eyes_fold_in` (these four removed in ANTS-5485), `session_memory`
+set/delete, `verify_changes`) must verify that the **calling Claude Code
+session's cwd** matches the
 focused tab's cwd before it allocates an ID, writes to
 `.roadmap-counter` / `ROADMAP.md` / `CHANGELOG.md`, mutates session-
 memory state, or kicks off a verify run. If they disagree, the verb
@@ -37,7 +38,7 @@ The Ants Terminal MCP server runs as a single in-process service on a
 session anywhere on the machine — regardless of which project it was
 launched in — routes its `mcp__ants__*` calls through that one socket.
 
-The server resolves "project root" via `resolveRootCanonical(m_main)`
+The server resolves "project root" via `resolveRootCanonical(m_roots)`
 (`src/remotecontrol_feedback.cpp`), which returns the **focused tab's
 shellCwd**. There is currently **no check** that the focused tab
 belongs to the same project as the calling Claude Code session.
@@ -81,12 +82,12 @@ Two independent changes, one commit.
 
 ### 3.1 Caller-cwd gate (ANTS-1372) — `remotecontrolgate.cpp`
 
-**New required argument** on the four mutating fold-in verbs:
+**New required argument** on each gated verb (table below):
 `caller_cwd` (string, absolute path or `~`-expandable). Caller passes
 their own `$PWD`. The server canonicalises it and compares against
-`resolveRootCanonical(m_main)`. Refuse on mismatch.
+`resolveRootCanonical(m_roots)`. Refuse on mismatch.
 
-Helper in `namespace RemoteControl::detail`, declared in
+Helper in `namespace RcGate`, declared in
 `src/remotecontrolgate.h` and defined in `src/remotecontrolgate.cpp`
 (see § 3.1 helper-placement paragraph below):
 
@@ -99,11 +100,11 @@ struct CallerCwdGate {
     QString error;     // human-readable
 };
 
-CallerCwdGate checkCallerCwd(MainWindow *main,
+CallerCwdGate checkCallerCwd(const QString &focusedRaw,
                              const QJsonObject &req,
                              const QString &verb) {
     CallerCwdGate g;
-    g.focused = resolveRootCanonical(main);
+    g.focused = focusedRaw;
 
     const QString rawCaller =
         req.value(QStringLiteral("caller_cwd")).toString();
@@ -139,18 +140,14 @@ CallerCwdGate checkCallerCwd(MainWindow *main,
 ```
 
 Each gated verb replaces its current `resolveRootCanonical` + `no_project`
-preamble with:
+preamble with (`cmdVerifyChanges`, `src/remotecontrol_review.cpp`):
 
 ```cpp
-const auto gate = checkCallerCwd(m_main, req, "indie_review_fold_in");
-if (!gate.ok) {
-    QJsonObject err;
-    err["ok"]    = false;
-    err["code"]  = gate.errorCode;
-    err["error"] = gate.error;
-    return QJsonDocument(err);
-}
-const QString root = gate.focused;
+const auto gate = RcGate::checkCallerCwd(
+    resolveRootCanonical(m_roots), req,
+    QStringLiteral("verify_changes"));
+if (!gate.ok) return QJsonDocument(RcGate::gateErrorEnvelope(gate));
+// gate.focused is the root from here on
 ```
 
 **Gated verbs (everything that writes, spawns a build, or allocates a
@@ -162,14 +159,14 @@ project-scoped ID):**
 | `debt_sweep_apply_fix` | source file under project root | `cmdDebtSweepApplyFix` (removed in ANTS-5485) |
 | `debt_sweep_defer` | `.roadmap-counter` + `ROADMAP.md` | `cmdDebtSweepDefer` (removed in ANTS-5485) |
 | `cold_eyes_fold_in` | `.roadmap-counter` + `ROADMAP.md` | `cmdColdEyesFoldIn` (removed in ANTS-5485) |
-| `session_memory` (set/delete only) | `~/.config/.../session-memory/<project>.json` | `cmdSessionMemory` (`src/remotecontrol_coldeyes.cpp`) |
-| `verify_changes` | spawns `cmake --build` + `ctest` in project root | `cmdVerifyChanges` (`src/remotecontrol_review.cpp`) |
+| `session_memory` (set/delete only) | `~/.cache/ants-terminal/mcp-state/<sha256(cwd)>.json` | `cmdSessionMemory` (`src/remotecontrol_coldeyes.cpp`) |
+| `verify_changes` (not `cache_only:true` without `force_refresh`) | spawns `cmake --build` + `ctest` in project root | `cmdVerifyChanges` (`src/remotecontrol_review.cpp`) |
+| `workflow_state` (set/clear only) | `~/.cache/ants-terminal/mcp-state/<sha256(cwd)>.json` | `cmdWorkflowState` (`src/remotecontrol_coldeyes.cpp`) |
 | `plan_template` | always — even in dry-run mode reads `.roadmap-counter` to derive a project-scoped ANTS-NNNN id (and writes `docs/plans/<id>.md` when `save=true`) | `cmdPlanTemplate` (removed in ANTS-5485) |
 
 **`session_memory` deprecates its `cwd` argument.** The pre-fix
-handler accepted an arbitrary optional `cwd` arg (in `cmdSessionMemory`,
-comment-marker "INV-13" — that's an inline-handler note, not a
-project-level invariant; this spec supersedes it). Two failure modes
+handler accepted an arbitrary optional `cwd` arg (in `cmdSessionMemory`).
+Two failure modes
 were possible:
   (a) caller omits `cwd` → handler defaults to focused tab → cross-
       project write when focused tab is on a different project.
@@ -177,7 +174,9 @@ were possible:
       supplied path with no anchor check at all.
 The fix removes the `cwd` arg entirely for **set/delete** ops;
 `caller_cwd` is the only project-scope source, and it must match the
-focused tab. **get/list** ops are read-only and unchanged. Migration:
+focused tab. **get/list** ops are read-only: they take `caller_cwd` too,
+anchored directly (canonicalised, must be a directory) with no focused-tab
+match (ANTS-1435, `docs/specs/ANTS-1435-session-memory-project-layout-reads.md`). Migration:
 every existing caller (whether it passed `cwd` or omitted it) sees
 `cwd_missing` until updated to pass `caller_cwd`. The error message
 names the new arg explicitly so the migration is mechanical.
@@ -187,15 +186,19 @@ It spawns a multi-minute build + test pipeline; a caller in project A
 who triggers it for project B gets a confusing green/red signal back
 that doesn't correspond to their actual change. Same threat shape
 (cross-project effect from a single shared socket), so same gate.
+`verify_changes` with `cache_only:true` and no `force_refresh` is a pure
+cache read: it skips the gate and resolves the root with
+`resolveRootCanonical(m_roots, req)` (ANTS-1497; ANTS-1621 documented it).
 Note: the gate fires before the existing `cwd_unreachable` check
-(in `cmdVerifyChanges`); a caller hitting both conditions
+(in `cmdVerifyChangesImpl`); a caller hitting both conditions
 (mismatched caller_cwd AND non-directory focused root) sees
 `cwd_mismatch` first, not `cwd_unreachable`. This is the intended
 order — refuse on cross-project intent before any state probe.
 
 **Read-only verbs are NOT gated.** `indie_review_corroborate`,
-`debt_sweep_scan`, `cold_eyes_partition`, `cold_eyes_brief`,
-`cold_eyes_cross_doc_diff`, `session_memory` (get/list),
+`debt_sweep_scan` and `cold_eyes_cross_doc_diff` (both removed in
+ANTS-5485), `cold_eyes_partition`, `cold_eyes_brief`, `session_memory`
+(get/list), `verify_changes` (`cache_only:true`),
 `roadmap_query`, `git_state`, etc. only read — `validatePath`
 (ANTS-1295) already anchors them. Adding a caller-cwd gate would break
 the expected use case where a caller in project A wants to *survey*
@@ -211,9 +214,8 @@ meant to enforce. This is a contract on the handler body, not a
 helper-level enforcement — there is no greppable test for INV-10;
 reviewers enforce it during code review of new mutating handlers.
 
-**Helper lives in `namespace RemoteControl::detail`** (matching the
-prior-art convention of `namespace detail` in `src/secretredact.h`).
-Declared in a new private header `src/remotecontrolgate.h` and
+**Helper lives in `namespace RcGate`**.
+Declared in the private header `src/remotecontrolgate.h` and
 defined in `src/remotecontrolgate.cpp`; the verb TUs that call the
 gate and the test bundle include the header. This replaces the anonymous-
 namespace placement in the v1 spec, which would have blocked the
@@ -289,19 +291,20 @@ bool roadmapStaysInProject(const QString &projectPath,
 
 ## 4. Invariants
 
-- **INV-1** — All seven mutating verbs refuse without `caller_cwd`.
-  `indie_review_fold_in`, `debt_sweep_apply_fix`, `debt_sweep_defer`,
-  `cold_eyes_fold_in`, `session_memory` (set/delete only),
-  `verify_changes`, and `plan_template` return `{ok:false,
-  error:"...", code:"cwd_missing"}` if the `caller_cwd` argument is
-  absent or empty.
+- **INV-1** — All gated verbs refuse without `caller_cwd`.
+  `session_memory` (set/delete only), `verify_changes` (not the
+  `cache_only:true` read) and `workflow_state` (set/clear only) return
+  `{ok:false, error:"...", code:"cwd_missing"}` if the `caller_cwd`
+  argument is absent or empty. `indie_review_fold_in`,
+  `debt_sweep_apply_fix`, `debt_sweep_defer`, `cold_eyes_fold_in` and
+  `plan_template` were gated the same way (removed in ANTS-5485).
 
 - **INV-2** — `caller_cwd` is canonicalised before comparison.
   `/symlink/to/project` and `/real/project` (where the former resolves
   to the latter) are treated as equal.
 
 - **INV-3** — Mismatched cwds refuse with `cwd_mismatch`. When the
-  canonicalised caller cwd differs from `resolveRootCanonical(m_main)`,
+  canonicalised caller cwd differs from `resolveRootCanonical(m_roots)`,
   the verb returns `{ok:false, error:"...", code:"cwd_mismatch"}`
   *before* allocating an ID, writing the counter, mutating session-
   memory, spawning a verify run, or touching any target source file.
@@ -320,10 +323,13 @@ bool roadmapStaysInProject(const QString &projectPath,
   canonical project root returns `{}` from `allocateIds`. Same guard
   for `ROADMAP.md` in `insertBlock`.
 
-- **INV-7** — Read-only verbs are unaffected. `indie_review_corroborate`,
-  `debt_sweep_scan`, `cold_eyes_partition`, `cold_eyes_brief`,
-  `cold_eyes_cross_doc_diff`, `session_memory` (get/list),
-  and every read-only `mcp__ants__*` tool do not require `caller_cwd`.
+- **INV-7** — Read-only verbs need no focused-tab match.
+  `indie_review_corroborate`, `debt_sweep_scan` and
+  `cold_eyes_cross_doc_diff` (both removed in ANTS-5485),
+  `cold_eyes_partition`, `cold_eyes_brief`, `session_memory` (get/list),
+  `verify_changes` (`cache_only:true`) and every read-only `mcp__ants__*`
+  tool skip the gate. `session_memory` (get/list) still requires
+  `caller_cwd`, anchored directly (ANTS-1435).
 
 - **INV-8** — Existing behaviour preserved for well-formed callers. When
   caller cwd matches focused tab cwd and the counter / ROADMAP files
@@ -370,7 +376,7 @@ R3. **Well-formed call still allocates** — single `QTemporaryDir` with
 ### 5.2 Runtime tests for ANTS-1372 — `checkCallerCwd` helper
 
 For testability, `checkCallerCwd` is exposed as a free function in
-`namespace RemoteControl::detail` (declared in a new private header
+`namespace RcGate` (declared in the private header
 `src/remotecontrolgate.h`). The helper takes a pre-resolved focused
 canonical path so the test doesn't need a MainWindow.
 
@@ -391,15 +397,15 @@ G5. **Empty focused tab** — focused=`""`, caller=`/tmp/A` (real),
 
 ### 5.3 Source tests (grep, no MCP harness needed)
 
-S1. Grep the RemoteControl sources for `checkCallerCwd(` — must find ≥ 7
-    call sites (one per gated verb).
+S1. Grep the RemoteControl sources for `RcGate::checkCallerCwd` — must find
+    ≥ 3 call sites (`session_memory`, `workflow_state`, `verify_changes`).
 S2. Grep the RemoteControl sources for `"cwd_mismatch"` — must find ≥ 1 hit
     (the gate helper).
 S3. Grep `roadmapfoldin.cpp` for `counterStaysInProject(` — must find
     ≥ 2 references (definition + use in `allocateIds`).
 S4. Grep `roadmapfoldin.cpp` for `roadmapStaysInProject(` — must find
     ≥ 2 references (definition + use in `insertBlock`).
-S5. Grep the RemoteControl sources for `qWarning() << "[ANTS-1372]"` — must
+S5. Grep the RemoteControl sources for `qWarning("[ANTS-1372]` — must
     find ≥ 1 hit inside the gate helper (proves audit logging is
     wired).
 
@@ -455,7 +461,7 @@ None remaining after two cold-eyes passes.
 - `session_memory` (CRITICAL) — added to gated set.
 - `verify_changes` (HIGH) — added to gated set.
 - Runtime tests for the gate (HIGH) — added G1-G5 by exposing
-  `checkCallerCwd` in `namespace RemoteControl::detail`.
+  `checkCallerCwd` in `namespace RcGate`.
 - `SRC_ROADMAPFOLDIN_CPP_PATH` (HIGH) — wiring note added in § 5.3.
 - TOCTOU on re-resolve (MEDIUM) — INV-10 + § 3.1 explicit binding rule.
 - Envelope key order (MEDIUM) — `{ok, error, code}` mandated.
@@ -467,7 +473,7 @@ None remaining after two cold-eyes passes.
 **Pass 2 (MEDIUM/LOW resolved):**
 - `plan_template` (MEDIUM-1) — added to gated set as 7th verb.
 - Helper namespace contradiction (MEDIUM-2) — moved to
-  `namespace RemoteControl::detail` in a new header
+  `namespace RcGate` in a new header
   `src/remotecontrolgate.h`; § 3.1 updated.
 - INV-10 ungreppable (MEDIUM-3) — explicitly tagged as a design rule
   enforced by code review, not by automated test.

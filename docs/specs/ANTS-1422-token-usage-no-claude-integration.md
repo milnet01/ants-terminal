@@ -19,7 +19,7 @@ but every `token_usage` call returned:
 ```
 
 The error envelope comes from
-`remotecontrol.cpp::cmdTokenUsage`'s null check on
+`remotecontrol_terminal.cpp::cmdTokenUsage`'s null check on
 `m_main->claudeIntegration()`. Static analysis says reaching
 that branch is structurally impossible from the MCP-lambda
 dispatch path:

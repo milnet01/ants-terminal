@@ -209,12 +209,13 @@ later if either side adds a field.
 - `RemoteControl::cmdColdEyes{Partition,Brief}` (`CrossDocDiff` and `FoldIn` removed)
   added to `remotecontrol.{h,cpp}`. Same `*Err()` helper pattern as
   `irErr` / `dsErr` (both removed).
-- `mainwindow.cpp::wireClaudeIntegrationProviders()` registers four
-  new provider lambdas, mirroring the indie-review wiring at
-  `mainwindow.cpp:3807+`.
-- `claudeintegration.cpp::registerMcpTools()` declares the four new
-  tools with JSON schemas; `// ANTS-1319` anchor on each registration
-  block.
+- `mainwindow.cpp::wireClaudeIntegrationProviders()` (not built).
+  `registerProjectScopedVerbs` in `src/mcptoolregistry.cpp`, called from
+  `MainWindow::setupClaudeMcpProviders()`, registers the two
+  `cold_eyes_*` provider lambdas beside the indie-review ones.
+- `claudeintegration.cpp::registerMcpTools()` (not built). The two tools'
+  JSON schemas are declared in `src/claudeintegration_orientation.cpp`;
+  `// ANTS-1319` anchor on each registration block.
 
 ### 2.4 Optional override
 

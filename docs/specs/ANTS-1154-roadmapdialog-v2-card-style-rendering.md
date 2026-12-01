@@ -1,6 +1,6 @@
 # ANTS-1154 — RoadmapDialog v2 (card-style rendering)
 
-**Status:** shipped 0.7.83 (2026-05-11). ANTS-3392 later re-laid out
+**Status:** shipped in 0.7.83 (2026-05-11). ANTS-3392 later re-laid out
 the card container.
 **Kind:** implement.
 
@@ -104,7 +104,7 @@ Cross-referenced against (a) the original brainstorm prompt
 | R18 | Numbering by kind with overall theme; NEVER use `FP` (prompt) | ✅ Existing `[ANTS-NNNN]` is single-prefix project-wide. Kind is a tag, not a numbering prefix. `FP` not used anywhere. No change. |
 | R19 | All content tagged by kind for easy filter/display (prompt) | ✅ Existing `Kind:` line + Kind-filter row. No change. |
 | R20 | Expand state persists across dialog open/close (prompt) | 🆕 §3.5 `Config::roadmapExpandedItems` |
-| R21 | Scroll position persists (prompt — "The position I was last in the roadmap should persist") | 🆕 §3.5 `Config::roadmapScrollAnchor` — stored as `(sectionSlug, idIfAny, pixelOffsetWithinCard)` per tab |
+| R21 | Scroll position persists (prompt — "The position I was last in the roadmap should persist") | 🆕 §3.5 `Config::roadmapScrollAnchors` — stored as `(sectionSlug, idIfAny, pixelOffsetWithinCard)` per tab |
 | R22 | Handle size — large projects → lazy loading / file sharding / virtualization (prompt + user 2026-05-11) | 🆕 §6.2 — five layered levers: (1) sections collapsed by default emit only ~115 headers cold, (2) non-Full tabs strip prose entirely, (3) archive files lazily loaded only on History/search trigger, (4) bullet body parsed lazily on first expand, (5) CHANGELOG date resolver cached per-file |
 | R23 | Easy-to-read for partially-sighted / layman user (reframe) | 🆕 Card sizing + collapse-by-default sections + minimal information density per card |
 
@@ -326,8 +326,9 @@ Four new `Config` keys:
 - `Config::roadmapTableSections` — `QSet<QString>` of section slugs
   toggled to compact-table view (§3.6). **Not built — §3.6
   is superseded by ANTS-3392; `Config` has no such key.**
-- `Config::roadmapScrollAnchor` — `QHash<QString, ScrollAnchor>` keyed
-  by tab name; `ScrollAnchor = { sectionSlug, idIfAny, offsetPx }`.
+- `Config::roadmapScrollAnchors` — `QJsonObject` keyed by tab name; each
+  value holds `slug`, `id` and `offset`, which the dialog reads into
+  `ScrollAnchor = { sectionSlug, id, offsetPx }`.
   See §4.5 for restore semantics.
 
 Why ID-keyed sets rather than a tree-shaped state object: ID-keyed
@@ -425,7 +426,7 @@ The expand is programmatic — it does NOT write to
 
 On dialog close, the topmost visible card's `(sectionSlug,
 idIfAny, pixelOffsetWithinCard)` is captured per tab and saved to
-`Config::roadmapScrollAnchor`. On open:
+`Config::roadmapScrollAnchors`. On open:
 
 1. If the saved `(sectionSlug, id)` still exists, scroll so that
    card's top minus `offsetPx` aligns with viewport top.
@@ -483,9 +484,9 @@ source.
 - **INV-10** — (layout) The TOC sidebar continues to function: clicking a TOC entry expands the matching section AND scrolls to it via the existing anchor mechanism. Programmatic expansion does not write to `Config` (only user-initiated toggles do).
 - **INV-11** — (renderer) On every preset except `Full`, prose narration bullets (bullets without one of the four status emojis) and section-intro paragraphs (text between a heading and the first bullet) MUST NOT render. `renderHtml` takes a new `Preset activePreset` argument (default `Full` for back-compat with `roadmap-query` and other call sites) and drops prose nodes during emission when `activePreset != Full`. Behaviourally tested only (the §7.1 History-preset render assertion) — no source-grep anchor comment exists in code (only INV-1/INV-4/INV-5 carry `// ANTS-1154-INV-N` anchors).
 - **INV-12** — (renderer) On every preset except `Full`, a section header MUST NOT render unless its filtered bullet count > 0. Empty sections suppressed.
-- **INV-13** — (scroll) On dialog close, the topmost visible card's `(sectionSlug, idIfAny, offsetPx)` is written to `Config::roadmapScrollAnchor[activeTab]`. On reopen, the resolver in §4.5 restores. Best-effort: never crashes; if the target is gone, fall through to section then top.
+- **INV-13** — (scroll) On dialog close, the topmost visible card's `(sectionSlug, idIfAny, offsetPx)` is written to `Config::roadmapScrollAnchors[activeTab]`. On reopen, the resolver in §4.5 restores. Best-effort: never crashes; if the target is gone, fall through to section then top.
 - **INV-14** — (size) History tab + non-empty search are the only triggers for archive loading (`shouldLoadHistory`). Archive sections only enter the rendered HTML when the trigger fires. Full and non-search Current/Next/Far Future tabs don't pay the archive parse cost.
-- **INV-15** — (reset) Reset View clears `Config::roadmapExpandedItems` ∩ active-tab cards, `roadmapExpandedSections` ∩ active-tab sections, `roadmapTableSections` (not built; ANTS-3392 superseded §3.6, so there is nothing to clear) ∩ active-tab sections, `roadmapScrollAnchor[activeTab]`, the Kind filter set, the search box text, and resets the status filter mask to the active preset's default. It does NOT change the active tab.
+- **INV-15** — (reset) Reset View clears `Config::roadmapExpandedItems` ∩ active-tab cards, `roadmapExpandedSections` ∩ active-tab sections, `roadmapTableSections` (not built; ANTS-3392 superseded §3.6, so there is nothing to clear) ∩ active-tab sections, `roadmapScrollAnchors[activeTab]`, the Kind filter set, the search box text, and resets the status filter mask to the active preset's default. It does NOT change the active tab.
 - **INV-16** — (backward) When `renderHtml` is called with `activePreset == Full` (the default for non-dialog callers like `roadmap-query` IPC), it produces output identical in shape to today's renderer modulo the added `rm-*` HTML wrappers. The `parseBullets` output remains parseable by all existing consumers — additions to `BulletRecord` are appended fields, not removals or renames.
 
 ## 6. Memory budget
@@ -642,7 +643,7 @@ Rough ordering (will be re-derived in the plan):
    optional `Layman:` line. INV-4, INV-5.
 2. Add `Config` keys: `roadmapExpandedItems`,
    `roadmapExpandedSections`, `roadmapTableSections` (not built —
-   §3.6 superseded by ANTS-3392), `roadmapScrollAnchor`.
+   §3.6 superseded by ANTS-3392), `roadmapScrollAnchors`.
    Round-trip getters/setters.
 3. Extend `renderHtml`:
    - New optional `Preset activePreset` argument (default `Full`).

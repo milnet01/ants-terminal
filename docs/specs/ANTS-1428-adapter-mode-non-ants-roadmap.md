@@ -1,6 +1,6 @@
 # ANTS-1428 — Adapter mode for non-Ants ROADMAP formats
 
-**Status:** shipped (Bundle C pulls 13 and 14, 2026-05-16; 0.7.92).
+**Status:** shipped in 0.7.92 (2026-05-20); Bundle C pulls 13 and 14.
 **Kind:** implement.
 **Lanes:** `remotecontrol`, `roadmapdialog`, `session_memory`.
 **Source:** user-request-2026-05-16 + vestige-cc-feedback-2026-05-16.
@@ -379,7 +379,7 @@ existing line-oriented parser handles 95% of cases and is
 auditable; adapter mode adds:
 
 - ~150 LoC of shape-detection on the read side
-  (`roadmapparse.cpp`, the `gfmHere` branch of the bullet parser; `roadmapdialog.cpp::parseBulletsGfm` not built).
+  (`roadmapparse.cpp`, the `gfmHere` branch of the bullet parser; `roadmapdialog.cpp::parseBulletsGfm` (not built)).
 - ~250 LoC of locator-surgery on the write side
   (`remotecontrol_roadmap_query_verb.cpp::cmdRoadmapLog` extension).
 - ~80 LoC for the dialog renderer to recognize the GFM bullet
@@ -599,7 +599,7 @@ Fixtures (none of these files exist; the read and render tests embed their markd
   heuristic but not extracted as a structured field).
 - **Nested GFM bullets** (indented `  - [ ]` sub-tasks). The
   adapter parses only top-level bullets, matching the native
-  parser's behaviour in `roadmapdialog.cpp::parseBullets` —
+  parser's behaviour in `roadmapparse.cpp::parseBullets` —
   two-space indentation is treated as a continuation of the
   parent bullet, not as a new bullet. Vestige's roadmap uses
   nested bullets in a few sections; those sub-tasks are

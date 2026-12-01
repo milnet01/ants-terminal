@@ -90,9 +90,9 @@ habit, not yet a `roadmap-format.md` rule). ANTS-3504 reads it opportunistically
 and degrades to the dateless form when absent, so it imposes no new authoring
 obligation.
 
-### 2.2 `compact_resolved` stub carries the date
+### 2.2 `compact_resolved` (removed in ANTS-4513) stub carries the date
 
-When `compact_resolved` collapses a shipped finding, its provenance stub gains
+When `compact_resolved` (removed in ANTS-4513) collapses a shipped finding, its provenance stub gains
 the ship-date:
 
 ```
@@ -153,11 +153,11 @@ no verb blocks on it.
 
 ## 3. Invariants
 
-- **INV-1** — `compact_resolved`'s collapse stub carries the ship-date captured
+- **INV-1** — `compact_resolved` (removed in ANTS-4513)'s collapse stub carries the ship-date captured
   by the §2.1 regex (the ✅ bullet's last `Resolved` line, parentheses optional)
   when one is parseable; otherwise the dateless pre-3504 stub is emitted verbatim
   (no regression for a bullet with no `Resolved` line).
-- **INV-2** — idempotent: re-running `compact_resolved` on a file whose stubs
+- **INV-2** — idempotent: re-running `compact_resolved` (removed in ANTS-4513) on a file whose stubs
   already carry dates is a byte-identical no-op. The `→ shipped` already-stub
   probe still matches the dated stub, so a collapsed finding is never
   re-collapsed or double-stamped.
@@ -177,7 +177,7 @@ no verb blocks on it.
 **Amended 2026-08-15 (ANTS-4135) — the new bundle was never created, and the
 rows below all landed in `tests/features/feedback_log_compact_resolved/`
 instead.** That is the right home in hindsight: every row drives
-`op:"compact_resolved"`, so a second bundle would have split one verb's
+`op:"compact_resolved"` (removed in ANTS-4513), so a second bundle would have split one verb's
 conformance across two directories. Recorded rather than repaired, because
 the tests exist and pass — what was false was this paragraph, which named a
 directory no reader could open while the spec's status said *Implemented*.
@@ -188,31 +188,34 @@ conformance:
 
 1. **Stub carries the date** — a ✅ finding whose ROADMAP bullet body contains
    `Resolved (2026-07-12): …` collapses to `→ shipped ✅ 2026-07-12 (write-up
-   compacted, ANTS-3443)`.
+   compacted, ANTS-3443)`. (removed in ANTS-4513)
 2. **Dateless fallback + no synthesis** — a ✅ finding whose bullet has no
    `Resolved` line collapses to the pre-3504 dateless stub, and the stub carries
    **no** date at all — the compaction wall-clock is never substituted (INV-1,
-   INV-5).
+   INV-5). (removed in ANTS-4513)
 3. **Idempotent** — re-running `compact_resolved` on the dated output is a
-   byte-identical no-op (INV-2).
+   byte-identical no-op (INV-2). (removed in ANTS-4513)
 4. **Multi-id max (incl. a dateless id)** — a finding mapped to two ✅ ids with
    `Resolved` dates `2026-07-05` and `2026-07-12` stamps `2026-07-12`; and a
    finding mapped to one dated (`2026-07-12`) + one dateless ✅ id still stamps
-   `2026-07-12` — the dateless id does not lower the max (INV-3).
+   `2026-07-12` — the dateless id does not lower the max (INV-3). (removed in ANTS-4513)
 5. **Progress-then-Resolved** — a bullet with `Progress (2026-07-01)` then
-   `Resolved (2026-07-09)` stamps `2026-07-09`, not the Progress date (§2.1).
+   `Resolved (2026-07-09)` stamps `2026-07-09`, not the Progress date (§2.1). Now asserted on
+   `FeedbackFile::shipDateFromRoadmapBody` in `FeedbackShipDate.ExtractorBothFormsAndMisses`.
 6. **Un-parenthesized form** — a bullet whose only date line is the no-paren
    `Resolved 2026-07-12: …` (and a second case `Resolved 2026-07-12 (note).`)
    stamps `2026-07-12`, proving the §2.1 both-forms regex (this is the corpus's
-   majority form — C1).
+   majority form — C1). Now in `FeedbackShipDate.ExtractorBothFormsAndMisses`.
 7. **Prose is not a date** — a bullet body line `Resolved the deadlock in …`
-   (no ISO date) yields no ship-date → dateless stub (§2.1 anchor).
+   (no ISO date) yields no ship-date → dateless stub (§2.1 anchor). Now in
+   `FeedbackShipDate.ExtractorBothFormsAndMisses`.
 8. **feedback_query shipped_date** — `mapped_id_status` carries `shipped_date`
    for a ✅ id with a `Resolved` date and omits it for a non-✅ id and for a ✅
-   id without a `Resolved` line (INV-4).
-9. **Wiring** — source-scrape that `cmdFeedbackLog op:compact_resolved` and
+   id without a `Resolved` line (INV-4). Test: `FeedbackShipDate.LiveQueryEmitsShippedDate`.
+9. **Wiring** — source-scrape that `cmdFeedbackLog op:compact_resolved` (removed in ANTS-4513) and
    `cmdFeedbackQuery` both populate the ship-date from the parsed bullets, and
    the `feedback_query` schema/description documents `shipped_date`.
+   Test: `FeedbackShipDate.WiringSharedExtractor`.
 
 ## 5. Cold-eyes loop log
 

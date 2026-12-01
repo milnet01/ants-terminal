@@ -1,6 +1,6 @@
 # ANTS-1405 — `roadmap_query` parser handles non-Ants project stable IDs
 
-**Status:** shipped (0.7.92, 2026-05-20).
+**Status:** shipped in 0.7.92 (2026-05-20).
 **Kind:** fix.
 **Lanes:** `roadmapdialog` (`parseBullets`), `claudeintegration`
 (`roadmap_query` MCP descriptor text).
@@ -12,7 +12,7 @@ bracketed ID exists); ANTS-1438 (GFM-adapter multi-token bold extraction).
 
 ## Problem
 
-`RoadmapDialog::parseBullets` (`roadmapdialog.cpp:799`) hardcodes the
+`RoadmapParse::parseBullets` (`roadmapparse.cpp`; `RoadmapDialog::parseBullets` forwards to it) hardcoded the
 stable-ID regex to `\[ANTS-(\d+)\]`. The shareable
 `docs/standards/roadmap-format.md` § 3.5.1 spec mandates the
 `[PROJ-NNNN]` shape for any project — `ANTS`, `MYPRJ`, `OBS`, `R5`, …
@@ -76,7 +76,7 @@ the read path.
 
 ### `rec.id` assignment
 
-Today (`roadmapdialog.cpp:1005`):
+Before this change (`RoadmapParse::parseBullets`):
 
 ```cpp
 rec.id = QStringLiteral("ANTS-%1").arg(idMatch.captured(1));
@@ -159,7 +159,7 @@ gains one sentence at the end:
     → id `ANTS-1234`.
 
 Label `features;fast`. GUI-free — links only the parsing TUs
-(`roadmapdialog.cpp`'s parser is already exercised pure-function
+(`roadmapparse.cpp`'s parser is already exercised pure-function
 style by other feature tests; reuse the same harness shape).
 
 ## RAM / build cost
@@ -170,7 +170,7 @@ per-bullet call cadence. Capture-group widens from `(\d+)` to
 non-Ants projects, but `rec.id` was previously empty in that case
 (net positive: zero bytes → a few bytes per bullet).
 
-Code addition: ~3 LoC in `roadmapdialog.cpp` (one regex change,
+Code addition: ~3 LoC in `roadmapparse.cpp` (one regex change,
 one `arg(...)` removal), ~1 LoC sentence in `claudeintegration.cpp`,
 ~180 LoC test scaffold + 9 fixtures.
 

@@ -31,7 +31,7 @@ every week.
 
 New MCP read tool `feedback_query`, wired across the standard sites:
 
-- Handler `RemoteControl::cmdFeedbackQuery` (`src/remotecontrol.cpp`),
+- Handler `RemoteControl::cmdFeedbackQuery` (`src/remotecontrol_feedback.cpp`),
   delegating the parse to the pure `FeedbackFile::parse`
   (`src/feedbackfile.{h,cpp}`, new, in `ants_core_lib`).
 - A JSON `inputSchema` built **inside** the `tools/list` builder block of
@@ -39,15 +39,15 @@ New MCP read tool `feedback_query`, wired across the standard sites:
   `makeEtagMatchProp` block-local lambdas are used — there is no
   `registerBuiltinTools` function (not built); the schema is added in that block).
 - `registerToolProvider("feedback_query", CallerCwdContract::Required,
-  rcDelegate(&RemoteControl::cmdFeedbackQuery))` in `MainWindow`,
+  rcDelegate(rc, &RemoteControl::cmdFeedbackQuery))` in `src/mcptoolregistry.cpp`,
   following the **Required**-contract registration pattern used by
-  `read_log` (`src/mainwindow.cpp`).
+  `read_log` (`src/mcptoolregistry.cpp`).
 - **Add an explicit `feedback_query` → `CallerCwdContract::Required`
-  branch in `callerCwdContractFor` (`src/claudeintegration.cpp`).** The
+  branch in `callerCwdContractFor` (`src/claudeintegration_callpolicy.cpp`).** The
   fall-through default is already `Required`, but the ANTS-1417 coverage
   test fails the build if a new `registerToolProvider` call has no
   matching branch in that table (the `callerCwdContractFor` fall-through
-  in `src/claudeintegration.cpp` — cite by symbol; line numbers drift).
+  in `src/claudeintegration_callpolicy.cpp` — cite by symbol; line numbers drift).
 
 ### 2.1 Target resolution
 
@@ -222,7 +222,7 @@ envelope). Parsed by the same `FeedbackFile::parse` pass that builds
 
 `feedback_query` opts into the ANTS-1499 304 pattern by adding a
 `feedback_query` clause to the `isEtagSupportedTool()` `||`-chain
-(`src/claudeintegration.cpp`, the chain currently listing `roadmap_query`
+(`src/claudeintegration_callpolicy.cpp`, the chain currently listing `roadmap_query`
 / `current_state` etc. — `read_log` is deliberately NOT in it) and using
 the block-local `makeEtagMatchProp()` lambda in the schema builder. The
 etag is computed by the centralized dispatch-layer `applyEtagPattern`

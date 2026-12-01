@@ -1,6 +1,6 @@
 # ANTS-1113 — Fold `/debt-sweep` into the Project Audit tool
 
-**Status:** shipped (v2, ANTS-1259). Ship-ready after 3-loop
+**Status:** shipped in 0.7.90 (2026-05-13); v2 (ANTS-1259) shipped in 0.7.93 (2026-05-28). Ship-ready after 3-loop
 cold-eyes convergence (2026-05-13); § 3.5 later re-synced to the
 ANTS-3342 window-scoping in a loop-4 maintenance pass (2026-07-13).
 Loop-by-loop fixes documented at end of file (§ 11).
@@ -55,7 +55,7 @@ sends only the LLM-shaped tail through aidialog. v1 ships the engine
 | Piece | v1 (this ship) | v2 (ANTS-1259) |
 |---|---|---|
 | Engine: detectStaleTypeComments, detectAddedTodos, detectOrphanQUnused, detectMissingInvariantTests, detectRoadmapShippedWithoutCommit, detectChangelogStaleBullets, runPackagingDrift, scanAll, applyMechanicalFix, templateDebtSweepFoldInBlock, triagePrompt | ✅ pure functions in `debtsweepengine.{h,cpp}` (Qt::Core only) | unchanged by the v2 dialog ship |
-| MCP surface: `debt_sweep_scan`, `debt_sweep_apply_fix`, `debt_sweep_defer`, `debt_sweep_triage_prompt` | ✅ 4 new tools | unchanged |
+| MCP surface: `debt_sweep_scan`, `debt_sweep_apply_fix`, `debt_sweep_defer`, `debt_sweep_triage_prompt` (removed in ANTS-5485) | ✅ 4 new tools | unchanged |
 | AuditDialog "Debt Sweep" tab: per-category finding list, Fix / Defer / Allow buttons, Triage with AI button | — | ✅ |
 | `docs/audit-allowlist.md` writer | — (deferred per ADR-0003 dec 5) | gated on ANTS-1107 |
 
@@ -286,7 +286,7 @@ QString triagePrompt(
 
 ### 2.2 MCP tools (registered via `registerToolProvider`)
 
-4 new tools added to ClaudeIntegration `tools/list`. Each follows
+4 new tools added to ClaudeIntegration `tools/list` (removed in ANTS-5485). Each follows
 the ANTS-1253 registry pattern AND the ANTS-1112 dual-surface
 convention:
 
@@ -307,10 +307,10 @@ MCP via the lambda, with no code duplication. Spec § 6's
 
 | Tool | Input | Output (envelope) |
 |---|---|---|
-| `debt_sweep_scan` | `{since?: "<ref>", categories?: ["code_drift", "test_coverage", "doc_drift", "packaging_drift"]}` (omitted = all) | `{ok, findings:[{category, detector_id, file, line, message, suggested_fix, auto_fixable}], total_findings, by_category:{code_drift: N, …}, since_resolved}` |
-| `debt_sweep_apply_fix` | `{detector_id, file, line, dry_run?}` (the triple uniquely identifies a Finding from the most recent scan; `dry_run` previews without writing — ANTS-2227) | `{ok, applied: bool, would_apply: bool, error_code?, error?}` — `ok` is true even when `applied` is false IF the engine returned a recognised no-op (`error_code == "file_changed"` or `"not_fixable"`); `ok` is false only on `error_code == "io_error"` (with `error` populated). |
-| `debt_sweep_defer` | `{deferred:[{category, detector_id, file, line, message}], date_iso?: <today>, release_block_heading?: <auto>}` (`release_block_heading` removed in ANTS-5485 with the verb) | `{ok, block, allocated_ids, written: bool}` — `block` and `allocated_ids` are ALWAYS populated when `ok:true` (so a `written:false` caller can fall back to writing the block manually). `written:false` happens when `release_block_heading` is omitted AND `RoadmapFoldIn::findActiveReleaseHeading(projectPath)` returns empty (no recognisable release block) — this is NOT an error, just a not-yet-written state. `written:true` iff a heading was resolved AND `RoadmapFoldIn::insertBlock` succeeded. The standard `{ok:false, error, code}` envelope applies on hard failures (counter allocation IO error, malformed input). **ID-leak note:** `RoadmapFoldIn::allocateIds` bumps `.roadmap-counter` eagerly (before the heading-resolve / insertBlock attempt). When `written:false` the IDs are still reserved (a re-run won't double-allocate). The cost is the reserved-but-never-used slot in the ID space — same trade-off as ANTS-1111 § 2.5 documented for `audit_fold_in`. The handler does NOT roll back the counter on `written:false`; the allocated IDs stay live in the returned `block` so the caller can splice manually. |
-| `debt_sweep_triage_prompt` | `{findings:[{category, detector_id, file, line, message}]}` (the LLM-shaped subset, caller-filtered) | `{ok, prompt, byte_count}` |
+| `debt_sweep_scan` (removed in ANTS-5485) | `{since?: "<ref>", categories?: ["code_drift", "test_coverage", "doc_drift", "packaging_drift"]}` (omitted = all) | `{ok, findings:[{category, detector_id, file, line, message, suggested_fix, auto_fixable}], total_findings, by_category:{code_drift: N, …}, since_resolved}` |
+| `debt_sweep_apply_fix` (removed in ANTS-5485) | `{detector_id, file, line, dry_run?}` (the triple uniquely identifies a Finding from the most recent scan; `dry_run` previews without writing — ANTS-2227) | `{ok, applied: bool, would_apply: bool, error_code?, error?}` — `ok` is true even when `applied` is false IF the engine returned a recognised no-op (`error_code == "file_changed"` or `"not_fixable"`); `ok` is false only on `error_code == "io_error"` (with `error` populated). |
+| `debt_sweep_defer` (removed in ANTS-5485) | `{deferred:[{category, detector_id, file, line, message}], date_iso?: <today>, release_block_heading?: <auto>}` (`release_block_heading` removed in ANTS-5485 with the verb) | `{ok, block, allocated_ids, written: bool}` — `block` and `allocated_ids` are ALWAYS populated when `ok:true` (so a `written:false` caller can fall back to writing the block manually). `written:false` happens when `release_block_heading` is omitted AND `RoadmapFoldIn::findActiveReleaseHeading(projectPath)` returns empty (no recognisable release block) — this is NOT an error, just a not-yet-written state. `written:true` iff a heading was resolved AND `RoadmapFoldIn::insertBlock` succeeded. The standard `{ok:false, error, code}` envelope applies on hard failures (counter allocation IO error, malformed input). **ID-leak note:** `RoadmapFoldIn::allocateIds` bumps `.roadmap-counter` eagerly (before the heading-resolve / insertBlock attempt). When `written:false` the IDs are still reserved (a re-run won't double-allocate). The cost is the reserved-but-never-used slot in the ID space — same trade-off as ANTS-1111 § 2.5 documented for `audit_fold_in`. The handler does NOT roll back the counter on `written:false`; the allocated IDs stay live in the returned `block` so the caller can splice manually. |
+| `debt_sweep_triage_prompt` (removed in ANTS-5485) | `{findings:[{category, detector_id, file, line, message}]}` (the LLM-shaped subset, caller-filtered) | `{ok, prompt, byte_count}` |
 
 **Project-path resolution.** All four tools resolve the active
 project via `MainWindow::currentTerminal()->shellCwd()` (the focused
@@ -696,7 +696,7 @@ Format: markdown. ≤ 500 words.
 - **INV-11.** `triagePrompt` emits a prompt containing one
   `[<category> / <detector_id>] <file>:<line>` block per input
   Finding.
-- **INV-12.** All 4 `debt_sweep_*` MCP tools are registered in
+- **INV-12.** All 4 `debt_sweep_*` MCP tools (removed in ANTS-5485) are registered in
   the `m_toolProviders` map and appear in `tools/list` with
   valid inputSchema. Lock asserts:
   (a) the test directly calls `m_toolProviders.count(name)` for
@@ -704,7 +704,7 @@ Format: markdown. ≤ 500 words.
   (b) `tools/list` JSON contains a `tools[]` entry for each of
   the 4 names with `inputSchema.type == "object"` and
   `additionalProperties == false`.
-- **INV-13.** `debt_sweep_apply_fix` round-trip: scan a fixture
+- **INV-13.** `debt_sweep_apply_fix` (removed in ANTS-5485) round-trip: scan a fixture
   with one orphan `Q_UNUSED(stale)`, call apply with the returned
   triple, assert the file is mutated AND the response envelope is
   `{ok:true, applied:true}`. Calling apply again (line is now
@@ -749,11 +749,11 @@ negligible win).
 | `src/debtsweepengine.h` | New | ~140 |
 | `src/debtsweepengine.cpp` | New | ~600 |
 | `src/featurecoverage.h` + `.cpp` | Edit (NEW public helpers: lift the inline blob builder at `featurecoverage.cpp:269-339` into `FeatureCoverage::buildProjectSourceBlob`; lift the local lambda at `featurecoverage.cpp:341-368` into `FeatureCoverage::existsInSource`; expose `kSpecStopwords` via a public accessor `FeatureCoverage::specStopwords()`. Update `runSpecDriftCheck` to call them.) | +~110 |
-| `src/claudeintegration.cpp` | Edit (add 4 tool entries to `tools/list`) | +~70 |
-| `src/mainwindow.cpp` | Edit (4 `registerToolProvider` calls) | +~100 |
-| `src/remotecontrol.h` + `.cpp` | Edit (add 4 cmdDebtSweep* methods, mirroring cmdIndieReview*) | +~250 |
+| `src/claudeintegration.cpp` | Edit (add 4 tool entries to `tools/list` (removed in ANTS-5485)) | +~70 |
+| `src/mainwindow.cpp` | Edit (4 `registerToolProvider` calls (removed in ANTS-5485)) | +~100 |
+| `src/remotecontrol.h` + `.cpp` | Edit (add 4 cmdDebtSweep* methods (removed in ANTS-5485), mirroring cmdIndieReview*) | +~250 |
 | `tests/features/debt_sweep_engine/{spec.md, test_*.cpp, fixture_*}` | New | ~400 |
-| `tests/features/mcp_debt_sweep_tools/{spec.md, test_*.cpp}` | New | ~150 |
+| `tests/features/mcp_debt_sweep_tools/{spec.md, test_*.cpp}` (removed in ANTS-5485) | New | ~150 |
 | `CMakeLists.txt` | Edit (add `debtsweepengine.cpp` to ants_core_lib + 2 new feature tests wired into test_audit + test_claude bundles) | +~20 |
 | **Total** | | **~1840 LoC hand-written** |
 
@@ -782,7 +782,7 @@ re-measure post-ship per the ANTS-1120 reframed criterion.
   `cmdDebtSweep*` methods)
 - `CMakeLists.txt` (source wiring + 2 test bundle entries)
 - `tests/features/debt_sweep_engine/{spec.md, test_debt_sweep_engine.cpp, fixture_*}`
-- `tests/features/mcp_debt_sweep_tools/{spec.md, test_mcp_debt_sweep_tools.cpp}`
+- `tests/features/mcp_debt_sweep_tools/{spec.md, test_mcp_debt_sweep_tools.cpp}` (removed in ANTS-5485)
 
 **Ship phase:**
 - `CHANGELOG.md` (`[Unreleased]` block populated, then promoted)
@@ -826,7 +826,7 @@ re-measure post-ship per the ANTS-1120 reframed criterion.
   the test fixture corpus for INV-3 includes one negative case per
   unsupported shape so future regressions surface.
 - **Workflow-panel button.** Per ADR-0003 dec 2, ANTS-1108 owns
-  it (button calls into `debt_sweep_*` MCP tools or the future
+  it (button calls into `debt_sweep_*` MCP tools (removed in ANTS-5485) or the future
   dialog).
 
 ## 9. Security / lifecycle
@@ -854,11 +854,11 @@ re-measure post-ship per the ANTS-1120 reframed criterion.
   No coordination contract is asserted in the skill's text — the
   Ants integration is a strict superset that orchestrators
   detect at runtime via `tools/list` (presence of
-  `debt_sweep_scan` ⇒ prefer the MCP path). v2 (ANTS-1259) MAY
+  `debt_sweep_scan` (removed in ANTS-5485) ⇒ prefer the MCP path). v2 (ANTS-1259) MAY
   add a SKILL.md note pointing at the in-app fold, but v1 leaves
   the skill alone.
 - Inside Ants-managed projects, the orchestrator calls
-  `debt_sweep_scan` instead of dispatching the file-reading
+  `debt_sweep_scan` (removed in ANTS-5485) instead of dispatching the file-reading
   subagent. The classification + apply / defer / triage flow
   remains a Claude responsibility — only the mechanical scan
   moves into Ants.
@@ -885,7 +885,7 @@ full v1-vs-v2 ship gate.
 | `docs/audit-allowlist.md` writer | — | gated on ANTS-1107 |
 | README CLI flag drift detector | — | ✅ (needs binary execution) |
 
-v1 ships when the `debt_sweep_*` MCP tools are callable from any
+v1 ships when the `debt_sweep_*` MCP tools (removed in ANTS-5485) are callable from any
 MCP client and the engine functions are unit-tested. v2 ships when
 the dialog tab + buttons exist and aidialog dispatches the
 triage prompt.

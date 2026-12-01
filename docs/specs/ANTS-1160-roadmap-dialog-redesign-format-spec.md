@@ -352,7 +352,7 @@ The dialog has a footer button row (per the original prompt's explicit ask):
 
 **`Esc` precedence rule.** When the search field has focus AND its query is non-empty, `Esc` clears the query and keeps the dialog open. Otherwise (search empty OR search not focused), `Esc` closes the dialog. This matches the standard text-field-with-cancel-key idiom and avoids the user accidentally dismissing the dialog when they meant to clear a search.
 
-Live updates (§5.10) fire automatically; **Refresh** is the manual escape hatch for the rare case where the file watcher missed an event. The canonical failure mode: `QFileSystemWatcher` (inotify under the hood) silently drops its watch when the watched file is replaced via atomic temp-file + rename — the OLD inode is gone and the NEW inode isn't being watched. The `claudetasklist.cpp::poll()` pattern (mtime-gated rescue on the status-bar 2 s timer, committed `2f5d470`) is the standard mitigation; **Refresh** is the user-driven equivalent for cases where even the poll missed.
+Live updates (§5.10) fire automatically; **Refresh** is the manual escape hatch for the rare case where the file watcher missed an event. The canonical failure mode: `QFileSystemWatcher` (inotify under the hood) silently drops its watch when the watched file is replaced via atomic temp-file + rename — the OLD inode is gone and the NEW inode isn't being watched. The `ClaudeTranscriptTracker::poll()` pattern (`claudetranscripttracker.cpp`, the base of `ClaudeTaskListTracker`) (mtime-gated rescue on the status-bar 2 s timer, committed `2f5d470`) is the standard mitigation; **Refresh** is the user-driven equivalent for cases where even the poll missed.
 
 ### 5.14 — Search bar grammar
 

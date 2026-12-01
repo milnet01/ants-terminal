@@ -55,7 +55,8 @@ leaves one span on each of the two rows.
 ## Rationale
 
 `TerminalGrid::clearRow` reset cells and combining characters but left the
-row's `m_screenHyperlinks` entries in place. After a clear, the old link
+row's `m_screenHyperlinks` (removed in ANTS-6177; spans now live in
+`TermLine::hyperlinks`) entries in place. After a clear, the old link
 stayed clickable over blank cells, and in-place redraws accumulated spans
 without bound.
 

@@ -11,7 +11,7 @@
 `mainwindow.cpp` is 6249 lines. Three contiguous Claude-status
 sections account for ~680 of those:
 
-- `MainWindow::applyClaudeStatusLabel` — 3561-3669 (~108 LoC)
+- `MainWindow::applyClaudeStatusLabel` (removed in ANTS-1146; now `ClaudeStatusBarController::apply` in `claudestatuswidgets.cpp`) — 3561-3669 (~108 LoC)
 - `MainWindow::updateClaudeThemeColors` — 3669-3731 (~62 LoC)
 - `MainWindow::setupClaudeIntegration` — 3731-4239 (~510 LoC)
 
@@ -443,7 +443,7 @@ Qt6::Core link, no controller-source link, just compile-time
   - Permission-group button labels: `"Allow"`, `"Deny"`, `"Add to allowlist"`
   - Permission-group object name: `"claudeAllowBtn"` (asserted twice — the dedup `findChildren` path AND the new btnWidget construction)
   - Tab-indicator tooltip texts: `"Claude: awaiting input"`, `"Claude: thinking…"`, `"Claude: compacting…"`, `"Claude: tool use"`, `"Claude: %1"` (the `Claude: %1` template is also used by the status-label fallback for unrecognised tool names — same string, both call sites covered by one assertion)
-  - Note: `"Exit %1"` lives in `mainwindow.cpp::commandFailed` (the caller passes the formatted text into `setError`), not in `claudestatuswidgets.cpp` — INV-3 does not assert it.
+  - Note: `"Exit %1"` lives in the `TerminalWidget::commandFailed` handler in `mainwindow_tabs.cpp` (the caller passes the formatted text into `setError`), not in `claudestatuswidgets.cpp` — INV-3 does not assert it.
 - **INV-4** `mainwindow.cpp` no longer contains direct
   references to any migrated member. Substring grep for each
   of: `m_claudeStatusLabel`, `m_claudeContextBar`,
@@ -524,7 +524,7 @@ The table makes each one's required edit explicit:
 | Test | Pre-extraction reads | Required change | Notes |
 |------|---------------------|-----------------|-------|
 | `claude_bg_tasks_button` | `mainwindow.cpp` for `MainWindow::refreshBgTasksButton`, `MainWindow::showBgTasksDialog`, and the `connect(m_claudeBgTasksBtn, &QPushButton::clicked, this, &MainWindow::showBgTasksDialog)` regex | Add a new CMake define `SRC_CLAUDESTATUSWIDGETS_CPP_PATH` pointing at the new TU. INV-6's first half (showBgTasksDialog body) **stays rooted in mainwindow.cpp** — `showBgTasksDialog` stays as a MainWindow slot; the controller emits `bgTasksClicked` and MainWindow handles it. INV-6's connect-regex changes from `connect\s*\(\s*m_claudeBgTasksBtn[^;]*showBgTasksDialog\s*\)` to `connect\s*\(\s*m_claudeStatusBarController[^;]*ClaudeStatusBarController::bgTasksClicked[^;]*MainWindow::showBgTasksDialog\s*\)` and is asserted in `mainwindow.cpp`. INV-5 (`refreshBgTasksButton`) **re-points to `claudestatuswidgets.cpp`** — the function moves to the controller (it has no MainWindow-only deps). The bg-tasks button construction + the internal `tasksChanged → refreshBgTasksButton` connect both move to `claudestatuswidgets.cpp`; INV-5's body grep for `m_claudeBgTasksBtn->setVisible(` and the regex over `refreshBgTasksButton`'s body must both be re-rooted at the new file via the new SRC_* define. | Four localised edits to spec.md + test_*.cpp; one new define in `CMakeLists.txt`. |
-| `claude_state_dot_palette` | `mainwindow.cpp::applyClaudeStatusLabel` body for `ClaudeTabIndicator::color(` invocations (INV-6); also asserts a count of `ClaudeTabIndicator::Glyph::Auditing` substrings in `mainwindow.cpp` (INV-8) | (a) Add CMake define `SRC_CLAUDESTATUSWIDGETS_CPP_PATH` pointing at the new TU. (b) INV-6 re-points: search `ClaudeStatusBarController::apply` (private method body in `claudestatuswidgets.cpp`) for the `ClaudeTabIndicator::color(` invocation. (c) INV-8 (`Glyph::Auditing` count) **must split across both source files** post-extraction — the status-bar applier moves to `claudestatuswidgets.cpp` (one occurrence there) but the tab-bar provider lambda's `Glyph::Auditing` reference also moves there (second occurrence). The mainwindow.cpp count drops to zero. Update INV-8 to: total `Glyph::Auditing` occurrences across `mainwindow.cpp` + `claudestatuswidgets.cpp` ≥ 2 AND `mainwindow.cpp` count == 0. | Three grep edits in test_*.cpp + one CMake define + one INV-8 logic update. |
+| `claude_state_dot_palette` | `mainwindow.cpp::applyClaudeStatusLabel` (removed in ANTS-1146; now `ClaudeStatusBarController::apply` in `claudestatuswidgets.cpp`) body for `ClaudeTabIndicator::color(` invocations (INV-6); also asserts a count of `ClaudeTabIndicator::Glyph::Auditing` substrings in `mainwindow.cpp` (INV-8) | (a) Add CMake define `SRC_CLAUDESTATUSWIDGETS_CPP_PATH` pointing at the new TU. (b) INV-6 re-points: search `ClaudeStatusBarController::apply` (private method body in `claudestatuswidgets.cpp`) for the `ClaudeTabIndicator::color(` invocation. (c) INV-8 (`Glyph::Auditing` count) **must split across both source files** post-extraction — the status-bar applier moves to `claudestatuswidgets.cpp` (one occurrence there) but the tab-bar provider lambda's `Glyph::Auditing` reference also moves there (second occurrence). The mainwindow.cpp count drops to zero. Update INV-8 to: total `Glyph::Auditing` occurrences across `mainwindow.cpp` + `claudestatuswidgets.cpp` ≥ 2 AND `mainwindow.cpp` count == 0. | Three grep edits in test_*.cpp + one CMake define + one INV-8 logic update. |
 
 INV-9 is satisfied when `ctest -R "claude_bg_tasks|claude_state_dot"`
 reports 2/2 pass post-extraction.

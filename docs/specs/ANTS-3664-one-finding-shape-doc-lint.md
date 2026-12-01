@@ -107,7 +107,7 @@ order and is argued in the struct comment above.
 - **`verb`** — `doc_lint` reports which checker fired, and a caller silences one
   checker without silencing a rule name that two checkers might share.
 - **`kind`** — the filter `doc_integrity` already exposes as `kinds[]`
-  (`src/remotecontrol.cpp::docIntegrityBuildResponse()` narrows findings *and* counts together). Slug,
+  (`src/remotecontrol_docs.cpp::docIntegrityBuildResponse()` narrows findings *and* counts together). Slug,
   not prose, so it is greppable and stable across message rewording.
 - **`file`, `line`** — the two things every consumer needs to navigate. `line`
   is 1-based to match `DocIntegrity::Finding` and every citation in the corpus;

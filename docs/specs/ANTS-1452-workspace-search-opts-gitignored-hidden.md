@@ -100,7 +100,7 @@ build outputs) so Claude knows when to flip them.
 
 ### Argv extension
 
-`remotecontrol.cpp::cmdWorkspaceSearch` (the existing body at
+`remotecontrol_workspace.cpp::cmdWorkspaceSearch` (the existing body at
 roughly lines 2599–2818). New parse step after the existing
 `isRegex` / `caseMode` reads:
 
@@ -200,7 +200,7 @@ schema, surfaced via the envelope echo.
 
 - **INV-1 / argv adds `--no-ignore-vcs --no-ignore` only when
   `respect_gitignore=false`.** Source-grep against
-  `remotecontrol.cpp` confirms both flag strings appear under
+  `remotecontrol_workspace.cpp` confirms both flag strings appear under
   the gating branch. Default-path argv (omitted or `true`) does
   not include either flag.
 - **INV-2 / argv adds `--hidden` only when `include_hidden=true`.**
@@ -236,15 +236,15 @@ invariants stay locked; the new ones append after them.
 
 Test additions (all source-scrape, no rg fork):
 
-- **INV-1a / INV-1b:** `remotecontrol.cpp` contains the literal
+- **INV-1a / INV-1b:** `remotecontrol_workspace.cpp` contains the literal
   strings `"--no-ignore-vcs"` and `"--no-ignore"`, and both sit
   under a branch keyed on `respect_gitignore`.
-- **INV-2:** `remotecontrol.cpp` contains the literal `"--hidden"`
+- **INV-2:** `remotecontrol_workspace.cpp` contains the literal `"--hidden"`
   under a branch keyed on `include_hidden`.
 - **INV-3:** ANTS-1248-INV-3 source-grep is re-run unchanged
   (the new flags ride existing argv plumbing, but the regression
   guard stays explicit).
-- **INV-4:** `remotecontrol.cpp` sets `out["respect_gitignore"]`
+- **INV-4:** `remotecontrol_workspace.cpp` sets `out["respect_gitignore"]`
   and `out["include_hidden"]` in the `ok:true` builder.
 - **INV-5:** `claudeintegration.cpp` registers both property
   names as JSON keys; tool description mentions
@@ -270,7 +270,7 @@ against the 1–50 KiB typical body. No new heap allocations.
 Schema bytes: ~250 B added to `tools/list` for the two new
 property entries — emitted once per session at the MCP handshake.
 
-LoC: ~12 in `remotecontrol.cpp`, ~18 in `claudeintegration.cpp`,
+LoC: ~12 in `remotecontrol_workspace.cpp`, ~18 in `claudeintegration.cpp`,
 ~40 in the feature test. ~70 LoC total.
 
 ## Migration

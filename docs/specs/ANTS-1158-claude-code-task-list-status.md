@@ -23,8 +23,8 @@ tab or the assistant has collapsed the list to a summary.
 ## 2. Goal
 
 A status-bar widget on the focused tab that, when a task list
-exists, shows a count chip (e.g. `3/5` for in-progress + pending
-out of total) and on click opens a dialog listing every task in
+exists, shows a count chip (e.g. `3/5` for completed out of
+total) and on click opens a dialog listing every task in
 the current plan with its status:
 
 - **completed** (✓)
@@ -153,8 +153,8 @@ shell PID — same lookup the bg-task tracker uses.
   `m_bgTasksBtn`.
 - **Glyph:** `U+2630` (☰), as button text. `assets/icons/tasklist.svg`
   (not built).
-- **Label:** `"<unfinished>/<total>"` where unfinished =
-  in_progress + pending. Example: `3/5`.
+- **Label:** `"<done>/<total>"` where done = the completed
+  count. Example: `3/5`.
 - **Hidden** when the focused tab has no transcript, the
   transcript has no plan events, or the replayed plan is
   empty (single rule — no flicker mitigation).
@@ -232,7 +232,7 @@ Same harness shape as `tests/features/claude_bg_tasks_button/` and
 | 7 | lifecycle | `setTranscriptPath("")` clears state and emits `tasksChanged()` exactly once. |
 | 8 | lifecycle | `setTranscriptPath(p)` twice with the same `p` is idempotent (no second emit). |
 | 9 | widget | Hidden when parsed list is empty; shown when ≥ 1 task. |
-| 10 | widget | Label matches `"<unfinished>/<total>"`. |
+| 10 | widget | Label matches `"<done>/<total>"`. |
 | 11 | dialog | Body renders one row per task in parser-emitted order. |
 | 12 | dialog | `tasksChanged()` after `show()` rebuilds within one event-loop turn (`processEvents`). |
 | 13 | dialog | Source does not contain `setModal(true)` and does not use `QDialogButtonBox`. |
@@ -258,7 +258,7 @@ Modified:
 
 ## 11. Acceptance
 
-1. 3 tasks (1 done, 1 in_progress, 1 pending) → chip `2/3`
+1. 3 tasks (1 done, 1 in_progress, 1 pending) → chip `1/3`
    on the focused tab only. Mode A and Mode B reach the
    same chip text.
 2. Click → dialog with 3 rows + header `1 done, 1 running,
@@ -266,7 +266,7 @@ Modified:
 3. Switch to a non-Claude tab → chip hidden; switch back →
    chip restored with the same count.
 4. `TaskUpdate` flipping in_progress → completed updates
-   chip to `1/3` and open-dialog row to ✓ within ≤ 2 s.
+   chip to `2/3` and open-dialog row to ✓ within ≤ 2 s.
 5. Plan cleared (all completed, or `TodoWrite([])`) → chip
    hidden.
 6. Subagent dispatch (`Task` with `subagent_type`) does NOT

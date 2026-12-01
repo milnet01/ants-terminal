@@ -218,11 +218,11 @@ allocation order.
 
 ## 3. Test surface
 
-The MCP dispatch core today lives inside a `QLocalSocket::readyRead`
-lambda in `onMcpConnection` (`claudeintegration.cpp:1187-2538`) — it
-is not a standalone callable. Extracting a `processToolsCall(name,
-args) → QJsonObject` method from the lambda is a real refactor and
-out of scope for this token-reduction bundle. Instead, the cache
+The MCP dispatch core is `ClaudeIntegration::mcpToolsCall`, reached
+through `handleMcpRequest` from the `QLocalSocket::readyRead` lambda in
+`onMcpConnection`. It replies through a channel, so it is not a standalone
+callable. A `processToolsCall(name, args) → QJsonObject` method (not built)
+would be a real refactor and out of scope for this token-reduction bundle. Instead, the cache
 itself is the test surface — its put/get/TTL/LRU semantics are
 exercisable through a direct cache API on `ClaudeIntegration`:
 
@@ -238,7 +238,7 @@ QStringList idempotentReadCacheLruForTest() const;
 ```
 
 These call the **same** private helpers (`tryGetIdempotentReadCache`,
-`maybeInsertIdempotentReadCache`) that the in-lambda cache check + insert uses.
+`maybeInsertIdempotentReadCache`) that the dispatch-site cache check + insert uses.
 The integration with `mcpToolsCall` rides on code review of the ~40
 LOC diff at the dispatch site — same trade as ANTS-1364.
 

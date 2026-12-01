@@ -1,6 +1,6 @@
 # ANTS-4977 — publish `dropped` roadmap items with a 🚫 marker
 
-**Status:** shipped (0.7.112, 2026-09-30); review-contract loops 1 + 2 folded (cap reached).
+**Status:** shipped in 0.7.112 (2026-09-30); review-contract loops 1 + 2 folded (cap reached).
 **Kind:** feature.
 **Source:** ROADMAP.md ANTS-4977 (DOOM_Ants_MCP_Feedback.md 2026-09-08; user decisions 2026-09-19).
 **Supersedes:** the `dropped` half of ANTS-3758 INV-4, ANTS-3757 INV-5, and ANTS-3793 § 2.1.2's `dropped` exclusion (§ 2.9 below).
@@ -23,7 +23,7 @@ What exists around it was built to HIDE it:
 2. `roadmap-format.md` § 3.11 makes any fifth status emoji an anti-pattern.
 3. `roadmaprender.cpp::emojiFor` returns an empty string for `dropped`, and
    `isRenderable` drops the item from every rendered file (ANTS-3758 INV-4).
-4. `roadmapsource.cpp::appendRecord` leaves it out of the store read seam
+4. `roadmapsource.cpp::appendRecord` (removed in ANTS-6163; now `recordFor`) leaves it out of the store read seam
    (ANTS-3793 § 2.1.2).
 5. No write verb accepts it. `cmdRoadmapLogAppend`, `cmdRoadmapLogFlip`,
    `cmdRoadmapLogFlipBatch` and `cmdRoadmapLogAppendBatch` validate against
@@ -67,7 +67,7 @@ status table that lists the four markers lists five. That covers
   not it holds a dropped item. A project with no stored legend renders none.
   A re-migration of the rendered file stores that row in `project.legend`,
   as it stores every legend row, and the next render prints the same line.
-- `roadmapsource.cpp::appendRecord` no longer skips a dropped item, on either
+- `roadmapsource.cpp::recordFor` no longer skips a dropped item, on either
   dialect. `legendByEmoji` no longer skips its (now non-empty) marker.
 - `isOpen` keeps listing planned, in-progress and considered, so a dropped
   item never blocks `rotate_minor`'s `minor_not_closed` guard and never trips

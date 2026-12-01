@@ -108,7 +108,7 @@ m_tokenUsage.recordCall(toolName, argBytes, outBytes,
                         wrapBytes, durUs, succeeded);
 ```
 
-### Envelope (`src/remotecontrol.cpp::cmdTokenUsage`)
+### Envelope (`src/remotecontrol_terminal.cpp::cmdTokenUsage`)
 
 Per-tool object adds three fields; envelope adds one summary field:
 
