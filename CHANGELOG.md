@@ -207,6 +207,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **A plugin's status-bar message sent while the terminal is still starting, such as during a first-run permission prompt, now appears once the status bar is ready.** (ANTS-6849)
+
 - **`cc-job clean --mine` returns at once however many jobs other sessions have kept: it reads a list of the session's own jobs instead of every job's record.** (ANTS-6844)
   Jobs started before this change are on no list; `cc-job prune` removes
   them after 30 days as before.

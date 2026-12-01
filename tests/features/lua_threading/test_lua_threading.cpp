@@ -840,6 +840,36 @@ TEST(LuaThreading, Ants6846SetupPluginsConnectsBeforeItLoads) {
         << "the palette clear is not on pluginsAboutToLoad";
 }
 
+// ANTS-6849 — a plugin's status text sent while a start-up permission prompt
+// runs arrives before setupStatusWidgets creates the label. Every plugin path
+// goes through showPluginStatus, which holds the text while the label is
+// missing, and setupStatusWidgets shows it once the label is on the bar.
+// Source scrape, for the reason above.
+TEST(LuaThreading, Ants6849PluginStatusBeforeTheLabelIsHeld) {
+    const std::string mw = ants_test::slurpMainWindow();
+    const std::string setup =
+        ants_test::slurpFunctionBody(mw, "void MainWindow::setupPlugins()");
+    ASSERT_FALSE(setup.empty()) << "setupPlugins not found";
+    EXPECT_EQ(setup.find("showStatusMessage("), std::string::npos)
+        << "a plugin path calls showStatusMessage, which drops text "
+           "sent before the label exists";
+
+    const std::string hold = ants_test::slurpFunctionBody(
+        mw, "void MainWindow::showPluginStatus(");
+    ASSERT_FALSE(hold.empty()) << "showPluginStatus not found";
+    EXPECT_NE(hold.find("if (!m_statusMessage)"), std::string::npos);
+    EXPECT_NE(hold.find("m_pendingPluginStatus"), std::string::npos);
+
+    const std::string widgets = ants_test::slurpFunctionBody(
+        mw, "void MainWindow::setupStatusWidgets()");
+    ASSERT_FALSE(widgets.empty()) << "setupStatusWidgets not found";
+    const size_t added = widgets.find("addWidget(m_statusMessage");
+    const size_t shown = widgets.find("m_pendingPluginStatus");
+    ASSERT_NE(added, std::string::npos);
+    ASSERT_NE(shown, std::string::npos) << "the held text is never shown";
+    EXPECT_GT(shown, added) << "the held text is shown before the label exists";
+}
+
 // ANTS-6645 — INV-9: the worker stack holds twice the deepest recursion the
 // sandbox allows, string.gsub callbacks nested to Lua's C-call limit. Each
 // level records how far down the stack it reached; the frame address, not a

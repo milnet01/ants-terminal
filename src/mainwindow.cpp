@@ -1414,8 +1414,8 @@ void MainWindow::setupPlugins() {
                 if (seq.isEmpty()) continue;
                 QKeySequence ks(seq);
                 if (ks.isEmpty()) {
-                    showStatusMessage(QString("Plugin %1: invalid keybinding '%2' for '%3'")
-                                       .arg(info.name, seq, actionId), 6000);
+                    showPluginStatus(QString("Plugin %1: invalid keybinding '%2' for '%3'")
+                                      .arg(info.name, seq, actionId), 6000);
                     continue;
                 }
                 auto *sc = new QShortcut(ks, this);
@@ -1444,17 +1444,17 @@ void MainWindow::setupPlugins() {
     connect(m_pluginManager, &PluginManager::showNotification, this,
             [this](const QString &title, const QString &message) {
         if (!showDesktopNotification(title, message)) {
-            showStatusMessage(title.isEmpty() ? message
-                                              : title + QStringLiteral(" — ") + message,
-                              5000);
+            showPluginStatus(title.isEmpty() ? message
+                                             : title + QStringLiteral(" — ") + message,
+                             5000);
         }
     });
 
     connect(m_pluginManager, &PluginManager::statusMessage, this, [this](const QString &msg) {
-        showStatusMessage(msg, 5000);
+        showPluginStatus(msg, 5000);
     });
     connect(m_pluginManager, &PluginManager::logMessage, this, [this](const QString &msg) {
-        showStatusMessage("Plugin: " + msg, 3000);
+        showPluginStatus("Plugin: " + msg, 3000);
     });
     // ants.clipboard.write — capability-gated clipboard write.
     // ANTS-1014 — Lua plugins are untrusted (third-party code);
@@ -1595,6 +1595,10 @@ void MainWindow::setupStatusWidgets() {
     m_statusMessage->setAccessibleName(tr("Status notification"));
     statusinfo::attach(m_statusMessage, tr("Status message"));   // ANTS-5759
     statusBar()->addWidget(m_statusMessage, 1);
+    if (!m_pendingPluginStatus.isEmpty()) {   // ANTS-6849
+        showStatusMessage(m_pendingPluginStatus, m_pendingPluginStatusMs);
+        m_pendingPluginStatus.clear();
+    }
 
     m_statusProcess = new QLabel(this);
     m_statusProcess->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
@@ -2399,6 +2403,15 @@ void MainWindow::showStatusMessage(const QString &msg, int timeoutMs) {
         }
         m_statusMessageTimer->start(timeoutMs);
     }
+}
+
+void MainWindow::showPluginStatus(const QString &msg, int timeoutMs) {
+    if (!m_statusMessage) {
+        m_pendingPluginStatus   = msg;
+        m_pendingPluginStatusMs = timeoutMs;
+        return;
+    }
+    showStatusMessage(msg, timeoutMs);
 }
 
 void MainWindow::clearStatusMessage() {

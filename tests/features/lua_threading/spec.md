@@ -91,6 +91,11 @@ fails on pre-fix source (none of the symbols exist yet).
   `MainWindow::setupPlugins` calls `scanAndLoad()` after its last
   `connect(m_pluginManager, …)`, and drops its palette entries on
   `pluginsAboutToLoad` (R6).
+- **S10 (ANTS-6849) — plugin text sent before the status label exists is
+  kept.** Every plugin path in `setupPlugins` calls
+  `MainWindow::showPluginStatus`, which holds the latest text while
+  `m_statusMessage` is null; `setupStatusWidgets` shows it once the label
+  is on the bar. `Ants6849PluginStatusBeforeTheLabelIsHeld`.
 
 ## Out of scope
 

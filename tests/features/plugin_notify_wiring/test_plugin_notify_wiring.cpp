@@ -63,7 +63,9 @@ TEST(PluginNotifyWiring, PluginPathFallsBackToTheStatusBar)
     EXPECT_TRUE(body.contains(QStringLiteral("showDesktopNotification")))
         << "ANTS-4273 INV-2/INV-3: the plugin connection must go through the "
         << "shared notification helper.";
-    EXPECT_TRUE(body.contains(QStringLiteral("showStatusMessage")))
+    // ANTS-6849: through showPluginStatus, which holds the text until the
+    // status label exists.
+    EXPECT_TRUE(body.contains(QStringLiteral("showPluginStatus")))
         << "ANTS-4273 INV-2: PLUGINS.md promises a fallback to the status bar "
         << "when the desktop notification does not land.";
     EXPECT_TRUE(body.contains(QStringLiteral("if (!showDesktopNotification")))

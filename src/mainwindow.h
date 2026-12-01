@@ -426,6 +426,12 @@ private:
     //                             approves/declines.
     //   timeoutMs  > 0          : clear after that many milliseconds.
     void showStatusMessage(const QString &msg, int timeoutMs = -1);
+    // ANTS-6849 — plugin text can arrive during a start-up permission
+    // prompt, before setupStatusWidgets creates m_statusMessage. It is
+    // held (the latest only) and shown once the label exists.
+    void showPluginStatus(const QString &msg, int timeoutMs);
+    QString m_pendingPluginStatus;
+    int m_pendingPluginStatusMs = 0;
     // ANTS-4273 — shared by the OSC 9/777 handler and ants.notify(). Tray
     // icon first, else notify-send. The trigger "notify" action (D-Bus) and
     // the command-failed notice in terminalwidget.cpp (notify-send) do not
