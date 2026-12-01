@@ -596,8 +596,11 @@ QString resolveToolAbsolute(const QString &tool) {
     {
         std::lock_guard<std::mutex> lk(g_toolResolveCacheMutex);
         auto it = g_toolResolveCache.find(tool);
+        // ANTS-7197 — a cached path that no longer runs (the tool moved or was
+        // removed) is looked up again rather than served until the TTL ends.
         if (it != g_toolResolveCache.end() &&
-            now - it->resolvedAtMs < kToolResolveCacheTtlMs) {
+            now - it->resolvedAtMs < kToolResolveCacheTtlMs &&
+            (it->absolutePath.isEmpty() || QFileInfo(it->absolutePath).isExecutable())) {
             return it->absolutePath;
         }
     }

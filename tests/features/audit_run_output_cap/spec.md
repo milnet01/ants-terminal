@@ -30,6 +30,10 @@ characters per tool, against the ~7 MiB SARIF budget in
 - **INV-2 — the SARIF excerpt is bounded.** A fake `shellcheck` printing 1 MiB
   produces a SARIF whose `toolExecutionNotifications` message is at most
   64 KiB.
+- **INV-4 — a moved tool is found again (ANTS-7197).** The runner caches each
+  tool's resolved path; a cached path that no longer runs is looked up again.
+  Two fakes run one after the other from different folders in one process
+  get the same status.
 - **INV-3 — the capped status is truncated.** Covered in
   `tests/features/audit_run_incomplete_detail` INV-11: `incompleteToolsDetail`
   reports `truncated: true` for `output_too_large`.
@@ -37,9 +41,7 @@ characters per tool, against the ~7 MiB SARIF budget in
 ## Test surface
 
 A fake tool placed first on `PATH`, as in
-`tests/features/audit_tool_process_group_kill`. `shellcheck` is used because no
-other test in the bundle fakes it, so the runner's per-process tool cache holds
-nothing stale for it.
+`tests/features/audit_tool_process_group_kill`.
 
 ## Regression history
 

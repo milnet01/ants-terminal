@@ -93,3 +93,22 @@ TEST(AuditRunOutputCap, SarifExcerptIsBounded) {
     ASSERT_GE(longest, 0) << "test setup: no toolExecutionNotifications in the SARIF";
     EXPECT_LE(longest, 64 * 1024) << "the SARIF embeds " << longest << " chars of raw output";
 }
+
+// ANTS-7197 — the runner caches each tool's resolved path. A tool whose cached
+// path has gone (moved or removed) is looked up again, so a second fake in a
+// new folder runs as the first did.
+TEST(AuditRunOutputCap, Ants7197MovedToolIsFoundAgain) {
+    QTemporaryDir projectDir;
+    ASSERT_TRUE(projectDir.isValid());
+    QString firstStatus;
+    {
+        QTemporaryDir toolDir;
+        ASSERT_TRUE(toolDir.isValid());
+        firstStatus = runFakeShellcheck(toolDir, projectDir, 16)
+                          .byTool.value(QStringLiteral("shellcheck")).status;
+    }   // the first fake's folder is gone now
+    QTemporaryDir toolDir;
+    ASSERT_TRUE(toolDir.isValid());
+    const auto r = runFakeShellcheck(toolDir, projectDir, 16);
+    EXPECT_EQ(r.byTool.value(QStringLiteral("shellcheck")).status, firstStatus);
+}

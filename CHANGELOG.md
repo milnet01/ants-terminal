@@ -234,6 +234,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`audit_run` looks a tool up again when the path it remembered for it no longer runs, instead of reporting the tool as crashed until the cache expires.** (ANTS-7197)
+
 - **`audit_run` no longer counts cppcheck's closing "Active checkers" summary line as a finding.** (ANTS-7196)
 
 - **After the window changes width, the cursor stays on its own line, so Claude Code's redraw no longer leaves an old copy of its reply on screen.** (ANTS-1220)
