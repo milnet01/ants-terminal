@@ -960,13 +960,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
             if (prefix.isEmpty()) {
                 prefix = RoadmapParse::leafIdPrefix(
                     QFileInfo(callerCanonical).fileName());
-            } else if (!kIdPrefixShape.match(prefix).hasMatch()) {
-                // ANTS-6236 — op:append's id_prefix shape and refusal code.
-                return rlErr(QStringLiteral("bad_args"),
-                    QStringLiteral("roadmap_log: prefix_hint \"%1\" must "
-                                   "contain a letter and be 1-16 chars of "
-                                   "[A-Za-z0-9_-] (e.g. ANTS, 3D_E)")
-                        .arg(rcdetail::ceSanitiseEcho(prefix)));
+            } else if (const auto bad = rlValidateIdPrefix(   // ANTS-6236
+                           prefix, QStringLiteral("prefix_hint"))) {
+                return *bad;
             }
             // ANTS-3350 — beside the RESOLVED roadmap, as op:"append" does.
             counterPath = QFileInfo(roadmapPath).absolutePath() +
@@ -2586,13 +2582,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
     // ANTS-2077 — dry_run preview flag.
     const QString idPrefixArg =
         req.value(QStringLiteral("id_prefix")).toString();
-    if (!idPrefixArg.isEmpty() &&
-        !kIdPrefixShape.match(idPrefixArg).hasMatch()) {
-        return rlErr(QStringLiteral("bad_args"),
-            QStringLiteral("roadmap_log: id_prefix \"%1\" must contain a "
-                           "letter and be 1-16 chars of [A-Za-z0-9_-] "
-                           "(e.g. ANTS, 3D_E) — ANTS-3492").arg(ceSanitiseEcho(idPrefixArg)));
-    }
+    if (const auto bad = rlValidateIdPrefix(idPrefixArg, QStringLiteral("id_prefix")))
+        return *bad;
     const bool dryRun =
         req.value(QStringLiteral("dry_run")).toBool();
 

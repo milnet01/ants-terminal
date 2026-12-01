@@ -729,6 +729,16 @@ QString rlDetectCounterPrefix(const QString &markdown,
 const QRegularExpression kIdPrefixShape(QLatin1Char('^')
     + RoadmapParse::idPrefixPattern(QLatin1String("{0,15}")) + QLatin1Char('$'));
 
+std::optional<QJsonDocument> rlValidateIdPrefix(const QString &arg,
+                                                const QString &label) {
+    if (arg.isEmpty() || kIdPrefixShape.match(arg).hasMatch())
+        return std::nullopt;
+    return rlErr(QStringLiteral("bad_args"),
+        QStringLiteral("roadmap_log: %1 \"%2\" must contain a letter and be "
+                       "1-16 chars of [A-Za-z0-9_-] (e.g. ANTS, 3D_E)")
+            .arg(label, ceSanitiseEcho(arg)));
+}
+
 // ANTS-2076 — project-default counter-ID prefix derived from the
 // caller's leaf directory (RoadmapParse::leafIdPrefix) — the same source
 // op:flip already uses for caret-anchor prefixes. Used as the
