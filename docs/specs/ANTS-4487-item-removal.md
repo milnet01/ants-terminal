@@ -1,6 +1,6 @@
 # ANTS-4487 — Make a roadmap item removable, and make orphaning mean something
 
-**Status:** accepted, cold-eyes loops 1 + 2 folded (2026-09-20).
+**Status:** shipped in part: § 4.5 (the duplicate refusal, 2026-09-27). §§ 4.1, 4.2 and 4.4 were not built; ANTS-4487 closed 2026-09-27.
 **Kind:** implement.
 **Source:** ROADMAP ANTS-4487 (cc-feedback-2026-08-18, Fin Break).
 
@@ -143,9 +143,10 @@ one off the roadmap, flip it to `dropped`.
 
 ### 4.4 The guarded removal op
 
-`roadmap_log op:"remove"`, handled by a new
-`RemoteControl::cmdRoadmapLogRemove` in `src/remotecontrol_roadmap_log.cpp`,
-store-backed projects only.
+**Not built.** The user dropped `roadmap_log op:"remove"` on 2026-09-27.
+Removal is ANTS-5287's: delete the bullet and run `roadmap_migrate`, which
+calls `RoadmapStore::deleteItem`. The rest of this section is the design as
+specified, not code. The op was for store-backed projects only.
 
 Arguments: `id` (required, matched verbatim and case-sensitively — no
 locator, no headline, no anchor), and `dry_run`.
@@ -253,27 +254,27 @@ is a worse failure than the one being fixed.
 
 - **INV-1** — A `dropped` item is not written into `ROADMAP.md`.
   *Test:* `tests/features/roadmap_item_removal/test_item_removal.cpp`, case
-  `droppedNotRendered` — flip an item to `dropped`, render, assert its id is
+  `droppedNotRendered` (not built; § 4.1 was superseded) — flip an item to `dropped`, render, assert its id is
   absent from the output and `itemsExcluded` rose.
   *Breaks when:* `isRenderable()` consults visibility alone.
 
 - **INV-2** — A `dropped` item is absent from a default query and present when
   asked for by status.
   *Test:* `tests/features/roadmap_item_removal/test_item_removal.cpp`, case
-  `droppedHiddenByDefault` — assert absent with no `status`, present with
+  `droppedHiddenByDefault` (not built; § 4.2 is ANTS-5519) — assert absent with no `status`, present with
   `status:"dropped"` and with `status:"all"`.
   *Breaks when:* the default filter is applied to `all` as well.
 
 - **INV-3** — Flipping to `dropped` and back restores the item unchanged.
   *Test:* `tests/features/roadmap_item_removal/test_item_removal.cpp`, case
-  `dropIsReversible` — flip to `dropped`, flip to `planned`, assert every
+  `dropIsReversible` (not built) — flip to `dropped`, flip to `planned`, assert every
   column matches the pre-drop row.
   *Breaks when:* the drop path mutates anything but `status`.
 
 - **INV-4** — `op:"remove"` refuses an id present in the published roadmap
   file, and writes nothing.
   *Test:* `tests/features/roadmap_item_removal/test_item_removal.cpp`, case
-  `removeRefusesRenderedId` — render, then attempt removal, assert the
+  `removeRefusesRenderedId` (not built; `op:"remove"` was dropped) — render, then attempt removal, assert the
   refusal is `id_in_published_roadmap` and the row survives. A second leg
   covers the prose branch: unrender the item but cite its id inside another
   item's body, and assert it still refuses.
@@ -283,7 +284,7 @@ is a worse failure than the one being fixed.
 - **INV-5** — `op:"remove"` refuses an item an *external* table references,
   naming the table, and does not refuse on `history` alone.
   *Test:* `tests/features/roadmap_item_removal/test_item_removal.cpp`, case
-  `removeRefusesReferenced` — with the item already `dropped` and absent from
+  `removeRefusesReferenced` (not built; `op:"remove"` was dropped) — with the item already `dropped` and absent from
   a fixture `ROADMAP.md` that exists, insert a `citation` row, attempt
   removal, and assert the refusal is `item_referenced` and names `citation`.
   Then delete the citation row and assert removal succeeds although the item
@@ -298,7 +299,7 @@ is a worse failure than the one being fixed.
 - **INV-6** — A successful `op:"remove"` leaves no row in any table that
   referenced the item.
   *Test:* `tests/features/roadmap_item_removal/test_item_removal.cpp`, case
-  `removeLeavesNoOrphans` — call the cascade **helper directly**, below the
+  `removeLeavesNoOrphans` (not built; `op:"remove"` was dropped) — call the cascade **helper directly**, below the
   guards, with all six FK columns populated, and assert no row survives in
   any of them. Going through `op:"remove"` cannot test this: the guards refuse
   whenever `feedback_ref`, `relationship` or `citation` hold a row, so three
@@ -309,7 +310,7 @@ is a worse failure than the one being fixed.
 
 - **INV-7** — `dry_run` on `op:"remove"` changes nothing.
   *Test:* `tests/features/roadmap_item_removal/test_item_removal.cpp`, case
-  `removeDryRunIsInert` — dry-run a removal, then assert through queries on
+  `removeDryRunIsInert` (not built; `op:"remove"` was dropped) — dry-run a removal, then assert through queries on
   the same connection that every table's rows for that item are unchanged by
   count and by column value, and that the report's per-table counts equal what
   a real run deletes. **Not a byte comparison of the store file:** it runs in WAL, so
@@ -327,7 +328,7 @@ is a worse failure than the one being fixed.
 ## 6. Failure modes
 
 **The published roadmap cannot be read.** `op:"remove"`'s file check has no
-answer, so it refuses `roadmap_unreadable` rather than assuming the id is
+answer, so it would refuse `roadmap_unreadable` rather than assuming the id is
 absent. Assuming absence
 is the one wrong direction: it permits the destructive branch on no evidence.
 
@@ -351,22 +352,19 @@ All cases live in `tests/features/roadmap_item_removal/`, paired with
 `build_target_for` names the bundle. Each is seen to fail against pre-change
 code before the change is restored.
 
-**The suite lands in two parts, because § 9 gates the destructive op.**
-INV-1, INV-2, INV-3 and INV-8 cover the status route and the duplicate
-refusal, and land with this spec. INV-4, INV-5, INV-6 and INV-7 exercise
-`op:"remove"` and land *with it*, once the user confirms § 4.4 — wiring them
-in beforehand would ship a permanently red suite against an op that
-deliberately does not exist yet.
+Only INV-8's case was built. INV-1 to INV-3 were not: § 4.1 and § 4.2
+went elsewhere (§ 10). INV-4 to INV-7 exercise `op:"remove"`, which was
+dropped, so they were not built either.
 
 | Invariant | Case |
 |---|---|
-| INV-1 | `droppedNotRendered` |
-| INV-2 | `droppedHiddenByDefault` |
-| INV-3 | `dropIsReversible` |
-| INV-4 | `removeRefusesRenderedId` (gated, § 9) |
-| INV-5 | `removeRefusesReferenced` (gated, § 9) |
-| INV-6 | `removeLeavesNoOrphans` (gated, § 9) |
-| INV-7 | `removeDryRunIsInert` (gated, § 9) |
+| INV-1 | `droppedNotRendered` (not built) |
+| INV-2 | `droppedHiddenByDefault` (not built) |
+| INV-3 | `dropIsReversible` (not built) |
+| INV-4 | `removeRefusesRenderedId` (not built) |
+| INV-5 | `removeRefusesReferenced` (not built) |
+| INV-6 | `removeLeavesNoOrphans` (not built) |
+| INV-7 | `removeDryRunIsInert` (not built) |
 | INV-8 | `appendRefusesExactDuplicate` |
 
 INV-7's case must measure inside the transaction. A check placed after the
@@ -402,9 +400,8 @@ would refuse legitimate sibling items, a worse failure than the one fixed.
 
 ## 9. Out of scope
 
-- **Implementing § 4.4's `op:"remove"` before the user confirms it.** The
-  design is specified so the review can judge it; the destructive verb is
-  gated on that confirmation.
+- **Implementing § 4.4's `op:"remove"`.** The user dropped it on
+  2026-09-27; the design stays for the record.
 - Undoing an append that has already been committed to git — outside the
   store's reach.
 - Bulk removal. `op:"remove"` takes one id; a batch form is deferred and not
@@ -416,13 +413,13 @@ would refuse legitimate sibling items, a worse failure than the one fixed.
 
 | Rule | What catches a breach |
 |------|----------------------|
-| INV-1 | `test_item_removal.cpp::droppedNotRendered` |
-| INV-2 | `test_item_removal.cpp::droppedHiddenByDefault` |
-| INV-3 | `test_item_removal.cpp::dropIsReversible` |
-| INV-4 | `test_item_removal.cpp::removeRefusesRenderedId` — lands with `op:"remove"` per § 9 |
-| INV-5 | `test_item_removal.cpp::removeRefusesReferenced` — lands with `op:"remove"` per § 9 |
-| INV-6 | `test_item_removal.cpp::removeLeavesNoOrphans` — lands with `op:"remove"` per § 9 |
-| INV-7 | `test_item_removal.cpp::removeDryRunIsInert` — lands with `op:"remove"` per § 9 |
+| INV-1 | not built: § 4.1 was superseded by ANTS-4977 |
+| INV-2 | not built: § 4.2 is ANTS-5519, decided to keep today's default |
+| INV-3 | not built |
+| INV-4 | not built: `op:"remove"` was dropped |
+| INV-5 | not built: `op:"remove"` was dropped |
+| INV-6 | not built: `op:"remove"` was dropped |
+| INV-7 | not built: `op:"remove"` was dropped |
 | INV-8 | `test_item_removal.cpp::appendRefusesExactDuplicate` |
 | § 4.3's migration wording | **nothing** — no test asserts response prose; a reviewer reads it |
 

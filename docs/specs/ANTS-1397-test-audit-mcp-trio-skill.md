@@ -739,9 +739,10 @@ limitation rather than closing it).
     there is no `already_running` to assert and no slot to reclaim. If
     the gate is ever added, restore this test with it; until then a test
     asserting the refusal would fail by construction.
-13. **Inv13PrePassNoSecretLeak** — fixture file with
-    `password="MAGIC_SECRET"`; assert `MAGIC_SECRET` absent from
-    response JSON; engine type doesn't even have the field.
+13. **Inv13PrePassNoMatchedText** — source-scrape: the pre-pass
+    finding writer sets `file`, `line`, `pattern_id` and `dimension`
+    and no `matched` or `line_content` field; the engine type doesn't
+    even have one.
 14. **Inv14PathValidationCsv** — `scope:"path:../etc"` → `bad_path`;
     `files:"a.py,,b.py"` → `bad_path` (empty entry);
     `files:"a\\.py"` → `bad_path` (backslash);

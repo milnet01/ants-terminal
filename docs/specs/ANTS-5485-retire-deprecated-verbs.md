@@ -1,6 +1,6 @@
 # ANTS-5485 — Remove the twenty deprecated Ants MCP verbs
 
-**Status:** accepted (2026-10-01).
+**Status:** shipped (0.7.113, 2026-10-01).
 **Kind:** chore.
 **Source:** ROADMAP.md ANTS-5485 (user-request-2026-09-27: mark, measure,
 remove). Step 1, the deprecation notice, shipped in 0.7.112.
@@ -69,7 +69,7 @@ serves the terminal and ants-mcpd alike.
 ### 2.2 What a removed name gets
 
 `src/mcpdeprecation.{h,cpp}` keeps `table()` and becomes the removed-verb
-record. Everything else in it goes: `deprecationPrefix`,
+record. Everything else in it is removed: `deprecationPrefix`,
 `withDeprecationAdvisory`, `recordDeprecatedCall`, `deprecatedCallsPath`.
 The table is never listed, so it costs no session anything.
 
@@ -115,7 +115,7 @@ Kept because a GUI dialog or a kept verb uses it:
 - `RemoteControl::cmdCurrentState`: unregistered, but
   `cmdSessionOrient` still builds its `current_state` block from it.
 
-Deleted because only a removed verb calls it: `PlanTemplateEngine`
+Deleted because only a removed verb called it: `PlanTemplateEngine`
 (`src/plantemplateengine.{h,cpp}`), `ColdEyesEngine::assembleSingleDocBrief`,
 `ColdEyesEngine::crossDocDiffFromDir`,
 `ColdEyesEngine::templateColdEyesFoldInBlockFreeform`,
@@ -190,7 +190,7 @@ at the next relaunch; until then it still answers, which harms nothing.
 
 ## 4. RAM / build cost
 
-Removes code only: `src/plantemplateengine.cpp` leaves the build, and no
+Removes code only: `src/plantemplateengine.cpp` left the build, and no
 state is added. The removed-verb table is a static hash of twenty short
 strings.
 

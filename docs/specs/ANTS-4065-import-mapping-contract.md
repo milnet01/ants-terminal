@@ -1,6 +1,6 @@
 # ANTS-4065 — define the markdown→store import mapping, so importing neither loses nor invents a field
 
-**Status:** amended 2026-08-10 and again 2026-08-13, re-gate pending — accepted 2026-08-08 after a
+**Status:** shipped in 0.7.105 (2026-08-19). Amended 2026-08-10 and again 2026-08-13; accepted 2026-08-08 after a
 rule-14 gate run to its 3-loop cap, 2 cold lanes per loop, 66 findings verified
 and 63 fixed; 3 filed as non-build-changing in the loop-3 row. The amendment
 rewrites § 2.2's match-precedence rule and INV-11 (ANTS-4086, a defect this

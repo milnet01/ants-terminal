@@ -1,10 +1,15 @@
 # ANTS-3443 — `feedback_log op:"compact_resolved"`: collapse a shipped v2 finding's write-up to a roadmap-driven stub
 
 **Retired:** 2026-11-04 by ANTS-4513 — `compact_resolved` now refuses `retired`; the feedback corpus lives in the roadmap store.
-**Status:** Implemented (2026-07-05) — cold-eyes clean (6 loops); shipped as
-`FeedbackFile::compactResolved` + `enumerateFindingBlocks` (the shared v2
-scanner) + `cmdFeedbackLog op:compact_resolved`, tests
-`tests/features/feedback_log_compact_resolved/` (15 cases, green)
+**Status:** superseded by ANTS-4513 (2026-11-04). Shipped 2026-07-05; the op code
+(`FeedbackFile::compactResolved`, `ResolveOptions`, `ResolvedFinding`,
+`ResolveResult`) and its op tests no longer exist. `enumerateFindingBlocks`
+(the shared v2 scanner) remains in `src/feedbackfile.cpp`.
+`tests/features/feedback_log_compact_resolved/` now holds only the ship-date
+extractor tests. The reason codes and fields named below (`no_shippable_id`,
+`already_compacted`, `roadmap_unavailable`, `roadmap_unresolved_ids`,
+`has_open_id`, `open_ids`, `unresolved_ids`, `bytes_saved`) were the removed
+op's own response vocabulary.
 **Kind:** enhancement
 **Source:** user-request-2026-07-04 (compact the `*_Ants_MCP_Feedback.md` files; v2 redesign ANTS-3443 pointer)
 
@@ -68,7 +73,7 @@ bullet's v1 headline is superseded.
 
 **Auto-discovery — no target list.** Every `### ` finding in the file is a
 candidate; there is no per-finding target argument (unlike `compact_shipped`,
-which takes an explicit target list). A `scope_ids`-style narrowing is deferred
+which takes an explicit target list). A `scope_ids`-style narrowing was never built
 (§5).
 
 ### 2.2 vs. `compact_shipped` (the v1 sibling)
@@ -109,7 +114,7 @@ marker (§"The un-triaged delta" version-selection contract) and refuses
 malformed/absent marker). This is deliberate: a v1 file's findings predate the
 `**Proposed ID:**` line, so none would be recognised as a finding at all (§2.6)
 and the op would be a confusing silent no-op — refusing directs the caller to
-`op:migrate_v2` first. An **absent file** refuses `not_found` (parity with the
+`op:migrate_v2` first (that op is also retired by ANTS-4513). An **absent file** refuses `not_found` (parity with the
 v1 ops — `compact_shipped`'s `fbNotFound` at `remotecontrol_feedback.cpp`).
 
 ### 2.5 What a "collapsible" finding is
@@ -175,8 +180,8 @@ authoritative (§7 — one shared scanner).
 ### 2.6 Finding enumeration (`### `-aware scan)
 
 The shipped v1 `scanBoundaries` (`feedbackfile.cpp`) treats only `#`/`## ` as
-boundaries and `### ` as inert, so it cannot delimit findings. `compactResolved`
-introduces a **fence-aware `### `-block enumerator**: walk the lines skipping
+boundaries and `### ` as inert, so it cannot delimit findings. The removed `compactResolved`
+introduced a **fence-aware `### `-block enumerator**: walk the lines skipping
 fenced regions (`fenceOpenerChar`, the existing primitive), and for each `### `
 heading outside a fence emit a block whose extent runs to the next
 `#`/`## `/`### ` boundary (or EOF) — the same extent the v2 delta parser and the
@@ -220,7 +225,7 @@ v2 gate is roadmap-✅, not contributor-confirmation.
 
 Removals/insertions run **bottom-up** (highest line first) so an earlier
 collapse never shifts a later finding's line numbers — parity with
-`compactShipped`'s apply loop. `## ` session headings, id-less `### ` notes,
+the removed `compact_shipped` op's apply loop. `## ` session headings, id-less `### ` notes,
 fenced code, the H1 title, and any legacy `## ` tracking block are never
 entered.
 
@@ -236,8 +241,7 @@ entered.
   path_derived }                      // true when `path` omitted + derived
 ```
 
-`line` is **1-based** (parity with `TrackingRow::line` / `CompactOutcome`, both
-1-based). In both `collapsed[]` and `skipped[]`, `ids` is the finding's first
+`line` is **1-based** (parity with `TrackingRow::line`, also 1-based). In both `collapsed[]` and `skipped[]`, `ids` is the finding's first
 Proposed-ID line's `ANTS-[0-9]+` tokens (`[]` for a blank/placeholder value; for
 an `n/a` closure the incidental id it names, if any — but the finding is still
 `no_shippable_id`). `open_ids` / `unresolved_ids` are the failing subset of that
@@ -466,7 +470,7 @@ path.
 
 ## 7. Cross-doc impact
 
-- `feedbackfile.h` — new `ResolveOptions` (`{QSet<QString> shippedIds,
+- `feedbackfile.h` — had new `ResolveOptions` (`{QSet<QString> shippedIds,
   roadmapIds}`), `ResolvedFinding` (`{heading, ids, collapsed, code, openIds,
   unresolvedIds, line, bytesBefore, bytesAfter}`), `ResolveResult`
   (`{newContent, findings, bytesSaved}`), and the `compactResolved` declaration,
