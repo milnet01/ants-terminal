@@ -75349,7 +75349,7 @@ indie-review finding.
   Source: in-session-2026-11-05 (ANTS-5184 build).
   Lanes: mcp.
 
-- 📋 [ANTS-6715] **RoadmapReadSeam.Inv3Latency missed its 50 ms p95 budget at 54.8 ms under a local -j4 ctest run.**
+- ✅ [ANTS-6715] **RoadmapReadSeam.Inv3Latency missed its 50 ms p95 budget at 54.8 ms under a local -j4 ctest run.**
   Seen 2026-11-08 (session 234) running ctest -j4 -R 'McpAsyncDispatch|Roadmap'
   on the main build. The same test passed 3 of 3 runs alone straight after.
   Earlier misses: ANTS-4720 (OBS builder), ANTS-6163 (CI Release, 51.2 ms).
@@ -75375,7 +75375,11 @@ indie-review finding.
   Seen again 2026-11-26: p95 70.0 ms over 20 warm reads of 3700 items,
   under ctest --preset=perf while two other projects' builds ran.
   Seen again 2026-12-01 in CI: run 46600112175 (56dacd83, ANTS-6275 and ANTS-1220, which touch no roadmap read path), Release job's serial perf step, p95 50.6 ms. The five CI runs before it printed 30.2, 32.4, 49.6, 31.5 and 30.6 ms; it passed 3 of 3 locally straight after. The sender's build-failed mail reached the session inbox. Failed job re-run the same day.
-  Waiting-on: user (CI keeps failing on this runner noise, and the test forbids a relaxed budget. Recommended: keep the 50 ms budget, but have the test re-measure up to three times and fail only when every attempt misses, 2026-12-01).
+  2026-12-01: the user chose the retry (session 365). Inv3Latency now
+  measures up to three times and fails only when all three miss; the 50
+  ms budget is unchanged (99b3aa08). With a temporary 1 ms budget it ran
+  three attempts and failed; restored, it passed on attempt 1 at 22.1
+  ms.
   **Layman:** A speed test for reading the roadmap fails now and then when the machine is busy with other tests.
   Kind: test.
   Source: in-session-2026-11-08 (ANTS-5141 test run).
@@ -105774,6 +105778,8 @@ protocol.
   replay with no gap. A test would make the timer controllable, feed
   2J 3J H, fill the screen, wait past 250 ms, feed more replay, and
   assert scrollback does not grow. Unverified: no sighting points here.
+  2026-12-01: the user chose to leave this an idea until someone sees a
+  duplicated reply that points here.
   **Layman:** A second, less likely way the terminal could show part of a reply twice; worth a timed test before anyone changes code.
   Kind: investigate.
   Source: split from ANTS-1220, 2026-12-01.
