@@ -120939,6 +120939,15 @@ reports are asked for separately, each time.
   (mainwindow.cpp and roadmapdialog.cpp lines past the files' end) and
   two symbols gone from mainwindow.cpp in ANTS-1146 (commandFailed,
   applyClaudeStatusLabel); the drift probe does not read those.
+  2026-12-01, third batch: 767 left. Done ANTS-1359, 1428, 1455 (Status
+  shipped), 1644 (Status opens superseded), 3761. ANTS-1397's § 2 synth
+  reply keys belonged to test_audit_synthesis_prompt, removed by
+  ANTS-5485: mark them removed as ANTS-1455 now does. More finding kinds
+  that stay after a correct edit: dotted table.field JSON keys
+  (ANTS-3761, the export writes the bare key) and example values; specs
+  with a **Retired:** or **Superseded by:** line still count until the
+  Status line opens "superseded". Next heaviest shipped: ANTS-4646,
+  1244, 3442, 1625, 1631.
   **Layman:** Many design documents still mention test files and code names that were renamed or never built, so they no longer describe the program truthfully.
   Kind: doc-fix.
   Source: split from ANTS-4994, 2026-11-21.
@@ -121129,6 +121138,11 @@ reports are asked for separately, each time.
   marked "not built" (ANTS-4487, 12) and sample values quoted from
   imported data (ANTS-4065, 17). A marker read on the line would cover
   the first two if it accepts "removed" as well as "not built".
+  2026-12-01, later: two more kinds. Dotted table.field JSON keys
+  (ANTS-3761: the code writes "ref", the spec says `element.ref`), and
+  specs whose **Retired:** or **Superseded by:** line already says the
+  work is gone (ANTS-3421, 3443, 1644 needed their Status line rewritten
+  to be skipped).
   **Layman:** The check that looks for stale names in design documents also complains about plans that are not built yet, so its list never empties.
   Kind: enhancement.
   Source: in-session-2026-12-01 (ANTS-6854 spec pass).
