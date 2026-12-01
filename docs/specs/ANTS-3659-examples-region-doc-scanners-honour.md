@@ -36,8 +36,11 @@ everywhere else.
 On `docs/specs/ANTS-3636-doc-citations-resolve-doc-s.md` — the spec that *defines* the citation grammar — it
 reports 37 citations and 22 `unparsed[]` entries. **Fifty-eight of those 59
 tokens are illustrations the document writes deliberately.** Exactly one is a
-claim about this repository: `docs/specs/ANTS-3636-doc-citations-resolve-doc-s.md:1805`, citing
-`src/claudeintegration.cpp` as evidence for the description-prefixing loop.
+claim about this repository: line 1805, citing `src/claudeintegration.cpp` as
+evidence for the description-prefixing loop. This spec's line numbers into
+ANTS-3636 and `src/claudeintegration.cpp` date from 2026-07-27. Lines 1805 and 1829 sat in ANTS-3636's loop-12 entry, which
+ANTS-4935 moved to
+[its loop log](../reviews/ANTS-3636-doc-citations-resolve-doc-s-loop-log.md).
 
 Fifty-three of the 58 surface as problems (31 non-`ok` citations plus all 22
 `unparsed[]` entries); the other five resolve `ok` and are discussed below.
@@ -53,7 +56,7 @@ Three consequences, in the order they bite:
    grammar. Every future spec in this lane joins it, including this one, which
    cannot state its own fixtures without writing citation-shaped text.
 3. **One illustration is already borrowing a real file's identity.** At
-   `docs/specs/ANTS-3636-doc-citations-resolve-doc-s.md:1829` a bare `` `:1-9999999` `` is written to
+   line 1829 a bare `` `:1-9999999` `` is written to
    illustrate the range-clamp bound. It is a continuation, so ANTS-3636 § 2.4's
    sticky rule hands it the antecedent from the genuine
    `src/claudeintegration.cpp` citation twenty-four lines earlier, and it
@@ -73,7 +76,7 @@ kills it three ways:
   basename `mcpprojection.cpp:28` (resolving to `src/mcpprojection.cpp`) as a
   *specimen of a rotted citation*, that spec's own § 1 noting the line "is today
   blank".
-- **Three illustrations name no path at all.** `docs/specs/ANTS-3636-doc-citations-resolve-doc-s.md:1829` is
+- **Three illustrations name no path at all.** Line 1829 is
   the inheriting continuation above, and `:966` carries a `:1-9999999` / `:1-3`
   pair with no antecedent. A name list cannot describe a token that has no name.
 - **Some "fictional" names are real files.** `mcp-tools.md`, `safe-build.sh`,
@@ -99,8 +102,8 @@ They already land in `unparsed[]`/`unresolvable`, which is ANTS-3653's designed
 containment ("no unauthored token reaches `ok`"), so they are *contained* noise
 rather than wrong answers, and a region drawn to silence them would be a region
 drawn around live invariant prose. And **the mis-pointing at
-`docs/specs/ANTS-3636-doc-citations-resolve-doc-s.md:1805`** —
-it names `src/claudeintegration.cpp:10181`, a row inside the `kindForName`
+line 1805** —
+it names line 10181 of `src/claudeintegration.cpp`, a row inside the `kindForName`
 lambda, when the prefixing conditional it describes is at `:10256`. It resolves
 `ok` purely because line 10181 exists. Suppression cannot help and must not:
 that is a claim, it is wrong, and catching it is ANTS-3654's anchor check. § 7
@@ -472,8 +475,8 @@ discipline `tests/features/doc_citations_anchor/spec.md` records for ANTS-3654.
   by ANTS-3659 INV-53", and no fixture row: that assertion is INV-53's and lives
   in a different test directory. Its § 2.4 sticky rule gains a sentence naming
   the second reset trigger.
-- **`docs/specs/ANTS-3636-doc-citations-resolve-doc-s.md:1805`** is repaired to cite
-  `src/claudeintegration.cpp:10256` — the `if (!desc.startsWith(...))`
+- **ANTS-3636's line 1805** is repaired to cite
+  line 10256 of `src/claudeintegration.cpp` — the `if (!desc.startsWith(...))`
   conditional it describes — instead of `:10181`, a `kindForName` row 75 lines
   earlier. The line sits inside that spec's own cold-eyes loop log, so this is a
   pointer repair inside a historical record, not a back-fill of its narrative.
@@ -490,7 +493,7 @@ discipline `tests/features/doc_citations_anchor/spec.md` records for ANTS-3654.
   **Acceptance:** for each of the four docs, `doc_citations` reports **zero
   `missing_file`, `ambiguous` and `unresolved` citations** — every stale
   *citation* is either real or inside a region. For `ANTS-3636-doc-citations-resolve-doc-s.md` that leaves
-  `counts.ok:1`, the repaired `src/claudeintegration.cpp:10256` citation.
+  `counts.ok:1`, the repaired citation of line 10256 of `src/claudeintegration.cpp`.
   `unparsed_total` is **not** required to reach zero: the residue is the § 5
   grammar false-positives (`6.2:1` at `docs/specs/ANTS-3636-doc-citations-resolve-doc-s.md:547`, `:609`,
   `:1107`, `:1108`; `counts.missing_file:3` at `:1312`), which stay visible on
