@@ -75374,6 +75374,8 @@ indie-review finding.
   minute later passed.
   Seen again 2026-11-26: p95 70.0 ms over 20 warm reads of 3700 items,
   under ctest --preset=perf while two other projects' builds ran.
+  Seen again 2026-12-01 in CI: run 46600112175 (56dacd83, ANTS-6275 and ANTS-1220, which touch no roadmap read path), Release job's serial perf step, p95 50.6 ms. The five CI runs before it printed 30.2, 32.4, 49.6, 31.5 and 30.6 ms; it passed 3 of 3 locally straight after. The sender's build-failed mail reached the session inbox. Failed job re-run the same day.
+  Waiting-on: user (CI keeps failing on this runner noise, and the test forbids a relaxed budget. Recommended: keep the 50 ms budget, but have the test re-measure up to three times and fail only when every attempt misses, 2026-12-01).
   **Layman:** A speed test for reading the roadmap fails now and then when the machine is busy with other tests.
   Kind: test.
   Source: in-session-2026-11-08 (ANTS-5141 test run).
@@ -120919,6 +120921,18 @@ reports are asked for separately, each time.
   one line per finding; one sonnet helper per one or two specs, then
   check its claims. Next heaviest shipped: ANTS-4487 (20), 5485 (18),
   4065, 3443, 1397 (17 each).
+  2026-12-01 (session 364): 813 left. Done: ANTS-4487 (Status; INV-1..7
+  marked not built), 3443 (Status opens superseded), 5485 and 4065
+  (Status shipped), 1397 (test 13). Most of what stays in these five is
+  correct: names a removal spec lists as removed (5485), names marked
+  not built (4487), sample values quoted from imported data (4065); see
+  ANTS-7189. Still wrong: ANTS-1397 § 2 names synth reply keys
+  (chunks_total, chunks_returned, truncated_by_limit,
+  dimension_summaries) and an error-envelope counter_path that no
+  registered verb sends; only TestAuditDialog calls
+  TestAuditEngine::synthesize. A helper called these false positives:
+  check every such verdict against src/. Helpers also stripped backticks
+  or blurred names to quiet the check; reverted.
   **Layman:** Many design documents still mention test files and code names that were renamed or never built, so they no longer describe the program truthfully.
   Kind: doc-fix.
   Source: split from ANTS-4994, 2026-11-21.
@@ -121104,6 +121118,11 @@ reports are asked for separately, each time.
   line opening "superseded". Options: skip a spec whose roadmap item is
   not shipped, honour ANTS-3659's examples region, or read a "not built"
   marker on the line.
+  2026-12-01: after correct edits, three more kinds of finding stay:
+  names a removal spec lists as removed (ANTS-5485, 18), names already
+  marked "not built" (ANTS-4487, 12) and sample values quoted from
+  imported data (ANTS-4065, 17). A marker read on the line would cover
+  the first two if it accepts "removed" as well as "not built".
   **Layman:** The check that looks for stale names in design documents also complains about plans that are not built yet, so its list never empties.
   Kind: enhancement.
   Source: in-session-2026-12-01 (ANTS-6854 spec pass).
