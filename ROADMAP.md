@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7193 -->
+<!-- ants-roadmap-id-high-water: ANTS=7194 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -120911,7 +120911,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-11-20 (ANTS-6176 edit).
   Lanes: mcp-roadmap-query-log.
 
-- 📋 [ANTS-6854] **Accepted and shipped specs name tests and symbols that do not exist; correct each spec's prose.**
+- ✅ [ANTS-6854] **Accepted and shipped specs name tests and symbols that do not exist; correct each spec's prose.**
   The owner of what contract_doc_drift_specs still reports once ANTS-4994
   skips design discussion. Measured 2026-11-21 with a probe calling
   FeatureCoverage::runContractDocDriftSpecsCheck: 993 findings in 183
@@ -121062,6 +121062,15 @@ reports are asked for separately, each time.
   m_screenHyperlinks. Next: the remaining findings sit in specs already
   corrected (tagged names and examples) or in unbuilt specs (ANTS-7189);
   re-tally to see what is left untouched.
+  2026-12-01 (session 367), closed: 637 left, none needing a spec edit.
+  Every accepted or shipped spec the drift probe flags has been corrected
+  (batches 1-15), and check-doc.py's symbol check over docs/specs reports
+  only names tagged removed or not built. The 637 that stay are correct as
+  written: tagged names, placeholders and examples, outside tool names, and
+  specs for unbuilt work. ANTS-7189 owns teaching the check to skip them;
+  ANTS-3647 owns stale file:line cites; ANTS-7194 owns two source comments
+  this pass found. check-doc.py misreads an inline span starting a line as
+  an unclosed fence (reported to claude-config, message 2768).
   **Layman:** Many design documents still mention test files and code names that were renamed or never built, so they no longer describe the program truthfully.
   Kind: doc-fix.
   Source: split from ANTS-4994, 2026-11-21.
@@ -121268,6 +121277,20 @@ reports are asked for separately, each time.
   Kind: refactor.
   Source: in-session-2026-12-01 (ANTS-6854 spec pass).
   Lanes: tests.
+
+- 📋 [ANTS-7194] **Two source comments describe data shapes the code no longer uses.**
+  src/config.h: the comment above Config::roadmapScrollAnchors gives each
+  tab's anchor as {section, id, offset_px}; RoadmapDialog's
+  captureScrollAnchor and restoreScrollAnchor write and read {slug, id,
+  offset}. tests/features/claude_task_list/test_claude_task_list.cpp:
+  the INV-10 comment and failure message call the chip
+  "<unfinished>/<total>"; the chip shows completed/total (ANTS-1218),
+  which the bundle's spec.md already says. Found by the ANTS-6854 spec
+  pass, 2026-12-01.
+  **Layman:** Two notes inside the code describe an old format, which could mislead the next person who edits it.
+  Kind: doc-fix.
+  Source: in-session-2026-12-01 (ANTS-6854 spec pass).
+  Lanes: config, claudeintegration.
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 
