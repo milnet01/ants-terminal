@@ -8,10 +8,12 @@
 | **Supersedes** | ANTS-1100 (faceted preset tabs — no per-feature spec file; prior art is the ROADMAP bullet + 0.7.59 CHANGELOG entries), ANTS-1106 (Kind filter — `docs/specs/ANTS-1106-mandatory-kind-field-viewer-faceted.md`), **ANTS-1117 partially** (`roadmap-query` verb only; the `tab-list` verb defined in ANTS-1117 survives unchanged), ANTS-1125 (archive split — no per-feature spec file; prior art is `roadmap-format.md` §3.9), ANTS-1150 (UI/chrome state persistence — `docs/specs/ANTS-1150-ui-chrome-state-persistence-phase.md`) — folded forward into one coherent design |
 | **References** | `docs/standards/roadmap-format.md` (current v1), `RoadMap_Design/*` (background research — original prompt + six AI responses) |
 
-**Status:** partly shipped. P2 shipped 0.7.77; P4 shipped 0.7.83
+**Status:** shipped in part. P2 shipped 0.7.77; P4 shipped 0.7.83
 (2026-05-11) through ANTS-1154, as HTML cards rather than the planned
-QListView rewrite; §5.12's parser change shipped under ANTS-1405. Open:
-P1 (the §12 P1 doc-tree edits other than (f) and (g)), P3, P5 and P6.
+QListView rewrite; §5.12's parser change shipped under ANTS-1405. Not
+built as written: the §12 P1 doc-tree edits other than (f) and (g), the
+P3 verbs, P5 and P6. The roadmap store's verbs (`roadmap_log`,
+`roadmap_query`) do the work those verbs were for (§7).
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1160 (user-request-2026-05-07).
 
@@ -57,8 +59,8 @@ These are the load-bearing decisions reached by the brainstorming exchange that 
 | **Rendering substrate** | Native Qt cards — `QListView` with custom delegate; per-item rich-text body via `QTextDocument`. No web view. *(P4 shipped via ANTS-1154 uses `renderCardsHtml` HTML-card approach, not `QListView` — see §5.8.)* |
 | **Current-tab semantics** | Lenient: 🚧 OR `[Unreleased]` match OR last-5-commit match. Each card displays a chip explaining *why* it qualifies. |
 | **Hierarchy** | Section headings ARE the parents. No new `Parent:` field. `##` parents `###` parents bullets. |
-| **ID prefix** | Universal `TASK-NNNN`. Existing `[ANTS-NNNN]` IDs remain immutable. Both prefixes parse forever. **Parser surgery ✅ shipped under ANTS-1405** — the bullet parser now accepts any letter-led prefix (see §5.12 for the carve-outs). |
-| **ID allocation** | Ants Terminal owns `.roadmap-counter` via the new `roadmap-allocate-id` IPC verb. Claude never reads or writes the counter directly. |
+| **ID prefix** | Universal `TASK-NNNN`. Existing `[ANTS-NNNN]` IDs remain immutable. Both prefixes parse forever. **Not adopted:** every project keeps its own prefix (`ANTS-NNNN` here). **Parser surgery ✅ shipped under ANTS-1405** — the bullet parser now accepts any letter-led prefix (see §5.12 for the carve-outs). |
+| **ID allocation** | Built as the `roadmap_log` verb's `append` op, which takes the next ID from the roadmap store. A separate allocate verb, and the direct `.roadmap-counter` ownership it implied, were never built. |
 | **Archive layout** | Version-based only (`docs/roadmap/<MAJOR>.<MINOR>.md`). No phase-flavor archive. Pre-version projects do not archive. |
 | **Archive trigger** | A closed minor that has been closed for ≥ 30 days AND whose successor has shipped. |
 | **Active roadmap caps** | Soft 250 KiB; hard 1.5 MiB. |
@@ -82,6 +84,8 @@ Parsers MUST accept v1 and v2 markers. v2 readers reading a v1 file treat absent
 
 ### 4.2 — Amend §3.5.1 — ID prefix is universal
 
+**Not built:** the format spec was never amended this way; no `TASK-` prefix exists, and each project keeps its own. The text below is the proposal.
+
 Replace the existing prefix paragraph in §3.5.1 with:
 
 > **Prefix.** New roadmap items use the literal prefix `TASK`. Existing items in legacy projects retain their original prefix (`ANTS`, `MYPRJ`, etc.) **forever** — once an ID is assigned it never changes, even when the project's prefix policy does. Parsers MUST accept any 3–6 character all-caps prefix as valid; `TASK` is the canonical prefix for new bullets in v2-conforming projects.
@@ -89,6 +93,8 @@ Replace the existing prefix paragraph in §3.5.1 with:
 **Why universal `TASK-`, not per-kind prefixes** (`DSN-`, `PHS-`, `DOC-` etc., as the original prompt asked and all six AI inputs proposed): three reasons. **(1)** The `Kind:` field is already on every bullet (mandatory in v1.1) and carries the same information — a per-kind prefix would duplicate it. **(2)** IDs are immutable for life; if a bullet's Kind ever changes (a `design` becomes a `decision`, an `implement` becomes a `refactor`), a per-kind prefix would freeze a wrong category onto the ID forever. The Kind field can change; the ID can't. **(3)** Cross-project portability — Vibe Coders learn one rule (`every roadmap item starts with [TASK-####]`) instead of one-rule-per-kind-per-project. The numbering "theme" requirement from the prompt is satisfied implicitly: `TASK-NNNN` IS the theme — every entry is uniformly a Task, the lowest common denominator across projects and kinds. Decisions on per-kind grouping happen via `Kind:` filters in the dialog (§5.14), not via the ID.
 
 ### 4.3 — Add §3.5.5 — Allocation
+
+**Not built:** no `roadmap-allocate-id` verb exists; the `roadmap_log` verb's `append` op allocates from the roadmap store. The text below is the proposal.
 
 > **Allocation.** Roadmap item IDs are issued by the host terminal via the `roadmap-allocate-id` IPC verb (when the project is opened in Ants Terminal). Authors and LLM agents MUST NOT read or write `.roadmap-counter` directly. The counter file remains the on-disk source of truth; the IPC verb is the only mutation path. Projects without Ants Terminal as host fall back to manual allocation (read counter, write counter+1) and document this in `CLAUDE.md`.
 
@@ -187,7 +193,7 @@ Each actionable bullet renders as one Card. **Closed** (1-line header only) ↔ 
     Signals: 🚧 flipped · in [Unreleased]
 ```
 
-The `Signals:` chip row appears only when the item is showing because of a non-emoji signal (Unreleased match, recent commit) — the answer to "why is this here?".
+The `Signals:` chip row would appear only when the item is showing because of a non-emoji signal (Unreleased match, recent commit) — the answer to "why is this here?". It was never built: the shipped cards show no such row.
 
 ### 5.3 — Section header widget
 
@@ -211,7 +217,7 @@ The header design intentionally retains the version number AND the theme: the th
 | History | status == ✅ |
 | Current | status == 🚧 OR headline matches `[Unreleased]` OR headline matches one of last 5 non-merge / non-revert / non-release-bump commits (per v1 §3.6.3) |
 | Next | status == 📋 AND lives in either the active release/phase block OR the immediately-following release/phase block (i.e. up next, not "any unshipped block") |
-| Far Future | status == 💭 OR lives in `future.md` (when present) |
+| Far Future | status == 💭. (A `future.md` file was never built; nothing reads one.) |
 | Custom | whatever the checkbox row specifies |
 
 The tab is labelled **Far Future** rather than the prompt's *Future* to disambiguate from `[Unreleased]` near-future content (which lives in **Next**). The current dialog already ships this name and existing user mental model is built on it; spec preserves it.
@@ -247,22 +253,25 @@ Tab × Kind × Status × Search predicates compose with AND. All four must pass 
 
 ### 5.9 — Persistence
 
-> **Implementation note (P4 shipped via ANTS-1154):** The per-project TOML file
-> described below was not implemented. The shipped dialog (ANTS-1154) uses nine
-> `Config::roadmap*` keys in `~/.config/ants-terminal/config.json`:
-> `roadmapDialogGeometry`, `roadmapActivePreset`, `roadmapKindFilters`,
-> `roadmapStatusFilters`, `roadmapExpandedItems`, `roadmapExpandedSections`,
-> `roadmapTableSections`, `roadmapScrollAnchors`, `roadmapDensity`
-> (`roadmapScrollAnchors` is declared in `config.h`/`config.cpp` but has no
-> call sites in `roadmapdialog.cpp` as of 0.7.92 — the key is reserved but
-> scroll-anchor restore is not yet consumed). The
-> **Correction:** the per-project keying motivation was NOT implemented in the
-> shipped P4 — all nine keys are single global keys (no path-hash scoping) in
-> `~/.config/ants-terminal/config.json`. Opening the dialog from two different
-> projects shares geometry and filter state. Per-project keying is deferred;
-> when P3/P4 resume, revisit before implementing the TOML path.
+> **Implementation note:** The TOML file described below was never built. The
+> dialog keeps its state in `~/.config/ants-terminal/config.json` instead:
+>
+> - `Config::roadmapViewState(path)` holds, per roadmap (keyed by its
+>   canonical path), the active tab, each tab's status and Kind filters, the
+>   open cards, the open sections and the scroll anchors. Opening the dialog
+>   from two projects gives each its own state.
+> - `roadmapActivePreset`, `roadmapKindFilters`, `roadmapStatusFilters`,
+>   `roadmapExpandedItems`, `roadmapExpandedSections` and
+>   `roadmapScrollAnchors` are global keys, read only to seed the first
+>   project's view after upgrade.
+> - `roadmapDensity` and `roadmapTocVisible` are global.
+> - Window size is stored once for the dialog (the `RoadmapDialog` size key of
+>   `DialogChrome`), not per project. Window position is not stored.
 
-> **Design intent (not shipped):** the following describes the original persistence design. Per the implementation note above, this was not implemented in P4; the nine `Config::roadmap*` keys in `config.json` are used instead.
+> **Design intent (not shipped as written):** the rest of this section is the
+> original design. Its TOML file, its SHA-1 keying and its field names do not
+> exist, the nav-pane split ratio is not persisted, and there is no
+> `Config::roadmapDialogGeometry` key to migrate.
 
 State lives in `~/.config/ants-terminal/roadmap-state.toml`, keyed by SHA-1 of the project root absolute path. **Per-project keying** ensures the dialog opened from `/Ants_Terminal` and `/Vestige` have independent persisted state.
 
@@ -347,15 +356,15 @@ Live updates (§5.10) fire automatically; **Refresh** is the manual escape hatch
 
 ### 5.14 — Search bar grammar
 
-The search field accepts plain-text fuzzy match by default. Three explicit modifiers compose with AND:
+The search field accepts plain-text match by default. One explicit modifier, `id:`, is built; the `kind:` and `status:` rows below were never built.
 
 | Modifier | Examples | Matches |
 |---|---|---|
-| `id:` | `id:TASK-1234`, `id:1234` | bullet whose ID matches; bare number form ignores the prefix and matches any prefix |
-| `kind:` | `kind:fix`, `kind:design` | bullet whose `Kind:` field equals the value |
-| `status:` | `status:in-progress`, `status:🚧` | bullet whose status matches (canonical name OR emoji) |
+| `id:` | `id:1234` | bullet whose ID number matches; the prefix is ignored (so `id:512` and `id:0512` both find `[ANTS-0512]`) |
+| `kind:` (not built) | `kind:fix`, `kind:design` | bullet whose `Kind:` field equals the value |
+| `status:` (not built) | `status:in-progress`, `status:🚧` | bullet whose status matches (canonical name OR emoji) |
 
-Plain text with no modifier prefix runs a case-insensitive substring match across headline + Layman + body. Modifiers and plain text can mix: `kind:fix button launch` finds fix-Kind bullets containing both "button" and "launch" anywhere in their searchable text. `Esc` behaviour follows the precedence rule in §5.13 — clears the query when the search field has focus and the query is non-empty; closes the dialog otherwise.
+Plain text with no modifier prefix runs a case-insensitive substring match across headline + Layman + body. The Kind and status filters are the filter row's checkboxes. `Esc` behaviour follows the precedence rule in §5.13 — clears the query when the search field has focus and the query is non-empty; closes the dialog otherwise.
 
 ## 6 — Sharding & scaling
 
@@ -365,17 +374,17 @@ Active `ROADMAP.md` is **soft-capped at 250 KiB**. When the file crosses that th
 
 > *Roadmap is 263 KiB. Archive the oldest closed release block? `[ Archive 0.5.x → docs/roadmap/0.5.md ]`*
 
-Click triggers the `roadmap-archive-section` IPC verb (§7.1).
+The banner and the `roadmap-archive-section` verb behind it were never built. Archiving is done through the `roadmap_log` verb: `op:"rotate_minor"` moves a closed minor to `docs/roadmap/<minor>.md`, and `op:"archive_section"` moves a closed section that names no version to `docs/roadmap/unversioned.md`. Both refuse while the block holds an open item.
 
 **Hard cap: 1.5 MiB.** Beyond that, the parser switches to a "degraded mode" warning ("file is unusually large; archiving overdue") but continues to operate.
 
 ### 6.2 — Archive layout (preserved from v1 §3.9, restated for completeness)
 
-Archives use **version-based naming only**: `docs/roadmap/<MAJOR>.<MINOR>.md`, matching the case-sensitive regex `^[0-9]+\.[0-9]+\.md$`. No leading `v`, no zero-padding (`0.7.md` not `00.07.md`), no patch suffix (`0.7.0.md` is rejected). This rule is **already enforced** by `roadmapdialog.cpp:3032-3040` (`parseArchiveFilename`) and documented in v1 format-spec §3.9 — restated here so v2 readers don't need to cross-reference.
+Archives use **version-based naming only**: `docs/roadmap/<MAJOR>.<MINOR>.md`, matching the case-sensitive regex `^[0-9]+\.[0-9]+\.md$`. No leading `v`, no zero-padding (`0.7.md` not `00.07.md`), no patch suffix (`0.7.0.md` is rejected). This rule is enforced by `RoadmapMigrate::parseArchiveName` in `src/roadmapmigrate.h`, which the dialog's archive loader also uses, and is documented in v1 format-spec §3.9 — restated here so v2 readers don't need to cross-reference. That function also accepts a phase archive (`P<N>.md` or `P<N>.<sub>.md`) and `unversioned.md`.
 
-The phase-flavored archive (`P##.md`) some AI inputs proposed is declined: pre-version projects (purely phase-based, no version yet) do NOT archive. Their roadmaps stay small enough until they ship a first version that archival is unnecessary. Once the first version ships, archival begins per §6.3.
+This spec declined a phase-flavored archive (`P##.md`) for pre-version projects, but the shipped archive-name rule accepts one (see above), so the decision did not hold.
 
-Naming convention rather than a manifest file (`roadmap.toml`, `roadmap-index.yaml`) won the AI-proposal trade-off: convention discovery has no metadata file to drift, no synchronization risk between manifest and on-disk reality, and the dialog's archive enumerator already walks the directory anyway.
+Naming convention rather than a manifest file (a `roadmap.toml` or `roadmap-index.yaml`; neither exists) won the AI-proposal trade-off: convention discovery has no metadata file to drift, no synchronization risk between manifest and on-disk reality, and the dialog's archive enumerator already walks the directory anyway.
 
 ### 6.3 — Archive trigger
 
@@ -392,9 +401,9 @@ The dialog NEVER loads all archives at once. Three load triggers:
 
 1. **History tab activated** → load archives most-recent-first, paginated (one archive per page; "Load older →" button).
 2. **Search with the `[Include archives]` checkbox** → load only archives whose filename matches a candidate version. Search query against `0.7.x` only loads `0.7.md`.
-3. **Direct ID jump** (`id:TASK-1234`) → if not in active, scan archives newest-to-oldest, stop at first hit.
+3. **Direct ID jump** (`id:1234`) → if not in active, scan archives newest-to-oldest, stop at first hit.
 
-All three are **dialog-side** triggers. The `roadmap-query` IPC verb (§7) does NOT load archives — its archive-dialog-only contract from v1 format-spec §3.9 is preserved unchanged. Archives are dialog-only by contract. This is deliberate: query-side archive loading would unbound the verb's response size and undermine the 100 ms TTL cache. Programs (Claude Code, MCP clients) that need archive content go through dedicated future verbs (`roadmap-archive-status`, an eventual `roadmap-archive-fetch`) rather than overloading `roadmap-query`.
+All three are **dialog-side** triggers. The `roadmap-query` IPC verb (§7) does NOT load archives — its archive-dialog-only contract from v1 format-spec §3.9 is preserved unchanged. Archives are dialog-only by contract. This is deliberate: query-side archive loading would unbound the verb's response size and undermine the 100 ms TTL cache. Programs (Claude Code, MCP clients) that need archive content go through dedicated verbs rather than overloading `roadmap-query`. Neither planned one (`roadmap-archive-status`, `roadmap-archive-fetch`) was built.
 
 Default cold open of any tab other than History stays cheap — only `ROADMAP.md` parsed.
 
@@ -427,6 +436,8 @@ Extends the existing `remotecontrol` socket. Two waves.
 
 ### 7.1 — Phase 1 (ships with the redesign)
 
+Only `roadmap-query` was built (as the MCP verb `roadmap_query`, mode `section_index` for sections). The other four verbs below were never built; `roadmap_log` covers ID allocation (`op:"append"`) and archiving (`op:"rotate_minor"`, `op:"archive_section"`).
+
 | Verb | Input | Output | Purpose |
 |---|---|---|---|
 | `roadmap-query` (extend existing ANTS-1117) | optional `tab`, `filter` | `{ bullets[], sections[] }` (§7.3) | Read structured snapshot |
@@ -437,9 +448,13 @@ Extends the existing `remotecontrol` socket. Two waves.
 
 ### 7.2 — Phase 2 (added after first round of real-world use)
 
+None of these was built.
+
 `roadmap-set-status`, `roadmap-add-bullet`, `roadmap-promote`. These optimize remaining mutation paths but are not blocking; Claude can write bullets directly in Phase 1. They ship when token-cost data from real usage justifies them.
 
 ### 7.3 — `roadmap-query` extended response shape
+
+The shipped reply differs: a bullet carries `section_slug` and no signal field, and sections come from `mode:"section_index"`. The shape below is the proposal.
 
 ```json
 {
@@ -474,7 +489,7 @@ Cached with mtime + 100 ms wall-clock TTL (existing ANTS-1117 invariant retained
 
 ### 8.1 — The "ask the terminal" rule
 
-Project `CLAUDE.md` files (Ants Terminal first; rolled to other projects per §11) gain a new section:
+Project `CLAUDE.md` files (Ants Terminal first; rolled to other projects per §11) gain a new section. This is a proposal: of the verbs it names, only `roadmap-query` exists (§7.1).
 
 > **Roadmap operations go through the host terminal, not direct file logic.**
 >
@@ -574,7 +589,7 @@ Each criterion (1–4, 6–11) gets a feature-conformance test per `tests/featur
 
 ### 11.1 — Migration prompt
 
-A short, copy-pasteable prompt the user gives to other Claude Code sessions. Lives at `docs/standards/roadmap-migration-prompt.md` (created by Phase P1 of §12):
+A short, copy-pasteable prompt the user gives to other Claude Code sessions. The file `docs/standards/roadmap-migration-prompt.md` (planned for Phase P1 of §12) was never created; the prompt below is the proposal:
 
 > **Migrate this project's roadmap to format-spec v2.**
 >
@@ -603,12 +618,12 @@ Each rollout target produces a short feedback note: what was unclear, what was m
 
 | Phase | Scope | Acceptance gate |
 |---|---|---|
-| **P1 — Format spec v2 + doc-tree alignment** | Update `docs/standards/roadmap-format.md` with §4 (including lockstep edit of the v1 worked example per §4.4 — the example's `Lanes:` / `Kind:` ordering must match the new canonical field order). Add `roadmap-migration-prompt.md`. **Doc-tree edits in lockstep** (per round 3 cold-eyes B-F6/F7/F9/F11/F12/F13): (a) `roadmap-format.md` HTML marker — clarify `ants-roadmap-format-spec` (spec-document marker) vs `ants-roadmap-format` (data marker) so they aren't conflated; bump data marker to `: 2`; (b) `docs/standards/documentation.md` — drop the stale `FP##/DS##/DOC##/R##` phase-ID line at `:113-116`, replace with reference to `roadmap-format.md` §3.5.1; (c) `CLAUDE.md` — change "stable `[ANTS-NNNN]` IDs from `.roadmap-counter`" to "stable IDs from `.roadmap-counter` (allocated via `roadmap-allocate-id` IPC; new bullets use `[TASK-NNNN]`, legacy `[ANTS-NNNN]` preserved)"; (d) `README.md:1035` — update `ROADMAP_FORMAT v1` comment to `v2`; (e) `ROADMAP.md:1,8` — bump format marker to `: 2` and prose `**Format:** v1` line to `v2`; (f) ✅ resolved: `PLUGINS.md` §`Versioning & Compatibility` — the "(also reserved, not yet present)" parenthetical has been removed. (g) ✅ resolved: Pre-existing drift sweep — `README.md` color theme count now reads "11 built-in themes" (lines 812 and 1056); `documentation.md` §2.1 loosening remains open if desired. **No code changes** beyond doc-tree text edits. | Format spec compiles; existing roadmap still parses with current dialog; all 7 doc-tree edits committed in the same P1 commit. |
+| **P1 — Format spec v2 + doc-tree alignment** | Update `docs/standards/roadmap-format.md` with §4 (including lockstep edit of the v1 worked example per §4.4 — the example's `Lanes:` / `Kind:` ordering must match the new canonical field order). The planned `roadmap-migration-prompt.md` was never added. **Doc-tree edits in lockstep** (per round 3 cold-eyes B-F6/F7/F9/F11/F12/F13): (a) `roadmap-format.md` HTML marker — clarify `ants-roadmap-format-spec` (spec-document marker) vs `ants-roadmap-format` (data marker) so they aren't conflated; bump data marker to `: 2`; (b) `docs/standards/documentation.md` — drop the stale `FP##/DS##/DOC##/R##` phase-ID line at `:113-116`, replace with reference to `roadmap-format.md` §3.5.1; (c) `CLAUDE.md` — change "stable `[ANTS-NNNN]` IDs from `.roadmap-counter`" to "stable IDs from `.roadmap-counter` (allocated via `roadmap-allocate-id` IPC; new bullets use `[TASK-NNNN]`, legacy `[ANTS-NNNN]` preserved)"; (d) `README.md:1035` — update `ROADMAP_FORMAT v1` comment to `v2`; (e) `ROADMAP.md:1,8` — bump format marker to `: 2` and prose `**Format:** v1` line to `v2`; (f) ✅ resolved: `PLUGINS.md` §`Versioning & Compatibility` — the "(also reserved, not yet present)" parenthetical has been removed. (g) ✅ resolved: Pre-existing drift sweep — `README.md` color theme count now reads "11 built-in themes" (lines 812 and 1056); `documentation.md` §2.1 loosening remains open if desired. **No code changes** beyond doc-tree text edits. | Format spec compiles; existing roadmap still parses with current dialog; all 7 doc-tree edits committed in the same P1 commit. |
 | **P2 — Status-bar bug fixes** | The three UI-refresh bugs from §9, folded into one ROADMAP item, fixed via the `m_statusTimer` + `singleShot(0)` pattern. Status-bar standard amendment lands in same commit. | Acceptance criterion 9 green. |
-| **P3 — IPC Phase 1 verbs** | `roadmap-allocate-id`, extended `roadmap-query`, `roadmap-validate`, `roadmap-archive-section`, `roadmap-archive-status`. No dialog changes yet. | All five verbs unit-tested; cold-eyes review on `roadmap-validate` rules. Acceptance criterion 7 green. |
+| **P3 — IPC Phase 1 verbs** | Not built as written: only `roadmap-query` exists (§7.1). Planned: `roadmap-allocate-id`, extended `roadmap-query`, `roadmap-validate`, `roadmap-archive-section`, `roadmap-archive-status`. No dialog changes yet. | All five verbs unit-tested; cold-eyes review on `roadmap-validate` rules. Acceptance criterion 7 green. |
 | **P4 — Dialog rewrite** | Card-based renderer, real tab predicates, transitive parent rule, signal chips, 11 px nav, per-project geometry, footer panel, virtualized rendering, archive banner. **Hard-depends on P3** — the archive banner click invokes `roadmap-archive-section`, the card model consumes the extended `roadmap-query` `sections[]` shape. The prefix-relaxed parser surgery once tabled here as "first commit of P3" has since shipped under ANTS-1405 (see §5.12); the remaining P3 work is the IPC verbs only. P3 and P4 cannot reorder. | Acceptance criteria 1–6, 8, 10, 11 green. |
 | **P5 — Cross-project rollout** | User runs the migration prompt on Vestige + at least one other project. Feedback folded back into spec. | Two non-Ants projects successfully migrated; spec amendments (if any) cold-eyes-reviewed. |
-| **P6 — IPC Phase 2 verbs** | `roadmap-set-status`, `roadmap-add-bullet`, `roadmap-promote`. Driven by token-cost data from P5 usage. | Verbs ship when data justifies them. |
+| **P6 — IPC Phase 2 verbs** | Not built. `roadmap-set-status`, `roadmap-add-bullet`, `roadmap-promote`. Driven by token-cost data from P5 usage. | Verbs ship when data justifies them. |
 
 Each phase = one or more roadmap items, tackled top-to-bottom per the position-is-priority rule.
 
@@ -624,7 +639,7 @@ Items considered and declined, with rationale so a future reviewer doesn't reope
 - **A web-view-based renderer (`QWebEngineView` + HTML5/CSS/JS).** Deferred unless native-card limitations bite. ~50 MB Chromium cost was judged out of proportion for one dialog.
 - **Phase-flavor archive files (`P##.md`).** Declined; pre-version projects stay small enough not to need archives until they ship a version (§6.2).
 - **New `Kind:` values beyond `design`, `decision`, `dependency`.** Declined: `review` covered by `implement` for the planned-review-itself + the existing fold-in section pattern for findings; `milestone` covered by a `## ` section heading; `risk` covered by a `### ⚠️ Risks` subsection.
-- **Phase 2 IPC verbs** (`roadmap-set-status`, `roadmap-add-bullet`, `roadmap-promote`). Deferred to P6 (§12) — they ship when token-cost data from P5 justifies them.
+- **Phase 2 IPC verbs** (`roadmap-set-status`, `roadmap-add-bullet`, `roadmap-promote`). Deferred to P6 (§12), where they stayed: none was built.
 - **Dependency graph visualization** across items. Deferred. The `dependency` Kind (§4.5) lets authors *flag* blocked items; cross-item link visualization is a richer feature that needs its own spec.
 - **Inter-item dependency links** (`Depends: TASK-NNNN` field + "blocked items" filter). Deferred. The `dependency` Kind covers the common case ("this item is blocked on X"); explicit cross-item link tracking adds spec/parser/dialog surface and competes with using the body prose to describe the blocker. Revisit in P5 feedback.
 - **Cross-project roadmap aggregation** (single dashboard for multiple projects). Out of scope for the dialog; could become a separate skill.
