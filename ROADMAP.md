@@ -74719,11 +74719,14 @@ suppression that survives line drift.
   Source: self-found-2026-11-30 (ANTS-6894 fix).
   Lanes: auditrunner.
 
-- 📋 [ANTS-7155] **Audit's find checks skip a nested build folder, as grep's --exclude-dir already does.**
+- ✅ [ANTS-7155] **Audit's find checks skip a nested build folder, as grep's --exclude-dir already does.**
   Found fixing ANTS-6895 (2026-11-30). findExcludeExpr keeps the build
   glob family anchored top-level ('./build/*', './build-*/*') while
   grep's --exclude-dir skips build at any depth. Decide whether a nested
   build/ is ever source; if not, match '*/build/*' and '*/build-*/*'.
+  Shipped 2026-12-01: findExcludeExpr loops over excludedDirGlobs(), so
+  */build/* and */build-*/* are skipped at any depth. Decided: a nested
+  build/ is not source, as grep's --exclude-dir always assumed.
   **Layman:** The audit's file-search checks skip build folders only at the top of a project, so a nested one is still scanned.
   Kind: fix.
   Source: self-found-2026-11-30 (ANTS-6895 fix).

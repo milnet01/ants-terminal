@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The audit's file-search checks skip a build folder at any depth, as its text-search checks already do.** (ANTS-7155)
+
 - **`audit_run` leaves out findings in folders git ignores on a whole-project run, as the Audit window does; a run over named paths still reports them.** (ANTS-7154)
 
 - **The Roadmap window's Status menu lists the statuses in the same order as the count columns: Shipped, In progress, Planned, Considered, Dropped.** (ANTS-6908)
