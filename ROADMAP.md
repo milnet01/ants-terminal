@@ -74783,7 +74783,7 @@ suppression that survives line drift.
   Source: self-found-2026-12-01 (ANTS-7154 check).
   Lanes: auditrunner.
 
-- 📋 [ANTS-7197] **AuditRunOutputCap.SarifExcerptIsBounded passes when run after RunawayOutputIsCapped in one test_audit process.**
+- ✅ [ANTS-7197] **AuditRunOutputCap.SarifExcerptIsBounded passes when run after RunawayOutputIsCapped in one test_audit process.**
   Measured 2026-12-01: ./test_audit --gtest_filter='AuditRunOutputCap.*' fails
   SarifExcerptIsBounded every time ("no toolExecutionNotifications in the
   SARIF"); ctest, which runs each test alone, passes it. Some state from
