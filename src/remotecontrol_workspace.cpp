@@ -6,7 +6,6 @@
 #include "processdrain.h"   // ANTS-6497
 #include "findsources.h"
 #include "remotecontrol_internal.h"
-#include "guithread.h"
 #include "rgdiagnosis.h"   // ANTS-4650 — why rg did not start
 #include "wrapmatch.h"   // ANTS-4547 — the wrapped-quotation matching rule
 #include "searchprefilter.h"   // ANTS-6245 — the timeout fallback's skip list
@@ -19,11 +18,9 @@
 #include "applyedits.h"
 #include "codebaseindex.h"
 #include "cochangefamily.h"   // ANTS-3368 — co_change_family pure seam
-#include "claudeintegration.h"
 #include "config.h"    // ANTS-4471 — claude.mcp_feedback_root
 #include "pathvalidation.h"
 #include "projectsettings.h"   // ANTS-3716 — cited_by's default scope
-#include "falseposledger.h"
 #include "resolvedroot.h"
 #include "debuglog.h"
 #include "secureio.h"
