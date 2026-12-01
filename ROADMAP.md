@@ -109200,11 +109200,13 @@ asked for them to ship in 0.8.0.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: mcp-roadmap-query-log.
 
-- 📋 [ANTS-6875] **Validate roadmap_log's id_prefix argument in one helper shared by append, append_batch and flip_batch.**
+- ✅ [ANTS-6875] **Validate roadmap_log's id_prefix argument in one helper shared by append, append_batch and flip_batch.**
   Copies: append, append_batch, flip_batch (batch file, ANTS-6236).
   The append_batch echo drift was fixed in 12ef9287. Fix: one
   rlValidateIdPrefix(arg, label) beside kIdPrefixShape, returning an
   optional refusal. Group dup:f2f089af882f. Lane A.
+  2026-12-01: rlValidateIdPrefix(arg, label) beside kIdPrefixShape
+  serves all four sites.
   **Layman:** The check on a roadmap id prefix is copied three times; one copy had drifted and is already fixed, and one helper stops it happening again.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
