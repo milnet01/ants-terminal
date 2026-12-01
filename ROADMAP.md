@@ -109183,7 +109183,7 @@ asked for them to ship in 0.8.0.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: mcp-roadmap-query-log.
 
-- 📋 [ANTS-6874] **Give roadmap_log one store-locator refusal and one pass-store locate helper.**
+- ✅ [ANTS-6874] **Give roadmap_log one store-locator refusal and one pass-store locate helper.**
   The 'line_range cannot be served by this project's roadmap store'
   refusal is written four times in remotecontrol_roadmap_log.cpp and
   once in remotecontrol_roadmap_log_batch.cpp. The pass-store locate
@@ -109192,6 +109192,9 @@ asked for them to ship in 0.8.0.
   the markdown, which no comment explains. Fix: rlRefuseStoreLocator
   and rlLocatePassInStore. Groups dup:f07ecf64227a, dup:05edda669819.
   Lane A.
+  2026-12-01: rlStoreLineRangeMessage/rlRefuseStoreLocator hold the
+  refusal; PassHeadingWrite::findPass + rlLocatePassInStore locate a
+  pass without a discarded edit.
   **Layman:** One refusal message is typed out five times; a single helper means a wording or code change is made once.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
