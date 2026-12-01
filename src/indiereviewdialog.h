@@ -45,7 +45,7 @@ public:
     using ReviewDialogBase::setLaneSelected;
     using ReviewDialogBase::isLaneSelected;
     const Results &results() const { return m_results; }
-    QStringList lanesToReReview() const;
+    QStringList lanesToReReview() const override;
     QString synthesisText() const { return m_synthText; }
 
 protected:
@@ -64,7 +64,6 @@ private:
     // Static: the brief work calls it on a worker thread (ANTS-5624).
     static QString assembleCappedPrompt(const QString &dispatchBrief);
     void buildControls();
-    void onReReviewClicked();
     void maybeDispatchSynthesis();
     void renderResultsWidget();
 

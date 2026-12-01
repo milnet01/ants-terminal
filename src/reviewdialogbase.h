@@ -6,8 +6,8 @@
 // (ANTS-1722) and IndieReviewDialog. Owns the
 // partition panel, the per-lane brief tabs, the Dispatch button (→
 // LlmDispatcher), a host slot for the subclass's results pane, and the
-// Fold-into-ROADMAP button, plus two panels a subclass may add: the
-// fold-in mode box and the lane checklist. Concrete dialogs fill four hooks
+// Fold-into-ROADMAP button, plus what a subclass may add: the fold-in
+// mode box, the lane checklist and the re-review button. Concrete dialogs fill four hooks
 // (derivePartition / briefWork / onAllReportsCollected / performFoldIn)
 // and use the base services (setLanes / reports / redispatch / dispatchOne
 // + the fold-in helpers).
@@ -61,6 +61,10 @@ public:
     enum class FoldInMode { PerFinding, Narrative };
     void setFoldInMode(FoldInMode m) { m_foldInMode = m; }
     void setNarrativeText(const QString &md) { m_narrative = md; }
+
+    // The lanes the re-review button sends (addReReviewButton). Called on
+    // each click.
+    virtual QStringList lanesToReReview() const { return {}; }
 
 protected:
     // ANTS-5624 — a lane's brief, built on a worker thread. `apply`, when
@@ -133,6 +137,27 @@ protected:
                           FoldInMode defaultMode, const QString &narrativeLabel);
     FoldInMode     foldInMode() const { return m_foldInMode; }
     const QString &narrativeText() const { return m_narrative; }
+
+    // ---- re-review and narrative fold-in (cold-eyes and indie-review) ----
+    // Adds the "Re-review lanes with findings" button to `lay`. A click
+    // re-dispatches lanesToReReview(), or says there is nothing to re-review.
+    void addReReviewButton(QVBoxLayout *lay, QWidget *panel);
+    // Called with lanesToReReview()'s lanes just before they are re-dispatched.
+    virtual void prepareReReview(const QStringList & /*lanes*/) {}
+    // Every lane either list's findings cite, sorted.
+    template <class Finding>
+    static QStringList lanesCiting(const QList<Finding> &a, const QList<Finding> &b) {
+        QSet<QString> s;
+        for (const QList<Finding> *list : {&a, &b})
+            for (const Finding &f : *list)
+                for (const QString &lane : f.citingLanes) s.insert(lane);
+        QStringList out(s.begin(), s.end());
+        out.sort();
+        return out;
+    }
+    // Inserts `blockHeading` (its heading line and the blank line after it)
+    // and the narrative under the active release heading.
+    void foldInNarrative(QString blockHeading);
 
     // ---- lane checklist (cold-eyes and indie-review) ----
     // Adds the "Lanes to review" label and checklist to `lay`.

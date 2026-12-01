@@ -59,7 +59,7 @@ public:
     using ReviewDialogBase::setLaneSelected;
     using ReviewDialogBase::isLaneSelected;
     const Results &results() const { return m_results; }
-    QStringList lanesToReReview() const;
+    QStringList lanesToReReview() const override;
     const QList<LoopEntry> &loopLog() const { return m_loopLog; }
 
 protected:
@@ -68,6 +68,7 @@ protected:
     void onAllReportsCollected(const QHash<QString, QString> &reportsById) override;
     void performFoldIn() override;
     void prepareDispatch() override;
+    void prepareReReview(const QStringList &lanes) override;
 
 private:
     // Static: the brief work calls them on a worker thread (ANTS-5624).
@@ -81,7 +82,6 @@ private:
                                             const QString &laneBodies,
                                             const QString &xrefBodies);
     void buildControls();
-    void onReReviewClicked();
     void renderResultsWidget();
 
     ColdEyesEngine::Scope               m_scope = ColdEyesEngine::Scope::Default;

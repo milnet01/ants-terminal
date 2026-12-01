@@ -9,7 +9,6 @@
 #include <QDate>
 #include <QLabel>
 #include <QPlainTextEdit>
-#include <QPushButton>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -52,11 +51,7 @@ void IndieReviewDialog::buildControls() {
 
     addLaneChecklist(lay, panel);   // deselect before dispatch
 
-    // Re-review (loop) button.
-    auto *reReview = new QPushButton(tr("Re-review lanes with findings"), panel);
-    connect(reReview, &QPushButton::clicked, this,
-            &IndieReviewDialog::onReReviewClicked);
-    lay->addWidget(reReview);
+    addReReviewButton(lay, panel);
 
     // Results view.
     m_resultsView = new QPlainTextEdit(panel);
@@ -156,42 +151,17 @@ void IndieReviewDialog::dispatchSynthesis() {
 }
 
 QStringList IndieReviewDialog::lanesToReReview() const {
-    QSet<QString> s;
-    const auto collect =
-        [&](const QList<IndieReviewEngine::CorroboratedFinding> &fs) {
-            for (const auto &f : fs)
-                for (const QString &l : f.citingLanes) s.insert(l);
-        };
-    collect(m_results.corroborated);
-    collect(m_results.uncorroborated);
-    QStringList out(s.begin(), s.end());
-    out.sort();
-    return out;
-}
-
-void IndieReviewDialog::onReReviewClicked() {
-    const QStringList lanes = lanesToReReview();
-    if (lanes.isEmpty()) {
-        if (statusLabel())
-            statusLabel()->setText(tr("No findings to re-review."));
-        return;
-    }
-    redispatch(lanes);
+    return lanesCiting(m_results.corroborated, m_results.uncorroborated);
 }
 
 void IndieReviewDialog::performFoldIn() {
-    const QString heading = activeReleaseHeading();
     const QString dateIso = QDate::currentDate().toString(Qt::ISODate);
 
     if (foldInMode() == FoldInMode::Narrative) {
-        QString block = IndieReviewEngine::foldInHeading(dateIso);
-        const QString body = narrativeText().trimmed();
-        block += body.isEmpty() ? QStringLiteral("- (no narrative provided)")
-                                : body;
-        if (!block.endsWith(QChar('\n'))) block += QChar('\n');
-        insertFoldInBlock(heading, block);
+        foldInNarrative(IndieReviewEngine::foldInHeading(dateIso));
         return;
     }
+    const QString heading = activeReleaseHeading();
 
     const auto &actionable = m_results.corroborated;
     if (actionable.isEmpty()) {

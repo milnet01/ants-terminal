@@ -11,7 +11,6 @@
 #include <QDate>
 #include <QLabel>
 #include <QPlainTextEdit>
-#include <QPushButton>
 #include <QRegularExpression>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -68,11 +67,7 @@ void ColdEyesDialog::buildControls() {
 
     addLaneChecklist(lay, panel);   // deselect before dispatch
 
-    // Re-review (loop) button.
-    auto *reReview = new QPushButton(tr("Re-review lanes with findings"), panel);
-    connect(reReview, &QPushButton::clicked, this,
-            &ColdEyesDialog::onReReviewClicked);
-    lay->addWidget(reReview);
+    addReReviewButton(lay, panel);
 
     // Results view.
     m_resultsView = new QPlainTextEdit(panel);
@@ -285,17 +280,7 @@ void ColdEyesDialog::onAllReportsCollected(
 }
 
 QStringList ColdEyesDialog::lanesToReReview() const {
-    QSet<QString> s;
-    const auto collect =
-        [&](const QList<IndieReviewEngine::CorroboratedFinding> &fs) {
-            for (const auto &f : fs)
-                for (const QString &l : f.citingLanes) s.insert(l);
-        };
-    collect(m_results.corroborated);
-    collect(m_results.uncorroborated);
-    QStringList out(s.begin(), s.end());
-    out.sort();
-    return out;
+    return lanesCiting(m_results.corroborated, m_results.uncorroborated);
 }
 
 void ColdEyesDialog::prepareDispatch() {
@@ -309,34 +294,20 @@ void ColdEyesDialog::prepareDispatch() {
     for (const ReviewLane &lane : selectedReviewLanes()) m_roundLanes << lane.id;
 }
 
-void ColdEyesDialog::onReReviewClicked() {
-    const QStringList lanes = lanesToReReview();
-    if (lanes.isEmpty()) {
-        if (statusLabel())
-            statusLabel()->setText(tr("No findings to re-review."));
-        return;
-    }
+void ColdEyesDialog::prepareReReview(const QStringList &lanes) {
     m_roundLanes = lanes;
-    redispatch(lanes);
 }
 
 void ColdEyesDialog::performFoldIn() {
-    const QString heading = activeReleaseHeading();
     const QString dateIso = QDate::currentDate().toString(Qt::ISODate);
 
     if (foldInMode() == FoldInMode::Narrative) {
-        // Free-text prose, no ID allocation (INV-7). The narrative is the
-        // user's own prose, so we wrap it under the cold-eyes heading
-        // directly.
-        QString block = QStringLiteral("### 📝 Cold-eyes %1\n\n").arg(dateIso);
-        const QString body = narrativeText().trimmed();
-        block += body.isEmpty()
-                     ? QStringLiteral("- (no narrative provided)")
-                     : body;
-        if (!block.endsWith(QChar('\n'))) block += QChar('\n');
-        insertFoldInBlock(heading, block);
+        // Free-text prose, no ID allocation (INV-7), under the cold-eyes
+        // heading.
+        foldInNarrative(QStringLiteral("### 📝 Cold-eyes %1\n\n").arg(dateIso));
         return;
     }
+    const QString heading = activeReleaseHeading();
 
     const auto &actionable = m_results.corroborated;
     if (actionable.isEmpty()) {

@@ -522,6 +522,29 @@ void ReviewDialogBase::addFoldInModeBox(QVBoxLayout *lay, QWidget *panel,
     lay->addWidget(foldBox);
 }
 
+void ReviewDialogBase::addReReviewButton(QVBoxLayout *lay, QWidget *panel) {
+    auto *btn = new QPushButton(tr("Re-review lanes with findings"), panel);
+    connect(btn, &QPushButton::clicked, this, [this]() {
+        const QStringList lanes = lanesToReReview();
+        if (lanes.isEmpty()) {
+            if (m_statusLabel)
+                m_statusLabel->setText(tr("No findings to re-review."));
+            return;
+        }
+        prepareReReview(lanes);
+        redispatch(lanes);
+    });
+    lay->addWidget(btn);
+}
+
+void ReviewDialogBase::foldInNarrative(QString blockHeading) {
+    const QString heading = activeReleaseHeading();
+    const QString body = m_narrative.trimmed();
+    blockHeading += body.isEmpty() ? QStringLiteral("- (no narrative provided)") : body;
+    if (!blockHeading.endsWith(QChar('\n'))) blockHeading += QChar('\n');
+    insertFoldInBlock(heading, blockHeading);
+}
+
 void ReviewDialogBase::addLaneChecklist(QVBoxLayout *lay, QWidget *panel) {
     lay->addWidget(new QLabel(tr("Lanes to review (uncheck to skip):"), panel));
     m_laneList = new QListWidget(panel);
