@@ -1,6 +1,6 @@
 # ANTS-2132 — Dispatch MCP verbs off the GUI thread
 
-**Status:** accepted (2026-09-13). Cold-eyes loops 3 + 4 folded; cap reached.
+**Status:** shipped in 0.7.107 (2026-09-04). Cold-eyes loops 3 + 4 folded; cap reached.
 § 1.2, § 2.7 and § 2.8 amend the design accepted on 2026-08-26, and were built
 on 2026-09-13 (`ClaudeIntegration::postWorkerJob`,
 `RemoteControl::routeRunsOnDispatchWorker`, the `audit_run` registration). The
@@ -602,9 +602,9 @@ migration is running is refused.
   carries either one exclusive hold or any number of shared holds, never both.
 - **A writer takes a shared hold for its whole call**, as the first thing its
   handler does, before any other refusal, and releases it on every return path.
-  The writers are `cmdRoadmapLog` (every op) and the four fold-in writers:
+  The writer is `cmdRoadmapLog` (every op). The four fold-in writers,
   `cmdColdEyesFoldIn`, `cmdIndieReviewFoldIn`, `cmdDebtSweepDefer` and the
-  `test_audit_fold_in` registration. A writer keys on `rcProjectRootFor()` of
+  `test_audit_fold_in` registration, were removed in ANTS-5485. A writer keys on `rcProjectRootFor()` of
   the canonical `caller_cwd`. It is refused while the root is held exclusively.
 - **`cmdRoadmapLog` then takes the root's turn** (`RoadmapWriterTurn`), so
   two `roadmap_log` calls on one root never overlap. Shared holds stack, and a
@@ -955,7 +955,7 @@ gains INV-18. `tests/features/mcp_verb_offthread_guard/`'s INV-7 and INV-9
 scrapes change with § 2.9. The pipeline's output is held by its existing tests,
 which must pass unmodified: `mcp_projection`, `mcp_etag_refusal`,
 `mcp_etag_tip_memo`, `mcp_idempotent_read_cache`, `mcp_ignored_args`,
-`mcp_offload_keeps_advisory` and `mcp_result_offload`.
+`mcp_offload_keeps_advisory` (removed in ANTS-4659) and `mcp_result_offload`.
 
 **Amendment (2026-09-17, ANTS-5086).** `tests/features/mcp_async_dispatch/`
 gains INV-19, and INV-8(b)'s clause gains the bulk-lane job;

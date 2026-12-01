@@ -1,6 +1,6 @@
 # ANTS-1630 — Caller-cwd-anchor the two focused-gated fold-in verbs
 
-**Status:** accepted, cold-eyes loops 1–4 (loop 4 clean: 0 CRITICAL/HIGH/MEDIUM) (2026-06-18).
+**Status:** superseded by ANTS-5485, which removed `cold_eyes_fold_in` and `indie_review_fold_in`. Shipped in 0.7.97 (2026-06-24), cold-eyes loops 1–4 (loop 4 clean: 0 CRITICAL/HIGH/MEDIUM).
 **Kind:** enhancement.
 **Source:** ROADMAP.md ANTS-1630 (cross-session-report-2026-05-18, MAME Curator `/cold-eyes` sweep, Issue #a).
 **Pairs with:** ANTS-1372 (the focused-tab gate being narrowed), ANTS-1401 (`resolveCallerCwdRoot`, the canonical `caller_cwd` decoder this fix reuses).
@@ -172,12 +172,12 @@ guard. Only the two fold-in verbs migrate off it.
 
 ## 4. Tests
 
-Feature-conformance dir `tests/features/fold_in_caller_anchor/` (`spec.md` +
-`test_fold_in_caller_anchor.cpp`). Per `tests/features/README.md` the test is
+Feature-conformance dir `tests/features/fold_in_caller_anchor/` (removed in
+ANTS-5485; `spec.md` + `test_fold_in_caller_anchor.cpp`, both removed). Per `tests/features/README.md` the test is
 **not** a standalone `add_executable` — its source is added to the `SOURCES`
 list of the same bundle that already hosts the existing fold-in narrative
 tests (`tests/features/cold_eyes_fold_in_narrative/` /
-`indie_review_fold_in_narrative/`). The handlers are GUI-bound (need a live
+`indie_review_fold_in_narrative/`, both removed in ANTS-5485). The handlers are GUI-bound (need a live
 `MainWindow` + `RemoteControl`), so the contract is pinned by **source-scrape
 of per-handler byte windows** — the technique those narrative tests already
 use (slurp `SRC_REMOTECONTROL_CPP_PATH`, locate the handler's `cmd…FoldIn(`

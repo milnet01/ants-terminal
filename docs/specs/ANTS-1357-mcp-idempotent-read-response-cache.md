@@ -1,6 +1,6 @@
 # ANTS-1357 — MCP idempotent-read response cache
 
-**Status:** spec, ship-ready after cold-eyes pass.
+**Status:** shipped in 0.7.92.
 **Kind:** perf.
 **Source:** indie-review-2026-05-14 (self-observed).
 **Predecessor:** ANTS-1247's per-call `roadmap_query` cache established
@@ -41,8 +41,8 @@ of pure cache-miss noise per turn.
 
 ### 2.1 Where the cache lives
 
-`ClaudeIntegration` owns the cache. Lookup happens in `processTools`
-**before** the registry dispatch at `claudeintegration.cpp:2482`. The
+`ClaudeIntegration` owns the cache. Lookup happens in `ClaudeIntegration::mcpToolsCall`
+**before** the registry dispatch. The
 cache short-circuits straight to `responseText` so the existing
 `wrapMcpData` + `m_tokenUsage.recordCall` paths stay in their current
 positions — the cache transparent to telemetry and the data-wrap.
@@ -91,7 +91,7 @@ Key = SHA256 hex (16 chars, ANTS-1283 INV-4 precedent) of:
 
 LRU policy: `QList` of keys in MRU-first order; on hit, move-to-front;
 on insert, push-front + evict back if `size() > kCap`. Avoids a
-separate `Q_HASH_LRU_CACHE` template — the access pattern is dominated
+separate `Q_HASH_LRU_CACHE` template (not built; no such template exists) — the access pattern is dominated
 by hits (cache is small + TTL is short).
 
 ### 2.3 Allowlist
@@ -116,7 +116,7 @@ construction.
 ### 2.4 Control flow
 
 ```
-processTools::tools/call:
+mcpToolsCall:
   cacheable = (toolName in kIdempotentReadTools)
   cacheKey  = sha256_hex_16(toolName + '\0' + compactArgs)
   cachedHit = false
@@ -237,9 +237,9 @@ int      idempotentReadCacheSizeForTest() const;
 QStringList idempotentReadCacheLruForTest() const;
 ```
 
-These call the **same** private helpers (`tryGetCached`,
-`maybeInsertCached`) that the in-lambda cache check + insert uses.
-The integration with `processTools` rides on code review of the ~40
+These call the **same** private helpers (`tryGetIdempotentReadCache`,
+`maybeInsertIdempotentReadCache`) that the in-lambda cache check + insert uses.
+The integration with `mcpToolsCall` rides on code review of the ~40
 LOC diff at the dispatch site — same trade as ANTS-1364.
 
 `tests/features/mcp_idempotent_read_cache/`:
@@ -265,7 +265,7 @@ LOC diff at the dispatch site — same trade as ANTS-1364.
    both retrievable; `cacheSizeForTest() == 2`. Documents INV-9.
 
 The end-to-end integration tests (cache transparently interposes on
-real `processTools` traffic) live in the existing
+real `mcpToolsCall` traffic) live in the existing
 `tests/features/mcp_tools_list_schema/` and `mcp_*` lanes — those
 will pass unchanged because INV-1 (hit byte-identical to miss) holds.
 A regression that broke wire bytes would fail those without needing

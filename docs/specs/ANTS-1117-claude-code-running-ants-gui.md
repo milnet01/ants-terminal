@@ -37,7 +37,7 @@ no new authentication, no new config keys.**
 Both verbs are read-only — they don't mutate any state. Out of v1:
 `audit-run` (touches the long-running audit pipeline; bigger surface;
 ships in v2 once measurement validates the lift), `tab-close`,
-`tab-rename`, `terminal-write`, `theme-apply`, `screenshot-capture`.
+`tab-rename`, `terminal-write` (not built), `theme-apply` (not built), `screenshot-capture` (not built).
 
 ## Wire path
 
@@ -184,7 +184,7 @@ existing `tests/features/remote_control_*` cases:
 6. `tests/features/remote_control_tab_list/`
    (spec.md + test_*.cpp).
 7. CHANGELOG entry; ROADMAP status flip; journal at
-   `docs/journal/ANTS-1117-claude-code-running-ants-gui.md` documenting the chosen verb set
+   `docs/journal/ANTS-1117-claude-code-running-ants-gui.md` (not written) documenting the chosen verb set
    and what was deferred to v2 + why.
 
 ## Open questions for sign-off

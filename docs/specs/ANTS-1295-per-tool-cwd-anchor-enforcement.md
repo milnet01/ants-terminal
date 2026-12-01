@@ -1,6 +1,6 @@
 # ANTS-1295 — Per-tool cwd-anchor enforcement on path-accepting MCP tools
 
-**Status:** spec draft → review → implement
+**Status:** shipped in 0.7.92
 **Kind:** security
 **Source:** indie-review-2026-05-13
 **Pairs with:** ANTS-1294 (MCP output sanitisation — same defense
@@ -53,8 +53,8 @@ Source survey (2026-05-14):
 | `file_outline` | `cmdFileOutline` (`src/remotecontrol_workspace.cpp`) | `path` | ⚠ Duplicates `validatePath` inline; an ANTS-1253 comment there explicitly says "will consolidate these into a shared helper" |
 | `workspace_search` | `cmdWorkspaceSearch` (`src/remotecontrol_workspace.cpp`) | `lane` | ⚠ Duplicates `validatePath` inline + glob hygiene; emits `bad_lane` instead of `bad_path` |
 | `indie_review_corroborate` | `cmdIndieReviewCorroborate` (`src/remotecontrol_review.cpp`) | `reports_dir` | ⚠ Engine `corroboratedFindingsFromDir` anchors silently (returns `{}` on escape); MCP layer does no validation |
-| `cold_eyes_cross_doc_diff` | `cmdColdEyesCrossDocDiff` (`src/remotecontrol_coldeyes.cpp`) | `reports_dir` | ⚠ Same as above — silent `{}` from engine |
-| `debt_sweep_apply_fix` | `cmdDebtSweepApplyFix` (`src/remotecontrol_review.cpp`) | `file` | ❌ **No anchor check anywhere.** Engine `applyMechanicalFix` does `projectPath + "/" + finding.file` and opens the file. A `Q_UNUSED(x)` marker on the resolved line gates the write, but the **read** is unconditional → information disclosure (file existence, marker presence). |
+| `cold_eyes_cross_doc_diff` | `cmdColdEyesCrossDocDiff` (removed; the verb now returns the deprecation error, `src/mcpdeprecation.cpp`) | `reports_dir` | ⚠ Same as above — silent `{}` from engine |
+| `debt_sweep_apply_fix` | `cmdDebtSweepApplyFix` (removed; the verb now returns the deprecation error, `src/mcpdeprecation.cpp`) | `file` | ❌ **No anchor check anywhere.** Engine `applyMechanicalFix` does `projectPath + "/" + finding.file` and opens the file. A `Q_UNUSED(x)` marker on the resolved line gates the write, but the **read** is unconditional → information disclosure (file existence, marker presence). |
 | `subsystem` | `cmdSubsystem` (`src/remotecontrol_state.cpp`) | `lane` (parsed-set member) | ✅ Lane validated against parsed CLAUDE.md map; files derived from a known-safe table |
 | `indie_review_brief`, `cold_eyes_brief` | (lane only) | `lane` | ✅ Parsed-set lookup, no FS access |
 | 22 other tools | — | none | n/a |
@@ -170,8 +170,8 @@ The five handlers that change:
    `corroboratedFindingsFromDir(root, reportsDir, …)` invocation. The
    engine retains its own anchor as defense-in-depth (now redundant
    but harmless; future engines should rely on the MCP layer).
-4. **`cmdColdEyesCrossDocDiff`** — same as above, for `reports_dir`.
-5. **`cmdDebtSweepApplyFix`** — add `validatePath` for the `file`
+4. **`cmdColdEyesCrossDocDiff`** (removed) — same as above, for `reports_dir`.
+5. **`cmdDebtSweepApplyFix`** (removed) — add `validatePath` for the `file`
    field before `DebtSweepEngine::applyMechanicalFix(root, f)`. This
    closes the unguarded read/write vector.
 
@@ -208,8 +208,8 @@ neutralises hostile *content*; INV-1295 neutralises hostile
   - `cmdFileOutline` — replaces inline block.
   - `cmdWorkspaceSearch` — replaces inline block.
   - `cmdIndieReviewCorroborate` — new MCP-layer call.
-  - `cmdColdEyesCrossDocDiff` — new MCP-layer call.
-  - `cmdDebtSweepApplyFix` — new MCP-layer call.
+  - `cmdColdEyesCrossDocDiff` (removed) — new MCP-layer call.
+  - `cmdDebtSweepApplyFix` (removed) — new MCP-layer call.
   - `resolveLaneFiles` (subsystem belt-and-braces) — folded in
     while we were here; the lane itself is parsed-set-validated, but
     per-file symlink-escape rejection now goes through the helper
@@ -299,7 +299,7 @@ spec-out-of-scope for the helper itself.
   same path resolves identically.
 - **PV-9 non-existent escape** (`nonexistent/../../etc/passwd`)
   → bad=true (lexical-cleanPath fallback rejects).
-- **PV-10 non-existent inside-root accept** (`new/file/path`)
+- **PV-10 non-existent inside-root accept** (`new_dir/new_file`)
   → bad=false (lexical-cleanPath fallback accepts), argvForm
   carries through.
 
@@ -325,8 +325,8 @@ Engine tests use a real tmpdir as `rootCanonical` (created via
 - **WI-4** Eight `PathValidation::validatePath(` call-sites in
   `remotecontrol.cpp`: `cmdWorkspaceSearch`, `cmdFileOutline`,
   `runLogOp`, `runDiffOp`, `resolveLaneFiles`,
-  `cmdIndieReviewCorroborate`, `cmdDebtSweepApplyFix`,
-  `cmdColdEyesCrossDocDiff`.
+  `cmdIndieReviewCorroborate`, `cmdDebtSweepApplyFix` (removed),
+  `cmdColdEyesCrossDocDiff` (removed).
 - **WI-5** `bad_lane` no longer appears as an anchor-reject code in
   `cmdWorkspaceSearch` (the string `"bad_lane"` may persist in other
   contexts — e.g. unknown-lane errors — but not next to the
@@ -351,7 +351,7 @@ remotecontrol.cpp. Both failure modes are loud.
   false` are unaffected.
 
 - **Engine-internal anchors retained.** `corroboratedFindingsFromDir`
-  / `crossDocDiffFromDir` keep their existing anchor checks even
+  / `crossDocDiffFromDir` (removed) keep their existing anchor checks even
   though the MCP layer now validates first. This is intentional:
   these engines are also called from non-MCP code paths (CI runners,
   the helper CLI), and removing the internal check would degrade

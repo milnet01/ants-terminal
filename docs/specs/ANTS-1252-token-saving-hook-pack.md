@@ -1,6 +1,6 @@
 # ANTS-1252 — token-saving hook pack
 
-**Status:** spec, ship-ready after cold-eyes pass 2 fix-pass.
+**Status:** shipped in 0.7.87.
 **Kind:** feature.
 **Source:** user-2026-05-12 (token-reduction priority; user note:
 "another CC session said hooks are free").
@@ -139,7 +139,7 @@ Side-effect-only. **Project-root sanity (INV-9)**: refuses to write
 `.ants-audit-pending` outside a recognised ants-project root.
 Backends to `ants-helper drift-check --repo-root <project>` (the
 ANTS-1116 v1 subagent already on the user's PATH after install) —
-not a separate `tools/audit/drift-check.sh` script, which would
+not a separate `tools/audit/drift-check.sh` script (not built), which would
 duplicate the helper. Exit 3 from `ants-helper` means drift detected
 → write the marker; exit 0 means clean → clear the marker; any
 other non-zero is logged to `~/.cache/ants-terminal/drift-check.log`
@@ -160,7 +160,7 @@ silent.
 
 `tools/install-hooks.sh`:
 
-1. **lstat target** (`~/.claude/settings.json`). If `S_ISLNK`,
+1. **lstat target** (`~/.claude/settings.json`). If it is a symlink (`[ -L "$target" ]` in the script),
    abort with a clear "settings.json is a symlink — resolve
    manually before installing" (INV-5 — closes S1252-1).
 2. **Backup with `cp --no-dereference`** to
@@ -171,10 +171,10 @@ silent.
    pointing at `~/.claude/hooks/ants-*.sh`). Marker fences via
    JSON-key sentinel — **not** `// BEGIN/END` comments, because
    `jq` strips JSON comments (M6 / INV-6).
-4. Write to **tmpfile** (`settings.json.tmp` in same dir for
+4. Write to **tmpfile** (`mktemp "${target}.XXXXXX"` in same dir for
    atomic-rename guarantees).
 5. **Validate the tmpfile BEFORE rename**: `jq -e 'type == "object"'
-   settings.json.tmp` (non-zero on a parse failure or an empty file;
+   "$tmp"` (non-zero on a parse failure or an empty file;
    ANTS-6488). The existing settings.json passes the same check before
    any merge runs. If validation
    fails, leave settings.json untouched and abort (INV-8 — closes

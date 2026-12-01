@@ -95,7 +95,7 @@ Key decisions:
 
 5. **Accessibility (per ANTS-1235 lessons):** the dialog uses
    `QTableWidget` (native Qt widget, exposes
-   `QAccessibleItemViewInterface`) — no HTML metadata fragility.
+   `QAccessibleTableInterface`) — no HTML metadata fragility.
    Column headers and cell text reach screen readers directly via
    `QAccessibleTableInterface`. The dialog itself gets
    `setWindowTitle(tr("Roadmap Keyboard Shortcuts"))` and
@@ -391,7 +391,7 @@ Assertions:
 - A new shortcut lands without updating `kRoadmapShortcuts` —
   surface a `ROADMAP` follow-up bullet.
 - A Qt 7 / Qt 6.10+ release changes the
-  `QTableWidget::QAccessibleItemViewInterface` contract — surface
+  `QTableWidget` `QAccessibleTableInterface` contract — surface
   a screen-reader regression check.
 - The user reports that `?` doesn't work on their keyboard layout
   — investigate whether `event->text()` carries `"?"` for the

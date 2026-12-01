@@ -291,25 +291,25 @@ the ANTS-1253 registry pattern AND the ANTS-1112 dual-surface
 convention:
 
 - **Implementation layer:** one `RemoteControl::cmdDebtSweepX`
-  method per tool (declared in `remotecontrol.h`, defined in
+  (removed in ANTS-5485) method per tool (declared in `remotecontrol.h`, defined in
   `remotecontrol.cpp` — see `mainwindow.cpp:3696-3700` /
   `remotecontrol.cpp:1885+` for the ANTS-1112 precedent).
 - **Registration layer:** one `m_claudeIntegration->registerToolProvider(name, lambda)`
   call per tool in `MainWindow::setupClaudeMcpProviders`, where
-  the lambda dispatches to the matching `m_remoteControl->cmdDebtSweepX(args)`.
+  the lambda dispatches to the matching `m_remoteControl->cmdDebtSweepX(args)` (removed in ANTS-5485).
 
 The dual-surface pattern is intentional: the `RemoteControl::cmdX`
 method is callable from the legacy Unix-socket IPC path AND from
 MCP via the lambda, with no code duplication. Spec § 6's
 `+~250 LoC` budget for `remotecontrol.{h,cpp}` covers the four
-`cmdDebtSweepX` methods; § 6's `+~100 LoC` budget for
+`cmdDebtSweepX` (removed in ANTS-5485) methods; § 6's `+~100 LoC` budget for
 `mainwindow.cpp` covers the four `registerToolProvider` lambdas.
 
 | Tool | Input | Output (envelope) |
 |---|---|---|
 | `debt_sweep_scan` | `{since?: "<ref>", categories?: ["code_drift", "test_coverage", "doc_drift", "packaging_drift"]}` (omitted = all) | `{ok, findings:[{category, detector_id, file, line, message, suggested_fix, auto_fixable}], total_findings, by_category:{code_drift: N, …}, since_resolved}` |
 | `debt_sweep_apply_fix` | `{detector_id, file, line, dry_run?}` (the triple uniquely identifies a Finding from the most recent scan; `dry_run` previews without writing — ANTS-2227) | `{ok, applied: bool, would_apply: bool, error_code?, error?}` — `ok` is true even when `applied` is false IF the engine returned a recognised no-op (`error_code == "file_changed"` or `"not_fixable"`); `ok` is false only on `error_code == "io_error"` (with `error` populated). |
-| `debt_sweep_defer` | `{deferred:[{category, detector_id, file, line, message}], date_iso?: <today>, release_block_heading?: <auto>}` | `{ok, block, allocated_ids, written: bool}` — `block` and `allocated_ids` are ALWAYS populated when `ok:true` (so a `written:false` caller can fall back to writing the block manually). `written:false` happens when `release_block_heading` is omitted AND `RoadmapFoldIn::findActiveReleaseHeading(projectPath)` returns empty (no recognisable release block) — this is NOT an error, just a not-yet-written state. `written:true` iff a heading was resolved AND `RoadmapFoldIn::insertBlock` succeeded. The standard `{ok:false, error, code}` envelope applies on hard failures (counter allocation IO error, malformed input). **ID-leak note:** `RoadmapFoldIn::allocateIds` bumps `.roadmap-counter` eagerly (before the heading-resolve / insertBlock attempt). When `written:false` the IDs are still reserved (a re-run won't double-allocate). The cost is the reserved-but-never-used slot in the ID space — same trade-off as ANTS-1111 § 2.5 documented for `audit_fold_in`. The handler does NOT roll back the counter on `written:false`; the allocated IDs stay live in the returned `block` so the caller can splice manually. |
+| `debt_sweep_defer` | `{deferred:[{category, detector_id, file, line, message}], date_iso?: <today>, release_block_heading?: <auto>}` (`release_block_heading` removed in ANTS-5485 with the verb) | `{ok, block, allocated_ids, written: bool}` — `block` and `allocated_ids` are ALWAYS populated when `ok:true` (so a `written:false` caller can fall back to writing the block manually). `written:false` happens when `release_block_heading` is omitted AND `RoadmapFoldIn::findActiveReleaseHeading(projectPath)` returns empty (no recognisable release block) — this is NOT an error, just a not-yet-written state. `written:true` iff a heading was resolved AND `RoadmapFoldIn::insertBlock` succeeded. The standard `{ok:false, error, code}` envelope applies on hard failures (counter allocation IO error, malformed input). **ID-leak note:** `RoadmapFoldIn::allocateIds` bumps `.roadmap-counter` eagerly (before the heading-resolve / insertBlock attempt). When `written:false` the IDs are still reserved (a re-run won't double-allocate). The cost is the reserved-but-never-used slot in the ID space — same trade-off as ANTS-1111 § 2.5 documented for `audit_fold_in`. The handler does NOT roll back the counter on `written:false`; the allocated IDs stay live in the returned `block` so the caller can splice manually. |
 | `debt_sweep_triage_prompt` | `{findings:[{category, detector_id, file, line, message}]}` (the LLM-shaped subset, caller-filtered) | `{ok, prompt, byte_count}` |
 
 **Project-path resolution.** All four tools resolve the active

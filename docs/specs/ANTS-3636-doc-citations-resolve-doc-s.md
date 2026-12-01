@@ -174,12 +174,13 @@ Folding an enumeration into a findings verb would either break `kinds`/`counts`
 or bury the payload. They share only `MarkdownScan`'s fence and code-span
 primitives (ANTS-3653 § 3).
 
-The nearer neighbour is `FeatureCoverage::runContractDocDriftCheck` — the
-`contract_doc_drift` audit lane — and the two are complementary.
-`contract_doc_drift` asks *does this identifier exist anywhere in the repo*;
+The nearer neighbour is `FeatureCoverage::runContractDocDriftStandardsCheck` and
+`runContractDocDriftSpecsCheck` — the `contract_doc_drift_standards` and
+`contract_doc_drift_specs` audit lanes — and the two are complementary.
+The `contract_doc_drift_*` lanes ask *does this identifier exist anywhere in the repo*;
 this verb asks *does the line this doc points at still say what the doc
 claims*. Neither subsumes the other: § 1's `mcpprojection.cpp:28` case passes
-`contract_doc_drift` cleanly, because `isFieldProjectionTool` still existed
+`contract_doc_drift_*` cleanly, because `isFieldProjectionTool` still existed
 then — just not there. ANTS-4524 has since deleted it outright, which the
 example survives: the distinction it draws is between a name existing and a
 line still saying what a doc claims. A divergence recorded, not a duplication to resolve.
@@ -453,7 +454,7 @@ only the filtered list is misreading rather than mis-served.
 This is the ROADMAP bullet's `stale[]`, reshaped as a filter over one array plus
 unfiltered counts so the healthy majority stays addressable in the same call,
 and broader than the bullet's "missing or out of range" — it keeps anchor drift
-too. The bullet's sketch keys are renamed: `cited_path` → `path`, `cited_line` →
+too. The bullet's sketch keys are renamed: `cited_path` (not built) → `path`, `cited_line` (not built) →
 `start_line`, and the boolean `exists` → the seven-valued `status` (a boolean
 cannot separate a dead file from an ambiguous basename from a line past EOF).
 

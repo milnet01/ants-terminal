@@ -1,6 +1,6 @@
 # ANTS-3600 — Audit lane: contract-doc literal-drift catcher
 
-**Status:** accepted (2026-07-24) — user sign-off; cold-eyes loops 1–7 folded; scope resolved to both dirs (§ Open questions).
+**Status:** shipped in 0.7.102 (2026-08-05).
 **Kind:** enhancement.
 **Source:** ROADMAP.md ANTS-3600 (in-session-2026-07-24, ANTS-3598/3599 follow-up).
 **Blocked by:** ANTS-3603 (shared fence-aware markdown scanner — its `src/markdownscan.h` interface is defined in ANTS-3601 § 2.2; there is no separate ANTS-3603 spec doc).
@@ -92,7 +92,7 @@ follows `spec_code_drift` (`auditdialog.cpp:474`) exactly.
   written, so the lane did not fire there (ANTS-3605, § 6).
 
   **Amended 2026-09-09 (ANTS-3849):** that gap has since been closed —
-  `AuditRunner::runAudit` carries a `kInProcessLanes` table, and both new ids
+  `AuditRunner::runAudit` calls the `inProcessLanes()` table, and both new ids
   are registered in it. So the lanes now fire headlessly as well as from the
   dialog, and a registration change has to be made in BOTH places or the two
   surfaces disagree about which lanes exist.

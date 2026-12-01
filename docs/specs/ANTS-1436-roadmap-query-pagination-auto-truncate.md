@@ -3,7 +3,7 @@
 **Status:** shipped 2026-05-16 (commit f9647bc; `src/paginationengine.{h,cpp}`
 + `cmdRoadmapQuery` offset/limit; tests `tests/features/roadmap_query_pagination/`).
 **Amendment (2026-10-12, ANTS-5651):** INV-9 makes an explicit `limit` a
-cap, cut by bytes. Not yet built.
+cap, cut by bytes. Built (ANTS-5651).
 **Kind:** perf.
 **Lanes:** `remotecontrol` (`cmdRoadmapQuery`), MCP tool descriptor.
 **Source:** vestige-cc-feedback-2026-05-16.
@@ -81,7 +81,8 @@ existing hygiene pattern. Negative offset, or limit < 1 → bad_args.
 ### Auto-truncate path
 
 When caller does NOT supply `limit` and the response would exceed
-the soft cap, server picks a smaller `effective_limit` to keep the
+the soft cap, server picks a smaller page size (`effective_limit`, not built as a
+field; the envelope's `limit` carries it) to keep the
 response under cap. Algorithm (measure-then-cut, not estimate):
 
 1. After filtering (status + rollup-removal), serialize the
@@ -114,8 +115,8 @@ estimate. A 180 B/bullet multiplier would auto-truncate at ~113
 bullets when the real payload could fit ~190. Measure-then-cut
 costs ~1 ms on a 75 KB payload and is exact.
 
-`effective_limit` is the auto-picked `n` OR the caller's explicit
-`limit`. Auto-pick only fires when the caller omitted `limit`. An
+`effective_limit` (not built; the envelope's `limit` carries the value)
+is the auto-picked `n` OR the caller's explicit `limit`. Auto-pick only fires when the caller omitted `limit`. An
 explicit `limit` (clamped to [1, 500]) is a cap, not a promise: the
 page holds at most `limit` rows, cut further by INV-9.
 
@@ -256,8 +257,9 @@ if (!offsetVal.isUndefined() && !offsetVal.isDouble()) {
   - INV-7: filter order — status/rollup runs before pagination.
   - INV-8: bad_args refusal on each invalid input shape.
   - INV-9: explicit limit bounds the page, then the byte cut trims it.
-    `Inv9ExplicitLimitHonoured` and `Inv9LimitClampedTo500` assert the
-    old whole-page behaviour and are rewritten: the clamp test uses rows
+    `Inv9ExplicitLimitHonoured` (removed; replaced by
+    `Inv9ExplicitLimitCutToSoftCap`) and `Inv9LimitClampedTo500` asserted the
+    old whole-page behaviour; the latter is rewritten: the clamp test uses rows
     small enough that 500 fit under the budget, and a large-row case
     checks `truncated`, `next_offset` and no downshift.
 

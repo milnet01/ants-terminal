@@ -1,6 +1,6 @@
 # ANTS-1283 — `session_memory` MCP key-value store
 
-**Status:** spec draft, pre cold-eyes (2026-05-14). Loop log at end (§ 11).
+**Status:** shipped in 0.7.92. Loop log at end (§ 11).
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1283 (line in `🔌 MCP ergonomics — caller polish`
 block).
@@ -292,15 +292,15 @@ empty store — the next `set` will overwrite with a clean state. INV-11.
 
 | ID | Name | Asserts |
 |---|---|---|
-| ENG-1 | `CwdHashDeterminism` | same cwd → same hash, different cwd → different hash |
-| ENG-2 | `KeyValidationAcceptsCanonical` | accepts `[A-Za-z0-9._-]`, length 1–64 |
-| ENG-3 | `KeyValidationRejectsBadChars` | rejects `/`, `..`, control chars, length 0 and 65 |
+| ENG-1 | `CwdHashIsDeterministicAndHexSixteen` | same cwd → same hash, different cwd → different hash |
+| ENG-2 | `ValidKeyAcceptsCanonicalAlphabet` | accepts `[A-Za-z0-9._-]`, length 1–64 |
+| ENG-3 | `ValidKeyRejectsOutOfBand` | rejects `/`, `..`, control chars, length 0 and 65 |
 | ENG-4 | `GetOnEmptyStoreReturnsNotFound` | new store → get → `ok:true, found:false` |
 | ENG-5 | `SetThenGetRoundTrip` | set k=v, get k returns v |
 | ENG-6 | `DeleteRemovesKey` | set k, delete k, get k → not found |
 | ENG-7 | `ListReturnsKeysOnly` | values absent from list response |
-| ENG-8 | `CapEnforced` | set that would push store past 100 KiB → `cap_exceeded` |
-| ENG-9 | `ValueCapEnforced` | value > 16 KiB → `bad_value` |
+| ENG-8 | `TotalStoreCapEnforced` | set that would push store past 100 KiB → `cap_exceeded` |
+| ENG-9 | `PerValueCapEnforced` | value > 16 KiB → `bad_value` |
 | ENG-10 | `CorruptStoreTreatedAsEmpty` | mangled JSON on disk → load returns `{}`, set succeeds |
 
 Tests use `QTemporaryDir` for the base directory; no `~/.cache/`
