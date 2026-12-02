@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7213 -->
+<!-- ants-roadmap-id-high-water: ANTS=7214 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -70957,7 +70957,7 @@ minor tag (next: pre-0.8.0).
   Source: in-session-2026-11-26, found during ANTS-6914.
   Lanes: claude-integration.
 
-- 📋 [ANTS-7205] **Make e2e_smoke case 1 (terminal echo) reliable in the push gate's CI image.**
+- ✅ [ANTS-7205] **Make e2e_smoke case 1 (terminal echo) reliable in the push gate's CI image.**
   Case 1 sends `echo ANTS_E2E_$((6*7))_OK` and waits 15 s
   (E2E_TEXT_WAIT_S) for the output. It failed in the gate's ubuntu 24.04
   image on c0712107 (12:12) and 2bfe4de3 (14:46) with "sentinel not in
@@ -70967,6 +70967,12 @@ minor tag (next: pre-0.8.0).
   the wait or the test.
   **Layman:** One quick end-to-end test sometimes fails before a push, though nothing is broken.
   Lanes: e2e.
+  Shipped 2026-12-02 (03c11759). Cause: launch_e2e returned when the
+  socket answered, before the window's first resize; bash's prompt
+  redraw on that resize erased the output typed into the pre-layout 18x5
+  grid. launch_e2e now waits for a settled grid at least E2E_MIN_COLS
+  wide. Probe: output lost in 4 of 5 runs before, kept in 20 of 20
+  after.
   Kind: fix.
   Source: push gate 2026-12-02.
 
@@ -70981,6 +70987,18 @@ minor tag (next: pre-0.8.0).
   **Layman:** Some roadmap actions could not be used from Claude Code because their options were hidden from it.
   Kind: fix.
   Source: session 374, 2026-12-02.
+
+- 📋 [ANTS-7214] **Start a new tab's shell at the window's laid-out size, so the first resize after launch cannot erase its early output.**
+  The first tab's shell starts in the constructor, before the window is laid out, in an 18x5 grid
+  (measured 2026-12-02, offscreen). The window grows moments later; the grid re-wraps, and bash's
+  resize redraw (\r ESC[K, then \r ESC[A ESC[K once per extra prompt row at the old width) erases
+  the rows just above the prompt. Anything the shell printed in that window is lost: a probe typing
+  8 lines right after launch lost all of them in 4 of 5 runs. Options: size the grid from the
+  window's intended geometry before startShell, or defer startShell until the first real resize.
+  ANTS-7205 worked around it in the e2e harness only.
+  **Layman:** Text printed in the first instant after the terminal opens could vanish when the window took its proper size.
+  Kind: fix.
+  Source: ANTS-7205 investigation, 2026-12-02.
 
 ### 🐛 Regressions + UX gaps reported post-0.7.55 (user, 2026-04-28)
 
