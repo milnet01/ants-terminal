@@ -101467,7 +101467,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: test.
   Source: ANTS-6958-6974 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7114] **spec_lint and spec_log apply the fence and heading rules invariantsSection uses in three more places.**
+- ✅ [ANTS-7114] **spec_lint and spec_log apply the fence and heading rules invariantsSection uses in three more places.**
   Found by the ANTS-6972 helper. (1) spec_lint's Layman-absorbed check treats any # line (#tag) as ending the field, where headerField reads it as value. (2) append_inv's more-than-one-Invariants guard counts every ## heading containing the word, so '## Why these invariants matter' refuses. (3) isHeaderBlockEnd and headerField ignore fences, unlike checkHeaderBlock.
   **Layman:** The spec tools read a few more corners of a spec the same way.
   Kind: fix.
