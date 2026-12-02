@@ -140,7 +140,7 @@ Side-effect-only. **Project-root sanity (INV-9)**: refuses to write
 `.ants-audit-pending` outside a recognised ants-project root.
 Backends to `ants-helper drift-check --repo-root <project>` (the
 ANTS-1116 v1 subagent already on the user's PATH after install) —
-not a separate `tools/audit/drift-check.sh` script (not built), which would
+not a separate drift-check script (never built), which would
 duplicate the helper. Exit 3 from `ants-helper` means drift detected
 → write the marker; exit 0 means clean → clear the marker; any
 other non-zero is logged to `~/.cache/ants-terminal/drift-check.log`
