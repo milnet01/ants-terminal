@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7236 -->
+<!-- ants-roadmap-id-high-water: ANTS=7237 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -94480,7 +94480,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: perch-feedback-2026-11-30 (perch full review).
   Lanes: mcp-roadmap-query-log.
 
-- 📋 [ANTS-7233] **mcp-orientation.sh gives its cheat-sheet to a Claude Code session the ants MCP server reaches outside an Ants Terminal tab.**
+- ✅ [ANTS-7233] **mcp-orientation.sh gives its cheat-sheet to a Claude Code session the ants MCP server reaches outside an Ants Terminal tab.**
   The hook prints nothing unless ANTS_MCP_SOCKET names a socket, which
   only an Ants Terminal tab sets. Hearth (Agent SDK, launched from the KDE
   menu) connects the user-scope ants server, 87 tools, and gets no
@@ -101948,6 +101948,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: self-found-2026-12-02 (ANTS-7183 doc check).
   Lanes: doc-engines.
+
+- 📋 [ANTS-7237] **ANTS-1897's spec gives INV-1, INV-3, INV-6 and INV-8 a test clause and states how the hook reaches a running terminal.**
+  spec_lint on docs/specs/ANTS-1897-ants-mcp-discoverability-sessionstart.md
+  (2026-12-02): invariant_no_test for INV-1, INV-3, INV-6, INV-8, and
+  missing_section ## Reload. The tests exist for most (Inv1.IdempotentRewrite,
+  Inv3.*, Inv6.SelectionHintCoverage); INV-8's latch has none. The Reload
+  answer: the script is rewritten at each terminal start and re-read at each
+  Claude Code session start.
+  **Layman:** A design document is missing a few 'how this is tested' notes and its reload section.
+  Kind: doc-fix.
+  Source: self-found-2026-12-02 (ANTS-7233 spec_lint).
+  Lanes: hook-pack.
 
 ### Readability (2026-11-06 review)
 
