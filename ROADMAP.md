@@ -101905,7 +101905,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-12-02 (ANTS-7030 fix).
   Lanes: review-engines.
 
-- 📋 [ANTS-7232] **A Kitty image given r= but no c= keeps its pixel width, which is then drawn as that many cells.**
+- ✅ [ANTS-7232] **A Kitty image given r= but no c= keeps its pixel width, which is then drawn as that many cells.**
   handleApc's placement: r= sets cellHeight and, with no c=, clears
   pixelSized, so cellWidth (still the image's pixel width) is read as
   cells by paintInlineImages and by deleteKittyPlacements. Derive the
