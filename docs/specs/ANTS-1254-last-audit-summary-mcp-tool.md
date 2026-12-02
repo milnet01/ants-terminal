@@ -139,7 +139,7 @@ struct AuditSummaryFinding {
     QString level;           // "error" / "warning" / "note"
     QString severity;        // "BLOCKER" / "CRITICAL" / "MAJOR" / "MINOR" / "INFO"
     QString ruleId;
-    QString file;            // SARIF artifactLocation.uri (as-is; INV-7)
+    QString file;            // decoded artifactLocation path (INV-7)
     int     line          = 0;
     QString message;
     int     confidence    = -1;
@@ -179,15 +179,14 @@ Body (sketch):
    caller distinguishes parse vs read by checking
    `QFile::exists()` + reading size first; alternative is two
    wrappers. Picked: `summariseSarif` returns `nullopt` and the
-   caller in `remotecontrol.cpp` knows the discovery succeeded so
+   caller in `remotecontrol_state.cpp` knows the discovery succeeded so
    the failure must be parse.
 3. **Build the rule index first.** Walk
    `runs[0].tool.driver.rules[]` and key `properties.severity`
    (uppercase string — same 5 labels emitted by
    `auditdialogdetail::severityLabel` in `auditdialog.cpp`) by
-   `rule.id`. The engine carries its own copy of the
-   enum→string map because `severityLabel` in the dialog is `static`
-   (file-local) and not callable from `auditengine.cpp`. This is the
+   `rule.id`. The engine keeps no enum→string map: it reads the
+   uppercase string straight from each rule. This is the
    only place severity lives in current emit
    (the rule catalogue in `AuditDialog::exportSarif`); results don't carry it. Ignore
    `runs[1..]` (current emit is single-run; INV-1 sets the
@@ -245,13 +244,13 @@ Body (sketch):
 2. Validate `severity_floor` (default `"warning"`); on miss →
    `bad_severity_floor`.
 3. Discover latest SARIF: scan
-   `resolveRootCanonical(m_main) + "/.audit_cache"` for
+   `AuditCacheDir::path(resolveRootCanonical(m_roots, req))` for
    `audit-*.sarif`, pick the **lexicographically-largest filename**
    (timestamps are sortable). `audit-YYYYMMDD-HHmmss.sarif` →
    byte-string sort = chronological. Empty dir / no matches →
    `not_audited`. `resolveRootCanonical()` is the existing helper
-   (`remotecontrol.cpp:1038`) used by ANTS-1248/1249/1250/1251 — same
-   per-tab `shellCwd()` semantics.
+   (`rcdetail::resolveRootCanonical`) used by ANTS-1248/1249/1250/1251:
+   the request's `caller_cwd` when present, else the focused tab's root.
 4. mtime cache hit: if `path == m_auditSummaryPath` AND mtime ==
    cached AND `topN == m_auditSummaryCachedTopN` AND `floor ==
    m_auditSummaryCachedFloor` → build the wire envelope from
@@ -266,11 +265,10 @@ Body (sketch):
    floor)`; on `nullopt` → `parse_failed`.
 6. Update cache members; build response envelope; return.
 
-`resolveRootCanonical(MainWindow*)` already exists in
-`remotecontrol.cpp:1038` and is used by every sibling MCP read-tool
-(ANTS-1248/1249/1250/1251). It calls
-`m_main->currentTerminal()->shellCwd()` so the tool naturally inherits
-the focused-tab gate.
+`rcdetail::resolveRootCanonical(roots, req)` is used by every sibling
+MCP read-tool (ANTS-1248/1249/1250/1251). It anchors on the request's
+`caller_cwd` when present, and otherwise on the focused tab, so the tool
+follows the same root rule.
 
 ### 3.3 Wiring (post-ANTS-1253 surface)
 
@@ -329,10 +327,14 @@ m_claudeIntegration->registerToolProvider("last_audit_summary",
   silently overwrites the first. The tool surfaces whatever ends up
   at the lexicographic max; the cache (INV-2, mtime-keyed)
   invalidates correctly because the second write resets mtime.
-- **INV-7.** `top_findings[].file` is whatever SARIF carries in
-  `artifactLocation.uri` (typically project-relative; auditdialog
-  does not absolutise — `AuditDialog::exportSarif` passes `f.file` to
-  `AuditEngine::sarifArtifactLocation`, which percent-encodes it). The tool does **not** rewrite paths — caller resolves
+- **INV-7.** `top_findings[].file` is the path the finding was exported
+  from. `AuditDialog::exportSarif` passes `f.file` to
+  `AuditEngine::sarifArtifactLocation`, which percent-encodes it: a
+  relative path carries `uriBaseId` `%SRCROOT%`, an absolute one becomes
+  a `file://` uri. `summariseSarif` reads it back through
+  `AuditEngine::sarifLocationPath`, which decodes those two forms and
+  returns any other uri as-is. The tool does **not** absolutise or
+  otherwise change the path — caller resolves
   against `cwd`.
 - **INV-8.** `severity_floor` validation runs **before** disk
   scanning. Saves a `readdir` on the bad-input path. Comparison is
@@ -389,7 +391,7 @@ NFS / sshfs paths inflate every step in this list).
 | `src/auditdialog.cpp` | Includes `auditdialog.h`. |
 | `src/settingsdialog.cpp` | Direct `#include "auditengine.h"`. |
 | `src/remotecontrol.h` | New `cmdLastAuditSummary` decl + cache members; `mutable AuditEngine::AuditSummary m_auditSummaryCache` requires `#include "auditengine.h"` here (forward-decl insufficient — value member). |
-| `src/remotecontrol.cpp` | New body. |
+| `src/remotecontrol_state.cpp` | New body. |
 | `src/main.cpp` | Transitive: includes `remotecontrol.h` → also picks up `auditengine.h`. |
 | `src/claudeintegration.cpp` | One new `tools/list` entry. |
 | `src/mainwindow.cpp` | Includes `auditdialog.h` (transitive `auditengine.h`) and `remotecontrol.h`; plus the new `registerToolProvider("last_audit_summary", …)` call. |
@@ -419,7 +421,7 @@ plus the second-order fan-out via `auditdialog.h`.
 | `src/auditengine.h` | `struct AuditSummary` + `summariseSarif` decl | ~25 |
 | `src/auditengine.cpp` | `summariseSarif` body + sort-key helper | ~80 |
 | `src/remotecontrol.h` | 1 public method + 5 cache members | ~10 |
-| `src/remotecontrol.cpp` | `cmdLastAuditSummary` body + helpers | ~70 |
+| `src/remotecontrol_state.cpp` | `cmdLastAuditSummary` body + helpers | ~70 |
 | `src/claudeintegration.cpp` | 1 `tools/list` entry (no new dispatch — 1253 registry) | ~12 |
 | `src/mainwindow.cpp` | 1 `registerToolProvider` lambda | ~10 |
 | `tests/features/mcp_last_audit_summary/` (new) | spec.md + test (10 INVs) | ~190 |
@@ -440,7 +442,7 @@ runtime cost is unchanged.
 | SARIF emit format drifts (auditdialog refactor) | Feature test asserts on a **fixture SARIF** (committed) — drift in the emit shape flips a separate red, not this tool's silent. |
 | `.audit_cache` dir grows unbounded over months | Out of scope here; surface in `/debt-sweep` or in auditdialog (rotate-by-count). This tool only reads. |
 | Stale cache survives a re-run with same filename | Cache is keyed on mtime (INV-2); a second same-second write resets mtime, invalidating the cache (INV-6). |
-| User runs audit on project A, queries from project B | `resolveRootCanonical(m_main)` reads the focused tab's `shellCwd()` — same per-tab gate as ANTS-1251; no cross-tab leak. |
+| User runs audit on project A, queries from project B | `resolveRootCanonical(roots, req)` anchors on the caller's `caller_cwd`, so project B reads its own `.audit_cache`; no cross-tab leak. |
 | SARIF file mode != 0600 (older audit run) | INV-5 narrative still holds (UDS gate is the real fence); tool reads whatever the FS hands it. |
 | Empty `runs[]` SARIF | INV-10: `not_audited`. |
 | Caller passes negative `top_n` | Clamp to 0 (returns empty `top_findings[]`, `counts` still populated — useful for "are there any?" probes). |
