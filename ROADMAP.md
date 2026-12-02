@@ -109301,7 +109301,7 @@ asked for them to ship in 0.8.0.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: diagnostics-logging, audit-engine.
 
-- 📋 [ANTS-6881] **Run git in auditscope.cpp through one runner that checks the exit status the same way for all three callers.**
+- ✅ [ANTS-6881] **Run git in auditscope.cpp through one runner that checks the exit status the same way for all three callers.**
   runGitRaw, runGitSucceeds and runGit each start git, wait and kill
   on timeout. Only runGit checks exitStatus() != NormalExit, so the
   other two can read a crashed git as success (runGitRaw and
@@ -109309,6 +109309,9 @@ asked for them to ship in 0.8.0.
   exit status and stdout. Pinned: test_audit_run_since_last_run's
   Inv9PureHelpersDoNotSpawnGit matches QProcess in auditscope.cpp.
   Group dup:40464e258cca. Lane B.
+  2026-12-02: already done by ANTS-6586 (bd351a07, 2026-11-25): execGit
+  in auditscope.cpp is the one runner; runGitRaw, runGitSucceeds and
+  runGit all read its exit-status check. No change needed.
   **Layman:** Three copies of the code that runs git disagree on whether a crashed git counts as success.
   Kind: fix.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
@@ -109403,7 +109406,7 @@ asked for them to ship in 0.8.0.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: claude-integration.
 
-- 📋 [ANTS-6888] **Give every MCP tool's input schema additionalProperties:false, as mcp-tools.md's schema-hygiene rule requires.**
+- ✅ [ANTS-6888] **Give every MCP tool's input schema additionalProperties:false, as mcp-tools.md's schema-hygiene rule requires.**
   Measured 2026-11-22 with build/ants-mcpd tools/list: 23 tools lack
   it, among them workspace_search, roadmap_query, feedback_query,
   feedback_log, spec_log, get_text, file_outline and git_state.
@@ -109412,17 +109415,25 @@ asked for them to ship in 0.8.0.
   does not declare, or the client will start refusing it. Add a
   tools/list test that every tool is strict. Found by lane C at
   claudeintegration_docs.cpp (feedback_query).
+  2026-12-02: already done by ANTS-6934 (2153eec0, 2026-11-25):
+  claudeintegration.cpp sets additionalProperties:false on every
+  non-empty inputSchema in one place;
+  McpUndeclaredArgsRefused.Inv8EveryListedSchemaIsStrict locks it. No
+  change needed.
   **Layman:** Some of the server's tools do not tell the client to reject unknown arguments, which the project's own rule says every tool must.
   Kind: fix.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: claude-integration.
 
-- 📋 [ANTS-6889] **Use cppre::optimized for every precompiled regex in fileoutline.cpp.**
+- ✅ [ANTS-6889] **Use cppre::optimized for every precompiled regex in fileoutline.cpp.**
   About 25 hand-rolled static QRegularExpression blocks call
   optimize() themselves; cppre::optimized already exists and some
   rxCpp* use it. test_mcp_file_outline checks .optimize() appears in
   the source, which the helper keeps. Groups dup:388efd314a34,
   dup:d69927dd14de. Lane C, graded one edit.
+  2026-12-02: already done by ANTS-6592 (476028de, 2026-11-26):
+  cppre::optimized is the only .optimize() call in fileoutline.cpp. No
+  change needed.
   **Layman:** One file builds its search patterns two different ways; using the existing helper everywhere leaves one way to copy.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
