@@ -134,9 +134,9 @@ plus 11 `else if (toolName == "X" && m_XProvider)`) collapse to:
 }
 ```
 
-The `get_session_info` branch (lines 1563-1572 today) stays inline —
+The `get_session_info` branch stays inline —
 it's the only tool that reads `ClaudeIntegration`'s own private state
-(`m_state`, `m_currentTool`, `m_contextPercent`, `m_touchedFiles`,
+(`m_state`, `m_currentTool`, `m_contextPercent`, `m_editedFiles`,
 `m_activeSessionId`) rather than delegating outward. Routing it through
 the registry would require capturing `this` in a self-referential
 lambda registered on itself — adds noise without consolidation gain.
@@ -218,8 +218,7 @@ void ClaudeIntegration::registerToolProvider(
 Rewrite the `tools/call` `(else )?if (toolName == ...)` chain at
 `claudeintegration.cpp:1554-1646`:
 - The 12 outward-delegate branches collapse to a single registry
-  lookup (§2.3); the `get_session_info` inline branch (lines 1563-1572
-  today) stays as-is. Post-refactor the chain has two `if`-style
+  lookup (§2.3); the `get_session_info` inline branch stays as-is. Post-refactor the chain has two `if`-style
   entries: one inline `if`/`else if` for `get_session_info`, one
   `else if (auto it = m_toolProviders.find(toolName); …)` for
   everything else. The surrounding `tools/call` envelope (lines

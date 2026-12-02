@@ -161,7 +161,7 @@ closes the first block, and the next anchor opens the second.
 
 - `RemoteControl::cmdRecentErrors(const QJsonObject &req) ->
   QJsonDocument`, declared public in `remotecontrol.h` next to
-  `cmdGetText`; defined in `remotecontrol.cpp` with an `ANTS-1301`
+  `cmdGetText`; defined in `remotecontrol_terminal.cpp` with an `ANTS-1301`
   anchor comment. Resolves the target terminal with the **same chain
   as `cmdGetText`** (ANTS-1392): explicit `tab` (int) →
   `terminalAtTab`; else `caller_cwd` → `terminalForCaller` (falls
@@ -171,11 +171,8 @@ closes the first block, and the next anchor opens the second.
   passed through to `Options.maxResults` (the lib clamps: ≤ 0 →
   default 50, > 1000 → 1000); like `lines`, it is clamped, never
   refused. When no terminal resolves it refuses with
-  `code:"no_window"`. Note `cmdGetText`
-  emits this same condition codeless (`{ok:false, error}`);
-  `recent_errors` copies the resolution *logic* but upgrades the
-  refusal *envelope* to carry the structured code per
-  `mcp-error-codes.md`.
+  `code:"no_window"`, per `mcp-error-codes.md`. `cmdGetText` refuses
+  the same way: both resolve through `terminalForRequest`.
 - MCP-only (mirrors `get_scrollback`): **no** IPC `dispatch()` branch
   and **no** `CLAUDE.md` `remotecontrol` verb-list line — unlike
   `get-text`, which has both. Registered in
@@ -240,8 +237,8 @@ dispatcher does not force `caller_cwd_required`.
 | 6 | Patterns compile once at process scope (`static const` + `.optimize()`); they carry no caller-supplied text, so process-static is sound. |
 | 7 | `errors[]` is in scrollback order (oldest→newest). When capped at `maxResults` (default 50), the **last** `maxResults` are kept (newest), `truncated:true` is set, and `errorsTotal` carries the pre-cap total. |
 | 8 | `ErrorEntry.file`/`line`/`column` are emitted only when non-empty/non-zero in the wire envelope. |
-| 9 | `cmdRecentErrors(const QJsonObject&) -> QJsonDocument` declared public in `remotecontrol.h` next to `cmdGetText`; defined in `remotecontrol.cpp` with an `ANTS-1301` anchor comment. |
-| 10 | `cmdRecentErrors` resolves the terminal with the same chain as `cmdGetText` (explicit `tab` int → `terminalAtTab`; else `caller_cwd` → `terminalForCaller` → focused fallback), reads `recentLogicalOutput(lines)` (default 500, clamp 1..10000), and refuses with `code:"no_window"` when no terminal resolves or `tab` indexes a missing tab. (`cmdGetText` emits this condition codeless; `recent_errors` adds the structured code.) |
+| 9 | `cmdRecentErrors(const QJsonObject&) -> QJsonDocument` declared public in `remotecontrol.h` next to `cmdGetText`; defined in `remotecontrol_terminal.cpp` with an `ANTS-1301` anchor comment. |
+| 10 | `cmdRecentErrors` resolves the terminal with the same chain as `cmdGetText` (explicit `tab` int → `terminalAtTab`; else `caller_cwd` → `terminalForCaller` → focused fallback), reads `recentLogicalOutput(lines)` (default 500, clamp 1..10000), and refuses with `code:"no_window"` when no terminal resolves or `tab` indexes a missing tab. (`cmdGetText` refuses the same way.) |
 | 11 | `MainWindow::setupClaudeMcpProviders` registers `recent_errors` via `registerToolProvider` delegating to `cmdRecentErrors`, with the `kRcUnavailable` fallback when `m_remoteControl` is null. |
 | 12 | `callerCwdContractFor` classifies `recent_errors` as `TabSpecific` (explicit branch — ANTS-1417 coverage), matching `get_text` / `get_scrollback`. |
 | 13 | `kindForName` classifies `recent_errors` as `"terminal"` (it reads terminal scrollback) — branch added before the fall-through default (ANTS-1567 INV-3 coverage). |

@@ -78,3 +78,5 @@ No CRITICAL, no HIGH; **no loop-1..5 finding resurfaced.** Both reviewers indepe
 Dismissed (INFO / verified false): no-TOC and no-inline-empty-set-example (genre nits); ANTS-2154 attribution of the spill seam (the seam exists exactly as described — non-load-bearing). Code-side open questions carried (not doc fixes): confirm at implementation that the cache-populate path sets `headline_oneline` and `lanes` on every object unconditionally (loop-1 verified `headline_oneline`; `lanes` always-present is the remaining build-ordering assumption INV-1/§2.2 lean on), and that the all-bullet token sets are built once for ✅ items too.
 
 **Loop closed at loop 6** — convergence to polish-only confirmed across two consecutive HIGH/CRITICAL-free passes (loops 5 and 6); spec marked **accepted**, ready to implement.
+
+**impl-7105** — 2026-12-02 — correction; no reviewer dispatched (ANTS-7105). The helper notes now name `rcdetail::rcExtractGateNote` in `remotecontrol_roadmap_query.cpp` and `rcdetail::rcHeadlineJaccard` in `remotecontrol.cpp`; neither is static. No invariant or test changed.
