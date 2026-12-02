@@ -101137,7 +101137,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: terminal-grid.
 
-- 📋 [ANTS-7036] **Make ants-osc133-sign and the grid trim the OSC 133 key the same way.**
+- ✅ [ANTS-7036] **Make ants-osc133-sign and the grid trim the OSC 133 key the same way.**
   The signer drops only one trailing newline; the grid trims all
   leading and trailing whitespace. Generated keys are hex, so low risk.
   **Layman:** The command-mark signer and checker disagree about spaces at the end of the key.
