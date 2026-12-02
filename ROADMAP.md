@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7239 -->
+<!-- ants-roadmap-id-high-water: ANTS=7240 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -101205,9 +101205,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-7041] **Test the mouse report bytes in mouse_report_double_click now that encodeMouseReport exists.**
+- 🚫 [ANTS-7041] **Test the mouse report bytes in mouse_report_double_click now that encodeMouseReport exists.**
   Its spec says the report bytes cannot be tested without a PTY;
   TerminalWidget::encodeMouseReport (ANTS-6654) makes them testable.
+  Premise false (checked 2026-12-02): a double-click reaches
+  encodeMouseReport only through sendMouseEvent, which returns at
+  hasPty() with no PTY, and mouse_report_encoding already tests the
+  encoder. The spec note now says so (fc67082c). A PTY-write capture for
+  tests is filed as an idea.
   **Layman:** A test note says something can't be tested that now can.
   Kind: test.
   Source: helper follow-ups 2026-11-28.
@@ -101995,6 +102000,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: self-found-2026-12-02 (ANTS-7231 doc check).
   Lanes: review-engines.
+
+- 💭 [ANTS-7240] **Let tests capture what TerminalWidget writes to its PTY.**
+  Every write path stops at hasPty() when no PTY is attached, so a test cannot see the bytes a mouse report, a paste or a menu action sends. A capture hook would let mouse_report_double_click check the report a double-click sends (ANTS-7041) and catch a regression like ANTS-7039. It touches every hasPty() gate, so it is an idea until picked.
+  **Layman:** Tests could check the exact bytes a click or a menu action sends to the program, which they cannot today.
+  Kind: test.
+  Source: ANTS-7041 premise check 2026-12-02.
+  Lanes: terminal-widget.
 
 ### Readability (2026-11-06 review)
 
