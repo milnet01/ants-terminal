@@ -383,6 +383,9 @@ static EditResult appendTableRow(QStringList lines, int headerLine, int sepLine,
     for (const QString &c : cells) {
         QString e = c;
         e.replace(QLatin1Char('|'), QStringLiteral("\\|"));
+        // ANTS-7031 — a carriage return breaks the row as a line feed does.
+        e.replace(QStringLiteral("\r\n"), QStringLiteral("<br>"));
+        e.replace(QLatin1Char('\r'), QStringLiteral("<br>"));
         e.replace(QLatin1Char('\n'), QStringLiteral("<br>"));
         escaped.append(e);
     }
@@ -727,6 +730,11 @@ QString loopLogPointer(const QString &content) {
 
 EditResult appendInv(const QString &content, const QString &invId,
                      const QString &body, const QString &test) {
+    // ANTS-7031 — the id and body share the bullet line; `test` is written
+    // one indented line per line, so its line breaks are its form.
+    for (const QString &e : {lineBreakError(QStringLiteral("inv_id"), invId),
+                             lineBreakError(QStringLiteral("body"), body)})
+        if (!e.isEmpty()) return fail(QStringLiteral("bad_args"), e);
     bool ewn = false;
     QStringList lines = toLines(content, ewn);
 

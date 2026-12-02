@@ -118,7 +118,8 @@ QString loopLogPointer(const QString &content);
 // non-empty; ANTS-6833) at the end of the Invariants
 // section SpecParse::invariantsSection finds (ANTS-6972). Never renumbers.
 // `bad_args` when `invId` is already an invariant — one the parser reads in
-// that section, or a table-row anchor there (ANTS-5100);
+// that section, or a table-row anchor there (ANTS-5100), or when `invId` or
+// `body` holds a line break (ANTS-7031);
 // `unrecognised_format` when there is no Invariants section, or more than
 // one `## ` heading containing "Invariants".
 EditResult appendInv(const QString &content, const QString &invId,

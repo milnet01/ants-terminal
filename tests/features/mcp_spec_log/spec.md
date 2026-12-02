@@ -85,3 +85,8 @@ Invariants exercised (docs/specs/ANTS-1963-spec-log-mcp-tool-write.md §3 / §6)
   on its own indented line. A body or test already ending in "." gets no
   second one, and a test that names its own `*Test:*` gets no second.
   *Test:* `Ants6833AppendInvTestClauseOnItsOwnLine`.
+- T23 — (ANTS-7031) append_inv refuses `bad_args` when `inv_id` or
+  `body` holds a line break, and writes nothing; `test` keeps its
+  one-line-per-clause form. A table cell's carriage return, alone or before a
+  line feed, becomes `<br>` as a line feed does.
+  *Test:* `Ants7031LineBreakInAnInvOrCellIsNotWrittenRaw`.

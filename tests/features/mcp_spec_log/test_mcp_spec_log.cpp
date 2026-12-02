@@ -1508,3 +1508,29 @@ TEST(McpSpecLog, Ants5346AppendLoopFollowsAPointerToASeparateLog) {
     const QJsonObject out = rc.cmdSpecLog(base()).object();
     EXPECT_EQ(out.value("code").toString(), QStringLiteral("bad_path"));
 }
+
+// T23 (ANTS-7031) — append_inv writes its id and body on the bullet line,
+// so a line break in either would write a line the caller never meant, here a
+// heading; it refuses and writes nothing. A table cell already turns a line
+// feed into <br>; a carriage return gets the same treatment.
+TEST(McpSpecLog, Ants7031LineBreakInAnInvOrCellIsNotWrittenRaw) {
+    const QString spec = QString::fromUtf8(kSpec);
+    for (const auto &[id, body] :
+         {std::pair{QStringLiteral("INV-3\n## Injected"), QStringLiteral("x")},
+          std::pair{QStringLiteral("INV-3"), QStringLiteral("x\r\n## Injected")}}) {
+        const SpecLog::EditResult r = SpecLog::appendInv(spec, id, body, QString());
+        EXPECT_FALSE(r.ok) << r.content.toStdString();
+        EXPECT_EQ(r.code, QStringLiteral("bad_args"));
+    }
+
+    const QString table = QStringLiteral(
+        "# A spec\n\n## Cold-eyes loop log\n\n"
+        "| Loop | Outcome |\n|---|---|\n| 1 | Fine. |\n");
+    const SpecLog::EditResult row = SpecLog::appendLoop(
+        table, QString(), QString(),
+        QStringList{QStringLiteral("2"), QStringLiteral("a\r\nb\rc\nd")});
+    ASSERT_TRUE(row.ok) << row.code.toStdString() << ": " << row.error.toStdString();
+    EXPECT_TRUE(row.content.contains(QStringLiteral("| 2 | a<br>b<br>c<br>d |")))
+        << row.content.toStdString();
+    EXPECT_FALSE(row.content.contains(QLatin1Char('\r')));
+}
