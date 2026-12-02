@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7228 -->
+<!-- ants-roadmap-id-high-water: ANTS=7229 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -94276,6 +94276,13 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: feature.
   Source: claude_config_Ants_MCP_Feedback.md 2026-12-02 (CFG-0927 repeated failed calls).
   Lanes: mcp-infra.
+
+- 📋 [ANTS-7229] **The Bash hook lets read-only git status, git diff --stat and git log --oneline run, with the git_state tip as a note, instead of refusing them.**
+  claude-config CFG-0927 (2026-12-02) mined 45 days of transcripts: hooks/ants-bash-veto.sh's git redirect refused 729 calls across ~600 sessions, the largest hook-caused error group of 6,217; each refusal is a full extra turn, and about 1.2 per affected session, so nothing is learnt. A chained `git add -- ... && git diff --stat` lost its add half too. Suggested: (a) let these read-only forms run and append the git_state tip as additionalContext, as the cat/head/tail and grep/find tips do (ANTS-2023, ANTS-2141), or (b) state the redirect in the SessionStart notice. Kit: /mnt/Emulators/.claude/Scratchpad/claude-config/all-errors/tally.py.
+  **Layman:** A safety hook kept refusing harmless git commands, costing each session an extra round trip.
+  Kind: optimize.
+  Source: claude-config feedback 2026-12-02 (CFG-0927).
+  Lanes: hook-pack.
 
 ### Ants MCP feedback from CC sessions (2026-11-15 triage)
 
