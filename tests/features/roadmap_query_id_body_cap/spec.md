@@ -165,4 +165,20 @@ Where `body_match` runs in literal mode, keeps no line of any body, holds a
 regex metacharacter other than a lone `.`, and compiles as a regex, the reply
 carries `body_match_hint` naming `body_match_regex:true`. It runs on the same
 paths as `body_match`. A plain word, a pattern that does not compile, a match
-and regex mode all stay silent. *Tests:* `Ants6203HintsAtRegexOnLiteralMiss`.
+and regex mode all stay silent. Beside the hint, `likely_literal_misuse:true`
+marks the zero as a probable misuse (ANTS-6903). *Tests:*
+`Ants6203HintsAtRegexOnLiteralMiss`.
+
+## ANTS-6996 — `body_match_context` keeps lines around each match
+
+`body_match_context: N` also keeps the N lines either side of each line
+`body_match` keeps, as `grep -C` does; windows that touch are kept once.
+N is a whole number from 0 to 10, default 0; anything else refuses
+`bad_args`. The envelope echoes a non-zero N. *Tests:*
+`Ants6996ContextLinesAroundAMatch`.
+
+## ANTS-7244 — the envelope counts the rows `body_match` hit
+
+`body_match` trims bodies and never drops a row, so the envelope carries
+`body_match_rows_hit`: how many rows kept at least one line. *Tests:*
+`Ants7244CountsRowsThatKeptALine`.

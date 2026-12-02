@@ -14,6 +14,8 @@ for security-relevant changes.
 
 ### Added
 
+- **`roadmap_query` takes `body_match_context` (0–10) to keep that many lines either side of each `body_match` line, as `grep -C` does.** (ANTS-6996)
+
 - **Programs can set the mouse pointer shape with OSC 22** (ANTS-7239)
   A program can ask for a hand, crosshair or other pointer over its own
   buttons, using the names xterm and kitty accept. The pointer returns to
@@ -36,6 +38,10 @@ for security-relevant changes.
   Folder so you can check it and attach it yourself.
 
 ### Changed
+
+- **`roadmap_query` marks a `body_match` that matched nothing because it was read as plain text with `likely_literal_misuse: true`, beside its hint.** (ANTS-6903)
+
+- **`roadmap_query` replies with `body_match_rows_hit`, the number of rows that kept a line, and the short `body_match` description says it picks no rows.** (ANTS-7244)
 
 - **Small machines get two parallel compile jobs, as larger ones do** (ANTS-7055)
   The build's compile cap is max(2, nproc/4) on every host; a 3-core host got 3 jobs before.

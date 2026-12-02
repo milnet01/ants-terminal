@@ -2500,7 +2500,7 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
         static const QHash<QString, QString> kLeanSummary = {
             {QStringLiteral("dry_run"), QStringLiteral("Preview the result without writing (default false).")},
             {QStringLiteral("roadmap_query/body_from_end"), QStringLiteral("id/ids fetch: keep the END of an over-cap body; max_body_bytes then sizes the tail.")},
-            {QStringLiteral("roadmap_query/body_match"), QStringLiteral("Keep only body lines containing this text (case-insensitive); turns bodies on.")},
+            {QStringLiteral("roadmap_query/body_match"), QStringLiteral("Keep only body lines containing this text (case-insensitive); turns bodies on. Picks no rows: query does.")},
             {QStringLiteral("roadmap_query/bullet_fields"), QStringLiteral("Keep only these keys on each bullet. Not with headline_only, section_index, bundles or report.")},
             {QStringLiteral("roadmap_query/id"), QStringLiteral("Fetch one bullet by id (case-sensitive), body included.")},
             {QStringLiteral("roadmap_query/ids"), QStringLiteral("Fetch up to 100 bullets by id, in document order, each with input_index; misses in missing_ids.")},
@@ -2648,7 +2648,8 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
               QStringLiteral("title"), QStringLiteral("type"),
               QStringLiteral("unknown_section"), QStringLiteral("value")}},
             {QStringLiteral("roadmap_query"),
-             {QStringLiteral("body_match_regex"), QStringLiteral("check_sync"),
+             {QStringLiteral("body_match_context"),
+              QStringLiteral("body_match_regex"), QStringLiteral("check_sync"),
               QStringLiteral("encoding"), QStringLiteral("etag_match"),
               QStringLiteral("filter"), QStringLiteral("include_body"),
               QStringLiteral("include_narrator_bullets"),

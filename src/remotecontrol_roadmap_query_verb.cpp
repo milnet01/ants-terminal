@@ -29,6 +29,7 @@
 #include <climits>     // ANTS-6734 — INT_MAX clamps
 #include <cmath>
 #include <optional>
+#include <vector>
 #include <algorithm>   // ANTS-4636 — std::max over the two high-water sources
 #include <functional>  // ANTS-6825 — std::greater
 
@@ -926,6 +927,7 @@ struct RemoteControl::RoadmapQueryCall {
     QString bodyMatchArg;
     bool bodyMatchActive = false;
     mcp::QueryMode bodyMatchMode = mcp::QueryMode::Substring;
+    int bodyMatchContext = 0;  // ANTS-6996 — lines kept either side of a hit
     QString kindArg;
     QStringList sourceArgs;
     int sourceFilteredOut = 0;
@@ -1310,6 +1312,21 @@ auto RemoteControl::RoadmapQueryCall::parseTextFilters() -> std::optional<QJsonD
     }
     if (bodyMatchActive && bodyMatchMode == mcp::QueryMode::Regex)
         if (auto r = nestedQuantifier("body_match", bodyMatchArg)) return r;
+    // ANTS-6996 — grep -C for body_match; 10 keeps a list reply bounded.
+    const QJsonValue ctx = req.value(QStringLiteral("body_match_context"));
+    if (!ctx.isUndefined()) {
+        bodyMatchContext = ctx.toInt(-1);
+        if (!ctx.isDouble() || ctx.toDouble() != bodyMatchContext ||
+            bodyMatchContext < 0 || bodyMatchContext > 10) {
+            QJsonObject o;
+            o[QStringLiteral("ok")]    = false;
+            o[QStringLiteral("code")]  = QStringLiteral("bad_args");
+            o[QStringLiteral("error")] = QStringLiteral(
+                "roadmap_query: `body_match_context` must be a whole number "
+                "from 0 to 10");
+            return QJsonDocument(o);
+        }
+    }
     return std::nullopt;
 }
 
@@ -1319,32 +1336,46 @@ void RemoteControl::RoadmapQueryCall::applyBodyMatch(QJsonArray &arr) {
     if (!bodyMatchActive) return;
     const mcp::QueryMatcher matcher(bodyMatchArg, bodyMatchMode);
     bool bodySeen = false;
-    bool lineKept = false;
+    int rowsHit = 0;
     for (int i = 0; i < arr.size(); ++i) {
         QJsonObject o = arr.at(i).toObject();
         const auto it = o.constFind(QStringLiteral("body"));
         if (it == o.constEnd()) continue;
         bodySeen = true;
         const QStringList lines = it->toString().split(QLatin1Char('\n'));
+        // ANTS-6996 — each hit also keeps bodyMatchContext lines either side.
+        std::vector<bool> keep(lines.size(), false);
+        bool hit = false;
+        for (qsizetype n = 0; n < lines.size(); ++n) {
+            if (!matcher.matches(lines[n])) continue;
+            hit = true;
+            const qsizetype last = std::min(lines.size() - 1, n + bodyMatchContext);
+            for (qsizetype k = std::max<qsizetype>(0, n - bodyMatchContext); k <= last; ++k)
+                keep[k] = true;
+        }
         QStringList kept;
-        for (const QString &line : lines)
-            if (matcher.matches(line)) kept.append(line);
-        lineKept = lineKept || !kept.isEmpty();
+        for (qsizetype n = 0; n < lines.size(); ++n)
+            if (keep[n]) kept.append(lines[n]);
+        if (hit) ++rowsHit;
         o["body"] = kept.join(QLatin1Char('\n'));
         o["body_lines_dropped"] = int(lines.size() - kept.size());
         arr.replace(i, o);
     }
+    // ANTS-7244 — body_match trims bodies and keeps every row, so a list of
+    // rows with empty bodies must not read as that many hits.
+    out["body_match_rows_hit"] = rowsHit;
     // ANTS-6203 — a literal miss on text that reads like a pattern. A lone
     // `.` does not count: "Bundle.h" is a filename far more often than a
     // regex, and regex mode would not rescue that miss.
     static const QRegularExpression regexMeta(
         QStringLiteral(R"([|^$\\()\[\]*+?])"));
-    if (bodySeen && !lineKept && bodyMatchMode == mcp::QueryMode::Substring &&
+    if (bodySeen && rowsHit == 0 && bodyMatchMode == mcp::QueryMode::Substring &&
         bodyMatchArg.contains(regexMeta) &&
         QRegularExpression(bodyMatchArg).isValid()) {
         out["body_match_hint"] = QStringLiteral(
             "body_match was read as plain text and matched no line; pass "
             "body_match_regex:true to read it as a regular expression");
+        out["likely_literal_misuse"] = true;  // ANTS-6903 — not "no such item"
     }
 }
 
@@ -2058,6 +2089,7 @@ auto RemoteControl::RoadmapQueryCall::checkCombos() -> std::optional<QJsonDocume
         return QJsonDocument(out);
     }
     if (bodyMatchActive) out["body_match"] = bodyMatchArg;
+    if (bodyMatchContext > 0) out["body_match_context"] = bodyMatchContext;
     return std::nullopt;
 }
 

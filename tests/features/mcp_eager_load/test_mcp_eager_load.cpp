@@ -332,7 +332,7 @@ TEST(McpEagerLoad, Ants7213RareArgumentsListedByNameOnly) {
           "source", "kind", "headline", "body", "layman", "locators", "lanes",
           "new_text", "bullets", "return", "old_text"}},
         {"roadmap_query",
-         {"body_match_regex", "check_sync", "encoding", "etag_match", "filter",
+         {"body_match_context", "body_match_regex", "check_sync", "encoding", "etag_match", "filter",
           "include_body", "include_narrator_bullets", "include_section_etags",
           "include_section_headers", "kind", "max_results", "q", "range", "scope",
           "section_etag_match", "shipped_since", "shipped_until", "since", "slugs_only",

@@ -891,7 +891,9 @@ void appendToolSchemasTerminal(QJsonArray &tools) {
                         "text, case-insensitively. `query` picks WHICH rows; "
                         "this bounds WHAT of each row. Matched against the "
                         "WHOLE body before any cap, on the list, section, id "
-                        "and ids paths, and it turns bodies on. Each row gains "
+                        "and ids paths, and it turns bodies on. Rows are never "
+                        "dropped: `body_match_rows_hit` counts rows that kept a "
+                        "line. Each row gains "
                         "`body_lines_dropped`; the envelope echoes it. Refuses "
                         "bad_mode_combo with include_body:false and on "
                         "headline_only, section_index, bundles and report.");
@@ -900,8 +902,16 @@ void appendToolSchemasTerminal(QJsonArray &tools) {
                                           bmReProp["description"] = QStringLiteral(
                         "ANTS-5468. Read `body_match` as a case-insensitive "
                         "regular expression. A malformed one refuses bad_args.");
-                    props["body_match"]       = bmProp;
-                    props["body_match_regex"] = bmReProp;
+                    QJsonObject bmCtxProp; bmCtxProp["type"] = "integer";
+                                           bmCtxProp["minimum"] = 0;
+                                           bmCtxProp["maximum"] = 10;
+                                           bmCtxProp["description"] = QStringLiteral(
+                        "ANTS-6996. Also keep this many lines either side of "
+                        "each `body_match` line, as grep -C does (0-10, "
+                        "default 0).");
+                    props["body_match"]         = bmProp;
+                    props["body_match_regex"]   = bmReProp;
+                    props["body_match_context"] = bmCtxProp;
                     // ANTS-5315 — a release, resolved to its section.
                     QJsonObject verProp; verProp["type"] = "string";
                                          verProp["description"] = QStringLiteral(
