@@ -563,39 +563,14 @@ int laneFileCount(const QString &projectPath, const Lane &lane) {
     return counted.size();
 }
 
-// ANTS-4816 — see header. Same walk as collectLaneFiles with the suffix gate
-// removed, so the difference between the two IS the gate and nothing else.
+// ANTS-4816 — see header. The same walk with and without the suffix gate, so
+// the difference between the two IS the gate and nothing else.
 int laneUncountedFiles(const QString &projectPath, const Lane &lane) {
     constexpr int kCountCap = 5000;
-    const QString rootCanon = QFileInfo(projectPath).canonicalFilePath();
-    if (rootCanon.isEmpty()) return 0;
-
     QSet<QString> admitted;
     collectLaneFiles(projectPath, lane, &admitted, kCountCap);
-
     QSet<QString> all;
-    for (const QString &sp : lane.sourcePaths) {
-        const QString canon =
-            QFileInfo(QDir(projectPath).filePath(sp)).canonicalFilePath();
-        if (!PathValidation::isInsideProject(projectPath, canon)) continue;
-        const QFileInfo fi(canon);
-        if (fi.isFile()) {
-            if (!isGeneratedSource(fi.fileName())) all.insert(canon);
-            continue;
-        }
-        if (!fi.isDir()) continue;
-        PrunedWalk::walkFiles(canon, isPartitionNoiseDir, [&](const QString &f) {
-            if (all.size() >= kCountCap) return false;
-            const QFileInfo ffi(f);
-            if (isGeneratedSource(ffi.fileName())) return true;
-            const QString rel = f.startsWith(rootCanon + QLatin1Char('/'))
-                                    ? f.mid(rootCanon.size() + 1) : QString();
-            if (inNoiseDir(rel)) return true;
-            const QString fcanon = QFileInfo(f).canonicalFilePath();
-            all.insert(fcanon.isEmpty() ? f : fcanon);
-            return true;
-        }, kMaxWalkEntries);
-    }
+    collectLaneFiles(projectPath, lane, &all, kCountCap, /*anySuffix=*/true);
     return qMax(0, all.size() - admitted.size());
 }
 

@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **indie-review counts a lane's admitted and uncounted files with one file walk** (ANTS-6883)
+
 - **audit_run's async and synchronous calls start their sweep through one function** (ANTS-6882)
 
 - **roadmap_log flip and annotate send one reply shape across ants-v1, GFM and pass-headings roadmaps** (ANTS-6873)
