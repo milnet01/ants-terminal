@@ -207,7 +207,8 @@ of Ants Terminal:
   # Disable: Settings → General → uncheck "Show MCP
   # cheat-sheet at Claude session start", OR delete this file and
   # restart Ants Terminal.
-  if [ -z "${ANTS_MCP_SOCKET:-}" ] || [ ! -S "$ANTS_MCP_SOCKET" ]; then
+  if { [ -z "${ANTS_MCP_SOCKET:-}" ] || [ ! -S "$ANTS_MCP_SOCKET" ]; } &&
+     ! awk '<top-level mcpServers.ants in ~/.claude.json>' "$HOME/.claude.json"; then
     exit 0   # Ants MCP not reachable; stay silent
   fi
   cat <<'EOF'
@@ -348,6 +349,17 @@ Ants SessionStart hook entry, and writes back atomically:
   uninstall flow.
 
 #### 2.1.4 PTY env-var export — the script's reachability hinge
+
+Two tests decide that the session can reach the Ants MCP verbs.
+Either one is enough (INV-16):
+
+- A tab's `ANTS_MCP_SOCKET` names a live socket. The rest of this section
+  covers it.
+- `~/.claude.json` registers `ants` in its top-level `mcpServers`, the
+  scope every project's session loads. A session started outside a tab,
+  by an Agent SDK app say, reaches the verbs through `ants-mcpd` then.
+  `awk` finds the key in the two-space layout Claude Code writes. A
+  registration for one project, under `projects`, does not count.
 
 The script's `[ ! -S "$ANTS_MCP_SOCKET" ]` guard requires
 `ANTS_MCP_SOCKET` to be exported into the user's shell environment.
@@ -539,7 +551,8 @@ review is a judgment call that doesn't compile to a unit test.
   including the "Ants MCP socket not reachable" branch — Claude
   Code session-start must never fail because of an Ants hook.
   *Test:* `McpOrientation_Inv9.ScriptExitZero` (runs the script
-  with no socket: exit 0, empty stdout).
+  with no socket and a `HOME` holding no `.claude.json`: exit 0, empty
+  stdout).
 - **INV-10** — The hook script's stdout output is ≤ 500 bytes
   (ANTS-5715) — token-cost cap, the prelude must stay cheap. *Test:*
   `McpOrientation_Inv10.ScriptOutputByteCap` runs the installed script
@@ -599,6 +612,11 @@ review is a judgment call that doesn't compile to a unit test.
   `McpOrientation_Inv15.HeldLockRefusesTheMerge` and
   `…ConcurrentEditIsNotOverwritten` in
   `tests/features/mcp_orientation_install/`.
+- **INV-16** (ANTS-7233) — With no live `ANTS_MCP_SOCKET`, the script
+  prints the cheat-sheet when `~/.claude.json` registers `ants` in its
+  top-level `mcpServers`, and nothing when only a `projects` entry
+  registers it (§ 2.1.4). *Test:*
+  `McpOrientation_Ants7233.UserScopeRegistrationPrintsWithoutATab`.
 
 ## 4. Out of scope
 
@@ -668,7 +686,7 @@ review is a judgment call that doesn't compile to a unit test.
 ## 6. Tests
 
 - **`tests/features/mcp_orientation_install/`** — covers
-  INV-1..INV-5, INV-8 (no test), INV-9..INV-15 (filesystem + settings.json
+  INV-1..INV-5, INV-8 (no test), INV-9..INV-16 (filesystem + settings.json
   harness against `QStandardPaths::setTestModeEnabled(true)`
   + `QTemporaryDir`).
   - `spec.md` references this spec.

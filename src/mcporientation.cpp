@@ -53,7 +53,14 @@ constexpr const char *kOrientationScriptBody =
     "# Disable: Settings → General → uncheck \"Show MCP cheat-sheet\n"
     "# at Claude session start\", OR delete this file and restart\n"
     "# Ants Terminal.\n"
-    "if [ -z \"${ANTS_MCP_SOCKET:-}\" ] || [ ! -S \"$ANTS_MCP_SOCKET\" ]; then\n"
+    // ANTS-7233 — reachable in an Ants tab (its socket), or anywhere when
+    // ~/.claude.json registers the ants server for every project: the
+    // top-level mcpServers.ants, in the two-space layout Claude Code writes.
+    // A session started outside a tab (an Agent SDK app, say) gets it then.
+    "if { [ -z \"${ANTS_MCP_SOCKET:-}\" ] || [ ! -S \"$ANTS_MCP_SOCKET\" ]; } &&\n"
+    "   ! awk '/^  \"mcpServers\": [{]$/ {m=1; next} m && /^  [^ ]/ {m=0}\n"
+    "          m && /^    \"ants\": [{]/ {f=1; exit} END {exit !f}' \\\n"
+    "        \"$HOME/.claude.json\" 2>/dev/null; then\n"
     "  exit 0   # Ants MCP not reachable; stay silent\n"
     "fi\n"
     "cat <<'EOF'\n"

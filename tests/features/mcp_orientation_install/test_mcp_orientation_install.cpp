@@ -395,16 +395,55 @@ TEST(McpOrientation_Inv9, ScriptExitZero) {
     ASSERT_TRUE(MO::installAt(tmp.path()).ok);
 
     QProcess p;
-    p.setProcessEnvironment(QProcessEnvironment::systemEnvironment());
-    // Explicitly clear the env var so the guard exits silently.
+    // Clear the socket, and point HOME at a folder with no ~/.claude.json,
+    // so neither reachability test (ANTS-7233) passes and the script is
+    // silent.
     auto env = QProcessEnvironment::systemEnvironment();
     env.remove("ANTS_MCP_SOCKET");
+    env.insert("HOME", tmp.path());
     p.setProcessEnvironment(env);
     p.start("bash", {scriptPathIn(tmp.path())});
     QString why;                                         // ANTS-4651
     ASSERT_TRUE(ants_test::waitForHelper(p, &why)) << qPrintable(why);
     EXPECT_EQ(p.exitCode(), 0);
     EXPECT_EQ(p.readAllStandardOutput().size(), 0);
+}
+
+// ANTS-7233 — outside a tab the cheat-sheet still prints when ~/.claude.json
+// registers the ants server for every project (top-level mcpServers.ants),
+// and stays silent when only one project registers it.
+TEST(McpOrientation_Ants7233, UserScopeRegistrationPrintsWithoutATab) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(MO::installAt(tmp.path()).ok);
+    const auto run = [&](const QByteArray &claudeJson) {
+        QFile f(tmp.path() + QStringLiteral("/.claude.json"));
+        EXPECT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(claudeJson);
+        f.close();
+        QProcess p;
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.remove("ANTS_MCP_SOCKET");
+        env.insert("HOME", tmp.path());
+        p.setProcessEnvironment(env);
+        p.start("bash", {scriptPathIn(tmp.path())});
+        QString why;
+        EXPECT_TRUE(ants_test::waitForHelper(p, &why)) << qPrintable(why);
+        EXPECT_EQ(p.exitCode(), 0);
+        return p.readAllStandardOutput();
+    };
+    // The shape Claude Code writes: two-space indent, user scope at the top.
+    const QByteArray userScope =
+        "{\n  \"projects\": {\n    \"/p\": {\n      \"mcpServers\": {}\n    }\n  },\n"
+        "  \"mcpServers\": {\n    \"ants\": {\n      \"type\": \"stdio\",\n"
+        "      \"command\": \"/x/ants-mcpd\"\n    }\n  }\n}\n";
+    const QByteArray projectOnly =
+        "{\n  \"projects\": {\n    \"/p\": {\n      \"mcpServers\": {\n"
+        "        \"ants\": {\n          \"command\": \"/x/ants-mcpd\"\n        }\n"
+        "      }\n    }\n  },\n  \"mcpServers\": {}\n}\n";
+    const QByteArray printed = run(userScope);
+    EXPECT_GT(printed.size(), 100) << "user-scope ants registration gave no cheat-sheet";
+    EXPECT_LE(printed.size(), 500);
+    EXPECT_EQ(run(projectOnly).size(), 0) << "a one-project registration must stay silent";
 }
 
 // INV-10 — running with a present socket prints ≤ 500 bytes (ANTS-5715).

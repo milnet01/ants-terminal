@@ -264,6 +264,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The Claude Code session-start cheat-sheet now also appears in sessions started outside an Ants Terminal tab, whenever the ants MCP server is registered for every project in ~/.claude.json.** (ANTS-7233)
+
 - **roadmap_query mode:"ledger" counts a roadmap id named in a commit's body, not only its subject, and answers check_sync as mode:"report" does.** (ANTS-7184)
 
 - **doc_symbols skips the names a project lists in .ants_doc_drift_allow.txt, so X11 atoms, toolkit classes and other outside names its documents mention on purpose stop showing as unresolved.** (ANTS-7183)

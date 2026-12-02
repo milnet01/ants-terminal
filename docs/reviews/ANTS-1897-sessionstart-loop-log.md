@@ -537,3 +537,7 @@ Not a review loop; no reviewer was dispatched. Implementation amendment: § 2.1.
 ### impl (2026-11-16)
 
 ANTS-6786 doc-fix, not a review; no reviewer was dispatched. Line citations replaced by symbols; the dated amendment passages and the ANTS-5730 framing moved verbatim to docs/history/ANTS-1897-ants-mcp-discoverability-sessionstart.md; the ANTS-5730 migration rules moved into § 5.
+
+### impl (2026-12-02)
+
+Not a review loop; no reviewer was dispatched. Implementation amendment: § 2.1.4 names a second reachability test, a top-level mcpServers.ants registration in ~/.claude.json, and INV-16 states it; the § 2.1.1 excerpt and INV-9's test fixture follow. Origin: ANTS-7233 (hearth-feedback-2026-12-02). The INV-16 test ran red against the pre-fix script.

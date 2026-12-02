@@ -51,7 +51,10 @@ Cases:
 - `SelectionHintFormat` — source-grep proves every hint starts
   with "Use " (case-insensitive) + is ≤ 280 chars.
 - `ScriptExitZero` — running the installed script with no
-  `ANTS_MCP_SOCKET` exits 0 silently.
+  `ANTS_MCP_SOCKET`, and a `HOME` with no `.claude.json`, exits 0 silently.
+- `UserScopeRegistrationPrintsWithoutATab` (ANTS-7233) — with no socket,
+  a top-level `mcpServers.ants` in `~/.claude.json` prints the cheat-sheet;
+  one under `projects` prints nothing.
 - `ScriptOutputByteCap` — running the script against a fake
   socket prints ≤ 500 bytes (ANTS-5715).
 - `SettingsPermsOwnerOnly` — settings.json is 0600 after the
