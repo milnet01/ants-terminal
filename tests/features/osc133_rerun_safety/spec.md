@@ -49,3 +49,9 @@ dialog.
 - **INV-7** — a width change whose reflow pushes screen lines into the
   scrollback leaves it within `setMaxScrollback`'s cap. Test:
   `Inv7ReflowKeepsTheScrollbackCap`.
+- **INV-8** (ANTS-7033) — a width change renumbers the prompt regions with
+  the lines it re-wraps: in the scrollback, on the screen, and on the saved
+  main screen while the alternate screen runs. Each region's `startLine`,
+  `endLine` and `outputStartLine` still name its prompt, command and output
+  lines. Tests: `Inv8RegionFollowsAReflowedScrollback`,
+  `Inv8RegionFollowsAReflowedScreen`, `Inv8RegionFollowsTheSavedMainScreen`.

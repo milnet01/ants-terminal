@@ -264,6 +264,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **After a window width change, jumping between prompts, re-running a command and folding output still use the right lines: the shell-integration marks move with the re-wrapped text.** (ANTS-7033)
+
 - **spec_lint's test-wiring check reads CMake bracket comments and quoted text that spans lines, so a test inside a #[[ ]] block counts as unwired.** (ANTS-7032)
 
 - **spec_log's append_inv refuses an invariant id or body holding a line break, and a loop-log table cell turns a carriage return into <br>, as it does a line feed.** (ANTS-7031)

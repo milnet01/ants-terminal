@@ -160,3 +160,51 @@ TEST(Osc133RerunSafety, Inv7ReflowKeepsTheScrollbackCap) {
     grid.resize(5, 10);                              // each line becomes 4
     EXPECT_LE(grid.scrollbackSize(), 1000);
 }
+
+// INV-8 (ANTS-7033) — a width change renumbers the prompt regions with the
+// lines it re-wraps, so each still names its prompt, command and output line.
+namespace {
+void expectRegionNamesItsLines(TerminalGrid &grid, const char *when) {
+    ASSERT_FALSE(grid.promptRegions().empty()) << when;
+    const PromptRegion pr = grid.promptRegions().back();
+    for (const auto &[line, want] :
+         {std::pair{pr.startLine, "$ echo"}, std::pair{pr.endLine, "$ echo"},
+          std::pair{pr.outputStartLine, "marker-"}}) {
+        EXPECT_TRUE(lineText(grid, line).startsWith(QLatin1String(want)))
+            << when << ": line " << line << " holds \""
+            << lineText(grid, line).toStdString() << "\", wanted " << want;
+    }
+}
+}  // namespace
+
+TEST(Osc133RerunSafety, Inv8RegionFollowsAReflowedScrollback) {
+    TerminalGrid grid(5, 40);
+    for (int i = 0; i < 30; ++i) feed(grid, QByteArray(30, 'a') + "\r\n");
+    feed(grid, kBlock);
+    feed(grid, newlines(10));            // the block is now in the scrollback
+    expectRegionNamesItsLines(grid, "before the resize");
+    grid.resize(5, 10);                  // each 30-cell line becomes 3 rows
+    expectRegionNamesItsLines(grid, "narrowed");
+    grid.resize(5, 40);                  // and joins back into one
+    expectRegionNamesItsLines(grid, "widened again");
+}
+
+TEST(Osc133RerunSafety, Inv8RegionFollowsAReflowedScreen) {
+    TerminalGrid grid(5, 40);
+    feed(grid, QByteArray(35, 'a') + "\r\n");
+    feed(grid, kBlock);                  // the block is on the screen
+    grid.resize(5, 10);                  // the reflow pushes rows to scrollback
+    expectRegionNamesItsLines(grid, "narrowed");
+    grid.resize(5, 40);
+    expectRegionNamesItsLines(grid, "widened again");
+}
+
+TEST(Osc133RerunSafety, Inv8RegionFollowsTheSavedMainScreen) {
+    TerminalGrid grid(5, 40);
+    for (int i = 0; i < 3; ++i) feed(grid, QByteArray(30, 'a') + "\r\n");
+    feed(grid, kBlock);
+    feed(grid, "\x1b[?1049h");          // the main screen is saved
+    grid.resize(5, 10);
+    feed(grid, "\x1b[?1049l");          // and restored, re-wrapped
+    expectRegionNamesItsLines(grid, "after the alternate screen");
+}
