@@ -86,5 +86,10 @@ omitted limit and an explicit opt-in became indistinguishable at the
 call site. Fixed under ANTS-5065 by changing the struct default, not
 the engine's branch logic.
 
+ANTS-7044: `synthesize` counted a dimension in `dimension_summaries` only
+under its snake_case name, so a report heading "Coverage gaps" was not
+counted. It now reads words as the header matcher does: spaces and slashes
+as `_`. *Test:* `TestAuditSynth.SpacedDimensionsCountInSummaries`.
+
 Runtime fixtures via `QTemporaryDir`; no committed corpora.
 See canonical spec at [`docs/specs/ANTS-1455-test-audit-mcp-usability-gaps.md`](../../../docs/specs/ANTS-1455-test-audit-mcp-usability-gaps.md).

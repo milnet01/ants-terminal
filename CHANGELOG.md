@@ -273,6 +273,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The test-audit summary counts a kind of finding written in words, such as "Coverage gaps", as it counts coverage_gaps.** (ANTS-7044)
+
 - **mutation_probe reports a mutant killed only because a test program was missing as killed by an error, not by an unknown cause.** (ANTS-7043)
 
 - **Starting a recording whose file cannot be created now says why, instead of doing nothing.** (ANTS-7040)

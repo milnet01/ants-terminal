@@ -167,6 +167,37 @@ TEST(TestAuditSynth, G5OutsideRootAcceptedWithFlag) {
     EXPECT_TRUE(r.ok) << r.code.toStdString() << ": " << r.error.toStdString();
 }
 
+// ---------- ANTS-7044 — a dimension written as words is counted ----
+
+TEST(TestAuditSynth, SpacedDimensionsCountInSummaries) {
+    QTemporaryDir tmpProject; ASSERT_TRUE(tmpProject.isValid());
+    ASSERT_TRUE(writeFile(tmpProject.path() + "/CMakeLists.txt",
+                          "project(t)\nenable_testing()\n"));
+    ASSERT_TRUE(writeFile(tmpProject.path() + "/tests/test_x.cpp",
+                          "int main() { return 0; }\n"));
+    ASSERT_TRUE(writeFile(tmpProject.path() + "/reports/c-001.md",
+                          "## Coverage gaps\n- [LOW] a.cpp:1 — x\n"));
+    ASSERT_TRUE(writeFile(tmpProject.path() + "/reports/c-002.md",
+                          "### Setup / teardown\n- [LOW] b.cpp:1 — y\n"));
+    TestAuditEngine::PartitionRequest preq;
+    preq.callerCwd = tmpProject.path();
+    const auto p = TestAuditEngine::partition(preq);
+    ASSERT_TRUE(p.ok) << p.error.toStdString();
+
+    TestAuditEngine::SynthRequest req;
+    req.callerCwd = tmpProject.path();
+    req.partitionToken = p.partitionToken;
+    req.reportsDir = QStringLiteral("reports");
+    const auto r = TestAuditEngine::synthesize(req);
+    ASSERT_TRUE(r.ok) << r.code.toStdString() << ": " << r.error.toStdString();
+    const auto count = [&r](const char *dim) {
+        return r.dimensionSummaries.value(QLatin1String(dim)).toObject()
+            .value(QStringLiteral("count")).toInt();
+    };
+    EXPECT_EQ(count("coverage_gaps"), 1);
+    EXPECT_EQ(count("setup_teardown"), 1);
+}
+
 // ---------- G-6 — reports_dir_unreadable on bad absolute path -----
 
 TEST(TestAuditSynth, G6UnreadableWithOptIn) {

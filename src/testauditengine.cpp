@@ -1009,13 +1009,18 @@ QString canonicalSeverity(QString sev) {
     return sev;
 }
 
+// Spaces and slashes read as `_`, so "Coverage gaps" and "Setup / teardown"
+// name coverage_gaps and setup_teardown.
+QString snakeWords(const QString &text) {
+    static const QRegularExpression sep(QStringLiteral("[\\s/]+"));
+    return QString(text).replace(sep, QStringLiteral("_"));
+}
+
 // The dimension a report header names, matched case-insensitively against
 // g_kDimensions() so "Performance" and "performance" count together; "" when
-// it names none. Spaces and slashes read as `_`, so "Coverage gaps" and
-// "Setup / teardown" name coverage_gaps and setup_teardown.
+// it names none.
 QString dimensionInHeader(const QString &header) {
-    static const QRegularExpression sep(QStringLiteral("[\\s/]+"));
-    const QString snake = QString(header).replace(sep, QStringLiteral("_"));
+    const QString snake = snakeWords(header);
     for (const QString &d : g_kDimensions())
         if (snake.contains(d, Qt::CaseInsensitive)) return d;
     return QString();
@@ -1807,8 +1812,10 @@ SynthResult synthesize(const SynthRequest &req) {
         contents.replace(closeTag, QStringLiteral("&lt;/chunk_report&gt;"));
         contents.replace(openTag, QStringLiteral("&lt;chunk_report"));
         contentsByChunk.append(contents);
+        // ANTS-7044 — words name a dimension here as in a header.
+        const QString snake = snakeWords(contents);
         for (const QString &d : g_kDimensions()) {
-            if (contents.contains(d, Qt::CaseInsensitive)) {
+            if (snake.contains(d, Qt::CaseInsensitive)) {
                 ++perDimensionCount[d];
             }
         }
