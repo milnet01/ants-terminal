@@ -736,14 +736,13 @@ done
 # the reason string the model reads.
 if [ "$have_jq" -eq 1 ]; then
     leak=0
-    for payload in \
-        '{"tool_input":{"command":"cat ROADMAP.md | grep foo"}}'; do
-        reason="$(printf '%s' "$payload" | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null \
-            | jq -r '.hookSpecificOutput.permissionDecisionReason // empty' 2>/dev/null)"
-        case "$reason" in
-            *"# ants-bypass"*) leak=1 ;;
-        esac
-    done
+    # ANTS-7229 left one blocking pattern, the roadmap read.
+    reason="$(printf '%s' '{"tool_input":{"command":"cat ROADMAP.md | grep foo"}}' \
+        | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null \
+        | jq -r '.hookSpecificOutput.permissionDecisionReason // empty' 2>/dev/null)"
+    case "$reason" in
+        *"# ants-bypass"*) leak=1 ;;
+    esac
     if [ "$leak" -eq 0 ]; then
         pass "INV-12 bypass token absent from emitted reasons"
     else
