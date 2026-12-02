@@ -61,9 +61,8 @@ without a live tab (mirrors `readlog` / `fileoutline`):
 - Dispatch `registerToolProvider("read_region",
   ClaudeIntegration::CallerCwdContract::Required,
   rcDelegate(&RemoteControl::cmdReadRegion))`
-  in `MainWindow`, alongside the existing read-tool block at
-  `src/mainwindow.cpp:4753-4758` (`workspace_search` / `file_outline`,
-  both `Required`).
+  in `mcp::registerProjectScopedVerbs()` (`src/mcptoolregistry.cpp`),
+  beside `workspace_search` and `file_outline`, both `Required`.
 - `callerCwdContractFor` gains a `read_region → Required` entry
   (`src/claudeintegration.cpp`) — `registerToolProvider` asserts the two
   agree.
@@ -203,11 +202,11 @@ both must not cross the wires.
   non-resolving `caller_cwd` is handled upstream by `resolveCallerCwdRoot`
   (ANTS-1401/1404).
 - **ETag-304 (ANTS-1499)** — add `read_region` to `isEtagSupportedTool`
-  (`src/claudeintegration.cpp`) and a `makeEtagMatchProp()` line to the
+  (`src/claudeintegration_callpolicy.cpp`) and a `makeEtagMatchProp()` line to the
   schema. The handler does **not** compute or emit an `etag`: the dispatch
-  layer's `applyEtagPattern` (`src/claudeintegration.cpp:8391`) hashes the
-  handler's response payload via `etagFor` (`:8384`,
-  `hex16(sha256(responseText))`) and injects the `etag` field for any tool
+  layer's `ClaudeIntegration::applyEtagPattern`
+  (`src/claudeintegration_callpolicy.cpp`) hashes the handler's response
+  payload via `etagFor` (`hex16(sha256(responseText))`) and injects the `etag` field for any tool
   in `isEtagSupportedTool` — the same content-hash mechanism every other
   read tool uses. A
   matching `etag_match` short-circuits the *response* to
