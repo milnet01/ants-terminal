@@ -824,21 +824,11 @@ QList<CountedList> detectOverCountedLists(const QStringList &lines,
     return out;
 }
 
-// ANTS-5402 — a table row's cell count, as GitHub counts it: drop one leading
-// and one trailing `|`, then split on every `|` not escaped by a backslash.
-// A `|` inside a code span splits too; GitHub needs it written `\|` there.
+// ANTS-5402 — a table row's cell count, as GitHub counts it. A `|` inside a
+// code span splits too; GitHub needs it written `\|` there. Only `\|` escapes,
+// so `\\|` does not split either (ANTS-7112).
 int gfmCellCount(const QString &line) {
-    QString t = line.trimmed();
-    if (t.startsWith(QLatin1Char('|'))) t.remove(0, 1);
-    if (t.endsWith(QLatin1Char('|')) &&
-        !(t.size() >= 2 && t.at(t.size() - 2) == QLatin1Char('\\')))
-        t.chop(1);
-    int cells = 1;
-    for (int i = 0; i < t.size(); ++i) {
-        if (t.at(i) == QLatin1Char('\\')) { ++i; continue; }
-        if (t.at(i) == QLatin1Char('|')) ++cells;
-    }
-    return cells;
+    return int(MarkdownScan::tableCells(line).size());
 }
 
 // A table's line: at most three spaces of indent, so not an indented code

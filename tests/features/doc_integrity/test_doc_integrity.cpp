@@ -1123,6 +1123,15 @@ TEST(DocIntegrity, Ants5402ShortRowAndBadDelimiterAreReported) {
     EXPECT_EQ(delim.first().line, 2);
 }
 
+// ANTS-7112 — GitHub escapes only \| in a row, so a \\| is a backslash and
+// an escaped pipe: one cell, as MarkdownScan::tableCells reads it.
+TEST(DocIntegrity, Ants7112DoubleBackslashPipeDoesNotSplit) {
+    EXPECT_TRUE(tableRun("| a | b |\n|---|---|\n| x \\\\| y | z |\n").isEmpty());
+    const auto fs = tableRun("| a | b |\n|---|---|\n| x \\\\| y |\n");
+    ASSERT_EQ(fs.size(), 1) << render(fs);
+    EXPECT_TRUE(fs.first().message.contains(QStringLiteral("1 cell"))) << render(fs);
+}
+
 TEST(DocIntegrity, Ants5402QuietCases) {
     // An escaped pipe stays in its cell.
     EXPECT_TRUE(tableRun("| a | b |\n|---|---|\n| x \\| y | z |\n").isEmpty());

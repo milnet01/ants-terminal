@@ -1729,6 +1729,35 @@ TEST(roadmap_migrate_read, Ants7021DoubleBackslashCellIsNoted) {
     EXPECT_TRUE(named) << "the detail names the row's first cell";
 }
 
+// ANTS-7112 — GitHub's delimiter row has dashes in every cell, so a row of
+// blank cells under the separator is content, not a second separator.
+TEST(roadmap_migrate_read, Ants7112BlankRowIsNotASeparator) {
+    const QString md = QString::fromUtf8(
+        "<!-- ants-roadmap-format: 1 -->\n"
+        "\n"
+        "# Demo \xE2\x80\x94 Roadmap\n"
+        "\n"
+        "## Work\n"
+        "\n"
+        "- \xF0\x9F\x93\x8B [DEMO-0001] **An item.**\n"
+        "  Kind: implement.\n"
+        "  Source: test.\n"
+        "\n"
+        "| Lane | Note |\n"
+        "|:---|---:|\n"
+        "|   |   |\n"
+        "| x | y |\n");
+    const MigrationPlan plan = planText(md);
+    const PlannedElement *table = nullptr;
+    for (const auto &e : plan.elements)
+        if (e.kind == QLatin1String("table")) table = &e;
+    ASSERT_NE(table, nullptr);
+    const QJsonObject payload =
+        QJsonDocument::fromJson(table->payload.toUtf8()).object();
+    EXPECT_EQ(payload.value(QStringLiteral("rows")).toArray().size(), 2)
+        << "the blank row is kept; only the :---/---: row is a separator";
+}
+
 // ANTS-5662 — rusty-psn's import died on "NOT NULL constraint failed:
 // item.headline", naming no bullet. Two shapes were suspected; neither reaches
 // it (the cause was a headline not in bold, refused by name in the load).

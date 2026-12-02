@@ -41,6 +41,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`doc_integrity` and the roadmap migrator read Markdown tables as GitHub does: `\\|` does not split a cell, and a divider row needs dashes in every cell.** (ANTS-7112)
+
 - **The debt sweep's **Triage with AI** prompt now explains a finding that says git could not be read: that category's results are incomplete, so check git and run the sweep again.** (ANTS-7106)
 
 - **`changelog_query`'s release check now counts the same ids as its entries mode: an id in a fenced block inside an entry cites it, and a bare `###` line ends the entry above it.** (ANTS-7104)

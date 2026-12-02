@@ -69,8 +69,10 @@ bool isTableRow(const QString &line) {
            t.endsWith(QLatin1Char('|'));
 }
 
+// GitHub's delimiter row: dashes in every cell, with optional alignment
+// colons (ANTS-7112).
 bool isSeparatorRow(const QString &line) {
-    static const QRegularExpression rx(QStringLiteral("^\\s*\\|[\\s:|-]+\\|\\s*$"));
+    static const QRegularExpression rx(QStringLiteral("^\\s*\\|(\\s*:?-+:?\\s*\\|)+\\s*$"));
     return rx.match(line).hasMatch();
 }
 
