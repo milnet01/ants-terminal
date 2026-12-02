@@ -101420,7 +101420,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: ANTS-6922-6968 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7106] **debt-sweep's triage prompt gives guidance for a git_failed finding.**
+- ✅ [ANTS-7106] **debt-sweep's triage prompt gives guidance for a git_failed finding.**
   Found by the ANTS-6961 helper: scanAll's git_failed finding is not auto-fixable, so it reaches triagePrompt, which has no guidance line for it.
   **Layman:** When the debt sweep cannot read git history, the assistant is told what that means.
   Kind: fix.
