@@ -79442,7 +79442,7 @@ against current source before filing.
   Source: in-session-2026-08-02 (noticed while implementing ANTS-3786).
   Resolved (2026-08-15): the figure is replaced by a citation of the tool at all four sites — `src/specparse.h`, `src/speclog.cpp`, `src/specparse.cpp` and ANTS-3785 § 2. The bullet's own numbers demonstrate the point better than the argument does: the code said 49 of 172, the bullet said 50 of 173 on 2026-08-02, and `tools/spec-header-survey.py` measures **65 of 190** today. Three values, one fact. The prose now states the shape of the claim (a wrapped Status is the common case) and names the command; where a number survives — ANTS-3785's worked example — it carries a measurement date and a re-run instruction beside it, which is the rung `documentation.md` asks for.
 
-- 💭 [ANTS-3811] **Decide whether `Source:` / `Lanes:` stay un-anchored, now that a residual body can shadow a column.**
+- 📋 [ANTS-3811] **Decide whether `Source:` / `Lanes:` stay un-anchored, now that a residual body can shadow a column.**
   `rxSource` and `rxLanes` are deliberately un-anchored: ANTS-2058
   measured inline `Lanes:` values, and ANTS-3764 measured 157 inline
   `Source:` occurrences plus 24 bold `**Source:**` lines, so anchoring
@@ -83664,7 +83664,7 @@ are closed inline in the feedback files rather than filed here.
   Source: user-request-2026-08-19.
   Lanes: roadmap-store, audit.
 
-- 💭 [ANTS-4515] **Two store tables have never been written to, so a third should not be added before they are explained.**
+- 📋 [ANTS-4515] **Two store tables have never been written to, so a third should not be added before they are explained.**
   Measured 2026-08-19 across the whole machine-global store: project 15,
   item 4824, section 640, element 5180, history 1807, id_prefix 10 --
   and `citation` 0, `relationship` 0, `feedback_ref` 0.
@@ -85405,7 +85405,7 @@ filed below.
   Source: finbreak_Ants_MCP_Feedback.md 2026-08-20.
   Lanes: remotecontrol.
 
-- 💭 [ANTS-4581] **A bad_path refusal on a feedback-file path names no verb that would have worked.**
+- 📋 [ANTS-4581] **A bad_path refusal on a feedback-file path names no verb that would have worked.**
   The *_Ants_MCP_Feedback.md convention puts the file at the PARENT of
   the project root. feedback_query resolves it by derivation and
   read_region reads it fine by absolute path; workspace_search refuses.
@@ -93720,7 +93720,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: claude-config session message 2026-11-06.
   Lanes: mcp-ci.
 
-- 💭 [ANTS-6701] **Consider a verb that reads the local pre-push gate's per-leg timings, as ci_report reads Actions.**
+- 📋 [ANTS-6701] **Consider a verb that reads the local pre-push gate's per-leg timings, as ci_report reads Actions.**
   claude-config, 2026-11-06: OneUp and LottoTracker found their real
   cost in the local pre-push gate, which ci_report cannot see. CFG-0891
   will record per-leg wall time, CPU and peak memory. Once those records
@@ -101749,7 +101749,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6254 split).
   Lanes: mcp-state-workspace.
 
-- 💭 [ANTS-7170] **One refusal code for a caller_cwd that is not an existing directory, in place of cwd_bad, bad_cwd and bad_path.**
+- 📋 [ANTS-7170] **One refusal code for a caller_cwd that is not an existing directory, in place of cwd_bad, bad_cwd and bad_path.**
   After ANTS-6263 the check is one helper
   (PathValidation::canonicalCallerDir), but callers refuse with three
   codes: cwd_bad (session_memory, workflow_state, project_layout),
@@ -106390,21 +106390,21 @@ that extend an earlier perf-pass bundle name it.
   Source: memory-perf-pass-2026-09-14.
   Lanes: mcp.
 
-- 💭 [ANTS-5209] **Remove the unused m_syncBuffer member from TerminalWidget.**
+- 📋 [ANTS-5209] **Remove the unused m_syncBuffer member from TerminalWidget.**
   src/terminalwidget.h declares QByteArray m_syncBuffer, and nothing else in src/ names it.
   **Layman:** A leftover buffer field in the terminal widget is never used.
   Kind: chore.
   Source: memory-perf-pass-2026-09-14.
   Lanes: terminal-core.
 
-- 💭 [ANTS-5210] **Check whether each tab needs its own copy of the shell history list.**
+- 📋 [ANTS-5210] **Check whether each tab needs its own copy of the shell history list.**
   TerminalWidget holds QStringList m_historyEntries per widget. Unverified: whether every tab loads the same file. Direction: if so, share one list across tabs.
   **Layman:** Every tab may be loading its own copy of your command history.
   Kind: investigate.
   Source: memory-perf-pass-2026-09-14.
   Lanes: terminal-core.
 
-- 💭 [ANTS-5211] **Check whether captureScreenSnapshot reallocates every row on each capture.**
+- 📋 [ANTS-5211] **Check whether captureScreenSnapshot reallocates every row on each capture.**
   Reported by the pass and not verified in source. No open item covers it; captureScreenSnapshot appears only in shipped race-fix items. Direction: read the function, and reuse row storage between captures if it does reallocate.
   **Layman:** Taking a snapshot of the screen may rebuild every row from scratch each time.
   Kind: investigate.
