@@ -101082,10 +101082,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: spec-engines.
 
-- 📋 [ANTS-7032] **Read CMake bracket comments and multi-line quoted strings in spec_lint's wiredTestDirs.**
+- ✅ [ANTS-7032] **Read CMake bracket comments and multi-line quoted strings in spec_lint's wiredTestDirs.**
   wiredTestDirs reads line by line, so `#[[ ... ]]` and a quoted
   string spanning lines are not handled (ANTS-6652 row 378 fixed `#`
   line comments).
+  2026-12-02 (4f46b21a): the scan walks the whole CMake text; bracket
+  comments at any = level and multi-line quoted arguments are read as
+  CMake reads them.
   **Layman:** A spec check can misread some CMake comments as real test wiring.
   Kind: fix.
   Source: helper follow-ups 2026-11-28.
