@@ -5035,7 +5035,7 @@ void TerminalWidget::openFileAtPath(const QString &path) {
     //   micro        <path>:<line>[:<col>]
     //   jetbrains (idea, pycharm, clion, goland, webstorm, rider, …)
     //                --line <line> [--column <col>] <path>
-    // 0.7.52 (2026-04-27 indie-review HIGH) — argv-injection guard.
+    // Argv-injection guard.
     // The `path` argument here originates from terminal output (file-
     // path span detection on PTY bytes), so a hostile remote shell can
     // produce `--some-flag` or `-rf` looking strings. If we just append
