@@ -101408,7 +101408,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: ANTS-6922-6968 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7104] **changelog_query's release check reads a bare ### line and a fenced id in a bullet body as entries mode does.**
+- ✅ [ANTS-7104] **changelog_query's release check reads a bare ### line and a fenced id in a bullet body as entries mode does.**
   Found by the ANTS-6933 helper. releaseLint recognises only '### ' with a space; parse() also treats a bare ### line as a heading, so releaseLint keeps the previous bullet open. parse() pulls ids from fenced lines inside an entry body, but releaseLint skips fenced lines, so an id only in a fence is cited in entries mode and not by the release check.
   **Layman:** The changelog release check and the changelog reader agree in two more corner cases.
   Kind: fix.
