@@ -94468,7 +94468,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: perch-feedback-2026-11-30 (perch full review).
   Lanes: doc-engines.
 
-- 📋 [ANTS-7184] **roadmap_query mode:ledger finds a commit's id in its body, and check_sync answers or refuses with mode:ledger.**
+- ✅ [ANTS-7184] **roadmap_query mode:ledger finds a commit's id in its body, and check_sync answers or refuses with mode:ledger.**
   commits_without_id is computed from the subject line, so a commit
   that names its id only in the body is listed as id-less. check_sync:
   true with mode:ledger returns no sync fields at all. Fix: scan the
