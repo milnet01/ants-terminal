@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7233 -->
+<!-- ants-roadmap-id-high-water: ANTS=7234 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -101129,7 +101129,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: terminal-grid.
 
-- 📋 [ANTS-7035] **Echo I= in a Kitty graphics reply to a command given only I=.**
+- ✅ [ANTS-7035] **Echo I= in a Kitty graphics reply to a command given only I=.**
   Such a reply says `i=0` and carries no `I=` field (seen while building
   ANTS-6653 row 12).
   **Layman:** A reply to a picture command uses the wrong id field.
@@ -101898,6 +101898,16 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** A picture sized only by its height in rows can be drawn far too wide.
   Kind: fix.
   Source: self-found-2026-12-02 (ANTS-7034 fix).
+  Lanes: terminal-grid.
+
+- 📋 [ANTS-7234] **Echo p= in a Kitty graphics reply to a command that names a placement id.**
+  Kitty's replies carry p=<placement id> beside i= and I= when the
+  command gave p=; ours carry i= and I= only. Seen 2026-12-02 writing
+  ANTS-7035's reply change (handleApc's reply lambda). Check the Kitty
+  graphics protocol text before building.
+  **Layman:** A reply to a picture command leaves out which placement it was about.
+  Kind: fix.
+  Source: self-found-2026-12-02 (ANTS-7035 fix).
   Lanes: terminal-grid.
 
 ### Readability (2026-11-06 review)
