@@ -113,6 +113,29 @@ AuditRunner::RunRequest auditRunRequest(const QJsonObject &args,
     return req;
 }
 
+// ANTS-6882 — runs one audit sweep on a worker thread, then `done` with its
+// result, queued on the main thread. Both audit_run branches start theirs here.
+// ANTS-2103: the sweep's own QEventLoop must not run on the main thread.
+// `done` has ci as its context, so a sweep still running when ci is destroyed
+// completes into nothing rather than touching a freed owner (§2.4). ANTS-5080:
+// for the same reason the worker frees itself; freeing it inside `done` could
+// leave it never freed. The worker is created on the main thread, so its
+// deleteLater runs there. `req` is copied: the caller returns before the sweep
+// ends.
+void startAuditWorker(
+        ClaudeIntegration *ci, const AuditRunner::RunRequest &req,
+        std::function<void(const AuditRunner::RunResult &)> done) {
+    auto result = std::make_shared<AuditRunner::RunResult>();
+    QThread *worker = QThread::create(
+        [req, result]() { *result = AuditRunner::runAudit(req); });
+    QObject::connect(worker, &QThread::finished, worker,
+                     &QObject::deleteLater);
+    QObject::connect(worker, &QThread::finished, ci,
+        [result, done = std::move(done)]() { done(*result); },
+        Qt::QueuedConnection);
+    worker->start();
+}
+
 // ANTS-1351 — the audit_run handler: the in-flight gate, then the sweep on its
 // own worker. The async branch replies with a job handle at once; the
 // synchronous one replies from the worker's completion slot (ANTS-2132 § 2.8).
@@ -186,32 +209,10 @@ void runAuditRun(ClaudeIntegration *ci, const QJsonObject &args,
         // (§2.4 / INV-5) — dismiss the sync scope-guard so the slot
         // is NOT freed the moment this handler returns the handle.
         inFlightGuard.dismiss();
-        auto result =
-            std::make_shared<AuditRunner::RunResult>();
-        // Worker created on the main/dispatch thread → its thread
-        // affinity is the main thread, so its own deleteLater() runs
-        // there. `req` copied by value
-        // (the handler's stack frame unwinds before the sweep ends).
-        QThread *worker = QThread::create(
-            [req, result]() { *result = AuditRunner::runAudit(req); });
-        // ANTS-5080 — the worker frees itself. The completion below
-        // has ci as its context and is severed if ci is destroyed
-        // mid-sweep, so freeing the worker there could leave it never
-        // freed. The completion no longer touches the worker, so the
-        // two queued events may run in either order.
-        QObject::connect(worker, &QThread::finished, worker,
-                         &QObject::deleteLater);
-        // Queued completion on the main thread. Context object = ci
-        // so the connection auto-severs if ci is destroyed at
-        // teardown (the QPointer-equivalent shutdown guard, §2.4):
-        // a still-running worker then fires into nothing rather than
-        // touching a freed owner. The worker touches only its own
-        // RunResult; the registry flip + slot release happen here on
-        // the main thread.
-        QObject::connect(worker, &QThread::finished, ci,
-            [ci, result, jobId, canon]() {
+        // The registry flip and slot release run on the main thread.
+        startAuditWorker(ci, req,
+            [ci, jobId, canon](const AuditRunner::RunResult &r) {
                 ClaudeIntegration::AuditJob term;
-                const AuditRunner::RunResult &r = *result;
                 if (!r.ok) {
                     term.status = QStringLiteral("error");
                     term.code   = r.code;
@@ -223,8 +224,7 @@ void runAuditRun(ClaudeIntegration *ci, const QJsonObject &args,
                 ci->auditJobComplete(jobId, term);
                 ci->verbInFlightRelease(
                     QStringLiteral("audit_run"), canon);
-            }, Qt::QueuedConnection);
-        worker->start();
+            });
         QJsonObject env;
         env["ok"]            = true;
         env["async"]         = true;
@@ -256,19 +256,9 @@ void runAuditRun(ClaudeIntegration *ci, const QJsonObject &args,
     // A second synchronous call for this root now arrives while the
     // sweep runs and is refused already_running by the gate above.
     inFlightGuard.dismiss();
-    auto result = std::make_shared<AuditRunner::RunResult>();
-    QThread *worker = QThread::create(
-        [req, result]() { *result = AuditRunner::runAudit(req); });
-    // ANTS-5080 — as the async branch: the worker frees itself, since
-    // the completion below is severed if ci is destroyed mid-sweep.
-    QObject::connect(worker, &QThread::finished, worker,
-                     &QObject::deleteLater);
-    // Context object = ci, so a sweep still running at teardown
-    // replies into nothing, as the async branch's slot does.
-    QObject::connect(worker, &QThread::finished, ci,
-        [ci, result, canon, reply]() {
+    startAuditWorker(ci, req,
+        [ci, canon, reply](const AuditRunner::RunResult &r) {
             ci->verbInFlightRelease(QStringLiteral("audit_run"), canon);
-            const AuditRunner::RunResult &r = *result;
             // Serialise envelope.
             QJsonObject env;
             if (!r.ok) {
@@ -290,8 +280,7 @@ void runAuditRun(ClaudeIntegration *ci, const QJsonObject &args,
             env["ok"] = true;
             reply(QString::fromUtf8(
                 QJsonDocument(env).toJson(QJsonDocument::Compact)));
-        }, Qt::QueuedConnection);
-    worker->start();
+        });
 }
 
 }  // namespace

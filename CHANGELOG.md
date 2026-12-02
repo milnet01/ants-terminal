@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **audit_run's async and synchronous calls start their sweep through one function** (ANTS-6882)
+
 - **roadmap_log flip and annotate send one reply shape across ants-v1, GFM and pass-headings roadmaps** (ANTS-6873)
   A pass-headings roadmap's reply now carries `write_path` and
   `anchor_injected`, and its dry run carries `to_status`, as the other two

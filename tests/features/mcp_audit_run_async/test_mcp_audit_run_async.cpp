@@ -77,19 +77,23 @@ TEST(McpAuditRunAsync, Inv1SyncPathUnchanged) {
     ASSERT_NE(asyncAt, std::string::npos)
         << "async branch must be guarded by args(\"async\").toBool()";
     // Each branch starts its own worker; the synchronous one is the second.
-    const size_t asyncCreate = body.find("QThread::create(", asyncAt);
-    const size_t syncCreate = asyncCreate == std::string::npos
-        ? std::string::npos : body.find("QThread::create(", asyncCreate + 1);
-    ASSERT_NE(syncCreate, std::string::npos)
+    const size_t asyncStart = body.find("startAuditWorker(", asyncAt);
+    const size_t syncStart = asyncStart == std::string::npos
+        ? std::string::npos : body.find("startAuditWorker(", asyncStart + 1);
+    ASSERT_NE(syncStart, std::string::npos)
         << "audit_run must start a worker in each branch";
+    EXPECT_NE(body.find("reply(", syncStart), std::string::npos)
+        << "the synchronous branch's completion never replies";
 
-    EXPECT_EQ(body.find("wait()"), std::string::npos)
+    // ANTS-6882 — both branches start the worker through one helper, which
+    // connects the completion each branch hands it.
+    const std::string helper =
+        ants_test::slurpFunctionBody(mw, "void startAuditWorker(");
+    ASSERT_FALSE(helper.empty()) << "startAuditWorker not found";
+    EXPECT_TRUE(hasWs(helper, "connect(worker, &QThread::finished, ci,"))
+        << "the worker connects no completion slot, so nothing replies";
+    EXPECT_EQ((body + helper).find("wait()"), std::string::npos)
         << "audit_run joins its worker on the GUI thread (INV-16)";
-    EXPECT_LT(body.find("&QThread::finished", asyncCreate), syncCreate)
-        << "the async branch connects no completion slot";
-    EXPECT_NE(body.find("&QThread::finished", syncCreate), std::string::npos)
-        << "the synchronous branch connects no completion slot, so nothing "
-           "replies";
 }
 
 // ---- INV-2 — async branch returns a handle without joining ---------------
@@ -304,18 +308,13 @@ TEST(McpAuditRunAsync, Inv9NoNewConfigKey) {
 //
 // The worker used to be deleted only inside the completion slot whose context
 // is ClaudeIntegration. Destroying that object mid-sweep severed the
-// connection, so the thread was never freed. Scoped from the async branch's
-// guard dismissal to its start(), because the synchronous branch creates a
-// worker of its own.
+// connection, so the thread was never freed. Scoped to startAuditWorker, which
+// creates the worker for both branches (ANTS-6882).
 TEST(McpAuditRunAsync, Inv10WorkerFreesItself) {
     const std::string mw = mainwindowSrc();
-    const std::size_t dismiss = mw.find("inFlightGuard.dismiss();");
-    ASSERT_NE(dismiss, std::string::npos) << "setup: the async branch was not found";
-    const std::size_t create = mw.find("QThread::create(", dismiss);
-    ASSERT_NE(create, std::string::npos) << "setup: the async worker was not found";
-    const std::size_t start = mw.find("worker->start();", create);
-    ASSERT_NE(start, std::string::npos) << "setup: the async worker's start() was not found";
-    const std::string wiring = mw.substr(create, start - create);
+    const std::string wiring =
+        ants_test::slurpFunctionBody(mw, "void startAuditWorker(");
+    ASSERT_FALSE(wiring.empty()) << "setup: startAuditWorker was not found";
 
     EXPECT_TRUE(hasWs(wiring,
         "connect(worker, &QThread::finished, worker, &QObject::deleteLater)"))
