@@ -109255,17 +109255,20 @@ asked for them to ship in 0.8.0.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: roadmap-store.
 
-- 📋 [ANTS-6878] **Build spec_log's reply fields once for its dry-run and real-write branches.**
+- ✅ [ANTS-6878] **Build spec_log's reply fields once for its dry-run and real-write branches.**
   remotecontrol_feedback.cpp spec_log: the dry-run and write envelopes
   carry the same field list and the same ANTS-4353/4364 and ANTS-6364
   comments. Fix: one specLogFields(...) builder. Group
   dup:d45388173213. Lane A.
+  2026-12-02: already folded by ANTS-6601 (bef22175, 2026-11-26):
+  spec_log builds one reply; the dry run adds dry_run and bytes, the
+  write adds rcSetWriteBytes. No change needed.
   **Layman:** A command's preview reply and real reply list the same fields by hand, and past fixes had to patch both.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: mcp-content-verbs.
 
-- 📋 [ANTS-6879] **Share roadmapBullets, roadmapStoreServes and roadmapWriteTarget's store-resolution preamble.**
+- ✅ [ANTS-6879] **Share roadmapBullets, roadmapStoreServes and roadmapWriteTarget's store-resolution preamble.**
   remotecontrol_roadmap_query.cpp: each clears why and error, returns
   on an empty root, calls roadmapStoreOrNull with localWhy, then
   migratedProject(rcProjectRootFor(...)). The comments say a fix
@@ -109273,18 +109276,26 @@ asked for them to ship in 0.8.0.
   private migratedProjectFor(root, text, why, error). Specs ANTS-3793
   and ANTS-3809 name these functions: read them first. Group
   dup:ad9aefe5e5d3. Lane A.
+  2026-12-02: already done by ANTS-6243 (a53491c6, 2026-11-25):
+  roadmapStoreFor() resolves the root and opens the store for
+  roadmapBullets, roadmapStoreServes and roadmapWriteTarget. No change
+  needed.
   **Layman:** Three functions open with the same steps for finding a project's roadmap database; one helper keeps a safety rule from being dropped in a fourth.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: mcp-roadmap-query-log.
 
-- 📋 [ANTS-6880] **Share one owner-only atomic write and one size-capped read between the build, test-result and audit caches.**
+- ✅ [ANTS-6880] **Share one owner-only atomic write and one size-capped read between the build, test-result and audit caches.**
   buildcache.cpp and testrescache.cpp repeat the save sequence (both
   cite ANTS-5151). loadBuild caps its read (ANTS-6528); loadTests
   (testrescache.cpp) and auditcache's manifest load use an unbounded
   readAll(), read 2026-11-22. Fix: one owner-only-atomic-write helper
   and one bounded JSON read, used by all three. Group
   dup:9778de78cb33. Lane B.
+  2026-12-02: the shared write and read came with ANTS-6596; loadTests
+  and loadManifest now cap their reads (8 MiB, 1 MiB), locked by
+  diagnostics_guards INV-17/18. AuditCache keeps its stricter writer,
+  which deletes a findings file it cannot make owner-only.
   **Layman:** Three cache files are saved and loaded by copied code, and only one of the loaders refuses an oversized file.
   Kind: fix.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
