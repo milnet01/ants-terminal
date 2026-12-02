@@ -170,6 +170,31 @@ TEST(TerminalWidgetReviewFixes, PlainCopySkipsWideContinuation) {
         << "the wide character's second cell was copied as a space";
 }
 
+// INV-14
+TEST(TerminalWidgetReviewFixes, DoubleClickSelectsWideWord) {
+    // Column 0 (the first character) and column 1 (its second cell).
+    for (int col : {0, 1}) {
+        TerminalWidget w;
+        VtParser parser([&w](const VtAction &a) { w.grid()->processAction(a); });
+        w.resize(640, 240);
+        w.grid()->resize(kRows, 20);
+        // U+4E2D U+6587 (two columns each), a space, then 'x'
+        const std::string text = "\xE4\xB8\xAD\xE6\x96\x87 x";
+        parser.feed(text.data(), static_cast<int>(text.size()));
+        const QRect cell0 = w.accessibleRectForOffset(0);
+        const QRect cell1 = w.accessibleRectForOffset(1);
+        ASSERT_FALSE(cell0.isNull());
+        ASSERT_FALSE(cell1.isNull());
+        const double colW = (cell1.x() - cell0.x()) / 2.0;   // offset 1 is column 2
+        const QPointF at(cell0.x() + (col + 0.5) * colW, cell0.center().y());
+        QMouseEvent dbl(QEvent::MouseButtonDblClick, at, w.mapToGlobal(at),
+                        Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&w, &dbl);
+        EXPECT_EQ(w.selectedText(), QString::fromUtf8("\xE4\xB8\xAD\xE6\x96\x87"))
+            << "double-click in column " << col;
+    }
+}
+
 // INV-4
 TEST(TerminalWidgetReviewFixes, SendPreviewWrapsLongLines) {
     const std::string b = body(tw(), "void TerminalWidget::showSendConfirmation(");

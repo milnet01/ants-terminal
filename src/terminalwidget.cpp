@@ -4296,21 +4296,22 @@ void TerminalWidget::mouseDoubleClickEvent(QMouseEvent *event) {
         int globalLine = cell.x();
         int col = cell.y();
 
-        auto getChar = [&](int gl, int c) -> uint32_t {
-            return cellAtGlobal(gl, c).codepoint;
-        };
-
-        auto isWordChar = [](uint32_t cp) {
+        // A wide character's second cell holds codepoint 0 but belongs to
+        // the character, so it is part of the word (ANTS-7241).
+        auto isWordCell = [&](int c) {
+            const Cell &cell = cellAtGlobal(globalLine, c);
+            if (cell.isWideCont) return true;
+            const uint32_t cp = cell.codepoint;
             return cp != ' ' && cp != 0 && cp != '\t';
         };
 
-        if (!isWordChar(getChar(globalLine, col))) return;
+        if (!isWordCell(col)) return;
 
         int left = col;
-        while (left > 0 && isWordChar(getChar(globalLine, left - 1)))
+        while (left > 0 && isWordCell(left - 1))
             --left;
         int right = col;
-        while (right < m_grid->cols() - 1 && isWordChar(getChar(globalLine, right + 1)))
+        while (right < m_grid->cols() - 1 && isWordCell(right + 1))
             ++right;
 
         m_selStart = QPoint(globalLine, left);
