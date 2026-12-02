@@ -101399,7 +101399,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6922-6968 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7107] **test_status_bar_branch_chip.cpp warns -Wdangling-reference at a reference bound to a temporary.**
+- ✅ [ANTS-7107] **test_status_bar_branch_chip.cpp warns -Wdangling-reference at a reference bound to a temporary.**
   Seen 2026-11-29 when a shared test header change rebuilt the test: tests/features/status_bar_branch_chip/test_status_bar_branch_chip.cpp warning: possibly dangling reference to a temporary [-Wdangling-reference].
   **Layman:** A test holds on to a value that may already be gone; the compiler warns about it.
   Kind: fix.
