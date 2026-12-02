@@ -954,6 +954,7 @@ add_library(ants_vt_lib STATIC
     src/terminalgrid.cpp
     src/scrollbackexporter.cpp
     src/terminalwidget.cpp
+    src/kittyplaceholder.cpp  # ANTS-7203
     src/terminalaccessible.cpp
     src/themes.cpp
     src/shapedruncache.cpp
@@ -2395,6 +2396,8 @@ if(ANTS_TESTS)
                 tests/features/osc8_apc_memory_caps/test_osc8_apc_memory_caps.cpp
                 # ANTS-5676 — a chunked Kitty image keeps its first chunk's keys.
                 tests/features/kitty_chunked_transmission/test_kitty_chunked_transmission.cpp
+                # ANTS-7203 — Kitty Unicode placeholders and file transmission.
+                tests/features/kitty_unicode_placeholders/test_kitty_unicode_placeholders.cpp
                 # ANTS-1061 — inline images decoded on the parse worker.
                 tests/features/inline_image_predecode/test_inline_image_predecode.cpp
                 tests/features/themedstylesheet_extraction/test_themedstylesheet_extraction.cpp

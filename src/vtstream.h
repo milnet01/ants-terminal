@@ -248,7 +248,7 @@ public slots:
     void writePaste(const QByteArray &data);
     // Resize the PTY winsize. Invoke via Qt::BlockingQueuedConnection
     // from GUI so the next paint reflects new geometry.
-    void resize(int rows, int cols);
+    void resize(int rows, int cols, int xpixel, int ypixel);
     // GUI acknowledges it has processed one batch. Decrements in-flight
     // counter and re-enables the read notifier if it was paused.
     void drainAck();

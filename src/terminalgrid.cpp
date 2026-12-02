@@ -3602,6 +3602,37 @@ static uint32_t safeStoul(const std::string &s, uint32_t defaultVal = 0) {
     catch (...) { return defaultVal; }
 }
 
+const QImage *TerminalGrid::kittyImage(uint32_t id) const {
+    const auto it = m_kittyImages.find(id);
+    return it == m_kittyImages.end() ? nullptr : &it->second;
+}
+
+const KittyVirtualPlacement *TerminalGrid::kittyVirtualPlacement(uint32_t imageId,
+                                                                 uint32_t placementId) const {
+    const auto it = m_kittyVirtual.find(imageId);
+    if (it == m_kittyVirtual.end() || it->second.empty()) return nullptr;
+    if (placementId == 0) return &it->second.back();
+    for (const KittyVirtualPlacement &v : it->second)
+        if (v.placementId == placementId) return &v;
+    return nullptr;
+}
+
+void TerminalGrid::addKittyVirtualPlacement(uint32_t imageId, inlineimage::KittyKeys &params) {
+    KittyVirtualPlacement v;
+    if (params.count('p')) v.placementId = safeStoul(params['p']);
+    if (params.count('c')) v.cols = std::clamp(safeStoi(params['c']), 0, MAX_IMAGE_DIM);
+    if (params.count('r')) v.rows = std::clamp(safeStoi(params['r']), 0, MAX_IMAGE_DIM);
+    // A placement re-sent under the same id replaces the old one and becomes
+    // the newest.
+    auto &list = m_kittyVirtual[imageId];
+    std::erase_if(list, [&v](const KittyVirtualPlacement &o) {
+        return o.placementId == v.placementId;
+    });
+    if (static_cast<int>(list.size()) >= MAX_KITTY_VIRTUAL_PER_IMAGE) list.erase(list.begin());
+    list.push_back(v);
+    ++m_kittyGeneration;
+}
+
 void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
     if (payload.empty() || payload[0] != 'G') return;
 
@@ -3706,13 +3737,28 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
                 return i.origin == InlineImage::Origin::Kitty &&
                        (all || i.kittyId == imageId);
             });
+            // ANTS-7203 — d=i also removes the image's virtual placements
+            // (p= narrows it to one); d=a leaves them, as the spec says.
+            if (kind == 'i') {
+                const uint32_t placementId = params.count('p') ? safeStoul(params['p']) : 0;
+                if (placementId == 0) {
+                    m_kittyVirtual.erase(imageId);
+                } else if (auto it = m_kittyVirtual.find(imageId); it != m_kittyVirtual.end()) {
+                    std::erase_if(it->second, [placementId](const KittyVirtualPlacement &v) {
+                        return v.placementId == placementId;
+                    });
+                }
+            }
             if (freeData && all) {
                 m_kittyImages.clear();
                 m_kittyImageOrder.clear();
+                m_kittyVirtual.clear();
             } else if (freeData) {
                 m_kittyImages.erase(imageId);
                 std::erase(m_kittyImageOrder, imageId);
+                m_kittyVirtual.erase(imageId);
             }
+            ++m_kittyGeneration;
             // Recompute budget rather than reset(); Sixel + iTerm2
             // entries that survived still own their bytes.
             recomputeImageBudget();
@@ -3725,6 +3771,10 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
         reply("OK");  // Query
         return;
     }
+
+    // ANTS-7203 — t=f and t=t send a file's path in place of its bytes.
+    const char medium = params.count('t') && !params['t'].empty() ? params['t'][0] : 'd';
+    const bool fromFile = medium == 'f' || medium == 't';
 
     // Decode image data (cap at 10MB decoded to prevent DoS)
     QImage image;
@@ -3740,8 +3790,16 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
         // A failed decode leaves `decoded` empty, so the image stays null and
         // falls through to the ENODATA protocol response below — the right
         // Kitty-protocol signal, which an early return would skip.
-        const QByteArray decoded = predecodedPng
-            ? QByteArray() : inlineimage::decodeBase64Strict(fullData);
+        const QByteArray decoded = predecodedPng ? QByteArray()
+            : fromFile ? inlineimage::readKittyFile(fullData, params)
+                       : inlineimage::decodeBase64Strict(fullData);
+        if (medium == 't') inlineimage::removeKittyTempFile(fullData);
+        // One reply for every unreadable file, so a reply does not say which
+        // paths exist.
+        if (fromFile && !predecodedPng && decoded.isEmpty()) {
+            reply("EBADF:Failed to read image file");
+            return;
+        }
 
         if (format == 100) {
             // PNG format. decodeBytes peeks the declared size before a full
@@ -3811,10 +3869,24 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
             auto evictIt = m_kittyImages.find(oldest);
             if (evictIt != m_kittyImages.end())
                 m_kittyImages.erase(evictIt);
+            m_kittyVirtual.erase(oldest);
         }
         m_kittyImages[imageId] = image;
         m_kittyImageOrder.push_back(imageId);
+        ++m_kittyGeneration;
         recomputeImageBudget();
+    }
+
+    // ANTS-7203 — U=1 makes a virtual placement: nothing is drawn at the
+    // cursor; Unicode placeholder cells draw the image instead.
+    if ((action == 'T' || action == 'p') && params.count('U') && params['U'] == "1") {
+        if (imageId == 0 || !m_kittyImages.count(imageId)) {
+            reply("ENOENT:No such image");
+            return;
+        }
+        addKittyVirtualPlacement(imageId, params);
+        reply("OK");
+        return;
     }
 
     // Display if action is T (transmit+display) or p (display stored)

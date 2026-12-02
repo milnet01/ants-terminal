@@ -67,6 +67,21 @@ bool splitITerm2(const std::string &payload, std::string *keys, std::string *b64
 // Parse a Kitty APC key block (`a=T,f=100,m=1`).
 KittyKeys parseKittyKeys(std::string_view keys);
 
+// ANTS-7203 — Kitty file transmission (t=f, t=t): the payload is a file's
+// path, base64-encoded, and O= and S= give the byte range (0: from the start,
+// to the end). The cap on one read.
+constexpr std::size_t kMaxKittyFileBytes = 64ULL * 1024ULL * 1024ULL;
+
+// The file's bytes, read the way the Kitty spec allows: a regular file only
+// (opened non-blocking, so a path swapped for a FIFO cannot hang the caller),
+// never under /proc, /sys or /dev except /dev/shm, at most
+// kMaxKittyFileBytes, and the whole range or nothing. Empty on any failure.
+QByteArray readKittyFile(std::string_view b64Path, const KittyKeys &keys);
+
+// t=t: delete the file once it has been read, only when it lies in a
+// temporary directory and its path holds "tty-graphics-protocol".
+void removeKittyTempFile(std::string_view b64Path);
+
 // ANTS-5676 — a continuation chunk (keys only m and q) takes the keys its
 // transmission's first chunk carried; a key it repeats wins. Any other frame
 // is a command of its own and is left alone.

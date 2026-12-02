@@ -33,6 +33,9 @@ constexpr const char *kTermOverrides[] = {
     "--env=COLORTERM=truecolor",
     "--env=TERM_PROGRAM=AntsTerminal",
     "--env=COLORFGBG=15;0",
+    // ANTS-7203 — Claude Code draws images only in terminals it knows, or
+    // with this set. Ants draws them (Kitty Unicode placeholders).
+    "--env=CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1",
 };
 constexpr size_t kEnvFlagLen = sizeof("--env=") - 1;
 
@@ -72,10 +75,12 @@ QString resolveShell(const QString &shell) {
     return QStringLiteral("/bin/bash");
 }
 
-struct winsize makeWinsize(int rows, int cols) {
+struct winsize makeWinsize(int rows, int cols, int xpixel = 0, int ypixel = 0) {
     struct winsize ws = {};
     ws.ws_row = static_cast<unsigned short>(rows);
     ws.ws_col = static_cast<unsigned short>(cols);
+    ws.ws_xpixel = static_cast<unsigned short>(xpixel);
+    ws.ws_ypixel = static_cast<unsigned short>(ypixel);
     return ws;
 }
 
@@ -567,11 +572,11 @@ void Pty::setReadEnabled(bool enabled) {
     }
 }
 
-void Pty::resize(int rows, int cols) {
+void Pty::resize(int rows, int cols, int xpixel, int ypixel) {
     if (m_masterFd >= 0) {
-        const struct winsize ws = makeWinsize(rows, cols);
+        const struct winsize ws = makeWinsize(rows, cols, xpixel, ypixel);
         ::ioctl(m_masterFd, TIOCSWINSZ, &ws);
-        ANTS_LOG(DebugLog::Pty, "resize rows=%d cols=%d", rows, cols);
+        ANTS_LOG(DebugLog::Pty, "resize rows=%d cols=%d px=%dx%d", rows, cols, xpixel, ypixel);
     }
 }
 

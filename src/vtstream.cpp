@@ -131,8 +131,8 @@ void VtStream::feedPaste() {
     }
 }
 
-void VtStream::resize(int rows, int cols) {
-    if (m_pty) m_pty->resize(rows, cols);
+void VtStream::resize(int rows, int cols, int xpixel, int ypixel) {
+    if (m_pty) m_pty->resize(rows, cols, xpixel, ypixel);
 }
 
 void VtStream::drainAck() {

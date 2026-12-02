@@ -43,9 +43,12 @@ Listed only where behavior isn't obvious from the name.
   callback, per-line `combining` side-table (zero cost when absent),
   soft-wrap reflow on resize.
 - `inlineimagedecode` (`ants_core_lib`) — decodes iTerm2 and Kitty PNG
-  inline images. `VtStream` runs it on the parse worker and ships each image
-  beside its batch, so the GUI thread places an image without decoding it.
-  ANTS-1061.
+  inline images, and reads a Kitty image sent as a file (`t=f`, `t=t`).
+  `VtStream` runs it on the parse worker and ships each image beside its
+  batch, so the GUI thread places an image without decoding it. ANTS-1061.
+- `kittyplaceholder` — resolves Kitty Unicode placeholder cells (U+10EEEE)
+  to an image, row and column, and the part of the image a run of them
+  shows. `TerminalWidget` draws them. ANTS-7203.
 - `terminalwidget` (QWidget) — QPainter + QTextLayout renderer with
   HarfBuzz ligatures. SGR mouse, focus reporting, sync output, undercurl,
   per-pixel bg alpha. (Was QOpenGLWidget pre-0.7.4; glyph-atlas

@@ -6,7 +6,16 @@
 #include <QImageReader>
 
 #include <algorithm>
+#include <cerrno>
+#include <charconv>
+#include <climits>
+#include <cstdlib>
+#include <fcntl.h>
 #include <functional>
+#include <optional>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
 
 bool PredecodedImage::matches(std::string_view b64) const {
     return b64.size() == sourceSize &&
@@ -25,7 +34,81 @@ std::shared_ptr<const PredecodedImage> predecoded(std::string_view b64, QImage i
     return out;
 }
 
+// The resolved absolute path, or empty when `path` is not absolute or does
+// not resolve.
+std::string canonicalPath(const QByteArray &path) {
+    if (path.isEmpty() || path.front() != '/' || path.contains('\0')) return {};
+    char buf[PATH_MAX];
+    return ::realpath(path.constData(), buf) ? std::string(buf) : std::string();
+}
+
+// True when `path` is `dir` or lies below it.
+bool isUnder(const std::string &path, const std::string &dir) {
+    return !dir.empty() && path.compare(0, dir.size(), dir) == 0 &&
+           (path.size() == dir.size() || path[dir.size()] == '/');
+}
+
+// A numeric key, 0 when absent, nullopt when it is not a number.
+std::optional<std::uint64_t> keyNumber(const KittyKeys &keys, char k) {
+    const auto it = keys.find(k);
+    if (it == keys.end()) return 0;
+    std::uint64_t v = 0;
+    const std::string &s = it->second;
+    const auto [end, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
+    if (ec != std::errc() || end != s.data() + s.size()) return std::nullopt;
+    return v;
+}
+
 }  // namespace
+
+QByteArray readKittyFile(std::string_view b64Path, const KittyKeys &keys) {
+    const std::string path = canonicalPath(decodeBase64Strict(b64Path));
+    if (path.empty()) return {};
+    if ((isUnder(path, "/proc") || isUnder(path, "/sys") || isUnder(path, "/dev")) &&
+        !isUnder(path, "/dev/shm"))
+        return {};
+    const auto offset = keyNumber(keys, 'O');
+    const auto size = keyNumber(keys, 'S');
+    if (!offset || !size) return {};
+
+    const int fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOCTTY);
+    if (fd < 0) return {};
+    QByteArray out;
+    struct stat st {};
+    if (::fstat(fd, &st) == 0 && S_ISREG(st.st_mode)) {
+        const auto total = static_cast<std::uint64_t>(st.st_size);
+        const std::uint64_t left = *offset <= total ? total - *offset : 0;
+        const std::uint64_t want = *size ? *size : left;
+        if (want > 0 && want <= left && want <= kMaxKittyFileBytes) {
+            out.resize(static_cast<qsizetype>(want));
+            std::uint64_t got = 0;
+            while (got < want) {
+                const ssize_t n = ::pread(fd, out.data() + got, want - got,
+                                          static_cast<off_t>(*offset + got));
+                if (n < 0 && errno == EINTR) continue;
+                if (n <= 0) break;
+                got += static_cast<std::uint64_t>(n);
+            }
+            if (got != want) out.clear();
+        }
+    }
+    ::close(fd);
+    return out;
+}
+
+void removeKittyTempFile(std::string_view b64Path) {
+    const std::string path = canonicalPath(decodeBase64Strict(b64Path));
+    if (path.find("tty-graphics-protocol") == std::string::npos) return;
+    std::vector<std::string> dirs{canonicalPath("/tmp"), canonicalPath("/dev/shm")};
+    if (const char *tmp = std::getenv("TMPDIR"); tmp && *tmp)
+        dirs.push_back(canonicalPath(QByteArray(tmp)));
+    for (const std::string &dir : dirs) {
+        if (path != dir && isUnder(path, dir)) {
+            ::unlink(path.c_str());
+            return;
+        }
+    }
+}
 
 QByteArray decodeBase64Strict(std::string_view b64) {
     auto res = QByteArray::fromBase64Encoding(
@@ -150,7 +233,11 @@ std::shared_ptr<const PredecodedImage> Predecoder::onApc(const std::string &payl
     if (value('f') != "100") return nullptr;
     if (!action.empty() && action != "T" && action != "t") return nullptr;
     if (full.empty() || full.size() > kMaxKittyB64Bytes) return nullptr;
-    return predecoded(full, decodeBytes(decodeBase64Strict(full), "PNG", kMaxImageDim));
+    // ANTS-7203 — t=f and t=t name a file; the grid deletes a t=t one.
+    const std::string medium = value('t');
+    const QByteArray bytes = medium == "f" || medium == "t"
+        ? readKittyFile(full, keys) : decodeBase64Strict(full);
+    return predecoded(full, decodeBytes(bytes, "PNG", kMaxImageDim));
 }
 
 void Predecoder::resetKitty() {

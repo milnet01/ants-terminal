@@ -4,6 +4,7 @@
 #include "clipboardguard.h"  // ANTS-1014 — clipboard write funnel
 #include "debuglog.h"
 #include "dialogchrome.h"     // ANTS-6766 — send-confirmation chrome
+#include "kittyplaceholder.h"  // ANTS-7203
 #include "luaengine.h"  // ANTS-4272 — PluginEvent values
 #include "procstat.h"         // fields of /proc/<pid>/stat by name
 #include "regexharden.h"     // ANTS-1665 — harden user search / rule patterns
@@ -811,8 +812,7 @@ bool TerminalWidget::startShell(const QString &workDir, const QString &shell) {
     m_lastShellPid = ptyChildPid();
     // Ensure PTY matches grid; resize is blocking-queued so the
     // winsize is set before we return and the next paint fires.
-    QMetaObject::invokeMethod(m_vtStream, "resize", Qt::BlockingQueuedConnection,
-                              Q_ARG(int, rows), Q_ARG(int, cols));
+    resizePty(rows, cols);
     return true;
 }
 
@@ -1156,6 +1156,8 @@ void TerminalWidget::paintRow(QPainter &p, const PaintFrame &f, int vr) {
     // m_paintCps rather than owning a nested vector.
     m_paintRuns.clear();
     m_paintCps.clear();
+    m_placeholderRuns.clear();
+    kittyph::Cell leftPlaceholder;
     PaintTextRun current{};
     current.startCol = 0;
     bool currentValid = false;
@@ -1285,6 +1287,31 @@ void TerminalWidget::paintRow(QPainter &p, const PaintFrame &f, int vr) {
         // both columns. Per-cell work that must reach that cell goes above.
         if (c.isWideCont) continue;
 
+        // ANTS-7203 — a Kitty Unicode placeholder draws part of an image, not
+        // a glyph, and ends the text run as a space does.
+        if (c.codepoint == kittyph::kPlaceholder) {
+            if (currentValid && current.cpLen > 0) m_paintRuns.push_back(current);
+            currentValid = false;
+            leftPlaceholder = kittyph::resolve(
+                leftPlaceholder, c.attrs.fg.isValid(), c.attrs.fg.rgba(),
+                c.attrs.underlineColor.isValid(), c.attrs.underlineColor.rgba(),
+                combiningAt(globalLine, col));
+            const kittyph::Cell &ph = leftPlaceholder;
+            if (!ph.valid) continue;
+            if (!m_placeholderRuns.empty()) {
+                PlaceholderRun &r = m_placeholderRuns.back();
+                if (r.startCol + r.count == col && r.imageId == ph.imageId &&
+                    r.placementId == ph.placementId && r.row == ph.row &&
+                    r.col + r.count == ph.col) {
+                    ++r.count;
+                    continue;
+                }
+            }
+            m_placeholderRuns.push_back({col, 1, ph.imageId, ph.placementId, ph.row, ph.col});
+            continue;
+        }
+        leftPlaceholder = {};
+
         // Determine if this cell continues the current run
         bool sameAttrs = currentValid &&
             fg == current.fg && bg == current.bg &&
@@ -1339,7 +1366,52 @@ void TerminalWidget::paintRow(QPainter &p, const PaintFrame &f, int vr) {
     // ANTS-1180: flush trailing bg-fill run for this row.
     flushBgRun();
 
+    paintPlaceholderRuns(p, px_y);
     drawTextRuns(p, px_y);
+}
+
+// ANTS-7203 — each placeholder run shows the part of its image that its cells
+// cover in the placement's box, the image fitted to the box with its aspect
+// ratio kept.
+void TerminalWidget::paintPlaceholderRuns(QPainter &p, int px_y) {
+    if (m_placeholderRuns.empty()) return;
+    const qreal dpr = devicePixelRatioF();
+    const QSizeF cell(m_cellWidth, m_cellHeight);
+    for (const PlaceholderRun &run : m_placeholderRuns) {
+        const QImage *image = m_grid->kittyImage(run.imageId);
+        const KittyVirtualPlacement *placement =
+            m_grid->kittyVirtualPlacement(run.imageId, run.placementId);
+        if (!image || image->isNull() || !placement) continue;
+        const QSize box = kittyph::boxCells(placement->cols, placement->rows,
+                                            image->size(), cell * dpr);
+        const QRectF fit = kittyph::fitRect(
+            image->size(), QSizeF(box.width() * cell.width(), box.height() * cell.height()));
+        const kittyph::Slice s = kittyph::slice(cell, fit, run.row, run.col, run.count);
+        if (s.dst.isEmpty()) continue;
+        // Drawn from a copy scaled once to its shown size, so rows meet
+        // without seams; an outsized box draws from the image itself.
+        const QSize shown = (fit.size() * dpr).toSize();
+        const bool prescale = shown.width() <= TerminalGrid::MAX_IMAGE_DIM * 2 &&
+                              shown.height() <= TerminalGrid::MAX_IMAGE_DIM * 2;
+        const QImage &source = prescale ? scaledKittyImage(run.imageId, *image, shown) : *image;
+        if (source.isNull()) continue;
+        const qreal k = source.width() / fit.width();  // source pixels per box unit
+        const QPointF boxOrigin(m_padding + (run.startCol - run.col) * cell.width(),
+                                px_y - run.row * cell.height());
+        p.drawImage(s.dst.translated(boxOrigin), source,
+                    QRectF(s.src.topLeft() * k, s.src.size() * k));
+    }
+}
+
+const QImage &TerminalWidget::scaledKittyImage(uint32_t id, const QImage &source, QSize size) {
+    const qint64 key = source.cacheKey();
+    for (const ScaledKittyImage &s : m_scaledKittyImages)
+        if (s.id == id && s.cacheKey == key && s.size == size) return s.image;
+    constexpr size_t kKept = 8;
+    if (m_scaledKittyImages.size() >= kKept) m_scaledKittyImages.erase(m_scaledKittyImages.begin());
+    m_scaledKittyImages.push_back(
+        {id, key, size, source.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)});
+    return m_scaledKittyImages.back().image;
 }
 
 // A cell's underline and strikethrough.
@@ -2429,6 +2501,7 @@ void TerminalWidget::harvestOutputDamage(bool scrolled, bool snapshotShown,
         || m_grid->cursorVisible() != m_damageCursorVisible            // F5
         || m_grid->cursorShape() != m_damageCursorShape
         || imageCount != 0 || m_damageImageCount != 0                  // F6
+        || m_grid->kittyGeneration() != m_damageKittyGeneration
         || promptMark != m_damagePromptMark                            // F7
         || m_showPerfOverlay || m_urlQuickSelectActive                 // F8
         || selectionCleared;                                           // F9
@@ -2456,6 +2529,7 @@ void TerminalWidget::harvestOutputDamage(bool scrolled, bool snapshotShown,
     m_damageCursorVisible = m_grid->cursorVisible();
     m_damageCursorShape = m_grid->cursorShape();
     m_damageImageCount = imageCount;
+    m_damageKittyGeneration = m_grid->kittyGeneration();
     m_damagePromptMark = std::move(promptMark);
 }
 
@@ -3700,14 +3774,7 @@ void TerminalWidget::recalcGridSize() {
         if (m_exporter && cols != m_grid->cols())
             finishExport(false, tr("the terminal was resized"));
         m_grid->resize(rows, cols);
-        if (m_vtStream) {
-            // Blocking-queued so the PTY winsize is updated before the
-            // next paint. Worker is typically idle waiting on QSocketNotifier
-            // so the block is sub-ms; worst case it waits for one batch
-            // to finish parsing. Resize correctness > latency.
-            QMetaObject::invokeMethod(m_vtStream, "resize", Qt::BlockingQueuedConnection,
-                                      Q_ARG(int, rows), Q_ARG(int, cols));
-        }
+        resizePty(rows, cols);
         // Invalidate the frozen-view snapshot: its row/col dimensions
         // no longer match the live grid, and the grid's reflow may
         // have moved content between screen and scrollback in ways the
@@ -3725,9 +3792,31 @@ void TerminalWidget::recalcGridSize() {
         if (m_syncOutputActive) {
             captureScreenSnapshot();
         }
+    } else if (ptyPixelsFor(rows, cols) != m_ptyPixels) {
+        resizePty(rows, cols);  // ANTS-7203 — same cells, new font size
     }
     positionScrollBar();
     updateScrollBar();
+}
+
+QSize TerminalWidget::ptyPixelsFor(int rows, int cols) const {
+    // winsize holds unsigned shorts.
+    const qreal dpr = devicePixelRatioF();
+    const auto px = [](qreal v) { return std::clamp(qRound(v), 0, 0xFFFF); };
+    return {px(cols * m_cellWidth * dpr), px(rows * m_cellHeight * dpr)};
+}
+
+void TerminalWidget::resizePty(int rows, int cols) {
+    if (!m_vtStream) return;
+    m_ptyPixels = ptyPixelsFor(rows, cols);
+    // Blocking-queued so the PTY winsize is updated before the next paint.
+    // The worker is typically idle waiting on QSocketNotifier, so the block
+    // is sub-ms; worst case it waits for one batch to finish parsing.
+    // Resize correctness > latency.
+    QMetaObject::invokeMethod(m_vtStream, "resize", Qt::BlockingQueuedConnection,
+                              Q_ARG(int, rows), Q_ARG(int, cols),
+                              Q_ARG(int, m_ptyPixels.width()),
+                              Q_ARG(int, m_ptyPixels.height()));
 }
 
 void TerminalWidget::positionScrollBar() {

@@ -464,6 +464,11 @@ private:
     pid_t m_lastShellPid = -1;
 
     void recalcGridSize();
+    // ANTS-7203 — the PTY's size in device pixels as well as cells, so a
+    // program can size images to the cells (TIOCGWINSZ ws_xpixel/ws_ypixel).
+    QSize ptyPixelsFor(int rows, int cols) const;
+    void resizePty(int rows, int cols);
+    QSize m_ptyPixels;
     // The widget's width and height that hold no cells: padding on both
     // sides, the scroll bar, and the search bar while it shows.
     QSize gridMargins() const;
@@ -1023,6 +1028,7 @@ private:
     bool m_damageCursorVisible = true;
     CursorShape m_damageCursorShape = CursorShape::BlinkBlock;
     size_t m_damageImageCount = 0;
+    uint64_t m_damageKittyGeneration = 0;  // ANTS-7203
     std::tuple<size_t, quint64, int, qint64, int, bool, int> m_damagePromptMark{};
     BracketPair m_paintedBracket{-1, -1, -1, -1};  // written by paintEvent
     void scheduleCoalescedUpdate();
@@ -1066,6 +1072,29 @@ private:
     // probe. Same reuse pattern as m_paintRuns: cleared per row, capacity
     // retained. Each pair is a half-open [startCol, endCol) match range.
     mutable std::vector<std::pair<int,int>> m_paintSearchSpans;
+    // ANTS-7203 — this row's Kitty Unicode placeholder cells, as runs of
+    // adjacent cells showing one image row: `count` cells from view column
+    // `startCol`, which are columns `col`.. of box row `row`. Reused like
+    // m_paintRuns.
+    struct PlaceholderRun {
+        int startCol = 0;
+        int count = 0;
+        uint32_t imageId = 0;
+        uint32_t placementId = 0;
+        int row = 0;
+        int col = 0;
+    };
+    std::vector<PlaceholderRun> m_placeholderRuns;
+    // Kitty images scaled to the size placeholder cells draw them at.
+    struct ScaledKittyImage {
+        uint32_t id = 0;
+        qint64 cacheKey = 0;
+        QSize size;
+        QImage image;
+    };
+    std::vector<ScaledKittyImage> m_scaledKittyImages;
+    void paintPlaceholderRuns(QPainter &p, int px_y);
+    const QImage &scaledKittyImage(uint32_t id, const QImage &source, QSize size);
 
     // ANTS-6179 — paintEvent's split. PaintFrame holds the values computed
     // once per frame; paintRow draws one view row; each paint* overlay

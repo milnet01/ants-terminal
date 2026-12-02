@@ -14,6 +14,11 @@ for security-relevant changes.
 
 ### Added
 
+- **Ants draws Kitty images placed by Unicode placeholders, so Claude Code and the cc-intelligent-ui plugin show pictures in answers.** (ANTS-7203)
+  Programs can also send a Kitty image as a file path (`t=f`, `t=t`), and
+  read the cell size in pixels from the terminal size. New tabs set
+  `CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1` so Claude Code turns pictures on.
+
 - **The Roadmap window shows how many items are done, in progress, planned, considered and dropped, beside its title; the counts follow the tab and filters you pick** (ANTS-6960)
 
 - **A new Claude Code session is told which Ants tools its project's recent sessions loaded, as one ready-made line that loads them all in a single call** (ANTS-5736)

@@ -65,7 +65,8 @@ public slots:
     // or Qt::BlockingQueuedConnection (for resize, which must synchronise
     // with the next paint on the GUI side).
     void write(const QByteArray &data);
-    void resize(int rows, int cols);
+    // ANTS-7203 — xpixel/ypixel: the text area in device pixels.
+    void resize(int rows, int cols, int xpixel, int ypixel);
 
 signals:
     void dataReceived(const QByteArray &data);

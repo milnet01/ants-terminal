@@ -242,6 +242,14 @@ enum class ProgressState : uint8_t {
     Warning = 4,        // state 4: paused / warning (yellow bar)
 };
 
+// ANTS-7203 — a Kitty virtual placement (U=1): the box of cells an image's
+// Unicode placeholder cells draw it into. A size of 0 was not given.
+struct KittyVirtualPlacement {
+    uint32_t placementId = 0;
+    int cols = 0;
+    int rows = 0;
+};
+
 // Inline image placed in the terminal
 struct InlineImage {
     // Which display-protocol produced this image. Used by the Kitty
@@ -400,6 +408,16 @@ public:
 
     // Inline images
     const std::vector<InlineImage> &inlineImages() const { return m_inlineImages; }
+    // ANTS-7203 — what Kitty Unicode placeholder cells draw. The stored
+    // image `id`, or null.
+    const QImage *kittyImage(uint32_t id) const;
+    // Image `imageId`'s virtual placement `placementId`, or its newest one
+    // when `placementId` is 0. Null when there is none.
+    const KittyVirtualPlacement *kittyVirtualPlacement(uint32_t imageId,
+                                                       uint32_t placementId) const;
+    // Changes whenever a Kitty image or virtual placement does, so the widget
+    // repaints placeholder cells whose text did not change.
+    uint64_t kittyGeneration() const { return m_kittyGeneration; }
 
     // Response callback (DA, DSR, CPR replies sent back to PTY)
     using ResponseCallback = std::function<void(const std::string &)>;
@@ -1076,6 +1094,11 @@ private:
     uint32_t m_kittyChunkId = 0;
     // ANTS-5676 — the first chunk's control keys; later chunks omit them.
     inlineimage::KittyKeys m_kittyChunkParams;
+    // ANTS-7203 — each stored image's virtual placements, oldest first.
+    std::unordered_map<uint32_t, std::vector<KittyVirtualPlacement>> m_kittyVirtual;
+    uint64_t m_kittyGeneration = 0;
+    // Record a U=1 placement of image `imageId` from its c=, r= and p= keys.
+    void addKittyVirtualPlacement(uint32_t imageId, inlineimage::KittyKeys &params);
     // ANTS-1061 — processAction's `predecoded`, for the length of that call.
     const PredecodedImage *m_predecoded = nullptr;
 
@@ -1135,6 +1158,8 @@ private:
     // Buffer/resource limits
     static constexpr int MAX_INLINE_IMAGES = 100;
     static constexpr int MAX_KITTY_CACHE = 200;
+    // ANTS-7203 — virtual placements kept per image; the oldest goes first.
+    static constexpr int MAX_KITTY_VIRTUAL_PER_IMAGE = 16;
     // MAX_IMAGE_DIM is declared public above (ANTS-1169) so non-grid
     // image-intake sites (TerminalWidget background image) can share
     // the cap. The class scope means the original literal stays put.
