@@ -101410,7 +101410,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: build warning 2026-11-29.
 
-- 📋 [ANTS-7109] **workspace_search's zero-match hints fire on an offset page past real matches.**
+- ✅ [ANTS-7109] **workspace_search's zero-match hints fire on an offset page past real matches.**
   Found by the ANTS-6958 helper. The HTML-entity, phrase and regex-character hints still test matches.isEmpty(), so a page past the real matches gets one of them; they should use the same nothing-found rule hiddenGlobZero uses.
   **Layman:** Search hints meant for 'nothing found' no longer appear when you just paged past the last result.
   Kind: fix.

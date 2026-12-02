@@ -276,6 +276,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **workspace_search gives its "nothing found" hints only when nothing was found, not on a page past the last result** (ANTS-7109)
+
 - **The fold shortcut folds the command block you are at, not the oldest one** (ANTS-7110)
 
 - **The review tool cuts a long report at the same point whether it arrives inline or as a file, including non-English reports** (ANTS-7080)
