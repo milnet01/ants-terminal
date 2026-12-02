@@ -101,3 +101,5 @@ the shared four-label peek-state case in `VtParser::processString`; the
 `Escape` state and the 8-bit C1 introducers share the helper; every
 `vtparser.cpp`, `terminalgrid.cpp` and test line citation became a
 function name.
+
+**impl-7115** — 2026-12-02 — correction; no reviewer dispatched (ANTS-7115). The Status line drops its test and suite counts, which go stale. No invariant or test changed.

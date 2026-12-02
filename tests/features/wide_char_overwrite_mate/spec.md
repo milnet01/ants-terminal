@@ -1,4 +1,4 @@
-# Wide-char overwrite must zero the mate
+# Wide-char overwrite must clear the mate
 
 ## Problem
 
@@ -8,7 +8,7 @@ with `isWideChar=false, isWideCont=true, codepoint=0`. The renderer relies
 on the pair staying consistent — `isWideCont=true` means "skip, my neighbor
 to the left paints me".
 
-Before this fix, three write paths in `src/terminalgrid.cpp` left stranded
+Before this fix, these write paths in `src/terminalgrid.cpp` left stranded
 halves when the new write split an existing pair:
 
 1. `handlePrint` narrow write at column `c` — if `cells[c]` was already a
@@ -42,10 +42,11 @@ that runs BEFORE any write:
 
 - Left edge: if `cells[startCol].isWideCont`, the mate at `startCol-1` is
   outside the write region and will strand — clear its `isWideChar`,
-  zero its codepoint, drop any combining overlay.
+  set its codepoint to a space, drop any combining overlay.
 - Right edge: if `endCol < cols && cells[endCol].isWideCont`, its mate at
   `endCol-1` is about to be overwritten from inside the write region —
-  clear the orphan's `isWideCont`, zero its codepoint, drop any combining.
+  clear the orphan's `isWideCont`, set its codepoint to a space, drop any
+  combining.
 
 Call sites: both print paths call it through
 `prepareCellWrite(row, startCol, endCol)`, which then drops the hyperlink

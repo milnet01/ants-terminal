@@ -3,7 +3,7 @@
 **Status:** accepted + implemented 2026-06-01 (cold-eyes loops 1–5,
 clean pass; signed off). Ships next release. Helper
 `VtParser::enterStringIfIntroducer`; test `tests/features/vt_string_rearm/`
-(7 cases) in the `test_vt` bundle; full suite 1801/1801 green.
+in the `test_vt` bundle.
 **Kind:** fix.
 **Source:** ROADMAP.md ANTS-1777 (indie-review #5 2026-05-21; deferred 2026-05-22 pending this security-reviewed spec).
 **Pairs with:** `tests/features/vt_osc_esc_discard/spec.md` (the 0.7.53 hardening this must preserve).
