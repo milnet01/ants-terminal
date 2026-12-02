@@ -78,7 +78,7 @@ static int runMain() {
         // whose one refusal is no_window. Scraped: the handler dereferences
         // MainWindow, which a unit test lacks.
         const std::string lookup = ants_test::slurpFunctionBody(
-            rc, "TerminalWidget *terminalForRequest(");
+            rc, "TerminalWidget *RemoteControl::terminalForRequest(");
         if (body.find("terminalForRequest(") == std::string::npos
             || lookup.find("\"no_window\"") == std::string::npos
             || lookup.find("\"not_found\"") != std::string::npos) {

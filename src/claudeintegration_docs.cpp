@@ -318,7 +318,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "Fenced code, paths, keywords and MCP names are excluded. "
                     "REPORT-ONLY. Unresolved findings carry `shape` (call | "
                     "qualified | bare); read call-shaped ones first. not_checked "
-                    "means never looked up. only narrows symbols[]. Read-only. "
+                    "means never looked up. only narrows symbols[]. "
                     "caller_cwd required, or \"~global\". Forward lookup, so it can be large; "
                     "holding the names, use cited_by.");
                 docSym["detail"] = QStringLiteral(
@@ -438,7 +438,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "missing_section (needs a standard's required-sections "
                     "block). Read skipped[] and invariants_found: "
                     "a skipped check or zero invariants is silence, not a clean "
-                    "result. counts cover the full scan; max_findings caps "
+                    "pass. counts cover the full scan; max_findings caps "
                     "findings[]. Read-only. caller_cwd required, or \"~global\".");
                 specLint["detail"] = QStringLiteral(
                     "Check specs for the structural defects /cold-eyes § 1e greps for by "

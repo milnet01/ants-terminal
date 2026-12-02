@@ -85,7 +85,7 @@ TEST(McpLastSelection, WiringContract) {
            "INV-9: response envelope carries has_selection field");
     // ANTS-6886 — through terminalForRequest, whose refusal is no_window.
     expect(contains(ants_test::slurpFunctionBody(rcCpp, "RemoteControl::cmdLastSelection("),
-                    "terminalForRequest(m_main, req, tabVal, \"last_selection\""),
+                    "terminalForRequest(req, tabVal, \"last_selection\""),
            "INV-10: refuses with no_window message when no terminal");
 
     EXPECT_EQ(0, expect_failures());

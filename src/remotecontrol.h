@@ -35,6 +35,7 @@ class QLocalSocket;
 class QTimer;
 class QWidget;                 // ANTS-2049 — e2eResolveTarget return type
 class MainWindow;
+class TerminalWidget;            // ANTS-6886 — terminalForRequest
 namespace ants { class RootProvider; }
 class ClaudeIntegration;
 namespace VerifyTrust { class Client; }
@@ -1403,6 +1404,13 @@ private:
     // is in, parse it and reply, inline or through the dispatch worker.
     // `buf` is the connection's own buffer, owned by its readyRead lambda.
     void handleSocketLine(QLocalSocket *socket, QTimer *idleTimer, QByteArray &buf);
+    // ANTS-6886 — the terminal get_text, recent_errors and last_selection
+    // read: the tab at `tab` (woken if suspended), else caller_cwd's tab, else
+    // the focused one (ANTS-1392). Null when there is none, with the
+    // no_window refusal (ANTS-6945) in *refusal. `tabVal` is already known to
+    // be a whole number or absent. GUI thread only: all three are TabSpecific.
+    TerminalWidget *terminalForRequest(const QJsonObject &req, const QJsonValue &tabVal,
+                                       const char *verb, QJsonDocument *refusal);
 
     // ANTS-3661 — see setMcpVerbVocabularyProvider.
     std::function<QStringList()> m_mcpVerbVocabularyProvider;

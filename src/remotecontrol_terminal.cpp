@@ -561,19 +561,14 @@ QJsonDocument RemoteControl::cmdSelectWindow(const QJsonObject &req) {
     return QJsonDocument(out);
 }
 
-namespace {
-
-// ANTS-6886 — the terminal get_text, recent_errors and last_selection read:
-// the tab at `tab` (woken if suspended), else caller_cwd's tab, else the
-// focused one (ANTS-1392). Null when there is none, with the no_window
-// refusal (ANTS-6945) in *refusal. `tabVal` is already known to be a whole
-// number or absent.
-TerminalWidget *terminalForRequest(MainWindow *main, const QJsonObject &req,
-                                   const QJsonValue &tabVal, const char *verb,
-                                   QJsonDocument *refusal) {
+// ANTS-6886 — see the header.
+TerminalWidget *RemoteControl::terminalForRequest(const QJsonObject &req,
+                                                  const QJsonValue &tabVal,
+                                                  const char *verb,
+                                                  QJsonDocument *refusal) {
     TerminalWidget *target = tabVal.isDouble()
-        ? main->wakeTerminalAtTab(tabVal.toInt())
-        : main->terminalForCaller(req.value(QStringLiteral("caller_cwd")).toString());
+        ? m_main->wakeTerminalAtTab(tabVal.toInt())
+        : m_main->terminalForCaller(req.value(QStringLiteral("caller_cwd")).toString());
     if (!target)
         *refusal = QJsonDocument(mcp::refusal(QStringLiteral("no_window"),
             tabVal.isDouble()
@@ -582,8 +577,6 @@ TerminalWidget *terminalForRequest(MainWindow *main, const QJsonObject &req,
                 : QStringLiteral("%1: no terminal to read").arg(QLatin1String(verb))));
     return target;
 }
-
-}  // namespace
 
 QJsonDocument RemoteControl::cmdGetText(const QJsonObject &req) {
     // Request shape: {"cmd":"get-text","tab":<int optional>,"lines":<int optional>}
@@ -607,7 +600,7 @@ QJsonDocument RemoteControl::cmdGetText(const QJsonObject &req) {
             QStringLiteral("get-text: tab, lines and max_bytes take whole numbers")));
     QJsonDocument refusal;
     TerminalWidget *target =
-        terminalForRequest(m_main, req, tabVal, "get-text", &refusal);
+        terminalForRequest(req, tabVal, "get-text", &refusal);
     if (!target) return refusal;
 
     int lines = 100;
@@ -664,7 +657,7 @@ QJsonDocument RemoteControl::cmdRecentErrors(const QJsonObject &req) {
                            "whole numbers")));
     QJsonDocument refusal;
     TerminalWidget *target =
-        terminalForRequest(m_main, req, tabVal, "recent_errors", &refusal);
+        terminalForRequest(req, tabVal, "recent_errors", &refusal);
     if (!target) return refusal;
 
     int lines = 500;
@@ -720,7 +713,7 @@ QJsonDocument RemoteControl::cmdLastSelection(const QJsonObject &req) {
             QStringLiteral("last_selection: tab and max_bytes take whole numbers")));
     QJsonDocument refusal;
     TerminalWidget *target =
-        terminalForRequest(m_main, req, tabVal, "last_selection", &refusal);
+        terminalForRequest(req, tabVal, "last_selection", &refusal);
     if (!target) return refusal;
 
     // ANTS-5098 — the same cap as get_text, applied after redaction so it
