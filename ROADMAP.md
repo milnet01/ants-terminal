@@ -109456,7 +109456,7 @@ asked for them to ship in 0.8.0.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: mcp-transport.
 
-- 📋 [ANTS-6887] **Finish each MCP tool descriptor through one function that sets required, additionalProperties and inputSchema.**
+- ✅ [ANTS-6887] **Finish each MCP tool descriptor through one function that sets required, additionalProperties and inputSchema.**
   About fifty copies across the claudeintegration_*.cpp files end
   with req.append, schema["required"], additionalProperties=false,
   inputSchema and tools.append(t). The shared prop builders exist; the
@@ -109466,6 +109466,8 @@ asked for them to ship in 0.8.0.
   additionalProperties, makeFieldsProp()). Groups dup:8f84d407dbff,
   dup:4c352174c10f. Lane C; lane D dismissed the sibling
   dup:9b0c47bca82f as boilerplate, which the measured drift refutes.
+  b67d9c63: 58 descriptors call setInputSchema(); tools/list
+  byte-identical; 7113/7113.
   **Layman:** Each of the server's tools ends its description with the same hand-copied lines, and some copies dropped one of them.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
