@@ -101455,7 +101455,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: test.
   Source: ANTS-6958-6974 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7112] **doc_integrity and the roadmap migrator read a table row's escapes and delimiter rows as GitHub does.**
+- ✅ [ANTS-7112] **doc_integrity and the roadmap migrator read a table row's escapes and delimiter rows as GitHub does.**
   Found by the ANTS-6973 helper. doc_integrity's gfmCellCount treats a backslash as escaping any character, while MarkdownScan::tableCells escapes only \|, so they count \\| differently. roadmapmigrate.cpp isSeparatorRow accepts a row with no dash (|   |), which is not a GitHub delimiter row.
   **Layman:** Two tools that read Markdown tables agree with GitHub on two corner cases.
   Kind: fix.
