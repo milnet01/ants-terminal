@@ -51,20 +51,19 @@ Source-grep + behavioural drive of the pure `sanitize` helper.
 
 ## CMake wiring
 
-Test target wired in `CMakeLists.txt` via `add_executable` +
-`add_test` with `LABELS "features;fast"`,
-`target_link_libraries Qt6::Core` (the test only needs `QString`,
-not Qt6::Gui — sanitize is pure), `target_compile_definitions`
-for `TERMINALWIDGET_CPP` and `MAINWINDOW_CPP` (so the test can
-slurp them for INV-6 / 7 / 8).
+The test source is in the `test_chrome` bundle's `SOURCES`
+(`ants_add_gui_bundle`), label `features;fast`. `CLIPBOARDGUARD_H` is a
+per-source compile definition and `TERMINALWIDGET_CPP` comes from the
+bundle's; the `MainWindow` sources are read through
+`ants_test::slurpMainWindow()` (INV-6 / 7 / 8).
 
 ## How to verify pre-fix code fails
 
 ```bash
 # Replace <impl-sha> with the commit that lands ANTS-1014.
 git checkout <impl-sha>~1 -- src/terminalwidget.cpp src/mainwindow.cpp
-cmake --build build --target test_clipboard_redaction
-ctest --test-dir build -R clipboard_redaction
+cmake --build build --target test_chrome
+ctest --test-dir build -R ClipboardRedaction
 # Expect every INV to fail: helper namespace doesn't exist,
 # raw setText sites are still in tree.
 ```

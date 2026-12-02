@@ -206,8 +206,8 @@ void runSourceChecks() {
     expect(!pmc.contains(QStringLiteral("engine->shutdown()")),
            "S6/no-gui-path-shutdown",
            QStringLiteral("pluginmanager.cpp must not call engine->shutdown() "
-                          "on the GUI thread (teardown via deleteLater posted "
-                          "to the worker)"));
+                          "on the GUI thread (teardown posts shutdown to "
+                          "the worker)"));
 
     // S7 — targeted dispatch off the GUI thread.
     expect(mw.contains(QStringLiteral("dispatchTo")),

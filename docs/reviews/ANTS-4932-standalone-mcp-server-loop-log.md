@@ -11,5 +11,6 @@ Record for [`../specs/ANTS-4932-standalone-mcp-server.md`](../specs/ANTS-4932-st
 | impl | 2026-10-16 | none dispatched | - | - | - | - | ANTS-5750 fold-back, not a review. Brought three passages in line with existing code: INV-2 scoped to shared verbs (trace registers in mcp::registerMcpdOnlyVerbs), § 2.1 now says a rebuilt ants-mcpd needs a client reconnect, § 2.3 drops get_git_status (now a deprecated alias of git_state). No gate: the amendment only records built code. |
 | impl | 2026-11-13 | none dispatched | - | - | - | - | ANTS-6719 fold-back, not a review. § 2.3 said `token_usage` missed the calls `ants-mcpd` serves; ANTS-5311 shipped that, so the sentence now points at its spec. |
 | impl | 2026-11-29 | none dispatched | - | - | - | - | ANTS-6930 fold-back, not a review. § 2.1 said the socket picker also reads the legacy /tmp name; ANTS-5587 removed that, so it now says the private runtime directory only. |
+| impl | 2026-12-02 | none dispatched | - | - | - | - | ANTS-7102 correction, not a review. `tools/mcp-bridge.py` is gone (ANTS-5308): § 1 and the BEFORE diagram speak of it in the past, and §§ 2.1, 5 and 8 no longer call it a kept fallback or a rollback route. No invariant or test changed. |
 
 <!-- one row per review loop; written as the loops happen, never back-filled -->

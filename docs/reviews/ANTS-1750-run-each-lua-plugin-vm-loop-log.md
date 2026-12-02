@@ -103,3 +103,5 @@ clean unload destroys the engine through a `deleteLater` posted to the
 worker. They now say `shutdown` is posted to the worker and the engine
 is deleted on the GUI thread once the worker has finished, as the code
 does.
+
+**impl-7102** — 2026-12-02 — correction; no reviewer dispatched (ANTS-7102). § 2.5.1 step 2 says the quit is posted to the engine, as `PluginManager::teardownEngine` does, not called on the thread. No invariant or test changed.

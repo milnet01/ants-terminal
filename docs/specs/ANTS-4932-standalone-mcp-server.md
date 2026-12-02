@@ -51,19 +51,18 @@ each has its own search:
 
 A grep for only the first form misses the other two.
 
-**And a transport already exists.** Claude Code does not speak to the socket
-directly. It launches `tools/mcp-bridge.py` as a stdio MCP server
-(`claude mcp add ants -- …/tools/mcp-bridge.py`), which forwards each request
-to `/tmp/ants-terminal-mcp-<pid>`. That bridge is a process the **client**
-already starts, already in the project's working directory. It is the slot this
-work drops into, which is why § 2.1 is smaller than the roadmap item predicted.
+**And a transport already existed.** Claude Code does not speak to the socket
+directly. It launched `tools/mcp-bridge.py` (since removed, ANTS-5308) as a
+stdio MCP server, which forwarded each request to the terminal socket. That
+bridge was a process the **client** starts, in the project's working directory.
+It is the slot this work took, which is why § 2.1 is smaller than the roadmap item predicted.
 
 ## 2. Surface
 
 ### 2.1 Topology — one door, stdio at the client edge
 
 ```
-TODAY
+BEFORE
   Claude Code --stdio--> tools/mcp-bridge.py --unix socket--> ants-terminal
                                                               (every verb)
 
@@ -74,25 +73,21 @@ SPECIFIED
                           terminal-scoped ones)      the terminal-scoped ones)
 ```
 
-`ants-mcpd` is a new executable. It takes `mcp-bridge.py`'s place in the
-client registration; the Python bridge is retained unchanged for one release as
-the fallback (§ 8).
+`ants-mcpd` is the executable the client registers, in the bridge's place.
 
 Three properties fall out of the client launching it, rather than being
 designed:
 
 - **Its process cwd is the client's own working directory.** Observed on a
-  running bridge: its `/proc/<pid>/cwd` equals its `claude` parent's. That may
+  running `ants-mcpd`: its `/proc/<pid>/cwd` equals its `claude` parent's. That may
   be a subdirectory of the project. § 2.4 resolves it exactly as it would a
   `caller_cwd` naming that directory.
 - **It is the single front door.** The client connects to nothing else.
-- **No discovery problem.** `ants-mcpd` finds the terminal the same way the
-  bridge does — `$ANTS_MCP_SOCKET` if set, else the newest live-PID
+- **No discovery problem.** `ants-mcpd` finds the terminal by
+  `$ANTS_MCP_SOCKET` if set, else the newest live-PID
   terminal socket owned by the same uid, in the private runtime directory
-  only; the legacy `/tmp` name is not read (ANTS-5236 § 2.4, ANTS-5587; the
-  picker in
-  `tools/mcp-bridge.py::pick_socket()`, reimplemented in C++, including its
-  ANTS-1322 liveness check and its uid check).
+  only; the legacy `/tmp` name is not read (ANTS-5236 § 2.4, ANTS-5587). The
+  picker checks the process is live (ANTS-1322) and the uid matches.
 
 **What this does NOT achieve, stated as a bound.** An MCP client caches
 `tools/list` at connect. **Adding** a verb or changing its arguments still
@@ -540,8 +535,6 @@ session.
   comment above `ants_audit_lib` names this split as the structural
   prerequisite; the narrowing itself is separate work. Deferred — tracked by
   ANTS-5309.
-- **Retiring `tools/mcp-bridge.py`.** Kept one release as the fallback (§ 8).
-  Deferred — tracked by ANTS-5308.
 - **A second Ants *terminal* process serving remote control.** Unchanged by
   this work and already out of scope in ANTS-5144 § 5. Permanent exclusion.
 
@@ -628,11 +621,10 @@ what their headers claim. Fixing them is not this spec's work.
 
 **Client migration.** One command, once per machine:
 `claude mcp remove ants && claude mcp add ants -- <prefix>/bin/ants-mcpd`.
-`tools/mcp-bridge.py` is kept for one release and still works against a
-terminal that has not been rebuilt, so a half-migrated machine degrades to
-today's behaviour rather than breaking.
+A machine still registered to `tools/mcp-bridge.py`, which is gone, runs
+that command again.
 
-**Rollback.** Re-register the bridge. Nothing on disk changes format; the store
+**Rollback.** Install the earlier release. Nothing on disk changes format; the store
 schema is untouched, so no `kSchemaVersion` bump — which matters, because that
 is a one-way door across every project on the machine.
 

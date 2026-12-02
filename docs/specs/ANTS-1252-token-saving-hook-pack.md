@@ -44,7 +44,7 @@ that exits silently. *Cheap-per-fire*: PreToolUse block reasons,
 PostToolUse augmentations. *Per-session*: SessionStart and
 UserPromptSubmit injections.
 
-## 1. The pack — six hooks
+## 1. The pack
 
 | # | Event | Script | Cost class |
 |---|-------|--------|-----------|
@@ -54,11 +54,12 @@ UserPromptSubmit injections.
 | 4 | **Stop** | `ants-drift-check.sh` | FREE |
 | 5 | **PreCompact** | `ants-precompact-snapshot.sh` | FREE |
 | 6 | **SessionStart**, **UserPromptSubmit**, **PostToolUse** | `ants-inbox-notice.sh` (ANTS-5553, ANTS-5619) | a notice while session_message mail is unread; on PostToolUse only when new mail arrived |
+| 7 | **SessionStart** | `ants-know-how-notice.sh` (ANTS-6310) | one `[ants:know-how]` line, only while the know-how store file exists |
 
 Scripts live in `hooks/` at repo root. Install via
 `tools/install-hooks.sh`.
 
-**Per-project gate (applies to every script).** All five hooks ascend
+**Per-project gate (INV-9 names two exceptions).** Every other hook ascends
 from `$PWD` looking for a `.ants-project` marker file (committed to
 repo root), bailing at the user's home directory. **No `git
 rev-parse` fork** — a sentinel-only ascent is one `stat` per
@@ -168,7 +169,7 @@ silent.
    `settings.json.ants-backup` (preserves symlink semantics; doesn't
    accidentally follow a malicious link target).
 3. Read settings; splice in our config under sentinel key
-   `"ants_hooks_pack_v1": true` plus the five hook entries (each
+   `"ants_hooks_pack_v1": true` plus one entry per hook script (each
    pointing at `~/.claude/hooks/ants-*.sh`). Marker fences via
    JSON-key sentinel — **not** `// BEGIN/END` comments, because
    `jq` strips JSON comments (M6 / INV-6).
@@ -195,7 +196,7 @@ re-serialisation).
 
 ## 3. Invariants
 
-- **INV-1.** All five hooks exit 0 on the no-op path. Test runs
+- **INV-1.** Every hook exits 0 on the no-op path. Test runs
   each with `printf '{}\n'` as stdin and asserts exit 0.
 - **INV-2.** `sessionId` (PreCompact, SessionStart preamble, drift-check
   use) validated
@@ -218,16 +219,18 @@ re-serialisation).
   `settings.json` and the tmpfile hold a JSON object **before** any
   rename; failure leaves `settings.json` untouched (ANTS-6488).
   (Closes S1252-5.)
-- **INV-9.** Per-project gate: every hook script aborts (exit 0
-  silent) unless the sentinel ascent from `$PWD` (§ 1, no `git
+- **INV-9.** Per-project gate: every hook script but the two below
+  aborts (exit 0 silent) unless the sentinel ascent from `$PWD` (§ 1, no `git
   rev-parse` fork) finds a `.ants-project` marker file. The marker
   is never accepted at `/`, `/home`, `/root`, `/tmp` or `$HOME`:
   the ascent stops there. (Closes S1252-3
-  and S1252-7.) **Exception (ANTS-5553):** `ants-inbox-notice.sh`
+  and S1252-7.) **Two exceptions.** `ants-inbox-notice.sh` (ANTS-5553)
   gates on registration in the roadmap store instead, because the
   mailbox serves every registered project. `ants-mcpd` refuses an
-  unregistered cwd and the hook then prints nothing, so a non-Ants
-  session still sees no output.
+  unregistered cwd and the hook then prints nothing.
+  `ants-know-how-notice.sh` (ANTS-6310) has no project gate, because
+  the know-how store serves every project: it prints its one line only
+  while the store file exists.
 - **INV-10.** Side-effect-only hooks (Stop, PreCompact) emit zero
   bytes to stdout (assert via `bash <hook> </dev/null | wc -c` = 0
   in test).
@@ -368,7 +371,7 @@ hook pack acts as the safety net once the canonical tools exist).
 
 ## 9. step → verify plan
 
-1. Write each of the 5 hook scripts + `hooks/_common.sh`.
+1. Write each hook script + `hooks/_common.sh`.
    → verify: `for f in hooks/ants-*.sh; do printf '{}\n' | bash "$f"
    >/dev/null 2>&1 && echo "$f: OK" || echo "$f: FAIL"; done` shows
    all OK (INV-1).

@@ -316,7 +316,8 @@ plugin:
    the worker then skips every queued event but `Unload`, and the
    instruction hook ends a running handler, so a backlog cannot hold
    `Unload` past the deadline (ANTS-5107).
-2. `thread->quit()`, then wait. Every plugin's wait counts against one
+2. Post `thread->quit()` to the engine, so it runs on the worker after
+   `Unload` and `shutdown`, then wait. Every plugin's wait counts against one
    shared `kTeardownMs` deadline, so teardown ends within `kTeardownMs`
    however many plugins are stuck. The wait delivers, in short slices,
    the blocking `settings.get` / `settings.set` calls a worker makes to

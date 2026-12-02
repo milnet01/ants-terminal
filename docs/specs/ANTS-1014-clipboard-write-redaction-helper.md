@@ -127,8 +127,8 @@ behavioural drive of the pure `sanitize` helper.
 ```bash
 # Replace <impl-sha> with the commit that lands ANTS-1014.
 git checkout <impl-sha>~1 -- src/terminalwidget.cpp src/mainwindow.cpp
-cmake --build build --target test_clipboard_redaction
-ctest --test-dir build -R clipboard_redaction
+cmake --build build --target test_chrome
+ctest --test-dir build -R ClipboardRedaction
 # Expect INV-1/2/3/4/5/6/7/8 to all fail — pre-fix code has no
 # helper namespace, raw setText sites everywhere.
 ```
