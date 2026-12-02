@@ -94654,11 +94654,18 @@ measured Ants adding about 5,250 tokens to every request.
 
 ### Ants MCP feedback from CC sessions — 2026-11-28 triage
 
-- 📋 [ANTS-6994] **source_scrapes names a Python reader that opens a file through os.path.join(ROOT, "<file>") and checks literals with `in src`.**
+- ✅ [ANTS-6994] **source_scrapes names Python code inside a string literal as not covered, so a child script's reads are a named gap.**
   LottoTracker: with skip_walks:true, tools/verify_paths.py was not listed
   as a reader of paths.py; it does open(os.path.join(ROOT, "paths.py")).read()
   and checks a literal with `in src`. Treat that as a read and report its
   `in src` literals as anchors.
+  Shipped 2026-12-02. The reads LottoTracker saw sit inside CHILD =
+  r'''...''', a script run with python -c, where ROOT comes from
+  sys.argv; the scan blanks triple-quoted strings by design (INV-11), so
+  the gap is now named in not_covered instead of guessed. Original
+  headline: source_scrapes names a Python reader that opens a file
+  through os.path.join(ROOT, "<file>") and checks literals with `in
+  src`.
   **Layman:** A tool that lists which tests read a file missed one written in a common Python style.
   Kind: fix.
   Source: LottoTracker feedback 2026-11-28.
