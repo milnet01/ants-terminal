@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7234 -->
+<!-- ants-roadmap-id-high-water: ANTS=7235 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -101145,9 +101145,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: terminal-grid.
 
-- 📋 [ANTS-7037] **Keep coloured-background blank rows when a narrowing reflow drops blank bottom rows.**
+- 🚫 [ANTS-7037] **Keep coloured-background blank rows when a narrowing reflow drops blank bottom rows.**
   isBlankLine counts a row of spaces with a background colour as
   blank, so ANTS-6653 row 16's fix can drop it.
+  Dropped 2026-12-02: the premise does not hold. joinLogical has already
+  trimmed a coloured blank row to an empty line before the bottom-row drop
+  runs, so the drop never sees one; a narrowing with no rows dropped loses
+  the colour too (bg #0000ee before, #1e1e2e after). Changing the drop's
+  test changed nothing a user could see. The real behaviour is ANTS-7235.
   **Layman:** Narrowing the window can drop a coloured empty row at the bottom of the screen.
   Kind: fix.
   Source: helper follow-ups 2026-11-28.
@@ -101908,6 +101913,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** A reply to a picture command leaves out which placement it was about.
   Kind: fix.
   Source: self-found-2026-12-02 (ANTS-7035 fix).
+  Lanes: terminal-grid.
+
+- 💭 [ANTS-7235] **A width-change reflow keeps the background colour of spaces at the end of a line.**
+  joinLogical trims every trailing space of a line's last row, whatever
+  its colour, so a row of blue spaces (ESC[44m ESC[2K) comes back default
+  on any narrowing reflow, with nothing dropped (measured 2026-12-02 while
+  checking ANTS-7037). Keeping coloured spaces costs rows: a full-width
+  coloured bar would wrap into two rows when the window narrows. Needs a
+  decision on which is wanted, and a look at what Kitty and xterm do.
+  **Layman:** Resizing the window wipes the colour from the empty right-hand part of a coloured line, such as a full-width bar.
+  Kind: fix.
+  Source: self-found-2026-12-02 (ANTS-7037 check).
   Lanes: terminal-grid.
 
 ### Readability (2026-11-06 review)
