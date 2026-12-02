@@ -145,6 +145,31 @@ TEST(TerminalWidgetReviewFixes, RichCopyKeepsCombiningMarks) {
         << "the HTML half dropped the combining mark";
 }
 
+// INV-13
+TEST(TerminalWidgetReviewFixes, PlainCopySkipsWideContinuation) {
+    TerminalWidget w;
+    VtParser parser([&w](const VtAction &a) { w.grid()->processAction(a); });
+    w.resize(640, 240);
+    w.grid()->resize(kRows, 20);
+    const std::string text = "\xE4\xB8\xAD" "a";   // U+4E2D (two columns), then 'a'
+    parser.feed(text.data(), static_cast<int>(text.size()));
+    const QRect cell0 = w.accessibleRectForOffset(0);
+    ASSERT_FALSE(cell0.isNull());
+    const QPointF from = cell0.center();
+    const QPointF to = from + QPointF(5 * cell0.width(), 0);
+    QMouseEvent press(QEvent::MouseButtonPress, from, w.mapToGlobal(from),
+                      Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent move(QEvent::MouseMove, to, w.mapToGlobal(to),
+                     Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent release(QEvent::MouseButtonRelease, to, w.mapToGlobal(to),
+                        Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&w, &press);
+    QCoreApplication::sendEvent(&w, &move);
+    QCoreApplication::sendEvent(&w, &release);
+    EXPECT_EQ(w.selectedText(), QString::fromUtf8("\xE4\xB8\xAD" "a"))
+        << "the wide character's second cell was copied as a space";
+}
+
 // INV-4
 TEST(TerminalWidgetReviewFixes, SendPreviewWrapsLongLines) {
     const std::string b = body(tw(), "void TerminalWidget::showSendConfirmation(");

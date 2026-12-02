@@ -4418,8 +4418,9 @@ int TerminalWidget::a11yLastNonBlankCol(int globalLine) const {
 }
 
 // Compose cols [beginCol, endCol) of globalLine into UTF-16 text
-// (codepoint 0 -> space, plus combining marks); no trimming. selectedText()
-// builds its lines through this too.
+// (codepoint 0 -> space, plus combining marks); no trimming. A wide
+// character's second cell adds nothing, as in the HTML copy (ANTS-7045).
+// selectedText() builds its lines through this too.
 QString TerminalWidget::composeCols(int globalLine, int beginCol, int endCol) const {
     QString out;
     if (endCol > beginCol) out.reserve(endCol - beginCol);
@@ -4431,7 +4432,9 @@ QString TerminalWidget::composeCols(int globalLine, int beginCol, int endCol) co
         Utf16::append(out, cp);
     };
     for (int c = beginCol; c < endCol; ++c) {
-        uint32_t cp = cellAtGlobal(globalLine, c).codepoint;
+        const Cell &cell = cellAtGlobal(globalLine, c);
+        if (cell.isWideCont) continue;
+        uint32_t cp = cell.codepoint;
         if (cp == 0) cp = ' ';
         put(cp);
         if (auto *comb = combiningAt(globalLine, c)) {
@@ -4524,7 +4527,9 @@ int TerminalWidget::accessibleOffsetAt(const QPoint &widgetPos) const {
     if (row < 0 || row >= lines.size()) return -1;
     if (col < 0 || col >= m_grid->cols()) return -1;
     const int gl = firstVisibleGlobalLine() + row;
-    const int prefix = composeCols(gl, 0, col).size();
+    // A point over a wide character's second column is that character.
+    const int glyphCol = (col > 0 && cellAtGlobal(gl, col).isWideCont) ? col - 1 : col;
+    const int prefix = composeCols(gl, 0, glyphCol).size();
     if (prefix >= lines[row].size()) return -1;    // padding / past trimmed end / blank area
     int acc = 0;
     for (int i = 0; i < row; ++i) acc += lines[i].size() + 1;

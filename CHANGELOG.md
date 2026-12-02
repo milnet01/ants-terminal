@@ -273,6 +273,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Copying Chinese, Japanese or emoji text no longer adds a space after each wide character, and screen readers read such a character as one.** (ANTS-7045)
+
 - **The test-audit summary counts a kind of finding written in words, such as "Coverage gaps", as it counts coverage_gaps.** (ANTS-7044)
 
 - **mutation_probe reports a mutant killed only because a test program was missing as killed by an error, not by an unknown cause.** (ANTS-7043)

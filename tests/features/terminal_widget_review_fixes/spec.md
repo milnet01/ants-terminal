@@ -2,7 +2,7 @@
 
 ANTS-6654. Small fixes to `TerminalWidget` (and one in `MainWindow`), each
 too small for a feature folder of its own. INV-1 to INV-3 and INV-10
-to INV-12 build a real widget; the rest read the source, because the code they lock
+to INV-13 build a real widget; the rest read the source, because the code they lock
 needs a live PTY, a launched process or a modal dialog.
 
 ## Invariants
@@ -45,6 +45,8 @@ needs a live PTY, a launched process or a modal dialog.
 - **INV-12 — a recording that cannot open its file says so.**
   `startRecording` on a path it cannot open emits `captureFailed` once and
   does not start.
+- **INV-13 — a plain copy skips a wide character's second cell.** Selecting
+  `中a` copies `中a`, not `中 a`, as the HTML copy does.
 
 ## Regression history
 
@@ -55,3 +57,5 @@ needs a live PTY, a launched process or a modal dialog.
 - **ANTS-7039:** INV-11. The action wrote CSI 3J to the PTY, which the shell
   read as typed input, so the scrollback was never cleared.
 - **ANTS-7040:** INV-12. A failed open returned with no message.
+- **ANTS-7045:** INV-13. The continuation cell was copied as a space (the
+  user chose to skip it, 2026-11-28).

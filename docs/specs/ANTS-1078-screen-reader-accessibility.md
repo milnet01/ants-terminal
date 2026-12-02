@@ -324,9 +324,10 @@ behaviour for the corner cases an implementer would otherwise guess:
   line's end offset (not the untrimmed column, which has no string
   position).
 - **Wide / double-width cells** — v1 maps one `m_cellWidth`-wide rect per
-  grid column, mirroring `selectedText()` (the base column holds the
-  glyph; the `isWideCont` continuation column reads as a space). The
-  INV-6 rect round-trip is asserted only over single-column,
+  grid column. A wide character is one unit of text: its `isWideCont`
+  continuation column adds none, as in `selectedText()` and the HTML copy
+  (ANTS-7045). Its offset maps to its base column's rect, and a point over
+  either column gives its offset. The INV-6 rect round-trip is asserted only over single-column,
   single-UTF16-unit cells; exact wide-glyph extents are ANTS-3363.
 - **Scrolled-back viewport** — when scrolled up, `cellAtGlobal` reads the
   frozen screen snapshot (`terminalwidget.cpp:3122-3128`); `accessibleText()`

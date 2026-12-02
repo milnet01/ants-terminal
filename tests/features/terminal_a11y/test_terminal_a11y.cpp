@@ -187,6 +187,23 @@ TEST(TerminalA11y, RectOffsetRoundTrip) {
     EXPECT_TRUE(h2.w.accessibleRectForOffset(2).isNull());
 }
 
+// ANTS-7045 — a wide character is one unit of text: its continuation column
+// adds none, and a point over either of its columns gives its offset.
+TEST(TerminalA11y, WideCharacterIsOneUnit) {
+    Harness h;
+    h.feed("\xE4\xB8\xAD" "a");             // U+4E2D (two columns), then 'a'
+    EXPECT_EQ(h.w.accessibleText(), QString::fromUtf8("\xE4\xB8\xAD" "a"));
+    const QRect r0 = h.w.accessibleRectForOffset(0);
+    ASSERT_FALSE(r0.isNull());
+    const int cw = r0.width();
+    EXPECT_EQ(h.w.accessibleRectForOffset(1).x(), r0.x() + 2 * cw) << "'a' is in column 2";
+    EXPECT_EQ(h.w.accessibleOffsetAt(r0.center()), 0);
+    EXPECT_EQ(h.w.accessibleOffsetAt(r0.center() + QPoint(cw, 0)), 0)
+        << "the continuation column is the wide character";
+    EXPECT_EQ(h.w.accessibleOffsetAt(r0.center() + QPoint(2 * cw, 0)), 1);
+    EXPECT_EQ(h.w.accessibleCaretOffset(), 2);
+}
+
 // INV-7 — the slot guards on QAccessible::isActive() before any work
 // (bounded source scan of just the function body).
 TEST(TerminalA11y, InactiveGuardSourceCheck) {

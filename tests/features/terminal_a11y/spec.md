@@ -50,9 +50,12 @@ and at zero cost when no AT is active.
 - **INV-11** (ANTS-6654) — `textBeforeOffset` at an offset on a boundary
   returns the segment that ends there: for `"foo bar"`, offset 4 (the start
   of `bar`) gives the space, not `foo`.
+- **INV-12** (ANTS-7045) — a wide character is one unit of text. For `中a`
+  the text is `中a`, `a` is in column 2, and a point over either column of
+  `中` gives offset 0.
 
 ## Scope
 
 In: the read path + caret + throttled event. Out (ANTS-3363): rich text
 attributes, OSC-133-D-gated text-inserted events, selection write-back,
-wide-cell exact rects. Build: `test_vt` bundle; label `features;fast`.
+wide-cell exact rects. Build: `test_chrome` bundle; label `features;fast`.
