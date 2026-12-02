@@ -2446,7 +2446,9 @@ if(ANTS_TESTS)
                 # ANTS-5033 — desktop-notification quota shared by OSC 9/777.
                 tests/features/osc_notify_quota/test_osc_notify_quota.cpp
                 # ANTS-5685 — shell history is read from its tail, on a worker.
-                tests/features/shell_history_tail/test_shell_history_tail.cpp)
+                tests/features/shell_history_tail/test_shell_history_tail.cpp
+                # ANTS-7239 — a program sets the mouse pointer shape with OSC 22.
+                tests/features/osc22_pointer_shape/test_osc22_pointer_shape.cpp)
     # scrollback_frozen_view test reads terminalwidget.cpp source via grep —
     # the path must be passed as a compile definition same as the standalone
     # had it.

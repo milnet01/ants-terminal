@@ -549,6 +549,8 @@ private:
     void emitMouseReport(int button, int col, int row, int mods,
                          bool press, bool release);
     bool mouseReportingActive() const;
+    // The pointer away from a link: the program's OSC 22 shape, else the I-beam.
+    Qt::CursorShape restingCursor() const;
 
     // URL and file path detection (includes OSC 8 hyperlinks)
     struct UrlSpan { int startCol = 0; int endCol = 0; QString url; bool isFilePath = false; bool isOsc8 = false; };

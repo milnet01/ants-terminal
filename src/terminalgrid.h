@@ -11,6 +11,8 @@
 #include <unordered_map>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <string_view>
 #include <QColor>
 #include <QElapsedTimer>
 #include <QImage>
@@ -501,6 +503,12 @@ public:
     // Color palette update notifications (CSI ? 2031)
     bool colorSchemeNotify() const { return m_colorSchemeNotify; }
 
+    // ANTS-7239 — OSC 22: the mouse pointer shape the program asked for.
+    // nullopt is the terminal's own pointer. RIS and OSC 133 A clear it.
+    std::optional<Qt::CursorShape> pointerShape() const { return m_pointerShape; }
+    // A CSS or X11 cursor name as a Qt shape; nullopt for a name not known.
+    static std::optional<Qt::CursorShape> pointerShapeFromName(std::string_view name);
+
     // Desktop notification callback (OSC 9/777)
     using NotifyCallback = std::function<void(const QString &title, const QString &body)>;
     void setNotifyCallback(NotifyCallback cb) { m_notifyCallback = std::move(cb); }
@@ -902,6 +910,7 @@ private:
 
     // Desktop notification callback (OSC 9/777)
     NotifyCallback m_notifyCallback;
+    std::optional<Qt::CursorShape> m_pointerShape;
 
     // Line-completion callback (0.6.13, trigger system grid-mutation actions)
     LineCompletionCallback m_lineCompletionCallback;
@@ -952,6 +961,7 @@ private:
     static constexpr int NOTIFY_MAX_PER_MIN = 10;
     static constexpr int USERVAR_MAX_WRITES_PER_MIN = 64;
     bool takeNotifyQuota();
+    void setPointerShapeFromOsc(std::string_view spec);
 
     // ANTS-2192 — query-response amplification cap (see
     // QUERY_RESP_MAX_PER_SEC). Rolling 1 s window. Every DA/CPR/DSR/DECRQSS/

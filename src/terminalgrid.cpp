@@ -1399,6 +1399,8 @@ void TerminalGrid::handleOsc(const std::string &payload, bool truncated) {
         switch (marker) {
         case 'A': // Prompt start
             m_shellIntegState = 'A';
+            // ANTS-7239 — the program that set a pointer shape has ended.
+            m_pointerShape.reset();
             m_promptRegions.push_back({.startLine = globalLine,
                                        .endLine = globalLine,
                                        .id = m_nextPromptRegionId++});
@@ -1572,6 +1574,11 @@ void TerminalGrid::handleOsc(const std::string &payload, bool truncated) {
         QString body = stripC1Controls(QString::fromUtf8(payload.c_str() + semi + 1).left(kMaxNotifyBody));
         m_notifyCallback(QString(), body);
     }
+    // ANTS-7239 — OSC 22: the mouse pointer shape. No ';' is an empty name.
+    else if (oscNum == "22") {
+        setPointerShapeFromOsc(semi == std::string::npos
+            ? std::string_view{} : std::string_view(payload).substr(semi + 1));
+    }
     // OSC 777 — Desktop notification (notify;title;body, foot/Ghostty/WezTerm style)
     else if (oscNum == "777" && semi != std::string::npos && m_notifyCallback) {
         constexpr int kMaxNotifyTitle = 256;
@@ -1590,6 +1597,60 @@ void TerminalGrid::handleOsc(const std::string &payload, bool truncated) {
                 m_notifyCallback(QString(), stripC1Controls(QString::fromUtf8(rest.c_str()).left(kMaxNotifyBody)));
             }
         }
+    }
+}
+
+// ANTS-7239 — the names OSC 22 senders use: CSS cursor names (kitty, foot,
+// ghostty) and the X11 cursor-font names xterm takes.
+std::optional<Qt::CursorShape> TerminalGrid::pointerShapeFromName(std::string_view name) {
+    struct Entry { std::string_view name; Qt::CursorShape shape; };
+    static constexpr Entry kShapes[] = {
+        {"default", Qt::ArrowCursor},        {"left_ptr", Qt::ArrowCursor},
+        {"arrow", Qt::ArrowCursor},          {"text", Qt::IBeamCursor},
+        {"xterm", Qt::IBeamCursor},          {"pointer", Qt::PointingHandCursor},
+        {"hand", Qt::PointingHandCursor},    {"hand1", Qt::PointingHandCursor},
+        {"hand2", Qt::PointingHandCursor},   {"crosshair", Qt::CrossCursor},
+        {"cross", Qt::CrossCursor},          {"wait", Qt::WaitCursor},
+        {"watch", Qt::WaitCursor},           {"progress", Qt::BusyCursor},
+        {"help", Qt::WhatsThisCursor},       {"question_arrow", Qt::WhatsThisCursor},
+        {"move", Qt::SizeAllCursor},         {"all-scroll", Qt::SizeAllCursor},
+        {"fleur", Qt::SizeAllCursor},        {"not-allowed", Qt::ForbiddenCursor},
+        {"no-drop", Qt::ForbiddenCursor},    {"grab", Qt::OpenHandCursor},
+        {"grabbing", Qt::ClosedHandCursor},  {"ew-resize", Qt::SizeHorCursor},
+        {"col-resize", Qt::SizeHorCursor},   {"e-resize", Qt::SizeHorCursor},
+        {"w-resize", Qt::SizeHorCursor},     {"ns-resize", Qt::SizeVerCursor},
+        {"row-resize", Qt::SizeVerCursor},   {"n-resize", Qt::SizeVerCursor},
+        {"s-resize", Qt::SizeVerCursor},     {"nesw-resize", Qt::SizeBDiagCursor},
+        {"ne-resize", Qt::SizeBDiagCursor},  {"sw-resize", Qt::SizeBDiagCursor},
+        {"nwse-resize", Qt::SizeFDiagCursor}, {"nw-resize", Qt::SizeFDiagCursor},
+        {"se-resize", Qt::SizeFDiagCursor},
+    };
+    for (const Entry &e : kShapes)
+        if (e.name == name) return e.shape;
+    return std::nullopt;
+}
+
+// ANTS-7239 — OSC 22 ; spec. A comma list takes its first known name, as
+// kitty does; an empty spec restores the terminal's own pointer; a spec with
+// no known name changes nothing. Kitty's push, pop and query forms (`>`,
+// `<`, `?`) name nothing known, so they change nothing either.
+void TerminalGrid::setPointerShapeFromOsc(std::string_view spec) {
+    if (!spec.empty() && spec.front() == '=') spec.remove_prefix(1);
+    // Names are short; a longer spec is not worth a scan on the GUI thread.
+    constexpr size_t kMaxSpecBytes = 256;
+    if (spec.size() > kMaxSpecBytes) return;
+    if (spec.empty()) {
+        m_pointerShape.reset();
+        return;
+    }
+    while (!spec.empty()) {
+        const size_t comma = spec.find(',');
+        if (const auto shape = pointerShapeFromName(spec.substr(0, comma))) {
+            m_pointerShape = shape;
+            return;
+        }
+        if (comma == std::string_view::npos) return;
+        spec.remove_prefix(comma + 1);
     }
 }
 

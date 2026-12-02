@@ -2826,6 +2826,12 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
                  title.toUtf8().constData());
         emit titleChanged(title);
     }
+    // ANTS-7239 — a pointer shape set by OSC 22 shows without a mouse move;
+    // a hand over a link stays until the pointer leaves it.
+    if (m_hoverGlobalLine < 0 || mouseReportingActive()) {
+        const Qt::CursorShape resting = restingCursor();
+        if (cursor().shape() != resting) setCursor(resting);
+    }
     ANTS_LOG(DebugLog::Vt, "onVtBatch actions=%zu rawBytes=%lld",
              batch->actions.size(),
              static_cast<long long>(batch->rawBytes.size()));
@@ -4205,8 +4211,9 @@ void TerminalWidget::mouseMoveEvent(QMouseEvent *event) {
             }
         }
         // ANTS-6853 — links are not clickable while the program takes the
-        // mouse, so a hand left from an earlier hover goes back to the I-beam.
-        setCursor(Qt::IBeamCursor);
+        // mouse, so a hand left from an earlier hover goes back to the resting
+        // pointer.
+        setCursor(restingCursor());
         return;
     }
 
@@ -4249,11 +4256,17 @@ void TerminalWidget::mouseMoveEvent(QMouseEvent *event) {
             break;
         }
     }
-    setCursor(onLink ? Qt::PointingHandCursor : Qt::IBeamCursor);
+    setCursor(onLink ? Qt::PointingHandCursor : restingCursor());
 
     // Repaint if hover state changed
     if (m_hoverGlobalLine != oldHoverLine || m_hoverCol != oldHoverCol)
         update();
+}
+
+// ANTS-7239 — the pointer away from a link: the shape the program set with
+// OSC 22, else the I-beam.
+Qt::CursorShape TerminalWidget::restingCursor() const {
+    return m_grid->pointerShape().value_or(Qt::IBeamCursor);
 }
 
 void TerminalWidget::mouseReleaseEvent(QMouseEvent *event) {

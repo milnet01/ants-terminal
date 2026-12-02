@@ -1,4 +1,5 @@
-// The pointer over the terminal text is one shape, the I-beam (ANTS-6853).
+// The pointer over the terminal text is one shape, the I-beam (ANTS-6853),
+// unless the program sets one with OSC 22 (ANTS-7239).
 // Contract: tests/features/terminal_pointer_shape/spec.md.
 // Why this exists: a new widget, and a tab with mouse reporting on, showed
 // the default arrow while other tabs showed the I-beam.
@@ -123,4 +124,23 @@ TEST(TerminalPointerShape, Inv4HandOverUrlIsResetWhenReportingTurnsOn) {
     EXPECT_EQ(h.shape(), Qt::IBeamCursor)
         << "over the same cell with reporting on the pointer is " << shapeName(h.shape())
         << ", expected IBeamCursor";
+}
+
+// INV-5 — a shape the program sets with OSC 22, reporting on or off.
+TEST(TerminalPointerShape, Inv5ProgramSetShapeShows) {
+    Harness h;
+    h.feed("$ hello\r\n\x1b[?1003h\x1b]22;pointer\x1b\\");
+    ASSERT_TRUE(h.reporting()) << "the grid did not enter a reporting mode";
+    h.moveTo(40, h.row2Y());
+    EXPECT_EQ(h.shape(), Qt::PointingHandCursor)
+        << "with reporting on, after OSC 22;pointer the pointer is " << shapeName(h.shape());
+    h.feed("\x1b]22;\x1b\\");
+    h.moveTo(200, h.row2Y());
+    EXPECT_EQ(h.shape(), Qt::IBeamCursor)
+        << "after an empty OSC 22 the pointer is " << shapeName(h.shape());
+    h.feed("\x1b[?1003l\x1b]22;pointer\x1b\\");
+    ASSERT_FALSE(h.reporting());
+    h.moveTo(40, h.row2Y());
+    EXPECT_EQ(h.shape(), Qt::PointingHandCursor)
+        << "with reporting off, after OSC 22;pointer the pointer is " << shapeName(h.shape());
 }

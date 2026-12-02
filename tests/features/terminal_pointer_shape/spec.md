@@ -1,8 +1,9 @@
 # Terminal pointer shape — one pointer over the text
 
-**Status:** locks ANTS-6853. Decision: the mouse pointer over the terminal
-text is always the I-beam. The hand shows only while the pointer is over a
-detected URL and the program is not capturing the mouse.
+**Status:** locks ANTS-6853 and ANTS-7239. Decision: the mouse pointer over
+the terminal text is the I-beam, unless the program has set a shape with
+OSC 22. The hand over a detected URL shows only while the program is not
+capturing the mouse.
 
 ## Rationale
 
@@ -31,6 +32,9 @@ shape of the window frame; mouse-report encoding.
 - **INV-4 — with reporting off, a move over a URL gives the hand; once the
   program turns reporting on, a move over the same spot gives the I-beam
   again.** The hand must not outlive the program's capture of the mouse.
+- **INV-5 — a shape the program sets with OSC 22 shows on a plain mouse
+  move, with reporting on or off; an empty OSC 22 brings back the I-beam.**
+  The grid side of OSC 22 is `tests/features/osc22_pointer_shape`.
 
 ## Test
 
@@ -42,6 +46,8 @@ and reads `cursor().shape()`. No event loop runs.
 Before the fix INV-1 and INV-2 fail (the pointer is the default arrow);
 INV-3 passes and guards the fix; INV-4 fails at its second half (the hand
 is never reset).
+
+INV-5 was added with ANTS-7239.
 
 ## Regression history
 
