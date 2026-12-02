@@ -93547,12 +93547,13 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: Snatch_Ants_MCP_Feedback.md (snatch full review 2026-11-23).
 
-- 📋 [ANTS-6903] **roadmap_query flags an empty literal body_match that holds regex metacharacters, so a zero reads as a likely misuse, not as no match.**
+- ✅ [ANTS-6903] **roadmap_query flags an empty literal body_match that holds regex metacharacters, so a zero reads as a likely misuse, not as no match.**
   Snatch, 2026-11-23: body_match:'cookie|playlist' without
   body_match_regex returned zero rows. ANTS-6203's hint was present but
   the empty result read as 'no duplicate exists'. Fix: a top-level
   flag (e.g. likely_literal_misuse:true) on that reply. Hot reload:
   ants-mcpd; next reconnect.
+  Shipped 2026-12-02 (6dbb3374).
   **Layman:** A roadmap search that silently matched nothing because of a | now says so plainly.
   Kind: enhancement.
   Source: Snatch_Ants_MCP_Feedback.md (snatch full review 2026-11-23).
@@ -94736,10 +94737,11 @@ measured Ants adding about 5,250 tokens to every request.
   Source: LottoTracker feedback 2026-11-28.
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-6996] **roadmap_query body_match can return context lines around each match.**
+- ✅ [ANTS-6996] **roadmap_query body_match can return context lines around each match.**
   LottoTracker: body_match:"(y)" returns only the line naming (y), not the
   later lines recording whether it was resolved. Add an optional
   context count (or return each paragraph that mentions the match).
+  Shipped 2026-12-02 (6dbb3374): body_match_context 0-10.
   **Layman:** A roadmap search can show the lines around each hit, so checking one list item needs one query, not two.
   Kind: enhancement.
   Source: LottoTracker feedback 2026-11-28.
@@ -102053,12 +102055,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: ANTS-7102 helper read 2026-12-02.
 
-- 📋 [ANTS-7244] **roadmap_query's body_match does not filter a list: it returns unmatched bullets with empty bodies.**
+- ✅ [ANTS-7244] **roadmap_query's body_match does not filter a list: it returns unmatched bullets with empty bodies.**
   Seen 2026-12-02: status:"active" + body_match:"Waiting-on" returned
   69 bullets (truncated, total 689), none containing the text; each
   body came back empty. query:"Waiting-on" correctly returned 0.
   On a list, body_match should drop bullets with no matching line, or
   the reply should say it only trims bodies.
+  Shipped 2026-12-02 (6dbb3374): body_match_rows_hit; rows stay, by
+  ANTS-5468's design.
   **Layman:** Searching roadmap item text with one option lists items that do not contain the text, which looks like a match.
   Kind: fix.
   Source: in-session-2026-12-02.
