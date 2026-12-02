@@ -101554,7 +101554,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: in-session-2026-12-01 (session 365 push gate).
   Lanes: tests.
 
-- 📋 [ANTS-7201] **Clear the two compiler warnings in roadmapdialog.cpp: a shadowed loop index and a possible null dereference.**
+- ✅ [ANTS-7201] **Clear the two compiler warnings in roadmapdialog.cpp: a shadowed loop index and a possible null dereference.**
   renderCardsHtml: the per-status totals loop declares `size_t i` inside the
   outer `for (int i …)` over lines (-Wshadow=compatible-local). The row filter
   lambda dereferences RoadmapParse::statusByGlyph(rec.status) without a null
@@ -101562,6 +101562,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   cannot see. Both print whenever roadmapdialog.cpp recompiles.
   **Layman:** The build prints two warnings about the roadmap window's code; neither changes what it does, and both hide new warnings.
   Lanes: roadmap-dialog.
+  2026-12-02: inner index renamed `s`; statusByGlyph read through a null
+  check.
   Kind: fix.
   Source: self-found-2026-12-02 (ANTS-6877 gate).
 
@@ -109238,7 +109240,7 @@ asked for them to ship in 0.8.0.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: mcp-roadmap-query-log, mcp-roadmap-batch.
 
-- 📋 [ANTS-6877] **Write RoadmapStore's setItemField and clearItemField through one private column writer.**
+- ✅ [ANTS-6877] **Write RoadmapStore's setItemField and clearItemField through one private column writer.**
   Both run the writable-field check, ImmediateTx,
   mergedItemProvenance, UPDATE item SET, commit and
   m_writtenItems.insert, and both carry the ANTS-6649 comment. They
@@ -109246,6 +109248,8 @@ asked for them to ship in 0.8.0.
   writeItemColumn(itemPk, field, setClause, bindValue, provenance,
   error). Search the specs for both names first. Group
   dup:79632a3389b4. Lane A.
+  2026-12-02: the private writeItemColumn(itemPk, field, optional value,
+  provenance, error) serves both; nullopt writes SQL NULL.
   **Layman:** Two database writers repeat the same locked update, and a past fix had to patch both; one shared writer keeps them in step.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
