@@ -126,8 +126,7 @@ TEST(McpSubsystem, WiringContract) {
             ok = contains(window, "\"map\"") &&
                  contains(window, "\"files\"") &&
                  contains(window, "\"recent_changes\"") &&
-                 contains(window, "\"required\"") &&
-                 contains(window, "\"op\"");
+                 ants_test::mcpRequiresArg(window, "op");
         }
         expect(ok, "INV-4b",
                "subsystem inputSchema does not declare op enum "

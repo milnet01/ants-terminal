@@ -331,6 +331,19 @@ inline std::string mcpToolDescriptor(const std::string &src,
                                : next - pos);
 }
 
+// ANTS-6887 — whether a descriptor region's setInputSchema call lists `arg`
+// as required: `setInputSchema(t, schema, {"op", "caller_cwd"})` requires
+// "op" and "caller_cwd". False when the region has no such call.
+inline bool mcpRequiresArg(const std::string &region, const std::string &arg) {
+    const std::size_t call = region.find("setInputSchema(");
+    if (call == std::string::npos) return false;
+    const std::size_t open  = region.find('{', call);
+    const std::size_t close = region.find('}', open);
+    if (close == std::string::npos) return false;
+    const std::size_t hit = region.find('"' + arg + '"', open);
+    return hit < close;
+}
+
 // Count non-overlapping occurrences of `needle` in `hay`.
 inline std::size_t countOccurrences(const std::string &hay,
                                     const std::string &needle) {

@@ -149,8 +149,8 @@ TEST(McpTokenUsageTool, SchemaListsOptionalArgsAndEmptyRequired) {
             << " missing from token_usage registration block";
     }
     // No required args — the spec § 2.1 says all args are optional.
-    // The schema initialises `required` to an empty QJsonArray().
-    EXPECT_NE(region.find("schema[\"required\"] = QJsonArray()"),
+    // The schema's `required` list is empty.
+    EXPECT_NE(region.find("setInputSchema(t, schema, {})"),
               std::string::npos)
         << "expected empty `required` array (token_usage has no "
            "required args)";

@@ -1508,9 +1508,7 @@ void appendToolSchemasTerminal(QJsonArray &tools) {
                         props["mode"] = modeProp;
                     }
                     schema["properties"] = props;
-                    schema["required"]   = QJsonArray{
-                        QStringLiteral("caller_cwd")};
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 

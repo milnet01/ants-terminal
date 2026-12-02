@@ -104,9 +104,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     // ANTS-6626 — `topic` or its alias `symbol` is an
                     // either-or required[] cannot express; the handler
                     // refuses bad_args when both are missing.
-                    QJsonArray req; req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 
@@ -223,10 +221,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     schema["properties"] = props;
                     // `stem`/`stems` is an either-or that required[] cannot
                     // express, so it is a runtime check refusing bad_args.
-                    QJsonArray req;
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 
@@ -765,8 +760,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     // either-or required[] cannot express (as on
                     // apply_edits); the handler refuses bad_pattern when
                     // both are missing.
-                    schema["required"] = QJsonArray{};
-                    wsTool["inputSchema"] = schema;
+                    setInputSchema(wsTool, schema, {});
                 }
                 tools.append(wsTool);
 
@@ -909,11 +903,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     props["caller_cwd"]  = makeCallerCwdReadProp();
                     props["etag_match"]  = makeEtagMatchProp();   // ANTS-1499
                     schema["properties"] = props;
-                    QJsonArray required;
-                    required.append("anchors");
-                    required.append("caller_cwd");
-                    schema["required"]             = required;
-                    cbTool["inputSchema"] = schema;
+                    setInputSchema(cbTool, schema, {"anchors", "caller_cwd"});
                 }
                 tools.append(cbTool);
 
@@ -1669,10 +1659,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     props["fields"]     = makeFieldsProp();      // ANTS-1720
                     props["compact"]    = makeCompactProp();     // ANTS-2091
                     schema["properties"] = props;
-                    QJsonArray required;
-                    required.append("path");
-                    schema["required"] = required;
-                    rrTool["inputSchema"] = schema;
+                    setInputSchema(rrTool, schema, {"path"});
                 }
                 tools.append(rrTool);
 
@@ -1810,10 +1797,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                           "filename. A per-item `path` still wins.");
                       props["path"] = p; }
                     schema["properties"] = props;
-                    QJsonArray required;
-                    required.append("items");
-                    schema["required"] = required;
-                    rrsTool["inputSchema"] = schema;
+                    setInputSchema(rrsTool, schema, {"items"});
                 }
                 tools.append(rrsTool);
 
@@ -1929,10 +1913,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     props["row_count"]  = rcP;     // ANTS-3545
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     schema["properties"] = props;
-                    QJsonArray required;
-                    required.append("handle");
-                    schema["required"] = required;
-                    rsTool["inputSchema"] = schema;
+                    setInputSchema(rsTool, schema, {"handle"});
                 }
                 tools.append(rsTool);
 
@@ -2249,10 +2230,7 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     }
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     schema["properties"] = props;
-                    QJsonArray required;
-                    required.append("edits");
-                    schema["required"] = required;
-                    aeTool["inputSchema"] = schema;
+                    setInputSchema(aeTool, schema, {"edits"});
                 }
                 tools.append(aeTool);
 }
@@ -2329,8 +2307,7 @@ void appendToolSchemasTrace(QJsonArray &tools) {
                         {"description", QStringLiteral(
                              "Row cursor: pass back next_offset.")}};
                     schema["properties"] = props;
-                    schema["required"] = QJsonArray{QStringLiteral("caller_cwd")};
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 }

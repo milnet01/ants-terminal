@@ -80,8 +80,8 @@ TEST(McpColdEyes, SchemaRequiredArraysMatchInv10) {
     ASSERT_NE(end, std::string::npos);
     const std::string region = ci.substr(pos, end - pos);
 
-    // brief calls `req.append("lane")` for its one required arg.
-    EXPECT_NE(region.find("req.append(\"lane\")"), std::string::npos)
+    // brief's setInputSchema call lists lane as required.
+    EXPECT_TRUE(ants_test::mcpRequiresArg(region, "lane"))
         << "cold_eyes_brief should require lane";
     // partition: no `required` (scope is optional). Negative check —
     // look for the partition block specifically. Its block runs from

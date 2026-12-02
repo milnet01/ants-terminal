@@ -100,10 +100,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["fields"] = makeFieldsProp();
                     props["compact"] = makeCompactProp();        // ANTS-4657
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 
@@ -166,12 +163,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["phase"]      = phaseProp;
                     props["notes"]      = notesProp;
                     schema["properties"] = props;
-                    QJsonArray reqArr;
-                    reqArr.append(QStringLiteral("op"));
-                    reqArr.append(QStringLiteral("caller_cwd"));
-                    reqArr.append(QStringLiteral("skill"));
-                    schema["required"] = reqArr;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"op", "caller_cwd", "skill"});
                     tools.append(t);
                 }
 
@@ -311,14 +303,11 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["mode"]       = modeProp;
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     schema["properties"] = props;
-                    QJsonArray req;
                     // ANTS-1906 — only caller_cwd stays unconditionally
                     // required; the verb enforces "id OR path" at
                     // runtime so a single JSON Schema entry can't
                     // express it cleanly without oneOf.
-                    req.append("caller_cwd");
-                    schema["required"]            = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 
@@ -510,11 +499,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["dry_run"]    = dryRunProp;
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append(QStringLiteral("op"));
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"op", "caller_cwd"});
                     tools.append(t);
                 }
 
@@ -665,11 +650,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     }
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append("files");
-                    req.append("caller_cwd");
-                    schema["required"]             = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"files", "caller_cwd"});
                     tools.append(t);
                 }
 
@@ -738,11 +719,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         props[QString::fromUtf8(cap.name)] = p;
                     }
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append("description");
-                    req.append("caller_cwd");
-                    schema["required"]             = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"description", "caller_cwd"});
                     tools.append(t);
                 }
 
@@ -790,11 +767,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["task_type"]  = typeProp;
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append("task_type");
-                    req.append("caller_cwd");
-                    schema["required"]             = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"task_type", "caller_cwd"});
                     tools.append(t);
                 }
 
@@ -879,10 +852,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     props["etag_match"] = makeEtagMatchProp();
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append("caller_cwd");
-                    schema["required"]             = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 
@@ -1008,10 +978,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     props["etag_match"] = makeEtagMatchProp();
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append("caller_cwd");
-                    schema["required"]             = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 
@@ -1137,10 +1104,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         props["build_dir"] = p;
                     }
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append("caller_cwd");
-                    schema["required"]             = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 
@@ -1242,11 +1206,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         props["suites"] = p;
                     }
                     schema["properties"] = props;
-                    QJsonArray req2;
-                    req2.append("caller_cwd");
-                    req2.append("path");
-                    schema["required"]             = req2;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd", "path"});
                     tools.append(t);
                 }
 
@@ -1348,11 +1308,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["compact"]    = makeCompactProp();     // ANTS-6871
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append("symbol");
-                    req.append("caller_cwd");
-                    schema["required"]             = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"symbol", "caller_cwd"});
                     tools.append(t);
                 }
 
@@ -1482,11 +1438,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     props["encoding"] = makeEncodingProp();      // ANTS-2090
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append("symbol");
-                    req.append("caller_cwd");
-                    schema["required"]             = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"symbol", "caller_cwd"});
                     tools.append(t);
                 }
 
@@ -1592,11 +1544,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     }
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append("shape");
-                    req.append("caller_cwd");
-                    schema["required"]             = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"shape", "caller_cwd"});
                     tools.append(t);
                 }
 
@@ -1914,11 +1862,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["model"]         = modelProp;
                     props["system_extras"] = extrasProp;
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append("caller_cwd");
-                    req.append("reports_dir");
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd", "reports_dir"});
                     tools.append(t);
                 }
                 // ANTS-1289 — verify_changes
@@ -2047,10 +1991,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["force_refresh"]  = forceProp;
                     props["cache_only"]     = probeProp;
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append("caller_cwd");
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
                 // ANTS-1351 — audit_run (server-side audit runner v1).
@@ -2354,10 +2295,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["min_confidence"]       = minConfProp;       // ANTS-1706
                     props["caller_cwd"]           = callerProp;
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append("caller_cwd");
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
                 // ANTS-3396 — audit_poll (async audit_run companion).
@@ -2400,11 +2338,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["job_id"]     = jobProp;
                     props["caller_cwd"] = callerProp;
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append("caller_cwd");
-                    req.append("job_id");
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd", "job_id"});
                     tools.append(t);
                 }
                 // ANTS-1397 — test_audit_partition (v1 trio start)
@@ -2557,9 +2491,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["offset"] = offsetProp; props["limit"] = limitProp;
                     props["caller_cwd"] = callerCwdProp;
                     schema["properties"] = props;
-                    QJsonArray req; req.append("caller_cwd");
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
                 // ANTS-1397 — test_audit_brief
@@ -2599,12 +2531,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["partition_token"] = partitionTokenProp;
                     props["caller_cwd"] = callerCwdProp;
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append("caller_cwd");
-                    req.append("chunk_id");
-                    req.append("partition_token");
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd", "chunk_id", "partition_token"});
                     tools.append(t);
                 }
                 // ANTS-1284 — token_usage
@@ -2645,8 +2572,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["reset"]        = resetProp;
                     props["include_zero"] = zeroProp;
                     schema["properties"] = props;
-                    schema["required"] = QJsonArray();
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {});
                     tools.append(t);
                 }
                 // ANTS-1360 — mcp_trace: ring-buffer slice of last
@@ -2689,8 +2615,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     props["since"] = sinceProp;
                     props["limit"] = limitProp;
                     schema["properties"] = props;
-                    schema["required"] = QJsonArray();
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {});
                     tools.append(t);
                 }
                 // ANTS-1319 — cold_eyes_*. Pure delegation to
@@ -2914,11 +2839,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     // ANTS-1391 — caller_cwd anchor.
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append("lane");
-                    req.append("caller_cwd");   // ANTS-6626 — the dispatcher refuses without it
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    // ANTS-6626 — the dispatcher refuses a call without caller_cwd.
+                    setInputSchema(t, schema, {"lane", "caller_cwd"});
                     tools.append(t);
                 }
                 // ANTS-1400 — caller_cwd_info diagnostic verb.
@@ -2966,8 +2888,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     QJsonObject props;
                     props["caller_cwd"] = callerProp;
                     schema["properties"] = props;
-                    schema["required"] = QJsonArray();
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {});
                     tools.append(t);
                 }
 }

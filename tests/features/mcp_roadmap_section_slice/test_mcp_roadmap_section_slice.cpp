@@ -65,6 +65,8 @@ TEST(McpRoadmapSectionSlice, SchemaSectionPropertyOptional) {
     // joins it.)
     EXPECT_EQ(region.find("schema[\"required\"]"), std::string::npos)
         << "roadmap_query schema unexpectedly sets a required array";
+    EXPECT_EQ(region.find("setInputSchema("), std::string::npos)
+        << "roadmap_query schema unexpectedly sets a required array";
 }
 
 // REG-3

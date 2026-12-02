@@ -131,10 +131,10 @@ TEST(McpInvariantCheck, WiringContract) {
         ASSERT_FALSE(region.empty())
             << "invariant_check descriptor block not found in "
                "src/claudeintegration.cpp";
-        expect(contains(region, "req.append(\"files\")"),
+        expect(ants_test::mcpRequiresArg(region, "files"),
                "INV-7b",
                "invariant_check schema must mark \"files\" as required");
-        expect(contains(region, "req.append(\"caller_cwd\")"),
+        expect(ants_test::mcpRequiresArg(region, "caller_cwd"),
                "INV-7c",
                "invariant_check schema must mark \"caller_cwd\" as "
                "required");

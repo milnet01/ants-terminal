@@ -71,7 +71,7 @@ TEST(CallerCwdInfoVerb, SchemaListed) {
     EXPECT_NE(region.find("props[\"caller_cwd\"]"),
               std::string::npos)
         << "ANTS-1400 REG-3: caller_cwd property missing from schema";
-    EXPECT_NE(region.find("schema[\"required\"] = QJsonArray();"),
+    EXPECT_NE(region.find("setInputSchema(t, schema, {});"),
               std::string::npos)
         << "ANTS-1400 REG-3: required array must be empty — the "
            "verb's whole job is to accept empty caller_cwd as a "

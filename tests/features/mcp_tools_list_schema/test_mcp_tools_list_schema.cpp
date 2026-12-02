@@ -126,7 +126,9 @@ TEST(McpToolsListSchema, AllRegisteredToolsHaveInputSchema) {
     };
 
     const int appendCount  = countOccurrences(block, "tools.append(");
-    const int schemaCount  = countOccurrences(block, "[\"inputSchema\"] =");
+    // ANTS-6887 — most descriptors close through setInputSchema().
+    const int schemaCount  = countOccurrences(block, "[\"inputSchema\"] =") +
+                             countOccurrences(block, "setInputSchema(");
 
     // Every tool appended must have had its inputSchema set.
     expect(appendCount > 0,

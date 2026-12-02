@@ -176,8 +176,8 @@ TEST(McpTaskPriors, WiringAndLogicContract) {
                "INV-12", "task_priors schema missing selection_hint");
         expect(has(block, "\"description\""),
                "INV-12", "task_priors schema missing description prop");
-        expect(has(block, "req.append(\"description\")") &&
-               has(block, "req.append(\"caller_cwd\")"),
+        expect(ants_test::mcpRequiresArg(block, "description") &&
+               ants_test::mcpRequiresArg(block, "caller_cwd"),
                "INV-12", "task_priors required args missing");
     }
 

@@ -1586,6 +1586,14 @@ QJsonObject makeCompactProp() {
     return p;
 }
 
+void setInputSchema(QJsonObject &tool, QJsonObject schema,
+                    std::initializer_list<const char *> required) {
+    QJsonArray names;
+    for (const char *name : required) names.append(QLatin1String(name));
+    schema[QStringLiteral("required")] = names;
+    tool[QStringLiteral("inputSchema")] = schema;
+}
+
 // ANTS-2218 — `raw` opt-in flag on the content-read verbs
 // (the isRawEligible set). When true
 // the body is returned VERBATIM inside an unforgeable nonce

@@ -1713,10 +1713,7 @@ void appendToolSchemasStore(QJsonArray &tools) {
                     // `oneOf`/`allOf`; the verb enforces the
                     // conditional logic at runtime via
                     // missing_field / bad_op_combo refusals.
-                    QJsonArray req;
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
                 // ANTS-3855 — roadmap_migrate: load one project's markdown
@@ -2097,10 +2094,7 @@ void appendToolSchemasStore(QJsonArray &tools) {
                     props["fields"]  = makeFieldsProp();         // ANTS-1720
                     props["compact"] = makeCompactProp();        // ANTS-2091
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
                 // ANTS-4622 — session_message: the cross-session mailbox.
@@ -2323,10 +2317,7 @@ void appendToolSchemasStore(QJsonArray &tools) {
                     }
                     props["dry_run"] = makeDryRunProp();
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
                 // ANTS-6310 — know_how: how-to facts any project writes once
@@ -2410,10 +2401,7 @@ void appendToolSchemasStore(QJsonArray &tools) {
                     add("reason", "string", "purge: required, at most 200 bytes. Kept in the purge log.");
                     props["dry_run"] = makeDryRunProp();
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
                 // ANTS-5299 — run_trace: a review run records its trace-index
@@ -2568,11 +2556,7 @@ void appendToolSchemasStore(QJsonArray &tools) {
                     }
                     props["dry_run"] = makeDryRunProp();
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append(QStringLiteral("caller_cwd"));
-                    req.append(QStringLiteral("op"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd", "op"});
                     tools.append(t);
                 }
                 // ANTS-5698 — session_cost: a session's context rent, read from
@@ -2637,10 +2621,7 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         props["include_agents"] = p;
                     }
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 }

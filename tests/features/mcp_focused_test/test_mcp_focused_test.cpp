@@ -285,7 +285,7 @@ TEST(McpFocusedTest, WiringContract) {
         const std::string block = ci.substr(p, end - p);
         EXPECT_TRUE(has(block, "selection_hint"));
         EXPECT_TRUE(has(block, "changed_files"));
-        EXPECT_TRUE(has(block, "req.append(\"caller_cwd\")"));
+        EXPECT_TRUE(ants_test::mcpRequiresArg(block, "caller_cwd"));
     }
 #else
     GTEST_SKIP() << "source-path defines not provided";

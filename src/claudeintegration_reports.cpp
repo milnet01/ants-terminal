@@ -37,8 +37,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     QJsonObject props;
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     schema["properties"] = props;
-                    schema["required"] = QJsonArray{QStringLiteral("caller_cwd")};
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 
@@ -113,8 +112,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                              "Keep this workflow only (exact name): its runs and its "
                              "file's checks. A filtered report is not saved.")}};
                     schema["properties"] = props;
-                    schema["required"] = QJsonArray{QStringLiteral("caller_cwd")};
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 
@@ -145,8 +143,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     QJsonObject props;
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     schema["properties"] = props;
-                    schema["required"] = QJsonArray{QStringLiteral("caller_cwd")};
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 
@@ -255,11 +252,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         props["tolerance"] = p;
                     }
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append(QStringLiteral("caller_cwd"));
-                    req.append(QStringLiteral("items"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd", "items"});
                     tools.append(t);
                 }
                 // ANTS-5787 — function_sizes: the longest functions, ranked. Every
@@ -303,10 +296,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     props["include_tests"] = makeWalkIncludeProp(QStringLiteral("test files"));
                     props["include_generated"] = makeWalkIncludeProp(QStringLiteral("generated files such as moc_*"));
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
                 // ANTS-5602 — source_scrapes: the tests that read a file as text.
@@ -367,10 +357,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         props["skip_walks"] = p;
                     }
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
                 // ANTS-5786 — comment_claims: comments whose claims can be checked.
@@ -415,10 +402,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     props["include_tests"] = makeWalkIncludeProp(QStringLiteral("test files"));
                     props["include_generated"] = makeWalkIncludeProp(QStringLiteral("generated files such as moc_*"));
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
                 // ANTS-5785 — duplicate_blocks: code written out more than once.
@@ -487,10 +471,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     props["include_tests"] = makeWalkIncludeProp(QStringLiteral("test files"));
                     props["include_generated"] = makeWalkIncludeProp(QStringLiteral("generated files such as moc_*"));
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
                 // ANTS-1548 — changelog_log: token-frugal CHANGELOG writer.
@@ -987,10 +968,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     // per-op needs (summary for add, id for
                     // add_from_roadmap) are enforced at runtime via
                     // missing_field, mirroring roadmap_log.
-                    QJsonArray clReq;
-                    clReq.append(QStringLiteral("caller_cwd"));
-                    clSchema["required"] = clReq;
-                    t["inputSchema"] = clSchema;
+                    setInputSchema(t, clSchema, {"caller_cwd"});
                     tools.append(t);
                 }
                 // ANTS-3533 — changelog_query: read-only structured CHANGELOG
@@ -1199,10 +1177,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     QJsonObject cqSchema;
                     cqSchema["type"] = "object";
                     cqSchema["properties"] = cqProps;
-                    QJsonArray cqReq;
-                    cqReq.append(QStringLiteral("caller_cwd"));
-                    cqSchema["required"] = cqReq;
-                    t["inputSchema"] = cqSchema;
+                    setInputSchema(t, cqSchema, {"caller_cwd"});
                     tools.append(t);
                 }
                 // ANTS-1399-INV-1 — tool_info(name) descriptor.
@@ -1340,10 +1315,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     props["fields"]       = makeFieldsProp();      // ANTS-1720
                     props["compact"]      = makeCompactProp();     // ANTS-2091
                     schema["properties"]  = props;
-                    QJsonArray req;
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
                 // ANTS-1283 — session_memory KV. Per-cwd key-value
@@ -1414,11 +1386,7 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     props["value"]      = valProp;
                     props["caller_cwd"] = callerProp;
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append(QStringLiteral("op"));
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"op", "caller_cwd"});
                     tools.append(t);
                 }
 }

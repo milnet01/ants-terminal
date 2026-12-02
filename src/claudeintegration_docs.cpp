@@ -1558,10 +1558,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     schema["properties"] = props;
                     // ANTS-3376 — `path` is now optional (derived from
                     // caller_cwd when omitted); only caller_cwd is required.
-                    QJsonArray req;
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 
@@ -1818,11 +1815,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     schema["properties"] = props;
                     // ANTS-3376 — `path` is now optional (derived from
                     // caller_cwd when omitted); op + caller_cwd required.
-                    QJsonArray req;
-                    req.append(QStringLiteral("op"));
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"op", "caller_cwd"});
                     tools.append(t);
                 }
 
@@ -1928,13 +1921,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["dry_run"]     = makeDryRunProp();     // ANTS-2227
                     props["caller_cwd"]  = makeCallerCwdReadProp();
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append(QStringLiteral("review_kind"));
-                    req.append(QStringLiteral("claim"));
-                    req.append(QStringLiteral("rationale"));
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"review_kind", "claim", "rationale", "caller_cwd"});
                     tools.append(t);
                 }
 
@@ -2060,10 +2047,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["dry_run"]     = makeDryRunProp();
                     props["caller_cwd"]  = makeCallerCwdReadProp();
                     schema["properties"] = props;
-                    QJsonArray req;
-                    req.append(QStringLiteral("caller_cwd"));
-                    schema["required"] = req;
-                    t["inputSchema"] = schema;
+                    setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
                 }
 
@@ -2245,8 +2229,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     // ANTS-3365: op no longer required — defaults to
                     // "status". caller_cwd is enforced by the dispatcher's
                     // CallerCwdContract (Required), not the JSON schema.
-                    schema["required"] = QJsonArray();
-                    gsTool["inputSchema"] = schema;
+                    setInputSchema(gsTool, schema, {});
                 }
                 tools.append(gsTool);
 
@@ -2310,10 +2293,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["fields"] = makeFieldsProp();          // ANTS-1720
                     props["compact"] = makeCompactProp();        // ANTS-2091
                     schema["properties"] = props;
-                    QJsonArray required;
-                    required.append("op");
-                    schema["required"] = required;
-                    ssTool["inputSchema"] = schema;
+                    setInputSchema(ssTool, schema, {"op"});
                 }
                 tools.append(ssTool);
 

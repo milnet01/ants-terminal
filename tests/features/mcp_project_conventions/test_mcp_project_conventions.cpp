@@ -202,8 +202,8 @@ TEST(McpProjectConventions, WiringAndDriftGuard) {
                "INV-12", "schema missing selection_hint");
         expect(has(block, "typeEnum") || has(block, "\"enum\""),
                "INV-12", "task_type enum missing from schema");
-        expect(has(block, "req.append(\"task_type\")") &&
-               has(block, "req.append(\"caller_cwd\")"),
+        expect(ants_test::mcpRequiresArg(block, "task_type") &&
+               ants_test::mcpRequiresArg(block, "caller_cwd"),
                "INV-12", "required args missing");
     }
 

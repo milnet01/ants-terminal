@@ -164,7 +164,7 @@ TEST(McpTestResults, WiringContract) {
         const auto blockEnd = desc.find("tools.append(", anchorPos);
         ASSERT_NE(blockEnd, std::string::npos);
         const std::string region = desc.substr(anchorPos, blockEnd - anchorPos);
-        expect(contains(region, "req.append(\"caller_cwd\")"),
+        expect(ants_test::mcpRequiresArg(region, "caller_cwd"),
                "INV-8b",
                "test_results schema must mark \"caller_cwd\" as "
                "required");

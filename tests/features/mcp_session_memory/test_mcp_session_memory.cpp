@@ -55,15 +55,12 @@ TEST(McpSessionMemory, SchemaRequiredArrayMatchesInv9) {
     const std::string region = ci.substr(pos, end - pos);
 
     // Only `op` is schema-required (INV-9).
-    EXPECT_NE(region.find("req.append(QStringLiteral(\"op\"))"),
-              std::string::npos)
+    EXPECT_TRUE(ants_test::mcpRequiresArg(region, "op"))
         << "session_memory should schema-require \"op\"";
     // key / value are NOT schema-required (handler enforces).
-    EXPECT_EQ(region.find("req.append(QStringLiteral(\"key\"))"),
-              std::string::npos)
+    EXPECT_FALSE(ants_test::mcpRequiresArg(region, "key"))
         << "key should NOT be schema-required (handler enforces)";
-    EXPECT_EQ(region.find("req.append(QStringLiteral(\"value\"))"),
-              std::string::npos)
+    EXPECT_FALSE(ants_test::mcpRequiresArg(region, "value"))
         << "value should NOT be schema-required (handler enforces)";
 }
 

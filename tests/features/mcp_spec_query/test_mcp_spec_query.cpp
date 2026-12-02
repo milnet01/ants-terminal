@@ -163,10 +163,10 @@ TEST(McpSpecQuery, WiringContract) {
         const auto sqEnd = ciCpp.find("tools.append(t);", sqPos);
         ASSERT_NE(sqEnd, std::string::npos);
         const std::string block = ciCpp.substr(sqPos, sqEnd - sqPos);
-        expect(contains(block, "req.append(\"caller_cwd\")"),
+        expect(ants_test::mcpRequiresArg(block, "caller_cwd"),
                "INV-7b",
                "spec_query schema must mark \"caller_cwd\" as required");
-        expect(!contains(block, "req.append(\"id\")"),
+        expect(!ants_test::mcpRequiresArg(block, "id"),
                "INV-7c",
                "spec_query schema must NOT mark \"id\" as required "
                "(ANTS-1906 optional id, ANTS-3360 list mode)");

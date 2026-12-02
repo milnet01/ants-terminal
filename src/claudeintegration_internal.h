@@ -15,6 +15,8 @@
 #include <QJsonObject>
 #include <QString>
 
+#include <initializer_list>
+
 namespace claudeintegrationdetail {
 
 // The monotonic clock the rate limits, the read-cache TTL and the in-flight
@@ -34,6 +36,12 @@ QJsonObject makeWalkPathsProp(const QString &description);
 QJsonObject makeWalkIncludeProp(const QString &files);
 QJsonObject makeDryRunProp();
 QJsonObject makeEncodingProp();
+
+// ANTS-6887 — closes a tools/list descriptor: `required` onto schema, schema
+// onto tool as its inputSchema. handleMcpRequest adds the universal props and
+// additionalProperties afterwards.
+void setInputSchema(QJsonObject &tool, QJsonObject schema,
+                    std::initializer_list<const char *> required);
 
 // tools/list descriptor pieces (ANTS-1677 § 2.2 kind B). Each appends one
 // contiguous run of today's descriptor order; handleMcpRequest calls them in
