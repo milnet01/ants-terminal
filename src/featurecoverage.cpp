@@ -24,10 +24,6 @@ namespace {
 // never usefully "drift" — either language keywords/types (exist in
 // every C++ file), trivial literals, or generic meta-words. Keeping the
 // list tight: the goal is to avoid *false positives*, not to classify.
-//
-// File-local accessor preserved as `stopwords()`; the public accessor
-// `FeatureCoverage::specStopwords()` (defined below) wraps it
-// so downstream callers (DebtSweepEngine) consume one canonical set.
 const QSet<QString> &stopwords() {
     static const QSet<QString> kSpecStopwords = {
         "true",    "false",   "null",     "nullptr",  "NULL",
@@ -735,10 +731,6 @@ static bool existsInSourceAsWord(const SourceIndex &ix, const QString &token) {
     return containsWithTailFallback(token, [&ix](const QString &s) {
         return indexContainsWord(ix, s.toUtf8());
     });
-}
-
-const QSet<QString> &specStopwords() {
-    return stopwords();
 }
 
 // ANTS-6652 — a drift lane's findings, plus one project-level line when the

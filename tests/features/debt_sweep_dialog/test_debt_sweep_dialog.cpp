@@ -106,7 +106,7 @@ TEST(DebtSweepDialog, INVD3_DebtDeferToRoadmap) {
     Dlg dlg(root, nullptr, &cfg);
 
     const QList<DebtSweepEngine::Finding> deferred{
-        mkDebt("code_drift", "stale_type_comment", "src/a.cpp", 4, "stale FooBar ref", false),
+        mkDebt("code_drift", "added_todo", "src/a.cpp", 4, "TODO added: FooBar", false),
         mkDebt("doc_drift", "shipped_without_commit", "ROADMAP.md", -1, "ANTS-9 no commit", false),
     };
 

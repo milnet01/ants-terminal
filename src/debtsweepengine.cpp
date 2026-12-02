@@ -7,7 +7,6 @@
 #include "debtsweepengine.h"
 #include "processdrain.h"   // ANTS-6525
 
-#include "featurecoverage.h"
 #include "filecontentcache.h"  // ANTS-5056 — shared, locked file cache
 #include "roadmapfoldin.h"  // ANTS-3497 — shared renderId() for padded, project-prefixed IDs
 #include "hostexec.h"   // ANTS-5527 — tools run on the host inside a Flatpak
@@ -188,145 +187,6 @@ QList<Finding> scanTrackedSources(const QString &projectPath, FileScan scan,
 }
 
 }  // anonymous
-
-// ---------------------------------------------------------------------------
-// Code drift (a) — stale type-name comments
-// ---------------------------------------------------------------------------
-
-QList<Finding> detectStaleTypeComments(
-    const QString &projectPath, const ScanOptions &opt) {
-    const QString since = resolveSinceRef(projectPath, opt.sinceRef);
-    // Narrower than todoScanGlobs(): Go and Rust were left out when this
-    // detector shipped (ANTS-1113), and no reason was recorded.
-    static const QStringList kExts = {
-        QStringLiteral("*.cpp"), QStringLiteral("*.h"),
-        QStringLiteral("*.py"),  QStringLiteral("*.js"),
-        QStringLiteral("*.ts"),  QStringLiteral("*.tsx"),
-    };
-    const QStringList files = diffedFiles(projectPath, since, kExts);
-    if (files.isEmpty()) return {};
-
-    bool truncated = false;
-    const QString blob = FeatureCoverage::buildProjectSourceBlob(
-        projectPath, FeatureCoverage::BlobOptions{.truncatedOut = &truncated});
-    if (blob.isEmpty()) return {};
-    // ANTS-5067 — index the blob once. ANTS-5057's memo below still earns its
-    // keep (it skips the lookup entirely for a repeated token), but it could
-    // only ever amortise the FIRST scan of each distinct token, and that scan
-    // was linear in the whole blob. Measured on this project's drift lanes,
-    // which ask the same predicate: 17.1 s of scanning became 0.39 s indexed.
-    const FeatureCoverage::SourceIndex index =
-        FeatureCoverage::buildSourceIndex(blob);
-    const QSet<QString> &stop = FeatureCoverage::specStopwords();
-
-    // Bare-comment-token regex: leading-cap CamelCase ≥4 chars. The
-    // capitalisation requirement is deliberate — bare lowercase words
-    // in comments are usually prose, not type names.
-    static const QRegularExpression kBareTokenRe(
-        QStringLiteral(R"(\b([A-Z][A-Za-z0-9_]{3,})\b)"));
-    static const QRegularExpression kLineCommentRe(
-        QStringLiteral(R"(//(.*)$)"));
-    // Block-comment: greedy match across lines is overkill here —
-    // we scan line-by-line and treat any `/*` … `*/` segment as
-    // comment text. For the v1 detector we keep it line-local
-    // (multi-line block comments contribute their per-line content).
-    static const QRegularExpression kBlockCommentChunkRe(
-        QStringLiteral(R"(/\*(.*?)\*/)"));
-    static const QRegularExpression kBlockCommentTailRe(
-        QStringLiteral(R"(/\*(.*)$)"));
-    static const QRegularExpression kBlockCommentHeadRe(
-        QStringLiteral(R"(^(.*?)\*/)"));
-
-    QList<Finding> out;
-    // ANTS-5057 — each existsInSource() call scans the whole blob, and one
-    // token recurs across many comments; answer each once per run.
-    QHash<QString, bool> inSource;
-    for (const QString &rel : files) {
-        const QString abs = projectPath + QChar('/') + rel;
-        QFile f(abs);
-        if (!f.open(QIODevice::ReadOnly)) continue;
-        const QString body = QString::fromUtf8(f.readAll());
-        f.close();
-        const QStringList lines = body.split('\n');
-
-        bool inBlock = false;
-        for (int i = 0; i < lines.size(); ++i) {
-            // Skip the first 12 lines (typical license / copyright).
-            if (i < 12) continue;
-            const QString &raw = lines.at(i);
-
-            QString commentText;
-            if (inBlock) {
-                const auto m = kBlockCommentHeadRe.match(raw);
-                if (m.hasMatch()) {
-                    commentText += m.captured(1);
-                    inBlock = false;
-                } else {
-                    commentText += raw;
-                }
-            } else {
-                // Block-comment chunks on this line.
-                auto it = kBlockCommentChunkRe.globalMatch(raw);
-                while (it.hasNext()) {
-                    const auto m = it.next();
-                    commentText += QChar(' ');
-                    commentText += m.captured(1);
-                }
-                // Trailing block-comment opener (no close on same line).
-                const auto t = kBlockCommentTailRe.match(raw);
-                if (t.hasMatch()) {
-                    commentText += QChar(' ');
-                    commentText += t.captured(1);
-                    inBlock = true;
-                }
-                // Line comment.
-                const auto lc = kLineCommentRe.match(raw);
-                if (lc.hasMatch()) {
-                    commentText += QChar(' ');
-                    commentText += lc.captured(1);
-                }
-            }
-            if (commentText.isEmpty()) continue;
-
-            QSet<QString> seenThisLine;
-            auto it = kBareTokenRe.globalMatch(commentText);
-            while (it.hasNext()) {
-                const auto m = it.next();
-                const QString tok = m.captured(1);
-                if (stop.contains(tok)) continue;
-                if (seenThisLine.contains(tok)) continue;
-                seenThisLine.insert(tok);
-                auto known = inSource.constFind(tok);
-                if (known == inSource.constEnd())
-                    known = inSource.insert(tok, FeatureCoverage::existsInSource(index, tok));
-                if (*known) continue;
-                Finding fnd;
-                fnd.category    = QStringLiteral("code_drift");
-                fnd.detectorId  = QStringLiteral("stale_type_comment");
-                fnd.file        = rel;
-                fnd.line        = i + 1;
-                fnd.message     = QStringLiteral(
-                    "comment references `%1` but no match in project source"
-                ).arg(tok);
-                out.append(fnd);
-            }
-        }
-    }
-    // ANTS-7030 — as the drift lanes do (ANTS-6652): a blob that left a file
-    // out makes a type named only there read as stale, so say so once.
-    if (truncated && !out.isEmpty()) {
-        const FeatureCoverage::BlobOptions bounds;
-        Finding note;
-        note.category   = QStringLiteral("code_drift");
-        note.detectorId = QStringLiteral("stale_type_comment");
-        note.message    = QStringLiteral(
-            "the source index is incomplete (a file over %1 MiB or past the "
-            "%2 MiB total was not read), so a type named only there reads as "
-            "stale").arg(bounds.maxFileBytes >> 20).arg(bounds.maxBlobBytes >> 20);
-        out.prepend(note);
-    }
-    return out;
-}
 
 // ---------------------------------------------------------------------------
 // Code drift (c) — TODO/FIXME added in scope
@@ -1409,7 +1269,6 @@ QList<Finding> scanAll(
     // detector added here whose findings are not auto-fixable needs a
     // guidance line there too.
     if (opt.includeCodeDrift) {
-        run("code_drift", detectStaleTypeComments);
         run("code_drift", detectAddedTodos);
         run("code_drift", detectOrphanQUnused);
         run("code_drift", detectStaleTodos);
@@ -1655,8 +1514,6 @@ QString triagePrompt(const QList<Finding> &llmShaped) {
     }
     out += QStringLiteral(
         "=== Per-category guidance ===\n\n"
-        "- stale_type_comment: is the cited identifier merely a description\n"
-        "  in prose, or genuinely a stale code reference?\n"
         "- added_todo: TODOs added in this scope — are they tracked elsewhere\n"
         "  (issue tracker, ROADMAP), or floating?\n"
         "- stale_todo: is the long-lived TODO still wanted and tracked, or\n"

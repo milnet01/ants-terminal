@@ -128,3 +128,7 @@ No reviewer was dispatched. § 3.11's prompt template gains the five
 guidance lines `triagePrompt` now carries: `stale_todo`,
 `dead_branch_after_return`, `dead_suppression`, `version_drift` and
 `dep_pin_mismatch`.
+
+### impl (2026-12-02)
+
+Not a review loop; no reviewer was dispatched. Implementation amendment: detectStaleTypeComments removed (ANTS-7231, user decision 2026-12-02). § 3.1 reduced to a removal note, INV-1 withdrawn, its § 2 declaration, § 3.11 guidance line and § 5 row deleted; example detector ids now added_todo.

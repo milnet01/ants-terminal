@@ -97,10 +97,7 @@ detector-expansion addendum.
   `HEAD~10`) or the diff list hits its cap
   (`Ants6646ChangelogStaleBulletsSkipsUnresolvableBase`).
 
-## ANTS-7030 bounded source index
+## ANTS-7231 stale type-comment detector removed
 
-- `detectStaleTypeComments` reads names against the bounded source blob.
-  When the blob left a file out and the detector has findings, they open
-  with one project-level finding (empty `file`) saying the index is
-  incomplete; with no findings it adds nothing
-  (`Ants7030BoundedBlobIsReportedByStaleTypeComments`).
+- `scanAll` runs no `stale_type_comment` detector, and the triage prompt
+  carries no guidance for it (`Ants7231StaleTypeCommentDetectorIsGone`).

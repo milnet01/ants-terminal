@@ -54,7 +54,7 @@ sends only the LLM-shaped tail through aidialog. v1 ships the engine
 
 | Piece | v1 (this ship) | v2 (ANTS-1259) |
 |---|---|---|
-| Engine: detectStaleTypeComments, detectAddedTodos, detectOrphanQUnused, detectMissingInvariantTests, detectRoadmapShippedWithoutCommit, detectChangelogStaleBullets, runPackagingDrift, scanAll, applyMechanicalFix, templateDebtSweepFoldInBlock, triagePrompt | ✅ pure functions in `debtsweepengine.{h,cpp}` (Qt::Core only) | unchanged by the v2 dialog ship |
+| Engine: detectAddedTodos, detectOrphanQUnused, detectMissingInvariantTests, detectRoadmapShippedWithoutCommit, detectChangelogStaleBullets, runPackagingDrift, scanAll, applyMechanicalFix, templateDebtSweepFoldInBlock, triagePrompt | ✅ pure functions in `debtsweepengine.{h,cpp}` (Qt::Core only) | unchanged by the v2 dialog ship |
 | MCP surface: `debt_sweep_scan`, `debt_sweep_apply_fix`, `debt_sweep_defer`, `debt_sweep_triage_prompt` (removed in ANTS-5485) | ✅ 4 new tools | unchanged |
 | AuditDialog "Debt Sweep" tab: per-category finding list, Fix / Defer / Allow buttons, Triage with AI button | — | ✅ |
 | `docs/audit-allowlist.md` writer | — (deferred per ADR-0003 dec 5) | gated on ANTS-1107 |
@@ -121,12 +121,12 @@ namespace DebtSweepEngine {
 
 // One detector finding. The `category` field is one of the four
 // canonical category strings (see § 3); `id` is a stable detector
-// identifier (e.g. "stale_type_comment"); `autoFixable` is true iff
+// identifier (e.g. "added_todo"); `autoFixable` is true iff
 // applyMechanicalFix can land the suggested edit without asking.
 struct Finding {
     QString category;     // "code_drift" | "test_coverage" |
                           // "doc_drift" | "packaging_drift"
-    QString detectorId;   // e.g. "stale_type_comment", "orphan_q_unused"
+    QString detectorId;   // e.g. "added_todo", "orphan_q_unused"
     QString file;         // project-relative
     int     line = -1;    // 1-based; -1 for file-level
     QString message;      // one-line human description
@@ -160,18 +160,6 @@ struct ScanOptions {
 // `detectorsByCategory()` in the header, which is what scanAll and
 // the MCP surface read. Their contracts are in ANTS-1358's spec.
 // Enumerating them twice is what put this section out of date.
-
-// Code drift (a) — comments that name a type/symbol no longer
-// present in the project source blob. Walks `git diff
-// <sinceRef>..HEAD --name-only -- '*.cpp' '*.h' '*.py' '*.js'
-// '*.ts' '*.tsx'` (extension list MUST match § 3.1 step 2);
-// extracts `// …` and `/* … */` comments from those files;
-// for each identifier-shaped backtick or quoted token in the
-// comment, looks it up in the project source blob (same blob
-// builder as featurecoverage.cpp). Reports tokens that don't
-// resolve.
-QList<Finding> detectStaleTypeComments(
-    const QString &projectPath, const ScanOptions &opt);
 
 // Code drift (c) — TODO / FIXME markers added in scope. Diffs
 // `<sinceRef>..HEAD` and reports any new line matching
@@ -334,58 +322,12 @@ ANTS-1252 hook-pack convention. All four include `type: "object"`
 
 ## 3. Algorithm
 
-### 3.1 detectStaleTypeComments
+### 3.1 detectStaleTypeComments — removed
 
-1. Resolve `sinceRef` (auto via `git describe --tags --abbrev=0` if
-   empty; `HEAD~10` if no tags).
-2. Run `git diff <sinceRef>..HEAD --name-only -- '*.cpp' '*.h'
-   '*.py' '*.js' '*.ts' '*.tsx'`. Cap at 500 paths (defensive — a
-   massive diff would explode the comment scan).
-3. Build the project-wide source blob. **The helpers do not exist
-   yet — three new public surfaces in `featurecoverage.h`:**
-   (a) lift the inline blob build at `featurecoverage.cpp:269-339`
-   into `FeatureCoverage::buildProjectSourceBlob(const QString
-   &projectPath)` returning the concatenated UTF-8 blob (extension
-   list + skip-dir set carried over verbatim; `spec.md` exclusion
-   carried over);
-   (b) lift the local `existsInSource` lambda
-   (`featurecoverage.cpp:341-368`) into a public free function
-   `FeatureCoverage::existsInSource(const QString &blob, const
-   QString &token)` retaining the substring-containment check plus
-   the `::` and `.` tail-fallbacks unchanged;
-   (c) expose the existing internal `stopwords()` helper
-   (`featurecoverage.cpp:22-34`) via a public accessor
-   `FeatureCoverage::specStopwords()` returning `const QSet<QString> &`
-   so debtsweepengine can consume `kSpecStopwords` without copying
-   the literal set.
-   Update `runSpecDriftCheck` to call (a) + (b) + the existing
-   `stopwords()` (which now becomes a thin shim over
-   `specStopwords()`). The blob includes config / docs too — same
-   rationale as Lane 1 (filename + package-name resolution).
-4. For each diff file, read it; extract every `//`-line-comment and
-   every `/* … */` block-comment body. Skip the first 12 lines
-   (typical license / copyright block — would generate false
-   positives on author names, URLs).
-5. Within each comment body, extract identifier-shaped tokens via
-   a new bare-token regex (NOT `extractSpecTokens`, which only
-   matches backtick-fenced tokens — `featurecoverage.cpp:96`):
-   `\b([A-Z][A-Za-z0-9_]{3,})\b` (capitalised CamelCase ≥ 4 chars,
-   identifier-shaped). The capitalisation requirement is
-   deliberate — bare lowercase words in comments are usually prose,
-   not type names; restricting to leading-capital cuts false
-   positives by ~95% in practice. Drop tokens in
-   `FeatureCoverage::kSpecStopwords` (caller exposes the existing
-   stop-set via the new helper extraction in step 3).
-6. For each surviving token, look it up in the project source blob
-   via `FeatureCoverage::existsInSource(blob, token)` (the new
-   helper from step 3; substring containment + `::` and `.`
-   tail-fallbacks). Tokens that don't resolve → emit a Finding:
-   - `category = "code_drift"`, `detectorId = "stale_type_comment"`
-   - `file = <relpath>`, `line = <comment line>`
-   - `message = "comment references \`<tok>\` but no match in project source"`
-   - `suggestedFix = ""` (caller decides — could be edit comment
-     or delete comment; engine doesn't judge)
-   - `autoFixable = false`
+Removed by ANTS-7231. It looked up names from comments in a source
+index that held those same comments, so it could report only from a file
+the index left out. The `FeatureCoverage` helpers it introduced stay; the
+drift lanes use them.
 
 ### 3.2 detectAddedTodos
 
@@ -617,8 +559,6 @@ human judgment. For each, decide one of:
 
 === Per-category guidance ===
 
-- stale_type_comment: is the cited identifier merely a description
-  in prose, or genuinely a stale code reference?
 - added_todo: TODOs added in this scope — are they tracked elsewhere
   (issue tracker, ROADMAP), or floating?
 - stale_todo: is the long-lived TODO still wanted and tracked, or
@@ -644,11 +584,9 @@ Format: markdown. ≤ 500 words.
 
 ## 4. Invariants (locked by feature tests)
 
-- **INV-1.** `detectStaleTypeComments` returns at least one Finding
-  for a fixture where a `.cpp` file in scope has a
-  `// QFakeWidget needs reflow` comment and `QFakeWidget` is
-  absent from the project source blob. Returns empty for the
-  same comment when `QFakeWidget` exists in any project file.
+- **INV-1.** Withdrawn (ANTS-7231): its detector is removed (§ 3.1).
+  *Test:* `DebtSweepEngine.Ants7231StaleTypeCommentDetectorIsGone`
+  checks its triage guidance is gone.
 - **INV-2.** `detectAddedTodos` returns one Finding per
   diff-introduced `TODO:` / `FIXME:` line; pre-existing TODOs
   (in baseline) are not reported.
@@ -718,7 +656,6 @@ Format: markdown. ≤ 500 words.
 
 | Item | Cost | Notes |
 |---|---|---|
-| `detectStaleTypeComments` | One source blob build (~10-50 MiB string for Ants Terminal); per-file comment scan. | Blob is built ONCE per scanAll call and reused across detectors that need it. Transient — released after scanAll returns. |
 | `detectAddedTodos` | One `git diff` invocation (~1 MiB cap), linear parse. | Sub-second on Ants-shape repos. |
 | `detectOrphanQUnused` | `git ls-files` + per-file regex pass. | O(N · M) where N = file count, M = avg markers/file (~0-3). For Ants Terminal: ~150 files × <1 marker each = ms-scale. |
 | `detectMissingInvariantTests` | Walks `tests/features/*/spec.md` (~150 specs); per-spec test-file concat + grep. | Sub-second on the whole Ants Terminal corpus. |
@@ -748,7 +685,7 @@ negligible win).
 |---|---|---|
 | `src/debtsweepengine.h` | New | ~140 |
 | `src/debtsweepengine.cpp` | New | ~600 |
-| `src/featurecoverage.h` + `.cpp` | Edit (NEW public helpers: lift the inline blob builder at `featurecoverage.cpp:269-339` into `FeatureCoverage::buildProjectSourceBlob`; lift the local lambda at `featurecoverage.cpp:341-368` into `FeatureCoverage::existsInSource`; expose `kSpecStopwords` via a public accessor `FeatureCoverage::specStopwords()`. Update `runSpecDriftCheck` to call them.) | +~110 |
+| `src/featurecoverage.h` + `.cpp` | Edit (NEW public helpers: lift the inline blob builder at `featurecoverage.cpp:269-339` into `FeatureCoverage::buildProjectSourceBlob`; lift the local lambda at `featurecoverage.cpp:341-368` into `FeatureCoverage::existsInSource`. Update `runSpecDriftCheck` to call them.) | +~110 |
 | `src/claudeintegration.cpp` | Edit (add 4 tool entries to `tools/list` (removed in ANTS-5485)) | +~70 |
 | `src/mainwindow.cpp` | Edit (4 `registerToolProvider` calls (removed in ANTS-5485)) | +~100 |
 | `src/remotecontrol.h` + `.cpp` | Edit (add 4 cmdDebtSweep* methods (removed in ANTS-5485), mirroring cmdIndieReview*) | +~250 |

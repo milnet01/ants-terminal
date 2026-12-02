@@ -222,12 +222,6 @@ SourceIndex buildSourceIndex(const QString &blob);
 // a caller with a single token can keep the two-argument form.
 bool existsInSource(const SourceIndex &index, const QString &token);
 
-// Public accessor for the existing internal `kSpecStopwords` set
-// (shared with extractSpecTokens). Lets DebtSweepEngine drop the same
-// stop-words from its bare-comment-token detector without re-declaring
-// the literal list.
-const QSet<QString> &specStopwords();
-
 // ---------------------------------------------------------------------------
 // File-I/O runners — compose the pure parsers above with on-disk project
 // layout. Return `file:line: message` stdout exactly as a shell-based

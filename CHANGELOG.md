@@ -262,6 +262,10 @@ for security-relevant changes.
   roadmap and changelog it parsed, so each idle `ants-mcpd` stays small.
   The next query reads the files again.
 
+### Removed
+
+- **Debt sweep's stale type-comment check, which could not report a name from any file its source index held and so never fired.** (ANTS-7231)
+
 ### Fixed
 
 - **Kitty graphics replies carry the placement id (p=) when the command gave one, as Kitty's own replies do.** (ANTS-7234)

@@ -22,7 +22,7 @@ namespace DebtSweepEngine {
 // One detector finding. category is one of the four canonical
 // strings: "code_drift" | "test_coverage" | "doc_drift" |
 // "packaging_drift". detectorId is a stable identifier (e.g.
-// "stale_type_comment", "orphan_q_unused"). autoFixable is true
+// "added_todo", "orphan_q_unused"). autoFixable is true
 // iff applyMechanicalFix can land the suggested edit without
 // asking.
 struct Finding {
@@ -72,17 +72,6 @@ struct ApplyVerdict {
 // scanAll() but exposed individually for invariant tests + future
 // selective dispatch.
 // ---------------------------------------------------------------------------
-
-// Code drift (a) — comments naming a type/symbol absent from the
-// project source blob. Walks `git diff <sinceRef>..HEAD --name-only
-// -- '*.cpp' '*.h' '*.py' '*.js' '*.ts' '*.tsx'`; extracts comments
-// from those files; for each leading-cap CamelCase token (regex:
-// `\b([A-Z][A-Za-z0-9_]{3,})\b`, ≥4 chars) checks the project
-// source blob via FeatureCoverage::existsInSource. Drops tokens in
-// FeatureCoverage::specStopwords(). When the blob left a file out, the
-// findings open with one project-level note saying so (ANTS-7030).
-QList<Finding> detectStaleTypeComments(
-    const QString &projectPath, const ScanOptions &opt);
 
 // Code drift (c) — TODO / FIXME markers added in scope. Diffs
 // <sinceRef>..HEAD; reports any new line matching
