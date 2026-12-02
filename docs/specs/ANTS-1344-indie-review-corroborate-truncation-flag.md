@@ -29,8 +29,8 @@ layer where the report sizes are visible.
 
 2. **MCP-layer detection.**
    - Inline `reports` map: for each entry, compare
-     `r.size()` (UTF-16 codepoint count — matches `extractFileLine-
-     Citations`' truncation) against `kMaxScanBytes`.
+     the entry's UTF-8 byte count (matches `extractFileLineCitations`'
+     truncation, ANTS-7080) against `kMaxScanBytes`.
    - `reports_dir` path: enumerate top-level `*.md` files in the
      validated directory, compare `QFileInfo::size()` (UTF-8 byte
      count — matches `corroboratedFindingsFromDir`'s `f.read(N)`)

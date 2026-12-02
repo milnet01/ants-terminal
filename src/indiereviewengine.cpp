@@ -988,12 +988,13 @@ QList<Citation> extractFileLineCitations(const QString &projectPath,
     QList<Citation> out;
     if (report.isEmpty()) return out;
 
-    // A report longer than kMaxScanBytes is scanned only up to it. Here the
-    // cap counts UTF-16 characters, not bytes, so a non-ASCII report scans
-    // more than 64 KiB of UTF-8; the MCP handler's truncation flag counts the
-    // same way (remotecontrol_review.cpp).
+    // A report longer than kMaxScanBytes of UTF-8 is scanned only up to it,
+    // as the file read and the MCP handler's truncation flag count
+    // (ANTS-7080). A character cut in half at the cap decodes to U+FFFD.
     QString scope = report;
-    if (scope.size() > kMaxScanBytes) scope = scope.left(kMaxScanBytes);
+    const QByteArray utf8 = report.toUtf8();
+    if (utf8.size() > kMaxScanBytes)
+        scope = QString::fromUtf8(utf8.left(kMaxScanBytes));
 
     // Any `path.ext` token; isCitableSuffix() then decides whether `ext`
     // makes it a citation. ANTS-6137 — the suffix rule is the partition

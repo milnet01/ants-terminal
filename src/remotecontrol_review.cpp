@@ -567,11 +567,11 @@ QJsonDocument RemoteControl::corroborateWithRoot(const QJsonObject &req,
              it != reportsObj.constEnd(); ++it) {
             const QString r = it.value().toString();
             reports.insert(it.key(), r);
-            totalIn += r.toUtf8().size();
-            // ANTS-1344 — extractFileLineCitations caps on QString::size()
-            // (UTF-16 codepoint count). Mirror that here so the signal
-            // matches the engine's actual truncation point.
-            if (r.size() > IndieReviewEngine::kMaxScanBytes) {
+            const qsizetype bytes = r.toUtf8().size();
+            totalIn += bytes;
+            // ANTS-1344 — the same UTF-8 byte count extractFileLineCitations
+            // caps on (ANTS-7080), so the flag matches the real cut.
+            if (bytes > IndieReviewEngine::kMaxScanBytes) {
                 truncatedLanes << it.key();
             }
         }

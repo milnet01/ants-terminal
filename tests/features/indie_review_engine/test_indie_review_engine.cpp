@@ -284,6 +284,24 @@ TEST(IndieReviewEngine, ExtractCitationsEmptyReport) {
         tmp.path(), QString()).isEmpty());
 }
 
+// ANTS-7080 — the scan cap counts UTF-8 bytes, as the file read does
+// (ANTS-1282 INV-8), not UTF-16 characters.
+TEST(IndieReviewEngine, ExtractCitationsCapCountsUtf8Bytes) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    writeFile(tmp.path(), "src/foo.cpp", "// stub\n");
+    // U+4E2D is one UTF-16 unit and three UTF-8 bytes, so this pad is half
+    // the cap in characters and one and a half times it in bytes.
+    const QString pad(IndieReviewEngine::kMaxScanBytes / 2, QChar(0x4E2D));
+    const QString report = "src/foo.cpp:1\n" + pad + "\nsrc/foo.cpp:2\n";
+    QList<int> lines;
+    for (const auto &c :
+         IndieReviewEngine::extractFileLineCitations(tmp.path(), report))
+        lines << c.line;
+    EXPECT_TRUE(lines.contains(1)) << "a citation inside the cap was dropped";
+    EXPECT_FALSE(lines.contains(2)) << "a citation past 64 KiB of UTF-8 was scanned";
+}
+
 TEST(IndieReviewEngine, Inv5CorroboratedTwoLanesSameLine) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
