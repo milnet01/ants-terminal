@@ -94704,9 +94704,12 @@ measured Ants adding about 5,250 tokens to every request.
   Source: finbreak feedback 2026-11-28.
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-7011] **roadmap_log annotate_batch reports its items under `annotated`, not under `flipped` with an unchanged status.**
+- ✅ [ANTS-7011] **roadmap_log annotate_batch reports its items under `annotated`, not under `flipped` with an unchanged status.**
   DOOM_Ants: annotate_batch lists annotated items under "flipped" with
   from_status equal to to_status.
+  Shipped 2026-12-02: annotate_batch reports annotated / annotated_count
+  / would_annotate_count; flip_batch keeps flipped. Reverses ANTS-4470's
+  shared-keys choice.
   **Layman:** Adding notes to several roadmap items reports them as if their status changed.
   Kind: fix.
   Source: DOOM_Ants feedback 2026-11-28.
