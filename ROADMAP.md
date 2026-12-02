@@ -101197,7 +101197,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: terminal-widget, terminal-grid.
 
-- 📋 [ANTS-7040] **Report a recording that cannot open its file.**
+- ✅ [ANTS-7040] **Report a recording that cannot open its file.**
   startRecording emits no captureFailed when open() fails (ANTS-6654
   row 53 checks the header write).
   **Layman:** Starting a recording that can't create its file fails silently.
