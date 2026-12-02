@@ -101479,7 +101479,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: ANTS-6975-6983 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7117] **Setup's CLAUDE.md status and Remove handle a stray Ants marker beside a whole block, and Review Changes links a path git quotes.**
+- ✅ [ANTS-7117] **Setup's CLAUDE.md status and Remove handle a stray Ants marker beside a whole block, and Review Changes links a path git quotes.**
   Found by the ANTS-6983 helper. claudeMdNoteStatus says Installed whenever both markers exist, even with a stray third. withoutBlock (Remove) deletes the first pair and leaves a stray marker. diffHeaderPath gives no key for a header git quotes (a path holding a quote, backslash or control byte), so that file gets no link; statusPath decodes the Status side only.
   **Layman:** First-run setup reports and removes its notes correctly when a file holds a leftover marker, and Review Changes links files with unusual names.
   Kind: fix.
