@@ -71,7 +71,7 @@ TEST(TerminalWidgetReviewFixes, EveryFailedCommandIsReported) {
     QObject::connect(&w, &TerminalWidget::commandFailed, &w,
                      [&failed](int code, const QString &) { if (code == 1) ++failed; });
     const std::string command =
-        "\x1B]133;A\x07$ \x1B]133;B\x07false\r\n\x1B]133;C\x07\x1B]133;D;1\x07";
+        "\x1B]133;A\x07$ \x1B]133;B\x07" "false\r\n\x1B]133;C\x07\x1B]133;D;1\x07";
     feedBatch(w, command);
     feedBatch(w, command);
     EXPECT_EQ(failed, 2) << "a second failure with the same exit code was not reported";
