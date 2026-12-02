@@ -101416,7 +101416,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6958-6974 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7110] **The fold shortcut folds the block under the cursor, not the oldest foldable block.**
+- ✅ [ANTS-7110] **The fold shortcut folds the block under the cursor, not the oldest foldable block.**
   Found by the ANTS-6969 helper. toggleFoldAtCursor scans from the oldest region and acts on the first foldable one with globalLine >= startLine, so with the cursor at the bottom it always picks the oldest.
   **Layman:** The keyboard shortcut for folding command output acts on the block you are in.
   Kind: fix.

@@ -276,6 +276,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The fold shortcut folds the command block you are at, not the oldest one** (ANTS-7110)
+
 - **The review tool cuts a long report at the same point whether it arrives inline or as a file, including non-English reports** (ANTS-7080)
 
 - **Double-click selects a whole word of Chinese, Japanese or other wide characters** (ANTS-7241)
