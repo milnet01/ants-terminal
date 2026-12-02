@@ -73,17 +73,24 @@ static int runMain() {
                 ++failures;
             }
         }
-        // INV-7 (ANTS-6945): both no-terminal refusals carry no_window,
-        // the code recent_errors and last_selection use. Scraped: the
-        // handler dereferences MainWindow, which a unit test lacks.
-        size_t noWindow = 0;
-        for (size_t p = body.find("\"no_window\""); p != std::string::npos;
-             p = body.find("\"no_window\"", p + 1))
-            ++noWindow;
-        if (noWindow != 2 || body.find("\"not_found\"") != std::string::npos) {
-            fail("INV-7: cmdGetText's two no-terminal refusals must use "
-                 "code no_window (not not_found), as recent_errors and "
-                 "last_selection do");
+        // INV-7 (ANTS-6945, ANTS-6886): get_text, recent_errors and
+        // last_selection find their terminal through terminalForRequest,
+        // whose one refusal is no_window. Scraped: the handler dereferences
+        // MainWindow, which a unit test lacks.
+        const std::string lookup = ants_test::slurpFunctionBody(
+            rc, "TerminalWidget *terminalForRequest(");
+        if (body.find("terminalForRequest(") == std::string::npos
+            || lookup.find("\"no_window\"") == std::string::npos
+            || lookup.find("\"not_found\"") != std::string::npos) {
+            fail("INV-7: cmdGetText must find its terminal through "
+                 "terminalForRequest, which refuses a missing one no_window");
+        }
+        for (const char *fn : {"RemoteControl::cmdRecentErrors(",
+                               "RemoteControl::cmdLastSelection("}) {
+            if (ants_test::slurpFunctionBody(rc, fn).find("terminalForRequest(")
+                == std::string::npos)
+                fail("INV-7: recent_errors and last_selection must find their "
+                     "terminal through terminalForRequest");
         }
     }
 

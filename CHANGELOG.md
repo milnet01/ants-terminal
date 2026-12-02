@@ -27,6 +27,10 @@ for security-relevant changes.
 
 ### Changed
 
+- **get_text, recent_errors and last_selection find their terminal the same way and refuse a missing one with the same message** (ANTS-6886)
+  The code stays no_window. A missing `tab` now reads "no tab at index N"
+  on all three, and a missing focused terminal "no terminal to read".
+
 - **doc_symbols, spec_lint, doc_dedup and doc_lint accept caller_cwd "~global", as the other doc verbs do, and check ~/.claude** (ANTS-6885)
   Every doc verb now finds its folder through one shared function.
   mutation_probe and build_target_for still refuse "~global": ~/.claude has

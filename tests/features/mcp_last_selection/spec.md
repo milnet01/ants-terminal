@@ -39,6 +39,7 @@ scrollback to re-find it.
   the empty string (not omitted) so callers can branch uniformly on
   `has_selection`.
 - **INV-10** — When no terminal resolves, refuses with
-  `code:"no_window"` (same shape as `recent_errors`).
+  `code:"no_window"`, through the `terminalForRequest` helper
+  `recent_errors` and `get_text` share (ANTS-6886).
 
 Exit 0 = every invariant holds.

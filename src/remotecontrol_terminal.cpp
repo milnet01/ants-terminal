@@ -561,6 +561,30 @@ QJsonDocument RemoteControl::cmdSelectWindow(const QJsonObject &req) {
     return QJsonDocument(out);
 }
 
+namespace {
+
+// ANTS-6886 — the terminal get_text, recent_errors and last_selection read:
+// the tab at `tab` (woken if suspended), else caller_cwd's tab, else the
+// focused one (ANTS-1392). Null when there is none, with the no_window
+// refusal (ANTS-6945) in *refusal. `tabVal` is already known to be a whole
+// number or absent.
+TerminalWidget *terminalForRequest(MainWindow *main, const QJsonObject &req,
+                                   const QJsonValue &tabVal, const char *verb,
+                                   QJsonDocument *refusal) {
+    TerminalWidget *target = tabVal.isDouble()
+        ? main->wakeTerminalAtTab(tabVal.toInt())
+        : main->terminalForCaller(req.value(QStringLiteral("caller_cwd")).toString());
+    if (!target)
+        *refusal = QJsonDocument(mcp::refusal(QStringLiteral("no_window"),
+            tabVal.isDouble()
+                ? QStringLiteral("%1: no tab at index %2").arg(QLatin1String(verb))
+                                                          .arg(tabVal.toInt())
+                : QStringLiteral("%1: no terminal to read").arg(QLatin1String(verb))));
+    return target;
+}
+
+}  // namespace
+
 QJsonDocument RemoteControl::cmdGetText(const QJsonObject &req) {
     // Request shape: {"cmd":"get-text","tab":<int optional>,"lines":<int optional>}
     //   - `tab`   optional; default = active tab. isDouble() guard
@@ -575,33 +599,16 @@ QJsonDocument RemoteControl::cmdGetText(const QJsonObject &req) {
     //     wants the file directly (Ctrl+Shift+P → Export Scrollback)
     //     rather than over the wire.
     QJsonObject out;
-    TerminalWidget *target = nullptr;
     const QJsonValue tabVal = req.value("tab");
     const QJsonValue linesVal = req.value("lines");
     const QJsonValue maxBytesVal = req.value("max_bytes");
     if (anyNotWholeInt({tabVal, linesVal, maxBytesVal}))   // ANTS-6989
         return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
             QStringLiteral("get-text: tab, lines and max_bytes take whole numbers")));
-    if (tabVal.isDouble()) {
-        const int idx = tabVal.toInt();
-        target = m_main->wakeTerminalAtTab(idx);
-        // ANTS-6945 — no_window, as recent_errors and last_selection refuse
-        // (docs/standards/mcp-error-codes.md § 2).
-        if (!target)
-            return QJsonDocument(mcp::refusal(QStringLiteral("no_window"),
-                QStringLiteral("get-text: no tab at index %1").arg(idx)));
-    } else {
-        // ANTS-1392 — when `tab` is omitted, prefer the caller_cwd
-        // anchor over the focused tab. terminalForCaller falls back
-        // to focusedTerminal() when caller_cwd is empty or no tab
-        // matches, preserving the pre-1392 contract.
-        const QString callerCwd =
-            req.value(QStringLiteral("caller_cwd")).toString();
-        target = m_main->terminalForCaller(callerCwd);
-        if (!target)
-            return QJsonDocument(mcp::refusal(QStringLiteral("no_window"),
-                QStringLiteral("get-text: no active terminal")));
-    }
+    QJsonDocument refusal;
+    TerminalWidget *target =
+        terminalForRequest(m_main, req, tabVal, "get-text", &refusal);
+    if (!target) return refusal;
 
     int lines = 100;
     if (linesVal.isDouble()) {
@@ -648,7 +655,6 @@ QJsonDocument RemoteControl::cmdRecentErrors(const QJsonObject &req) {
     // (ANTS-1392): explicit `tab` int → wakeTerminalAtTab; else caller_cwd
     // → terminalForCaller → focused fallback. MCP-only.
     QJsonObject out;
-    TerminalWidget *target = nullptr;
     const QJsonValue tabVal = req.value(QStringLiteral("tab"));
     const QJsonValue linesVal = req.value(QStringLiteral("lines"));
     const QJsonValue mr = req.value(QStringLiteral("max_results"));
@@ -656,18 +662,10 @@ QJsonDocument RemoteControl::cmdRecentErrors(const QJsonObject &req) {
         return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
             QStringLiteral("recent_errors: tab, lines and max_results take "
                            "whole numbers")));
-    if (tabVal.isDouble()) {
-        target = m_main->wakeTerminalAtTab(tabVal.toInt());
-    } else {
-        target = m_main->terminalForCaller(
-            req.value(QStringLiteral("caller_cwd")).toString());
-    }
-    if (!target) {
-        out["ok"]    = false;
-        out["error"] = QStringLiteral("recent_errors: no terminal to read");
-        out["code"]  = QStringLiteral("no_window");
-        return QJsonDocument(out);
-    }
+    QJsonDocument refusal;
+    TerminalWidget *target =
+        terminalForRequest(m_main, req, tabVal, "recent_errors", &refusal);
+    if (!target) return refusal;
 
     int lines = 500;
     if (linesVal.isDouble()) {
@@ -715,27 +713,15 @@ QJsonDocument RemoteControl::cmdRecentErrors(const QJsonObject &req) {
 // TerminalWidget::selectedText() — no reimplementation.
 QJsonDocument RemoteControl::cmdLastSelection(const QJsonObject &req) {
     QJsonObject out;
-    TerminalWidget *target = nullptr;
     const QJsonValue tabVal = req.value(QStringLiteral("tab"));
     const QJsonValue maxBytesVal = req.value(QStringLiteral("max_bytes"));
     if (anyNotWholeInt({tabVal, maxBytesVal}))   // ANTS-6989
         return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
             QStringLiteral("last_selection: tab and max_bytes take whole numbers")));
-    if (tabVal.isDouble()) {
-        target = m_main->wakeTerminalAtTab(tabVal.toInt());
-    } else {
-        // ANTS-1392 — caller_cwd anchors to caller's tab; falls back
-        // to focused tab when absent or no match.
-        target = m_main->terminalForCaller(
-            req.value(QStringLiteral("caller_cwd")).toString());
-    }
-    if (!target) {
-        out[QStringLiteral("ok")]    = false;
-        out[QStringLiteral("error")] = QStringLiteral(
-            "last_selection: no terminal to read");
-        out[QStringLiteral("code")]  = QStringLiteral("no_window");
-        return QJsonDocument(out);
-    }
+    QJsonDocument refusal;
+    TerminalWidget *target =
+        terminalForRequest(m_main, req, tabVal, "last_selection", &refusal);
+    if (!target) return refusal;
 
     // ANTS-5098 — the same cap as get_text, applied after redaction so it
     // bounds what is sent and never cuts a secret in half.
