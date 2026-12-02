@@ -374,6 +374,8 @@ rule its fixture isolates. All are in
 
 ## 6. Failure modes
 
+- **An unknown `op`.** `bad_mode`, naming the ops the verb has. Nothing is
+  read or written.
 - **The file is locked by another writer.** The `RoadmapStore` Interactive
   deadline applies (`kBusyTimeoutMs`), and then `io_error`. Nothing is half-written:
   each write is one transaction.
