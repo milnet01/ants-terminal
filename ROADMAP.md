@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7201 -->
+<!-- ants-roadmap-id-high-water: ANTS=7202 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -94059,6 +94059,23 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: album-builder-via-claude-config-2026-11-20.
   Lanes: shell-surface.
+
+- 📋 [ANTS-7202] **workspace_search takes `query` for `pattern`, git_state takes `limit` for `n`, and a script can search several names without hitting the 30-a-minute cap.**
+  claude-config mined 45 days of transcripts (2026-12-02): workspace_search
+  called with `query` in 34 Code Mode transcripts (526 raw hits), git_state
+  with `limit` (178), and workspace_search rate_limited at 30 calls a minute
+  in 19 Code Mode transcripts. roadmap_query takes `query`, so the guess is
+  learned. Session 372 (2026-12-02) hit the same class: workspace_search
+  `query`/`paths`, git_state `pickaxe`/`max_count`, feedback_query `tail`,
+  read_regions `start`/`end`. Each refusal names the right arguments, so the
+  cost is one round, not a wrong answer. Fix: `query` alias on
+  workspace_search, `limit` on git_state log; then decide between a higher
+  cap for scripts and a multi-pattern call. claude-config e33dca4 already
+  tells Code Mode helpers the names and to join names into one regex.
+  **Layman:** Scripts keep guessing the wrong argument names and hitting a search speed limit, and each miss costs a full round trip.
+  Kind: feature.
+  Source: claude_config_Ants_MCP_Feedback.md 2026-12-02 (CFG-0927 repeated failed calls).
+  Lanes: mcp-infra.
 
 ### Ants MCP feedback from CC sessions (2026-11-15 triage)
 
