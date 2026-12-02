@@ -2282,7 +2282,7 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
         }
         // ANTS-4659 — `compact` is universal too, and declared
         // here for the reason `fields` is. Kept off the wire for
-        // an always-loaded verb (kWireHidden below).
+        // an always-loaded verb (compactInjected below).
         {
             QJsonObject schema =
                 t.value(QStringLiteral("inputSchema")).toObject();
@@ -2429,7 +2429,7 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
     // "verb/arg" first, then by "arg" for the arguments those
     // verbs share. A summary is used only where it is shorter;
     // an argument with no entry keeps its own text. An argument
-    // kWireHidden removes from the wire needs no entry.
+    // kWireHidden lists goes on the wire without text, so needs no entry.
     {
         static const QHash<QString, QString> kArgSummary = {
             {QStringLiteral("caller_cwd"), QStringLiteral("Your $PWD (required); picks the project.")},
@@ -2592,11 +2592,11 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
             {QStringLiteral("audit_run/tools"), QStringLiteral("Subset of cppcheck, clazy, clang-tidy, ruff, bandit, semgrep, gitleaks, trivy, shellcheck, mypy; default all but mypy.")},
         };
         // ANTS-5725 — an always-loaded verb's arguments used in
-        // under 5% of its calls stay off the wire (user decision,
-        // 2026-10-16). They are still accepted: m_toolParamKeys
-        // and tool_info read the saved full list, and Claude Code
-        // passes an argument the wire schema leaves out, as text
-        // (ANTS-6325: mcp::coerceArgTypes restores its type). Measured 2026-10-22 with
+        // under 5% of its calls go on the wire by name and type
+        // only; tool_info and m_toolParamKeys read the saved full
+        // list. ANTS-7213 (decision 2026-12-02) — they were left
+        // off entirely, and Claude Code's script mode refuses an
+        // argument the wire schema does not list. Measured 2026-10-22 with
         // tools/mcp-arg-usage-survey.py; re-run it before adding
         // to or taking from a list. find_definition hides none.
         static const QHash<QString, QStringList> kWireHidden = {
@@ -2714,8 +2714,14 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
                      .toBool()
                 || kLeanVerbs.contains(name)) {
                 shorten(props, name);
-                for (const QString &arg : kWireHidden.value(name))
-                    props.remove(arg);
+                for (const QString &arg : kWireHidden.value(name)) {
+                    if (!props.contains(arg)) continue;
+                    const QJsonValue type =
+                        props.value(arg).toObject().value(QStringLiteral("type"));
+                    QJsonObject bare;
+                    if (!type.isUndefined()) bare[QStringLiteral("type")] = type;
+                    props[arg] = bare;
+                }
                 // ANTS-4659 — the dispatcher's own `compact`.
                 if (compactInjected.contains(name))
                     props.remove(QStringLiteral("compact"));

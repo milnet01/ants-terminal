@@ -62,15 +62,16 @@ deferred: most sessions call them rarely.
   as `"20"`. *Test:* `Ants6325HiddenArgumentSentAsTextIsHonoured`.
 
 - **ANTS-5725** — on the wire, `workspace_search`, `file_outline` and
-  `read_region` leave out each argument used in under 5% of their calls
-  (user decision, 2026-10-16; measured with `tools/mcp-arg-usage-survey.py`
-  on 2026-10-22). Since ANTS-6760, `roadmap_log` and `roadmap_query` do the
-  same (measured 2026-11-30), and their descriptions say rarer arguments are
-  in `tool_info`. Every argument at 5% or more stays. A hidden argument is
-  still listed by `tool_info {name}` and still in the accepted set the
-  dispatcher reads, so passing it is not refused. Breaks if the
-  hiding reaches the saved list, or if a kept argument is dropped.
-  *Test:* `Ants5725RareArgumentsLeaveTheWire`.
+  `read_region` list each argument used in under 5% of their calls by name
+  and type only (measured with `tools/mcp-arg-usage-survey.py` on
+  2026-10-22; ANTS-7213, decision 2026-12-02). Since ANTS-6760,
+  `roadmap_log` and `roadmap_query` do the same (measured 2026-11-30), and
+  their descriptions say rarer arguments are in `tool_info`. Every argument
+  at 5% or more keeps its text. A hidden argument's full entry is still in
+  `tool_info {name}` and in the accepted set the dispatcher reads. Breaks if
+  a hidden argument leaves the wire (Claude Code's script mode then refuses
+  it), if the stripping reaches the saved list, or if a kept argument is
+  dropped. *Test:* `Ants7213RareArgumentsListedByNameOnly`.
 
 - **ANTS-6626** — on the wire, the `caller_cwd` of `get_text`,
   `recent_errors` and `last_selection` names `tab` as the alternative and

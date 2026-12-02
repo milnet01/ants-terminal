@@ -286,12 +286,13 @@ TEST(McpEagerLoad, Ants6325HiddenArgumentSentAsTextIsHonoured) {
     EXPECT_NE(ci.find("mcp::coerceArgTypes(params.value(\"arguments\").toObject(),"), std::string::npos);
 }
 
-// ANTS-5725 — an always-loaded verb's wire schema leaves out the arguments
-// used in under 5% of its calls (user decision, 2026-10-16). Each is still
-// accepted: tool_info {name} lists it, and passing it raises no ignored_args.
-// Measured with tools/mcp-arg-usage-survey.py on 2026-10-22. ANTS-6760 adds
-// the two roadmap verbs, whose descriptions then name "Rarer arguments".
-TEST(McpEagerLoad, Ants5725RareArgumentsLeaveTheWire) {
+// ANTS-5725 — an always-loaded verb's wire schema drops the description of
+// each argument used in under 5% of its calls. Measured with
+// tools/mcp-arg-usage-survey.py on 2026-10-22. ANTS-6760 adds the two roadmap
+// verbs, whose descriptions then name "Rarer arguments". ANTS-7213 — each
+// stays listed by name and type (decision 2026-12-02): Claude Code's script
+// mode refuses an argument the wire schema does not list.
+TEST(McpEagerLoad, Ants7213RareArgumentsListedByNameOnly) {
     ClaudeIntegration ci;
     const QJsonArray tools =
         mcpCall(ci, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})")
@@ -345,9 +346,14 @@ TEST(McpEagerLoad, Ants5725RareArgumentsLeaveTheWire) {
         const QString verb = QString::fromLatin1(row.verb);
         const QJsonObject props = wireProps(verb);
         ASSERT_FALSE(props.isEmpty()) << row.verb;
-        for (const QString &a : row.hidden)
-            EXPECT_FALSE(props.contains(a)) << row.verb << "/" << a.toStdString()
-                                            << " is still on the wire";
+        for (const QString &a : row.hidden) {
+            EXPECT_TRUE(props.contains(a)) << row.verb << "/" << a.toStdString()
+                                           << " is not listed on the wire";
+            // An argument whose full schema names no single type goes bare.
+            const QStringList keys = props.value(a).toObject().keys();
+            EXPECT_TRUE(keys.isEmpty() || keys == QStringList{QStringLiteral("type")})
+                << row.verb << "/" << a.toStdString() << " carries more than its type";
+        }
         for (const auto &v : tools) {
             if (v.toObject().value(QStringLiteral("name")).toString() == verb) {
                 EXPECT_TRUE(v.toObject().value(QStringLiteral("description")).toString()

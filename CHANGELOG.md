@@ -260,6 +260,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Every Ants MCP argument can be used from Claude Code's script mode: the rarely used arguments of workspace_search, file_outline, read_region, roadmap_log and roadmap_query are listed by name and type, with their full text in tool_info.** (ANTS-7213)
+
 - **`audit_run` reports gitleaks and trivy as whole-project scans when `paths` is given, since both scan the whole tree.** (ANTS-7198)
 
 - **`audit_run` looks a tool up again when the path it remembered for it no longer runs, instead of reporting the tool as crashed until the cache expires.** (ANTS-7197)
