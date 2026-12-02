@@ -74,9 +74,8 @@ TEST(BroadcastInput, ChipShowsWhileOn) {
 TEST(BroadcastInput, TargetsEncodeForTheirOwnModes) {
     const std::string cb = body(mainWindow(), "setBroadcastCallback(");
     ASSERT_FALSE(cb.empty());
-    EXPECT_TRUE(contains(cb, "encodeKey(event)"));
-    EXPECT_FALSE(contains(cb, "sendToPty(data)"))
-        << "the source's encoded bytes are forwarded unchanged";
+    EXPECT_TRUE(contains(cb, "event ? t->encodeKey(event) : data"))
+        << "a key is not re-encoded for each pane, or an IME commit is dropped";
 }
 
 // INV-4 — the TerminalWidget half.
@@ -87,7 +86,7 @@ TEST(BroadcastInput, KeysCarryTheirEventToTheBroadcast) {
 
     const std::string send = body(src, "void TerminalWidget::sendKeyData(");
     ASSERT_FALSE(send.empty());
-    EXPECT_TRUE(contains(send, "m_broadcastCallback(this, event)"));
+    EXPECT_TRUE(contains(send, "m_broadcastCallback(this, event, data)"));
 
     const std::string press = body(src, "void TerminalWidget::keyPressEvent(");
     ASSERT_FALSE(press.empty());

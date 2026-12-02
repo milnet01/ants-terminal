@@ -208,8 +208,8 @@ Two timestamps drive `composerEmpty`:
   helper at `claudeintegration.h:148` is a viable alternative source — pick one
   in implementation.) Initial value `0`.
 - `lastUserKeystrokeMs` — epoch-ms updated in `TerminalWidget::keyPressEvent`
-  (`terminalwidget.cpp:1575`, confirmed the user-keystroke interception point)
-  *before* the key is forwarded to the PTY. New member. Initial value `-1`, so a
+  *before* the key is forwarded to the PTY, and on an IME commit in
+  `TerminalWidget::inputMethodEvent`. New member. Initial value `-1`, so a
   never-typed post-turn composer reads empty.
 
 `composerEmpty == (lastUserKeystrokeMs < idleSinceMs)` — no keystroke since the

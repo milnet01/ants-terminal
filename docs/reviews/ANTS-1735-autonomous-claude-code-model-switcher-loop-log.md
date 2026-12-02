@@ -109,3 +109,4 @@ Two minor items, folded inline (no loop 4):
 Outcome: cold-eyes converged after 3 loops. Status → awaiting user sign-off.
 Implementation remains gated on spikes S1 + S2 (§ 8) and the user's
 design-synthesis step; no code lands on this spec until those clear.
+- **amend-7038 (2026-12-02) — no reviewer was dispatched** — ANTS-7038: § 2.4's lastUserKeystrokeMs is also stamped on an IME commit in TerminalWidget::inputMethodEvent; the stale terminalwidget.cpp line citation is dropped.

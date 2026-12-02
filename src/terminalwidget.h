@@ -153,7 +153,7 @@ public:
 
     // ANTS-1735 §2.4 — epoch-ms of the user's most recent keystroke,
     // stamped at the top of keyPressEvent BEFORE forwarding to the
-    // PTY. -1 means no keystroke since the widget was constructed,
+    // PTY, and on an IME commit. -1 means no keystroke since the widget was constructed,
     // which (combined with ShellState::idleSinceMs default 0) makes a
     // fresh post-turn composer read empty.
     qint64 lastUserKeystrokeMs() const { return m_lastUserKeystrokeMs; }
@@ -303,9 +303,11 @@ public:
     void copySelectionRich();
 
     // Broadcast callback: called with each key sent to the shell. ANTS-5224 —
-    // it carries the key event, not the bytes, so a target encodes the key
-    // for its own keyboard modes with encodeKey().
-    using BroadcastCallback = std::function<void(TerminalWidget *source, const QKeyEvent *event)>;
+    // a target encodes the key event for its own keyboard modes with
+    // encodeKey(). The event is null for an IME commit, whose `data` is plain
+    // UTF-8 text, the same for every pane.
+    using BroadcastCallback = std::function<void(TerminalWidget *source, const QKeyEvent *event,
+                                                 const QByteArray &data)>;
     void setBroadcastCallback(BroadcastCallback cb) { m_broadcastCallback = std::move(cb); }
     // The bytes this terminal's own modes (Kitty keyboard flags, bracketed
     // paste, application cursor keys) produce for a key.
@@ -727,9 +729,13 @@ private:
     // here.
     void ptyWrite(const QByteArray &data);
     // ANTS-5077 — the one ending for a key sent to the shell: clears a stale
-    // selection, writes, and copies the bytes to the other panes in
-    // broadcast mode. keyPressEvent sends keys through here only.
+    // selection, writes, and copies the key to the other panes in
+    // broadcast mode. keyPressEvent sends keys through here only; an IME
+    // commit passes a null event.
     void sendKeyData(const QByteArray &data, const QKeyEvent *event);
+    // Typing returns a scrolled-up view to the bottom and drops the
+    // new-output marker.
+    void resetViewForInput();
     // ANTS-6437 — feeds m_modelCommandTracker; see lastModelCommandMs().
     void noteModelCommandKey(const QKeyEvent &event);
 

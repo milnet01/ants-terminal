@@ -736,7 +736,7 @@ void TerminalWidget::sendKeyData(const QByteArray &data, const QKeyEvent *event)
     if (m_hasSelection) clearSelection();
     ptyWrite(data);
     if (event) noteModelCommandKey(*event);
-    if (m_broadcastCallback) m_broadcastCallback(this, event);
+    if (m_broadcastCallback) m_broadcastCallback(this, event, data);
     // ANTS-4272 — watch-only: the key is already written. Withheld while the
     // PTY is at a password prompt, or before the first read says it is not.
     if (event && pluginWants(PluginEvent::KeyPress) && m_vtStream
@@ -744,6 +744,12 @@ void TerminalWidget::sendKeyData(const QByteArray &data, const QKeyEvent *event)
         && takeEventBudget(m_pluginKeyBudget, kPluginKeysPerSecond))
         emit pluginKey(QKeySequence(event->keyCombination())
                            .toString(QKeySequence::PortableText));
+}
+
+void TerminalWidget::resetViewForInput() {
+    m_scrollOffset = 0;
+    m_newOutputMarkerLine = -1;
+    updateScrollBar();
 }
 
 // ANTS-6437 — see lastModelCommandMs(). Sorts the key for the tracker; only
@@ -2142,11 +2148,7 @@ void TerminalWidget::keyPressEvent(QKeyEvent *event) {
             // Copy, search and URL quick-select act on what is on screen,
             // so they keep a scrolled-up view where it is.
             || key == Qt::Key_C || key == Qt::Key_F || key == Qt::Key_G);
-    if (!shiftOnlyScroll && !ctrlShiftNav) {
-        m_scrollOffset = 0;
-        m_newOutputMarkerLine = -1;
-        updateScrollBar();
-    }
+    if (!shiftOnlyScroll && !ctrlShiftNav) resetViewForInput();
     m_cursorBlinkOn = true;
     m_cursorTimer.start();
 
@@ -2429,9 +2431,13 @@ void TerminalWidget::wheelEvent(QWheelEvent *event) {
 }
 
 void TerminalWidget::inputMethodEvent(QInputMethodEvent *event) {
+    // ANTS-7038 — committed text is typing: it gets a key's stamp, view reset,
+    // selection clear and broadcast. No key event, so plugins see no keypress.
     if (!event->commitString().isEmpty() && hasPty()) {
-        QByteArray data = event->commitString().toUtf8();
-        ptyWrite(data);
+        m_lastUserKeystrokeMs = QDateTime::currentMSecsSinceEpoch();
+        resetViewForInput();
+        const QByteArray data = event->commitString().toUtf8();
+        sendKeyData(data, nullptr);
     }
     // ANTS-1780 — hold the in-progress composition (pre-edit) string so
     // paintEvent can render it inline at the cursor. The widget already

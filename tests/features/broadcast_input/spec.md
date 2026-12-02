@@ -20,9 +20,10 @@ the chip follows the toggle and a theme switch.
 
 **INV-4 — each receiving pane encodes the key for its own modes.** The callback
 receives the key event and writes `t->encodeKey(event)` to each target, never
-the source's bytes. In `TerminalWidget`, every `sendKeyData` call in
-`keyPressEvent` passes the event, and `sendKeyData` hands it to
-`m_broadcastCallback(this, event)`. `encodeKey` routes through
+the source's bytes. An IME commit has no key event; its `data` is plain UTF-8
+text and goes to each target as it is (`event ? t->encodeKey(event) : data`).
+In `TerminalWidget`, every `sendKeyData` call in `keyPressEvent` passes the
+event, and `sendKeyData` hands it to `m_broadcastCallback(this, event, data)`. `encodeKey` routes through
 `encodeEarlyKey`, which applies `bracketedPaste()` and `encodeKittyKey`, and
 `encodeLegacyKey`, which applies `applicationCursorKeys()`.
 
@@ -50,4 +51,6 @@ both need a live PTY.
 - **ANTS-5223:** broadcast reached every tab, survived a restart and showed no
   lasting sign. Locked by INV-1 to INV-3.
 - **ANTS-5224:** broadcast forwarded bytes encoded for the source terminal.
+  Locked by INV-4.
+- **ANTS-7038:** text committed through an input method was not broadcast.
   Locked by INV-4.

@@ -8,13 +8,19 @@ least one `sendKeyData(` call.
 
 **INV-2 — `sendKeyData` clears the selection, writes and broadcasts.** Its
 body calls `clearSelection()`, `ptyWrite(data)` and
-`m_broadcastCallback(this, event)`. The broadcast carries the key event, not
+`m_broadcastCallback(this, event, data)`. The broadcast carries the key event, not
 the bytes, so each pane encodes it for its own modes
 (`tests/features/broadcast_input`, ANTS-5224).
 
 **INV-3 — a failed shell start leaves no stream behind.** In
 `TerminalWidget::startShell`, the `if (!ok)` block sets `m_vtStream` to
 `nullptr` before returning, so `hasPty()` is false.
+
+**INV-4 — an IME commit takes the key path.** The body of
+`TerminalWidget::inputMethodEvent` contains no `ptyWrite(` call. It stamps
+`m_lastUserKeystrokeMs`, calls `resetViewForInput()` and sends the text
+with `sendKeyData(data, nullptr)`. `keyPressEvent` resets the view through
+the same `resetViewForInput()`.
 
 ## Rationale
 
@@ -38,3 +44,6 @@ sent Ctrl+C to one pane only. One helper now ends every key path.
 - **ANTS-5077:** Ctrl key paths and autocomplete skipped the selection clear
   and the broadcast; a failed shell start left `hasPty()` true. Locked by this
   spec.
+- **ANTS-7038:** an IME commit wrote to the PTY directly, skipping the
+  keystroke stamp, the scroll reset, the selection clear and the broadcast.
+  Locked by INV-4.

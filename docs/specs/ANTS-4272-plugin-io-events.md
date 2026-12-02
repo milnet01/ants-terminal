@@ -171,9 +171,10 @@ reaches the callback. `exitCode` is meaningful for `D` only.
 for example `Ctrl+C` or `Shift+A`. The handler's return value is ignored:
 the key has already been written.
 
-An IME commit (`TerminalWidget::inputMethodEvent`) and a paste
-(`TerminalWidget::performPaste`) do not pass through `sendKeyData`, so
-they fire no `keypress`.
+An IME commit (`TerminalWidget::inputMethodEvent`) passes through
+`sendKeyData` with a null `event`, and a paste
+(`TerminalWidget::performPaste`) does not pass through it, so neither
+fires `keypress`.
 
 ### 2.7 Password prompts
 
@@ -316,9 +317,10 @@ relaunch like any other build.
   `keysShareable(master)`, then passes `-1`; a source-scrape finds
   `sendKeyData`'s `pluginKey` emit inside a test of the sampled flag.
 
-- **INV-9** — `sendKeyData` writes the key before it emits `pluginKey`
-  and consumes no result; `inputMethodEvent` and `performPaste` emit
-  nothing. Breaks when the write waits on a plugin, or an IME commit or
+- **INV-9** — `sendKeyData` writes the key before it emits `pluginKey`,
+  emits only for a non-null `event`, and consumes no result;
+  `inputMethodEvent` sends with a null `event`, and neither it nor
+  `performPaste` emits. Breaks when the write waits on a plugin, or an IME commit or
   a paste fires `keypress`.
   *Test:* `tests/features/plugin_io_events` source-scrape of the three
   bodies.

@@ -63,7 +63,7 @@ TEST(TerminalwidgetInputContracts, SendKeyDataClearsWritesAndBroadcasts) {
     ASSERT_FALSE(body.isEmpty()) << "sendKeyData not found";
     EXPECT_TRUE(body.contains(QStringLiteral("clearSelection()")));
     EXPECT_TRUE(body.contains(QStringLiteral("ptyWrite(data)")));
-    EXPECT_TRUE(body.contains(QStringLiteral("m_broadcastCallback(this, event)")));
+    EXPECT_TRUE(body.contains(QStringLiteral("m_broadcastCallback(this, event, data)")));
 }
 
 // INV-3
@@ -80,4 +80,23 @@ TEST(TerminalwidgetInputContracts, FailedStartClearsTheStream) {
     EXPECT_TRUE(body.mid(failPos, returnPos - failPos)
                     .contains(QStringLiteral("m_vtStream = nullptr")))
         << "a failed start leaves m_vtStream set, so hasPty() stays true";
+}
+
+// INV-4
+TEST(TerminalwidgetInputContracts, ImeCommitTakesTheKeyPath) {
+    const QString src = readSource();
+    if (src.isEmpty()) return;
+    const QString body =
+        functionBody(src, QStringLiteral("void TerminalWidget::inputMethodEvent("));
+    ASSERT_FALSE(body.isEmpty()) << "inputMethodEvent not found";
+    EXPECT_FALSE(body.contains(QStringLiteral("ptyWrite(")))
+        << "an IME commit writes to the PTY directly, skipping the selection "
+           "clear and the broadcast";
+    EXPECT_TRUE(body.contains(QStringLiteral("sendKeyData(data, nullptr)")));
+    EXPECT_TRUE(body.contains(QStringLiteral("m_lastUserKeystrokeMs =")));
+    EXPECT_TRUE(body.contains(QStringLiteral("resetViewForInput()")));
+    const QString press =
+        functionBody(src, QStringLiteral("void TerminalWidget::keyPressEvent("));
+    EXPECT_TRUE(press.contains(QStringLiteral("resetViewForInput()")))
+        << "the key path and the IME path reset the view in different ways";
 }

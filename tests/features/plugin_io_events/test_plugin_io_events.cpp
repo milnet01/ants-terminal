@@ -363,11 +363,18 @@ TEST(PluginIoEvents, PasswordPromptWithholdsKeys) {
 TEST(PluginIoEvents, KeysAreWatchOnly) {
     const std::string key = body("void TerminalWidget::sendKeyData(");
     EXPECT_TRUE(before(key, "ptyWrite(data)", "emit pluginKey("));
-    for (const char *sig : {"void TerminalWidget::inputMethodEvent(",
-                            "void TerminalWidget::performPaste("}) {
-        const std::string b = body(sig);
-        ASSERT_FALSE(b.empty()) << sig;
-        EXPECT_EQ(b.find("pluginKey"), std::string::npos) << sig;
-        EXPECT_EQ(b.find("sendKeyData("), std::string::npos) << sig;
-    }
+    EXPECT_NE(key.find("if (event && pluginWants(PluginEvent::KeyPress)"), std::string::npos)
+        << "a send with no key event fires keypress";
+    const std::string paste = body("void TerminalWidget::performPaste(");
+    ASSERT_FALSE(paste.empty());
+    EXPECT_EQ(paste.find("pluginKey"), std::string::npos);
+    EXPECT_EQ(paste.find("sendKeyData("), std::string::npos);
+    // An IME commit takes the key path with no key event.
+    const std::string ime = body("void TerminalWidget::inputMethodEvent(");
+    ASSERT_FALSE(ime.empty());
+    EXPECT_EQ(ime.find("pluginKey"), std::string::npos);
+    for (std::size_t pos = ime.find("sendKeyData("); pos != std::string::npos;
+         pos = ime.find("sendKeyData(", pos + 1))
+        EXPECT_NE(ime.substr(pos, ime.find(';', pos) - pos).find(", nullptr)"),
+                  std::string::npos) << "an IME commit is sent with a key event";
 }

@@ -260,15 +260,17 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
     // Broadcast callback. ANTS-5223 — only the other panes of the tab being
     // typed in; every tab once received it, so answers typed into one Claude
     // session reached all of them. ANTS-5224 — each pane encodes the key for
-    // its own modes rather than receiving the source's bytes.
-    terminal->setBroadcastCallback([this](TerminalWidget *source, const QKeyEvent *event) {
+    // its own modes rather than receiving the source's bytes; an IME commit
+    // (no event) is plain text and goes as it is.
+    terminal->setBroadcastCallback([this](TerminalWidget *source, const QKeyEvent *event,
+                                          const QByteArray &data) {
         if (!m_broadcastMode) return;
         QWidget *page = tabPageOf(m_tabWidget, source);
         if (!page) return;
         const QList<TerminalWidget *> panes = page->findChildren<TerminalWidget *>();
         for (TerminalWidget *t : panes) {
             if (t == source) continue;
-            const QByteArray bytes = t->encodeKey(event);
+            const QByteArray bytes = event ? t->encodeKey(event) : data;
             if (!bytes.isEmpty()) t->sendToPty(bytes);
         }
     });
