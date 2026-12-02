@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7205 -->
+<!-- ants-roadmap-id-high-water: ANTS=7213 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -70970,6 +70970,18 @@ minor tag (next: pre-0.8.0).
   Kind: fix.
   Source: push gate 2026-12-02.
 
+- 📋 [ANTS-7213] **Declare roadmap_log's op-only arguments in its tools/list schema, so Code Mode clients can call create_section and link.**
+  The wire schema declares 19 arguments. create_section (after_section,
+  level, title, intro_body), link (targets, type), dry_run and others are
+  named only in tool_info. Every schema sets additionalProperties:false
+  (ANTS-6934), and Claude Code's Code Mode refuses an undeclared argument
+  before sending, so those ops cannot be reached from it. Worked around
+  2026-12-02 through ants-mcpd --call. Check the other verbs whose
+  schemas are slimmed the same way.
+  **Layman:** Some roadmap actions could not be used from Claude Code because their options were hidden from it.
+  Kind: fix.
+  Source: session 374, 2026-12-02.
+
 ### 🐛 Regressions + UX gaps reported post-0.7.55 (user, 2026-04-28)
 
 - ✅ [ANTS-1885] **Status-bar + tab-dot both stuck on "Claude: idle" while Claude is actively working.**
@@ -104838,6 +104850,128 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Kind: feature.
   Source: user-request-2026-11-19.
 
+### Token savings from the effortless mod's ideas, built as our own code (user request 2026-12-02)
+
+The user asked for the best parts of the effortless Claude Code mod
+
+(github.com/HeyCubit/effortless, MIT), written by us, keeping any token
+
+saving that does not lower answer quality. Left out on purpose: Haiku
+
+writing compaction summaries (quality risk with no cheap way to prove
+
+equal), moving simple prompts to a cheaper model (effortless's own
+
+measurement says the cache reread costs more than it saves), the
+
+TypeSafe judge (sends prompts to a third party), and helper effort
+
+(global rule 15 already sets it).
+
+- 📋 [ANTS-7206] **Show on the status bar how long the chat's prompt cache stays warm, read from the transcript.**
+  Claude Code keeps the main chat's prompt cache 1 hour on a
+  subscription (5 minutes on an API key or past plan limits). After
+  that the next message rereads the whole chat at full price. Ants
+  already reads transcript usage (claudeintegration_sessions.cpp) and
+  the 5m/1h cache-write split (sessioncostverb.cpp). The chip counts
+  down from the last assistant record's time plus the TTL its
+  cache_creation fields show, and reads "cold" once past it. Check
+  first that transcripts carry ephemeral_1h_input_tokens (the docs name
+  it only for claude -p JSON).
+  Hot reload: the chip is drawn by the terminal, so it first appears
+  after a relaunch; it holds only a timer, so no stop/start control.
+  **Layman:** A small timer on the status bar shows how long until Claude's memory of the chat goes cold and the next message costs more.
+  Kind: feature.
+  Source: user-request-2026-12-02 (effortless mod review).
+
+- 📋 [ANTS-7207] **Warn when a big chat's cache has gone cold, and suggest /compact or a fresh session.**
+  ANTS-3563's read-only advisor (b): nothing is typed for the user.
+  Rules, no model call: cache cold and context above a size, or context
+  above a share of the window (effortless uses 70%). The chip says in
+  plain words what the next message will cost and suggests /compact, or
+  /clear with a resume prompt. Thresholds live in config.json.
+  Hot reload: thresholds are re-read from config.json; the chip first
+  appears after a relaunch.
+  **Layman:** When a long chat has gone cold, Ants suggests shrinking it or starting fresh before the next message costs a lot.
+  Kind: feature.
+  Source: user-request-2026-12-02 (effortless mod review).
+  Blocked-by: ANTS-7206.
+
+- 📋 [ANTS-7208] **Test what an Ants-owned Claude Code mod can do on the installed Claude Code version.**
+  Mods (a plugin's hooks/hooks.json "modules") run inside Claude Code.
+  The mods reference (code.claude.com/docs/en/plugins/mods/reference.md)
+  says a turn.step hook can rewrite one request's effort and
+  $.session.compact() starts a compaction. With a throwaway mod, check:
+  (1) the effort rewrite takes effect (the transcript's perTurnEffort);
+  (2) mods load in the terminal CLI, and whether
+  CLAUDE_CODE_ENABLE_FUNCTION_HOOKS is needed (effortless says so; the
+  docs do not name it); (3) an effort change between requests keeps the
+  prompt cache on Opus 5.5 and Sonnet 5.5 (cache_read stays high);
+  (4) $.session.compact() works, and how a mod hears a request from Ants
+  (a watched file or a socket). Record the answers in know_how. Gates
+  the mod items in this section.
+  **Layman:** Before building, test what our own small add-on inside Claude Code is allowed to change.
+  Kind: investigate.
+  Source: user-request-2026-12-02 (effortless mod review).
+
+- 📋 [ANTS-7209] **Spec an Ants-owned Claude Code mod that picks the reasoning effort for each prompt.**
+  Through write-spec, gated by review-contract: a new component in
+  another program's process is expensive to build wrong. To settle: the
+  judge is Haiku through the mod's own model call, on the user's login;
+  short follow-ups ("go", "yes") keep the current effort without a call;
+  a prompt naming an effort ("ultrathink", "max effort") or a user
+  /effort always wins and turns Auto off for that chat; a per-project
+  floor and ceiling; the judge prompt and cases are data files.
+  Replaces ANTS-1872's keystroke route: /effort typed from outside
+  applies only from the next message, so it cannot follow the prompt
+  being sent.
+  Hot reload: the mod reloads with /reload-plugins; prompt, cases and
+  limits are files it re-reads; nothing runs in the terminal process.
+  **Layman:** Write down exactly how our own add-on will choose how hard Claude thinks for each message, before building it.
+  Kind: feature.
+  Source: user-request-2026-12-02 (effortless mod review).
+  Blocked-by: ANTS-7208.
+  Supersedes: ANTS-1872.
+
+- 📋 [ANTS-7210] **Run the effort mod in shadow mode and prove its picks keep answer quality before it acts.**
+  Shadow mode logs, per prompt, the effort the judge would pick beside
+  the effort that ran, with the turn's cost (session_cost prices turns).
+  Gate for apply mode, both measured: (1) a labelled bench of our own
+  prompts (labels: efforts a careful person accepts) with a held-out set
+  never tuned on, and too-low picks near zero; (2) paired runs of real
+  tasks at fixed effort and at the judge's pick, answers checked, as
+  effortless's bench/agentic does; equal correctness required.
+  Hot reload: as the spec item.
+  **Layman:** First the add-on only suggests, and we check its suggestions never cost answer quality, before it may act.
+  Kind: feature.
+  Source: user-request-2026-12-02 (effortless mod review).
+  Blocked-by: ANTS-7209.
+
+- 📋 [ANTS-7211] **Let the effort mod set each prompt's effort, and show the pick on the status bar.**
+  After the shadow-mode gate passes: turn.step sends the judged effort;
+  the thinking-level button (ANTS-6749) shows it with an Auto mark; one
+  click turns Auto off for the tab; on or off per project. A stats view
+  says what Auto saved, from session_cost.
+  Hot reload: the mod as in the spec item; the button's Auto mark first
+  shows after a terminal relaunch.
+  **Layman:** Claude then thinks less for simple messages and more for hard ones by itself, and the status bar says what it picked.
+  Kind: feature.
+  Source: user-request-2026-12-02 (effortless mod review).
+  Blocked-by: ANTS-7210.
+
+- 📋 [ANTS-7212] **Add a status-bar Compact button that asks the Ants mod to compact the chat.**
+  Needs the mods test's point 4. The button writes a request the mod
+  hears, and the mod calls $.session.compact(); nothing is typed, so
+  ANTS-3563's input race does not apply, and its part (a) can be
+  un-parked. The chat's own model writes the summary (see the section
+  intro on Haiku summaries).
+  Hot reload: the mod as in the spec item; the button first shows after
+  a terminal relaunch.
+  **Layman:** One click on the status bar shrinks a long chat, done safely from inside Claude Code.
+  Kind: feature.
+  Source: user-request-2026-12-02 (effortless mod review).
+  Blocked-by: ANTS-7208.
+
 ### Colony — multi-session orchestration (user-request 2026-09-06)
 
 Run several Claude Code sessions on one project at once: an orchestrator deals
@@ -105439,6 +105573,10 @@ command ledger is the foundation several others read from.
   the ccusage tool does, and show the current window, weekly use and a
   per-project estimate. token_usage counts MCP calls only.
   Research links — https://fast.io/resources/claude-code-usage-guide/
+  2026-12-02: Claude Code's statusline JSON now carries
+  rate_limits.five_hour and seven_day (used_percentage, resets_at) for
+  Pro/Max/Ultra, so this needs no log scanning. See the effortless-ideas
+  section (ANTS-7206 to ANTS-7212).
   **Layman:** See how close you are to your Claude plan's usage limits without leaving the terminal.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
