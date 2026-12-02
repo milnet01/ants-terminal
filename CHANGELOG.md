@@ -260,6 +260,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`source_scrapes` lists Python code inside a string literal, such as a child script run with `python -c`, under `not_covered`, so a test that reads a file only from such a script is a named gap.** (ANTS-6994)
+
 - **As the window opens, the first tab's shell goes straight to the window's real size, so text printed in the first moment after launch stays on screen.** (ANTS-7214)
 
 - **Every Ants MCP argument can be used from Claude Code's script mode: the rarely used arguments of workspace_search, file_outline, read_region, roadmap_log and roadmap_query are listed by name and type, with their full text in tool_info.** (ANTS-7213)

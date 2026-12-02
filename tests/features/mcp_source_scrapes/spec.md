@@ -63,5 +63,6 @@ counts as reading every file it lists, leaving out build and cache directories,
 since a filter inside the loop is not read. A `for` name over anything but a
 module-level tuple or list named on that line. In a Python or
 shell test, an anchor whose expression spans lines, or that searches anything
-but a read file's text, such as one line of it in a loop. Test files in any
+but a read file's text, such as one line of it in a loop. Python code inside a
+string literal, such as a child script the test runs with `python -c`. Test files in any
 other language. `not_covered` in every reply says so.

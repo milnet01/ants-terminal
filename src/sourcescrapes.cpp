@@ -1318,6 +1318,7 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         QStringLiteral("a Python module passed through a variable, such as getsource(module)"),
         QStringLiteral("in a Python or shell test, an anchor whose expression spans lines, or that "
                        "searches a value other than a read file's text"),
+        QStringLiteral("Python code inside a string literal, such as a child script run with python -c"),
         QStringLiteral("test files other than C++, Python and shell")};
     if (files.isEmpty())
         env[QStringLiteral("notices")] = QJsonArray{

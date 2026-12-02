@@ -375,6 +375,11 @@ TEST(SourceScrapes, Inv11PythonJoinsFromTheTestFile) {
         EXPECT_NE(o.value(QStringLiteral("line")).toInt(), 19) << "tmp_path is not the repository";
     EXPECT_TRUE(readersFrom(forPath(*dir, "tools/nested.sh"), file).isEmpty())
         << "a comment or a docstring reads nothing";
+    // ANTS-6994 — so a child script held in a string is a named gap.
+    bool named = false;
+    for (const QJsonValue v : forPath(*dir, "tools/nested.sh").value(QStringLiteral("not_covered")).toArray())
+        named = named || v.toString().contains(QStringLiteral("string literal"));
+    EXPECT_TRUE(named) << "not_covered names Python code inside a string literal";
 }
 
 TEST(SourceScrapes, Inv12ShellJoinsFromAKnownRoot) {
