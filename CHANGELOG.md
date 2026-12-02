@@ -276,6 +276,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The review tool cuts a long report at the same point whether it arrives inline or as a file, including non-English reports** (ANTS-7080)
+
 - **Double-click selects a whole word of Chinese, Japanese or other wide characters** (ANTS-7241)
   Before, it stopped after the first character, and a click on a character's right half selected nothing.
 

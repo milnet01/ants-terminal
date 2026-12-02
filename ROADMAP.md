@@ -101308,7 +101308,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: CI scheduled run 46244462829 2026-11-29.
 
-- 📋 [ANTS-7080] **Count a review report's scan cap in one unit: extractFileLineCitations cuts at kMaxScanBytes UTF-16 characters, corroboratedFindingsFromDir at bytes.**
+- ✅ [ANTS-7080] **Count a review report's scan cap in one unit: extractFileLineCitations cuts at kMaxScanBytes UTF-16 characters, corroboratedFindingsFromDir at bytes.**
   From ANTS-6683. indiereviewengine.cpp: scope.left(kMaxScanBytes) vs f.read(kMaxScanBytes); a non-ASCII report scans more than 64 KiB of UTF-8 in one path.
   **Layman:** Make the review tool measure a report's length the same way everywhere, so long non-English reports are cut at the same point.
   Kind: fix.
