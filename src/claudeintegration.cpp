@@ -2519,7 +2519,7 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
             {QStringLiteral("roadmap_log/bullets.stable_id"), QStringLiteral("This bullet's id when id_strategy is stable_prefix; unique within the batch.")},
             {QStringLiteral("roadmap_log/bullets.status"), QStringLiteral("planned, in-progress, shipped, considered or dropped; the call-level status is the fallback.")},
             {QStringLiteral("roadmap_log/evidence"), QStringLiteral("File paths (screenshots, logs) evidencing the item. Paths only: the list is comma-split.")},
-            {QStringLiteral("roadmap_log/locators"), QStringLiteral("Batch ops: items, each {id|anchor|headline|line_range} plus note, to_status or old_text/new_text.")},
+            {QStringLiteral("roadmap_log/locators"), QStringLiteral("Batch ops: items, each {id|anchor|headline|line_range} plus note, to_status or old_text/new_text. amend_field section: moves every {id}.")},
             {QStringLiteral("roadmap_log/locators.note"), QStringLiteral("Note appended to this item's body; required on annotate_batch.")},
             {QStringLiteral("roadmap_log/locators.old_text"), QStringLiteral("amend_batch: the exact text to replace in this item's body.")},
             {QStringLiteral("roadmap_log/locators.to_status"), QStringLiteral("flip_batch: this item's target status; the call-level to_status is the fallback.")},

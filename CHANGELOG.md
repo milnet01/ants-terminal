@@ -41,6 +41,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The short `roadmap_log` `locators` description says `amend_field` field `section` moves every listed item in one call.** (ANTS-7000)
+
 - **`roadmap_query` marks a `body_match` that matched nothing because it was read as plain text with `likely_literal_misuse: true`, beside its hint.** (ANTS-6903)
 
 - **`roadmap_query` replies with `body_match_rows_hit`, the number of rows that kept a line, and the short `body_match` description says it picks no rows.** (ANTS-7244)
