@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7241 -->
+<!-- ants-roadmap-id-high-water: ANTS=7242 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -101387,7 +101387,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6922-6968 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7105] **The ANTS-1253, ANTS-1922 and ANTS-1301 specs name state and helpers that have moved or changed.**
+- ✅ [ANTS-7105] **The ANTS-1253, ANTS-1922 and ANTS-1301 specs name state and helpers that have moved or changed.**
   ANTS-1253 section 2 lists m_touchedFiles among get_session_info's state; changed_files now reads m_editedFiles (ANTS-6935). ANTS-1922 calls rcExtractGateNote a static helper in remotecontrol.cpp; it is rcdetail::rcExtractGateNote in remotecontrol_roadmap_query.cpp (rcHeadlineJaccard unchecked). ANTS-1301 says cmdGetText emits the no-terminal condition codeless; it is no_window since ANTS-6945.
   **Layman:** Three design notes point at code by names it no longer has.
   Kind: doc-fix.
@@ -102016,6 +102016,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-7045 read 2026-12-02.
   Lanes: terminal-widget.
+
+- 📋 [ANTS-7242] **The ANTS-1253, ANTS-1922 and ANTS-1301 specs drop their other stale line ranges and file names.**
+  Left after ANTS-7105. ANTS-1253 cites claudeintegration.cpp line ranges and
+  line counts throughout. ANTS-1922 says rcComputePossibleDuplicates
+  "currently hardcodes the 0.60 gate" and places cmdRoadmapQuery in
+  remotecontrol_roadmap_query.cpp (now remotecontrol_roadmap_query_verb.cpp).
+  ANTS-1301 gives the chain as terminalAtTab (now wakeTerminalAtTab through
+  terminalForRequest) and calls cmdGetText's numbers lenient (ANTS-6989
+  refuses non-whole ones). Check each before editing.
+  **Layman:** Three design notes still point at old line numbers and files.
+  Kind: doc-fix.
+  Source: ANTS-7105 helper read 2026-12-02.
 
 ### Readability (2026-11-06 review)
 
