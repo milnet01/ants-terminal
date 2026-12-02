@@ -34,11 +34,7 @@ using namespace rcdetail;  // ANTS-3833
 // (bad_path on escape, incl. an in-root symlink resolving outside root). The
 // disk cache + lazy refresh live in DocsIndex::serve.
 QJsonDocument RemoteControl::cmdDocsIndex(const QJsonObject &req) {
-    const QString callerRaw = req.value(QStringLiteral("caller_cwd")).toString();
-    const QString sentinelRoot = ants::expandGlobalConfigSentinel(callerRaw);
-    const QString rootCanonical =
-        !sentinelRoot.isEmpty() ? sentinelRoot
-                                : resolveRootCanonical(m_roots, req);
+    const QString rootCanonical = resolveRootOrGlobal(m_roots, req);
     if (rootCanonical.isEmpty()) {
         QJsonObject o;
         o["ok"]    = false;
@@ -169,10 +165,7 @@ QJsonDocument RemoteControl::cmdDocIntegrity(const QJsonObject &req) {
     // filed CONSIDERED until ANTS-3713 settled the second-allowed-root posture.
     // Re-rooting rather than widening keeps INV-6/INV-10 intact — every path
     // is still validated, against ~/.claude instead of the project.
-    const QString sentinelRoot = ants::expandGlobalConfigSentinel(
-        req.value(QStringLiteral("caller_cwd")).toString());
-    const QString rootCanonical =
-        sentinelRoot.isEmpty() ? resolveRootCanonical(m_roots, req) : sentinelRoot;
+    const QString rootCanonical = resolveRootOrGlobal(m_roots, req);
     const QString rawPath = req.value(QStringLiteral("path")).toString();
     if (QJsonDocument r = docVerbRefusal(QStringLiteral("doc_integrity"), rootCanonical,
                                          rawPath);
@@ -444,7 +437,7 @@ docSymbolsLiteralUses(const QString &rootCanonical) {
 // applied centrally (isEtagSupportedTool). Engine: DocSymbols::scan. See
 // docs/specs/ANTS-3661-doc-symbols-resolve-identifiers-doc.md.
 QJsonDocument RemoteControl::cmdDocSymbols(const QJsonObject &req) {
-    const QString rootCanonical = resolveRootCanonical(m_roots, req);
+    const QString rootCanonical = resolveRootOrGlobal(m_roots, req);  // ANTS-6885
     const QString rawPath = req.value(QStringLiteral("path")).toString();
     if (QJsonDocument r = docVerbRefusal(QStringLiteral("doc_symbols"), rootCanonical, rawPath);
         !r.isNull())
@@ -1052,7 +1045,7 @@ SpecLintScope specLintReadScope(const QString &root, const QString &since,
 // `docs_dir`. ETag-304 is applied centrally (isEtagSupportedTool). Engine:
 // SpecLint::check. See docs/specs/ANTS-3662-spec-lint-greppable-half-spec.md.
 QJsonDocument RemoteControl::cmdSpecLint(const QJsonObject &req) {
-    const QString rootCanonical = resolveRootCanonical(m_roots, req);
+    const QString rootCanonical = resolveRootOrGlobal(m_roots, req);  // ANTS-6885
     const QString rawPath = req.value(QStringLiteral("path")).toString();
     if (QJsonDocument r = docVerbRefusal(QStringLiteral("spec_lint"), rootCanonical, rawPath);
         !r.isNull())
@@ -1504,7 +1497,7 @@ QJsonObject RemoteControl::specConformanceBuildResponse(
 // accumulates every document and scores once at the end rather than building a
 // per-document result. See docdedup.h.
 QJsonDocument RemoteControl::cmdDocDedup(const QJsonObject &req) {
-    const QString rootCanonical = resolveRootCanonical(m_roots, req);
+    const QString rootCanonical = resolveRootOrGlobal(m_roots, req);  // ANTS-6885
     const QString rawPath = req.value(QStringLiteral("path")).toString();
     if (QJsonDocument r = docVerbRefusal(QStringLiteral("doc_dedup"), rootCanonical, rawPath);
         !r.isNull())
@@ -1632,10 +1625,7 @@ QJsonDocument RemoteControl::cmdDocCitations(const QJsonObject &req) {
     // path citations still resolve and only basename resolution is
     // unavailable. That is a degraded answer, not a wrong one, which is why
     // this needs no `sentinel_unsupported` refusal.
-    const QString sentinelRoot = ants::expandGlobalConfigSentinel(
-        req.value(QStringLiteral("caller_cwd")).toString());
-    const QString rootCanonical =
-        sentinelRoot.isEmpty() ? resolveRootCanonical(m_roots, req) : sentinelRoot;
+    const QString rootCanonical = resolveRootOrGlobal(m_roots, req);
     const QJsonObject refusal = docCitationsValidate(rootCanonical, req);
     if (!refusal.isEmpty()) return QJsonDocument(refusal);
 
@@ -2251,7 +2241,7 @@ static QJsonObject docLintReadStaged(const QString &root, const QString &pathRel
 // later; it ships unconditional from the first version. No `etag_match`
 // property either.
 QJsonDocument RemoteControl::cmdDocLint(const QJsonObject &req) {
-    const QString rootCanonical = resolveRootCanonical(m_roots, req);
+    const QString rootCanonical = resolveRootOrGlobal(m_roots, req);  // ANTS-6885
     // The path half of docVerbRefusal is below: a staged-only path is absent
     // from disk by design, so it is not refused not_found here.
     if (QJsonDocument r = docVerbRefusal(QStringLiteral("doc_lint"), rootCanonical, {});

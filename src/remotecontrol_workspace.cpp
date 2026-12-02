@@ -97,20 +97,6 @@ QJsonObject wsErr(const char *code, const QString &message) {
     return mcp::refusal(QString::fromLatin1(code), message);
 }
 
-// ANTS-6253 — the project root for file_outline, read_log, read_region,
-// read_regions, apply_edits and codebase_index: the `~global` sentinel
-// (ANTS-1390), else caller_cwd's project or the focused tab's (ANTS-1391).
-// Empty when neither resolves; the verb then returns noFocusedProject.
-// workspace_search, cited_by, mutation_probe, build_target_for and
-// co_change_family resolve their roots their own way.
-static QString resolveRootOrGlobal(const ants::RootProvider *roots,
-                                   const QJsonObject &req) {
-    const QString sentinelRoot = ants::expandGlobalConfigSentinel(
-        req.value(QStringLiteral("caller_cwd")).toString());
-    return !sentinelRoot.isEmpty() ? sentinelRoot
-                                   : resolveRootCanonical(roots, req);
-}
-
 // The bad_path refusal for an empty resolveRootOrGlobal.
 static QJsonDocument noFocusedProject(const char *verb) {
     return rlErr(QStringLiteral("bad_path"),

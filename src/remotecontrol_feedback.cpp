@@ -1498,6 +1498,14 @@ QString resolveRootCanonical(const ants::RootProvider *roots,
     return QString();  // -Wreturn-type
 }
 
+QString resolveRootOrGlobal(const ants::RootProvider *roots,
+                            const QJsonObject &req) {
+    const QString sentinelRoot = ants::expandGlobalConfigSentinel(
+        req.value(QStringLiteral("caller_cwd")).toString());
+    return !sentinelRoot.isEmpty() ? sentinelRoot
+                                   : resolveRootCanonical(roots, req);
+}
+
 }  // namespace rcdetail (opened above — closed early so the
    // `ants::resolveCallerCwdRoot` definition below has external
    // linkage and matches its declaration in resolvedroot.h).

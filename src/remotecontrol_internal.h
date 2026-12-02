@@ -554,6 +554,14 @@ QString resolveRootCanonical(const ants::RootProvider *roots);
 // one member already declared read as complete. 45 of the 85 residual errors
 // from the first cut attempt were this one function.
 QString resolveRootCanonical(const ants::RootProvider *roots, const QJsonObject &req);
+// ANTS-6253, ANTS-6885 — the project root for a verb that may read the global
+// config tree: ~/.claude when caller_cwd is the `~global` sentinel (ANTS-1390),
+// else resolveRootCanonical(roots, req). Empty when neither resolves. The doc
+// verbs and file_outline, read_log, read_region(s), apply_edits and
+// codebase_index use it. mutation_probe and build_target_for do not: ~/.claude
+// has nothing to build. workspace_search, cited_by and co_change_family
+// resolve their roots their own way.
+QString resolveRootOrGlobal(const ants::RootProvider *roots, const QJsonObject &req);
 // `ownerDir` (ANTS-4882, optional) receives the directory the roadmap was found
 // under — the project root the store is keyed on. Cleared when nothing is found.
 QString findRoadmapUnder(const QString &canonicalRoot, QString *ownerDir = nullptr);

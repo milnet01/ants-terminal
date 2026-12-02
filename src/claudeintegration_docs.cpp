@@ -319,7 +319,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "REPORT-ONLY. Unresolved findings carry `shape` (call | "
                     "qualified | bare); read call-shaped ones first. not_checked "
                     "means never looked up. only narrows symbols[]. Read-only. "
-                    "caller_cwd required. Forward lookup, so it can be large; "
+                    "caller_cwd required, or \"~global\". Forward lookup, so it can be large; "
                     "holding the names, use cited_by.");
                 docSym["detail"] = QStringLiteral(
                     "Resolve the identifiers a doc claims exist. Harvests inline code spans "
@@ -439,7 +439,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "block). Read skipped[] and invariants_found: "
                     "a skipped check or zero invariants is silence, not a clean "
                     "result. counts cover the full scan; max_findings caps "
-                    "findings[]. Read-only. caller_cwd required.");
+                    "findings[]. Read-only. caller_cwd required, or \"~global\".");
                 specLint["detail"] = QStringLiteral(
                     "Check specs for the structural defects /cold-eyes § 1e greps for by "
                     "hand: an INV-N with no test-surface clause (invariant_no_test), a gap "
@@ -673,7 +673,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "readable view). A pair stating different figures in the same "
                     "place adds a figure_mismatch finding. Fence-aware. REPORT-ONLY and never "
                     "auto-fixable; it finds shared words, not shared meaning. "
-                    "caller_cwd required.");
+                    "caller_cwd required, or \"~global\".");
                 docDedup["detail"] = QStringLiteral(
                     "Find near-duplicate PASSAGES across a doc set — the same fact written "
                     "twice, which /cold-eyes Phase 4 names as the usual cause of a review "
@@ -761,7 +761,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "run. REPORT-ONLY unless fix:true, which repairs toc_gap only; "
                     "dry_run:true previews. Read checks_run[] with check_errors[] "
                     "and skipped[]: an errored checker's counts are a floor. "
-                    "caller_cwd required.");
+                    "caller_cwd required, or \"~global\".");
                 docLint["detail"] = QStringLiteral(
                     "Run EVERY deterministic document check in one call and return one "
                     "findings list: doc_integrity (dead anchors, broken links, TOC gaps, "

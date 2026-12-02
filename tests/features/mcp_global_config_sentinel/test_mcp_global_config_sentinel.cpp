@@ -139,11 +139,37 @@ TEST(McpGlobalConfigSentinel, WiringContract) {
                 std::min(rcCpp.size(), dcStart + 2000);
             const std::string window =
                 rcCpp.substr(dcStart, windowEnd - dcStart);
-            expect(contains(window, "expandGlobalConfigSentinel"),
+            expect(contains(window, "resolveRootOrGlobal(m_roots, req)"),
                    "INV-13 wired",
-                   "cmdDocCitations body does not call "
-                   "ants::expandGlobalConfigSentinel");
+                   "cmdDocCitations body does not resolve its root through "
+                   "resolveRootOrGlobal");
         }
+    }
+
+    // INV-15 (ANTS-6885) — every doc verb resolves its root through
+    // resolveRootOrGlobal, so ~global reaches all of them or none.
+    for (const char *fn : {"RemoteControl::cmdDocsIndex(",
+                           "RemoteControl::cmdDocIntegrity(",
+                           "RemoteControl::cmdDocSymbols(",
+                           "RemoteControl::cmdSpecLint(",
+                           "RemoteControl::cmdDocDedup(",
+                           "RemoteControl::cmdDocLint("}) {
+        const std::string body = ants_test::slurpFunctionBody(rcCpp, fn);
+        expect(!body.empty() && contains(body, "resolveRootOrGlobal(m_roots, req)"),
+               "INV-15 wired",
+               (std::string(fn) + " does not resolve its root through "
+                                  "resolveRootOrGlobal").c_str());
+    }
+
+    // INV-16 (ANTS-6885) — the build verbs do not take ~global: ~/.claude
+    // has nothing to build.
+    for (const char *fn : {"RemoteControl::cmdMutationProbe(",
+                           "RemoteControl::cmdBuildTargetFor("}) {
+        const std::string body = ants_test::slurpFunctionBody(rcCpp, fn);
+        expect(!body.empty() && !contains(body, "resolveRootOrGlobal(")
+                   && !contains(body, "expandGlobalConfigSentinel("),
+               "INV-16 not wired",
+               (std::string(fn) + " takes the ~global sentinel").c_str());
     }
 
     // ANTS-4919 — the descriptors live in their own files, after the
@@ -169,6 +195,19 @@ TEST(McpGlobalConfigSentinel, WiringContract) {
                    "doc_citations description does not mention the "
                    "\"~global\" sentinel");
         }
+    }
+
+    // INV-17 (ANTS-6885) — the four doc verbs that took ~global in ANTS-6885
+    // say so in their descriptions, as doc_citations' does (INV-14).
+    for (const char *name : {"\"doc_symbols\";", "\"spec_lint\";",
+                             "\"doc_dedup\";", "\"doc_lint\";"}) {
+        const size_t at = desc.find(std::string("[\"name\"] = ") + name);
+        const size_t end = at == std::string::npos
+            ? std::string::npos : desc.find("[\"detail\"]", at);
+        expect(end != std::string::npos
+                   && contains(desc.substr(at, end - at), "~global"),
+               "INV-17 doc-~global",
+               std::string(name) + " description does not mention ~global");
     }
 
     // INV-6 — workspace_search description documents the sentinel.

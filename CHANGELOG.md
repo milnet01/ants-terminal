@@ -27,6 +27,11 @@ for security-relevant changes.
 
 ### Changed
 
+- **doc_symbols, spec_lint, doc_dedup and doc_lint accept caller_cwd "~global", as the other doc verbs do, and check ~/.claude** (ANTS-6885)
+  Every doc verb now finds its folder through one shared function.
+  mutation_probe and build_target_for still refuse "~global": ~/.claude has
+  nothing to build.
+
 - **codebase_index and docs_index load, refresh and save their caches through one function** (ANTS-6884)
 
 - **indie-review counts a lane's admitted and uncounted files with one file walk** (ANTS-6883)

@@ -41,10 +41,13 @@ frontmatter-parses + cross-references-resolve check.
 | 10 | Runtime: `expandGlobalConfigSentinel("")` returns an empty string (not a sentinel). |
 | 11 | Runtime: `expandGlobalConfigSentinel("/some/project/root")` returns an empty string (not a sentinel). |
 | 12 | Runtime: `expandGlobalConfigSentinel("~global/etc")` returns an empty string (only the exact sentinel matches — no path-prefix interpretation). |
+| 15 | (ANTS-6885) `cmdDocsIndex`, `cmdDocIntegrity`, `cmdDocSymbols`, `cmdSpecLint`, `cmdDocDedup` and `cmdDocLint` resolve their root through `resolveRootOrGlobal(m_roots, req)`, so every doc verb takes the sentinel. `cmdDocCitations` does too (INV-13). |
+| 16 | (ANTS-6885) `cmdMutationProbe` and `cmdBuildTargetFor` take no sentinel: `~/.claude` has nothing to build. |
+| 17 | (ANTS-6885) The `doc_symbols`, `spec_lint`, `doc_dedup` and `doc_lint` descriptions mention `~global`. |
 
 ## Acceptance
 
-Exit 0 = all 12 invariants hold.
+Exit 0 = every invariant holds.
 
 Wired as a source file in the `test_claude` bundle (shares
 `SRC_CLAUDE_INTEGRATION_CPP_PATH` + `ANTS_RC_SOURCES`
