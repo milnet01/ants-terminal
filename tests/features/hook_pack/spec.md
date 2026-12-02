@@ -181,6 +181,13 @@ does (ANTS-4517). `cd src && git status`, `true; git log --oneline -5` and
 `make || git status --short` each block; `echo "then run git status"` is text
 and passes. Red on the pre-fix hook: the three later-stage commands passed.
 
+## ANTS-7069 — a quoted separator starts no segment
+
+The segment scan splits only outside quotes, and a new line inside quotes is
+text too. `git commit -m "x; git status ok"`, a single-quoted `&&` before
+`git diff --stat`, and a quoted message whose second line starts
+`git log --oneline` each get no tip. Red on the pre-fix hook: all three did.
+
 ## ANTS-6310 — the know-how store is announced
 
 `ants-know-how-notice.sh` runs on SessionStart. With the store file present it

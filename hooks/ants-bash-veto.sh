@@ -116,9 +116,26 @@ done
 # later stage runs git exactly as its first does. So split on the separators
 # and test each segment's head. The status/log patterns are tested the same
 # way, so `cd x && git status` is vetoed as `git status` is.
+#
+# ANTS-7069 — a separator or new line inside quotes is text, so it starts no
+# segment: `git commit -m "x; git status"` is one commit. A backslash escapes
+# the next character, except inside single quotes.
 git_diff_stat=0
 git_status_log=0
-_scan=$(printf '%s' "$cmd" | tr '|;&()' '\n\n\n\n\n')
+_scan=$(printf '%s\n' "$cmd" | LC_ALL=C awk -v sq="'" '
+{
+    for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (esc) esc = 0
+        else if (c == "\\" && q != sq) esc = 1
+        else if (q != "") { if (c == q) q = "" }
+        else if (c == "\"" || c == sq) q = c
+        else if (index("|;&()", c)) c = "\n"
+        printf "%s", c
+    }
+    if (esc || q != "") printf " "; else printf "\n"
+    esc = 0
+}')
 while IFS= read -r _seg; do
     _seg=${_seg#"${_seg%%[![:space:]]*}"}
     case "$_seg" in

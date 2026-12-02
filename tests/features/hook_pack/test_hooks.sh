@@ -369,6 +369,21 @@ if [ "$have_jq" -eq 1 ]; then
         fail "ANTS-6672 veto fired on text about git status"
     fi
 
+    # ANTS-7069 — a separator inside quotes is text, so it starts no segment;
+    # nor does a new line inside quotes.
+    for quoted in \
+        'git commit -m "x; git status ok"' \
+        "git commit -m 'wip && git diff --stat'" \
+        "$(printf 'git commit -m "first line\ngit log --oneline -3"')"
+    do
+        payload="$(jq -nc --arg c "$quoted" '{tool_input:{command:$c}}')"
+        if [ -z "$(printf '%s' "$payload" | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null)" ]; then
+            pass "ANTS-7069 a quoted separator starts no segment: $quoted"
+        else
+            fail "ANTS-7069 a quoted separator started a segment: $quoted"
+        fi
+    done
+
     # The status/log tip routes to git_state too. ANTS-5485 retires
     # get_git_status, so no tip may name it.
     status_out="$(printf '%s' '{"tool_input":{"command":"git status"}}' \
