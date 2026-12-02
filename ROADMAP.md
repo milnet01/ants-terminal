@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7204 -->
+<!-- ants-roadmap-id-high-water: ANTS=7205 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -70956,6 +70956,19 @@ minor tag (next: pre-0.8.0).
   Kind: fix.
   Source: in-session-2026-11-26, found during ANTS-6914.
   Lanes: claude-integration.
+
+- 📋 [ANTS-7205] **Make e2e_smoke case 1 (terminal echo) reliable in the push gate's CI image.**
+  Case 1 sends `echo ANTS_E2E_$((6*7))_OK` and waits 15 s
+  (E2E_TEXT_WAIT_S) for the output. It failed in the gate's ubuntu 24.04
+  image on c0712107 (12:12) and 2bfe4de3 (14:46) with "sentinel not in
+  get-text", while case 2 (inject-key) passed right after. Local runs
+  pass. Find why the shell does not run the line (startup not finished
+  when send-text lands? the last text read is never printed), then fix
+  the wait or the test.
+  **Layman:** One quick end-to-end test sometimes fails before a push, though nothing is broken.
+  Lanes: e2e.
+  Kind: fix.
+  Source: push gate 2026-12-02.
 
 ### 🐛 Regressions + UX gaps reported post-0.7.55 (user, 2026-04-28)
 
