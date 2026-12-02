@@ -101069,10 +101069,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: review-engines.
 
-- 📋 [ANTS-7031] **Refuse a line break in spec_log's table cells and append_inv fields too.**
+- ✅ [ANTS-7031] **Refuse a line break in spec_log's table cells and append_inv fields too.**
   ANTS-6652 row 377 covers status, loop label and loop body. The
   append_loop `cells` and append_inv's body, inv_id and test are still
   written as-is.
+  2026-12-02 (b9d20945): append_inv refuses a line break in inv_id or
+  body. Its test field stays multi-line by design (each line indented,
+  ANTS-6833). Table cells already escaped a line feed to <br>, so they
+  now escape a carriage return too rather than refusing.
   **Layman:** A spec tool can still break a table if a value contains a new line.
   Kind: fix.
   Source: helper follow-ups 2026-11-28.
