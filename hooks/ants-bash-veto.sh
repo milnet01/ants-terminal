@@ -5,10 +5,10 @@
 #  - SOFT-WARN (ANTS-2141): a raw source search (grep -r / rg / project find)
 #    → non-blocking PreToolUse `additionalContext` nudge toward the MCP index
 #    verbs; the command still runs. Throttled per session, tallied always.
-#  - BLOCK: git status / log → git_state (op:status / op:log); a --stat diff
-#    → git_state op:diff (a diff needs CHANGED LINES); ROADMAP|grep →
-#    roadmap_query. Emit a PreToolUse `permissionDecision:"deny"` with a
-#    `permissionDecisionReason`.
+#    ANTS-7229: git status / log --oneline → a git_state tip (op:status /
+#    op:log); a --stat diff → a git_state op:diff tip. The command runs.
+#  - BLOCK: ROADMAP|grep → roadmap_query. Emit a PreToolUse
+#    `permissionDecision:"deny"` with a `permissionDecisionReason`.
 # INV-4: block reason ≤ 200 B. INV-7: jq -r only. INV-12: bypass token
 # never appears in the reason string.
 
@@ -107,7 +107,7 @@ done
 [ "$roadmap_own" -eq 1 ] || roadmap_read=0
 
 # ANTS-4517 — same false-positive shape, on the git branch. The diff pattern
-# below matched the phrase ANYWHERE in the command, so WRITING about a diff —
+# below once matched the phrase ANYWHERE in the command, so WRITING about a diff —
 # an echo, a heredoc, a sed replacement, this file's own comments — was
 # vetoed while running no git at all. It blocked the fix to itself twice.
 #
@@ -130,30 +130,30 @@ done <<SCAN
 $_scan
 SCAN
 
-# Block branches — precise, low false-positive routing kept as hard vetoes.
+# The block branch: a read of this project's own ROADMAP.md.
 reason=""
-# A diff asks for CHANGED LINES. A status-only verb cannot answer that
-# and roadmap_query is not a git verb, so the old shared reason sent the
-# caller to a dead end and then to `# ants-bypass` — the raw command the
-# veto exists to prevent. git_state op:diff is the verb that answers it
-# (ANTS-2074 working-tree, ANTS-3377 hunks); ANTS-2169 Part 2 identified it
-# but the message kept naming the wrong two.
-#
-# Both git tests come before the case, not as arms of it: a case stops at
-# its first matching arm, so the phrase as mere text (an echo) would end it
-# there with no reason and skip the ROADMAP arm below.
-if [ "$git_diff_stat" -eq 1 ]; then
-    reason='use mcp__ants__git_state op:"diff" — per-file added/removed counts (hunks:true for @@ headers)'
-elif [ "$git_status_log" -eq 1 ]; then
-    reason='use mcp__ants__git_state (op:"status": branch, ahead/behind, files; op:"log") — paginated git facts cost ~30 tokens vs raw stdout'
-else case "$cmd" in
+case "$cmd" in
     *"cat ROADMAP.md"*"grep"*|*"grep "*"ROADMAP.md"*)
         [ "$roadmap_read" -eq 1 ] && \
             reason='use mcp__ants__roadmap_query (status=active returns ~10x fewer tokens than full ROADMAP)'
         ;;
-esac; fi
+esac
 
-[ -z "$reason" ] && exit 0
+# ANTS-7229 — a read-only git form runs, with a tip toward git_state. Refused,
+# it cost a whole turn 729 times in 45 days (claude-config, 2026-12-02), and a
+# chained `git add && git diff --stat` lost its add half. A diff asks for
+# CHANGED LINES, so its tip names op:"diff" (ANTS-2169).
+if [ -z "$reason" ]; then
+    tip=""
+    if [ "$git_diff_stat" -eq 1 ]; then
+        tip='Ants tip: mcp__ants__git_state op:"diff" gives per-file added/removed counts (hunks:true for @@ headers) in fewer tokens.'
+    elif [ "$git_status_log" -eq 1 ]; then
+        tip='Ants tip: mcp__ants__git_state (op:"status": branch, ahead/behind, files; op:"log") gives the same git facts in fewer tokens.'
+    fi
+    [ -n "$tip" ] && jq -nc --arg c "$tip" \
+        '{hookSpecificOutput:{hookEventName:"PreToolUse", additionalContext:$c}}'
+    exit 0
+fi
 
 # Cap to 200 B (ANTS-1252 INV-4). printf truncation via `cut -c` is locale-safe.
 reason="$(printf '%s' "$reason" | LC_ALL=C cut -c1-200)"

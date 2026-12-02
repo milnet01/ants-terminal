@@ -203,9 +203,8 @@ if [ "$have_jq" -eq 1 ]; then
         fi
     }
     # ANTS-2141: grep/find-over-source is now a soft-warn, NOT a block — its
-    # block assertion moved to the warn-class section below. git/roadmap stay
-    # block-class.
-    check_reason_size git-status '{"tool_input":{"command":"git status"}}'
+    # block assertion moved to the warn-class section below. ANTS-7229 moved
+    # git there too; the roadmap read stays block-class.
     check_reason_size cat-roadmap '{"tool_input":{"command":"cat ROADMAP.md | grep foo"}}'
 
     # Negative: unrelated command must produce empty stdout.
@@ -288,28 +287,29 @@ if [ "$have_jq" -eq 1 ]; then
     rt_check V15 pass 'git diff -- hooks/x.sh'
     rt_check V16 pass 'git diff ROADMAP.md'
     rt_check V17 pass 'git diff HEAD -- a.sh b.sh'
-    rt_check V18 block 'git diff --stat -- a.sh'
+    # V18, V20: ANTS-7229 — a read-only git form runs, with a tip; a chained
+    # add keeps its add half. V21: a roadmap read beside it still blocks.
+    rt_check V18 pass 'git diff --stat -- a.sh'
+    rt_check V20 pass 'git add -- a.sh && git diff --stat'
+    rt_check V21 block 'git status --short; grep foo ROADMAP.md'
     # ANTS-6635: the diff phrase as text must not hide a ROADMAP read.
     rt_check V19 block 'echo "see git diff --stat"; grep foo ROADMAP.md'
     rm -rf "$rt_work"
 
-    # A --stat diff asks for CHANGED LINES. get_git_status has no field for
-    # them, so routing there is a dead end that ends in `# ants-bypass` — the
-    # raw command the veto exists to prevent. The reason must name git_state.
-    diff_reason="$(printf '%s' '{"tool_input":{"command":"git diff --stat"}}' \
-        | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null | jq -r '.hookSpecificOutput.permissionDecisionReason // empty')"
-    case "$diff_reason" in
-        *git_state*) pass "diff veto routes to git_state" ;;
-        "")          fail "diff veto stopped blocking (regression)" ;;
-        *)           fail "diff veto routes elsewhere: $diff_reason" ;;
+    # ANTS-7229 — a --stat diff runs; its tip names git_state op:"diff", the
+    # verb that answers a diff, and never the retired get_git_status.
+    diff_out="$(printf '%s' '{"tool_input":{"command":"git diff --stat"}}' \
+        | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null)"
+    diff_tip="$(printf '%s' "$diff_out" | jq -r '.hookSpecificOutput.additionalContext // empty')"
+    case "$diff_out" in
+        *'"permissionDecision"'*) fail "ANTS-7229 a --stat diff is still refused" ;;
+        *) pass "ANTS-7229 a --stat diff runs" ;;
     esac
-    # ...and must NOT prescribe get_git_status, which cannot answer a diff.
-    case "$diff_reason" in
-        *get_git_status*)
-            fail "diff veto names the retired get_git_status: $diff_reason" ;;
-        *)  pass "diff veto does not prescribe a status-only verb" ;;
+    case "$diff_tip" in
+        *get_git_status*) fail "diff tip names the retired get_git_status: $diff_tip" ;;
+        *'git_state op:"diff"'*) pass "diff tip routes to git_state op:diff" ;;
+        *) fail "diff tip lost its verb: $diff_tip" ;;
     esac
-    check_reason_size git-diff-stat '{"tool_input":{"command":"git diff --stat"}}'
 
     # ANTS-4517 — the diff branch matched the phrase ANYWHERE in the command,
     # so WRITING about a diff was vetoed even though the command runs no git
@@ -333,7 +333,7 @@ if [ "$have_jq" -eq 1 ]; then
     # The over-correction the item named: anchoring to the START of the whole
     # command would stop blocking a real invocation in a later stage. A
     # pipeline's or a compound's second stage runs git exactly as the first
-    # does, so each must still be vetoed.
+    # does, so each must still get the tip.
     for realcmd in \
         'cd src && git diff --stat' \
         'true; git diff --stat' \
@@ -341,7 +341,7 @@ if [ "$have_jq" -eq 1 ]; then
     do
         payload="$(jq -nc --arg c "$realcmd" '{tool_input:{command:$c}}')"
         if [ -n "$(printf '%s' "$payload" | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null)" ]; then
-            pass "ANTS-4517 a later-stage invocation is still vetoed: $realcmd"
+            pass "ANTS-4517 a later-stage invocation still gets the tip: $realcmd"
         else
             fail "ANTS-4517 anchoring went too far, missed: $realcmd"
         fi
@@ -357,7 +357,7 @@ if [ "$have_jq" -eq 1 ]; then
     do
         payload="$(jq -nc --arg c "$realcmd" '{tool_input:{command:$c}}')"
         if [ -n "$(printf '%s' "$payload" | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null)" ]; then
-            pass "ANTS-6672 a later-stage status/log is vetoed: $realcmd"
+            pass "ANTS-6672 a later-stage status/log gets the tip: $realcmd"
         else
             fail "ANTS-6672 a later-stage status/log ran raw: $realcmd"
         fi
@@ -369,16 +369,20 @@ if [ "$have_jq" -eq 1 ]; then
         fail "ANTS-6672 veto fired on text about git status"
     fi
 
-    # The status/log branch routes to git_state too. ANTS-5485 retires
-    # get_git_status, so no reason may name it.
-    status_reason="$(printf '%s' '{"tool_input":{"command":"git status"}}' \
-        | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null | jq -r '.hookSpecificOutput.permissionDecisionReason // empty')"
-    case "$status_reason" in
-        *get_git_status*) fail "status veto names the retired get_git_status: $status_reason" ;;
-        *git_state*) pass "status veto routes to git_state" ;;
-        *) fail "status veto lost its verb: $status_reason" ;;
+    # The status/log tip routes to git_state too. ANTS-5485 retires
+    # get_git_status, so no tip may name it.
+    status_out="$(printf '%s' '{"tool_input":{"command":"git status"}}' \
+        | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null)"
+    status_tip="$(printf '%s' "$status_out" | jq -r '.hookSpecificOutput.additionalContext // empty')"
+    case "$status_out" in
+        *'"permissionDecision"'*) fail "ANTS-7229 git status is still refused" ;;
+        *) pass "ANTS-7229 git status runs" ;;
     esac
-    check_reason_size git-status '{"tool_input":{"command":"git status"}}'
+    case "$status_tip" in
+        *get_git_status*) fail "status tip names the retired get_git_status: $status_tip" ;;
+        *git_state*) pass "status tip routes to git_state" ;;
+        *) fail "status tip lost its verb: $status_tip" ;;
+    esac
 
     # Bypass: trailing `# ants-bypass` suppresses the veto. A temp HOME,
     # because a bypassed search is tallied (ANTS-2141 INV-14).
@@ -733,7 +737,6 @@ done
 if [ "$have_jq" -eq 1 ]; then
     leak=0
     for payload in \
-        '{"tool_input":{"command":"git status"}}' \
         '{"tool_input":{"command":"cat ROADMAP.md | grep foo"}}'; do
         reason="$(printf '%s' "$payload" | bash "$HOOKS_DIR/ants-bash-veto.sh" 2>/dev/null \
             | jq -r '.hookSpecificOutput.permissionDecisionReason // empty' 2>/dev/null)"

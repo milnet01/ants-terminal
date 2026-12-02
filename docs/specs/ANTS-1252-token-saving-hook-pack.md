@@ -98,9 +98,10 @@ snapshot from PreCompact is present.
 - Decoded value pattern-matched against:
   - `grep -r`/`rg`/project `find` → **soft-warn** toward `workspace_search`
     (ANTS-2141 changed this from a hard block to a non-blocking nudge)
-  - `git status`, `git log --oneline` → block, suggest `git_state`
-    (`op:"status"` / `op:"log"`); `git diff --stat` → block, suggest
-    `git_state op:"diff"`
+  - `git status`, `git log --oneline` → **tip** toward `git_state`
+    (`op:"status"` / `op:"log"`); `git diff --stat` → tip toward
+    `git_state op:"diff"`. The command runs (ANTS-7229 changed both from
+    a block).
   - `cat ROADMAP.md | grep` → block, suggest `roadmap_query`
 - Block reason ≤ 200 bytes (INV-4).
 - **Override: a `# ants-bypass` comment anywhere in the command** —

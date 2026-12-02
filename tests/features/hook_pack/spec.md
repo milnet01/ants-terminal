@@ -30,9 +30,9 @@ passes, non-zero (with FAIL lines on stderr) otherwise.
    that *enables* the bypass) — INV-12's concern is leakage into
    the model's input, i.e. the reason string. The override
    mechanism is documented in `hooks/README.md` only.
-7. **Bash-veto block hits.** Two positive cases that MUST produce a
+7. **Bash-veto block hits.** One positive case that MUST produce a
    PreToolUse `permissionDecision:"deny"` envelope with no top-level
-   `decision` (ANTS-6651): `git status`, `cat ROADMAP.md | grep`. A full
+   `decision` (ANTS-6651): `cat ROADMAP.md | grep`. A full
    read of `ROADMAP.md` gets the same envelope from the read veto.
    One negative: `ls -la` produces no envelope (empty stdout). (ANTS-2141
    moved `grep -r … src/` out of the block class into the soft-warn class —
@@ -148,10 +148,10 @@ Four assertions, appended; everything above is unchanged.
 
 | # | Asserts |
 |---|---------|
-| G1 | A `--stat` diff still blocks, and its reason names `git_state`. |
-| G2 | That reason does NOT name `get_git_status`. |
-| G3 | The reason obeys INV-4 (1..200 B) on the new branch too. |
-| G4 | The status/log branch routes to `git_state` and does not name `get_git_status`, which ANTS-5485 retires. |
+| G1 | A `--stat` diff runs, and its tip names `git_state op:"diff"` (ANTS-7229; it blocked before). |
+| G2 | That tip does NOT name `get_git_status`. |
+| G3 | Withdrawn by ANTS-7229: the diff has no block reason to size. |
+| G4 | `git status` runs, and its tip routes to `git_state` without naming `get_git_status`, which ANTS-5485 retires. |
 
 G2 is the one with teeth. G1 alone passes if a future edit adds
 `git_state` to the old shared string while leaving the wrong verb in
@@ -161,7 +161,7 @@ the message still sent people to `get_git_status`. Naming the right verb
 somewhere is not the same as routing to it.
 
 G4 exists because the fix SPLIT one case branch into two, and a plain
-`git status` must still block with a verb that answers it — a regression
+`git status` must still name a verb that answers it — a regression
 the diff-side assertions cannot see.
 
 **Run red before trusting these.** Verified 2026-08-19 against the
@@ -169,8 +169,8 @@ pre-fix hook: G1 and G2 failed with the wrong reason quoted, while G4
 passed on both versions — which is what proves the red run was measuring
 the routing rather than a broken harness.
 
-**Would break this:** asserting only that the diff blocks (the pre-fix
-hook blocks too, just wrongly); matching the reason on `diff` rather than
+**Would break this:** asserting only that the diff gets a message (a
+wrong verb gives one too); matching the message on `diff` rather than
 on the verb name (the wrong string contains the word); dropping G4 after
 the split looks settled.
 
@@ -265,8 +265,10 @@ Taken over from claude-config's `bash-veto-roadmap-target` test on
 | V7–V10 | A grep of other projects' roadmaps (`*/ROADMAP.md`, a case glob, `../Other/`, an absolute glob) does not block. |
 | V11 | `grep -v ROADMAP.md` (ANTS-2169's exclusion) does not block. |
 | V12–V17 | Naming the file without reading it (`stat`, `ls -l`, `git add`) and a path-scoped `git diff` do not block. |
-| V18 | `git diff --stat -- a.sh` blocks. |
+| V18 | `git diff --stat -- a.sh` runs, with a tip (ANTS-7229). |
 | V19 | `git diff --stat` written as text (an echo) does not stop a grep of `ROADMAP.md` in the same command from blocking (ANTS-6635). |
+| V20 | `git add -- a.sh && git diff --stat` runs, add half included (ANTS-7229). |
+| V21 | `git status --short` beside a grep of `ROADMAP.md` still blocks: the roadmap read wins (ANTS-7229). |
 
 Every allow is paired with a block: allows alone pass against a hook
 that blocks nothing.

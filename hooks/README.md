@@ -52,10 +52,13 @@ out of scope; `ROADMAP.md` has its own routing), or carrying `--help` /
 `# ants-bypass`. It shares the same anti-nag throttle as the search nudge below
 (at most one prefer-MCP reminder per window, search *or* read).
 
-**Block (precise vetoes).** `git status` / `git log --oneline` → `git_state`
-(`op:"status"` / `op:"log"`); `git diff --stat` → `git_state op:"diff"`;
-`cat ROADMAP.md | grep` → `roadmap_query`.
-These emit a PreToolUse `hookSpecificOutput` with `permissionDecision:"deny"`
+**Git tips** (ANTS-7229). `git status` / `git log --oneline` run, with a tip
+toward `git_state` (`op:"status"` / `op:"log"`); `git diff --stat` runs, with
+a tip toward `git_state op:"diff"`. The tip is a PreToolUse `additionalContext`
+and is not throttled.
+
+**Block (precise veto).** `cat ROADMAP.md | grep` → `roadmap_query`.
+It emits a PreToolUse `hookSpecificOutput` with `permissionDecision:"deny"`
 and a `permissionDecisionReason` of at most 200 B.
 
 ### The `# ants-bypass` override

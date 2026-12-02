@@ -32,6 +32,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The Bash hook lets `git status`, `git log --oneline` and `git diff --stat` run, with a tip toward `git_state`, so a session no longer spends a turn on a refused git command.** (ANTS-7229)
+
 - **`roadmap_log op:"annotate_batch"` lists its items under `annotated`, `annotated_count` and `would_annotate_count`, since it changes no status; `flip_batch` keeps `flipped`.** (ANTS-7011)
 
 - **get_text, recent_errors and last_selection find their terminal the same way and refuse a missing one with the same message** (ANTS-6886)
