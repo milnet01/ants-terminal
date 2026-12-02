@@ -89,9 +89,17 @@ public:
 // ANTS-6983 — split where the two halves name the same path, so a path
 // holding " b/" keys right; a rename, whose halves differ, falls back to
 // the first " b/".
+QString statusPath(const QString &raw);
+
 QString diffHeaderPath(const QString &line) {
     if (!line.startsWith(QStringLiteral("diff --git "))) return {};
     const QString rest = line.mid(11);   // "a/<p> b/<p>": 2 * size(p) + 5
+    // ANTS-7117 — git quotes a path holding a quote, a backslash, a control
+    // or a non-ASCII byte; a quote inside one is escaped, so the new side is
+    // what follows the last space-quote, decoded as a Status path is.
+    const qsizetype quoted = rest.lastIndexOf(QStringLiteral(" \"b/"));
+    if (quoted >= 0 && rest.endsWith(QLatin1Char('"')))
+        return statusPath(rest.mid(quoted + 1)).mid(2);
     const qsizetype n = (rest.size() - 5) / 2;
     if (n > 0 && rest.size() == 2 * n + 5 && rest.startsWith(QStringLiteral("a/"))
         && rest.mid(2 + n, 3) == QStringLiteral(" b/") && rest.mid(2, n) == rest.mid(5 + n))

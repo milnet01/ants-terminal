@@ -887,6 +887,23 @@ TEST(ClaudeSetup, Ants6983StrayMarkerBesideAPairIsRefused) {
     }
 }
 
+// ANTS-7117 — a stray marker beside a whole pair read as Installed, and Remove
+// deleted the pair and kept the stray. It is Partial, and Remove leaves no
+// marker (INV-7) and keeps every other byte.
+TEST(ClaudeSetup, Ants7117StrayMarkerIsPartialAndRemoveClearsIt) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    const QString md = sb.path(QStringLiteral("claude/CLAUDE.md"));
+    ASSERT_TRUE(writeFile(md, "# mine\n<!-- ants-terminal:begin -->\nold\n"
+                              "<!-- ants-terminal:end -->\nbelow\n"
+                              "<!-- ants-terminal:begin -->\nlast\n"));
+    EXPECT_EQ(claudeMdNoteStatus(md).state, State::Partial);
+    const Outcome o = removeClaudeMdNote(md);
+    ASSERT_TRUE(o.ok) << o.message.toStdString();
+    EXPECT_EQ(readFile(md), QByteArray("# mine\nbelow\nlast\n"));
+    EXPECT_EQ(claudeMdNoteStatus(md).state, State::Missing);
+}
+
 // ANTS-6620 — "Installed" means our forwarder runs on every event, not that
 // each event has some hook. The user's own hooks sit on these events too.
 TEST(ClaudeSetup, Ants6620StatusHooksNeedOurScriptOnEachEvent) {

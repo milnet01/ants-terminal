@@ -189,6 +189,27 @@ TEST(ReviewChangesProbeRounds, Ants6983SubfolderStatusLinksToItsHunk) {
     EXPECT_FALSE(html.contains(QStringLiteral("(unreadable)")));
 }
 
+// ANTS-7117 — git quotes a header path holding a non-ASCII byte (octal) or
+// a quote, so the hunk had no key and its Status entry no link.
+TEST(ReviewChangesProbeRounds, Ants7117QuotedHeaderPathKeysItsHunk) {
+    if (!gitOnPath()) GTEST_SKIP() << "git not in PATH";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString name = QString::fromUtf8("q\"\xc3\xa9.txt");
+    ASSERT_TRUE(makeRepoAndCommit(tmp.path(), name, "one\n"));
+    ASSERT_TRUE(writeBytes(tmp.filePath(name), "one\ntwo\n"));
+
+    const QString html = renderOnce(tmp.path(), true);
+    ASSERT_FALSE(html.isEmpty()) << "the dialog never rendered";
+    EXPECT_GE(linksTo(html, name), 1)
+        << "the Status entry must link to its hunk";
+    EXPECT_TRUE(html.contains(QStringLiteral("name=\"f-%1\"").arg(
+                    QString::fromLatin1(name.toUtf8().toHex()))) ||
+                html.contains(QStringLiteral("name='f-%1'").arg(
+                    QString::fromLatin1(name.toUtf8().toHex()))))
+        << "the hunk must carry the anchor the link names";
+}
+
 // INV-4 — `diff --git a/x b/y.txt b/x b/y.txt` was split on its first " b/",
 // keying the hunk as `y.txt b/x b/y.txt`, so the file got no link at all.
 TEST(ReviewChangesProbeRounds, Ants6983HeaderPathHoldingSpaceBSlashKeysRight) {

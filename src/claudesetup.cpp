@@ -248,13 +248,21 @@ Outcome halfBlockRefused(const QString &path) {
                                "was left alone").arg(path));
 }
 
+// ANTS-7117 — a stray marker goes too, so Remove leaves no marker (spec
+// INV-7); only the marker and its line break, never the text around it.
 QByteArray withoutBlock(const QByteArray &text, const QByteArray &begin,
                         const QByteArray &end) {
-    const BlockRange r = findBlock(text, begin, end);
-    if (!r.found) return text;
-    qsizetype after = r.e + end.size();
-    if (after < text.size() && text.at(after) == '\n') ++after;
-    return text.left(r.b) + text.mid(after);
+    const auto cut = [](QByteArray &t, qsizetype from, qsizetype to) {
+        if (to < t.size() && t.at(to) == '\n') ++to;
+        t.remove(from, to - from);
+    };
+    QByteArray out = text;
+    const BlockRange r = findBlock(out, begin, end);
+    if (r.found) cut(out, r.b, r.e + end.size());
+    for (const QByteArray &m : {begin, end})
+        for (qsizetype at = out.indexOf(m); at >= 0; at = out.indexOf(m, at))
+            cut(out, at, at + m.size());
+    return out;
 }
 
 constexpr char kMdBegin[] = "<!-- ants-terminal:begin -->";
@@ -827,12 +835,12 @@ QString claudeMdNoteText() {
 
 Status claudeMdNoteStatus(const QString &path) {
     const QByteArray text = readBytes(path);
-    const bool begin = text.contains(kMdBegin), end = text.contains(kMdEnd);
-    if (begin && end)
-        return {State::Installed, QStringLiteral("✓ The Ants note is in %1.").arg(path)};
-    if (begin || end)
+    // ANTS-7117 — a stray marker beside a whole pair is Partial too.
+    if (halfBlock(text, kMdBegin, kMdEnd))
         return {State::Partial,
-                QStringLiteral("%1 holds only one of the note's markers.").arg(path)};
+                QStringLiteral("%1 holds a note marker without its partner.").arg(path)};
+    if (findBlock(text, kMdBegin, kMdEnd).found)
+        return {State::Installed, QStringLiteral("✓ The Ants note is in %1.").arg(path)};
     return {State::Missing, QStringLiteral("Not added. Optional.")};
 }
 
