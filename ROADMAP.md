@@ -101357,7 +101357,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7098] **The ANTS-1254 spec's severityLabel reasoning, INV-7 and two remotecontrol.cpp line citations no longer match the code.**
+- ✅ [ANTS-7098] **The ANTS-1254 spec's severityLabel reasoning, INV-7 and two remotecontrol.cpp line citations no longer match the code.**
   Found by the ANTS-6920 helper. (1) The spec says severityLabel is static and file-local, so the engine keeps its own copy; it is now declared in src/auditdialog_internal.h in namespace auditdialogdetail. (2) INV-7 says the tool does not rewrite paths, but AuditEngine's sarifLocationPath reads uri and uriBaseId. (3) Two citations of remotecontrol.cpp:1038 should name the function instead.
   **Layman:** The design notes for the audit-summary tool describe a few details that have since changed.
   Kind: doc-fix.
