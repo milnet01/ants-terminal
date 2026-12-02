@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7244 -->
+<!-- ants-roadmap-id-high-water: ANTS=7245 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -94509,6 +94509,15 @@ measured Ants adding about 5,250 tokens to every request.
   Source: hearth-feedback-2026-12-02.
   Lanes: hook-pack.
 
+- 📋 [ANTS-7245] **roadmap_query mode:"ledger" reports git's stderr and exit code when its git log fails, and a tagless HEAD range reads the whole history.**
+  Hearth (73 commits, no tags): mode:"ledger" compact:true returned
+  commits_skipped "git log failed: " with nothing after the colon,
+  though git log works there. Find why the call failed, and put
+  git's stderr and exit code in commits_skipped.
+  **Layman:** When the roadmap's commit check cannot read a project's history, it says why instead of an empty reason.
+  Kind: fix.
+  Source: hearth-feedback-2026-12-02.
+
 ### Ants MCP feedback from CC sessions — 2026-11-18 triage
 
 - ✅ [ANTS-6825] **roadmap_query ids[] fetch shrinks every body to 400 bytes although max_body_bytes asked for 3000.**
@@ -94721,6 +94730,7 @@ measured Ants adding about 5,250 tokens to every request.
 - 📋 [ANTS-6995] **roadmap_log create_section accepts before_section, as move_section does.**
   LottoTracker: placing a new section ahead of the first one needs
   create_section then move_section before_section:"core".
+  2026-12-02: Hearth asked for the same (hearth-feedback-2026-12-02).
   **Layman:** A new roadmap section can be placed first in one step instead of two.
   Kind: enhancement.
   Source: LottoTracker feedback 2026-11-28.
