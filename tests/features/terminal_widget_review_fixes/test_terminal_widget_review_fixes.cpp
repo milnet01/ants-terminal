@@ -179,6 +179,17 @@ TEST(TerminalWidgetReviewFixes, RecordingHeaderWriteIsChecked) {
     EXPECT_LT(report, start);
 }
 
+// INV-12
+TEST(TerminalWidgetReviewFixes, RecordingThatCannotOpenSaysSo) {
+    TerminalWidget w;
+    int failures = 0;
+    QObject::connect(&w, &TerminalWidget::captureFailed, &w,
+                     [&failures](const QString &) { ++failures; });
+    w.startRecording(QStringLiteral("/nonexistent-ants-7040/rec.cast"));
+    EXPECT_FALSE(w.isRecording());
+    EXPECT_EQ(failures, 1) << "a recording that could not open its file was silent";
+}
+
 // INV-7
 TEST(TerminalWidgetReviewFixes, ClickToMoveCountsCharacters) {
     const std::string b = body(tw(), "void TerminalWidget::clickToMoveCursor(");

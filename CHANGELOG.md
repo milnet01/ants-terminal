@@ -273,6 +273,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Starting a recording whose file cannot be created now says why, instead of doing nothing.** (ANTS-7040)
+
 - **Clear Scrollback in the right-click menu now clears the history itself, keeps what is on screen, and drops bookmarks and search hits on the cleared lines.** (ANTS-7039)
 
 - **Text typed through an input method behaves like a key press** (ANTS-7038)

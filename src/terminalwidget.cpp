@@ -5763,7 +5763,9 @@ void TerminalWidget::startRecording(const QString &path) {
     if (m_recording) return;
     m_recordFile = std::make_unique<QFile>(path);
     if (!m_recordFile->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        const QString reason = m_recordFile->errorString();
         m_recordFile.reset();
+        emit captureFailed(tr("Not recording: could not open %1 (%2)").arg(path, reason));
         return;
     }
     // ANTS-4456 — the cast carries the same byte stream as the session log.
