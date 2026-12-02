@@ -118,6 +118,17 @@ TEST(McpSecretRedaction, Inv3EveryVerbRedacts) {
     EXPECT_TRUE(has(lc, "addInjectionWarning(info"));
 }
 
+// ANTS-7246 — a D with no exit code leaves the grid's code at 0 and marks it
+// unknown (ANTS-7083), so get_last_command reports null, not success.
+TEST(McpSecretRedaction, Ants7246UnknownExitCodeIsNull) {
+    const std::string mw = ants_test::stripComments(ants_test::slurpMainWindow());
+    const std::string lc = between(mw, "registerToolProvider(\"get_last_command\"",
+                                   "registerToolProvider(");
+    ASSERT_FALSE(lc.empty());
+    EXPECT_TRUE(has(lc, "lastExitCodeKnown()"));
+    EXPECT_TRUE(has(lc, "QJsonValue::Null"));
+}
+
 // ANTS-5098 — last_selection had no size cap. It now goes through get_text's
 // trim, after redaction, so the cap bounds what is sent and never cuts a
 // secret in half; it takes max_bytes and reports truncated as get_text does.

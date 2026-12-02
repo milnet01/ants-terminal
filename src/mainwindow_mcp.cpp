@@ -164,7 +164,9 @@ void MainWindow::setupClaudeMcpProviders() {
             const QString callerCwd =
                 args.value("caller_cwd").toString();
             auto *t = terminalForCaller(callerCwd);
-            const int   exitCode = t ? t->lastExitCode()      : 0;
+            // ANTS-7246 — a D with no exit code is unknown, not success.
+            const bool  known    = t && t->lastExitCodeKnown();
+            const int   exitCode = known ? t->lastExitCode() : 0;
             // ANTS-6375 — redacted like the other terminal-reading verbs,
             // before either mode is built from it.
             const auto clean = RemoteControl::redactForClaude(
@@ -179,8 +181,8 @@ void MainWindow::setupClaudeMcpProviders() {
             QString mode = args.value("mode").toString().trimmed().toLower();
             if (mode.isEmpty()) mode = QStringLiteral("full");
             QJsonObject info;
-            info["exit_code"] = exitCode;
-            info["failed"]    = (exitCode != 0);
+            info["exit_code"] = known ? QJsonValue(exitCode) : QJsonValue(QJsonValue::Null);
+            info["failed"]    = known ? QJsonValue(exitCode != 0) : QJsonValue(QJsonValue::Null);
             if (mode == QStringLiteral("summary")) {
                 const QStringList lines = output.split(QLatin1Char('\n'));
                 info["line_count"] = lines.size();

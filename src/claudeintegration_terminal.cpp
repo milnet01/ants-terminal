@@ -124,7 +124,9 @@ void appendToolSchemasTerminal(QJsonArray &tools) {
                     "failed}; \"summary\" (ANTS-1503) returns "
                     "{exit_code, line_count, last_20[], ms, failed} "
                     "— skip the full body when you only need "
-                    "exit + tail + duration. ") + callerCwdSuffix();
+                    "exit + tail + duration. exit_code and failed "
+                    "are null when the shell reported no exit code. ")
+                    + callerCwdSuffix();
                 lastCmdTool["selection_hint"] = QStringLiteral(
                     "Use after a shell command to inspect exit code "
                     "+ output without scraping scrollback. Requires "

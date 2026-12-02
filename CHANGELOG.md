@@ -41,6 +41,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`get_last_command` reports `exit_code` and `failed` as null when the shell said a command finished but gave no exit code, instead of reporting success.** (ANTS-7246)
+
 - **First-run setup reports its CLAUDE.md note as partly installed when the file holds a leftover marker, and Remove clears that marker too; Review Changes links files whose names git quotes.** (ANTS-7117)
 
 - **`spec_log op:"append_inv"` accepts a spec whose other heading only mentions invariants, and the spec tools skip fenced examples in a spec's header and treat a `#tag` value line the same way.** (ANTS-7114)
