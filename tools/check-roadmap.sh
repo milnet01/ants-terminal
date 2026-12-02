@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# tools/check-roadmap.sh — pre-commit / CI guard for ROADMAP.md.
+# tools/check-roadmap.sh — duplicate-id check for ROADMAP.md. The pre-push
+# gate runs it (tools/local-ci.sh --docs) when a docs-only push changes
+# ROADMAP.md; nothing else runs it.
 # Fails with non-zero exit when two or more bullets share the same
 # [PROJ-NNNN] id, surfacing the hand-edit drift the `.roadmap-counter`
 # guard `roadmap_log` op:append would have caught.
