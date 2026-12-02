@@ -101158,10 +101158,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: terminal-grid.
 
-- 📋 [ANTS-7038] **Send IME commits through the key path (selection clear, scroll reset, keystroke time, broadcast).**
+- ✅ [ANTS-7038] **Send IME commits through the key path (selection clear, scroll reset, keystroke time, broadcast).**
   ANTS-6654 row 35, too big for that bundle: the broadcast callback
   carries a QKeyEvent, so it needs a text-carrying callback and a
   MainWindow change.
+  Shipped d95a5bba (2026-12-02): inputMethodEvent sends through
+  sendKeyData with a null event; the broadcast callback carries the
+  bytes for that case.
   **Layman:** Text typed through an input method skips some of what a normal key press does.
   Kind: review-fix.
   Source: helper follow-ups 2026-11-28.

@@ -268,6 +268,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Text typed through an input method behaves like a key press** (ANTS-7038)
+  It returns a scrolled-up view to the bottom, clears a stale selection,
+  counts as a keystroke, and reaches the other panes in broadcast mode.
+
 - **Kitty graphics replies carry the placement id (p=) when the command gave one, as Kitty's own replies do.** (ANTS-7234)
 
 - **The Claude Code session-start cheat-sheet now also appears in sessions started outside an Ants Terminal tab, whenever the ants MCP server is registered for every project in ~/.claude.json.** (ANTS-7233)
