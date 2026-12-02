@@ -101185,10 +101185,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-7039] **Make Clear Scrollback clear the grid itself instead of typing escape codes into the shell.**
+- ✅ [ANTS-7039] **Make Clear Scrollback clear the grid itself instead of typing escape codes into the shell.**
   ANTS-6654 row 1301, too big: a TerminalGrid::clearScrollback shared
   with CSI 3J, plus the search, bookmark and span-cache bookkeeping,
   and a choice of whether the screen is cleared too.
+  Shipped beb8b9f4 (2026-12-02). Screen kept: the action clears
+  scrollback only, as its label says and as xterm, GNOME Terminal and
+  Konsole do.
   **Layman:** Clear Scrollback should not type hidden codes into whatever program is running.
   Kind: review-fix.
   Source: helper follow-ups 2026-11-28.
