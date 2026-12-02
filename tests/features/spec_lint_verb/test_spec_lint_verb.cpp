@@ -286,6 +286,29 @@ TEST(SpecLintVerb, Ants6652CommentedOutTestIsNotWired) {
     EXPECT_EQ(SpecLint::wiredTestDirs(cmake, existing), want);
 }
 
+// ANTS-7032 — the scan reads the file as CMake does, not line by line: a
+// `#[[ ]]` bracket comment (any `=` level) spans lines and unwires what it
+// holds, and a quoted argument spans lines, so a `#` on its second line is
+// text and a `#` after its close on a later line starts a comment.
+TEST(SpecLintVerb, Ants7032BracketCommentsAndMultiLineQuotesAreRead) {
+    const QSet<QString> existing{
+        QStringLiteral("bracket"), QStringLiteral("level"), QStringLiteral("after"),
+        QStringLiteral("inquote"), QStringLiteral("aftertext")};
+    const QString cmake = QStringLiteral(
+        "#[[ unwired for now\n"
+        "    tests/features/bracket/test_bracket.cpp\n"
+        "]]\n"
+        "#[==[ a ]] does not close this\n"
+        "    tests/features/level/test_level.cpp\n"
+        "]==] tests/features/after/test_after.cpp\n"
+        "    COMMAND bash -c \"first\n"
+        "#x tests/features/inquote/test_inquote.sh\"\n"
+        "    COMMAND bash -c \"a\n"
+        "b\" # tests/features/aftertext/test_aftertext.cpp\n");
+    const QSet<QString> want{QStringLiteral("after"), QStringLiteral("inquote")};
+    EXPECT_EQ(SpecLint::wiredTestDirs(cmake, existing), want);
+}
+
 // ANTS-4390 — the global standards repo must be able to check its own specs.
 // `~/.claude` has NO `docs/standards/` because it IS the standards set, so
 // every candidate path missed and `sections_checked` came back false on the

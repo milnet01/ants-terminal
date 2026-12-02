@@ -403,23 +403,51 @@ bool inDiffFull(const DocFinding::Finding &f, const Layout &L,
 QSet<QString> wiredTestDirs(const QString &cmakeText, const QSet<QString> &existing) {
     static const QRegularExpression re(
         QStringLiteral(R"(tests/features/([a-z0-9_]+)/test_[a-z0-9_]+\.(?:cpp|sh|py)\b)"));
+    // ANTS-6652 — a comment does not wire a test: commenting a source out is
+    // how a test is unwired. A `#` inside a quoted argument is text.
+    // ANTS-7032 — read as CMake does, across lines: a quoted argument may span
+    // lines, and `#[[ ]]` (with any run of `=` between the brackets) is a
+    // comment that may too. Comments are blanked, keeping their line breaks.
+    QString code;
+    code.reserve(cmakeText.size());
+    const qsizetype n = cmakeText.size();
+    bool quoted = false;
+    for (qsizetype i = 0; i < n;) {
+        const QChar c = cmakeText.at(i);
+        if (c == QLatin1Char('\\')) {
+            code += cmakeText.mid(i, 2);
+            i += 2;
+            continue;
+        }
+        if (c == QLatin1Char('"')) quoted = !quoted;
+        if (quoted || c != QLatin1Char('#')) {
+            code += c;
+            ++i;
+            continue;
+        }
+        qsizetype end = cmakeText.indexOf(QLatin1Char('\n'), i);
+        qsizetype k = i + 1;
+        if (k < n && cmakeText.at(k) == QLatin1Char('[')) {
+            const qsizetype open = ++k;
+            while (k < n && cmakeText.at(k) == QLatin1Char('=')) ++k;
+            const qsizetype eq = k - open;
+            if (k < n && cmakeText.at(k) == QLatin1Char('[')) {
+                const QString closer = QLatin1Char(']') +
+                    QString(eq, QLatin1Char('=')) + QLatin1Char(']');
+                end = cmakeText.indexOf(closer, k + 1);
+                if (end >= 0) end += closer.size();
+            }
+        }
+        if (end < 0) end = n;
+        for (; i < end; ++i)
+            code += cmakeText.at(i) == QLatin1Char('\n') ? QChar(QLatin1Char('\n'))
+                                                         : QChar(QLatin1Char(' '));
+    }
     QSet<QString> wired;
-    // ANTS-6652 — a `#` comment does not wire a test: commenting a source out
-    // is how a test is unwired. A `#` inside a quoted argument is text.
-    for (const QString &line : cmakeText.split(QLatin1Char('\n'))) {
-        int cut = line.size();
-        bool quoted = false;
-        for (int i = 0; i < line.size(); ++i) {
-            const QChar c = line.at(i);
-            if (c == QLatin1Char('\\')) ++i;
-            else if (c == QLatin1Char('"')) quoted = !quoted;
-            else if (c == QLatin1Char('#') && !quoted) { cut = i; break; }
-        }
-        auto it = re.globalMatch(line.left(cut));
-        while (it.hasNext()) {
-            const QString name = it.next().captured(1);
-            if (existing.contains(name)) wired.insert(name);
-        }
+    auto it = re.globalMatch(code);
+    while (it.hasNext()) {
+        const QString name = it.next().captured(1);
+        if (existing.contains(name)) wired.insert(name);
     }
     return wired;
 }
