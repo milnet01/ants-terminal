@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7235 -->
+<!-- ants-roadmap-id-high-water: ANTS=7236 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -94455,7 +94455,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: perch-feedback-2026-11-30 (perch full review).
   Lanes: doc-engines.
 
-- 📋 [ANTS-7183] **doc_lint does not report X11 atom names and Qt class names as unresolved symbols.**
+- ✅ [ANTS-7183] **doc_lint does not report X11 atom names and Qt class names as unresolved symbols.**
   Perch's doc_lint spilled even with fields= narrowed: 123 of 127 rows
   were unresolved_symbol for X11 atoms (_NET_WM_STATE, WM_CLASS) and Qt
   classes (QThread, QLockFile). ANTS-5544 and ANTS-6834 quieted Qt API
@@ -101938,6 +101938,16 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: self-found-2026-12-02 (ANTS-7037 check).
   Lanes: terminal-grid.
+
+- 📋 [ANTS-7236] **ANTS-3600's spec cites lines of remotecontrol.cpp and auditdialog.cpp that are past those files' ends.**
+  check-doc.py on docs/specs/ANTS-3600-audit-lane-contract-doc-literal.md
+  (2026-12-02): remotecontrol.cpp:2540 (file has 2444 lines) and
+  auditdialog.cpp:4361 (3597 lines). Replace each with the symbol it meant,
+  per documentation.md § 2.3.
+  **Layman:** A design document points at code lines that no longer exist.
+  Kind: doc-fix.
+  Source: self-found-2026-12-02 (ANTS-7183 doc check).
+  Lanes: doc-engines.
 
 ### Readability (2026-11-06 review)
 
