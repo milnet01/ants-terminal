@@ -2687,15 +2687,7 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
     const qint64 droppedFromFront =
         static_cast<qint64>(m_grid->scrollbackPushed() - pushedBefore)
         - (m_grid->scrollbackSize() - sbSizeBefore);
-    if (droppedFromFront > 0 && (!m_searchMatches.empty() || m_searchScanNext >= 0))
-        shiftSearchMatches(static_cast<int>(
-            std::min<qint64>(droppedFromFront, std::numeric_limits<int>::max())));
-    // ANTS-6654 — bookmarks are global lines too: they move with their lines,
-    // and one whose line was dropped goes.
-    if (droppedFromFront > 0 && !m_bookmarks.empty()) {
-        std::erase_if(m_bookmarks, [&](int bm) { return bm < droppedFromFront; });
-        for (int &bm : m_bookmarks) bm -= static_cast<int>(droppedFromFront);
-    }
+    dropFrontLines(droppedFromFront);
     // ANTS-6767 — the batch could change only the lines that were on screen
     // before it; scrollback above them is fixed. Re-match those, so new
     // output and lines rewritten in place show their matches.
@@ -4598,7 +4590,8 @@ void TerminalWidget::invalidateSpanCaches() const {
     // breaks the identity and falls back to the wholesale clear as before.
     static constexpr int kSpanCacheBandCap = 4096;
     const uint64_t pushedNow = m_grid->scrollbackPushed();
-    if (pushedNow != m_lastScrollbackPushed) {
+    // A scrollback clear shrinks it with no push, renumbering every line.
+    if (pushedNow != m_lastScrollbackPushed || scrollbackSize != m_lastScrollbackSize) {
         const uint64_t pushDelta = pushedNow - m_lastScrollbackPushed;
         const int oldSize = m_lastScrollbackSize;
         const bool pureAppend =
@@ -5819,6 +5812,33 @@ void TerminalWidget::stopRecording() {
 
 // --- Bookmarks ---
 
+// ANTS-5686 — search matches and bookmarks are global lines, so they move
+// with their lines; those on a dropped line go (ANTS-6654 for bookmarks).
+void TerminalWidget::dropFrontLines(qint64 dropped) {
+    if (dropped <= 0) return;
+    if (!m_searchMatches.empty() || m_searchScanNext >= 0)
+        shiftSearchMatches(static_cast<int>(
+            std::min<qint64>(dropped, std::numeric_limits<int>::max())));
+    if (!m_bookmarks.empty()) {
+        std::erase_if(m_bookmarks, [&](int bm) { return bm < dropped; });
+        for (int &bm : m_bookmarks) bm -= static_cast<int>(dropped);
+    }
+}
+
+// ANTS-7039 — acts on the grid, as CSI 3J from a program does. Writing CSI 3J
+// to the PTY sent it to the shell as typed input.
+void TerminalWidget::clearScrollback() {
+    const int dropped = m_grid->scrollbackSize();
+    m_grid->clearScrollback();
+    dropFrontLines(dropped);
+    clearSelection();
+    m_scrollOffset = 0;
+    m_newOutputMarkerLine = -1;
+    updateScrollBar();
+    updateScrollToBottomButton();
+    update();
+}
+
 void TerminalWidget::toggleBookmark() {
     int globalLine = m_grid->scrollbackSize() + m_grid->cursorRow();
     auto it = std::find(m_bookmarks.begin(), m_bookmarks.end(), globalLine);
@@ -6203,9 +6223,7 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent *event) {
     menu.addSeparator();
 
     QAction *clearAction = menu.addAction("Clear Scrollback");
-    connect(clearAction, &QAction::triggered, this, [this]() {
-        ptyWrite(QByteArray("\x1B[3J\x1B[H\x1B[2J", 11));
-    });
+    connect(clearAction, &QAction::triggered, this, &TerminalWidget::clearScrollback);
 
     menu.addSeparator();
 

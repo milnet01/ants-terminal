@@ -273,6 +273,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Clear Scrollback in the right-click menu now clears the history itself, keeps what is on screen, and drops bookmarks and search hits on the cleared lines.** (ANTS-7039)
+
 - **Text typed through an input method behaves like a key press** (ANTS-7038)
   It returns a scrolled-up view to the bottom, clears a stale selection,
   counts as a keystroke, and reaches the other panes in broadcast mode.

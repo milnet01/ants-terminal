@@ -101,6 +101,29 @@ TEST(TerminalWidgetReviewFixes, BookmarkMovesWithItsLine) {
         << "the bookmark stayed on its old index, which now holds other text";
 }
 
+// INV-11
+TEST(TerminalWidgetReviewFixes, ClearScrollbackClearsHistoryAndKeepsScreen) {
+    TerminalWidget w;
+    w.grid()->resize(kRows, 40);
+    feedBatch(w, "GONE");
+    w.toggleBookmark();  // on a line the fill below pushes into scrollback
+    std::string fill;
+    for (int i = 0; i < 20; ++i) fill += "\r\nold";
+    feedBatch(w, fill + "\r\nKEEP");
+    ASSERT_GT(w.grid()->scrollbackSize(), 0);
+    const int row = w.grid()->cursorRow();
+    w.toggleBookmark();  // on the KEEP line, which is on screen
+    ASSERT_EQ(w.bookmarks().size(), 2u);
+
+    w.clearScrollback();
+
+    EXPECT_EQ(w.grid()->scrollbackSize(), 0) << "the scrollback was not cleared";
+    EXPECT_EQ(w.grid()->cellAt(row, 0).codepoint, static_cast<uint32_t>('K'))
+        << "the screen was cleared too";
+    ASSERT_EQ(w.bookmarks().size(), 1u) << "the bookmark on a cleared line stayed";
+    EXPECT_EQ(w.bookmarks().front(), row) << "the screen bookmark did not move with its line";
+}
+
 // INV-3
 TEST(TerminalWidgetReviewFixes, RichCopyKeepsCombiningMarks) {
     TerminalWidget w;

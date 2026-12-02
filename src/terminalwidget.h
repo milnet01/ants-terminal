@@ -99,6 +99,10 @@ public:
     void prevBookmark();
     const std::vector<int> &bookmarks() const { return m_bookmarks; }
 
+    // Clears the scrollback and keeps the screen (the right-click menu's
+    // Clear Scrollback).
+    void clearScrollback();
+
     // Extract recent terminal output as plain text (for AI context)
     QString recentOutput(int lines = 50) const;
     // ANTS-5061 — the same window, with each soft-wrapped row joined to the
@@ -645,6 +649,9 @@ private:
     // ANTS-5686 — `dropped` lines left the front of scrollback: every stored
     // match moves up by that many, and one whose line is gone is removed.
     void shiftSearchMatches(int dropped);
+    // Moves search matches and bookmarks up by `dropped` lines that left the
+    // front of the scrollback, dropping those that were on them.
+    void dropFrontLines(qint64 dropped);
     // ANTS-6767 — re-matches lines `firstLine` to the end after output
     // changed them, keeping the current match and never scrolling.
     void rescanSearchFrom(int firstLine);

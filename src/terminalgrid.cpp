@@ -2010,18 +2010,7 @@ void TerminalGrid::eraseInDisplay(int mode) {
         // Mode 3 clears scrollback *unless* it's the Ink-repaint pattern.
         // Standalone `\e[3J` (no recent 2J, or on alt screen) is the
         // explicit user-asked clear-scrollback semantics.
-        if (mode == 3 && !isInkOverflowRepaint) {
-            // Every scrollback line leaves, so every prompt region moves up
-            // by that many and those that pointed into it are dropped — the
-            // same bookkeeping an eviction does (ANTS-5029).
-            m_promptRegionShift += static_cast<qint64>(m_scrollback.size());
-            m_scrollback.clear();
-            m_scrollbackBytes = 0;  // ANTS-4534
-            // ANTS-1799 — clear the hyperlink side-table too, or stale OSC 8
-            // spans re-attach to unrelated post-clear rows.
-            m_scrollbackHyperlinks.clear();
-            m_scrollbackHlBase = 0;
-        }
+        if (mode == 3 && !isInkOverflowRepaint) clearScrollback();
         break;
     default: break;  // unhandled: ignored, as xterm does
     }
@@ -2048,6 +2037,19 @@ void TerminalGrid::eraseInDisplay(int mode) {
         m_csiClearRedrawActive = true;
         m_csiClearRedrawTimer.start();
     }
+}
+
+void TerminalGrid::clearScrollback() {
+    // Every scrollback line leaves, so every prompt region moves up by that
+    // many and those that pointed into it are dropped — the same bookkeeping
+    // an eviction does (ANTS-5029).
+    m_promptRegionShift += static_cast<qint64>(m_scrollback.size());
+    m_scrollback.clear();
+    m_scrollbackBytes = 0;  // ANTS-4534
+    // ANTS-1799 — clear the hyperlink side-table too, or stale OSC 8 spans
+    // re-attach to unrelated post-clear rows.
+    m_scrollbackHyperlinks.clear();
+    m_scrollbackHlBase = 0;
 }
 
 void TerminalGrid::eraseInLine(int mode) {

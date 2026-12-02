@@ -1,8 +1,8 @@
 # Terminal widget: fixes from the 2026-11-06 reviews
 
 ANTS-6654. Small fixes to `TerminalWidget` (and one in `MainWindow`), each
-too small for a feature folder of its own. INV-1 to INV-3 and INV-10
-build a real widget; the rest read the source, because the code they lock
+too small for a feature folder of its own. INV-1 to INV-3, INV-10 and
+INV-11 build a real widget; the rest read the source, because the code they lock
 needs a live PTY, a launched process or a modal dialog.
 
 ## Invariants
@@ -38,6 +38,10 @@ needs a live PTY, a launched process or a modal dialog.
   `toggleFoldAt` (the right-click menu's action) or `toggleFoldAtCursor`;
   once a later prompt follows it, it does. Paint, click, menu and shortcut
   share one `canFold(regions, index)` rule.
+- **INV-11 — Clear Scrollback clears the grid, not the shell's input.**
+  `clearScrollback` (the right-click menu's action) empties the scrollback
+  and keeps the screen. A bookmark on a cleared line goes; one on the screen
+  moves with its line.
 
 ## Regression history
 
@@ -45,3 +49,5 @@ needs a live PTY, a launched process or a modal dialog.
   reviews (`docs/reviews/close-findings-2026-11-06.md`).
 - **ANTS-6969:** INV-10. The right-click menu and the fold shortcut folded
   the newest block, which shows no fold triangle (review row 517).
+- **ANTS-7039:** INV-11. The action wrote CSI 3J to the PTY, which the shell
+  read as typed input, so the scrollback was never cleared.
