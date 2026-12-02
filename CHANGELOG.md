@@ -264,6 +264,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **roadmap_query mode:"ledger" counts a roadmap id named in a commit's body, not only its subject, and answers check_sync as mode:"report" does.** (ANTS-7184)
+
 - **doc_symbols skips the names a project lists in .ants_doc_drift_allow.txt, so X11 atoms, toolkit classes and other outside names its documents mention on purpose stop showing as unresolved.** (ANTS-7183)
 
 - **doc_lint checks a Python project's version claims: it reads the version from pyproject.toml ([project], or [tool.poetry]) when there is no bump file or CMake version.** (ANTS-7182)

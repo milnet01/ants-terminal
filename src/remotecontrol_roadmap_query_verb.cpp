@@ -567,7 +567,7 @@ QJsonObject rcSpreadObj(const RoadmapStore::DaySpread &s, bool withOldest) {
 
 // ANTS-5516 — mode:"ledger": in-progress items nobody has touched for
 // `stale_days` (default 14), and commits in `range` (default: newest stable
-// tag..HEAD) whose subject names no roadmap id. `out` arrives carrying the
+// tag..HEAD) whose subject and body name no roadmap id. `out` arrives carrying the
 // verb's envelope keys; a refusal returns it with ok:false.
 QJsonObject rcLedgerEnvelope(const QJsonObject &req, RoadmapStore *store,
                              const QString &callerCanonical, QJsonObject out) {
@@ -654,18 +654,20 @@ QJsonObject rcLedgerEnvelope(const QJsonObject &req, RoadmapStore *store,
     const GitWrap::Result log = GitWrap::run(
         root, {QStringLiteral("log"), QStringLiteral("--no-merges"),
                QStringLiteral("-n"), QString::number(kCommitCap + 1),
-               QStringLiteral("--format=%h%x09%s"), range, QStringLiteral("--")});
+               QStringLiteral("-z"), QStringLiteral("--format=%h%x09%s%x09%b"), range,
+               QStringLiteral("--")});
     out[QStringLiteral("range")] = range;
     if (!log.started || log.exitCode != 0) {
         out[QStringLiteral("commits_skipped")] = QStringLiteral("git log failed: %1")
             .arg(QString::fromUtf8(log.stderrTail).trimmed().left(200));
     } else {
-        int checked = int(log.stdoutBytes.count('\n'));
+        // One NUL-ended record a commit (-z).
+        int checked = int(log.stdoutBytes.count('\0'));
         const bool truncated = checked > kCommitCap;
         QByteArray body = log.stdoutBytes;
         if (truncated) {
-            // Drop the probe line: it says only that more exist.
-            body.truncate(body.lastIndexOf('\n', body.size() - 2) + 1);
+            // Drop the probe record: it says only that more exist.
+            body.truncate(body.lastIndexOf('\0', body.size() - 2) + 1);
             checked = kCommitCap;
         }
         const QString prefix = store->idPrefixFor(row->projectId, &err)
@@ -2274,7 +2276,18 @@ auto RemoteControl::RoadmapQueryCall::ledger() -> QJsonDocument {
     RoadmapStore *store = rc.roadmapStoreOrNull(&why, &storeErr);
     if (rcdetail::rcRoadmapSourceRefused(out, why, storeErr))
         return QJsonDocument(out);
-    return QJsonDocument(rcLedgerEnvelope(req, store, callerCanonical, out));
+    QJsonObject env = rcLedgerEnvelope(req, store, callerCanonical, out);
+    // ANTS-7184 — answer check_sync as mode:"report" does (ANTS-4818) rather
+    // than accepting it and dropping it.
+    if (env.value(QStringLiteral("ok")).toBool() && req.value(QStringLiteral("check_sync")).toBool()) {
+        const QString root = rcProjectRootFor(callerCanonical);
+        const auto row = store->readProjectByRoot(root, nullptr);
+        const QString rmPath = findRoadmapUnder(callerCanonical);
+        env[QStringLiteral("sync_checked")] =
+            row && !rmPath.isEmpty() &&
+            rcStampDriftFields(env, *store, row->projectId, root, rmPath);
+    }
+    return QJsonDocument(env);
 }
 
 // ANTS-4501 — mode:"report" dispatches HERE, before the roadmap-file

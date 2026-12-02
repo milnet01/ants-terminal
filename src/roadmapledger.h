@@ -28,9 +28,10 @@ QVector<StaleItem> staleInProgress(const QVector<InProgressItem> &items,
 
 struct Commit { QString sha, subject; };
 
-// `git log --format=%h%x09%s` output in, the commits whose subject names no
-// `<idPrefix>-NNNN` id out, in log order. An empty prefix matches nothing, so
-// every commit is returned.
+// `git log -z --format=%h%x09%s%x09%b` output in (one NUL-ended record a
+// commit), the commits whose subject and body name no `<idPrefix>-NNNN` id
+// out, in log order. An empty prefix matches nothing, so every commit is
+// returned.
 QVector<Commit> commitsWithoutId(const QByteArray &gitLog, const QString &idPrefix);
 
 // `git for-each-ref --format=%(refname:short) refs/tags` output in, the newest

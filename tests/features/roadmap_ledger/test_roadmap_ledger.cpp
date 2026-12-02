@@ -31,12 +31,16 @@ TEST(RoadmapLedger, StaleIsAtLeastStaleDaysUntouchedOldestFirstUndatedFirst) {
 }
 
 TEST(RoadmapLedger, CommitsWithoutIdMatchTheWholeIdOnly) {
-    const QByteArray log =
-        "a1\tANTS-5507: changelog_query lint\n"
-        "b2\tRoadmap: close ANTS-4945 (resolved by ANTS-5098)\n"
-        "c3\tCLAUDE.md: other sessions' requests move up\n"
-        "d4\tXANTS-12 is another project's id\n"
-        "e5\tFix ANTS-12a typo\n";
+    // `git log -z --format=%h%x09%s%x09%b`: one NUL-ended record a commit.
+    // ANTS-7184 — an id in the body counts as well as one in the subject.
+    QByteArray log;
+    for (const char *record : {"a1\tANTS-5507: changelog_query lint\t\n",
+                               "b2\tRoadmap: close ANTS-4945 (resolved by ANTS-5098)\t\n",
+                               "c3\tCLAUDE.md: other sessions' requests move up\tNo id here.\n",
+                               "d4\tXANTS-12 is another project's id\t\n",
+                               "e5\tFix ANTS-12a typo\t\n",
+                               "f6\tTidy the release notes\tPart of ANTS-7184.\n"})
+        log.append(record).append('\0');
     const auto rows = RoadmapLedger::commitsWithoutId(log, QStringLiteral("ANTS"));
     ASSERT_EQ(3, rows.size());
     EXPECT_EQ(QStringLiteral("c3"), rows.at(0).sha);

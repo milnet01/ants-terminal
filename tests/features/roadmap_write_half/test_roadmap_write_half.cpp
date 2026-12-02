@@ -1427,6 +1427,35 @@ TEST(RoadmapWriteHalf, Ants4730SyncCheckedPresentOnTheHealthyArm) {
         << "the render-and-compare ran, so the field must say so";
 }
 
+// ANTS-7184 — mode:"ledger" answers check_sync as mode:"report" does
+// (ANTS-4818), rather than accepting the argument and dropping it.
+TEST(RoadmapWriteHalf, Ants7184LedgerAnswersCheckSync) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, fixture(), &projectId);
+    ASSERT_FALSE(root.isEmpty());
+
+    RemoteControl rc(nullptr);
+    ASSERT_TRUE(rc.cmdRoadmapLogAppendForTest(
+                      appendReq(root, QStringLiteral("A canonicalising bullet.")))
+                    .object()
+                    .value(QStringLiteral("ok"))
+                    .toBool());
+
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = root;
+    req[QStringLiteral("mode")] = QStringLiteral("ledger");
+    req[QStringLiteral("check_sync")] = true;
+    const QJsonObject env = rc.cmdRoadmapQuery(req).object();
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        << env.value(QStringLiteral("code")).toString().toStdString();
+    ASSERT_TRUE(env.contains(QStringLiteral("sync_checked"))) << "check_sync was dropped";
+    EXPECT_TRUE(env.value(QStringLiteral("sync_checked")).toBool());
+    EXPECT_TRUE(env.value(QStringLiteral("file_in_sync")).toBool());
+}
+
 // ANTS-4715 — shipped_since / shipped_until answer WHICH ids closed in a
 // window.
 //

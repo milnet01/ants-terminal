@@ -33,13 +33,15 @@ QVector<Commit> commitsWithoutId(const QByteArray &gitLog, const QString &idPref
     const QRegularExpression rx(QStringLiteral("\\b") + QRegularExpression::escape(idPrefix) +
                                 QStringLiteral("-\\d+\\b"));
     QVector<Commit> out;
-    for (const QByteArray &raw : gitLog.split('\n')) {
-        const QString line = QString::fromUtf8(raw);
-        const int tab = line.indexOf(QLatin1Char('\t'));
+    for (const QByteArray &raw : gitLog.split('\0')) {
+        const QString record = QString::fromUtf8(raw).trimmed();
+        const int tab = record.indexOf(QLatin1Char('\t'));
         if (tab <= 0) continue;
-        const QString subject = line.mid(tab + 1);
-        if (!idPrefix.isEmpty() && rx.match(subject).hasMatch()) continue;
-        out.push_back({line.left(tab), subject});
+        const int bodyTab = record.indexOf(QLatin1Char('\t'), tab + 1);
+        const QString subject = record.mid(tab + 1, bodyTab < 0 ? -1 : bodyTab - tab - 1);
+        // ANTS-7184 — the body counts: "Part of ANTS-123." names the item.
+        if (!idPrefix.isEmpty() && rx.match(record.mid(tab + 1)).hasMatch()) continue;
+        out.push_back({record.left(tab), subject});
     }
     return out;
 }
