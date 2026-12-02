@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7222 -->
+<!-- ants-roadmap-id-high-water: ANTS=7225 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -71078,6 +71078,38 @@ minor tag (next: pre-0.8.0).
   **Layman:** When Claude asks you to choose, click a button instead of typing the answer.
   Kind: feature.
   Source: claude-code-mods review, user 2026-12-02.
+
+- 📋 [ANTS-7223] **Let Claude ask for an API key through Ants: a masked box saves it to the project's .env, and Claude gets only its name.**
+  A new MCP verb (request_secret: name, reason, optional file) opens a masked dialog naming the project and the
+  reason. The value goes to <root>/.env (or the named file) as NAME=value; the file is added to .gitignore first,
+  and a file git already tracks is refused. The reply carries the variable name and path, never the value.
+  secret-box's limits to design around: Claude can still print the file or use the key in a command.
+  Idea from ray-amjad/claude-code-mods secret-box (MIT), written as Ants code; no code copied.
+  Hot reload: the design states how it reaches a running terminal.
+  **Layman:** Give Claude an API key without Claude ever seeing it: you type it into a hidden box and Ants stores it safely.
+  Kind: feature.
+  Source: claude-code-mods secret-box review, user 2026-12-02.
+
+- 📋 [ANTS-7224] **Block Claude Code commands that would commit .env files or print them to Claude, through the hooks Ants installs.**
+  A PreToolUse hook refuses git add / git commit that would stage a .env file (following cd and git -C),
+  and cat / source / grep of .env files, with a reason naming the safer route (read the variable in code).
+  Pairs with the request_secret verb.
+  Idea from ray-amjad/claude-code-mods secret-box (MIT), written as Ants code; no code copied.
+  Hot reload: the design states how it reaches a running terminal.
+  **Layman:** Stops Claude from accidentally putting your secret keys into git or reading them out.
+  Kind: feature.
+  Source: claude-code-mods secret-box review, user 2026-12-02.
+
+- 📋 [ANTS-7225] **Replace any secret that appears in a command's output with a stand-in before Claude reads it.**
+  Needs a Claude Code mod to rewrite tool results, so it waits on ANTS-7208's test of what an Ants mod can do.
+  Scan for known key shapes, high-entropy tokens and every .env value; restore real values in commands that need them.
+  See secret-box's stated gaps (transformed keys, keys sent off-machine) before designing.
+  Idea from ray-amjad/claude-code-mods secret-box (MIT), written as Ants code; no code copied.
+  Hot reload: the design states how it reaches a running terminal.
+  **Layman:** If a key shows up in a command's output, Claude sees a placeholder instead of the real key.
+  Kind: feature.
+  Source: claude-code-mods secret-box review, user 2026-12-02.
+  Blocked-by: ANTS-7208.
 
 ### 🐛 Regressions + UX gaps reported post-0.7.55 (user, 2026-04-28)
 
