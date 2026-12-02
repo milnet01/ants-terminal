@@ -109212,13 +109212,16 @@ asked for them to ship in 0.8.0.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: mcp-roadmap-query-log, mcp-roadmap-batch.
 
-- 📋 [ANTS-6876] **Read .roadmap-counter through one helper with an explicit policy for a missing, empty or unreadable file.**
+- ✅ [ANTS-6876] **Read .roadmap-counter through one helper with an explicit policy for a missing, empty or unreadable file.**
   Sites: append (auto-creates; empty refuses counter_missing), flip and
   flip_batch (empty reads as 0; unreadable refuses counter_read_failed;
   flip_batch omits the path from its message), append_batch. Only
   flip_batch comments why. Fix: rlReadCounter(path, Policy) returning
   {value, refusal}. Decide per caller which policy is intended before
   folding. Groups dup:1022e7795b92, dup:9f52e741572a. Lane A.
+  2026-12-02: rlIdCounter(read, path, markdown, fmt, dryRun, &counter)
+  beside rlReadCounter holds the append policy; flip and flip_batch keep
+  reading absent or empty as 0, explained on RlCounter. 7dc784a9.
   **Layman:** Four places read the roadmap's id counter and each treats a missing or empty file differently; one reader makes the rule visible.
   Kind: fix.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
