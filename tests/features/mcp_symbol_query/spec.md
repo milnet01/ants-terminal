@@ -20,6 +20,9 @@ source tree spanning C++, Python, Lua, Shell):
     (ANTS-6628).
 2. `findCaller` returns call sites, excludes the definition line
    (INV-9), and attaches the best-guess `definition`.
+2b. (ANTS-7157) A name written only in a comment is no call, in any
+    family's comment syntax, a block comment over several lines
+    included. A name in a string literal still counts.
 3. Per-language anchors fire for C++ / Python / Lua / Shell.
 3b. (ANTS-5670) Rust `const NAME: T`, `static [mut] NAME: T` and a
     path-scoped visibility (`pub(crate) fn`, `pub(super) const fn`) are

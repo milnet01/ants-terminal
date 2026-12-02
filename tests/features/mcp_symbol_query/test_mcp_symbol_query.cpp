@@ -705,6 +705,31 @@ TEST(McpSymbolQuery, Ants6803AsmAndYamlFamilies) {
                   .definitions.size(), 1);
 }
 
+// ANTS-7157 — spec 2b: a name written only in a comment is no call. Line,
+// block (over two lines) and `#` comments; the real calls still count, and
+// so does a name in a string literal.
+TEST(McpSymbolQuery, Ants7157CommentIsNoCall) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    writeFile(root, QStringLiteral("src/a.cpp"),
+              QStringLiteral("void user() {\n"
+                             "    // ping() is called below\n"
+                             "    /* ping() in a block\n"
+                             "       ping() still in it */\n"
+                             "    ping();\n"
+                             "    log(\"see ping()\"); // ping() again\n"
+                             "}\n"));
+    writeFile(root, QStringLiteral("tool.py"),
+              QStringLiteral("# ping() is a comment\nping()\n"));
+    const auto c = SymbolQuery::findCaller(root, QStringLiteral("ping"), SymbolQuery::Options{});
+    QStringList at;
+    for (const auto &m : c.callers) at << QStringLiteral("%1:%2").arg(m.file).arg(m.line);
+    at.sort();
+    EXPECT_EQ(at, (QStringList{"src/a.cpp:5", "src/a.cpp:6", "tool.py:2"}))
+        << at.join(' ').toStdString();
+}
+
 // ANTS-6628 — two batch needles that differ only in case each get the file
 // stem hint, as each would alone.
 TEST(McpSymbolQuery, Ants6628CaseVariantNeedlesEachGetTheStemHint) {

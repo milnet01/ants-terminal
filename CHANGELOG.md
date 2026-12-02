@@ -264,6 +264,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **find_caller lists only real uses: a name written in a comment, in any language's comment style, no longer counts as a call.** (ANTS-7157)
+
 - **Kitty graphics: a picture sized by only its height in rows (or only its width in columns) keeps its shape, instead of being drawn far too wide (or too tall).** (ANTS-7232)
 
 - **Signed prompt marks: the signing helper and the Python fallback trim spaces and line breaks from the key exactly as the terminal does, so a padded key still verifies.** (ANTS-7036)

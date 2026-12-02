@@ -625,10 +625,12 @@ private:
 // quoted value names a key (`needs: "build"`). A C-family `'` opens a
 // literal only when it closes within five characters, so a Rust lifetime
 // (`&'a str`) or a digit separator (`1'000`) does not blank the rest of the
-// line.
+// line. ANTS-7157 — `keepStrings` blanks the comments alone, for find_caller,
+// where a name in a string literal still counts.
 class CodeOnly {
 public:
-    explicit CodeOnly(Lang lang) : m_lang(lang) {}
+    explicit CodeOnly(Lang lang, bool keepStrings = false)
+        : m_lang(lang), m_keepStrings(keepStrings) {}
 
     QString strip(const QString &line) {
         QString out = line;
@@ -641,11 +643,13 @@ public:
         qsizetype i = 0;
         while (i < n) {
             if (!m_closer.isEmpty()) {
+                const bool keep = m_keepStrings && m_closerIsString;
                 const qsizetype end = line.indexOf(m_closer, i);
-                if (end < 0) { blank(i, n); return out; }
-                blank(i, end + m_closer.size());
+                if (end < 0) { if (!keep) blank(i, n); return out; }
+                if (!keep) blank(i, end + m_closer.size());
                 i = end + m_closer.size();
                 m_closer.clear();
+                m_closerIsString = false;
                 continue;
             }
             const QChar c = line.at(i);
@@ -682,7 +686,8 @@ public:
             if (m_lang == Lang::Py && (rest.startsWith(QLatin1String("\"\"\""))
                                        || rest.startsWith(QLatin1String("'''")))) {
                 m_closer = rest.left(3).toString();
-                blank(i, i + 3);
+                m_closerIsString = true;
+                if (!m_keepStrings) blank(i, i + 3);
                 i += 3;
                 continue;
             }
@@ -692,7 +697,7 @@ public:
                 qsizetype j = i + 1;
                 while (j < n && line.at(j) != c) j += (line.at(j) == QLatin1Char('\\')) ? 2 : 1;
                 if (cStyle && c == QLatin1Char('\'') && (j >= n || j - i > 5)) { ++i; continue; }
-                blank(i, j + 1);
+                if (!m_keepStrings) blank(i, j + 1);
                 i = j + 1;
                 continue;
             }
@@ -703,7 +708,9 @@ public:
 
 private:
     Lang m_lang;
+    bool m_keepStrings;
     QString m_closer;   // non-empty inside a multi-line comment or string
+    bool m_closerIsString = false;   // m_closer closes a string, not a comment
 };
 
 // ANTS-5387 — where a Python line starts: inside a `def` body or inside open
@@ -801,7 +808,7 @@ void matchLine(ScanState &st, const Anchors &an, const QString &rel,
                const QString &line, const QString &thisLine,
                const QString &prevLine, int lineNo,
                bool *splitName = nullptr, bool localScope = false,
-               bool inEnum = false) {
+               bool inEnum = false, const QString *callText = nullptr) {
     bool isDef = false;
     for (const QRegularExpression &re : an.def) {
         if (re.match(line).hasMatch()) { isDef = true; break; }
@@ -849,9 +856,10 @@ void matchLine(ScanState &st, const Anchors &an, const QString &rel,
         && an.wrappedPrev.match(prevLine).hasMatch())
         *splitName = true;
 
-    // A definition line is never reported as a caller (INV-9).
+    // A definition line is never reported as a caller (INV-9). ANTS-7157 —
+    // `callText` is the line with its comments blanked, when the caller has it.
     if (st.collectCalls && !isDef) {
-        if (an.call.match(line).hasMatch()) {
+        if (an.call.match(callText ? *callText : line).hasMatch()) {
             ++st.callsTotal;
             if (st.calls.size() < st.callCap) {
                 CallMatch c;
@@ -887,6 +895,7 @@ void scanFile(ScanState &st, const QFileInfo &fi, Lang lang) {
     CppScope scope;
     PyScope pyScope;   // ANTS-5387
     CodeOnly codeOnly(lang);
+    CodeOnly commentsBlanked(lang, /*keepStrings=*/true);   // ANTS-7157
     QVarLengthArray<int, 8> codeHits;
     while (!f.atEnd()) {
         // ANTS-5103 — bounded: enough to tell a line over kMaxLineBytes,
@@ -967,13 +976,18 @@ void scanFile(ScanState &st, const QFileInfo &fi, Lang lang) {
                                     prevLine + QLatin1Char(' ') + thisLine,
                                     false, local});
             }
-        } else if (st.symbol.isEmpty() || line.contains(st.symbol)) {
-            bool split = false;
-            matchLine(st, an, rel, line, thisLine, prevLine, lineNo, &split, local,
-                      inEnum);
-            if (split)
-                pending.append({-1, lineNo, 0,
-                                prevLine + QLatin1Char(' ') + thisLine, false, local});
+        } else {
+            // ANTS-7157 — strip every line, hit or not, as above.
+            const QString callText =
+                st.collectCalls ? commentsBlanked.strip(line) : QString();
+            if (st.symbol.isEmpty() || line.contains(st.symbol)) {
+                bool split = false;
+                matchLine(st, an, rel, line, thisLine, prevLine, lineNo, &split, local,
+                          inEnum, st.collectCalls ? &callText : nullptr);
+                if (split)
+                    pending.append({-1, lineNo, 0,
+                                    prevLine + QLatin1Char(' ') + thisLine, false, local});
+            }
         }
 
         if (trackScope) scope.consume(line);
