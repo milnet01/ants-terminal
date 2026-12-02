@@ -101218,9 +101218,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-7042] **Wire tools/check-roadmap.sh into the pre-commit or CI gate, or drop its guard claim.**
+- ✅ [ANTS-7042] **Wire tools/check-roadmap.sh into the pre-commit or CI gate, or drop its guard claim.**
   No hook, CI step or test calls tools/check-roadmap.sh, yet its header
   calls it a "pre-commit / CI guard". Seen while building ANTS-6656.
+  Header corrected (b51a5311): local-ci.sh --docs has run it on
+  docs-only ROADMAP.md pushes since 2026-09-28; nothing else does.
   **Layman:** A roadmap check says it guards every commit, but nothing actually runs it.
   Kind: chore.
   Source: helper follow-ups 2026-11-28.
