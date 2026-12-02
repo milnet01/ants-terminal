@@ -8,8 +8,9 @@
 private fence scanner remains in the file.
 
 **INV-2 — docs_index checks its cache write.** `src/docsindex.cpp` writes
-its cache through `IndexCache::write` (`src/indexcache.h`), which checks the
-write and `QSaveFile::commit()` and reports a failure.
+its cache through `IndexCache::loadRefreshWrite` (`src/indexcache.h`), whose
+`IndexCache::write` checks the write and `QSaveFile::commit()` and reports a
+failure.
 
 ## Rationale
 

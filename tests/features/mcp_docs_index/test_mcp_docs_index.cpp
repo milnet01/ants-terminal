@@ -329,7 +329,7 @@ TEST(DocsIndex, WiringRegistered) {
     EXPECT_TRUE(has(rc, "cmdDocsIndex"));
     EXPECT_TRUE(has(rc, "validatePath"));
     // atomic cache write (INV-13), through the cache both indexes share.
-    EXPECT_TRUE(has(di, "IndexCache::write("));
+    EXPECT_TRUE(has(di, "IndexCache::loadRefreshWrite("));
     EXPECT_TRUE(has(ants_test::slurpFile(srcPath("src/indexcache.h")), "QSaveFile"));
 }
 
@@ -350,6 +350,22 @@ TEST(DocsIndex, WarmServeStable) {
               c3.value("generated_at_ms").toDouble());
     EXPECT_EQ(QJsonDocument(c2).toJson(QJsonDocument::Compact),
               QJsonDocument(c3).toJson(QJsonDocument::Compact));
+}
+
+// INV-10 (behavioural, ANTS-6884) — a refreshed index is written back, so the
+// call after a refresh is warm. Without the write every later call would find
+// the same added doc and refresh again.
+TEST(DocsIndex, RefreshIsWrittenBack) {
+    QTemporaryDir dir;
+    writeFile(dir.path() + "/docs/a.md", QStringLiteral("# A\n"));
+    const QString cache = dir.path() + "/cache.json";
+
+    serve(dir.path(), 1000, summaryQ(), Options{}, cache);            // cold
+    writeFile(dir.path() + "/docs/b.md", QStringLiteral("# B\n"));
+    const QJsonObject r = serve(dir.path(), 2000, summaryQ(), Options{}, cache);
+    const QJsonObject w = serve(dir.path(), 3000, summaryQ(), Options{}, cache);
+    EXPECT_GE(r.value("refreshed_docs").toInt(), 1);  // b.md added
+    EXPECT_EQ(w.value("refreshed_docs").toInt(), 0);  // the refresh was saved
 }
 
 // INV-11 (behavioural) — fields projection narrows a summary body.

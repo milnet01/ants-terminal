@@ -647,42 +647,26 @@ QJsonObject serve(const QString &rootCanonical, qint64 nowMs,
         cachePathOverride.isEmpty() ? cachePathFor(rootCanonical) : cachePathOverride;
     const qint64 curMapMtime = mapSourceMtimeMs(rootCanonical);
 
-    Index idx;
     int refreshed = 0;
-    bool needWrite = false;
-
-    // Load + validate the cache (cold-build triggers: absent / unparseable /
-    // version mismatch / root mismatch — INV-13).
-    bool haveValid = false;
-    Index prev;
-    if (const QJsonObject cached = IndexCache::read(cachePath); !cached.isEmpty()) {
-        Index loaded = fromJson(cached);
-        if (loaded.version == kIndexVersion && loaded.rootCanonical == rootCanonical) {
-            prev = std::move(loaded);
-            haveValid = true;
-        }
-    }
-
-    if (haveValid) {
-        // ANTS-2198 — compute candidates() (loads .ants/project.json) + the
-        // stale set ONCE and thread both into refreshWith, instead of letting
-        // staleFiles + refresh each re-walk the tree.
-        const QStringList cands = candidates(rootCanonical);
-        const StaleSet ss = staleFilesWith(prev, rootCanonical, curMapMtime, cands);
-        if (ss.any()) {
-            idx = refreshWith(prev, rootCanonical, nowMs, curMapMtime, opts,
-                              &refreshed, ss, cands);
-            needWrite = true;
-        } else {
-            idx = std::move(prev);  // fully warm — no write, generated_at_ms preserved
-        }
-    } else {
-        idx = build(rootCanonical, nowMs, opts);
-        refreshed = idx.files.size();
-        needWrite = true;
-    }
-
-    if (needWrite) IndexCache::write(cachePath, toJson(idx), "codebase_index");
+    const Index idx = IndexCache::loadRefreshWrite(
+        cachePath, rootCanonical, kIndexVersion, fromJson, toJson,
+        [&](const Index &prev) -> std::optional<Index> {
+            // ANTS-2198 — compute candidates() (loads .ants/project.json) + the
+            // stale set ONCE and thread both into refreshWith, instead of
+            // letting staleFiles + refresh each re-walk the tree.
+            const QStringList cands = candidates(rootCanonical);
+            const StaleSet ss =
+                staleFilesWith(prev, rootCanonical, curMapMtime, cands);
+            if (!ss.any()) return std::nullopt;
+            return refreshWith(prev, rootCanonical, nowMs, curMapMtime, opts,
+                               &refreshed, ss, cands);
+        },
+        [&] {
+            Index built = build(rootCanonical, nowMs, opts);
+            refreshed = built.files.size();
+            return built;
+        },
+        "codebase_index");
 
     QJsonObject env = query(idx, params, refreshed, cachePath, opts);
 

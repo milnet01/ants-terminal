@@ -11,8 +11,8 @@ to `maxBytes`, with `truncated:true`.
 row when rows remain, so `next_offset` is always past `offset`.
 
 **INV-3 — codebase_index checks its cache write.** `src/codebaseindex.cpp`
-writes its cache through `IndexCache::write` (`src/indexcache.h`), which
-checks the write and `QSaveFile::commit()`.
+writes its cache through `IndexCache::loadRefreshWrite` (`src/indexcache.h`),
+whose `IndexCache::write` checks the write and `QSaveFile::commit()`.
 
 ## Rationale
 

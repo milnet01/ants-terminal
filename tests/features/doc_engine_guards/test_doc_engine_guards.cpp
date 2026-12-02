@@ -30,7 +30,7 @@ TEST(DocEngineGuards, TocWriterUsesSharedFenceRule) {
 TEST(DocEngineGuards, DocsIndexChecksCacheCommit) {
     const QString s = source("docsindex.cpp");
     ASSERT_FALSE(s.isEmpty());
-    EXPECT_TRUE(s.contains(QStringLiteral("IndexCache::write(")))
+    EXPECT_TRUE(s.contains(QStringLiteral("IndexCache::loadRefreshWrite(")))
         << "docs_index must write its cache through IndexCache";
     const QString cache = source("indexcache.h");
     ASSERT_FALSE(cache.isEmpty());

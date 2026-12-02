@@ -619,44 +619,27 @@ QJsonObject serve(const QString &rootCanonical, qint64 nowMs,
     const QString cachePath =
         cachePathOverride.isEmpty() ? cachePathFor(rootCanonical) : cachePathOverride;
 
-    Index idx;
     int refreshed = 0;
-    bool needWrite = false;
-
-    // Load + validate the cache (cold-build triggers: absent / unparseable /
-    // version mismatch / root mismatch — INV-14).
-    bool haveValid = false;
-    Index prev;
-    if (const QJsonObject cached = IndexCache::read(cachePath); !cached.isEmpty()) {
-        Index loaded = fromJson(cached);
-        if (loaded.version == kIndexVersion && loaded.rootCanonical == rootCanonical) {
-            prev = std::move(loaded);
-            haveValid = true;
-        }
-    }
-
-    if (haveValid) {
-        // ANTS-2198 — walkDocs() (loads .ants/project.json) + the stale set are
-        // computed ONCE and threaded into refreshWith, instead of staleDocs +
-        // refresh each re-walking the docs tree.
-        bool walkCut = false;
-        const QStringList docs =
-            walkDocs(rootCanonical, opts.maxWalkEntries, &walkCut);
-        const StaleSet ss = staleDocsWith(prev, rootCanonical, docs);
-        if (ss.any()) {
-            idx = refreshWith(prev, rootCanonical, nowMs, opts, &refreshed, ss,
-                              docs, walkCut);
-            needWrite = true;
-        } else {
-            idx = std::move(prev);  // fully warm — no write, generated_at_ms preserved
-        }
-    } else {
-        idx = build(rootCanonical, nowMs, opts);
-        refreshed = idx.docs.size();
-        needWrite = true;
-    }
-
-    if (needWrite) IndexCache::write(cachePath, toJson(idx), "docs_index");
+    const Index idx = IndexCache::loadRefreshWrite(
+        cachePath, rootCanonical, kIndexVersion, fromJson, toJson,
+        [&](const Index &prev) -> std::optional<Index> {
+            // ANTS-2198 — walkDocs() (loads .ants/project.json) + the stale set
+            // are computed ONCE and threaded into refreshWith, instead of
+            // staleDocs + refresh each re-walking the docs tree.
+            bool walkCut = false;
+            const QStringList docs =
+                walkDocs(rootCanonical, opts.maxWalkEntries, &walkCut);
+            const StaleSet ss = staleDocsWith(prev, rootCanonical, docs);
+            if (!ss.any()) return std::nullopt;
+            return refreshWith(prev, rootCanonical, nowMs, opts, &refreshed, ss,
+                               docs, walkCut);
+        },
+        [&] {
+            Index built = build(rootCanonical, nowMs, opts);
+            refreshed = built.docs.size();
+            return built;
+        },
+        "docs_index");
 
     return query(idx, params, refreshed, cachePath, opts);
 }

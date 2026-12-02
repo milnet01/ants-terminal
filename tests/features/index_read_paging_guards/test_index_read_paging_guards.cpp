@@ -57,7 +57,7 @@ TEST(IndexReadPagingGuards, CodebaseIndexChecksCacheCommit) {
         return f.open(QIODevice::ReadOnly | QIODevice::Text)
             ? QString::fromUtf8(f.readAll()) : QString();
     };
-    EXPECT_TRUE(src("codebaseindex.cpp").contains(QStringLiteral("IndexCache::write(")))
+    EXPECT_TRUE(src("codebaseindex.cpp").contains(QStringLiteral("IndexCache::loadRefreshWrite(")))
         << "codebase_index must write its cache through IndexCache";
     EXPECT_TRUE(src("indexcache.h").contains(QStringLiteral("|| !sf.commit())")))
         << "IndexCache::write ignores QSaveFile::commit()'s result";

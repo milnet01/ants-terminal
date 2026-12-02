@@ -1,6 +1,6 @@
 // The on-disk cache codebase_index and docs_index share: where it lives, how
-// it is read, how it is written back (ANTS-6592), and which cached paths a
-// fresh walk finds stale (ANTS-6598). Each index keeps its own version check.
+// it is read, how it is written back (ANTS-6592), which cached paths a fresh
+// walk finds stale (ANTS-6598), and the serve sequence over them (ANTS-6884).
 #pragma once
 
 #include "sessionmemoryengine.h"
@@ -19,6 +19,9 @@
 #include <QString>
 #include <QStringList>
 #include <QVector>
+
+#include <optional>
+#include <type_traits>
 
 namespace IndexCache {
 
@@ -85,6 +88,32 @@ void diffAgainstWalk(const QVector<Entry> &cached, bool cachedIsPrefix,
     }
     for (auto it = cachedMtime.constBegin(); it != cachedMtime.constEnd(); ++it)
         if (!walked.contains(it.key())) ss.removed << it.key();
+}
+
+// The serve sequence both indexes share. Reads the cache at `path` and keeps it
+// only when its version and root match; anything else is a cold build
+// (codebase_index INV-13, docs_index INV-14). `refresh(prev)` returns the
+// refreshed index, or nullopt when nothing is stale: the cache is then served
+// as read and not rewritten, so its generated_at_ms is kept. A built or
+// refreshed index is written back through write().
+template <class FromJson, class ToJson, class Refresh, class Build>
+std::invoke_result_t<Build> loadRefreshWrite(
+        const QString &path, const QString &rootCanonical, int version,
+        FromJson fromJson, ToJson toJson, Refresh refresh, Build build,
+        const char *verb) {
+    using Index = std::invoke_result_t<Build>;
+    if (const QJsonObject cached = read(path); !cached.isEmpty()) {
+        Index prev = fromJson(cached);
+        if (prev.version == version && prev.rootCanonical == rootCanonical) {
+            std::optional<Index> fresh = refresh(prev);
+            if (!fresh) return prev;
+            write(path, toJson(*fresh), verb);
+            return std::move(*fresh);
+        }
+    }
+    Index idx = build();
+    write(path, toJson(idx), verb);
+    return idx;
 }
 
 }  // namespace IndexCache

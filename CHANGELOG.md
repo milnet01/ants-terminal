@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **codebase_index and docs_index load, refresh and save their caches through one function** (ANTS-6884)
+
 - **indie-review counts a lane's admitted and uncounted files with one file walk** (ANTS-6883)
 
 - **audit_run's async and synchronous calls start their sweep through one function** (ANTS-6882)
