@@ -3820,6 +3820,20 @@ void TerminalGrid::addKittyVirtualPlacement(uint32_t imageId, inlineimage::Kitty
     ++m_kittyGeneration;
 }
 
+// ANTS-7035 — an id no stored image or placement holds, for an image the
+// client named only by number.
+uint32_t TerminalGrid::freeKittyImageId() {
+    const auto inUse = [this](uint32_t id) {
+        return id == 0 || m_kittyImages.count(id) || m_kittyVirtual.count(id) ||
+               std::any_of(m_inlineImages.begin(), m_inlineImages.end(),
+                           [id](const InlineImage &im) {
+                               return im.origin == InlineImage::Origin::Kitty && im.kittyId == id;
+                           });
+    };
+    do ++m_kittyLastAutoId; while (inUse(m_kittyLastAutoId));
+    return m_kittyLastAutoId;
+}
+
 void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
     if (payload.empty() || payload[0] != 'G') return;
 
@@ -3856,14 +3870,20 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
     int more = 0; // Chunking: 1 = more data coming
     if (params.count('m')) more = safeStoi(params['m']);
 
-    // A reply goes only to a command that named its image (`i=` or `I=`);
-    // `q=1` silences the OK replies and `q=2` the errors too.
+    // ANTS-7035 — I= names an image by number rather than by id.
+    const uint32_t imageNumber = params.count('I') ? safeStoul(params['I']) : 0;
+
+    // A reply goes only to a command that named its image (`i=` or `I=`),
+    // and echoes the number; `q=1` silences the OK replies and `q=2` the
+    // errors too.
     const int quiet = params.count('q') ? safeStoi(params['q']) : 0;
     const bool named = params.count('i') || params.count('I');
     auto reply = [&](const char *status) {
         const bool ok = std::strcmp(status, "OK") == 0;
         if (!m_responseCallback || !named || quiet >= (ok ? 1 : 2)) return;
-        sendQueryResponse("\x1B_Gi=" + std::to_string(imageId) + ";" + status + "\x1B\\");
+        std::string keys = "i=" + std::to_string(imageId);
+        if (imageNumber > 0) keys += ",I=" + std::to_string(imageNumber);
+        sendQueryResponse("\x1B_G" + keys + ";" + status + "\x1B\\");
     };
 
     // Handle chunked transmission
@@ -3903,16 +3923,34 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
     if (imageId == 0 && m_kittyChunkId != 0) imageId = m_kittyChunkId;
     resetKittyChunk();
 
+    // ANTS-7035 — a transmission naming only a number gets a fresh id; any
+    // other command naming one acts on the newest image given it.
+    if (imageNumber > 0) {
+        if (params.count('i')) {
+            reply("EINVAL:i and I given together");
+            return;
+        }
+        if (action == 't' || action == 'T') {
+            imageId = freeKittyImageId();
+        } else if (action != 'q') {
+            const auto it = m_kittyNumbers.find(imageNumber);
+            if (it != m_kittyNumbers.end() && m_kittyImages.count(it->second))
+                imageId = it->second;
+        }
+    }
+
     // Handle actions
     if (action == 'd') {
         // Delete. A lowercase selector removes placements and keeps the
         // image data; uppercase frees the data as well. `a`/`A` take every
-        // placement, `i`/`I` those of image `i=`. ANTS-7034 — the rest
-        // but `n` and `f` (no image numbers or frames here) pick placements
-        // by cell, z-index or id range; see deleteKittyPlacements.
+        // placement, `i`/`I` those of image `i=`, `n`/`N` those of the
+        // newest image numbered `I=`. ANTS-7034 — the rest but `f` (no
+        // frames here) pick placements by cell, z-index or id range; see
+        // deleteKittyPlacements.
         char deleteType = 'a';
         if (params.count('d')) deleteType = params['d'][0];
-        const char kind = static_cast<char>(std::tolower(static_cast<unsigned char>(deleteType)));
+        char kind = static_cast<char>(std::tolower(static_cast<unsigned char>(deleteType)));
+        if (kind == 'n') kind = 'i';   // ANTS-7035 — I= already chose the image
         const bool freeData = deleteType != kind;
         if (kind != 'a' && kind != 'i') {
             deleteKittyPlacements(kind, freeData, params);
@@ -4063,6 +4101,12 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
         }
         m_kittyImages[imageId] = image;
         m_kittyImageOrder.push_back(imageId);
+        // Numbers follow their images out of the cache, so the map stays
+        // as small as it.
+        std::erase_if(m_kittyNumbers, [this](const auto &kv) {
+            return !m_kittyImages.count(kv.second);
+        });
+        if (imageNumber > 0) m_kittyNumbers[imageNumber] = imageId;
         ++m_kittyGeneration;
         recomputeImageBudget();
     }

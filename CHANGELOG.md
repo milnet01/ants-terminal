@@ -264,6 +264,11 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Kitty graphics: a picture sent with only an image number (I=) gets its own id, and the reply gives back both the id and the number.** (ANTS-7035)
+  A later command naming only I= acts on the newest picture with that
+  number, and d=n / d=N delete it. Sending i= and I= together is refused
+  with EINVAL.
+
 - **Programs using Kitty images can delete them by cell, cursor position, column, row, layer or id range, as well as all at once or by id.** (ANTS-7034)
 
 - **After a window width change, jumping between prompts, re-running a command and folding output still use the right lines: the shell-integration marks move with the re-wrapped text.** (ANTS-7033)

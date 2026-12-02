@@ -1100,6 +1100,10 @@ private:
     std::deque<uint32_t> m_kittyImageOrder; // insertion order, oldest at front
     std::string m_kittyChunkBuffer; // For multi-chunk transmissions
     uint32_t m_kittyChunkId = 0;
+    // ANTS-7035 — image number (I=) -> the newest image given it, and the
+    // last id the terminal picked for one.
+    std::unordered_map<uint32_t, uint32_t> m_kittyNumbers;
+    uint32_t m_kittyLastAutoId = 0;
     // ANTS-5676 — the first chunk's control keys; later chunks omit them.
     inlineimage::KittyKeys m_kittyChunkParams;
     // ANTS-7203 — each stored image's virtual placements, oldest first.
@@ -1149,6 +1153,7 @@ private:
     void placeInlineImage(InlineImage &&img);
     // Drop the staged Kitty chunk transfer (buffer, id, first-chunk keys).
     void resetKittyChunk();
+    uint32_t freeKittyImageId();
     // DEC private modes 47 / 1047 / 1049, set and reset. `mode` is the one
     // that entered; only 1049 saves and restores the cursor, SGR, origin
     // and wrap. Both are no-ops when already in the requested state.

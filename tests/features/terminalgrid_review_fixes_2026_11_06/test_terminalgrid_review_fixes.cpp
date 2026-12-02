@@ -320,3 +320,39 @@ TEST(TerminalGridReviewFixes, Inv16KittyUppercaseFreesUnreferencedData) {
     s.feed(apc("a=d,d=P,x=11,y=5,q=2"));
     EXPECT_FALSE(s.hasData(2)) << "d=P kept the data of an image left unplaced";
 }
+
+// INV-17 (ANTS-7035) — Kitty image numbers. A transmission naming only I=
+// gets a fresh id, and its reply carries both; a later command naming only
+// I= acts on the newest image with that number.
+namespace {
+// The id in a reply `ESC _G i=<id>,...;<status> ESC \` ends at , or ;.
+uint32_t replyId(const std::string &reply) {
+    return static_cast<uint32_t>(std::stoul(reply.substr(5, reply.find_first_of(",;") - 5)));
+}
+}  // namespace
+
+TEST(TerminalGridReviewFixes, Inv17KittyImageNumbers) {
+    Term t;
+    const std::string small = pngBase64(4, 4);
+    t.feed(apc("a=t,f=100,I=13", small));
+    ASSERT_EQ(t.replies.size(), 1u);
+    const std::string first = t.replies.back();
+    EXPECT_EQ(first.substr(first.find_first_of(",;")), ",I=13;OK\x1b\\") << first;
+    EXPECT_NE(replyId(first), 0u) << "the image got no id";
+    t.feed(apc("a=t,f=100,I=13", small));
+    ASSERT_EQ(t.replies.size(), 2u);
+    const uint32_t newest = replyId(t.replies.back());
+    EXPECT_NE(newest, replyId(first)) << "a second image of number 13 reused the id";
+    t.feed(apc("a=p,I=13,q=2"));
+    ASSERT_EQ(t.grid.inlineImages().size(), 1u);
+    EXPECT_EQ(t.grid.inlineImages().back().kittyId, newest) << "a=p did not take the newest";
+    t.feed(apc("a=d,d=n,I=13,q=2"));
+    EXPECT_TRUE(t.grid.inlineImages().empty()) << "d=n left the placement";
+    t.feed(apc("a=t,f=100,I=7,m=1", small.substr(0, 8)));
+    t.feed(apc("m=0", small.substr(8)));
+    ASSERT_EQ(t.replies.size(), 3u);
+    EXPECT_EQ(t.replies.back().substr(t.replies.back().find_first_of(",;")), ",I=7;OK\x1b\\")
+        << "a chunked transmission lost its number";
+    t.feed(apc("a=t,f=100,i=4,I=5", small));
+    EXPECT_EQ(t.replies.back().rfind("\x1b_Gi=4,I=5;EINVAL", 0), 0u) << t.replies.back();
+}

@@ -46,7 +46,12 @@ follows the invariant.
   (column `x`), `d=y` (row `y`), `d=z` (z-index `z`) and `d=r` (image
   ids `x` to `y`), each counting a placement's cells from the cell size the
   widget reports. The uppercase form also frees the data of each image left
-  with no placement. `d=n` and `d=f` are not handled.
+  with no placement. `d=f` is not handled.
+- **INV-17** (ANTS-7035). A Kitty transmission naming its image by number
+  (`I=`) alone stores it under an id no image or placement holds, and the
+  reply carries both: `i=<id>,I=<number>`. Any other command naming only
+  `I=` acts on the newest image with that number; `d=n` and `d=N` delete
+  it. `i=` and `I=` together get `EINVAL`.
 
 ## Test
 
