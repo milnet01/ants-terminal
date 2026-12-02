@@ -109317,7 +109317,7 @@ asked for them to ship in 0.8.0.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: audit-engine.
 
-- 📋 [ANTS-6882] **Create and wire audit_run's self-freeing worker thread in one helper for the async and sync branches.**
+- ✅ [ANTS-6882] **Create and wire audit_run's self-freeing worker thread in one helper for the async and sync branches.**
   mcptoolregistry.cpp: QThread::create, deleteLater on finish, the
   queued completion connect and inFlightGuard.dismiss() appear in both
   branches; ANTS-5080 patched both. Pinned hard:
@@ -109326,36 +109326,43 @@ asked for them to ship in 0.8.0.
   must keep runAudit inside that window or the test changes; and
   test_mcp_audit_run_async pins the call texts. Group dup:862f6d0bde59.
   Lane B.
+  Shipped: startAuditWorker in mcptoolregistry.cpp starts both audit_run
+  branches' worker.
   **Layman:** Two branches start the same background worker by hand, and a past fix had to patch both.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: claude-integration.
 
-- 📋 [ANTS-6883] **Walk indie-review's admitted and counted files with one walker and one filter.**
+- ✅ [ANTS-6883] **Walk indie-review's admitted and counted files with one walker and one filter.**
   indiereviewengine.cpp: the count walk repeats the admit walk's
   inNoiseDir, isGeneratedSource and canonicalise steps but lacks the
   isIndexableFile skip, and its result is all minus admitted, so it
   can over-count. Check whether that is intended before folding. Fix:
   one walk helper with a keep-this-file predicate. Group
   dup:1b382b7891bf. Lane B.
+  Shipped: laneUncountedFiles runs collectLaneFiles with and without the
+  suffix gate. The missing isIndexableFile skip is intended
+  (indiereviewengine.h: the count isolates the suffix filter).
   **Layman:** Two file walks that should agree use different filters, so the count of skipped files can be wrong.
   Kind: fix.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: review-engines.
 
-- 📋 [ANTS-6884] **Share DocsIndex and CodebaseIndex's load-validate-refresh-write cache skeleton.**
+- ✅ [ANTS-6884] **Share DocsIndex and CodebaseIndex's load-validate-refresh-write cache skeleton.**
   DocsIndex::serve and CodebaseIndex::serve share the cache-path
   override, the INV-13/INV-14 cold-build triggers and the cache-write
   block, patched for one defect as ANTS-5103 and ANTS-5099. Fix: one
   helper over version, fromJson, toJson and a refresh callback. Pinned:
   test_mcp_docs_index (QSaveFile) and test_doc_engine_guards
   (|| !sf.commit()). Groups dup:44ff5e5d327f, dup:a59527e807e8. Lane C.
+  Shipped: IndexCache::loadRefreshWrite holds the serve sequence; new
+  DocsIndex.RefreshIsWrittenBack covers the write-back no test checked.
   **Layman:** Two indexes save and reload their caches with copied code, and the same bug had to be fixed in each separately.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: code-index-search, doc-engines.
 
-- 📋 [ANTS-6885] **Resolve a verb's project root and validate its path argument through two shared helpers.**
+- ✅ [ANTS-6885] **Resolve a verb's project root and validate its path argument through two shared helpers.**
   Sites include docs_index, doc_integrity, file_outline, read_log,
   read_region(s), apply_edits, codebase_index, doc_symbols, spec_lint,
   doc_dedup, doc_lint and ReadRegion::extractBatch. The ~global
@@ -109373,12 +109380,19 @@ asked for them to ship in 0.8.0.
   mutation_probe and build_target_for also skip ~global;
   co_change_family has no focused-tab fallback. Add them to the
   decision.
+  Shipped: resolveRootOrGlobal is shared in rcdetail. Decided
+  2026-12-02: every doc verb takes ~global (doc_symbols, spec_lint,
+  doc_dedup, doc_lint added); mutation_probe and build_target_for do
+  not, ~/.claude has nothing to build; co_change_family keeps its own
+  root model. The validatePath half is left: doc verbs already share
+  docVerbRefusal, and the other sites differ on whether an absent path
+  is an error.
   **Layman:** About a dozen commands each find the project folder and check a path in their own copy, and they disagree on whether the global-config shortcut is allowed.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: mcp-content-verbs, mcp-state-workspace.
 
-- 📋 [ANTS-6886] **Find the terminal for get_text, recent_errors and last_selection in one helper with one refusal code.**
+- ✅ [ANTS-6886] **Find the terminal for get_text, recent_errors and last_selection in one helper with one refusal code.**
   remotecontrol_terminal.cpp: cmdGetText refuses with
   mcp::refusal("not_found"); cmdRecentErrors and cmdLastSelection
   build {ok:false, code:"no_window"} by hand (read 2026-11-22). A
@@ -109386,6 +109400,8 @@ asked for them to ship in 0.8.0.
   resolveTerminalForRequest(req) returning the widget or a ready
   refusal. Changing a code is a wire change: say so in the CHANGELOG.
   Group dup:4998bfde6da1. Lane C.
+  Shipped: terminalForRequest in remotecontrol_terminal.cpp; one code
+  (no_window) and one message per case.
   **Layman:** Three commands look up the terminal in copied code and refuse a missing one with two different error codes.
   Kind: fix.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
