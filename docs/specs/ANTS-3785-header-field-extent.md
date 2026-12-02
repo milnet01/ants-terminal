@@ -78,7 +78,9 @@ scan for an absent field runs to the end of the file and can match a
 `**Status:**` line quoted inside a fenced example, which would make the writer
 rewrite inside a code fence and report success — the exact failure this spec
 exists to end. The bound is what keeps INV-7's `unrecognised_format` reachable
-instead of being accidentally suppressed by a fenced match further down.
+instead of being accidentally suppressed by a fenced match further down. Inside
+the block, a fenced line is neither a field nor the block end, as spec_lint's
+header check reads it.
 
 Within that block, a field begins on a line matching
 `^\*\*(?<name>[^*:]+):\*\*` and extends through every following line until the
@@ -327,7 +329,10 @@ implementations.
   `unrecognised_format` rather than rewriting inside the fence — the same home
   as INV-7's other refusal cases. Against an unbounded scan the fixture is
   rewritten in-fence and both legs fail, which is the mutation that makes this
-  non-vacuous.
+  non-vacuous. A fenced line inside the header block is neither a field nor the
+  block end: `SpecFieldExtent.FencedLinesInTheHeaderBlockAreSkipped` puts a
+  fenced `**Status:**` and `## ` line above the real Status and asserts the real
+  one is returned.
 
 ## 4. RAM / build cost
 
@@ -351,14 +356,6 @@ cache, no state, so no eviction policy is needed. Build cost is one added
 - **Re-wrapping the written value to 80 columns.** `setStatus` writes the
   caller's text as one line; a long status stays long until an author wraps it.
   Wrapping on write would reformat prose the caller did not ask to reformat.
-- **Full fence-masking *inside* the header block.** The header-block bound
-  (§ 2.1, INV-10) closes the fence hole at the boundary; masking would close it
-  *within* the block, and nothing in the corpus needs that — the survey tool
-  reports `fence opened inside a header block: 0`, which is the figure that
-  actually measures this (`first field inside a fence: 0` measures something
-  narrower and is not offered as evidence for it). Should a document ever open a
-  fence in its header block, `MarkdownScan::fenceMask` is the ready primitive
-  and both consumers would adopt it together.
 - **Repairing already-corrupted specs.** The survey tool reports
   `orphaned-continuation signature: 0` — no spec currently carries the shape a
   first-line-only rewrite leaves behind. `ANTS-3766` was repaired by hand on

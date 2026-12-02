@@ -41,6 +41,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`spec_log op:"append_inv"` accepts a spec whose other heading only mentions invariants, and the spec tools skip fenced examples in a spec's header and treat a `#tag` value line the same way.** (ANTS-7114)
+
 - **`doc_integrity` and the roadmap migrator read Markdown tables as GitHub does: `\\|` does not split a cell, and a divider row needs dashes in every cell.** (ANTS-7112)
 
 - **The debt sweep's **Triage with AI** prompt now explains a finding that says git could not be read: that category's results are incomplete, so check git and run the sweep again.** (ANTS-7106)

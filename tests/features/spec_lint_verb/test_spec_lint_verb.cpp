@@ -1416,6 +1416,14 @@ TEST(SpecLintVerb, Ants6972WrappedValueReadsAsTheParserReadsIt) {
                   QStringList{QStringLiteral("header_field_empty")}) << empty;
 }
 
+// ANTS-7114 — a wrapped value line starting `#tag` keeps the field open, as
+// SpecParse::endsFieldValue reads it, so a Layman line after it is absorbed.
+TEST(SpecLintVerb, Ants7114HashTagLineKeepsTheFieldOpen) {
+    EXPECT_EQ(headerKinds(withLine("(user-request-2026-10-30).\n\n**Layman:**",
+                                   "(user-request-2026-10-30),\n#ANTS-1 request.\nLayman:")),
+              QStringList{QStringLiteral("header_layman_absorbed")});
+}
+
 // A plain `Layman:` line counts too: the standards name the sentence, not one
 // markup for it. A field in a fenced example says nothing about the document.
 TEST(SpecLintVerb, Ants5511LaymanLine) {

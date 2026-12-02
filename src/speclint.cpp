@@ -626,8 +626,8 @@ bool knownStatus(const QString &value) {
 // cannot be without changing its findings. headerField returns the FIRST
 // field of one known name; this check visits EVERY field line, any name, so
 // it sees a duplicate or an unknown field. Its block end and field scan skip
-// fenced lines, which headerField's do not, so a `## ` or `**Status:**` in a
-// fenced example in the header neither ends the block nor counts as a field.
+// fenced lines, as headerField's do (ANTS-7114), so a `## ` or `**Status:**`
+// in a fenced example in the header neither ends the block nor counts as a field.
 // Its wrapped value is the next line alone, enough for the first word that
 // the Status and Kind checks read. ANTS-6972 — whether that line continues
 // the field is SpecParse::endsFieldValue, headerField's own stop rule, so the
@@ -644,7 +644,7 @@ void checkHeaderBlock(const QStringList &lines, const QVector<bool> &fence,
 
     bool layman = false;
     // ANTS-6316 — true while SpecParse would still add a line to the field
-    // above: from a field line until a blank line or a heading.
+    // above: from a field line until SpecParse::endsFieldValue ends it.
     bool inField = false;
     for (int i = 0; i < end; ++i) {
         if (isFenced(i)) continue;
@@ -657,7 +657,7 @@ void checkHeaderBlock(const QStringList &lines, const QVector<bool> &fence,
         const auto m = fieldRe.match(lines[i]);
         if (!m.hasMatch()) {
             const QString text = lines[i].trimmed();
-            if (text.isEmpty() || text.startsWith(QLatin1Char('#')))
+            if (SpecParse::endsFieldValue(lines[i]))   // ANTS-7114
                 inField = false;
             else if (inField && opts.laymanRequired &&
                      text.startsWith(QLatin1String("layman"), Qt::CaseInsensitive))

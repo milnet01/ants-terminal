@@ -62,8 +62,9 @@ struct FieldExtent {
 // shape, and spec_log's `path` routing admits any in-repo file.
 //
 // Extent terminators (spec § 2.1): a blank line, a further `^\*\*Field:\*\*`
-// marker, an ATX heading, or the block end. A LIST BULLET is deliberately not
-// one — docs/specs/ANTS-1436-roadmap-query-pagination-auto-truncate.md's continuation begins `+ ` and is prose, so
+// marker, an ATX heading, or the block end. A fenced line (MarkdownScan::
+// FenceTracker) is neither a field nor the block end (ANTS-7114). A LIST
+// BULLET is deliberately not one — docs/specs/ANTS-1436-roadmap-query-pagination-auto-truncate.md's continuation begins `+ ` and is prose, so
 // treating bullets as terminators truncates it. Only a marker at the START of
 // a line counts; an inline bold colon-run is value text.
 FieldExtent headerField(const QStringList &lines, const QString &name);
@@ -107,11 +108,14 @@ QJsonObject parseSpecBody(const QString &body);
 // scan to it, and spec_log's append_inv inserts into it, so none of them
 // disagree about which invariants exist. ANTS-6972 — a line inside a fenced
 // block (MarkdownScan::fenceMask) is neither the heading nor the end, and the
-// section ends at the next `## ` line outside one.
+// section ends at the next `## ` line outside one. ANTS-7114 — headingCount
+// is how many headings of the form that picked the section (strict, else
+// loose) lie outside it, plus its own; spec_log refuses append_inv above one.
 struct InvariantsSection {
     int headingStart = -1;
     int start        = -1;
     int end          = -1;
+    int headingCount = 0;
 };
 [[nodiscard]] InvariantsSection invariantsSection(const QString &body);
 

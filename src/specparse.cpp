@@ -40,13 +40,19 @@ FieldExtent headerField(const QStringList &lines, const QString &name) {
         QStringLiteral(R"(:\*\*\s*(.*)$)"));
 
     // Bound the search to the header block (see the header comment). The
-    // predicate is shared with docsindex.cpp — ANTS-3786.
+    // predicate is shared with docsindex.cpp — ANTS-3786. ANTS-7114 — a fenced
+    // line is neither the block end nor a field, as spec_lint's
+    // checkHeaderBlock reads the block.
+    MarkdownScan::FenceTracker tracker;
+    QVector<bool> fence;
     int limit = lines.size();
     for (int i = 0; i < lines.size(); ++i) {
-        if (isHeaderBlockEnd(lines.at(i))) { limit = i; break; }
+        fence.append(tracker.feed(lines.at(i)));
+        if (!fence.last() && isHeaderBlockEnd(lines.at(i))) { limit = i; break; }
     }
 
     for (int i = 0; i < limit; ++i) {
+        if (fence.at(i)) continue;
         const auto m = wantRe.match(lines.at(i));
         if (!m.hasMatch()) continue;
 
@@ -200,13 +206,22 @@ InvariantsSection invariantsSection(const QString &body) {
     };
 
     InvariantsSection out;
+    const QRegularExpression *form = &hdrRe;
     int hdr = firstLine(hdrRe, 0);
-    if (hdr < 0) hdr = firstLine(hdrLooseRe, 0);
+    if (hdr < 0) {
+        form = &hdrLooseRe;
+        hdr = firstLine(hdrLooseRe, 0);
+    }
     if (hdr < 0) return out;
     out.headingStart = lineStart.at(hdr);
     out.start        = lineStart.at(hdr) + static_cast<int>(lines.at(hdr).size());
     const int next = firstLine(nextHdrRe, hdr + 1);
     out.end = next >= 0 ? lineStart.at(next) : static_cast<int>(body.size());
+    // ANTS-7114 — a heading of the same form outside the section is a rival.
+    out.headingCount = 1;
+    if (next >= 0)
+        for (int i = firstLine(*form, next); i >= 0; i = firstLine(*form, i + 1))
+            ++out.headingCount;
     return out;
 }
 

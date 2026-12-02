@@ -1369,6 +1369,36 @@ TEST(McpSpecLog, Ants6972AppendInvSkipsAFencedInvariantsExample) {
     EXPECT_LT(at, one.content.indexOf(QStringLiteral("## 4. Next")));
 }
 
+// ANTS-7114 — the more-than-one guard counts the headings invariantsSection
+// chooses between, so a heading that only mentions the word is not a second
+// Invariants section. Two real ones still refuse.
+TEST(McpSpecLog, Ants7114AppendInvGuardCountsRealSectionsOnly) {
+    const QString spec = QStringLiteral(
+        "# ANTS-9 — t\n"
+        "\n"
+        "## At a glance — invariants\n"
+        "\n"
+        "Prose.\n"
+        "\n"
+        "## Invariants (testable)\n"
+        "\n"
+        "- **INV-1** — real.\n"
+        "\n"
+        "## 4. Next\n");
+    const auto r = SpecLog::appendInv(spec, QStringLiteral("INV-2"),
+                                      QStringLiteral("x"), QString());
+    ASSERT_TRUE(r.ok) << r.error.toStdString();
+    const int at = r.content.indexOf(QStringLiteral("- **INV-2** — x."));
+    EXPECT_GT(at, r.content.indexOf(QStringLiteral("- **INV-1** — real.")));
+    EXPECT_LT(at, r.content.indexOf(QStringLiteral("## 4. Next")));
+
+    const QString twice = spec + QStringLiteral("\n## Invariants\n\n- **INV-3** — y.\n");
+    const auto dup = SpecLog::appendInv(twice, QStringLiteral("INV-4"),
+                                        QStringLiteral("x"), QString());
+    EXPECT_FALSE(dup.ok);
+    EXPECT_EQ(dup.code, QStringLiteral("unrecognised_format"));
+}
+
 // ANTS-5100 — append_loop's section scan honours fences: a `## ` line inside
 // a fenced block in the loop log does not end the section, so the table below
 // it is still found.

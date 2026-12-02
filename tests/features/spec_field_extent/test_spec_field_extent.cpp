@@ -151,6 +151,26 @@ TEST(SpecFieldExtent, SearchIsBoundedToHeaderBlock) {
         << "a fenced example below the header block is not this doc's Status";
 }
 
+// ANTS-7114 (INV-10) — a fenced example inside the header block is neither a
+// field nor the block end, as spec_lint's checkHeaderBlock reads it.
+TEST(SpecFieldExtent, FencedLinesInTheHeaderBlockAreSkipped) {
+    const auto e = SpecParse::headerField(
+        lines("# T\n"
+              "\n"
+              "```\n"
+              "**Status:** example.\n"
+              "## not a heading\n"
+              "```\n"
+              "\n"
+              "**Status:** draft.\n"
+              "\n"
+              "## 1. Body\n"),
+        QStringLiteral("Status"));
+    ASSERT_TRUE(e.found());
+    EXPECT_EQ(e.line, 7);
+    EXPECT_EQ(e.value, QStringLiteral("draft."));
+}
+
 // T7 (INV-6) — one implementation across the two consumers § 2.2 names. The
 // POSITIVE half is load-bearing: an absence-only scrape passes against a
 // hand-rolled startsWith("**Status:**") that never adopted the shared rule.

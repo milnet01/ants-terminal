@@ -738,18 +738,6 @@ EditResult appendInv(const QString &content, const QString &invId,
     bool ewn = false;
     QStringList lines = toLines(content, ewn);
 
-    // RC-30 (audit 2026-09-26) — appendLoop's ANTS-3651 guard, for the same
-    // reason: two Invariants sections are ambiguous, and appending to the
-    // first would bury the defect one bullet deeper.
-    if (countSectionHeadings(lines, QStringLiteral("Invariants")) > 1) {
-        return fail(QStringLiteral("unrecognised_format"),
-                    QStringLiteral(
-                        "spec_log: this file holds more than one "
-                        "\"## Invariants\" section, so append_inv cannot tell "
-                        "which one the bullet belongs in. Merge them into a "
-                        "single section and retry."));
-    }
-
     // ANTS-6972 — the bullet goes into the section the duplicate guard below
     // reads: SpecParse::invariantsSection, the one definition (user decision
     // 2026-09-14).
@@ -758,6 +746,19 @@ EditResult appendInv(const QString &content, const QString &invId,
     if (invSec.start < 0) {
         return fail(QStringLiteral("unrecognised_format"),
                     QStringLiteral("spec_log: no Invariants section found"));
+    }
+    // RC-30 (audit 2026-09-26) — appendLoop's ANTS-3651 guard, for the same
+    // reason: two Invariants sections are ambiguous, and appending to the
+    // first would bury the defect one bullet deeper. ANTS-7114 — counted as
+    // invariantsSection chooses, so a heading that only mentions the word is
+    // not a second section.
+    if (invSec.headingCount > 1) {
+        return fail(QStringLiteral("unrecognised_format"),
+                    QStringLiteral(
+                        "spec_log: this file holds more than one "
+                        "\"## Invariants\" section, so append_inv cannot tell "
+                        "which one the bullet belongs in. Merge them into a "
+                        "single section and retry."));
     }
     const int hdr = static_cast<int>(
         content.left(invSec.headingStart).count(QLatin1Char('\n')));
