@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7237 -->
+<!-- ants-roadmap-id-high-water: ANTS=7238 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -101880,7 +101880,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-7203 build 2026-12-02.
   Lanes: terminal-grid, terminal-widget.
 
-- 📋 [ANTS-7231] **Debt sweep's stale type-comment check reports a type named in a comment but nowhere in the code.**
+- ✅ [ANTS-7231] **Debt sweep's stale type-comment check reports a type named in a comment but nowhere in the code.**
   detectStaleTypeComments looks each comment token up in the whole-project
   source blob, and that blob holds the scanned file's own comments. So a
   token always resolves and the detector reports nothing unless the file
@@ -101900,6 +101900,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Waiting-on: user (fix and narrow the check to CamelCase names, about one
   useful finding in ten, or remove the check, which has never reported
   anything?, 2026-12-02)
+  User decision 2026-12-02: remove the check. Done.
   **Layman:** A debt-sweep check meant to catch comments naming code that no longer exists never reports anything.
   Kind: fix.
   Source: self-found-2026-12-02 (ANTS-7030 fix).
@@ -101934,6 +101935,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   checking ANTS-7037). Keeping coloured spaces costs rows: a full-width
   coloured bar would wrap into two rows when the window narrows. Needs a
   decision on which is wanted, and a look at what Kitty and xterm do.
+  User decision 2026-12-02: leave as an idea; build only if the loss is
+  noticed.
   **Layman:** Resizing the window wipes the colour from the empty right-hand part of a coloured line, such as a full-width bar.
   Kind: fix.
   Source: self-found-2026-12-02 (ANTS-7037 check).
@@ -101960,6 +101963,17 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: self-found-2026-12-02 (ANTS-7233 spec_lint).
   Lanes: hook-pack.
+
+- 📋 [ANTS-7238] **ANTS-1113's spec cites a mainwindow.cpp line past the file's end and a docs/audit-allowlist.md that does not exist.**
+  check-doc.py on docs/specs/ANTS-1113-fold-debt-sweep-into-project.md
+  (2026-12-02): mainwindow.cpp:3696-3700 (file has 3507 lines), and
+  docs/audit-allowlist.md named four times (absent; ADR-0003 deferred it).
+  Replace the line citation with the symbol it meant; say the allowlist file
+  is unbuilt or drop the mentions.
+  **Layman:** A design document points at a code line and a file that are no longer there.
+  Kind: doc-fix.
+  Source: self-found-2026-12-02 (ANTS-7231 doc check).
+  Lanes: review-engines.
 
 ### Readability (2026-11-06 review)
 
