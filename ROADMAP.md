@@ -70976,7 +70976,7 @@ minor tag (next: pre-0.8.0).
   Kind: fix.
   Source: push gate 2026-12-02.
 
-- 📋 [ANTS-7213] **Declare roadmap_log's op-only arguments in its tools/list schema, so Code Mode clients can call create_section and link.**
+- ✅ [ANTS-7213] **Declare roadmap_log's op-only arguments in its tools/list schema, so Code Mode clients can call create_section and link.**
   The wire schema declares 19 arguments. create_section (after_section,
   level, title, intro_body), link (targets, type), dry_run and others are
   named only in tool_info. Every schema sets additionalProperties:false
@@ -70989,6 +70989,8 @@ minor tag (next: pre-0.8.0).
   keeps the full text. Replaces the 2026-10-16 ANTS-5725 choice to leave
   them off. Measured cost: about 870 bytes on the three always-loaded
   verbs, about 2.1 KB more when roadmap_log and roadmap_query load.
+  Shipped 2026-12-02. Hidden arguments go on the wire by name and type;
+  tool_info keeps the text.
   **Layman:** Some roadmap actions could not be used from Claude Code because their options were hidden from it.
   Kind: fix.
   Source: session 374, 2026-12-02.
