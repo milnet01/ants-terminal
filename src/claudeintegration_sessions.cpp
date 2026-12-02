@@ -102,7 +102,6 @@ void ClaudeIntegration::setShellPid(pid_t pid) {
         // to a tab whose Claude session is in plan mode but whose
         // transcript-tail window doesn't include the permission-mode
         // event would silently drop the "plan mode" indicator.
-        // 0.7.54 (2026-04-27 indie-review).
         if (m_shellPid > 0) m_planModeByPid[m_shellPid] = m_planMode;
 
         m_state = ClaudeState::NotRunning;
@@ -1333,7 +1332,7 @@ static QString extractCwdFromTranscript(const QString &transcriptPath) {
     QFile file(transcriptPath);
     if (!file.open(QIODevice::ReadOnly)) return {};
 
-    // 0.7.52 (2026-04-27 indie-review HIGH) — cap the per-record read. The
+    // Cap the per-record read. The
     // transcript is a JSONL file written by Claude Code; pathological /
     // corrupted input could put a multi-GiB single line at the head and
     // OOM the process before we get to the early-return cap. ANTS-5089 —

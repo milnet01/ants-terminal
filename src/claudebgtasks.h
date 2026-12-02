@@ -120,7 +120,7 @@ public:
     void setProcessStartMs(qint64 ms);
 
 public slots:
-    // 0.7.55 (2026-04-27 indie-review) — lightweight liveness sweep,
+    // Lightweight liveness sweep,
     // separate from rescan(). Walks m_tasks only and updates the
     // `finished` flag based on whether each task's output file exists. NO
     // transcript reparse — costs N stat() calls instead of a

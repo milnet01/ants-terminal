@@ -789,7 +789,7 @@ bool commentSuppresses(const QString &commentText, const QString &ruleId) {
 
     // Pull out anything that looks like a rule-id list.
     //
-    // 0.7.55 (2026-04-27 indie-review) — terminator class previously
+    // Terminator class previously
     // included `-`, which collides with the rule-id charset (rule IDs
     // commonly contain hyphens, e.g. `bash-c-non-literal`,
     // `google-cloud-credentials`). The non-greedy body match would

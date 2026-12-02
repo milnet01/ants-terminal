@@ -220,7 +220,7 @@ public:
     // argv[1..]. Returns 0 if no such child exists or if /proc isn't
     // mounted. Stateless, safe to call from any thread.
     //
-    // 0.7.57 (2026-04-30 indie-review ANTS-1048) — extracted from
+    // Extracted from
     // ClaudeIntegration::pollClaudeProcess and
     // ClaudeTabTracker::detectClaudeChild, which carried two near-
     // identical copies of this walk. Rule of three (two near-identical
@@ -810,7 +810,7 @@ private:
     QStringList m_editedFiles;   // ANTS-6914
     bool m_planMode = false;
     bool m_auditing = false;
-    // 0.7.54 (2026-04-27 indie-review) — per-shellPid plan-mode cache.
+    // Per-shellPid plan-mode cache.
     // setShellPid(pid) used to reset m_planMode unconditionally on tab
     // switch, then rely on the next pollClaudeProcess parse to re-derive
     // it. If the new tab's transcript-tail window didn't include the

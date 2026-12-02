@@ -131,10 +131,9 @@ std::vector<Cell> TerminalGrid::takeBlankedCellsRow() {
 
 // Only http/https/mailto links are honoured; every hyperlink path calls
 // this. A hostile program could otherwise emit `javascript:` / `data:` /
-// `vnc:` and get Ctrl+click activation via QDesktopServices. 0.7.52
-// (2026-04-27 indie-review HIGH) removed `file:` (`xdg-open
-// file:///foo.desktop` autoexecutes via the desktop's .desktop handler)
-// and `ftp:` (plaintext-credential exfil).
+// `vnc:` and get Ctrl+click activation via QDesktopServices. `file:` is
+// excluded (`xdg-open file:///foo.desktop` autoexecutes via the desktop's
+// .desktop handler), and so is `ftp:` (plaintext-credential exfil).
 namespace {
 bool isAllowedHyperlinkScheme(const std::string &uri) {
     const auto colonPos = uri.find(':');

@@ -18,7 +18,7 @@
 
 using namespace auditdialogdetail;
 
-// 0.7.52 (2026-04-27 indie-review CRITICAL) — atomic write + 0600 perms.
+// Atomic write + 0600 perms.
 // Both reports may carry secrets surfaced by gitleaks / secrets_scan rules
 // (the whole point of those checks is to find leaked tokens); persisting
 // one world-readable would just relocate the leak. QSaveFile + commit

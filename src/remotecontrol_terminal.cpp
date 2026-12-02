@@ -830,7 +830,7 @@ QJsonDocument RemoteControl::cmdLaunch(const QJsonObject &req) {
     //      it's the lower-level building block; launch is the sugar
     //      that "just works" for the common case.
     //
-    // 0.7.52 (2026-04-27 indie-review HIGH) — `command` is routed
+    // `command` is routed
     // through filterControlChars by default, identical to send-text.
     // Without this, a same-UID attacker reaching the rc socket gets
     // ESC-sequence / bracketed-paste / OSC 52 injection via launch
@@ -880,7 +880,7 @@ QJsonDocument RemoteControl::cmdNewTab(const QJsonObject &req) {
     //     (matches send-text). Otherwise `command` is filtered
     //     identically to send-text — see cmdLaunch for rationale.
     //
-    // 0.7.52 (2026-04-27 indie-review HIGH) — `command` is routed
+    // `command` is routed
     // through filterControlChars by default, identical to send-text.
     const QString cwd     = req.value("cwd").toString();
     const QString command = req.value("command").toString();

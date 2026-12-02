@@ -301,7 +301,7 @@ ClaudeStatusBarController::ClaudeStatusBarController(QStatusBar *statusBar,
     m_statusLabel = new QLabel(m_statusBar);
     m_statusLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
     m_statusLabel->setStyleSheet(statusLabelStyle(QStringLiteral("gray")));
-    // 0.7.54 (2026-04-27 indie-review WCAG) — accessible name for the
+    // Accessible name for the
     // status-bar Claude session label. The visible text already carries
     // the state (e.g. "Claude: thinking…"), but screen readers benefit
     // from a stable accessibleName that doesn't change with the visible
@@ -1456,7 +1456,7 @@ void ClaudeStatusBarController::apply() {
     m_statusLabel->setToolTip(tip);
     m_statusLabel->setText(shown);
     m_statusLabel->setStyleSheet(statusLabelStyle(color.name()));
-    // 0.7.54 (2026-04-27 indie-review WCAG) — keep the accessible
+    // Keep the accessible
     // description in sync with the visible state. Screen readers
     // announce accessibleName + accessibleDescription on focus, so
     // colour-only state encoding is no longer the sole signal.

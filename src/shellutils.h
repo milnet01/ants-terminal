@@ -10,7 +10,7 @@
 // empty strings become ''. Strings made entirely of safe characters are
 // returned as-is so ordinary paths don't accumulate cosmetic quoting.
 //
-// 0.7.57 (2026-04-30 indie-review HIGH ANTS-1047) — switched from a
+// Switched from a
 // denylist regex to a whitelist. The previous denylist
 // `[\s'"\\$`!#&|;(){}]` missed glob wildcards (`*`, `?`), redirection
 // (`<`, `>`), and bracket-expansion specials (`[`, `]`), so a path

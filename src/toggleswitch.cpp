@@ -19,7 +19,7 @@ ToggleSwitch::ToggleSwitch(QWidget *parent)
     m_anim = new QPropertyAnimation(this, "thumbX", this);
     m_anim->setDuration(150);
     m_anim->setEasingCurve(QEasingCurve::InOutCubic);
-    // 0.7.54 (2026-04-27 indie-review WCAG) — accessibility plumbing.
+    // Accessibility plumbing.
     // Without an accessibleName the screen reader announces the widget
     // as "QAbstractButton" with no semantic context. Callers should
     // also set their own accessibleName via setAccessibleName when
@@ -60,7 +60,7 @@ void ToggleSwitch::paintEvent(QPaintEvent *) {
     p.drawEllipse(m_thumbX, (kH - kThumb) / 2, kThumb, kThumb);
 }
 
-// 0.7.54 (2026-04-27 indie-review WCAG) — fire StateChanged accessibility
+// Fire StateChanged accessibility
 // events so AT-SPI / UIAutomation consumers (Orca on Linux, NVDA on
 // Windows, VoiceOver on macOS) get a notification when the toggle
 // flips. Without this, the screen reader reads the new state only on

@@ -100,7 +100,7 @@ void AiDialog::resetTransient() {
 
 void AiDialog::setConfig(const QString &endpoint, const QString &apiKey,
                           const QString &model, int contextLines) {
-    // 0.7.52 (2026-04-27 indie-review HIGH) — scheme allowlist on the
+    // Scheme allowlist on the
     // configured AI endpoint. The dialog routes user prompts + terminal
     // context (potentially carrying secrets, file paths, command output)
     // to whatever URL is here. Only http/https are network schemes Qt

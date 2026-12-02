@@ -1528,7 +1528,7 @@ void MainWindow::setupStatusWidgets() {
     m_statusGitBranch = new QLabel(this);
     m_statusGitBranch->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
     m_statusGitBranch->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    // 0.7.54 (2026-04-27 indie-review) — accessible name for screen
+    // Accessible name for screen
     // readers. Powerline glyph in front of the branch name reads as
     // an unrecognised codepoint; the accessible name overrides that
     // with semantic text. Description updates dynamically via

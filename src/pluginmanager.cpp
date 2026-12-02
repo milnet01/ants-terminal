@@ -359,7 +359,7 @@ void PluginManager::healthTick() {
     }
 }
 
-// 0.7.53 (2026-04-27 indie-review HIGH) — canonical permission allow-
+// Canonical permission allow-
 // list. The manifest schema only recognises permissions the engine
 // actually gates on (luaengine.cpp `hasPermission(...)` call sites).
 // Anything else in the manifest's `permissions` array is silently
@@ -596,7 +596,7 @@ void PluginManager::loadPlugin(const PluginInfo &info) {
             if (!saved.contains(p)) { needsPrompt = true; break; }
         }
         if (needsPrompt && m_permissionPrompt) {
-            // 0.7.53 (2026-04-27 indie-review HIGH) — intersect the
+            // Intersect the
             // prompt result with the requested set. The user-facing
             // prompt CAN return more permissions than the manifest
             // asked for (e.g. a buggy implementation that returns

@@ -28,8 +28,7 @@ Near misses are **advisory**:
 - They do not change what corroboration means. Corroboration is a claim about
   agreement, so promoting a group is something a caller opts into (below),
   never something a run does on its own.
-- The envelope omits every near-miss field when there are none, so a run with
-  no near misses is byte-identical to before.
+- The envelope omits every near-miss field when there are none.
 
 `lineSlop` (`line_slop` at the verb) is the opt-in other half. When > 0,
 citations in one file within that many lines are grouped and a group with

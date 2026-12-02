@@ -85,7 +85,7 @@ void ClaudeBgTaskTracker::setProcessStartMs(qint64 ms) {
     if (replaceTasks(finalize(m_acc, m_processStartMs))) emit tasksChanged();
 }
 
-// 0.7.55 (2026-04-27 indie-review) — liveness sweep without reparse.
+// Liveness sweep without reparse.
 // Walks m_tasks and flips `finished` when the output file is gone. Same
 // rule as finalize's liveness pass (outputGone), but skips the transcript
 // walk — the status-bar 2 s timer calls this instead of rescan() so every

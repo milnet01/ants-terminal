@@ -16,8 +16,7 @@ Two prior attempts failed:
   Qt6's stylesheet engine loads `image: url(...)` via `QPixmap(<path>)`,
   which has **no `data:` scheme support** — the glyph drew nothing AND
   suppressed the platform fallback, leaving a blank × on every theme.
-  Verified by headless probe 2026-06-11 (see `INVESTIGATION_tab_close_x.md`
-  at repo root): data-URI rule → 0 glyph pixels; `image:none` → 0; no
+  Verified by headless probe 2026-06-11: data-URI rule → 0 glyph pixels; `image:none` → 0; no
   rule (platform default) → 388; real on-disk `.svg` → 104. The locking
   test was source-grep only, so it stayed green over a dead feature.
 

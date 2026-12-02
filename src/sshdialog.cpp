@@ -131,7 +131,7 @@ QStringList SshBookmark::sanitizeExtraArgs(const QString &extraArgs,
         return false;
     };
 
-    // 0.7.52 (2026-04-27 indie-review HIGH) — quote-aware tokenisation.
+    // Quote-aware tokenisation.
     // The previous regex split on whitespace silently fractured quoted
     // arguments, which let `-o "ProxyCommand=…"` slip past the
     // dangerous-key check (the leading quote attaches to "ProxyCommand,
@@ -416,7 +416,7 @@ void SshDialog::onQuickConnect() {
         input = input.mid(atIdx + 1);
     }
 
-    // 0.7.54 (2026-04-27 indie-review) — IPv6 host parsing. The naive
+    // IPv6 host parsing. The naive
     // `indexOf(':')` split mangled `[2001:db8::1]:2222` because the
     // first colon is INSIDE the bracketed address, not the
     // host/port separator. Per RFC 3986 §3.2.2, IPv6 literals MUST
