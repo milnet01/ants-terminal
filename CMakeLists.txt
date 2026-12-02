@@ -272,8 +272,7 @@ find_package(LayerShellQt CONFIG QUIET)
 #      report on a 12-core box: `nproc/2` (= 6 jobs) was still pegging
 #      enough cores to starve the desktop session's UI thread. `nproc/4`
 #      (= 3 jobs on a 12-core / 4 jobs on a 16-core) leaves 9+ cores free
-#      for everything outside the build. Below 4 cores the cap is nproc
-#      itself (see the branch below). Each Qt-bloated cc1plus is
+#      for everything outside the build. Each Qt-bloated cc1plus is
 #      200-300 MiB and concurrent links are even heavier; `link_pool=1`
 #      serialises the bundle linker steps — link is the heaviest single
 #      process and the one most likely to swap.
@@ -311,10 +310,6 @@ ProcessorCount(_ANTS_NPROC)
 # pool depth of 0 as unlimited; fall back to the formula's floor of 2.
 if(_ANTS_NPROC EQUAL 0)
     set(_ANTS_COMPILE_CAP 2)
-elseif(_ANTS_NPROC LESS 4)
-    # Kept from the first formula, nproc - 2 (ANTS-1217), which fell to 1 or
-    # below under 4 cores. So a 1-core host gets 1 job, not the floor of 2.
-    set(_ANTS_COMPILE_CAP ${_ANTS_NPROC})
 else()
     math(EXPR _ANTS_COMPILE_CAP "${_ANTS_NPROC} / 4")
     if(_ANTS_COMPILE_CAP LESS 2)
@@ -326,7 +321,7 @@ endif()
 # runner: peak RSS per ASan compile measured 2.0 GB (claudeintegration.cpp)
 # and 1.4 GB (mainwindow.cpp) on 2026-09-28. Empty keeps the formula above.
 set(ANTS_COMPILE_POOL "" CACHE STRING
-    "Concurrent compile invocations cap (Ninja JOB_POOLS); empty = nproc under 4 cores, else max(2, nproc/4)")
+    "Concurrent compile invocations cap (Ninja JOB_POOLS); empty = max(2, nproc/4)")
 if(NOT ANTS_COMPILE_POOL STREQUAL "")
     if(NOT ANTS_COMPILE_POOL MATCHES "^[1-9][0-9]*$")
         message(FATAL_ERROR "ANTS_COMPILE_POOL must be a positive integer, got '${ANTS_COMPILE_POOL}'")
