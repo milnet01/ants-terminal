@@ -1013,8 +1013,8 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         // current only while its own box is on. The signal includes
         // just-shipped items via CHANGELOG [Unreleased]; without the gate, ✅
         // bullets slip through the Current preset, which excludes ShowDone.
-        const bool closedAndOff = row >= 0 && !statusOk
-            && !RoadmapParse::statusByGlyph(rec.status)->open;
+        const RoadmapParse::LifecycleStatus *ls = RoadmapParse::statusByGlyph(rec.status);
+        const bool closedAndOff = row >= 0 && !statusOk && ls && !ls->open;
         const bool isCur = wantCurrent && isCurrent(rec.body) && !closedAndOff;
         if (!statusOk && !isCur) return false;
 
@@ -1597,10 +1597,10 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
             // File title (large heading), on every tab, followed by the
             // per-status totals in the count columns' order (ANTS-6960).
             QString totalsText;
-            for (size_t i = 0; i < kStatusRows; ++i)
+            for (size_t s = 0; s < kStatusRows; ++s)
                 totalsText += QStringLiteral("&nbsp;&nbsp;&nbsp;%1&nbsp;%2")
-                                  .arg(QString::fromUtf8(kFilterRows[i].glyph))
-                                  .arg(totals.byStatus[i]);
+                                  .arg(QString::fromUtf8(kFilterRows[s].glyph))
+                                  .arg(totals.byStatus[s]);
             emitFullRow(QStringLiteral("<a name=\"%1\"></a>").arg(anchor)
                         + QStringLiteral("<h1>") + applyInline(hText)
                         + QStringLiteral("<span class=\"rm-totals\">%1</span>")

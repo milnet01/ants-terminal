@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7200 -->
+<!-- ants-roadmap-id-high-water: ANTS=7201 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -101553,6 +101553,17 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: test.
   Source: in-session-2026-12-01 (session 365 push gate).
   Lanes: tests.
+
+- 📋 [ANTS-7201] **Clear the two compiler warnings in roadmapdialog.cpp: a shadowed loop index and a possible null dereference.**
+  renderCardsHtml: the per-status totals loop declares `size_t i` inside the
+  outer `for (int i …)` over lines (-Wshadow=compatible-local). The row filter
+  lambda dereferences RoadmapParse::statusByGlyph(rec.status) without a null
+  check (-Wnull-dereference); row >= 0 implies a match, which the compiler
+  cannot see. Both print whenever roadmapdialog.cpp recompiles.
+  **Layman:** The build prints two warnings about the roadmap window's code; neither changes what it does, and both hide new warnings.
+  Lanes: roadmap-dialog.
+  Kind: fix.
+  Source: self-found-2026-12-02 (ANTS-6877 gate).
 
 ### Readability (2026-11-06 review)
 
