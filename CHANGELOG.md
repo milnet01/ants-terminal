@@ -14,6 +14,11 @@ for security-relevant changes.
 
 ### Added
 
+- **Programs can set the mouse pointer shape with OSC 22** (ANTS-7239)
+  A program can ask for a hand, crosshair or other pointer over its own
+  buttons, using the names xterm and kitty accept. The pointer returns to
+  the I-beam at the next prompt or on a terminal reset.
+
 - **Ants draws Kitty images placed by Unicode placeholders, so Claude Code and the cc-intelligent-ui plugin show pictures in answers.** (ANTS-7203)
   Programs can also send a Kitty image as a file path (`t=f`, `t=t`), and
   read the cell size in pixels from the terminal size. New tabs set

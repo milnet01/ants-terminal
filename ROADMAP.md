@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7238 -->
+<!-- ants-roadmap-id-high-water: ANTS=7239 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -67859,6 +67859,21 @@ for the rotation contract.
   exit-code-mismatched HMACs. See
   [CHANGELOG.md §0.6.31](CHANGELOG.md#0631--2026-04-17).
   Kind: implement.
+
+- ✅ [ANTS-7239] **A program can set the mouse pointer shape with OSC 22.**
+  Asked for a hand over the cc-intelligent-ui plugin's Copy button
+  (2026-12-02). Claude Code sends no OSC 22 today and its plugin
+  surface API has no pointer setter, so the hand appears only once
+  Claude Code sends it; the user is asking Anthropic.
+  Scope: `22;name` with CSS or X11 names, a comma list, `=` prefix;
+  an empty name restores the I-beam; RIS and OSC 133 A reset it.
+  Kitty's push, pop and query forms are out of scope.
+  Shipped 099ccd70 (2026-12-02). The Copy-button hand waits on Claude
+  Code sending OSC 22; the user is asking Anthropic.
+  **Layman:** A program running in the terminal can ask for a hand pointer over its buttons, as the Intelligent UI copy button needs.
+  Kind: feature.
+  Source: user-request-2026-12-02.
+  Lanes: terminal-grid, terminal-widget.
 
 ### 🔌 Plugins — trigger system
 
