@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7214 -->
+<!-- ants-roadmap-id-high-water: ANTS=7218 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -70999,6 +70999,42 @@ minor tag (next: pre-0.8.0).
   **Layman:** Text printed in the first instant after the terminal opens could vanish when the window took its proper size.
   Kind: fix.
   Source: ANTS-7205 investigation, 2026-12-02.
+
+- 📋 [ANTS-7215] **Keep a per-tab history of Claude Code permission checks: allowed, asked or denied, and which agent asked.**
+  Today the status bar shows only the prompt waiting now. Record each check (tool, target, outcome, time,
+  main chat or helper agent) for the tab's session, and open the list from the tab's Claude indicator.
+  Idea from claude-flightdeck (MIT, scasella), written as Ants code; no code copied. Data: the Claude Code hooks Ants installs and the session transcript, not a Claude Code mod.
+  Hot reload: the design states how it reaches a running terminal.
+  **Layman:** See every permission Claude asked for in a tab, and what happened to each.
+  Kind: feature.
+  Source: claude-flightdeck review, user 2026-12-02.
+
+- 📋 [ANTS-7216] **Show a one-line summary of Claude's last reply: time taken, files edited, errors and cost.**
+  Built from the turn's transcript entries when the reply ends; shown on the status bar with a popup for detail.
+  Reuses the turn duration and session cost Ants already reads.
+  Idea from claude-flightdeck (MIT, scasella), written as Ants code; no code copied. Data: the Claude Code hooks Ants installs and the session transcript, not a Claude Code mod.
+  Hot reload: the design states how it reaches a running terminal.
+  **Layman:** After each Claude reply, see at a glance how long it took, what it changed and what it cost.
+  Kind: feature.
+  Source: claude-flightdeck review, user 2026-12-02.
+
+- 📋 [ANTS-7217] **Show how many times the chat has been compacted beside the context gauge.**
+  Count compaction boundaries in the transcript (session_cost already reads them) and show the count on the gauge
+  and in its tooltip.
+  Idea from claude-flightdeck (MIT, scasella), written as Ants code; no code copied. Data: the Claude Code hooks Ants installs and the session transcript, not a Claude Code mod.
+  Hot reload: the design states how it reaches a running terminal.
+  **Layman:** See how often a long chat has been squeezed to fit, next to the context meter.
+  Kind: feature.
+  Source: claude-flightdeck review, user 2026-12-02.
+
+- 📋 [ANTS-7218] **Add a helper-agent panel: one card per running agent with what it is doing.**
+  Builds on the background-task tracking (claudebgtasks). Cards show agent type, current tool and run time;
+  many agents fold into compact rows.
+  Idea from claude-flightdeck (MIT, scasella), written as Ants code; no code copied. Data: the Claude Code hooks Ants installs and the session transcript, not a Claude Code mod.
+  Hot reload: the design states how it reaches a running terminal.
+  **Layman:** Watch each of Claude's helper agents work, in its own card.
+  Kind: feature.
+  Source: claude-flightdeck review, user 2026-12-02.
 
 ### 🐛 Regressions + UX gaps reported post-0.7.55 (user, 2026-04-28)
 
