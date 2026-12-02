@@ -7,6 +7,7 @@
 // Invariant 5 — source: shutdown() clears lua_sethook before lua_close.
 // Invariant 6 — source: string.dump removal is scoped to the string
 //               table, not a blanket global nil.
+// Invariant 7 — the sandbox is an allowlist, closed by default (ANTS-1268).
 // Invariant 8 — loadScript leaves nothing on the Lua stack (ANTS-7007).
 //
 // Links against src/luaengine.cpp + Lua 5.4. Runs without Qt GUI.
