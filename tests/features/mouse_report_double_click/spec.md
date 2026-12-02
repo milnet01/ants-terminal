@@ -20,5 +20,6 @@ The test builds a real widget, prints a word, and sends it a double-click.
 
 ## Not covered
 
-The report bytes `sendMouseEvent` writes need a live PTY, which this test
-has none of.
+The report a double-click sends: `sendMouseEvent` returns before encoding
+when the widget has no PTY, and this test has none. The encoding itself is
+tested in `tests/features/mouse_report_encoding`.
