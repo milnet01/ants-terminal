@@ -356,3 +356,22 @@ TEST(TerminalGridReviewFixes, Inv17KittyImageNumbers) {
     t.feed(apc("a=t,f=100,i=4,I=5", small));
     EXPECT_EQ(t.replies.back().rfind("\x1b_Gi=4,I=5;EINVAL", 0), 0u) << t.replies.back();
 }
+
+// INV-18 (ANTS-7232) — a Kitty placement given one side in cells takes the
+// other from the image's aspect ratio. With 10x20-pixel cells, a 40x20-pixel
+// image given r=2 is 40 px tall, so 80 px (8 cells) wide; given c=4 it is
+// 40 px wide, so 20 px (1 cell) tall.
+TEST(TerminalGridReviewFixes, Inv18KittyOneSideFollowsAspectRatio) {
+    const auto placed = [](const std::string &keys, bool cellKnown) {
+        Term t;
+        if (cellKnown) t.grid.setCellPixelSize(10, 20);
+        t.feed(apc("a=T,f=100,q=2," + keys, pngBase64(40, 20)));
+        EXPECT_EQ(t.grid.inlineImages().size(), 1u);
+        const InlineImage im = t.grid.inlineImages().empty() ? InlineImage{} : t.grid.inlineImages().back();
+        return std::tuple(im.cellWidth, im.cellHeight, im.pixelSized);
+    };
+    EXPECT_EQ(placed("r=2", true), std::tuple(8, 2, false)) << "r= alone";
+    EXPECT_EQ(placed("c=4", true), std::tuple(4, 1, false)) << "c= alone";
+    EXPECT_EQ(placed("c=3,r=5", true), std::tuple(3, 5, false)) << "both given";
+    EXPECT_EQ(placed("r=2", false), std::tuple(40, 20, true)) << "no cell size: pixel size kept";
+}

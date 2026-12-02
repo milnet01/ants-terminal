@@ -4147,15 +4147,27 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
             // overflow downstream pixel-byte math. Negative values
             // also collapse to 0 — safeStoi already returns the
             // default on parse failure, but the upper bound was open.
-            if (params.count('c')) {
-                int v = safeStoi(params['c']);
-                img.cellWidth = std::clamp(v, 0, MAX_IMAGE_DIM);
+            const bool hasC = params.count('c') > 0;
+            const bool hasR = params.count('r') > 0;
+            const int c = hasC ? std::clamp(safeStoi(params['c']), 0, MAX_IMAGE_DIM) : 0;
+            const int r = hasR ? std::clamp(safeStoi(params['r']), 0, MAX_IMAGE_DIM) : 0;
+            // ANTS-7232 — given one side in cells, the other follows the
+            // image's aspect ratio, rounded up to whole cells, as in Kitty.
+            // That needs the cell size in pixels; until the widget reports
+            // it, the image keeps its pixel size.
+            const int64_t cellW = m_cellPixelWidth, cellH = m_cellPixelHeight;
+            const int64_t imgW = displayImg.width(), imgH = displayImg.height();
+            const auto cellsFor = [](int64_t num, int64_t den) {
+                return static_cast<int>(std::clamp<int64_t>((num + den - 1) / den, 1, MAX_IMAGE_DIM));
+            };
+            if (hasC && hasR) {
+                img.cellWidth = c;
+                img.cellHeight = r;
                 img.pixelSized = false;
-            }
-            if (params.count('r')) {
-                int v = safeStoi(params['r']);
-                img.cellHeight = std::clamp(v, 0, MAX_IMAGE_DIM);
-                if (!params.count('c')) img.pixelSized = false;
+            } else if ((hasC || hasR) && cellW > 0 && cellH > 0) {
+                img.cellWidth = hasC ? c : cellsFor(r * cellH * imgW, imgH * cellW);
+                img.cellHeight = hasR ? r : cellsFor(c * cellW * imgH, imgW * cellH);
+                img.pixelSized = false;
             }
 
             placeInlineImage(std::move(img));

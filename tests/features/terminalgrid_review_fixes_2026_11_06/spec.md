@@ -52,6 +52,10 @@ follows the invariant.
   reply carries both: `i=<id>,I=<number>`. Any other command naming only
   `I=` acts on the newest image with that number; `d=n` and `d=N` delete
   it. `i=` and `I=` together get `EINVAL`.
+- **INV-18** (ANTS-7232). A Kitty placement given only `c=` or only `r=`
+  takes the other side from the image's aspect ratio, in whole cells
+  rounded up, using the cell size the widget reports. Until the widget has
+  reported one, such an image keeps its pixel size.
 
 ## Test
 
