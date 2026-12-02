@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7231 -->
+<!-- ants-roadmap-id-high-water: ANTS=7232 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -101106,8 +101106,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: terminal-grid.
 
-- 📋 [ANTS-7034] **Support the remaining Kitty graphics delete selectors (c, p, x, y, z, n, r, q and capitals).**
+- ✅ [ANTS-7034] **Support the remaining Kitty graphics delete selectors (c, p, x, y, z, n, r, q and capitals).**
   ANTS-6653 row 24 built a, A, i and I.
+  2026-12-02 (1149cf3d): c, p, q, x, y, z and r (and capitals) handled;
+  n and f not (no image numbers or frames). ANTS-7232 filed.
   **Layman:** Some ways a program asks to remove a picture still do nothing.
   Kind: fix.
   Source: helper follow-ups 2026-11-28.
@@ -101871,6 +101873,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: self-found-2026-12-02 (ANTS-7030 fix).
   Lanes: review-engines.
+
+- 📋 [ANTS-7232] **A Kitty image given r= but no c= keeps its pixel width, which is then drawn as that many cells.**
+  handleApc's placement: r= sets cellHeight and, with no c=, clears
+  pixelSized, so cellWidth (still the image's pixel width) is read as
+  cells by paintInlineImages and by deleteKittyPlacements. Derive the
+  width in cells from the image's aspect ratio, as Kitty does, or keep
+  the pixel width with a cell height. Seen 2026-12-02 reading the
+  placement code for ANTS-7034.
+  **Layman:** A picture sized only by its height in rows can be drawn far too wide.
+  Kind: fix.
+  Source: self-found-2026-12-02 (ANTS-7034 fix).
+  Lanes: terminal-grid.
 
 ### Readability (2026-11-06 review)
 
