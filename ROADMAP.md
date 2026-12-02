@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7203 -->
+<!-- ants-roadmap-id-high-water: ANTS=7204 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -101584,7 +101584,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: self-found-2026-12-02 (ANTS-6877 gate).
 
-- 📋 [ANTS-7203] **Draw Kitty images placed by Unicode placeholders (U=1 virtual placements and U+10EEEE cells), so cc-intelligent-ui shows its pictures in Ants.**
+- ✅ [ANTS-7203] **Draw Kitty images placed by Unicode placeholders (U=1 virtual placements and U+10EEEE cells), so cc-intelligent-ui shows its pictures in Ants.**
   cc-intelligent-ui (github.com/razorback16/cc-intelligent-ui, MIT, a
   Claude Code plugin) draws pictures with Kitty graphics Unicode
   placeholders: a virtual placement (a=p or a=T with U=1), then cells
@@ -101604,6 +101604,17 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: feature.
   Source: user request 2026-12-02 (cc-intelligent-ui support).
   Lanes: terminal-grid.
+
+- 💭 [ANTS-7204] **A Kitty placeholder cell coloured with a 256-colour index (38;5;N) names image N.**
+  Cells store a resolved RGB colour (CellColor), so a 38;5;N foreground
+  reaches kittyph::resolve as the palette entry's RGB, not N. The spec
+  allows 8-bit ids in 256-colour mode. Claude Code's ids are 24-bit, so
+  nothing known needs this yet. Fix: keep the SGR index beside the colour,
+  or reverse-map the palette when no image matches the RGB id.
+  **Layman:** Some programs may name a picture by a palette colour; Ants reads only full colours, so such a picture would not show.
+  Kind: enhancement.
+  Source: ANTS-7203 build 2026-12-02.
+  Lanes: terminal-grid, terminal-widget.
 
 ### Readability (2026-11-06 review)
 
