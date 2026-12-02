@@ -571,13 +571,16 @@ QList<DocFinding::Finding> releaseLint(const QString &markdown, const QString &i
             inTopic = false;
             continue;
         }
-        if (fence.at(i) || section.isEmpty()) continue;
-        if (isEntryBullet(l)) {
+        if (section.isEmpty()) continue;
+        QString cat;
+        if (fence.at(i)) {
+            // ANTS-7104 — parse() keeps an open entry's fenced lines as its body.
+            if (!inBullet && !inTopic) continue;
+        } else if (isEntryBullet(l)) {
             inBullet = true;
             inTopic = false;
-        } else if (l.startsWith(QLatin1String("### "))) {
+        } else if (parseH3Heading(l, cat)) {  // ANTS-7104 — a bare ### too
             inBullet = false;
-            const QString cat = l.mid(4).trimmed();
             inTopic = !categoryForHeading(cat).isEmpty() && !isFlatCategoryHeading(cat);
         } else {
             inBullet = inBullet && isContinuation(l);

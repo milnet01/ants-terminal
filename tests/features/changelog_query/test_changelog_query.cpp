@@ -794,6 +794,7 @@ const char kReleaseFixture[] =
     "\n"
     "- **Old work.** (ANTS-3)\n"
     "\n"
+    "An example outside any bullet:\n"
     "```\n"
     "- (ANTS-5) inside a fence is not a citation\n"
     "```\n";
@@ -955,6 +956,39 @@ TEST(ChangelogQueryLint, Ants6933DatedTopicProseCites) {
     ASSERT_FALSE(parsed.entries.isEmpty());
     EXPECT_TRUE(parsed.entries.first().ids.contains(QStringLiteral("ANTS-1")));
     EXPECT_TRUE(parsed.entries.first().ids.contains(QStringLiteral("ANTS-2")));
+}
+
+// ANTS-7104 — parse() ends an entry at a bare ### line and keeps an open
+// entry's fenced lines as its body, so the release check reads both the same.
+TEST(ChangelogQueryLint, Ants7104BareHeadingAndFencedBodyReadAsEntriesMode) {
+    const QString md = QStringLiteral(
+        "# Changelog\n\n## [Unreleased]\n\n"
+        "### 2026-11-25 Added — A topic\n\n"
+        "Prose that ships ANTS-1.\n"
+        "###\n"
+        "Prose after a bare heading names ANTS-2.\n\n"
+        "### Fixed\n\n"
+        "- **A bullet.** (ANTS-3)\n\n"
+        "  ```\n"
+        "  an example that names ANTS-4\n"
+        "  ```\n");
+    ChangelogQuery::ReleaseFacts f;
+    f.statusById = {{QStringLiteral("ANTS-1"), QStringLiteral("shipped")},
+                    {QStringLiteral("ANTS-2"), QStringLiteral("planned")},
+                    {QStringLiteral("ANTS-3"), QStringLiteral("shipped")},
+                    {QStringLiteral("ANTS-4"), QStringLiteral("shipped")}};
+    f.shippedSince = {QStringLiteral("ANTS-1"), QStringLiteral("ANTS-3"),
+                      QStringLiteral("ANTS-4")};
+    const auto fs = ChangelogQuery::releaseLint(md, QStringLiteral("ANTS"),
+        QStringLiteral("CHANGELOG.md"), QString(), f);
+    EXPECT_TRUE(fs.isEmpty()) << lintShape(fs).join(QLatin1Char(' ')).toStdString();
+
+    // Entries mode: no entry carries ANTS-2, and the bullet carries ANTS-4.
+    QStringList ids;
+    for (const auto &e : ChangelogQuery::parse(md, QStringLiteral("ANTS")).entries)
+        ids << e.ids;
+    EXPECT_FALSE(ids.contains(QStringLiteral("ANTS-2")));
+    EXPECT_TRUE(ids.contains(QStringLiteral("ANTS-4")));
 }
 
 // A malformed window refuses before the store is touched.

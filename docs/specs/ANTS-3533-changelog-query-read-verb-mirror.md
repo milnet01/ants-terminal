@@ -148,9 +148,10 @@ roadmap store does not hold as shipped), `shipped_not_cited` (an id the store
 dates shipped since `since` that no bullet anywhere cites, and whose body
 records no `Release note (…): no CHANGELOG entry` decision) and
 `tag_without_section` (the newest stable git tag has no `## [X.Y.Z]`
-section). A citation is an id on a `###` line, or on a bullet's first line or
-one of its indented continuation lines (the lines `entries` mode reads into
-`ids[]`); never in fenced code. An id straight after "part of" (any case, in
+section). A citation is an id on a `###` line, on a bullet's first line or one
+of its indented continuation lines, or in a dated topic's prose, a fenced block
+inside that entry included: the lines `entries` mode reads into `ids[]`.
+Fenced code outside an entry never cites. An id straight after "part of" (any case, in
 backticks or a link) names an open epic, not a claim it shipped, so
 `cited_not_shipped` skips it unless the same line also names it plainly, as
 cut-release step 0f does (ANTS-6831). The checked section is `version`, or
