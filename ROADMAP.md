@@ -101228,7 +101228,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: tools-ci-gate.
 
-- 📋 [ANTS-7043] **mutation_probe: classify a ctest Not Run failure as an error.**
+- ✅ [ANTS-7043] **mutation_probe: classify a ctest Not Run failure as an error.**
   classifyFailure has no case for ctest's `Not Run`, so such a mutant
   reads `killed_by: unknown`. Seen while building ANTS-6655 row 412.
   **Layman:** A mutation test that fails only because a test program is missing is labelled unknown.
