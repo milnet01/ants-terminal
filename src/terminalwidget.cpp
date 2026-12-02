@@ -141,6 +141,7 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent) {
 
     // Initial grid
     m_grid = std::make_unique<TerminalGrid>(24, 80);
+    m_grid->setCellPixelSize(m_cellWidth, m_cellHeight);   // ANTS-7034
 
     // Response callback: DA, CPR, DSR replies go back to PTY only.
     // Under the threaded parse path (0.7.0), PTY writes from this callback cross
@@ -572,6 +573,7 @@ void TerminalWidget::updateFontMetrics() {
     QFontMetrics fm(m_font);
     m_cellWidth = fm.horizontalAdvance('M');
     m_cellHeight = fm.height();
+    if (m_grid) m_grid->setCellPixelSize(m_cellWidth, m_cellHeight);   // ANTS-7034
     m_fontAscent = fm.ascent();
     m_fontUnderlinePos = fm.underlinePos();
     m_fontLineWidth = std::max(1, fm.lineWidth());

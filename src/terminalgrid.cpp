@@ -5,6 +5,7 @@
 #include <QDateTime>
 #include <QStandardPaths>
 #include <QDir>
+#include <QRect>
 #include <QSet>
 #include <QMessageAuthenticationCode>
 #include <QCryptographicHash>
@@ -16,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <langinfo.h>
 
 // ANTS-1792 — C++20 __VA_OPT__ instead of the GNU `, ##__VA_ARGS__`
@@ -3710,6 +3712,83 @@ static uint32_t safeStoul(const std::string &s, uint32_t defaultVal = 0) {
     catch (...) { return defaultVal; }
 }
 
+// ANTS-7034 — a Kitty `a=d` whose selector picks placements by where they
+// are: `c` the cursor's cell, `p` cell `x`,`y` (1-based), `q` that cell at
+// z-index `z`, `x` a column, `y` a row, `z` a z-index; or `r` the images
+// with ids `x` to `y`, virtual placements included, as `d=i` takes them.
+// With `freeData`, each image left with no placement loses its data too.
+void TerminalGrid::deleteKittyPlacements(char kind, bool freeData,
+                                         inlineimage::KittyKeys &params) {
+    const int x = params.count('x') ? safeStoi(params['x']) : 0;
+    const int y = params.count('y') ? safeStoi(params['y']) : 0;
+    const int z = params.count('z') ? safeStoi(params['z']) : 0;
+    // The cells a placement covers. A pixel-sized one rounds up to whole
+    // cells once the widget has said how big a cell is.
+    auto cells = [this](const InlineImage &im) {
+        auto span = [](int size, bool pixels, int cellPx) {
+            if (!pixels) return std::max(size, 1);
+            return cellPx > 0 ? std::max((size + cellPx - 1) / cellPx, 1) : 1;
+        };
+        return QRect(im.col, im.row, span(im.cellWidth, im.pixelSized, m_cellPixelWidth),
+                     span(im.cellHeight, im.pixelSized, m_cellPixelHeight));
+    };
+    std::function<bool(const InlineImage &)> picks;
+    switch (kind) {
+    case 'c': picks = [&](const InlineImage &im) {
+                  return cells(im).contains(m_cursorCol, m_cursorRow); }; break;
+    case 'p': picks = [&](const InlineImage &im) {
+                  return cells(im).contains(x - 1, y - 1); }; break;
+    case 'q': picks = [&](const InlineImage &im) {
+                  return im.kittyZ == z && cells(im).contains(x - 1, y - 1); }; break;
+    case 'x': picks = [&](const InlineImage &im) {
+                  const QRect r = cells(im);
+                  return x - 1 >= r.left() && x - 1 <= r.right(); }; break;
+    case 'y': picks = [&](const InlineImage &im) {
+                  const QRect r = cells(im);
+                  return y - 1 >= r.top() && y - 1 <= r.bottom(); }; break;
+    case 'z': picks = [&](const InlineImage &im) { return im.kittyZ == z; }; break;
+    case 'r': picks = [&](const InlineImage &im) {
+                  return x > 0 && im.kittyId >= static_cast<uint32_t>(x) &&
+                         im.kittyId <= static_cast<uint32_t>(y); }; break;
+    default: return;
+    }
+    QSet<uint32_t> touched;
+    std::erase_if(m_inlineImages, [&](const InlineImage &im) {
+        if (im.origin != InlineImage::Origin::Kitty || !picks(im)) return false;
+        touched.insert(im.kittyId);
+        return true;
+    });
+    if (kind == 'r') {
+        for (auto it = m_kittyVirtual.begin(); it != m_kittyVirtual.end();) {
+            if (x > 0 && it->first >= static_cast<uint32_t>(x) &&
+                it->first <= static_cast<uint32_t>(y)) {
+                touched.insert(it->first);
+                it = m_kittyVirtual.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        // An image stored with no placement is in the range too.
+        for (const auto &[id, image] : m_kittyImages)
+            if (x > 0 && id >= static_cast<uint32_t>(x) && id <= static_cast<uint32_t>(y))
+                touched.insert(id);
+    }
+    if (freeData) {
+        for (const uint32_t id : touched) {
+            if (id == 0 || m_kittyVirtual.count(id) ||
+                std::any_of(m_inlineImages.begin(), m_inlineImages.end(),
+                            [id](const InlineImage &im) {
+                                return im.origin == InlineImage::Origin::Kitty && im.kittyId == id;
+                            }))
+                continue;
+            m_kittyImages.erase(id);
+            std::erase(m_kittyImageOrder, id);
+        }
+    }
+    ++m_kittyGeneration;
+    recomputeImageBudget();
+}
+
 const QImage *TerminalGrid::kittyImage(uint32_t id) const {
     const auto it = m_kittyImages.find(id);
     return it == m_kittyImages.end() ? nullptr : &it->second;
@@ -3828,13 +3907,16 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
     if (action == 'd') {
         // Delete. A lowercase selector removes placements and keeps the
         // image data; uppercase frees the data as well. `a`/`A` take every
-        // placement, `i`/`I` those of image `i=`. Other selectors are not
-        // handled.
+        // placement, `i`/`I` those of image `i=`. ANTS-7034 — the rest
+        // but `n` and `f` (no image numbers or frames here) pick placements
+        // by cell, z-index or id range; see deleteKittyPlacements.
         char deleteType = 'a';
         if (params.count('d')) deleteType = params['d'][0];
         const char kind = static_cast<char>(std::tolower(static_cast<unsigned char>(deleteType)));
         const bool freeData = deleteType != kind;
-        if (kind == 'a' || (kind == 'i' && imageId > 0)) {
+        if (kind != 'a' && kind != 'i') {
+            deleteKittyPlacements(kind, freeData, params);
+        } else if (kind == 'a' || imageId > 0) {
             // ANTS-1166: Kitty's "delete all" must only remove
             // Kitty-protocol display entries. Wiping m_inlineImages
             // wholesale would let a hostile PTY frame
@@ -4013,6 +4095,7 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
             img.pixelSized = true;
             img.origin = InlineImage::Origin::Kitty;
             img.kittyId = imageId;
+            if (params.count('z')) img.kittyZ = safeStoi(params['z']);   // ANTS-7034
 
             // Use cols/rows if specified (cell units override pixel
             // sizing). ANTS-1169: clamp to MAX_IMAGE_DIM so a hostile

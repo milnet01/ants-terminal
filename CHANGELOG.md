@@ -264,6 +264,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Programs using Kitty images can delete them by cell, cursor position, column, row, layer or id range, as well as all at once or by id.** (ANTS-7034)
+
 - **After a window width change, jumping between prompts, re-running a command and folding output still use the right lines: the shell-integration marks move with the re-wrapped text.** (ANTS-7033)
 
 - **spec_lint's test-wiring check reads CMake bracket comments and quoted text that spans lines, so a test inside a #[[ ]] block counts as unwired.** (ANTS-7032)

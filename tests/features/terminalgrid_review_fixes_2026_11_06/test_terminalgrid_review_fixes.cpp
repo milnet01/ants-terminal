@@ -255,3 +255,68 @@ TEST(TerminalGridReviewFixes, Inv15UntypedDecodeAllowlist) {
     EXPECT_TRUE(inlineimage::decodeBytes(bmp, nullptr, 4096).isNull())
         << "a BMP reached Qt's format guessing";
 }
+
+// INV-16 (ANTS-7034) — the positional, z-index and id-range Kitty delete
+// selectors. Three placements: image 1 at (row 0, col 0) over 3x2 cells with
+// z=1; image 2 at (4, 10) over 2x1 cells with z=-1; image 3, 25x30 pixels at
+// (8, 20), which with 10x20-pixel cells covers 3x2 cells.
+namespace {
+struct KittyScene : Term {
+    KittyScene() {
+        grid.setCellPixelSize(10, 20);
+        const std::string small = pngBase64(4, 4);
+        feed("\x1b[1;1H" + apc("a=T,f=100,i=1,c=3,r=2,z=1,q=2", small));
+        feed("\x1b[5;11H" + apc("a=T,f=100,i=2,c=2,r=1,z=-1,q=2", small));
+        feed("\x1b[9;21H" + apc("a=T,f=100,i=3,q=2", pngBase64(25, 30)));
+    }
+    std::vector<uint32_t> ids() const {
+        std::vector<uint32_t> out;
+        for (const InlineImage &im : grid.inlineImages()) out.push_back(im.kittyId);
+        return out;
+    }
+    bool hasData(uint32_t id) {   // a=p places a stored image again
+        const size_t before = grid.inlineImages().size();
+        feed(apc("a=p,i=" + std::to_string(id) + ",q=2"));
+        return grid.inlineImages().size() > before;
+    }
+};
+using Ids = std::vector<uint32_t>;
+}  // namespace
+
+TEST(TerminalGridReviewFixes, Inv16KittyPositionalDeleteSelectors) {
+    { KittyScene s; ASSERT_EQ(s.ids(), (Ids{1, 2, 3})); }
+    { KittyScene s; s.feed(apc("a=d,d=p,x=2,y=2,q=2"));
+      EXPECT_EQ(s.ids(), (Ids{2, 3})) << "d=p: the cell (2,2) is image 1's"; }
+    { KittyScene s; s.feed(apc("a=d,d=q,x=2,y=2,z=0,q=2"));
+      EXPECT_EQ(s.ids(), (Ids{1, 2, 3})) << "d=q: image 1 is at z=1, not 0";
+      s.feed(apc("a=d,d=q,x=2,y=2,z=1,q=2"));
+      EXPECT_EQ(s.ids(), (Ids{2, 3})); }
+    { KittyScene s; s.feed(apc("a=d,d=x,x=12,q=2"));
+      EXPECT_EQ(s.ids(), (Ids{1, 3})) << "d=x: column 12 is image 2's"; }
+    { KittyScene s; s.feed(apc("a=d,d=x,x=23,q=2"));
+      EXPECT_EQ(s.ids(), (Ids{1, 2})) << "d=x: 25 px reach column 23 at 10 px a cell"; }
+    { KittyScene s; s.feed(apc("a=d,d=y,y=10,q=2"));
+      EXPECT_EQ(s.ids(), (Ids{1, 2})) << "d=y: 30 px reach row 10 at 20 px a cell"; }
+    { KittyScene s; s.feed(apc("a=d,d=z,z=-1,q=2"));
+      EXPECT_EQ(s.ids(), (Ids{1, 3})) << "d=z: image 2 is at z=-1"; }
+    { KittyScene s; s.feed("\x1b[2;3H" + apc("a=d,d=c,q=2"));
+      EXPECT_EQ(s.ids(), (Ids{2, 3})) << "d=c: the cursor is on image 1"; }
+    { KittyScene s; s.feed(apc("a=d,d=r,x=2,y=3,q=2"));
+      EXPECT_EQ(s.ids(), (Ids{1})) << "d=r: ids 2 to 3";
+      EXPECT_TRUE(s.hasData(2)) << "d=r kept the data"; }
+    { KittyScene s; s.feed(apc("a=d,d=R,x=2,y=3,q=2"));
+      EXPECT_EQ(s.ids(), (Ids{1}));
+      EXPECT_FALSE(s.hasData(2)) << "d=R kept the data"; }
+}
+
+// An uppercase positional selector frees an image's data only when no
+// placement of it is left.
+TEST(TerminalGridReviewFixes, Inv16KittyUppercaseFreesUnreferencedData) {
+    KittyScene s;
+    s.feed("\x1b[20;1H" + apc("a=p,i=1,c=1,r=1,q=2"));   // a second placement of 1
+    s.feed(apc("a=d,d=P,x=1,y=1,q=2"));
+    EXPECT_EQ(s.ids(), (Ids{2, 3, 1})) << "d=P removed the placement at (1,1) only";
+    EXPECT_TRUE(s.hasData(1)) << "d=P freed data another placement still uses";
+    s.feed(apc("a=d,d=P,x=11,y=5,q=2"));
+    EXPECT_FALSE(s.hasData(2)) << "d=P kept the data of an image left unplaced";
+}

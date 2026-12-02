@@ -41,6 +41,12 @@ follows the invariant.
 - **INV-15** (row 19). An inline image with no named format decodes only
   from a PNG, JPEG or GIF signature; other bytes never reach Qt's format
   detection.
+- **INV-16** (ANTS-7034). Kitty `a=d` also takes `d=c` (the cursor's
+  cell), `d=p` (cell `x`,`y`), `d=q` (that cell at z-index `z`), `d=x`
+  (column `x`), `d=y` (row `y`), `d=z` (z-index `z`) and `d=r` (image
+  ids `x` to `y`), each counting a placement's cells from the cell size the
+  widget reports. The uppercase form also frees the data of each image left
+  with no placement. `d=n` and `d=f` are not handled.
 
 ## Test
 

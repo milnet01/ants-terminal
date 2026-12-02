@@ -267,6 +267,7 @@ struct InlineImage {
     bool pixelSized = false; // true for Sixel/Kitty (dimensions are pixels, not cells)
     Origin origin = Origin::ITerm2;
     uint32_t kittyId = 0;  // a Kitty placement's image id (`i=`), 0 if none
+    int kittyZ = 0;               // its z-index (`z=`)
 };
 
 // Shell integration (OSC 133) prompt region
@@ -408,6 +409,13 @@ public:
 
     // Inline images
     const std::vector<InlineImage> &inlineImages() const { return m_inlineImages; }
+    // ANTS-7034 — the widget's cell size in pixels, so a Kitty delete by
+    // position knows which cells a pixel-sized image covers. Until it is set,
+    // such an image covers its first cell only.
+    void setCellPixelSize(int width, int height) {
+        m_cellPixelWidth = width;
+        m_cellPixelHeight = height;
+    }
     // ANTS-7203 — what Kitty Unicode placeholder cells draw. The stored
     // image `id`, or null.
     const QImage *kittyImage(uint32_t id) const;
@@ -1097,8 +1105,11 @@ private:
     // ANTS-7203 — each stored image's virtual placements, oldest first.
     std::unordered_map<uint32_t, std::vector<KittyVirtualPlacement>> m_kittyVirtual;
     uint64_t m_kittyGeneration = 0;
+    int m_cellPixelWidth = 0;   // ANTS-7034 — see setCellPixelSize
+    int m_cellPixelHeight = 0;
     // Record a U=1 placement of image `imageId` from its c=, r= and p= keys.
     void addKittyVirtualPlacement(uint32_t imageId, inlineimage::KittyKeys &params);
+    void deleteKittyPlacements(char kind, bool freeData, inlineimage::KittyKeys &params);
     // ANTS-1061 — processAction's `predecoded`, for the length of that call.
     const PredecodedImage *m_predecoded = nullptr;
 
