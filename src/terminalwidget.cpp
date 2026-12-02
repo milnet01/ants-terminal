@@ -4300,9 +4300,9 @@ void TerminalWidget::mouseDoubleClickEvent(QMouseEvent *event) {
         // A wide character's second cell holds codepoint 0 but belongs to
         // the character, so it is part of the word (ANTS-7241).
         auto isWordCell = [&](int c) {
-            const Cell &cell = cellAtGlobal(globalLine, c);
-            if (cell.isWideCont) return true;
-            const uint32_t cp = cell.codepoint;
+            const Cell &here = cellAtGlobal(globalLine, c);
+            if (here.isWideCont) return true;
+            const uint32_t cp = here.codepoint;
             return cp != ' ' && cp != 0 && cp != '\t';
         };
 
