@@ -948,116 +948,50 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
     // mark; honours id_hint if present (must be > counter); writes
     // the bumped value back atomically.
     //
-    // ANTS-1877 — split the legacy `counter_read_failed` blanket
-    // refusal:
-    //   - File doesn't exist:        diagnose project shape first.
-    //     Stable-string IDs detected → stable_prefix_unsupported
-    //     (with detected_prefix_example + follow_up). Otherwise
-    //     counter_missing + the `echo 0 > .roadmap-counter` recipe.
-    //   - File exists empty / whitespace-only: counter_missing
-    //     (caller likely `touch`ed without initialising).
-    //   - File exists but unreadable / not-a-number: keep the
-    //     existing counter_read_failed (back-compat for any caller
-    //     branching on that code).
+    // ANTS-1877 — rlIdCounter refuses an unreadable, non-numeric or empty
+    // counter and rebuilds an absent one; an absent counter on a
+    // stable-string-id project is diagnosed first.
     // ANTS-1905 — stable_prefix path skips the counter entirely (validated and
     // decided above).
     qint64 counter = 0;
     qint64 newId = 0;
     if (!useStablePrefix) {
         const RlCounter read = rlReadCounter(counterPath);
-        // Present but unreadable or not a number: the back-compat code for any
-        // caller branching on it.
-        if (read.failed())
-            return rlErr(QStringLiteral("counter_read_failed"), read.error(counterPath));
         if (read.state == RlCounter::State::Missing) {
-            {
-                // The prefix sniffer diagnoses before the splice setup.
-                const QString &rmText = located.markdown;
-                const QString stablePrefix =
-                    rlDetectStablePrefixId(rmText, rlDecl(callerCanonical));
-                if (!stablePrefix.isEmpty()) {
-                    // ANTS-1905 — surface the new escape hatch as the
-                    // recommended fix; back-compat callers branching
-                    // on `code:stable_prefix_unsupported` still match
-                    // (the code is unchanged), but the hint now points
-                    // at the working path.
-                    QJsonObject env;
-                    env["ok"]    = false;
-                    env["code"]  = QStringLiteral(
-                        "stable_prefix_unsupported");
-                    env["error"] = QStringLiteral(
-                        "roadmap_log op:append needs "
-                        ".roadmap-counter; this project uses "
-                        "stable-string IDs (e.g. \"%1\"). Pass "
-                        "id_strategy:\"stable_prefix\" + "
-                        "stable_id:\"<your-id>\" to bypass the "
-                        "counter (ANTS-1905).")
-                            .arg(stablePrefix);
-                    env["detected_prefix_example"] = stablePrefix;
-                    env["hint"] = QStringLiteral(
-                        "Re-call with id_strategy:\"stable_prefix\" "
-                        "and stable_id:\"%1\" (or your own "
-                        "project-shaped id); the verb writes the "
-                        "bullet without touching .roadmap-counter.")
-                            .arg(stablePrefix);
-                    env["follow_up"] = QStringLiteral("ANTS-1905");
-                    return QJsonDocument(env);
-                }
-                // ANTS-3450 — `.roadmap-counter` is a derived, gitignored
-                // cache; on a fresh clone it is simply absent. Recover the
-                // high-water mark from the committed corpus (ROADMAP +
-                // CHANGELOG + docs/roadmap/*.md) and seed the counter to it,
-                // rather than refusing. corpusHighWater sniffs the project
-                // prefix and returns 0 both for a truly greenfield roadmap
-                // (→ first id allocates as <prefix>-0001, the ANTS-3397
-                // behaviour) AND for a stable-string-id project with no
-                // counter-style ids to recover — in that second case a
-                // roadmap that DOES carry ids is a genuine desync we still
-                // surface (rlRoadmapHasAnyBulletId discriminates the two).
-                const qint64 seed = RoadmapFoldIn::corpusHighWater(
-                    QFileInfo(counterPath).absolutePath());
-                if (seed == 0 &&
-                    rlRoadmapHasAnyBulletId(rmText, rlDecl(callerCanonical))) {
-                    return rlErr(QStringLiteral("counter_missing"),
-                        QStringLiteral("roadmap_log: .roadmap-counter does "
-                                       "not exist at \"%1\" and no "
-                                       "counter-style ids were found to "
-                                       "recover a high-water mark from — "
-                                       "restore it with: echo <highest-id> "
-                                       "> %1").arg(counterPath));
-                }
-                // ANTS-4691 — a dry run must not touch disk. This seed runs
-                // before the section and target gates, so without the guard a
-                // REFUSED preview still created the file: the reporter's tree
-                // gained an untracked .roadmap-counter from a call that wrote
-                // no bullet. The preview reports the same would_be_id the
-                // real allocate would hand out.
-                if (!dryRun) {
-                    QSaveFile init(counterPath);
-                    const QByteArray seedBytes = QByteArray::number(seed) + '\n';
-                    if (!init.open(QIODevice::WriteOnly | QIODevice::Text) ||
-                        init.write(seedBytes) != seedBytes.size() ||
-                        !init.commit()) {
-                        return rlErr(QStringLiteral("counter_write_failed"),
-                            QStringLiteral("roadmap_log: could not "
-                                           "auto-create .roadmap-counter at "
-                                           "\"%1\"").arg(counterPath));
-                    }
-                }
-                counter = seed;
+            const QString stablePrefix =
+                rlDetectStablePrefixId(located.markdown, rlDecl(callerCanonical));
+            if (!stablePrefix.isEmpty()) {
+                // ANTS-1905 — surface the new escape hatch as the
+                // recommended fix; back-compat callers branching
+                // on `code:stable_prefix_unsupported` still match
+                // (the code is unchanged), but the hint now points
+                // at the working path.
+                QJsonObject env;
+                env["ok"]    = false;
+                env["code"]  = QStringLiteral(
+                    "stable_prefix_unsupported");
+                env["error"] = QStringLiteral(
+                    "roadmap_log op:append needs "
+                    ".roadmap-counter; this project uses "
+                    "stable-string IDs (e.g. \"%1\"). Pass "
+                    "id_strategy:\"stable_prefix\" + "
+                    "stable_id:\"<your-id>\" to bypass the "
+                    "counter (ANTS-1905).")
+                        .arg(stablePrefix);
+                env["detected_prefix_example"] = stablePrefix;
+                env["hint"] = QStringLiteral(
+                    "Re-call with id_strategy:\"stable_prefix\" "
+                    "and stable_id:\"%1\" (or your own "
+                    "project-shaped id); the verb writes the "
+                    "bullet without touching .roadmap-counter.")
+                        .arg(stablePrefix);
+                env["follow_up"] = QStringLiteral("ANTS-1905");
+                return QJsonDocument(env);
             }
-        } else if (read.state == RlCounter::State::Empty) {
-            // Empty / whitespace-only file — caller likely `touch`ed it
-            // without initialising. Route to counter_missing with the same
-            // recipe hint.
-            return rlErr(QStringLiteral("counter_missing"),
-                QStringLiteral("roadmap_log: .roadmap-counter at "
-                               "\"%1\" is empty — initialise with: "
-                               "echo 0 > %1")
-                    .arg(counterPath));
-        } else {
-            counter = read.value;
         }
+        if (auto refused = rlIdCounter(read, counterPath, located.markdown,
+                                       rlDecl(callerCanonical), dryRun, &counter))
+            return *refused;
         // ANTS-5457 — also for a dry run's in-memory seed, so its id
         // matches the real append's.
         newId = counter + 1;

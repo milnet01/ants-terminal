@@ -16,6 +16,7 @@
 #include "resolvedroot.h"
 #include "roadmapparse.h"
 #include "roadmapindex.h"
+#include "roadmapfoldin.h"   // ANTS-6876 — rlIdCounter's corpus floor
 #include "markdownscan.h"    // ANTS-4404 — fence extents, shared with the walk
 #include "wrapmatch.h"   // ANTS-4550 — the wrapped-match rule
 #include "verifyengine.h"
@@ -869,6 +870,53 @@ QString RlCounter::error(const QString &counterPath) const {
         ? QStringLiteral("roadmap_log: .roadmap-counter is not a number")
         : QStringLiteral("roadmap_log: could not read .roadmap-counter at \"%1\"")
               .arg(counterPath);
+}
+
+std::optional<QJsonDocument> rlIdCounter(const RlCounter &read,
+                                         const QString &counterPath,
+                                         const QString &markdown,
+                                         const RoadmapParse::IdFormat &fmt,
+                                         bool dryRun, qint64 *counter) {
+    // ANTS-1877 — present but unreadable or not a number keeps the older code,
+    // for any caller branching on it.
+    if (read.failed())
+        return rlErr(QStringLiteral("counter_read_failed"), read.error(counterPath));
+    // Touched but never initialised.
+    if (read.state == RlCounter::State::Empty)
+        return rlErr(QStringLiteral("counter_missing"),
+            QStringLiteral("roadmap_log: .roadmap-counter at "
+                           "\"%1\" is empty — initialise with: "
+                           "echo 0 > %1").arg(counterPath));
+    if (read.state == RlCounter::State::Value) {
+        *counter = read.value;
+        return std::nullopt;
+    }
+    // ANTS-3450 — absent, as on a fresh clone: recover the high-water mark
+    // from the committed corpus (ROADMAP + CHANGELOG + docs/roadmap/*.md).
+    // corpusHighWater returns 0 both for a greenfield roadmap (ids start at
+    // <prefix>-0001) and for a stable-string-id project; in the second, a
+    // roadmap that carries ids is a desync worth refusing.
+    const qint64 seed =
+        RoadmapFoldIn::corpusHighWater(QFileInfo(counterPath).absolutePath());
+    if (seed == 0 && rlRoadmapHasAnyBulletId(markdown, fmt))
+        return rlErr(QStringLiteral("counter_missing"),
+            QStringLiteral("roadmap_log: .roadmap-counter does not exist at "
+                           "\"%1\" and no counter-style ids were found to "
+                           "recover a high-water mark from — restore it "
+                           "with: echo <highest-id> > %1").arg(counterPath));
+    // ANTS-4691 — a dry run must not touch disk: a refused preview once left
+    // an untracked counter behind. It reports the id a real call would use.
+    if (!dryRun) {
+        QSaveFile init(counterPath);
+        const QByteArray seedBytes = QByteArray::number(seed) + '\n';
+        if (!init.open(QIODevice::WriteOnly | QIODevice::Text) ||
+            init.write(seedBytes) != seedBytes.size() || !init.commit())
+            return rlErr(QStringLiteral("counter_write_failed"),
+                QStringLiteral("roadmap_log: could not auto-create "
+                               ".roadmap-counter at \"%1\"").arg(counterPath));
+    }
+    *counter = seed;
+    return std::nullopt;
 }
 
 // ANTS-2055 — collect the child-subsection slugs of `sec`: any indexed

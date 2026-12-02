@@ -2669,50 +2669,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
     // (a stable-ID project has no .roadmap-counter).
     qint64 counter = 0;
     if (!useStablePrefix && !writeTarget) {
-        const RlCounter read = rlReadCounter(counterPath);
-        if (read.failed())
-            return rlErr(QStringLiteral("counter_read_failed"), read.error(counterPath));
-        if (read.state == RlCounter::State::Missing) {
-            // ANTS-3450 — parity with the single-bullet append path:
-            // `.roadmap-counter` is a derived, gitignored cache, so an
-            // absent counter on a fresh clone recovers the high-water mark
-            // from the committed corpus (ROADMAP + CHANGELOG +
-            // docs/roadmap/*.md) instead of refusing. corpusHighWater
-            // returns 0 for a greenfield roadmap (→ ids from <prefix>-0001)
-            // and for a stable-string-id project; in the latter, a roadmap
-            // that carries ids is still a genuine desync we surface.
-            const QString &rmText = located.markdown;
-            const qint64 seed = RoadmapFoldIn::corpusHighWater(
-                QFileInfo(counterPath).absolutePath());
-            if (seed == 0 && rlRoadmapHasAnyBulletId(rmText, batchIdFormat))
-                return rlErr(QStringLiteral("counter_missing"),
-                    QStringLiteral("roadmap_log: .roadmap-counter does not "
-                                   "exist at \"%1\" and no counter-style "
-                                   "ids were found to recover a high-water "
-                                   "mark from — restore it with: echo "
-                                   "<highest-id> > %1").arg(counterPath));
-            // ANTS-4691 — a dry run must not touch disk; see the op:append
-            // path for the reported case.
-            if (!dryRun) {
-                QSaveFile init(counterPath);
-                const QByteArray seedBytes = QByteArray::number(seed) + '\n';
-                if (!init.open(QIODevice::WriteOnly | QIODevice::Text) ||
-                    init.write(seedBytes) != seedBytes.size() ||
-                    !init.commit())
-                    return rlErr(QStringLiteral("counter_write_failed"),
-                        QStringLiteral("roadmap_log: could not auto-create "
-                                       ".roadmap-counter at \"%1\"")
-                            .arg(counterPath));
-            }
-            counter = seed;
-        } else if (read.state == RlCounter::State::Empty) {
-            return rlErr(QStringLiteral("counter_missing"),
-                QStringLiteral("roadmap_log: .roadmap-counter at "
-                               "\"%1\" is empty — initialise with: "
-                               "echo 0 > %1").arg(counterPath));
-        } else {
-            counter = read.value;
-        }
+        if (auto refused = rlIdCounter(rlReadCounter(counterPath), counterPath,
+                                       located.markdown, batchIdFormat, dryRun,
+                                       &counter))
+            return *refused;
     }
 
     // 4. The markdown, read above; the store rebuild never writes it (ANTS-4482).

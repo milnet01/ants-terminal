@@ -666,10 +666,10 @@ qint64 rlMaxGfmAnchorForPrefix(const QVector<GfmBullet> &bullets, const QString 
 bool rlWriteCounter(const QString &counterPath, qint64 value);
 // ANTS-6235 — the one read of .roadmap-counter. What an absent or empty file
 // means is the caller's, and differs on purpose: append and append_batch hand
-// out ids, which must never repeat, so they rebuild an absent counter from
-// the committed corpus (a fresh clone) and refuse an empty one (touched,
-// never initialised); flip and flip_batch hand out only anchors, floored to
-// the file's own, so both read as 0.
+// out ids, which must never repeat, so rlIdCounter rebuilds an absent counter
+// from the committed corpus (a fresh clone) and refuses an empty one
+// (touched, never initialised); flip and flip_batch hand out only anchors,
+// floored to the file's own, so both read as 0.
 struct RlCounter {
     enum class State { Missing, Empty, Value, Unreadable, NotANumber };
     State  state = State::Missing;
@@ -679,6 +679,14 @@ struct RlCounter {
     QString error(const QString &counterPath) const;
 };
 RlCounter rlReadCounter(const QString &counterPath);
+// ANTS-6876 — append's and append_batch's policy over `read`: sets *counter to
+// the high-water mark, or returns the refusal. An absent counter is rebuilt
+// and, unless dryRun, written back.
+std::optional<QJsonDocument> rlIdCounter(const RlCounter &read,
+                                         const QString &counterPath,
+                                         const QString &markdown,
+                                         const RoadmapParse::IdFormat &fmt,
+                                         bool dryRun, qint64 *counter);
 QStringList rcSectionChildSlugs(const QVector<RoadmapIndex::Section> &index, const RoadmapIndex::Section &sec);
 // ANTS-6951 — the store-order subtree walk over listSectionsOrdered() rows;
 // a section stored in another file is skipped, not a stop.
