@@ -98,12 +98,10 @@ e2e_cols() {
     echo "${#t}"
 }
 
-# e2e_wait_layout TAG — ANTS-7205: the socket answers before the window has
-#   its real size, so the shell starts in a grid a few columns wide that grows
-#   moments later. bash redraws its prompt on that resize, erasing as many rows
-#   as the prompt took at the old width, so output printed before the grow is
-#   wiped. Wait until the width is at least E2E_MIN_COLS and unchanged across
-#   one poll, which outlasts the terminal's resize settle (kResizeSettleMs).
+# e2e_wait_layout TAG — ANTS-7205: the socket can answer before the window
+#   has its real size. Wait until the width is at least E2E_MIN_COLS and
+#   unchanged across one poll, which outlasts the terminal's resize settle
+#   (kResizeSettleMs), so a case starts at the size it was written for.
 e2e_wait_layout() {
     local prev=-1 cols=0
     for _ in $(seq 1 $((E2E_READY_S * 4))); do

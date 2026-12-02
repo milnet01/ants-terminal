@@ -2309,9 +2309,23 @@ void TerminalWidget::resizeEvent(QResizeEvent *event) {
     // ANTS-3456 — a drag sends a stream of these, and a width change re-wraps
     // the whole scrollback. Apply the first at once, then only the last, once
     // they stop for kResizeSettleMs. The scroll bar follows every event.
+    //
+    // ANTS-7214 — Qt sends a resize with no old size when a widget resized
+    // while hidden is shown, as at the window's first show. There it can be a
+    // passing layout's size, a few columns wide, with the real size later in
+    // the same turn. It applies at the end of that turn instead, so the shell
+    // never sees the passing size.
     if (m_resizeSettle.isActive()) {
         m_resizePending = true;
         positionScrollBar();
+    } else if (!event->oldSize().isValid()) {
+        m_resizePending = true;
+        positionScrollBar();
+        QMetaObject::invokeMethod(this, [this]() {
+            if (!m_resizePending) return;
+            m_resizePending = false;
+            recalcGridSize();
+        }, Qt::QueuedConnection);
     } else {
         recalcGridSize();
     }

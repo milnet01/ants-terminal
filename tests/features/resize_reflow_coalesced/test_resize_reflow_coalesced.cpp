@@ -87,3 +87,20 @@ TEST(ResizeReflowCoalesced, Inv4ScrollBarFollowsADeferredResize) {
     h.w->resize(700, 600);                 // deferred
     EXPECT_EQ(bar->geometry().right(), h.w->width() - 1);
 }
+
+// ANTS-7214 — at a window's first show, a passing layout gave the terminal a
+// few columns before its real size, in the same turn of the event loop. The
+// first size applied at once, so the shell started 18 columns wide.
+TEST(ResizeReflowCoalesced, Inv5FirstResizeWaitsForTheShowLayout) {
+    QWidget host;
+    host.resize(1400, 700);
+    auto *w = new TerminalWidget(&host);
+    w->setGeometry(0, 0, 188, 103);        // the passing layout's size
+    host.show();                           // sends the widget's first resize
+    w->resize(1000, 600);                  // the real size, same turn
+    QCoreApplication::processEvents();     // one turn, no settle wait
+    const int cols = w->grid()->cols();
+    w->forceRecalcSize();
+    EXPECT_EQ(w->grid()->cols(), cols)
+        << "the grid kept the passing layout's size until the settle timer";
+}

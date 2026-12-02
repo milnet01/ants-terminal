@@ -42,6 +42,10 @@ void TerminalWidget::resizeEvent(QResizeEvent *event) {
     if (m_resizeSettle.isActive()) {
         m_resizePending = true;           // trailing edge: apply on timeout
         positionScrollBar();
+    } else if (!event->oldSize().isValid()) {
+        m_resizePending = true;           // no old size: apply at the end
+        positionScrollBar();              // of this event-loop turn
+        // queued call: if (m_resizePending) { m_resizePending = false; recalcGridSize(); }
     } else {
         recalcGridSize();                 // leading edge: apply now
     }
@@ -56,6 +60,12 @@ void TerminalWidget::resizeEvent(QResizeEvent *event) {
 - **Leading edge.** The first event after a quiet period applies at once. A
   single resize, such as a maximise, a tiling snap or
   `MainWindow::resizeToCells`, behaves as today.
+- **A resize with no old size waits for the end of the turn** (ANTS-7214).
+  Qt sends one when a widget resized while hidden is shown. At the window's
+  first show it can be a passing layout's size, a few columns wide,
+  with the real size later in the same turn. A queued call applies whatever
+  size the widget has when the turn ends, so the grid and the shell never
+  take the passing size.
 - **Trailing edge.** Events inside the window only restart the timer. When
   events stop for `kResizeSettleMs`, the last size is applied once.
 - **Only `resizeEvent` defers.** Every other caller of `recalcGridSize`
@@ -111,7 +121,7 @@ columns until the drag settles.
 
 - **INV-1** — Resize events that arrive inside one settle window change the
   grid at most once more, after the window closes. Until then the grid keeps
-  the size the first event gave it.
+  the size the first event gave it (a resize with no old size: INV-5).
   *Test:* `tests/features/resize_reflow_coalesced/`: a shown widget gets ten
   resizes of different widths with no wait between them. After each one,
   the grid's `cols()` equals the first width's columns.
@@ -141,6 +151,16 @@ columns until the drag settles.
   *Breaks when:* `positionScrollBar` runs only inside `recalcGridSize`, so a
   deferred event leaves the scroll bar at the old edge.
 
+- **INV-5** — A resize event with no old size applies at the end of the
+  event-loop turn it arrives in, at the size the widget has then. A passing
+  size from earlier in that turn never reaches the grid.
+  *Test:* `tests/features/resize_reflow_coalesced/`: a terminal sized
+  188x103 in a hidden host is shown, then resized to 1000x600 in the same
+  turn. After one `processEvents`, `forceRecalcSize` leaves the grid's
+  `cols()` unchanged.
+  *Breaks when:* `resizeEvent` applies that event at once. The grid
+  then keeps the passing size's columns until the settle timer fires.
+
 ## 4. Out of scope
 
 - Making one re-wrap of a very large scrollback cheaper, or moving it off
@@ -152,9 +172,11 @@ columns until the drag settles.
 Feature test: `tests/features/resize_reflow_coalesced/`, with its own
 `spec.md`. Covers INV-1, INV-2, INV-3 and INV-4. Label `features`. It drives
 an offscreen `TerminalWidget`, as `tests/features/window_cell_size` does.
+INV-5 is covered there too.
 Its bundle comes from `build_target_for`.
 
-INV-1 must be seen failing against the pre-fix `resizeEvent`. INV-2, INV-3
+INV-1 must be seen failing against the pre-fix `resizeEvent`. INV-5 must be
+seen failing against a `resizeEvent` that applies every first event at once. INV-2, INV-3
 and INV-4 pass before the fix and guard the fix's own mistakes: the old code
 re-sized the grid, and placed the scroll bar, on every event.
 
@@ -179,6 +201,7 @@ one timer and adds no config key, so it needs no stop/start control.
 | INV-2 | `tests/features/resize_reflow_coalesced/` |
 | INV-3 | `tests/features/resize_reflow_coalesced/` |
 | INV-4 | `tests/features/resize_reflow_coalesced/` |
+| INV-5 | `tests/features/resize_reflow_coalesced/` |
 
 ## Cold-eyes loop log
 

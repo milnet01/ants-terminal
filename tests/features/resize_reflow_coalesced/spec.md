@@ -16,6 +16,11 @@ sends its resize event at once.
    `forceRecalcSize` straight after it changes nothing.
 4. **INV-4.** After a deferred resize, the scroll bar's right edge is the
    widget's right edge.
+5. **INV-5.** A terminal shown at a passing size, then given its real size
+   in the same turn, has the real size's grid after one turn of the event
+   loop: `forceRecalcSize` then changes nothing.
 
 INV-1 fails against the pre-fix `resizeEvent`, which re-sized the grid on
 every event. INV-2 to INV-4 pass before the fix and guard the fix itself.
+INV-5 fails against a `resizeEvent` that applies the first event at once
+(ANTS-7214).
