@@ -243,6 +243,11 @@ TEST(ClaudeStatusBarPerTab, QuestionIsNotAPermission) {
     QCoreApplication::processEvents();
     EXPECT_EQ(permSpy.count(), 0) << "a question shows the Allow/Deny/allowlist bar";
 
+    // ANTS-7062 — the name matches without case, as the state resolver does.
+    ci.processHookEventForTest(permissionRequest(kSiblingSession, "askuserquestion"));
+    QCoreApplication::processEvents();
+    EXPECT_EQ(permSpy.count(), 0) << "a lower-case question name shows the bar";
+
     ci.processHookEventForTest(permissionRequest(kSiblingSession, "Bash"));
     QCoreApplication::processEvents();
     EXPECT_EQ(permSpy.count(), 1) << "a real permission prompt no longer fires";

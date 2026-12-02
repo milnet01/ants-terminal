@@ -367,7 +367,9 @@ void ClaudeIntegration::processHookEvent(const QJsonObject &event) {
         // Ungated — slot consumes m_lastHookSessionId for per-tab routing.
         // ANTS-6898 — Claude Code sends this for a question too. A question
         // has no rule to allow; the question path (ANTS-1858) shows it.
-        if (toolName == QLatin1String("AskUserQuestion")) return;
+        // ANTS-7062 — without case, as ClaudeStateResolver matches it.
+        if (toolName.compare(QLatin1String("AskUserQuestion"), Qt::CaseInsensitive) == 0)
+            return;
         QString input = toolInput.value("command").toString();
         if (input.isEmpty())
             input = toolInput.value("file_path").toString();
