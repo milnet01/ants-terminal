@@ -94748,9 +94748,13 @@ measured Ants adding about 5,250 tokens to every request.
   Source: LottoTracker feedback 2026-11-28.
   Lanes: mcp-roadmap-query-log.
 
-- 📋 [ANTS-7000] **roadmap_log amend_field_batch accepts field:section (with before_id), as amend_field does.**
+- ✅ [ANTS-7000] **roadmap_log amend_field_batch accepts field:section (with before_id), as amend_field does.**
   finbreak: moving 10 items into a new section took 10 amend_field calls,
   because amend_field_batch's field enum lacks `section`.
+  2026-12-02: already met by amend_field field:"section" with locators[]
+  (ANTS-4948, 2047e25c), which moves several items in one call. The
+  short locators description now names it, rather than a second route in
+  amend_field_batch.
   **Layman:** Moving many roadmap items to another section takes one call instead of one per item.
   Kind: enhancement.
   Source: finbreak feedback 2026-11-28.
