@@ -94510,11 +94510,13 @@ measured Ants adding about 5,250 tokens to every request.
   Source: hearth-feedback-2026-12-02.
   Lanes: hook-pack.
 
-- 📋 [ANTS-7245] **roadmap_query mode:"ledger" reports git's stderr and exit code when its git log fails, and a tagless HEAD range reads the whole history.**
+- ✅ [ANTS-7245] **roadmap_query mode:"ledger" reports git's stderr and exit code when its git log fails, and a tagless HEAD range reads the whole history.**
   Hearth (73 commits, no tags): mode:"ledger" compact:true returned
   commits_skipped "git log failed: " with nothing after the colon,
   though git log works there. Find why the call failed, and put
   git's stderr and exit code in commits_skipped.
+  Shipped 2026-12-02: GitWrap::failureReason names every failure. A
+  tagless HEAD range was checked live on Hearth: 76 commits read.
   **Layman:** When the roadmap's commit check cannot read a project's history, it says why instead of an empty reason.
   Kind: fix.
   Source: hearth-feedback-2026-12-02.
