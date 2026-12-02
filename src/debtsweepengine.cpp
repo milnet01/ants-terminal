@@ -206,7 +206,9 @@ QList<Finding> detectStaleTypeComments(
     const QStringList files = diffedFiles(projectPath, since, kExts);
     if (files.isEmpty()) return {};
 
-    const QString blob = FeatureCoverage::buildProjectSourceBlob(projectPath);
+    bool truncated = false;
+    const QString blob = FeatureCoverage::buildProjectSourceBlob(
+        projectPath, FeatureCoverage::BlobOptions{.truncatedOut = &truncated});
     if (blob.isEmpty()) return {};
     // ANTS-5067 — index the blob once. ANTS-5057's memo below still earns its
     // keep (it skips the lookup entirely for a repeated token), but it could
@@ -309,6 +311,19 @@ QList<Finding> detectStaleTypeComments(
                 out.append(fnd);
             }
         }
+    }
+    // ANTS-7030 — as the drift lanes do (ANTS-6652): a blob that left a file
+    // out makes a type named only there read as stale, so say so once.
+    if (truncated && !out.isEmpty()) {
+        const FeatureCoverage::BlobOptions bounds;
+        Finding note;
+        note.category   = QStringLiteral("code_drift");
+        note.detectorId = QStringLiteral("stale_type_comment");
+        note.message    = QStringLiteral(
+            "the source index is incomplete (a file over %1 MiB or past the "
+            "%2 MiB total was not read), so a type named only there reads as "
+            "stale").arg(bounds.maxFileBytes >> 20).arg(bounds.maxBlobBytes >> 20);
+        out.prepend(note);
     }
     return out;
 }

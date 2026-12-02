@@ -264,6 +264,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Debt sweep's stale type-comment check says when its source index left out a file, so a finding may be a false alarm.** (ANTS-7030)
+
 - **`source_scrapes` lists Python code inside a string literal, such as a child script run with `python -c`, under `not_covered`, so a test that reads a file only from such a script is a named gap.** (ANTS-6994)
 
 - **As the window opens, the first tab's shell goes straight to the window's real size, so text printed in the first moment after launch stays on screen.** (ANTS-7214)

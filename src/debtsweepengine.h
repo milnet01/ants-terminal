@@ -79,7 +79,8 @@ struct ApplyVerdict {
 // from those files; for each leading-cap CamelCase token (regex:
 // `\b([A-Z][A-Za-z0-9_]{3,})\b`, ≥4 chars) checks the project
 // source blob via FeatureCoverage::existsInSource. Drops tokens in
-// FeatureCoverage::specStopwords().
+// FeatureCoverage::specStopwords(). When the blob left a file out, the
+// findings open with one project-level note saying so (ANTS-7030).
 QList<Finding> detectStaleTypeComments(
     const QString &projectPath, const ScanOptions &opt);
 

@@ -1222,3 +1222,49 @@ TEST(DebtSweepEngine, Ants6646ChangelogStaleBulletsSkipsUnresolvableBase) {
     ASSERT_EQ(out.size(), 1);
     EXPECT_TRUE(out[0].message.contains("src/b.cpp"));
 }
+
+// ANTS-7030 — the stale type-comment detector reads names against the
+// bounded source blob, as the drift lanes do (ANTS-6652). When the blob left
+// a file out, a type named only there reads as stale, so the detector opens
+// its findings with one project-level note saying the index is incomplete.
+// The scanned file itself is the one over the bound: the blob holds every
+// in-bound file's comments too, so only a file left out can yield a finding
+// (ANTS-7231).
+TEST(DebtSweepEngine, Ants7030BoundedBlobIsReportedByStaleTypeComments) {
+    if (!gitAvailable()) GTEST_SKIP() << "git not available";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString dir = tmp.path();
+    ASSERT_EQ(runGitIn(dir, {"init", "-q"}), 0);
+    runGitIn(dir, {"config", "user.email", "t@example.com"});
+    runGitIn(dir, {"config", "user.name", "Test"});
+    writeFile(dir, "README.md", "base\n");
+    ASSERT_EQ(runGitIn(dir, {"add", "README.md"}), 0);
+    ASSERT_EQ(runGitIn(dir, {"commit", "-q", "-m", "base"}), 0);
+
+    // The detector skips the first 12 lines, so the comment goes after them.
+    QByteArray src;
+    for (int i = 0; i < 12; ++i) src += "int pad" + QByteArray::number(i) + ";\n";
+    src += "// GhostTypeXyz was renamed away.\n";
+    const QByteArray over(2 * 1024 * 1024 + 1024, 'x');   // over maxFileBytes
+
+    // A bounded blob with no findings adds nothing.
+    writeFile(dir, "src/a.cpp", src);
+    writeFile(dir, "data/huge.json", over);
+    ASSERT_EQ(runGitIn(dir, {"add", "."}), 0);
+    ASSERT_EQ(runGitIn(dir, {"commit", "-q", "-m", "add a.cpp"}), 0);
+    DebtSweepEngine::ScanOptions opt;
+    opt.sinceRef = "HEAD~1";
+    EXPECT_TRUE(DebtSweepEngine::detectStaleTypeComments(dir, opt).isEmpty());
+
+    // The scanned file over the bound: its comment's type resolves nowhere.
+    writeFile(dir, "src/a.cpp", src + "// " + over + "\n");
+    ASSERT_EQ(runGitIn(dir, {"commit", "-q", "-am", "grow a.cpp"}), 0);
+    const auto out = DebtSweepEngine::detectStaleTypeComments(dir, opt);
+    ASSERT_EQ(out.size(), 2);
+    EXPECT_TRUE(out[0].message.contains(QStringLiteral("the source index is incomplete")))
+        << out[0].message.toStdString();
+    EXPECT_EQ(out[0].detectorId, QString("stale_type_comment"));
+    EXPECT_TRUE(out[0].file.isEmpty()) << "a project-level note names no file";
+    EXPECT_TRUE(out[1].message.contains("GhostTypeXyz"));
+}

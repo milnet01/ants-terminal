@@ -96,3 +96,11 @@ detector-expansion addendum.
   diff base (a repo with no tags and fewer than eleven commits gets
   `HEAD~10`) or the diff list hits its cap
   (`Ants6646ChangelogStaleBulletsSkipsUnresolvableBase`).
+
+## ANTS-7030 bounded source index
+
+- `detectStaleTypeComments` reads names against the bounded source blob.
+  When the blob left a file out and the detector has findings, they open
+  with one project-level finding (empty `file`) saying the index is
+  incomplete; with no findings it adds nothing
+  (`Ants7030BoundedBlobIsReportedByStaleTypeComments`).
