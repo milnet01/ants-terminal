@@ -61,7 +61,7 @@ else
 fi
 
 typeset -g __ants_osc133_py='import hmac, hashlib, os, sys
-print(hmac.new(sys.stdin.buffer.read(), os.fsencode(sys.argv[1]),
+print(hmac.new(sys.stdin.buffer.read().strip(), os.fsencode(sys.argv[1]),
                hashlib.sha256).hexdigest())'
 
 # Audit TL-28 — kept across a re-source, or the open block's D is skipped.

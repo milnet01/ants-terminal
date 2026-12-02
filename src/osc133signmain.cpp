@@ -8,8 +8,8 @@
 //     printf '%s' "$ANTS_OSC133_KEY" | ants-osc133-sign "$msg"
 //
 // and prints the hex HMAC-SHA256 of MESSAGE under the key's raw bytes, as
-// TerminalGrid's verifier computes it. One trailing newline on the key is
-// dropped. Contract: tests/features/osc133_sign_helper/spec.md.
+// TerminalGrid's verifier computes it. Whitespace at either end of the key
+// is dropped, as the grid's key reader drops it (osc133keyfile.h). Contract: tests/features/osc133_sign_helper/spec.md.
 
 #include <QByteArray>
 #include <QCryptographicHash>
@@ -54,10 +54,10 @@ int main(int argc, char **argv)
         }
         if (n == 0) break;
         key.append(buf, n);
-        // One byte of slack for the trailing newline dropped below.
+        // One byte of slack for a trailing newline, trimmed below.
         if (key.size() > kMaxKeyBytes + 1) return refuseKeyTooLong();
     }
-    if (key.endsWith('\n')) key.chop(1);
+    key = std::move(key).trimmed();   // in place: no untrimmed copy is left
     if (key.isEmpty()) return refuse("empty key");
     if (key.size() > kMaxKeyBytes) return refuseKeyTooLong();
 

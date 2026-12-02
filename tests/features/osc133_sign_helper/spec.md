@@ -12,8 +12,9 @@ process's argv.
 
 - **INV-1** — `printf '%s' KEY | ants-osc133-sign MESSAGE` prints the hex
   HMAC-SHA256 of MESSAGE under KEY's raw bytes, the value
-  `terminalgrid.cpp`'s verifier computes, and exits 0. One trailing
-  newline on the key is dropped, so `echo KEY |` signs the same.
+  `terminalgrid.cpp`'s verifier computes, and exits 0. Whitespace at
+  either end of the key is dropped, as the grid drops it, so `echo KEY |`
+  signs the same (ANTS-7036).
 - **INV-2** — The helper refuses with a non-zero exit and prints nothing
   on stdout when it gets no MESSAGE argument, an empty key, or a key over
   4 KiB.
@@ -22,9 +23,9 @@ process's argv.
   signature equals openssl's for the same key and message.
 - **INV-4** — Where the helper is not on `PATH` (the Flatpak and the
   AppImage), the scripts fall back to `python3 -I`, which reads the key
-  from standard input, and still sign. The key is in no argument, openssl
-  is never called, and a `hmac.py` in the current folder is not imported
-  (ANTS-6445). `packaging/shell-integration/README.md` names the helper.
+  from standard input, and still sign, trimming the key the same way. The
+  key is in no argument, openssl is never called, and a `hmac.py` in the
+  current folder is not imported (ANTS-6445). `packaging/shell-integration/README.md` names the helper.
 - **INV-5** — `cmake --install` installs the helper beside
   `ants-terminal`, and the openSUSE spec lists it.
 

@@ -66,7 +66,7 @@ fi
 __ants_osc133_promptid="${__ants_osc133_promptid:-}"
 
 __ants_osc133_py='import hmac, hashlib, os, sys
-print(hmac.new(sys.stdin.buffer.read(), os.fsencode(sys.argv[1]),
+print(hmac.new(sys.stdin.buffer.read().strip(), os.fsencode(sys.argv[1]),
                hashlib.sha256).hexdigest())'
 
 # HMAC helper. Args: <marker> [<exit-code-for-D>]

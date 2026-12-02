@@ -49,6 +49,9 @@ got="$(printf '%s' "$key" | "$helper" 'D|7|0')"
 got="$(printf '%s\n' "$key" | "$helper" 'D|7|0')"
 [ "$got" = "$(expect 'D|7|0')" ] && ok "INV-1 one trailing newline dropped" \
     || bad "INV-1 newline-terminated key gave '$got'"
+got="$(printf ' \t%s \n\n' "$key" | "$helper" 'D|7|0')"
+[ "$got" = "$(expect 'D|7|0')" ] && ok "INV-1 whitespace at either end trimmed" \
+    || bad "INV-1 whitespace-padded key gave '$got'"
 
 # INV-2
 refuses() {  # <label> <stdin> [args...]
@@ -67,11 +70,11 @@ refuses "key over 4 KiB" "$(head -c 4097 /dev/zero | tr '\0' k)" "A|1"
 # project could: the python3 fallback must not import it.
 mkdir -p "$tmp/plant"
 echo 'raise SystemExit("planted hmac.py imported")' > "$tmp/plant/hmac.py"
-sign_in() {  # <shell> <script> <PATH>
+sign_in() {  # <shell> <script> <PATH> [<$ANTS_OSC133_KEY>]
     rm -f "$tmp/openssl-calls" "$tmp/python-argv"
     # ANTS-6441 — no key file, so the hooks sign with $ANTS_OSC133_KEY, not
     # the user's real key file.
-    (cd "$tmp/plant" && TERM_PROGRAM=ants-terminal ANTS_OSC133_KEY="$key" PATH="$3" \
+    (cd "$tmp/plant" && TERM_PROGRAM=ants-terminal ANTS_OSC133_KEY="${4:-$key}" PATH="$3" \
         XDG_CONFIG_HOME="$tmp/no-config" \
         "$(command -v "$1")" -c \
         'source "$1"; __ants_osc133_promptid=7; __ants_osc133_hmac D 0' _ "$2" 2>&1)
@@ -91,6 +94,9 @@ check_shell() {  # <shell> <script>
     else
         bad "INV-4 $sh fallback gave '$got'; python3 called: $([ -e "$tmp/python-argv" ] && echo yes || echo no); openssl called: $([ -e "$tmp/openssl-calls" ] && echo yes || echo no)"
     fi
+    got="$(sign_in "$sh" "$script" "$tmp/stubbin:$tmp/tools" " $key ")"
+    [ "$got" = "$(expect 'D|7|0')" ] && ok "INV-4 $sh fallback trims the key" \
+        || bad "INV-4 $sh fallback with a space-padded key gave '$got'"
 }
 
 check_shell bash "$dir/ants-osc133.bash"

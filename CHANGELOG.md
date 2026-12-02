@@ -264,6 +264,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Signed prompt marks: the signing helper and the Python fallback trim spaces and line breaks from the key exactly as the terminal does, so a padded key still verifies.** (ANTS-7036)
+
 - **Kitty graphics: a picture sent with only an image number (I=) gets its own id, and the reply gives back both the id and the number.** (ANTS-7035)
   A later command naming only I= acts on the newest picture with that
   number, and d=n / d=N delete it. Sending i= and I= together is refused
