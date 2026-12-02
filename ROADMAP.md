@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7218 -->
+<!-- ants-roadmap-id-high-water: ANTS=7222 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -70984,6 +70984,11 @@ minor tag (next: pre-0.8.0).
   before sending, so those ops cannot be reached from it. Worked around
   2026-12-02 through ants-mcpd --call. Check the other verbs whose
   schemas are slimmed the same way.
+  Decision 2026-12-02 (user deferred to the session): list each hidden
+  argument on the wire by name and type only, no description; tool_info
+  keeps the full text. Replaces the 2026-10-16 ANTS-5725 choice to leave
+  them off. Measured cost: about 870 bytes on the three always-loaded
+  verbs, about 2.1 KB more when roadmap_log and roadmap_query load.
   **Layman:** Some roadmap actions could not be used from Claude Code because their options were hidden from it.
   Kind: fix.
   Source: session 374, 2026-12-02.
@@ -71035,6 +71040,42 @@ minor tag (next: pre-0.8.0).
   **Layman:** Watch each of Claude's helper agents work, in its own card.
   Kind: feature.
   Source: claude-flightdeck review, user 2026-12-02.
+
+- 📋 [ANTS-7219] **Pin every diagram Claude draws in a tab to a side panel the user can page back through.**
+  The mods' diagram-pane does this inside Claude Code. Ants already renders the diagram images (ANTS-7203,
+  Kitty placeholders); keep each one per tab with its time and show them in a dockable panel.
+  Idea from ray-amjad/claude-code-mods (MIT), written as Ants code; no code copied.
+  Hot reload: the design states how it reaches a running terminal.
+  **Layman:** Every diagram Claude draws stays in a side panel, so you can look back at it later.
+  Kind: feature.
+  Source: claude-code-mods review, user 2026-12-02.
+
+- 📋 [ANTS-7220] **Show one board of everything any Claude session is waiting on the user for, across all tabs.**
+  The mods' chief-of-staff-board draws this for one coordinator session. Ants already knows each tab's
+  awaiting-input state and the session_message inbox; gather them in one panel. Part of Colony.
+  Idea from ray-amjad/claude-code-mods (MIT), written as Ants code; no code copied.
+  Hot reload: the design states how it reaches a running terminal.
+  **Layman:** One list shows every Claude session that is waiting for you, in any tab.
+  Kind: feature.
+  Source: claude-code-mods review, user 2026-12-02.
+
+- 📋 [ANTS-7221] **Show the current project's latest CI or deploy run on the status bar and flag a failure.**
+  The mods' vercel-deploy-status pins Vercel's queue. Ants's take: the GitHub Actions run for the branch
+  (the ci_report verb reads it), with a failure badge and a click through to the run.
+  Idea from ray-amjad/claude-code-mods (MIT), written as Ants code; no code copied.
+  Hot reload: the design states how it reaches a running terminal.
+  **Layman:** See at a glance whether the project's last build or deploy passed or failed.
+  Kind: feature.
+  Source: claude-code-mods review, user 2026-12-02.
+
+- 📋 [ANTS-7222] **Offer the choices in Claude's closing question as buttons the user can click to answer.**
+  The mods' decision-tree turns the question at the end of a reply into options. Ants's take: detect a
+  closing question with listed choices in the tab's transcript and show them as buttons that type the answer.
+  Idea from ray-amjad/claude-code-mods (MIT), written as Ants code; no code copied.
+  Hot reload: the design states how it reaches a running terminal.
+  **Layman:** When Claude asks you to choose, click a button instead of typing the answer.
+  Kind: feature.
+  Source: claude-code-mods review, user 2026-12-02.
 
 ### 🐛 Regressions + UX gaps reported post-0.7.55 (user, 2026-04-28)
 
