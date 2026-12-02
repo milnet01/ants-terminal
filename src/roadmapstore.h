@@ -1387,6 +1387,13 @@ private:
     // matched no row (SQLite reports that as success).
     static bool execOneRow(QSqlQuery &q, const QString &missing, QString *error);
 
+    // ANTS-6877 — setItemField()'s and clearItemField()'s shared write: the
+    // writable-field check, the provenance merge and the UPDATE, in one
+    // transaction. nullopt writes SQL NULL.
+    bool writeItemColumn(qint64 itemPk, const QString &field,
+                         const std::optional<QString> &value,
+                         const QString &provenance, QString *error);
+
     QString m_path;
     QString m_connName;
     QSqlDatabase m_db;

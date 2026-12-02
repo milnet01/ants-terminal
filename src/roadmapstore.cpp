@@ -1232,15 +1232,51 @@ bool RoadmapStore::setItemField(qint64 itemPk, const QString &field,
     return setItemField(itemPk, field, value, QStringLiteral("asserted"), error);
 }
 
-bool RoadmapStore::setItemField(qint64 itemPk, const QString &field,
-                                const QString &value, const QString &provenance,
-                                QString *error) {
+// ANTS-6877 — the one field-at-a-time UPDATE behind setItemField() and
+// clearItemField(); a nullopt value writes SQL NULL.
+bool RoadmapStore::writeItemColumn(qint64 itemPk, const QString &field,
+                                   const std::optional<QString> &value,
+                                   const QString &provenance, QString *error) {
     if (!isWritableItemField(field)) {
         if (error)
             *error = QStringLiteral("field not writable: %1").arg(field);
         return false;
     }
 
+    // INV-10 — per FIELD, both directions: this key takes the caller's
+    // provenance and every other key is carried through untouched. That
+    // carry-through is also ANTS-3765 § 2.6's "provenance is merged, not
+    // replaced" — a field a re-run did not write keeps the provenance it had.
+    // ANTS-6649 row 1337 — the provenance read and the write are one
+    // transaction, so a concurrent edit cannot land between them.
+    ImmediateTx tx(m_db, m_inTransaction);
+    if (!tx.begin(error))
+        return false;
+    const auto prov = mergedItemProvenance(m_db, itemPk, field, provenance, error);
+    if (!prov)
+        return false;
+
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral("UPDATE item SET %1 = %2, provenance = ? WHERE item_pk = ?")
+                  .arg(field, value ? QStringLiteral("?") : QStringLiteral("NULL")));
+    if (value)
+        q.addBindValue(*value);
+    q.addBindValue(*prov);
+    q.addBindValue(itemPk);
+    if (!q.exec()) {
+        if (error)
+            *error = lastErr(q);
+        return false;
+    }
+    if (!tx.commit(error))
+        return false;
+    m_writtenItems.insert(itemPk);   // ANTS-4628
+    return true;
+}
+
+bool RoadmapStore::setItemField(qint64 itemPk, const QString &field,
+                                const QString &value, const QString &provenance,
+                                QString *error) {
     // Shape, not merely parseability: `{"a":1}` is valid JSON and is not a lane
     // list. A parse-only guard puts an object in an array column, which nothing
     // downstream — the export included — expects to have to cope with.
@@ -1285,34 +1321,7 @@ bool RoadmapStore::setItemField(qint64 itemPk, const QString &field,
         }
     }
 
-    // INV-10 — per FIELD, both directions: this key takes the caller's
-    // provenance and every other key is carried through untouched. That
-    // carry-through is also ANTS-3765 § 2.6's "provenance is merged, not
-    // replaced" — a field a re-run did not write keeps the provenance it had.
-    // ANTS-6649 row 1337 — the provenance read and the write are one
-    // transaction, so a concurrent edit cannot land between them.
-    ImmediateTx tx(m_db, m_inTransaction);
-    if (!tx.begin(error))
-        return false;
-    const auto prov = mergedItemProvenance(m_db, itemPk, field, provenance, error);
-    if (!prov)
-        return false;
-
-    QSqlQuery q(m_db);
-    q.prepare(QStringLiteral("UPDATE item SET %1 = ?, provenance = ? WHERE item_pk = ?")
-                  .arg(field));
-    q.addBindValue(stored);
-    q.addBindValue(*prov);
-    q.addBindValue(itemPk);
-    if (!q.exec()) {
-        if (error)
-            *error = lastErr(q);
-        return false;
-    }
-    if (!tx.commit(error))
-        return false;
-    m_writtenItems.insert(itemPk);   // ANTS-4628
-    return true;
+    return writeItemColumn(itemPk, field, stored, provenance, error);
 }
 
 bool RoadmapStore::relateItems(const QString &type, qint64 srcPk, qint64 dstPk,
@@ -3242,39 +3251,11 @@ bool RoadmapStore::raiseIdHighWater(qint64 projectId, const QString &prefix,
 
 bool RoadmapStore::clearItemField(qint64 itemPk, const QString &field,
                                   const QString &provenance, QString *error) {
-    if (!isWritableItemField(field)) {
-        if (error)
-            *error = QStringLiteral("field not writable: %1").arg(field);
-        return false;
-    }
-
-    // ANTS-6649 row 1337 — the provenance read and the write are one
-    // transaction, so a concurrent edit cannot land between them.
-    ImmediateTx tx(m_db, m_inTransaction);
-    if (!tx.begin(error))
-        return false;
-    const auto prov = mergedItemProvenance(m_db, itemPk, field, provenance, error);
-    if (!prov)
-        return false;
-
     // A NOT NULL column — status, headline, or one of the three JSON ones —
     // refuses this, and that refusal is the engine's rather than a second
     // allowlist here: there is exactly one statement of which columns may hold
     // NULL, and it is the DDL.
-    QSqlQuery q(m_db);
-    q.prepare(QStringLiteral("UPDATE item SET %1 = NULL, provenance = ? WHERE item_pk = ?")
-                  .arg(field));
-    q.addBindValue(*prov);
-    q.addBindValue(itemPk);
-    if (!q.exec()) {
-        if (error)
-            *error = lastErr(q);
-        return false;
-    }
-    if (!tx.commit(error))
-        return false;
-    m_writtenItems.insert(itemPk);   // ANTS-4628
-    return true;
+    return writeItemColumn(itemPk, field, std::nullopt, provenance, error);
 }
 
 // --- ANTS-3765 § 2.4 — readers -----------------------------------------------
