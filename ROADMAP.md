@@ -73676,7 +73676,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   Kind: implement.
   Source: user-request-2026-07-28.
 
-- 💭 [ANTS-3671] **Script the /cold-eyes § 1e checks that are still hand-rolled greps.**
+- 🚫 [ANTS-3671] **Script the /cold-eyes § 1e checks that are still hand-rolled greps.**
   Filed as `considered` rather than `planned` because half of the obvious version
   of this idea is a trap, and the split matters.
 
@@ -73713,6 +73713,8 @@ fixes don't address. Roadmapped here as their own design tasks.
   scripts and that verb would overlap heavily. **Settle that overlap before
   building either.** Most likely answer: build `spec_lint`, and script only the
   checks it explicitly scopes out.
+  User decision 2026-12-03: dropped; already settled (see the
+  considered-items review).
   **Layman:** Some of the review pre-checks are still typed out by hand each time, and I got two of them wrong today. Those are the ones worth turning into a script.
   Kind: investigate.
   Source: user-request-2026-07-28.
@@ -77265,7 +77267,7 @@ own design + test cycles.
 
 #### 🔒 Tier 1 — security & data-loss
 
-- 💭 [ANTS-1260] **Hook payload schema validation (claudeintegration).**
+- 🚫 [ANTS-1260] **Hook payload schema validation (claudeintegration).**
   `src/claudeintegration.cpp:1018`. SO_PEERCRED proves same UID but
   NOT that the peer is THIS tab's Claude child. A same-UID browser
   plugin, language server, or other binary can forge a hook
@@ -77358,6 +77360,8 @@ own design + test cycles.
   (ANTS-4977).
   Triaged 2026-11-25: still live and still the accepted risk the user
   chose on 2026-09-14; stays an idea.
+  User decision 2026-12-03: dropped; already settled (see the
+  considered-items review).
 
 - ✅ [ANTS-1273] **`/tmp/ants-terminal-<uid>.sock` fallback TOCTOU (remotecontrol).**
   `src/remotecontrol.cpp:82`. The XDG-runtime-dir
@@ -77794,8 +77798,10 @@ template / mutate this state atomically" → movable. If it's
   Source: MAME_Curator cross-session report 2026-05-18 P10 chunk-3
   (late).
 
-- 💭 [ANTS-1582] **Investigate consolidating `cold_eyes_*` / `indie_review_*` / `test_audit_*` MCP surfaces into a single `review_*` quartet with `kind:` discriminator.**
+- 🚫 [ANTS-1582] **Investigate consolidating `cold_eyes_*` / `indie_review_*` / `test_audit_*` MCP surfaces into a single `review_*` quartet with `kind:` discriminator.**
   MAME Curator + Music_Production both flagged the three near-parallel review-tool surfaces — each with `_brief` / `_partition` / `_synthesis_prompt` / `_fold_in` / (some) `_cross_doc_diff` / `_corroborate` quartets. Today: 15 MCP tools across three families. Proposal: collapse into one `mcp__ants__review_{brief,partition,synthesis_prompt,fold_in,cross_doc_diff,corroborate}` sextet plus a `kind: "cold_eyes" | "indie" | "test_audit"` discriminator on every call. Compresses surface 3× and removes the "which family matches my task?" guess. Marked `considered` not `planned` because (a) needs a spec-first design pass — internal engines differ in subtle ways (cold_eyes partitions docs, indie_review partitions subsystems, test_audit partitions test files); (b) timing-wise, ANTS-1411..1414 are mid-flight inside the existing family namespace — convergence after those land, not during; (c) backwards-compat: the existing 15 names would need a one-release deprecation shim. Composes with ANTS-1414 (cross_doc_diff refactor — natural starting point) and ANTS-1581 (skill wiring — would update skills to call `review_*` from day one).
+  User decision 2026-12-03: dropped; already settled (see the
+  considered-items review).
   **Layman:** There are three near-parallel families of review tools on the MCP (cold-eyes, indie-review, test-audit) — 15 tools total. They all do similar work in subtly different ways. Worth investigating whether they could be one family with a "kind:" discriminator, halving the tool surface and ending the "which one matches my task" guess.
   Kind: research.
   Source: cross-session-reports-2026-05-18 (MAME #2 + Music_Production #2).
@@ -85373,7 +85379,7 @@ filed below.
   Source: LocalWebServerManager_Ants_MCP_Feedback.md 2026-08-20 (fifth and sixth firings).
   Lanes: antshelper, claudeintegration.
 
-- 💭 [ANTS-4573] **op:append is the one irreversible op, and a malformed dry_run argument has produced a real write twice on one project.**
+- 🚫 [ANTS-4573] **op:append is the one irreversible op, and a malformed dry_run argument has produced a real write twice on one project.**
   Filed as considered, matching the reporter's own framing — they offer it
   as an option to weigh, not a request, because the root cause is
   caller-side and the cost is real for a rare error.
@@ -85400,6 +85406,8 @@ filed below.
   impossible to get wrong. Weigh against ANTS-4487 — a delete op would
   make this recoverable instead of preventable, and may be the better
   spend.
+  User decision 2026-12-03: dropped; already settled (see the
+  considered-items review).
   **Layman:** Mistyping the "just preview this" flag creates a permanent roadmap item, and there's no delete.
   Kind: investigate.
   Source: finbreak_Ants_MCP_Feedback.md 2026-08-20.
