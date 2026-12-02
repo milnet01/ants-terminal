@@ -101094,10 +101094,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: spec-engines.
 
-- 📋 [ANTS-7033] **Remap OSC 133 prompt-region line numbers through a width-change reflow of scrollback and screen.**
+- ✅ [ANTS-7033] **Remap OSC 133 prompt-region line numbers through a width-change reflow of scrollback and screen.**
   ANTS-6653 row 17, too big for that bundle: the reflow builds no
   old-to-new line map; adding one touches the scrollback fast and slow
   paths and the screen overflow push.
+  2026-12-02 (0652c460): resize() records each old line's new place
+  through the scrollback, screen and saved-screen reflows and renumbers
+  the regions once; Osc133RerunSafety INV-8.
   **Layman:** After resizing the window, the marks for where each command started can point at the wrong lines.
   Kind: review-fix.
   Source: helper follow-ups 2026-11-28.
@@ -102457,6 +102460,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
 
 - 📋 [ANTS-7085] **Split TerminalGrid's resize into its named steps.**
   From ANTS-6689.
+  2026-12-02: ANTS-7033 (0652c460) added the prompt-region renumbering
+  to resize() (its setup, rowPositions/rowHolding, and a closing
+  renumber step); split those out with the rest.
   **Layman:** Break a long resize routine into smaller named parts so it is easier to follow.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
