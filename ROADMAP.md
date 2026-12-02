@@ -101269,7 +101269,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: investigate.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7062] **claudeintegration.cpp matches AskUserQuestion without case, as the state resolver does.**
+- ✅ [ANTS-7062] **claudeintegration.cpp matches AskUserQuestion without case, as the state resolver does.**
   From ANTS-6666: the resolver now matches choice tools case-insensitively; this compare is still exact.
   **Layman:** Spot Claude's question prompts however the tool name is capitalised, everywhere.
   Kind: fix.
@@ -101375,7 +101375,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: ANTS-6922-6968 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7103] **Drop the stale history the ANTS-6931 helper found in two test specs and in src comments' 0.7.5x indie-review prefixes.**
+- ✅ [ANTS-7103] **Drop the stale history the ANTS-6931 helper found in two test specs and in src comments' 0.7.5x indie-review prefixes.**
   indie_review_near_miss spec says a run with no near misses is byte-identical to before. tab_close_button_visible spec cites the gitignored INVESTIGATION_tab_close_x.md. src/ still has 0.7.5x (indie-review HIGH) prefixes, for example in sshdialog.cpp, claudeintegration_sessions.cpp, pluginmanager.cpp, remotecontrol_terminal.cpp and shellutils.h.
   **Layman:** Some code notes still carry old history that no longer helps a reader.
   Kind: doc-fix.
@@ -102010,7 +102010,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-7041 premise check 2026-12-02.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-7241] **Double-click selects a whole word of wide characters.**
+- ✅ [ANTS-7241] **Double-click selects a whole word of wide characters.**
   mouseDoubleClickEvent's isWordChar treats codepoint 0 as a break, and a wide character's continuation cell holds 0 (isWideCont), so the word stops after its first wide character. Seen by reading the code while building ANTS-7045; confirm with a test first.
   **Layman:** Double-clicking Chinese or Japanese text selects only the first character of a word.
   Kind: fix.

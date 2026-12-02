@@ -276,6 +276,11 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Double-click selects a whole word of Chinese, Japanese or other wide characters** (ANTS-7241)
+  Before, it stopped after the first character, and a click on a character's right half selected nothing.
+
+- **A Claude question prompt never shows the Allow/Deny bar, however its tool name is capitalised** (ANTS-7062)
+
 - **The Bash hook reads a separator inside quotes as text** (ANTS-7069)
   `git commit -m "x; git status ok"` no longer draws a git tip meant for a real `git status`.
 
