@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7240 -->
+<!-- ants-roadmap-id-high-water: ANTS=7241 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -101245,7 +101245,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: test-tools.
 
-- 📋 [ANTS-7045] **Plain-text copy skips a wide character's second cell, as the HTML copy does.**
+- ✅ [ANTS-7045] **Plain-text copy skips a wide character's second cell, as the HTML copy does.**
   Row 1302 of docs/reviews/close-findings-2026-11-06.md
   (src/terminalwidget.cpp, the plain-copy path): plain copy writes a
   space for a wide character's second half; HTML copy skips it. The
@@ -102008,6 +102008,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Tests could check the exact bytes a click or a menu action sends to the program, which they cannot today.
   Kind: test.
   Source: ANTS-7041 premise check 2026-12-02.
+  Lanes: terminal-widget.
+
+- 📋 [ANTS-7241] **Double-click selects a whole word of wide characters.**
+  mouseDoubleClickEvent's isWordChar treats codepoint 0 as a break, and a wide character's continuation cell holds 0 (isWideCont), so the word stops after its first wide character. Seen by reading the code while building ANTS-7045; confirm with a test first.
+  **Layman:** Double-clicking Chinese or Japanese text selects only the first character of a word.
+  Kind: fix.
+  Source: ANTS-7045 read 2026-12-02.
   Lanes: terminal-widget.
 
 ### Readability (2026-11-06 review)
