@@ -101337,10 +101337,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7083] **Decide what OSC 133 D with no exit code means and make the parser agree with the shells that emit it.**
+- ✅ [ANTS-7083] **Decide what OSC 133 D with no exit code means and make the parser agree with the shells that emit it.**
   From ANTS-6689. Check what bash, zsh and fish integrations send for D alone, then match the parser's success/failure reading to them.
   User decision 2026-12-02: a bare D means status unknown. No pass or
   fail mark on the block; command_finished carries no exit number.
+  Shipped 2026-12-02: a bare D is status unknown (user decision
+  2026-12-02).
   **Layman:** When a shell reports a command ended without saying how, Ants should read it the way the shell meant.
   Kind: fix.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
