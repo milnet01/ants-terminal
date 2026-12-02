@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7202 -->
+<!-- ants-roadmap-id-high-water: ANTS=7203 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -101583,6 +101583,27 @@ keeps the reviewer's remedy, which is a claim to check before building.
   check.
   Kind: fix.
   Source: self-found-2026-12-02 (ANTS-6877 gate).
+
+- 📋 [ANTS-7203] **Draw Kitty images placed by Unicode placeholders (U=1 virtual placements and U+10EEEE cells), so cc-intelligent-ui shows its pictures in Ants.**
+  cc-intelligent-ui (github.com/razorback16/cc-intelligent-ui, MIT, a
+  Claude Code plugin) draws pictures with Kitty graphics Unicode
+  placeholders: a virtual placement (a=p or a=T with U=1), then cells
+  holding U+10EEEE whose two combining marks give the image row and column
+  and whose foreground colour gives the image id. Its docs reject Konsole
+  for lacking exactly this. Ants already has the Kitty graphics protocol
+  (terminalgrid.cpp), OSC 8, OSC 11 and SGR mouse (1006), which its links,
+  background probe and picture select use. Also needed: Claude Code must
+  decide this terminal shows images. TERM_PROGRAM=AntsTerminal is not on
+  its list; the mod documents CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1 for that.
+  Decide whether Ants sets it in a tab's environment (ptyhandler.cpp) once
+  placeholders work. Hot reload: rendering lives in the terminal process,
+  so the feature needs a relaunch; a running tab picks up the env var only
+  in a new tab. Check against the spec at
+  sw.kovidgoyal.net/kitty/graphics-protocol (Unicode placeholders section).
+  **Layman:** A Claude Code add-on that draws diagrams, maths and pictures in answers needs one image feature Ants lacks; without it you see plain text.
+  Kind: feature.
+  Source: user request 2026-12-02 (cc-intelligent-ui support).
+  Lanes: terminal-grid.
 
 ### Readability (2026-11-06 review)
 
