@@ -70995,7 +70995,7 @@ minor tag (next: pre-0.8.0).
   Kind: fix.
   Source: session 374, 2026-12-02.
 
-- 📋 [ANTS-7214] **Start a new tab's shell at the window's laid-out size, so the first resize after launch cannot erase its early output.**
+- ✅ [ANTS-7214] **Start a new tab's shell at the window's laid-out size, so the first resize after launch cannot erase its early output.**
   The first tab's shell starts in the constructor, before the window is laid out, in an 18x5 grid
   (measured 2026-12-02, offscreen). The window grows moments later; the grid re-wraps, and bash's
   resize redraw (\r ESC[K, then \r ESC[A ESC[K once per extra prompt row at the old width) erases
@@ -71016,6 +71016,11 @@ minor tag (next: pre-0.8.0).
   /mnt/Emulators/.claude/Scratchpad/Ants_Terminal/ants7214-experiment.patch.
   Probes: Scratchpad/Ants_Terminal/e2e7205/probe10.sh (types at once,
   prints the grid width at ready) and probe11.sh (WINCH log).
+  Shipped 2026-12-02 (53faf1e6), by a different route than the headline:
+  the shell still starts at the pre-show default size, and the first
+  resize at show (no old size) now applies at the end of its event-loop
+  turn, so the grid goes straight to the window's size with no 18x5
+  step. Spec ANTS-3456 INV-5 locks it.
   **Layman:** Text printed in the first instant after the terminal opens could vanish when the window took its proper size.
   Kind: fix.
   Source: ANTS-7205 investigation, 2026-12-02.
