@@ -101327,13 +101327,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: enhancement.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7088] **Recheck ANTS-3756's qt62_image wording against tools/ci-parity.sh after ANTS-6692.**
+- ✅ [ANTS-7088] **Recheck ANTS-3756's qt62_image wording against tools/ci-parity.sh after ANTS-6692.**
   docs/specs/ANTS-3756-roadmap-store-schema.md describes ci-parity.sh's qt62_image apt list; ANTS-6692 reorganised the gate scripts.
   **Layman:** Make sure a design note still describes the build check scripts correctly.
   Kind: doc-fix.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7089] **State know_how's bad_mode refusal in ANTS-6310's spec.**
+- ✅ [ANTS-7089] **State know_how's bad_mode refusal in ANTS-6310's spec.**
   From ANTS-6686; docs/specs/ANTS-6310-know-how-store.md never names bad_mode.
   **Layman:** Write down in the know-how design that an unknown request is refused.
   Kind: doc-fix.
