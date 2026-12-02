@@ -94728,10 +94728,11 @@ measured Ants adding about 5,250 tokens to every request.
   Source: LottoTracker feedback 2026-11-28.
   Lanes: mcp-review-verbs.
 
-- 📋 [ANTS-6995] **roadmap_log create_section accepts before_section, as move_section does.**
+- ✅ [ANTS-6995] **roadmap_log create_section accepts before_section, as move_section does.**
   LottoTracker: placing a new section ahead of the first one needs
   create_section then move_section before_section:"core".
   2026-12-02: Hearth asked for the same (hearth-feedback-2026-12-02).
+  Shipped 2026-12-02 (da264632).
   **Layman:** A new roadmap section can be placed first in one step instead of two.
   Kind: enhancement.
   Source: LottoTracker feedback 2026-11-28.
