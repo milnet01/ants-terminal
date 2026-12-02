@@ -94434,7 +94434,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: self-found-2026-11-30 (ANTS-6803 fix).
   Lanes: mcp-tools.
 
-- 📋 [ANTS-7157] **find_caller does not count a name written only in a comment as a call.**
+- ✅ [ANTS-7157] **find_caller does not count a name written only in a comment as a call.**
   Found fixing ANTS-6803 (2026-11-30). find_caller matches the raw
   line in every language; only the first-use lookup strips comments
   (ANTS-5357). Run the same comment blanking before the caller match.
