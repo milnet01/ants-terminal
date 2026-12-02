@@ -38,7 +38,7 @@ TEST(WorkspaceSearchPhraseHint, Inv1ZeroMatchPhraseHint) {
     const std::string src = ants_test::slurpRemoteControl();
     ASSERT_FALSE(src.empty());
     // The hint fires only on an empty result set with a whitespace query.
-    EXPECT_TRUE(has(src, "matches.isEmpty() && pattern.trimmed().contains"))
+    EXPECT_TRUE(has(src, "nothingFound && pattern.trimmed().contains"))
         << "hint must gate on zero matches + a whitespace-bearing query";
     EXPECT_TRUE(has(src, "out[\"hint\"]"))
         << "the advisory hint must land on the envelope";
@@ -83,7 +83,7 @@ TEST(WorkspaceSearchPhraseHint, Ants3466MetacharRegexFalseHint) {
     // double-set).
     EXPECT_TRUE(has(src, "rcLooksLikeRegexButLiteral(pattern))"))
         << "hint must gate on the metachar detector";
-    EXPECT_TRUE(has(src, "matches.isEmpty() && !isRegex"))
+    EXPECT_TRUE(has(src, "nothingFound && !isRegex"))
         << "hint must gate on zero matches + regex:false";
     // The hint steers the caller to regex:true.
     EXPECT_TRUE(has(src, "did you mean regex:true?"))
@@ -127,12 +127,12 @@ TEST(WorkspaceSearchPhraseHint, Ants4420HtmlEntityHint) {
     ASSERT_FALSE(src.empty());
     EXPECT_TRUE(has(src, "rcContainsHtmlEntity"))
         << "the HTML-entity detector must exist";
-    EXPECT_TRUE(has(src, "matches.isEmpty() && rcContainsHtmlEntity(pattern)"))
+    EXPECT_TRUE(has(src, "nothingFound && rcContainsHtmlEntity(pattern)"))
         << "the hint must gate on zero matches + an entity-bearing pattern";
     // Ordered FIRST: an entity-bearing pattern that ALSO has whitespace must
     // be diagnosed as an entity problem, not sent to fix its spacing. The
     // ANTS-2045 branch is therefore an else-if off this one.
-    EXPECT_TRUE(has(src, "else if (matches.isEmpty() && pattern.trimmed()"))
+    EXPECT_TRUE(has(src, "else if (nothingFound && pattern.trimmed()"))
         << "the phrase branch must chain off the entity branch, so the more "
            "specific diagnosis wins and `hint` is still set at most once";
     EXPECT_TRUE(has(src, "did you \"\n            \"mean the literal characters")
@@ -175,7 +175,7 @@ TEST(WorkspaceSearchPhraseHint, Ants4753HiddenGlobHint) {
     // path, no hint about the PATTERN can be the right diagnosis.
     EXPECT_TRUE(has(src, "if (hiddenGlobZero) {"))
         << "the hidden-path branch must lead the zero-match hint chain";
-    EXPECT_TRUE(has(src, "else if (matches.isEmpty() && rcContainsHtmlEntity(pattern))"))
+    EXPECT_TRUE(has(src, "else if (nothingFound && rcContainsHtmlEntity(pattern))"))
         << "the entity branch must chain off it, so `hint` is set at most once";
     // ANTS-6958 — one zero for every mode, stamped where every mode's reply
     // ends. Ants6958HiddenGlobHintNeedsATrueZero runs the modes themselves.
@@ -189,6 +189,38 @@ TEST(WorkspaceSearchPhraseHint, Ants4753HiddenGlobHint) {
     // A lane is descended even when hidden, so it must not trigger this.
     EXPECT_FALSE(has(src, "rcGlobNamesHiddenPath(laneRaw)"))
         << "a lane naming a hidden directory is searched anyway — no advisory";
+}
+
+// ANTS-7109 — the zero-match hints need a true zero too: a page past real
+// matches found something, so it gets no "nothing found" hint.
+TEST(WorkspaceSearchPhraseHint, Ants7109HintsNeedATrueZero) {
+    if (QStandardPaths::findExecutable(QStringLiteral("rg")).isEmpty())
+        GTEST_SKIP() << "ripgrep not installed";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    {
+        QFile f(root + QStringLiteral("/notes7109.txt"));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("alpha 7109 beta\nalpha 7109 beta\n");
+    }
+    RemoteControl rc(nullptr);
+    const auto search = [&](QJsonObject req) {
+        req[QStringLiteral("caller_cwd")] = root;
+        return rc.cmdWorkspaceSearch(req).object();
+    };
+    const auto dump = [](const QJsonObject &o) {
+        return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    };
+    const QJsonObject paged = search({{QStringLiteral("pattern"), QStringLiteral("alpha 7109 beta")},
+                                      {QStringLiteral("offset"), 5}});
+    ASSERT_TRUE(paged.value(QStringLiteral("ok")).toBool()) << dump(paged);
+    ASSERT_TRUE(paged.value(QStringLiteral("matches")).toArray().isEmpty()) << dump(paged);
+    EXPECT_FALSE(paged.contains(QStringLiteral("hint"))) << "offset past real matches " << dump(paged);
+
+    // A true zero still gets the phrase hint.
+    const QJsonObject zero = search({{QStringLiteral("pattern"), QStringLiteral("alpha 7109 gamma")}});
+    EXPECT_TRUE(zero.contains(QStringLiteral("hint"))) << dump(zero);
 }
 
 // ANTS-6958 — the four modes tested four different zeros, so the same search

@@ -1681,14 +1681,14 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     if (hiddenGlobZero) {
         // echoEffectiveArgs stamps it below, as it does on every mode's reply.
     }
-    else if (matches.isEmpty() && rcContainsHtmlEntity(pattern)) {
+    else if (nothingFound && rcContainsHtmlEntity(pattern)) {
         out["hint"] = QStringLiteral(
             "pattern contains HTML entities (e.g. &lt; &gt; &amp;) — did you "
             "mean the literal characters (< > & \") ? Searching HTML/XML "
             "source is where this slip happens, and a zero-match reply is the "
             "one case with no other signal to re-examine the pattern.");
     }
-    else if (matches.isEmpty() && pattern.trimmed().contains(QChar(' '))) {
+    else if (nothingFound && pattern.trimmed().contains(QChar(' '))) {
         out["hint"] = isRegex
             ? QStringLiteral("query matched as one regex pattern (its spaces "
                 "are literal); for a phrase search pass a single token, or "
@@ -1702,7 +1702,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // matched literally, finds nothing, and previously returned no hint — an
     // LLM caller misreads that as "symbol absent". Only fires when the phrase
     // hint above did not (no whitespace), so `hint` is never double-set.
-    else if (matches.isEmpty() && !isRegex
+    else if (nothingFound && !isRegex
              && rcLooksLikeRegexButLiteral(pattern)) {
         out["hint"] = QStringLiteral(
             "pattern contains regex metacharacters (e.g. |, .*, [ ]) but "
