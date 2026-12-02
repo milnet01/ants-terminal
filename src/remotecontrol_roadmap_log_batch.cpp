@@ -1229,6 +1229,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
     // ANTS-5315 — derived by § 2.3a when omitted for a level-2 version title.
     QString afterSection =
         req.value(QStringLiteral("after_section")).toString();
+    // ANTS-6995 — the other anchor, as move_section takes it.
+    const QString beforeArg =
+        req.value(QStringLiteral("before_section")).toString().trimmed();
     const QString title =
         req.value(QStringLiteral("title")).toString();
     // `level` is a JSON number; absence vs explicit 0 both map to 0 here,
@@ -1246,6 +1249,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
     if (title.isEmpty())
         return rlErr(QStringLiteral("missing_field"),
             QStringLiteral("roadmap_log: title is required"));
+    if (!afterSection.isEmpty() && !beforeArg.isEmpty())
+        return rlErr(QStringLiteral("bad_args"),
+            QStringLiteral("roadmap_log: create_section takes at most one of "
+                           "`after_section` or `before_section`"));
 
     // INV-3 — level enum.
     if (!RoadmapIndex::isSectionLevel(level))
@@ -1317,8 +1324,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
     // ANTS-5563 — set only by version placement, when the new release is lower
     // than every existing one and the lowest is the first `##`: nothing
     // precedes it to be placed after.
-    QString beforeSection;
-    if (afterSection.isEmpty()) {
+    QString beforeSection = beforeArg;
+    if (afterSection.isEmpty() && beforeSection.isEmpty()) {
         if (level == 2 && !titleVersion.isEmpty()) {
             QVector<const RoadmapIndex::Section *> h2;
             QStringList h2Versions;
@@ -1335,15 +1342,24 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
         }
         if (afterSection.isEmpty() && beforeSection.isEmpty())
             return rlErr(QStringLiteral("missing_field"),
-                QStringLiteral("roadmap_log: after_section is required, except "
-                               "for a level-2 release title a place can be "
-                               "derived for"));
+                QStringLiteral("roadmap_log: after_section or before_section "
+                               "is required, except for a level-2 release "
+                               "title a place can be derived for"));
     }
     const RoadmapIndex::Section *sec = RoadmapIndex::findBySlug(
         index, beforeSection.isEmpty() ? afterSection : beforeSection);
     if (!sec)
         return QJsonDocument(rcdetail::rlSectionSlugRefusal(
-            index, QStringLiteral("after_section"), afterSection));
+            index,
+            beforeArg.isEmpty() ? QStringLiteral("after_section")
+                                : QStringLiteral("before_section"),
+            beforeArg.isEmpty() ? afterSection : beforeArg));
+    if (!beforeArg.isEmpty() && sec->level > level)
+        return rlErr(QStringLiteral("bad_args"),
+            QStringLiteral("roadmap_log: \"%1\" is deeper than the new section, "
+                           "so putting it before \"%1\" would make it and its "
+                           "later siblings subsections of the new one")
+                .arg(beforeArg));
 
     // INV-5 — slug computation via the shared helper.
     const QString newSlug = RoadmapIndex::slugifyHeading(title);

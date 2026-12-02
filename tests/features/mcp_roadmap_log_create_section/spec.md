@@ -40,6 +40,9 @@ Part of **ANTS-1878**. Full design + invariants live in
   (`Ants5563*`); unplaceable titles still `missing_field`; `v`,
   pre-release and repeated versions `bad_title` placed or supplied, ahead
   of `slug_collision`; no placement keys on a supplied `after_section`.
+- **INV-12** (ANTS-6995) `before_section` — `Ants6995*` cases: placed
+  ahead of the named section; `bad_args` with both anchors or before a
+  deeper section; `bad_section` on an unknown slug.
 
 ## Method
 

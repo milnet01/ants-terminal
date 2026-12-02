@@ -500,3 +500,41 @@ TEST(McpRoadmapLogCreateSection, Ants5315SuppliedAfterSectionAddsNoPlacementKeys
     EXPECT_FALSE(out.contains(QStringLiteral("placed_by_version")));
     EXPECT_FALSE(out.contains(QStringLiteral("after_section")));
 }
+
+// ANTS-6995 — before_section puts the new heading ahead of a section, so a
+// section can go first in one call (LottoTracker, Hearth).
+TEST(McpRoadmapLogCreateSection, Ants6995BeforeSectionPlacesAhead) {
+    QTemporaryDir dir;
+    writeRoadmap(dir.path(), minimalRoadmap());
+    RemoteControl rc(nullptr);
+    QJsonObject req = baseReq(dir.path());
+    req.remove(QStringLiteral("after_section"));
+    req["before_section"] = QStringLiteral("performance");
+    req["title"] = QStringLiteral("Codebase review");
+    const QJsonObject out = rc.cmdRoadmapLogCreateSectionForTest(req).object();
+    ASSERT_TRUE(out["ok"].toBool()) << out["error"].toString().toStdString();
+    EXPECT_EQ(h2Order(readRoadmap(dir.path())),
+              (QStringList{"Codebase review", "Performance", "Trailing Section"}));
+}
+
+TEST(McpRoadmapLogCreateSection, Ants6995BeforeSectionRefusals) {
+    const auto codeFor = [](const QJsonObject &extra, int level) {
+        QTemporaryDir dir;
+        writeRoadmap(dir.path(), minimalRoadmap() + QStringLiteral("### Sub Part\n\n"));
+        RemoteControl rc(nullptr);
+        QJsonObject req = baseReq(dir.path());
+        req.remove(QStringLiteral("after_section"));
+        req["level"] = level;
+        req["title"] = QStringLiteral("New One");
+        for (auto it = extra.begin(); it != extra.end(); ++it) req[it.key()] = it.value();
+        const QJsonObject out = rc.cmdRoadmapLogCreateSectionForTest(req).object();
+        return out["ok"].toBool() ? QStringLiteral("ok") : out["code"].toString();
+    };
+    EXPECT_EQ(codeFor({{"after_section", "performance"}, {"before_section", "performance"}}, 2),
+              QStringLiteral("bad_args")) << "both anchors";
+    EXPECT_EQ(codeFor({{"before_section", "no-such-section"}}, 2),
+              QStringLiteral("bad_section"));
+    EXPECT_EQ(codeFor({{"before_section", "sub-part"}}, 2), QStringLiteral("bad_args"))
+        << "a ## before a ### would adopt it";
+    EXPECT_EQ(codeFor({{"before_section", "sub-part"}}, 3), QStringLiteral("ok"));
+}

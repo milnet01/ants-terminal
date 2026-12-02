@@ -625,7 +625,8 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         "wrong. "
                         "\"create_section\" (ANTS-1878) splices a new "
                         "## / ### heading after an existing section — "
-                        "pass `after_section` (slug), `level` (2 or 3), "
+                        "pass `after_section` (slug) or `before_section`, "
+                        "`level` (2 or 3), "
                         "`title`, optional `intro_body`. Returns the "
                         "new slug so a follow-up op:\"append\" / "
                         "op:\"append_batch\" can key on it. "
@@ -1163,7 +1164,8 @@ void appendToolSchemasStore(QJsonArray &tools) {
                     QJsonObject afterSectionProp;
                     afterSectionProp["type"] = "string";
                     afterSectionProp["description"] = QStringLiteral(
-                        "Required under op:\"create_section\": slug of "
+                        "Under op:\"create_section\", this or "
+                        "`before_section` is required: slug of "
                         "an existing ## / ### heading. The new heading "
                         "is inserted at this section's end. ANTS-5315 — "
                         "optional for a level-2 release title such as "
@@ -1176,8 +1178,10 @@ void appendToolSchemasStore(QJsonArray &tools) {
                     QJsonObject beforeSectionProp;
                     beforeSectionProp["type"] = "string";
                     beforeSectionProp["description"] = QStringLiteral(
-                        "op:\"move_section\" — put the section before this "
-                        "slug instead of after `after_section` (ANTS-4958).");
+                        "op:\"move_section\" and op:\"create_section\" — put "
+                        "the section before this slug instead of after "
+                        "`after_section` (ANTS-4958, ANTS-6995). Not before a "
+                        "deeper section: that refuses bad_args.");
                     QJsonObject levelProp;
                     levelProp["type"] = "integer";
                     QJsonArray levelEnum;

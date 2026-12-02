@@ -189,14 +189,17 @@ heading spliced into it.
 ### 2.5 Refusal codes
 
 - `missing_field` — `caller_cwd`, `level`, or `title` missing/empty,
-  or `after_section` missing/empty where § 2.3a derives none.
+  or both `after_section` and `before_section` missing/empty where § 2.3a
+  derives none.
 - `bad_level` — `level` is not 2 or 3.
 - `bad_intro` — any wrapped line of `intro_body` matches the
   Markdown heading (`MarkdownScan::atxHeading`). A line that starts `#` followed immediately by a
   non-whitespace character (e.g. `#1234`) is allowed.
 - `no_roadmap` — `caller_cwd` doesn't canonicalise, or no ROADMAP.md
   under the resolved root.
-- `bad_section` — `after_section` slug not found.
+- `bad_section` — `after_section` or `before_section` slug not found.
+- `bad_args` — both `after_section` and `before_section` are passed, or
+  `before_section` names a section deeper than `level` (INV-12).
 - `bad_case` — case-only mismatch on `after_section`; envelope
   carries `canonical_slug` (parity with `cmdRoadmapLogAppend`,
   `src/remotecontrol_roadmap_log.cpp`). `bad_case` is in active use across
@@ -298,6 +301,14 @@ bullet allocation).
   `placed_by_version:true`, and carries neither when the caller supplied
   `after_section`. *Test:*
   `tests/features/mcp_roadmap_log_create_section/`.
+- **INV-12 (ANTS-6995)** — `before_section` puts the new heading
+  immediately before that section, on the file and store routes, as
+  `move_section` takes it. Passing it with `after_section` refuses
+  `bad_args`. So does a `before_section` deeper than `level`, since the
+  new section would adopt it and its later siblings. An unknown slug refuses
+  `bad_section`. *Test:* `Ants6995BeforeSectionPlacesAhead` and
+  `Ants6995BeforeSectionRefusals` in
+  `tests/features/mcp_roadmap_log_create_section/`.
 
 ## 4. RAM / build cost
 
@@ -312,10 +323,6 @@ lines of C++ to `src/remotecontrol_roadmap_log_batch.cpp`.
 - **Slug auto-deduplication** (`-2`, `-3` suffixes). The caller picks
   a different title; surface the collision rather than silently
   renaming.
-- **`before_section` locator.** `after_section` covers the
-  documented use-case (Vestige Obs #21 placed the new heading after
-  the prior phase block). Add `before_section` later if a real
-  request needs it.
 - **Section deletion or renaming.** This verb only creates; deletes
   remain an Edit-only operation today.
 - **`setForceRoadmapCommitFailForTest` seam.** A feature-test seam
@@ -332,7 +339,7 @@ lines of C++ to `src/remotecontrol_roadmap_log_batch.cpp`.
 ## 6. Tests
 
 Feature test: `tests/features/mcp_roadmap_log_create_section/`.
-Covers INV-1..INV-11. Label `features;fast`. Per
+Covers INV-1..INV-12. Label `features;fast`. Per
 `docs/standards/testing.md`, each test must be verified to fail
 against pre-fix source before the fix is restored. The test bundle:
 
