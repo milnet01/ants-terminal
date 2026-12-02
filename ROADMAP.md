@@ -94760,9 +94760,11 @@ measured Ants adding about 5,250 tokens to every request.
   Source: finbreak feedback 2026-11-28.
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-7001] **roadmap_log amend_body's reply says the body survived (body_bytes or a whole-body hash) beside the edited paragraph.**
+- ✅ [ANTS-7001] **roadmap_log amend_body's reply says the body survived (body_bytes or a whole-body hash) beside the edited paragraph.**
   finbreak: the reply carries only body_paragraph, which read as if the
   rest of the body was dropped, so the caller read it back to check.
+  Shipped 2026-12-02: body_chars_before and body_chars on the store
+  route.
   **Layman:** After editing part of a roadmap item, the reply makes clear the rest of the item is still there.
   Kind: enhancement.
   Source: finbreak feedback 2026-11-28.
