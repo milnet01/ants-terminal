@@ -94443,7 +94443,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: self-found-2026-11-30 (ANTS-6803 fix).
   Lanes: mcp-tools.
 
-- 📋 [ANTS-7182] **doc_lint's doc_facts reads a Python project's version from pyproject.toml [project].version.**
+- ✅ [ANTS-7182] **doc_lint's doc_facts reads a Python project's version from pyproject.toml [project].version.**
   Perch (pyproject version = "2.0.2", agreed across 11 files by its
   own lockstep tool) got version_unavailable:true from doc_lint
   doc_facts, so no version claim in its docs was checked. Read
