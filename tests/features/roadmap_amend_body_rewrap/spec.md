@@ -12,6 +12,11 @@ The reply carries `rewrapped:true`.
 with fewer than two other lines or no width between 40 and 120 columns,
 is left as written and carries no `rewrapped`.
 
+**INV-3 — the reply sizes the whole body (ANTS-7001).** On a store-backed
+project, an `amend_body` reply carries `body_chars_before` and
+`body_chars`, the whole body's length before and after the edit, beside
+`body_paragraph`. *Test:* `Ants7001ReplySizesTheWholeBody`.
+
 ## Rationale
 
 ANTS-4970. The render does not re-wrap, so a two-word correction across a

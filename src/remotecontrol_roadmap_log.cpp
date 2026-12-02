@@ -3491,6 +3491,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
             env[QStringLiteral("amended")] = true;
             if (!amendedPara.isEmpty())
                 env[QStringLiteral("body_paragraph")] = amendedPara;
+            // ANTS-7001 — the whole body's size, before and after, beside the
+            // one paragraph echoed, so the rest is seen to have survived.
+            env[QStringLiteral("body_chars_before")] = before->body.size();
+            env[QStringLiteral("body_chars")]        = newBody.size();
             // ANTS-4550 — the match straddled a hard-wrapped line break, so
             // the paragraph re-flowed; say so rather than let the next diff.
             if (patch.wrapped)

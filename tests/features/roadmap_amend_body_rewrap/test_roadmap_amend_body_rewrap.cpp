@@ -202,3 +202,19 @@ TEST(RoadmapAmendBodyRewrap, SingleLineMatchIsUntouched) {
     EXPECT_TRUE(has(readAll(roadmapPath(fx.root)).toStdString(),
                     "  One more perfectly ordinary line closes the paragraph off neatly here.\n"));
 }
+
+// ANTS-7001 — the reply sizes the whole body before and after, so an echo of
+// only the edited paragraph does not read as the rest of the body dropped.
+TEST(RoadmapAmendBodyRewrap, Ants7001ReplySizesTheWholeBody) {
+    Fx fx; ASSERT_TRUE(fx.ok());
+    RemoteControl rc(nullptr);
+    const QJsonObject resp = rc.cmdRoadmapLogAmendBodyForTest(amendReq(fx.root,
+        QStringLiteral("One more ordinary line"),
+        QStringLiteral("One more perfectly ordinary line"))).object();
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+    const int before = resp.value(QStringLiteral("body_chars_before")).toInt(-1);
+    const int after  = resp.value(QStringLiteral("body_chars")).toInt(-1);
+    ASSERT_GT(before, 0) << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_EQ(after, before + int(QStringLiteral("perfectly ").size()));
+}

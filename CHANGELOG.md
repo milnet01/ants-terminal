@@ -41,6 +41,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`roadmap_log op:"amend_body"` replies on a store project with `body_chars_before` and `body_chars`, so a caller sees the whole body kept beside the one paragraph echoed.** (ANTS-7001)
+
 - **The short `roadmap_log` `locators` description says `amend_field` field `section` moves every listed item in one call.** (ANTS-7000)
 
 - **`roadmap_query` marks a `body_match` that matched nothing because it was read as plain text with `likely_literal_misuse: true`, beside its hint.** (ANTS-6903)
