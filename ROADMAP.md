@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7230 -->
+<!-- ants-roadmap-id-high-water: ANTS=7231 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -101058,9 +101058,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: hook-pack.
 
-- 📋 [ANTS-7030] **Debt-sweep's stale type-comment check says when its source index left out a file, as the drift lanes do.**
+- ✅ [ANTS-7030] **Debt-sweep's stale type-comment check says when its source index left out a file, as the drift lanes do.**
   ANTS-6652 row 373's out-of-lane caller: debtsweepengine.cpp
   detectStaleTypeComments ignores FeatureCoverage's truncatedOut.
+  2026-12-02 (16f32bfc): the check opens its findings with a
+  project-level note when the source blob left a file out. ANTS-7231
+  filed: the detector cannot fire on a file inside the bound.
   **Layman:** One more review check should admit when it skipped a file that was too big.
   Kind: review-fix.
   Source: helper follow-ups 2026-11-28.
@@ -101845,6 +101848,19 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: enhancement.
   Source: ANTS-7203 build 2026-12-02.
   Lanes: terminal-grid, terminal-widget.
+
+- 📋 [ANTS-7231] **Debt sweep's stale type-comment check reports a type named in a comment but nowhere in the code.**
+  detectStaleTypeComments looks each comment token up in the whole-project
+  source blob, and that blob holds the scanned file's own comments. So a
+  token always resolves and the detector reports nothing unless the file
+  is over the blob's size bound (seen 2026-12-02 writing ANTS-7030's
+  test). Look names up in code with comments blanked, as find_caller's
+  first-use lookup does (ANTS-5357); then measure how many findings this
+  project gets: the fix turns on findings that are silently absent today.
+  **Layman:** A debt-sweep check meant to catch comments naming code that no longer exists never reports anything.
+  Kind: fix.
+  Source: self-found-2026-12-02 (ANTS-7030 fix).
+  Lanes: review-engines.
 
 ### Readability (2026-11-06 review)
 
