@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7225 -->
+<!-- ants-roadmap-id-high-water: ANTS=7228 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -71003,6 +71003,19 @@ minor tag (next: pre-0.8.0).
   8 lines right after launch lost all of them in 4 of 5 runs. Options: size the grid from the
   window's intended geometry before startShell, or defer startShell until the first real resize.
   ANTS-7205 worked around it in the e2e harness only.
+  Findings 2026-12-02 (session 375). A bash WINCH trap shows every e2e
+  start at 18x5, then 157x31 about 0.15 s later. Tried and did NOT help:
+  (1) layout()->activate() in MainWindow's constructor before newTab();
+  (2) resizing the terminal to window()->size() in startShell (at that
+  point the window is 900x700, cells 9x19, yet the shell still saw 18x5,
+  so something re-sizes the grid after startShell); (3) skipping
+  recalcGridSize while window()->windowHandle() is null. Next: log every
+  recalcGridSize/resizePty call with its size and a backtrace from start
+  to the first prompt, to find what applies 18x5. The patch of attempt 3
+  is at
+  /mnt/Emulators/.claude/Scratchpad/Ants_Terminal/ants7214-experiment.patch.
+  Probes: Scratchpad/Ants_Terminal/e2e7205/probe10.sh (types at once,
+  prints the grid width at ready) and probe11.sh (WINCH log).
   **Layman:** Text printed in the first instant after the terminal opens could vanish when the window took its proper size.
   Kind: fix.
   Source: ANTS-7205 investigation, 2026-12-02.
@@ -71110,6 +71123,34 @@ minor tag (next: pre-0.8.0).
   Kind: feature.
   Source: claude-code-mods secret-box review, user 2026-12-02.
   Blocked-by: ANTS-7208.
+
+- 📋 [ANTS-7226] **Name why a Claude request missed the prompt cache: the model changed, the cache had lapsed, or the prompt's start changed.**
+  Compare consecutive requests in the transcript: model, time since the last read against the lifetime, and whether
+  the prompt shrank. Show the cause beside the cache countdown (ANTS-7206) when a request writes instead of reads.
+  Idea from claude-code-templates' prompt-cache-control mod (MIT), written as Ants code.
+  Hot reload: the design states how it reaches a running terminal.
+  **Layman:** When Claude has to re-read the whole chat at full price, Ants tells you why.
+  Kind: feature.
+  Source: claude-code-templates prompt-cache-control mod (MIT, davila7) review, user 2026-12-02.
+
+- 📋 [ANTS-7227] **Add a per-turn prompt-cache table to the cache countdown's popup: read, written, new and hit rate for each turn.**
+  Built from the transcript's usage fields per request, summed per turn, colour-coded by hit rate. Opens from the
+  cache countdown (ANTS-7206).
+  Idea from claude-code-templates' prompt-cache-control mod (MIT), written as Ants code.
+  Hot reload: the design states how it reaches a running terminal.
+  **Layman:** See, turn by turn, how much of each Claude reply came cheaply from the cache.
+  Kind: feature.
+  Source: claude-code-templates prompt-cache-control mod (MIT, davila7) review, user 2026-12-02.
+
+- 📋 [ANTS-7228] **Show when Claude Code will compact an idle chat by itself, and say so after it has.**
+  Claude Code can compact a large chat shortly before its one-hour cache lapses. Show that countdown beside the
+  cache timer when it applies (one-hour cache, auto-compact on, prompt over the threshold), and a note after it fires.
+  The mod reads the conditions from Claude Code 2.1.299 internals; check them on the installed version before building.
+  Idea from claude-code-templates' prompt-cache-control mod (MIT), written as Ants code.
+  Hot reload: the design states how it reaches a running terminal.
+  **Layman:** Know when Claude will tidy up a long, idle chat on its own, and see when it did.
+  Kind: feature.
+  Source: claude-code-templates prompt-cache-control mod (MIT, davila7) review, user 2026-12-02.
 
 ### 🐛 Regressions + UX gaps reported post-0.7.55 (user, 2026-04-28)
 
@@ -105009,6 +105050,12 @@ TypeSafe judge (sends prompts to a third party), and helper effort
   it only for claude -p JSON).
   Hot reload: the chip is drawn by the terminal, so it first appears
   after a relaunch; it holds only a timer, so no stop/start control.
+  2026-12-02, from the prompt-cache-control mod (claude-code-templates,
+  MIT; ideas only): read the lifetime per write from the transcript's
+  usage.cache_creation.ephemeral_5m_input_tokens /
+  ephemeral_1h_input_tokens (the mod must infer it), refresh the
+  countdown on every cache read, count from each request's start, and
+  show the last request's read / wrote / new split as a hit percentage.
   **Layman:** A small timer on the status bar shows how long until Claude's memory of the chat goes cold and the next message costs more.
   Kind: feature.
   Source: user-request-2026-12-02 (effortless mod review).
@@ -105021,6 +105068,10 @@ TypeSafe judge (sends prompts to a third party), and helper effort
   /clear with a resume prompt. Thresholds live in config.json.
   Hot reload: thresholds are re-read from config.json; the chip first
   appears after a relaunch.
+  2026-12-02, from the prompt-cache-control mod: the advice line says
+  keep going while warm; once expired on a large prompt, name the tokens
+  the next message rewrites and suggest /compact, or /clear when the
+  task is done.
   **Layman:** When a long chat has gone cold, Ants suggests shrinking it or starting fresh before the next message costs a lot.
   Kind: feature.
   Source: user-request-2026-12-02 (effortless mod review).
