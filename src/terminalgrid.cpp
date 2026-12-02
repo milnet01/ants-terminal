@@ -3874,7 +3874,7 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
     const uint32_t imageNumber = params.count('I') ? safeStoul(params['I']) : 0;
 
     // A reply goes only to a command that named its image (`i=` or `I=`),
-    // and echoes the number; `q=1` silences the OK replies and `q=2` the
+    // and echoes the number and placement id; `q=1` silences the OK replies and `q=2` the
     // errors too.
     const int quiet = params.count('q') ? safeStoi(params['q']) : 0;
     const bool named = params.count('i') || params.count('I');
@@ -3883,6 +3883,9 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
         if (!m_responseCallback || !named || quiet >= (ok ? 1 : 2)) return;
         std::string keys = "i=" + std::to_string(imageId);
         if (imageNumber > 0) keys += ",I=" + std::to_string(imageNumber);
+        // ANTS-7234 — and the placement id, as Kitty's replies carry it.
+        if (const uint32_t p = params.count('p') ? safeStoul(params['p']) : 0; p > 0)
+            keys += ",p=" + std::to_string(p);
         sendQueryResponse("\x1B_G" + keys + ";" + status + "\x1B\\");
     };
 

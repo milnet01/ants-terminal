@@ -56,6 +56,8 @@ follows the invariant.
   takes the other side from the image's aspect ratio, in whole cells
   rounded up, using the cell size the widget reports. Until the widget has
   reported one, such an image keeps its pixel size.
+- **INV-19** (ANTS-7234). A Kitty reply to a command that gives a non-zero
+  `p=` carries it after `i=` and `I=`: `i=<id>,p=<placement>;OK`.
 
 ## Test
 

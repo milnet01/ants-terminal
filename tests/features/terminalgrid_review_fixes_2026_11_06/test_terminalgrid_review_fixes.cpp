@@ -357,6 +357,21 @@ TEST(TerminalGridReviewFixes, Inv17KittyImageNumbers) {
     EXPECT_EQ(t.replies.back().rfind("\x1b_Gi=4,I=5;EINVAL", 0), 0u) << t.replies.back();
 }
 
+// INV-19 (ANTS-7234) — a reply to a command that gives p= carries it after
+// i= and I=, as Kitty's own replies do.
+TEST(TerminalGridReviewFixes, Inv19KittyReplyEchoesPlacementId) {
+    Term t;
+    t.feed(apc("a=T,f=100,i=9,p=3", pngBase64(4, 4)));
+    ASSERT_EQ(t.replies.size(), 1u);
+    EXPECT_EQ(t.replies.back(), "\x1b_Gi=9,p=3;OK\x1b\\");
+    t.feed(apc("a=p,i=9,I=0,p=4"));
+    ASSERT_EQ(t.replies.size(), 2u);
+    EXPECT_EQ(t.replies.back(), "\x1b_Gi=9,p=4;OK\x1b\\");
+    t.feed(apc("a=p,i=9"));
+    ASSERT_EQ(t.replies.size(), 3u);
+    EXPECT_EQ(t.replies.back(), "\x1b_Gi=9;OK\x1b\\") << "no p= given, none echoed";
+}
+
 // INV-18 (ANTS-7232) — a Kitty placement given one side in cells takes the
 // other from the image's aspect ratio. With 10x20-pixel cells, a 40x20-pixel
 // image given r=2 is 40 px tall, so 80 px (8 cells) wide; given c=4 it is
