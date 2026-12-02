@@ -101888,6 +101888,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   test). Look names up in code with comments blanked, as find_caller's
   first-use lookup does (ANTS-5357); then measure how many findings this
   project gets: the fix turns on findings that are silently absent today.
+  Measured 2026-12-02 (patch kept at /mnt/Emulators/.claude/Scratchpad/
+  Ants_Terminal/7231-codeonly-lookup.patch, tests included). With names
+  looked up in code with comments blanked and Markdown left out, the
+  detector goes from 0 findings to 3657 on the v0.7.116..HEAD diff (500
+  files), 1695 distinct names, nearly all prose (BOTH, SAME, Otherwise).
+  Only true CamelCase, outside test fixtures and hex colours: 154 findings,
+  65 names, about 5 to 8 plausibly stale (ReportIssueDialog,
+  ReviewChangesDialog, MakeHyperlink); the rest are products, other
+  projects, Qt or SSH option names and plurals.
+  Waiting-on: user (fix and narrow the check to CamelCase names, about one
+  useful finding in ten, or remove the check, which has never reported
+  anything?, 2026-12-02)
   **Layman:** A debt-sweep check meant to catch comments naming code that no longer exists never reports anything.
   Kind: fix.
   Source: self-found-2026-12-02 (ANTS-7030 fix).
