@@ -101917,7 +101917,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-12-02 (ANTS-7034 fix).
   Lanes: terminal-grid.
 
-- 📋 [ANTS-7234] **Echo p= in a Kitty graphics reply to a command that names a placement id.**
+- ✅ [ANTS-7234] **Echo p= in a Kitty graphics reply to a command that names a placement id.**
   Kitty's replies carry p=<placement id> beside i= and I= when the
   command gave p=; ours carry i= and I= only. Seen 2026-12-02 writing
   ANTS-7035's reply change (handleApc's reply lambda). Check the Kitty
