@@ -280,7 +280,8 @@ struct PromptRegion {
     qint64 commandStartMs = 0;  // epoch ms when command started (OSC 133 B)
     qint64 commandEndMs = 0;    // epoch ms when command ended (OSC 133 D)
     bool folded = false;        // whether output is collapsed
-    int exitCode = 0;           // parsed from OSC 133 D (0.7.0). Only meaningful when commandEndMs > 0.
+    int exitCode = 0;           // parsed from OSC 133 D (0.7.0). Only meaningful when exitCodeKnown.
+    bool exitCodeKnown = false; // ANTS-7083 — D carried a readable code; a bare D is "unknown".
     int commandStartCol = 0;    // cursor column at OSC 133 B fire — lets UI extract command text from the prompt line (0.7.0).
     int outputStartLine = -1;   // global line at OSC 133 C — where command output begins, -1 if unset (0.7.0).
     quint64 id = 0;             // ANTS-5078 — unique per grid, from 1; stable while the region lives.
@@ -336,6 +337,7 @@ public:
     bool applicationKeypad() const { return m_applicationKeypad; }
     bool applicationCursorKeys() const { return m_applicationCursorKeys; }
     int lastExitCode() const { return m_lastExitCode; }
+    bool lastExitCodeKnown() const { return m_lastExitCodeKnown; }  // ANTS-7083
     int commandOutputStartLine() const { return m_commandOutputStart; }
 
     // DECSTBM scroll region — 0-indexed, both inclusive. Defaults to
@@ -885,6 +887,7 @@ private:
 
     // Last command exit code (OSC 133 D)
     int m_lastExitCode = 0;
+    bool m_lastExitCodeKnown = false;  // ANTS-7083
     int m_commandOutputStart = -1; // global line where command output starts
 
     // Mouse reporting modes

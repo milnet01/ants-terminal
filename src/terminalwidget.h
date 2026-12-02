@@ -319,6 +319,7 @@ public:
 
     // Last command exit code (via OSC 133 D marker)
     int lastExitCode() const;
+    bool lastExitCodeKnown() const;  // ANTS-7083 — false after a bare OSC 133 D
     // Last command output text (between OSC 133 C and D markers)
     QString lastCommandOutput() const;
 

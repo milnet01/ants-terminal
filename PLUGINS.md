@@ -283,8 +283,8 @@ cap raises a Lua error (`kMaxHandlersPerEvent` in `luaengine.cpp`).
 
 ```lua
 ants.on("command_finished", function(payload)
-    local code = payload:match("exit_code=(%d+)")
-    if code ~= "0" then ants.notify("Command failed", payload) end
+    local code = payload:match("exit_code=(%d+)")   -- nil when the shell sent none
+    if code and code ~= "0" then ants.notify("Command failed", payload) end
 end)
 ```
 
@@ -388,7 +388,7 @@ end
 |---------------------------|-------------------------------|-------------|------------------------------------------------------|
 | `"output"` 🔒             | `function(text)`              | no          | PTY output, gathered over up to 100 ms               |
 | `"line"` 🔒               | `function(line)`              | no          | A complete logical line arrives (newline-terminated) |
-| `"prompt"`                | `function(marker_data)`       | no          | OSC 133 A/B/C/D marker parsed — `"marker=A"`, or `"marker=D&exit=N"` |
+| `"prompt"`                | `function(marker_data)`       | no          | OSC 133 A/B/C/D marker parsed — `"marker=A"`, or `"marker=D&exit=N"` (`"marker=D"` when the shell sent no exit code) |
 | `"keypress"` 🔒           | `function(key)`               | no          | A key was sent to the shell — e.g. `"Ctrl+C"`        |
 | `"title_changed"`         | `function(new_title)`         | no          | A pane's shell title changed (OSC 0/1/2)            |
 | `"tab_created"`           | `function(payload)`           | no          | New tab or split pane — payload `"index=N&split=S"`  |
@@ -396,7 +396,7 @@ end
 | `"keybinding"`            | `function(action_id)`         | no          | Manifest `"keybindings"` shortcut fired              |
 | `"load"`                  | `function(plugin_name)`       | no          | Once after `init.lua` returns — deferred init hook   |
 | `"unload"`                | `function(plugin_name)`       | no          | Just before VM shutdown — save state here            |
-| `"command_finished"` 0.6.9| `function(payload)`           | no          | OSC 133 D — payload `"exit_code=N&duration_ms=N"`    |
+| `"command_finished"` 0.6.9| `function(payload)`           | no          | OSC 133 D — payload `"exit_code=N&duration_ms=N"`, or `"duration_ms=N"` when the shell sent no exit code |
 | `"pane_focused"` 0.6.9    | `function(tab_title)`         | no          | Tab/pane focus changed                               |
 | `"theme_changed"` 0.6.9   | `function(theme_name)`        | no          | Theme switched (manual or auto dark/light)           |
 | `"window_config_reloaded"` 0.6.9 | `function(_)`          | no          | Settings → Apply, or `config.json` watcher fired     |

@@ -335,6 +335,38 @@ TEST(PluginIoEvents, PromptPayload) {
     EXPECT_EQ(spy.at(1).at(0).toString(), QStringLiteral("marker=D&exit=3"));
 }
 
+// ANTS-7083 — a D with no exit code, or one that does not parse, means the
+// status is unknown: the region gets no pass/fail reading, and the prompt
+// payload carries no exit number.
+TEST(PluginIoEvents, Ants7083BareDIsUnknown) {
+    TerminalGrid grid(24, 80);
+    const struct { const char *code; bool known; } cases[] = {
+        {"", false}, {"x", false}, {"0", true}, {"2", true}};
+    for (const auto &c : cases) {
+        feed(grid, osc133('A', "", QByteArray()));
+        feed(grid, osc133('D', QByteArray(c.code), QByteArray()));
+        ASSERT_FALSE(grid.promptRegions().empty());
+        const PromptRegion &r = grid.promptRegions().back();
+        EXPECT_GT(r.commandEndMs, 0) << "'" << c.code << "' still closes the command";
+        EXPECT_EQ(r.exitCodeKnown, c.known) << "'" << c.code << "'";
+        EXPECT_EQ(grid.lastExitCodeKnown(), c.known) << "'" << c.code << "'";
+    }
+}
+
+TEST(PluginIoEvents, Ants7083BareDPayloadHasNoExit) {
+    TerminalWidget w;
+    w.setPluginEventFilter([](PluginEvent) { return true; });
+    QSignalSpy prompt(&w, &TerminalWidget::pluginPrompt);
+    QSignalSpy failed(&w, &TerminalWidget::commandFailed);
+    VtParser parser([&w](const VtAction &a) { w.grid()->processAction(a); });
+    const QByteArray bytes = osc133('A', "", QByteArray()) + osc133('D', "", QByteArray());
+    parser.feed(bytes.constData(), static_cast<int>(bytes.size()));
+    ASSERT_EQ(prompt.count(), 2);
+    EXPECT_EQ(prompt.at(1).at(0).toString(), QStringLiteral("marker=D"));
+    EXPECT_EQ(failed.count(), 0);
+    EXPECT_FALSE(w.lastExitCodeKnown());
+}
+
 // INV-8
 TEST(PluginIoEvents, PasswordPromptWithholdsKeys) {
     int master = -1, slave = -1;

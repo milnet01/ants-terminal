@@ -154,7 +154,8 @@ branch. A forged marker returns before that branch's `switch`, so it never
 reaches the callback. `exitCode` is meaningful for `D` only.
 `TerminalWidget` emits `pluginPrompt` with `marker=A`, `marker=B`,
 `marker=C` or `marker=D&exit=N`, under its own budget at
-`kEventsPerSecond`.
+`kEventsPerSecond`. A `D` with no readable exit code sends `marker=D`
+(ANTS-7083; test `PluginIoEvents.Ants7083BareDPayloadHasNoExit`).
 
 ### 2.6 `keypress`
 

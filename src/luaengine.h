@@ -32,7 +32,7 @@ enum class PluginEvent {
     Load,         // Plugin loaded (fires once per plugin VM init)
     Unload,       // Plugin about to unload (save state, cleanup)
     // 0.6.9 — trigger system bundle
-    CommandFinished,      // OSC 133 D — payload "exit_code=N&duration_ms=N"
+    CommandFinished,      // OSC 133 D — payload "exit_code=N&duration_ms=N"; no exit_code on a bare D (ANTS-7083)
     PaneFocused,          // Tab/pane focus changed — payload = tab title
     ThemeChanged,         // Theme switched — payload = theme name
     WindowConfigReloaded, // Settings applied / config.json reloaded

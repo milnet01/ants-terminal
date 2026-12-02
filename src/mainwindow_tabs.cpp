@@ -281,12 +281,17 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
 #ifdef ANTS_LUA_PLUGINS
     // 0.6.9 — forward shell-integration + iTerm2 hooks out as plugin events.
     // command_finished payload: "exit_code=N&duration_ms=N" (URL-form so
-    // plugins can parse with a simple split — no escaping needed).
+    // plugins can parse with a simple split — no escaping needed). ANTS-7083
+    // — "duration_ms=N" alone when the D carried no exit code. The signal is
+    // emitted synchronously from the parse, so the grid still holds that D.
     connect(terminal, &TerminalWidget::commandFinished, this,
-            [this](int exitCode, qint64 durationMs) {
+            [this, terminal](int exitCode, qint64 durationMs) {
         if (m_pluginManager) {
+            const QString duration = QStringLiteral("duration_ms=%1").arg(durationMs);
             m_pluginManager->fireEvent(PluginEvent::CommandFinished,
-                QString("exit_code=%1&duration_ms=%2").arg(exitCode).arg(durationMs));
+                terminal->lastExitCodeKnown()
+                    ? QStringLiteral("exit_code=%1&").arg(exitCode) + duration
+                    : duration);
         }
     });
     // ANTS-4272 — output, line, prompt and keypress. The filter lets the

@@ -1433,21 +1433,28 @@ void TerminalGrid::handleOsc(const std::string &payload, bool truncated) {
                 // ANTS-5077 — wall-clock stamps; clamp a backwards clock step.
                 if (startMs > 0) durationMs = qMax<qint64>(0, endMs - startMs);
             }
+            // ANTS-7083 — a D with no code, or one that does not parse, means
+            // the status is unknown, as other terminals read it (Windows
+            // Terminal sends a bare D when no command ran): no pass/fail mark
+            // and no exit number. m_lastExitCode stays 0 so readers that only
+            // act on a failure stay quiet.
+            m_lastExitCode = 0;
+            m_lastExitCodeKnown = false;
             if (!exitCodeStr.empty()) {
                 try {
                     m_lastExitCode = std::stoi(exitCodeStr);
+                    m_lastExitCodeKnown = true;
                 } catch (...) {
                     DBGLOG("OSC 133 D exit-code parse failed: '%s'", exitCodeStr.c_str());
-                    m_lastExitCode = 0;
                 }
-            } else {
-                m_lastExitCode = 0;
             }
             // Record the exit code on the closing region (0.7.0 block UI reads
             // region.exitCode directly so it can paint per-block pass/fail
             // indicators without relying on the grid-global most-recent value).
-            if (!m_promptRegions.empty())
+            if (!m_promptRegions.empty()) {
                 m_promptRegions.back().exitCode = m_lastExitCode;
+                m_promptRegions.back().exitCodeKnown = m_lastExitCodeKnown;
+            }
             // Notify consumers (TerminalWidget → MainWindow → PluginManager
             // command_finished event). Fires after exit code is parsed so the
             // payload is complete.

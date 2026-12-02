@@ -41,6 +41,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **A shell that reports a command finished without an exit code now shows as status unknown: the command's block gets no pass or fail mark, and plugins get `command_finished` and `prompt` events with no exit number.** (ANTS-7083)
+
 - **`roadmap_query mode:"ledger"` says why its commit check could not read the history: git did not start, ran past its time limit, crashed, or exited with a code and git's message.** (ANTS-7245)
 
 - **`roadmap_log op:"amend_body"` replies on a store project with `body_chars_before` and `body_chars`, so a caller sees the whole body kept beside the one paragraph echoed.** (ANTS-7001)

@@ -1642,7 +1642,8 @@ void TerminalWidget::paintPromptChrome(QPainter &p, const PaintFrame &f) const {
         // (commandEndMs > 0); unlike the fold triangle, it shows on the
         // most recent finished block too, since it doesn't need a
         // successor region to compute anything.
-        if (pr.commandEndMs > 0) {
+        // ANTS-7083 — an unknown status gets no stripe.
+        if (pr.commandEndMs > 0 && pr.exitCodeKnown) {
             QColor statusColor = (pr.exitCode == 0)
                 ? QColor(kCommandSuccessRgb)
                 : QColor(kCommandFailureRgb);
@@ -2016,11 +2017,11 @@ void TerminalWidget::paintCommandMarkGutter(QPainter &p, const PaintFrame &f) co
         int y = static_cast<int>(frac * height());
         if (y < 0 || y >= height()) continue;
         QColor c;
-        if (pr.commandEndMs > 0)
+        if (pr.commandEndMs > 0 && pr.exitCodeKnown)
             c = (pr.exitCode == 0) ? QColor(kCommandSuccessRgb)
                                    : QColor(kCommandFailureRgb);
         else
-            c = QColor(0x80, 0x80, 0x80);                      // in-progress gray
+            c = QColor(0x80, 0x80, 0x80);  // in progress, or status unknown (ANTS-7083)
         c.setAlpha(180);
         p.fillRect(gutterX, y, gutterW, tickH, c);
     }
@@ -6287,7 +6288,7 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent *event) {
         // action names its block by id and looks it up when it runs.
         const quint64 blockId = pr.id;
         QAction *header = menu.addAction(
-            pr.commandEndMs > 0
+            pr.commandEndMs > 0 && pr.exitCodeKnown
                 ? QString("Command Block (exit %1)").arg(pr.exitCode)
                 : QString("Command Block"));
         header->setEnabled(false);
@@ -6515,7 +6516,9 @@ void TerminalWidget::onGridPromptMarker(char marker, int exitCode) {
     if (!pluginWants(PluginEvent::Prompt)) return;
     if (!takeEventBudget(m_pluginPromptBudget)) return;
     QString data = QStringLiteral("marker=") + QLatin1Char(marker);
-    if (marker == 'D') data += QStringLiteral("&exit=%1").arg(exitCode);
+    // ANTS-7083 — no exit number when the D carried none.
+    if (marker == 'D' && m_grid->lastExitCodeKnown())
+        data += QStringLiteral("&exit=%1").arg(exitCode);
     emit pluginPrompt(data);
 }
 
@@ -6789,6 +6792,10 @@ void TerminalWidget::setFontFamily(const QString &family) {
 
 int TerminalWidget::lastExitCode() const {
     return m_grid->lastExitCode();
+}
+
+bool TerminalWidget::lastExitCodeKnown() const {
+    return m_grid->lastExitCodeKnown();
 }
 
 QString TerminalWidget::lastCommandOutput() const {

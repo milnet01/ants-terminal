@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7245 -->
+<!-- ants-roadmap-id-high-water: ANTS=7246 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -102075,6 +102075,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Searching roadmap item text with one option lists items that do not contain the text, which looks like a match.
   Kind: fix.
   Source: in-session-2026-12-02.
+
+- 📋 [ANTS-7246] **get_last_command reports exit_code null, not 0, when the last OSC 133 D carried no exit code.**
+  ANTS-7083 made a bare D read as status unknown on the block and in
+  plugin events. The get_last_command MCP verb still reads
+  TerminalWidget::lastExitCode(), which is 0 then, so it claims success.
+  Use lastExitCodeKnown(); update the verb's description.
+  **Layman:** Claude's view of the last command stops claiming it succeeded when the shell never said.
+  Kind: fix.
+  Source: in-session-2026-12-02 (ANTS-7083 follow-up).
 
 ### Readability (2026-11-06 review)
 
