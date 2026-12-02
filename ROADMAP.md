@@ -101236,7 +101236,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: test-tools.
 
-- 📋 [ANTS-7044] **Count worded dimension names in test-audit synthesis, as the header matcher now does.**
+- ✅ [ANTS-7044] **Count worded dimension names in test-audit synthesis, as the header matcher now does.**
   Synthesis counts each dimension with a plain contents.contains(d),
   so "Coverage gaps" written as words is missed. ANTS-6655 row 408
   fixed only dimensionInHeader.
