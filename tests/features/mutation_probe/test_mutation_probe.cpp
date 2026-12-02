@@ -1119,6 +1119,28 @@ TEST(MutationProbe, Ants4974KilledByNamesTheCause) {
     EXPECT_EQ(MutationProbe::killedBy(kill("")).toStdString(), "unknown");
 }
 
+// ANTS-7043 — a test whose program is missing never ran its checks.
+TEST(MutationProbe, Ants7043CtestNotRunIsAnError) {
+    const auto n = kill(
+        "Test project /p/build\n"
+        "    Start 1: gone\n"
+        "Could not find executable /p/build/gone\n"
+        "Unable to find executable: /p/build/gone\n"
+        "1/1 Test #1: gone .............................***Not Run   0.00 sec\n"
+        "\n"
+        "0% tests passed, 1 tests failed out of 1\n"
+        "\n"
+        "The following tests FAILED:\n"
+        "\t  1 - gone (Not Run)\n"
+        "Errors while running CTest\n");
+    EXPECT_EQ(n.failedTests, QStringList{QStringLiteral("gone")});
+    EXPECT_EQ(MutationProbe::killedBy(n).toStdString(), "error");
+    // A disabled test is not a failure, so it names no cause.
+    EXPECT_EQ(MutationProbe::classifyFailure(QStringLiteral(
+                  "1/1 Test #1: off ....***Not Run (Disabled)   0.00 sec")),
+              MutationProbe::FailureKind::Unknown);
+}
+
 // pytest's other failure shapes, from the same capture.
 TEST(MutationProbe, Ants4974PythonMessageShapes) {
     using K = MutationProbe::FailureKind;

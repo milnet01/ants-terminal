@@ -272,9 +272,10 @@ TestResCache::ParsedTests parseGtestBlocks(const QString &output) {
 FailureKind classifyFailure(const QString &block) {
     bool assertion = false;
 
-    // ctest's status line: a crash, abort or timeout is never a check failing.
+    // ctest's status line: a crash, abort or timeout is never a check failing,
+    // nor is a test whose program is missing (Not Run; Disabled is no failure).
     static const QRegularExpression ctestCrash(QStringLiteral(
-        R"(Test\s+#\d+:.*(?:\*\*\*Exception:|Subprocess aborted|\*\*\*Timeout))"));
+        R"(Test\s+#\d+:.*(?:\*\*\*Exception:|Subprocess aborted|\*\*\*Timeout|\*\*\*Not Run(?! \(Disabled\))))"));
     if (ctestCrash.match(block).hasMatch()) return FailureKind::Error;
 
     // gtest.
