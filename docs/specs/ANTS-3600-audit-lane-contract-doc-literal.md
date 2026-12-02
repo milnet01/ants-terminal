@@ -268,7 +268,7 @@ that are not contract claims) are suppressed by a project-local allowlist:
   `token # note` line is taken verbatim as the token `token # note`, so keep
   comments on their own line); every other trimmed line is one allowlist token.
   Absent file → empty allowlist (lane still runs). Read-only; the lane never
-  writes it. A token is suppressed by **exact, case-sensitive string equality**
+  writes it. `doc_symbols` reads the same file (ANTS-3661, ANTS-7183). A token is suppressed by **exact, case-sensitive string equality**
   against the extracted token (not substring, not prefix).
 - **The allowlist file is excluded from the blob's content half** — it is a
   hidden `*.txt` at root, so the `QDir::Hidden` walk with `"*.txt"` in `kExts`

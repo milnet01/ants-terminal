@@ -420,6 +420,38 @@ TEST(DocLintVerb, Ants7182PyprojectVersion) {
     }
 }
 
+// ANTS-7183 — doc_symbols honours the project's .ants_doc_drift_allow.txt
+// (ANTS-3600 § 2.6): a name the docs mention on purpose but the code never
+// defines, an X11 atom say, is no unresolved_symbol once listed there.
+TEST(DocLintVerb, Ants7183AllowlistedNameIsNoUnresolvedSymbol) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString proj = tmp.filePath(QStringLiteral("allow"));
+    ASSERT_TRUE(QDir().mkpath(proj + QStringLiteral("/docs")));
+    QFile doc(proj + QStringLiteral("/docs/x11.md"));
+    ASSERT_TRUE(doc.open(QIODevice::WriteOnly));
+    doc.write("# X11\n\nThe window class comes from `WM_CLASS_ATOM_X`.\n");
+    doc.close();
+    const QString root = QFileInfo(proj).canonicalFilePath();
+    const auto unresolved = [&](const char *sock) {
+        ants_test::McpdSession s(root, tmp.filePath(QString::fromLatin1(sock)));
+        EXPECT_TRUE(s.started());
+        const QJsonObject r = s.call(QStringLiteral("doc_lint"),
+            QJsonObject{{"caller_cwd", root}, {"checks", QJsonArray{QStringLiteral("doc_symbols")}}});
+        int n = 0;
+        for (const QJsonValue &f : r.value(QStringLiteral("findings")).toArray())
+            if (f.toObject().value(QStringLiteral("kind")).toString() == QStringLiteral("unresolved_symbol"))
+                ++n;
+        return n;
+    };
+    EXPECT_EQ(unresolved("a.sock"), 1) << "setup: the name should be unresolved unlisted";
+    QFile allow(root + QStringLiteral("/.ants_doc_drift_allow.txt"));
+    ASSERT_TRUE(allow.open(QIODevice::WriteOnly));
+    allow.write("# X11 atoms\nWM_CLASS_ATOM_X\n");
+    allow.close();
+    EXPECT_EQ(unresolved("b.sock"), 0) << "an allowlisted name was still reported";
+}
+
 // ANTS-5506 INV-28 — the verb layer forwards the LIVE tools/list schema. An
 // ants-mcpd session that has served tools/list before calling doc_lint sees
 // two verb_arg_unknown findings over three doc_lint call spans: a typo'd

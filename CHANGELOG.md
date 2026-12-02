@@ -264,6 +264,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **doc_symbols skips the names a project lists in .ants_doc_drift_allow.txt, so X11 atoms, toolkit classes and other outside names its documents mention on purpose stop showing as unresolved.** (ANTS-7183)
+
 - **doc_lint checks a Python project's version claims: it reads the version from pyproject.toml ([project], or [tool.poetry]) when there is no bump file or CMake version.** (ANTS-7182)
 
 - **find_caller lists only real uses: a name written in a comment, in any language's comment style, no longer counts as a call.** (ANTS-7157)

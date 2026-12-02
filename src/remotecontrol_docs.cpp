@@ -14,6 +14,7 @@
 #include "secureio.h"
 #include "versioncheck.h"     // ANTS-5510
 #include "dependencyinventory.h"   // ANTS-5515
+#include "featurecoverage.h"       // ANTS-7183 — loadAllowlist
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -391,10 +392,13 @@ static QSet<QString> docSymbolsRefusalCodes(const QString &rootCanonical) {
 }
 
 // DocSymbols' whole `excludedNames`: the refusal codes, plus every MCP verb
-// name when the vocabulary provider is installed (ANTS-3688).
+// name when the vocabulary provider is installed (ANTS-3688), plus (ANTS-7183)
+// the names the project lists in .ants_doc_drift_allow.txt: ones its documents
+// mention on purpose and its code never defines, such as X11 atoms.
 static QSet<QString> docSymbolsExcludedNames(
     const QString &rootCanonical, const std::function<QStringList()> &verbVocabulary) {
     QSet<QString> names = docSymbolsRefusalCodes(rootCanonical);
+    names.unite(FeatureCoverage::loadAllowlist(rootCanonical));
     if (verbVocabulary)
         for (const QString &n : verbVocabulary()) names.insert(n);
     return names;

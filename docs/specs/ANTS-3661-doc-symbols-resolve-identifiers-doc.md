@@ -112,6 +112,11 @@ output:
   `docs/standards/mcp-error-codes.md`. Grouped with verb names as one injected
   set (§ 2.4), since both come from the registry and neither is knowable to
   `ants_core_lib`.
+- **Names the project lists on purpose** (ANTS-7183) — an X11 atom, a toolkit
+  class, an API the code reaches by string: named in its documents, defined
+  nowhere in the project. The project lists them in
+  `.ants_doc_drift_allow.txt`, parsed and matched as ANTS-3600 § 2.6 says,
+  and the verb layer adds them to the same injected set.
 
 **The exclusions are calibrated, not asserted.** The gate is numeric, because
 "looks dominated" is not a test: **a population accounting for ≥ 25% of
