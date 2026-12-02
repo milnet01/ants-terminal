@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7243 -->
+<!-- ants-roadmap-id-high-water: ANTS=7244 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -99937,6 +99937,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   still wait on that sighting.
   2026-11-29: the user has not seen the trust prompt yet; rows 230 and
   1320 still wait on the sighting.
+  2026-12-02: the user has not seen the trust prompt yet; rows 230 and
+  1320 still wait on the sighting.
   **Layman:** Small things in this part of Ants behave wrongly; each is listed in the item.
   Kind: review-fix.
   Source: review-code + review-readability 2026-11-06 (bug).
@@ -101316,6 +101318,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
 
 - 📋 [ANTS-7083] **Decide what OSC 133 D with no exit code means and make the parser agree with the shells that emit it.**
   From ANTS-6689. Check what bash, zsh and fish integrations send for D alone, then match the parser's success/failure reading to them.
+  User decision 2026-12-02: a bare D means status unknown. No pass or
+  fail mark on the block; command_finished carries no exit number.
   **Layman:** When a shell reports a command ended without saying how, Ants should read it the way the shell meant.
   Kind: fix.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
@@ -102038,6 +102042,16 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** A design note still points at old line numbers in three files.
   Kind: doc-fix.
   Source: ANTS-7102 helper read 2026-12-02.
+
+- 📋 [ANTS-7244] **roadmap_query's body_match does not filter a list: it returns unmatched bullets with empty bodies.**
+  Seen 2026-12-02: status:"active" + body_match:"Waiting-on" returned
+  69 bullets (truncated, total 689), none containing the text; each
+  body came back empty. query:"Waiting-on" correctly returned 0.
+  On a list, body_match should drop bullets with no matching line, or
+  the reply should say it only trims bodies.
+  **Layman:** Searching roadmap item text with one option lists items that do not contain the text, which looks like a match.
+  Kind: fix.
+  Source: in-session-2026-12-02.
 
 ### Readability (2026-11-06 review)
 
