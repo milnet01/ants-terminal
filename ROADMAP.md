@@ -101345,13 +101345,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: investigate.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7096] **Split test_terminal_widget_review_fixes.cpp's "\x07false" literal: it parses as the hex escape \x07fa.**
+- ✅ [ANTS-7096] **Split test_terminal_widget_review_fixes.cpp's "\x07false" literal: it parses as the hex escape \x07fa.**
   The compiler warns; the test sends wrong bytes. Split it as "\x07" "false".
   **Layman:** Fix a test that sends the wrong characters because of how its text is written.
   Kind: fix.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7097] **Brace the dangling else in test_terminalgrid_review_fixes.cpp that the compiler warns about.**
+- ✅ [ANTS-7097] **Brace the dangling else in test_terminalgrid_review_fixes.cpp that the compiler warns about.**
   tests/features/terminalgrid_review_fixes_2026_11_06/.
   **Layman:** Fix a test whose if/else is ambiguous to the compiler.
   Kind: fix.
