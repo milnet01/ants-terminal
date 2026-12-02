@@ -2144,10 +2144,36 @@ QJsonDocument RemoteControl::cmdProjectSettings(const QJsonObject &req) {
 }
 
 
+// ANTS-7182 — a Python project's version: `version` in pyproject.toml's
+// [project] table, else in its [tool.poetry] table. The file is read table by
+// table, so another table's `version` key is never taken.
+static QString pyprojectVersion(const QString &rootCanonical) {
+    const auto check = PathValidation::validatePath(
+        QStringLiteral("pyproject.toml"), rootCanonical, QStringLiteral("doc_lint"),
+        QStringLiteral("version_source"));
+    if (check.bad || check.resolved.isEmpty()) return {};
+    QFile f(check.resolved);
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    static const QRegularExpression header(QStringLiteral(R"(^\s*\[\[?\s*([^\[\]]+?)\s*\]\]?)"));
+    static const QRegularExpression key(QStringLiteral(R"(^\s*version\s*=\s*["']([^"']+)["'])"));
+    QHash<QString, QString> byTable;
+    QString table;
+    for (const QString &line : QString::fromUtf8(f.read(1 << 20)).split(QLatin1Char('\n'))) {
+        if (const auto h = header.match(line); h.hasMatch()) {
+            table = h.captured(1);
+        } else if (const auto k = key.match(line); k.hasMatch() && !byTable.contains(table)) {
+            byTable.insert(table, k.captured(1).trimmed());
+        }
+    }
+    const QString pep621 = byTable.value(QStringLiteral("project"));
+    return pep621.isEmpty() ? byTable.value(QStringLiteral("tool.poetry")) : pep621;
+}
+
 // ANTS-5506 — doc_facts' version truth (spec § 2.6). `.claude/bump.json` wins
 // because it is the recipe the release tooling bumps from; the root
-// CMakeLists.txt's project(... VERSION ...) is the fallback. Neither → empty,
-// and version_drift reports itself unavailable rather than guessing.
+// CMakeLists.txt's project(... VERSION ...) is the fallback, then
+// pyproject.toml (ANTS-7182). None → empty, and version_drift reports itself
+// unavailable rather than guessing.
 static QString docLintProjectVersion(const QString &rootCanonical) {
     const QDir root(rootCanonical);
     const auto firstMatch = [&rootCanonical](const QString &rel,
@@ -2175,8 +2201,10 @@ static QString docLintProjectVersion(const QString &rootCanonical) {
                                      b.value(QStringLiteral("version_pattern")).toString());
         if (!v.isEmpty()) return v;
     }
-    return firstMatch(QStringLiteral("CMakeLists.txt"),
-                      QStringLiteral(R"(project\s*\([^)]*\bVERSION\s+([0-9]+\.[0-9]+\.[0-9]+))"));
+    const QString cmake = firstMatch(
+        QStringLiteral("CMakeLists.txt"),
+        QStringLiteral(R"(project\s*\([^)]*\bVERSION\s+([0-9]+\.[0-9]+\.[0-9]+))"));
+    return cmake.isEmpty() ? pyprojectVersion(rootCanonical) : cmake;
 }
 
 // ANTS-5294 — staged:true's document set and texts (spec § 2.7). Either the

@@ -11,8 +11,8 @@ doc_dedup verb lanes.
 
 **ANTS-5506 adds two `doc_facts` verb-layer rows: INV-26 and INV-28.** Both
 need `cmdDocLint`'s two injected inputs (§ 2.6 of the owning spec) —
-`projectVersion` from `.claude/bump.json`/`CMakeLists.txt`, and the live
-`tools/list` verb schema — which only a real MainWindow-equivalent supplies.
+`projectVersion` from `.claude/bump.json`, `CMakeLists.txt` or
+`pyproject.toml`, and the live `tools/list` verb schema — which only a real MainWindow-equivalent supplies.
 `docLintBuildResponse` cannot exercise either, so both rows drive a real
 `ants-mcpd` child process over stdio via `ants_test::McpdSession`
 (`tests/features/standalone_mcp_server/mcpd_session.h`), the same harness

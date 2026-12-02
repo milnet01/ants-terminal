@@ -264,6 +264,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **doc_lint checks a Python project's version claims: it reads the version from pyproject.toml ([project], or [tool.poetry]) when there is no bump file or CMake version.** (ANTS-7182)
+
 - **find_caller lists only real uses: a name written in a comment, in any language's comment style, no longer counts as a call.** (ANTS-7157)
 
 - **Kitty graphics: a picture sized by only its height in rows (or only its width in columns) keeps its shape, instead of being drawn far too wide (or too tall).** (ANTS-7232)

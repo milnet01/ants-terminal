@@ -383,6 +383,43 @@ TEST(DocLintVerb, Inv26VersionTruthPrefersBumpFile) {
         << QJsonDocument(withoutResult).toJson().toStdString();
 }
 
+// ANTS-7182 — § 2.6: with no bump file and no CMakeLists.txt, the version is
+// pyproject.toml's [project] version, else its [tool.poetry] one; another
+// table's `version` (the decoy 9.9.9) is never taken. The document claims the
+// right version, so a resolved, correct version gives no finding.
+TEST(DocLintVerb, Ants7182PyprojectVersion) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const auto project = [&tmp](const QString &name, const QByteArray &toml,
+                                const QByteArray &version) {
+        const QString proj = tmp.filePath(name);
+        QDir().mkpath(proj + QStringLiteral("/docs"));
+        QFile t(proj + QStringLiteral("/pyproject.toml"));
+        QFile c(proj + QStringLiteral("/docs/claim.md"));
+        if (!t.open(QIODevice::WriteOnly) || !c.open(QIODevice::WriteOnly)) return QString();
+        t.write(toml);
+        c.write("# Claim\n\nVersion <strong>" + version + "</strong> is what this says.\n");
+        return QFileInfo(proj).canonicalFilePath();
+    };
+    const QString pep621 = project(QStringLiteral("pep621"),
+        "[tool.other]\nversion = \"9.9.9\"\n\n[project]\nname = \"x\"\nversion = \"2.0.2\"\n", "2.0.2");
+    const QString poetry = project(QStringLiteral("poetry"),
+        "[tool.poetry]\nname = \"x\"\nversion = '3.1.0'\n[[tool.other]]\nversion = \"9.9.9\"\n", "3.1.0");
+    for (const QString &proj : {pep621, poetry}) {
+        ASSERT_FALSE(proj.isEmpty());
+        ants_test::McpdSession s(proj, tmp.filePath(QFileInfo(proj).fileName() + ".sock"));
+        ASSERT_TRUE(s.started());
+        const QJsonObject r = s.call(QStringLiteral("doc_lint"),
+            QJsonObject{{"caller_cwd", proj}, {"checks", QJsonArray{QStringLiteral("doc_facts")}}});
+        ASSERT_FALSE(r.value(QStringLiteral("test_timeout")).toBool()) << proj.toStdString();
+        const QJsonValue unavailable = wireDocFactsVersionUnavailable(r);
+        ASSERT_TRUE(unavailable.isBool()) << QJsonDocument(r).toJson().toStdString();
+        EXPECT_FALSE(unavailable.toBool()) << "no version found in " << proj.toStdString();
+        EXPECT_EQ(0, wireVersionDriftFindings(r)) << "the wrong table's version was taken: "
+                                                  << QJsonDocument(r).toJson().toStdString();
+    }
+}
+
 // ANTS-5506 INV-28 — the verb layer forwards the LIVE tools/list schema. An
 // ants-mcpd session that has served tools/list before calling doc_lint sees
 // two verb_arg_unknown findings over three doc_lint call spans: a typo'd
