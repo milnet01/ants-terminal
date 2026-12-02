@@ -2,7 +2,7 @@
 
 ANTS-6654. Small fixes to `TerminalWidget` (and one in `MainWindow`), each
 too small for a feature folder of its own. INV-1 to INV-3 and INV-10
-to INV-14 build a real widget; the rest read the source, because the code they lock
+to INV-15 build a real widget; the rest read the source, because the code they lock
 needs a live PTY, a launched process or a modal dialog.
 
 ## Invariants
@@ -49,6 +49,8 @@ needs a live PTY, a launched process or a modal dialog.
   `中a` copies `中a`, not `中 a`, as the HTML copy does.
 - **INV-14 — a double-click selects a whole word of wide characters.**
   Double-clicking either column of `中` in `中文 x` selects `中文`.
+- **INV-15 — the fold shortcut folds the nearest block.** With the cursor
+  below two finished blocks, `toggleFoldAtCursor` folds the newer one.
 
 ## Regression history
 
@@ -63,3 +65,5 @@ needs a live PTY, a launched process or a modal dialog.
   user chose to skip it, 2026-11-28).
 - **ANTS-7241:** INV-14. A wide character's second cell counted as a word
   break, so the selection stopped after the first character.
+- **ANTS-7110:** INV-15. The shortcut scanned from the oldest block and
+  folded it.

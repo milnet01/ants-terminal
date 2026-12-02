@@ -5632,7 +5632,8 @@ void TerminalWidget::exitUrlQuickSelect() {
 void TerminalWidget::toggleFoldAtCursor() {
     int globalLine = m_grid->scrollbackSize() + m_grid->cursorRow();
     std::vector<PromptRegion> &regions = m_grid->promptRegions();
-    for (size_t i = 0; i < regions.size(); ++i) {
+    // Newest first: the block the cursor is in, else the nearest above it.
+    for (size_t i = regions.size(); i-- > 0;) {
         if (globalLine >= regions[i].startLine && canFold(regions, i)) {
             regions[i].folded = !regions[i].folded;
             update();

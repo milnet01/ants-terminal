@@ -292,3 +292,18 @@ TEST(TerminalWidgetReviewFixes, FoldOnlyWhereTheTriangleIsDrawn) {
     EXPECT_TRUE(w.grid()->promptRegions()[0].folded)
         << "a finished block with a later prompt no longer folds";
 }
+
+// INV-15
+TEST(TerminalWidgetReviewFixes, FoldShortcutFoldsTheNearestBlock) {
+    TerminalWidget w;
+    w.grid()->resize(kRows, 40);
+    const char *cmd = "\x1B]133;A\x07$ \x1B]133;B\x07ls\r\n\x1B]133;C\x07out\r\n\x1B]133;D;0\x07";
+    feedBatch(w, cmd);
+    feedBatch(w, cmd);
+    feedBatch(w, "\x1B]133;A\x07$ ");
+    auto &regions = w.grid()->promptRegions();
+    ASSERT_EQ(regions.size(), 3u);
+    w.toggleFoldAtCursor();
+    EXPECT_TRUE(regions[1].folded) << "the block above the cursor did not fold";
+    EXPECT_FALSE(regions[0].folded) << "the shortcut folded the oldest block";
+}
