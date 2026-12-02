@@ -101446,7 +101446,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ANTS-6958-6974 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7115] **The wide_char_overwrite_mate spec and the ANTS-1777 Status line say three small things the code no longer matches.**
+- ✅ [ANTS-7115] **The wide_char_overwrite_mate spec and the ANTS-1777 Status line say three small things the code no longer matches.**
   Found by the ANTS-6976 helper. The wide-char spec's Fix section says the stranded mate's codepoint is zeroed; breakWidePairsAround sets it to a space. Its Problem section says three write paths and lists four. ANTS-1777's Status line carries counts that go stale ('7 cases', '1801/1801 green').
   **Layman:** Two design notes have small details that no longer match the code.
   Kind: doc-fix.
@@ -101533,7 +101533,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7131] **The ANTS-2021 spec's src/mainwindow.cpp and src/claudeintegration.cpp line citations point past the end of those files.**
+- ✅ [ANTS-7131] **The ANTS-2021 spec's src/mainwindow.cpp and src/claudeintegration.cpp line citations point past the end of those files.**
   check-doc.py on docs/specs/ANTS-2021-read-region-mcp-tool-read.md (2026-11-29): src/mainwindow.cpp:4753-4758 and src/claudeintegration.cpp:8391 name lines beyond each file's end. Replace them with symbol names.
   **Layman:** A design document stops pointing at code lines that no longer exist.
   Kind: doc-fix.
@@ -101545,13 +101545,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: investigate.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7133] **test_lua_sandbox_hardening.cpp's header comment lists Invariant 7.**
+- ✅ [ANTS-7133] **test_lua_sandbox_hardening.cpp's header comment lists Invariant 7.**
   Found by the ANTS-7007 helper: the header lists Invariants 1-6 and 8; Invariant 7 (ANTS-1268 allowlist) is missing. Cosmetic.
   **Layman:** A test file's summary lists every rule it checks.
   Kind: doc-fix.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7134] **mcp-error-codes.md has a row for unknown_op, the code tool_info answers for an op the named verb lacks.**
+- ✅ [ANTS-7134] **mcp-error-codes.md has a row for unknown_op, the code tool_info answers for an op the named verb lacks.**
   Found while fixing ANTS-6998. src/mcptoolinfo.cpp refuses unknown_op (with ops[]) when tool_info names an op the verb does not have; the authoritative taxonomy has no row for it.
   **Layman:** The error-code reference lists one code the tools already use.
   Kind: doc-fix.
