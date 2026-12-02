@@ -37,6 +37,9 @@ for security-relevant changes.
 
 ### Changed
 
+- **Small machines get two parallel compile jobs, as larger ones do** (ANTS-7055)
+  The build's compile cap is max(2, nproc/4) on every host; a 3-core host got 3 jobs before.
+
 - **The Bash hook lets `git status`, `git log --oneline` and `git diff --stat` run, with a tip toward `git_state`, so a session no longer spends a turn on a refused git command.** (ANTS-7229)
 
 - **`roadmap_log op:"annotate_batch"` lists its items under `annotated`, `annotated_count` and `would_annotate_count`, since it changes no status; `flip_batch` keeps `flipped`.** (ANTS-7011)
@@ -272,6 +275,9 @@ for security-relevant changes.
 - **Debt sweep's stale type-comment check, which could not report a name from any file its source index held and so never fired.** (ANTS-7231)
 
 ### Fixed
+
+- **The Bash hook reads a separator inside quotes as text** (ANTS-7069)
+  `git commit -m "x; git status ok"` no longer draws a git tip meant for a real `git status`.
 
 - **Copying Chinese, Japanese or emoji text no longer adds a space after each wide character, and screen readers read such a character as one.** (ANTS-7045)
 

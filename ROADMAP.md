@@ -101257,7 +101257,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: user decision 2026-11-28 (ANTS-6654 row 1302).
   Lanes: terminal-widget.
 
-- 📋 [ANTS-7055] **The compile pool uses max(2, nproc/4) on every host.**
+- ✅ [ANTS-7055] **The compile pool uses max(2, nproc/4) on every host.**
   From ANTS-6662: the under-4-cores branch gives a 3-core host 3 jobs but a 4-7-core host 2. It was kept from the nproc-2 formula (ANTS-1217), whose reason is gone. Dropping it makes the five places that state max(2, nproc/4) true.
   **Layman:** Small machines get a sensible number of parallel compile jobs.
   Kind: fix.
@@ -101283,7 +101283,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: investigate.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7069] **The Bash veto's segment scan does not split inside quotes.**
+- ✅ [ANTS-7069] **The Bash veto's segment scan does not split inside quotes.**
   From ANTS-6672: git commit -m "x; git status ok" is vetoed; the diff check has the same flaw.
   **Layman:** Stop the Bash veto hook blocking a command when the words only appear inside quotes.
   Kind: fix.
