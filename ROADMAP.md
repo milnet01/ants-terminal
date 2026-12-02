@@ -94286,8 +94286,10 @@ measured Ants adding about 5,250 tokens to every request.
   Source: claude-config feedback 2026-12-02 (CFG-0927).
   Lanes: hook-pack.
 
-- 📋 [ANTS-7230] **ANTS-1252's spec names tools/audit/drift-check.sh, which does not exist; point it at the script that does the drift check, or drop the path.**
+- ✅ [ANTS-7230] **ANTS-1252's spec names tools/audit/drift-check.sh, which does not exist; point it at the script that does the drift check, or drop the path.**
   Found by check-doc.py on 2026-12-02 while amending § 1.2 for ANTS-7229: "path: tools/audit/drift-check.sh does not exist" (the reference sits in the drift-check paragraph).
+  2026-12-02 (836b48fd): § 1.4 no longer names the path; it says the
+  drift-check script was never built.
   **Layman:** A design document points at a script file that is not there.
   Kind: doc-fix.
   Source: check-doc.py, 2026-12-02 (ANTS-7229 session).
@@ -101045,10 +101047,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: helper follow-ups 2026-11-28.
   Lanes: workspace.
 
-- 📋 [ANTS-7029] **Route `git diff --stat` to git_state op:diff in ANTS-1252 § 1.2.**
+- ✅ [ANTS-7029] **Route `git diff --stat` to git_state op:diff in ANTS-1252 § 1.2.**
   ANTS-1252 § 1.2 sends `git diff --stat` to
   get_git_status/roadmap_query; the hook sends it to git_state
   op:"diff". Seen while building ANTS-6651.
+  2026-12-02: already true — § 1.2 routes git diff --stat to git_state
+  op:"diff" since ANTS-7229 (b7feffff). No edit needed.
   **Layman:** A design note still points one command at the wrong tool.
   Kind: doc-fix.
   Source: helper follow-ups 2026-11-28.
