@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7242 -->
+<!-- ants-roadmap-id-high-water: ANTS=7243 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -101369,7 +101369,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: test.
   Source: ANTS-6918-6928 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7102] **Fix the spec leftovers the ANTS-6930 helper found in ANTS-1750, 4932, 1252 and the clipboard_redaction test spec.**
+- ✅ [ANTS-7102] **Fix the spec leftovers the ANTS-6930 helper found in ANTS-1750, 4932, 1252 and the clipboard_redaction test spec.**
   ANTS-1750: cites src/mainwindow.cpp:6686, past the file's end; 2.5.1 step 2 says thread->quit() where the quit is posted to the engine. lua_threading S6's failure message still says teardown via deleteLater posted to the worker. ANTS-4932 (sections 1, 2.1, 8 and README) still calls tools/mcp-bridge.py a kept fallback; the file is gone. ANTS-1252 says all five hooks; hooks/ holds seven, and ants-know-how-notice.sh is a second INV-9 exception. clipboard_redaction spec's CMake wiring says add_executable; the test is in a bundle.
   **Layman:** A few design notes still describe details that have since changed.
   Kind: doc-fix.
@@ -102028,6 +102028,16 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Three design notes still point at old line numbers and files.
   Kind: doc-fix.
   Source: ANTS-7105 helper read 2026-12-02.
+
+- 📋 [ANTS-7243] **ANTS-1750 names functions instead of its stale mainwindow.cpp, pluginmanager.cpp and luaengine.cpp line citations.**
+  Left after ANTS-7102. ANTS-1750 cites many line numbers that have moved
+  (mainwindow.cpp, pluginmanager.cpp, luaengine.cpp), and its teardown
+  paragraph still describes unloadAll's old synchronous path. Other specs
+  still mention tools/mcp-bridge.py: ANTS-5464, ANTS-1356, ANTS-5485.
+  Check each before editing.
+  **Layman:** A design note still points at old line numbers in three files.
+  Kind: doc-fix.
+  Source: ANTS-7102 helper read 2026-12-02.
 
 ### Readability (2026-11-06 review)
 
