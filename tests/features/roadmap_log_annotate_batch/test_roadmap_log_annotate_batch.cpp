@@ -179,8 +179,11 @@ TEST(roadmap_log_annotate_batch, Inv1AppendsEveryNoteAndFlipsNothing) {
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("op")).toString(),
               QStringLiteral("annotate_batch"));
-    EXPECT_EQ(resp.value(QStringLiteral("flipped_count")).toInt(), 3);
+    EXPECT_EQ(resp.value(QStringLiteral("annotated_count")).toInt(), 3);
     EXPECT_EQ(resp.value(QStringLiteral("skipped_count")).toInt(), 0);
+    // ANTS-7011 — nothing changed status, so nothing is reported as flipped.
+    EXPECT_FALSE(resp.contains(QStringLiteral("flipped")));
+    EXPECT_FALSE(resp.contains(QStringLiteral("flipped_count")));
 
     const std::string md = readFile(roadmapPath(tmp.path())).toStdString();
     EXPECT_TRUE(contains(md, "Note one."));
@@ -211,7 +214,7 @@ TEST(roadmap_log_annotate_batch, Inv5NoBatchWideToStatus) {
     EXPECT_FALSE(resp.contains(QStringLiteral("to_status")))
         << "a single batch-wide to_status could only be wrong under annotate";
 
-    const QJsonArray rows = resp.value(QStringLiteral("flipped")).toArray();
+    const QJsonArray rows = resp.value(QStringLiteral("annotated")).toArray();
     ASSERT_EQ(rows.size(), 1);
     const QJsonObject row = rows.at(0).toObject();
     EXPECT_EQ(row.value(QStringLiteral("to_status")).toString(),
@@ -257,7 +260,7 @@ TEST(roadmap_log_annotate_batch, Inv4NotelessLocatorSkippedNotBatch) {
         batchReq(tmp.path(), QStringLiteral("annotate_batch"), locs)).object();
 
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool());
-    EXPECT_EQ(resp.value(QStringLiteral("flipped_count")).toInt(), 1);
+    EXPECT_EQ(resp.value(QStringLiteral("annotated_count")).toInt(), 1);
     ASSERT_EQ(resp.value(QStringLiteral("skipped_count")).toInt(), 1);
     const QJsonObject s =
         resp.value(QStringLiteral("skipped")).toArray().at(0).toObject();

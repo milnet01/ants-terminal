@@ -4311,6 +4311,20 @@ QJsonDocument RemoteControl::cmdRoadmapLog(const QJsonObject &req) {
     return doc;
 }
 
+// ANTS-7011 — annotate_batch changes no status, so its reply lists its items
+// as annotated: flip_batch's keys renamed, on every path the handler takes.
+static QJsonDocument rlNameAnnotateKeys(const QJsonObject &req, const QJsonDocument &doc) {
+    if (req.value(QStringLiteral("op")).toString() != QStringLiteral("annotate_batch")) return doc;
+    QJsonObject env = doc.object();
+    for (const auto &[from, to] : {std::pair{"flipped", "annotated"},
+                                   std::pair{"flipped_count", "annotated_count"},
+                                   std::pair{"would_flip_count", "would_annotate_count"}}) {
+        const QString key = QString::fromLatin1(from);
+        if (env.contains(key)) env.insert(QString::fromLatin1(to), env.take(key));
+    }
+    return QJsonDocument(env);
+}
+
 QJsonDocument RemoteControl::cmdRoadmapLogDispatch(const QJsonObject &req) {
     // ANTS-1566 — caller_cwd-related refusals carry an `example`
     // field so IPC-direct callers (the MCP dispatcher's Required
@@ -4426,7 +4440,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogDispatch(const QJsonObject &req) {
     // status write skipped, and the emoji-swap is skipped inside the handler.
     if (op == QStringLiteral("flip_batch") ||
         op == QStringLiteral("annotate_batch")) {
-        return cmdRoadmapLogFlipBatch(req);
+        return rlNameAnnotateKeys(req, cmdRoadmapLogFlipBatch(req));
     }
     // ANTS-1878 — create_section. m_main-independent (no counter
     // touch, no MainWindow needed); dispatch BEFORE the m_roots guard.
@@ -4565,7 +4579,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendHeadlineForTest(
 // ANTS-1690 — test seam for the batch-flip path (m_main-independent).
 QJsonDocument RemoteControl::cmdRoadmapLogFlipBatchForTest(
         const QJsonObject &req) {
-    return cmdRoadmapLogFlipBatch(req);
+    return rlNameAnnotateKeys(req, cmdRoadmapLogFlipBatch(req));
 }
 
 // ANTS-1878 — test seam for the create_section path (m_main-independent).

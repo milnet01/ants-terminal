@@ -772,7 +772,7 @@ which heading you expect it under.
   locator index. Where every locator names one bullet,
   `flipped_count + skipped_count` equals the locator count; a `line_range`
   counts each bullet it flips, and is a duplicate only when it matched
-  nothing new. `annotate_batch` shares the rule. Both the
+  nothing new. `annotate_batch` shares the rule, with `annotated_count`. Both the
   call-level and per-locator `to_status` take `op:"flip"`'s synonyms
   (`rlCanonicalToStatus`: done/complete/completed, wip/in_progress,
   todo/open, maybe/idea) besides the five words and their emoji; anything

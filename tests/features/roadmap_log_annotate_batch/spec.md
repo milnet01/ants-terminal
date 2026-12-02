@@ -40,7 +40,10 @@ ANTS-3863 exists to avoid. What was missing was not the fields but the
 
 `op:"annotate_batch"` with `locators[]` each carrying a `note` appends
 every note to its own bullet and leaves every status emoji unchanged.
-One read, one atomic write. The envelope carries `op:"annotate_batch"`.
+One read, one atomic write. The envelope carries `op:"annotate_batch"`,
+and lists its items under `annotated` and `annotated_count` (on a dry run,
+`would_annotate_count`), never under flip_batch's `flipped` keys
+(ANTS-7011).
 
 ### INV-2 — it is `flip_batch`'s locator shape, unchanged
 
@@ -67,7 +70,7 @@ the whole-call mistake.
 
 The top-level `to_status` is ABSENT on an `annotate_batch` envelope,
 because each item keeps its own status and a single value there could
-only be wrong. Each row of `flipped[]` carries its own `to_status`,
+only be wrong. Each row of `annotated[]` carries its own `to_status`,
 equal to that item's unchanged status.
 
 ### INV-6 — the store path reports the STORE's status

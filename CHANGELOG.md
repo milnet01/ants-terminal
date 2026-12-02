@@ -32,6 +32,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`roadmap_log op:"annotate_batch"` lists its items under `annotated`, `annotated_count` and `would_annotate_count`, since it changes no status; `flip_batch` keeps `flipped`.** (ANTS-7011)
+
 - **get_text, recent_errors and last_selection find their terminal the same way and refuse a missing one with the same message** (ANTS-6886)
   The code stays no_window. A missing `tab` now reads "no tab at index N"
   on all three, and a missing focused terminal "no terminal to read".

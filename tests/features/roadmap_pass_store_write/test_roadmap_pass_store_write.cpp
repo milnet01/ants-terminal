@@ -1023,7 +1023,7 @@ TEST(RoadmapPassStoreWrite, Ants6391ScrubReportIsReturned) {
         r3 = rc.cmdRoadmapLogAppendForTest(add).object();
     }
     EXPECT_TRUE(hasLanes(r1, "note_scrubbed_params")) << QJsonDocument(r1).toJson().toStdString();
-    const QJsonArray rows = r2.value(QStringLiteral("flipped")).toArray();
+    const QJsonArray rows = r2.value(QStringLiteral("annotated")).toArray();
     ASSERT_EQ(rows.size(), 1) << QJsonDocument(r2).toJson().toStdString();
     EXPECT_TRUE(hasLanes(rows.at(0).toObject(), "note_scrubbed_params"))
         << QJsonDocument(r2).toJson().toStdString();
@@ -1049,7 +1049,7 @@ TEST(RoadmapPassStoreWrite, Ants6734NoteEmptyAfterScrubIsSkipped) {
         RemoteControl rc(nullptr);
         r = rc.cmdRoadmapLogFlipBatchForTest(batch).object();
     }
-    EXPECT_TRUE(r.value(QStringLiteral("flipped")).toArray().isEmpty())
+    EXPECT_TRUE(r.value(QStringLiteral("annotated")).toArray().isEmpty())
         << QJsonDocument(r).toJson().toStdString();
     const QJsonArray skipped = r.value(QStringLiteral("skipped")).toArray();
     ASSERT_EQ(skipped.size(), 1) << QJsonDocument(r).toJson().toStdString();
