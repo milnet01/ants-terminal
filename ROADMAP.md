@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7232 -->
+<!-- ants-roadmap-id-high-water: ANTS=7233 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -94479,6 +94479,20 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: perch-feedback-2026-11-30 (perch full review).
   Lanes: mcp-roadmap-query-log.
+
+- 📋 [ANTS-7233] **mcp-orientation.sh gives its cheat-sheet to a Claude Code session the ants MCP server reaches outside an Ants Terminal tab.**
+  The hook prints nothing unless ANTS_MCP_SOCKET names a socket, which
+  only an Ants Terminal tab sets. Hearth (Agent SDK, launched from the KDE
+  menu) connects the user-scope ants server, 87 tools, and gets no
+  orientation (measured 2026-12-02, Claude Code 2.1.334). Gate the text on
+  ants-mcpd being reachable instead, and mark or drop the tab-only verbs
+  (get_scrollback, tab_list) when there is no tab.
+  Hot reload: the hook is re-read at each session start; a reinstall via
+  tools/install-hooks.sh reaches ~/.config.
+  **Layman:** Claude sessions started outside Ants Terminal get the Ants tools but are never told to prefer them.
+  Kind: fix.
+  Source: hearth-feedback-2026-12-02.
+  Lanes: hook-pack.
 
 ### Ants MCP feedback from CC sessions — 2026-11-18 triage
 
