@@ -101,7 +101,10 @@ TEST(StatusBarBranchChip, Main) {
 
     // INV-7: chipColour picks green (ansi[2]) on a primary branch and
     // amber (ansi[3]) otherwise — the palette roles the visibility pill picks.
-    const Theme &theme = Themes::byName(QStringLiteral("dark"));
+    // A named string: a temporary argument makes GCC warn that the
+    // returned reference may dangle, though byName returns a table entry.
+    const QString dark = QStringLiteral("dark");
+    const Theme &theme = Themes::byName(dark);
     if (&branchchip::chipColour(theme, QStringLiteral("main")) != &theme.ansi[2])
         fail("INV-7", "main should take theme.ansi[2]");
     if (&branchchip::chipColour(theme, QStringLiteral("feature/foo")) != &theme.ansi[3])
