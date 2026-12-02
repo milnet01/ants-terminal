@@ -65,8 +65,12 @@ struct Manifest {
     QJsonObject  raw;         // entire parsed top-level object
 };
 
-// Read `<root>/.audit_cache/index.json`. Missing / unparseable /
-// wrong-version files all yield an empty Manifest{} with the
+// ANTS-6880 — the read cap. The writer keeps kHistoryMax (10) runs; real
+// manifests are a few KB.
+inline constexpr qint64 kMaxManifestBytes = qint64{1} * 1024 * 1024;
+
+// Read `<root>/.audit_cache/index.json`. Missing / oversized /
+// unparseable / wrong-version files all yield an empty Manifest{} with the
 // `raw` object empty. A wrong-version file's `version` is kept, so
 // recordRun can leave a newer manifest alone (ANTS-6481).
 Manifest loadManifest(const QString &canonProject);

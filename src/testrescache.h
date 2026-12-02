@@ -65,13 +65,19 @@ QString cachePath(const QString &canonProject);
 // (0 on a green run) and `total`. The one matcher every ctest reader uses.
 [[nodiscard]] bool parseCtestSummary(const QString &text, int *failed, int *total);
 
-// Write `<root>/.audit_cache/tests.json` atomically via QSaveFile,
-// 0600 perms. Sets recordedAtMs on the in-memory ParsedTests.
+// Write `<root>/.audit_cache/tests.json` atomically, owner-only
+// (PrivateJsonCache::write). Sets recordedAtMs on the in-memory ParsedTests.
 // Returns false on mkdir / write failure.
 bool recordTests(const QString &canonProject, ParsedTests &tests);
 
+// ANTS-6880 — the read cap. The writer's ceiling is 50 failures of at most
+// 12,000 characters each (the full block and its excerpt), at most 6 bytes a
+// character once JSON-escaped: under 4 MB.
+inline constexpr qint64 kMaxCacheFileBytes = qint64{8} * 1024 * 1024;
+
 // Read + parse the cache file. Returns empty optional on missing
-// file, malformed JSON, or schema_version != 1.
+// file, a file over kMaxCacheFileBytes, malformed JSON, or
+// schema_version != 1.
 std::optional<ParsedTests> loadTests(const QString &canonProject);
 
 // On-disk shape (carries full_excerpt). Caller uses toJsonOnDisk for

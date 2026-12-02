@@ -28,6 +28,14 @@ so it never appends to a `debug.log.1` another instance renamed it to.
 (ANTS-6528). `BuildCache::loadBuild` reads one byte past the cap and
 returns nothing when it gets it.
 
+**INV-17 — a test-results cache over `TestResCache::kMaxCacheFileBytes` is
+not loaded** (ANTS-6880). `TestResCache::loadTests` reads one byte past the
+cap and returns nothing when it gets it, as INV-7 does for the build cache.
+
+**INV-18 — an audit manifest over `AuditCache::kMaxManifestBytes` is not
+loaded** (ANTS-6880). `AuditCache::loadManifest` reads one byte past the cap
+and returns an empty `Manifest`, as it does for a corrupt one.
+
 **INV-8 — `BuildCache::fromJson` keeps the writer's caps** (ANTS-6528): at
 most 50 errors, each message at most 240 characters.
 
@@ -75,12 +83,14 @@ file without limit, and a FIFO path blocked the worker on open.
 
 `test_diagnostics_guards.cpp` reads `src/debuglog.cpp` and
 `src/remotecontrol_workspace.cpp` (located from the test's own path) for
-INV-1 and INV-2. INV-3 to INV-16 call `BuildCache` and
-`DebugLog` directly, with the debug log in a temporary directory.
+INV-1 and INV-2. INV-3 to INV-18 call `BuildCache`, `TestResCache`,
+`AuditCache` and `DebugLog` directly, with the debug log and caches in a
+temporary directory.
 
 ## Regression history
 
 - **ANTS-5110:** the defects above. Locked by this spec.
 - **ANTS-6632:** INV-10 to INV-15, from the 2026-11-06 reviews.
+- **ANTS-6880:** INV-17 and INV-18. Only the build cache capped its read.
 - **ANTS-7018:** INV-16. A lock held past the wait counted as a failed
   rotation and turned file logging off.

@@ -173,8 +173,14 @@ Manifest loadManifest(const QString &canonProject) {
     QFile f(p);
     if (!f.exists()) return m;
     if (!f.open(QIODevice::ReadOnly)) return m;
-    const QByteArray bytes = f.readAll();
+    // ANTS-6880 — one byte past the cap is enough to refuse it.
+    const QByteArray bytes = f.read(kMaxManifestBytes + 1);
     f.close();
+    if (bytes.size() > kMaxManifestBytes) {
+        qWarning() << "AuditCache: index.json over" << kMaxManifestBytes
+                   << "bytes at" << p << "— starting with empty history.";
+        return m;
+    }
     QJsonParseError err{};
     const QJsonDocument doc = QJsonDocument::fromJson(bytes, &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject()) {

@@ -2,7 +2,10 @@
 // see spec.md. ANTS-5110.
 
 #include "../../_support/xdg_guard.h"
+#include "auditcache.h"
+#include "auditcachedir.h"
 #include "buildcache.h"
+#include "testrescache.h"
 #include "debuglog.h"
 
 #include <QDir>
@@ -158,6 +161,46 @@ TEST(DiagnosticsGuards, Ants6528OversizedBuildCacheIsNotLoaded) {
     f.close();
     EXPECT_FALSE(BuildCache::loadBuild(tmp.path()).has_value())
         << "a cache file over the cap was read and loaded";
+}
+
+// INV-17 (ANTS-6880) — a test-results cache over its cap is not loaded.
+TEST(DiagnosticsGuards, Ants6880OversizedTestResultsCacheIsNotLoaded) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    TestResCache::ParsedTests t;
+    ASSERT_TRUE(TestResCache::recordTests(tmp.path(), t));
+    ASSERT_TRUE(TestResCache::loadTests(tmp.path()).has_value());
+    QJsonObject o = TestResCache::toJsonOnDisk(t);
+    o[QStringLiteral("padding")] =
+        QString(int(TestResCache::kMaxCacheFileBytes), QLatin1Char('p'));
+    QFile f(TestResCache::cachePath(tmp.path()));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write(QJsonDocument(o).toJson(QJsonDocument::Compact));
+    f.close();
+    EXPECT_FALSE(TestResCache::loadTests(tmp.path()).has_value())
+        << "a test-results cache over the cap was read and loaded";
+}
+
+// INV-18 (ANTS-6880) — an audit manifest over its cap is not loaded.
+TEST(DiagnosticsGuards, Ants6880OversizedAuditManifestIsNotLoaded) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString dir = AuditCacheDir::path(tmp.path());
+    ASSERT_TRUE(QDir().mkpath(dir));
+    QJsonObject o{{QStringLiteral("version"), 1},
+                  {QStringLiteral("last_run"), QJsonObject{{QStringLiteral("x"), 1}}}};
+    const auto save = [&](const QJsonObject &obj) {
+        QFile f(dir + QStringLiteral("/index.json"));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+    };
+    save(o);
+    ASSERT_FALSE(AuditCache::loadManifest(tmp.path()).raw.isEmpty());
+    o[QStringLiteral("padding")] =
+        QString(int(AuditCache::kMaxManifestBytes), QLatin1Char('p'));
+    save(o);
+    EXPECT_TRUE(AuditCache::loadManifest(tmp.path()).raw.isEmpty())
+        << "an audit manifest over the cap was read and loaded";
 }
 
 // INV-8 (ANTS-6528) — fromJson keeps the writer's caps.

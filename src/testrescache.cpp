@@ -241,7 +241,8 @@ bool recordTests(const QString &canonProject, ParsedTests &tests) {
 }
 
 std::optional<ParsedTests> loadTests(const QString &canonProject) {
-    const auto obj = PrivateJsonCache::read(cachePath(canonProject));
+    const auto obj = PrivateJsonCache::read(cachePath(canonProject),
+                                            kMaxCacheFileBytes);   // ANTS-6880
     if (!obj) return std::nullopt;
     bool ok = false;
     ParsedTests t = fromJson(*obj, &ok);
