@@ -15,3 +15,7 @@ half lives in `src/roadmapledger.cpp`; these tests cover it.
 - **`RoadmapLedger.NewestStableTagComparesNumbersAndSkipsSuffixes`** —
   `v0.7.114` beats `v0.7.99`; a suffixed tag is not a release; no stable tag
   gives an empty name.
+- **`RoadmapLedger.Ants7245GitFailureAlwaysHasAReason`** — when the commit
+  half's `git log` fails, `commits_skipped` names why through
+  `GitWrap::failureReason`: it did not start, ran past its time limit,
+  crashed, or exited with a code and git's message.

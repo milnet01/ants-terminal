@@ -659,8 +659,8 @@ QJsonObject rcLedgerEnvelope(const QJsonObject &req, RoadmapStore *store,
                QStringLiteral("--")});
     out[QStringLiteral("range")] = range;
     if (!log.started || log.exitCode != 0) {
-        out[QStringLiteral("commits_skipped")] = QStringLiteral("git log failed: %1")
-            .arg(QString::fromUtf8(log.stderrTail).trimmed().left(200));
+        out[QStringLiteral("commits_skipped")] =
+            QStringLiteral("git log failed: ") + GitWrap::failureReason(log);  // ANTS-7245
     } else {
         // One NUL-ended record a commit (-z).
         int checked = int(log.stdoutBytes.count('\0'));

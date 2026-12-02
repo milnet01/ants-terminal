@@ -41,6 +41,10 @@ struct Result {
     QByteArray stderrTail;  // capped per kStderrCapBytes (INV-7)
 };
 
+// ANTS-7245 — why a run failed, for a reply. A run that never started or
+// was stopped writes no stderr, so stderrTail alone can be empty.
+QString failureReason(const Result &r);
+
 // Two-tier wall-clock kill (INV-12).
 constexpr int kHardKillMs   = 5000;
 constexpr int kKillGraceMs  =  200;

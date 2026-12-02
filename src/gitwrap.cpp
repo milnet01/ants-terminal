@@ -269,4 +269,13 @@ QString rangeTip(const QString &range) {
     return tip.isEmpty() ? QStringLiteral("HEAD") : tip;
 }
 
+QString failureReason(const Result &r) {
+    if (!r.started) return QStringLiteral("did not start");
+    if (r.timedOut) return QStringLiteral("ran past its time limit and was stopped");
+    if (r.crashed)  return QStringLiteral("crashed");
+    const QString said = QString::fromUtf8(r.stderrTail).trimmed().left(200);
+    return said.isEmpty() ? QStringLiteral("exit %1").arg(r.exitCode)
+                          : QStringLiteral("exit %1: %2").arg(QString::number(r.exitCode), said);
+}
+
 }  // namespace GitWrap

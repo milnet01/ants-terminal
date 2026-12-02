@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include "roadmapledger.h"
+#include "gitwrap.h"   // ANTS-7245 — the commit half's failure reason
 
 #include <QDate>
 
@@ -53,4 +54,29 @@ TEST(RoadmapLedger, NewestStableTagComparesNumbersAndSkipsSuffixes) {
     const QByteArray refs = "v0.7.99\nv0.7.114\nv0.8.0-rc1\nnightly\nv0.7.2\n";
     EXPECT_EQ(QStringLiteral("v0.7.114"), RoadmapLedger::newestStableTag(refs));
     EXPECT_TRUE(RoadmapLedger::newestStableTag("nightly\n").isEmpty());
+}
+
+// ANTS-7245 — a git log that never started, or was stopped, writes no stderr,
+// so the reply's reason came back empty ("git log failed: "). Each way a run
+// can fail now names itself.
+TEST(RoadmapLedger, Ants7245GitFailureAlwaysHasAReason) {
+    GitWrap::Result notStarted;                       // started = false
+    EXPECT_EQ(GitWrap::failureReason(notStarted), QStringLiteral("did not start"));
+
+    GitWrap::Result stopped;
+    stopped.started = true; stopped.timedOut = true;
+    EXPECT_TRUE(GitWrap::failureReason(stopped).contains(QStringLiteral("time limit")));
+
+    GitWrap::Result crashed;
+    crashed.started = true; crashed.crashed = true;
+    EXPECT_EQ(GitWrap::failureReason(crashed), QStringLiteral("crashed"));
+
+    GitWrap::Result quiet;
+    quiet.started = true; quiet.exitCode = 128;
+    EXPECT_EQ(GitWrap::failureReason(quiet), QStringLiteral("exit 128"));
+
+    GitWrap::Result said = quiet;
+    said.stderrTail = "fatal: bad revision 'v9..HEAD'\n";
+    EXPECT_EQ(GitWrap::failureReason(said),
+              QStringLiteral("exit 128: fatal: bad revision 'v9..HEAD'"));
 }

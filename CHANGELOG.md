@@ -41,6 +41,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`roadmap_query mode:"ledger"` says why its commit check could not read the history: git did not start, ran past its time limit, crashed, or exited with a code and git's message.** (ANTS-7245)
+
 - **`roadmap_log op:"amend_body"` replies on a store project with `body_chars_before` and `body_chars`, so a caller sees the whole body kept beside the one paragraph echoed.** (ANTS-7001)
 
 - **The short `roadmap_log` `locators` description says `amend_field` field `section` moves every listed item in one call.** (ANTS-7000)
