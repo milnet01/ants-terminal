@@ -132,3 +132,7 @@ guidance lines `triagePrompt` now carries: `stale_todo`,
 ### impl (2026-12-02)
 
 Not a review loop; no reviewer was dispatched. Implementation amendment: detectStaleTypeComments removed (ANTS-7231, user decision 2026-12-02). § 3.1 reduced to a removal note, INV-1 withdrawn, its § 2 declaration, § 3.11 guidance line and § 5 row deleted; example detector ids now added_todo.
+
+### impl (2026-12-02, ANTS-7106)
+
+Not a review loop; no reviewer was dispatched. Implementation amendment: § 3.11's template gains a git_failed guidance line, matching `triagePrompt`, since scanAll's git_failed finding is not auto-fixable and reaches the prompt. No invariant changed; `DebtSweepEngine.Ants6961TriagePromptGuidesEveryNonFixableDetector` now names git_failed, seen red then green.

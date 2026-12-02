@@ -578,6 +578,9 @@ human judgment. For each, decide one of:
   or does the line name some other version on purpose?
 - dep_pin_mismatch: which pin is the version of record, and was the
   other left behind by a bump or kept different on purpose?
+- git_failed: git did not finish, so this category's results are
+  incomplete, not clean. KEEP it: say what to check from the git
+  command and reason it names, then rerun the sweep.
 
 Format: markdown. ≤ 500 words.
 ```

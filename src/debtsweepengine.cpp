@@ -1532,7 +1532,10 @@ QString triagePrompt(const QList<Finding> &llmShaped) {
         "- version_drift: was a version bump missed in this packaging file,\n"
         "  or does the line name some other version on purpose?\n"
         "- dep_pin_mismatch: which pin is the version of record, and was the\n"
-        "  other left behind by a bump or kept different on purpose?\n\n"
+        "  other left behind by a bump or kept different on purpose?\n"
+        "- git_failed: git did not finish, so this category's results are\n"
+        "  incomplete, not clean. KEEP it: say what to check from the git\n"
+        "  command and reason it names, then rerun the sweep.\n\n"
         "Format: markdown. <= 500 words.\n");
     return out;
 }

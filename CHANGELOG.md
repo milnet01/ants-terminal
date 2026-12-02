@@ -41,6 +41,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The debt sweep's **Triage with AI** prompt now explains a finding that says git could not be read: that category's results are incomplete, so check git and run the sweep again.** (ANTS-7106)
+
 - **`changelog_query`'s release check now counts the same ids as its entries mode: an id in a fenced block inside an entry cites it, and a bare `###` line ends the entry above it.** (ANTS-7104)
 
 - **A shell that reports a command finished without an exit code now shows as status unknown: the command's block gets no pass or fail mark, and plugins get `command_finished` and `prompt` events with no exit number.** (ANTS-7083)

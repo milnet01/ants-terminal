@@ -511,14 +511,15 @@ TEST(DebtSweepEngine, Inv11TriagePromptHasOneBlockPerFinding) {
 }
 
 // ANTS-6961 — every detector scanAll runs whose findings are not
-// auto-fixable reaches triagePrompt, so each needs a guidance line.
+// auto-fixable reaches triagePrompt, so each needs a guidance line, as does
+// scanAll's own git_failed finding (ANTS-7106).
 TEST(DebtSweepEngine, Ants6961TriagePromptGuidesEveryNonFixableDetector) {
     const QString p = DebtSweepEngine::triagePrompt({});
     for (const char *id : {"added_todo", "stale_todo",
                            "dead_branch_after_return", "dead_suppression",
                            "missing_inv_test", "shipped_without_commit",
                            "stale_changelog_bullet", "version_drift",
-                           "dep_pin_mismatch"}) {
+                           "dep_pin_mismatch", "git_failed"}) {
         EXPECT_TRUE(p.contains(QStringLiteral("- %1:").arg(QLatin1String(id))))
             << "no guidance line for " << id;
     }
