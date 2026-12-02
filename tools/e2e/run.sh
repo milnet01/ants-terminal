@@ -22,6 +22,7 @@ ANTS_E2E_BIN="${ANTS_E2E_BIN:-build-fast/ants-terminal}"
 # Both waits poll every 0.25 s.
 E2E_READY_S=10      # launch_e2e: until the socket answers
 E2E_TEXT_WAIT_S=15  # wait_text: until the needle appears
+E2E_MIN_COLS=40     # launch_e2e: a grid narrower than this is still pre-layout
 
 # Assertions. The sourcing script reports $fails at the end.
 fails=0
@@ -78,13 +79,40 @@ launch_e2e() {
     # suppression directive to keep true (ANTS-4518).
     for _ in $(seq 1 $((E2E_READY_S * 4))); do
         if call_e2e '{"cmd":"tab-list"}' "$tag" 2>/dev/null | grep -q '"ok":true'; then
-            return 0
+            e2e_wait_layout "$tag"
+            return
         fi
         kill -0 "${_E2E_PID[$tag]}" 2>/dev/null \
             || { echo "launch_e2e[$tag]: instance exited before ready" >&2; return 1; }
         sleep 0.25
     done
     echo "launch_e2e[$tag]: socket not ready after ${E2E_READY_S}s" >&2
+    return 1
+}
+
+# e2e_cols TAG — the grid's width: get-text pads each screen row to it.
+e2e_cols() {
+    local t
+    t=$(call_e2e '{"cmd":"get-text","lines":1}' "$1" 2>/dev/null \
+        | sed -n 's/.*"text":"\([^"]*\)".*/\1/p')
+    echo "${#t}"
+}
+
+# e2e_wait_layout TAG — ANTS-7205: the socket answers before the window has
+#   its real size, so the shell starts in a grid a few columns wide that grows
+#   moments later. bash redraws its prompt on that resize, erasing as many rows
+#   as the prompt took at the old width, so output printed before the grow is
+#   wiped. Wait until the width is at least E2E_MIN_COLS and unchanged across
+#   one poll, which outlasts the terminal's resize settle (kResizeSettleMs).
+e2e_wait_layout() {
+    local prev=-1 cols=0
+    for _ in $(seq 1 $((E2E_READY_S * 4))); do
+        cols=$(e2e_cols "$1")
+        (( cols >= E2E_MIN_COLS && cols == prev )) && return 0
+        prev=$cols
+        sleep 0.25
+    done
+    echo "launch_e2e[$1]: grid still ${cols} columns wide after ${E2E_READY_S}s" >&2
     return 1
 }
 

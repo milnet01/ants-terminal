@@ -288,6 +288,8 @@ tools/e2e/
                 #     ok:true or a ~10 s deadline (socket-file existence alone
                 #     is not enough — the server must accept + answer);
                 #     tab-list is used because it IS socket-dispatchable.
+                #     Then the grid width must settle (ANTS-7205): typing
+                #     before the window's first resize loses output.
                 #   call_e2e '<json>' -> $BIN --remote-json '<json>' on the
                 #     test socket; echoes reply. A transport failure (exit 1)
                 #     AFTER readiness — e.g. the instance crashed mid-run —
