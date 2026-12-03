@@ -102278,7 +102278,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-12-02 (ANTS-7035 fix).
   Lanes: terminal-grid.
 
-- 💭 [ANTS-7235] **A width-change reflow keeps the background colour of spaces at the end of a line.**
+- ✅ [ANTS-7235] **A width-change reflow keeps the background colour of spaces at the end of a line.**
   joinLogical trims every trailing space of a line's last row, whatever
   its colour, so a row of blue spaces (ESC[44m ESC[2K) comes back default
   on any narrowing reflow, with nothing dropped (measured 2026-12-02 while
