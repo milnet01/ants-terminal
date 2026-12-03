@@ -282,15 +282,23 @@ inline int scrubCutPemHead(QString &text)
 // `from`, that is not inside a markdown inline code span: an odd number of
 // backticks before it and one after it. Such a marker is prose naming a
 // key, which a line-by-line tracker must not read as opening or closing a
-// block. A real key's markers stand on lines of their own.
+// block. A real key's markers stand on lines of their own. One pass: the
+// backtick count runs forward with the matches (ANTS-7153).
 inline QRegularExpressionMatch unquotedMarker(const QRegularExpression &re,
                                               const QString &line, qsizetype from = 0)
 {
+    const qsizetype lastTick = line.lastIndexOf(QLatin1Char('`'));
+    qsizetype counted = 0, ticks = 0;
     QRegularExpressionMatch m = re.match(line, from);
-    while (m.hasMatch()
-           && line.left(m.capturedStart()).count(QLatin1Char('`')) % 2 == 1
-           && line.indexOf(QLatin1Char('`'), m.capturedEnd()) >= 0)
-        m = re.match(line, m.capturedEnd());
+    while (m.hasMatch()) {
+        for (; counted < m.capturedStart(); ++counted)
+            if (line.at(counted) == QLatin1Char('`')) ++ticks;
+        if (ticks % 2 == 0 || lastTick < m.capturedEnd()) break;
+        // The first match checked the line is valid UTF-16; re-checking the
+        // whole line on every match is quadratic too.
+        m = re.match(line, m.capturedEnd(), QRegularExpression::NormalMatch,
+                     QRegularExpression::DontCheckSubjectStringMatchOption);
+    }
     return m;
 }
 

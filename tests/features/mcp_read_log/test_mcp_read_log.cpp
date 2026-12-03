@@ -23,6 +23,8 @@
 #include <QString>
 #include <QFileInfo>
 #include <QTemporaryDir>
+#include <QElapsedTimer>
+#include <QRegularExpression>
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
@@ -598,6 +600,29 @@ TEST(McpReadLog, Ants7146LastKeyMarkerDecidesTheBlock) {
     from.sinceCursor = QStringLiteral("5");   // past "head\n"
     EXPECT_EQ(linesOf(ReadLog::filter(slice, from)), (QStringList{key, key, "after"}))
         << "a slice settled by END..BEGIN..END must leave the block closed";
+}
+
+// ANTS-7153 — unquotedMarker counts backticks in one pass. It re-counted them
+// from the line start for every quoted match, so a long line of quoted key
+// markers cost time growing with the square of its length. 30,000 quoted
+// markers, then a bare one: the bare one is found, well inside a second.
+TEST(McpReadLog, Ants7153UnquotedMarkerIsOnePass) {
+    const QRegularExpression re(QStringLiteral("-----BEGIN [^\\-\\n]*PRIVATE KEY-----"));
+    const QString marker = QStringLiteral("-----BEGIN RSA PRIVATE") + QStringLiteral(" KEY-----");
+    const QString quoted = QLatin1Char('`') + marker + QStringLiteral("` ");
+    QString line;
+    for (int i = 0; i < 30000; ++i) line += quoted;
+    const qsizetype bareAt = line.size();
+    line += marker + QStringLiteral(" `tail`");
+
+    QElapsedTimer t;
+    t.start();
+    const QRegularExpressionMatch m = SecretRedact::unquotedMarker(re, line);
+    const qint64 ms = t.elapsed();
+    ASSERT_TRUE(m.hasMatch());
+    EXPECT_EQ(m.capturedStart(), bareAt);
+    EXPECT_LT(ms, 1000) << "unquotedMarker took " << ms << " ms on a "
+                        << line.size() << "-character line";
 }
 
 // B-INV-15 (ANTS-6632) — the input and pty categories, which can hold typed
