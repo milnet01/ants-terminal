@@ -854,3 +854,47 @@ TEST(workspace_search_payload_knobs, Ants6499StderrIsDrainedWhileRgRuns) {
     const auto errRead = body.find("readAllStandardError()", loop);
     EXPECT_LT(errRead, afterLoop) << "stderr is read only after rg exits";
 }
+
+// ANTS-7168 — a reply that builds no rows says hidden folders were skipped
+// only when it found nothing or was cut off, as a row reply does. Three
+// matches against max_results 1 cut no count_only, files_only or
+// matches_only reply.
+TEST(workspace_search_payload_knobs, Ants7168RowlessRepliesNameHiddenDirsOnlyWhenCut) {
+    if (!rgAvailable()) GTEST_SKIP() << "ripgrep not installed";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ASSERT_TRUE(QDir().mkpath(root + QStringLiteral("/.hidden_dir")));
+    QFile f(root + QStringLiteral("/hits.txt"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("rowless_ants7168 one\nrowless_ants7168 two\nrowless_ants7168 three\n");
+    f.close();
+
+    for (const char *mode : {"count_only", "files_only", "matches_only"}) {
+        RemoteControl rc(nullptr);
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")]  = root;
+        req[QStringLiteral("pattern")]     = QStringLiteral("rowless_ants7168");
+        req[QStringLiteral("max_results")] = 1;
+        req[QString::fromLatin1(mode)]     = true;
+        const QJsonObject resp = rc.cmdWorkspaceSearch(req).object();
+        const std::string dump =
+            QJsonDocument(resp).toJson(QJsonDocument::Compact).toStdString();
+        ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << mode << ": " << dump;
+        EXPECT_FALSE(resp.value(QStringLiteral("truncated")).toBool()) << mode << ": " << dump;
+        EXPECT_FALSE(resp.contains(QStringLiteral("hidden_dirs_skipped")))
+            << mode << ": " << dump;
+    }
+}
+
+// ANTS-7169 — count_only's reply reads only what onEvent counts for every
+// mode, so its capture builds no rows.
+TEST(workspace_search_payload_knobs, Ants7169CountOnlyCaptureBuildsNoRows) {
+    const std::string ws = ants_test::slurpFunctionBody(
+        ants_test::slurpRemoteControl(), "RemoteControl::cmdWorkspaceSearch");
+    ASSERT_FALSE(ws.empty()) << "cmdWorkspaceSearch not found";
+    EXPECT_NE(ws.find("const auto captureCount = [](const QString &, const QJsonObject &) {};"),
+              std::string::npos) << "count_only needs a capture that builds nothing";
+    EXPECT_NE(ws.find("if (countOnly) capture = captureCount;"), std::string::npos)
+        << "count_only must not take captureRows";
+}

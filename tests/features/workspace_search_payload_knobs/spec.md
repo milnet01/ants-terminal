@@ -100,3 +100,16 @@ other value refuses `bad_args`.
 keeping the first `kWorkspaceSearchStderrCapBytes` as before. Reading it
 only after rg exited left all of it in QProcess's buffer while rg ran.
 Test: `workspace_search_payload_knobs.Ants6499StderrIsDrainedWhileRgRuns`.
+
+## ANTS-7168, ANTS-7169 — replies with no rows
+
+`count_only`, `files_only` and `matches_only` build no rows, so more
+matches than `max_results` does not cut them off. They name hidden folders
+in `hidden_dirs_skipped` only when they found nothing or the scan stopped
+early. `count_only` builds nothing during the scan: its reply reads only
+the match and file counts every mode keeps.
+
+| Test | What it checks |
+|---|---|
+| `Ants7168RowlessRepliesNameHiddenDirsOnlyWhenCut` | Three matches against `max_results:1`: none of the three replies is `truncated` or carries `hidden_dirs_skipped`. |
+| `Ants7169CountOnlyCaptureBuildsNoRows` | Source scrape: `count_only` takes a capture that builds nothing, not the rows capture. |

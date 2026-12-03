@@ -1006,8 +1006,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // mode counts and hands the event's type and `data` to this call's
     // capture. Each mode has its own capture, chosen once before the scan.
     // The three row-eliminating flags are exclusive (ANTS-6252), so the choice
-    // has no order; count_only takes the rows capture and emits none of its
-    // rows.
+    // has no order.
     std::function<void(const QString &evType, const QJsonObject &data)> capture;
     const auto onEvent = [&](const QJsonObject &ev) {
         const QString evType = ev.value("type").toString();
@@ -1061,7 +1060,10 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         }
     };
 
-    // The rows: every mode not above, count_only included.
+    // ANTS-7169 — count_only's reply reads only what onEvent counts.
+    const auto captureCount = [](const QString &, const QJsonObject &) {};
+
+    // The rows: every mode not above.
     const auto captureRows = [&](const QString &evType, const QJsonObject &data) {
         // ANTS-1304: file boundaries reset context tracking — a context
         // event in file B never belongs to a match in file A.
@@ -1170,7 +1172,8 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         }
     };
 
-    if (filesOnly) capture = captureFiles;
+    if (countOnly) capture = captureCount;
+    else if (filesOnly) capture = captureFiles;
     else if (matchesOnly) capture = captureDistinct;
     else capture = captureRows;
 
@@ -1371,8 +1374,9 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         lastCapCut = true;
     }
     const int pageMatchCount = matches.size();
-    const bool rowsCut = lastPerFile > 0
-        ? lastCapCut : seenMatchEvents > offset + matches.size();
+    // ANTS-7168 — only the rows modes build rows to cut.
+    const bool rowsCut = !(countOnly || filesOnly || matchesOnly)
+        && (lastPerFile > 0 ? lastCapCut : seenMatchEvents > offset + matches.size());
     if (rowsCut || scanCutShort || parseBudgetExceeded)
         truncated = true;
 
