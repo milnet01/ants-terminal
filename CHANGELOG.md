@@ -819,6 +819,8 @@ for security-relevant changes.
 
 ### Security
 
+- **The bash and zsh shell integration also keeps tracing off while it reads the OSC 133 key at load, so sourcing it under set -x or setopt xtrace no longer prints the key.** (ANTS-7803)
+
 - **The bash and zsh shell integration switches tracing off while it signs a prompt marker, so set -x or setopt xtrace no longer prints the OSC 133 key; tracing stays on for everything else.** (ANTS-7252)
 
 - **Hook session ids are checked as one whole string, so an id with a line break is refused and cannot name a file outside the hook state folder.** (ANTS-7251)

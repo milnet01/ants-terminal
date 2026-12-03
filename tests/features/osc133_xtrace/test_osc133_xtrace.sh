@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Contract: tests/features/osc133_xtrace/spec.md (INV-1).
+# Contract: tests/features/osc133_xtrace/spec.md (INV-1, INV-2).
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,12 +27,12 @@ check() {  # <shell-label> <sequence and trace>
     fi
 }
 
-out="$(bash -c 'source "$1"; set -x; __ants_osc133_emit A; f=$-; { set +x; } 2>/dev/null
+out="$(bash -c 'set -x; source "$1"; __ants_osc133_emit A; f=$-; { set +x; } 2>/dev/null
 [[ $f == *x* ]] && echo XTRACE_STILL_ON' _ "$dir/ants-osc133.bash" 2>&1)"
 check bash "$out"
 
 if command -v zsh >/dev/null 2>&1; then
-    out="$(zsh -f -c 'source "$1"; setopt xtrace; __ants_osc133_emit A; f=$options[xtrace]; unsetopt xtrace 2>/dev/null
+    out="$(zsh -f -c 'setopt xtrace; source "$1"; __ants_osc133_emit A; f=$options[xtrace]; unsetopt xtrace 2>/dev/null
 [[ $f == on ]] && echo XTRACE_STILL_ON' _ "$dir/ants-osc133.zsh" 2>&1)"
     check zsh "$out"
 else

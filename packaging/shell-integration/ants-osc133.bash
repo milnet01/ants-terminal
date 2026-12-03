@@ -42,15 +42,22 @@
 # ANTS-6441 — the key: the key file's first line, else $ANTS_OSC133_KEY. The
 # terminal applies the same rule (src/osc133keyfile.h); change them together.
 # Neither variable stays exported, so no program this shell runs inherits it.
-__ants_osc133_keyfile="${XDG_CONFIG_HOME:-${HOME:-}/.config}/ants-terminal/osc133.key"
-__ants_osc133_key=""
-[ -r "$__ants_osc133_keyfile" ] && { read -r __ants_osc133_key < "$__ants_osc133_keyfile" || true; }
-[ -z "$__ants_osc133_key" ] && __ants_osc133_key="${ANTS_OSC133_KEY:-}"
-export -n __ants_osc133_key ANTS_OSC133_KEY
-unset __ants_osc133_keyfile
+# Tracing is off while the key is read, so a file sourced under set -x
+# does not print it (ANTS-7803); local - restores it on return.
+# Succeeds only when there is a key.
+__ants_osc133_load_key() {
+    local -
+    set +x
+    local keyfile="${XDG_CONFIG_HOME:-${HOME:-}/.config}/ants-terminal/osc133.key"
+    __ants_osc133_key=""
+    [ -r "$keyfile" ] && { read -r __ants_osc133_key < "$keyfile" || true; }
+    [ -z "$__ants_osc133_key" ] && __ants_osc133_key="${ANTS_OSC133_KEY:-}"
+    export -n __ants_osc133_key ANTS_OSC133_KEY
+    [ -n "$__ants_osc133_key" ]
+}
 
 # Bail early if the verifier wouldn't run anyway.
-[ -z "$__ants_osc133_key" ] && return 0
+__ants_osc133_load_key || return 0
 [ "${TERM_PROGRAM:-}" != "ants-terminal" ] && return 0
 if command -v ants-osc133-sign >/dev/null 2>&1; then
     __ants_osc133_signer=helper
