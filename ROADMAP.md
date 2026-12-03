@@ -125922,7 +125922,7 @@ merit whether or not the rest is built.
 
 ### 🐛 Claude Code spinner duplicates in scrollback (user report 2026-05-08)
 
-- 💭 [ANTS-1188] **Claude Code's `Tempering…`/`Sublimating…` status-spinner lines pile up in scrollback instead of overwriting in place.**
+- 🚫 [ANTS-1188] **Claude Code's `Tempering…`/`Sublimating…` status-spinner lines pile up in scrollback instead of overwriting in place.**
   User report 2026-05-08 (screenshot
   captured): the same spinner status appears 5+ times in
   succession in scrollback as Claude Code updates its
@@ -125995,6 +125995,12 @@ merit whether or not the rest is built.
   used fullscreen mode. Settles it: a VT capture with Claude Code in its
   inline style.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Closed 2026-12-03 as not reproducible (user choice 2026-12-03: test,
+  then decide). ScrollbackSpinnerDedup (6780eb30) feeds Ink's inline
+  redraw at the bottom of a full screen for twenty frames: scrollback
+  does not grow and holds no spinner row; a no-erase control does pile
+  up. No code change, no CHANGELOG entry. Reopen on a sighting, with a
+  capture in the inline style.
   Source: user-2026-05-08.
 
 ### 🐛 Crash on app exit — Pty thread races MainWindow destruction (user report 2026-05-08)
