@@ -149,6 +149,13 @@ const Config &cachedConfig() {
     return cfg;
 }
 
+// ANTS-7046 — the model chip keeps its recommendation tooltip in a property,
+// so a dropped queued switch can put it back while the chip still shows it.
+constexpr const char *kRecommendTipProp = "recommendTip";
+void showRecommendTip(QWidget *chip) {
+    if (chip) chip->setToolTip(chip->property(kRecommendTipProp).toString());
+}
+
 // ANTS-1959 — is this shell mid-turn (Thinking or ToolUse)? A continuation
 // prompt is sent after a model switch only then; at idle it would start
 // unrequested, billable work. One copy for every switch path.
@@ -1741,13 +1748,14 @@ void ClaudeStatusBarController::refreshModelChip()
 
     m_modelBtn->setText(tierLabel);
     m_modelBtn->setProperty("modelTier", tierArg);
-    m_modelBtn->setToolTip(
+    m_modelBtn->setProperty(kRecommendTipProp,
         tr("Suggested model: %1\nReason: %2\n"
            "Click to send /model %3 to the focused terminal.")
             .arg(ModelRecommender::tierName(rec.tier))
             .arg(rec.reason.isEmpty()
                  ? tr("default heuristic") : rec.reason)
             .arg(ModelRecommender::tierName(rec.tier)));
+    showRecommendTip(m_modelBtn);
     m_modelBtn->show();
 }
 
@@ -2476,7 +2484,7 @@ void ClaudeStatusBarController::maybeFireDeferredChipSwitch(pid_t shellPid) {
                 || ss.claudeStartMs != m_deferredChipClaudeStartMs) {
             m_deferredChipTier.clear();
             m_deferredChipShellPid = 0;
-            if (m_modelBtn) m_modelBtn->setToolTip(QString());   // ANTS-6986
+            showRecommendTip(m_modelBtn);   // ANTS-6986, ANTS-7046
             return;
         }
         // Keep waiting while non-Idle OR a permission prompt is pending
@@ -2500,7 +2508,7 @@ void ClaudeStatusBarController::maybeFireDeferredChipSwitch(pid_t shellPid) {
     if (!term) {                 // tab closed before the turn ended — drop it.
         m_deferredChipTier.clear();
         m_deferredChipShellPid = 0;
-        if (m_modelBtn) m_modelBtn->setToolTip(QString());       // ANTS-6986
+        showRecommendTip(m_modelBtn);       // ANTS-6986, ANTS-7046
         return;
     }
 

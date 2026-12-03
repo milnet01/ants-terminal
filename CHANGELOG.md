@@ -314,6 +314,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **When a queued model switch is dropped, hovering the model chip shows its suggestion and reason again instead of an empty tip.** (ANTS-7046)
+
 - **The grammar fetch script tells you to rerun with `--pin` when a manifest entry has no checksum, instead of reporting a mismatch against "null".** (ANTS-7051)
 
 - **workspace_search gives its "nothing found" hints only when nothing was found, not on a page past the last result** (ANTS-7109)

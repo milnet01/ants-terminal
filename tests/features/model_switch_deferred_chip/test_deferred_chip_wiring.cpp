@@ -113,14 +113,15 @@ TEST(DeferredChipSwitch, Inv6DeferralEndsWithItsSession) {
         << "INV-6: the drop must come before the keep-waiting return";
 }
 
-// INV-7 (ANTS-6986) — a dropped deferral clears the chip's "queued" tooltip,
-// as a fired one does: both drop branches reset it before they return.
+// INV-7 (ANTS-6986, ANTS-7046) — a dropped deferral replaces the chip's
+// "queued" tooltip with its recommendation again: both drop branches do so
+// before they return, from the tip refreshModelChip stored.
 TEST(DeferredChipSwitch, Inv7DroppedDeferralClearsQueuedTooltip) {
     const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
     const std::string body = functionBody(
         src, "void ClaudeStatusBarController::maybeFireDeferredChipSwitch");
     ASSERT_FALSE(body.empty()) << "maybeFireDeferredChipSwitch body not found";
-    const std::string clearTip = "m_modelBtn->setToolTip(QString());";
+    const std::string clearTip = "showRecommendTip(m_modelBtn);";
     const auto endedPos = body.find("ss.state == ClaudeState::NotRunning");
     const auto waitPos = body.find("ss.state != ClaudeState::Idle");
     ASSERT_NE(endedPos, std::string::npos);
@@ -135,4 +136,11 @@ TEST(DeferredChipSwitch, Inv7DroppedDeferralClearsQueuedTooltip) {
     const auto noTermTip = body.find(clearTip, noTermPos);
     EXPECT_TRUE(noTermTip != std::string::npos && noTermTip < sendPos)
         << "INV-7: the tab-closed drop must clear the queued tooltip";
+    // The recommendation it puts back is the one the chip was shown with.
+    const std::string refresh = functionBody(
+        src, "void ClaudeStatusBarController::refreshModelChip");
+    const auto stored = refresh.find("setProperty(kRecommendTipProp,");
+    EXPECT_NE(stored, std::string::npos) << "the recommendation tip is not stored";
+    EXPECT_NE(refresh.find(clearTip, stored), std::string::npos)
+        << "the stored tip is not shown";
 }
