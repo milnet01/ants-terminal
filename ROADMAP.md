@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7819 -->
+<!-- ants-roadmap-id-high-water: ANTS=7820 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -77649,6 +77649,18 @@ template / mutate this state atomically" → movable. If it's
   Blocked (2026-06-11): cross-tool dedup needs the $defs at the tools/list result root with each inputSchema $ref pointing UP to it — but a `#/$defs/...` ref inside an inputSchema resolves against THAT inputSchema's own root, not the envelope, and MCP tools/list defines no shared base-URI/$id for cross-document refs. Per-tool $defs gives no saving (each fragment is referenced once per tool). So the win requires the deployed Claude Code MCP client to resolve SEP-1576-style shared $defs; emitting cross-document $refs it can't resolve would break arg validation on every tool. Action before implementing: confirm the running client resolves shared $defs (or that SEP-1576 shipped) — do NOT refactor the 73 schemas speculatively. Lower-risk adjacent win is ANTS-2079 (trim description PROSE), which needs no protocol support.
   Re-verified blocked (2026-06-16): SEP-1576 is still status "Proposal" on modelcontextprotocol#1576 (created 2025-09-30, not adopted into the spec). Open client bugs confirm $defs/$ref are discarded or mishandled even WITHIN a single tool's inputSchema (openai/codex#13746, #3152; n8n-io/n8n#25964) — so neither cross-tool shared $defs (no envelope base-URI) nor per-tool $defs is safe to emit; doing so would break arg validation. Blocker stands. Adjacent description-prose trim already shipped (ANTS-2079). Next gate unchanged: confirm the deployed Claude Code MCP client resolves shared $defs before refactoring the schemas.
   Re-verified blocked (2026-07-19): SEP-1576 still status "Proposal" on modelcontextprotocol#1576 (created 2025-09-30, not adopted). Client $defs/$ref mishandling remains current — new bug google-gemini/gemini-cli#13746→#13142 ("Tool Discovery Fails for Schemas Using $defs and $ref", v0.15.1) alongside the still-open openai/codex#13746 / #3152 and n8n-io/n8n#25964 (defs/ref discarded). Verdict unchanged: emitting shared or per-tool $defs/$ref would break arg validation for a load-path-only saving; do NOT refactor the ~73 schemas speculatively. Stays blocked pending SEP-1576 adoption AND confirmation the deployed Claude Code MCP client resolves shared $defs. Next re-check: next release cycle.
+  Re-verified blocked (2026-12-03): MCP spec 2026-07-28 (SEP-2106,
+  Final) now allows $ref/$defs inside one inputSchema and adds $ref
+  resolution rules, but tools/list still defines no shared $defs, $id or
+  base URI, and the changelog has no SEP-1576 entry (still "Proposal").
+  Cross-tool dedup stays unbuildable. Measured on build 15e22339 (87
+  tools, 214,306-byte tools/list, 135,582 bytes of inputSchema): cross-tool
+  repeats ~32.7 KB (fields x85, caller_cwd x62, compact x56, etag_match
+  x22), out of reach; repeats WITHIN one tool, the only spec-legal win,
+  ~5.5 KB (2.6%), mostly read_regions and audit_dismiss. Not built: that
+  small win still needs proof Claude Code resolves local $refs, and the
+  largest single repeat (read_regions aliases) needs no $ref at all, so
+  it is filed apart as ANTS-7820. Next re-check: next release cycle.
 
 - 💭 [ANTS-2095] **task_priors plan replay — cache a completed skill/workflow's tool-call sequence and surface it on a similar task.**
   'Plan reuse' (reported 41-80% agentic cost cut): after a skill/workflow completes, store its tool-call sequence + retrieval pattern keyed by a task signature; on a similar task, surface the prior plan so the agent skips rediscovery. task_priors already bundles task-start context (conventions + recent changes) — extend it to also serve a matching prior plan. Needs a task-signature scheme + a bounded on-disk plan store (RAM/disk cap + eviction policy per the consider-RAM-in-feature-design rule).
@@ -77711,6 +77723,17 @@ template / mutate this state atomically" → movable. If it's
   Kind: implement.
   Source: in-session-2026-07-19 (ANTS-3543 follow-on; user asked to design the caching trio jointly).
   Shelved 2026-07-19 (user decision) after cold-eyes loops 1-2 (docs/specs/ANTS-3578-delta-envelope-foundation-content-hash.md §10). The uniform content-hash delta model is sound in the abstract but fights each verb's real response shape: codebase_index's session_orient summary emits no files[] array; feedback_query returns a text delta not a keyed findings[] (and already only the un-triaged tail); deltas silently drop non-array envelope fields (paging/counts); volatile generated_at_ms defeats both the 304 and the auto-304. Net: heavy invasive cross-cutting change for a payoff the EXISTING caching (ETag-304 + idempotent-read cache + headline_only + fields= + offload + ANTS-3547 offset) largely already captures. Spec retained as the durable rationale. Un-shelve only with a focused single-verb scope + a measured payoff.
+
+- 💭 [ANTS-7820] **Stop read_regions repeating its 980-byte item schema under each of its three aliases (paths, regions, requests).**
+  paths, regions and requests each copy the full items shape (980
+  bytes x3, ~2.9 KB of tools/list, measured 2026-12-03 on 15e22339). A
+  short "Alias for items" entry with no item shape would cut it with no
+  $ref. Open question before building: does a client that validates
+  arguments against the schema then reject or loosen alias calls? Found
+  re-checking ANTS-2092.
+  **Layman:** One tool spells out the same option list four times; spell it once and point the other three names at it.
+  Kind: optimize.
+  Source: in-session-2026-12-03 (ANTS-2092 re-check).
 
 ### 🎨 At-a-glance build-version surface (user request 2026-05-14)
 
