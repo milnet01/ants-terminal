@@ -103249,7 +103249,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: security.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7251] **Validate hook session ids with a whole-string match so a multi-line id cannot escape the state directory.**
+- ✅ [ANTS-7251] **Validate hook session ids with a whole-string match so a multi-line id cannot escape the state directory.**
   Review type: Codebase.
   Area: hooks/ (_common.sh); problem type: security hole (path escape,
   CWE-22).
