@@ -97,6 +97,18 @@ check "the old runtime is still there" \
 check "the failure is named" \
       "$(grep -q 'not written to the manifest' <<<"$out" && echo 0 || echo 1)"
 
+echo "an entry with no sha256 key asks for --pin (ANTS-7051)"
+setup
+jq 'del(.runtime.sha256)' "$manifest" > "$tmp/m.json" && cp "$tmp/m.json" "$manifest"
+out=$(PATH="$tmp/bin:$PATH" TMPDIR="$tmp" STUB_TARBALL="$tmp/ts.tar.gz" \
+      bash "$tree/tools/vendor-grammars.sh" tree-sitter 2>&1)
+rc=$?
+check "exit non-zero (got $rc)" "$([[ $rc -ne 0 ]] && echo 0 || echo 1)"
+check "it says the entry has no sha256" \
+      "$(grep -q 'has no sha256; rerun with --pin' <<<"$out" && echo 0 || echo 1)"
+check "the old runtime is still there" \
+      "$([[ -f "$tree/third_party/tree-sitter/kept.txt" ]] && echo 0 || echo 1)"
+
 if [[ $failures -gt 0 ]]; then
     echo "FAILED: $failures assertion(s)"
     echo "$out"

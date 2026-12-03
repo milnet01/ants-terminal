@@ -312,6 +312,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The grammar fetch script tells you to rerun with `--pin` when a manifest entry has no checksum, instead of reporting a mismatch against "null".** (ANTS-7051)
+
 - **workspace_search gives its "nothing found" hints only when nothing was found, not on a page past the last result** (ANTS-7109)
 
 - **The fold shortcut folds the command block you are at, not the oldest one** (ANTS-7110)

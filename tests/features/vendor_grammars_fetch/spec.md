@@ -17,6 +17,10 @@ Test contract for ANTS-6631. `tools/vendor-grammars.sh` runs `fetch` inside
   `third_party/tree-sitter/` as it was. Red before ANTS-6987, which went on
   to replace the runtime. The case puts a stub `jq` on `PATH` that fails
   only that rewrite.
+- **INV-4 (ANTS-7051)** — an entry with no `sha256` key, run without
+  `--pin`, exits non-zero with "has no sha256; rerun with --pin" and leaves
+  `third_party/tree-sitter/` as it was. Red before ANTS-7051, which read the
+  missing key as the text `null` and reported a mismatch.
 
 ## Test plan
 

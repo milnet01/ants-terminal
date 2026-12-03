@@ -60,7 +60,7 @@ fetch() {
     local path=$1 name=$2 repo commit want got slug tarball dest
     repo=$(jq -r "$path.repo" "$manifest")
     commit=$(jq -r "$path.commit" "$manifest")
-    want=$(jq -r "$path.sha256" "$manifest")
+    want=$(jq -r "$path.sha256 // empty" "$manifest")   # a missing key is no hash, not "null"
     slug=${repo#https://github.com/}
     tarball="$work/$name.tar.gz"
     curl -fsSL "https://codeload.github.com/$slug/tar.gz/$commit" -o "$tarball" \
