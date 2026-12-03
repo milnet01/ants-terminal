@@ -169,6 +169,12 @@ public:
     // m_modelHandshakeInFlight (this path does not own the dialog).
     void pollUnarmedSwitchConfirm(int attempt);
 
+    // ANTS-6890 — the shouldAutoConfirmUnarmedSwitch gate as both unarmed sites
+    // ask it: feeds the focused shell's tracked state, this controller's
+    // latches and the tab's /model stamp.
+    bool unarmedConfirmDue(const TerminalWidget *focused, bool enabled,
+                           bool visible) const;
+
     // ANTS-1969 — confirm a user-typed /model dialog: press ENTER, then inject
     // the continuation prompt when shouldContinueAfterUnarmedConfirm holds (auto
     // mode on + an active turn to resume). Shared by both unarmed-confirm sites

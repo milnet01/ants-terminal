@@ -73,20 +73,25 @@ TEST(UnarmedConfirm, NoRecentUserModelCommandNeverFires) {
 
 // ANTS-6433 / ANTS-6437 — both callers feed the gate the focused shell's
 // tracked state and the tab's /model stamp, not constants.
+// ANTS-6890 — one call to the gate, in unarmedConfirmDue, which both use.
 TEST(UnarmedConfirm, CallersPassTheTrackedState) {
     const std::string src = ants_test::slurpFile(ANTS_SRC_DIR "/claudestatuswidgets.cpp");
     const std::string call = "ModelAutoSwitch::shouldAutoConfirmUnarmedSwitch(";
-    int calls = 0;
-    for (size_t at = src.find(call); at != std::string::npos; at = src.find(call, at + 1)) {
-        const size_t end = src.find(';', at);
-        const std::string args = src.substr(at, end - at);
-        EXPECT_NE(args.find("ss.state != ClaudeState::NotRunning, ss.awaitingInput,"),
-                  std::string::npos) << args;
-        EXPECT_NE(args.find("userTypedModelRecently(focused)"), std::string::npos) << args;
-        EXPECT_LT(args.size(), 400u) << args;
-        ++calls;
+    ASSERT_EQ(ants_test::countOccurrences(src, call), 1u);
+    const size_t at = src.find(call);
+    const std::string args = src.substr(at, src.find(';', at) - at);
+    EXPECT_NE(args.find("ss.state != ClaudeState::NotRunning, ss.awaitingInput,"),
+              std::string::npos) << args;
+    EXPECT_NE(args.find("userTypedModelRecently(focused)"), std::string::npos) << args;
+    EXPECT_LT(args.size(), 400u) << args;
+    EXPECT_NE(ants_test::slurpFunctionBody(src, "::unarmedConfirmDue(").find(call),
+              std::string::npos) << "the gate call is not in unarmedConfirmDue";
+    for (const char *caller : {"::maybeAutoConfirmUserModelSwitch()",
+                               "::pollUnarmedSwitchConfirm(int attempt)"}) {
+        EXPECT_NE(ants_test::slurpFunctionBody(src, caller)
+                      .find("unarmedConfirmDue(focused, enabled, visible)"),
+                  std::string::npos) << caller;
     }
-    EXPECT_EQ(calls, 2);
 }
 
 // ANTS-4944 — the tick arms the poll burst only after a typed /model, and

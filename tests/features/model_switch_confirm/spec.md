@@ -58,8 +58,9 @@ the handshake's existing terminator. There is **no** "Esc to cancel" footer.
   submitted a line starting with `/mo` in that tab within
   `kUserModelCommandWindowMs` (`userTypedModel`; ANTS-6437). Any output can
   show the dialog's words, and ENTER on a permission prompt approves the
-  command. Both callers pass the focused shell's tracked state and
-  `userTypedModelRecently(focused)`. This is the gate
+  command. Both callers ask it through `unarmedConfirmDue`, which passes the
+  focused shell's tracked state and `userTypedModelRecently(focused)`. This is
+  the gate
   `maybeAutoConfirmUserModelSwitch` uses to confirm a dialog the user raised
   by typing `/model` directly, without double-pressing over an
   auto-switch/chip/undo handshake.

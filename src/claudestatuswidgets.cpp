@@ -2336,12 +2336,7 @@ void ClaudeStatusBarController::maybeAutoConfirmUserModelSwitch() {
 
     const bool visible = ModelAutoSwitch::switchConfirmVisible(
         focused->recentOutput(kSwitchConfirmScanLines));
-    const ClaudeTabTracker::ShellState ss = shellStateOf(m_tracker, focused);
-    if (!ModelAutoSwitch::shouldAutoConfirmUnarmedSwitch(
-            visible, enabled, m_modelHandshakeInFlight,
-            m_unarmedSwitchConfirmed,
-            ss.state != ClaudeState::NotRunning, ss.awaitingInput,
-            userTypedModelRecently(focused))) {
+    if (!unarmedConfirmDue(focused, enabled, visible)) {
         if (!visible) {
             m_unarmedSwitchConfirmed = false;  // dialog gone — re-arm
             // ANTS-1975 — also clear the direct-switch latch once the banner
@@ -2371,6 +2366,15 @@ void ClaudeStatusBarController::maybeAutoConfirmUserModelSwitch() {
     m_unarmedSwitchConfirmed = true;
 }
 
+bool ClaudeStatusBarController::unarmedConfirmDue(const TerminalWidget *focused,
+                                                  bool enabled, bool visible) const {
+    const ClaudeTabTracker::ShellState ss = shellStateOf(m_tracker, focused);
+    return ModelAutoSwitch::shouldAutoConfirmUnarmedSwitch(
+        visible, enabled, m_modelHandshakeInFlight, m_unarmedSwitchConfirmed,
+        ss.state != ClaudeState::NotRunning, ss.awaitingInput,
+        userTypedModelRecently(focused));
+}
+
 // ANTS-1955 — short-poll burst for user-typed /model confirm. Mirrors
 // pollModelSwitchConfirm but does NOT set m_modelHandshakeInFlight (this path
 // does not own the dialog — it only presses ENTER if it finds one that was
@@ -2388,13 +2392,7 @@ void ClaudeStatusBarController::pollUnarmedSwitchConfirm(int attempt) {
     const bool enabled = cachedConfig().claudeAutoModelConfirmUserSwitch();
     const bool visible = ModelAutoSwitch::switchConfirmVisible(
         focused->recentOutput(kSwitchConfirmScanLines));
-
-    const ClaudeTabTracker::ShellState ss = shellStateOf(m_tracker, focused);
-    if (ModelAutoSwitch::shouldAutoConfirmUnarmedSwitch(
-            visible, enabled, m_modelHandshakeInFlight,
-            m_unarmedSwitchConfirmed,
-            ss.state != ClaudeState::NotRunning, ss.awaitingInput,
-            userTypedModelRecently(focused))) {
+    if (unarmedConfirmDue(focused, enabled, visible)) {
         sendUnarmedConfirm(focused);
         m_unarmedSwitchConfirmed = true;
         m_unarmedPollActive = false;
