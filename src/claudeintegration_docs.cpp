@@ -2107,7 +2107,8 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "added_match (case-sensitive), and refuses beside hunks; "
                     "op=\"rename_sweep\" lists hits[{path, line, text}] where "
                     "`old` still appears as a whole word in tracked files, at "
-                    "range's last commit or in the working tree.");
+                    "range's last commit or in the working tree; with no path "
+                    "it skips linguist-vendored files (ANTS-7160).");
                 gsTool["selection_hint"] = QStringLiteral(
                     "Use for git status/log/diff in one structured "
                     "call (vs three Bash invocations). Pairs with "
@@ -2220,6 +2221,14 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["added_lines"] = addLProp;
                     props["added_match"] = addMProp;
                     props["old"]         = oldProp;
+                    // ANTS-7160 — opt back into vendored files.
+                    QJsonObject incVProp;   incVProp["type"] = "boolean";
+                                            incVProp["default"] = false;
+                                            incVProp["description"] =
+                        QStringLiteral("rename_sweep with no path: also search "
+                                       "files .gitattributes marks "
+                                       "linguist-vendored");
+                    props["include_vendored"] = incVProp;
                     // ANTS-1391 — caller_cwd anchor.
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     props["etag_match"] = makeEtagMatchProp();   // ANTS-1499

@@ -25,6 +25,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
 #include "auditfpledger.h"
@@ -2080,8 +2081,28 @@ QJsonObject runDiffOp(const ants::RootProvider *roots, const QJsonObject &req) {
     return out;
 }
 
+// ANTS-7160 — whether the top-level .gitattributes sets linguist-vendored on
+// any pattern. Nested .gitattributes files are not read.
+static bool marksVendored(const QString &rootCanonical) {
+    QFile f(QDir(rootCanonical).filePath(QStringLiteral(".gitattributes")));
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return false;
+    while (!f.atEnd()) {
+        const QString line = QString::fromUtf8(f.readLine()).trimmed();
+        if (line.startsWith(QLatin1Char('#'))) continue;
+        const QStringList tok = line.split(QRegularExpression(QStringLiteral("\\s+")),
+                                           Qt::SkipEmptyParts);
+        for (int i = 1; i < tok.size(); ++i)
+            if (tok[i] == QLatin1String("linguist-vendored")
+                || tok[i] == QLatin1String("linguist-vendored=true"))
+                return true;
+    }
+    return false;
+}
+
 // ANTS-5508 — every line still using `old`, as a whole word, in the tracked
 // files: at the range's last commit, or in the working tree without one.
+// ANTS-7160 — a sweep naming no path skips vendored files unless
+// include_vendored is set, and says it did.
 QJsonObject runRenameSweepOp(const ants::RootProvider *roots,
                              const QJsonObject &req) {
     QJsonObject rootErr;
@@ -2097,6 +2118,11 @@ QJsonObject runRenameSweepOp(const ants::RootProvider *roots,
     QStringList pathArgv;
     QJsonObject pathErr;
     if (!gitPathArgv(req, rootCanonical, pathArgv, pathErr)) return pathErr;
+    const bool skipVendored = pathArgv.isEmpty()
+        && !req.value(QStringLiteral("include_vendored")).toBool()
+        && marksVendored(rootCanonical);
+    if (skipVendored)
+        pathArgv << QStringLiteral(":(exclude,attr:linguist-vendored)");
 
     const QString rev = range.isEmpty() ? QString() : GitWrap::rangeTip(range);
     QStringList argv;
@@ -2142,6 +2168,12 @@ QJsonObject runRenameSweepOp(const ants::RootProvider *roots,
     else               out["rev"]      = rev;
     out["hits"]  = hits;
     out["files"] = files.size();
+    if (skipVendored) {
+        out["vendored_skipped"] = true;
+        out["vendored_hint"] = QStringLiteral(
+            "files .gitattributes marks linguist-vendored were not searched; "
+            "pass include_vendored:true to search them");
+    }
     if (g.stdoutTruncated || timedOut) out["truncated"] = true;
     if (timedOut) {
         out["timed_out"] = true;

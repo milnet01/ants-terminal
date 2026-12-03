@@ -110,7 +110,8 @@ path filter).
   `{ok:false, code:"bad_mode"}` (ANTS-6771).
   `"hooks"`'s contract: `tests/features/git_hooks_report/spec.md`.
   `"rename_sweep"`'s, and log's `grep`/`stat` and diff's `paths`/added
-  lines: `tests/features/git_state_filters/spec.md`.
+  lines: `tests/features/git_state_filters/spec.md`; its vendored skip
+  (ANTS-7160): `tests/features/git_state_vendored/spec.md`.
 - **INV-2.** `op:"status"` parses `--porcelain=v1 -b` output; the
   `## branch...origin/branch [ahead N, behind M]` header line is
   parsed into `branch`/`upstream`/`ahead`/`behind`.

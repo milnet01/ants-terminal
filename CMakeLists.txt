@@ -3143,6 +3143,8 @@ if(ANTS_TESTS)
                 tests/features/mcp_git_state/test_mcp_git_state.cpp
                 # ANTS-5098 — git_state flags a read past GitWrap's stdout cap.
                 tests/features/git_state_truncation/test_git_state_truncation.cpp
+                # ANTS-7160 — a whole-tree rename sweep skips vendored files.
+                tests/features/git_state_vendored/test_git_state_vendored.cpp
                 # ANTS-5505 — git_state op:"hooks" reports the push-gate wiring.
                 tests/features/git_hooks_report/test_git_hooks_report.cpp
                 # ANTS-1839 — GitWrap per-caller stdout budget.
