@@ -110124,13 +110124,15 @@ asked for them to ship in 0.8.0.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: code-index-search.
 
-- 📋 [ANTS-6890] **Compute the unarmed model-switch confirm inputs in one place for both of its callers.**
+- ✅ [ANTS-6890] **Compute the unarmed model-switch confirm inputs in one place for both of its callers.**
   claudestatuswidgets.cpp: maybeAutoConfirmUserModelSwitch and
   pollUnarmedSwitchConfirm both build enabled, visible and ss and call
   shouldAutoConfirmUnarmedSwitch; ANTS-4457 patched both. Pinned by
   test_unarmed_confirm (UnarmedConfirm.CallersPassTheTrackedState).
   Fix: an unarmedSwitchInputs(focused) builder. Group
   dup:09f78d45c33e. Lane C.
+  Shipped 2026-12-03 in aaa8b071: unarmedConfirmDue is the one call to
+  the gate.
   **Layman:** Two places pass the same seven values to one decision, and a past fix had to patch both.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
@@ -110147,23 +110149,28 @@ asked for them to ship in 0.8.0.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: terminal-widget.
 
-- 📋 [ANTS-6892] **Build each changelog_log reply's shared fields once, then add only the dry-run or write tail.**
+- ✅ [ANTS-6892] **Build each changelog_log reply's shared fields once, then add only the dry-run or write tail.**
   remotecontrol_changelog.cpp: add, reorder and add_batch list the
   same fields in both branches; ANTS-4629 records a field emitted on
   the dry-run path only for five days. The reorder write reply may
   lack bytes, which the dry run has: check when folding. Pinned:
   toUtf8().size() (workspace_search_payload_knobs). Group
   dup:771dc697cfc7. Lane D.
+  Shipped 2026-12-03 in 7170b143. The field lists were already shared;
+  clPreviewOrWrite now holds the repeated dry-run/write tail of five
+  ops. add_batch keeps its own (all-skipped batch).
   **Layman:** Each changelog command lists its reply fields twice, once for a preview and once for the real write, and past fixes had to patch both.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: mcp-content-verbs.
 
-- 📋 [ANTS-6893] **Parse a reply once in mcpprojection.cpp for projectFields, compactEnvelope and tabularize.**
+- ✅ [ANTS-6893] **Parse a reply once in mcpprojection.cpp for projectFields, compactEnvelope and tabularize.**
   Each repeats fromJson, the error and isObject check, and returns the
   input unchanged otherwise; tabularize ties its floor to INV-6.
   Specs ANTS-2090 and ANTS-2132 and mcp-tools.md name compactEnvelope:
   read them first. Group dup:2d560ad8eb24. Lane D.
+  Shipped 2026-12-03 in d3525c0c: replyObject() parses once for the
+  three shapers.
   **Layman:** Three reply-shaping steps each start by parsing the reply the same way; one helper keeps their fallback rule in one place.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
@@ -114194,7 +114201,7 @@ worked after these.
   Source: ants-terminal-session-2026-11-21 (split from ANTS-6846).
   Lanes: mainwindow, statusbar.
 
-- 📋 [ANTS-6905] **One shared helper cuts a QString to N UTF-16 units without splitting a surrogate pair, in place of the private copies.**
+- ✅ [ANTS-6905] **One shared helper cuts a QString to N UTF-16 units without splitting a surrogate pair, in place of the private copies.**
   Each of these steps a cut back off a high surrogate in its own words:
   leftWhole (src/aidialog.cpp), surrogateAwareTruncate
   (src/falseposledger.cpp), truncateEllipsis (src/roadmapparse.cpp),
@@ -114204,6 +114211,9 @@ worked after these.
   it would serve every site. Check each site's edge cases (an empty
   string, a cut at 0 or past the end) before folding it.
   Hot reload: none needed; no new running state.
+  Shipped 2026-12-03 in 2883c469: Utf16Cut in utf8cut.h replaces ten
+  copies. terminalgrid.h's title cut is left as is: it also drops a lone
+  trailing half from untrusted input.
   **Layman:** Several parts of the program each carry their own copy of the same "shorten text without breaking an emoji" step; one shared copy is easier to keep right.
   Kind: refactor.
   Source: self: ANTS-6904 fix 2026-11-23.
