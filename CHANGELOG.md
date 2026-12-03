@@ -41,6 +41,10 @@ for security-relevant changes.
 
 ### Changed
 
+- **Hiding private keys in `read_log` output stays fast on a long line full of quoted key markers: a line of a million characters takes 22 ms, down from 16 seconds.** (ANTS-7153)
+
+- **`workspace_search`'s `count_only` counts matches without building the result rows it never sends.** (ANTS-7169)
+
 - **The document checker no longer flags a plain name it cannot find.** (ANTS-7158)
   A name like `SSL_CERT_FILE` or `QNetworkAccessManager` (an environment variable
   or an outside library's type) is still listed as unresolved, but is not counted
@@ -324,6 +328,8 @@ for security-relevant changes.
 - **Debt sweep's stale type-comment check, which could not report a name from any file its source index held and so never fired.** (ANTS-7231)
 
 ### Fixed
+
+- **`workspace_search`'s `count_only`, `files_only` and `matches_only` replies name skipped hidden folders only when they found nothing or the scan stopped early.** (ANTS-7168)
 
 - **Resizing the window keeps the background colour at the empty end of a line.** (ANTS-7235)
   A full-width coloured bar stays one coloured line when the window narrows;

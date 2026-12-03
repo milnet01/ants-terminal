@@ -99770,11 +99770,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6987-6989 helper follow-ups 2026-11-28.
   Lanes: dev-shell-tools.
 
-- 📋 [ANTS-7052] **Add a perf bench for quotation_check's nearest-occurrence walk on a 16 MiB subject.**
+- 🚧 [ANTS-7052] **Add a perf bench for quotation_check's nearest-occurrence walk on a 16 MiB subject.**
   Row 147: ANTS-6989 stops the walk at the first occurrence on or
   past the cited line; no bench measures it. Needs a bench target,
   CMake wiring and a baseline row from tools/perf-report.sh.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  2026-12-03: bench_quotation_walk shipped (f738550d); the baseline row
+  waits for a quiet machine.
   **Layman:** Measure how fast quotation checks run on a very large file.
   Kind: perf.
   Source: ANTS-6987-6989 helper follow-ups 2026-11-28.
@@ -101984,7 +101986,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: session-357 helper follow-ups 2026-11-30.
 
-- 📋 [ANTS-7153] **SecretRedact::unquotedMarker re-counts backticks from the line start for every match.**
+- ✅ [ANTS-7153] **SecretRedact::unquotedMarker re-counts backticks from the line start for every match.**
   From ANTS-7146. On a long uncut line full of quoted markers the cost grows with the square of the line's length; PemTracker calls it twice per marker line. lastUnquotedMarker already counts in one pass.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
   **Layman:** Hiding secrets stays fast on lines full of quoted key markers.
@@ -102003,7 +102005,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6652 fix).
   Lanes: spec-engines.
 
-- 📋 [ANTS-7168] **workspace_search's files_only and matches_only replies stop saying hidden folders were skipped whenever anything matched.**
+- ✅ [ANTS-7168] **workspace_search's files_only and matches_only replies stop saying hidden folders were skipped whenever anything matched.**
   cmdWorkspaceSearch sets rowsCut = seenMatchEvents > offset +
   matches.size(). files_only and matches_only build no rows, so
   matches is empty and truncated is true on any match; the ANTS-6188
@@ -102018,7 +102020,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6254 split).
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-7169] **workspace_search's count_only stops building the rows its reply never sends.**
+- ✅ [ANTS-7169] **workspace_search's count_only stops building the rows its reply never sends.**
   count_only takes the rows capture (ANTS-6254), so it builds up to
   max_results full rows, context included, and discards them. A
   count-only capture that counts and builds nothing does the same job.
