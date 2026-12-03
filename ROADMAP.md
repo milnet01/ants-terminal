@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7802 -->
+<!-- ants-roadmap-id-high-water: ANTS=7803 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -103266,7 +103266,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: security.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7252] **Stop xtrace from printing the OSC 133 signing key in the bash and zsh integrations.**
+- ✅ [ANTS-7252] **Stop xtrace from printing the OSC 133 signing key in the bash and zsh integrations.**
   Review type: Codebase.
   Area: packaging/shell-integration (ants-osc133.bash/.zsh); problem type:
   security hole (secret in output, CWE-532).
@@ -103281,6 +103281,21 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** If someone turns on shell debugging, the secret key that protects terminal markers is printed into the visible output on every prompt. The helper should switch tracing off while it handles the key.
   Kind: security.
   Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7803] **Keep the OSC 133 key out of a shell trace while the integration file is being sourced.**
+  Found while fixing ANTS-7252 (2026-12-03). With tracing already on when
+  ants-osc133.bash is sourced, the key prints twice at load: the
+  `__ants_osc133_key="${ANTS_OSC133_KEY:-}"` assignment and the
+  `[ -z "$__ants_osc133_key" ]` test are traced with the value expanded.
+  Measured: `bash -c 'set -x; source packaging/shell-integration/ants-osc133.bash'`
+  with a test key in ANTS_OSC133_KEY prints it on 2 lines. zsh has the same
+  two lines, not measured. Narrower than ANTS-7252: only when the user
+  sources the file with tracing on, once per shell.
+  How to prove: extend tests/features/osc133_xtrace with set -x before the
+  source; key found before the fix, absent after.
+  **Layman:** If shell debugging is already on when the terminal's shell add-on loads, the secret key is printed once while it loads. The add-on should switch debugging off while it reads the key.
+  Kind: security.
+  Source: ANTS-7252-fix.
 
 ### Bugs (2026-12-03 review)
 
