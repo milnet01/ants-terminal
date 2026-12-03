@@ -538,7 +538,13 @@ place when it saves a Claude session real tokens or round-trips
     comes from.** The `selection_hint` is the one-line
     "when to use" that `tool_info {catalog:true}` lists per tool. It is
     required, starts with `Use `, and stays within 240 characters:
-    `mcp_selection_hint` HINT-1 and HINT-3 fail the build otherwise. The
+    `mcp_selection_hint` HINT-1 and HINT-3 fail the build otherwise.
+    A hint also answers three questions (ANTS-1898). Does its first
+    sentence name the situation you are in when you reach for the tool?
+    Does a cost claim carry a number or a "than" comparison, never a bare
+    "cheap"? Where a sibling tool is often picked instead, does it name
+    that sibling? HINT-4 checks the cost claim. Nothing checks the other
+    two, so when a tool joins a family, re-read the family's hints. The
     token-cost table is `tokenCostFor` in `claudeintegration.cpp`'s
     tools/list handler. It supplies each tool's `typical_token_cost` and
     `worst_case_tokens`, which are hints, not contracts (ANTS-1505). A

@@ -1712,8 +1712,9 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "group promoted this way is NOT also listed as a near "
                         "miss.");
                     t["selection_hint"] = QStringLiteral(
-                        "Use to cross-check two+ reviewers' findings "
-                        "against shared evidence. Reduces false "
+                        "Use after parallel review lanes report, to keep "
+                        "only findings that two or more lanes cite at the "
+                        "same file:line. Pure regex, no LLM. Reduces false "
                         "positives in N-reviewer fan-out.");
                     QJsonObject schema;
                     schema["type"] = "object";
@@ -1928,9 +1929,10 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "the transport budget before the build starts — "
                         "an actionable signal distinct from a long build.");
                     t["selection_hint"] = QStringLiteral(
-                        "Use after Edit/Write to verify build / "
-                        "tests / lint gates still pass. Cheap "
-                        "regression-prevention step; 5-min cache.");
+                        "Use after Edit/Write to run the build, test and "
+                        "lint gates and get pass/fail with log tails; cached "
+                        "5 min per git state. A build over 60 s: Bash cmake. "
+                        "Only the affected tests: focused_test.");
                     QJsonObject schema;
                     schema["type"] = "object";
                     QJsonObject gatesProp;
@@ -2552,9 +2554,10 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "by default; pass reset:true to read-and-clear "
                         "in one round-trip. No required args.");
                     t["selection_hint"] = QStringLiteral(
-                        "Use to inspect this session's MCP-call "
-                        "cost. Control-plane (no caller_cwd); "
-                        "read-only by default.");
+                        "Use to see which Ants MCP verbs saved tokens this "
+                        "session and how many raw grep/cat calls the hooks "
+                        "saw. Context size or cost per request: "
+                        "session_cost. Read-only unless reset:true.");
                     QJsonObject schema;
                     schema["type"] = "object";
                     QJsonObject resetProp;

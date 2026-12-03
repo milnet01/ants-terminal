@@ -1993,9 +1993,9 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "file.");
                     t["selection_hint"] = QStringLiteral(
                         "Use when you have verified an audit finding is a "
-                        "false positive and want future audits to stop "
-                        "reporting it — previously only the Audit dialog "
-                        "could teach the ledger.");
+                        "false positive and want audit_run and the Audit "
+                        "dialog to stop reporting it. NOT for a reviewer's "
+                        "prose claim: that is audit_falsepos_log.");
                     QJsonObject schema;
                     schema["type"] = "object";
                     QJsonObject props;
@@ -2340,9 +2340,10 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "letting /close-phase skip a no-op audit "
                     "dispatch.");
                 lasTool["selection_hint"] = QStringLiteral(
-                    "Use when planning audit-touching work to see "
-                    "what's already been flagged. Cheap; runs against "
-                    "cached SARIF — no re-scan.");
+                    "Use when planning audit-touching work to see what is "
+                    "already flagged: ~5-15K tokens less than the HTML "
+                    "report, read from the cache with no re-scan. A fresh "
+                    "sweep: audit_run.");
                 {
                     QJsonObject schema;
                     schema["type"] = "object";

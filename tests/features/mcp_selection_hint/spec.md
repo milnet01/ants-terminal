@@ -20,3 +20,6 @@ descriptor field and the `tool_info` pass-through.
   no falling back to description copy.
 - **HINT-3.** No `selection_hint` string exceeds 240 chars (rough
   budget so a 42-tool dump stays under ~10 KB).
+- **HINT-4.** (ANTS-1898) A hint clause (split on `.` and `;`) that
+  calls the tool cheap, fast or quick also carries a digit or the word
+  `than`: a measurable cue or a named comparison, never a bare "Cheap".

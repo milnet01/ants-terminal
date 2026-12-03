@@ -1525,10 +1525,10 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     "editing a file you intend to modify.");
                 rrTool["selection_hint"] = QStringLiteral(
                     "Use after find_definition/file_outline to read one "
-                    "function's body or any line range instead of a full Read — "
-                    "and re-read it free when unchanged. Reading several slices? "
-                    "Batch them in one `read_regions` call (worth it on first "
-                    "reads too).");
+                    "function body or line range instead of a full Read; "
+                    "re-read free with etag_match. Several slices: "
+                    "read_regions. Does not satisfy Edit's read "
+                    "precondition.");
                 {
                     QJsonObject schema;
                     schema["type"] = "object";

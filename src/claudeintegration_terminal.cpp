@@ -34,11 +34,10 @@ void appendToolSchemasTerminal(QJsonArray &tools) {
                 // ANTS-1453 — selection_hint: one-sentence
                 // form-factor cue for the calling assistant.
                 scrollbackTool["selection_hint"] = QStringLiteral(
-                    "Use when you need recent terminal output (e.g. "
-                    "the last build error). Prefer over Read/Grep "
-                    "when the data lives in stdout, not on disk. "
-                    "Polling loops: pass since_cursor for delta-only "
-                    "responses (ANTS-1500).");
+                    "Use when you need your own tab's recent output (e.g. "
+                    "the last build error), not data on disk. Another tab: "
+                    "get_text. Parsed build errors: recent_errors. Polling "
+                    "loops: pass since_cursor for deltas.");
                 // ANTS-1395 — scope props/schema inside a block so every
                 // subsequent tool's matching declarations (each already
                 // wrapped in `{ ... }`) no longer trigger
@@ -110,9 +109,10 @@ void appendToolSchemasTerminal(QJsonArray &tools) {
                 sessionTool["name"] = "get_session_info";
                 sessionTool["description"] = "Get terminal session metadata";
                 sessionTool["selection_hint"] = QStringLiteral(
-                    "Use once at session start to learn tab/process "
-                    "layout. Control-plane (no caller_cwd anchor); "
-                    "cheap.");
+                    "Use to read the focused tab's Claude state "
+                    "(context_percent, current_tool, changed_files) and the "
+                    "server build (~450 B). No caller_cwd anchor, so it may "
+                    "not be your tab; the list of tabs is tab_list.");
                 sessionTool["inputSchema"] = emptySchema;
                 tools.append(sessionTool);
 
@@ -1544,9 +1544,10 @@ void appendToolSchemasTerminal(QJsonArray &tools) {
                     "Claude dot/prompt state programmatically instead of "
                     "eyeballing the tab strip. Envelope: {ok:true, tabs:[…]}.");
                 tabListTool["selection_hint"] = QStringLiteral(
-                    "Use when multiple Ants tabs may exist and you "
-                    "need to pick the right one (e.g. cross-tab "
-                    "queries). Cheap; no caller_cwd anchor.");
+                    "Use when several Ants tabs may exist and you must pick "
+                    "one (cross-tab queries): each tab's index, title, cwd "
+                    "and Claude state. Output grows per tab; pass "
+                    "fields=[...] to trim. No caller_cwd anchor.");
                 // ANTS-1499 — tab_list opts into the etag pattern so
                 // a session polling for "did a tab appear?" pays the
                 // full envelope only on the change. Schema carries
