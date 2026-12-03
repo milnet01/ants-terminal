@@ -1,6 +1,7 @@
 // ANTS-1457 — false-positive ledger helper implementation.
 
 #include "falseposledger.h"
+#include "utf8cut.h"
 
 #include <QByteArray>
 #include <QDate>
@@ -57,10 +58,7 @@ const QSet<QString> &canonicalReviewKinds() {
 // never orphans a diacritic.
 QString surrogateAwareTruncate(const QString &in, int cap) {
     if (in.size() <= cap) return in;
-    int cut = cap;
-    if (cut > 0 && in.at(cut - 1).isHighSurrogate()) {
-        cut -= 1;
-    }
+    int cut = static_cast<int>(Utf16Cut::prefixLength(in, cap));
     while (cut > 0) {
         const QChar c = in.at(cut);
         const QChar::Category cat = c.category();

@@ -5,6 +5,7 @@
 #include "roadmapstore.h"
 #include "secretredact.h"
 #include "secureio.h"
+#include "utf8cut.h"
 
 #include <QDir>
 #include <QFile>
@@ -316,10 +317,7 @@ QStringList queryTokens(const QString &query) {
 }
 
 QString clipSnippet(const QString &line) {
-    QString s = line.trimmed().left(KnowHowStore::kSnippetChars);
-    if (!s.isEmpty() && s.back().isHighSurrogate())
-        s.chop(1);
-    return s;
+    return Utf16Cut::prefix(line.trimmed(), KnowHowStore::kSnippetChars);
 }
 
 // The first body line holding the entry's first matched token, or else the first

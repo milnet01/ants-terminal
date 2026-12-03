@@ -41,6 +41,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Ten places that shorten text, from the AI dialog's reply to clipboard pastes and CI annotations, now share one cut that never splits an emoji.** (ANTS-6905)
+
 - **`changelog_log`'s writing ops finish through one step that either previews the new file size or saves the file and reports its byte change.** (ANTS-6892)
 
 - **The `fields`, `compact` and table-shaping steps of every Ants MCP reply share one rule for leaving a reply that is not a JSON object as it came.** (ANTS-6893)

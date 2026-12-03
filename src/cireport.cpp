@@ -5,6 +5,7 @@
 #include "cireport.h"
 
 #include "cihistory.h"   // jobsKey, runIdOf, attemptOf
+#include "utf8cut.h"
 
 #include <QHash>
 #include <QMap>
@@ -565,9 +566,7 @@ QString quotedAnnotation(const QString &text) {
     constexpr qsizetype kMaxChars = 300;
     QString q = text;
     if (q.size() > kMaxChars) {
-        qsizetype n = kMaxChars;
-        if (q.at(n - 1).isHighSurrogate()) --n;
-        q = q.left(n) + QChar(0x2026);
+        q = Utf16Cut::prefix(q, kMaxChars) + QChar(0x2026);
     }
     return q.replace(QLatin1Char('"'), QStringLiteral("\\\""));
 }

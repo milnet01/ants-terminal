@@ -4499,6 +4499,8 @@ if(ANTS_TESTS)
                 tests/features/model_switch_confirm/test_switch_confirm_actuator.cpp
                 # ANTS-1951 — user-typed /model auto-confirm gate (pure helper).
                 tests/features/model_switch_confirm/test_unarmed_confirm.cpp
+                # ANTS-6905 — surrogate-safe QString cuts (header-only).
+                tests/features/utf16_cut/test_utf16_cut.cpp
                 src/modelautoswitch.cpp
                 # ANTS-1735 — effectiveness ledger (modelswitchledger.cpp is in
                 # ants_core_lib, which test_core links — only the test TU here).

@@ -1,6 +1,7 @@
 #include "aidialog.h"
 #include "dialogchrome.h"
 #include "secretredact.h"
+#include "utf8cut.h"
 
 #include <QMessageBox>
 #include <QScrollBar>
@@ -8,18 +9,6 @@
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QUrl>
-
-namespace {
-
-// The first `n` chars of `s`, one shorter where char n-1 would split a
-// surrogate pair.
-QString leftWhole(const QString &s, qsizetype n) {
-    if (n >= s.size()) return s;
-    if (n > 0 && s.at(n - 1).isHighSurrogate()) --n;
-    return s.left(n);
-}
-
-}  // namespace
 
 AiDialog::~AiDialog() {
     // m_client (a child QObject) aborts its in-flight reply in its own
@@ -229,7 +218,7 @@ void AiDialog::appendMessage(const QString &role, const QString &text) {
         // ANTS-5105 — escaping and laying out a multi-MiB reply stalls the
         // GUI thread, so the chat shows only its start.
         const bool shortened = text.size() > kMaxShownReplyChars;
-        QString formatted = leftWhole(text, kMaxShownReplyChars).toHtmlEscaped();
+        QString formatted = Utf16Cut::prefix(text, kMaxShownReplyChars).toHtmlEscaped();
         formatted.replace("\n", "<br>");
         if (shortened)
             formatted += QStringLiteral("<br><i>%1</i>")
@@ -348,7 +337,7 @@ void AiDialog::onLlmChunk(const QString &delta) {
             QStringLiteral("<p><b style='color:#A6E3A1;'>%1</b> </p>").arg(tr("AI:")));
     }
     // ANTS-5105 — stop at the display cap; finished() adds the note.
-    const QString part = leftWhole(delta, kMaxShownReplyChars - m_streamShown);
+    const QString part = Utf16Cut::prefix(delta, kMaxShownReplyChars - m_streamShown);
     if (part.isEmpty()) return;
     m_streamShown += part.size();
     QTextCursor cursor(m_chatHistory->document());

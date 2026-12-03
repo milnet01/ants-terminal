@@ -6,6 +6,7 @@
 // do extractBoldId() and splitOnEmDash(), which the roadmap_log write path calls.
 
 #include "roadmapparse.h"
+#include "utf8cut.h"
 
 #include <QHash>
 
@@ -134,9 +135,7 @@ namespace {
 // surrogate that the card renderer shows as U+FFFD / a broken glyph.
 static void truncateEllipsis(QString &s, int maxChars) {
     if (s.size() <= maxChars) return;
-    int cut = maxChars;
-    if (cut > 0 && s.at(cut - 1).isHighSurrogate()) --cut;
-    s.truncate(cut);
+    s.truncate(Utf16Cut::prefixLength(s, maxChars));
     s.append(QStringLiteral("…"));
 }
 

@@ -3,6 +3,7 @@
 #include "buildcache.h"
 
 #include "privatejsoncache.h"
+#include "utf8cut.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -36,9 +37,7 @@ const QRegularExpression &gccLineRe() {
 // Cut `m` to kMessageCharCap UTF-16 units, one fewer when the cut would
 // split a surrogate pair.
 void clipMessage(QString &m) {
-    if (m.size() <= kMessageCharCap) return;
-    m.truncate(kMessageCharCap);
-    if (m.back().isHighSurrogate()) m.chop(1);
+    m.truncate(Utf16Cut::prefixLength(m, kMessageCharCap));
 }
 
 void appendOrFoldError(QList<ParsedError> &errors,

@@ -14,6 +14,7 @@
 #include "pathvalidation.h"     // ANTS-6434 — changelog containment
 #include "projectsettings.h"    // ANTS-2160 — .ants/project.json overrides
 #include "resolvedroot.h"
+#include "utf8cut.h"         // ANTS-6905 — surrogate-safe QString cuts
 #include "roadmapparse.h"
 #include "roadmapindex.h"
 #include "roadmapfoldin.h"   // ANTS-6876 — rlIdCounter's corpus floor
@@ -473,15 +474,8 @@ constexpr int kRoadmapQueryBodyTailCap = 1024;
 // guessed too high misses the note with nothing in the envelope saying so.
 static QString rcElideBody(const QString &body, int cap, bool fromEnd = false) {
     const QString &marker = kBodyElisionMarker();
-    const auto head = [&body](qsizetype n) {
-        if (n > 0 && n < body.size() && body.at(n - 1).isHighSurrogate()) --n;
-        return body.left(n);
-    };
-    const auto tail = [&body](qsizetype n) {
-        const qsizetype start = body.size() - n;
-        if (n > 0 && start > 0 && body.at(start).isLowSurrogate()) --n;
-        return body.right(n);
-    };
+    const auto head = [&body](qsizetype n) { return Utf16Cut::prefix(body, n); };
+    const auto tail = [&body](qsizetype n) { return Utf16Cut::suffix(body, n); };
     if (fromEnd) {
         const int tailLen = cap - marker.size();
         if (tailLen <= 0) return tail(cap);
@@ -1225,9 +1219,7 @@ QString rcSanitizeBulletField(const QString &in, int maxLen) {
     if (maxLen > 0 && out.size() > maxLen) {
         // ANTS-6643 — leave room for the `…`, and never cut a surrogate pair:
         // the lengths are UTF-16 units, and a lone half is invalid text.
-        qsizetype cut = maxLen - 1;
-        if (cut > 0 && out.at(cut - 1).isHighSurrogate()) --cut;
-        out.truncate(cut);
+        out.truncate(Utf16Cut::prefixLength(out, maxLen - 1));
         out = out.trimmed();
         out.append(QChar(0x2026));  // …
     }

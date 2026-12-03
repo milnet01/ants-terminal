@@ -15,6 +15,8 @@
 #include <QClipboard>
 #include <QString>
 
+#include "utf8cut.h"
+
 #include <cstdint>
 
 namespace clipboardguard {
@@ -43,8 +45,7 @@ inline QString sanitize(QString text, Source source) {
     text.remove(QChar(0));
     if (source != Source::Trusted && text.size() > kUntrustedMaxChars) {
         // ANTS-6650 — never keep half of a surrogate pair at the cut.
-        const bool split = text.at(kUntrustedMaxChars - 1).isHighSurrogate();
-        text.truncate(kUntrustedMaxChars - (split ? 1 : 0));
+        text.truncate(Utf16Cut::prefixLength(text, kUntrustedMaxChars));
     }
     return text;
 }

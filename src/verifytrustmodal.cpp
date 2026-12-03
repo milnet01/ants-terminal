@@ -5,6 +5,7 @@
 
 #include "guithread.h"
 #include "verifyengine.h"
+#include "utf8cut.h"
 
 #include <QCheckBox>
 #include <QEvent>
@@ -101,9 +102,7 @@ QString commandPreview(const QByteArray &configBytes) {
     QString preview = gates.first().command;
     if (preview.size() > kCommandPreviewChars) {
         // ANTS-6988 — never keep half of a surrogate pair at the cut.
-        qsizetype cut = kCommandPreviewChars;
-        if (preview.at(cut - 1).isHighSurrogate()) --cut;
-        preview = preview.left(cut) + QStringLiteral("…");
+        preview = Utf16Cut::prefix(preview, kCommandPreviewChars) + QStringLiteral("…");
     }
     return revealHidden(preview);
 }
