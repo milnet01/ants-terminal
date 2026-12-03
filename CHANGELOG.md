@@ -14,6 +14,8 @@ for security-relevant changes.
 
 ### Added
 
+- **A perf benchmark times quotation_check's nearest-occurrence walk on a 16 MiB file, with a saved baseline the perf report compares against.** (ANTS-7052)
+
 - **`roadmap_log op:"create_section"` takes `before_section`, so a new section can go ahead of an existing one in one call.** (ANTS-6995)
 
 - **`roadmap_query` takes `body_match_context` (0–10) to keep that many lines either side of each `body_match` line, as `grep -C` does.** (ANTS-6996)

@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7805 -->
+<!-- ants-roadmap-id-high-water: ANTS=7806 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -99770,13 +99770,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6987-6989 helper follow-ups 2026-11-28.
   Lanes: dev-shell-tools.
 
-- 🚧 [ANTS-7052] **Add a perf bench for quotation_check's nearest-occurrence walk on a 16 MiB subject.**
+- ✅ [ANTS-7052] **Add a perf bench for quotation_check's nearest-occurrence walk on a 16 MiB subject.**
   Row 147: ANTS-6989 stops the walk at the first occurrence on or
   past the cited line; no bench measures it. Needs a bench target,
   CMake wiring and a baseline row from tools/perf-report.sh.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
   2026-12-03: bench_quotation_walk shipped (f738550d); the baseline row
   waits for a quiet machine.
+  2026-12-03: baseline rows saved under a quiet-machine hold (load
+  1.93); quotation.walk.full_ms 12.67 ms.
   **Layman:** Measure how fast quotation checks run on a very large file.
   Kind: perf.
   Source: ANTS-6987-6989 helper follow-ups 2026-11-28.
@@ -122947,6 +122949,17 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: test.
   Source: self-found-2026-12-03 (ANTS-1898 full-suite run).
   Lanes: shell-python-tests.
+
+- 📋 [ANTS-7806] **perf-report --save-baseline -R stamps the header date and commit only on the rows it measured.**
+  Seen 2026-12-03 (ANTS-7052): a filtered save rewrote baseline.tsv's
+  "# date" and "# commit" header to 2026-12-03 / 74463be2 while 62 of its
+  66 rows were kept from the 2026-10-20 save at 6cc19704. A reader takes
+  every row for a fresh measurement. Record per-row date and commit, or
+  keep the old header and list the rows a filtered save replaced.
+  **Layman:** The speed-record file can claim old numbers were measured today; make it say which numbers are new.
+  Kind: fix.
+  Source: self-found-2026-12-03 (ANTS-7052 baseline).
+  Lanes: perf.
 
 ## check-code whole-tree sweep fold-in (2026-09-01)
 
