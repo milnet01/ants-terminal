@@ -72,6 +72,10 @@ print(hmac.new(sys.stdin.buffer.read().strip(), os.fsencode(sys.argv[1]),
 # HMAC helper. Args: <marker> [<exit-code-for-D>]
 # Echoes the canonical message's hex HMAC-SHA256.
 __ants_osc133_hmac() {
+    # A user's set -x would print the key; local - restores it on return
+    # (ANTS-7252).
+    local -
+    set +x
     local marker="$1"
     local extra="${2:-}"
     local msg

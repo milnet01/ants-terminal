@@ -68,6 +68,9 @@ print(hmac.new(sys.stdin.buffer.read().strip(), os.fsencode(sys.argv[1]),
 typeset -g __ants_osc133_promptid="${__ants_osc133_promptid:-}"
 
 __ants_osc133_hmac() {
+    # A user's xtrace would print the key; localoptions restores it on
+    # return (ANTS-7252).
+    setopt localoptions noxtrace
     local marker="$1"
     local extra="${2:-}"
     local msg
