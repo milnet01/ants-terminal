@@ -99,6 +99,9 @@ constexpr int kNameCap = 25;
 // as the same line in two dialects. Emoji, brackets, asterisks and pipes are
 // all non-alphanumeric and fall out for free.
 QString contentKey(QStringView line) {
+    // ANTS-6907 — its own vocabulary, not RoadmapParse::kStatuses: it holds
+    // other dialects' words (ok, wip, doing) and leaves out `shipped`, so
+    // reading the table would change the key of every line holding them.
     static const QSet<QString> kStatusWords = {
         QStringLiteral("ok"),      QStringLiteral("todo"),
         QStringLiteral("wip"),     QStringLiteral("done"),

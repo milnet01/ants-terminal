@@ -41,6 +41,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The roadmap tools' status choices and the roadmap store's "open items" rule read the one shared list of roadmap statuses, so a new status reaches all of them at once.** (ANTS-6907)
+
 - **Ten places that shorten text, from the AI dialog's reply to clipboard pastes and CI annotations, now share one cut that never splits an emoji.** (ANTS-6905)
 
 - **`changelog_log`'s writing ops finish through one step that either previews the new file size or saves the file and reports its byte change.** (ANTS-6892)

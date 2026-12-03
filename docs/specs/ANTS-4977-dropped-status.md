@@ -115,7 +115,7 @@ Every `bad_status` message that lists the four statuses lists five.
 - `mode:"section_index"` counts a dropped item in `total_count` only, as it
   already counts `considered`. A `status:"dropped"` filter widens to `all`
   there, as `considered` does.
-- `mode:"report"` is unchanged. `kOpenStatusIn` and `buildRoadmapReportEnvelope`
+- `mode:"report"` is unchanged. `openStatusIn()` and `buildRoadmapReportEnvelope`
   already exclude `dropped` from `open`, and `by_status` already carries it.
   A period's `closed` figure counts `shipped` dates, so a drop is never in it:
   "closed" in § 1 means out of the queue, not counted there.

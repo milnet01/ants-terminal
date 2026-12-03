@@ -299,12 +299,12 @@ void appendToolSchemasStore(QJsonArray &tools) {
 
                     QJsonObject statusProp;
                     statusProp["type"] = "string";
-                    // The five lifecycle statuses, shared by `status`,
+                    // The lifecycle statuses (ANTS-6907: from
+                    // RoadmapParse::kStatuses), shared by `status`,
                     // `to_status` and locators[].to_status.
-                    const QJsonArray lifecycleEnum{
-                        QStringLiteral("planned"), QStringLiteral("in-progress"),
-                        QStringLiteral("shipped"), QStringLiteral("considered"),
-                        QStringLiteral("dropped")};
+                    QJsonArray lifecycleEnum;
+                    for (const auto &st : RoadmapParse::kStatuses)
+                        lifecycleEnum.append(QLatin1String(st.word));
                     statusProp["enum"] = lifecycleEnum;
                     statusProp["description"] = QStringLiteral(
                         "Lifecycle status. Mapped to 📋/🚧/✅/💭/🚫 "

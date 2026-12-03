@@ -5,13 +5,41 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include "claudeintegration.h"
+#include "roadmapparse.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <string>
 
 ANTS_TEST_SCOPE();
 
 namespace {
 
+// ANTS-6907 — one property's enum in roadmap_log's schema as tools/list
+// sends it.
+QStringList roadmapLogEnum(const QString &property) {
+    ClaudeIntegration ci;
+    QByteArray line;
+    McpReplyChannel out([&line](const QByteArray &l) { line = l; }, [] {},
+                        [] { return true; });
+    ci.handleMcpLine(R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})", &out);
+    const QJsonArray tools = QJsonDocument::fromJson(line).object()
+        .value(QStringLiteral("result")).toObject()
+        .value(QStringLiteral("tools")).toArray();
+    QStringList words;
+    for (const auto &v : tools) {
+        const QJsonObject t = v.toObject();
+        if (t.value(QStringLiteral("name")).toString() != QLatin1String("roadmap_log"))
+            continue;
+        for (const auto &e : t.value(QStringLiteral("inputSchema")).toObject()
+                 .value(QStringLiteral("properties")).toObject()
+                 .value(property).toObject().value(QStringLiteral("enum")).toArray())
+            words << e.toString();
+    }
+    return words;
+}
 
 bool contains(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
@@ -61,9 +89,6 @@ TEST(mcp_roadmap_log_verb, Inv1SchemaDeclared) {
            "INV-1: headline schema property present");
     expect(contains(region, "\"kind\""),
            "INV-1: kind schema property present");
-    expect(contains(region, "\"planned\"") &&
-           contains(region, "\"shipped\""),
-           "INV-1: status enum lists planned + shipped values");
     expect(contains(region, "\"implement\"") &&
            contains(region, "\"fix\""),
            "INV-1: kind enum lists implement + fix values");
@@ -94,6 +119,11 @@ TEST(mcp_roadmap_log_verb, Inv1SchemaDeclared) {
     expect(contains(region, "opEnum.append(\"convert\")"),
            "INV-1: op enum lists convert (ANTS-5253)");
     EXPECT_EQ(0, expect_failures());
+    // ANTS-6907 — the status enums are RoadmapParse::kStatuses' words.
+    QStringList words;
+    for (const auto &st : RoadmapParse::kStatuses) words << QLatin1String(st.word);
+    EXPECT_EQ(roadmapLogEnum(QStringLiteral("status")), words);
+    EXPECT_EQ(roadmapLogEnum(QStringLiteral("to_status")), words);
 }
 
 // INV-2 — classified Required in callerCwdContractFor.

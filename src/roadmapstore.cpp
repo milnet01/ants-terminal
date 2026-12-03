@@ -3512,8 +3512,17 @@ void rsBindScope(QSqlQuery &q, const std::optional<qint64> &projectId) {
 // The open set, spelled as an enumeration and never as `status != 'shipped'`
 // (ANTS-4501 § 2.5). The schema's CHECK admits a fifth value, `dropped`, and a
 // dropped item is not outstanding work — the two forms disagree about it, and
-// no corpus with zero dropped rows can tell them apart.
-const char *kOpenStatusIn = " AND status IN ('planned','in-progress','considered')";
+// no corpus with zero dropped rows can tell them apart. ANTS-6907 — the open
+// rows of RoadmapParse::kStatuses; their words are constants, never input.
+const QString &openStatusIn() {
+    static const QString clause = [] {
+        QStringList words;
+        for (const auto &st : RoadmapParse::kStatuses)
+            if (st.open) words << QStringLiteral("'%1'").arg(QLatin1String(st.word));
+        return QStringLiteral(" AND status IN (%1)").arg(words.join(u','));
+    }();
+    return clause;
+}
 
 }  // namespace
 
@@ -3698,7 +3707,7 @@ RoadmapStore::ageOfOpen(std::optional<qint64> projectId, const QDate &today,
     return rsDaySpread(m_db, projectId, dayExpr,
                        {today.toString(QStringLiteral("yyyy-MM-dd"))},
                        QStringLiteral(" AND created IS NOT NULL%1")
-                           .arg(QLatin1String(kOpenStatusIn)),
+                           .arg(openStatusIn()),
                        /*wantOldestAndOver90=*/true, error);
 }
 

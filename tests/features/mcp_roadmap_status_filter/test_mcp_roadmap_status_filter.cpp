@@ -1,13 +1,15 @@
 // ANTS-1247 — feature-conformance test for the `status` filter on
-// roadmap_query (MCP tool + IPC verb). Source-grep harness; no GUI,
-// no QTemporaryDir.
+// roadmap_query (MCP tool + IPC verb). Mostly a source-grep harness; the
+// schema's status enum is read from a live tools/list (ANTS-6907).
 //
 // Each INV maps to a // ANTS-1247-INV-N anchor in source.
 
 #include "../../_support/expect.h"
 
 #include <gtest/gtest.h>
+#include "claudeintegration.h"
 #include "remotecontrol.h"
+#include "roadmapparse.h"
 
 #include <QDir>
 #include <QFile>
@@ -23,8 +25,32 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-
-
+// ANTS-6907 — roadmap_query's single-value `status` enum, as tools/list sends
+// it, so the schema is checked as built rather than as spelled in source.
+QStringList roadmapQueryStatusEnum() {
+    ClaudeIntegration ci;
+    QByteArray line;
+    McpReplyChannel out([&line](const QByteArray &l) { line = l; }, [] {},
+                        [] { return true; });
+    ci.handleMcpLine(R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})", &out);
+    const QJsonArray tools = QJsonDocument::fromJson(line).object()
+        .value(QStringLiteral("result")).toObject()
+        .value(QStringLiteral("tools")).toArray();
+    for (const auto &v : tools) {
+        const QJsonObject t = v.toObject();
+        if (t.value(QStringLiteral("name")).toString() != QLatin1String("roadmap_query"))
+            continue;
+        const QJsonArray anyOf = t.value(QStringLiteral("inputSchema")).toObject()
+            .value(QStringLiteral("properties")).toObject()
+            .value(QStringLiteral("status")).toObject()
+            .value(QStringLiteral("anyOf")).toArray();
+        QStringList words;
+        for (const auto &e : anyOf.at(0).toObject().value(QStringLiteral("enum")).toArray())
+            words << e.toString();
+        return words;
+    }
+    return {};
+}
 
 bool contains(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
@@ -127,13 +153,13 @@ TEST(mcp_roadmap_status_filter, Inv8McpInputSchema) {
     // ANTS-1247-INV-8: tools/list registration declares status enum.
     expect(contains(ci, "ANTS-1247-INV-8"),
            "INV-8 anchor comment present in claudeintegration.cpp");
-    expect(contains(ci, "statusEnum.append(\"all\")"),
-           "INV-8: inputSchema enum includes \"all\"");
-    expect(contains(ci, "statusEnum.append(\"active\")"),
-           "INV-8: inputSchema enum includes \"active\"");
-    expect(contains(ci, "statusEnum.append(\"shipped\")"),
-           "INV-8: inputSchema enum includes \"shipped\"");
     EXPECT_EQ(0, expect_failures());
+    // ANTS-6907 — the two aggregates, then every lifecycle word and glyph of
+    // RoadmapParse::kStatuses, in its order.
+    QStringList want{QStringLiteral("all"), QStringLiteral("active")};
+    for (const auto &st : RoadmapParse::kStatuses) want << QLatin1String(st.word);
+    for (const auto &st : RoadmapParse::kStatuses) want << QString::fromUtf8(st.glyph);
+    EXPECT_EQ(roadmapQueryStatusEnum(), want);
 }
 
 // ANTS-3400 — the read verb accepts roadmap_log's lifecycle vocabulary
@@ -156,12 +182,10 @@ TEST(mcp_roadmap_status_filter, Ants3400GranularLifecycleFilters) {
            "ANTS-3400: the accepted set takes every lifecycle word, considered included");
     expect(contains(cpp, "sectionFilter"),
            "ANTS-3400: section_index collapses granular names to aggregate");
-    // Schema surfaces the granular enum values + max_body_bytes (ANTS-3402).
-    const std::string ci = ants_test::slurpClaudeIntegration();
-    expect(contains(ci, "statusEnum.append(\"planned\")"),
-           "ANTS-3400: inputSchema enum includes \"planned\"");
-    expect(contains(ci, "statusEnum.append(\"considered\")"),
-           "ANTS-3400: inputSchema enum includes \"considered\"");
+    // The schema offers the granular values.
+    const QStringList schema = roadmapQueryStatusEnum();
+    EXPECT_TRUE(schema.contains(QStringLiteral("planned"))) << "ANTS-3400";
+    EXPECT_TRUE(schema.contains(QStringLiteral("considered"))) << "ANTS-3400";
     EXPECT_EQ(0, expect_failures());
 }
 

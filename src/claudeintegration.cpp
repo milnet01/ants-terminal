@@ -11,6 +11,7 @@
 #include "mcpspill.h"          // ANTS-2094 — result offload
 #include "mcptoolinfo.h"       // ANTS-6829 — tool_info's per-op slice
 #include "mcpundeclaredargs.h"  // ANTS-4659 — undeclared-argument survey
+#include "roadmapparse.h"       // ANTS-6907 — statusWordsProse
 #include "secureio.h"
 #include "verifytrustprompt.h"  // ANTS-5464 — the method name
 
@@ -2517,7 +2518,7 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
             {QStringLiteral("roadmap_log/bullets.pass"), QStringLiteral("This bullet's pass designator on a pass-headings roadmap; the call-level pass is the fallback.")},
             {QStringLiteral("roadmap_log/bullets.section"), QStringLiteral("This bullet's section slug. The call-level section is the fallback; omit it when every bullet names one.")},
             {QStringLiteral("roadmap_log/bullets.stable_id"), QStringLiteral("This bullet's id when id_strategy is stable_prefix; unique within the batch.")},
-            {QStringLiteral("roadmap_log/bullets.status"), QStringLiteral("planned, in-progress, shipped, considered or dropped; the call-level status is the fallback.")},
+            {QStringLiteral("roadmap_log/bullets.status"), RoadmapParse::statusWordsProse() + QStringLiteral("; the call-level status is the fallback.")},
             {QStringLiteral("roadmap_log/evidence"), QStringLiteral("File paths (screenshots, logs) evidencing the item. Paths only: the list is comma-split.")},
             {QStringLiteral("roadmap_log/locators"), QStringLiteral("Batch ops: items, each {id|anchor|headline|line_range} plus note, to_status or old_text/new_text. amend_field section: moves every {id}.")},
             {QStringLiteral("roadmap_log/locators.note"), QStringLiteral("Note appended to this item's body; required on annotate_batch.")},
@@ -2529,7 +2530,7 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
             {QStringLiteral("roadmap_log/op"), QStringLiteral("Default append. Each op's arguments, refusals and behaviour: tool_info {name:\"roadmap_log\"}.")},
             {QStringLiteral("roadmap_log/return"), QStringLiteral("headline_only adds post_bullets to append/flip replies; full echoes the whole rendered bullet.")},
             {QStringLiteral("roadmap_log/section"), QStringLiteral("Section slug; an unknown slug refuses with candidates[]. replace_text: limits it to this section and its sub-sections.")},
-            {QStringLiteral("roadmap_log/status"), QStringLiteral("planned, in-progress, shipped, considered or dropped. replace_text: only items with this status.")},
+            {QStringLiteral("roadmap_log/status"), RoadmapParse::statusWordsProse() + QStringLiteral(". replace_text: only items with this status.")},
             {QStringLiteral("feedback_log/assignments"), QStringLiteral("assign_id_batch: assign_id argument objects applied in one write; failures land in skipped[].")},
             {QStringLiteral("feedback_log/awaiting"), QStringLiteral("assign_id: a question for the reporter; the finding stays untriaged. One of ids/closure/awaiting.")},
             {QStringLiteral("feedback_log/confirm"), QStringLiteral("reimport: replace the store's text with the hand-edited file's.")},

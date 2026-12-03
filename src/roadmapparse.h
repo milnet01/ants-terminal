@@ -26,6 +26,7 @@
 #include <QString>
 #include <QStringList>
 #include <QVector>
+#include <iterator>
 #include <optional>
 
 class QRegularExpression;
@@ -50,9 +51,9 @@ inline constexpr const char *kEmojiDropped    = "🚫";
 // with (ANTS-2126), the word a § 5.1 legend line opens with, whether § 3.4
 // counts it open, and whether roadmap_query's `active` filter takes it
 // (ANTS-6242: considered is open but not active work). A new status is added
-// here; every table keyed by status reads this one. The store's SQL cannot:
-// item.status's CHECK constraint in roadmapstore.cpp lists the same words (so
-// a new one is a schema change), and kOpenStatusIn there lists the open ones.
+// here; every table keyed by status reads this one, except item.status's
+// CHECK constraint in roadmapstore.cpp, which lists the same words: a new
+// one is a schema change.
 struct LifecycleStatus {
     const char *word;
     const char *glyph;
@@ -79,6 +80,18 @@ inline const LifecycleStatus *statusByGlyph(const QString &glyph) {
     for (const LifecycleStatus &st : kStatuses)
         if (glyph == QString::fromUtf8(st.glyph)) return &st;
     return nullptr;
+}
+
+// The lifecycle words as a schema description lists them:
+// "planned, in-progress, shipped, considered or dropped" (ANTS-6907).
+inline QString statusWordsProse() {
+    QString out;
+    const qsizetype last = qsizetype(std::size(kStatuses)) - 1;
+    for (qsizetype i = 0; i <= last; ++i) {
+        if (i > 0) out += i == last ? QStringLiteral(" or ") : QStringLiteral(", ");
+        out += QLatin1String(kStatuses[i].word);
+    }
+    return out;
 }
 
 // A legend line's wording: it opens with a legendWord, case-insensitively.

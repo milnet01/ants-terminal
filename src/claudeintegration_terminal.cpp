@@ -2,6 +2,7 @@
 // plus two project-scoped ones, roadmap_query and model_switch_stats, which
 // sit here only to keep the tools/list order.
 #include "claudeintegration_internal.h"
+#include "roadmapparse.h"   // ANTS-6907 — kStatuses
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -436,19 +437,15 @@ void appendToolSchemasTerminal(QJsonArray &tools) {
                     schema["type"] = "object";
                     QJsonObject props;
                     QJsonObject statusProp;
-                    QJsonArray statusEnum;
-                    statusEnum.append("all");
-                    statusEnum.append("active");
-                    statusEnum.append("shipped");
-                    statusEnum.append("planned");
-                    statusEnum.append("in-progress");
-                    statusEnum.append("considered");
-                    statusEnum.append("dropped");   // ANTS-4977
-                    // ANTS-5695 — the emoji the rendered roadmap shows.
-                    for (const char *e : {"\xF0\x9F\x93\x8B", "\xF0\x9F\x9A\xA7",
-                                          "\xE2\x9C\x85", "\xF0\x9F\x92\xAD",
-                                          "\xF0\x9F\x9A\xAB"})
-                        statusEnum.append(QString::fromUtf8(e));
+                    // ANTS-6907 — the two aggregates, every lifecycle word,
+                    // then each word's emoji as the rendered roadmap shows it
+                    // (ANTS-5695), all from RoadmapParse::kStatuses.
+                    QJsonArray statusEnum{QStringLiteral("all"),
+                                          QStringLiteral("active")};
+                    for (const auto &st : RoadmapParse::kStatuses)
+                        statusEnum.append(QLatin1String(st.word));
+                    for (const auto &st : RoadmapParse::kStatuses)
+                        statusEnum.append(QString::fromUtf8(st.glyph));
                     // ANTS-5376 — one value, or an array that is their union.
                     {
                         QJsonObject one;
