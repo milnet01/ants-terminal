@@ -341,6 +341,23 @@ ScanResult scan(const QString &text, const QString &relPath, const Options &opts
         case Resolution::Referenced: ++res.referenced; break;
         case Resolution::Unresolved: {
             ++res.unresolved;
+            // ANTS-4359 — the SHAPE of the span the document wrote: `()` is
+            // a claim about a function ("call"), `::` is "qualified", anything
+            // else is "bare" (see ScanResult in docsymbols.h; the history is
+            // ANTS-4359's).
+            const QString shape =
+                c.span.contains(QStringLiteral("()"))
+                    ? QStringLiteral("call")
+                    : (c.span.contains(QStringLiteral("::"))
+                           ? QStringLiteral("qualified")
+                           : QStringLiteral("bare"));
+            if (shape == QLatin1String("call"))           ++res.unresolvedCall;
+            else if (shape == QLatin1String("qualified")) ++res.unresolvedQualified;
+            else                                          ++res.unresolvedBare;
+            // ANTS-7158 — a bare name stays in symbols[] but raises no finding:
+            // an environment variable or an outside library's type
+            // (`SSL_CERT_FILE`, `QNetworkAccessManager`) reads exactly like rot.
+            if (shape == QLatin1String("bare")) break;
             DocFinding::Finding f;
             f.verb = QStringLiteral("doc_symbols");
             f.kind = QStringLiteral("unresolved_symbol");
@@ -350,21 +367,7 @@ ScanResult scan(const QString &text, const QString &relPath, const Options &opts
                             ? QStringLiteral("no definition found for `%1`").arg(c.needle)
                             : QStringLiteral("no definition found for `%1` (from `%2`)")
                                   .arg(c.needle, c.span);
-            // ANTS-4359 — the SHAPE of the span the document wrote: `()` is
-            // a claim about a function ("call"), `::` is "qualified", anything
-            // else is "bare" (see ScanResult in docsymbols.h; the history is
-            // ANTS-4359's). A classification, never a verdict — § 2.3's
-            // report-never-judge rule: nothing is filtered out.
-            const QString shape =
-                c.span.contains(QStringLiteral("()"))
-                    ? QStringLiteral("call")
-                    : (c.span.contains(QStringLiteral("::"))
-                           ? QStringLiteral("qualified")
-                           : QStringLiteral("bare"));
             f.extra[QStringLiteral("shape")] = shape;
-            if (shape == QLatin1String("call"))           ++res.unresolvedCall;
-            else if (shape == QLatin1String("qualified")) ++res.unresolvedQualified;
-            else                                          ++res.unresolvedBare;
             // autoFixable stays false: a reader decides whether this is rot or
             // a forward reference, so there is nothing here to repair.
             f.emissionIndex = res.findings.size();

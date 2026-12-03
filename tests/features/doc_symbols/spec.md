@@ -31,14 +31,14 @@ survivor to a needle, and resolves distinct needles through
   un-greppable against the doc.
 - **INV-3 every unambiguous candidate reported** — resolved or not, each
   occurrence is a `symbols[]` row; only unresolved ones produce a `DocFinding`,
-  and never with `autoFixable`. Both fixture rows are mixed-case so this row and
+  bare ones excepted (INV-15), and never with `autoFixable`. Both fixture rows are mixed-case so this row and
   INV-9 stay independently falsifiable.
 - **INV-9 ambiguous spans reported only when resolved (ANTS-3692)** — a bare
   lowercase span (no `::`, no `()`, no case boundary) reaches `symbols[]` only
   if it resolves; otherwise it is dropped from `symbols[]` and `findings[]`.
   Fixture: `render_frame` (resolves, and is bare lowercase *on purpose* —
   shell/Python/Lua name functions that way), `check_stats` (does not resolve),
-  `AlsoMissing` (does not resolve, mixed case) → `symbols[]` is the first and
+  `AlsoMissing()` (does not resolve, mixed-case call) → `symbols[]` is the first and
   third, one finding, naming `AlsoMissing`. The third row is what stops the
   rule being satisfied by suppressing every unresolved candidate.
 - **INV-10 ambiguous needles resolve last; `truncated` survives the drop
@@ -52,8 +52,15 @@ survivor to a needle, and resolves distinct needles through
   A naming-convention name never reaches `symbols[]`, even where it resolves.
   Fixture: `Foo` and `HTTP` resolve and stay; `Kind`, `PARTIAL`, `S110`, `Sh4`
   and `X` go; `PascalCase` resolves and still goes; `RemoteControl`, `Q_OBJECT`,
-  `Kind::value` and `Kind()` stay as findings, which stops the rule being met by
-  dropping every capitalised span.
+  `Kind::value` and `Kind()` stay in `symbols[]`, the last two as findings
+  (INV-15), which stops the rule being met by dropping every capitalised span.
+- **INV-15 a bare name raises no finding (ANTS-7158)** — an unresolved span
+  with no `()` and no `::` stays in `symbols[]` as `unresolved` and counts in
+  `unresolvedBare`, but produces no `DocFinding`. Fixture: `SSL_CERT_FILE`,
+  `QNetworkAccessManager`, `AttachConsole`, `GoneForGood()` and
+  `Widget::gone`, none resolving → five `unresolved` rows, two findings
+  (`GoneForGood`, `gone`). The call and qualified rows stop the rule being met
+  by dropping every finding.
 - **INV-5 document order** — `symbols[]` ascends by `docLine` then `docCol`,
   stable across runs.
 - **INV-7 elided needle is `not_checked`** — a needle the run never looked up

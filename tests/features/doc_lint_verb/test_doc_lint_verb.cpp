@@ -430,7 +430,8 @@ TEST(DocLintVerb, Ants7183AllowlistedNameIsNoUnresolvedSymbol) {
     ASSERT_TRUE(QDir().mkpath(proj + QStringLiteral("/docs")));
     QFile doc(proj + QStringLiteral("/docs/x11.md"));
     ASSERT_TRUE(doc.open(QIODevice::WriteOnly));
-    doc.write("# X11\n\nThe window class comes from `WM_CLASS_ATOM_X`.\n");
+    // A call, so it raises a finding unlisted (a bare name never does, ANTS-7158).
+    doc.write("# X11\n\nThe window class comes from `WM_CLASS_ATOM_X()`.\n");
     doc.close();
     const QString root = QFileInfo(proj).canonicalFilePath();
     const auto unresolved = [&](const char *sock) {
@@ -447,7 +448,7 @@ TEST(DocLintVerb, Ants7183AllowlistedNameIsNoUnresolvedSymbol) {
     EXPECT_EQ(unresolved("a.sock"), 1) << "setup: the name should be unresolved unlisted";
     QFile allow(root + QStringLiteral("/.ants_doc_drift_allow.txt"));
     ASSERT_TRUE(allow.open(QIODevice::WriteOnly));
-    allow.write("# X11 atoms\nWM_CLASS_ATOM_X\n");
+    allow.write("# X11 atoms\nWM_CLASS_ATOM_X()\n");  // the span as the doc writes it
     allow.close();
     EXPECT_EQ(unresolved("b.sock"), 0) << "an allowlisted name was still reported";
 }
@@ -858,7 +859,9 @@ TEST(DocLintVerb, Ants6834NameInASkippedTrackedFileIsNoFinding) {
     t.write(QStringLiteral("src/a.cpp"), "// GoneHelper was removed\nint kept = 0;\n");
     t.write(QStringLiteral("docs/other.md"), "`GoneHelper()` once lived here.\n");
     t.write(QStringLiteral("docs/a.md"),
-            "# A\n\n`UpgradeCode` `RELEASE_SIGNING_KEY` `GoneHelper()` `UntrackedKey`\n");
+            // Calls, so each raises a finding unless found (a bare name never does,
+            // ANTS-7158).
+            "# A\n\n`UpgradeCode()` `RELEASE_SIGNING_KEY()` `GoneHelper()` `UntrackedKey()`\n");
     ASSERT_TRUE(gitRun(t.root, {QStringLiteral("add"), QStringLiteral("-A")}));
     t.write(QStringLiteral("packaging/new.wxs"), "<Package UntrackedKey=\"1\" />\n");
 

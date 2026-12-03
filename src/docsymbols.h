@@ -122,7 +122,7 @@ inline void applyRunDeadline(Options &o, int runDeadlineMs, qint64 elapsedMs) {
 
 struct ScanResult {
     QVector<Symbol>            symbols;   // ascending by docLine, then docCol
-    QList<DocFinding::Finding> findings;  // one per UNRESOLVED occurrence
+    QList<DocFinding::Finding> findings;  // one per UNRESOLVED call or qualified occurrence
 
     // Occurrence counts, not distinct needles — the two are not comparable,
     // which is why they are named differently.

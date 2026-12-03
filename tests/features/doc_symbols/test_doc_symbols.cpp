@@ -148,7 +148,7 @@ TEST(DocSymbols, Inv3EveryCandidateReportedOnlyUnresolvedFinds) {
     DocSymbols::Options opts;
     opts.rootCanonical = root;
     const DocSymbols::ScanResult r =
-        DocSymbols::scan(QStringLiteral("`parseSpecBody` and `NeverDeclared`\n"),
+        DocSymbols::scan(QStringLiteral("`parseSpecBody` and `NeverDeclared()`\n"),
                          QStringLiteral("docs/x.md"), opts);
 
     ASSERT_EQ(r.symbols.size(), 2);
@@ -198,7 +198,8 @@ TEST(DocSymbols, Inv7ElidedNeedleIsNotChecked) {
     const QString root = QFileInfo(tmp.path()).canonicalFilePath();
     ASSERT_TRUE(seedTree(root));  // neither candidate below is in it
 
-    const QString doc = QStringLiteral("`NeverDeclared` and `AlsoMissing`\n");
+    // Calls, so each unresolved one raises a finding (a bare name does not: INV-15).
+    const QString doc = QStringLiteral("`NeverDeclared()` and `AlsoMissing()`\n");
 
     DocSymbols::Options capped;
     capped.rootCanonical    = root;
@@ -248,14 +249,14 @@ TEST(DocSymbols, Inv9AmbiguousShapeReportedOnlyWhenResolved) {
     opts.rootCanonical = root;
     const DocSymbols::ScanResult r = DocSymbols::scan(
         QStringLiteral("`render_frame` resolves, `check_stats` does not, "
-                       "and `AlsoMissing` does not either.\n"),
+                       "and `AlsoMissing()` does not either.\n"),
         QStringLiteral("docs/x.md"), opts);
 
     QStringList got;
     for (const DocSymbols::Symbol &s : r.symbols) got << s.symbol;
     // `check_stats` is gone; `AlsoMissing` survives on shape, proving the drop
     // is scoped to ambiguous spans and is not a blanket unresolved suppression.
-    EXPECT_EQ(got, (QStringList{QStringLiteral("render_frame"), QStringLiteral("AlsoMissing")}))
+    EXPECT_EQ(got, (QStringList{QStringLiteral("render_frame"), QStringLiteral("AlsoMissing()")}))
         << "harvested: " << got.join(QStringLiteral(", ")).toStdString();
     EXPECT_EQ(r.resolved, 1);
     EXPECT_EQ(r.unresolved, 1);
@@ -329,7 +330,8 @@ TEST(DocSymbols, Inv11SingleCapitalisedWordReportedOnlyWhenResolved) {
         << "harvested: " << got.join(QStringLiteral(", ")).toStdString();
     EXPECT_EQ(r.resolved, 2);
     EXPECT_EQ(r.unresolved, 4);
-    EXPECT_EQ(r.findings.size(), 4);
+    // `RemoteControl` and `Q_OBJECT` are listed but bare, so raise none (INV-15).
+    EXPECT_EQ(r.findings.size(), 2);
 }
 
 // INV-11's budget half: a single capitalised word waits behind the spans that
@@ -500,7 +502,7 @@ TEST(DocSymbols, DISABLED_CorpusCalibration) {
 // span with `()` is a claim about a FUNCTION, and "no such function" is a real
 // defect, while the benign names are all bare identifiers. It is a
 // classification and never a verdict — § 2.3's report-never-judge rule —
-// so nothing is filtered and no bucket is dropped.
+// so every bucket is counted. Since ANTS-7158 the bare one raises no finding.
 TEST(DocSymbols, Ants4359UnresolvedIsClassifiedByShape) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
@@ -531,9 +533,10 @@ A qualified non-call `Widget::alsoGone`.
 
     EXPECT_EQ(shapeOf("isControlPlaneTool"), QStringLiteral("call"))
         << "the defect that hid for two loops sorts into its own class";
-    EXPECT_EQ(shapeOf("SomeEnumValue"), QStringLiteral("bare"))
+    // ANTS-7158 — a bare name is counted in unresolvedBare but raises no finding.
+    EXPECT_EQ(shapeOf("SomeEnumValue"), QString())
         << "an enum value is a bare identifier — the benign population";
-    EXPECT_EQ(shapeOf("ANTS_TESTS"), QStringLiteral("bare"));
+    EXPECT_EQ(shapeOf("ANTS_TESTS"), QString());
     EXPECT_EQ(shapeOf("gone"), QStringLiteral("call"))
         << "a qualified CALL is still a call — parens win over `::`, because "
            "the claim being made is about a function either way";
@@ -596,7 +599,9 @@ TEST(DocSymbols, Ants5357NameUsedByCodeIsReferenced) {
         EXPECT_EQ(got.value(QString::fromLatin1(n), R::Resolved), R::Unresolved) << n;
     EXPECT_EQ(r.referenced, 4);
     EXPECT_EQ(r.unresolved, 6);
-    EXPECT_EQ(r.findings.size(), 6) << "a referenced name raises no finding";
+    // Neither a referenced name nor, since ANTS-7158, an unresolved bare one
+    // raises a finding; the states above are what tell them apart.
+    EXPECT_EQ(r.findings.size(), 0);
 
     for (const DocSymbols::Symbol &s : r.symbols) {
         if (s.symbol != QLatin1String("O_TRUNC")) continue;
@@ -654,7 +659,7 @@ TEST(DocSymbols, Ants5669StdSkippedAndDepsResolve) {
     EXPECT_EQ(got.value(QStringLiteral("StrayBuildOutput")).resolution, R::Unresolved);
     EXPECT_EQ(got.value(QStringLiteral("GoneForGood()")).resolution, R::Unresolved);
     EXPECT_EQ(r.unresolved, 2);
-    EXPECT_EQ(r.findings.size(), 2);
+    EXPECT_EQ(r.findings.size(), 1) << "only GoneForGood(); a bare name raises none";
 
     // A name only the dependency's code uses is referenced there (INV-12).
     const DocSymbols::Symbol &flag = got.value(QStringLiteral("JOLT_ONLY_FLAG"));
@@ -708,4 +713,35 @@ TEST(DocSymbols, Ants6834LiteralUseIsReferenced) {
     EXPECT_EQ(got.value(QStringLiteral("GoneForGood()")).resolution, R::Unresolved);
     EXPECT_EQ(r.referenced, 1);
     EXPECT_EQ(r.findings.size(), 1);
+}
+
+// INV-15 (ANTS-7158) — an unresolved bare name (no `()`, no `::`) stays in
+// symbols[] as `unresolved` but raises no finding: an environment variable or
+// an outside library's type reads the same as rot, and only a reader can tell.
+// A call or a qualified name still raises one, which stops the rule being met
+// by dropping every unresolved finding.
+TEST(DocSymbols, Ants7158BareUnresolvedIsListedNotFound) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ASSERT_TRUE(seedTree(root));
+
+    DocSymbols::Options opts;
+    opts.rootCanonical = root;
+    const DocSymbols::ScanResult r = DocSymbols::scan(
+        QStringLiteral("`SSL_CERT_FILE` `QNetworkAccessManager` `AttachConsole`\n"
+                       "`GoneForGood()` `Widget::gone`\n"),
+        QStringLiteral("docs/x.md"), opts);
+
+    ASSERT_EQ(r.symbols.size(), 5);
+    EXPECT_EQ(countWithResolution(r, DocSymbols::Resolution::Unresolved), 5);
+    EXPECT_EQ(r.unresolved, 5);
+    EXPECT_EQ(r.unresolvedBare, 3);
+    QStringList messages;
+    for (const auto &f : r.findings) messages << f.message;
+    const QString all = messages.join(QLatin1Char('|'));
+    EXPECT_EQ(r.findings.size(), 2) << all.toStdString();
+    EXPECT_TRUE(all.contains(QStringLiteral("`GoneForGood`"))) << all.toStdString();
+    EXPECT_TRUE(all.contains(QStringLiteral("`gone`"))) << all.toStdString();
+    EXPECT_FALSE(all.contains(QStringLiteral("SSL_CERT_FILE"))) << all.toStdString();
 }

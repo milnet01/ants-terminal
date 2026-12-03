@@ -41,6 +41,11 @@ for security-relevant changes.
 
 ### Changed
 
+- **The document checker no longer flags a plain name it cannot find.** (ANTS-7158)
+  A name like `SSL_CERT_FILE` or `QNetworkAccessManager` (an environment variable
+  or an outside library's type) is still listed as unresolved, but is not counted
+  as a problem. Names written as a call `foo()` or with `::` still are.
+
 - **roadmap_query mode:"report" now refuses query, kind, source and status filters instead of ignoring them.** (ANTS-5924)
 
 - **Test-result and audit caches cap how much they read from disk (8 MiB and 1 MiB), so an oversized cache file is refused.** (ANTS-6880)

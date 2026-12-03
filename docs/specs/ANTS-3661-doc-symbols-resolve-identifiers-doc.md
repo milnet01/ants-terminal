@@ -269,8 +269,9 @@ resolution: "resolved" | "unresolved" | "not_checked" | "referenced"
 counts:     { total, resolved, unresolved, not_checked, referenced }  // emitted
                                                           // occurrences, not
                                                           // distinct needles
-findings[]: DocFinding::Finding   // one per UNRESOLVED occurrence — never for
-                                  // not_checked
+findings[]: DocFinding::Finding   // one per UNRESOLVED call or qualified
+                                  // occurrence — never for not_checked, never
+                                  // for a bare name (INV-15)
 truncated:  bool                  // true iff any NEEDLE went unlooked-up
 ```
 
@@ -345,7 +346,8 @@ passed on: `SymbolQuery::isValidSymbol` (`src/symbolquery.h`) refuses it with
 refusal.
 
 `definitions[]` is `find_definition`'s own `{file, line, signature, lang, kind}`
-shape, present only when `resolution` is `"resolved"`. Unresolved candidates additionally become
+shape, present only when `resolution` is `"resolved"`. Unresolved candidates written as a call
+(`()`) or a qualified name (`::`) additionally become
 `DocFinding::Finding` (ANTS-3664) with `verb:"doc_symbols"`,
 `kind:"unresolved_symbol"`, and `autoFixable` left false — so by ANTS-3664 INV-1
 the key is **absent** from the JSON, not present-and-false. A test asserting
@@ -482,8 +484,9 @@ fixture does not need a live registry to exercise the exclusion.
   real `bar` → `resolution:"resolved"`, `symbol:"Foo::bar"`. The echo half matters:
   reporting the needle would make the finding un-greppable against the doc.
 - **INV-3** — Every **unambiguous** candidate appears in `symbols[]` whether
-  resolved or not, and only unresolved ones produce a `DocFinding`. *Test:* one
-  resolving and one not → `symbols[]` length 2, `counts.resolved:1`, one
+  resolved or not, and only unresolved ones produce a `DocFinding` (bare ones
+  excepted, INV-15). *Test:* one resolving and one non-resolving call →
+  `symbols[]` length 2, `counts.resolved:1`, one
   finding, its `kind` `"unresolved_symbol"` and `autoFixable` false. INV-9 is
   the ambiguous half of the same rule; the fixture here is mixed-case on both
   rows so that the two are independently falsifiable.
@@ -504,7 +507,7 @@ fixture does not need a live registry to exercise the exclusion.
   with empty `symbols[]`, matching ANTS-3601 INV-15. *Test:* three verb calls.
 - **INV-7** — A needle the run never looked up is `not_checked`, never
   `unresolved`, and emits no finding. *Test:* two distinct candidates, neither
-  resolvable, with `maxSymbolsPerRun` set to 1 → one occurrence `unresolved`
+  resolvable and both calls, with `maxSymbolsPerRun` set to 1 → one occurrence `unresolved`
   with a finding, the other `not_checked` with none; `truncated:true`;
   `counts.not_checked:1`. Run the same fixture with the cap at its default →
   both `unresolved`, `truncated:false`, `counts.not_checked:0`. The second half
@@ -525,7 +528,7 @@ fixture does not need a live registry to exercise the exclusion.
   boundary) reaches `symbols[]` only when it resolves; unresolved or
   `not_checked` it is dropped from `symbols[]` **and** `findings[]` (§ 2.1).
   *Test:* one fixture carrying a resolving bare lowercase name, a
-  non-resolving one, and a non-resolving mixed-case one → `symbols[]` is the
+  non-resolving one, and a non-resolving mixed-case call → `symbols[]` is the
   first and third, `counts.total:2`, exactly one finding and it names the
   mixed-case span. The third row is load-bearing: without it the rule is
   satisfied by suppressing every unresolved candidate, and INV-3 dies with it.
@@ -538,7 +541,7 @@ fixture does not need a live registry to exercise the exclusion.
   only the mixed-case span, `unresolved`, with `counts.not_checked:0` **and**
   `truncated:true`. Document order alone would have spent the single unit of
   budget on the ambiguous span, so the row falsifies both halves at once.
-- **INV-11** — A single capitalised word (`Kind`, `PARTIAL`, `S110`) with no `::`, no `()`, no underscore and no second hump is ambiguous, as under INV-9 and INV-10. A naming-convention name (`PascalCase`) is excluded even where a project defines it (§ 2.1). The short-word floor still applies to lowercase spans only.. *Test:* `DocSymbols.Inv11SingleCapitalisedWordReportedOnlyWhenResolved` and `DocSymbols.Inv11SingleCapitalisedWordResolvesLast`. The fixture's resolving `Foo` and `HTTP` stay; its unresolved `RemoteControl` and `Q_OBJECT` stay as findings, so dropping every capitalised span fails the row..
+- **INV-11** — A single capitalised word (`Kind`, `PARTIAL`, `S110`) with no `::`, no `()`, no underscore and no second hump is ambiguous, as under INV-9 and INV-10. A naming-convention name (`PascalCase`) is excluded even where a project defines it (§ 2.1). The short-word floor still applies to lowercase spans only.. *Test:* `DocSymbols.Inv11SingleCapitalisedWordReportedOnlyWhenResolved` and `DocSymbols.Inv11SingleCapitalisedWordResolvesLast`. The fixture's resolving `Foo` and `HTTP` stay; its unresolved `RemoteControl` and `Q_OBJECT` stay in `symbols[]` (bare, so no finding: INV-15) and `Kind::value` and `Kind()` stay as findings, so dropping every capitalised span fails the row..
 - **INV-12** — A name with no definition that the project's code uses outside
   comments and string literals is `referenced`, carries `used_at`, and emits no
   finding. A name found only in a comment or a string stays `unresolved`.
@@ -555,6 +558,15 @@ fixture does not need a live registry to exercise the exclusion.
   untracked file do not count, so INV-12's comment rule still holds. *Test:*
   `DocSymbols.Ants6834LiteralUseIsReferenced` and
   `DocLintVerb.Ants6834NameInASkippedTrackedFileIsNoFinding`.
+- **INV-15** — An unresolved bare candidate (no `()`, no `::`) stays in
+  `symbols[]` as `unresolved` and counts in `unresolvedBare`, but produces
+  no `DocFinding`. An environment variable or an outside library's type
+  (`SSL_CERT_FILE`, `QNetworkAccessManager`) reads exactly like rot, so it is
+  a candidate for a reader, not a finding (user choice 2026-12-03, ANTS-7158).
+  An unresolved call or qualified name still produces one. *Test:*
+  `DocSymbols.Ants7158BareUnresolvedIsListedNotFound` — three bare names, a
+  call and a qualified name, none resolving → five `unresolved` rows,
+  `unresolvedBare:3`, two findings, naming the call and the qualified name.
 
 ## 4. RAM / build cost
 
@@ -683,6 +695,7 @@ and the three refusals), matching how ANTS-3601 splits engine from verb. Label
 | 11 | `DocSymbols.Inv11SingleCapitalisedWordReportedOnlyWhenResolved`, `DocSymbols.Inv11SingleCapitalisedWordResolvesLast` |
 | 12 | `DocSymbols.Ants5357NameUsedByCodeIsReferenced`, `DocSymbolsVerb.ResolutionReachesTheWireAsDistinctStates` |
 | 13 | `DocSymbols.Ants5669StdSkippedAndDepsResolve` |
+| 15 | `DocSymbols.Ants7158BareUnresolvedIsListedNotFound` |
 
 **Verified RED against feature-absent code before the implementation lands.**
 INV-1's exclusions are the rows that pass trivially against an engine that

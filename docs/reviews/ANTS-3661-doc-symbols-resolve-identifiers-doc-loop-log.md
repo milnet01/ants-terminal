@@ -6,6 +6,7 @@ Record for [`../specs/ANTS-3661-doc-symbols-resolve-identifiers-doc.md`](../spec
 
 | Loop | Date | Lanes | C | H | M | L | I | Outcome |
 |---|---|---|---|---|---|---|---|---|
+| impl | 2026-12-03 | ANTS-7158 amendment; no reviewer dispatched | 0 | 0 | 0 | 0 | 0 | Amended from roadmap item ANTS-7158 at the user's choice of 2026-12-03 ("all plain names"): an unresolved bare candidate stays in `symbols[]` and `unresolvedBare` but raises no `DocFinding`. INV-15 is added; INV-3, INV-7, INV-9 and INV-11 now name call-shaped fixtures where they need a finding. A renamed bare class name in a document is no longer a finding; it is still listed as `unresolved`. |
 | impl | 2026-11-30 | ANTS-6834 amendment; no reviewer dispatched | 0 | 0 | 0 | 0 | 0 | Amended from roadmap item ANTS-6834: INV-14 added; a name a tracked non-code, non-document file writes is `referenced`. |
 | impl | 2026-11-09 | ANTS-5669 amendment; no reviewer dispatched | 0 | 0 | 0 | 0 | 0 | Amended from roadmap item ANTS-5669: § 2.1 excludes `std::` spans, § 2.2 adds the dependency pass, and INV-13 is added. Measured the same day on Vestige's docs/engine/physics/spec.md: distinct unresolved names fell from 9 to 2, with no needle left not_checked. |
 | impl | 2026-11-09 | ANTS-5357 amendment; no reviewer dispatched | 0 | 0 | 0 | 0 | 0 | Amended from roadmap item ANTS-5357: § 2.2 gains the `referenced` state and INV-12 is added. Measured the same day over the five documents behind ANTS-5357, 5544, 5626, 5669 and 5670: their unresolved counts fell from 6, 6, 22, 58 and 15 to 2, 1, 0, 7 and 0. |
