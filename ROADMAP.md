@@ -103232,7 +103232,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: security.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7250] **Ask for confirmation before single-finding AI triage sends data over plain http.**
+- ✅ [ANTS-7250] **Ask for confirmation before single-finding AI triage sends data over plain http.**
   Review type: Codebase.
   Area: audit dialog triage; problem type: security hole (data sent
   without confirmation).
