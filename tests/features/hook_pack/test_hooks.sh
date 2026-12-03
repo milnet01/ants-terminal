@@ -958,6 +958,14 @@ STUB
         else
             fail "ANTS-6156 a 65-character id was used: $out"
         fi
+        # ANTS-7251 — an id whose last line is valid must not name a file
+        # outside the state folder.
+        out="$(post_as '../../x\nok')"
+        if [ -z "$out" ] && [ -z "$(find "$ib_tmp" -maxdepth 1 -name 'x*')" ]; then
+            pass "ANTS-7251 a multi-line id is rejected"
+        else
+            fail "ANTS-7251 a multi-line id was used: $out; $(ls "$ib_tmp")"
+        fi
         for ev in SessionStart UserPromptSubmit PostToolUse; do
             if printf '%s\n' "$dry" | jq -e --arg ev "$ev" \
                 '[.hooks[$ev][]?.hooks[]?.command] | any(endswith("/ants-inbox-notice.sh"))' >/dev/null 2>&1; then
@@ -1038,6 +1046,8 @@ test_sid "" ""
 # 65-char overflow:
 overflow=$(printf 'a%.0s' $(seq 1 65))
 test_sid "$overflow" ""
+# ANTS-7251 — the whole id must match, not each line of it.
+test_sid "$(printf '../../x\nok')" ""
 
 # ---------- install-hooks.sh round-trip ----------
 if [ "$have_jq" -eq 1 ]; then

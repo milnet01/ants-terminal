@@ -819,6 +819,8 @@ for security-relevant changes.
 
 ### Security
 
+- **Hook session ids are checked as one whole string, so an id with a line break is refused and cannot name a file outside the hook state folder.** (ANTS-7251)
+
 - **AI triage of a single audit finding now asks first when the AI endpoint uses unencrypted plain http** (ANTS-7250)
   The question carries the same "Not encrypted" warning the batch and
   debt triage questions show. Answering No sends nothing.

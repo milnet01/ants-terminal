@@ -35,14 +35,10 @@ ants_in_project_or_exit() {
 # payload cannot steer a file name. Call it as `sid="$(… "$raw")"` and
 # test for an empty result: the `exit 0` leaves only that subshell.
 ants_validate_session_id() {
-    local sid="$1"
-    case "$sid" in
-        "" ) exit 0 ;;
-    esac
-    # One regex checks both the characters and the length.
-    if ! printf '%s' "$sid" | LC_ALL=C grep -Eq '^[a-zA-Z0-9_-]{1,64}$'; then
-        exit 0
-    fi
+    local LC_ALL=C sid="$1"
+    # One regex checks the characters and the length, against the whole
+    # string: grep would pass an id whose last line is valid (ANTS-7251).
+    [[ $sid =~ ^[a-zA-Z0-9_-]{1,64}$ ]] || exit 0
     printf '%s' "$sid"
 }
 

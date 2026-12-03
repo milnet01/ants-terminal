@@ -47,7 +47,8 @@ passes, non-zero (with FAIL lines on stderr) otherwise.
     stdout.
 11. **INV-2 sessionId regex.** `_common.sh::ants_validate_session_id`
     accepts `abc123_-`, rejects `../foo`, `a/b`, the empty string,
-    and a 65-char overflow.
+    a 65-char overflow, and `../../x` + newline + `ok` (ANTS-7251). The
+    inbox notice given that id writes no file outside its state folder.
 12. **install-hooks.sh round-trip (also covers INV-5).** `--dry-run`
     against a tmp target produces JSON the post-install validator
     parses; live install + uninstall round-trips back to removing
