@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7806 -->
+<!-- ants-roadmap-id-high-water: ANTS=7819 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -94806,6 +94806,122 @@ measured Ants adding about 5,250 tokens to every request.
   **Layman:** A name listed as allowed in the doc checker would also be allowed when a doc writes it as a call, such as Foo().
   Kind: fix.
   Source: self-found-2026-12-03 (ANTS-7158).
+
+- 📋 [ANTS-7807] **dependency_inventory treats cmake_minimum_required as a floor, not a runtime.**
+  Vestige: it listed `cmake 3.21` (a cmake_minimum_required floor) as a
+  runtime. The FetchContent half of the same finding is ANTS-7305 MCP-16.
+  **Layman:** The dependency list should not call a minimum CMake version a runtime.
+  Kind: fix.
+  Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.
+  Lanes: mcp.
+
+- 📋 [ANTS-7808] **roadmap_query mode:ledger finishes a 516-commit range, and refuses a bad range.**
+  Vestige: range v0.1.76..HEAD returned commits_skipped "git log failed:
+  ran past its time limit" while raw git log took under 1 s. finbreak: a
+  bad range returns ok:true, the failure visible only in commits_skipped.
+  **Layman:** The roadmap history check should finish on a long history and say plainly when the range is wrong.
+  Kind: fix.
+  Source: Vestige_Ants_MCP_Feedback.md 2026-12-03; finbreak session message 2026-12-03.
+  Lanes: mcp.
+
+- 📋 [ANTS-7809] **roadmap_query body_match keeps only bullets whose body holds the text, and never silently matches nothing.**
+  Vestige: body_match "Blocked-by" (status active) returned 62 bullets,
+  including items whose bodies lack it. finbreak: body_match "a|b" without
+  body_match_regex matched nothing although likely_literal_misuse:true was
+  set; treat it as a regex or refuse. Related: ANTS-7297 MCP-3.
+  **Layman:** Searching roadmap item text should return exactly the items that contain it.
+  Kind: fix.
+  Source: Vestige_Ants_MCP_Feedback.md 2026-12-03; finbreak session message 2026-12-03.
+  Lanes: mcp.
+
+- 📋 [ANTS-7810] **doc_integrity checks anchors in links to other files, and takes an exclude list.**
+  Vestige: 0 dead anchors reported while CONTRIBUTING.md links
+  CLAUDE.md#key-rules, which does not exist. paths:["docs"] walked
+  docs/archive with no way to exclude it.
+  **Layman:** The document checker should catch a link to a missing heading in another file, and skip folders you name.
+  Kind: fix.
+  Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.
+  Lanes: mcp.
+
+- 📋 [ANTS-7811] **changelog_query lint takes a kinds filter, and version_index counts headings with a suffix.**
+  Vestige: lint release:true returned 292 rows sorted by line and spilled;
+  the 63 cited_not_shipped/shipped_not_cited rows needed read_spill paging.
+  version_index reports entry_count 0 for [0.1.0]-[0.1.5] (65 bullets
+  under "### Fixed — cppcheck audit cycle") and undercounts [0.1.70].
+  **Layman:** Let the changelog check return only one kind of problem, and count entries under headings like "Fixed — audit".
+  Kind: fix.
+  Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.
+  Lanes: mcp.
+
+- 📋 [ANTS-7812] **doc_lint reports no bare :NNN as unresolved, and flags an empty link target.**
+  Vestige: ~249 "unresolved :NNN" rows on docs/phases for prose such as
+  "line :498" with no file. finbreak: an empty link target "]()" (a README
+  badge) went unreported.
+  **Layman:** The document linter should skip line numbers with no file and catch empty links.
+  Kind: fix.
+  Source: Vestige_Ants_MCP_Feedback.md 2026-12-03; finbreak session message 2026-12-03.
+  Lanes: mcp.
+
+- 📋 [ANTS-7813] **comment_claims returns its findings in the default reply.**
+  Vestige: the default reply said "preserved_omitted" and left out 4
+  findings; only fields:["findings"] returned them, while the 495-row
+  candidate bucket spilled. Related: ANTS-7368.
+  **Layman:** The comment checker should show what it found without a second call.
+  Kind: fix.
+  Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.
+  Lanes: mcp.
+
+- 📋 [ANTS-7814] **test_audit_partition honours chunk_size and accepts its own reply field names in fields.**
+  Vestige: chunk_size:30 gave 78 chunks of 1-17 files (the byte cap won);
+  next_offset and additional_frameworks came back as unmatched fields.
+  Related: ANTS-7305 MCP-14.
+  **Layman:** The test-review splitter should make chunks the size asked for.
+  Kind: fix.
+  Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.
+  Lanes: mcp.
+
+- 📋 [ANTS-7815] **workspace_search gives parallel review lanes their own rate budget.**
+  Vestige: the 30 calls/60 s cap is per project, so 6 of 16 parallel review
+  lanes hit it and fell back to Grep. Suggested: a per-caller budget, or a
+  higher cap for read-only searches. Related: ANTS-7306 MCP-5.
+  **Layman:** Code search should not run out when many review helpers search at once.
+  Kind: enhancement.
+  Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.
+  Lanes: mcp.
+
+- 📋 [ANTS-7816] **fields:[...] tells an empty field apart from one the verb does not have.**
+  finbreak: doc_lint fields ["check_errors","skipped"] come back
+  fields_unmatched when the lists are empty, so "none" and "unsupported"
+  look the same; roadmap_query status:"shipped" with fields:[...] returned
+  fields_unmatched and no bullets (bullet_fields works).
+  **Layman:** Asking for a field that happens to be empty should not look like asking for one that does not exist.
+  Kind: fix.
+  Source: finbreak session message 2026-12-03.
+  Lanes: mcp.
+
+- 📋 [ANTS-7817] **dependency_inventory returns its result as JSON, not as an escaped string inside JSON.**
+  finbreak: the result arrives wrapped twice, as an escaped string.
+  **Layman:** The dependency report should come back in the same shape as every other tool.
+  Kind: fix.
+  Source: finbreak session message 2026-12-03.
+  Lanes: mcp.
+
+- 📋 [ANTS-7818] **source_scrapes says whether each reader walks a tree or reads one file.**
+  finbreak: readers rows carry no flag separating a tree walk (rglob) from
+  a one-file read; 280 rows had to be classified by their via text.
+  **Layman:** The scrape report should say which tests read a whole folder and which read one file.
+  Kind: enhancement.
+  Source: finbreak session message 2026-12-03.
+  Lanes: mcp.
+
+- 📋 [ANTS-7819] **doc_citations accepts compact, and spec_lint with since reads only the specs it names.**
+  finbreak: doc_citations rejects compact while sibling verbs accept it;
+  spec_lint with since still walks the whole specs directory. Related:
+  ANTS-7359.
+  **Layman:** Two document tools should accept the same options as their siblings and skip work they were told to skip.
+  Kind: fix.
+  Source: finbreak session message 2026-12-03.
+  Lanes: mcp.
 
 ### Ants MCP feedback from CC sessions — 2026-11-28 triage
 
