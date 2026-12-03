@@ -76309,6 +76309,8 @@ ops; the residual read-path is intentional per ANTS-1372 INV-7
   Triaged 2026-11-25: its 10 % trigger has not fired (1.8 % on
   2026-11-21); stays an idea.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  2026-12-03: the user decided it stays an idea until its 10 % trigger
+  fires (last measured 1.8 %).
 
 ---
 
@@ -94776,7 +94778,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: self-found-2026-11-30 (ANTS-6835 fix).
   Lanes: git_state.
 
-- 💭 [ANTS-7160] **git_state rename_sweep skips vendored trees unless asked, and says it did.**
+- ✅ [ANTS-7160] **git_state rename_sweep skips vendored trees unless asked, and says it did.**
   From ANTS-6835 (measured 2026-11-30, warm cache): excluding
   third_party/ cut the whole-tree git grep from 0.07 s to 0.01 s; 264 of
   267 MB tracked is vendored tree-sitter parsers. It would drop hits
@@ -94784,6 +94786,9 @@ measured Ants adding about 5,250 tokens to every request.
   notion of vendored (third_party, or .gitattributes
   linguist-vendored). Needs the user's call.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  2026-12-03 (08434c2d): the user chose the opt-out. A sweep naming no
+  path skips linguist-vendored files and says so; include_vendored:true
+  searches them.
   **Layman:** The rename sweep could skip bundled third-party code to run about seven times faster, at the cost of not searching that code unless asked.
   Kind: perf.
   Source: self-found-2026-11-30 (ANTS-6835 fix).
