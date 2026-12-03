@@ -103198,7 +103198,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
 
 ### Security (2026-12-03 review)
 
-- 📋 [ANTS-7249] **Stop the allowlist editor widening rules and report real save failures (Bash(rm), env-led rules, lock timeout).**
+- ✅ [ANTS-7249] **Stop the allowlist editor widening rules and report real save failures (Bash(rm), env-led rules, lock timeout).**
   Review type: Codebase.
   Area: Claude allowlist editor (claudeallowlist); problem type: security
   hole.
