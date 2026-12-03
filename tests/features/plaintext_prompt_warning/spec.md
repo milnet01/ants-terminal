@@ -16,7 +16,8 @@ covers the two surfaces that have no other paired feature-test home:
   `requestAiTriage` (§ 2.4) — three call sites the owning spec requires to
   each surface the warning; grouped here because none of the three has an
   existing lane of its own to extend, and `AuditDialog` is a `QDialog` the
-  MCP-only `indie_review_dispatch` directory cannot reach.
+  MCP-only `indie_review_dispatch` directory cannot reach. INV-8 drives
+  `requestAiTriage`'s confirmation through a test hook.
 
 The other two surfaces the owning spec names — `LlmClient::plaintextPromptWarning`
 itself and `ReviewDialogBase::beginRound` — extend existing paired test
@@ -80,6 +81,14 @@ only where the owning spec § 2.1 states the text is stable enough to do so.
 - **INV-7** (ANTS-6644, regression) — a reply with `truncated` set leaves
   Insert Cmd disabled, though `ok` is true. Test:
   `Ants6644TruncatedReplyLeavesInsertOff`.
+- **INV-8** (ANTS-7250, regression) — `AuditDialog::requestAiTriage` with a
+  keyless remote plain-http endpoint asks a `QMessageBox::question` whose
+  text holds `LlmClient::plaintextPromptWarning`'s text, before sending.
+  No sends nothing; Yes sends. An https endpoint sends with no question.
+  Sent means a `QNetworkReply` exists under the dialog. Driven through
+  `AuditDialog::requestAiTriageForTest`, which renders the given results
+  first; a timer answers the modal. Test:
+  `Ants7250SingleTriageAsksBeforePlainHttp`.
 
 ## Test notes
 

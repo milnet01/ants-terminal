@@ -265,6 +265,13 @@ QList<AuditCheck> AuditDialog::checksForTest() const {
     return m_checks;
 }
 
+void AuditDialog::requestAiTriageForTest(const QList<CheckResult> &results,
+                                         const QString &dedupKey) {
+    m_completedResults = results;
+    renderResults();   // builds the key lookup a click relies on
+    requestAiTriage(dedupKey);
+}
+
 QString AuditDialog::claudeReviewHandoffForTest(const QList<CheckResult> &results) {
     m_completedResults = results;
     return claudeReviewHandoff();

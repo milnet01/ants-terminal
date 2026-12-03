@@ -213,6 +213,18 @@ void AuditDialog::requestAiTriage(const QString &dedupKey) {
     const QJsonObject body = triageRequestBody(model, sys, scrubbedUser.text);
 
     const QUrl endpointUrl = LlmClient::chatCompletionsUrl(endpoint);
+    // ANTS-5010 / ANTS-7250 — a keyless plain-http endpoint gets the finding
+    // unencrypted, so ask first, as the batch and debt paths do.
+    const QString plaintextWarning =
+        LlmClient::plaintextPromptWarning(endpointUrl.toString(), apiKey);
+    if (!plaintextWarning.isEmpty()
+        && QMessageBox::question(this, "AI triage",
+               QString("Send this finding to %1 for triage?\n\n")
+                       .arg(aiConfirmTarget(cfg))
+                   + plaintextWarning,
+               QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes)
+               != QMessageBox::Yes)
+        return;
     QNetworkReply *reply =
         postTriageRequest(endpointUrl, apiKey, body, /*timeoutMs=*/30000);
     if (!reply) return;
@@ -221,8 +233,6 @@ void AuditDialog::requestAiTriage(const QString &dedupKey) {
     // otherwise have no visible cause.
     // ANTS-5010 — the plain-http warning goes FIRST: m_statusLabel elides
     // from the right, so text appended at the end is the first cut.
-    const QString plaintextWarning =
-        LlmClient::plaintextPromptWarning(endpointUrl.toString(), apiKey);
     if (m_statusLabel)
         m_statusLabel->setFullText(
             (plaintextWarning.isEmpty()

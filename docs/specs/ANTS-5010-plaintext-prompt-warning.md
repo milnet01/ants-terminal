@@ -85,7 +85,10 @@ it on success.
   line, when it applies. They compute it from `Config::aiEndpoint()` and
   `Config::aiApiKey()`, the values the request uses. Choosing Yes still
   sends.
-- `AuditDialog::requestAiTriage` has no confirmation. It puts the warning
+- `AuditDialog::requestAiTriage` asks before sending when the warning
+  applies: a `QMessageBox::question` naming the target, then the warning
+  after a blank line. No sends nothing; Yes sends. With no warning it sends
+  at once. It also puts the warning
   first in its status text, ahead of "AI triage: querying <host>…":
   `m_statusLabel` is an `ElidedLabel` set to `Qt::ElideRight`, so text
   appended at the end is the first cut. The reply's own status text later
@@ -161,7 +164,8 @@ a port nothing listens on, so no request reaches a server.
 - `tests/features/llm_client` — INV-1, a table over the endpoint and key
   cases.
 - `tests/features/plaintext_prompt_warning` — new. INV-2 drives a real
-  `AiDialog`; INV-4 is a source-grep.
+  `AiDialog`; INV-4 is a source-grep, with `requestAiTriage`'s question
+  driven.
 - `tests/features/review_dialog_base` — INV-3, through the synchronous fake
   runner that `setJobRunner` installs.
 - `tests/features/indie_review_dispatch` — INV-5, a source-grep, because the
@@ -174,7 +178,7 @@ a port nothing listens on, so no request reaches a server.
 | INV-1 | `tests/features/llm_client`, a gtest table over the endpoint and key cases |
 | INV-2 | `tests/features/plaintext_prompt_warning`, a gtest that drives a real `AiDialog` |
 | INV-3 | `tests/features/review_dialog_base`, a gtest through the synchronous fake runner |
-| INV-4 | **Partial:** `tests/features/plaintext_prompt_warning`, a source-grep of the three bodies. It does not show the text reaching either confirmation box or the status line. |
+| INV-4 | **Partial:** `tests/features/plaintext_prompt_warning`, a source-grep of the three bodies, and `Ants7250SingleTriageAsksBeforePlainHttp` for `requestAiTriage`'s question. Nothing shows the text reaching the batch or debt confirmation box or the status line. |
 | INV-5 | **Partial:** `tests/features/indie_review_dispatch`, a source-grep of the handler body. No test produces the envelope, and whether `projectFields` keeps `warning` under `fields=` rests on ANTS-4698's own test. |
 
 ## 8. Cross-doc impact

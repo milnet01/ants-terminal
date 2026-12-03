@@ -54,6 +54,10 @@ public:
     // ANTS-6855 — the Review-with-Claude text for `results`, which replace
     // the completed results.
     QString claudeReviewHandoffForTest(const QList<CheckResult> &results);
+    // ANTS-7250 — renders `results` as the completed results, then runs
+    // requestAiTriage(dedupKey), as a click on a finding's triage link does.
+    void requestAiTriageForTest(const QList<CheckResult> &results,
+                                const QString &dedupKey);
 
     // ANTS-5084 — the changed files, and with includeLines the changed lines,
     // of the last `commits` commits, read from git. Touches no dialog state,

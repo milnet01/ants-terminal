@@ -15,17 +15,26 @@
 //       requestAiTriage each call LlmClient::plaintextPromptWarning.
 
 #include "aidialog.h"
+#include "auditdialog.h"
+#include "auditengine.h"
+#include "config.h"
 #include "llmclient.h"
 
 #include "../../_support/srcgrep.h"
+#include "../../_support/xdg_guard.h"
 
 #include <gtest/gtest.h>
 
+#include <QApplication>
 #include <QLineEdit>
+#include <QMessageBox>
+#include <QNetworkReply>
 #include <QPushButton>
 #include <QString>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QTextEdit>
+#include <QTimer>
 
 #ifndef ANTS_AUDITDIALOG_SOURCES
 #error "ANTS_AUDITDIALOG_SOURCES compile definition required"
@@ -381,4 +390,81 @@ TEST(PlaintextPromptWarning, Ants6644TruncatedReplyLeavesInsertOff) {
     emit client->finished(cut);
     EXPECT_FALSE(insertBtn->isEnabled())
         << "a reply cut at the size cap must not enable Insert Cmd";
+}
+
+// ANTS-7250 — INV-8: clicking one finding's triage link with a keyless
+// remote plain-http endpoint asks first, with the warning in the question;
+// No sends nothing, Yes sends. An https endpoint sends with no question.
+namespace {
+
+struct TriageClick {
+    bool asked = false;
+    QString question;
+    bool sent = false;
+};
+
+// Clicks one finding's triage link with `endpoint` configured, answering
+// any question with `answer`. A reply object under the dialog means the
+// POST went out.
+TriageClick clickTriage(const QString &endpoint, QMessageBox::StandardButton answer) {
+    TriageClick out;
+    ants_test::XdgGuard env;
+    QTemporaryDir configHome;
+    QTemporaryDir project;
+    if (!configHome.isValid() || !project.isValid()) return out;
+    env.setEnv("XDG_CONFIG_HOME", configHome.path().toUtf8());
+    Config cfg;
+    cfg.setAiEnabled(true);
+    cfg.setAiEndpoint(endpoint);
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+
+    CheckResult r;
+    r.checkId = QStringLiteral("secrets_scan");
+    r.checkName = QStringLiteral("Secrets");
+    Finding f;
+    f.checkId = r.checkId;
+    f.checkName = r.checkName;
+    f.message = QStringLiteral("possible key");
+    f.dedupKey = QStringLiteral("k1");
+    r.findings = {f};
+    r.findingCount = 1;
+
+    QTimer answerer;
+    answerer.setInterval(10);
+    QObject::connect(&answerer, &QTimer::timeout, [&]() {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box) return;
+        out.asked = true;
+        out.question = box->text();
+        if (QAbstractButton *b = box->button(answer)) b->click();
+    });
+    answerer.start();
+    dlg.requestAiTriageForTest({r}, f.dedupKey);
+    answerer.stop();
+    out.sent = !dlg.findChildren<QNetworkReply *>().isEmpty();
+    return out;
+}
+
+}  // namespace
+
+TEST(PlaintextPromptWarning, Ants7250SingleTriageAsksBeforePlainHttp) {
+    const QString host = QStringLiteral("192.0.2.1");   // TEST-NET-1 (RFC 5737)
+    const QString plain = QStringLiteral("http://%1/v1").arg(host);
+
+    const TriageClick no = clickTriage(plain, QMessageBox::No);
+    EXPECT_TRUE(no.asked)
+        << "a plain-http triage click must ask before sending";
+    EXPECT_FALSE(no.sent) << "answering No must send nothing";
+    EXPECT_TRUE(no.question.contains(expectedWarning(host)))
+        << "the question must carry the plain-http warning; it was:\n"
+        << no.question.toStdString();
+
+    const TriageClick yes = clickTriage(plain, QMessageBox::Yes);
+    EXPECT_TRUE(yes.asked);
+    EXPECT_TRUE(yes.sent) << "answering Yes must send the request";
+
+    const TriageClick https =
+        clickTriage(QStringLiteral("https://%1/v1").arg(host), QMessageBox::No);
+    EXPECT_FALSE(https.asked) << "an https triage click must not ask";
+    EXPECT_TRUE(https.sent) << "an https triage click must send at once";
 }

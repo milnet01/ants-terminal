@@ -819,6 +819,10 @@ for security-relevant changes.
 
 ### Security
 
+- **AI triage of a single audit finding now asks first when the AI endpoint uses unencrypted plain http** (ANTS-7250)
+  The question carries the same "Not encrypted" warning the batch and
+  debt triage questions show. Answering No sends nothing.
+
 - **The allowlist editor keeps rm, sudo and command-running wrappers such as env, nohup and xargs exact instead of widening them to any arguments, and a refused save says why.** (ANTS-7249)
 
 - **Release builds sign the self-update manifest in a separate job that downloads no build tools, so the signing key never shares a machine with them** (ANTS-7048)
