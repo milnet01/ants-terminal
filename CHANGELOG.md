@@ -41,6 +41,12 @@ for security-relevant changes.
 
 ### Changed
 
+- **roadmap_query mode:"report" now refuses query, kind, source and status filters instead of ignoring them.** (ANTS-5924)
+
+- **Test-result and audit caches cap how much they read from disk (8 MiB and 1 MiB), so an oversized cache file is refused.** (ANTS-6880)
+
+- **Every MCP tool's input schema now declares additionalProperties:false, so undeclared arguments are refused.** (ANTS-6888)
+
 - **The roadmap tools' status choices and the roadmap store's "open items" rule read the one shared list of roadmap statuses, so a new status reaches all of them at once.** (ANTS-6907)
 
 - **Ten places that shorten text, from the AI dialog's reply to clipboard pastes and CI annotations, now share one cut that never splits an emoji.** (ANTS-6905)
@@ -313,6 +319,28 @@ for security-relevant changes.
 - **Debt sweep's stale type-comment check, which could not report a name from any file its source index held and so never fired.** (ANTS-7231)
 
 ### Fixed
+
+- **roadmap_query run from a subfolder of an unmigrated project reads the project root's declared ID format.** (ANTS-5923)
+
+- **Closing the main window while an MCP verb is running no longer calls into an already-deleted remote-control server.** (ANTS-6941)
+
+- **doc_lint no longer reports invariant-number gaps that spec_lint accepts for specs numbered across siblings.** (ANTS-6944)
+
+- **changelog_log add_subsection and add_batch now report scrubbed_params when they remove leaked tool markup.** (ANTS-6946)
+
+- **session_message unknown_project refusals from send preview and outbox now carry the "session_message:" prefix.** (ANTS-6947)
+
+- **roadmap_log bundle_row's sorted insert keeps a table row's last cell when the row has no trailing pipe.** (ANTS-6949)
+
+- **roadmap_log create_section and bundle_row write replies now include the op, as the dry run does.** (ANTS-6950)
+
+- **roadmap_log flip dry run now reports note_scrubbed_params, post_bullets and the GFM format, matching the real write.** (ANTS-6952)
+
+- **Rich copy keeps combining marks (accents, joined emoji sequences), as plain copy does.** (ANTS-6968)
+
+- **PLUGINS.md Example 2 guards ants.get_output for plugins that lack the terminal.read grant.** (ANTS-7019)
+
+- **audit_run's paths description now says gitleaks and trivy ignore paths and still scan the whole tree.** (ANTS-7161)
 
 - **`project_layout` notices at once when `.ants/project.json` or a changelog it declares is edited, instead of serving the old answer for up to a week.** (ANTS-7049)
 
