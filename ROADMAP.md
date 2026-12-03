@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7801 -->
+<!-- ants-roadmap-id-high-water: ANTS=7802 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -125092,6 +125092,24 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Kind: feature.
   Source: user-request-2026-09-25.
   Lanes: claudeintegration, mcp, tokenusage.
+
+- 📋 [ANTS-7802] **ants-mcpd's usage snapshot becomes a documented file outside programs can read: parent pid, a client tag and tokens saved.**
+  Requested by the Hearth session (HRTH-0047), 2026-12-03. Hearth runs
+  Claude Code through the Agent SDK and wants live "tokens saved by Ants
+  verbs" per Claude Code session without reading config.json.
+  Base: ANTS-5311's snapshot, mcpd-usage/<pid>-<start-ms>.json, rewritten
+  at most every 2 s and at exit, lock held while the process lives.
+  Add: parent_pid (the Claude Code process), an optional client tag read
+  from an environment variable the launcher sets, and est_tokens_saved
+  in total and per project, so a reader needs no per-tool baselines.
+  Document the file as a read-only contract with a format number that
+  bumps on a breaking change, and say that Ants Terminal claims a dead
+  process's file, so a finished session's file goes away.
+  Hot reload: ants-mcpd only; a new build reaches each client on its
+  next reconnect. No terminal restart.
+  **Layman:** Lets another app, such as Hearth, show how many tokens the Ants tools saved in each Claude Code session.
+  Kind: feature.
+  Source: hearth-request-2026-12-03.
 
 ### 🎨 Claude Code integration platform — terminal-as-workshop for hooks / skills / sub-agents / MCP (user request 2026-05-07)
 
