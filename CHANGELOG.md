@@ -314,6 +314,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`project_layout` notices at once when `.ants/project.json` or a changelog it declares is edited, instead of serving the old answer for up to a week.** (ANTS-7049)
+
 - **When a queued model switch is dropped, hovering the model chip shows its suggestion and reason again instead of an empty tip.** (ANTS-7046)
 
 - **The grammar fetch script tells you to rerun with `--pin` when a manifest entry has no checksum, instead of reporting a mismatch against "null".** (ANTS-7051)

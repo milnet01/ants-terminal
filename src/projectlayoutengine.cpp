@@ -330,8 +330,10 @@ void scanRoadmap(const QString &cwd, RoadmapInfo &out,
 
 void scanChangelog(const QString &cwd, ChangelogInfo &out,
                    QStringList &probed, QStringList &discovered) {
-    // ANTS-2160 — a declared changelog in .ants/project.json wins.
+    // ANTS-2160 — a declared changelog in .ants/project.json wins. ANTS-7049 —
+    // probed as a declared roadmap is, so isStale() sees an edit to it.
     if (const auto cl = ProjectSettings::load(cwd).changelog) {
+        probed.append(*cl);
         const QFileInfo fi(cwd + QLatin1Char('/') + *cl);
         if (fi.isFile()) {
             out.path      = *cl;
@@ -533,6 +535,9 @@ LayoutEnvelope scanLayout(const QString &absoluteCwd) {
     env.rootCwd     = absoluteCwd;
     env.scannedAtMs = QDateTime::currentMSecsSinceEpoch();
     env.ttlDays     = kDefaultTtlDays;
+    // ANTS-7049 — the settings file the declared paths below come from, so
+    // pointing the project at another roadmap or changelog is a change.
+    env.probedPaths.append(QStringLiteral(".ants/project.json"));
     scanRoadmap(absoluteCwd, env.roadmap, env.probedPaths,
                 env.discovered);
     scanChangelog(absoluteCwd, env.changelog, env.probedPaths,

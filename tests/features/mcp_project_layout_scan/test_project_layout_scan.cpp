@@ -28,6 +28,15 @@ void writeFile(const QString &path, const QByteArray &body) {
     f.write(body);
 }
 
+// An hour-old modification time, so a backdated scan still sees the file as
+// unchanged and only the file a test edits afterwards can make it stale.
+void makeOld(const QString &path) {
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::ReadWrite));
+    ASSERT_TRUE(f.setFileTime(QDateTime::currentDateTime().addSecs(-3600),
+                              QFileDevice::FileModificationTime));
+}
+
 }  // namespace
 
 // INV-1 — empty project: scan returns mostly-empty envelope but
@@ -252,6 +261,38 @@ TEST(ProjectLayoutEngine, Ants6987IsStaleOnDeclaredRoadmapEdit) {
     EXPECT_FALSE(PLE::isStale(env, env.scannedAtMs + 5));
     env.scannedAtMs -= 2000;
     writeFile(td.path() + "/PLAN.md", "# Plan (edited)\n");
+    EXPECT_TRUE(PLE::isStale(env, QDateTime::currentMSecsSinceEpoch()));
+}
+
+// INV-3d (ANTS-7049) — a declared changelog is probed as the roadmap is.
+TEST(ProjectLayoutEngine, Ants7049IsStaleOnDeclaredChangelogEdit) {
+    QTemporaryDir td;
+    writeFile(td.path() + "/.ants/project.json", R"({"changelog": "NEWS.md"})");
+    writeFile(td.path() + "/NEWS.md", "# News\n");
+    makeOld(td.path() + "/.ants/project.json");
+    makeOld(td.path() + "/NEWS.md");
+    auto env = PLE::scanLayout(td.path());
+    ASSERT_EQ(env.changelog.path, QStringLiteral("NEWS.md"));
+    EXPECT_TRUE(env.probedPaths.contains(QStringLiteral("NEWS.md")));
+    EXPECT_FALSE(PLE::isStale(env, env.scannedAtMs + 5));
+    env.scannedAtMs -= 2000;
+    writeFile(td.path() + "/NEWS.md", "# News (edited)\n");
+    EXPECT_TRUE(PLE::isStale(env, QDateTime::currentMSecsSinceEpoch()));
+}
+
+// INV-3e (ANTS-7049) — .ants/project.json itself is probed, so pointing the
+// project at another roadmap or changelog refreshes the cache.
+TEST(ProjectLayoutEngine, Ants7049IsStaleOnProjectSettingsEdit) {
+    QTemporaryDir td;
+    writeFile(td.path() + "/.ants/project.json", R"({"roadmap": "PLAN.md"})");
+    writeFile(td.path() + "/PLAN.md", "# Plan\n");
+    makeOld(td.path() + "/.ants/project.json");
+    makeOld(td.path() + "/PLAN.md");
+    auto env = PLE::scanLayout(td.path());
+    env.scannedAtMs -= 2000;
+    EXPECT_FALSE(PLE::isStale(env, QDateTime::currentMSecsSinceEpoch()))
+        << "nothing edited yet";
+    writeFile(td.path() + "/.ants/project.json", R"({"roadmap": "OTHER.md"})");
     EXPECT_TRUE(PLE::isStale(env, QDateTime::currentMSecsSinceEpoch()));
 }
 
