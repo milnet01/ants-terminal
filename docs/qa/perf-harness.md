@@ -106,6 +106,7 @@ improve while the cache quietly stops working.
 | `bench_drift_lanes` | the four in-process audit lanes run on the GUI thread |
 | `bench_session_save` | `SessionManager::saveSession` on a full scrollback, split into `serialize()` and the write |
 | `bench_mcp_reply_tail` | each phase `finishToolDispatch` runs on the GUI thread for a large MCP reply |
+| `bench_quotation_walk` | `quotation_check` on a 16 MiB subject, with and without the nearest-occurrence walk |
 | `bench_resize_reflow` | `TerminalGrid::resize` reflowing a full 50k scrollback; the 1M case needs `ANTS_PERF_RESIZE_1M=1` |
 | `bench_scrollback_seek` | Shift+Home to the top of a full scrollback, then Shift+PageDown, each with its frame |
 | `bench_selection_copy` | a mouse-drag selection over the whole scrollback, then `selectedText()` and Ctrl+Shift+C |

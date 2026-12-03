@@ -2259,6 +2259,27 @@ if(ANTS_TESTS)
         LABELS "perf"
         TIMEOUT 300)
 
+    # bench_quotation_walk — wall time of quotation_check's nearest-occurrence
+    # walk on a subject at the verb's 16 MiB cap (ANTS-7052). Times the real
+    # QuotationCheck::run with and without a cited line, so the difference is
+    # the walk. Same --start-group link as bench_transcript_walk.
+    add_executable(bench_quotation_walk
+        tests/perf/bench_quotation_walk.cpp
+    )
+    target_link_libraries(bench_quotation_walk PRIVATE
+        -Wl,--start-group ${ANTS_FULL_STACK_LIBS} -Wl,--end-group
+        Qt6::Widgets Qt6::Core Qt6::Gui
+    )
+    target_include_directories(bench_quotation_walk PRIVATE src)
+    target_include_directories(bench_quotation_walk PRIVATE ${CMAKE_SOURCE_DIR}/tests/perf)
+    target_compile_options(bench_quotation_walk PRIVATE
+        -Wall -Wextra -Wpedantic -O2
+    )
+    add_test(NAME quotation_walk COMMAND bench_quotation_walk)
+    set_tests_properties(quotation_walk PROPERTIES
+        LABELS "perf"
+        TIMEOUT 300)
+
     # A benchmark that drives the real TerminalWidget, built as
     # bench_<name> and registered as ctest <name> under the `perf` label.
     #
