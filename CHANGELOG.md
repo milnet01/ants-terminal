@@ -320,6 +320,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Resizing the window keeps the background colour at the empty end of a line.** (ANTS-7235)
+  A full-width coloured bar stays one coloured line when the window narrows;
+  the colour stops at the window edge rather than wrapping onto a new line.
+
 - **roadmap_query run from a subfolder of an unmigrated project reads the project root's declared ID format.** (ANTS-5923)
 
 - **Closing the main window while an MCP verb is running no longer calls into an already-deleted remote-control server.** (ANTS-6941)

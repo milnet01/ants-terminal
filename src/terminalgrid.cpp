@@ -2879,7 +2879,7 @@ void TerminalGrid::resize(int rows, int cols) {
         std::vector<HyperlinkSpan> spans;
     };
 
-    auto joinLogical = [](auto &lines) {
+    auto joinLogical = [defaultBg = CellColor(m_defaultBg)](auto &lines) {
         std::vector<LogicalLine> out;
         LogicalLine cur;
         for (size_t i = 0; i < lines.size(); ++i) {
@@ -2898,8 +2898,10 @@ void TerminalGrid::resize(int rows, int cols) {
             // ANTS-5076 — trim only the row that ends a logical line. A
             // space in a soft-wrapped row's last column is content, and
             // dropping it glued the words either side together on re-wrap.
+            // ANTS-7235 — only plain blanks go; a coloured blank tail is kept,
+            // and rewrap stops it at the end of its row.
             if (!sl.softWrapped)
-                while (len > 0 && cells[len - 1].codepoint == ' ') --len;
+                while (len > 0 && isPlainBlank(cells[len - 1], defaultBg)) --len;
             int before = static_cast<int>(cur.cells.size());
             cur.cells.insert(cur.cells.end(), cells.begin(), cells.begin() + len);
             // Merge combining entries, shifted by the logical-line offset.
@@ -2950,6 +2952,13 @@ void TerminalGrid::resize(int rows, int cols) {
         }
         int pos = 0;
         int total = static_cast<int>(logical.cells.size());
+        // ANTS-7235 — a blank tail (kept only when coloured) fills out the row
+        // its text ends on, and never starts a row of its own.
+        int contentEnd = total;
+        while (contentEnd > 0 && logical.cells[contentEnd - 1].codepoint == ' '
+               && !logical.cells[contentEnd - 1].isWideChar
+               && !logical.cells[contentEnd - 1].isWideCont)
+            --contentEnd;
         while (pos < total) {
             int chunk = std::min(cols, total - pos);
             // ANTS-1203 — never split a wide character across a wrap.
@@ -2994,8 +3003,10 @@ void TerminalGrid::resize(int rows, int cols) {
             }
             if (rowStarts) rowStarts->push_back(pos);
             pos += chunk;
-            tl.softWrapped = (pos < total);
+            const bool lastRow = pos >= total || pos >= contentEnd;
+            tl.softWrapped = !lastRow;
             out.push_back(std::move(tl));
+            if (lastRow) break;
         }
     };
 

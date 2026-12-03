@@ -48,3 +48,31 @@ TEST(GridReflowWrappedSpaces, LogicalLineTailStillTrimmed) {
     h.grid.resize(5, 5);
     EXPECT_EQ(h.grid.cellAt(1, 0).codepoint, static_cast<uint32_t>('c'));
 }
+
+// INV-3 — a coloured blank row keeps its colour, and stays one row.
+TEST(GridReflowWrappedSpaces, ColouredBlankRowKeepsColour) {
+    std::setlocale(LC_CTYPE, "");
+    Harness h(5, 10);
+    h.feed("\x1b[44m\x1b[2K\x1b[0m\r\nx");
+    const auto blue = h.grid.cellAt(0, 9).attrs.bg;
+    ASSERT_NE(blue, h.grid.cellAt(4, 9).attrs.bg);
+    h.grid.resize(5, 5);
+    for (int c = 0; c < 5; ++c)
+        EXPECT_EQ(h.grid.cellAt(0, c).attrs.bg, blue) << "col " << c;
+    EXPECT_EQ(h.grid.cellAt(1, 0).codepoint, static_cast<uint32_t>('x'));
+}
+
+// INV-3 — a coloured tail after text keeps its colour up to the row's end,
+// and never spills onto a new row.
+TEST(GridReflowWrappedSpaces, ColouredTailStopsAtRowEnd) {
+    std::setlocale(LC_CTYPE, "");
+    Harness h(5, 10);
+    h.feed("ab\x1b[44m\x1b[K\x1b[0m\r\ncd");
+    const auto blue = h.grid.cellAt(0, 9).attrs.bg;
+    ASSERT_NE(blue, h.grid.cellAt(4, 9).attrs.bg);
+    h.grid.resize(5, 5);
+    EXPECT_EQ(rowText(h.grid, 0, 2), "ab");
+    for (int c = 2; c < 5; ++c)
+        EXPECT_EQ(h.grid.cellAt(0, c).attrs.bg, blue) << "col " << c;
+    EXPECT_EQ(h.grid.cellAt(1, 0).codepoint, static_cast<uint32_t>('c'));
+}
