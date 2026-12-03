@@ -103282,7 +103282,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: security.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7803] **Keep the OSC 133 key out of a shell trace while the integration file is being sourced.**
+- ✅ [ANTS-7803] **Keep the OSC 133 key out of a shell trace while the integration file is being sourced.**
   Found while fixing ANTS-7252 (2026-12-03). With tracing already on when
   ants-osc133.bash is sourced, the key prints twice at load: the
   `__ants_osc133_key="${ANTS_OSC133_KEY:-}"` assignment and the
