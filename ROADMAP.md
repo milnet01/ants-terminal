@@ -139564,7 +139564,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Kind: implement.
   Source: regression.
 
-- 📋 [ANTS-1153] **Fresh-eyes audit of the feature-test corpus.**
+- ✅ [ANTS-1153] **Fresh-eyes audit of the feature-test corpus.**
   ~190 feature tests live in `tests/features/`; many were written
   alongside their fix and source-grep the exact body of the patch
   rather than the behavioural contract the spec promises. As the
@@ -139591,6 +139591,8 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   against, so the audit is materially larger than its estimate.
   Re-confirmed (2026-10-15, user): stays deferred until the fix queue is
   near empty.
+  Closed (2026-12-03): done by the 2026-12-03 full review's review-tests run (.indie-review/reports-2026-12-03-full/review-tests/). Its 83 feature lanes read every tests/features test file beside its spec.md, and flagged tests that pin code text (themes 1, 3, 7), spec invariants no test checks ([extra 1.3]) and tests no longer needed ([extra 1.1]). The fixes are the "Review type: Test" items in fix-plan-oldest-first.md.
+  Release note (2026-12-03): no CHANGELOG entry, deliberately — an audit, with no user-visible change.
   Source: user-2026-05-02.
 
 - 📋 [ANTS-1086] **Documentation pass.**
