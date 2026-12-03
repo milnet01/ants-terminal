@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7800 -->
+<!-- ants-roadmap-id-high-water: ANTS=7801 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -104607,6 +104607,30 @@ keeps the reviewer's remedy, which is a claim to check before building.
   the D exit code; a bash test with a PS1-rebuilding PROMPT_COMMAND shows
   whether B is emitted.
   **Layman:** Two possible glitches in how the shell tells the terminal about commands are unconfirmed: a wrong exit code in zsh and a missing marker with prompt themes in bash. Each needs checking before any fix.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7801] **Give audit_falsepos_log a batch op and make skipped[] index keys consistent across roadmap_log batch ops.**
+  Review type: Codebase.
+  Area: mcp-review-verbs / mcp-roadmap-batch; problem type: Ants MCP verb
+  gap found while filing the 2026-12-03 review.
+  Findings:
+  - audit_falsepos_log appends one record per call; logging 185 dismissals
+    hit the 60 calls/min cap (rate_limited, retry_after_ms≈47 s) and took ~4
+    minutes — fix: add an op that appends an array of records in one atomic
+    write.
+  - roadmap_log append_batch reports a refused bullet as
+    skipped[].bullet_index while annotate_batch uses
+    skipped[].locator_index; a caller mapping returned ids back to inputs
+    mis-assigned ids — fix: one key name (or both) across every *_batch op,
+    documented in the schema.
+  - annotate_batch refuses a second locator for the same item
+    (duplicate_locator) instead of appending both notes — fix: merge the
+    notes, or say so in the op description.
+  How to prove: feature tests — a batch falsepos append of N records
+  writes N lines in one call; append_batch and annotate_batch skipped[]
+  rows carry the same index key.
+  **Layman:** Recording many dismissed review findings took 185 separate calls and hit the rate limit; one batch call would do it, and the batch tools should name failed entries the same way.
   Kind: fix.
   Source: full-review-2026-12-03.
 
