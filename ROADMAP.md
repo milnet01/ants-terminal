@@ -94753,7 +94753,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: self-found-2026-11-18.
   Lanes: git_state.
 
-- 💭 [ANTS-7158] **doc_symbols reports a bare ALL_CAPS or outside-library name it cannot find as a candidate, not a finding.**
+- ✅ [ANTS-7158] **doc_symbols reports a bare ALL_CAPS or outside-library name it cannot find as a candidate, not a finding.**
   The reporter's second remedy on ANTS-6834 (Album_Builder 2026-11-18).
   ANTS-6834 shipped the first: a name a tracked non-code file writes is
   referenced. Names in no tracked file (SSL_CERT_FILE,
