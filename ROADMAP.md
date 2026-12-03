@@ -125107,6 +125107,12 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   process's file, so a finished session's file goes away.
   Hot reload: ants-mcpd only; a new build reaches each client on its
   next reconnect. No terminal restart.
+  Hearth answers (2026-12-03): env var ANTS_CLIENT_TAG, set to Hearth's
+  session UUID; Hearth will check live that Claude Code passes it to
+  stdio MCP servers and report if not. A session total is enough; no
+  per-project figure needed. Hearth reads live files only, never
+  .claimed-*, and refuses an unknown format number. Message hearth-a7
+  when this ships.
   **Layman:** Lets another app, such as Hearth, show how many tokens the Ants tools saved in each Claude Code session.
   Kind: feature.
   Source: hearth-request-2026-12-03.
