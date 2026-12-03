@@ -1911,9 +1911,7 @@ void MainWindow::openClaudeAllowlistDialog(const QString &prefillRule) {
             showStatusMessage(
                 QString("Rule added to allowlist → %1").arg(settingsPath), 5000);
         } else {
-            showStatusMessage(
-                QString("Could not write allowlist: %1 (check permissions)").arg(settingsPath),
-                8000);
+            showStatusMessage(m_claudeDialog->saveError(), 8000);
         }
     }
     m_claudeDialog->show();

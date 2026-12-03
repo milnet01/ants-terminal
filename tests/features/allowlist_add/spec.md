@@ -10,8 +10,8 @@ scraping, produce a canonical form that matches Claude Code's
 
 - `Bash(<cmd-pattern>)` where `<cmd-pattern>` uses spaces (not colons)
   to separate positional args/globs — `Bash(git:*)` → `Bash(git *)`.
-- Bare single-word commands expand to `Bash(<cmd> *)` (except `make` and
-  `env` which often run with no args).
+- Bare single-word commands expand to `Bash(<cmd> *)`, except `make` and
+  every command on the safety denylist (§ B), which stay bare.
 - Bare `sudo <cmd>` invocations convert to the SUDO_ASKPASS form used by
   this project's workflow: `Bash(SUDO_ASKPASS=… sudo -A <cmd>)`.
 - `Read(/abs/path)` / `Write` / `Edit` get the `//` absolute-path prefix
@@ -36,8 +36,10 @@ pattern. Return an empty string when no sensible generalisation applies
   -A <cmd> *)`.
 - `Bash(<cmd> …)` → `Bash(<cmd> *)` for a plain single-command rule.
 - **Safety denylist:** NEVER auto-generalise `rm`, `sudo` (bare, not
-  the SUDO_ASKPASS form), or any command starting with `SUDO`
-  (keep specific so users review destructive patterns explicitly).
+  the SUDO_ASKPASS form), a wrapper that runs its arguments as a command
+  (`env`, `exec`, `eval`, `command`, `nice`, `nohup`, `setsid`,
+  `stdbuf`, `time`, `timeout`, `xargs`), or any command starting with
+  `SUDO` (keep specific so users review destructive patterns explicitly).
   Return empty for these. The same holds for the command after
   `SUDO_ASKPASS=… sudo -A`: `rm`, a shell, an interpreter or `env`
   (by name, with or without a path) is never widened to `*` (ANTS-6435).
@@ -170,7 +172,11 @@ wildcard, never as the literal character.
 ### In scope
 - `normalizeRule` contract for every documented input form.
 - `generalizeRule` contract for single-command, `&&`, `;`, `|`, `||`
-  patterns, and the safety denylist (`rm`, bare `sudo`, `SUDO_*`).
+  patterns, and the safety denylist (`rm`, bare `sudo`, the wrappers,
+  `SUDO_*`).
+- A refused save names its reason in the dialog: another writer holding
+  the lock, or a file that is not valid JSON, is not reported as a
+  permissions problem.
 - `ruleSubsumes` contract for simple-vs-simple, simple-vs-compound
   (including the 0.6.22-era reproduction where `Bash(make *)` was
   wrongly reported as subsuming a pipe+&& chain), and compound-broad

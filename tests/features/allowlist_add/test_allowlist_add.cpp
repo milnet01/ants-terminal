@@ -20,11 +20,13 @@
 // Exit 0 = all assertions hold. Non-zero = regression.
 
 #include "claudeallowlist.h"
+#include "configbackup.h"
 #include "../../_support/srcgrep.h"
 
 #include <gtest/gtest.h>
 #include <QApplication>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
@@ -52,6 +54,10 @@ const NormCase kNormalize[] = {
     {"bare-single-word",     "Bash(git)",                  "Bash(git *)"},
     {"bare-make-kept",       "Bash(make)",                 "Bash(make)"},
     {"bare-env-kept",        "Bash(env)",                  "Bash(env)"},
+    // ANTS-7249 — a dangerous command stays bare: `rm *` deletes anything.
+    {"bare-rm-kept",         "Bash(rm)",                   "Bash(rm)"},
+    {"bare-sudo-kept",       "Bash(sudo)",                 "Bash(sudo)"},
+    {"bare-xargs-kept",      "Bash(xargs)",                "Bash(xargs)"},
     {"webfetch-add-domain",  "WebFetch(example.com)",      "WebFetch(domain:example.com)"},
     {"read-add-slashslash",  "Read(/etc/passwd)",          "Read(//etc/passwd)"},
     {"write-add-slashslash", "Write(/tmp/x)",              "Write(//tmp/x)"},
@@ -75,6 +81,11 @@ const GenCase kGeneralize[] = {
     {"rm-denylist",          "Bash(rm -rf /tmp/foo)",              ""},
     {"bare-sudo-denylist",   "Bash(sudo apt install foo)",         ""},
     {"SUDO_OTHER-denylist",  "Bash(SUDO_OTHER=x do-thing arg)",    ""},
+    // ANTS-7249 — a wrapper that runs its arguments as a command: `env *`
+    // or `nohup *` would allow any command at all.
+    {"env-led-denylist",     "Bash(env FOO=1 make)",               ""},
+    {"nohup-denylist",       "Bash(nohup ./server --port 1)",      ""},
+    {"xargs-in-pipe",        "Bash(ls | xargs echo)",              ""},
 
     // SUDO_ASKPASS — specific form.
     {"sudo-askpass-specific",
@@ -570,6 +581,47 @@ TEST(AllowlistAdd, AddedHintNamesRealButtonAndHidesOnReopen) {
     ASSERT_TRUE(dir.isValid());
     dlg.setSettingsPath(dir.filePath(QStringLiteral("settings.local.json")));
     EXPECT_TRUE(hint->isHidden()) << "a reopened dialog shows an empty hint row";
+}
+
+// ANTS-7249 — a refused save says why, not "check permissions" for every
+// refusal. Pressing Apply shows the reason in the dialog's hint row.
+static QString applyAndReadHint(ClaudeAllowlistDialog &dlg) {
+    auto *box = dlg.findChild<QDialogButtonBox *>();
+    if (!box || !box->button(QDialogButtonBox::Apply)) return {};
+    box->button(QDialogButtonBox::Apply)->click();
+    QString shown;
+    for (const QLabel *l : dlg.findChildren<QLabel *>())
+        if (!l->isHidden() && l->text().contains(QLatin1String("settings.local.json")))
+            shown = l->text();
+    return shown;
+}
+
+TEST(AllowlistAdd, SaveFailureSaysWhy) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("settings.local.json"));
+
+    {   // Another writer holds the lock past the wait.
+        ClaudeAllowlistDialog dlg;
+        dlg.setSettingsPath(path);
+        ConfigWriteLock held(path);
+        ASSERT_TRUE(held.acquired());
+        const QString hint = applyAndReadHint(dlg);
+        EXPECT_TRUE(hint.contains(QLatin1String("another program"), Qt::CaseInsensitive))
+            << qPrintable(hint);
+        EXPECT_FALSE(hint.contains(QLatin1String("permissions"))) << qPrintable(hint);
+    }
+    {   // The file is not JSON: it is copied aside and the save refused.
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("{ not json");
+        f.close();
+        ClaudeAllowlistDialog dlg;
+        dlg.setSettingsPath(path);
+        const QString hint = applyAndReadHint(dlg);
+        EXPECT_TRUE(hint.contains(QLatin1String("not valid JSON"))) << qPrintable(hint);
+        EXPECT_FALSE(hint.contains(QLatin1String("permissions"))) << qPrintable(hint);
+    }
 }
 
 TEST(AllowlistAdd, Main) {

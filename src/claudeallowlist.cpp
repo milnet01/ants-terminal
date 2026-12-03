@@ -32,9 +32,20 @@ QString envWildcardHint(const QString &variable) {
 
 // Commands the dialog never widens to `cmd *` and never pairs with a
 // `cd * && cmd *` companion: an over-broad rm or sudo rule is one click from
-// granting too much. Under sudo, generalizeRule() refuses a wider set.
+// granting too much, and each wrapper here runs its arguments as a command,
+// so `env *` would allow any command at all (ANTS-7249). Under sudo,
+// generalizeRule() refuses a wider set.
 bool isDangerousCommand(const QString &cmd) {
-    return cmd == QLatin1String("rm") || cmd == QLatin1String("sudo");
+    static const QStringList kDangerous = {
+        QStringLiteral("rm"),      QStringLiteral("sudo"),
+        QStringLiteral("env"),     QStringLiteral("exec"),
+        QStringLiteral("eval"),    QStringLiteral("command"),
+        QStringLiteral("nice"),    QStringLiteral("nohup"),
+        QStringLiteral("setsid"),  QStringLiteral("stdbuf"),
+        QStringLiteral("time"),    QStringLiteral("timeout"),
+        QStringLiteral("xargs"),
+    };
+    return kDangerous.contains(cmd);
 }
 
 }  // namespace
@@ -160,9 +171,7 @@ ClaudeAllowlistDialog::ClaudeAllowlistDialog(QWidget *parent) : QDialog(parent) 
         this);
     connect(dialogBtns, &QDialogButtonBox::accepted, this, [this]() {
         if (!saveSettings()) {
-            showValidationHint(
-                QStringLiteral("Save failed — check permissions on %1").arg(m_settingsPath),
-                /*isError=*/true);
+            showValidationHint(m_saveError, /*isError=*/true);
             return;  // Don't accept() a failed save — user keeps the dialog open to retry
         }
         accept();
@@ -271,11 +280,18 @@ void ClaudeAllowlistDialog::loadSettings() {
 }
 
 bool ClaudeAllowlistDialog::saveSettings() {
-    if (m_settingsPath.isEmpty()) return false;
+    m_saveError.clear();
+    if (m_settingsPath.isEmpty()) {
+        m_saveError = QStringLiteral("Save failed: no settings file is set.");
+        return false;
+    }
 
     // Create .claude directory if needed; the lock file lives in it.
-    if (!QDir().mkpath(QFileInfo(m_settingsPath).absolutePath()))
+    if (!QDir().mkpath(QFileInfo(m_settingsPath).absolutePath())) {
+        m_saveError = QStringLiteral("Save failed: could not create the folder for %1.")
+                          .arg(m_settingsPath);
         return false;
+    }
 
     // Serialize against concurrent writers. The hook installers in
     // claudesetup.cpp write the same file; an Allowlist save racing a hook
@@ -288,6 +304,8 @@ bool ClaudeAllowlistDialog::saveSettings() {
                  "allowlist saveSettings: could not acquire write lock on %s "
                  "within 5 s — refusing to save (another writer is active)",
                  qUtf8Printable(m_settingsPath));
+        m_saveError = QStringLiteral("Not saved: another program is writing %1. "
+                                     "Try again in a moment.").arg(m_settingsPath);
         return false;
     }
 
@@ -307,6 +325,8 @@ bool ClaudeAllowlistDialog::saveSettings() {
                          "read — refusing to save (would risk clobbering "
                          "non-permission keys)",
                          qUtf8Printable(m_settingsPath));
+                m_saveError = QStringLiteral("Not saved: %1 cannot be read. "
+                                             "Check its permissions.").arg(m_settingsPath);
                 return false;
             }
             const QByteArray raw = file.readAll();
@@ -326,6 +346,13 @@ bool ClaudeAllowlistDialog::saveSettings() {
                          qUtf8Printable(backup.isEmpty()
                                         ? QStringLiteral("(backup FAILED)")
                                         : backup));
+                m_saveError = backup.isEmpty()
+                    ? QStringLiteral("Not saved: %1 is not valid JSON, and a copy "
+                                     "could not be made. Fix or remove it, then "
+                                     "save again.").arg(m_settingsPath)
+                    : QStringLiteral("Not saved: %1 is not valid JSON. A copy is "
+                                     "at %2. Fix or remove it, then save again.")
+                          .arg(m_settingsPath, backup);
                 return false;
             }
         }
@@ -360,6 +387,9 @@ bool ClaudeAllowlistDialog::saveSettings() {
     // (Claude Code bearer tokens in ~/.claude/settings.json); a
     // world-readable final file on those filesystems would leak them
     // to any UID on the host. Post-commit chmod closes the gap.
+    m_saveError = QStringLiteral("Save failed: could not write %1. Check its "
+                                 "permissions and free disk space.")
+                      .arg(m_settingsPath);  // cleared once the write lands
     QSaveFile file(m_settingsPath);
     if (!file.open(QIODevice::WriteOnly)) return false;
     // ANTS-2205 — this file can hold Claude Code bearer tokens; a failed chmod
@@ -376,6 +406,7 @@ bool ClaudeAllowlistDialog::saveSettings() {
         return false;
     }
     if (!file.commit()) return false;
+    m_saveError.clear();
     if (!setOwnerOnlyPerms(m_settingsPath))
         qWarning() << "ClaudeAllowlist: failed to set owner-only perms on"
                    << m_settingsPath << "(tokens may be world-readable)";
@@ -428,10 +459,10 @@ QString ClaudeAllowlistDialog::normalizeRule(const QString &raw) {
     m = bashNoWild.match(rule);
     if (m.hasMatch()) {
         QString cmd = m.captured(1);
-        // Two stay bare, because the wildcard would allow far more than the
-        // user named: `env *` runs any command, and `make *` any target or
-        // makefile, where bare `make` builds only the default target.
-        if (cmd != "make" && cmd != "env") {
+        // A dangerous command stays bare (isDangerousCommand), and so does
+        // make: `make *` runs any target or makefile, where bare `make`
+        // builds only the default target.
+        if (cmd != "make" && !isDangerousCommand(cmd)) {
             rule = QStringLiteral("Bash(") + cmd + " *)";
         }
     }
@@ -820,8 +851,6 @@ void ClaudeAllowlistDialog::onApply() {
     if (saveSettings()) {
         showValidationHint(QStringLiteral("Saved."), /*isError=*/false);
     } else {
-        showValidationHint(
-            QStringLiteral("Save failed — check permissions on %1").arg(m_settingsPath),
-            /*isError=*/true);
+        showValidationHint(m_saveError, /*isError=*/true);
     }
 }

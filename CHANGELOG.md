@@ -819,6 +819,8 @@ for security-relevant changes.
 
 ### Security
 
+- **The allowlist editor keeps rm, sudo and command-running wrappers such as env, nohup and xargs exact instead of widening them to any arguments, and a refused save says why.** (ANTS-7249)
+
 - **Release builds sign the self-update manifest in a separate job that downloads no build tools, so the signing key never shares a machine with them** (ANTS-7048)
 
 - **read_region and read_log hide a private key whose BEGIN line also holds an earlier, complete key, and show the line after a key that ends with a second complete key** (ANTS-7146)

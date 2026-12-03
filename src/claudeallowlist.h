@@ -18,12 +18,11 @@ public:
 
     void setSettingsPath(const QString &path);
     void prefillRule(const QString &rule);
-    // Returns true on successful write, false on any failure (path empty,
-    // mkdir failed, open/write/commit failed). Caller is responsible for
-    // surfacing the error to the user — the dialog previously swallowed
-    // every failure mode silently, making the "Add to allowlist" button
-    // appear to do nothing when the settings file wasn't writable.
+    // Returns true on a successful write. On false, saveError() says why in
+    // a sentence the caller shows the user: no path, no folder, the lock held
+    // by another writer, an unreadable or invalid file, or a failed write.
     bool saveSettings();
+    QString saveError() const { return m_saveError; }
 
     // Rule normalization (public so mainwindow can pre-process rules)
     static QString normalizeRule(const QString &raw);
@@ -73,4 +72,5 @@ private:
     QLabel *m_validationLabel = nullptr;
 
     QString m_settingsPath;
+    QString m_saveError;  // why the last saveSettings() refused
 };
