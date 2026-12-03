@@ -43,6 +43,9 @@ for security-relevant changes.
 
 ### Changed
 
+- **A commit can no longer add a line-number citation to a spec or standard** (ANTS-3647)
+  The pre-commit hook runs `tools/check-line-citations.sh`, which refuses a new `path:line` citation in `docs/specs/` or `docs/standards/` and asks for the symbol instead. Citations already there stay until their spec is next edited.
+
 - **git_state rename_sweep over the whole tree skips bundled third-party code marked linguist-vendored, says it did, and searches it with include_vendored:true.** (ANTS-7160)
 
 - **Nine MCP tool selection hints now say when to pick the tool, name the sibling to use instead, and back any cost claim with a number or a comparison; a test keeps cost claims measurable.** (ANTS-1898)

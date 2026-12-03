@@ -124140,7 +124140,7 @@ documentation.md gained § 1.6 (concise over complete-sounding) and § 1.7 (cite
 symbols, not line numbers), and § 1.5's one-source-of-truth rule was broadened
 to apply within a document. Follow-on work from that change.
 
-- 📋 [ANTS-3647] **Sweep live `file:line` citations in docs/ onto symbol references (documentation.md § 1.7).**
+- ✅ [ANTS-3647] **Sweep live `file:line` citations in docs/ onto symbol references (documentation.md § 1.7).**
   1,956 `path:line` tokens across 167 files under docs/ (measured
   2026-07-26, `workspace_search count_only`). Most are EXEMPT: cold-eyes
   loop logs, `Resolved (date):` notes and dated measurements are frozen
@@ -124167,6 +124167,14 @@ to apply within a document. Follow-on work from that change.
   The instrument this item names, doc_citations, was used to confirm the result. It also surfaced a defect of its own — ANTS-4923, a bare `:NNNN` continuation inheriting the wrong path and being reported out_of_range against a file that was never cited.
 
   The rest of this item stands unchanged: in-range-but-drifted citations still need a read each, and remain per-file on next touch.
+  Shipped 2026-12-03 (46e35d32), scoped by the user the same day to a
+  guard plus the standards docs; the older specs are not bulk-swept.
+  `tools/check-line-citations.sh`, run by `tools/hooks/pre-commit`,
+  refuses a commit adding a `path:line` citation to docs/specs/ or
+  docs/standards/ (doc-examples and MIRROR passages skipped). Existing
+  citations convert when their spec is next edited. test-audit-resume.md
+  now cites `computeToken()` and `g_partitionCache`. Test:
+  tests/features/check_line_citations.
 
 ### 💸 Review-loop token savings — subagent read dedup (user request 2026-07-16)
 
