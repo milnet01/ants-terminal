@@ -336,6 +336,25 @@ QJsonDocument clAtomicWrite(const QString &path, const QByteArray &utf8) {
     return {};
 }
 
+// ANTS-6892 — a writing op's last step, after its shared reply fields. A dry
+// run adds `dry_run` and the would-be file size as `bytes`; a write saves the
+// file and adds its byte counts (ANTS-3723). Returns the reply, or the refusal
+// when the write fails.
+QJsonDocument clPreviewOrWrite(QJsonObject &out, const QString &clPath,
+                               const QString &markdown, bool dryRun) {
+    const QByteArray utf8 = markdown.toUtf8();
+    if (dryRun) {
+        out["dry_run"] = true;
+        out["bytes"]   = static_cast<qint64>(utf8.size());
+        return QJsonDocument(out);
+    }
+    const qint64 before = QFileInfo(clPath).size();
+    if (const QJsonDocument e = clAtomicWrite(clPath, utf8); !e.isNull())
+        return e;
+    rcSetWriteBytes(out, before, static_cast<qint64>(utf8.size()));
+    return QJsonDocument(out);
+}
+
 // Every changelog_log op's opening: caller_cwd to a canonical root, then
 // the CHANGELOG.md to write, or the refusal to send (a null document on
 // success). An explicit `path` reaches a nested changelog (ANTS-4812).
@@ -425,19 +444,8 @@ QJsonDocument clAmend(const QJsonObject &req, const QString &clPath, bool dryRun
         out["line_texts"] = QJsonArray::fromStringList(res.lineTexts);
     clSetScrubbed(out, scrubbed);
 
-    const QByteArray utf8 = res.markdown.toUtf8();
-    if (dryRun) {
-        out["dry_run"] = true;
-        out["bytes"]   = static_cast<qint64>(utf8.size());
-        return QJsonDocument(out);
-    }
-    if (res.changed) {
-        const qint64 before = QFileInfo(clPath).size();
-        if (const QJsonDocument e = clAtomicWrite(clPath, utf8); !e.isNull())
-            return e;
-        rcSetWriteBytes(out, before, static_cast<qint64>(utf8.size()));
-    }
-    return QJsonDocument(out);
+    if (!dryRun && !res.changed) return QJsonDocument(out);
+    return clPreviewOrWrite(out, clPath, res.markdown, dryRun);
 }
 
 }  // namespace
@@ -1009,23 +1017,14 @@ QJsonDocument RemoteControl::cmdChangelogLog(const QJsonObject &req) {
         if (res.malformed_section)
             out["advisory"] = proseAdvisory(res.malformed_line);
 
-        // dry_run, or an already-canonical section, both write nothing.
-        if (dryRun || !res.changed) {
+        // An already-canonical section writes nothing.
+        if (!dryRun && !res.changed) {
             out["bytes"] = static_cast<qint64>(res.markdown.toUtf8().size());
-            if (dryRun) out["dry_run"] = true;
             return QJsonDocument(out);
         }
-
-        const qint64 clBefore = QFileInfo(clPath).size();   // ANTS-3723
-        const QByteArray utf8 = res.markdown.toUtf8();
-        if (const QJsonDocument e = clAtomicWrite(clPath, utf8); !e.isNull())
-            return e;
-        // ANTS-3723 — a reorder adds no content, so the honest delta is 0;
-        // `file_bytes` carries the size the old field used to report.
-        // (A fold adds the two indent spaces per relocated line, so a
-        // prose-relocating normalize reports a small positive delta.)
-        rcSetWriteBytes(out, clBefore, static_cast<qint64>(utf8.size()));
-        return QJsonDocument(out);
+        // ANTS-3723 — a reorder adds no content, so its bytes_written is 0; a
+        // fold adds two indent spaces per relocated line, so a small positive.
+        return clPreviewOrWrite(out, clPath, res.markdown, dryRun);
     }
 
     // ANTS-4363 — op:"release": CLOSE `## [Unreleased]` into a version block
@@ -1129,21 +1128,8 @@ QJsonDocument RemoteControl::cmdChangelogLog(const QJsonObject &req) {
             }
         }
 
-        if (dryRun) {
-            out["dry_run"] = true;
-            out["written"] = false;
-            out["bytes"]   =
-                static_cast<qint64>(res.markdown.toUtf8().size());
-            return QJsonDocument(out);
-        }
-
-        const qint64 clBefore = QFileInfo(clPath).size();
-        const QByteArray utf8 = res.markdown.toUtf8();
-        if (const QJsonDocument e = clAtomicWrite(clPath, utf8); !e.isNull())
-            return e;
-        out["written"]       = true;
-        rcSetWriteBytes(out, clBefore, static_cast<qint64>(utf8.size()));
-        return QJsonDocument(out);
+        out["written"] = !dryRun;
+        return clPreviewOrWrite(out, clPath, res.markdown, dryRun);
     }
 
     // ANTS-3584 — op:"add_subsection": write a DATED feature-grouped block
@@ -1229,19 +1215,8 @@ QJsonDocument RemoteControl::cmdChangelogLog(const QJsonObject &req) {
         out["heading"]  = heading;
         out["line"]     = res.line;
         clSetScrubbed(out, scrubbed);
-        if (dryRun) {
-            out["dry_run"] = true;
-            out["written"] = false;
-            out["bytes"]   = static_cast<qint64>(res.markdown.toUtf8().size());
-            return QJsonDocument(out);
-        }
-
-        const qint64 clBefore = QFileInfo(clPath).size();   // ANTS-3723
-        const QByteArray utf8 = res.markdown.toUtf8();
-        if (const QJsonDocument e = clAtomicWrite(clPath, utf8); !e.isNull())
-            return e;
-        rcSetWriteBytes(out, clBefore, static_cast<qint64>(utf8.size()));
-        return QJsonDocument(out);
+        if (dryRun) out["written"] = false;
+        return clPreviewOrWrite(out, clPath, res.markdown, dryRun);
     }
 
     // Resolve summary / body / id / category by mode.
@@ -1411,21 +1386,7 @@ QJsonDocument RemoteControl::cmdChangelogLog(const QJsonObject &req) {
             res.malformed_line, /*plural=*/false, /*applied=*/!dryRun);
     }
     clSetScrubbed(out, scrubbed);
-
-    // ANTS-2136 — dry_run: return the resolved insert preview without
-    // writing CHANGELOG.md. `bytes` is the would-be file size.
-    if (dryRun) {
-        out["dry_run"] = true;
-        out["bytes"]   = static_cast<qint64>(res.markdown.toUtf8().size());
-        return QJsonDocument(out);
-    }
-
-    const qint64 clBefore = QFileInfo(clPath).size();   // ANTS-3723
-    const QByteArray utf8 = res.markdown.toUtf8();
-    if (const QJsonDocument e = clAtomicWrite(clPath, utf8); !e.isNull())
-        return e;
-    rcSetWriteBytes(out, clBefore, static_cast<qint64>(utf8.size()));
-    return QJsonDocument(out);
+    return clPreviewOrWrite(out, clPath, res.markdown, dryRun);  // ANTS-2136
 }
 
 namespace rcdetail {

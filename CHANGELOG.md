@@ -41,6 +41,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`changelog_log`'s writing ops finish through one step that either previews the new file size or saves the file and reports its byte change.** (ANTS-6892)
+
 - **The `fields`, `compact` and table-shaping steps of every Ants MCP reply share one rule for leaving a reply that is not a JSON object as it came.** (ANTS-6893)
 
 - **The automatic confirm of a typed `/model` decides in one place for both its two-second check and its quick follow-up checks.** (ANTS-6890)
