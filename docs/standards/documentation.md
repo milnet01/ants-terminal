@@ -84,6 +84,11 @@ Cite the symbol (`src/markdownscan.cpp::fenceMask()`), not the line. This
 project's own history is the argument: `dependencies.md` § 6 carried `(L…)`
 hints and **every one of them had drifted** by 2026-07-30.
 
+`tools/check-line-citations.sh`, run by `tools/hooks/pre-commit`, refuses a
+commit that adds a `path:line` citation to `docs/specs/` or
+`docs/standards/`. Older specs still hold some; convert a spec's citations
+when you next edit it.
+
 > Corrected 2026-08-12: this section used to permit an approximate line hint
 > alongside the symbol, spelled `~:N`. Global § 10 lists a `path:line`
 > citation as an anti-pattern without that carve-out. Don't write the hint.

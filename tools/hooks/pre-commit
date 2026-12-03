@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pre-commit gate. Three checks, all about docs/standards/, all cheap.
+# Pre-commit gate. Four checks, all about docs/, all cheap.
 #
 # ANTS-4133 — a mirrored global standard must still match its owner. Each
 # mirrored file in docs/standards/ carries a verbatim copy of its owner so a
@@ -17,6 +17,10 @@
 # ANTS-4618 — the global copy of roadmap-format.md must still carry every
 # section of this project's copy, which owns it. Reads the owner tree, so it
 # shares the mirror check's switch and skips where that tree is absent.
+#
+# ANTS-3647 — a staged spec or standard must not add a `path:line` citation,
+# which goes stale with the next edit to the file it cites. Needs no owner
+# tree, so it runs everywhere.
 #
 # All run even when one fails, so one commit reports every problem.
 #
@@ -40,6 +44,10 @@ fi
 
 if [ -x "$repo_root/tools/check-standards-index.sh" ]; then
     "$repo_root/tools/check-standards-index.sh" || rc=1
+fi
+
+if [ -x "$repo_root/tools/check-line-citations.sh" ]; then
+    "$repo_root/tools/check-line-citations.sh" || rc=1
 fi
 
 exit "$rc"

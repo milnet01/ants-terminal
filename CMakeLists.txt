@@ -1817,6 +1817,16 @@ if(ANTS_TESTS)
         TIMEOUT 60
         SKIP_RETURN_CODE 77)
 
+    # ANTS-3647 — tools/check-line-citations.sh refuses a new path:line
+    # citation in docs/specs/ or docs/standards/; see
+    # tests/features/check_line_citations/spec.md.
+    add_test(NAME check_line_citations
+             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/check_line_citations/test_check_line_citations.sh")
+    set_tests_properties(check_line_citations PROPERTIES
+        LABELS "features;fast"
+        TIMEOUT 60
+        SKIP_RETURN_CODE 77)
+
     # ANTS-6631 — tools/vendor-grammars.sh keeps the vendored runtime when its
     # download fails; see tests/features/vendor_grammars_fetch/spec.md.
     add_test(NAME vendor_grammars_fetch

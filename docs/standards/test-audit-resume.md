@@ -11,10 +11,10 @@ exited.
 `test_audit_partition` returns a `partition_token` that
 `test_audit_brief` accepts as a handle to the same audit run. The
 token is generated from canonical-cwd + scope + dimensions + the
-max mtime in the scoped tree (per `testauditengine.cpp:983`).
+max mtime in the scoped tree (`src/testauditengine.cpp::computeToken()`).
 
 The token is **held in an in-process LRU cache** inside the Ants
-binary (`g_partitionCache` declared at `testauditengine.cpp:174`). It
+binary (`src/testauditengine.cpp::g_partitionCache`). It
 does **not** persist to disk and is **not** auto-saved into
 `session_memory`. Two consequences:
 
