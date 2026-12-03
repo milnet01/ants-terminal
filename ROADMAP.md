@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7246 -->
+<!-- ants-roadmap-id-high-water: ANTS=7248 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -74660,7 +74660,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   Source: ANTS-5776 measurement (2026-11-22).
   Lanes: mcp.
 
-- 💭 [ANTS-7195] **Decide whether find_definition's rows can drop per-row `kind` and `lang`, the rest of its gap to raw grep.**
+- 🚫 [ANTS-7195] **Decide whether find_definition's rows can drop per-row `kind` and `lang`, the rest of its gap to raw grep.**
   After ANTS-6871, a one-symbol reply (symbol:overlaySessionOnReply) is 481 B against
   179 B of git grep. What is left is the row shape ANTS-1303 specifies: each row's
   keys, `kind` (definition/declaration/local, which grep does not give) and `lang`
@@ -74668,10 +74668,29 @@ fixes don't address. Roadmapped here as their own design tasks.
   "definition", omit row `lang` when the request named one language, or a
   plain-text row form. Each changes ANTS-1303's contract, so it needs a spec
   amendment first. Callers can already pass fields:["definitions"].
+  Dropped 2026-12-03 (user choice). Measured: one-symbol reply ~370 B
+  against 180 B of anchored grep; kind and lang cost ~33 B a row, and a
+  typical reply has 1-3 rows. kind carries what grep cannot, so it
+  stays; its multi-line declaration mislabel is ANTS-7248. Callers
+  wanting less already have fields=.
   **Layman:** Looking up a function through the Ants tool still costs more text than a plain search; trimming it further means changing the reply's agreed shape.
   Kind: optimize.
   Source: ANTS-6871 re-measurement (2026-12-01).
   Lanes: mcp.
+
+- 📋 [ANTS-7248] **find_definition labels a C++ declaration whose parameters span several lines as a definition.**
+  Seen 2026-12-03: symbol overlaySessionOnReply returns
+  src/tokenusageengine.h:217 as kind "definition". That declaration's
+  parameter list runs to line 219, which ends in ";". ANTS-1303 INV-8
+  reads only the matched line: it ends in no ";" and opens no body, so
+  the rule falls through to "definition". Fix: follow the parameter
+  list to its closing ")" and read what comes after it there. Needs an
+  INV-8 amendment and a test with a multi-line header declaration.
+  Found while measuring ANTS-7195.
+  **Layman:** The code-lookup tool sometimes calls a function's announcement in a header file its real body, when the announcement is spread over a few lines.
+  Kind: fix.
+  Source: self: ANTS-7195 measurement 2026-12-03.
+  Lanes: code-index-search.
 
 ### 🔬 Project Audit false-positive reduction (self-audit 2026-05-20)
 
@@ -81886,6 +81905,17 @@ in each bullet, not just the reporter's symptom.
   Kind: fix.
   Source: qt62-guard-2026-11-30.
   Lanes: mcp-roadmap-verbs.
+
+- ✅ [ANTS-7247] **CI pins awalsh128/cache-apt-pkgs-action v2.0.1, so the scheduled release audit passes.**
+  The 2026-12-03 scheduled Release audit (run 47066021642, on 295a04de)
+  failed its dependency-pin step: v2.0.1 was released 2026-12-02 and
+  ci.yml pinned v2.0.0 at four steps with no ledger row. v2.0.1 updates
+  the action's minimatch and cross-spawn past their advisories.
+  Shipped 2026-12-03 in 44ba6756; pin check passes locally.
+  **Layman:** The automatic weekly check failed because a tool our online build uses had a newer, safer version; we now use it.
+  Kind: chore.
+  Source: ants-projects-hub-website message 2794, 2026-12-03.
+  Lanes: ci.
 
 ### 🔌 Ants-MCP feedback from CC sessions — 2026-08-14 triage
 
@@ -99508,7 +99538,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6636–6638 helpers 2026-11-27.
   Lanes: mcp-content-verbs, mainwindow, mcp-infra.
 
-- 📋 [ANTS-7046] **A dropped queued model switch restores the chip's recommendation tooltip instead of emptying it.**
+- ✅ [ANTS-7046] **A dropped queued model switch restores the chip's recommendation tooltip instead of emptying it.**
   maybeFireDeferredChipSwitch's two drop branches (ANTS-6986) set
   the tooltip to an empty string. The chip stays visible, so until
   the next re-score its tooltip is blank where it showed "Suggested
@@ -99516,6 +99546,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   so emptying it there is harmless. Fix: keep the last recommendation
   tooltip and restore it on a drop; extend model_switch_deferred_chip
   INV-7.
+  Shipped 2026-12-03 in c6babad8: showRecommendTip restores the stored
+  suggestion on both drops.
   **Layman:** After a queued model switch is cancelled, hovering the model chip shows its suggestion again, not a blank tip.
   Kind: fix.
   Source: ANTS-6986 helper follow-up 2026-11-28.
@@ -99548,11 +99580,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6987-6989 helper follow-ups 2026-11-28.
   Lanes: dev-python-ci-packaging.
 
-- 📋 [ANTS-7049] **project_layout also probes a declared changelog and .ants/project.json, so editing either refreshes the cache.**
+- ✅ [ANTS-7049] **project_layout also probes a declared changelog and .ants/project.json, so editing either refreshes the cache.**
   ANTS-6987 added a declared roadmap to probedPaths. scanChangelog
   does not add a declared changelog, and .ants/project.json itself is
   not probed, so either edit waits for the 7-day TTL. Bump
   kProbeSetVersion (ANTS-1430's widening rule).
+  Shipped 2026-12-03 in 00103437; kProbeSetVersion 9.
   **Layman:** Changing which roadmap or changelog a project uses shows up at once, not after a week.
   Kind: fix.
   Source: ANTS-6987-6989 helper follow-ups 2026-11-28.
@@ -99568,10 +99601,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6987-6989 helper follow-ups 2026-11-28.
   Lanes: code-index-search.
 
-- 📋 [ANTS-7051] **vendor-grammars.sh says an entry has no sha256 instead of reporting a mismatch against null.**
+- ✅ [ANTS-7051] **vendor-grammars.sh says an entry has no sha256 instead of reporting a mismatch against null.**
   fetch reads a missing sha256 key as the text "null", so it reports
   a mismatch rather than "no sha256; rerun with --pin". Not checked
   whether any manifest entry lacks the key today.
+  Shipped 2026-12-03 in a3e4762d: `.sha256 // empty`; test INV-4.
   **Layman:** The grammar fetch script explains a missing checksum clearly.
   Kind: fix.
   Source: ANTS-6987-6989 helper follow-ups 2026-11-28.
@@ -114218,7 +114252,7 @@ worked after these.
   Kind: refactor.
   Source: self: ANTS-6904 fix 2026-11-23.
 
-- 📋 [ANTS-6907] **The roadmap tool schemas and the store's open-status SQL read their status lists from RoadmapParse::kStatuses.**
+- ✅ [ANTS-6907] **The roadmap tool schemas and the store's open-status SQL read their status lists from RoadmapParse::kStatuses.**
   ANTS-6215 moved the render, export, pass writer, roadmap_log and
   roadmap_query code onto RoadmapParse::kStatuses. Still hand-kept:
   - claudeintegration_terminal.cpp: roadmap_query's statusEnum and its
@@ -114234,6 +114268,8 @@ worked after these.
     table or stays its own vocabulary.
   Hot reload: none needed; ants-mcpd clients see new schemas on
   reconnect.
+  Shipped 2026-12-03 in bdbfe22b. contentKey's kStatusWords stays its
+  own vocabulary (comment says why).
   **Layman:** A few more places still list the five roadmap statuses by hand; they should read the one shared list too.
   Kind: refactor.
   Source: self: ANTS-6215 sweep 2026-11-23.
