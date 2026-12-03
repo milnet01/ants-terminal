@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7803 -->
+<!-- ants-roadmap-id-high-water: ANTS=7804 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -94788,6 +94788,19 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: perf.
   Source: self-found-2026-11-30 (ANTS-6835 fix).
   Lanes: git_state.
+
+- 💭 [ANTS-7804] **doc_symbols matches a .ants_doc_drift_allow.txt name against the needle as well as the span as written.**
+  docSymbolsExcludedNames (src/remotecontrol_docs.cpp) joins the allowlist into
+  excludedNames, which DocSymbols::scan compares to the whole span. Since
+  ANTS-7158 a bare span never raises a finding, so a bare allowlist entry
+  (WM_CLASS_ATOM_X) now does nothing, and only a "WM_CLASS_ATOM_X()" entry hides
+  the call form. Found 2026-12-03 re-fixturing DocLintVerb.Ants7183. Needs a
+  call on whether verb names and refusal codes, which share excludedNames,
+  should also match by needle.
+  Lanes: docengines.
+  **Layman:** A name listed as allowed in the doc checker would also be allowed when a doc writes it as a call, such as Foo().
+  Kind: fix.
+  Source: self-found-2026-12-03 (ANTS-7158).
 
 ### Ants MCP feedback from CC sessions — 2026-11-28 triage
 
