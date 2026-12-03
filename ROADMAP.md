@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7804 -->
+<!-- ants-roadmap-id-high-water: ANTS=7805 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -122936,6 +122936,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
+- 📋 [ANTS-7805] **claude_git_context_script passes in every run, the full parallel suite included.**
+  Measured 2026-12-03: the full ctest run (7205 tests, via focused_test
+  on a busy machine) failed claude_git_context_script on its ref-name and
+  once-per-session invariants ("a changed count must send the block
+  again; got: <empty>"). Run alone straight after, it passed. Find the
+  shared state the parallel run collides on (a per-session stamp file?)
+  and isolate it per test.
+  **Layman:** One hook test fails only when the whole suite runs at once; make it reliable.
+  Kind: test.
+  Source: self-found-2026-12-03 (ANTS-1898 full-suite run).
+  Lanes: shell-python-tests.
+
 ## check-code whole-tree sweep fold-in (2026-09-01)
 
 Whole-tree static-analysis sweep: 13 tools ran, 5 were correctly skipped (no
@@ -139842,7 +139854,7 @@ contributors don't duplicate research.
   Kind: feature.
   Source: user-request-2026-05-25 (ANTS-1735 expansion).
 
-- 📋 [ANTS-1898] **Per-tool selection_hint quality audit — periodic cold-eyes-style review of hint utility, not just shape.**
+- ✅ [ANTS-1898] **Per-tool selection_hint quality audit — periodic cold-eyes-style review of hint utility, not just shape.**
   ANTS-1897 INV-7 enforces selection_hint shape (length + 'Use ' prefix) but explicitly defers per-hint quality. Schedule a periodic audit (per release cycle? per N new tools?) that reads every hint and checks: (a) does the first sentence name the operation, not just the tool? (b) does the second sentence carry a measurable cost cue, not a vague 'cheap'? (c) does the hint name an anti-case where the tool is routinely misreached for? Output is a roadmap-fold-in of tightening edits. Pattern: same lane as /audit / /test-audit — multiple subagents each take a ~10-tool chunk, return tightening suggestions, orchestrator dedup-and-folds. Pairs with ANTS-1897.
   **Layman:** ANTS-1897 makes sure every Ants helper-tool has a one-line cheat-sheet hint, but only checks the *shape* (≤ 280 chars, starts with 'Use when'). This separate item periodically audits the *quality* — does the hint actually capture when the tool is the right choice, or is it bland filler? Treated as ongoing hygiene, not a one-shot.
   Kind: audit-fix.
@@ -139853,6 +139865,9 @@ contributors don't duplicate research.
   new findings. The contract it critiques is still shape-only -- the
   selection-hint invariants check assignment, pass-through and the
   length cap, and none of them judges whether a hint is useful.
+  2026-12-03 (19dc3fb7): a cold read of all 87 hints rewrote 9; HINT-4
+  locks the cost cue; mcp-tools.md item 12 states the three questions
+  and re-reads a family when a tool joins it.
 
 - 📋 [ANTS-1899] **mcp_catalog — structured catalog MCP tool callable in-session for cases the SessionStart prelude doesn't cover.**
   Add a new MCP tool `mcp__ants__mcp_catalog` returning `{categories: [{name, tools: [{name, selection_hint, est_token_cost, kind}]}]}`. Categories derived from tool name prefix (`get_*`, `find_*`, `roadmap_*`, ...) or an explicit `category` field on each descriptor. Accepts optional `category` arg to filter. ETag-supported, fields-supported per the standard MCP-tool contract. Pairs with ANTS-1897 (the SessionStart prelude points at this tool for 'full catalog'); pairs with ANTS-1898 (the per-hint quality audit consumes this same structured view).
