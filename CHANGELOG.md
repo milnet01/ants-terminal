@@ -41,6 +41,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The `fields`, `compact` and table-shaping steps of every Ants MCP reply share one rule for leaving a reply that is not a JSON object as it came.** (ANTS-6893)
+
 - **The automatic confirm of a typed `/model` decides in one place for both its two-second check and its quick follow-up checks.** (ANTS-6890)
 
 - **`get_last_command` reports `exit_code` and `failed` as null when the shell said a command finished but gave no exit code, instead of reporting success.** (ANTS-7246)

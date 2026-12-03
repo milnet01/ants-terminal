@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <optional>
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -23,6 +24,15 @@ std::atomic<bool> g_terseDefault{false};
 // A refusal envelope: `ok` present and false. A missing `ok` is not one.
 bool isRefusal(const QJsonObject &o) {
     return o.contains(QStringLiteral("ok")) && !o.value(QStringLiteral("ok")).toBool();
+}
+
+// The reply as a JSON object, or nothing. Every shaper below returns a
+// reply that is not an object as it came.
+std::optional<QJsonObject> replyObject(const QString &responseText) {
+    QJsonParseError err{};
+    const QJsonDocument doc = QJsonDocument::fromJson(responseText.toUtf8(), &err);
+    if (err.error != QJsonParseError::NoError || !doc.isObject()) return std::nullopt;
+    return doc.object();
 }
 }  // namespace
 
@@ -223,13 +233,9 @@ bool isRawEligible(const QString &toolName) {
 QString projectFields(const QString &responseText, const QJsonArray &fields) {
     if (fields.isEmpty()) return responseText;
 
-    QJsonParseError err{};
-    const QJsonDocument doc =
-        QJsonDocument::fromJson(responseText.toUtf8(), &err);
-    if (err.error != QJsonParseError::NoError || !doc.isObject())
-        return responseText;
-
-    const QJsonObject src = doc.object();
+    const std::optional<QJsonObject> parsed = replyObject(responseText);
+    if (!parsed) return responseText;
+    const QJsonObject &src = *parsed;
     // The rules below are the header's contract; each id's commit holds its
     // reason. A 304 has no content to narrow, and a verb's own 304 never
     // reaches the dispatcher's skip (ANTS-4524).
@@ -508,24 +514,16 @@ QJsonValue compactValue(const QJsonValue &v) {  // NOLINT(misc-no-recursion): JS
 }  // namespace
 
 QString compactEnvelope(const QString &responseText) {
-    QJsonParseError err{};
-    const QJsonDocument doc =
-        QJsonDocument::fromJson(responseText.toUtf8(), &err);
-    if (err.error != QJsonParseError::NoError || !doc.isObject())
-        return responseText;
+    const std::optional<QJsonObject> parsed = replyObject(responseText);
+    if (!parsed) return responseText;
     return QString::fromUtf8(
-        QJsonDocument(compactObject(doc.object()))
-            .toJson(QJsonDocument::Compact));
+        QJsonDocument(compactObject(*parsed)).toJson(QJsonDocument::Compact));
 }
 
 QString tabularize(const QString &responseText) {
-    QJsonParseError err{};
-    const QJsonDocument doc =
-        QJsonDocument::fromJson(responseText.toUtf8(), &err);
-    if (err.error != QJsonParseError::NoError || !doc.isObject())
-        return responseText;  // INV-6 — non-object floor
-
-    const QJsonObject src = doc.object();
+    const std::optional<QJsonObject> parsed = replyObject(responseText);
+    if (!parsed) return responseText;  // INV-6 — non-object floor
+    const QJsonObject &src = *parsed;
     // INV-6 — never restructure a refusal envelope (ok present and false).
     if (isRefusal(src))
         return responseText;
