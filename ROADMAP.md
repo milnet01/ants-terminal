@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7838 -->
+<!-- ants-roadmap-id-high-water: ANTS=7840 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -95079,6 +95079,30 @@ measured Ants adding about 5,250 tokens to every request.
   Source: Games_Hub_Ants_MCP_Feedback.md, games-hub message 2849, 2026-12-04.
   Lanes: mcp.
 
+- 📋 [ANTS-7839] **test_audit_partition takes chunk_byte_budget as a caller argument, or reads it from .test-audit/partition.json.**
+  The review-tests skill now tells callers to re-pack tiny chunks
+  themselves, because the byte budget is fixed inside the verb. Pairs
+  with ANTS-7814 (chunk_size honoured).
+  How to prove: a partition call with a small chunk_byte_budget returns
+  more chunks than the default on the same tree.
+  **Layman:** Lets the test-review helper be told how big each slice of tests should be, instead of always using its built-in size.
+  Kind: enhancement.
+  Source: claude-config message 2859, 2026-12-04 (CFG-0937).
+  Lanes: mcp.
+
+- 📋 [ANTS-7840] **tab_list reports awaiting_input and the prompting state while a Code Mode question is open, as the tab colour does.**
+  Live check 2026-12-04: AskUserQuestion from a REPL script; the user saw
+  the tab red, but tab_list 4 s into the open question returned
+  claude_state "thinking" with no awaiting_input; after the answer it
+  returned "tool_use" with tool AskUserQuestion. Its claude_state list
+  (not_running|idle|thinking|tool_use|compacting) has no prompting value.
+  How to prove: the same check shows awaiting_input:true while the
+  question is open.
+  **Layman:** The tab turns red when Claude asks a question, but the tool other sessions use to read tab states still says "thinking".
+  Kind: fix.
+  Source: ANTS-7824 live check, 2026-12-04.
+  Lanes: claudeintegration, mcp.
+
 ### Ants MCP feedback from CC sessions — 2026-11-28 triage
 
 - ✅ [ANTS-6994] **source_scrapes names Python code inside a string literal as not covered, so a child script's reads are a named gap.**
@@ -125916,6 +125940,10 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   no further tool call after the answer reads "prompting" until it ends.
   Reaches the terminal on its next relaunch (the parse runs in the
   terminal process).
+  Live check 2026-12-04 after a terminal restart: a question asked from
+  a Code Mode script turned the tab red; the user confirmed it on
+  screen. tab_list does not yet report that state; see the tab_list item
+  filed the same day.
   **Layman:** When Claude asks you a question in Code Mode, its tab now turns red so you can see it is waiting on you.
   Kind: fix.
   Source: user-report-2026-12-04.
