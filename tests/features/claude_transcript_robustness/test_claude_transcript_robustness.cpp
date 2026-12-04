@@ -872,3 +872,51 @@ TEST(ClaudeTranscriptRobustness, Inv20WidenedWindowFeedsCompactAndPlanMode) {
     EXPECT_TRUE(snap.planMode) << "the plan-mode walk read only the first window";
 }
 
+// INV-21 (ANTS-5648) — a turn running a long foreground Bash call reads busy
+// throughout. Claude Code writes bookkeeping records after the prompt and
+// again while the command runs; these are the types seen between a Bash
+// tool_use and its result in live transcripts on 2026-12-04.
+TEST(ClaudeTranscriptRobustness, Inv21LongBashCallStaysBusyPastBookkeeping) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString path = tmp.path() + "/long-bash.jsonl";
+    const auto append = [&path](const QByteArray &records) {
+        QFile f(path);
+        if (f.open(QIODevice::Append)) f.write(records);
+    };
+    append(R"({"type":"user","message":{"content":"build it"}})" "\n"
+           R"({"type":"assistant","message":{"stop_reason":"end_turn",)"
+           R"("content":[{"type":"text","text":"done"}]}})" "\n");
+    ASSERT_EQ(ClaudeIntegration::parseTranscriptTail(path, false).state,
+              ClaudeState::Idle);
+
+    append(R"({"type":"user","message":{"content":"now run the tests"}})" "\n"
+           R"({"type":"last-prompt","lastPrompt":"now run the tests"})" "\n"
+           R"({"type":"ai-title","title":"t"})" "\n"
+           R"({"type":"mode","mode":"default"})" "\n"
+           R"({"type":"session-owner"})" "\n"
+           R"({"type":"atis-latch"})" "\n");
+    const ClaudeTranscriptSnapshot prompted =
+        ClaudeIntegration::parseTranscriptTail(path, false);
+    EXPECT_TRUE(prompted.stateDetermined);
+    EXPECT_EQ(prompted.state, ClaudeState::Thinking);
+
+    append(R"({"type":"assistant","message":{"stop_reason":"tool_use",)"
+           R"("content":[{"type":"tool_use","name":"Bash","input":{"command":"cc-job wait t"}}]}})" "\n"
+           R"({"type":"data-flow-records","records":[]})" "\n"
+           R"({"type":"tools-used"})" "\n"
+           R"({"type":"queue-operation","operation":"enqueue"})" "\n"
+           R"({"type":"file-history-snapshot"})" "\n"
+           R"({"type":"permission-mode","permissionMode":"default"})" "\n"
+           R"({"type":"attachment","attachment":{"type":"queued_command"}})" "\n"
+           R"({"type":"last-prompt","lastPrompt":"now run the tests"})" "\n"
+           R"({"type":"ai-title","title":"t"})" "\n"
+           R"({"type":"mode","mode":"default"})" "\n"
+           R"({"type":"session-owner"})" "\n"
+           R"({"type":"atis-latch"})" "\n");
+    const ClaudeTranscriptSnapshot running =
+        ClaudeIntegration::parseTranscriptTail(path, false);
+    EXPECT_TRUE(running.stateDetermined);
+    EXPECT_EQ(running.state, ClaudeState::ToolUse);
+    EXPECT_EQ(running.tool, QStringLiteral("Bash"));
+}

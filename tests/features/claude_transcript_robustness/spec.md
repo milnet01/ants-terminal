@@ -167,6 +167,16 @@ A `permission-mode` of `plan` and a `/compact` command followed by about
 300 KB of attachments return `Compacting` with plan mode on. Before the fix
 they returned `Thinking` with plan mode off.
 
+**INV-21** — A turn running a long foreground Bash call reads busy until
+its result lands (ANTS-5648). After a finished turn, a new prompt followed
+by `last-prompt`, `ai-title`, `mode`, `session-owner` and `atis-latch`
+returns `Thinking`. A Bash `tool_use` followed by the types seen while a
+command ran on 2026-12-04 returns `ToolUse` and tool `Bash`: those five,
+plus `data-flow-records`, `tools-used`, `queue-operation`,
+`file-history-snapshot`, `permission-mode` and `attachment`. With the
+pre-ANTS-5779 walk both readings were undetermined, so the tab kept the
+last turn's "idle".
+
 ## Out of scope
 
 - Rendering/presentation of `thinking` blocks in the transcript
