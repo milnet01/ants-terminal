@@ -103209,9 +103209,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (readability).
   Lanes: vt-parser-pty.
 
-- 📋 [ANTS-7053] **Re-indent diffviewer.cpp's finalize and runAsync lambdas one level, so they read as inside runProbes.**
+- ✅ [ANTS-7053] **Re-indent diffviewer.cpp's finalize and runAsync lambdas one level, so they read as inside runProbes.**
   From ANTS-6659 row 1172; whitespace only, about 490 lines. Then drop the comment that explains the shallow indent.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-11-30 by eb3ea958 (ANTS-6298): finalize and runAsync sit
+  one level inside runProbes and the shallow-indent comment is gone
+  (checked 2026-12-04).
   **Layman:** Line up some diff-viewer code so its nesting is visible at a glance.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -130866,7 +130869,7 @@ asked for them to ship in 0.8.0.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
   Lanes: claude-session-widgets.
 
-- 📋 [ANTS-6891] **Share one cell-to-text function between ScrollbackExporter and TerminalWidget::lineText.**
+- ✅ [ANTS-6891] **Share one cell-to-text function between ScrollbackExporter and TerminalWidget::lineText.**
   scrollbackexporter.cpp copies TerminalWidget::lineText's cell loop:
   zero-means-space, combining append and surrogate encoding. The widget
   copy has a perf-tuned fast path covered by terminal_search_scan, so
@@ -130878,6 +130881,13 @@ asked for them to ship in 0.8.0.
   widget's scrollback fast path (`terminalwidget.cpp` 4651–4662); - the
   widget's per-cell path (`terminalwidget.cpp`.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-04: cellLineText (terminalgrid.h) builds a line from
+  its cells; the exporter and lineText's history path call it. The
+  screen path keeps its per-cell loop for the frozen-snapshot fallbacks;
+  composeCols and the HTML export are different loops. Copies of the
+  stored-cell loop: 2 before, 1 after. Covering tests 21/21 before and
+  after; perf search_throughput, widget_search, scrollback_seek pass;
+  suite 7196/7196.
   **Layman:** Exporting scrollback and reading a screen line turn cells into text with copied code, so a change to one can miss the other.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).

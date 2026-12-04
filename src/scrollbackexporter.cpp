@@ -1,5 +1,4 @@
 #include "scrollbackexporter.h"
-#include "utf16append.h"
 
 #include <QDateTime>
 #include <QStringList>
@@ -12,28 +11,6 @@ namespace {
 const Cell kBlankCell{' ', {}};
 const std::vector<Cell> kNoCells;
 const std::unordered_map<int, std::vector<uint32_t>> kNoCombining;
-
-// One line's text, as TerminalWidget::lineText builds it: a cell past the
-// stored cells reads as a space, and combining characters follow their cell.
-QString lineText(const std::vector<Cell> &cells,
-                 const std::unordered_map<int, std::vector<uint32_t>> &combining,
-                 int cols) {
-    QString text;
-    text.reserve(cols);
-    const int stored = std::min(cols, static_cast<int>(cells.size()));
-    for (int c = 0; c < cols; ++c) {
-        uint32_t cp = c < stored ? cells[c].codepoint : ' ';
-        if (cp == 0) cp = ' ';
-        Utf16::append(text, cp);
-        if (!combining.empty()) {
-            auto it = combining.find(c);
-            if (it != combining.end())
-                for (uint32_t combCp : it->second)
-                    Utf16::append(text, combCp);
-        }
-    }
-    return text;
-}
 
 }  // namespace
 
@@ -193,7 +170,7 @@ bool ScrollbackExporter::writeLine(const std::vector<Cell> &cells,
         // exportAsText joins lines with '\n' after dropping trailing empty
         // lines, so an empty line's separator is written only once a later
         // non-empty line proves it is not trailing.
-        QString line = lineText(cells, combining, m_cols);
+        QString line = cellLineText(cells, combining, m_cols);
         while (line.endsWith(' ')) line.chop(1);
         // m_next is this line's index. A text export always starts at line 0,
         // so m_next > 0 means "not the first line"; a ranged text export
@@ -255,7 +232,7 @@ bool ScrollbackExporter::writeLine(const std::vector<Cell> &cells,
         return write(html.toUtf8());
     }
     case Format::Cast: {
-        QString line = lineText(cells, combining, m_cols);
+        QString line = cellLineText(cells, combining, m_cols);
         while (!line.isEmpty() && line.back().isSpace() && line.back() != '\n')
             line.chop(1);
         line += '\n';

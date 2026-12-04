@@ -2,6 +2,7 @@
 
 #include "vtparser.h"
 #include "inlineimagedecode.h"  // ANTS-1061
+#include "utf16append.h"
 #include <algorithm>
 #include <cstdint>
 #include <string>
@@ -144,6 +145,38 @@ private:
     }
     std::unique_ptr<Map> m_map;
 };
+
+// One line's text, padded to `cols` (ANTS-6891): a cell past the stored
+// cells, or holding codepoint 0, reads as a space, and a cell's combining
+// characters follow it. TerminalWidget::lineText's history path and the
+// scrollback exporter build lines through this. ANTS-2000: search builds
+// every history line on every query, so it writes through a pointer into a
+// buffer sized for the worst case (two units a codepoint) and trims once.
+inline QString cellLineText(const std::vector<Cell> &cells,
+                            const CombiningMap::Map &combining, int cols) {
+    cols = std::max(cols, 0);
+    const int stored = std::min(cols, static_cast<int>(cells.size()));
+    qsizetype capacity = qsizetype(cols) * 2;
+    for (const auto &entry : combining)
+        capacity += qsizetype(entry.second.size()) * 2;
+    QString text;
+    text.resize(capacity);
+    const char16_t *const begin = reinterpret_cast<char16_t *>(text.data());
+    char16_t *out = reinterpret_cast<char16_t *>(text.data());
+    for (int c = 0; c < cols; ++c) {
+        uint32_t cp = c < stored ? cells[c].codepoint : ' ';
+        if (cp == 0) cp = ' ';
+        out = Utf16::put(out, cp);
+        if (!combining.empty()) {
+            auto it = combining.find(c);
+            if (it != combining.end())
+                for (uint32_t combCp : it->second)
+                    out = Utf16::put(out, combCp);
+        }
+    }
+    text.resize(out - begin);
+    return text;
+}
 
 // OSC 8 hyperlink span stored per-line
 struct HyperlinkSpan {
