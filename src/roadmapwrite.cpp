@@ -837,7 +837,11 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
         constexpr int kMaxTouchedBullets = 25;
         const bool passHeadings =
             (*dialect == QLatin1String("pass-headings"));
-        for (qint64 pk : *opts.gateScope) {
+        // ANTS-7266 — in item_pk order, so the capped echo shows the same
+        // items every run; a QSet's order moves with the hash seed.
+        QList<qint64> scope(opts.gateScope->cbegin(), opts.gateScope->cend());
+        std::sort(scope.begin(), scope.end());
+        for (qint64 pk : std::as_const(scope)) {
             if (touchedBullets.size() >= kMaxTouchedBullets)
                 break;
             const auto row = store.readItem(pk, nullptr);

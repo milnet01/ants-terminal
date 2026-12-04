@@ -40,6 +40,7 @@
 #include <QStringLiteral>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <memory>
 
 ANTS_TEST_SCOPE();
@@ -4463,4 +4464,69 @@ TEST(RoadmapWriteHalf, Ants4073PhaseArchivesMigrateAndRender) {
                     .contains("[DEMO-0102]"));
     EXPECT_TRUE(readAll(root + QStringLiteral("/docs/roadmap/P07.5.md"))
                     .contains("[DEMO-0103]"));
+}
+
+// ANTS-7266 — a write that touches more items than the bullet echo's cap
+// (25) previews the same items every time: the ones filed first. It took them
+// from a QSet, so hash order chose which 25, and that order moves with the
+// hash seed. Each round below re-seeds and builds a fresh set, so pre-fix it
+// almost surely picks a different 25 from the expected ones.
+TEST(RoadmapWriteHalf, Ants7266TouchedBulletCapPicksAStableSet) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+
+    constexpr int kItems = 30;
+    QByteArray md =
+        "<!-- ants-roadmap-format: 1 -->\n\n# Demo \xE2\x80\x94 Roadmap\n\n";
+    md += kPad;
+    md += "\n## Work\n\n";
+    for (int n = 101; n < 101 + kItems; ++n)
+        md += "- \xF0\x9F\x93\x8B [DEMO-0" + QByteArray::number(n) + "] **Item "
+              + QByteArray::number(n) + ".**\n  Layman: A thing.\n  Kind: fix.\n"
+              "  Source: seed.\n\n";
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, md, &projectId);
+    ASSERT_FALSE(root.isEmpty());
+
+    // The expected 25: the first filed, which is the lowest item_pk.
+    QList<QPair<qint64, QString>> byPk;
+    {
+        auto store = openStore(RoadmapStore::Access::Interactive);
+        ASSERT_TRUE(store);
+        for (int n = 101; n < 101 + kItems; ++n) {
+            const QString id = QStringLiteral("DEMO-0%1").arg(n);
+            QString err;
+            const auto pk = store->findItem(projectId, id, &err);
+            ASSERT_TRUE(pk) << id.toStdString() << ": " << err.toStdString();
+            byPk.append({*pk, id});
+        }
+    }
+    std::sort(byPk.begin(), byPk.end());
+    QStringList expected;
+    for (int i = 0; i < 25; ++i) expected.append(byPk.at(i).second);
+    std::sort(expected.begin(), expected.end());
+
+    for (int round = 0; round < 3; ++round) {
+        QHashSeed::resetRandomGlobalSeed();
+        auto store = openStore(RoadmapStore::Access::Interactive);
+        ASSERT_TRUE(store);
+        auto mutate = [&](QString *err) {
+            for (const auto &p : byPk)
+                if (!store->setItemField(p.first, QStringLiteral("headline"),
+                                         p.second + QStringLiteral(" edited."),
+                                         QStringLiteral("asserted"), err))
+                    return false;
+            return true;
+        };
+        RoadmapRender::Outcome outcome;
+        QString err;
+        const auto r = RoadmapWrite::commitAndRender(
+            *store, projectId, root, root + QStringLiteral("/ROADMAP.md"),
+            /*dryRun=*/true, mutate, &outcome, &err);
+        ASSERT_EQ(r, RoadmapWrite::Result::Ok) << err.toStdString();
+        EXPECT_EQ(outcome.touchedBullets.keys().join(u',').toStdString(),
+                  expected.join(u',').toStdString())
+            << "round " << round << ": the capped echo must be the first 25 filed";
+    }
 }

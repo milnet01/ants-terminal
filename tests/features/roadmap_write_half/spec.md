@@ -195,6 +195,11 @@ compact {id, status, headline} shape, which still shows the post-flip status.
 `Ants5263HeadlineOnlySuppressesTheBulletEcho`. The two ANTS-4844 cases pass
 `return:"full"`.
 
+ANTS-7266 — a write touching more than 25 items echoes the bullets of the 25
+filed first (lowest `item_pk`), the same 25 on every run. *Test:*
+`Ants7266TouchedBulletCapPicksAStableSet`, which re-seeds the hash between
+rounds.
+
 ANTS-4839 — a lost-text arm also carries `discard_hint`
 (`would_discard_hint`): the discarded lines belong to bullets the store
 holds, so they are an older publication of this same store. The claim is
