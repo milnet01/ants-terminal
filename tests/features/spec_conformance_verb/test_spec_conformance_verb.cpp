@@ -175,9 +175,9 @@ TEST(spec_conformance_verb, VerbContractMinimums) {
 
     // Every registered verb has a kindForName bucket (ANTS-1567); this one is
     // asserted here as well so the requirement is visible from its own lane.
-    const std::size_t kind = ci.find("auto kindForName = [](const QString &name)");
+    const std::size_t kind = ci.find("QString kindForName(const QString &name)");
     ASSERT_NE(kind, std::string::npos);
-    EXPECT_TRUE(has(ants_test::slurpFunctionBody(ci, "auto kindForName ="),
+    EXPECT_TRUE(has(ants_test::slurpFunctionBody(ci, "QString kindForName("),
                     "spec_conformance"));
 
     // The handler validates `path` before the engine opens anything, refuses an

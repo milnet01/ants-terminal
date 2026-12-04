@@ -292,11 +292,22 @@ TEST(mcp_tool_detail_field, Inv6ShortDescNotPrePrefixed) {
 TEST(mcp_tool_detail_field, Inv7SnapshotBeforeStripBeforeSend) {
     expect_reset();
     const std::string &ci = ciSource();
-    const auto snap = ci.find("m_lastToolsList = tools");
-    const auto strip = ci.find("t.remove(QStringLiteral(\"detail\"))");
-    const auto wantLite = ci.find("if (wantLite)");
-    ASSERT_NE(snap, std::string::npos) << "INV-7: snapshot assignment missing";
-    ASSERT_NE(strip, std::string::npos) << "INV-7: detail strip missing";
+    // ANTS-7058 — each step is its own function; mcpToolsList calls them.
+    const std::string list = ants_test::slurpFunctionBody(
+        ci, "QJsonObject ClaudeIntegration::mcpToolsList(");
+    ASSERT_FALSE(list.empty()) << "INV-7: mcpToolsList not found";
+    EXPECT_NE(ants_test::slurpFunctionBody(
+                  ci, "void ClaudeIntegration::snapshotToolsList(")
+                  .find("m_lastToolsList = tools"), std::string::npos)
+        << "INV-7: snapshotToolsList does not take the snapshot";
+    EXPECT_NE(ants_test::slurpFunctionBody(ci, "void stripToolDetail(")
+                  .find("t.remove(QStringLiteral(\"detail\"))"), std::string::npos)
+        << "INV-7: stripToolDetail does not remove detail";
+    const auto snap = list.find("snapshotToolsList(tools);");
+    const auto strip = list.find("stripToolDetail(tools);");
+    const auto wantLite = list.find("if (wantLite)");
+    ASSERT_NE(snap, std::string::npos) << "INV-7: snapshot call missing";
+    ASSERT_NE(strip, std::string::npos) << "INV-7: detail strip call missing";
     ASSERT_NE(wantLite, std::string::npos) << "INV-7: wantLite branch missing";
     expect(snap < strip,
            "INV-7: m_lastToolsList snapshot must precede the detail strip");

@@ -28,11 +28,10 @@ bool contains(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
 }
 
-// Extract the body of the `kindForName` lambda by string-slicing
-// between its opening `[](const QString &name) -> QString {` and the
-// matching `};` at the end of the block.
+// Extract the body of the `kindForName` function (claudeintegration.cpp)
+// from its opening brace to the matching close.
 std::string extractKindForNameBody(const std::string &src) {
-    const std::string marker = "auto kindForName = [](const QString &name)";
+    const std::string marker = "QString kindForName(const QString &name)";
     const size_t open = src.find(marker);
     if (open == std::string::npos) return std::string();
     const size_t brace = src.find('{', open);
@@ -163,7 +162,7 @@ TEST(mcp_tool_prefix_tags, Inv1SessionMemoryIsMcpState) {
     const std::string body =
         extractKindForNameBody(ants_test::slurpClaudeIntegration());
     expect(!body.empty(),
-           "INV-1 setup: kindForName lambda located in source");
+           "INV-1 setup: kindForName function located in source");
     expect(contains(body, "\"session_memory\"") &&
            contains(body, "QStringLiteral(\"mcp-state\")"),
            "INV-1: session_memory branch returns mcp-state "
@@ -180,7 +179,7 @@ TEST(mcp_tool_prefix_tags, Inv2CallerCwdInfoIsMeta) {
     const std::string body =
         extractKindForNameBody(ants_test::slurpClaudeIntegration());
     expect(!body.empty(),
-           "INV-2 setup: kindForName lambda located in source");
+           "INV-2 setup: kindForName function located in source");
     // The meta-bucket block must include caller_cwd_info.
     const size_t metaPos = body.find("QStringLiteral(\"meta\")");
     expect(metaPos != std::string::npos,
@@ -209,7 +208,7 @@ TEST(mcp_tool_prefix_tags, Inv3EveryRegisteredToolHasBucket) {
         ants_test::slurpMainWindow();
     const std::string body = extractKindForNameBody(ci);
     expect(!body.empty(),
-           "INV-3 setup: kindForName lambda located");
+           "INV-3 setup: kindForName function located");
     const std::set<std::string> registered =
         collectRegisteredToolNames(mw);
     expect(registered.size() >= 30,

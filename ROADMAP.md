@@ -103244,13 +103244,21 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7058] **Split mcpToolsList's four passes over tools into named functions and state the snapshot point once.**
+- ✅ [ANTS-7058] **Split mcpToolsList's four passes over tools into named functions and state the snapshot point once.**
   From ANTS-6665 row 715.
   full-review-2026-12-03: F198 — src/claudeintegration.cpp:2357 — in the
   1059-line mcpToolsList the tool_info snapshot is taken mid-chain of
   descriptor edits; what is before and after it is not stated (still holds
   at 6e46ef65).
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-04: mcpToolsList (1059 lines) is 91; its passes are
+  decorateToolDescriptors (static member), snapshotToolsList (member;
+  the one comment stating the snapshot point), stripToolDetail and
+  leanAlwaysLoadedSchemas, and kindForName is a file-level function.
+  tools/list (full and lite) and tool_info replies byte-identical to the
+  old code, build_time masked. Eight scrape tests re-anchored; INV-7 now
+  checks call order and fails when snapshot and strip swap. Suite
+  7196/7196.
   **Layman:** Break one very long function in the MCP server into named parts.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.

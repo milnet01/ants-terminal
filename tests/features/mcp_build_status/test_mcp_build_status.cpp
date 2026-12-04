@@ -183,14 +183,14 @@ TEST(McpBuildStatus, WiringContract) {
 
     // INV-9 — kindForName "build" bucket.
     {
-        // Bounded by the lambda's own braces rather than a byte count, for
+        // Bounded by the function's own braces rather than a byte count, for
         // the reason given at INV-7: kindForName grows every time a verb is
         // bucketed, so any fixed window is a scheduled false failure. It has
         // already been widened once (ANTS-2129, 5 KiB → 7 KiB) and ANTS-3661
         // pushed build_status past 7 KiB too. ANTS-6223 — brace-matched, so
-        // the lambda's indentation does not matter either.
+        // the function's indentation does not matter either.
         const std::string fn =
-            ants_test::slurpFunctionBody(ciCpp, "auto kindForName");
+            ants_test::slurpFunctionBody(ciCpp, "QString kindForName(");
         ASSERT_FALSE(fn.empty());
         const auto branch = fn.find("\"build_status\"");
         ASSERT_NE(branch, std::string::npos)

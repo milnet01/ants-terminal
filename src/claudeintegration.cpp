@@ -1776,29 +1776,202 @@ QJsonObject ClaudeIntegration::mcpInitialize() {
     return result;
 }
 
-QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
-    QJsonObject result;
-    QJsonArray tools;
+namespace {
 
-    appendToolSchemasTerminal(tools);
+// ANTS-1518 — discoverability prefix-tag. Defined here
+// (outer tools/list scope) so both the post-build loop
+// and the lite-shape branch reuse the same mapping.
+// Same kind-buckets the lite-shape kind: field uses,
+// emitted as a `[<kind>] ` prefix on every full-shape
+// description so a session surfacing tools/list can
+// grep by surface family without parsing every
+// descriptor.
+// ANTS-1567 — every tool has a non-"other" prefix, named
+// after the surface family a session would grep tools/list
+// for. `mcp-state` is server-side per-cwd state, and
+// `caller_cwd_info` is `meta`: a diagnostic, not a pty read.
+QString kindForName(const QString &name) {
+    if (name.startsWith(QStringLiteral("cold_eyes_")))
+        return QStringLiteral("cold-eyes");
+    if (name.startsWith(QStringLiteral("indie_review_")))
+        return QStringLiteral("indie-review");
+    if (name.startsWith(QStringLiteral("test_audit_")))
+        return QStringLiteral("test-audit");
+    if (name.startsWith(QStringLiteral("roadmap_")))
+        return QStringLiteral("roadmap");
+    // ANTS-1548 — changelog_log (writer) + ANTS-3533
+    // changelog_query (reader) are the CHANGELOG siblings
+    // of the roadmap family.
+    if (name.startsWith(QStringLiteral("changelog_")))
+        return QStringLiteral("roadmap");
+    if (name == QLatin1String("audit_run") ||
+        name == QLatin1String("last_audit_summary") ||
+        // ANTS-3396 — audit_poll: poll an async audit_run job.
+        name == QLatin1String("audit_poll") ||
+        // ANTS-2129 — audit_falsepos_log: write side of the
+        // false-positive ledger, audit-family.
+        name == QLatin1String("audit_falsepos_log") ||
+        // ANTS-1713 — audit_dismiss: write side of the
+        // fingerprint-keyed learned-FP ledger.
+        name == QLatin1String("audit_dismiss"))
+        return QStringLiteral("audit");
+    if (name == QLatin1String("verify_changes"))
+        return QStringLiteral("verify");
+    if (name == QLatin1String("git_state"))
+        return QStringLiteral("git");
+    if (name == QLatin1String("workspace_search") ||
+        // ANTS-3716 — cited_by: caller_cwd-Required,
+        // path-validated tree search (workspace_search family,
+        // whose rg runner it shares).
+        name == QLatin1String("cited_by") ||
+        name == QLatin1String("file_outline") ||
+        // ANTS-1855 — read_log: caller_cwd-Required,
+        // path-validated file reader (file_outline family).
+        name == QLatin1String("read_log") ||
+        // ANTS-2021 — read_region: caller_cwd-Required,
+        // path-validated slice reader (file_outline family).
+        name == QLatin1String("read_region") ||
+        // ANTS-2219 — read_regions: batched slice reader.
+        name == QLatin1String("read_regions") ||
+        // ANTS-2094 — read_spill: re-read an offloaded result
+        // by content-addressed handle (global cache reader).
+        name == QLatin1String("read_spill") ||
+        // ANTS-2022 — apply_edits: caller_cwd-Required,
+        // path-validated batch file editor (workspace write).
+        name == QLatin1String("apply_edits") ||
+        // ANTS-1636 — find_sources: project-scoped
+        // src/+tests/ topic walker.
+        name == QLatin1String("find_sources") ||
+        // ANTS-3368 — co_change_family: project-scoped
+        // repo-wide co-change site scan.
+        name == QLatin1String("co_change_family") ||
+        // ANTS-1637 — codebase_index: project-scoped
+        // structural-map reader.
+        name == QLatin1String("codebase_index") ||
+        // ANTS-2139 — docs_index: project-scoped
+        // documentation-map reader.
+        name == QLatin1String("docs_index") ||
+        // ANTS-3601 — doc_integrity: project-scoped
+        // doc-consistency reader.
+        name == QLatin1String("doc_integrity") ||
+        // ANTS-3636 — doc_citations: project-scoped
+        // citation-resolution reader, doc_integrity's sibling.
+        name == QLatin1String("doc_citations") ||
+        // ANTS-5502 — quotation_check: does each quoted
+        // sentence occur in the file it names.
+        name == QLatin1String("quotation_check") ||
+        name == QLatin1String("version_check") ||   // ANTS-5510
+        name == QLatin1String("dependency_inventory") ||   // ANTS-5515
+        name == QLatin1String("ci_report") ||   // ANTS-6399
+        name == QLatin1String("doc_symbols") ||
+        name == QLatin1String("spec_lint") ||   // ANTS-3662
+        // ANTS-4108 — spec_conformance: spec_lint's executable
+        // sibling; same project-scoped document reader family.
+        name == QLatin1String("spec_conformance") ||
+        name == QLatin1String("doc_dedup") ||   // ANTS-3660
+        name == QLatin1String("doc_lint") ||    // ANTS-3663
+        // ANTS-2161 — project_settings: project-scoped
+        // layout-config detect + create/update.
+        name == QLatin1String("project_settings") ||
+        // ANTS-2093 — project_query: project-scoped read
+        // (runs a sandboxed snippet over caller_cwd's files).
+        name == QLatin1String("project_query") ||
+        name == QLatin1String("project_layout") ||
+        name == QLatin1String("subsystem") ||
+        // ANTS-1883 — session_orient bundles the
+        // session-start state + project_layout + roadmap
+        // section_index; same workspace family.
+        name == QLatin1String("session_orient"))
+        return QStringLiteral("workspace");
+    if (name == QLatin1String("session_memory") ||
+            // ANTS-4622 — session_message is the cross-SESSION
+            // half of the same question session_memory answers
+            // within one: what survives this session. Bucketed
+            // together so a catalogue reader finds both.
+            name == QLatin1String("session_message") ||
+            // ANTS-6310 — what survives every session, on
+            // every project.
+            name == QLatin1String("know_how") ||
+            name == QLatin1String("workflow_state") ||
+            // ANTS-5299 — run_trace records what a review
+            // run did, for the sessions after it.
+            name == QLatin1String("run_trace"))
+        return QStringLiteral("mcp-state");
+    // ANTS-1735 — model_switch_stats: autonomous
+    // model-switcher effectiveness scorecard.
+    if (name == QLatin1String("model_switch_stats"))
+        return QStringLiteral("model");
+    // ANTS-1309 + ANTS-1308 + ANTS-1963 — spec-aware
+    // tools (spec_log is the write sibling of spec_query).
+    if (name == QLatin1String("spec_query") ||
+        name == QLatin1String("invariant_check") ||
+        name == QLatin1String("spec_log"))
+        return QStringLiteral("spec");
+    // ANTS-1961 / ANTS-1962 — cross-session feedback-file
+    // read + write verbs.
+    if (name == QLatin1String("feedback_query") ||
+        name == QLatin1String("feedback_log"))
+        return QStringLiteral("feedback");
+    // ANTS-1299 — build_status cache.
+    if (name == QLatin1String("build_status") ||
+        // ANTS-3745 — build_target_for: which target owns a
+        // source. A build question answered statically, so it
+        // sits with build_status rather than with the test
+        // runners below.
+        name == QLatin1String("build_target_for"))
+        return QStringLiteral("build");
+    // ANTS-1300 — test_results cache.
+    if (name == QLatin1String("test_results"))
+        return QStringLiteral("test");
+    // ANTS-1302 — focused_test (shares the test bucket).
+    if (name == QLatin1String("focused_test"))
+        return QStringLiteral("test");
+    // ANTS-4398 — mutation_probe (same bucket: it asks
+    // whether the tests measure anything).
+    if (name == QLatin1String("mutation_probe"))
+        return QStringLiteral("test");
+    // ANTS-1303 — symbol queries.
+    if (name == QLatin1String("find_definition") ||
+        name == QLatin1String("trace") ||   // ANTS-5734
+        name == QLatin1String("find_caller"))
+        return QStringLiteral("symbol");
+    // ANTS-1305 — shape matcher.
+    if (name == QLatin1String("similar_code"))
+        return QStringLiteral("pattern");
+    // ANTS-5787 — the readability shortlists.
+    if (name == QLatin1String("function_sizes") ||
+        name == QLatin1String("source_scrapes") ||   // ANTS-5602
+        name == QLatin1String("comment_claims") ||   // ANTS-5786
+        name == QLatin1String("duplicate_blocks"))   // ANTS-5785
+        return QStringLiteral("readability");
+    // ANTS-1306 — task-start context bundler.
+    if (name == QLatin1String("task_priors"))
+        return QStringLiteral("context");
+    // ANTS-1307 — task_type-scoped convention summary.
+    if (name == QLatin1String("project_conventions"))
+        return QStringLiteral("convention");
+    if (name.startsWith(QStringLiteral("get_")) ||
+        name == QLatin1String("tab_list") ||
+        // ANTS-1301 — reads terminal scrollback.
+        name == QLatin1String("recent_errors") ||
+        // ANTS-1312 — reads terminal selection.
+        name == QLatin1String("last_selection"))
+        return QStringLiteral("terminal");
+    if (name == QLatin1String("tool_info") ||
+        name == QLatin1String("token_usage") ||
+        name == QLatin1String("session_cost") ||  // ANTS-5698
+        name == QLatin1String("mcp_trace") ||
+        name == QLatin1String("caller_cwd_info"))
+        return QStringLiteral("meta");
+    return QStringLiteral("other");
+}
 
-    appendToolSchemasCodeNav(tools);
+}  // namespace
 
-    appendToolSchemasDocs(tools);
-
-    appendToolSchemasOrientation(tools);
-    appendToolSchemasStore(tools);
-    // ANTS-5734 — trace: a symbol's definitions, callers,
-    // references, tests, documents, spec invariants and roadmap
-    // items in one call. Listed only by a process that registered
-    // it (INV-13): ants-mcpd does, the terminal cannot, since it
-    // does not link the parser. Every property the descriptor
-    // declares is read by trace::serve (ANTS-4621).
-    if (m_toolProviders.count(QStringLiteral("trace"))) {
-        appendToolSchemasTrace(tools);
-    }
-    appendToolSchemasReports(tools);
-
+// ANTS-7058 — the first pass over tools/list: every descriptor gets its
+// version, cost hint, kind prefix and shared argument texts. Returns the
+// verbs that had `compact` added here, which leanAlwaysLoadedSchemas reads.
+QSet<QString> ClaudeIntegration::decorateToolDescriptors(QJsonArray &tools) {
     // ANTS-1354 — default `version: "1.0"` on every tool
     // descriptor unless one already set its own. SemVer-
     // of-tools policy:
@@ -1940,193 +2113,6 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
         const auto it = kCosts.find(name);
         if (it != kCosts.end()) return it.value();
         return {500, 2500};  // conservative default
-    };
-    // ANTS-1518 — discoverability prefix-tag. Defined here
-    // (outer tools/list scope) so both the post-build loop
-    // and the lite-shape branch reuse the same mapping.
-    // Same kind-buckets the lite-shape kind: field uses,
-    // emitted as a `[<kind>] ` prefix on every full-shape
-    // description so a session surfacing tools/list can
-    // grep by surface family without parsing every
-    // descriptor.
-    // ANTS-1567 — every tool has a non-"other" prefix, named
-    // after the surface family a session would grep tools/list
-    // for. `mcp-state` is server-side per-cwd state, and
-    // `caller_cwd_info` is `meta`: a diagnostic, not a pty read.
-    auto kindForName = [](const QString &name) -> QString {
-        if (name.startsWith(QStringLiteral("cold_eyes_")))
-            return QStringLiteral("cold-eyes");
-        if (name.startsWith(QStringLiteral("indie_review_")))
-            return QStringLiteral("indie-review");
-        if (name.startsWith(QStringLiteral("test_audit_")))
-            return QStringLiteral("test-audit");
-        if (name.startsWith(QStringLiteral("roadmap_")))
-            return QStringLiteral("roadmap");
-        // ANTS-1548 — changelog_log (writer) + ANTS-3533
-        // changelog_query (reader) are the CHANGELOG siblings
-        // of the roadmap family.
-        if (name.startsWith(QStringLiteral("changelog_")))
-            return QStringLiteral("roadmap");
-        if (name == QLatin1String("audit_run") ||
-            name == QLatin1String("last_audit_summary") ||
-            // ANTS-3396 — audit_poll: poll an async audit_run job.
-            name == QLatin1String("audit_poll") ||
-            // ANTS-2129 — audit_falsepos_log: write side of the
-            // false-positive ledger, audit-family.
-            name == QLatin1String("audit_falsepos_log") ||
-            // ANTS-1713 — audit_dismiss: write side of the
-            // fingerprint-keyed learned-FP ledger.
-            name == QLatin1String("audit_dismiss"))
-            return QStringLiteral("audit");
-        if (name == QLatin1String("verify_changes"))
-            return QStringLiteral("verify");
-        if (name == QLatin1String("git_state"))
-            return QStringLiteral("git");
-        if (name == QLatin1String("workspace_search") ||
-            // ANTS-3716 — cited_by: caller_cwd-Required,
-            // path-validated tree search (workspace_search family,
-            // whose rg runner it shares).
-            name == QLatin1String("cited_by") ||
-            name == QLatin1String("file_outline") ||
-            // ANTS-1855 — read_log: caller_cwd-Required,
-            // path-validated file reader (file_outline family).
-            name == QLatin1String("read_log") ||
-            // ANTS-2021 — read_region: caller_cwd-Required,
-            // path-validated slice reader (file_outline family).
-            name == QLatin1String("read_region") ||
-            // ANTS-2219 — read_regions: batched slice reader.
-            name == QLatin1String("read_regions") ||
-            // ANTS-2094 — read_spill: re-read an offloaded result
-            // by content-addressed handle (global cache reader).
-            name == QLatin1String("read_spill") ||
-            // ANTS-2022 — apply_edits: caller_cwd-Required,
-            // path-validated batch file editor (workspace write).
-            name == QLatin1String("apply_edits") ||
-            // ANTS-1636 — find_sources: project-scoped
-            // src/+tests/ topic walker.
-            name == QLatin1String("find_sources") ||
-            // ANTS-3368 — co_change_family: project-scoped
-            // repo-wide co-change site scan.
-            name == QLatin1String("co_change_family") ||
-            // ANTS-1637 — codebase_index: project-scoped
-            // structural-map reader.
-            name == QLatin1String("codebase_index") ||
-            // ANTS-2139 — docs_index: project-scoped
-            // documentation-map reader.
-            name == QLatin1String("docs_index") ||
-            // ANTS-3601 — doc_integrity: project-scoped
-            // doc-consistency reader.
-            name == QLatin1String("doc_integrity") ||
-            // ANTS-3636 — doc_citations: project-scoped
-            // citation-resolution reader, doc_integrity's sibling.
-            name == QLatin1String("doc_citations") ||
-            // ANTS-5502 — quotation_check: does each quoted
-            // sentence occur in the file it names.
-            name == QLatin1String("quotation_check") ||
-            name == QLatin1String("version_check") ||   // ANTS-5510
-            name == QLatin1String("dependency_inventory") ||   // ANTS-5515
-            name == QLatin1String("ci_report") ||   // ANTS-6399
-            name == QLatin1String("doc_symbols") ||
-            name == QLatin1String("spec_lint") ||   // ANTS-3662
-            // ANTS-4108 — spec_conformance: spec_lint's executable
-            // sibling; same project-scoped document reader family.
-            name == QLatin1String("spec_conformance") ||
-            name == QLatin1String("doc_dedup") ||   // ANTS-3660
-            name == QLatin1String("doc_lint") ||    // ANTS-3663
-            // ANTS-2161 — project_settings: project-scoped
-            // layout-config detect + create/update.
-            name == QLatin1String("project_settings") ||
-            // ANTS-2093 — project_query: project-scoped read
-            // (runs a sandboxed snippet over caller_cwd's files).
-            name == QLatin1String("project_query") ||
-            name == QLatin1String("project_layout") ||
-            name == QLatin1String("subsystem") ||
-            // ANTS-1883 — session_orient bundles the
-            // session-start state + project_layout + roadmap
-            // section_index; same workspace family.
-            name == QLatin1String("session_orient"))
-            return QStringLiteral("workspace");
-        if (name == QLatin1String("session_memory") ||
-                // ANTS-4622 — session_message is the cross-SESSION
-                // half of the same question session_memory answers
-                // within one: what survives this session. Bucketed
-                // together so a catalogue reader finds both.
-                name == QLatin1String("session_message") ||
-                // ANTS-6310 — what survives every session, on
-                // every project.
-                name == QLatin1String("know_how") ||
-                name == QLatin1String("workflow_state") ||
-                // ANTS-5299 — run_trace records what a review
-                // run did, for the sessions after it.
-                name == QLatin1String("run_trace"))
-            return QStringLiteral("mcp-state");
-        // ANTS-1735 — model_switch_stats: autonomous
-        // model-switcher effectiveness scorecard.
-        if (name == QLatin1String("model_switch_stats"))
-            return QStringLiteral("model");
-        // ANTS-1309 + ANTS-1308 + ANTS-1963 — spec-aware
-        // tools (spec_log is the write sibling of spec_query).
-        if (name == QLatin1String("spec_query") ||
-            name == QLatin1String("invariant_check") ||
-            name == QLatin1String("spec_log"))
-            return QStringLiteral("spec");
-        // ANTS-1961 / ANTS-1962 — cross-session feedback-file
-        // read + write verbs.
-        if (name == QLatin1String("feedback_query") ||
-            name == QLatin1String("feedback_log"))
-            return QStringLiteral("feedback");
-        // ANTS-1299 — build_status cache.
-        if (name == QLatin1String("build_status") ||
-            // ANTS-3745 — build_target_for: which target owns a
-            // source. A build question answered statically, so it
-            // sits with build_status rather than with the test
-            // runners below.
-            name == QLatin1String("build_target_for"))
-            return QStringLiteral("build");
-        // ANTS-1300 — test_results cache.
-        if (name == QLatin1String("test_results"))
-            return QStringLiteral("test");
-        // ANTS-1302 — focused_test (shares the test bucket).
-        if (name == QLatin1String("focused_test"))
-            return QStringLiteral("test");
-        // ANTS-4398 — mutation_probe (same bucket: it asks
-        // whether the tests measure anything).
-        if (name == QLatin1String("mutation_probe"))
-            return QStringLiteral("test");
-        // ANTS-1303 — symbol queries.
-        if (name == QLatin1String("find_definition") ||
-            name == QLatin1String("trace") ||   // ANTS-5734
-            name == QLatin1String("find_caller"))
-            return QStringLiteral("symbol");
-        // ANTS-1305 — shape matcher.
-        if (name == QLatin1String("similar_code"))
-            return QStringLiteral("pattern");
-        // ANTS-5787 — the readability shortlists.
-        if (name == QLatin1String("function_sizes") ||
-            name == QLatin1String("source_scrapes") ||   // ANTS-5602
-            name == QLatin1String("comment_claims") ||   // ANTS-5786
-            name == QLatin1String("duplicate_blocks"))   // ANTS-5785
-            return QStringLiteral("readability");
-        // ANTS-1306 — task-start context bundler.
-        if (name == QLatin1String("task_priors"))
-            return QStringLiteral("context");
-        // ANTS-1307 — task_type-scoped convention summary.
-        if (name == QLatin1String("project_conventions"))
-            return QStringLiteral("convention");
-        if (name.startsWith(QStringLiteral("get_")) ||
-            name == QLatin1String("tab_list") ||
-            // ANTS-1301 — reads terminal scrollback.
-            name == QLatin1String("recent_errors") ||
-            // ANTS-1312 — reads terminal selection.
-            name == QLatin1String("last_selection"))
-            return QStringLiteral("terminal");
-        if (name == QLatin1String("tool_info") ||
-            name == QLatin1String("token_usage") ||
-            name == QLatin1String("session_cost") ||  // ANTS-5698
-            name == QLatin1String("mcp_trace") ||
-            name == QLatin1String("caller_cwd_info"))
-            return QStringLiteral("meta");
-        return QStringLiteral("other");
     };
     QSet<QString> compactInjected;  // ANTS-4659, see below
     for (int i = 0; i < tools.size(); ++i) {
@@ -2346,63 +2332,14 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
         }
         tools.replace(i, t);
     }
+    return compactInjected;
+}
 
-    // ANTS-1399-INV-2 — snapshot for tool_info to read from
-    // without re-running the array build. Descriptors are
-    // built from compile-time literals so the snapshot
-    // never goes stale in practice. Snapshot the FULL
-    // tools array before any lite-shape transform so a
-    // tools/list-lite client can still drill in via
-    // tool_info(name) for the full schema.
-    m_lastToolsList = tools;
+namespace {
 
-    // ANTS-2175 — cache each verb's declared inputSchema property
-    // names so the tools/call dispatcher can refuse a call naming
-    // one the verb does not declare (ANTS-4659). Rebuilt in lockstep
-    // with the snapshot above so it can never go stale; the schema
-    // is compile-time-literal so this fires ~once per session.
-    // Derived from the FULL array (pre-detail-strip) — the strip
-    // only touches `description`, not `inputSchema`.
-    m_toolParamKeys.clear();
-    m_toolParamSchemas.clear();
-    for (const auto &v : std::as_const(tools)) {
-        const QJsonObject t = v.toObject();
-        const QString name =
-            t.value(QStringLiteral("name")).toString();
-        if (name.isEmpty()) continue;
-        const QJsonObject props =
-            t.value(QStringLiteral("inputSchema")).toObject()
-             .value(QStringLiteral("properties")).toObject();
-        QSet<QString> keys;
-        for (auto pit = props.constBegin();
-             pit != props.constEnd(); ++pit)
-            keys.insert(pit.key());
-        m_toolParamKeys.insert(name, keys);
-        m_toolParamSchemas.insert(name, props);
-    }
-
-    // ANTS-5506 — doc_lint's doc_facts reads this map from a
-    // dispatch worker, so it gets a COPY published under a mutex
-    // rather than m_toolParamKeys itself (GUI-thread-only,
-    // ANTS-5072). The set is what a call may pass without being
-    // refused: schema properties, the universal
-    // dispatch args, and the conditional ones this verb honours.
-    {
-        QHash<QString, QSet<QString>> published;
-        for (auto kit = m_toolParamKeys.cbegin();
-             kit != m_toolParamKeys.cend(); ++kit) {
-            QSet<QString> accepted = kit.value();
-            for (const QString &arg : mcp::universalDispatchArgs())
-                accepted.insert(arg);
-            accepted.unite(honouredDispatchArgs(kit.key()));
-            published.insert(kit.key(), accepted);
-        }
-        QMutexLocker lock(&m_verbArgsMutex);
-        m_verbArgsPublished = std::move(published);
-    }
-
+void stripToolDetail(QJsonArray &tools) {
     // ANTS-2079 — strip per-op `detail` from the wire payload;
-    // the snapshot above retains it so tool_info can serve it on
+    // the snapshot (snapshotToolsList) keeps it so tool_info serves it on
     // demand. QJsonArray is copy-on-write: mutating `tools` here
     // detaches it, leaving m_lastToolsList intact. A one-line
     // pointer is appended to `description` so a session reading
@@ -2423,10 +2360,13 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
             tools.replace(i, t);
         }
     }
+}
 
+void leanAlwaysLoadedSchemas(QJsonArray &tools,
+                             const QSet<QString> &compactInjected) {
     // ANTS-5628 — an always-loaded verb's schema is paid for by
     // every session at start, so on the wire each of its argument
-    // descriptions becomes a one-line summary. The snapshot above
+    // descriptions becomes a one-line summary. The snapshot
     // keeps the full text, and tool_info {name} serves it, which
     // the description's pointer already names. Keyed by
     // "verb/arg" first, then by "arg" for the arguments those
@@ -2771,6 +2711,92 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
             tools.replace(i, t);
         }
     }
+}
+
+}  // namespace
+
+// ANTS-7058 — the snapshot point. tool_info (ANTS-1399-INV-2), the tools/call
+// argument check and doc_lint's doc_facts read the list as
+// decorateToolDescriptors left it: full `detail` and full argument text.
+// Only the wire copy loses them, in stripToolDetail and
+// leanAlwaysLoadedSchemas, which run after this. Descriptors are
+// compile-time literals, so the snapshot never goes stale.
+void ClaudeIntegration::snapshotToolsList(const QJsonArray &tools) {
+    m_lastToolsList = tools;
+
+    // ANTS-2175 — cache each verb's declared inputSchema property
+    // names so the tools/call dispatcher can refuse a call naming
+    // one the verb does not declare (ANTS-4659). Rebuilt in lockstep
+    // with the snapshot above so it can never go stale; the schema
+    // is compile-time-literal so this fires ~once per session.
+    // Derived from the FULL array (pre-detail-strip) — the strip
+    // only touches `description`, not `inputSchema`.
+    m_toolParamKeys.clear();
+    m_toolParamSchemas.clear();
+    for (const auto &v : std::as_const(tools)) {
+        const QJsonObject t = v.toObject();
+        const QString name =
+            t.value(QStringLiteral("name")).toString();
+        if (name.isEmpty()) continue;
+        const QJsonObject props =
+            t.value(QStringLiteral("inputSchema")).toObject()
+             .value(QStringLiteral("properties")).toObject();
+        QSet<QString> keys;
+        for (auto pit = props.constBegin();
+             pit != props.constEnd(); ++pit)
+            keys.insert(pit.key());
+        m_toolParamKeys.insert(name, keys);
+        m_toolParamSchemas.insert(name, props);
+    }
+
+    // ANTS-5506 — doc_lint's doc_facts reads this map from a
+    // dispatch worker, so it gets a COPY published under a mutex
+    // rather than m_toolParamKeys itself (GUI-thread-only,
+    // ANTS-5072). The set is what a call may pass without being
+    // refused: schema properties, the universal
+    // dispatch args, and the conditional ones this verb honours.
+    {
+        QHash<QString, QSet<QString>> published;
+        for (auto kit = m_toolParamKeys.cbegin();
+             kit != m_toolParamKeys.cend(); ++kit) {
+            QSet<QString> accepted = kit.value();
+            for (const QString &arg : mcp::universalDispatchArgs())
+                accepted.insert(arg);
+            accepted.unite(honouredDispatchArgs(kit.key()));
+            published.insert(kit.key(), accepted);
+        }
+        QMutexLocker lock(&m_verbArgsMutex);
+        m_verbArgsPublished = std::move(published);
+    }
+}
+
+QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
+    QJsonObject result;
+    QJsonArray tools;
+
+    appendToolSchemasTerminal(tools);
+
+    appendToolSchemasCodeNav(tools);
+
+    appendToolSchemasDocs(tools);
+
+    appendToolSchemasOrientation(tools);
+    appendToolSchemasStore(tools);
+    // ANTS-5734 — trace: a symbol's definitions, callers,
+    // references, tests, documents, spec invariants and roadmap
+    // items in one call. Listed only by a process that registered
+    // it (INV-13): ants-mcpd does, the terminal cannot, since it
+    // does not link the parser. Every property the descriptor
+    // declares is read by trace::serve (ANTS-4621).
+    if (m_toolProviders.count(QStringLiteral("trace"))) {
+        appendToolSchemasTrace(tools);
+    }
+    appendToolSchemasReports(tools);
+
+    const QSet<QString> compactInjected = decorateToolDescriptors(tools);
+    snapshotToolsList(tools);
+    stripToolDetail(tools);
+    leanAlwaysLoadedSchemas(tools, compactInjected);
 
     // ANTS-1502 — two-tier discovery. When the caller
     // requests `_meta.shape == "lite"`, return a compact

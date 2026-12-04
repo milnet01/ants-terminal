@@ -202,16 +202,16 @@ TEST(McpTestResults, WiringContract) {
 
     // INV-10 — kindForName "test" bucket.
     {
-        const auto pos = ciCpp.find("auto kindForName");
+        const auto pos = ciCpp.find("QString kindForName(");
         ASSERT_NE(pos, std::string::npos);
         // ANTS-3368 — brace-matched body, not a fixed byte window. The old
         // `substr(pos, 8000)` put "test_results" at offset 7987, so adding
         // ONE verb to an earlier branch sliced the token in half and the
         // test reported a missing branch that was still there. Widening the
         // budget only moves the next such failure; slurpFunctionBody bounds
-        // the window to the lambda itself and cannot drift (ANTS-1348).
+        // the window to the function itself and cannot drift (ANTS-1348).
         const std::string fn =
-            ants_test::slurpFunctionBody(ciCpp, "auto kindForName");
+            ants_test::slurpFunctionBody(ciCpp, "QString kindForName(");
         ASSERT_FALSE(fn.empty())
             << "kindForName's body did not brace-match";
         const auto branch = fn.find("\"test_results\"");

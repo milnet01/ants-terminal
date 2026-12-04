@@ -768,6 +768,10 @@ private:
     // own reply, now or from a worker.
     QJsonObject mcpInitialize();
     QJsonObject mcpToolsList(const QJsonObject &request);
+    // tools/list's first pass; see its definition.
+    static QSet<QString> decorateToolDescriptors(QJsonArray &tools);
+    // Saves the decorated tools/list for tool_info and the argument checks.
+    void snapshotToolsList(const QJsonArray &tools);
     void mcpToolsCall(const QJsonObject &request, const QJsonValue &reqId,
                       const QByteArray &buf,
                       const QPointer<McpReplyChannel> &guard);
