@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7823 -->
+<!-- ants-roadmap-id-high-water: ANTS=7824 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -125546,7 +125546,7 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Source: user-request-2026-10-08.
   Lanes: statusbar, claude.
 
-- 📋 [ANTS-5663] **The context gauge is missing from a busy Claude Code tab for a long time before it appears.**
+- ✅ [ANTS-5663] **The context gauge is missing from a busy Claude Code tab for a long time before it appears.**
   Seen 2026-10-12 on build d3dc355c (0.7.114): the OneUp tab, 11 min
   into a turn with 67k tokens streamed, showed no Context gauge (the bar
   had Claude: thinking, the savings counter, Review Changes, Opus,
@@ -125572,6 +125572,15 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   reading on a tab switch. If this report was a switched-to tab whose
   transcript tail held no usage record, that closes it. Check after the
   next terminal relaunch.
+  Shipped 2026-12-04, closed by ANTS-5747 (2026-10-16); no source
+  change. The sighting fits a switched-to tab whose transcript tail held
+  no usage record: setShellPid dropped the reading and nothing re-seeded
+  it until Claude's next reply. ANTS-5747 now seeds the meter from the
+  tab tracker's kept reading. Not seen again since 2026-10-16 (user,
+  2026-12-04). Lock: claude_context_meter INV-11 to INV-13; with the seed
+  call removed from refreshStatusBarForActiveTab, INV-13 fails ("no seed
+  after setShellPid"); restored, all four pass. No terminal change, so
+  nothing to relaunch.
   **Layman:** The 'Context %' reading in the bottom bar took a long time to show up for one tab, even though Claude had been working there for minutes.
   Kind: fix.
   Source: user-report-2026-10-12.
@@ -125718,6 +125727,25 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   **Layman:** Pick the model and thinking effort for one project from a menu, instead of changing it for every project at once; and switch everything to one model for a while when wanted.
   Kind: feature.
   Source: user-request-2026-11-19.
+
+- 🚧 [ANTS-7824] **Show a question asked from a Code Mode script as "prompting" (red), not "thinking".**
+  Seen 2026-12-04 on 0.7.116 with Claude Code 2.1.336 in Code Mode
+  (experimental): an AskUserQuestion asked from inside a REPL script left
+  the tab blue and the bar "Claude: thinking", never red "prompting".
+  Cause, measured in this session's transcript: in Code Mode the
+  question is an inner call of the REPL tool. While it waits, the
+  transcript holds only assistant tool_use REPL and Poll, the REPL
+  tool_result "(dispatched #N)", and a data-flow-records record listing
+  {tool_name:"AskUserQuestion", inner_call_index:0}. The inner tool_use
+  and tool_result records are written only after the answer. So
+  ANTS-5718's resolver never sees ToolUse of AskUserQuestion. Fix
+  direction: when the newest data-flow-records record after the open
+  REPL/Poll names AskUserQuestion or ExitPlanMode as its newest inner
+  call, the tab is awaiting input.
+  **Layman:** When Claude asks you a question in Code Mode, its tab now turns red so you can see it is waiting on you.
+  Kind: fix.
+  Source: user-report-2026-12-04.
+  Lanes: claudeintegration, statusbar.
 
 ### Token savings from the effortless mod's ideas, built as our own code (user request 2026-12-02)
 
