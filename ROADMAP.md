@@ -100432,6 +100432,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   2026-12-02: the user has not seen the trust prompt yet; rows 230 and
   1320 still wait on the sighting.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  2026-12-04: ANTS-7259 added the why-exec comment at showPrompt. Rows
+  230 and 1320 still wait on the user's sighting of the trust prompt on
+  the real KWin Wayland desktop.
   **Layman:** Small things in this part of Ants behave wrongly; each is listed in the item.
   Kind: review-fix.
   Source: review-code + review-readability 2026-11-06 (bug).
@@ -103727,7 +103730,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7259] **Fix the review dialog brief timing, the fold-in lock wording and the verify-trust modal exec.**
+- ✅ [ANTS-7259] **Fix the review dialog brief timing, the fold-in lock wording and the verify-trust modal exec.**
   Review type: Codebase.
   Area: reviewdialogbase, verifytrustmodal; problem type: behaviour bug.
   Findings:
@@ -103749,6 +103752,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: tests that fail first: start two jobs mid-round and check
   the partition is stable; the Ok branch message does not say contention;
   a Wayland-safe path or documented reason for the verify-trust dialog.
+  2026-12-04 (d6ef2362): LD598 — briefWork could re-partition mid-round
+  (an LRU-evicted token); jobs now share one re-partition per stale token,
+  TestAuditDialog INV-17. LD600 — the Ok-state reason names an unlocked or
+  unwritable counter, ReviewDialogBase INV-29. F083 — showPrompt states
+  why it blocks with exec(); the Wayland click check stays with ANTS-6633.
+  Both tests seen red, then green.
   **Layman:** The review and trust dialogs have a possible timing bug, a wrong "lock contention" message and a modal that may lose clicks on Wayland. Fixing them makes these dialogs reliable.
   Kind: fix.
   Source: full-review-2026-12-03.
