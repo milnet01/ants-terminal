@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7836 -->
+<!-- ants-roadmap-id-high-water: ANTS=7837 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -95066,6 +95066,18 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
   Lanes: mcp-server.
+
+- 📋 [ANTS-7837] **source_scrapes finds Python checker scripts that open src/ files, and C++ tests that read a source through QFile on a SOURCE_DIR path.**
+  Games_Hub at 7a16e36 (2026-12-04): source_scrapes returned 0 scrapes,
+  but tests/uitest.cpp scans for singleShot, and three scripts
+  (scripts/translatable-check.py, legibility-check.py, scorepad-check.py)
+  open src/ files. Find first whether scripts/ is outside the scanned
+  roots (test_roots) or the path forms are unrecognised; then detect both.
+  How to prove: source_scrapes on Games_Hub lists all four readers.
+  **Layman:** A code-review helper missed four checks that read the program's source text, so a tidy-up could break a check nobody was warned about.
+  Kind: fix.
+  Source: Games_Hub_Ants_MCP_Feedback.md, games-hub message 2849, 2026-12-04.
+  Lanes: mcp.
 
 ### Ants MCP feedback from CC sessions — 2026-11-28 triage
 
