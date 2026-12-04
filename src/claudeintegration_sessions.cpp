@@ -1058,6 +1058,35 @@ ClaudeTranscriptSnapshot ClaudeIntegration::parseTranscriptTail(
         snap.stateDetermined = true;
     }
 
+    // ANTS-7824 — in Code Mode a question is an inner call of the REPL tool,
+    // and its own tool_use record is written only once it is answered. Until
+    // then the transcript names it in a data-flow-records record newer than
+    // every turn record. A record carrying "snapshot" lists every tool the
+    // session used, so it does not count; one naming no tool is skipped.
+    for (int i = events.size() - 1; i >= 0 && snap.stateDetermined; --i) {
+        const QString t = events[i].value("type").toString();
+        if (t == QLatin1String("assistant") || t == QLatin1String("user") ||
+            t == QLatin1String("human"))
+            break;
+        if (t != QLatin1String("data-flow-records") || events[i].contains("snapshot"))
+            continue;
+        bool namesTool = false;
+        for (const QJsonValue &v : events[i].value("records").toArray()) {
+            const QJsonObject rec = v.toObject();
+            const QString name = rec.value("tool_name").toString();
+            namesTool = namesTool || !name.isEmpty();
+            if (rec.contains("inner_call_index") &&
+                (name == QLatin1String("AskUserQuestion") ||
+                 name == QLatin1String("ExitPlanMode"))) {
+                snap.state = ClaudeState::ToolUse;
+                snap.tool = name;
+                snap.toolUseBlock = QJsonObject();
+                snap.detail = name;
+            }
+        }
+        if (namesTool) break;
+    }
+
     // /compact override. The command is recorded in the transcript as a user
     // event with string content "<command-name>/compact</command-name>...".
     // Compaction completes when Claude writes another user event carrying the

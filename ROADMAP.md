@@ -125728,7 +125728,7 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Kind: feature.
   Source: user-request-2026-11-19.
 
-- 🚧 [ANTS-7824] **Show a question asked from a Code Mode script as "prompting" (red), not "thinking".**
+- ✅ [ANTS-7824] **Show a question asked from a Code Mode script as "prompting" (red), not "thinking".**
   Seen 2026-12-04 on 0.7.116 with Claude Code 2.1.336 in Code Mode
   (experimental): an AskUserQuestion asked from inside a REPL script left
   the tab blue and the bar "Claude: thinking", never red "prompting".
@@ -125742,6 +125742,20 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   direction: when the newest data-flow-records record after the open
   REPL/Poll names AskUserQuestion or ExitPlanMode as its newest inner
   call, the tab is awaiting input.
+  Shipped 2026-12-04. parseTranscriptTail reads the newest
+  data-flow-records record that names a tool, when no assistant or user
+  record is newer: an AskUserQuestion or ExitPlanMode entry with
+  inner_call_index makes the state ToolUse of that tool, and ANTS-5718's
+  resolver shows it as awaiting input on every tab. A "snapshot" record
+  (the session's whole tool list) does not count. Measured on 257 recent
+  transcripts: every Code Mode question record sat right after the REPL's
+  "(dispatched #N)" result, and the next turn record was the answer or the
+  question's own records. Locked by claude_transcript_robustness INV-22,
+  red before the fix on the state and tool; a mutant that drops the
+  snapshot rule fails it too. Known gap: a script that keeps running with
+  no further tool call after the answer reads "prompting" until it ends.
+  Reaches the terminal on its next relaunch (the parse runs in the
+  terminal process).
   **Layman:** When Claude asks you a question in Code Mode, its tab now turns red so you can see it is waiting on you.
   Kind: fix.
   Source: user-report-2026-12-04.

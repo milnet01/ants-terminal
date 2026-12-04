@@ -338,6 +338,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **A question Claude Code asks from a Code Mode script shows its tab as "prompting" (red) while it waits.** (ANTS-7824)
+
 - **Roadmap restore refuses an export whose meta record is missing from the top or repeated** (ANTS-7267)
 
 - **A large roadmap write previews the same 25 items every time** (ANTS-7266)

@@ -920,3 +920,56 @@ TEST(ClaudeTranscriptRobustness, Inv21LongBashCallStaysBusyPastBookkeeping) {
     EXPECT_EQ(running.state, ClaudeState::ToolUse);
     EXPECT_EQ(running.tool, QStringLiteral("Bash"));
 }
+
+// INV-22 (ANTS-7824) — in Code Mode a question is an inner call of the REPL
+// tool. Until it is answered, the transcript names it only in a
+// data-flow-records record; these shapes are from live transcripts of
+// 2026-12-03 and 2026-12-04.
+TEST(ClaudeTranscriptRobustness, Inv22CodeModeQuestionReadsAsTheQuestion) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString path = tmp.path() + "/code-mode-question.jsonl";
+    const auto append = [&path](const QByteArray &records) {
+        QFile f(path);
+        if (f.open(QIODevice::Append)) f.write(records);
+    };
+    const auto parse = [&path] {
+        return ClaudeIntegration::parseTranscriptTail(path, false);
+    };
+    append(R"({"type":"user","message":{"content":"ask me"}})" "\n"
+           R"({"type":"assistant","message":{"stop_reason":"tool_use",)"
+           R"("content":[{"type":"tool_use","id":"toolu_r","name":"REPL","input":{}}]}})" "\n"
+           R"({"type":"assistant","message":{"stop_reason":"tool_use",)"
+           R"("content":[{"type":"tool_use","id":"toolu_p","name":"Poll","input":{}}]}})" "\n"
+           R"({"type":"user","message":{"content":[{"type":"tool_result",)"
+           R"j("tool_use_id":"toolu_r","content":"(dispatched #1)"}]}})j" "\n");
+    ASSERT_EQ(parse().state, ClaudeState::Thinking);
+
+    // A snapshot lists every tool the session used; it says nothing in flight.
+    append(R"({"type":"data-flow-records","snapshot":true,"records":[)"
+           R"({"tool_name":"Bash","tool_use_id":"toolu_a"},)"
+           R"({"tool_name":"AskUserQuestion","tool_use_id":"toolu_b","inner_call_index":0}]})" "\n");
+    EXPECT_EQ(parse().state, ClaudeState::Thinking) << "a snapshot read as a question";
+
+    append(R"({"type":"data-flow-records","records":[{"tool_name":"AskUserQuestion",)"
+           R"("tool_use_id":"toolu_r","inner_call_index":0}]})" "\n"
+           R"({"type":"data-flow-records","records":[{"response_id":"m2","listed":["m1"]}]})" "\n"
+           R"({"type":"queue-operation","operation":"enqueue"})" "\n");
+    const ClaudeTranscriptSnapshot asking = parse();
+    EXPECT_EQ(asking.state, ClaudeState::ToolUse);
+    EXPECT_EQ(asking.tool, QStringLiteral("AskUserQuestion"));
+
+    // The answer arrives as the Poll's result: the question is over.
+    append(R"({"type":"user","message":{"content":[{"type":"tool_result",)"
+           R"("tool_use_id":"toolu_p","content":"answered"}]}})" "\n");
+    EXPECT_EQ(parse().state, ClaudeState::Thinking) << "the question outlived its answer";
+
+    // A later inner call that blocks on nothing is not a question.
+    append(R"({"type":"data-flow-records","records":[{"tool_name":"Bash",)"
+           R"("tool_use_id":"toolu_r2","inner_call_index":0}]})" "\n");
+    EXPECT_EQ(parse().state, ClaudeState::Thinking);
+
+    append(R"({"type":"data-flow-records","records":[{"tool_name":"ExitPlanMode",)"
+           R"("tool_use_id":"toolu_r2","inner_call_index":1}]})" "\n");
+    EXPECT_EQ(parse().tool, QStringLiteral("ExitPlanMode"));
+}

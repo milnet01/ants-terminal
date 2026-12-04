@@ -177,6 +177,15 @@ plus `data-flow-records`, `tools-used`, `queue-operation`,
 pre-ANTS-5779 walk both readings were undetermined, so the tab kept the
 last turn's "idle".
 
+**INV-22** — In Code Mode, a question asked from a script reads as that
+question while it waits (ANTS-7824). The newest `data-flow-records` record
+that names a tool, with no assistant or user record after it, listing an
+`AskUserQuestion` or `ExitPlanMode` entry that carries
+`inner_call_index`, returns `ToolUse` and that tool. A record carrying
+`snapshot`, which lists every tool the session used, does not count. The
+Poll's result after it returns `Thinking` again. Before the fix the
+question read `Thinking`, so the tab never showed "prompting".
+
 ## Out of scope
 
 - Rendering/presentation of `thinking` blocks in the transcript
