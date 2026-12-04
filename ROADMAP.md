@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7824 -->
+<!-- ants-roadmap-id-high-water: ANTS=7836 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -94955,6 +94955,116 @@ measured Ants adding about 5,250 tokens to every request.
   **Layman:** Asking the roadmap tool for more items than it allows at once cuts the end off every item's text instead of handing back the rest later.
   Kind: fix.
   Source: finbreak_Ants_MCP_Feedback.md 2026-12-04.
+  Lanes: mcp-server.
+
+- 📋 [ANTS-7825] **session_message send accepts a subject, matching the subject field inbox rows carry.**
+  op:"send" with subject refused ("does not declare subject"), yet
+  op:"inbox" rows carry a subject; the reporter's first message was lost.
+  Fix: accept subject on send, or drop it from inbox rows and say
+  "put it in body".
+  **Layman:** Sending a message with a subject line is refused, though received messages show one, so a first message can be lost.
+  Kind: fix.
+  Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
+  Lanes: mcp-server.
+
+- 📋 [ANTS-7826] **roadmap_query's rate_limited refusal says the budget is per project and shared, and suggests one ids or regex query.**
+  13 parallel agents of one project hit rate_limited repeatedly;
+  audit_falsepos_log likewise after 60 calls. Fix: say the budget is
+  per project and shared; suggest one regex query or ids fetch; or a
+  per-caller budget. Related: ANTS-5763 (workspace_search's cap).
+  **Layman:** When several helpers ask the roadmap tool at once they share one limit, and the refusal does not say so.
+  Kind: fix.
+  Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
+  Lanes: mcp-server.
+
+- 📋 [ANTS-7827] **roadmap_query refuses or flags a regex query it cuts short, instead of matching on the cut text.**
+  A long alternation ended at "...|B" and matched 139 items with no
+  warning. Fix: refuse or flag the cut.
+  **Layman:** A long search pattern is quietly cut short, so the roadmap tool returns the wrong items without a warning.
+  Kind: fix.
+  Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
+  Lanes: mcp-server.
+
+- 📋 [ANTS-7828] **roadmap_query refuses unmatched fields or bullet_fields names, or hints that id and headline live in bullets[].**
+  fields:["id","title"] returns only fields_unmatched; bullet_fields
+  with no matching bullet reports valid fields as unmatched. Fix: refuse,
+  or hint that id/headline live in bullets[]. Related: ANTS-7816.
+  **Layman:** Asking the roadmap tool for fields it does not have returns success with nothing in it.
+  Kind: fix.
+  Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
+  Lanes: mcp-server.
+
+- 📋 [ANTS-7829] **roadmap_query headline_only honours limit, or says up front that it stopped early.**
+  headline_only with limit:500 stops at about 80 rows, so paging by
+  offset is needed. The ids-fetch body shrink half (max_body_bytes 2500
+  cut to 925, shrink_reason easy to miss) is ANTS-7822.
+  **Layman:** Asking the roadmap tool for 500 headlines returns about 80 and does not say so.
+  Kind: fix.
+  Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
+  Lanes: mcp-server.
+
+- 📋 [ANTS-7830] **test_audit_partition finds nested tests/ trees and detects pytest from conftest.py and test_*.py.**
+  On UT_MonsterHunt it found 55 of 82 test files, missing
+  analysis/mapcheck/tests, and packed analysis and launcher files in one
+  chunk; the pytest tree read as framework:"custom". Fix: detect nested
+  tests/ dirs; detect pytest by conftest/test_*.py.
+  **Layman:** The test-review splitter misses test folders inside sub-folders and does not recognise Python's pytest.
+  Kind: fix.
+  Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
+  Lanes: mcp-server.
+
+- 📋 [ANTS-7831] **indie_review_partition always returns suggested_merges, and labels a tests/ folder kind:tests.**
+  suggested_merges is omitted instead of [], so absence reads as "no
+  merges"; analysis/mapcheck/tests was not kind:tests. Fix: always return
+  the key; detect tests/ by name.
+  **Layman:** The review splitter leaves out an empty list instead of showing it, and mislabels a test folder.
+  Kind: fix.
+  Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
+  Lanes: mcp-server.
+
+- 📋 [ANTS-7832] **dependency_inventory with no lockfile points at an installed-package audit such as pip-audit.**
+  A project with only pyproject.toml and undeclared imports reads 0
+  files and gives no next step. Fix: point at pip-audit / an
+  installed-package audit when no lockfile exists.
+  **Layman:** The dependency checker finds nothing on a Python project without a lock file and does not say what to try instead.
+  Kind: fix.
+  Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
+  Lanes: mcp-server.
+
+- 📋 [ANTS-7833] **doc_symbols returns its unresolved list inline and accepts an allowlist of external SDK symbols.**
+  An unresolved count came back with an empty unresolved_by_shape; a
+  second call with only:"unresolved" was needed, and the first spilled
+  85 KB without fields. Fix: return the unresolved list inline; allow an
+  external-symbols allowlist.
+  **Layman:** The doc symbol checker counts names it cannot find but does not list them, and cannot be told which names belong to outside libraries.
+  Kind: fix.
+  Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
+  Lanes: mcp-server.
+
+- 📋 [ANTS-7834] **source_scrapes treats .replace(literal) on a read source file as an anchor.**
+  test_fastseed.py pins a line of fastseed.sh with
+  read_text().replace(...); the verb listed the test with no anchor.
+  Fix: treat .replace(literal) on a read source file as an anchor.
+  **Layman:** A test that checks a script's text by replacing a line in it is not recognised as checking that text.
+  Kind: fix.
+  Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
+  Lanes: mcp-server.
+
+- 📋 [ANTS-7835] **duplicate_blocks and comment_claims spills read back as parsed JSON, as function_sizes does.**
+  read_spill gives {content:"<json string>"} for these verbs, unlike
+  function_sizes. Fix: return parsed JSON consistently. Related:
+  ANTS-7817 (dependency_inventory's escaped string).
+  **Layman:** Two code tools save big results in a form that needs decoding twice.
+  Kind: fix.
+  Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
+  Lanes: mcp-server.
+
+- 📋 [ANTS-7836] **spec_lint invariant coverage also reads a "What checks this" coverage table, not only § 7 Tests.**
+  False gap on GAME-0118 INV-31, which is covered in its § 10 table.
+  Fix: also read coverage tables.
+  **Layman:** The spec checker reports a rule as untested when its test is listed in a table outside the Tests section.
+  Kind: fix.
+  Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
   Lanes: mcp-server.
 
 ### Ants MCP feedback from CC sessions — 2026-11-28 triage
