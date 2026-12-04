@@ -1,6 +1,6 @@
 # ANTS-1890 — Scorer v2: commit-intent + recency weighting + override cool-down
 
-**Status:** spec draft, cold-eyes loops 1 + 2 + 3 + 4 + 5 folded, loop-6 TDD-discovered §2.1 morphology fix folded (2026-05-26) — implementation in progress.
+**Status:** shipped in 0.7.93.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1890 (user-request-2026-05-26 — "Haiku can
 probably handle commit and push events").

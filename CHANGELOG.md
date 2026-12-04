@@ -759,7 +759,7 @@ for security-relevant changes.
 
 - **build_status measures staleness from the build's start; read_log keeps exact-size lines, holds its time budget and redacts PGP private keys; Clear Log File removes the rotated log; two instances no longer rotate the debug log at once** (ANTS-6632)
 
-- **A stalled update download gives up after 30 s; dialogs reopen at the size and place you left them; the trust prompt shows hidden characters as <U+XXXX>; update offers and theme errors show plain, accurate text** (ANTS-6633)
+- **A stalled update download gives up after 30 s; dialogs reopen at the size and place you left them; the trust prompt shows hidden characters as <U+XXXX>; update offers and theme errors show plain, accurate text** (part of ANTS-6633)
 
 - **doc_citations keeps its quote cache within its limit; code-span scanning stays fast with a stray backtick above a large table; doc_integrity reads Windows line endings** (ANTS-6634)
 
@@ -18732,6 +18732,8 @@ semgrep 0.
   surfaces.
 
 ## [0.7.77] — 2026-05-02
+
+No v0.7.77 tag was cut. Version 0.7.77 is commit `60f5e038` (2026-05-07); the next tag is v0.7.78.
 
 **Theme:** two user-driven items landed back-to-back. ANTS-1158 —
 status-bar surface for the focused tab's Claude Code task list,

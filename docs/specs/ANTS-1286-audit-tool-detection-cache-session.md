@@ -1,6 +1,6 @@
 # ANTS-1286 — Audit tool-detection cache (session-scoped)
 
-**Status:** 📋 → (in implementation 2026-05-14)
+**Status:** shipped in 0.7.92.
 **Kind:** optimize
 **Source:** indie-review-2026-05-13
 **Pairs with:** ANTS-1283 (`session_memory` KV — referenced as the

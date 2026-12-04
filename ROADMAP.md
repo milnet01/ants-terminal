@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7837 -->
+<!-- ants-roadmap-id-high-water: ANTS=7838 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -81955,7 +81955,7 @@ in each bullet, not just the reporter's symptom.
   failed its dependency-pin step: v2.0.1 was released 2026-12-02 and
   ci.yml pinned v2.0.0 at four steps with no ledger row. v2.0.1 updates
   the action's minimatch and cross-spawn past their advisories.
-  Shipped 2026-12-03 in 44ba6756; pin check passes locally.
+  Shipped 2026-12-03 in 209d1fd1; pin check passes locally.
   **Layman:** The automatic weekly check failed because a tool our online build uses had a newer, safer version; we now use it.
   Kind: chore.
   Source: ants-projects-hub-website message 2794, 2026-12-03.
@@ -111060,11 +111060,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: roadmap_query ids for the three ids lists no missing_ids,
   git merge-base --is-ancestor of the cited sha against HEAD succeeds, and
   changelog_query lint shows no new unresolved citation.
+  2026-12-04: LQ3-1 done — ANTS-7247 body now cites 209d1fd1 (git
+  merge-base --is-ancestor passes). LQ3-2 open: roadmap_log refuses an
+  id_hint at or below the counter (id_taken), so ANTS-1217, 1332 and
+  1372 cannot be restored under their own ids by the verb; see ANTS-7838.
+  All three shipped (first tags v0.7.80, v0.7.92,
+  v0.7.92). ANTS-1332's spec Status still reads "spec → test →
+  implement".
   **Layman:** Some records point at commits, ids or releases that do not exist or do not match. Fixing them keeps the project history trustworthy.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7534] **Create or correct the missing v0.7.77 tag so the CHANGELOG 0.7.77 entry and specs 1158-1160 resolve.**
+- ✅ [ANTS-7534] **Create or correct the missing v0.7.77 tag so the CHANGELOG 0.7.77 entry and specs 1158-1160 resolve.**
   Review type: Document.
   Area: release tags and CHANGELOG; problem type: citation does not
   resolve.
@@ -111074,11 +111081,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
     v0.7.76, v0.7.78 do) — fix: tag the right commit, or reword the entry
   How to prove: git tag -l v0.7.77 prints nothing before the fix and the
   tag after, or the reworded entry no longer names it.
+  Resolved 2026-12-04: reworded, not tagged. Pushing a v0.7.77 tag now would make release.yml build and publish a GitHub release for a seven-month-old version; most 0.6.x and several 0.7.x versions were never tagged either. The 0.7.77 CHANGELOG section now names commit 60f5e038 (CMakeLists VERSION 0.7.77, on main). Check: a script that looks for a commit in that section holding version 0.7.77 failed before, passes after. Specs 1158-1160 cite 0.7.77, which now resolves through that section.
+  Release note (2026-12-04): no CHANGELOG entry, deliberately — a records-only fix; nothing a user sees changed.
   **Layman:** Some records point at commits, ids or releases that do not exist or do not match. Fixing them keeps the project history trustworthy.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7535] **Update the 22 spec Status lines that still say draft or in flight for shipped items.**
+- ✅ [ANTS-7535] **Update the 22 spec Status lines that still say draft or in flight for shipped items.**
   Review type: Document.
   Area: docs/specs Status lines; problem type: false or stale status.
   Findings:
@@ -111089,11 +111098,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
     set each Status line to its shipped state (spec_log set_status)
   How to prove: a scan comparing each spec Status line with the roadmap
   state lists none of the 22 specs.
+  Resolved 2026-12-04: spec_log set_status on all 22 specs, each to "shipped in <version>." with the version from its roadmap release section (ANTS-1882's from the first tag holding its commit, v0.7.93). Check: spec_query status for the 22 listed no "shipped" before, all 22 after.
+  Release note (2026-12-04): no CHANGELOG entry, deliberately — a records-only fix; nothing a user sees changed.
   **Layman:** Some records point at commits, ids or releases that do not exist or do not match. Fixing them keeps the project history trustworthy.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7536] **Reword the CHANGELOG line 700 bullet that cites in-progress ANTS-6633 as shipped.**
+- ✅ [ANTS-7536] **Reword the CHANGELOG line 700 bullet that cites in-progress ANTS-6633 as shipped.**
   Review type: Document.
   Area: CHANGELOG and roadmap; problem type: two claims that cannot both
   hold.
@@ -111105,6 +111116,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
     cited_not_shipped)
   How to prove: changelog_query lint cited_not_shipped no longer lists
   ANTS-6633.
+  Resolved 2026-12-04: the bullet (now CHANGELOG line 762) cites "(part of ANTS-6633)", which the release lint reads as an open epic. Check: changelog_query lint release:true listed ANTS-6633 cited_not_shipped before, not after.
+  Release note (2026-12-04): no CHANGELOG entry, deliberately — a records-only fix; nothing a user sees changed.
   **Layman:** Some records point at commits, ids or releases that do not exist or do not match. Fixing them keeps the project history trustworthy.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
@@ -111200,6 +111213,20 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Several tests and specs still say a bug exists or that a test should fail, though the fix is in and the tests pass. Updating them stops readers chasing fixed problems.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7838] **Restore the lost roadmap records ANTS-1217, ANTS-1332 and ANTS-1372 under their own ids.**
+  All three shipped (commits 04789db1, 88ab1096, 6cbadb30; first tags
+  v0.7.80, v0.7.92, v0.7.92) and have specs and CHANGELOG bullets, but
+  roadmap_query ids lists them in missing_ids. roadmap_log op:append
+  refuses id_hint at or below the counter (id_taken), so the verb cannot
+  put them back. Decide: a store op that re-adds a shipped record under a
+  free old id, or rewording the citations. Then set ANTS-1332's spec
+  Status to shipped in 0.7.92.
+  How to prove: roadmap_query ids for the three lists no missing_ids.
+  **Layman:** Three finished pieces of work lost their entries in the project to-do list; the tool that adds entries cannot reuse an old number, so they need another way back.
+  Kind: doc-fix.
+  Source: ANTS-7533 follow-up, 2026-12-04.
+  Lanes: roadmap-store.
 
 ### Test quality (2026-12-03 review)
 
@@ -125712,6 +125739,8 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   call removed from refreshStatusBarForActiveTab, INV-13 fails ("no seed
   after setShellPid"); restored, all four pass. No terminal change, so
   nothing to relaunch.
+  Release note (2026-12-04): no CHANGELOG entry, deliberately — the fix
+  shipped as ANTS-5747, whose entry covers it.
   **Layman:** The 'Context %' reading in the bottom bar took a long time to show up for one tab, even though Claude had been working there for minutes.
   Kind: fix.
   Source: user-report-2026-10-12.
@@ -142184,6 +142213,8 @@ reports are asked for separately, each time.
   INV-21 locks this shape: red against the old walk put back in place,
   green on main. Live check: a 30 s foreground command read "thinking",
   never "idle". No terminal change, so nothing to relaunch.
+  Release note (2026-12-04): no CHANGELOG entry, deliberately — the fix
+  shipped as ANTS-5779, whose entry covers it.
   **Layman:** The status bar says Claude is idle when it is actually busy running a long command.
   Kind: fix.
   Source: user-report-2026-10-11 screenshot.

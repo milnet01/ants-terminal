@@ -1,6 +1,6 @@
 # ANTS-1253 — Consolidate MCP-tool provider registry
 
-**Status:** spec, ship-ready after cold-eyes pass 2 fix-pass (2026-05-13).
+**Status:** shipped in 0.7.86.
 **Source:** cold-eyes pass 2 finding on ANTS-1247, surfaced 2026-05-12.
 **Blocked by:** ANTS-1247..1252 (all merged on `main`, listed under
 CHANGELOG `[Unreleased]`; this refactor consolidates the surface

@@ -1,6 +1,6 @@
 # ANTS-1881 — `roadmap_query` `mode:"headline_only"`
 
-**Status:** spec draft, cold-eyes loops 1-10 folded (2026-08-26).
+**Status:** shipped in 0.7.101.
 **Kind:** enhancement.
 **Source:** ROADMAP.md ANTS-1881 (vestige-feedback-2026-05-26 Wishlist #1).
 **Pairs with:** ANTS-1437 (introduced `mode` arg + `section_index`),

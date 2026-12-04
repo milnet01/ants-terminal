@@ -1,6 +1,6 @@
 # ANTS-1879 — `roadmap_log op:append_batch` verb
 
-**Status:** spec draft, cold-eyes loops 1 + 2 + 3 + 4 folded (2026-05-26).
+**Status:** shipped in 0.7.93.
 **Kind:** enhancement.
 **Source:** ROADMAP.md ANTS-1879 (vestige-feedback-2026-05-26 Obs #22).
 **Composes with:** ANTS-1878 (`op:create_section` returns a slug this

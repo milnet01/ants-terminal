@@ -1,6 +1,6 @@
 # ANTS-1941 — Behaviour-epoch boundary for the model-switch trust signal
 
-**Status:** ready for implementation (cold-eyes clean 2026-06-02).
+**Status:** shipped in 0.7.94.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1941 (in-session-2026-06-01 — ANTS-1935 re-baseline blocked by stale records; ANTS-1936 age-window proved insufficient).
 **Pairs with:** ANTS-1936 (age window), ANTS-1940 (regret-driven conservatism).

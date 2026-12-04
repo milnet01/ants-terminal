@@ -1,6 +1,6 @@
 # ANTS-1249 — `file_outline` MCP tool
 
-**Status:** spec, ship-ready after cold-eyes pass.
+**Status:** shipped in 0.7.87.
 **Kind:** feature.
 **Source:** user-2026-05-12 (token-reduction priority).
 **Siblings:** ANTS-1247, 1248, 1250, 1251, 1252.

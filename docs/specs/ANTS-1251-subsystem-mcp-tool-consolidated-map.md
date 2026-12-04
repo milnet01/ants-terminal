@@ -1,6 +1,6 @@
 # ANTS-1251 — `subsystem` MCP tool (consolidated; map / files / recent_changes)
 
-**Status:** spec, ship-ready after cold-eyes pass 2 fix-pass.
+**Status:** shipped in 0.7.87.
 **Kind:** feature.
 **Source:** user-2026-05-12 (token-reduction priority,
 specifically /indie-review).

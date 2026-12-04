@@ -1,6 +1,6 @@
 # ANTS-1463 — `roadmap_log` refusal envelope names `expected_format` on `unrecognised_format`
 
-**Status:** in flight (Bundle E follow-up, 2026-05-17).
+**Status:** shipped in 0.7.92.
 **Kind:** enhancement.
 **Lanes:** `remotecontrol` (cmdRoadmapLog append path,
 cmdRoadmapLogFlip ants-v1-not-recognised path).

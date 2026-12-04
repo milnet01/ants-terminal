@@ -1,6 +1,6 @@
 # ANTS-1299 — `build_status` MCP — cached build outcome + extracted errors
 
-**Status:** spec draft (2026-05-19).
+**Status:** shipped in 0.7.92.
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-1299 (mcp-general-claude-code-workflows-2026-05-13,
 pull 34 of the post-1308 bundle plan).

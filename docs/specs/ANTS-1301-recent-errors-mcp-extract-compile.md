@@ -1,6 +1,6 @@
 # ANTS-1301 — `recent_errors` MCP — extract compile/test/runtime errors from scrollback
 
-**Status:** spec draft (2026-05-20).
+**Status:** shipped in 0.7.92.
 **Kind:** implement.
 **Source:** indie-review-2026-05-13 (roadmap bundle plan pull 36).
 

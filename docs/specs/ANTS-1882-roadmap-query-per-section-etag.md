@@ -1,6 +1,6 @@
 # ANTS-1882 — `roadmap_query` per-section ETag
 
-**Status:** spec draft, cold-eyes loop 1 folded (2026-05-26).
+**Status:** shipped in 0.7.93.
 **Kind:** fix (close the per-section ETag invariance gap).
 **Source:** ROADMAP.md ANTS-1882 (vestige-feedback-2026-05-26
 Wishlist #4).

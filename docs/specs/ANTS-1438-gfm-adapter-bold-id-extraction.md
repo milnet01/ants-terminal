@@ -1,6 +1,6 @@
 # ANTS-1438 — GFM-adapter bold-ID extraction handles multi-token shapes
 
-**Status:** in flight (Vestige sweep pull 2, 2026-05-16).
+**Status:** shipped in 0.7.92.
 **Kind:** fix.
 **Lanes:** `roadmapdialog` (`parseBullets` / `extractBoldId`),
 `remotecontrol` (`cmdRoadmapQuery` envelope), `ANTS-1428` (GFM adapter

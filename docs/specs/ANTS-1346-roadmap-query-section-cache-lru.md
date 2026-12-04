@@ -1,6 +1,6 @@
 # ANTS-1346 — `roadmap_query` section cache LRU eviction
 
-**Status:** spec, ship-ready after cold-eyes pass.
+**Status:** shipped in 0.7.92.
 **Kind:** perf.
 **Source:** indie-review-2026-05-14 (lane-5 ME-1).
 

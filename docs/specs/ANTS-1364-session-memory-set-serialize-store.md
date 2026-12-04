@@ -1,6 +1,6 @@
 # ANTS-1364 — `session_memory` Set: serialize the store once
 
-**Status:** spec, ship-ready after cold-eyes pass.
+**Status:** shipped in 0.7.92.
 **Kind:** perf.
 **Source:** indie-review-2026-05-14 (self-observed).
 

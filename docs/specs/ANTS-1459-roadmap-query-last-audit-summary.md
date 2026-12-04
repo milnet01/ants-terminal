@@ -1,6 +1,6 @@
 # ANTS-1459 — `roadmap_query` / `last_audit_summary` discovery widening + status-bar button parity
 
-**Status:** in flight (Bundle E follow-up, 2026-05-17).
+**Status:** shipped in 0.7.92.
 **Kind:** enhancement.
 **Lanes:** `remotecontrol` (roadmap_query + roadmap_log + last_audit_summary),
 `auditengine` (summariseCppcheckXml), `mainwindow`

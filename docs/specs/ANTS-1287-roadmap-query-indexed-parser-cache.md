@@ -1,6 +1,6 @@
 # ANTS-1287 — Roadmap-query indexed parser cache
 
-**Status:** 📋 → (in implementation 2026-05-14)
+**Status:** shipped in 0.7.92.
 **Kind:** optimize
 **Source:** indie-review-2026-05-13
 **Pairs with:** ANTS-1125 (history-archive rotation), ANTS-1117 (roadmap-query verb), ANTS-1247 (status filter).

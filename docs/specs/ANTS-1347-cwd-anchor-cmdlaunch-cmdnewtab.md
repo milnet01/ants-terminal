@@ -1,6 +1,6 @@
 # ANTS-1347 — `cwd` anchor on `cmdLaunch` / `cmdNewTab` via `PathValidation::validatePath`
 
-**Status:** spec draft → review → implement
+**Status:** shipped in 0.7.92.
 **Kind:** security (path-anchor consistency)
 **Source:** indie-review-2026-05-14 (lane-2 M3)
 **Pairs with:** ANTS-1295 (per-tool path-anchor enforcement — same
