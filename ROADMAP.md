@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7821 -->
+<!-- ants-roadmap-id-high-water: ANTS=7822 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -94945,6 +94945,17 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: finbreak session message 2026-12-03.
   Lanes: mcp.
+
+- 📋 [ANTS-7822] **roadmap_query ids fetch over ids_per_call pages the rest instead of shrinking every body, and returns bodies with plain newlines.**
+  finbreak: 8 ids asked, 7 allowed -> every body shrunk; 11 bodies cut
+  at "... [body eli...", losing the newest Shipped notes. Suggest paging
+  (return the first ids_per_call, name the rest) instead. Bodies also
+  arrive double-escaped (\\n), which defeats grep. Related: ANTS-6825
+  (shipped; the max_body_bytes trigger).
+  **Layman:** Asking the roadmap tool for more items than it allows at once cuts the end off every item's text instead of handing back the rest later.
+  Kind: fix.
+  Source: finbreak_Ants_MCP_Feedback.md 2026-12-04.
+  Lanes: mcp-server.
 
 ### Ants MCP feedback from CC sessions — 2026-11-28 triage
 
