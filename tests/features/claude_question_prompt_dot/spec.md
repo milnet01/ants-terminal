@@ -105,9 +105,16 @@ fires every ~300 ms *during* output, so the question/permission dot
 clears within ~3 scans of the footer leaving the screen with no hooks
 required. This is the load-bearing clear; INV-6 is the hook fast-path.
 
+### INV-9 — a background tab's question lights its own dot
+
+The `claudeQuestionDetected` handler marks the emitting terminal's shell
+whether or not that tab is focused. The scanner emits only when a question
+first appears, so a dropped signal would leave the dot dark for the whole
+question, even after the user switches to the tab.
+
 ## Test plan
 
-INV-1..4, INV-6, INV-7, INV-8 lock the scanner branch + GUI wiring +
+INV-1..4 and INV-6..9 lock the scanner branch + GUI wiring +
 clear method + throttle by source-scrape (the scanner needs a PTY-backed
 grid; the handler needs a live QStatusBar) — same approach as
 `claude_prompt_lifecycle`. INV-5 is exercised behaviourally through the

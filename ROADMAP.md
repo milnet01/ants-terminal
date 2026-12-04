@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7840 -->
+<!-- ants-roadmap-id-high-water: ANTS=7843 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -125945,6 +125945,52 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   screen. tab_list does not yet report that state; see the tab_list item
   filed the same day.
   **Layman:** When Claude asks you a question in Code Mode, its tab now turns red so you can see it is waiting on you.
+  Kind: fix.
+  Source: user-report-2026-12-04.
+  Lanes: claudeintegration, statusbar.
+
+- ✅ [ANTS-7841] **Light a background tab red when a Claude question appears on it, not only the tab in front.**
+  Seen 2026-12-04 on 0.7.116: LocalWebServerManager showed "thinking"
+  and RetroArch "idle" while each had an AskUserQuestion on screen.
+  Cause: the claudeQuestionDetected handler (mainwindow_tabs.cpp)
+  returned unless its terminal was focused, and the scanner emits only
+  on the rising edge, so a question that opened in a background tab
+  never lit, even after the user switched to it. The question tab in
+  front did light, which is what the ANTS-7824 live check saw.
+  Fix: the handler marks the emitting terminal's shell whatever the
+  focus. Locked by claude_question_prompt_dot INV-9.
+  Shipped 2026-12-04: INV-9 red on both focus checks before the fix,
+  green after; full build clean; 229 tests matching
+  ^Claude|Prompt|AwaitingInput|TabTracker pass. Reaches the terminal on
+  its next restart (the handler runs in the terminal process).
+  **Layman:** A question Claude asks in a tab you are not looking at now turns that tab red, and it stays red when you switch to it.
+  Kind: fix.
+  Source: user-report-2026-12-04.
+  Lanes: claudeintegration, statusbar.
+
+- 📋 [ANTS-7842] **Remove or replace ANTS-7824's data-flow-records reading: Claude Code writes the question's record only once it is answered.**
+  Measured 2026-12-04: a watcher read this session's transcript every
+  second for 2.5 minutes while a Code Mode AskUserQuestion was open;
+  the newest data-flow-records record named only the script's earlier
+  Write call, and no AskUserQuestion record appeared. In the
+  LocalWebServerManager transcript the AskUserQuestion record sits
+  just before the answer's records. So the parseTranscriptTail block
+  from ANTS-7824 cannot see an open question. The ANTS-7824 live check
+  passed through the on-screen scan (the tab was in front), not this
+  code; the running terminal predated the commit. Decide: delete the
+  block and INV-22, or find a signal written while the question is open.
+  **Layman:** A check added yesterday to spot Code Mode questions never fires while the question is open, so it should go or be replaced.
+  Kind: fix.
+  Source: user-report-2026-12-04.
+  Lanes: claudeintegration, statusbar.
+
+- 📋 [ANTS-7843] **Light a background tab for an on-screen permission prompt when Ants' Claude hooks are not installed.**
+  showScrollScanPermissionButton (mainwindow_tabs.cpp) returns before
+  markShellAwaitingInput when the terminal is not focused, the same
+  shape as the question handler fixed on 2026-12-04. The hook path
+  marks every tab, so this shows only without the hooks. The fix must
+  keep the status-bar button for the focused tab only.
+  **Layman:** Without the Claude hooks, a permission question in a tab you are not looking at does not turn that tab red.
   Kind: fix.
   Source: user-report-2026-12-04.
   Lanes: claudeintegration, statusbar.

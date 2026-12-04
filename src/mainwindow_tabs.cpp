@@ -426,11 +426,10 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
     // button: Claude is blocked on the user's choice, so we light the
     // owning tab's "awaiting input" dot + the "Claude: prompting" label
     // and nothing else. Routed by the emitting terminal pointer (no
-    // session-id needed), mirroring the scroll-scan permission branch.
+    // session-id needed). A background tab lights too: the scanner emits
+    // only when the question appears, so a dropped signal is never resent.
     connect(terminal, &TerminalWidget::claudeQuestionDetected, this,
             [this, terminal]() {
-        if (terminal != focusedTerminal() && terminal != currentTerminal())
-            return;
         const pid_t pid =
             (terminal && m_claudeTabTracker) ? terminal->shellPid() : pid_t(0);
         if (pid > 0)

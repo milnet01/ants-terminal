@@ -91,6 +91,22 @@ TEST(ClaudeQuestionPromptDot, MainwindowWiringNoButton) {
         << "INV-4: cleared handler drops the awaiting-input dot";
 }
 
+// INV-9 — a question on a background tab lights that tab's dot. The scanner
+// fires once per question, so a handler that drops an unfocused tab's signal
+// leaves the dot dark even after the user switches to the tab.
+TEST(ClaudeQuestionPromptDot, BackgroundTabQuestionLightsItsDot) {
+    const std::string mw = ants_test::slurpMainWindow();
+    const std::string detected = between(mw,
+        "&TerminalWidget::claudeQuestionDetected",
+        "&TerminalWidget::claudeQuestionCleared");
+    ASSERT_FALSE(detected.empty())
+        << "claudeQuestionDetected connect region not found";
+    EXPECT_FALSE(contains(detected, "focusedTerminal()"))
+        << "INV-9: the detected handler is gated on the focused terminal";
+    EXPECT_FALSE(contains(detected, "currentTerminal()"))
+        << "INV-9: the detected handler is gated on the current terminal";
+}
+
 // INV-6 — reliable hook-driven clear belt (toolFinished + sessionStopped),
 // mirroring the permission path, since the footer debounce can't complete.
 TEST(ClaudeQuestionPromptDot, HookClearBeltWired) {

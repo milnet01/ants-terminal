@@ -338,6 +338,9 @@ for security-relevant changes.
 
 ### Fixed
 
+- **A question Claude asks in a background tab turns that tab red.** (ANTS-7841)
+  Before, only the tab in front turned red, and a tab whose question appeared while you were elsewhere stayed blue or grey even after you switched to it.
+
 - **Test Audit review jobs that start on an expired partition now rebuild it once and share it, and a fold-in that cannot write the ROADMAP counter says so instead of blaming lock contention.** (ANTS-7259)
 
 - **A question Claude Code asks from a Code Mode script shows its tab as "prompting" (red) while it waits.** (ANTS-7824)
