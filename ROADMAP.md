@@ -125944,6 +125944,11 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   a Code Mode script turned the tab red; the user confirmed it on
   screen. tab_list does not yet report that state; see the tab_list item
   filed the same day.
+  2026-12-04 later: the live check above was not this code. The running
+  terminal predated the commit, and the tab was in front, so the
+  on-screen scan lit it. Claude Code writes the question's record only
+  when it is answered, so this block cannot see an open question:
+  ANTS-7842. Background-tab questions: ANTS-7841.
   **Layman:** When Claude asks you a question in Code Mode, its tab now turns red so you can see it is waiting on you.
   Kind: fix.
   Source: user-report-2026-12-04.
