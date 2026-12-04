@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7822 -->
+<!-- ants-roadmap-id-high-water: ANTS=7823 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -141975,7 +141975,7 @@ reports are asked for separately, each time.
   Source: cold-read 2026-10-09 by the RetroArch session (ANTS-1043).
   Lanes: tests.
 
-- 📋 [ANTS-5648] **The status bar shows "Claude: idle" while Claude waits on a long foreground shell command.**
+- ✅ [ANTS-5648] **The status bar shows "Claude: idle" while Claude waits on a long foreground shell command.**
   Reported by the user 2026-10-11 with a screenshot. Claude Code showed
   its working spinner ("Thundering... 2m 58s") over a foreground Bash
   call that was 59 s into a `cc-job ... wait` build-and-test run. The
@@ -142002,6 +142002,15 @@ reports are asked for separately, each time.
   the tracker's bound transcriptPath, the last assistant/user record in
   that file, and whether ~/.claude/sessions/<claudePid>.json names the
   same session.
+  Shipped 2026-12-04 as a regression test (b2f56a33); the behaviour fix
+  is ANTS-5779 (2026-10-19). Cause, measured: during a long Bash call
+  Claude Code writes only bookkeeping records (ai-title, mode,
+  atis-latch, session-owner, data-flow-records, ...; 59 live calls over
+  45 s). The pre-5779 deny-list walk stopped on them, returned no state,
+  and the tab kept the last turn's idle. claude_transcript_robustness
+  INV-21 locks this shape: red against the old walk put back in place,
+  green on main. Live check: a 30 s foreground command read "thinking",
+  never "idle". No terminal change, so nothing to relaunch.
   **Layman:** The status bar says Claude is idle when it is actually busy running a long command.
   Kind: fix.
   Source: user-report-2026-10-11 screenshot.
@@ -142823,6 +142832,16 @@ reports are asked for separately, each time.
   **Layman:** Two small copy-instead-of-move warnings in the roadmap id code; harmless, but they clutter the warning list.
   Kind: chore.
   Source: in-session-2026-12-04.
+
+- 📋 [ANTS-7823] **Drop the unused claudeintegration_internal.h include from claudeintegration_sessions.cpp.**
+  clangd include-cleaner, 2026-12-04: claudeintegration_sessions.cpp
+  includes claudeintegration_internal.h and uses none of its
+  claudeintegrationdetail helpers (grep finds none). Check the build still
+  finds QJsonArray/QJsonObject through its other includes.
+  **Layman:** Remove one line of code that pulls in a file it never uses.
+  Kind: chore.
+  Source: in-session-2026-12-04 (clangd, ANTS-5648).
+  Lanes: claude-integration.
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 
