@@ -66,6 +66,9 @@ smoke assertion.
   folds in the chunks an earlier session reviewed.
 - **INV-16** (ANTS-6655) — a brief that cannot be built fails its lane with
   the engine's code; no request is sent for it.
+- **INV-17** (ANTS-7259) — jobs that start on the same stale token
+  re-partition once: the first re-partitions, and the rest retry with its
+  token and carry no partition of their own to apply.
 
 Note: the spec names the cache-miss code `stale_token`; the engine
 actually returns `stale_partition` — the dialog (and this test) use the

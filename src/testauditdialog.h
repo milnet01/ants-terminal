@@ -24,11 +24,13 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QList>
+#include <QMutex>
 #include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVector>
 
+#include <memory>
 #include <optional>
 
 class QLineEdit;
@@ -90,9 +92,18 @@ private:
         TestAuditEngine::BriefResult                     brief;
         std::optional<TestAuditEngine::PartitionResult>  repartition;
     };
+    // ANTS-7259 — the token of the newest re-partition a brief worker made.
+    // Jobs that start together all copy the same stale token; the first to
+    // miss re-partitions under the mutex, and the rest retry with its token,
+    // so a round re-partitions once rather than once per job.
+    struct SharedRepartition {
+        QMutex  mutex;
+        QString token;
+    };
     static RecoveredBrief briefWithRecovery(
         TestAuditEngine::BriefRequest br,
-        const TestAuditEngine::PartitionRequest &preq);
+        const TestAuditEngine::PartitionRequest &preq,
+        SharedRepartition *shared = nullptr);
     // ANTS-5102 — drop each collected report whose chunk now covers other
     // files. Called after every successful partition.
     void    dropReportsForChangedChunks();
@@ -106,6 +117,9 @@ private:
                                         const TestAuditEngine::BriefResult &b);
 
     QString                          m_token;
+    // Held by each brief worker too, so it outlives a dialog closed mid-round.
+    std::shared_ptr<SharedRepartition> m_sharedRepartition =
+        std::make_shared<SharedRepartition>();
     QVector<TestAuditEngine::Chunk>  m_chunks;
     QStringList                      m_dimensionsActive;
     QString                          m_framework;

@@ -453,7 +453,10 @@ QList<int> ReviewDialogBase::allocateFoldInIds(int n) {
             reason = tr("ROADMAP counter missing — could not allocate IDs.");
             break;
         case RoadmapFoldIn::CounterState::Ok:
-            reason = tr("ID allocation failed (lock contention) — retry.");
+            // Not busy (handled above), so the counter could not be locked
+            // or rewritten: an unwritable folder, a full disk.
+            reason = tr("ROADMAP counter could not be locked or written — "
+                        "could not allocate IDs.");
             break;
     }
     m_lastFoldInError = reason;

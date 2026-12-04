@@ -2,6 +2,7 @@
 //
 // INV-12 endpointDispatchable predicate.
 // INV-13 allocateFoldInIds returns [] + reason on counter failure, no write.
+// INV-29 (ANTS-7259) an unwritable counter is not reported as contention.
 // INV-15 dispatchOne fires its callback without onAllReportsCollected.
 // INV-20 a failed job is not stored in reports(); status names it.
 // INV-21 Dispatch button disabled for the duration of a round.
@@ -29,6 +30,8 @@
 #include <QString>
 #include <QTemporaryDir>
 #include <QThread>
+
+#include <unistd.h>
 
 #include <atomic>
 #include <functional>
@@ -132,6 +135,31 @@ TEST(ReviewDialogBase, INV13_AllocateFoldInIdsCounterFailure) {
     EXPECT_FALSE(dlg.lastFoldInError().isEmpty()) << "reason not surfaced";
     // No write: corrupt counter is left intact.
     EXPECT_EQ(readFile(counter), QStringLiteral("not-a-number\n"));
+}
+
+// INV-29 (ANTS-7259) — a counter that reads fine but cannot be written is
+// not reported as lock contention: no other writer held the lock.
+TEST(ReviewDialogBase, INV29_UnwritableCounterIsNotContention) {
+    if (::geteuid() == 0) GTEST_SKIP() << "root writes a read-only folder";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString counter = tmp.path() + QStringLiteral("/.roadmap-counter");
+    ASSERT_TRUE(writeFile(counter, QStringLiteral("5\n")));
+    // The counter is rewritten through a temporary file beside it, so a
+    // read-only folder fails the write while the lock and the read succeed.
+    const auto dirPerms = QFile::permissions(tmp.path());
+    ASSERT_TRUE(QFile::setPermissions(
+        tmp.path(), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+
+    TestReviewDialog dlg(tmp.path(), nullptr, nullptr);
+    const QList<int> ids = dlg.allocateFoldInIds(2);
+    QFile::setPermissions(tmp.path(), dirPerms);
+
+    EXPECT_TRUE(ids.isEmpty());
+    EXPECT_FALSE(dlg.lastFoldInError().isEmpty()) << "reason not surfaced";
+    EXPECT_FALSE(dlg.lastFoldInError().contains(QStringLiteral("contention")))
+        << dlg.lastFoldInError().toStdString();
+    EXPECT_EQ(readFile(counter), QStringLiteral("5\n"));
 }
 
 // INV-15 — dispatchOne invokes its callback once and never enters

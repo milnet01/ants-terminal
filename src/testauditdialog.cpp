@@ -216,20 +216,32 @@ void TestAuditDialog::prepareDispatch() {
 
 TestAuditDialog::RecoveredBrief TestAuditDialog::briefWithRecovery(
     TestAuditEngine::BriefRequest br,
-    const TestAuditEngine::PartitionRequest &preq) {
+    const TestAuditEngine::PartitionRequest &preq,
+    SharedRepartition *shared) {
+    // Spec ANTS-1722 calls this code "stale_token"; the engine returns
+    // "stale_partition", an in-process cache miss.
+    const auto stale = [](const TestAuditEngine::BriefResult &b) {
+        return !b.ok && b.code == QStringLiteral("stale_partition");
+    };
     RecoveredBrief out;
     out.brief = TestAuditEngine::brief(br);
-    if (!out.brief.ok && out.brief.code == QStringLiteral("stale_partition")) {
-        // Post-restart in-process cache miss. Spec ANTS-1722 calls this
-        // code "stale_token"; the engine returns "stale_partition". Re-run
-        // partition for a fresh token (deterministic qHash → same token for
-        // the same file set), then retry once. A failed partition leaves no
-        // token, as applyPartition does.
-        out.repartition = TestAuditEngine::partition(preq);
-        br.partitionToken = out.repartition->ok
-                                ? out.repartition->partitionToken : QString();
+    if (!stale(out.brief)) return out;
+
+    QMutexLocker lock(shared ? &shared->mutex : nullptr);
+    if (shared && !shared->token.isEmpty()
+        && shared->token != br.partitionToken) {
+        br.partitionToken = shared->token;
         out.brief = TestAuditEngine::brief(br);
+        if (!stale(out.brief)) return out;
     }
+    // Re-run partition for a fresh token (deterministic qHash → same token
+    // for the same file set), then retry once. A failed partition leaves no
+    // token, as applyPartition does.
+    out.repartition = TestAuditEngine::partition(preq);
+    br.partitionToken = out.repartition->ok
+                            ? out.repartition->partitionToken : QString();
+    if (shared) shared->token = br.partitionToken;
+    out.brief = TestAuditEngine::brief(br);
     return out;
 }
 
@@ -300,8 +312,8 @@ ReviewDialogBase::BriefWork TestAuditDialog::briefWork(const ReviewLane &laneRef
     br.chunkId        = laneRef.id;
     br.partitionToken = m_token;
     return [this, req, br, preq = partitionRequest(true),
-            dims = m_dimensionsActive]() mutable {
-        RecoveredBrief r = briefWithRecovery(br, preq);
+            dims = m_dimensionsActive, shared = m_sharedRepartition]() mutable {
+        RecoveredBrief r = briefWithRecovery(br, preq, shared.get());
         // m_token and m_chunks are GUI-thread state, so a re-partition is
         // applied there, before the request goes out.
         std::function<void()> apply;

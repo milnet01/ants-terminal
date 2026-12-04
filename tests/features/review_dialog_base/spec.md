@@ -14,6 +14,8 @@ subclasses fill four hooks and use the base services.
   AND http/https; Dispatch is disabled when false.
 - **INV-13** — `allocateFoldInIds(n)` returns `[]` and surfaces a counter
   reason on a counter failure, writing nothing.
+- **INV-29** (ANTS-7259) — a counter that reads fine but cannot be written
+  fails the same way, and its reason does not claim lock contention.
 - **INV-15** — `dispatchOne` runs a single follow-up job and invokes its
   callback without firing `onAllReportsCollected` (so a synthesis job does
   not re-enter the batch-complete path).

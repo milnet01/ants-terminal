@@ -204,6 +204,11 @@ Decision ModalClient::showPrompt(const QString &projectPath,
     QMessageBox box(m_parent);
     const PromptControls c =
         buildPromptBox(box, projectPath, shaHex, configBytes);
+    // exec(), unlike the non-modal dialogs aboutdialogs.cpp describes: the
+    // verify_changes call waiting in prompt() needs the answer before it can
+    // return, so the prompt must block. aboutdialogs.cpp warns that a modal
+    // dialog's role buttons can lose clicks on KWin Wayland; whether this
+    // one does is not yet confirmed on the real desktop (ANTS-6633).
     box.exec();
     auto *clicked = box.clickedButton();
     if (clicked == c.trustSha) {

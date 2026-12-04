@@ -296,6 +296,33 @@ TEST(TestAuditDialog, Inv14BriefWorkRecoversStaleToken) {
     EXPECT_FALSE(dlg.partitionToken().isEmpty());
 }
 
+// INV-17 (ANTS-7259) — a stale token re-partitions once per round: two jobs
+// that both start on it share the first job's partition, so the second
+// brief carries no partition of its own to apply.
+TEST(TestAuditDialog, Inv17StaleTokenRepartitionsOncePerRound) {
+    QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+    QTemporaryDir mem; ASSERT_TRUE(mem.isValid());
+    buildSuite(tmp.path());
+
+    Dlg dlg(tmp.path(), nullptr, nullptr);
+    dlg.setSessionMemBaseDir(mem.path());
+    const auto lanes = dlg.derivePartition();
+    ASSERT_FALSE(lanes.isEmpty());
+
+    dlg.setPartitionTokenForTest(QStringLiteral("garbage-token-xyz"));
+    // Both jobs copy the stale token before either brief runs, as two jobs
+    // started together in one round do.
+    auto first  = dlg.briefWork(lanes.first());
+    auto second = dlg.briefWork(lanes.last());
+    const auto b1 = first();
+    const auto b2 = second();
+    EXPECT_TRUE(b1.failure.isEmpty()) << b1.failure.toStdString();
+    EXPECT_TRUE(b2.failure.isEmpty()) << b2.failure.toStdString();
+    EXPECT_TRUE(static_cast<bool>(b1.apply)) << "the first job re-partitions";
+    EXPECT_FALSE(static_cast<bool>(b2.apply))
+        << "the second job re-partitioned again instead of sharing the first's";
+}
+
 // INV-12 (ANTS-5102) — a collected report survives a re-partition only while
 // its chunk still covers the same files. INV-6 keeps reports across a
 // same-tree token refresh; a changed tree must not carry a report for files

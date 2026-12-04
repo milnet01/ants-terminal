@@ -338,6 +338,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Test Audit review jobs that start on an expired partition now rebuild it once and share it, and a fold-in that cannot write the ROADMAP counter says so instead of blaming lock contention.** (ANTS-7259)
+
 - **A question Claude Code asks from a Code Mode script shows its tab as "prompting" (red) while it waits.** (ANTS-7824)
 
 - **Roadmap restore refuses an export whose meta record is missing from the top or repeated** (ANTS-7267)
