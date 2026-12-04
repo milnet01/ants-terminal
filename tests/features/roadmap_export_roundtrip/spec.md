@@ -49,6 +49,12 @@ survives it · **INV-3** the column diff below fails *by default* · **INV-5** t
 `(position, slug)` sort key is total · **INV-7** the rebuild importer refuses a
 section record missing either new field, with no partial store.
 
+### ANTS-7267 — the `meta` record leads, once
+
+The rebuild importer refuses a record before `meta` and a second `meta`
+record, naming the line, with no partial store. A second `meta` used to open
+a second project mid-restore. *Test:* `Ants7267ImporterRefusesMisplacedMeta`.
+
 **The ordering fixtures are built in-test and are deliberately not
 golden-backed.** INV-1's three sections (`zeta` level 2, `alpha` level 3 under
 it, `mid` level 2) and INV-5's same-position pair live in their own temp stores.

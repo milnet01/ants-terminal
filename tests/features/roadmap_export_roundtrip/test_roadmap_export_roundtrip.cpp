@@ -1095,6 +1095,48 @@ TEST(RoadmapExportRoundtrip, Ants3796Inv7ImporterRefusesAnIncompleteSectionRecor
     }
 }
 
+// ANTS-7267 — the importer binds every record to the project its `meta`
+// record created, so `meta` must come first and only once. A record before it
+// had no project to belong to, and a second one opened a second project
+// mid-restore, which kept the rows before it under the first: two projects
+// from one export. Both are refused, naming the line, with nothing written.
+TEST(RoadmapExportRoundtrip, Ants7267ImporterRefusesMisplacedMeta) {
+    const QByteArray meta = R"({"name":"Ord","project":"ord","schema":1,"t":"meta"})";
+    const QByteArray meta2 = R"({"name":"Two","project":"two","schema":1,"t":"meta"})";
+    const QByteArray prefix = R"({"high_water":5,"prefix":"ORD","t":"id_prefix"})";
+    struct Case {
+        const char *name;
+        QByteArray  bytes;
+        const char *says;
+    };
+    const Case kCases[] = {
+        {"a record before meta", prefix + '\n' + meta + '\n', "before the meta record"},
+        {"a second meta", meta + '\n' + prefix + '\n' + meta2 + '\n', "second meta record"},
+    };
+    for (const Case &c : kCases) {
+        QTemporaryDir dir;
+        RoadmapStore s(dir.path() + QStringLiteral("/roadmap.sqlite"),
+                       RoadmapStore::kDefaultHistoryCapBytes, RoadmapStore::Access::Bulk);
+        QString err;
+        ASSERT_TRUE(s.open(&err)) << err.toStdString();
+        QByteArray bytes = c.bytes;
+        QBuffer buf(&bytes);
+        ASSERT_TRUE(buf.open(QIODevice::ReadOnly));
+
+        EXPECT_FALSE(RoadmapExport::rebuildProject(s, &buf, &err))
+            << c.name << " was imported anyway";
+        EXPECT_TRUE(err.contains(QLatin1String(c.says)))
+            << c.name << ": " << err.toStdString();
+        for (const char *table : {"project", "id_prefix"}) {
+            QSqlQuery q(RoadmapStoreTestAccess::db(s));
+            ASSERT_TRUE(q.exec(QStringLiteral("SELECT COUNT(*) FROM ") + QLatin1String(table)) &&
+                        q.next());
+            EXPECT_EQ(q.value(0).toInt(), 0)
+                << table << " is non-empty after a refused import (" << c.name << ")";
+        }
+    }
+}
+
 namespace {
 
 // The delta INV-12 measures is against /proc, not against Qt's own accounting:

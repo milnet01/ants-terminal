@@ -843,6 +843,15 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
         const QJsonObject o = doc.object();
         const QString t = o.value(QStringLiteral("t")).toString();
 
+        // ANTS-7267 — every record binds to the project `meta` opens, so it
+        // comes first and once. A second one would open a second project.
+        if (t == QLatin1String("meta") && projectId)
+            return abort(QStringLiteral("line %1: a second meta record").arg(lineNo));
+        if (t != QLatin1String("meta") && !projectId)
+            return abort(QStringLiteral("line %1: a %2 record before the meta record")
+                             .arg(lineNo)
+                             .arg(t));
+
         QSqlQuery q(db);
         if (t == QLatin1String("meta")) {
             if (o.value(QStringLiteral("schema")).toInt() != RoadmapExport::kExportSchemaVersion)
