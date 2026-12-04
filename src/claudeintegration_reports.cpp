@@ -1389,6 +1389,172 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     setInputSchema(t, schema, {"op", "caller_cwd"});
                     tools.append(t);
                 }
+
+                {
+                    // ANTS-1735 — model_switch_stats: read-only effectiveness
+                    // scorecard for the autonomous model switcher. Required
+                    // caller_cwd; ETag + fields opt-in.
+                    // ANTS-1889 — envelope carries the live switcher config
+                    // (auto_model_switch_enabled / floor_tier / min_dwell_sec)
+                    // and accepts an optional `scope:"global"` arg.
+                    QJsonObject t;
+                    t["name"] = "model_switch_stats";
+                    t["description"] = QStringLiteral(
+                        "Read-only effectiveness scorecard for the "
+                        "autonomous model switcher (ANTS-1735): Opus turns "
+                        "avoided vs regret/under-route rate — the trust "
+                        "signal that auto-switching is helping. "
+                        "mode: firings (default) | near_misses (per-blocker "
+                        "breakdown). scope: project (default) | global. "
+                        "Opt-in: etag_match, fields, compact. "
+                        "caller_cwd Required.");
+                    // ANTS-2079 — full envelope + headline + blocker
+                    // reference in `detail` (stripped from the tools/list
+                    // wire; served by tool_info {name:"model_switch_stats"}).
+                    t["detail"] = QStringLiteral(
+                        "Read-only scorecard for the autonomous model switcher "
+                        "(ANTS-1735), scoped to the caller's project by default. "
+                        "Aggregates the effectiveness ledger into Opus turns "
+                        "avoided vs regret/under-route rate — the trust signal "
+                        "that auto-switching is helping. Envelope: {ok, switches, "
+                        "downgrades, upgrades, opus_turns_avoided, "
+                        "opus_turns_routed_in, regret_count, regret_rate, "
+                        "under_route_count, pending_count, by_tier, "
+                        "inconclusive_count, clean_end_count, weighted_avoided, "
+                        "measured_downgrades, headline_floor, "
+                        "auto_model_switch_enabled, floor_tier, min_dwell_sec, "
+                        "scope, headline}. ANTS-1891 — regret_count now folds "
+                        "under-route harm into the numerator; measured_downgrades "
+                        "excludes inconclusive 0-turn-zero-signal records "
+                        "(reported as inconclusive_count instead). clean_end_count "
+                        "+ weighted_avoided credit clean session-ends (no override / "
+                        "correction / under-route within 10 min of session end) as "
+                        "½ Opus turn avoided each, so end-of-task downgrades — the "
+                        "dominant ledger shape — are no longer invisible. The "
+                        "headline reads \"auto-switch OFF\" when disabled "
+                        "(ANTS-2033 — the envelope then also carries "
+                        "auto_model_switch_off_reason: \"never_enabled\" if the "
+                        "first-run opt-in hasn't been accepted vs "
+                        "\"user_disabled\" if it was shown and left off, plus a "
+                        "human-readable auto_model_switch_off_detail; the switch "
+                        "is a single global key, so there is no per-project "
+                        "opt-out state), "
+                        "\"auto-switch ON (floor=X, dwell=Ns) … no switches "
+                        "yet\" when enabled with no records, \"calibrating "
+                        "(N/F measured)\" (post-1909 — was \"insufficient "
+                        "data\" pre-1909) until the headline floor (F=10) is "
+                        "reached, and the full avoided/clean-end/regret "
+                        "breakdown above the floor — so a caller can "
+                        "distinguish \"feature dormant\" from \"feature "
+                        "working quietly\" from \"feature "
+                        "still in calibration.\" An absent ledger returns "
+                        "{ok:true, switches:0, …}; pending records (switch near "
+                        "session end, outcome not yet measured) are counted "
+                        "separately, never as success. Envelope readers should "
+                        "check measured_downgrades > 0 before treating "
+                        "regret_rate as meaningful — the new inconclusive_count "
+                        "makes the gap visible. Pass scope:\"global\" to "
+                        "aggregate across all projects in the ledger instead of "
+                        "filtering to the caller's project (ANTS-1889). "
+                        "ANTS-1894 — envelope additionally carries a slim "
+                        "`near_misses:{total_24h, dominant_blocker}` block "
+                        "summarising auto-switch decisions that were "
+                        "evaluated-but-blocked (composer_not_empty, "
+                        "dwell_time_insufficient, override_cooldown_active, "
+                        "etc.) — diagnostic for \"why doesn't it switch in "
+                        "this project?\". Pass `mode:\"near_misses\"` for "
+                        "the full per-blocker breakdown (24 h + all-time "
+                        "windows, distinct_signatures count). ANTS-1909 — "
+                        "the headline now carries the dwell parenthetical "
+                        "(`floor=X, dwell=Ns`), uses \"calibrating\" in "
+                        "place of \"insufficient data\" below the floor, "
+                        "and — when the 24 h near-miss block is non-empty — "
+                        "appends \"N near-misses in 24 h blocked by "
+                        "<dominant_blocker>\" on both the no-switches and "
+                        "calibrating branches so the trust signal reads "
+                        "as \"evaluating but blocked\" rather than "
+                        "\"feature did nothing\". Blocker-meanings (for "
+                        "the dominant-blocker token): "
+                        "`composer_not_empty` = focused-tab composer "
+                        "carries text (hard veto; ANTS-1908 tracks a "
+                        "stale-text soft-veto); "
+                        "`dwell_time_insufficient` = haven't reached "
+                        "min_dwell_sec on the current tier yet (transient, "
+                        "self-resolving); "
+                        "`override_cooldown_active` = user manually picked "
+                        "the current tier within the cool-down window "
+                        "(transient); "
+                        "`target_equals_current` = recommender already on "
+                        "the target tier — *expected steady-state*, NOT a "
+                        "failure; "
+                        "`ticks_target_stable_insufficient` = recommender "
+                        "hasn't held the new target long enough to act on — "
+                        "*expected steady-state*, NOT a failure. "
+                        "ANTS-1949 — `by_trigger.manual` is structurally 0: "
+                        "every ledger record carries trigger=\\\"auto\\\" because "
+                        "user /model commands and chip-clicks are NOT appended "
+                        "to the firing ledger (only the autonomous switcher "
+                        "writes records). Implication: `opus_turns_routed_in` "
+                        "counts turns on Opus after an autonomous upgrade only; "
+                        "it cannot see human-forced Opus sessions.");
+                    t["selection_hint"] = QStringLiteral(
+                        "Use to check whether automatic model switching is "
+                        "paying off before trusting it more widely — reports "
+                        "avoided Opus turns vs regret rate. scope:\"global\" "
+                        "aggregates across all projects.");
+                    QJsonObject schema;
+                    schema["type"] = "object";
+                    QJsonObject props;
+                    props["caller_cwd"] = makeCallerCwdReadProp();
+                    props["etag_match"] = makeEtagMatchProp();
+                    props["fields"]     = makeFieldsProp();
+                    props["compact"]    = makeCompactProp();     // ANTS-2091
+                    {
+                        QJsonObject scopeProp;
+                        scopeProp["type"]        = QStringLiteral("string");
+                        scopeProp["enum"]        = QJsonArray{
+                            QStringLiteral("project"),
+                            QStringLiteral("global")};
+                        scopeProp["description"] = QStringLiteral(
+                            "Optional aggregation scope (ANTS-1889). "
+                            "\"project\" (default) filters the ledger to the "
+                            "caller's project root; \"global\" aggregates "
+                            "across all projects in the ledger.");
+                        props["scope"] = scopeProp;
+                    }
+                    {
+                        // ANTS-1894 — mode arm. Optional; defaults to "firings".
+                        // Per mcp-tools.md § 10 schema-hygiene: not in required[];
+                        // per-property description set.
+                        QJsonObject modeProp;
+                        modeProp["type"]        = QStringLiteral("string");
+                        modeProp["enum"]        = QJsonArray{
+                            QStringLiteral("firings"),
+                            QStringLiteral("near_misses")};
+                        modeProp["description"] = QStringLiteral(
+                            "Optional mode arm (ANTS-1894). \"firings\" "
+                            "(default) returns the firing envelope with a "
+                            "slim near_misses block; \"near_misses\" returns "
+                            "the full near-miss breakdown (24 h + all-time "
+                            "windows, by_blocked_by counts, dominant_blocker, "
+                            "distinct_signatures). Note: by_blocked_by values "
+                            "can sum to MORE than window_24h.total because a "
+                            "single near-miss may be blocked by several gates "
+                            "simultaneously (ANTS-1947: total counts events, "
+                            "by_blocked_by counts gate-hits). ANTS-1972 — the "
+                            "firings-mode slim `near_misses.total_24h` EXCLUDES "
+                            "idle-end-suppressed near-misses while near_misses-"
+                            "mode `window_24h.total` INCLUDES them; at the same "
+                            "instant firings.total_24h + "
+                            "firings.idle_end_suppressed_24h == "
+                            "near_misses-mode window_24h.total (not a bug — the "
+                            "slim block reports actionable gaps only).");
+                        props["mode"] = modeProp;
+                    }
+                    schema["properties"] = props;
+                    setInputSchema(t, schema, {"caller_cwd"});
+                    tools.append(t);
+                }
 }
 
 }  // namespace claudeintegrationdetail

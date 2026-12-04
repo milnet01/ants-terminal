@@ -103232,9 +103232,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7057] **Move the roadmap_query and model_switch_stats descriptors out of claudeintegration_terminal.cpp into their tool family's file.**
+- ✅ [ANTS-7057] **Move the roadmap_query and model_switch_stats descriptors out of claudeintegration_terminal.cpp into their tool family's file.**
   From ANTS-6665 row 714; check the tools/list order change breaks no client or test.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-04: roadmap_query's descriptor moved verbatim to
+  claudeintegration_store.cpp (first in appendToolSchemasStore) and
+  model_switch_stats' to the end of claudeintegration_reports.cpp.
+  tools/list now lists them in those families' places; the ANTS-1244
+  comment stays with tab_list and get_text. Full build; suite 7196/7196.
   **Layman:** Put two tool definitions in the file where their family lives.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
