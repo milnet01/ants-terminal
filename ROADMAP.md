@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7820 -->
+<!-- ants-roadmap-id-high-water: ANTS=7821 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -103741,7 +103741,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7265] **Make roadmapfoldin maxDeclaredId use the same item-line and fence rules as the reader and survive an unclosed fence.**
+- ✅ [ANTS-7265] **Make roadmapfoldin maxDeclaredId use the same item-line and fence rules as the reader and survive an unclosed fence.**
   Review type: Codebase.
   Area: roadmap fold-in (src/roadmapfoldin.cpp); problem type: behaviour
   bug and duplicated logic.
@@ -103756,11 +103756,17 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A feature test with an item whose body has an unclosed
   fence followed by higher ids: maxDeclaredId returns a too-low floor
   before the fix and the true maximum after.
+  Shipped (2026-12-04, f2236036): maxDeclaredId now uses the reader's
+  fence rule (RoadmapIndex::bulletScopedFenceMask), so an unclosed fence
+  in one item's body no longer hides later ids. Test:
+  RoadmapFoldIn.Ants7265UnclosedFenceEndsWithItsItem, red then green.
+  The item-line rule is unchanged on purpose: narrowing it is ANTS-4747,
+  parked by the user on 2026-10-21.
   **Layman:** Choosing the next roadmap item number can miss numbers if an item has an unclosed code block, so a number may be reused. Using the reader rules fixes it.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7266] **Make the roadmap_log write preview choose its 25 items in stable order.**
+- ✅ [ANTS-7266] **Make the roadmap_log write preview choose its 25 items in stable order.**
   Review type: Codebase.
   Area: roadmap write (src/roadmapwrite.cpp); problem type: behaviour bug
   (ungraded lead).
@@ -103772,11 +103778,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A test with more than 25 touched items runs the preview
   twice (with differing hash seeds) and shows different item sets before
   the fix and identical sorted sets after.
+  Shipped (2026-12-04, 7883eaef): commitAndRender sorts the touched
+  item_pks before taking the 25-bullet echo, so the same 25 show every
+  run. Test: RoadmapWriteHalf.Ants7266TouchedBulletCapPicksAStableSet,
+  red then green.
   **Layman:** Which items get a preview after a roadmap change can differ between runs, though the docs promise a stable order. Sorting fixes it.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7267] **Make roadmap restore refuse records before meta and a second meta record.**
+- ✅ [ANTS-7267] **Make roadmap restore refuse records before meta and a second meta record.**
   Review type: Codebase.
   Area: roadmap export/restore (src/roadmapexport.cpp); problem type:
   behaviour bug (ungraded lead).
@@ -103788,6 +103798,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A feature test restoring an export with records before
   meta, and one with two meta records, inserts rows with project_id 0 or
   rebinds before the fix and refuses with no partial rows after.
+  Shipped (2026-12-04, 04749562): rebuildProject refuses a record before
+  meta and a second meta record, naming the line, with nothing written.
+  Test: RoadmapExportRoundtrip.Ants7267ImporterRefusesMisplacedMeta, red
+  (two projects from one export) then green.
   **Layman:** A roadmap restore could insert records under the wrong project if its input is out of order. Refusing that stops quiet corruption.
   Kind: fix.
   Source: full-review-2026-12-03.
@@ -142789,6 +142803,15 @@ reports are asked for separately, each time.
   Kind: doc-fix.
   Source: in-session-2026-12-01 (ANTS-6854 spec pass).
   Lanes: config, claudeintegration.
+
+- 📋 [ANTS-7821] **Clear the two clang-tidy performance-use-std-move hints in roadmapfoldin.cpp (prefixErr, floorErr).**
+  Seen 2026-12-04 while fixing ANTS-7265: clangd reports
+  performance-use-std-move on prefixErr and floorErr in
+  src/roadmapfoldin.cpp (the allocation-floor error paths). Lines
+  this session did not touch.
+  **Layman:** Two small copy-instead-of-move warnings in the roadmap id code; harmless, but they clutter the warning list.
+  Kind: chore.
+  Source: in-session-2026-12-04.
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 

@@ -338,6 +338,12 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Roadmap restore refuses an export whose meta record is missing from the top or repeated** (ANTS-7267)
+
+- **A large roadmap write previews the same 25 items every time** (ANTS-7266)
+
+- **A new roadmap id is never below one filed after an unclosed code block** (ANTS-7265)
+
 - **`workspace_search`'s `count_only`, `files_only` and `matches_only` replies name skipped hidden folders only when they found nothing or the scan stopped early.** (ANTS-7168)
 
 - **Resizing the window keeps the background colour at the empty end of a line.** (ANTS-7235)
