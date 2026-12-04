@@ -323,9 +323,9 @@ QString readMainWindowSrc() {
 
 // Read src/claudestatuswidgets.cpp (post-ANTS-1146 home of the
 // permissionRequested handler that §D asserts against). Path baked
-// in by CMake as SRC_CLAUDESTATUSWIDGETS_PATH.
+// in by CMake as SRC_CLAUDESTATUSWIDGETS_CPP_PATH.
 QString readClaudeStatusWidgetsSrc() {
-    const QString path = QStringLiteral(SRC_CLAUDESTATUSWIDGETS_PATH);
+    const QString path = QStringLiteral(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
         std::fprintf(stderr,

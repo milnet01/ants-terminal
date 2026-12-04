@@ -236,7 +236,7 @@ TEST(Osc133HmacVerification, VerifierOnRejectsForged) {
 // --- Test 4 — production binding: osc133KeyFromSetup() is the only source
 // of the key (ANTS-6441: the key file, then $ANTS_OSC133_KEY). ---
 TEST(Osc133HmacVerification, KeyFromSetupIsTheOnlySource) {
-    QFile f(QStringLiteral(SRC_TERMINALGRID_PATH));
+    QFile f(QStringLiteral(SRC_TERMINALGRID_CPP_PATH));
     ASSERT_TRUE(f.open(QIODevice::ReadOnly | QIODevice::Text))
         << "cannot open " << qUtf8Printable(f.fileName());
     const QString src = QString::fromUtf8(f.readAll());

@@ -125,7 +125,7 @@ TEST(ShellHistoryTail, Inv6RepeatRanksByLatestUse) {
 
 // INV-4 — the widget hands the read to a worker.
 TEST(ShellHistoryTail, Inv4WidgetLoadsOnAWorker) {
-    const QString body = functionBody(readSource(QStringLiteral(SRC_TERMINALWIDGET_PATH)),
+    const QString body = functionBody(readSource(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH)),
                                       QStringLiteral("void TerminalWidget::loadHistory()"));
     ASSERT_FALSE(body.isEmpty()) << "loadHistory not found";
     EXPECT_TRUE(body.contains(QStringLiteral("QThread::create")))

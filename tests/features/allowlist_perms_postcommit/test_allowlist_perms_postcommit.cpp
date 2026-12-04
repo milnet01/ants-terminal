@@ -141,7 +141,7 @@ void checkOtherPermissionKeysKept() {
 // refactor that drops either one silently exposes the file to the
 // race the spec describes.
 void checkSourceBindings() {
-    const QString path = QStringLiteral(SRC_CLAUDEALLOWLIST_PATH);
+    const QString path = QStringLiteral(SRC_CLAUDEALLOWLIST_CPP_PATH);
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
         std::fprintf(stderr,

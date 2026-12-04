@@ -50,7 +50,7 @@ TEST(TerminalWidgetExportSafety, Inv2ShortWriteFailsTheExport) {
 // INV-3
 TEST(TerminalWidgetExportSafety, Inv3ShareBlockReportsAMissingBlock) {
     const std::string menu = ants_test::stripComments(ants_test::slurpFunctionBody(
-        SRC_TERMINALWIDGET_PATH, "void TerminalWidget::contextMenuEvent("));
+        SRC_TERMINALWIDGET_CPP_PATH, "void TerminalWidget::contextMenuEvent("));
     const std::size_t at = menu.find("\"Share Block as .cast...\"");
     ASSERT_NE(at, npos) << "setup: the Share Block handler was not found";
     const std::string h = menu.substr(at, menu.find("menu.addSeparator()", at) - at);

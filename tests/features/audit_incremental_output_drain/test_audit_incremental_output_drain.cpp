@@ -13,8 +13,8 @@
 #ifndef ANTS_AUDITDIALOG_SOURCES
 #  error "ANTS_AUDITDIALOG_SOURCES compile definition required"
 #endif
-#ifndef SRC_AUDIT_H_PATH
-#  error "SRC_AUDIT_H_PATH compile definition required"
+#ifndef SRC_AUDITDIALOG_H_PATH
+#  error "SRC_AUDITDIALOG_H_PATH compile definition required"
 #endif
 
 
@@ -39,7 +39,7 @@ static std::string extractFnBody(const std::string &src, const char *qualName) {
 
 TEST(AuditIncrementalOutputDrain, Main) {
     const std::string cpp = ants_test::slurpAuditDialog();
-    const std::string hdr = ants_test::slurpFile(SRC_AUDIT_H_PATH);
+    const std::string hdr = ants_test::slurpFile(SRC_AUDITDIALOG_H_PATH);
     int failures = 0;
     auto fail = [&](const char *msg) {
         std::fprintf(stderr, "FAIL: %s\n", msg);

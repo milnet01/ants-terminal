@@ -28,7 +28,7 @@ Exit 0 = all 12 invariants hold.
 
 Wired as a source file in `ants_add_gui_bundle(test_claude …)` in
 top-level `CMakeLists.txt`. Re-uses
-`SRC_CLAUDE_INTEGRATION_CPP_PATH`, `SRC_RC_HEADER`,
+`SRC_CLAUDE_INTEGRATION_CPP_PATH`, `SRC_REMOTECONTROL_H_PATH`,
 `ANTS_RC_SOURCES`, `SRC_MAINWINDOW_CPP_PATH`; needs a
 new `SRC_TESTRESCACHE_H_PATH` compile def.
 

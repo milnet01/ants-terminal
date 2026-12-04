@@ -48,7 +48,7 @@ CheckResult makeMypyResult(int packageCount) {
 
 // INV-1 — header declares the flag, default-false.
 TEST(AuditMypyStubCountPreserved, Inv1FlagInHeader) {
-    const std::string hdr = ants_test::slurpFile(SRC_AUDIT_ENGINE_H);
+    const std::string hdr = ants_test::slurpFile(SRC_AUDITENGINE_H_PATH);
     ASSERT_FALSE(hdr.empty()) << "auditengine.h not readable";
     EXPECT_NE(hdr.find("findingCountAuthored"), std::string::npos)
         << "CheckResult.findingCountAuthored not declared in header";

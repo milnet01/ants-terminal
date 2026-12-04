@@ -7,15 +7,15 @@
 
 #include <string>
 
-#ifndef SRC_TERMINALWIDGET_IMPL_PATH
-#  error "SRC_TERMINALWIDGET_IMPL_PATH compile definition required"
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#  error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
 #endif
 
 namespace {
 
 std::string destructorBody() {
     return ants_test::stripComments(ants_test::slurpFunctionBody(
-        SRC_TERMINALWIDGET_IMPL_PATH, "TerminalWidget::~TerminalWidget("));
+        SRC_TERMINALWIDGET_CPP_PATH, "TerminalWidget::~TerminalWidget("));
 }
 
 // The block run when `m_parseThread->wait(2000)` fails: from the `{` after the

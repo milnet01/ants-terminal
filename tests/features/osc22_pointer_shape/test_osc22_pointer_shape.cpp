@@ -10,8 +10,8 @@
 
 #include <string>
 
-#ifndef SRC_TERMINALWIDGET_PATH
-#define SRC_TERMINALWIDGET_PATH ""
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#define SRC_TERMINALWIDGET_CPP_PATH ""
 #endif
 
 namespace {
@@ -93,8 +93,8 @@ TEST(Osc22PointerShape, ResetAndPromptClearIt) {
 // INV-6
 TEST(Osc22PointerShape, WidgetShowsTheShape) {
     const std::string src =
-        ants_test::stripComments(ants_test::slurpFile(SRC_TERMINALWIDGET_PATH));
-    ASSERT_FALSE(src.empty()) << "SRC_TERMINALWIDGET_PATH not readable";
+        ants_test::stripComments(ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH));
+    ASSERT_FALSE(src.empty()) << "SRC_TERMINALWIDGET_CPP_PATH not readable";
     const std::string rest =
         ants_test::slurpFunctionBody(src, "Qt::CursorShape TerminalWidget::restingCursor(");
     ASSERT_FALSE(rest.empty()) << "restingCursor not found";

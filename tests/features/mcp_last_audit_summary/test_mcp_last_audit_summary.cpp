@@ -26,11 +26,11 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 
-#ifndef SRC_AUDIT_ENGINE_H_PATH
-#error "SRC_AUDIT_ENGINE_H_PATH compile definition required"
+#ifndef SRC_AUDITENGINE_H_PATH
+#error "SRC_AUDITENGINE_H_PATH compile definition required"
 #endif
-#ifndef SRC_AUDIT_ENGINE_CPP_PATH
-#error "SRC_AUDIT_ENGINE_CPP_PATH compile definition required"
+#ifndef SRC_AUDITENGINE_CPP_PATH
+#error "SRC_AUDITENGINE_CPP_PATH compile definition required"
 #endif
 #ifndef SRC_REMOTECONTROL_H_PATH
 #error "SRC_REMOTECONTROL_H_PATH compile definition required"
@@ -333,7 +333,7 @@ TEST(McpLastAuditSummary, Inv3SeverityResolvedFromRuleIndex) {
 
 TEST(McpLastAuditSummary, Inv1EngineDoesNotReadHtml) {
     expect_reset();
-    const std::string ec = ants_test::slurpFile(SRC_AUDIT_ENGINE_CPP_PATH);
+    const std::string ec = ants_test::slurpFile(SRC_AUDITENGINE_CPP_PATH);
     // summariseSarif derives htmlPath (through htmlReportFor, defined just
     // above it) but never opens it for read.
     // QFile::exists is allowed (just stat); QFile::open is not.
@@ -493,11 +493,11 @@ TEST(McpLastAuditSummary, Ants1459StatusBarRoadmapButtonWidened) {
 
 TEST(Ants1576, HelperDeclaredInEngine) {
     expect_reset();
-    const std::string eh = ants_test::slurpFile(SRC_AUDIT_ENGINE_H_PATH);
+    const std::string eh = ants_test::slurpFile(SRC_AUDITENGINE_H_PATH);
     expect(eh.find("buildVcsProvenanceBlock") != std::string::npos,
            "INV-1",
            "auditengine.h must declare buildVcsProvenanceBlock");
-    const std::string ec = ants_test::slurpFile(SRC_AUDIT_ENGINE_CPP_PATH);
+    const std::string ec = ants_test::slurpFile(SRC_AUDITENGINE_CPP_PATH);
     expect(ec.find("buildVcsProvenanceBlock") != std::string::npos,
            "INV-1",
            "auditengine.cpp must define buildVcsProvenanceBlock");

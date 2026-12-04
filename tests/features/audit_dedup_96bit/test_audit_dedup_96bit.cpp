@@ -74,8 +74,8 @@ TEST(AuditDedup96Bit, Main) {
     // dialog still owns isSuppressed. Slurp both and search the union
     // for the engine-side INVs, the dialog-side for the helper.
     const std::string dialogCpp = ants_test::slurpAuditDialog();
-#ifdef SRC_AUDIT_ENGINE_CPP_PATH
-    const std::string engineCpp = ants_test::slurpFile(SRC_AUDIT_ENGINE_CPP_PATH);
+#ifdef SRC_AUDITENGINE_CPP_PATH
+    const std::string engineCpp = ants_test::slurpFile(SRC_AUDITENGINE_CPP_PATH);
 #else
     const std::string engineCpp;
 #endif

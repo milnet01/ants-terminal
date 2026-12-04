@@ -14,8 +14,8 @@ QString source() {
     return QString::fromStdString(ants_test::slurpMainWindow());
 }
 
-#ifndef SRC_TERMINALWIDGET_PATH
-#define SRC_TERMINALWIDGET_PATH ""
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#define SRC_TERMINALWIDGET_CPP_PATH ""
 #endif
 #ifndef SRC_TERMINALWIDGET_H_PATH
 #define SRC_TERMINALWIDGET_H_PATH ""
@@ -101,8 +101,8 @@ TEST(SplitPaneShellTracking, ReleaseFallsBackToTheRecordedPid) {
     ASSERT_FALSE(header.isEmpty()) << "cannot read " << SRC_TERMINALWIDGET_H_PATH;
     EXPECT_TRUE(header.contains(QStringLiteral("pid_t lastShellPid() const")));
 
-    const QString impl = readFile(SRC_TERMINALWIDGET_PATH);
-    ASSERT_FALSE(impl.isEmpty()) << "cannot read " << SRC_TERMINALWIDGET_PATH;
+    const QString impl = readFile(SRC_TERMINALWIDGET_CPP_PATH);
+    ASSERT_FALSE(impl.isEmpty()) << "cannot read " << SRC_TERMINALWIDGET_CPP_PATH;
     const QString start =
         functionBody(impl, QStringLiteral("bool TerminalWidget::startShell("));
     ASSERT_FALSE(start.isEmpty()) << "startShell not found";

@@ -31,15 +31,15 @@
 #include <utility>
 #include <vector>
 
-#ifndef SRC_TERMINALWIDGET_PATH
-#  error "SRC_TERMINALWIDGET_PATH compile definition required"
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#  error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
 #endif
 
 namespace {
 
 const std::string &widgetSrc() {
     static const std::string src =
-        ants_test::stripComments(ants_test::slurpFile(SRC_TERMINALWIDGET_PATH));
+        ants_test::stripComments(ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH));
     return src;
 }
 

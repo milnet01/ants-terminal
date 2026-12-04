@@ -82,7 +82,7 @@ TEST(Osc133RerunSafety, Inv2EvictedRegionIsDropped) {
 // INV-3 — an unsigned re-run confirms before it types anything.
 TEST(Osc133RerunSafety, Inv3UnsignedRerunConfirms) {
     const std::string body = ants_test::stripComments(
-        ants_test::slurpFunctionBody(SRC_TERMINALWIDGET_PATH,
+        ants_test::slurpFunctionBody(SRC_TERMINALWIDGET_CPP_PATH,
                                      "void TerminalWidget::rerunCommandAt("));
     ASSERT_FALSE(body.empty()) << "rerunCommandAt not found";
     EXPECT_NE(body.find("osc133HmacEnforced()"), std::string::npos)
@@ -122,7 +122,7 @@ TEST(Osc133RerunSafety, Inv4RegionIdSurvivesShift) {
 // never by an index taken before menu.exec() runs its event loop.
 TEST(Osc133RerunSafety, Inv5ContextMenuCapturesBlockId) {
     const std::string body = ants_test::stripComments(
-        ants_test::slurpFunctionBody(SRC_TERMINALWIDGET_PATH,
+        ants_test::slurpFunctionBody(SRC_TERMINALWIDGET_CPP_PATH,
                                      "void TerminalWidget::contextMenuEvent("));
     ASSERT_FALSE(body.empty()) << "contextMenuEvent not found";
     // ", blockIdx]" is a lambda capture such as [this, blockIdx]; the

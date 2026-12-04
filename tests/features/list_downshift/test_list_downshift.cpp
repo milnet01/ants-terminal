@@ -328,7 +328,7 @@ TEST(list_downshift, WorkspaceSearchRoutingAndProjectorIdentity) {
            "projector identity: rcApplyHeadlineOnly passed as the lean "
            "projector (not an empty/wrong callback)");
     // The byte-cap itself now lives in the header helper.
-    const std::string hdr = ants_test::slurpFile(SRC_RC_HEADER);
+    const std::string hdr = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
     // Anchor on the definition signature, not the bare name — the bare name
     // also appears in an #include comment above, and slurpFunctionBody takes
     // the FIRST match.

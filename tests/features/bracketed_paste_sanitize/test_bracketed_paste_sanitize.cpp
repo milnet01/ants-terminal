@@ -9,8 +9,8 @@
 #include <QByteArray>
 #include <string>
 
-#ifndef SRC_TERMINALWIDGET_IMPL_PATH
-#  error "SRC_TERMINALWIDGET_IMPL_PATH compile definition required"
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#  error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
 #endif
 
 namespace {
@@ -62,7 +62,7 @@ TEST(BracketedPasteSanitize, Inv3OtherTextUnchanged) {
 
 TEST(BracketedPasteSanitize, Inv4PerformPasteWrapsTheStrippedPaste) {
     const std::string body = ants_test::stripComments(ants_test::slurpFunctionBody(
-        SRC_TERMINALWIDGET_IMPL_PATH, "void TerminalWidget::performPaste("));
+        SRC_TERMINALWIDGET_CPP_PATH, "void TerminalWidget::performPaste("));
     ASSERT_FALSE(body.empty()) << "performPaste body not found";
     EXPECT_NE(body.find("stripBracketedPasteMarkers(data)"), std::string::npos);
 }

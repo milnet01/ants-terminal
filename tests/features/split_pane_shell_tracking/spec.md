@@ -41,7 +41,7 @@ pane close released nothing, so closed panes' PIDs stayed in three trackers.
 `test_split_pane_shell_tracking.cpp` reads the MainWindow sources
 (`ants_test::slurpMainWindow()`) and, for INV-5, `src/terminalwidget.h` /
 `src/terminalwidget.cpp` (`SRC_TERMINALWIDGET_H_PATH`,
-`SRC_TERMINALWIDGET_PATH`), and checks the function bodies as text. No
+`SRC_TERMINALWIDGET_CPP_PATH`), and checks the function bodies as text. No
 `MainWindow` is constructed.
 
 `restoreSessions` keeps its direct `trackShell(` call, which

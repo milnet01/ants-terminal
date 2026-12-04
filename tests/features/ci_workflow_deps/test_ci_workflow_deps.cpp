@@ -16,8 +16,8 @@
 #ifndef SRC_CI_WORKFLOW_PATH
 #error "SRC_CI_WORKFLOW_PATH compile definition required"
 #endif
-#ifndef SRC_RPM_SPEC_PATH
-#error "SRC_RPM_SPEC_PATH compile definition required"
+#ifndef SRC_ANTS_TERMINAL_SPEC_PATH
+#error "SRC_ANTS_TERMINAL_SPEC_PATH compile definition required"
 #endif
 #ifndef SRC_ARCH_PKGBUILD_PATH
 #error "SRC_ARCH_PKGBUILD_PATH compile definition required"
@@ -66,7 +66,7 @@ TEST(CiWorkflowDeps, RequiredToolsAreDeclared) {
     // -DANTS_TESTS=OFF and runs no ctest, so it needs no test-only tool.
     const std::vector<std::vector<std::string>> environments = {
         {"the CI workflow", SRC_CI_WORKFLOW_PATH},
-        {"the openSUSE/Fedora RPM spec (%check)", SRC_RPM_SPEC_PATH},
+        {"the openSUSE/Fedora RPM spec (%check)", SRC_ANTS_TERMINAL_SPEC_PATH},
         {"the Arch PKGBUILD (check())", SRC_ARCH_PKGBUILD_PATH},
         {"the Debian control (dh_auto_test)", SRC_DEBIAN_CONTROL_PATH},
     };

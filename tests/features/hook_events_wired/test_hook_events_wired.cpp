@@ -15,8 +15,8 @@
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #  error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
 #endif
-#ifndef SRC_CLAUDESETUP_CPP
-#  error "SRC_CLAUDESETUP_CPP compile definition required"
+#ifndef SRC_CLAUDESETUP_CPP_PATH
+#  error "SRC_CLAUDESETUP_CPP_PATH compile definition required"
 #endif
 
 namespace {
@@ -76,7 +76,7 @@ std::string join(const std::set<std::string> &s) {
 TEST(HookEventsWired, Main) {
     // ANTS-5558 — claudeHookEvents() moved with the installer to
     // ants::claude_setup.
-    const std::string settings = ants_test::slurpFile(SRC_CLAUDESETUP_CPP);
+    const std::string settings = ants_test::slurpFile(SRC_CLAUDESETUP_CPP_PATH);
     const std::string ci = ants_test::slurpClaudeIntegration();
 
     const std::set<std::string> installed = installedEvents(settings);

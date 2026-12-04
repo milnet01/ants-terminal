@@ -47,9 +47,9 @@ bool hasGuiInclude(const std::string &src) {
 
 TEST(AuditEngineExtraction, Main) {
 
-    const std::string engineHdr = ants_test::slurpFile(SRC_AUDIT_ENGINE_H);
-    const std::string engineSrc = ants_test::slurpFile(SRC_AUDIT_ENGINE_CPP);
-    const std::string dialogHdr = ants_test::slurpFile(SRC_AUDIT_H);
+    const std::string engineHdr = ants_test::slurpFile(SRC_AUDITENGINE_H_PATH);
+    const std::string engineSrc = ants_test::slurpFile(SRC_AUDITENGINE_CPP_PATH);
+    const std::string dialogHdr = ants_test::slurpFile(SRC_AUDITDIALOG_H_PATH);
     const std::string dialogSrc = ants_test::slurpAuditDialog();
 
     if (engineHdr.empty()) { fail("INV-1", "auditengine.h not readable"); FAIL(); return; }

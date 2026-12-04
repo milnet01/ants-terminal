@@ -36,7 +36,7 @@ bool contains(const std::string &hay, const std::string &needle) {
 // ClaudeIntegration* parameter (no default, no lambdaThisPtr).
 TEST(token_usage_no_ci_diagnostic, Inv1SimplifiedSignature) {
     expect_reset();
-    const std::string h = ants_test::slurpFile(SRC_RC_HEADER);
+    const std::string h = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
     expect(contains(h,
         "QJsonDocument cmdTokenUsage(const QJsonObject &req,"),
            "INV-1: cmdTokenUsage signature line stable");

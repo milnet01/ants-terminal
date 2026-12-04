@@ -17,8 +17,8 @@
 
 
 #include <gtest/gtest.h>
-#ifndef SRC_TERMINALGRID_PATH
-#error "SRC_TERMINALGRID_PATH must be baked at compile time"
+#ifndef SRC_TERMINALGRID_CPP_PATH
+#error "SRC_TERMINALGRID_CPP_PATH must be baked at compile time"
 #endif
 #ifndef SRC_TERMINALGRID_HEADER
 #error "SRC_TERMINALGRID_HEADER must be baked at compile time"
@@ -56,10 +56,10 @@ int fail(const char *label, const std::string &detail) {
 }  // namespace
 
 static int runMain() {
-    const auto lines = readLines(SRC_TERMINALGRID_PATH);
+    const auto lines = readLines(SRC_TERMINALGRID_CPP_PATH);
     if (lines.empty())
         fail("setup",
-                    std::string("could not read ") + SRC_TERMINALGRID_PATH);
+                    std::string("could not read ") + SRC_TERMINALGRID_CPP_PATH);
     // ANTS-1061 — the decode moved into a helper the grid and VtStream's
     // parse worker share, so its calls are checked too.
     const auto helperLines = readLines(SRC_INLINEIMAGEDECODE_PATH);
@@ -69,7 +69,7 @@ static int runMain() {
 
     int loadCalls = 0;
     const std::pair<const char *, const std::vector<std::string> *> files[] = {
-        {SRC_TERMINALGRID_PATH, &lines},
+        {SRC_TERMINALGRID_CPP_PATH, &lines},
         {SRC_INLINEIMAGEDECODE_PATH, &helperLines},
     };
     for (const auto &[path, fileLines] : files) {

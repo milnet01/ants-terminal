@@ -199,7 +199,7 @@ fixture sets both to fixed values through `promptRegions()`.
 The exporter holds the screen rows' copy, one line's formatted text and
 `QSaveFile`'s write buffer. The change adds two source files to
 `ants_vt_lib`. The test joins the `test_vt` bundle, which already has
-`SRC_TERMINALWIDGET_PATH` and `ANTS_MAINWINDOW_SOURCES`; it adds a path
+`SRC_TERMINALWIDGET_CPP_PATH` and `ANTS_MAINWINDOW_SOURCES`; it adds a path
 define for `src/terminalwidget.h`. `terminalwidget_export_safety` adds path
 defines for the exporter's two files.
 

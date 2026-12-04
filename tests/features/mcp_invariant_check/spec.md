@@ -45,7 +45,7 @@ Exit 0 = all invariants hold.
 
 Wired as a source file in `ants_add_gui_bundle(test_claude …)` in
 top-level `CMakeLists.txt`. Uses the existing
-`SRC_CLAUDE_INTEGRATION_CPP_PATH`, `SRC_RC_HEADER`,
+`SRC_CLAUDE_INTEGRATION_CPP_PATH`, `SRC_REMOTECONTROL_H_PATH`,
 `ANTS_RC_SOURCES`, `SRC_MAINWINDOW_CPP_PATH` compile
 defs already declared on `test_claude`.
 

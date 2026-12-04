@@ -20,8 +20,8 @@
 
 #include <gtest/gtest.h>
 
-#ifndef SRC_RC_HEADER
-#error "SRC_RC_HEADER compile definition required"
+#ifndef SRC_REMOTECONTROL_H_PATH
+#error "SRC_REMOTECONTROL_H_PATH compile definition required"
 #endif
 #ifndef ANTS_RC_SOURCES
 #error "ANTS_RC_SOURCES compile definition required"
@@ -175,7 +175,7 @@ TEST(RcReadToolByteCap, HelperContract) {
                "WI-2b",
                "cmdWorkspaceSearch must route its byte-cap through "
                "RemoteControl::downshiftMatches (ANTS-3543)");
-        const std::string hdr = ants_test::slurpFile(SRC_RC_HEADER);
+        const std::string hdr = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
         // Anchor on the definition signature: the bare name also appears in an
         // #include comment above, and slurpFunctionBody takes the FIRST match.
         const std::string helper =

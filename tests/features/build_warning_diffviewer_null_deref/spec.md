@@ -28,7 +28,7 @@ Same false-positive class as **ANTS-1554** (mainwindow `QHash`) and
 ## Scope
 
 ### In scope
-- Source-grep contract over `src/diffviewer.cpp` (via `SRC_DIFFVIEWER_CPP`):
+- Source-grep contract over `src/diffviewer.cpp` (via `SRC_DIFFVIEWER_CPP_PATH`):
   the guarded push/ignored/pop pragma block is present, GCC-guarded, sits
   after the lambda's null guards, and the guards themselves remain.
 

@@ -35,7 +35,7 @@ restoring the pointer leaves no hand behind at the next prompt.
 
 `test_osc22_pointer_shape.cpp` feeds bytes through `VtParser` into a
 `TerminalGrid` for INV-1 to INV-5. INV-6 is a source-scrape of
-`src/terminalwidget.cpp` (`SRC_TERMINALWIDGET_PATH`): a `TerminalWidget`
+`src/terminalwidget.cpp` (`SRC_TERMINALWIDGET_CPP_PATH`): a `TerminalWidget`
 needs a live PTY.
 
 ## Regression history

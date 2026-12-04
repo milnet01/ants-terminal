@@ -68,7 +68,7 @@ int countOccurrences(const std::string &hay, const std::string &needle) {
 
 TEST(mcp_roadmap_status_filter, Inv1BackCompatSignatureDefaulted) {
     expect_reset();
-    const std::string h = ants_test::slurpFile(SRC_RC_HEADER);
+    const std::string h = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
     // ANTS-1247-INV-1: signature accepts QJsonObject with default {}.
     expect(contains(h, "cmdRoadmapQuery(const QJsonObject &req = {})"),
            "INV-1: cmdRoadmapQuery has `const QJsonObject &req = {}` default param");

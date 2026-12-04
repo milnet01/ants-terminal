@@ -13,7 +13,7 @@ namespace {
 
 std::string body(const char *signature) {
     static const std::string src =
-        ants_test::stripComments(ants_test::slurpFile(SRC_TERMINALWIDGET_PATH));
+        ants_test::stripComments(ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH));
     return ants_test::slurpFunctionBody(src, signature);
 }
 

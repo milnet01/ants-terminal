@@ -55,7 +55,7 @@ TEST(AiChatHistoryCap, Inv3UnderTheCapIsUnchanged) {
 }
 
 TEST(AiChatHistoryCap, Inv4AppendMessageAppliesTheCap) {
-    const std::string src = ants_test::slurpFile(SRC_AIDIALOG_CPP);
+    const std::string src = ants_test::slurpFile(SRC_AIDIALOG_CPP_PATH);
     ASSERT_FALSE(src.empty());
     EXPECT_NE(src.find("trimHistory(m_chatHistory->document(), kMaxHistoryChars)"),
               std::string::npos);

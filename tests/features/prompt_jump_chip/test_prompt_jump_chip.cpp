@@ -19,8 +19,8 @@
 #include <string>
 #include <gtest/gtest.h>
 
-#ifndef SRC_TERMINALWIDGET_PATH
-#  error "SRC_TERMINALWIDGET_PATH compile definition required"
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#  error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
 #endif
 
 ANTS_TEST_SCOPE();
@@ -67,7 +67,7 @@ std::string selectorBlock(const std::string &styler, const std::string &id) {
 
 TEST(PromptJumpChip, Main) {
     expect_reset();
-    const std::string src = slurpFile(SRC_TERMINALWIDGET_PATH);
+    const std::string src = slurpFile(SRC_TERMINALWIDGET_CPP_PATH);
     ASSERT_FALSE(src.empty()) << "cannot read terminalwidget.cpp";
 
     const std::string prevBlk = blockAround(src, "m_promptPrevBtn");

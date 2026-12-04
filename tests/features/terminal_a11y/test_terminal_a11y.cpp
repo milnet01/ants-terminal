@@ -207,7 +207,7 @@ TEST(TerminalA11y, WideCharacterIsOneUnit) {
 // INV-7 — the slot guards on QAccessible::isActive() before any work
 // (bounded source scan of just the function body).
 TEST(TerminalA11y, InactiveGuardSourceCheck) {
-    QFile f(QStringLiteral(SRC_TERMINALWIDGET_PATH));
+    QFile f(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH));
     ASSERT_TRUE(f.open(QIODevice::ReadOnly | QIODevice::Text));
     const QString src = QString::fromUtf8(f.readAll());
     const int fn = src.indexOf(QStringLiteral("void TerminalWidget::notifyAccessibilityChanged()"));

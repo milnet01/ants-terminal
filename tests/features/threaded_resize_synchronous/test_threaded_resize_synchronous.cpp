@@ -12,8 +12,8 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
-#ifndef SRC_TERMINALWIDGET_PATH
-#error "SRC_TERMINALWIDGET_PATH compile definition required"
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
 #endif
 #ifndef SRC_VTSTREAM_HEADER_PATH
 #error "SRC_VTSTREAM_HEADER_PATH compile definition required"
@@ -23,7 +23,7 @@
 static int runMain() {
     int failures = 0;
 
-    const std::string widget = ants_test::slurpFile(SRC_TERMINALWIDGET_PATH);
+    const std::string widget = ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH);
     const std::string header = ants_test::slurpFile(SRC_VTSTREAM_HEADER_PATH);
 
     // (1) Every invokeMethod(..., "resize", ...) on m_vtStream must be

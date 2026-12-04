@@ -12,8 +12,8 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
-#ifndef SRC_TERMINALWIDGET_PATH
-#  error "SRC_TERMINALWIDGET_PATH compile definition required"
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#  error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
 #endif
 
 namespace {
@@ -40,7 +40,7 @@ std::string extendBranch(const std::string &src) {
 }  // namespace
 
 TEST(WideCharBgRunWidth, Main) {
-    const std::string src = ants_test::slurpFile(SRC_TERMINALWIDGET_PATH);
+    const std::string src = ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH);
     int failures = 0;
     auto fail = [&](const char *msg) {
         std::fprintf(stderr, "FAIL: %s\n", msg);

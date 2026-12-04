@@ -1913,7 +1913,7 @@ if(ANTS_TESTS)
     set_tests_properties(claude_git_context_script PROPERTIES
         LABELS "features;fast"
         TIMEOUT 30
-        ENVIRONMENT "SRC_SETTINGSDIALOG_CPP=${CMAKE_CURRENT_SOURCE_DIR}/src/settingsdialog.cpp;SRC_CLAUDESETUP_CPP=${CMAKE_CURRENT_SOURCE_DIR}/src/claudesetup.cpp")
+        ENVIRONMENT "SRC_SETTINGSDIALOG_CPP_PATH=${CMAKE_CURRENT_SOURCE_DIR}/src/settingsdialog.cpp;SRC_CLAUDESETUP_CPP_PATH=${CMAKE_CURRENT_SOURCE_DIR}/src/claudesetup.cpp")
 
     # ANTS-1252 — token-saving hook pack conformance (shell harness).
     add_test(NAME hook_pack
@@ -2489,9 +2489,8 @@ if(ANTS_TESTS)
     # the path must be passed as a compile definition same as the standalone
     # had it.
     target_compile_definitions(test_vt PRIVATE
-        SRC_TERMINALWIDGET_PATH="${CMAKE_SOURCE_DIR}/src/terminalwidget.cpp"
+        SRC_TERMINALWIDGET_CPP_PATH="${CMAKE_SOURCE_DIR}/src/terminalwidget.cpp"
         SRC_SHELLHISTORY_PATH="${CMAKE_SOURCE_DIR}/src/shellhistory.cpp"
-        SRC_TERMINALGRID_PATH="${CMAKE_SOURCE_DIR}/src/terminalgrid.cpp"
         SRC_TERMINALGRID_CPP_PATH="${CMAKE_SOURCE_DIR}/src/terminalgrid.cpp"
         SRC_VTPARSER_PATH="${CMAKE_SOURCE_DIR}/src/vtparser.cpp"
         "${_ants_mainwindow_sources_def}"
@@ -2510,6 +2509,10 @@ if(ANTS_TESTS)
     # that scrapes a source file is this repo's most common build operation,
     # so a NEW define goes here. The block above keeps what is genuinely
     # shared across the bundle.
+    #
+    # ANTS-7054 — one name per scraped file: SRC_<STEM>_<EXT>_PATH, the file
+    # name upper-cased with dots as underscores (src/config.h is
+    # SRC_CONFIG_H_PATH). Reuse the file's name if it already has one.
     #
     # set_property(APPEND) rather than set_source_files_properties(PROPERTIES):
     # that signature takes name/value PAIRS, so a source needing two defines
@@ -2736,18 +2739,15 @@ if(ANTS_TESTS)
     # command_palette_ghost_completion uses QSignalSpy (Qt6::Test).
     target_link_libraries(test_chrome PRIVATE Qt6::Test)
     target_compile_definitions(test_chrome PRIVATE
-        SRC_MAIN_PATH="${CMAKE_SOURCE_DIR}/src/main.cpp"
+        SRC_MAIN_CPP_PATH="${CMAKE_SOURCE_DIR}/src/main.cpp"
         "${_ants_mainwindow_sources_def}"
         "${_ants_mcp_registry_def}"
         # ANTS-4273 INV-5 — the doc claimed ants.notify() was a no-op.
         PLUGINS_MD_PATH="${CMAKE_SOURCE_DIR}/PLUGINS.md"
         SRC_MAINWINDOW_H_PATH="${CMAKE_SOURCE_DIR}/src/mainwindow.h"
         MAINWINDOW_H="${CMAKE_SOURCE_DIR}/src/mainwindow.h"
-        SRC_TERMINALWIDGET_PATH="${CMAKE_SOURCE_DIR}/src/terminalwidget.cpp"
         SRC_TERMINALWIDGET_CPP_PATH="${CMAKE_SOURCE_DIR}/src/terminalwidget.cpp"
         SRC_TERMINALWIDGET_H_PATH="${CMAKE_SOURCE_DIR}/src/terminalwidget.h"
-        SRC_TERMINALWIDGET_HEADER_PATH="${CMAKE_SOURCE_DIR}/src/terminalwidget.h"
-        SRC_TERMINALWIDGET_IMPL_PATH="${CMAKE_SOURCE_DIR}/src/terminalwidget.cpp"
         TERMINALWIDGET_CPP="${CMAKE_SOURCE_DIR}/src/terminalwidget.cpp"
         SRC_CONFIG_CPP_PATH="${CMAKE_SOURCE_DIR}/src/config.cpp"
         SRC_SETTINGSDIALOG_H_PATH="${CMAKE_SOURCE_DIR}/src/settingsdialog.h"
@@ -2759,7 +2759,7 @@ if(ANTS_TESTS)
         SRC_DIFFVIEWER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/diffviewer.cpp"
         "ANTS_AUDITDIALOG_SOURCES=\"${_ants_auditdialog_joined}\""
         SRC_RELEASE_WORKFLOW_PATH="${CMAKE_SOURCE_DIR}/.github/workflows/release.yml"
-        SRC_CMAKELISTS_PATH="${CMAKE_SOURCE_DIR}/CMakeLists.txt"
+        SRC_CMAKELISTS_TXT_PATH="${CMAKE_SOURCE_DIR}/CMakeLists.txt"
         SRC_DIR="${CMAKE_SOURCE_DIR}/src")
 
     # ANTS-4797 — a per-TEST path define belongs on its own source, not on
@@ -2787,18 +2787,18 @@ if(ANTS_TESTS)
         SRC_SESSIONMANAGER_H_PATH="${CMAKE_SOURCE_DIR}/src/sessionmanager.h")
     set_property(SOURCE tests/features/global_shortcuts_portal/test_global_shortcuts_portal.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_PORTAL_HEADER_PATH="${CMAKE_SOURCE_DIR}/src/globalshortcutsportal.h"
-        SRC_PORTAL_IMPL_PATH="${CMAKE_SOURCE_DIR}/src/globalshortcutsportal.cpp")
+        SRC_GLOBALSHORTCUTSPORTAL_H_PATH="${CMAKE_SOURCE_DIR}/src/globalshortcutsportal.h"
+        SRC_GLOBALSHORTCUTSPORTAL_CPP_PATH="${CMAKE_SOURCE_DIR}/src/globalshortcutsportal.cpp")
     set_property(SOURCE tests/features/portal_session_close/test_portal_session_close.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_PORTAL_H_PATH="${CMAKE_SOURCE_DIR}/src/globalshortcutsportal.h"
-        SRC_PORTAL_CPP_PATH="${CMAKE_SOURCE_DIR}/src/globalshortcutsportal.cpp")
+        SRC_GLOBALSHORTCUTSPORTAL_H_PATH="${CMAKE_SOURCE_DIR}/src/globalshortcutsportal.h"
+        SRC_GLOBALSHORTCUTSPORTAL_CPP_PATH="${CMAKE_SOURCE_DIR}/src/globalshortcutsportal.cpp")
     set_property(SOURCE tests/features/command_mark_gutter/test_command_mark_gutter.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_CONFIG_HEADER_PATH="${CMAKE_SOURCE_DIR}/src/config.h"
-        SRC_CONFIG_IMPL_PATH="${CMAKE_SOURCE_DIR}/src/config.cpp"
-        SRC_SETTINGSDIALOG_HEADER_PATH="${CMAKE_SOURCE_DIR}/src/settingsdialog.h"
-        SRC_SETTINGSDIALOG_IMPL_PATH="${CMAKE_SOURCE_DIR}/src/settingsdialog.cpp")
+        SRC_CONFIG_H_PATH="${CMAKE_SOURCE_DIR}/src/config.h"
+        SRC_CONFIG_CPP_PATH="${CMAKE_SOURCE_DIR}/src/config.cpp"
+        SRC_SETTINGSDIALOG_H_PATH="${CMAKE_SOURCE_DIR}/src/settingsdialog.h"
+        SRC_SETTINGSDIALOG_CPP_PATH="${CMAKE_SOURCE_DIR}/src/settingsdialog.cpp")
     set_property(SOURCE tests/features/confirm_close_with_processes/test_confirm_close_with_processes.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_CONFIG_H_PATH="${CMAKE_SOURCE_DIR}/src/config.h")
@@ -2806,7 +2806,7 @@ if(ANTS_TESTS)
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_OPAQUEMENUBAR_PATH="${CMAKE_SOURCE_DIR}/src/opaquemenubar.h"
         SRC_OPAQUEFILL_PATH="${CMAKE_SOURCE_DIR}/src/opaquefill.h"
-        SRC_THEMEDSTYLESHEET_PATH="${CMAKE_SOURCE_DIR}/src/themedstylesheet.cpp")
+        SRC_THEMEDSTYLESHEET_CPP_PATH="${CMAKE_SOURCE_DIR}/src/themedstylesheet.cpp")
     set_property(SOURCE tests/features/tabbar_statusbar_opaque/test_tabbar_statusbar_opaque.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_OPAQUESTATUSBAR_PATH="${CMAKE_SOURCE_DIR}/src/opaquestatusbar.h"
@@ -2840,10 +2840,10 @@ if(ANTS_TESTS)
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_HOOKS_DIR="${CMAKE_SOURCE_DIR}/hooks"
         SRC_INSTALL_HOOKS_SH="${CMAKE_SOURCE_DIR}/tools/install-hooks.sh"
-        SRC_CMAKELISTS_PATH="${CMAKE_SOURCE_DIR}/CMakeLists.txt"
-        SRC_OPENSUSE_SPEC_PATH="${CMAKE_SOURCE_DIR}/packaging/opensuse/ants-terminal.spec"
+        SRC_CMAKELISTS_TXT_PATH="${CMAKE_SOURCE_DIR}/CMakeLists.txt"
+        SRC_ANTS_TERMINAL_SPEC_PATH="${CMAKE_SOURCE_DIR}/packaging/opensuse/ants-terminal.spec"
         SRC_WELCOMEDIALOG_PATH="${CMAKE_SOURCE_DIR}/src/welcomedialog.cpp"
-        SRC_SETTINGSDIALOG_PATH="${CMAKE_SOURCE_DIR}/src/settingsdialog.cpp")
+        SRC_SETTINGSDIALOG_CPP_PATH="${CMAKE_SOURCE_DIR}/src/settingsdialog.cpp")
     set_property(SOURCE tests/features/self_update/test_self_update.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_SELFUPDATE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/selfupdate.cpp"
@@ -2880,7 +2880,7 @@ if(ANTS_TESTS)
         SRC_SETTINGSDIALOG_CPP_PATH="${CMAKE_SOURCE_DIR}/src/settingsdialog.cpp")
     set_property(SOURCE tests/features/pty_foreground_attr_reset/test_pty_foreground_attr_reset.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_PTY_CPP_PATH="${CMAKE_SOURCE_DIR}/src/ptyhandler.cpp"
+        SRC_PTYHANDLER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/ptyhandler.cpp"
         SRC_VTSTREAM_CPP_PATH="${CMAKE_SOURCE_DIR}/src/vtstream.cpp")
 
     # ANTS-1217 Phase 4: Claude integration + allowlist + AI + SSH +
@@ -3688,11 +3688,11 @@ if(ANTS_TESTS)
         # ANTS-4932 § 2.3 — the registration types moved out of
         # claudeintegration.h; ClaudeIntegration keeps aliases for them.
         SRC_MCP_TOOL_SINK_H_PATH="${CMAKE_SOURCE_DIR}/src/mcptoolsink.h"
-        SRC_SETTINGSDIALOG_CPP="${CMAKE_SOURCE_DIR}/src/settingsdialog.cpp"
+        SRC_SETTINGSDIALOG_CPP_PATH="${CMAKE_SOURCE_DIR}/src/settingsdialog.cpp"
         # ANTS-5754 — the model-suggestion chip's off switch.
         SRC_CONFIG_CPP_PATH="${CMAKE_SOURCE_DIR}/src/config.cpp"
-        SRC_CLAUDESETUP_CPP="${CMAKE_SOURCE_DIR}/src/claudesetup.cpp"
-        SRC_RC_HEADER="${CMAKE_SOURCE_DIR}/src/remotecontrol.h"
+        SRC_CLAUDESETUP_CPP_PATH="${CMAKE_SOURCE_DIR}/src/claudesetup.cpp"
+        SRC_REMOTECONTROL_H_PATH="${CMAKE_SOURCE_DIR}/src/remotecontrol.h"
         "${_ants_rc_sources_def}"
         ANTS_RC_SRC_DIR="${CMAKE_SOURCE_DIR}/src"
         ANTS_RC_ROOT_DIR="${CMAKE_SOURCE_DIR}"
@@ -3710,9 +3710,8 @@ if(ANTS_TESTS)
         SRC_DOCDEDUP_CPP_PATH="${CMAKE_SOURCE_DIR}/src/docdedup.cpp"
         # ANTS-3345 — debt_sweep_scan offload-eligibility source-grep lock.
         SRC_MCPPROJECTION_CPP_PATH="${CMAKE_SOURCE_DIR}/src/mcpprojection.cpp"
-        SRC_AUDIT_ENGINE_H_PATH="${CMAKE_SOURCE_DIR}/src/auditengine.h"
-        SRC_AUDIT_ENGINE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/auditengine.cpp"
-        SRC_REMOTECONTROL_H_PATH="${CMAKE_SOURCE_DIR}/src/remotecontrol.h"
+        SRC_AUDITENGINE_H_PATH="${CMAKE_SOURCE_DIR}/src/auditengine.h"
+        SRC_AUDITENGINE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/auditengine.cpp"
         # ANTS-1351 — audit_run engine source for source-scrape tests.
         SRC_AUDITRUNNER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/auditrunner.cpp"
         # ANTS-1512 — audit_run scoped-check mode source-scrape.
@@ -3741,7 +3740,7 @@ if(ANTS_TESTS)
         "ANTS_AUDITDIALOG_SOURCES=\"${_ants_auditdialog_joined}\""
         ANTS_CLAUDE_MD_PATH="${CMAKE_SOURCE_DIR}/CLAUDE.md"
         CMAKELISTS_PATH="${CMAKE_SOURCE_DIR}/CMakeLists.txt"
-        SRC_CMAKELISTS_PATH="${CMAKE_SOURCE_DIR}/CMakeLists.txt")
+        SRC_CMAKELISTS_TXT_PATH="${CMAKE_SOURCE_DIR}/CMakeLists.txt")
 
     # ANTS-4797 — a per-TEST path define belongs on its own source, not on
     # the bundle. Every define in the block above lands on EVERY TU's command
@@ -3760,7 +3759,7 @@ if(ANTS_TESTS)
         SRC_CI_PRUNE_SCRIPT_PATH="${CMAKE_SOURCE_DIR}/tools/ci-prune-caches.sh")
     set_property(SOURCE tests/features/ci_workflow_deps/test_ci_workflow_deps.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_RPM_SPEC_PATH="${CMAKE_SOURCE_DIR}/packaging/opensuse/ants-terminal.spec"
+        SRC_ANTS_TERMINAL_SPEC_PATH="${CMAKE_SOURCE_DIR}/packaging/opensuse/ants-terminal.spec"
         SRC_ARCH_PKGBUILD_PATH="${CMAKE_SOURCE_DIR}/packaging/archlinux/PKGBUILD"
         SRC_DEBIAN_CONTROL_PATH="${CMAKE_SOURCE_DIR}/packaging/debian/control")
     # ANTS-4932 — the binaries under test. Every case that starts ants-mcpd
@@ -3794,7 +3793,7 @@ if(ANTS_TESTS)
         SRC_QT62_GUARD_PATH="${CMAKE_SOURCE_DIR}/tools/qt62-guard.sh")
     set_property(SOURCE tests/features/allowlist_add/test_allowlist_add.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_CLAUDESTATUSWIDGETS_PATH="${CMAKE_SOURCE_DIR}/src/claudestatuswidgets.cpp")
+        SRC_CLAUDESTATUSWIDGETS_CPP_PATH="${CMAKE_SOURCE_DIR}/src/claudestatuswidgets.cpp")
     set_property(SOURCE tests/features/claude_state_dot_palette/test_claude_state_dot_palette.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         CLAUDESTATUSWIDGETS_CPP="${CMAKE_SOURCE_DIR}/src/claudestatuswidgets.cpp"
@@ -3803,17 +3802,17 @@ if(ANTS_TESTS)
         COLOREDTABBAR_CPP="${CMAKE_SOURCE_DIR}/src/coloredtabbar.cpp")
     set_property(SOURCE tests/features/allowlist_perms_postcommit/test_allowlist_perms_postcommit.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_CLAUDEALLOWLIST_PATH="${CMAKE_SOURCE_DIR}/src/claudeallowlist.cpp")
+        SRC_CLAUDEALLOWLIST_CPP_PATH="${CMAKE_SOURCE_DIR}/src/claudeallowlist.cpp")
     set_property(SOURCE tests/features/mcp_tool_detail_field/test_mcp_tool_detail_field.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         ANTS_MCP_DETAIL_ANCHORS_DIR="${CMAKE_SOURCE_DIR}/tests/features/mcp_tool_detail_field/anchors")
     set_property(SOURCE tests/features/ai_insert_command_sanitize/test_ai_insert_command.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_AI_CPP="${CMAKE_SOURCE_DIR}/src/aidialog.cpp")
+        SRC_AIDIALOG_CPP_PATH="${CMAKE_SOURCE_DIR}/src/aidialog.cpp")
     set_property(SOURCE tests/features/ai_context_redaction/test_ai_context_redaction.cpp
                         tests/features/ai_chat_history_cap/test_ai_chat_history_cap.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_AIDIALOG_CPP="${CMAKE_SOURCE_DIR}/src/aidialog.cpp")
+        SRC_AIDIALOG_CPP_PATH="${CMAKE_SOURCE_DIR}/src/aidialog.cpp")
     set_property(SOURCE tests/features/review_corroboration_single_pass/test_review_corroboration_single_pass.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         # ANTS-5125 INV-2 — the two dialog bodies whose corroboration call
@@ -3822,7 +3821,7 @@ if(ANTS_TESTS)
         SRC_COLDEYESDIALOG_CPP_PATH="${CMAKE_SOURCE_DIR}/src/coldeyesdialog.cpp")
     set_property(SOURCE tests/features/claude_git_context_hook/test_installer_grep.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_SETTINGSDIALOG_H="${CMAKE_SOURCE_DIR}/src/settingsdialog.h"
+        SRC_SETTINGSDIALOG_H_PATH="${CMAKE_SOURCE_DIR}/src/settingsdialog.h"
         SRC_CONFIGPATHS_H="${CMAKE_SOURCE_DIR}/src/configpaths.h")
     set_property(SOURCE tests/features/claude_bg_tasks_button/test_claude_bg_tasks_button.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
@@ -4098,10 +4097,9 @@ if(ANTS_TESTS)
                 tests/features/audit_debt_scan_async/test_audit_debt_scan_async.cpp)
     target_compile_definitions(test_audit PRIVATE
         "ANTS_AUDITDIALOG_SOURCES=\"${_ants_auditdialog_joined}\""
-        SRC_AUDIT_H_PATH="${CMAKE_SOURCE_DIR}/src/auditdialog.h"
-        SRC_AUDIT_ENGINE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/auditengine.cpp"
-        SRC_AUDIT_ENGINE_H_PATH="${CMAKE_SOURCE_DIR}/src/auditengine.h"
-        SRC_AUDIT_ENGINE_H="${CMAKE_SOURCE_DIR}/src/auditengine.h"
+        SRC_AUDITDIALOG_H_PATH="${CMAKE_SOURCE_DIR}/src/auditdialog.h"
+        SRC_AUDITENGINE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/auditengine.cpp"
+        SRC_AUDITENGINE_H_PATH="${CMAKE_SOURCE_DIR}/src/auditengine.h"
         # ANTS-1372 source-grep tests: roadmap_fold_in needs visibility
         # into remotecontrol.cpp + roadmapfoldin.cpp for S1-S5.
         "${_ants_rc_sources_def}"
@@ -4136,8 +4134,8 @@ if(ANTS_TESTS)
         SRC_REGEXHARDEN_CPP_PATH="${CMAKE_SOURCE_DIR}/src/regexharden.cpp")
     set_property(SOURCE tests/features/audit_engine_extraction/test_audit_engine_extraction.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_AUDIT_H="${CMAKE_SOURCE_DIR}/src/auditdialog.h"
-        SRC_AUDIT_ENGINE_CPP="${CMAKE_SOURCE_DIR}/src/auditengine.cpp")
+        SRC_AUDITDIALOG_H_PATH="${CMAKE_SOURCE_DIR}/src/auditdialog.h"
+        SRC_AUDITENGINE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/auditengine.cpp")
     set_property(SOURCE tests/features/roadmap_fold_in/test_roadmap_fold_in.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_ROADMAPFOLDIN_CPP_PATH="${CMAKE_SOURCE_DIR}/src/roadmapfoldin.cpp")
@@ -4317,7 +4315,7 @@ if(ANTS_TESTS)
         "ANTS_CLAUDEINTEGRATION_SOURCES=\"${_ants_claudeintegration_joined}\""
         SRC_DIR="${CMAKE_SOURCE_DIR}/src"
         MAINWINDOW_H="${CMAKE_SOURCE_DIR}/src/mainwindow.h"
-        SRC_RC_HEADER="${CMAKE_SOURCE_DIR}/src/remotecontrol.h"
+        SRC_REMOTECONTROL_H_PATH="${CMAKE_SOURCE_DIR}/src/remotecontrol.h"
         "${_ants_rc_sources_def}"
         ANTS_RC_SRC_DIR="${CMAKE_SOURCE_DIR}/src"
         ANTS_RC_ROOT_DIR="${CMAKE_SOURCE_DIR}")
@@ -4383,7 +4381,7 @@ if(ANTS_TESTS)
                     tests/features/plugin_settings_limits/test_plugin_settings_limits.cpp)
         target_compile_definitions(test_lua PRIVATE
             ANTS_LUA_PLUGINS=1
-            SRC_LUAENGINE_PATH="${CMAKE_SOURCE_DIR}/src/luaengine.cpp"
+            SRC_LUAENGINE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/luaengine.cpp"
             SRC_LUAENGINE_H_PATH="${CMAKE_SOURCE_DIR}/src/luaengine.h"
             SRC_PLUGINMANAGER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/pluginmanager.cpp"
             "${_ants_mainwindow_sources_def}"
@@ -4552,7 +4550,7 @@ if(ANTS_TESTS)
                 # at 0700 + ConfigWriteLock around ledger read-modify-write).
                 tests/features/ledger_write_safety/test_ledger_write_safety.cpp
                 # ANTS-1735 — model_switch_stats verb: behavioural aggregation +
-                # source-grep wiring contract (uses SRC_RC_HEADER / ANTS_RC_SOURCES /
+                # source-grep wiring contract (uses SRC_REMOTECONTROL_H_PATH / ANTS_RC_SOURCES /
                 # ANTS_MAINWINDOW_SOURCES / ANTS_CLAUDEINTEGRATION_SOURCES defs below).
                 tests/features/mcp_model_switch_stats/test_mcp_model_switch_stats.cpp
                 # ANTS-1891 — trust-signal v2: inconclusive bucket, regret-folds-
@@ -4763,11 +4761,10 @@ if(ANTS_TESTS)
         ANTS_MIGRATE_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/features/roadmap_migrate_read/fixtures"
         # ANTS-3758 INV-11 — the source tree the refit scrape walks.
         ANTS_SRC_DIR="${CMAKE_SOURCE_DIR}/src"
-        SRC_TERMINALGRID_PATH="${CMAKE_SOURCE_DIR}/src/terminalgrid.cpp"
-        SRC_TERMINALWIDGET_PATH="${CMAKE_SOURCE_DIR}/src/terminalwidget.cpp"
-        SRC_SESSION_CPP_PATH="${CMAKE_SOURCE_DIR}/src/sessionmanager.cpp"
-        SRC_SESSION_H_PATH="${CMAKE_SOURCE_DIR}/src/sessionmanager.h"
+        SRC_TERMINALGRID_CPP_PATH="${CMAKE_SOURCE_DIR}/src/terminalgrid.cpp"
+        SRC_TERMINALWIDGET_CPP_PATH="${CMAKE_SOURCE_DIR}/src/terminalwidget.cpp"
         SRC_SESSIONMANAGER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/sessionmanager.cpp"
+        SRC_SESSIONMANAGER_H_PATH="${CMAKE_SOURCE_DIR}/src/sessionmanager.h"
         SRC_CONFIG_CPP_PATH="${CMAKE_SOURCE_DIR}/src/config.cpp"
         SRC_CLAUDEALLOWLIST_CPP_PATH="${CMAKE_SOURCE_DIR}/src/claudeallowlist.cpp"
         # ANTS-1720 — dispatch-ordering scrape for the fields= projection.
@@ -4790,19 +4787,19 @@ if(ANTS_TESTS)
         SRC_AUDITCACHE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/auditcache.cpp"
         SRC_AUDITRUNNER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/auditrunner.cpp"
         "ANTS_AUDITDIALOG_SOURCES=\"${_ants_auditdialog_joined}\""
-        SRC_RC_HEADER="${CMAKE_SOURCE_DIR}/src/remotecontrol.h"
+        SRC_REMOTECONTROL_H_PATH="${CMAKE_SOURCE_DIR}/src/remotecontrol.h"
         "${_ants_rc_sources_def}"
         ANTS_RC_SRC_DIR="${CMAKE_SOURCE_DIR}/src"
-        SRC_MAINWINDOW_H="${CMAKE_SOURCE_DIR}/src/mainwindow.h"
+        SRC_MAINWINDOW_H_PATH="${CMAKE_SOURCE_DIR}/src/mainwindow.h"
         "${_ants_mainwindow_sources_def}"
         "${_ants_mcp_registry_def}"
         # ANTS-3358 — ChromeGuard -Wnull-dereference pragma-guard source-grep.
         SRC_DIALOGCHROME_CPP="${CMAKE_SOURCE_DIR}/src/dialogchrome.cpp"
         # ANTS-3505 — diffviewer positionBackToTop -Wnull-dereference source-grep.
-        SRC_DIFFVIEWER_CPP="${CMAKE_SOURCE_DIR}/src/diffviewer.cpp"
+        SRC_DIFFVIEWER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/diffviewer.cpp"
         SRC_CLAUDESTATUSWIDGETS_CPP_PATH="${CMAKE_SOURCE_DIR}/src/claudestatuswidgets.cpp"
-        SRC_MAIN_CPP="${CMAKE_SOURCE_DIR}/src/main.cpp"
-        SRC_CMAKELISTS="${CMAKE_SOURCE_DIR}/CMakeLists.txt")
+        SRC_MAIN_CPP_PATH="${CMAKE_SOURCE_DIR}/src/main.cpp"
+        SRC_CMAKELISTS_TXT_PATH="${CMAKE_SOURCE_DIR}/CMakeLists.txt")
 
     # ANTS-4797 — a per-TEST path define belongs on its own source, not on
     # the bundle. Every define in the block above lands on EVERY TU's command
@@ -4861,17 +4858,17 @@ if(ANTS_TESTS)
         SRC_VTSTREAM_HEADER_PATH="${CMAKE_SOURCE_DIR}/src/vtstream.h")
     set_property(SOURCE tests/features/pty_closefrom/test_pty_closefrom.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_PTY_PATH="${CMAKE_SOURCE_DIR}/src/ptyhandler.cpp")
+        SRC_PTYHANDLER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/ptyhandler.cpp")
     set_property(SOURCE tests/features/pty_write_eagain_queue/test_pty_write_eagain_queue.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_PTY_CPP_PATH="${CMAKE_SOURCE_DIR}/src/ptyhandler.cpp"
+        SRC_PTYHANDLER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/ptyhandler.cpp"
         SRC_PTY_H_PATH="${CMAKE_SOURCE_DIR}/src/ptyhandler.h")
     set_property(SOURCE tests/features/pty_childpid_atomic/test_pty_childpid_atomic.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_PTY_H_PATH="${CMAKE_SOURCE_DIR}/src/ptyhandler.h")
     set_property(SOURCE tests/features/flatpak_host_shell/test_flatpak_host_shell.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_PTYHANDLER_PATH="${CMAKE_SOURCE_DIR}/src/ptyhandler.cpp")
+        SRC_PTYHANDLER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/ptyhandler.cpp")
     set_property(SOURCE tests/features/mcp_result_offload/test_mcp_result_offload.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         # ANTS-2094 — result-offload fail-open source-scrape (INV-11).

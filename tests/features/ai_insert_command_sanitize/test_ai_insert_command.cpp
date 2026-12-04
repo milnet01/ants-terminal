@@ -13,8 +13,8 @@
 
 #include <string>
 
-#ifndef SRC_AI_CPP
-#error "SRC_AI_CPP compile definition required"
+#ifndef SRC_AIDIALOG_CPP_PATH
+#error "SRC_AIDIALOG_CPP_PATH compile definition required"
 #endif
 
 ANTS_TEST_SCOPE();
@@ -255,7 +255,7 @@ void testLengthCap() {
 
 
 void testSourceInvariants() {
-    const std::string src = ants_test::slurpFile(SRC_AI_CPP);
+    const std::string src = ants_test::slurpFile(SRC_AIDIALOG_CPP_PATH);
 
     // The click handler calls extractAndSanitizeCommand.
     expect(src.find("extractAndSanitizeCommand(") != std::string::npos,

@@ -8,11 +8,11 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
-#ifndef SRC_TERMINALWIDGET_HEADER_PATH
-#error "SRC_TERMINALWIDGET_HEADER_PATH compile definition required"
+#ifndef SRC_TERMINALWIDGET_H_PATH
+#error "SRC_TERMINALWIDGET_H_PATH compile definition required"
 #endif
-#ifndef SRC_TERMINALWIDGET_IMPL_PATH
-#error "SRC_TERMINALWIDGET_IMPL_PATH compile definition required"
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
 #endif
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
@@ -20,16 +20,16 @@
 #ifndef SRC_CONFIG_CPP_PATH
 #error "SRC_CONFIG_CPP_PATH compile definition required"
 #endif
-#ifndef SRC_CMAKELISTS_PATH
-#error "SRC_CMAKELISTS_PATH compile definition required"
+#ifndef SRC_CMAKELISTS_TXT_PATH
+#error "SRC_CMAKELISTS_TXT_PATH compile definition required"
 #endif
 
 
 TEST(Osc133LastCommand, Main) {
-    const std::string hdr   = ants_test::slurpFile(SRC_TERMINALWIDGET_HEADER_PATH);
-    const std::string impl  = ants_test::slurpFile(SRC_TERMINALWIDGET_IMPL_PATH);
+    const std::string hdr   = ants_test::slurpFile(SRC_TERMINALWIDGET_H_PATH);
+    const std::string impl  = ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH);
     const std::string mw    = ants_test::slurpMainWindow();
-    const std::string cmake = ants_test::slurpFile(SRC_CMAKELISTS_PATH);
+    const std::string cmake = ants_test::slurpFile(SRC_CMAKELISTS_TXT_PATH);
     const std::string cfg   = ants_test::slurpFile(SRC_CONFIG_CPP_PATH);
     int failures = 0;
 

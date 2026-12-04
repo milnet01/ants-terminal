@@ -17,8 +17,8 @@
 #ifndef ANTS_AUDITDIALOG_SOURCES
 #  error "ANTS_AUDITDIALOG_SOURCES compile definition required"
 #endif
-#ifndef SRC_AUDIT_H_PATH
-#  error "SRC_AUDIT_H_PATH compile definition required"
+#ifndef SRC_AUDITDIALOG_H_PATH
+#  error "SRC_AUDITDIALOG_H_PATH compile definition required"
 #endif
 
 
@@ -87,8 +87,8 @@ TEST(AuditRegexDosWatchdog, Main) {
     // the engine body — which is exactly the point: the guard must live
     // wherever the loader does, and there is now only one loader.
     const std::string dialogCpp = ants_test::slurpAuditDialog();
-#ifdef SRC_AUDIT_ENGINE_CPP_PATH
-    const std::string engineCpp = ants_test::slurpFile(SRC_AUDIT_ENGINE_CPP_PATH);
+#ifdef SRC_AUDITENGINE_CPP_PATH
+    const std::string engineCpp = ants_test::slurpFile(SRC_AUDITENGINE_CPP_PATH);
 #else
     const std::string engineCpp;
 #endif

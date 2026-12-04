@@ -15,8 +15,8 @@
 #include <cstdio>
 #include <string>
 
-#ifndef SRC_AIDIALOG_CPP
-#error "SRC_AIDIALOG_CPP compile definition required"
+#ifndef SRC_AIDIALOG_CPP_PATH
+#error "SRC_AIDIALOG_CPP_PATH compile definition required"
 #endif
 
 ANTS_TEST_SCOPE();
@@ -343,7 +343,7 @@ TEST(AiContextRedaction, Main) {
 
     {
         g_currentCase = "sendRequest_wires_scrub";
-        const std::string src = ants_test::slurpFile(SRC_AIDIALOG_CPP);
+        const std::string src = ants_test::slurpFile(SRC_AIDIALOG_CPP_PATH);
         const std::string marker = "AiDialog::sendRequest";
         const auto pos = src.find(marker);
         if (pos == std::string::npos) {
@@ -384,7 +384,7 @@ TEST(AiContextRedaction, Main) {
 
     {
         g_currentCase = "user_informed_on_redaction";
-        const std::string src = ants_test::slurpFile(SRC_AIDIALOG_CPP);
+        const std::string src = ants_test::slurpFile(SRC_AIDIALOG_CPP_PATH);
         const auto pos = src.find("AiDialog::sendRequest");
         if (pos != std::string::npos) {
             const std::string body = ants_test::slurpFunctionBody(

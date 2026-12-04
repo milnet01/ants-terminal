@@ -129,7 +129,7 @@ void runR1(const QString &baseDir) {
 
 void runSourceChecks() {
     const QString lh  = readSource(SRC_LUAENGINE_H_PATH, "src-open/luaengine.h");
-    const QString lc  = readSource(SRC_LUAENGINE_PATH,   "src-open/luaengine.cpp");
+    const QString lc  = readSource(SRC_LUAENGINE_CPP_PATH,   "src-open/luaengine.cpp");
     const QString pmh = readSource(SRC_PLUGINMANAGER_H_PATH, "src-open/pluginmanager.h");
     const QString pmc = readSource(SRC_PLUGINMANAGER_CPP_PATH, "src-open/pluginmanager.cpp");
     const QString mw  = QString::fromStdString(ants_test::slurpMainWindow());

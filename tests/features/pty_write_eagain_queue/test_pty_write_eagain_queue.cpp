@@ -9,8 +9,8 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
-#ifndef SRC_PTY_CPP_PATH
-#  error "SRC_PTY_CPP_PATH compile definition required"
+#ifndef SRC_PTYHANDLER_CPP_PATH
+#  error "SRC_PTYHANDLER_CPP_PATH compile definition required"
 #endif
 #ifndef SRC_PTY_H_PATH
 #  error "SRC_PTY_H_PATH compile definition required"
@@ -38,7 +38,7 @@ static std::string extractFnBody(const std::string &src, const char *qualName) {
 }
 
 static int runMain() {
-    const std::string cpp = ants_test::slurpFile(SRC_PTY_CPP_PATH);
+    const std::string cpp = ants_test::slurpFile(SRC_PTYHANDLER_CPP_PATH);
     const std::string hdr = ants_test::slurpFile(SRC_PTY_H_PATH);
     const std::string writeBody = extractFnBody(cpp, "Pty::write");
     int failures = 0;

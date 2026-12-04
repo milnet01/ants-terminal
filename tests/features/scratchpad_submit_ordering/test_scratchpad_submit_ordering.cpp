@@ -14,8 +14,8 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
-#ifndef SRC_TERMINALWIDGET_PATH
-#error "SRC_TERMINALWIDGET_PATH compile definition required"
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
 #endif
 
 // Balanced-brace extractor — same shape as paste_dialog_custom's.
@@ -37,7 +37,7 @@ static std::string extractBlockAfter(const std::string &src,
 }
 
 TEST(ScratchpadSubmitOrdering, Main) {
-    const std::string src = ants_test::slurpFile(SRC_TERMINALWIDGET_PATH);
+    const std::string src = ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH);
     int failures = 0;
     auto fail = [&](const char *msg) {
         std::fprintf(stderr, "FAIL: %s\n", msg);

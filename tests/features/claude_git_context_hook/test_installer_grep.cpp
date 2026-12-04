@@ -12,14 +12,14 @@
 #include <regex>
 #include <string>
 
-#ifndef SRC_SETTINGSDIALOG_CPP
-#error "SRC_SETTINGSDIALOG_CPP compile definition required"
+#ifndef SRC_SETTINGSDIALOG_CPP_PATH
+#error "SRC_SETTINGSDIALOG_CPP_PATH compile definition required"
 #endif
-#ifndef SRC_SETTINGSDIALOG_H
-#error "SRC_SETTINGSDIALOG_H compile definition required"
+#ifndef SRC_SETTINGSDIALOG_H_PATH
+#error "SRC_SETTINGSDIALOG_H_PATH compile definition required"
 #endif
-#ifndef SRC_CLAUDESETUP_CPP
-#error "SRC_CLAUDESETUP_CPP compile definition required"
+#ifndef SRC_CLAUDESETUP_CPP_PATH
+#error "SRC_CLAUDESETUP_CPP_PATH compile definition required"
 #endif
 #ifndef SRC_CONFIGPATHS_H
 #error "SRC_CONFIGPATHS_H compile definition required"
@@ -29,12 +29,12 @@
 TEST(ClaudeGitContextHook, Main) {
     int failures = 0;
 
-    const std::string sdH   = ants_test::slurpFile(SRC_SETTINGSDIALOG_H);
-    const std::string sdCpp = ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP);
+    const std::string sdH   = ants_test::slurpFile(SRC_SETTINGSDIALOG_H_PATH);
+    const std::string sdCpp = ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP_PATH);
     const std::string cpH   = ants_test::slurpFile(SRC_CONFIGPATHS_H);
     // ANTS-5558 — the installer's file work moved to ants::claude_setup;
     // SettingsDialog keeps the button, the status label and the wiring.
-    const std::string csCpp = ants_test::slurpFile(SRC_CLAUDESETUP_CPP);
+    const std::string csCpp = ants_test::slurpFile(SRC_CLAUDESETUP_CPP_PATH);
 
     auto fail = [&](const char *msg) {
         std::fprintf(stderr, "FAIL: %s\n", msg);

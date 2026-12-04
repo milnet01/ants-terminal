@@ -239,7 +239,7 @@ const char *const kRemoved[] = {"exportAsText", "exportAsHtml", "exportBlockAsCa
 
 // INV-9
 TEST(ScrollbackExportStreaming, Inv9NoCallerBuildsAWholeExport) {
-    const std::string widgetCpp = ants_test::slurpFile(SRC_TERMINALWIDGET_PATH);
+    const std::string widgetCpp = ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH);
     const std::string widgetH = ants_test::slurpFile(SRC_TERMINALWIDGET_H_PATH);
     const std::string mainWindow = ants_test::slurpMainWindow();
     ASSERT_FALSE(widgetCpp.empty() || widgetH.empty() || mainWindow.empty())
@@ -268,7 +268,7 @@ TEST(ScrollbackExportStreaming, Inv9NoCallerBuildsAWholeExport) {
 
 // INV-10
 TEST(ScrollbackExportStreaming, Inv10StartExportRunsInSlicesAndReports) {
-    const std::string src = ants_test::slurpFile(SRC_TERMINALWIDGET_PATH);
+    const std::string src = ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH);
     const std::string start = ants_test::stripComments(
         ants_test::slurpFunctionBody(src, "bool TerminalWidget::startExport("));
     const std::string slice = ants_test::stripComments(

@@ -43,8 +43,8 @@
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
 #endif
-#ifndef SRC_CMAKELISTS_PATH
-#error "SRC_CMAKELISTS_PATH compile definition required"
+#ifndef SRC_CMAKELISTS_TXT_PATH
+#error "SRC_CMAKELISTS_TXT_PATH compile definition required"
 #endif
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
@@ -84,7 +84,7 @@ TEST(ClaudeBgTasksButton, Main) {
     const std::string dlgcpp = ants_test::slurpFile(SRC_BGDIALOG_CPP_PATH);
     const std::string dlgh   = ants_test::slurpFile(SRC_BGDIALOG_H_PATH);
     const std::string mw     = ants_test::slurpMainWindow();
-    const std::string cml    = ants_test::slurpFile(SRC_CMAKELISTS_PATH);
+    const std::string cml    = ants_test::slurpFile(SRC_CMAKELISTS_TXT_PATH);
     const std::string cicpp  = ants_test::slurpClaudeIntegration();
     const std::string cih    = ants_test::slurpFile(SRC_CLAUDE_INTEGRATION_H_PATH);
     const std::string csw    = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);

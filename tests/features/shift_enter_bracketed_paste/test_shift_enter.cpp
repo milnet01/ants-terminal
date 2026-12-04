@@ -36,15 +36,15 @@
 #include <cstdio>
 #include <gtest/gtest.h>
 
-// SRC_TERMINALWIDGET_PATH is normally supplied by the CMake build with the
+// SRC_TERMINALWIDGET_CPP_PATH is normally supplied by the CMake build with the
 // absolute path to src/terminalwidget.cpp (see the add_executable block for
 // this test in CMakeLists.txt). Provide an empty fallback so clang/LSP
 // parsing outside the CMake build (e.g. the editor's language server) does
 // not flag the identifier as undeclared. When the macro is empty the source-
 // inspection checks below will fail fast with a clear diagnostic, which is
 // the correct behaviour for a run that bypassed CMake.
-#ifndef SRC_TERMINALWIDGET_PATH
-#define SRC_TERMINALWIDGET_PATH ""
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#define SRC_TERMINALWIDGET_CPP_PATH ""
 #endif
 
 namespace {
@@ -135,9 +135,9 @@ TEST(ShiftEnterBracketedPaste, EndPasteMarkerPresent) {
 // Reads src/terminalwidget.cpp and returns its contents, or an empty
 // string on failure (with a diagnostic on stderr).
 QString readTerminalWidgetSource() {
-    QFile f(QStringLiteral(SRC_TERMINALWIDGET_PATH));
+    QFile f(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH));
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        ADD_FAILURE() << "could not open " << SRC_TERMINALWIDGET_PATH
+        ADD_FAILURE() << "could not open " << SRC_TERMINALWIDGET_CPP_PATH
                       << ": " << qUtf8Printable(f.errorString());
         return {};
     }

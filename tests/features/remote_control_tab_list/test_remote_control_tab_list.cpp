@@ -13,14 +13,14 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
-#ifndef SRC_RC_HEADER
-#error "SRC_RC_HEADER compile definition required"
+#ifndef SRC_REMOTECONTROL_H_PATH
+#error "SRC_REMOTECONTROL_H_PATH compile definition required"
 #endif
 #ifndef ANTS_RC_SOURCES
 #error "ANTS_RC_SOURCES compile definition required"
 #endif
-#ifndef SRC_MAINWINDOW_H
-#error "SRC_MAINWINDOW_H compile definition required"
+#ifndef SRC_MAINWINDOW_H_PATH
+#error "SRC_MAINWINDOW_H_PATH compile definition required"
 #endif
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
@@ -41,9 +41,9 @@ int fail(const char *label, const char *why) {
 }  // namespace
 
 static int runMain() {
-    const std::string rcHdr = ants_test::slurpFile(SRC_RC_HEADER);
+    const std::string rcHdr = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
     const std::string rcSrc = ants_test::slurpRemoteControl();
-    const std::string mwHdr = ants_test::slurpFile(SRC_MAINWINDOW_H);
+    const std::string mwHdr = ants_test::slurpFile(SRC_MAINWINDOW_H_PATH);
     const std::string mwSrc = ants_test::slurpMainWindow();
 
     if (rcHdr.empty()) fail("INV-2", "remotecontrol.h not readable");

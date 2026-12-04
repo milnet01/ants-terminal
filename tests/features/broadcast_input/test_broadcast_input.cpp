@@ -8,8 +8,8 @@
 
 #include <string>
 
-#ifndef SRC_TERMINALWIDGET_PATH
-#define SRC_TERMINALWIDGET_PATH ""
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#define SRC_TERMINALWIDGET_CPP_PATH ""
 #endif
 #ifndef SRC_MAINWINDOW_H_PATH
 #define SRC_MAINWINDOW_H_PATH ""
@@ -81,8 +81,8 @@ TEST(BroadcastInput, TargetsEncodeForTheirOwnModes) {
 // INV-4 — the TerminalWidget half.
 TEST(BroadcastInput, KeysCarryTheirEventToTheBroadcast) {
     const std::string src =
-        ants_test::stripComments(ants_test::slurpFile(SRC_TERMINALWIDGET_PATH));
-    ASSERT_FALSE(src.empty()) << "SRC_TERMINALWIDGET_PATH not readable";
+        ants_test::stripComments(ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH));
+    ASSERT_FALSE(src.empty()) << "SRC_TERMINALWIDGET_CPP_PATH not readable";
 
     const std::string send = body(src, "void TerminalWidget::sendKeyData(");
     ASSERT_FALSE(send.empty());

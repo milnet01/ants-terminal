@@ -25,7 +25,7 @@ namespace {
 // `raw.split('\n'`. We scan a window starting at the function signature
 // to keep the guard narrow.
 TEST(AuditEngineStreamLineSplit, Inv1NoUpFrontSplit) {
-    const std::string src = ants_test::slurpFile(SRC_AUDIT_ENGINE_CPP_PATH);
+    const std::string src = ants_test::slurpFile(SRC_AUDITENGINE_CPP_PATH);
     ASSERT_FALSE(src.empty()) << "auditengine.cpp not readable";
 
     const auto fnStart = src.find("applyFilter(const QString &raw");

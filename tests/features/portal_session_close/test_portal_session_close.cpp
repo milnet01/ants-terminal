@@ -11,11 +11,11 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
-#ifndef SRC_PORTAL_H_PATH
-#  error "SRC_PORTAL_H_PATH compile definition required"
+#ifndef SRC_GLOBALSHORTCUTSPORTAL_H_PATH
+#  error "SRC_GLOBALSHORTCUTSPORTAL_H_PATH compile definition required"
 #endif
-#ifndef SRC_PORTAL_CPP_PATH
-#  error "SRC_PORTAL_CPP_PATH compile definition required"
+#ifndef SRC_GLOBALSHORTCUTSPORTAL_CPP_PATH
+#  error "SRC_GLOBALSHORTCUTSPORTAL_CPP_PATH compile definition required"
 #endif
 
 ANTS_TEST_SCOPE();
@@ -61,8 +61,8 @@ std::string extractDtor(const std::string &src) {
 
 TEST(PortalSessionClose, Main) {
     expect_reset();
-    const std::string hdr = ants_test::slurpFile(SRC_PORTAL_H_PATH);
-    const std::string cpp = ants_test::slurpFile(SRC_PORTAL_CPP_PATH);
+    const std::string hdr = ants_test::slurpFile(SRC_GLOBALSHORTCUTSPORTAL_H_PATH);
+    const std::string cpp = ants_test::slurpFile(SRC_GLOBALSHORTCUTSPORTAL_CPP_PATH);
 
     // I1 — header declares the destructor with override.
     expect(contains(hdr, "~GlobalShortcutsPortal() override;"),

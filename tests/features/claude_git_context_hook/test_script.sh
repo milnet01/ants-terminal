@@ -27,7 +27,7 @@ set -eu
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 
 
-: "${SRC_CLAUDESETUP_CPP:?SRC_CLAUDESETUP_CPP env var must be set by CMake}"
+: "${SRC_CLAUDESETUP_CPP_PATH:?SRC_CLAUDESETUP_CPP_PATH env var must be set by CMake}"
 if ! command -v python3 >/dev/null 2>&1; then
     echo "SKIP: python3 not available (needed to extract script from C++ source)"
     exit 0
@@ -43,7 +43,7 @@ trap 'rm -rf "$tmp"' EXIT
 extracted="$tmp/claude-git-context.sh"
 python3 - <<EOF > "$extracted"
 import ast, re, sys
-text = open("$SRC_CLAUDESETUP_CPP").read()
+text = open("$SRC_CLAUDESETUP_CPP_PATH").read()
 # ANTS-5558 — the installer moved to ants::claude_setup. ANTS-5109 — the
 # script body moved into gitContextHookScript(), shared with the status
 # check: everything between its QStringLiteral( and the closing brace.
@@ -53,7 +53,7 @@ m = re.search(
     r'(.*?)\n\}',
     text, re.S)
 if not m:
-    sys.exit("ERROR: could not extract script block from SRC_CLAUDESETUP_CPP")
+    sys.exit("ERROR: could not extract script block from SRC_CLAUDESETUP_CPP_PATH")
 body = m.group(1)
 chunks = []
 for line in body.splitlines():

@@ -293,7 +293,7 @@ void testInv2_onConfigFileChanged_skipsNoOpApplyTheme() {
 }
 
 void testInv3_reentrancyGuard() {
-    const std::string header = readFile(SRC_MAINWINDOW_H);
+    const std::string header = readFile(SRC_MAINWINDOW_H_PATH);
     expect(!header.empty(), "INV-3: src/mainwindow.h readable");
     expect(contains(header, "bool m_inConfigReload"),
            "INV-3: m_inConfigReload member declared in mainwindow.h");

@@ -338,7 +338,7 @@ void runSourceChecks() {
     const QString hSrc = QString::fromUtf8(hFile.readAll());
     hFile.close();
 
-    const QString cppPath = QStringLiteral(SRC_LUAENGINE_PATH);
+    const QString cppPath = QStringLiteral(SRC_LUAENGINE_CPP_PATH);
     QFile cppFile(cppPath);
     if (!cppFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
         expect(false, "source-open-cpp",

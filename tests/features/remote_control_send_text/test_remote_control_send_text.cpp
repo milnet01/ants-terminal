@@ -11,18 +11,18 @@
 #ifndef ANTS_RC_SOURCES
 #error "ANTS_RC_SOURCES compile definition required"
 #endif
-#ifndef SRC_MAINWINDOW_H
-#error "SRC_MAINWINDOW_H compile definition required"
+#ifndef SRC_MAINWINDOW_H_PATH
+#error "SRC_MAINWINDOW_H_PATH compile definition required"
 #endif
-#ifndef SRC_MAIN_CPP
-#error "SRC_MAIN_CPP compile definition required"
+#ifndef SRC_MAIN_CPP_PATH
+#error "SRC_MAIN_CPP_PATH compile definition required"
 #endif
 
 
 static int runMain() {
     const std::string rc  = ants_test::slurpRemoteControl();
-    const std::string mwh = ants_test::slurpFile(SRC_MAINWINDOW_H);
-    const std::string mc  = ants_test::slurpFile(SRC_MAIN_CPP);
+    const std::string mwh = ants_test::slurpFile(SRC_MAINWINDOW_H_PATH);
+    const std::string mc  = ants_test::slurpFile(SRC_MAIN_CPP_PATH);
 
     int failures = 0;
     auto fail = [&](const char *msg) {

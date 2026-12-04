@@ -17,8 +17,8 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
-#ifndef SRC_RC_HEADER
-#error "SRC_RC_HEADER compile definition required"
+#ifndef SRC_REMOTECONTROL_H_PATH
+#error "SRC_REMOTECONTROL_H_PATH compile definition required"
 #endif
 #ifndef ANTS_RC_SOURCES
 #error "ANTS_RC_SOURCES compile definition required"
@@ -211,7 +211,7 @@ void testEngine() {
 
 void testWiring() {
     const std::string rc = ants_test::slurpRemoteControl();
-    const std::string hdr = ants_test::slurpFile(SRC_RC_HEADER);
+    const std::string hdr = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
 
     // Anchor on the cmdGetText body in remotecontrol.cpp.
     const size_t gtPos = rc.find("RemoteControl::cmdGetText");

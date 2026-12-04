@@ -15,8 +15,8 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
-#ifndef SRC_TERMINALWIDGET_PATH
-#  error "SRC_TERMINALWIDGET_PATH compile definition required"
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#  error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
 #endif
 #ifndef ANTS_MAINWINDOW_SOURCES
 #  error "ANTS_MAINWINDOW_SOURCES compile definition required"
@@ -69,7 +69,7 @@ bool guardsPrivateDir(const std::string &body) {
 }
 
 int runMain() {
-    const std::string tw = ants_test::slurpFile(SRC_TERMINALWIDGET_PATH);
+    const std::string tw = ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH);
     const std::string mw = ants_test::slurpMainWindow();
 
     int failures = 0;

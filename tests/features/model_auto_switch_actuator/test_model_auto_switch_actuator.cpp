@@ -15,8 +15,8 @@
 #ifndef SRC_CONFIG_CPP_PATH
 #error "SRC_CONFIG_CPP_PATH compile definition required"
 #endif
-#ifndef SRC_SETTINGSDIALOG_CPP
-#error "SRC_SETTINGSDIALOG_CPP compile definition required"
+#ifndef SRC_SETTINGSDIALOG_CPP_PATH
+#error "SRC_SETTINGSDIALOG_CPP_PATH compile definition required"
 #endif
 
 namespace {
@@ -107,7 +107,7 @@ TEST(ModelAutoSwitchActuator, SuggestionChipHasOwnOffSwitch) {
     EXPECT_LT(gatePos, scorePos)
         << "the off switch must be read before ModelRecommender::score";
 
-    const std::string dlg = ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP);
+    const std::string dlg = ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP_PATH);
     EXPECT_NE(dlg.find("m_config->claudeModelSuggestionChipEnabled()"),
               std::string::npos)
         << "Settings must load the setting";

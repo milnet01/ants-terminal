@@ -37,7 +37,7 @@ QString functionBody(const QString &src, const QString &signature) {
     return src.mid(braceStart, i - braceStart);
 }
 
-QString tw() { return readSource(QStringLiteral(SRC_TERMINALWIDGET_PATH)); }
+QString tw() { return readSource(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH)); }
 
 }  // namespace
 

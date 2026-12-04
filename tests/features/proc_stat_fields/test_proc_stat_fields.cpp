@@ -47,7 +47,7 @@ TEST(ProcStatFields, PpidAndStarttimeReadTheirFields) {
 
 TEST(ProcStatFields, ForegroundProcessUsesTheHelper) {
     const QString src = QString::fromStdString(
-        ants_test::slurpFile(SRC_TERMINALWIDGET_PATH));
+        ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH));
     const qsizetype at = src.indexOf(QStringLiteral("QString TerminalWidget::foregroundProcess() const {"));
     ASSERT_GE(at, 0) << "foregroundProcess not found";
     const QString body = src.mid(at, src.indexOf(QStringLiteral("\n}\n"), at) - at);

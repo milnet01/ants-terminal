@@ -229,7 +229,7 @@ static int runMain() {
     }
 
     // INV-1 / INV-8: CMake gates the helper binary correctly.
-    const std::string cmake = ants_test::slurpFile(SRC_CMAKELISTS);
+    const std::string cmake = ants_test::slurpFile(SRC_CMAKELISTS_TXT_PATH);
     if (cmake.empty())
         fail("INV-1", "CMakeLists.txt not readable");
     if (!contains(cmake, "option(ANTS_ENABLE_HELPER_CLI"))

@@ -21,8 +21,8 @@
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
 #endif
-#ifndef SRC_RC_HEADER
-#error "SRC_RC_HEADER compile definition required"
+#ifndef SRC_REMOTECONTROL_H_PATH
+#error "SRC_REMOTECONTROL_H_PATH compile definition required"
 #endif
 #ifndef ANTS_RC_SOURCES
 #error "ANTS_RC_SOURCES compile definition required"
@@ -59,7 +59,7 @@ TEST(McpTestResults, WiringContract) {
     expect_reset();
 
     const std::string trcHdr = ants_test::slurpFile(SRC_TESTRESCACHE_H_PATH);
-    const std::string rcHdr  = ants_test::slurpFile(SRC_RC_HEADER);
+    const std::string rcHdr  = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
     const std::string rcCpp  = ants_test::slurpRemoteControl();
     const std::string ciCpp  = ants_test::slurpClaudeIntegration();
     const std::string mwCpp  = ants_test::slurpMainWindow();

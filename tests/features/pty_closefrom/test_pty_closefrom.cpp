@@ -10,8 +10,8 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
-#ifndef SRC_PTY_PATH
-#  error "SRC_PTY_PATH compile definition required"
+#ifndef SRC_PTYHANDLER_CPP_PATH
+#  error "SRC_PTYHANDLER_CPP_PATH compile definition required"
 #endif
 
 
@@ -39,7 +39,7 @@ static std::string extractChildBranch(const std::string &src) {
 }
 
 static int runMain() {
-    const std::string src = ants_test::slurpFile(SRC_PTY_PATH);
+    const std::string src = ants_test::slurpFile(SRC_PTYHANDLER_CPP_PATH);
     const std::string childBody = extractChildBranch(src);
     int failures = 0;
     auto fail = [&](const char *msg) {

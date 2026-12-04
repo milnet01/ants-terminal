@@ -129,7 +129,7 @@ TEST(ScrollbackFrozenView, SnapshotStableAcrossOutput) {
 // captureScreenSnapshot on the 0 → >0 transition and
 // clearScreenSnapshot on the >0 → 0 transition.
 TEST(ScrollbackFrozenView, UpdateScrollBarTransitionsSnapshot) {
-    const QString src = readSource(QStringLiteral(SRC_TERMINALWIDGET_PATH));
+    const QString src = readSource(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH));
     ASSERT_FALSE(src.isEmpty()) << "could not read terminalwidget.cpp";
 
     const QString body = extractFunctionBody(
@@ -146,7 +146,7 @@ TEST(ScrollbackFrozenView, UpdateScrollBarTransitionsSnapshot) {
 
 // Resize must clear the snapshot — dimensions no longer match the grid.
 TEST(ScrollbackFrozenView, ResizeClearsSnapshot) {
-    const QString src = readSource(QStringLiteral(SRC_TERMINALWIDGET_PATH));
+    const QString src = readSource(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH));
     ASSERT_FALSE(src.isEmpty());
 
     const QString body = extractFunctionBody(
@@ -160,7 +160,7 @@ TEST(ScrollbackFrozenView, ResizeClearsSnapshot) {
 
 // cellAtGlobal must intercept screen-row reads when the snapshot is populated.
 TEST(ScrollbackFrozenView, CellAtGlobalHonorsSnapshot) {
-    const QString src = readSource(QStringLiteral(SRC_TERMINALWIDGET_PATH));
+    const QString src = readSource(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH));
     ASSERT_FALSE(src.isEmpty());
 
     const QString body = extractFunctionBody(

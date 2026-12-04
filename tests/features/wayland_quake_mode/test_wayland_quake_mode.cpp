@@ -17,14 +17,14 @@
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
 #endif
-#ifndef SRC_CMAKELISTS_PATH
-#error "SRC_CMAKELISTS_PATH compile definition required"
+#ifndef SRC_CMAKELISTS_TXT_PATH
+#error "SRC_CMAKELISTS_TXT_PATH compile definition required"
 #endif
 
 
 TEST(WaylandQuakeMode, Main) {
     const std::string mw = ants_test::slurpMainWindow();
-    const std::string cmake = ants_test::slurpFile(SRC_CMAKELISTS_PATH);
+    const std::string cmake = ants_test::slurpFile(SRC_CMAKELISTS_TXT_PATH);
     int failures = 0;
 
     auto fail = [&](const char *msg) {

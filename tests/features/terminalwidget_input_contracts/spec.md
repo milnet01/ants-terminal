@@ -35,7 +35,7 @@ sent Ctrl+C to one pane only. One helper now ends every key path.
 ## Test surface
 
 `test_terminalwidget_input_contracts.cpp` reads `src/terminalwidget.cpp`
-(`SRC_TERMINALWIDGET_PATH`) and checks the function bodies as text. No
+(`SRC_TERMINALWIDGET_CPP_PATH`) and checks the function bodies as text. No
 `TerminalWidget` is constructed: it is a `QOpenGLWidget` with a live PTY, and
 `keyPressEvent` is protected.
 

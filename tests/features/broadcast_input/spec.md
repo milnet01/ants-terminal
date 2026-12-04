@@ -42,7 +42,7 @@ ran each line as a garbled command.
 
 `test_broadcast_input.cpp` reads the MainWindow sources
 (`ants_test::slurpMainWindow`), `src/mainwindow.h` (`SRC_MAINWINDOW_H_PATH`) and
-`src/terminalwidget.cpp` (`SRC_TERMINALWIDGET_PATH`), and checks function bodies
+`src/terminalwidget.cpp` (`SRC_TERMINALWIDGET_CPP_PATH`), and checks function bodies
 as text with comments stripped. No `MainWindow` or `TerminalWidget` is built:
 both need a live PTY.
 

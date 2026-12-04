@@ -24,8 +24,8 @@
 #include <string>
 #include <sys/stat.h>
 
-#ifndef SRC_TERMINALWIDGET_IMPL_PATH
-#  error "SRC_TERMINALWIDGET_IMPL_PATH compile definition required"
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#  error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
 #endif
 
 ANTS_TEST_SCOPE();
@@ -121,7 +121,7 @@ int runMain() {
 
     // INV-4 — one call hands the whole wrapped payload to VtStream::writePaste.
     const std::string body = ants_test::stripComments(ants_test::slurpFunctionBody(
-        SRC_TERMINALWIDGET_IMPL_PATH, "void TerminalWidget::performPaste("));
+        SRC_TERMINALWIDGET_CPP_PATH, "void TerminalWidget::performPaste("));
     expect(!body.empty(), "ANTS-5075-paste-setup", "performPaste body not found");
     expect(body.find("\"writePaste\"") != std::string::npos, "ANTS-5075-paste-INV-4",
            "performPaste does not hand the paste to VtStream::writePaste");

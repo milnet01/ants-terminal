@@ -32,8 +32,8 @@
 // CMakeLists.txt). The empty fallback keeps a non-CMake LSP parse quiet;
 // the scrape check below fails fast and loudly when it is empty, which
 // is the right outcome for a run that bypassed CMake.
-#ifndef SRC_TERMINALWIDGET_PATH
-#define SRC_TERMINALWIDGET_PATH ""
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#define SRC_TERMINALWIDGET_CPP_PATH ""
 #endif
 
 namespace {
@@ -85,9 +85,9 @@ const QString kPasteFn =
     QStringLiteral("void TerminalWidget::pasteFromClipboard(");
 
 QString readTerminalWidgetSource() {
-    const QString path = QStringLiteral(SRC_TERMINALWIDGET_PATH);
+    const QString path = QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH);
     if (path.isEmpty()) {
-        ADD_FAILURE() << "SRC_TERMINALWIDGET_PATH is empty — this test must "
+        ADD_FAILURE() << "SRC_TERMINALWIDGET_CPP_PATH is empty — this test must "
                          "run from the CMake build";
         return {};
     }

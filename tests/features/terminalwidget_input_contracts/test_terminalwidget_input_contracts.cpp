@@ -8,16 +8,16 @@
 
 #include <gtest/gtest.h>
 
-#ifndef SRC_TERMINALWIDGET_PATH
-#define SRC_TERMINALWIDGET_PATH ""
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#define SRC_TERMINALWIDGET_CPP_PATH ""
 #endif
 
 namespace {
 
 QString readSource() {
-    const QString path = QStringLiteral(SRC_TERMINALWIDGET_PATH);
+    const QString path = QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH);
     if (path.isEmpty()) {
-        ADD_FAILURE() << "SRC_TERMINALWIDGET_PATH is empty — run from the CMake build";
+        ADD_FAILURE() << "SRC_TERMINALWIDGET_CPP_PATH is empty — run from the CMake build";
         return {};
     }
     QFile f(path);

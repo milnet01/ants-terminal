@@ -178,7 +178,7 @@ same trade ANTS-3833 § 2.4(b) made. Inventory, from
 | `auditdialog` | `SRC_AUDIT_CPP`, `SRC_AUDIT_CPP_PATH`, `SRC_AUDITDIALOG_CPP_PATH`, `SRC_AUDITDIALOG_PATH` |
 | `claudeintegration` | `SRC_CLAUDE_INTEGRATION_CPP_PATH` |
 
-The header macros (`SRC_MAINWINDOW_H`, `SRC_MAINWINDOW_H_PATH`,
+The header macros (`SRC_MAINWINDOW_H_PATH`,
 `SRC_AUDITDIALOG_H_PATH`) and `SRC_TESTAUDITDIALOG_CPP_PATH` are for other files
 and stay. **Before a macro is deleted, its non-text uses are re-routed.** That
 covers `QStringLiteral(…)` used as a directory handle, `QFileInfo(…)`, and

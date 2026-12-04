@@ -24,8 +24,8 @@
 #include "vtstream.h"
 #include "../../_support/srcgrep.h"
 
-#ifndef SRC_PTY_CPP_PATH
-#  error "SRC_PTY_CPP_PATH compile definition required"
+#ifndef SRC_PTYHANDLER_CPP_PATH
+#  error "SRC_PTYHANDLER_CPP_PATH compile definition required"
 #endif
 #ifndef SRC_VTSTREAM_CPP_PATH
 #  error "SRC_VTSTREAM_CPP_PATH compile definition required"
@@ -145,10 +145,10 @@ TEST(PtyForegroundAttrReset, ReapedChildNeverFires) {
 TEST(PtyForegroundAttrReset, WiredIntoTheReadPath) {
     // INV-9 -- ordering. The verdict travels as a signal emitted before the
     // wake's dataReceived, on the same thread, and VtStream feeds the reset.
-    const std::string cpp = ants_test::slurpFile(SRC_PTY_CPP_PATH);
+    const std::string cpp = ants_test::slurpFile(SRC_PTYHANDLER_CPP_PATH);
     const std::string stream = ants_test::slurpFile(SRC_VTSTREAM_CPP_PATH);
 
-    ASSERT_FALSE(cpp.empty()) << "could not read " << SRC_PTY_CPP_PATH;
+    ASSERT_FALSE(cpp.empty()) << "could not read " << SRC_PTYHANDLER_CPP_PATH;
     ASSERT_FALSE(stream.empty()) << "could not read " << SRC_VTSTREAM_CPP_PATH;
 
     EXPECT_TRUE(std::regex_search(

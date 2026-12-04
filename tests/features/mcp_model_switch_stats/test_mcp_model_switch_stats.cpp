@@ -213,7 +213,7 @@ TEST(McpModelSwitchStats, ProjectScoped) {
 
 // Wiring contract — the MCP dispatch must be registered end to end.
 TEST(McpModelSwitchStats, WiringContract) {
-    const std::string rcHdr = ants_test::slurpFile(SRC_RC_HEADER);
+    const std::string rcHdr = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
     const std::string rcCpp = ants_test::slurpRemoteControl();
     const std::string mwCpp = ants_test::slurpMainWindow();
     const std::string ciCpp = ants_test::slurpClaudeIntegration();

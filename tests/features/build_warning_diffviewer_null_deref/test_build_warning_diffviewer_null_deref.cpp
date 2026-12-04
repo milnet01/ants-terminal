@@ -12,8 +12,8 @@
 #include <string>
 
 TEST(BuildWarningDiffviewerNullDeref, PragmaGuardPresent) {
-    const std::string src = ants_test::slurpFile(SRC_DIFFVIEWER_CPP);
-    ASSERT_FALSE(src.empty()) << "could not read " << SRC_DIFFVIEWER_CPP;
+    const std::string src = ants_test::slurpFile(SRC_DIFFVIEWER_CPP_PATH);
+    ASSERT_FALSE(src.empty()) << "could not read " << SRC_DIFFVIEWER_CPP_PATH;
 
     // Anchor on the guarded lambda so the pragma is checked in-context.
     const auto guardsPos = src.find("if (!backToTopGuard || !viewerForBtn)");

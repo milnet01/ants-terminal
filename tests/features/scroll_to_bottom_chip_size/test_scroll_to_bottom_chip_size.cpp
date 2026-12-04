@@ -12,8 +12,8 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
-#ifndef SRC_TERMINALWIDGET_PATH
-#  error "SRC_TERMINALWIDGET_PATH compile definition required"
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#  error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
 #endif
 
 ANTS_TEST_SCOPE();
@@ -31,7 +31,7 @@ bool contains(const std::string &h, const std::string &n) {
 
 TEST(ScrollToBottomChipSize, Main) {
     expect_reset();
-    const std::string src = ants_test::slurpFile(SRC_TERMINALWIDGET_PATH);
+    const std::string src = ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH);
 
     // I-1: setObjectName binds the chip with the ID the stylesheet
     // selectors will rely on.

@@ -44,7 +44,7 @@ Exit 0 = all 10 ANTS-1248 invariants and all 6 ANTS-1452 invariants hold.
 Wired as a source file in `ants_add_gui_bundle(test_claude …)` in
 top-level `CMakeLists.txt`. No per-feature `CMakeLists.txt`. Uses
 the existing `SRC_CLAUDE_INTEGRATION_CPP_PATH`,
-`SRC_CLAUDE_INTEGRATION_H_PATH`, `SRC_RC_HEADER`,
+`SRC_CLAUDE_INTEGRATION_H_PATH`, `SRC_REMOTECONTROL_H_PATH`,
 `ANTS_RC_SOURCES`, `SRC_MAINWINDOW_CPP_PATH` compile
 defs already declared on `test_claude`.
 

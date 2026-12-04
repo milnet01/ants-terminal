@@ -7,29 +7,29 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
-#ifndef SRC_CONFIG_HEADER_PATH
-#error "SRC_CONFIG_HEADER_PATH compile definition required"
+#ifndef SRC_CONFIG_H_PATH
+#error "SRC_CONFIG_H_PATH compile definition required"
 #endif
-#ifndef SRC_CONFIG_IMPL_PATH
-#error "SRC_CONFIG_IMPL_PATH compile definition required"
+#ifndef SRC_CONFIG_CPP_PATH
+#error "SRC_CONFIG_CPP_PATH compile definition required"
 #endif
-#ifndef SRC_TERMINALWIDGET_HEADER_PATH
-#error "SRC_TERMINALWIDGET_HEADER_PATH compile definition required"
+#ifndef SRC_TERMINALWIDGET_H_PATH
+#error "SRC_TERMINALWIDGET_H_PATH compile definition required"
 #endif
-#ifndef SRC_TERMINALWIDGET_IMPL_PATH
-#error "SRC_TERMINALWIDGET_IMPL_PATH compile definition required"
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
 #endif
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
 #endif
-#ifndef SRC_SETTINGSDIALOG_HEADER_PATH
-#error "SRC_SETTINGSDIALOG_HEADER_PATH compile definition required"
+#ifndef SRC_SETTINGSDIALOG_H_PATH
+#error "SRC_SETTINGSDIALOG_H_PATH compile definition required"
 #endif
-#ifndef SRC_SETTINGSDIALOG_IMPL_PATH
-#error "SRC_SETTINGSDIALOG_IMPL_PATH compile definition required"
+#ifndef SRC_SETTINGSDIALOG_CPP_PATH
+#error "SRC_SETTINGSDIALOG_CPP_PATH compile definition required"
 #endif
-#ifndef SRC_CMAKELISTS_PATH
-#error "SRC_CMAKELISTS_PATH compile definition required"
+#ifndef SRC_CMAKELISTS_TXT_PATH
+#error "SRC_CMAKELISTS_TXT_PATH compile definition required"
 #endif
 #ifndef SRC_DIR
 #error "SRC_DIR compile definition required"
@@ -47,14 +47,14 @@ static std::string extractFunctionBody(const std::string &src, const std::string
 }
 
 TEST(CommandMarkGutter, Main) {
-    const std::string cfgHdr = ants_test::slurpFile(SRC_CONFIG_HEADER_PATH);
-    const std::string cfgImp = ants_test::slurpFile(SRC_CONFIG_IMPL_PATH);
-    const std::string twHdr  = ants_test::slurpFile(SRC_TERMINALWIDGET_HEADER_PATH);
-    const std::string twImp  = ants_test::slurpFile(SRC_TERMINALWIDGET_IMPL_PATH);
+    const std::string cfgHdr = ants_test::slurpFile(SRC_CONFIG_H_PATH);
+    const std::string cfgImp = ants_test::slurpFile(SRC_CONFIG_CPP_PATH);
+    const std::string twHdr  = ants_test::slurpFile(SRC_TERMINALWIDGET_H_PATH);
+    const std::string twImp  = ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH);
     const std::string mw     = ants_test::slurpMainWindow();
-    const std::string sdHdr  = ants_test::slurpFile(SRC_SETTINGSDIALOG_HEADER_PATH);
-    const std::string sdImp  = ants_test::slurpFile(SRC_SETTINGSDIALOG_IMPL_PATH);
-    const std::string cmake  = ants_test::slurpFile(SRC_CMAKELISTS_PATH);
+    const std::string sdHdr  = ants_test::slurpFile(SRC_SETTINGSDIALOG_H_PATH);
+    const std::string sdImp  = ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP_PATH);
+    const std::string cmake  = ants_test::slurpFile(SRC_CMAKELISTS_TXT_PATH);
     const std::string gridHdr = ants_test::slurpFile(SRC_DIR "/terminalgrid.h");
     const std::string gridImp = ants_test::slurpFile(SRC_DIR "/terminalgrid.cpp");
     int failures = 0;

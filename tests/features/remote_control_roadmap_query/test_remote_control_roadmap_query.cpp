@@ -35,7 +35,7 @@ static int runMain() {
     // QCoreApplication app(argc, argv);  // ANTS-1217: bundle_main creates the app
 
     const std::string rcSrc = ants_test::slurpRemoteControl();
-    const std::string rcHdr = ants_test::slurpFile(SRC_RC_HEADER);
+    const std::string rcHdr = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
     const std::string ciSrc =
         ants_test::slurpClaudeIntegration();   // ANTS-3698
     if (rcSrc.empty()) fail("INV-7", "remotecontrol.cpp not readable");

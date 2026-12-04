@@ -23,8 +23,8 @@
 #include "vtparser.h"
 #include "vtstream.h"
 
-#ifndef SRC_TERMINALWIDGET_PATH
-#define SRC_TERMINALWIDGET_PATH ""
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#define SRC_TERMINALWIDGET_CPP_PATH ""
 #endif
 
 namespace {
@@ -51,7 +51,7 @@ bool lineStartsWith(const TerminalGrid *g, int line, const std::string &text) {
     return true;
 }
 
-std::string tw() { return ants_test::stripComments(ants_test::slurpFile(SRC_TERMINALWIDGET_PATH)); }
+std::string tw() { return ants_test::stripComments(ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH)); }
 
 std::string body(const std::string &src, const std::string &anchor) {
     return ants_test::slurpFunctionBody(src, anchor);

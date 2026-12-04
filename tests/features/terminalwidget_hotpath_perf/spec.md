@@ -105,6 +105,6 @@ the invariants are source-scrape assertions against
 
 ## Test scope
 
-Source-scrape against `src/terminalwidget.cpp` via `SRC_TERMINALWIDGET_PATH`.
+Source-scrape against `src/terminalwidget.cpp` via `SRC_TERMINALWIDGET_CPP_PATH`.
 No GUI / event-loop / paint instantiation. Each invariant fails fast if a
 future edit reverts the corresponding fix.

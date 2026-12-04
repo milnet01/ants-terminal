@@ -8,25 +8,25 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
-#ifndef SRC_PORTAL_HEADER_PATH
-#error "SRC_PORTAL_HEADER_PATH compile definition required"
+#ifndef SRC_GLOBALSHORTCUTSPORTAL_H_PATH
+#error "SRC_GLOBALSHORTCUTSPORTAL_H_PATH compile definition required"
 #endif
-#ifndef SRC_PORTAL_IMPL_PATH
-#error "SRC_PORTAL_IMPL_PATH compile definition required"
+#ifndef SRC_GLOBALSHORTCUTSPORTAL_CPP_PATH
+#error "SRC_GLOBALSHORTCUTSPORTAL_CPP_PATH compile definition required"
 #endif
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
 #endif
-#ifndef SRC_CMAKELISTS_PATH
-#error "SRC_CMAKELISTS_PATH compile definition required"
+#ifndef SRC_CMAKELISTS_TXT_PATH
+#error "SRC_CMAKELISTS_TXT_PATH compile definition required"
 #endif
 
 
 TEST(GlobalShortcutsPortal, Main) {
-    const std::string hdr   = ants_test::slurpFile(SRC_PORTAL_HEADER_PATH);
-    const std::string impl  = ants_test::slurpFile(SRC_PORTAL_IMPL_PATH);
+    const std::string hdr   = ants_test::slurpFile(SRC_GLOBALSHORTCUTSPORTAL_H_PATH);
+    const std::string impl  = ants_test::slurpFile(SRC_GLOBALSHORTCUTSPORTAL_CPP_PATH);
     const std::string mw    = ants_test::slurpMainWindow();
-    const std::string cmake = ants_test::slurpFile(SRC_CMAKELISTS_PATH);
+    const std::string cmake = ants_test::slurpFile(SRC_CMAKELISTS_TXT_PATH);
     int failures = 0;
 
     auto fail = [&](const char *msg) {

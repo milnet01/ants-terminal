@@ -397,7 +397,7 @@ behaviour for the corner cases an implementer would otherwise guess:
   `:4792` (ANTS-3364). The mechanism (a `SRC_*_PATH` compile def) is the
   `scrollback_frozen_view` pattern, whose `test_vt` compile def is at
   `CMakeLists.txt:932`; this test reuses `test_chrome`'s **own**
-  `SRC_TERMINALWIDGET_PATH` (`:1018`), not the `test_vt` one.
+  `SRC_TERMINALWIDGET_CPP_PATH` (`:1018`), not the `test_vt` one.
 - **INV-8** — The adapter holds **no** persistent per-widget content
   cache; `accessibleText()` is rebuilt per query, so retained memory is
   O(1) per widget (the interface object, freed with the widget) and
@@ -439,7 +439,7 @@ behaviour for the corner cases an implementer would otherwise guess:
   lib, so a `TerminalWidget`-constructing test fails to link there
   (verified: `undefined symbol: MainWindow::focusedTerminal()`).
   `test_chrome` links the chrome lib (and already hosts the
-  `a11y_chrome_names` precedent + the `SRC_TERMINALWIDGET_PATH` def the
+  `a11y_chrome_names` precedent + the `SRC_TERMINALWIDGET_CPP_PATH` def the
   INV-7 test needs). **No new external
   dependency and no new `target_link_libraries` entry needed:**
   `QAccessibleInterface` / `QAccessibleTextInterface` /
@@ -485,7 +485,7 @@ widget's own parse path), then:
   non-null `textInterface()`, and exercises `text` / `characterCount` /
   `cursorPosition` / `textAtOffset`.
 - INV-7/INV-8 — source-reading `TEST()`s that open the slot / adapter
-  source via the existing `SRC_TERMINALWIDGET_PATH` and a new
+  source via the existing `SRC_TERMINALWIDGET_CPP_PATH` and a new
   `SRC_TERMINALACCESSIBLE_PATH` compile def (added to `test_chrome` by
   this slice — see § 4) — the `scrollback_frozen_view` pattern.
 - INV-9 — `QAccessible::installUpdateHandler` spy counts one event per

@@ -103219,9 +103219,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7054] **Give each scraped source file one compile-define name (SRC_<STEM>_CPP_PATH / _H_PATH).**
+- ✅ [ANTS-7054] **Give each scraped source file one compile-define name (SRC_<STEM>_CPP_PATH / _H_PATH).**
   From ANTS-6662 row 1223: 38 files carry more than one define name. Rename the variants in CMakeLists.txt and their tests; state the convention beside the first ANTS-4797 block.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-04: 42 old define names folded into one
+  SRC_<STEM>_<EXT>_PATH name per file (27 files had more than one; 0
+  now). Renamed in CMakeLists.txt, the tests and three current specs;
+  docs/plans and docs/reviews keep the old names as history. Convention
+  stated under the first ANTS-4797 comment. Reconfigure, full build,
+  suite 7196/7196 (same count as before).
   **Layman:** Use one consistent name per file in the build's test settings.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.

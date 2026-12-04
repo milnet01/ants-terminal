@@ -17,8 +17,8 @@
 #ifndef SRC_CLAUDE_INTEGRATION_H_PATH
 #error "SRC_CLAUDE_INTEGRATION_H_PATH compile definition required"
 #endif
-#ifndef SRC_RC_HEADER
-#error "SRC_RC_HEADER compile definition required"
+#ifndef SRC_REMOTECONTROL_H_PATH
+#error "SRC_REMOTECONTROL_H_PATH compile definition required"
 #endif
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
@@ -41,7 +41,7 @@ int fail(const char *label, const char *why) {
 static int runMain() {
     const std::string ciCpp = ants_test::slurpClaudeIntegration();
     const std::string ciHdr = ants_test::slurpFile(SRC_CLAUDE_INTEGRATION_H_PATH);
-    const std::string rcHdr = ants_test::slurpFile(SRC_RC_HEADER);
+    const std::string rcHdr = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
     const std::string mwCpp = ants_test::slurpMainWindow();
 
     int failures = 0;

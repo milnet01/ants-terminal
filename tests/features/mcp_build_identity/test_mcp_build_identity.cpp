@@ -15,8 +15,8 @@ ANTS_TEST_SCOPE();
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
 #endif
-#ifndef SRC_CMAKELISTS_PATH
-#error "SRC_CMAKELISTS_PATH compile definition required"
+#ifndef SRC_CMAKELISTS_TXT_PATH
+#error "SRC_CMAKELISTS_TXT_PATH compile definition required"
 #endif
 #ifndef ANTS_RC_SOURCES
 #error "ANTS_RC_SOURCES compile definition required"
@@ -109,7 +109,7 @@ TEST(mcp_build_identity, Inv3SessionInfoResurfacesIdentity) {
 // per-build refresh; copy_if_different keeps only build_info_values.o dirty.
 TEST(mcp_build_identity, Inv4CMakeRefreshesValuesFileLevel) {
     expect_reset();
-    const std::string cml = ants_test::slurpFile(SRC_CMAKELISTS_PATH);
+    const std::string cml = ants_test::slurpFile(SRC_CMAKELISTS_TXT_PATH);
     expect(contains(cml, "add_custom_target(ants_build_info_stamp"),
            "INV-4: a phony stamp target drives the per-build values refresh");
     expect(contains(cml, "build_info_values.cpp") &&
@@ -168,7 +168,7 @@ TEST(mcp_build_identity, Inv6ToolInfoCatalogStampsServerBuild) {
 // keeps a per-build value change from dragging core's PCH.
 TEST(mcp_build_identity, Inv7CMakeCompilesValuesIntoCoreLib) {
     expect_reset();
-    const std::string cml = ants_test::slurpFile(SRC_CMAKELISTS_PATH);
+    const std::string cml = ants_test::slurpFile(SRC_CMAKELISTS_TXT_PATH);
     expect(contains(cml, "target_sources(ants_mcpcore_lib PRIVATE \"${ANTS_BUILD_INFO_VALUES_CPP}\")"),
            "INV-7: build_info_values.cpp compiles into ants_mcpcore_lib");
     expect(contains(cml, "SKIP_PRECOMPILE_HEADERS"),

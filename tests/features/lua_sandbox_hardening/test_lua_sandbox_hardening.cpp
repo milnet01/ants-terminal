@@ -186,7 +186,7 @@ void runRuntimeChecks() {
 }
 
 void runSourceChecks() {
-    const QString path = QStringLiteral(SRC_LUAENGINE_PATH);
+    const QString path = QStringLiteral(SRC_LUAENGINE_CPP_PATH);
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
         std::fprintf(stderr,

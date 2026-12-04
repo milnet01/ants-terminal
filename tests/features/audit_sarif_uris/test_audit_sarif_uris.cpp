@@ -50,7 +50,7 @@ TEST(AuditSarifUris, UnmarkedUriIsReturnedAsIs) {
 // INV-7
 TEST(AuditSarifUris, SummaryReaderDecodesLocations) {
     const QString src = QString::fromStdString(
-        ants_test::slurpFile(SRC_AUDIT_ENGINE_CPP_PATH));
+        ants_test::slurpFile(SRC_AUDITENGINE_CPP_PATH));
     const int start = src.indexOf(QStringLiteral("summariseSarif("));
     ASSERT_GE(start, 0) << "summariseSarif not found";
     const QString body = src.mid(start, 6000);

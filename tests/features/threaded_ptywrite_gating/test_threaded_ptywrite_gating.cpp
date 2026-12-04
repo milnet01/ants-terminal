@@ -14,13 +14,13 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
-#ifndef SRC_TERMINALWIDGET_PATH
-#error "SRC_TERMINALWIDGET_PATH compile definition required"
+#ifndef SRC_TERMINALWIDGET_CPP_PATH
+#error "SRC_TERMINALWIDGET_CPP_PATH compile definition required"
 #endif
 
 
 static int runMain() {
-    const std::string src = ants_test::slurpFile(SRC_TERMINALWIDGET_PATH);
+    const std::string src = ants_test::slurpFile(SRC_TERMINALWIDGET_CPP_PATH);
     int failures = 0;
 
     // Split into lines so we can report line numbers on failures.

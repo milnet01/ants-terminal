@@ -23,14 +23,14 @@
 // moved into themedstylesheet::buildAppStylesheet. INV-3 / INV-4 /
 // INV-6 (the QSS-content checks) now grep this file. Construction-
 // site / palette / setBackgroundFill INVs stay rooted in mainwindow.cpp.
-#ifndef SRC_THEMEDSTYLESHEET_PATH
-#error "SRC_THEMEDSTYLESHEET_PATH compile definition required"
+#ifndef SRC_THEMEDSTYLESHEET_CPP_PATH
+#error "SRC_THEMEDSTYLESHEET_CPP_PATH compile definition required"
 #endif
 
 
 TEST(MenubarHoverStylesheet, Main) {
     const std::string mw = ants_test::slurpMainWindow();
-    const std::string tss = ants_test::slurpFile(SRC_THEMEDSTYLESHEET_PATH);
+    const std::string tss = ants_test::slurpFile(SRC_THEMEDSTYLESHEET_CPP_PATH);
     int failures = 0;
     auto fail = [&](const char *msg) {
         std::fprintf(stderr, "FAIL: %s\n", msg);

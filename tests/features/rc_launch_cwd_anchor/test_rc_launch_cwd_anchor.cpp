@@ -17,8 +17,8 @@
 
 #include <gtest/gtest.h>
 
-#ifndef SRC_RC_HEADER
-#error "SRC_RC_HEADER compile definition required"
+#ifndef SRC_REMOTECONTROL_H_PATH
+#error "SRC_REMOTECONTROL_H_PATH compile definition required"
 #endif
 #ifndef ANTS_RC_SOURCES
 #error "ANTS_RC_SOURCES compile definition required"
@@ -119,7 +119,7 @@ void testEngine() {
 // ---- Wiring tests (source-grep) -----------------------------------
 
 void testWiring() {
-    const std::string hdr = ants_test::slurpFile(SRC_RC_HEADER);
+    const std::string hdr = ants_test::slurpFile(SRC_REMOTECONTROL_H_PATH);
     const std::string rc  = ants_test::slurpRemoteControl();
 
     // WI-1 — cwdHasBadByte defined exactly once in remotecontrol.h.

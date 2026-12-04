@@ -148,8 +148,8 @@ TEST(HookPackInstall, Inv17StatusFlagsMissingScripts) {
 // INV-16 — the pack ships in every package, and both surfaces offer it.
 TEST(HookPackInstall, Inv16PackShipsAndBothSurfacesOfferIt) {
     const auto read = [](const char *p) { return readFile(QString::fromUtf8(p)); };
-    EXPECT_TRUE(read(SRC_CMAKELISTS_PATH).contains("DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/ants-terminal/claude-hooks"));
-    EXPECT_TRUE(read(SRC_OPENSUSE_SPEC_PATH).contains("%{_datadir}/%{name}/claude-hooks"));
+    EXPECT_TRUE(read(SRC_CMAKELISTS_TXT_PATH).contains("DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/ants-terminal/claude-hooks"));
+    EXPECT_TRUE(read(SRC_ANTS_TERMINAL_SPEC_PATH).contains("%{_datadir}/%{name}/claude-hooks"));
     EXPECT_TRUE(read(SRC_WELCOMEDIALOG_PATH).contains("cs::installHookPack"));
-    EXPECT_TRUE(read(SRC_SETTINGSDIALOG_PATH).contains("claude_setup::installHookPack"));
+    EXPECT_TRUE(read(SRC_SETTINGSDIALOG_CPP_PATH).contains("claude_setup::installHookPack"));
 }
