@@ -225,6 +225,30 @@ TEST(RoadmapFoldIn, CorpusHighWaterCountsOnlyDeclaringLines) {
     EXPECT_EQ(ids[0], 151);
 }
 
+// ANTS-7265 — a fence opened in an item's body closes where that item ends,
+// as the roadmap reader treats it (RoadmapIndex::bulletScopedFenceMask). Under
+// the document-wide fence rule, one unclosed fence hid every later line, so a
+// higher id filed after it was not counted and the floor dropped below it.
+TEST(RoadmapFoldIn, Ants7265UnclosedFenceEndsWithItsItem) {
+    const QString text = QStringLiteral(
+        "# Roadmap\n\n## To Do\n\n"
+        "- [ANTS-0150] **An item whose body opens a fence and never closes it.**\n"
+        "  ```\n"
+        "  sample text\n"
+        "\n"
+        "- [ANTS-0160] **A later item.**\n");
+    EXPECT_EQ(RoadmapFoldIn::maxDeclaredId(text, QStringLiteral("ANTS")), 160)
+        << "an item filed after another item's unclosed fence must still count";
+
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    writeFile(tmp.path(), "ROADMAP.md", text.toUtf8());
+    writeFile(tmp.path(), ".roadmap-counter", "100\n");
+    const auto ids = RoadmapFoldIn::allocateIds(tmp.path(), 1);
+    ASSERT_EQ(ids.size(), 1);
+    EXPECT_EQ(ids[0], 161) << "the allocator must not reissue ANTS-0160";
+}
+
 // ANTS-1618 — empty (or freshly-created) `.roadmap-counter` is a valid
 // initial state. Pre-1618 the allocate failed with `id_counter_failed`
 // and a misleading "stale .lock sibling" hint; post-1618 the engine

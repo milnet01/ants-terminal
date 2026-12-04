@@ -26,6 +26,10 @@ and AuditEngine::templateRoadmapFoldInBlock.
 - INV-6c (ANTS-4631): the corpus scan counts an id only where a line
   **declares** one — a top-level list item (`- `/`* `/`+ ` with up to three
   leading spaces) outside a fenced block, per `RoadmapFoldIn::maxDeclaredId`.
+  A fence opened in an item's body ends with that item, the roadmap reader's
+  rule (`RoadmapIndex::bulletScopedFenceMask`, ANTS-7265), so an unclosed
+  fence cannot hide the items after it
+  (`Ants7265UnclosedFenceEndsWithItsItem`).
   An id in prose, in an indented example, or inside a fence is text and does
   not raise the floor. INV-6b's safety property is unchanged: a committed
   bullet above the counter still floors allocation. Verified by

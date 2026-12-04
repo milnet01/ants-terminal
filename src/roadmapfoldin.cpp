@@ -1,6 +1,5 @@
 #include "roadmapfoldin.h"
 
-#include "markdownscan.h"
 #include "projectsettings.h"
 #include "roadmapclock.h"
 #include "roadmapindex.h"    // ANTS-6353 — buildIndex(), versionOfTitle()
@@ -400,8 +399,11 @@ qint64 maxDeclaredId(const QString &text, const QString &prefix) {
     // example sits, so the cap is what separates a bullet from a sample.
     // The test itself is rfIsTopLevelListItem() above; see its comment.
 
+    // ANTS-7265 — the reader's fence rule: a fence opened in an item's body
+    // closes where that item ends, so one unclosed fence cannot hide every
+    // later item and drop the floor below an id already filed.
     const QStringList lines = text.split(QChar('\n'));
-    const QVector<bool> fence = MarkdownScan::fenceMask(lines);
+    const QVector<bool> fence = RoadmapIndex::bulletScopedFenceMask(lines);
 
     qint64 maxN = 0;
     for (int i = 0; i < lines.size(); ++i) {
