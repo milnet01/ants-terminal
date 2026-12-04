@@ -103263,13 +103263,20 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7059] **Build and register each roadmap_log schema property together, or give that schema its own function.**
+- ✅ [ANTS-7059] **Build and register each roadmap_log schema property together, or give that schema its own function.**
   From ANTS-6665 row 739.
   full-review-2026-12-03: F224 — src/claudeintegration_store.cpp:1425 —
   the roadmap_log description is a 1,700-line block inside the 2,622-line
   appendToolSchemasStore, about 35 setting objects defined at 268-1423 and
   attached at 1425 (still holds at 6e46ef65).
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-04: roadmap_log's descriptor is its own piece,
+  appendToolSchemasRoadmapLog (file-local in
+  claudeintegration_store.cpp), named so toolSchemaPiecesText finds it;
+  appendToolSchemasStore calls it in the same place.
+  appendToolSchemasStore 3791 -> 2084 lines. tools/list, lite and
+  tool_info replies byte-identical to HEAD (build stamp masked). Suite
+  7196/7196.
   **Layman:** Make the roadmap tool's argument list easier to read and change.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
