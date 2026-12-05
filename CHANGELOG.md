@@ -348,6 +348,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`source_scrapes`, `comment_claims`, `read_region`, `doc_symbols` and the symbol scanner read `L'{'` and `u8'('` as character literals, through one shared digit-separator rule.** (ANTS-7286)
+
 - **`trace` lists a helper function defined inside a Python method as a function; methods of nested classes stay methods.** (ANTS-7050)
 
 - **The daily roadmap backup retries its upload when another session saves at the same moment** (ANTS-7845)

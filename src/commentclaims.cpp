@@ -7,6 +7,7 @@
 // name, a capped walk) is skipped or counted, never reported as dead.
 
 #include "commentclaims.h"
+#include "digitseparator.h"
 #include "mcprefusal.h"
 
 #include "codewalk.h"
@@ -196,8 +197,7 @@ private:
     }
 
     void charLiteral() {
-        // A digit separator (1'000) is not a character literal.
-        if (m_i > 0 && m_t.at(m_i - 1).isLetterOrNumber()) { ++m_i; return; }
+        if (DigitSeparator::at(m_t, m_i)) { ++m_i; return; }
         quoted(QLatin1Char('\''));
     }
 

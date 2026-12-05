@@ -762,3 +762,43 @@ TEST(SourceScrapes, Ants6374GluedMacroAndBareNameRead) {
               QStringLiteral("tests/six/six_test.cpp"))
         << QJsonDocument(b).toJson().constData();
 }
+
+// ANTS-7286 — a prefixed character literal (L'{', u8'(') is a literal, not a
+// digit separator followed by code: its brace or parenthesis must not end or
+// open a statement, so the reads and anchors after it keep their tests.
+TEST(SourceScrapes, Ants7286PrefixedCharLiteralsAreLiterals) {
+    std::unique_ptr<QTemporaryDir> dir(fixture());
+    writeFile(dir->filePath("tests/seven/test_seven.cpp"),
+              "TEST(W, Wide) {\n"
+              "    const wchar_t open = L'{';\n"
+              "    const char8_t paren = u8'(';\n"
+              "    const std::string src = slurpFile(SRC_A_PATH);\n"
+              "    EXPECT_NE(src.find(\"wide_anchor\"), npos);\n"
+              "}\n"
+              "TEST(W, After) {\n"
+              "    const std::string src = slurpFile(SRC_B_PATH);\n"
+              "    EXPECT_NE(src.find(\"after_anchor\"), npos);\n"
+              "}\n");
+    const QJsonObject a = forPath(*dir, "src/a.cpp");
+    const QJsonObject wide = row(a, QStringLiteral("wide_anchor"));
+    EXPECT_EQ(wide.value(QStringLiteral("test")).toString(), QStringLiteral("W.Wide"))
+        << QJsonDocument(a).toJson().constData();
+    EXPECT_EQ(wide.value(QStringLiteral("line")).toInt(), 5);
+    const QJsonObject b = forPath(*dir, "src/b.cpp");
+    const QJsonObject after = row(b, QStringLiteral("after_anchor"));
+    EXPECT_EQ(after.value(QStringLiteral("test")).toString(), QStringLiteral("W.After"))
+        << QJsonDocument(b).toJson().constData();
+    EXPECT_EQ(after.value(QStringLiteral("line")).toInt(), 9);
+}
+
+// ANTS-7286 — the five C-family scanners share DigitSeparator::at, so no
+// hand-written copy of the rule can drift from it again.
+TEST(SourceScrapes, Ants7286ScannersShareTheDigitSeparatorRule) {
+    for (const char *rel : {"/sourcescrapes.cpp", "/commentclaims.cpp", "/readregion.cpp",
+                            "/docsymbols.cpp", "/symbolquery.cpp"}) {
+        const std::string src = ants_test::slurpFile(std::string(ANTS_SRC_DIR) + rel);
+        ASSERT_FALSE(src.empty()) << rel;
+        EXPECT_NE(src.find("DigitSeparator::at("), std::string::npos)
+            << rel << " must ask DigitSeparator::at, not keep its own copy";
+    }
+}

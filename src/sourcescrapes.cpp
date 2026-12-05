@@ -10,6 +10,7 @@
 // a line scan for reads and one-line anchors: see analyseScript.
 
 #include "sourcescrapes.h"
+#include "digitseparator.h"
 #include "mcprefusal.h"
 
 #include "buildtargets.h"
@@ -160,8 +161,7 @@ bool lex(const QString &text, QList<Event> *events, QList<Literal> *lits) {
             continue;
         }
         if (c == QLatin1Char('\'')) {
-            // A digit separator (1'000) is not a character literal.
-            if (!code.isEmpty() && code.back().isLetterOrNumber()) continue;
+            if (DigitSeparator::at(text, i)) continue;
             int j = i + 1;
             while (j < n && text.at(j) != QLatin1Char('\'') && text.at(j) != QLatin1Char('\n')) {
                 if (text.at(j) == QLatin1Char('\\') && j + 1 < n) ++j;

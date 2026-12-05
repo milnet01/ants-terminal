@@ -104515,7 +104515,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7286] **Fix the C++ digit-separator rule in source_scrapes so L'{' and u8'(' lex as character literals.**
+- ✅ [ANTS-7286] **Fix the C++ digit-separator rule in source_scrapes so L'{' and u8'(' lex as character literals.**
   Review type: Codebase.
   Area: sourcescrapes (with readregion, fileoutline); problem type:
   behaviour bug and duplicated logic.
@@ -104529,6 +104529,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a source-scrape feature test on a file with L'{' and u8'('
   shows a false statement open before the fix and none after; a scrape
   test that the four hand copies are gone.
+  Shipped 2026-12-05: src/digitseparator.h (DigitSeparator::at) replaces
+  the five C-family copies. Tests SourceScrapes.Ants7286*. symbolquery's
+  CodeOnly keeps its own close-within-five rule: it serves many
+  languages and handles Rust lifetimes.
   **Layman:** The scanner mistakes the quote in some character literals for a number separator and then reads a brace as real code. This makes its results wrong for that code.
   Kind: fix.
   Source: full-review-2026-12-03.

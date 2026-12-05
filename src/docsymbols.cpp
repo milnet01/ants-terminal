@@ -2,6 +2,7 @@
 // docs/specs/ANTS-3661-doc-symbols-resolve-identifiers-doc.md for the contract.
 
 #include "docsymbols.h"
+#include "digitseparator.h"
 
 #include <QElapsedTimer>
 #include <QHash>
@@ -423,19 +424,15 @@ QStringList enclosingScopes(const QStringList &lines, int line, bool rust = fals
                 if (l.at(i + 1) == QLatin1Char('*')) { inComment = true; ++i; continue; }
             }
             // A character literal is skipped like a string: `QLatin1Char('{')`
-            // would otherwise open a scope. A `'` after an alphanumeric is a
-            // digit separator (`1'000`), not a quote — unless that word is a
-            // literal prefix (`L'{'`, `u'{'`, `U'{'`, `u8'{'`).
+            // would otherwise open a scope. A digit separator (`1'000`) is
+            // not a quote.
             bool quote = c == QLatin1Char('"');
             if (c == QLatin1Char('\'') && rust) {
                 quote = (i + 1 < l.size() && l.at(i + 1) == QLatin1Char('\\'))
                         || (i + 2 < l.size() && l.at(i + 2) == QLatin1Char('\''));
                 if (!quote) { head += c; continue; }
             } else if (c == QLatin1Char('\'')) {
-                qsizetype w = i;
-                while (w > 0 && (l.at(w - 1).isLetterOrNumber() || l.at(w - 1) == QLatin1Char('_'))) --w;
-                const QStringView word = QStringView(l).mid(w, i - w);
-                quote = word.isEmpty() || word == u"L" || word == u"u" || word == u"U" || word == u"u8";
+                quote = !DigitSeparator::at(l, i);
             }
             if (quote) {
                 qsizetype j = i + 1;

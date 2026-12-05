@@ -2,6 +2,7 @@
 // See symbolquery.h header.
 
 #include "symbolquery.h"
+#include "digitseparator.h"
 #include "pathvalidation.h"
 #include "boundedreadline.h"
 #include "fileoutline.h"
@@ -544,13 +545,7 @@ public:
                 if (line.at(i + 1) == QLatin1Char('*')) { m_inComment = true; ++i; continue; }
             }
             if (c == QLatin1Char('"') || c == QLatin1Char('\'')) {
-                // A `'` inside a number token is a digit separator (1'000,
-                // 0xFF'FF), not a literal; `L'x'` / `u8'x'` still open one.
-                if (c == QLatin1Char('\'') && i > 0 && line.at(i - 1).isLetterOrNumber()) {
-                    qsizetype t = i - 1;
-                    while (t > 0 && line.at(t - 1).isLetterOrNumber()) --t;
-                    if (line.at(t).isDigit()) continue;
-                }
+                if (c == QLatin1Char('\'') && DigitSeparator::at(line, i)) continue;
                 qsizetype j = i + 1;
                 while (j < n && line.at(j) != c) j += (line.at(j) == QLatin1Char('\\')) ? 2 : 1;
                 i = j;          // past the closing quote, or the end of the line
