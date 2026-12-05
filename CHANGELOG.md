@@ -14,6 +14,13 @@ for security-relevant changes.
 
 ### Added
 
+- **Claude Code updates itself before each session started in an Ants tab, so a session starts on the newest version.** (ANTS-7844)
+  It works however the session starts: `claude` typed in a tab, with
+  options or variables in front, or Ants's own Claude Code menus. One-off
+  uses such as `claude mcp` or `claude -p` skip it. Offline, the session
+  starts anyway. Turn it off in Settings → General. Reaches tabs opened
+  after the next terminal start.
+
 - **A perf benchmark times quotation_check's nearest-occurrence walk on a 16 MiB file, with a saved baseline the perf report compares against.** (ANTS-7052)
 
 - **`roadmap_log op:"create_section"` takes `before_section`, so a new section can go ahead of an existing one in one call.** (ANTS-6995)

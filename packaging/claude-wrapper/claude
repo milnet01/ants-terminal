@@ -1,0 +1,82 @@
+#!/bin/sh
+# Ants Terminal — the `claude` an Ants tab runs (ANTS-7844).
+#
+# Runs `claude update` before an interactive Claude Code session starts, then
+# starts the real claude with the same arguments, so the session begins on the
+# newest version instead of finding an update once it is working.
+#
+# Ants writes this file at start from packaging/claude-wrapper/claude; edit
+# that copy. Each launch re-reads this file and the switch below.
+#
+# Off switch: "claude.update_before_session": false in Ants's config.json
+# (Settings → General). ANTS_CLAUDE_UPDATE_TIMEOUT caps the update, in
+# seconds, where the timeout command exists; without it the update is uncapped.
+# Contract: tests/features/claude_update_wrapper/spec.md.
+
+self_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+
+# The real claude: the first one on PATH outside this file's folder.
+real=
+set -f
+old_ifs=$IFS
+IFS=:
+for d in $PATH; do
+    [ -n "$d" ] && [ -f "$d/claude" ] && [ -x "$d/claude" ] || continue
+    [ "$(CDPATH='' cd -- "$d" 2>/dev/null && pwd -P)" = "$self_dir" ] && continue
+    real=$d/claude
+    break
+done
+IFS=$old_ifs
+set +f
+if [ -z "$real" ]; then
+    echo "claude: command not found (Ants found no Claude Code on PATH)" >&2
+    exit 127
+fi
+
+# Succeeds when this launch starts an interactive session worth updating for.
+wants_update() {
+    cfg="${XDG_CONFIG_HOME:-$HOME/.config}/ants-terminal/config.json"
+    if [ -r "$cfg" ] &&
+        grep -Eq '"claude\.update_before_session"[[:space:]]*:[[:space:]]*false' "$cfg"; then
+        return 1
+    fi
+    [ -t 0 ] && [ -t 1 ] || return 1
+    # A one-shot flag anywhere, even after an option's value.
+    for arg in "$@"; do
+        case $arg in
+            -p | --print | -v | --version | -h | --help) return 1 ;;
+        esac
+    done
+    for arg in "$@"; do
+        case $arg in
+            -*) ;;
+            # The first word that is not an option: a subcommand is not a
+            # session; anything else (an option's value, a prompt) is. The
+            # list is `claude --help`'s Commands; refresh it from there. A
+            # subcommand missing from it only costs an update first.
+            accept-program | agents | attach | auth | auto-mode | doctor | \
+            gateway | import | install | logs | mcp | plugin | plugins | \
+            purge | respawn | rm | setup-token | stop | kill | ultrareview | \
+            update | upgrade) return 1 ;;
+            *) return 0 ;;
+        esac
+    done
+    return 0
+}
+
+if wants_update "$@"; then
+    echo "Ants: updating Claude Code before the session starts (Settings → General turns this off)."
+    # Ctrl-C ends the update and still starts the session. A handler, not
+    # an ignore: an ignored signal would stay ignored in claude after exec.
+    trap ':' INT
+    secs=${ANTS_CLAUDE_UPDATE_TIMEOUT:-30}
+    if command -v timeout >/dev/null 2>&1; then
+        # --foreground keeps the update in the terminal's foreground, so
+        # Ctrl-C reaches it.
+        timeout --foreground "$secs" "$real" update
+    else
+        "$real" update
+    fi || echo "Ants: the update did not finish; starting the installed Claude Code." >&2
+    trap - INT
+fi
+exec "$real" "$@"

@@ -56,6 +56,10 @@ Listed only where behavior isn't obvious from the name.
 - `shellhistory` (`ants_core_lib`) — reads the tail of the shell's history
   file for autocomplete. `TerminalWidget` runs it on a worker. ANTS-5685.
 - `ptyhandler` — forkpty + QSocketNotifier.
+- `claudeupdatewrapper` (`ants_core_lib`) — writes the `claude` wrapper
+  (`packaging/claude-wrapper/claude`) at start and gives each tab's shell its
+  PATH entry and bash function, so Claude Code updates before a session.
+  ANTS-7844.
 - `mainwindow` (`ants_chrome_lib`) — the window: tabs, panes, menus,
   sessions, quake mode, the MCP providers that read tab state. Its
   implementation is `src/mainwindow.cpp` plus the `src/mainwindow_*.cpp`

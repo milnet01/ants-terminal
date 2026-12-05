@@ -2,6 +2,7 @@
 #include "antsversion.h"
 #include "appimagedesktop.h"
 #include "appimageenv.h"
+#include "claudeupdatewrapper.h"
 #include "remotecontrol.h"
 #include "terminalaccessible.h"  // ANTS-1078 — screen-reader factory
 #include "dialogshowtracer.h"
@@ -392,6 +393,8 @@ int main(int argc, char *argv[]) {
     app.setApplicationVersion(ANTS_VERSION);
     // ANTS-1078 — register the screen-reader adapter for every TerminalWidget.
     installTerminalAccessibilityFactory();
+    // ANTS-7844 — before the first tab starts, so every tab reaches it.
+    ClaudeUpdateWrapper::installForTabs();
     // Wrap Fusion in NoAnimStyle so SH_Widget_Animation_Duration reports 0.
     // QProxyStyle takes ownership of the inner QStyle. See note on the
     // NoAnimStyle class for rationale. The application owns the style; the

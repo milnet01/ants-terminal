@@ -1,0 +1,62 @@
+# Feature: Claude Code updates before each session started in an Ants tab
+
+ANTS-7844, user request 2026-12-05. Claude Code's own updater finds a new
+version once a session is working, and the update cannot be applied while
+it works. So Ants updates Claude Code just before a session starts, however
+it is started: `claude` typed in a tab, with flags or variables in front
+(`claude --chrome`, `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 claude`), or
+Ants's own launches (`MainWindow::claudeLaunch`), which type `claude`
+into the tab.
+
+The wrapper is `packaging/claude-wrapper/claude`. Ants writes it into
+`<data>/ants-terminal/claude-wrapper/` at start and exports the folder as
+`ANTS_CLAUDE_WRAPPER_DIR`.
+
+## Invariants
+
+**INV-1 — a session launch updates first.** On a terminal, `claude` with no
+arguments, with options only, or with a prompt runs `claude update`, then
+the real claude with the same arguments.
+
+**INV-2 — other uses do not update.** A subcommand (`mcp`, `update`,
+`doctor` and the rest of `claude --help`'s list), `-p`/`--print`,
+`-v`/`--version` or `-h`/`--help` anywhere in the arguments, or a stdin or stdout that is not a
+terminal runs the real claude straight away.
+
+**INV-3 — the switch.** `"claude.update_before_session": false` in
+`config.json` turns updating off. The wrapper reads it at each launch.
+
+**INV-4 — the session starts anyway.** A failed update, or one still running
+after `ANTS_CLAUDE_UPDATE_TIMEOUT` seconds (default 30), still starts the
+real claude.
+
+**INV-5 — variables pass through.** `X=1 claude` gives the real claude
+`X=1`.
+
+**INV-6 — the wrapper finds the real claude.** It skips its own folder on
+PATH, so it never runs itself.
+
+**INV-7 — every tab reaches the wrapper.** While `ANTS_CLAUDE_WRAPPER_DIR`
+is set, a tab's shell starts with that folder first on PATH and an exported
+bash function `claude` that runs the wrapper. A startup file that puts
+Claude Code's own folder first on PATH (a common `~/.bashrc` line) therefore
+does not bypass it in bash; other shells rely on the PATH entry.
+
+**INV-8 — install.** Installing writes the wrapper executable, byte for
+byte the built-in copy, and leaves an identical copy untouched.
+
+## Test surface
+
+`test_claude_update_wrapper.cpp` installs the wrapper into a temporary
+folder and puts a fake `claude` in another. The fake logs each call. Each
+case starts a real `Pty`, so the wrapper sees a terminal, on a bash script
+that runs `claude` the way a user would. INV-7's bash case puts the fake's
+folder first on PATH, as `~/.bashrc` does, then types `claude`. INV-6's
+case puts the fake's folder last and runs `command claude`, which skips the
+function. The non-terminal case of INV-2 runs the wrapper through
+QProcess.
+
+## Not covered
+
+Ants under Flatpak: the host shell does not get the terminal's environment,
+so the wrapper is not installed there.

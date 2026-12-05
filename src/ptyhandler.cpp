@@ -1,5 +1,6 @@
 #include "ptyhandler.h"
 #include "antsversion.h"
+#include "claudeupdatewrapper.h"
 #include "debuglog.h"
 #include "secretredact.h"
 
@@ -85,24 +86,29 @@ struct winsize makeWinsize(int rows, int cols, int xpixel = 0, int ypixel = 0) {
 }
 
 // The child's envp: this process's environment minus the keys the shell must
-// not inherit, then the TERM overrides. `termProgramVersion` is the
+// not inherit, then the TERM overrides and `extra` (KEY=VALUE entries that
+// replace the inherited ones). `termProgramVersion` is the
 // TERM_PROGRAM_VERSION=... assignment. ANTS-5075 — sized from environ, so no
 // entry is dropped; variables set at run time (ANTS_MCP_SOCKET, ANTS-1897
 // INV-14) are the ones a fixed table lost. The pointers are environ's own
 // strings and string literals, read-only in the child.
-std::vector<const char *> buildChildEnvp(const char *termProgramVersion) {
+std::vector<const char *> buildChildEnvp(const char *termProgramVersion,
+                                         const QList<QByteArray> &extra) {
     size_t environCount = 0;
     for (char **e = environ; *e != nullptr; ++e) ++environCount;
     std::vector<const char *> envp;
-    envp.reserve(environCount + std::size(kTermOverrides) + 2);  // + version, NUL
+    envp.reserve(environCount + std::size(kTermOverrides) + extra.size() +
+                 2);  // + version, NUL
     for (char **e = environ; *e != nullptr; ++e) {
         const char *entry = *e;
         bool drop = sameKey(entry, termProgramVersion);
         for (const char *o : kTermOverrides) drop = drop || sameKey(entry, o + kEnvFlagLen);
         for (const char *k : kClaudeIdentityKeys) drop = drop || sameKey(entry, k);
+        for (const QByteArray &x : extra) drop = drop || sameKey(entry, x.constData());
         if (!drop) envp.push_back(entry);
     }
     for (const char *o : kTermOverrides) envp.push_back(o + kEnvFlagLen);
+    for (const QByteArray &x : extra) envp.push_back(x.constData());
     envp.push_back(termProgramVersion);
     envp.push_back(nullptr);
     return envp;
@@ -220,8 +226,11 @@ bool Pty::start(const QString &shell, const QString &workDir, int rows, int cols
                      "--env=TERM_PROGRAM_VERSION=%s", ANTS_VERSION);
     // ANTS-1135 — the child's envp, built here rather than by setenv() in
     // the child, because setenv can realloc `environ`.
+    // ANTS-7844 — the claude update wrapper's PATH entry and bash function.
+    // childEnvp points into this list, so it lives until the exec.
+    const QList<QByteArray> claudeWrapperEnv = ClaudeUpdateWrapper::tabEnv();
     const std::vector<const char *> childEnvp =
-        buildChildEnvp(termProgramVerArg + kEnvFlagLen);
+        buildChildEnvp(termProgramVerArg + kEnvFlagLen, claudeWrapperEnv);
 
     // ANTS-1135 follow-up (indie-review-2026-05-21): pre-fork the shell-path
     // and workdir byte conversions. toLocal8Bit() heap-allocates, which is

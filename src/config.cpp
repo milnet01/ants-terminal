@@ -674,6 +674,15 @@ void Config::setClaudeTokensSavedChipEnabled(bool enabled) {
     if (!storeIfChanged("claude.tokens_saved_chip_enabled", enabled)) return;
     save();
 }
+// ANTS-7844 — the claude wrapper reads this key from config.json itself, at
+// each launch; keep the key name in step with packaging/claude-wrapper/claude.
+bool Config::claudeUpdateBeforeSession() const {
+    return m_data.value("claude.update_before_session").toBool(true);
+}
+void Config::setClaudeUpdateBeforeSession(bool enabled) {
+    if (!storeIfChanged("claude.update_before_session", enabled)) return;
+    save();
+}
 
 bool Config::claudeAutoModelUndoEnabled() const {
     return m_data.value("claude.auto_model_undo_enabled").toBool(true);

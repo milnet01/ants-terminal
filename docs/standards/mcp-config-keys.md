@@ -223,6 +223,13 @@ verb's `month_saved` / `ytd_saved` / `lifetime_saved` / `monthly[]` fields). See
 Values are JSON numbers (exact-integer to 2^53). The three data keys are written
 together behind a single `Config::save()` at fold time (never per MCP call).
 
+## Update Claude Code before a session (ANTS-7844)
+
+- `claude.update_before_session` (bool, default **true**) — Settings →
+  General ("Update Claude Code before each session starts"). The `claude`
+  wrapper an Ants tab runs reads it at each launch. Contract:
+  [`../../tests/features/claude_update_wrapper/spec.md`](../../tests/features/claude_update_wrapper/spec.md).
+
 ## Per-project `id_format` (ANTS-3771)
 
 **Not a config key** — it lives in the repo-committed

@@ -302,6 +302,17 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
         "hides the pill — the running totals keep accruing.");
     layout->addRow(m_claudeTokensSavedChip);
 
+    // ANTS-7844 — the claude wrapper reads this at each launch, so it applies
+    // to the next session started in any tab.
+    m_claudeUpdateBeforeSession = new QCheckBox(
+        "Update Claude Code before each session starts", tab);
+    m_claudeUpdateBeforeSession->setToolTip(
+        "When on, starting Claude Code in an Ants tab first checks for a new "
+        "version and installs it, so the session starts on the newest one. "
+        "Takes about two seconds when there is nothing new. If the check "
+        "fails, for example offline, the session starts anyway. On by default.");
+    layout->addRow(m_claudeUpdateBeforeSession);
+
     // ANTS-5754 — the model-suggestion chip, on its own. Independent of the
     // auto-switcher below, which hides the chip anyway while it is on.
     m_claudeModelSuggestionChip = new QCheckBox(
@@ -1210,6 +1221,8 @@ void SettingsDialog::loadSettings() {
             m_config->claudeModelSuggestionChipEnabled());
     if (m_claudeTokensSavedChip)  // ANTS-3572
         m_claudeTokensSavedChip->setChecked(m_config->claudeTokensSavedChipEnabled());
+    if (m_claudeUpdateBeforeSession)  // ANTS-7844
+        m_claudeUpdateBeforeSession->setChecked(m_config->claudeUpdateBeforeSession());
     if (m_claudeMcpEnabled)
         m_claudeMcpEnabled->setChecked(m_config->claudeMcpEnabled());
     if (m_claudeMcpOrientation)
@@ -1389,6 +1402,8 @@ void SettingsDialog::applySettings() {
             m_claudeModelSuggestionChip->isChecked());
     if (m_claudeTokensSavedChip)  // ANTS-3572
         m_config->setClaudeTokensSavedChipEnabled(m_claudeTokensSavedChip->isChecked());
+    if (m_claudeUpdateBeforeSession)  // ANTS-7844
+        m_config->setClaudeUpdateBeforeSession(m_claudeUpdateBeforeSession->isChecked());
     if (m_claudeMcpOrientation) {
         const bool wasEnabled = m_config->claudeMcpOrientationEnabled();
         const bool nowEnabled = m_claudeMcpOrientation->isChecked();

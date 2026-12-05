@@ -872,6 +872,7 @@ add_library(ants_core_lib STATIC
     src/kwinpositiontracker.cpp
     src/sessionmanager.cpp
     src/ptyhandler.cpp
+    src/claudeupdatewrapper.cpp  # ANTS-7844
     src/vtstream.cpp
     src/inlineimagedecode.cpp # ANTS-1061
     src/appimageenv.cpp       # ANTS-5574
@@ -886,6 +887,12 @@ target_link_libraries(ants_core_lib
             ants_warnings)
 target_include_directories(ants_core_lib PUBLIC src)
 set_target_properties(ants_core_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# ANTS-7844 — the claude update wrapper, as :/claude-wrapper/claude.
+# ClaudeUpdateWrapper::install writes it out at start.
+qt_add_resources(ants_core_lib "claude_wrapper"
+    PREFIX "/claude-wrapper"
+    BASE "packaging/claude-wrapper"
+    FILES packaging/claude-wrapper/claude)
 # ANTS-3582: build_info_values.cpp holds the extern definitions for
 # src/build_info.h (build date / minute / SHA / type). It compiles into
 # ants_mcpcore_lib (ANTS-4932) so the symbols resolve for every consumer that
@@ -2608,6 +2615,9 @@ if(ANTS_TESTS)
                 # ANTS-5075 — behavioural: the child shell receives every
                 # environment entry, however many there are.
                 tests/features/pty_child_env/test_pty_child_env.cpp
+                # ANTS-7844 — behavioural: the claude wrapper updates before a
+                # session, on a real Pty.
+                tests/features/claude_update_wrapper/test_claude_update_wrapper.cpp
                 # ANTS-5075 — behavioural: a screen clear split across two
                 # PTY reads still sets the selection-clear hint.
                 tests/features/vtstream_clear_hint/test_vtstream_clear_hint.cpp

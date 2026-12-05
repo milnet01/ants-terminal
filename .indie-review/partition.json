@@ -5,6 +5,8 @@
       "name": "vt-parser-pty",
       "summary": "VT100/xterm state machine, byte stream and the forkpty transport that feeds it.",
       "sourcePaths": [
+        "src/claudeupdatewrapper.cpp",
+        "src/claudeupdatewrapper.h",
         "src/ptyhandler.cpp",
         "src/ptyhandler.h",
         "src/vtparser.cpp",

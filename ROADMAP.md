@@ -125326,7 +125326,7 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
 
 ### 🎨 Claude Code UX — task-list status-bar surface (user request 2026-05-02)
 
-- 📋 [ANTS-7844] **Update Claude Code before every session started in an Ants tab, however it is launched.**
+- ✅ [ANTS-7844] **Update Claude Code before every session started in an Ants tab, however it is launched.**
   User, 2026-12-05: the background updater finds a new version once a session
   is working, and it cannot be restarted mid-work, so the update waits. Cover
   every launch: Ants's own (claudeLaunch) and `claude` typed in a tab, with
@@ -125334,6 +125334,10 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Plan: a `claude` wrapper first on PATH in Ants tabs runs `claude update`,
   then execs the real claude; a config toggle turns it off; offline still starts.
   Reload: the wrapper is a file each launch re-reads; the toggle is config.json.
+  Shipped 2026-12-05: packaging/claude-wrapper/claude,
+  src/claudeupdatewrapper.*, Settings → General switch
+  (claude.update_before_session). Contract:
+  tests/features/claude_update_wrapper/spec.md.
   **Layman:** Each new Claude Code session starts on the newest version, instead of finding an update mid-session.
   Kind: implement.
   Source: user request 2026-12-05.
