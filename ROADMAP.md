@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7846 -->
+<!-- ants-roadmap-id-high-water: ANTS=7852 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -95191,6 +95191,48 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: DOOM_Ants feedback 2026-11-28.
   Lanes: mcp-review-verbs.
+
+### 🔌 Ants-MCP feedback from CC sessions — 2026-12-05 triage
+
+- 📋 [ANTS-7847] **indie_review_partition walks .cts, .mts and .css source, which it now drops by suffix.**
+  Hearth's 2026-12-05 review: src/ipc/preload.cts and src/ui/styles.css
+  were in no lane. Grouping beyond directories is ANTS-6902; reporting
+  the dropped files is ANTS-7012.
+  **Layman:** Code review covers TypeScript module files and style sheets it used to skip.
+  Kind: fix.
+  Source: hearth session message 2894, 2026-12-05.
+
+- 📋 [ANTS-7848] **doc_lint lists each unresolved symbol, not only their count.**
+  **Layman:** The document checker names the code names it could not find, so you can fix them.
+  Kind: enhancement.
+  Source: hearth session message 2894, 2026-12-05.
+
+- 📋 [ANTS-7849] **roadmap_query's bad-status refusal names the accepted spelling (in-progress for in_progress).**
+  **Layman:** A typo in a status filter gets told the right word.
+  Kind: enhancement.
+  Source: hearth session message 2894, 2026-12-05.
+
+- 📋 [ANTS-7850] **source_scrapes with no path or paths sweeps the whole project.**
+  Hearth, 2026-12-05: a call with neither refuses today.
+  **Layman:** Checking which tests read source files works on the whole project by default.
+  Kind: enhancement.
+  Source: hearth session message 2894, 2026-12-05.
+
+- 📋 [ANTS-7851] **roadmap_log create_section accepts headline as an alias for title, matching append.**
+  **Layman:** Two roadmap commands use the same word for a heading.
+  Kind: enhancement.
+  Source: hearth session message 2894, 2026-12-05.
+
+- 📋 [ANTS-7852] **The OSC 133 shell-integration hooks run in Ants tabs, which set TERM_PROGRAM=AntsTerminal.**
+  ants-osc133.bash and .zsh return early unless TERM_PROGRAM is
+  "ants-terminal", but ptyhandler.cpp has set AntsTerminal since the hooks
+  were added (0.6.31, 92daf704e). So the hooks never sign a marker. Fix the
+  check in both scripts; a test sources each hook under TERM_PROGRAM=AntsTerminal
+  and expects a signed A marker. The user's installed copy under
+  /usr/local/share is an April copy and needs a reinstall afterwards.
+  **Layman:** The optional shell add-on that marks where each command starts and ends actually switches on in Ants tabs.
+  Kind: fix.
+  Source: found while building ANTS-7844, 2026-12-05.
 
 ### Ants MCP verb gaps found during the 2026-11-06 codebase review
 
