@@ -11,6 +11,7 @@
 #include "pathvalidation.h"
 
 #include "codewalk.h"
+#include "digitseparator.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -42,11 +43,18 @@ struct File {
 };
 
 // The line without a trailing `//` comment, when the `//` is outside quotes.
+// A character literal (`'"'`) is skipped whole, so its quote opens no string
+// (ANTS-7285); a digit separator (`1'000`) is not one.
 QString dropTrailingComment(const QString &t) {
     bool inStr = false;
     for (int i = 0; i + 1 < t.size(); ++i) {
         const QChar c = t.at(i);
         if (c == QLatin1Char('\\')) { ++i; continue; }
+        if (!inStr && c == QLatin1Char('\'') && !DigitSeparator::at(t, i)) {
+            int j = i + 1;
+            while (j < t.size() && t.at(j) != QLatin1Char('\'')) j += t.at(j) == QLatin1Char('\\') ? 2 : 1;
+            if (j < t.size()) { i = j; continue; }
+        }
         if (c == QLatin1Char('"')) inStr = !inStr;
         if (!inStr && c == QLatin1Char('/') && t.at(i + 1) == QLatin1Char('/')
             && (i == 0 || t.at(i - 1).isSpace()))

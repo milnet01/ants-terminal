@@ -1414,11 +1414,27 @@ QJsonObject compute(const QString &absPath,
     md.levelByLine     = withSizes ? &mdLevelByLine : nullptr;
     HtmlScanner html;
 
+    const bool braceScan = effective == Mode::Cpp || effective == Mode::Glsl;
+    QByteArray readScratch;
+    bool lineWasCut = false;
+    // ANTS-7285 — a line longer than the 4 KiB kept below still has its
+    // braces counted: the cut hands each piece, head first, to the brace
+    // scan, one piece at a time, so the line is never held whole. A string
+    // literal split across two pieces can miscount there.
+    const auto scanCutPiece = [&](const QByteArray &piece) {
+        lineWasCut = true;
+        QByteArray body = piece;
+        while (!body.isEmpty() && (body.back() == '\n' || body.back() == '\r')) body.chop(1);
+        cpp.scanBracesOnly(QString::fromUtf8(body), sink);
+    };
     while (!f.atEnd()) {
         // ANTS-5103 — bounded: 4 KiB covers the 2 KiB header_doc cap and
         // the 1 KiB regex-skip test below; the byte count stays exact.
         qint64 rawBytes = 0;
-        const QByteArray rawLine = BoundedReadLine::read(f, 4096, &rawBytes);
+        lineWasCut = false;
+        const QByteArray rawLine = BoundedReadLine::readKeep(
+            f, 4096, readScratch, &rawBytes,
+            braceScan ? std::function<void(const QByteArray &)>(scanCutPiece) : nullptr);
         if (withSizes) lineStart.append(totalBytes);
         totalBytes += rawBytes;
         ++totalLines;
@@ -1438,7 +1454,7 @@ QJsonObject compute(const QString &absPath,
         // ANTS-1249-INV-8: skip regex scan on lines exceeding the
         // per-line byte cap (catastrophic-backtracking guard).
         if (withoutEol.size() > kMaxLineBytes) {
-            if (effective == Mode::Cpp || effective == Mode::Glsl)
+            if (braceScan && !lineWasCut)
                 cpp.scanBracesOnly(QString::fromUtf8(withoutEol), sink);
             continue;
         }

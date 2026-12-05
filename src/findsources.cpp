@@ -17,6 +17,9 @@ namespace FindSources {
 
 namespace {
 
+// Body hits one token counts per file, across all its variants (ANTS-7285).
+constexpr int kTokenHitCap = 50;
+
 // ANTS-3444 — ASCII-lowercase a byte buffer in place. find_sources
 // matches identifier/keyword needles that are ASCII, so folding the
 // haystack bytes (A-Z -> a-z) and searching with QByteArray::indexOf
@@ -162,12 +165,9 @@ QVector<QString> collectCandidates(const QString &rootCanonical) {
 
 }  // namespace
 
-QString classifyRole(const QString &relPath) {
+QString classifyRole(const QString &relPath, const QStringList &testRoots) {
+    if (CodeWalk::isTestPath(relPath, testRoots)) return QStringLiteral("test");
     const QString name = relPath.mid(relPath.lastIndexOf(QLatin1Char('/')) + 1);
-    if (relPath.startsWith(QLatin1String("tests/"))
-        || relPath.contains(QLatin1String("/tests/"))
-        || name.startsWith(QLatin1String("test_")))
-        return QStringLiteral("test");
     const int dot = name.lastIndexOf(QLatin1Char('.'));
     const QString ext = dot < 0 ? QString() : name.mid(dot + 1).toLower();
     if (ext == QLatin1String("h") || ext == QLatin1String("hpp")
@@ -179,9 +179,11 @@ QString classifyRole(const QString &relPath) {
 QStringList tokenise(const QString &topic) {
     // INV-1 — split on whitespace + common punctuation. Tokens shorter
     // than 3 chars are dropped (`a`, `to`, `in` are too noisy to scan).
+    // A snake_case word stays one token (ANTS-7285), so variantsForToken
+    // gives it its camel and Pascal forms.
     // ANTS-4776 — constant pattern: compile once, not once per query.
     static const QRegularExpression sep(
-        QStringLiteral("[\\s_/\\.\\(\\),:;]+"));
+        QStringLiteral("[\\s/\\.\\(\\),:;]+"));
     QStringList raw = topic.split(sep, Qt::SkipEmptyParts);
     QStringList out;
     out.reserve(raw.size());
@@ -238,6 +240,8 @@ Result findSources(const QString &topic,
 
     const QStringList tokens = tokenise(topic);
     if (tokens.isEmpty()) return r;
+    const QStringList testRoots =
+        ProjectSettings::load(rootCanonical).testRoots.value_or(QStringList());
 
     // Precompute variants per token. Variants are lowercase except
     // the optional PascalCase one; we'll match case-insensitively
@@ -321,12 +325,11 @@ Result findSources(const QString &topic,
                     const QByteArray &needle = needles.at(vi);
                     if (needle.isEmpty()) continue;
                     int from = 0;
-                    while (true) {
+                    while (tokenLocalHits < kTokenHitCap) {
                         const int at = data.indexOf(needle, from);
                         if (at < 0) break;
                         ++tokenLocalHits;
                         from = at + needle.size();
-                        if (tokenLocalHits > 50) break;  // per-token cap
                     }
                     if (tokenLocalHits > 0 && matchedVariant.isEmpty()) {
                         matchedVariant = variantsPerToken.at(i).at(vi);
@@ -349,7 +352,7 @@ Result findSources(const QString &topic,
 
         FileHit hit;
         hit.path  = rel;
-        hit.role  = classifyRole(rel);
+        hit.role  = classifyRole(rel, testRoots);
         // Score: 50 per filename-matched-token (heavy bias toward
         // filename hits) + content count clamped to [0, 60].
         hit.score = filenameTokenMatches * 50

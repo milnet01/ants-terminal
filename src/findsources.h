@@ -49,9 +49,10 @@ struct Options {
 };
 
 // ANTS-6824 — a file's role, the one rule find_sources and codebase_index
-// share: "test" for a `tests/` prefix, a `/tests/` directory or a `test_`
-// file name; else "header" for .h/.hpp/.hh/.hxx in any case; else "impl".
-QString classifyRole(const QString &relPath);
+// share: "test" when CodeWalk::isTestPath says so (a declared test root, a
+// tests/ test/ __tests__/ spec/ directory, or a test-shaped file name,
+// ANTS-7285); else "header" for .h/.hpp/.hh/.hxx in any case; else "impl".
+QString classifyRole(const QString &relPath, const QStringList &testRoots = {});
 
 // Tokenise a free-text topic into search tokens. Splits on whitespace
 // / punctuation; drops tokens shorter than 3 chars; drops `ANTS-NNNN`

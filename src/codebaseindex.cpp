@@ -100,13 +100,14 @@ QString laneFor(const QString &basename, const QStringList &laneNames) {
             best = n;
     if (!best.isEmpty()) return best;
 
+    // ANTS-7285 — the extension test is FileOutline's one C-family list.
     static const QRegularExpression rx(QStringLiteral(
-        "^[a-z0-9]+(?:engine|dialog|widget|cache|helper)\\.(?:cpp|cc|h|hpp|hh)$"));
-    if (rx.match(basename).hasMatch()) {
-        const int dot = basename.lastIndexOf(QLatin1Char('.'));
-        return dot > 0 ? basename.left(dot) : basename;
-    }
-    return QString();
+        "^[a-z0-9]+(?:engine|dialog|widget|cache|helper)$"));
+    const int dot = basename.lastIndexOf(QLatin1Char('.'));
+    if (dot <= 0) return QString();
+    const QString stem = basename.left(dot);
+    return rx.match(stem).hasMatch() && FileOutline::isCFamilyExt(basename.mid(dot + 1))
+        ? stem : QString();
 }
 
 // Lane names from the canonical map source (docs/subsystems.md|CLAUDE.md). Read
@@ -194,14 +195,14 @@ QStringList candidates(const QString &rootCanonical) {
 }
 
 FileEntry outlineFile(const QString &rootCanonical, const QString &rel,
-                      const QStringList &laneNames) {
+                      const QStringList &laneNames, const QStringList &testRoots) {
     FileEntry fe;
     fe.path = rel;
     const QString abs = rootCanonical + QLatin1Char('/') + rel;
     const QFileInfo fi(abs);
     fe.mtimeMs = fi.lastModified().toMSecsSinceEpoch();
     const QString base = fi.fileName();
-    fe.role = FindSources::classifyRole(rel);  // ANTS-6824
+    fe.role = FindSources::classifyRole(rel, testRoots);  // ANTS-6824, ANTS-7285
     fe.lane = laneFor(base, laneNames);
 
     const QJsonObject ol = FileOutline::compute(
@@ -407,11 +408,13 @@ Index build(const QString &rootCanonical, qint64 generatedAtMs,
 
     const QStringList laneNames = laneNamesFor(rootCanonical);
     const QStringList cands     = candidates(rootCanonical);
+    const QStringList testRoots =
+        ProjectSettings::load(rootCanonical).testRoots.value_or(QStringList());
 
     qint64 budget = 0;
     for (const QString &rel : cands) {
         if (idx.files.size() >= opts.maxIndexFiles) { idx.filesTruncated = true; break; }
-        FileEntry fe = outlineFile(rootCanonical, rel, laneNames);
+        FileEntry fe = outlineFile(rootCanonical, rel, laneNames, testRoots);
         const qint64 est = estimateEntryBytes(fe);
         if (!idx.files.isEmpty() && budget + est > opts.maxCacheBytes) {
             idx.filesTruncated = true; break;
@@ -457,6 +460,8 @@ static Index refreshWith(const Index &prev, const QString &rootCanonical,
     for (const FileEntry &fe : prev.files) byPath.insert(fe.path, fe);
 
     const QStringList laneNames = laneNamesFor(rootCanonical);
+    const QStringList testRoots =
+        ProjectSettings::load(rootCanonical).testRoots.value_or(QStringList());
 
     Index idx;
     idx.version          = kIndexVersion;
@@ -469,7 +474,7 @@ static Index refreshWith(const Index &prev, const QString &rootCanonical,
         if (idx.files.size() >= opts.maxIndexFiles) { idx.filesTruncated = true; break; }
         FileEntry fe;
         if (reoutline.contains(rel) || !byPath.contains(rel)) {
-            fe = outlineFile(rootCanonical, rel, laneNames);
+            fe = outlineFile(rootCanonical, rel, laneNames, testRoots);
         } else {
             fe = byPath.value(rel);
             if (ss.mapSourceChanged)  // re-derive lane only; keep symbols

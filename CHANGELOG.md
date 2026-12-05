@@ -348,6 +348,14 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The code-search tools agree on what a test file is, and read long lines and snake_case words whole** (ANTS-7285)
+  find_sources and codebase_index now count a file under a declared test_roots
+  folder as a test. find_sources keeps a snake_case word as one search word,
+  and stops a word's count at 50 per file. codebase_index gives .c and .cxx
+  files a lane like the other C-family files. duplicate_blocks no longer
+  reads a '"' character as the start of a string. file_outline still counts
+  the braces on a line longer than 4 KiB, so functions after it are found.
+
 - **`source_scrapes`, `comment_claims`, `read_region`, `doc_symbols` and the symbol scanner read `L'{'` and `u8'('` as character literals, through one shared digit-separator rule.** (ANTS-7286)
 
 - **`trace` lists a helper function defined inside a Python method as a function; methods of nested classes stay methods.** (ANTS-7050)

@@ -749,3 +749,20 @@ TEST(CodebaseIndex, Ants6824RoleRuleSharedWithFindSources) {
     EXPECT_EQ(role.value(QStringLiteral("src/test_named.cpp")),
               QStringLiteral("test"));
 }
+
+// ANTS-7285 (LD707) — every C-family extension gets a family-word lane, .c
+// and .cxx included; and a declared test root's file is a test (F438).
+TEST(CodebaseIndex, Ants7285CFamilyLaneAndDeclaredTestRoot) {
+    QTemporaryDir dir;
+    writeFile(dir.path() + "/src/audioengine.c", "int audio_tick(void) {\n    return 0;\n}\n");
+    writeFile(dir.path() + "/src/mixerengine.cxx", cppWith("MixerEngine", "mix"));
+    writeFile(dir.path() + "/qa/probe.cpp", cppWith("Probe", "run"));
+    writeFile(dir.path() + "/.ants/project.json", "{\"test_roots\": [\"qa\"]}\n");
+    Index idx = build(dir.path(), 1000);
+    EXPECT_TRUE(idx.laneToFiles.contains(QStringLiteral("audioengine")));
+    EXPECT_TRUE(idx.laneToFiles.contains(QStringLiteral("mixerengine")));
+    QueryParams q; q.filePath = "qa/probe.cpp";
+    const QJsonObject e = query(idx, q, 0, QStringLiteral("/c")).value("entry").toObject();
+    EXPECT_EQ(e.value("role").toString().toStdString(), "test")
+        << QJsonDocument(e).toJson().toStdString();
+}

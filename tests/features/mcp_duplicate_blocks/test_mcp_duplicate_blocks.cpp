@@ -278,3 +278,22 @@ TEST(DuplicateBlocks, Inv9Wiring) {
     const std::string body = ci.substr(schema, end - schema);
     EXPECT_NE(body.find("schema[\"type\"] = \"object\";"), std::string::npos);
 }
+
+// ANTS-7285 (LD708) — a '"' character literal does not open a string, so the
+// trailing comment after it is dropped and the copies still match exactly.
+TEST(DuplicateBlocks, Ants7285CharLiteralQuoteDoesNotHideTheComment) {
+    const auto block = [](const char *note) {
+        return QByteArray("auto a = open(path);\n"
+                          "if (c == '\"') a.skip(); // ") + note + "\n"
+             + "auto b = parse(a.text());\n"
+               "store(b);\n"
+               "notify(b.size());\n"
+               "finish(a, b);\n";
+    };
+    std::unique_ptr<QTemporaryDir> dir(dirWith({{"src/a.cpp", wrap("a", block("!"))},
+                                                {"src/b.cpp", wrap("b", block("?"))}}));
+    const QJsonObject r = call(*dir);
+    ASSERT_EQ(groups(r).size(), 1) << QJsonDocument(r).toJson().constData();
+    EXPECT_FALSE(groups(r).first().toObject().value(QStringLiteral("diverged")).toBool())
+        << QJsonDocument(r).toJson().constData();
+}

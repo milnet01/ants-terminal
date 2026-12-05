@@ -8,7 +8,10 @@ Contract for the `FindSources` pure-function unit + its MCP wiring.
 
 - **INV-1** — `tokenise` splits on whitespace + common punctuation,
   drops tokens shorter than 3 chars, drops `ANTS-NNNN` roadmap-id
-  tokens (they shouldn't be searched literally in source).
+  tokens (they shouldn't be searched literally in source). A snake_case
+  word stays one token (ANTS-7285, `Ants7285SnakeCaseWordIsOneToken`).
+  A token counts at most 50 body hits per file
+  (`Ants7285PerTokenCapIsFifty`).
 - **INV-2** — `variantsForToken` produces lowercase + snake_case +
   camelCase + dropped-separator variants. De-duplicated.
 - **INV-3** — `findSources` returns top N files by score; ties broken
@@ -31,8 +34,9 @@ Contract for the `FindSources` pure-function unit + its MCP wiring.
   other token the name matched (ANTS-5987,
   `Ants5987BodyHitCountsWhenNameMatchedAnotherToken`).
 - **INV-8** — Role classification, the rule codebase_index shares
-  (`FindSources::classifyRole`, ANTS-6824): a `tests/` prefix, a `/tests/`
-  directory or a `test_` file name → "test"; else `.h`/`.hpp`/`.hh`/`.hxx`,
+  (`FindSources::classifyRole`, ANTS-6824): what `CodeWalk::isTestPath`
+  calls a test, a declared `test_roots` folder included → "test"
+  (ANTS-7285, `Ants7285DeclaredTestRootIsATest`); else `.h`/`.hpp`/`.hh`/`.hxx`,
   in any case → "header"; otherwise → "impl"
   (`Ants6824RoleRuleSharedWithCodebaseIndex`).
 

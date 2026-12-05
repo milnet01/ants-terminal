@@ -104479,7 +104479,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7285] **Fix behaviour leads in codebase_index, find_sources, duplicate_blocks and the outline reader found by the readability review.**
+- ✅ [ANTS-7285] **Fix behaviour leads in codebase_index, find_sources, duplicate_blocks and the outline reader found by the readability review.**
   Review type: Codebase.
   Area: codebaseindex, findsources, duplicateblocks, fileoutline; problem
   type: behaviour bug.

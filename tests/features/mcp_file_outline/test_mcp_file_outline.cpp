@@ -1421,3 +1421,25 @@ TEST(McpFileOutline, Ants7190MdHeadingsFollowTheSharedRule) {
     EXPECT_EQ(got, (QStringList{QStringLiteral("Title"), QStringLiteral("Indented")}))
         << got.join(QStringLiteral(" | ")).toStdString();
 }
+
+// ANTS-7285 (LD704, F450) — a closing brace past the 4 KiB read cap still
+// closes its body, so the function after the long line is found.
+TEST(McpFileOutline, Ants7285BraceAfterFourKiBStillCloses) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString path = tmp.path() + QStringLiteral("/long.cpp");
+    {
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("void firstFn() {\n    int pad = 0;");
+        f.write(QByteArray(5000, ' '));
+        f.write("}\nvoid secondFn() {\n}\n");
+    }
+    const QJsonObject out = FileOutline::compute(path, FileOutline::Mode::Cpp,
+                                                 /*includeDocComment=*/false, /*maxSymbols=*/100);
+    ASSERT_TRUE(out.value("ok").toBool());
+    bool found = false;
+    for (const auto &v : out.value("symbols").toArray())
+        found = found || v.toObject().value("name").toString() == QLatin1String("secondFn");
+    EXPECT_TRUE(found) << QJsonDocument(out).toJson().toStdString();
+}

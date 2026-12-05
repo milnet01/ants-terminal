@@ -462,3 +462,49 @@ TEST(McpFindSources, Ants6824RoleRuleSharedWithCodebaseIndex) {
     EXPECT_EQ(role.value(QStringLiteral("src/test_gizmo.cpp")), QStringLiteral("test"))
         << "a test_ file name is a test, as codebase_index says";
 }
+
+// ANTS-7285 (F438, LD709) — a file under a declared test root is a test, in
+// find_sources and codebase_index alike, whatever its name.
+TEST(McpFindSources, Ants7285DeclaredTestRootIsATest) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString root = QDir(dir.path()).canonicalPath();
+    for (const auto &[rel, body] : {std::pair<const char *, const char *>{
+                                        "qa/gizmo_check.cpp", "int gizmo = 1;\n"},
+                                    {"src/gizmo.cpp", "int gizmo = 2;\n"},
+                                    {".ants/project.json", "{\"test_roots\": [\"qa\"]}\n"}}) {
+        const QString abs = root + QLatin1Char('/') + QString::fromLatin1(rel);
+        QDir().mkpath(QFileInfo(abs).absolutePath());
+        QFile f(abs);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(body);
+    }
+    QHash<QString, QString> role;
+    for (const auto &h : FindSources::findSources(QStringLiteral("gizmo"), root).files)
+        role.insert(h.path, h.role);
+    EXPECT_EQ(role.value(QStringLiteral("qa/gizmo_check.cpp")).toStdString(), "test");
+    EXPECT_EQ(role.value(QStringLiteral("src/gizmo.cpp")).toStdString(), "impl");
+}
+
+// ANTS-7285 (LD705, F448) — a snake_case word is one token, so its PascalCase
+// variant reaches ModelAutoSwitch.
+TEST(McpFindSources, Ants7285SnakeCaseWordIsOneToken) {
+    const QStringList toks = FindSources::tokenise(QStringLiteral("model_auto_switch cache"));
+    EXPECT_EQ(toks, (QStringList{QStringLiteral("model_auto_switch"), QStringLiteral("cache")}));
+}
+
+// ANTS-7285 (LD706) — a token counts at most 50 body hits per file.
+TEST(McpFindSources, Ants7285PerTokenCapIsFifty) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    QDir().mkpath(dir.path() + QStringLiteral("/src"));
+    QFile f(dir.path() + QStringLiteral("/src/many.cpp"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    for (int i = 0; i < 60; ++i) f.write("int widgetry = 0;\n");
+    f.close();
+    const auto r = FindSources::findSources(QStringLiteral("widgetry"),
+                                            QDir(dir.path()).canonicalPath());
+    ASSERT_EQ(r.files.size(), 1);
+    EXPECT_TRUE(r.files.first().evidence.join(QLatin1Char(' ')).contains(QStringLiteral("× 50")))
+        << r.files.first().evidence.join(QLatin1Char('|')).toStdString();
+}
