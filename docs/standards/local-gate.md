@@ -179,6 +179,11 @@ Then there is one list of steps, the local and remote runs cannot
 disagree, and the script can take a flag — which § 6 asks for where the
 gate can offer one, and a container full of YAML cannot offer.
 
+**A gate script may also take `--step NAME`, to run one step alone, and
+`--at REV`, to run over a past commit in a throwaway worktree.** Together they
+show a fix red-first without copying a step out by hand. The skeleton's
+`scripts/local-ci.sh` has both; nothing requires them of a project's own gate.
+
 **A repository-owned gate script is only a mirror when the workflow does
 not call it.** A wrapper that only loops a matrix's legs over the script the
 workflow calls is not a mirror either, provided a check compares its list of
