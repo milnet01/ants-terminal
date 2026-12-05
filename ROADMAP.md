@@ -103389,13 +103389,16 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7066] **Split doc_citations check() into named steps: symbol-ref resolution, the per-citation Resolved verdict, the filter-and-page tail.**
+- ✅ [ANTS-7066] **Split doc_citations check() into named steps: symbol-ref resolution, the per-citation Resolved verdict, the filter-and-page tail.**
   From ANTS-6671 row 967.
   full-review-2026-12-03: F372 — src/doccitations.cpp:1453 — check() is
   477 lines, mixing document read, path::symbol conversion, a citation
   loop with antecedent state reset at four places, counts, two optional
   passes, filter and paging (still holds at 6e46ef65).
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-05: check() calls dcResolveSymbolRefs,
+  dcResolvedVerdict and dcPageCitations; 477 -> 315 lines. doc_citations
+  output identical on 893 documents in three modes.
   **Layman:** Break the doc-citation checker's main function into named steps.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.

@@ -1445,55 +1445,16 @@ static void dcPathTokenPass(QJsonObject &out, const QString &rootCanonical,
     if (dropped) out.insert(QStringLiteral("path_tokens_truncated"), true);
 }
 
-bool neverClearable(const QJsonObject &citation) {
-    return citation.value(QStringLiteral("status")).toString() == QLatin1String("foreign_path")
-        || citation.value(QStringLiteral("loop_log_row")).toBool();
-}
-
-QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
-                  const Options &opts) {
-    QStringList lines;
-    const QFileInfo docInfo(docAbsPath);
-    // Callers pass a file: docCitationsValidate refuses a missing one, and
-    // doc_lint passes only documents it enumerated. One deleted since then
-    // refuses, so doc_lint reports check_failed rather than a clean check
-    // (ANTS-3636 INV-47). Another path that is not a file reads as empty.
-    if (opts.docText) {
-        lines = splitLines(*opts.docText);   // ANTS-5294 — never opened
-    } else if (!docInfo.exists()) {
-        return mcp::refusal(QStringLiteral("read_failed"),
-            QStringLiteral("doc_citations: %1 does not exist").arg(docAbsPath));
-    } else if (docInfo.isFile()) {
-        QFile f(docAbsPath);
-        if (!f.open(QIODevice::ReadOnly)) return mcp::refusal(QStringLiteral("read_failed"),
-            QStringLiteral("doc_citations: cannot open %1").arg(docAbsPath));
-        QString text;
-        if (!decodeChecked(f.readAll(), &text)) return mcp::refusal(QStringLiteral("read_failed"),
-            QStringLiteral("doc_citations: %1 is not valid UTF-8").arg(docAbsPath));
-        lines = splitLines(text);
-    }
-
-    const int docLines = lines.size();
-    const int scanned  = qBound(0, opts.maxDocLines, docLines);
-    const QStringList prefix = lines.mid(0, scanned);
-
-    const ScanResult    sc    = scan(prefix, opts);
-    const QVector<bool> fence = MarkdownScan::fenceMask(prefix);
-    const QVector<MarkdownScan::CodeSpan> spans = MarkdownScan::codeSpans(prefix, fence);
-    // ANTS-3659 § 2.4 — the example regions again, for the antecedent reset.
-    // A second computation, like the fence mask above: scan() owns the
-    // unterminated sentinel, so the out-param is nullptr here.
-    const QVector<bool> examples = MarkdownScan::exampleMask(prefix, fence);
-
-    // ANTS-4748 — resolve each `path::symbol` to a line, and ONLY where the
-    // path resolves and the symbol is unique in that file. Everything else is
-    // added back to the unrecognised count: a false `ok` against an overload or
-    // a name that has since moved is worse than the silence ANTS-4743 admitted,
-    // so an unresolvable reference reports as unchecked rather than as a guess.
-    QVector<Citation> citations   = sc.citations;
-    int               unrecognised = sc.unrecognisedCandidates;
+// ANTS-4748 — resolve each `path::symbol` to a line, and ONLY where the
+// path resolves and the symbol is unique in that file. Everything else is
+// added back to the unrecognised count: a false `ok` against an overload or
+// a name that has since moved is worse than the silence ANTS-4743 admitted,
+// so an unresolvable reference reports as unchecked rather than as a guess.
+static void dcResolveSymbolRefs(const QString &rootCanonical, const QVector<SymbolRef> &refs,
+                                const Options &opts, QVector<Citation> &citations,
+                                int &unrecognised) {
     QHash<QString, QHash<QString, int>> outlineCache;  // absPath → name → line
-    for (const SymbolRef &ref : sc.symbolRefs) {
+    for (const SymbolRef &ref : refs) {
         const Target st = resolvePath(rootCanonical, ref.path, opts);
         if (st.kind != Target::Resolved) { ++unrecognised; continue; }
         if (!outlineCache.contains(st.absPath)) {
@@ -1539,6 +1500,177 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
         c.symbol    = ref.symbol;
         citations.append(c);
     }
+}
+
+// The status of a citation whose file resolved, filling its entry: the cited
+// text, and the anchor verdict counted into anchorMissing or uncheckedOk.
+// inheritedPastUnresolved: the path came from an antecedent with an unparsed
+// token after it.
+static QString dcResolvedVerdict(const Citation &tok, const Target &t,
+                                 bool inheritedPastUnresolved, bool anchored,
+                                 const Anchor &anchor, TargetReader &reader,
+                                 const Options &opts, QJsonObject &e,
+                                 int &anchorMissing, int &uncheckedOk) {
+    e.insert(QStringLiteral("path"), t.relPath);
+    const int cited = tok.endLine - tok.startLine + 1;
+    // Not `emit` — that is a Qt keyword macro, and it expands to nothing.
+    const int shown = qMin(opts.maxRangeLines, cited);
+    // The match is over the FULL resolved range, so an anchored citation
+    // reads past max_range_lines — and only an anchored one does.
+    const TargetReader::Result rr =
+        reader.read(t.absPath, tok.startLine, anchored ? cited : shown, shown);
+    if (!rr.ok) {
+        return QStringLiteral("read_error");
+    }
+    e.insert(QStringLiteral("file_lines"), rr.fileLines);
+    if (tok.startLine > rr.fileLines) {
+        // ANTS-3801 — an INHERITED path is only trustworthy if nothing
+        // failed to resolve between the antecedent and here. When
+        // something did, this range check is being run against a file
+        // the document never named at this point, and out_of_range
+        // would be fabricated: DOOM Ants saw `pathtrace.comp:1080` then
+        // `:1209` both reported against an unrelated 179-line header,
+        // seven such entries in one run.
+        //
+        // Reported `unresolved` rather than suppressed silently — the
+        // citation genuinely cannot be checked, and saying so is the
+        // honest answer where a bare omission would read as a pass.
+        // Narrow on purpose: only out_of_range is affected, and only on
+        // an inherited path, so INV-7's "an unparsed token does not
+        // break the chain" is untouched — a continuation that still
+        // reads inside its inherited file keeps its `ok`.
+        if (inheritedPastUnresolved) {
+            e.insert(QStringLiteral("unresolved_antecedent"), true);
+            e.remove(QStringLiteral("path"));
+            e.remove(QStringLiteral("file_lines"));
+            return QStringLiteral("unresolved");
+        }
+        // Only start_line decides this, and an empty target needs no
+        // special case: file_lines is 0, so line 1 is already past it.
+        return QStringLiteral("out_of_range");
+    }
+    // The response carries the emitted PREFIX, never the wider slice the
+    // anchor search read — `text`, `text_clipped` and `text_escaped` all
+    // keep ANTS-3636's semantics, and `range_truncated` below is derived
+    // from the citation's own line numbers, so it would not catch a leak.
+    QJsonArray text;
+    bool escaped = false;
+    for (int i = 0; i < rr.lines.size() && i < shown; ++i) {
+        text.append(rr.lines.at(i));
+        escaped = escaped || needsEscaping(rr.lines.at(i));
+    }
+    e.insert(QStringLiteral("text"), text);
+    if (anchored) {
+        bool found = false;
+        for (const QString &l : rr.lines)
+            if ((found = containsIdentifier(l, anchor.needle))) break;
+        e.insert(QStringLiteral("anchor_symbol"), anchor.symbol);
+        e.insert(QStringLiteral("anchor_found"), found);
+        if (!found) ++anchorMissing;
+    } else {
+        ++uncheckedOk;
+    }
+    if (tok.endLine > rr.fileLines) e.insert(QStringLiteral("end_clamped"), true);
+    if (qMin(tok.endLine, rr.fileLines) - tok.startLine + 1 > opts.maxRangeLines)
+        e.insert(QStringLiteral("range_truncated"), true);
+    if (rr.clipped) e.insert(QStringLiteral("text_clipped"), true);
+    if (escaped) e.insert(QStringLiteral("text_escaped"), true);
+    return QStringLiteral("ok");
+}
+
+// Filter, then page, then fill until a cap binds — that order is what makes
+// next_offset == offset + returned correct and every entry reachable.
+// scanTruncated: a scan-level cap bound before this page was cut.
+static void dcPageCitations(QJsonObject &out, const QVector<QJsonObject> &entries,
+                            const Options &opts, bool scanTruncated) {
+    QVector<QJsonObject> filtered;
+    for (const QJsonObject &e : entries) {
+        // ANTS-3654 widens `stale` from "did not resolve" to "did not resolve, OR
+        // resolved and no longer says what the doc claims". An ok citation with
+        // no anchor was never judged, so it is not stale — it is unchecked.
+        // A citation no edit here can clear is never stale: a checker whose
+        // output is never empty stops being read. It is still emitted under
+        // `only:"all"`, and still counted, because a caller may want to know a
+        // document cites elsewhere.
+        const bool stale =
+            (e.value(QStringLiteral("status")).toString() != QLatin1String("ok")
+             || (e.contains(QStringLiteral("anchor_found"))
+                 && !e.value(QStringLiteral("anchor_found")).toBool()))
+            && !neverClearable(e);
+        if (opts.only == Only::All || stale) filtered.append(e);
+    }
+
+    // The budget is what is left after everything that is never trimmed —
+    // unparsed[] above all, which max_bytes must not touch, and the blocks
+    // the quotation and path-token passes have already written into `out`.
+    const qint64 baseBytes = QJsonDocument(out).toJson(QJsonDocument::Compact).size();
+    const qint64 budget    = qMax<qint64>(0, opts.maxBytes - baseBytes);
+    QJsonArray page;
+    qint64     used         = 0;
+    bool       capTruncated = false;
+    for (int i = opts.offset; i < filtered.size(); ++i) {
+        if (page.size() >= opts.maxCitations) { capTruncated = true; break; }
+        const qint64 sz = QJsonDocument(filtered.at(i)).toJson(QJsonDocument::Compact).size();
+        // INV-35: one entry always ships. A paging caller that receives zero
+        // entries with next_offset == offset loops forever, so max_bytes is a
+        // soft ceiling with one bounded overshoot.
+        if (!page.isEmpty() && used + sz > budget) { capTruncated = true; break; }
+        used += sz;
+        page.append(filtered.at(i));
+    }
+
+    out.insert(QStringLiteral("citations"), page);
+    out.insert(QStringLiteral("returned"), page.size());
+    // Emitted exactly when a RESUMABLE cap dropped trailing entries. A
+    // scan-level cap that also bound does not suppress it: those entries were
+    // found, and stranding them is the silent shortening this verb forbids.
+    if (capTruncated) out.insert(QStringLiteral("next_offset"), opts.offset + page.size());
+    out.insert(QStringLiteral("truncated"), capTruncated || scanTruncated);
+}
+
+bool neverClearable(const QJsonObject &citation) {
+    return citation.value(QStringLiteral("status")).toString() == QLatin1String("foreign_path")
+        || citation.value(QStringLiteral("loop_log_row")).toBool();
+}
+
+QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
+                  const Options &opts) {
+    QStringList lines;
+    const QFileInfo docInfo(docAbsPath);
+    // Callers pass a file: docCitationsValidate refuses a missing one, and
+    // doc_lint passes only documents it enumerated. One deleted since then
+    // refuses, so doc_lint reports check_failed rather than a clean check
+    // (ANTS-3636 INV-47). Another path that is not a file reads as empty.
+    if (opts.docText) {
+        lines = splitLines(*opts.docText);   // ANTS-5294 — never opened
+    } else if (!docInfo.exists()) {
+        return mcp::refusal(QStringLiteral("read_failed"),
+            QStringLiteral("doc_citations: %1 does not exist").arg(docAbsPath));
+    } else if (docInfo.isFile()) {
+        QFile f(docAbsPath);
+        if (!f.open(QIODevice::ReadOnly)) return mcp::refusal(QStringLiteral("read_failed"),
+            QStringLiteral("doc_citations: cannot open %1").arg(docAbsPath));
+        QString text;
+        if (!decodeChecked(f.readAll(), &text)) return mcp::refusal(QStringLiteral("read_failed"),
+            QStringLiteral("doc_citations: %1 is not valid UTF-8").arg(docAbsPath));
+        lines = splitLines(text);
+    }
+
+    const int docLines = lines.size();
+    const int scanned  = qBound(0, opts.maxDocLines, docLines);
+    const QStringList prefix = lines.mid(0, scanned);
+
+    const ScanResult    sc    = scan(prefix, opts);
+    const QVector<bool> fence = MarkdownScan::fenceMask(prefix);
+    const QVector<MarkdownScan::CodeSpan> spans = MarkdownScan::codeSpans(prefix, fence);
+    // ANTS-3659 § 2.4 — the example regions again, for the antecedent reset.
+    // A second computation, like the fence mask above: scan() owns the
+    // unterminated sentinel, so the out-param is nullptr here.
+    const QVector<bool> examples = MarkdownScan::exampleMask(prefix, fence);
+
+    QVector<Citation> citations   = sc.citations;
+    int               unrecognised = sc.unrecognisedCandidates;
+    dcResolveSymbolRefs(rootCanonical, sc.symbolRefs, opts, citations, unrecognised);
     std::stable_sort(citations.begin(), citations.end(), ByDocPosition{});
 
     TargetReader           reader(opts);
@@ -1679,77 +1811,10 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
         case Target::OutOfRoot:
         case Target::Unresolvable:
             break;  // never reached: both went to unparsedRows above
-        case Target::Resolved: {
-            e.insert(QStringLiteral("path"), t.relPath);
-            const int cited = tok.endLine - tok.startLine + 1;
-            // Not `emit` — that is a Qt keyword macro, and it expands to nothing.
-            const int shown = qMin(opts.maxRangeLines, cited);
-            // The match is over the FULL resolved range, so an anchored citation
-            // reads past max_range_lines — and only an anchored one does.
-            const TargetReader::Result rr =
-                reader.read(t.absPath, tok.startLine, anchored ? cited : shown, shown);
-            if (!rr.ok) {
-                status = QStringLiteral("read_error");
-                break;
-            }
-            e.insert(QStringLiteral("file_lines"), rr.fileLines);
-            if (tok.startLine > rr.fileLines) {
-                // ANTS-3801 — an INHERITED path is only trustworthy if nothing
-                // failed to resolve between the antecedent and here. When
-                // something did, this range check is being run against a file
-                // the document never named at this point, and out_of_range
-                // would be fabricated: DOOM Ants saw `pathtrace.comp:1080` then
-                // `:1209` both reported against an unrelated 179-line header,
-                // seven such entries in one run.
-                //
-                // Reported `unresolved` rather than suppressed silently — the
-                // citation genuinely cannot be checked, and saying so is the
-                // honest answer where a bare omission would read as a pass.
-                // Narrow on purpose: only out_of_range is affected, and only on
-                // an inherited path, so INV-7's "an unparsed token does not
-                // break the chain" is untouched — a continuation that still
-                // reads inside its inherited file keeps its `ok`.
-                if (inherited && ante.unresolvedSince) {
-                    status = QStringLiteral("unresolved");
-                    e.insert(QStringLiteral("unresolved_antecedent"), true);
-                    e.remove(QStringLiteral("path"));
-                    e.remove(QStringLiteral("file_lines"));
-                    break;
-                }
-                // Only start_line decides this, and an empty target needs no
-                // special case: file_lines is 0, so line 1 is already past it.
-                status = QStringLiteral("out_of_range");
-                break;
-            }
-            status = QStringLiteral("ok");
-            // The response carries the emitted PREFIX, never the wider slice the
-            // anchor search read — `text`, `text_clipped` and `text_escaped` all
-            // keep ANTS-3636's semantics, and `range_truncated` below is derived
-            // from the citation's own line numbers, so it would not catch a leak.
-            QJsonArray text;
-            bool escaped = false;
-            for (int i = 0; i < rr.lines.size() && i < shown; ++i) {
-                text.append(rr.lines.at(i));
-                escaped = escaped || needsEscaping(rr.lines.at(i));
-            }
-            e.insert(QStringLiteral("text"), text);
-            if (anchored) {
-                bool found = false;
-                for (const QString &l : rr.lines)
-                    if ((found = containsIdentifier(l, anchor.needle))) break;
-                e.insert(QStringLiteral("anchor_symbol"), anchor.symbol);
-                e.insert(QStringLiteral("anchor_found"), found);
-                if (!found) ++anchorMissing;
-            } else {
-                ++uncheckedOk;
-            }
-            if (tok.endLine > rr.fileLines) e.insert(QStringLiteral("end_clamped"), true);
-            if (qMin(tok.endLine, rr.fileLines) - tok.startLine + 1 > opts.maxRangeLines)
-                e.insert(QStringLiteral("range_truncated"), true);
-            if (rr.clipped) e.insert(QStringLiteral("text_clipped"), true);
-            if (escaped) e.insert(QStringLiteral("text_escaped"), true);
+        case Target::Resolved:
+            status = dcResolvedVerdict(tok, t, inherited && ante.unresolvedSince, anchored,
+                                       anchor, reader, opts, e, anchorMissing, uncheckedOk);
             break;
-        }
         }
 
         // ANTS-4748 — a looked-up line is not an authored one, and a reader
@@ -1879,52 +1944,8 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
     if (sc.examplesSuppressed > 0)
         out.insert(QStringLiteral("examples_suppressed"), sc.examplesSuppressed);
 
-    // Filter, then page, then fill until a cap binds — that order is what makes
-    // next_offset == offset + returned correct and every entry reachable.
-    QVector<QJsonObject> filtered;
-    for (const QJsonObject &e : entries) {
-        // ANTS-3654 widens `stale` from "did not resolve" to "did not resolve, OR
-        // resolved and no longer says what the doc claims". An ok citation with
-        // no anchor was never judged, so it is not stale — it is unchecked.
-        // A citation no edit here can clear is never stale: a checker whose
-        // output is never empty stops being read. It is still emitted under
-        // `only:"all"`, and still counted, because a caller may want to know a
-        // document cites elsewhere.
-        const bool stale =
-            (e.value(QStringLiteral("status")).toString() != QLatin1String("ok")
-             || (e.contains(QStringLiteral("anchor_found"))
-                 && !e.value(QStringLiteral("anchor_found")).toBool()))
-            && !neverClearable(e);
-        if (opts.only == Only::All || stale) filtered.append(e);
-    }
-
-    // The budget is what is left after everything that is never trimmed —
-    // unparsed[] above all, which max_bytes must not touch, and the blocks
-    // the quotation and path-token passes have already written into `out`.
-    const qint64 baseBytes = QJsonDocument(out).toJson(QJsonDocument::Compact).size();
-    const qint64 budget    = qMax<qint64>(0, opts.maxBytes - baseBytes);
-    QJsonArray page;
-    qint64     used         = 0;
-    bool       capTruncated = false;
-    for (int i = opts.offset; i < filtered.size(); ++i) {
-        if (page.size() >= opts.maxCitations) { capTruncated = true; break; }
-        const qint64 sz = QJsonDocument(filtered.at(i)).toJson(QJsonDocument::Compact).size();
-        // INV-35: one entry always ships. A paging caller that receives zero
-        // entries with next_offset == offset loops forever, so max_bytes is a
-        // soft ceiling with one bounded overshoot.
-        if (!page.isEmpty() && used + sz > budget) { capTruncated = true; break; }
-        used += sz;
-        page.append(filtered.at(i));
-    }
-
-    out.insert(QStringLiteral("citations"), page);
-    out.insert(QStringLiteral("returned"), page.size());
-    // Emitted exactly when a RESUMABLE cap dropped trailing entries. A
-    // scan-level cap that also bound does not suppress it: those entries were
-    // found, and stranding them is the silent shortening this verb forbids.
-    if (capTruncated) out.insert(QStringLiteral("next_offset"), opts.offset + page.size());
-    out.insert(QStringLiteral("truncated"),
-               capTruncated || scanned < docLines || unparsedRows.size() > opts.maxUnparsed);
+    dcPageCitations(out, entries, opts,
+                    scanned < docLines || unparsedRows.size() > opts.maxUnparsed);
     return out;
 }
 
