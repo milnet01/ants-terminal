@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7853 -->
+<!-- ants-roadmap-id-high-water: ANTS=7854 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -103419,7 +103419,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: test.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7070] **Move get_cwd, get_last_command, get_environment and get_text out of setupClaudeMcpProviders into named mcp* methods.**
+- ✅ [ANTS-7070] **Move get_cwd, get_last_command, get_environment and get_text out of setupClaudeMcpProviders into named mcp* methods.**
   From ANTS-6673 row 547, as mcpGetScrollback was; re-point mcp_secret_redaction's get_last_command slice.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
   **Layman:** Move four MCP tool handlers out of one long setup function.
@@ -103624,6 +103624,21 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** A test reuses a shared setup helper instead of its own copy.
   Kind: refactor.
   Source: ANTS-6984 helper follow-ups 2026-11-29.
+
+- 📋 [ANTS-7854] **McpDispatchForwardCompleteness INV-1 checks no terminal-state verb: it finds a schema only as t["name"].**
+  collectProps() anchors on t["name"] = "<tool>". The terminal-state
+  schemas in claudeintegration_terminal.cpp use their own variables
+  (lastCmdTool["name"], sessionTool["name"] ...), so get_last_command,
+  get_text, get_scrollback, get_environment and get_cwd return no props
+  and INV-1 skips them. Seen 2026-12-05 while doing ANTS-7070: dropping
+  mcpGetLastCommand's args.value("mode") read left the test green.
+  Fix: find the schema by any <ident>["name"] = "<tool>"; and, since
+  ANTS-6185/7070 moved those bodies into MainWindow::mcp* methods, follow
+  a lambda that only returns mcpX(args) into that method's body.
+  Prove it: the "mode" mutant must turn the test red.
+  **Layman:** One safety test skips five terminal tools, so it would not notice if one of them stopped reading an option.
+  Kind: fix.
+  Source: ANTS-7070 mutant check 2026-12-05.
 
 ## Full review fixes (2026-12-03)
 

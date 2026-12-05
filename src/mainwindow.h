@@ -638,8 +638,12 @@ private:
     // providers + startHookServer). Split from setupClaudeIntegration
     // because it's not status-bar chrome.
     void setupClaudeMcpProviders();
-    // ANTS-6185 — the get_scrollback MCP provider, registered there.
+    // ANTS-6185 / ANTS-7070 — the tab-reading MCP providers, registered there.
     QString mcpGetScrollback(const QJsonObject &args);
+    QString mcpGetCwd(const QJsonObject &args);
+    QString mcpGetLastCommand(const QJsonObject &args);
+    QString mcpGetEnvironment(const QJsonObject &args);
+    QString mcpGetText(const QJsonObject &args);
     void showDiffViewer();
     // Re-check git diff state and enable/disable the Review Changes
     // button accordingly. Async (QProcess) so it never blocks the UI

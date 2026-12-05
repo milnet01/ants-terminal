@@ -53,9 +53,10 @@ single `registerToolProvider` + `m_toolProviders` registry.
    12 `->registerToolProvider("` call sites (matches the spec's
    §10 step 4 verifier).
 
-9. **INV-3 / get_text isDouble() gate preserved.** The
-   `registerToolProvider("get_text", …)` lambda body in
-   `mainwindow.cpp` still uses `isDouble()` to gate `args.value("tab")`
+9. **INV-3 / get_text isDouble() gate preserved.** The get_text
+   provider, `MainWindow::mcpGetText` (which the
+   `registerToolProvider("get_text", …)` lambda calls), still uses
+   `isDouble()` to gate `args.value("tab")`
    AND `args.value("lines")` extraction (ANTS-1244 INV-9 — `tab=0`
    distinct from "tab omitted").
 

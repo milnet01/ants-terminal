@@ -192,16 +192,16 @@ TEST(McpProviderRegistry, Inv9GetTextIsDoubleGate) {
     expect(pos != std::string::npos, "INV-9a",
            "mainwindow.cpp missing registerToolProvider(\"get_text\", …)");
     if (pos != std::string::npos) {
-        // ANTS-3681 — the get_text lambda body, brace-matched.
-        const std::string body = ants_test::slurpFunctionBody(
-            mw, "registerToolProvider(\"get_text\"");
+        // ANTS-3681 / ANTS-7070 — the get_text provider's body, brace-matched.
+        const std::string body =
+            ants_test::providerMethodBody("get_text", "mcpGetText");
         expect(body.find("isDouble()") != std::string::npos, "INV-9b",
-               "get_text lambda body does not use isDouble() to gate "
+               "get_text provider body does not use isDouble() to gate "
                "tab/lines extraction (spec INV-3 / ANTS-1244 INV-9)");
         expect(body.find("\"tab\"") != std::string::npos &&
                    body.find("\"lines\"") != std::string::npos,
                "INV-9c",
-               "get_text lambda body must reference both \"tab\" and "
+               "get_text provider body must reference both \"tab\" and "
                "\"lines\" args");
     }
     EXPECT_EQ(0, expect_failures());

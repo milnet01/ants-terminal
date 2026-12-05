@@ -138,104 +138,13 @@ void MainWindow::setupClaudeMcpProviders() {
         [this](const QJsonObject &args) { return mcpGetScrollback(args); });
     m_claudeIntegration->registerToolProvider("get_cwd",
         ClaudeIntegration::CallerCwdContract::TabSpecific,
-        [this](const QJsonObject &args) -> QString {
-            // ANTS-1391: get_cwd's contract is "the terminal's cwd". The
-            // caller passes caller_cwd so we resolve the right tab in a
-            // multi-Ants-tab setup; empty caller_cwd → focused tab.
-            // ANTS-1749 — route through terminalForCaller (like the
-            // sibling tab-specific tools) so we only ever return an OPEN
-            // tab's actual shellCwd(). Pre-fix this canonicalised and
-            // echoed back ANY existing path the caller supplied — an
-            // info-disclosure smell (confirms arbitrary path existence +
-            // leaks the symlink-resolved form) that the ANTS-1295/-1392
-            // tab-membership contract is meant to prevent.
-            const QString callerCwd =
-                args.value(QStringLiteral("caller_cwd")).toString();
-            if (auto *t = terminalForCaller(callerCwd)) {
-                const QString cwd = t->shellCwd();
-                if (!cwd.isEmpty()) return cwd;
-            }
-            return QDir::currentPath();
-        });
+        [this](const QJsonObject &args) { return mcpGetCwd(args); });
     m_claudeIntegration->registerToolProvider("get_last_command",
         ClaudeIntegration::CallerCwdContract::TabSpecific,
-        [this](const QJsonObject &args) -> QString {
-            // ANTS-1392 — caller_cwd routes to the caller's tab.
-            const QString callerCwd =
-                args.value("caller_cwd").toString();
-            auto *t = terminalForCaller(callerCwd);
-            // ANTS-7246 — a D with no exit code is unknown, not success.
-            const bool  known    = t && t->lastExitCodeKnown();
-            const int   exitCode = known ? t->lastExitCode() : 0;
-            // ANTS-6375 — redacted like the other terminal-reading verbs,
-            // before either mode is built from it.
-            const auto clean = RemoteControl::redactForClaude(
-                t ? t->lastCommandOutput() : QString(),
-                Config().claudeMcpRedactSecrets());
-            const QString &output = clean.text;
-            // ANTS-1503 — mode:"summary" envelope cuts the typical
-            // 2-4 KiB body to a few hundred bytes when the caller
-            // only needs exit + tail + duration. Default stays
-            // "full" for back-compat with the original {exit_code,
-            // output, failed} shape.
-            QString mode = args.value("mode").toString().trimmed().toLower();
-            if (mode.isEmpty()) mode = QStringLiteral("full");
-            QJsonObject info;
-            info["exit_code"] = known ? QJsonValue(exitCode) : QJsonValue(QJsonValue::Null);
-            info["failed"]    = known ? QJsonValue(exitCode != 0) : QJsonValue(QJsonValue::Null);
-            if (mode == QStringLiteral("summary")) {
-                const QStringList lines = output.split(QLatin1Char('\n'));
-                info["line_count"] = lines.size();
-                const int tailFrom = std::max<int>(0, lines.size() - 20);
-                QJsonArray tail;
-                for (int i = tailFrom; i < lines.size(); ++i) tail.append(lines.at(i));
-                info["last_20"]    = tail;
-                // Duration from the most recent completed OSC 133 region.
-                qint64 ms = 0;
-                if (t && t->grid()) {
-                    const auto &regs = t->grid()->promptRegions();
-                    for (auto it = regs.rbegin(); it != regs.rend(); ++it) {
-                        if (it->commandEndMs > 0 && it->commandStartMs > 0) {
-                            ms = it->commandEndMs - it->commandStartMs;
-                            break;
-                        }
-                    }
-                }
-                info["ms"]   = static_cast<double>(ms);
-                info["mode"] = QStringLiteral("summary");
-            } else {
-                info["output"] = output;
-                info["mode"]   = QStringLiteral("full");
-            }
-            if (clean.redacted > 0) info["redacted"] = clean.redacted;
-            RemoteControl::addInjectionWarning(info, clean.injection);
-            return QString::fromUtf8(
-                QJsonDocument(info).toJson(QJsonDocument::Compact));
-        });
+        [this](const QJsonObject &args) { return mcpGetLastCommand(args); });
     m_claudeIntegration->registerToolProvider("get_environment",
         ClaudeIntegration::CallerCwdContract::TabSpecific,
-        [this](const QJsonObject &args) -> QString {
-            // ANTS-1392 — caller_cwd routes to the caller's tab.
-            const QString callerCwd =
-                args.value("caller_cwd").toString();
-            auto *t = terminalForCaller(callerCwd);
-            if (!t) return {};
-            pid_t pid = t->shellPid();
-            if (pid <= 0) return {};
-            QFile envFile(QString("/proc/%1/environ").arg(pid));
-            if (!envFile.open(QIODevice::ReadOnly)) return {};
-            QByteArray raw = envFile.readAll();
-            QStringList vars = QString::fromUtf8(raw).split('\0', Qt::SkipEmptyParts);
-            QStringList filtered;
-            QStringList keys = {"PATH", "VIRTUAL_ENV", "CONDA_DEFAULT_ENV", "NODE_ENV",
-                               "SHELL", "EDITOR", "LANG", "HOME", "USER", "TERM", "COLORTERM"};
-            for (const QString &v : vars) {
-                for (const QString &k : keys) {
-                    if (v.startsWith(k + "=")) { filtered << v; break; }
-                }
-            }
-            return filtered.join("\n");
-        });
+        [this](const QJsonObject &args) { return mcpGetEnvironment(args); });
     // ANTS-4682 — STAYS. Reads live tab state, which is GUI-owned. Touches
     // no project file, so it is not part of the § 5 concurrency hazard.
     m_claudeIntegration->registerToolProvider("tab_list",
@@ -247,23 +156,7 @@ void MainWindow::setupClaudeMcpProviders() {
         });
     m_claudeIntegration->registerToolProvider("get_text",
         ClaudeIntegration::CallerCwdContract::TabSpecific,
-        [this](const QJsonObject &args) -> QString {
-            if (!m_remoteControl) return QString::fromUtf8(kRcUnavailable);
-            // ANTS-1244 INV-9 — tab=0 is a valid index distinct from
-            // "tab omitted"; gate via isDouble(). Same shape for lines
-            // (matches RemoteControl::cmdGetText).
-            QJsonObject req;
-            if (args.value("tab").isDouble())   req["tab"]   = args.value("tab").toInt();
-            if (args.value("lines").isDouble()) req["lines"] = args.value("lines").toInt();
-            // ANTS-1392 — forward caller_cwd so cmdGetText's
-            // tab-resolution falls through to terminalForCaller when
-            // `tab` is omitted.
-            const QJsonValue cwdVal = args.value("caller_cwd");
-            if (cwdVal.isString() && !cwdVal.toString().isEmpty())
-                req["caller_cwd"] = cwdVal.toString();
-            return QString::fromUtf8(
-                m_remoteControl->cmdGetText(req).toJson(QJsonDocument::Compact));
-        });
+        [this](const QJsonObject &args) { return mcpGetText(args); });
 
     // ANTS-1284 — token_usage. ANTS-1422 pull 3: explicit
     // ClaudeIntegration* is now the canonical (only) path. The
@@ -422,4 +315,123 @@ QString MainWindow::mcpGetScrollback(const QJsonObject &args) {
     setContent(deltaPlusScreen);
     return QString::fromUtf8(QJsonDocument(env)
         .toJson(QJsonDocument::Compact));
+}
+
+// ANTS-7070 — get_cwd's provider. Registered in setupClaudeMcpProviders.
+QString MainWindow::mcpGetCwd(const QJsonObject &args) {
+    // ANTS-1391: get_cwd's contract is "the terminal's cwd". The
+    // caller passes caller_cwd so we resolve the right tab in a
+    // multi-Ants-tab setup; empty caller_cwd → focused tab.
+    // ANTS-1749 — route through terminalForCaller (like the
+    // sibling tab-specific tools) so we only ever return an OPEN
+    // tab's actual shellCwd(). Pre-fix this canonicalised and
+    // echoed back ANY existing path the caller supplied — an
+    // info-disclosure smell (confirms arbitrary path existence +
+    // leaks the symlink-resolved form) that the ANTS-1295/-1392
+    // tab-membership contract is meant to prevent.
+    const QString callerCwd =
+        args.value(QStringLiteral("caller_cwd")).toString();
+    if (auto *t = terminalForCaller(callerCwd)) {
+        const QString cwd = t->shellCwd();
+        if (!cwd.isEmpty()) return cwd;
+    }
+    return QDir::currentPath();
+}
+
+// ANTS-7070 — get_last_command's provider. Registered in setupClaudeMcpProviders.
+QString MainWindow::mcpGetLastCommand(const QJsonObject &args) {
+    // ANTS-1392 — caller_cwd routes to the caller's tab.
+    const QString callerCwd =
+        args.value("caller_cwd").toString();
+    auto *t = terminalForCaller(callerCwd);
+    // ANTS-7246 — a D with no exit code is unknown, not success.
+    const bool  known    = t && t->lastExitCodeKnown();
+    const int   exitCode = known ? t->lastExitCode() : 0;
+    // ANTS-6375 — redacted like the other terminal-reading verbs,
+    // before either mode is built from it.
+    const auto clean = RemoteControl::redactForClaude(
+        t ? t->lastCommandOutput() : QString(),
+        Config().claudeMcpRedactSecrets());
+    const QString &output = clean.text;
+    // ANTS-1503 — mode:"summary" envelope cuts the typical
+    // 2-4 KiB body to a few hundred bytes when the caller
+    // only needs exit + tail + duration. Default stays
+    // "full" for back-compat with the original {exit_code,
+    // output, failed} shape.
+    QString mode = args.value("mode").toString().trimmed().toLower();
+    if (mode.isEmpty()) mode = QStringLiteral("full");
+    QJsonObject info;
+    info["exit_code"] = known ? QJsonValue(exitCode) : QJsonValue(QJsonValue::Null);
+    info["failed"]    = known ? QJsonValue(exitCode != 0) : QJsonValue(QJsonValue::Null);
+    if (mode == QStringLiteral("summary")) {
+        const QStringList lines = output.split(QLatin1Char('\n'));
+        info["line_count"] = lines.size();
+        const int tailFrom = std::max<int>(0, lines.size() - 20);
+        QJsonArray tail;
+        for (int i = tailFrom; i < lines.size(); ++i) tail.append(lines.at(i));
+        info["last_20"]    = tail;
+        // Duration from the most recent completed OSC 133 region.
+        qint64 ms = 0;
+        if (t && t->grid()) {
+            const auto &regs = t->grid()->promptRegions();
+            for (auto it = regs.rbegin(); it != regs.rend(); ++it) {
+                if (it->commandEndMs > 0 && it->commandStartMs > 0) {
+                    ms = it->commandEndMs - it->commandStartMs;
+                    break;
+                }
+            }
+        }
+        info["ms"]   = static_cast<double>(ms);
+        info["mode"] = QStringLiteral("summary");
+    } else {
+        info["output"] = output;
+        info["mode"]   = QStringLiteral("full");
+    }
+    if (clean.redacted > 0) info["redacted"] = clean.redacted;
+    RemoteControl::addInjectionWarning(info, clean.injection);
+    return QString::fromUtf8(
+        QJsonDocument(info).toJson(QJsonDocument::Compact));
+}
+
+// ANTS-7070 — get_environment's provider. Registered in setupClaudeMcpProviders.
+QString MainWindow::mcpGetEnvironment(const QJsonObject &args) {
+    // ANTS-1392 — caller_cwd routes to the caller's tab.
+    const QString callerCwd =
+        args.value("caller_cwd").toString();
+    auto *t = terminalForCaller(callerCwd);
+    if (!t) return {};
+    pid_t pid = t->shellPid();
+    if (pid <= 0) return {};
+    QFile envFile(QString("/proc/%1/environ").arg(pid));
+    if (!envFile.open(QIODevice::ReadOnly)) return {};
+    QByteArray raw = envFile.readAll();
+    QStringList vars = QString::fromUtf8(raw).split('\0', Qt::SkipEmptyParts);
+    QStringList filtered;
+    QStringList keys = {"PATH", "VIRTUAL_ENV", "CONDA_DEFAULT_ENV", "NODE_ENV",
+                       "SHELL", "EDITOR", "LANG", "HOME", "USER", "TERM", "COLORTERM"};
+    for (const QString &v : vars) {
+        for (const QString &k : keys) {
+            if (v.startsWith(k + "=")) { filtered << v; break; }
+        }
+    }
+    return filtered.join("\n");
+}
+
+// ANTS-7070 — get_text's provider. Registered in setupClaudeMcpProviders.
+QString MainWindow::mcpGetText(const QJsonObject &args) {
+    if (!m_remoteControl) return QString::fromUtf8(kRcUnavailable);
+    // ANTS-1244 INV-9 — tab=0 is a valid index distinct from
+    // "tab omitted"; gate via isDouble(). Same shape for lines
+    // (matches RemoteControl::cmdGetText).
+    QJsonObject req;
+    if (args.value("tab").isDouble())   req["tab"]   = args.value("tab").toInt();
+    if (args.value("lines").isDouble()) req["lines"] = args.value("lines").toInt();
+    // ANTS-1392 — forward caller_cwd so cmdGetText's
+    // tab-resolution falls through to terminalForCaller when
+    // `tab` is omitted.
+    const QJsonValue cwdVal = args.value("caller_cwd");
+    if (cwdVal.isString() && !cwdVal.toString().isEmpty())
+        req["caller_cwd"] = cwdVal.toString();
+    return QString::fromUtf8(
+        m_remoteControl->cmdGetText(req).toJson(QJsonDocument::Compact));
 }

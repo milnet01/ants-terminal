@@ -183,11 +183,11 @@ static int runMain() {
         std::fprintf(stderr,
             "[INV-7] FAIL: get_text registration not findable for isDouble() check\n");
     } else {
-        // ANTS-3681 — the get_text lambda body, brace-matched.
-        const std::string block = ants_test::slurpFunctionBody(
-            mwCpp, "registerToolProvider(\"get_text\"");
+        // ANTS-3681 / ANTS-7070 — the get_text provider's body, brace-matched.
+        const std::string block =
+            ants_test::providerMethodBody("get_text", "mcpGetText");
         inv(7, contains(block, "isDouble()"),
-            "get_text lambda does not use isDouble() to gate "
+            "get_text provider does not use isDouble() to gate "
             "tab/lines extraction (spec INV-9)");
     }
 

@@ -107,9 +107,8 @@ TEST(McpSecretRedaction, Inv3EveryVerbRedacts) {
 
     // ANTS-6375 — get_last_command redacts before building either mode,
     // and reads the output nowhere else.
-    const std::string mw = ants_test::stripComments(ants_test::slurpMainWindow());
-    const std::string lc = between(mw, "registerToolProvider(\"get_last_command\"",
-                                   "registerToolProvider(");
+    const std::string lc =
+        ants_test::providerMethodBody("get_last_command", "mcpGetLastCommand");
     ASSERT_FALSE(lc.empty());
     EXPECT_TRUE(has(lc, kSwitch));
     EXPECT_TRUE(before(lc, "redactForClaude(", "output.split("));
@@ -121,9 +120,8 @@ TEST(McpSecretRedaction, Inv3EveryVerbRedacts) {
 // ANTS-7246 — a D with no exit code leaves the grid's code at 0 and marks it
 // unknown (ANTS-7083), so get_last_command reports null, not success.
 TEST(McpSecretRedaction, Ants7246UnknownExitCodeIsNull) {
-    const std::string mw = ants_test::stripComments(ants_test::slurpMainWindow());
-    const std::string lc = between(mw, "registerToolProvider(\"get_last_command\"",
-                                   "registerToolProvider(");
+    const std::string lc =
+        ants_test::providerMethodBody("get_last_command", "mcpGetLastCommand");
     ASSERT_FALSE(lc.empty());
     EXPECT_TRUE(has(lc, "lastExitCodeKnown()"));
     EXPECT_TRUE(has(lc, "QJsonValue::Null"));
