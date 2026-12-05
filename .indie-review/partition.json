@@ -490,6 +490,7 @@
         "src/codebaseindex.h",
         "src/codewalk.cpp",
         "src/codewalk.h",
+        "src/digitseparator.h",
         "src/fileoutline.cpp",
         "src/fileoutline.h",
         "src/findsources.cpp",
