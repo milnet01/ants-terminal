@@ -304,16 +304,24 @@ std::shared_ptr<const FileRows> extractRows(const QString &langId, const TSQuery
             if (!part.isEmpty()) d.scope << part;
         }
     }
-    // Function definitions directly inside a class are methods. The class
-    // ranges are collected once, so each function scans only those.
-    QVector<ByteRange> classRanges;
-    for (const DefRow &c : std::as_const(rows->defs))
-        if (c.kind == QLatin1String("class")) classRanges.append(c.node);
+    // A function definition is a method when its nearest enclosing class or
+    // function definition is a class (ANTS-7050): a helper defined inside a
+    // method stays a function. The candidate enclosers are collected once.
+    struct Encloser { ByteRange node; bool isClass; };
+    QVector<Encloser> enclosers;
+    for (const DefRow &e : std::as_const(rows->defs)) {
+        const bool isClass = e.kind == QLatin1String("class");
+        if (isClass || (e.kind == QLatin1String("function") && !e.isDeclaration))
+            enclosers.append({e.node, isClass});
+    }
     for (DefRow &d : rows->defs) {
         if (d.kind != QLatin1String("function")) continue;
-        if (std::any_of(classRanges.cbegin(), classRanges.cend(),
-                        [&](const ByteRange &r) { return strictlyInside(d.node, r); }))
-            d.kind = QStringLiteral("method");
+        const Encloser *nearest = nullptr;
+        for (const Encloser &e : std::as_const(enclosers))
+            if (strictlyInside(d.node, e.node) &&
+                (!nearest || strictlyInside(e.node, nearest->node)))
+                nearest = &e;
+        if (nearest && nearest->isClass) d.kind = QStringLiteral("method");
     }
     return rows;
 }

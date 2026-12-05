@@ -100101,12 +100101,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-6987-6989 helper follow-ups 2026-11-28.
   Lanes: config-session-project.
 
-- 📋 [ANTS-7050] **trace marks only a function directly inside a class as a method.**
+- ✅ [ANTS-7050] **trace marks only a function directly inside a class as a method.**
   src/trace/extract.cpp marks any function anywhere inside a class
   range as a method; its comment says directly inside. A function
   nested in a Python method reads as a method. Check the nearest
   enclosing definition instead.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-05: extract.cpp picks the nearest enclosing class or
+  function definition. Test
+  TraceServe.Ants7050HelperInsideAMethodIsAFunction.
   **Layman:** A helper function defined inside a Python method is no longer listed as a method.
   Kind: fix.
   Source: ANTS-6987-6989 helper follow-ups 2026-11-28.

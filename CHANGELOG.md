@@ -348,6 +348,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`trace` lists a helper function defined inside a Python method as a function; methods of nested classes stay methods.** (ANTS-7050)
+
 - **The daily roadmap backup retries its upload when another session saves at the same moment** (ANTS-7845)
   `tools/roadmap-export-publish.sh` tries the push up to three times when the pre-push hook refuses because `main` moved while it ran. Any other refusal still fails at once.
 

@@ -166,6 +166,29 @@ TEST_F(TraceServe, Ants6208VariablesAreDefinitions) {
     EXPECT_TRUE(arr(traceSymbol(QStringLiteral("traceLocal")), "definitions").isEmpty());
 }
 
+// ANTS-7050 — a function is a method only when its nearest enclosing
+// definition is a class: a helper defined inside a method is a function.
+TEST_F(TraceServe, Ants7050HelperInsideAMethodIsAFunction) {
+    ASSERT_TRUE(write(QStringLiteral("nested_method.py"),
+                      "class Box:\n"
+                      "    def openBox(self):\n"
+                      "        def helperInOpen():\n"
+                      "            return 1\n"
+                      "        return helperInOpen()\n"
+                      "\n"
+                      "    class Lid:\n"
+                      "        def liftLid(self):\n"
+                      "            pass\n"));
+    const std::pair<const char *, const char *> expected[] = {
+        {"openBox", "method"}, {"helperInOpen", "function"}, {"liftLid", "method"}};
+    for (const auto &[name, kind] : expected) {
+        const QJsonArray defs = arr(traceSymbol(QString::fromLatin1(name)), "definitions");
+        ASSERT_EQ(defs.size(), 1) << name << dump(defs);
+        EXPECT_EQ(defs.at(0).toObject().value(QStringLiteral("kind")).toString().toStdString(),
+                  kind) << name;
+    }
+}
+
 // ANTS-6342 — a file the grammar could not fully parse is named, and a `name(`
 // in it is marked even where it reads as a string: on a real file the misparse
 // turned a later call into one (ANTS-6344). In a clean file a string stays one.
