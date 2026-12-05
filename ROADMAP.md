@@ -103403,9 +103403,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7067] **Extract the quotation pass's attribution and read-and-fold verdict into helpers, so its loop only harvests.**
+- ✅ [ANTS-7067] **Extract the quotation pass's attribution and read-and-fold verdict into helpers, so its loop only harvests.**
   From ANTS-6671 row 968.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-05: dcQuotationPass harvests; dcQuoteCandidates
+  attributes, dcQuoteVerdict and dcFoldedBody decide. 292 -> 123 lines;
+  doc_citations output identical on 893 documents.
   **Layman:** Break the quotation checker's main loop into named helpers.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.

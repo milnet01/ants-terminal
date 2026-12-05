@@ -1066,6 +1066,191 @@ static Target dcResolveAttribution(const QString &root, const QString &docDirRel
     return resolvePath(root, attr, opts);
 }
 
+// Where a block ends: a blank line, a fenced line, or a table row. One
+// rule for the quotation window and for the attribution walk, so a quotation
+// in prose is never credited to a table row above it, which is another
+// subject (ANTS-6598).
+static bool dcEndsBlock(const QStringList &prefix, const QVector<bool> &fence, int j) {
+    return prefix.at(j).trimmed().isEmpty() || (j < fence.size() && fence.at(j))
+        || dcIsTableRow(prefix.at(j));
+}
+
+// ANTS-4638 — the paragraph above this line, nearest first. Without
+// that bound the rule reaches back across the document and produces a
+// confident wrong attribution, which is worse than the silence it
+// replaces.
+// ANTS-4696 — `rejected` reports the nearest path-shaped token that
+// was NOT accepted as a document, so the caller can say why nothing
+// was attributed instead of attributing something else.
+static QStringList dcParagraphAttribution(const QStringList &prefix, const QVector<bool> &fence,
+                                          int i, QString *rejected) {
+    for (int j = i - 1; j >= 0 && !dcEndsBlock(prefix, fence, j); --j) {
+        QStringList c = dcDocTokensIn(prefix.at(j));
+        if (!c.isEmpty()) return c;
+        const QStringList bad = dcRejectedPathTokensIn(prefix.at(j));
+        if (!bad.isEmpty()) {
+            // Nearest wins. This line names a path and meant it as the
+            // source; an older line in the same paragraph did not.
+            if (rejected) *rejected = bad.last();
+            return {};
+        }
+    }
+    return {};
+}
+
+// Attribution candidates for a quotation opening at `open` in `line` (when it
+// is a table row) or on prefix line `qLineIdx`, most local scope first.
+// ANTS-4696 — `rejectedTarget` is set when a path-shaped token was found and
+// rejected, so `no_target` can say which one.
+static QStringList dcQuoteCandidates(const QStringList &prefix, const QVector<bool> &fence,
+                                     const QString &line, bool tableRow,
+                                     const QVector<QPair<int, int>> &cells, int open,
+                                     int qLineIdx, QString *rejectedTarget) {
+    QStringList cand;
+    if (tableRow) {
+        // ANTS-4640 — the quotation's OWN cell, then the row's
+        // first cell, which is the row's subject by convention.
+        // The scope stops at the row: a preceding row is a
+        // different subject, not a preceding paragraph.
+        const int at = open;
+        for (const QPair<int, int> &c : cells) {
+            if (at < c.first || at >= c.second) continue;
+            cand = dcDocTokensIn(line.mid(c.first, c.second - c.first));
+            break;
+        }
+        if (cand.isEmpty() && !cells.isEmpty()) {
+            const QPair<int, int> &c0 = cells.first();
+            cand = dcDocTokensIn(line.mid(c0.first, c0.second - c0.first));
+        }
+        if (cand.isEmpty()) {
+            // …and only then the rest of the row. Measured over
+            // this machine's config corpus: the subject is not
+            // always cell 0. A definitions table runs
+            // `| genre | …the quotation… | the file defining it |`,
+            // so stopping at the first cell drops an attribution
+            // the old line-scoped rule found. Several distinct
+            // documents here is an ambiguity, not a guess.
+            cand = dcDocTokensIn(line);
+        }
+    } else {
+        // Same line first — today's rule, kept as the tie-break —
+        // then the paragraph. Last on a line wins either way: the
+        // attribution sits closest to the quote it introduces.
+        // Scoped to the quotation's OWN line (ANTS-4664), not the
+        // window's first, so a wrapped quotation is attributed
+        // exactly as the line-scoped rule attributed it.
+        const QString &qLine = prefix.at(qLineIdx);
+        cand = dcDocTokensIn(qLine);
+        if (cand.isEmpty()) {
+            // The quotation's own line first: a rejected token
+            // there outranks anything earlier in the paragraph.
+            const QStringList badHere =
+                dcRejectedPathTokensIn(qLine);
+            if (!badHere.isEmpty()) *rejectedTarget = badHere.last();
+            else cand = dcParagraphAttribution(prefix, fence, qLineIdx,
+                                               rejectedTarget);
+        }
+        if (cand.size() > 1) cand = QStringList{cand.last()};
+    }
+    return cand;
+}
+
+// ANTS-5054 — each attributed document is read and folded once per
+// call, while the cache budget holds it: resolved path → {read ok,
+// folded body}.
+using FoldedBodies = QHash<QString, QPair<bool, QString>>;
+
+// The attributed document's whole text, folded; {false, ""} when it could
+// not be read.
+static QPair<bool, QString> dcFoldedBody(const QString &absPath, TargetReader &reader,
+                                         FoldedBodies &foldedByPath) {
+    QPair<bool, QString> folded{false, QString()};
+    const auto cached = foldedByPath.constFind(absPath);
+    if (cached != foldedByPath.constEnd()) {
+        folded = *cached;
+    } else {
+        // ANTS-5054 — one read per document per call, inside
+        // the reader's read budget and size cap.
+        if (reader.admitWholeRead(absPath)) {
+            QFile tf(absPath);
+            QString body;
+            if (tf.open(QIODevice::ReadOnly) &&
+                decodeChecked(tf.readAll(), &body))
+                folded = {true, MarkdownScan::foldQuotedText(body)};
+        }
+        // ANTS-6634 — a folded body is held only inside the
+        // reader's maxCacheBytes; past it, the next quotation
+        // against this target reads it again.
+        if (!folded.first || reader.chargeCache(2 * folded.second.size() + 40))
+            foldedByPath.insert(absPath, folded);
+    }
+    return folded;
+}
+
+// The status of one harvested quotation, filling `q`: `no_target` or
+// `ambiguous` from its candidates, else the attributed document's verdict.
+static QString dcQuoteVerdict(QJsonObject &q, const QString &text, const QStringList &cand,
+                              const QString &rejectedTarget, const QString &rootCanonical,
+                              const QString &docDirRel, TargetReader &reader,
+                              FoldedBodies &foldedByPath, const Options &opts) {
+    if (cand.isEmpty()) {
+        // No document named. NOT a finding: the verb cannot know
+        // what a bare quotation is from, and guessing is how a
+        // check like this starts producing confident wrong answers.
+        // ANTS-4696 — when a path-shaped token WAS there and was
+        // rejected, name it. The repair is usually one character
+        // (add the extension), and without the name the caller
+        // cannot tell this from a quotation nobody attributed.
+        if (!rejectedTarget.isEmpty()) {
+            q[QStringLiteral("rejected_target")] = rejectedTarget;
+            q[QStringLiteral("hint")] = QStringLiteral(
+                "`%1` is path-shaped but names no document "
+                "extension (.%2), so it was not used as the target "
+                "and no older token in the paragraph was used either.")
+                    .arg(rejectedTarget,
+                         dcDocExtensions().join(QStringLiteral(", .")));
+        }
+        return QStringLiteral("no_target");
+    }
+    if (cand.size() >= 2) {
+        // ANTS-4640 — one cell naming several documents. The
+        // envelope already carries this status for an ambiguous
+        // basename; reporting the candidates beats guessing.
+        dcEmitCandidates(q, cand, opts.maxCandidates);
+        return QStringLiteral("ambiguous");
+    }
+
+    const QString attr = cand.first();
+    q[QStringLiteral("target")] = attr;
+
+    const Target t =
+        dcResolveAttribution(rootCanonical, docDirRel, attr, opts);
+    if (t.kind == Target::Ambiguous) {
+        dcEmitCandidates(q, t.candidates, opts.maxCandidates);
+        return QStringLiteral("ambiguous");
+    }
+    if (t.kind != Target::Resolved) {
+        // ANTS-4639 (3) — the attribution PARSED and did not
+        // resolve. `no_target` is the other answer entirely — the
+        // check did not run, versus the check ran and the
+        // quotation is stale — and conflating the two is what hid
+        // the sibling-directory and config-key defects above.
+        return QStringLiteral("target_unresolved");
+    }
+    const QPair<bool, QString> folded = dcFoldedBody(t.absPath, reader, foldedByPath);
+    if (!folded.first) {
+        // Resolved but unreadable — the check did not run.
+        return QStringLiteral("target_unresolved");
+    }
+    // Fold whitespace on BOTH sides. Without this a
+    // hard-wrapped target reports not_found for a phrase
+    // that is present, which is the false negative that
+    // makes the hand-rolled version unsafe.
+    const bool found =
+        folded.second.contains(MarkdownScan::foldQuotedText(text));
+    return found ? QStringLiteral("ok") : QStringLiteral("not_found");
+}
+
 // ANTS-4386 — opt-in quotation pass. Runs over the same `prefix` lines and
 // the same fence mask, so a quotation inside a fenced block (a specimen)
 // is invisible here exactly as a citation is.
@@ -1075,44 +1260,9 @@ static void dcQuotationPass(QJsonObject &out, const QString &rootCanonical,
                             const Options &opts) {
     QJsonArray quotesOut;
     QHash<QString, int> qTally;
-    // ANTS-5054 — each attributed document is read and folded once per
-    // call, while the cache budget holds it: resolved path → {read ok,
-    // folded body}.
-    QHash<QString, QPair<bool, QString>> foldedByPath;
+    FoldedBodies foldedByPath;
     int harvested = 0;
     int skipped   = 0;
-
-    // Where a block ends: a blank line, a fenced line, or a table row. One
-    // rule for the window below and for the attribution walk, so a quotation
-    // in prose is never credited to a table row above it, which is another
-    // subject (ANTS-6598).
-    auto endsBlock = [&](int j) {
-        return prefix.at(j).trimmed().isEmpty() || (j < fence.size() && fence.at(j))
-            || dcIsTableRow(prefix.at(j));
-    };
-
-    // ANTS-4638 — the paragraph above this line, nearest first. Without
-    // that bound the rule reaches back across the document and produces a
-    // confident wrong attribution, which is worse than the silence it
-    // replaces.
-    // ANTS-4696 — `rejected` reports the nearest path-shaped token that
-    // was NOT accepted as a document, so the caller can say why nothing
-    // was attributed instead of attributing something else.
-    auto paragraphAttribution = [&](int i, QString *rejected = nullptr)
-            -> QStringList {
-        for (int j = i - 1; j >= 0 && !endsBlock(j); --j) {
-            QStringList c = dcDocTokensIn(prefix.at(j));
-            if (!c.isEmpty()) return c;
-            const QStringList bad = dcRejectedPathTokensIn(prefix.at(j));
-            if (!bad.isEmpty()) {
-                // Nearest wins. This line names a path and meant it as the
-                // source; an older line in the same paragraph did not.
-                if (rejected) *rejected = bad.last();
-                return {};
-            }
-        }
-        return {};
-    };
 
     for (int i = 0; i < prefix.size() && harvested < opts.maxQuotes; ++i) {
         if (i < fence.size() && fence.at(i)) continue;   // specimen
@@ -1154,7 +1304,7 @@ static void dcQuotationPass(QJsonObject &out, const QString &rootCanonical,
         // documents while building this: scanning every line produced 2078
         // quotations against 745 before, and the surplus was full of such
         // fragments; opening one window per block gives the real number.
-        if (!tableRow && i > 0 && !endsBlock(i - 1)) continue;
+        if (!tableRow && i > 0 && !dcEndsBlock(prefix, fence, i - 1)) continue;
 
         // `lineStarts[k]` is the window offset at which line `i + k`
         // begins, so a match resolves back to the line it really starts
@@ -1164,7 +1314,7 @@ static void dcQuotationPass(QJsonObject &out, const QString &rootCanonical,
         lineStarts.append(0);
         QString window = line;
         if (!tableRow) {
-            for (int j = i + 1; j < prefix.size() && !endsBlock(j); ++j) {
+            for (int j = i + 1; j < prefix.size() && !dcEndsBlock(prefix, fence, j); ++j) {
                 window += QLatin1Char('\n');
                 lineStarts.append(window.size());
                 window += prefix.at(j);
@@ -1185,7 +1335,6 @@ static void dcQuotationPass(QJsonObject &out, const QString &rootCanonical,
                    && lineStarts.at(k + 1) <= qs.open)
                 ++k;
             const int qLineIdx  = i + k;
-            const QString &qLine = prefix.at(qLineIdx);
 
             // ANTS-4637 — historical by design. Counted rather than
             // silently dropped: a suppressed quotation that is merely
@@ -1196,148 +1345,15 @@ static void dcQuotationPass(QJsonObject &out, const QString &rootCanonical,
             q[QStringLiteral("line")] = qLineIdx + 1;
             q[QStringLiteral("text")] = text;
 
-            // Attribution candidates, most local scope first.
-            QStringList cand;
             // ANTS-4696 — set when a path-shaped token was found and
             // rejected, so `no_target` can say which one.
             QString rejectedTarget;
-            if (tableRow) {
-                // ANTS-4640 — the quotation's OWN cell, then the row's
-                // first cell, which is the row's subject by convention.
-                // The scope stops at the row: a preceding row is a
-                // different subject, not a preceding paragraph.
-                const int at = int(qs.open);
-                for (const QPair<int, int> &c : cells) {
-                    if (at < c.first || at >= c.second) continue;
-                    cand = dcDocTokensIn(line.mid(c.first, c.second - c.first));
-                    break;
-                }
-                if (cand.isEmpty() && !cells.isEmpty()) {
-                    const QPair<int, int> &c0 = cells.first();
-                    cand = dcDocTokensIn(line.mid(c0.first, c0.second - c0.first));
-                }
-                if (cand.isEmpty()) {
-                    // …and only then the rest of the row. Measured over
-                    // this machine's config corpus: the subject is not
-                    // always cell 0. A definitions table runs
-                    // `| genre | …the quotation… | the file defining it |`,
-                    // so stopping at the first cell drops an attribution
-                    // the old line-scoped rule found. Several distinct
-                    // documents here is an ambiguity, not a guess.
-                    cand = dcDocTokensIn(line);
-                }
-            } else {
-                // Same line first — today's rule, kept as the tie-break —
-                // then the paragraph. Last on a line wins either way: the
-                // attribution sits closest to the quote it introduces.
-                // Scoped to the quotation's OWN line (ANTS-4664), not the
-                // window's first, so a wrapped quotation is attributed
-                // exactly as the line-scoped rule attributed it.
-                cand = dcDocTokensIn(qLine);
-                if (cand.isEmpty()) {
-                    // The quotation's own line first: a rejected token
-                    // there outranks anything earlier in the paragraph.
-                    const QStringList badHere =
-                        dcRejectedPathTokensIn(qLine);
-                    if (!badHere.isEmpty()) rejectedTarget = badHere.last();
-                    else cand = paragraphAttribution(qLineIdx,
-                                                     &rejectedTarget);
-                }
-                if (cand.size() > 1) cand = QStringList{cand.last()};
-            }
-
-            if (cand.isEmpty()) {
-                // No document named. NOT a finding: the verb cannot know
-                // what a bare quotation is from, and guessing is how a
-                // check like this starts producing confident wrong answers.
-                // ANTS-4696 — when a path-shaped token WAS there and was
-                // rejected, name it. The repair is usually one character
-                // (add the extension), and without the name the caller
-                // cannot tell this from a quotation nobody attributed.
-                if (!rejectedTarget.isEmpty()) {
-                    q[QStringLiteral("rejected_target")] = rejectedTarget;
-                    q[QStringLiteral("hint")] = QStringLiteral(
-                        "`%1` is path-shaped but names no document "
-                        "extension (.%2), so it was not used as the target "
-                        "and no older token in the paragraph was used either.")
-                            .arg(rejectedTarget,
-                                 dcDocExtensions().join(QStringLiteral(", .")));
-                }
-                q[QStringLiteral("status")] = QStringLiteral("no_target");
-                ++qTally[QStringLiteral("no_target")];
-                quotesOut.append(q);
-                ++harvested;
-                continue;
-            }
-            if (cand.size() >= 2) {
-                // ANTS-4640 — one cell naming several documents. The
-                // envelope already carries this status for an ambiguous
-                // basename; reporting the candidates beats guessing.
-                q[QStringLiteral("status")] = QStringLiteral("ambiguous");
-                dcEmitCandidates(q, cand, opts.maxCandidates);
-                ++qTally[QStringLiteral("ambiguous")];
-                quotesOut.append(q);
-                ++harvested;
-                continue;
-            }
-
-            const QString attr = cand.first();
-            q[QStringLiteral("target")] = attr;
-
-            const Target t =
-                dcResolveAttribution(rootCanonical, docDirRel, attr, opts);
-            if (t.kind == Target::Ambiguous) {
-                q[QStringLiteral("status")] = QStringLiteral("ambiguous");
-                dcEmitCandidates(q, t.candidates, opts.maxCandidates);
-                ++qTally[QStringLiteral("ambiguous")];
-            } else if (t.kind != Target::Resolved) {
-                // ANTS-4639 (3) — the attribution PARSED and did not
-                // resolve. `no_target` is the other answer entirely — the
-                // check did not run, versus the check ran and the
-                // quotation is stale — and conflating the two is what hid
-                // the sibling-directory and config-key defects above.
-                q[QStringLiteral("status")] = QStringLiteral("target_unresolved");
-                ++qTally[QStringLiteral("target_unresolved")];
-            } else {
-                QPair<bool, QString> folded{false, QString()};
-                const auto cached = foldedByPath.constFind(t.absPath);
-                if (cached != foldedByPath.constEnd()) {
-                    folded = *cached;
-                } else {
-                    // ANTS-5054 — one read per document per call, inside
-                    // the reader's read budget and size cap.
-                    if (reader.admitWholeRead(t.absPath)) {
-                        QFile tf(t.absPath);
-                        QString body;
-                        if (tf.open(QIODevice::ReadOnly) &&
-                            decodeChecked(tf.readAll(), &body))
-                            folded = {true, MarkdownScan::foldQuotedText(body)};
-                    }
-                    // ANTS-6634 — a folded body is held only inside the
-                    // reader's maxCacheBytes; past it, the next quotation
-                    // against this target reads it again.
-                    if (!folded.first || reader.chargeCache(2 * folded.second.size() + 40))
-                        foldedByPath.insert(t.absPath, folded);
-                }
-                if (folded.first) {
-                    // Fold whitespace on BOTH sides. Without this a
-                    // hard-wrapped target reports not_found for a phrase
-                    // that is present, which is the false negative that
-                    // makes the hand-rolled version unsafe.
-                    const bool found =
-                        folded.second.contains(MarkdownScan::foldQuotedText(text));
-                    q[QStringLiteral("status")] = found
-                        ? QStringLiteral("ok")
-                        : QStringLiteral("not_found");
-                    ++qTally[found ? QStringLiteral("ok")
-                                   : QStringLiteral("not_found")];
-                } else {
-                    // Resolved but unreadable — the check did not run.
-                    q[QStringLiteral("status")] =
-                        QStringLiteral("target_unresolved");
-                    ++qTally[QStringLiteral("target_unresolved")];
-                }
-            }
+            const QStringList cand = dcQuoteCandidates(prefix, fence, line, tableRow, cells,
+                                                       int(qs.open), qLineIdx, &rejectedTarget);
+            const QString status = dcQuoteVerdict(q, text, cand, rejectedTarget, rootCanonical,
+                                                  docDirRel, reader, foldedByPath, opts);
+            q[QStringLiteral("status")] = status;
+            ++qTally[status];
             quotesOut.append(q);
             ++harvested;
         }
