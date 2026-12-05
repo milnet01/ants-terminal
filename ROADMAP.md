@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7843 -->
+<!-- ants-roadmap-id-high-water: ANTS=7846 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -95240,6 +95240,15 @@ measured Ants adding about 5,250 tokens to every request.
   Source: self-found 2026-11-06 codebase review run.
   Lanes: mcp.
 
+- 📋 [ANTS-7846] **trace parses src/llmdispatcher.cpp, src/llmdispatcher.h and src/reviewdialogbase.h, so their callers are not missed.**
+  Measured 2026-12-05: trace symbol:cancelAll listed all three under not_covered
+  with reason parse_error. grep found no caller it missed this time, so the
+  cost is a silent gap, not a wrong answer yet. Find what the grammar trips on
+  and parse past it. Reload: ants-mcpd, next reconnect.
+  **Layman:** The code search tool could not read three files, so it could miss where code is used.
+  Kind: fix.
+  Source: in-session-2026-12-05 ANTS-7014 caller check.
+
 ## Code review fixes (2026-11-06)
 
 Findings from review-code and review-readability, 2026-11-06, closed by
@@ -105018,6 +105027,16 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Recording many dismissed review findings took 185 separate calls and hit the rate limit; one batch call would do it, and the batch tools should name failed entries the same way.
   Kind: fix.
   Source: full-review-2026-12-03.
+
+- ✅ [ANTS-7845] **roadmap-export-publish.sh retries its push when the pre-push hook refuses because main moved while it ran.**
+  2026-12-05 08:52: the export and commit (c101021) landed, then the push
+  failed: claude-config's session committed a6aba6d while the pre-push hook ran,
+  and the hook refuses a ref that moved. The unit went failed; the commit
+  reached GitHub with claude-config's next push. Retry the push a few times
+  on that refusal only. Reload: none, the timer runs the script fresh.
+  **Layman:** The daily roadmap backup tries its upload again when another session saves at the same moment.
+  Kind: fix.
+  Source: user report 2026-12-05.
 
 ### Speed and memory (2026-12-03 review)
 
@@ -125264,6 +125283,18 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
 ### 🐛 Crash-safe session persistence (user report 2026-05-02)
 
 ### 🎨 Claude Code UX — task-list status-bar surface (user request 2026-05-02)
+
+- 📋 [ANTS-7844] **Update Claude Code before every session started in an Ants tab, however it is launched.**
+  User, 2026-12-05: the background updater finds a new version once a session
+  is working, and it cannot be restarted mid-work, so the update waits. Cover
+  every launch: Ants's own (claudeLaunch) and `claude` typed in a tab, with
+  flags or env prefixes (`claude --chrome`, `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 claude`).
+  Plan: a `claude` wrapper first on PATH in Ants tabs runs `claude update`,
+  then execs the real claude; a config toggle turns it off; offline still starts.
+  Reload: the wrapper is a file each launch re-reads; the toggle is config.json.
+  **Layman:** Each new Claude Code session starts on the newest version, instead of finding an update mid-session.
+  Kind: implement.
+  Source: user request 2026-12-05.
 
 ### 🐛 Claude Code UX — Task List dialog stale across sessions (user report 2026-05-07)
 

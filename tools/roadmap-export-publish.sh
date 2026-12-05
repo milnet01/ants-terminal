@@ -87,7 +87,15 @@ if git -C "$REPO" diff --cached --quiet -- "$PATHSPEC"; then
 else
     git -C "$REPO" commit -q -m "chore: daily roadmap export ($(date -u +%F))" -- "$PATHSPEC" ||
         fail "git commit failed (a hook may have refused it)"
-    git -C "$REPO" push --quiet || fail "git push to $upstream failed"
+    # ANTS-7845 — another session committing while the pre-push hook runs
+    # makes the hook refuse the moved ref; that refusal alone is retried.
+    for attempt in 1 2 3; do
+        push_out=$(git -C "$REPO" push --quiet 2>&1) && break
+        printf '%s\n' "$push_out" >&2
+        printf '%s' "$push_out" | grep -q 'moved while this hook ran' && [ "$attempt" -lt 3 ] ||
+            fail "git push to $upstream failed"
+        sleep 2
+    done
     echo "roadmap-export-publish: committed and pushed $(git -C "$REPO" rev-parse --short HEAD)"
 fi
 

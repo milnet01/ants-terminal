@@ -142,7 +142,9 @@ Steps, stopping at the first failure:
    unstaged changes in `<repo>` stay exactly as they were. Hooks run; a
    hook failure is a backup failure. When there is nothing to commit,
    skip to step 7.
-6. `git push`. A rejected push is a failure. Local commits other than
+6. `git push`. A rejected push is a failure, except a pre-push hook
+   refusing because the branch moved while it ran: that push is tried up
+   to three times (ANTS-7845). Local commits other than
    this one are pushed too; `claude-config` pushes every commit anyway
    (global `CLAUDE.md` rule 6a).
 7. Record success (§ 2.4).

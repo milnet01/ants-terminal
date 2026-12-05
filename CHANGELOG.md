@@ -341,6 +341,9 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The daily roadmap backup retries its upload when another session saves at the same moment** (ANTS-7845)
+  `tools/roadmap-export-publish.sh` tries the push up to three times when the pre-push hook refuses because `main` moved while it ran. Any other refusal still fails at once.
+
 - **A question Claude asks in a background tab turns that tab red.** (ANTS-7841)
   Before, only the tab in front turned red, and a tab whose question appeared while you were elsewhere stayed blue or grey even after you switched to it.
 

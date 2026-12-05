@@ -144,6 +144,29 @@ exec 7>&-
 check "INV-10 record unchanged" cmp -s "$REC" "$T/rec.before"
 check "INV-10 repository unchanged" test "$(git -C "$T/a" rev-parse HEAD)" = "$head"
 
+# --- ANTS-7845 (a push the hook refused because main moved is retried) ---
+# A fresh clone, so the unpushed commit the second case leaves cannot reach
+# the cases above.
+git clone -q "$T/remote.git" "$T/c" 2>/dev/null
+cat > "$T/c/.git/hooks/pre-push" <<EOF
+#!/bin/sh
+n=\$(cat "$T/hook-runs" 2>/dev/null || echo 0); echo \$((n + 1)) > "$T/hook-runs"
+[ "\$n" -ge 1 ] && exit 0
+echo "pre-push: refs/heads/main moved while this hook ran (a to b) — push aborted" >&2
+exit 1
+EOF
+chmod +x "$T/c/.git/hooks/pre-push"
+"$PUBLISH" "$T/c" >/dev/null 2>&1
+rc=$?
+check "ANTS-7845 a moved-ref refusal is retried" test "$rc" -eq 0
+check "ANTS-7845 the retry pushed" \
+    test "$(git -C "$T/c" rev-parse HEAD)" = "$(git -C "$T/remote.git" rev-parse main)"
+# Any other refusal fails at once.
+printf '#!/bin/sh\necho run >> "%s/other-runs"\nexit 1\n' "$T" > "$T/c/.git/hooks/pre-push"
+"$PUBLISH" "$T/c" >/dev/null 2>&1
+check "ANTS-7845 another refusal fails" test $? -ne 0
+check "ANTS-7845 another refusal is not retried" test "$(wc -l < "$T/other-runs")" -eq 1
+
 # --- INV-12 (snapshot record) ---
 SREC="$T/state/ants-terminal/roadmap-backup-snapshot.state"
 mkdir -p "$T/data/ants-terminal"

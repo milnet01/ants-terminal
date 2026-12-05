@@ -24,6 +24,9 @@ or `sqlite3` is missing. That skip path is why those tools are not in
   never runs the export, and makes no commit and no push. A clone only
   behind otherwise is fast-forwarded, keeping a staged change, and published
   (ANTS-6714).
+- **ANTS-7845** — a push the pre-push hook refuses because `main` moved
+  while it ran is retried and lands; any other refusal fails on the first
+  attempt.
 - **INV-9** — a failure leaves `error` set and `success` unchanged; a success,
   including "nothing to commit", empties `error` and advances `success`.
 - **INV-10** — with the lock held, the script exits 3 and changes neither the
