@@ -103364,9 +103364,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7063] **Condense the ticket-history comments in refreshAutoModelSwitch's early guards and scoring to one rule each.**
+- ✅ [ANTS-7063] **Condense the ticket-history comments in refreshAutoModelSwitch's early guards and scoring to one rule each.**
   From ANTS-6666 row 755; the gate half shipped there.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-05: each early guard and scoring step in
+  refreshAutoModelSwitch carries one short rule instead of ticket
+  history; the function went from 303 to 254 lines.
   **Layman:** Replace long history notes in the auto-switch code with short rules.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.

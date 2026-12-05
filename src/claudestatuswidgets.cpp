@@ -1914,12 +1914,8 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
     const QJsonObject autoCfg = cfg.claudeAutoModel();
     const bool enabled = autoCfg.value("switch_enabled").toBool();
 
-    // ANTS-1901 — master MCP gate. When Ants MCP integration is off the
-    // whole auto-switcher subsystem stands down: no first-run nudge, no
-    // decide(), no /model injection, no ledger writes. `cfg` is the
-    // mtime-guarded cachedConfig(), so a Settings toggle degrades on the
-    // next tick without a restart (setClaudeMcpEnabled's save() bumps
-    // config.json's mtime).
+    // With Ants MCP off the whole switcher stands down; cfg is re-read when
+    // config.json changes, so the Settings toggle applies on the next tick.
     if (!cfg.claudeMcpEnabled()) return;
 
     auto *focused = m_focusedTerminalProvider
@@ -1928,16 +1924,11 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
     const pid_t pid = focused->shellPid();
     if (pid <= 0) return;
 
-    // INV-2 — focused tab's per-shell state (not the process-global
-    // currentState()).
+    // The focused tab's own state, not the process-global currentState().
     const ClaudeTabTracker::ShellState s = m_tracker->shellState(pid);
 
-    // ANTS-1735 §8 OQ-3 — first-run nudge. Fire at most once per process
-    // when the user has Claude Code running in the focused tab but hasn't
-    // yet seen the opt-in prompt. MainWindow persists the dismissal via
-    // Config::setClaudeAutoModelNudgeShown so a future session never
-    // re-prompts. The latch m_firstRunNudgeEmitted prevents repeated
-    // emission within this process before MainWindow's slot persists.
+    // Offer the opt-in once: the latch covers this process until MainWindow
+    // saves claudeAutoModelNudgeShown.
     if (!enabled
         && !m_firstRunNudgeEmitted
         && !cfg.claudeAutoModelNudgeShown()
@@ -1956,38 +1947,19 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
         return;
     }
 
-    // indie-review 2026-06-04 — never actuate when the focused tab has no live
-    // Claude session (NotRunning ⇒ a /model injection lands in a bare shell) or
-    // when a PermissionRequest is pending (awaitingInput ⇒ the injection would
-    // be typed into the permission prompt). The raw ShellState.state does not
-    // reflect these overlays, so decide()'s Idle check alone is insufficient.
-    // ANTS-2009 — also defer during Compacting: CC is rewriting its context
-    // window, the composer is unavailable, and an injected `/model …\r` is lost
-    // or mis-applied. The manual chip-click path already defers on Compacting
-    // (it is in the `generating` set); the auto path must match — decide()'s
-    // focused_state_not_idle soft-veto yields on a stale composer, so without
-    // this guard a long compaction with an untouched composer would fire.
+    // Never type /model where it cannot land: a bare shell, an open
+    // permission prompt, or a compaction (the chip click defers on it too).
+    // decide()'s not-idle veto yields on a stale composer, so it cannot
+    // stand in for this guard.
     if (s.state == ClaudeState::NotRunning || s.awaitingInput
         || s.state == ClaudeState::Compacting) return;
 
     // §2.4 — keystroke-timing composerEmpty proxy.
     const bool composerEmpty =
         focused->lastUserKeystrokeMs() < s.idleSinceMs;
-    // ANTS-1908 — soft-veto telemetry. ms since the most-recent
-    // keystroke landed in the focused tab; -1 when no keystroke has
-    // been recorded yet (the controller leaves the gate at its
-    // legacy hard-veto behaviour in that case). The decide() helper
-    // honours the configured composerStaleThreshold to yield the veto
-    // when the composer carries text that hasn't been touched recently —
-    // the dominant blocker pattern observed on long autonomous /loop
-    // sessions where the user's last continuation prompt is sitting
-    // idle in the composer (ROADMAP ANTS-1908 + model_switch_stats
-    // near-miss telemetry; ANTS-1914 makes the threshold configurable).
+    // A composer left untouched this long stops vetoing the switch
+    // (claude.auto_model_composer_stale_ms; -1 uses kComposerStaleVetoMs).
     const qint64 lastKeystrokeMs = focused->lastUserKeystrokeMs();
-    // ANTS-1914 — read the user-configurable composer-stale threshold.
-    // Defaults to -1 (use kComposerStaleVetoMs); advanced users can lower
-    // it via Config to unblock slash-command queueing (e.g. 30000 ms = 30 s).
-    // The config key is "claude.auto_model_composer_stale_ms".
     const qint64 composerStaleThresholdMs =
         static_cast<qint64>(autoCfg.value("composer_stale_ms").toInt(-1));
 
@@ -1997,10 +1969,8 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
     const ModelRecommender::Result rec =
         ModelRecommender::score(transcriptPath, homeTierFromConfig());
 
-    // ANTS-6750 — a model outside the three tiers (Fable, a later family) is
-    // not this switcher's to move: its tier would be a guess, and a switch
-    // would take the user off a model they chose. Drop what was accruing
-    // toward one. An empty id (no assistant turn yet) keeps its old path.
+    // A model outside the three tiers is the user's choice, not ours to move;
+    // drop what was accruing. An empty id (no assistant turn yet) goes on.
     if (!rec.currentModel.isEmpty()
         && !ModelRecommender::isTierFamily(rec.currentModel)) {
         m_autoSwitchStability = ModelAutoSwitch::StabilityState{};
@@ -2011,9 +1981,7 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
         return;
     }
 
-    // Resolve floor from config string. ANTS-1944 — floor + clampedTarget are
-    // computed BEFORE `current` so reconcileCurrentTier can compare the actuator
-    // record against the exact tier decide() would re-fire.
+    // Before `current`: reconcileCurrentTier compares against this target.
     const QString floorStr = autoCfg.value("floor").toString(QStringLiteral("haiku"));
     const ModelRecommender::Tier floor =
         (floorStr == QLatin1String("sonnet"))
@@ -2022,10 +1990,8 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
     const ModelRecommender::Tier clampedTarget =
         ModelAutoSwitch::clampToFloor(rec.tier, floor);
 
-    // ANTS-1944 — anchor `current` to the actuator's last-injected tier when the
-    // transcript read is stale (idle / context-compression drops the /model
-    // events), but ONLY to suppress re-firing the SAME tier — never to override
-    // toward a tier the user manually picked. Pure helper; see modelautoswitch.h.
+    // A stale transcript reads as the tier last injected, only to stop the
+    // same switch firing twice; see modelautoswitch.h.
     const ModelRecommender::Tier current = ModelAutoSwitch::reconcileCurrentTier(
         ModelRecommender::tierFromModelId(rec.currentModel),
         rec.currentModelFromCommand,
@@ -2036,25 +2002,15 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
 
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
 
-    // INV-5 — stability is counted against the CLAMPED target.
-    // ANTS-1925 — reset-hysteresis: a single noisy tick back to the current
-    // model does not wipe the stable counter. ANTS-1928 — the tier-lock window
-    // additionally holds a near-ready candidate against brief boundary-noise
-    // reversions, and accrual is now per-candidate-tier. All of this is folded
-    // by the pure advanceStability() helper (table-tested in
-    // tests/features/model_auto_switch/). ANTS-1944 — advanceStability now sees
-    // the reconciled `current`, so a stale transcript no longer accrues stability
-    // toward a repeat of the switch already made.
+    // Stability counts toward the clamped target against the reconciled
+    // current; advanceStability holds its noise rules.
     m_autoSwitchStability = ModelAutoSwitch::advanceStability(
         m_autoSwitchStability, clampedTarget, current, nowMs);
     const qint64 dwellMs = m_autoSwitchLastMs > 0
                                ? (nowMs - m_autoSwitchLastMs)
                                : kMaxDwellSentinel();
 
-    // Configurable min-dwell — clamped via Config::claudeAutoModel().
-    // ANTS-1940 — scale by the regret-driven conservatism multiplier (1.0
-    // when trust is established or regret is low; up to 2× while calibrating
-    // with high regret, halved to 1.5× in a clearly-mechanical session).
+    // The configured dwell, stretched by conservatismMultiplierFor.
     const qint64 minDwellMsBase =
         static_cast<qint64>(autoCfg.value("min_dwell_sec").toInt(90)) * 1000;
     const double conservMult = conservatismMultiplierFor(
@@ -2062,12 +2018,7 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
     const qint64 minDwellMs = static_cast<qint64>(
         static_cast<double>(minDwellMsBase) * conservMult);
 
-    // ANTS-1890 INV-7 / INV-8 — per-project override cool-down. Look up
-    // the cached ms timestamp for the focused tab's project; -1 sentinel
-    // means no override on record for THIS project (an override on
-    // project A must NOT block an auto-switch on project B). Translate
-    // to ms-since-then; the gate's `>= 0 && < kOverrideCooldownMs` rule
-    // does the rest in decide().
+    // A manual override cools down this project only; -1 means none on record.
     const QString projectRoot = focused->shellCwd();
     const qint64 lastOverrideMs =
         m_lastOverrideMsByProject.value(projectRoot, -1);
