@@ -33,7 +33,7 @@ determinant in this case).
 
 **INV-2** — Tail-growth is bounded. A pathological transcript (bytes
 with no newline anywhere) must return without consuming unbounded
-memory. The bound is the `kMaxWindow` constant in `parseTranscriptTail`,
+memory. The bound is the `kMaxTailWindow` constant beside `parseTranscriptTail`,
 one byte past `kMaxTranscriptRecordBytes` (ANTS-5089).
 
 **INV-3** — Hyphens in leaf directory names survive decoding. Given a

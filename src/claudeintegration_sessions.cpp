@@ -786,43 +786,37 @@ static qint64 userRecordTextBytes(const QJsonObject &record) {
     return bytes;
 }
 
-ClaudeTranscriptSnapshot ClaudeIntegration::parseTranscriptTail(
-        const QString &path, bool latchedPlanMode) {
-    ClaudeTranscriptSnapshot snap;
-    snap.planMode = latchedPlanMode;
+// ANTS-5089: one byte past the record cap readJsonlRecord uses, so the
+// newline before a record of up to that size is inside the window. At the
+// old 4 MiB cap a larger final record left no event in the window and the
+// status froze. A window only grows this far while the last record is that
+// large.
+static constexpr qint64 kMaxTailWindow = kMaxTranscriptRecordBytes + 1;
 
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return snap;
-
-    // Read a tail window large enough to span the last few turns. Claude Code
-    // writes several metadata-only events at the end of each turn
-    // (`system/turn_duration`, `last-prompt`, `permission-mode`,
-    // `file-history-snapshot`, `summary`), so we need enough buffer to walk
-    // back past them to the real state-determining event
-    // (`assistant`/`user`/`attachment`).
-    //
-    // A single tool_result event carrying inline file contents routinely
-    // exceeds 32 KB. If the starting window lands inside one such event, the
-    // old code treated the whole buffer as "first line (likely truncated)"
-    // and discarded everything — losing the very events that drive state.
-    //
-    // Grow the window (doubling, capped) until either (a) we've read the
-    // whole file, or (b) the buffer contains at least two newlines so that
-    // trimming up to and including the first newline (which marks the end
-    // of a potentially-truncated prefix line) still leaves real content
-    // behind for the parser.
-    const qint64 size = file.size();
-    qint64 window = 32768;
-    // ANTS-5089: the cap is one byte past the record cap readJsonlRecord
-    // uses, so the newline before a record of up to that size is inside the
-    // window. At the old 4 MiB cap a larger final record left no event in the
-    // window and the status froze. The window only grows this far while the
-    // last record is that large.
-    constexpr qint64 kMaxWindow = kMaxTranscriptRecordBytes + 1;
+// The first tail window parseTranscriptTail reads, large enough to span the
+// last few turns. Claude Code writes several metadata-only events at the end
+// of each turn (`system/turn_duration`, `last-prompt`, `permission-mode`,
+// `file-history-snapshot`, `summary`), so we need enough buffer to walk back
+// past them to the real state-determining event (`assistant`/`user`/
+// `attachment`).
+//
+// A single tool_result event carrying inline file contents routinely exceeds
+// 32 KB. If the starting window lands inside one such event, the old code
+// treated the whole buffer as "first line (likely truncated)" and discarded
+// everything — losing the very events that drive state.
+//
+// Grow the window (doubling, capped) until either (a) we've read the whole
+// file, or (b) the buffer contains at least two newlines so that trimming up
+// to and including the first newline (which marks the end of a
+// potentially-truncated prefix line) still leaves real content behind for
+// the parser. `window` ends as the size read. nullopt when a seek fails.
+static std::optional<QByteArray> readFirstTailWindow(QFile &file, qint64 size,
+                                                     qint64 &window) {
+    window = 32768;
     QByteArray tail;
     while (true) {
         const qint64 start = std::max(qint64(0), size - window);
-        if (!file.seek(start)) return snap;
+        if (!file.seek(start)) return std::nullopt;
         tail = file.read(size - start);
         if (start == 0) break;
         if (tail.count('\n') >= 2) {
@@ -830,7 +824,7 @@ ClaudeTranscriptSnapshot ClaudeIntegration::parseTranscriptTail(
             tail.remove(0, firstNl + 1);
             break;
         }
-        if (window >= kMaxWindow) {
+        if (window >= kMaxTailWindow) {
             // ANTS-1169: a single tool_result that exceeds the
             // window (a record over the ANTS-5089 record cap) used to
             // bail and return an empty snapshot — the status bar
@@ -849,154 +843,165 @@ ClaudeTranscriptSnapshot ClaudeIntegration::parseTranscriptTail(
             tail = (lastNl >= 0) ? work.mid(lastNl + 1) : work;
             break;
         }
-        window = std::min(window * 2, kMaxWindow);
+        window = std::min(window * 2, kMaxTailWindow);
     }
+    return tail;
+}
 
-    // Sub-agent (sidechain) events are interleaved in the same transcript but
-    // belong to a child task, not the main session. A sidechain end_turn must
-    // not flip the main session to Idle while the outer Task tool_use is still
-    // in flight. Mirror the filter in the shared walker, claudetranscriptwalker.h.
-    const auto parseEvents = [](const QByteArray &buf) {
-        QList<QJsonObject> out;
-        for (const QByteArray &raw : buf.split('\n')) {
-            const QByteArray line = raw.trimmed();
-            if (line.isEmpty()) continue;
-            const QJsonDocument doc = QJsonDocument::fromJson(line);
-            if (!doc.isObject()) continue;
-            const QJsonObject obj = doc.object();
-            if (obj.value(QStringLiteral("isSidechain")).toBool()) continue;
-            out.append(obj);
-        }
-        return out;
-    };
-    QList<QJsonObject> events = parseEvents(tail);
-    // The window `events` came from. The context reading below widens
-    // `window` for itself; the state search widens its own copy, and
-    // `events` with it, so the /compact, /audit and plan-mode walks read
-    // the window the state was found in (ANTS-6626).
-    qint64 stateWindow = window;
+// Sub-agent (sidechain) events are interleaved in the same transcript but
+// belong to a child task, not the main session. A sidechain end_turn must
+// not flip the main session to Idle while the outer Task tool_use is still
+// in flight. Mirror the filter in the shared walker, claudetranscriptwalker.h.
+static QList<QJsonObject> parseTailEvents(const QByteArray &buf) {
+    QList<QJsonObject> out;
+    for (const QByteArray &raw : buf.split('\n')) {
+        const QByteArray line = raw.trimmed();
+        if (line.isEmpty()) continue;
+        const QJsonDocument doc = QJsonDocument::fromJson(line);
+        if (!doc.isObject()) continue;
+        const QJsonObject obj = doc.object();
+        if (obj.value(QStringLiteral("isSidechain")).toBool()) continue;
+        out.append(obj);
+    }
+    return out;
+}
 
-    if (events.isEmpty()) return snap;
-    snap.hasEvents = true;
-
-    // Context size from the most recent event carrying usage info. Walk
-    // backward. With prompt caching, input_tokens is only the uncached tail,
-    // so the context is the sum of all three input fields.
-    // ANTS-5631 — a compact boundary newer than every usage event is the
-    // reading: Claude Code records the post-compact size on it.
-    const auto readContext = [&snap](const QList<QJsonObject> &evs) {
-        for (int i = evs.size() - 1; i >= 0; --i) {
-            const QJsonObject usage = evs[i].value("message").toObject()
-                                            .value("usage").toObject();
-            qint64 tokens =
-                usage.value("input_tokens").toInteger()
-                + usage.value("cache_creation_input_tokens").toInteger()
-                + usage.value("cache_read_input_tokens").toInteger();
-            const bool isCompact = evs[i].value("subtype").toString()
-                    == QLatin1String("compact_boundary");
-            if (isCompact)
-                tokens = evs[i].value("compactMetadata").toObject()
-                             .value("postTokens").toInteger();
-            if (tokens > 0 && !isCompact) {
-                // ANTS-5682 — the reply itself joins the context, and so
-                // does every user or tool-result record written after it.
-                // Those carry no usage, so estimate them at four bytes a
-                // token until the next reply reports the real figure.
-                tokens += usage.value("output_tokens").toInteger();
-                qint64 laterBytes = 0;
-                for (int j = i + 1; j < evs.size(); ++j)
-                    if (evs[j].value("type").toString() == QLatin1String("user"))
-                        laterBytes += userRecordTextBytes(evs[j]);
-                if (laterBytes > 0) {
-                    tokens += laterBytes / 4;
-                    snap.contextEstimated = true;
-                }
-            }
-            if (tokens > 0) {
-                snap.contextTokens = tokens;
-                return true;
+// Context size from the most recent event carrying usage info. Walk
+// backward. With prompt caching, input_tokens is only the uncached tail,
+// so the context is the sum of all three input fields.
+// ANTS-5631 — a compact boundary newer than every usage event is the
+// reading: Claude Code records the post-compact size on it.
+static bool readContextTokens(const QList<QJsonObject> &evs,
+                              ClaudeTranscriptSnapshot &snap) {
+    for (int i = evs.size() - 1; i >= 0; --i) {
+        const QJsonObject usage = evs[i].value("message").toObject()
+                                        .value("usage").toObject();
+        qint64 tokens =
+            usage.value("input_tokens").toInteger()
+            + usage.value("cache_creation_input_tokens").toInteger()
+            + usage.value("cache_read_input_tokens").toInteger();
+        const bool isCompact = evs[i].value("subtype").toString()
+                == QLatin1String("compact_boundary");
+        if (isCompact)
+            tokens = evs[i].value("compactMetadata").toObject()
+                         .value("postTokens").toInteger();
+        if (tokens > 0 && !isCompact) {
+            // ANTS-5682 — the reply itself joins the context, and so
+            // does every user or tool-result record written after it.
+            // Those carry no usage, so estimate them at four bytes a
+            // token until the next reply reports the real figure.
+            tokens += usage.value("output_tokens").toInteger();
+            qint64 laterBytes = 0;
+            for (int j = i + 1; j < evs.size(); ++j)
+                if (evs[j].value("type").toString() == QLatin1String("user"))
+                    laterBytes += userRecordTextBytes(evs[j]);
+            if (laterBytes > 0) {
+                tokens += laterBytes / 4;
+                snap.contextEstimated = true;
             }
         }
-        return false;
-    };
-    // ANTS-5731 — the window above stops at two newlines, and a session can
-    // end with more metadata than that (attachments, last-prompt, mode
-    // records). Keep doubling, for the context reading only, until a usage
-    // record or compact boundary is in the window.
-    if (!readContext(events)) {
-        while (window < kMaxWindow && window < size) {
-            window = std::min(window * 2, kMaxWindow);
-            const std::optional<QByteArray> wider =
-                readTailWindow(file, size, window);
-            if (!wider) break;
-            if (readContext(parseEvents(*wider))) break;
+        if (tokens > 0) {
+            snap.contextTokens = tokens;
+            return true;
         }
     }
+    return false;
+}
 
-    // ANTS-5779 — only these record types say what Claude is doing. Claude
-    // Code writes a growing set of bookkeeping records after a turn's real
-    // event (last-prompt, ai-title, mode, atis-latch, api-request, …), so the
-    // walk skips everything not on this list, rather than a list of the
-    // bookkeeping types, which went stale and froze the state.
-    // ANTS-6306 — a local command (/mcp, /model, /clear) starts no turn, and
-    // none of its records decides state; a skill's /command has no output
-    // record, so it still does. Claude Code writes one of two shapes: caveat,
-    // <command-name> and output as `user` records sharing one promptId; or
-    // (ANTS-6917, v2.1.332) no promptId, with the output a `system` record of
-    // subtype `local_command` whose parentUuid is the <command-name> record.
-    // ANTS-6323 — an attachment only ever accompanies a turn's real records, and
-    // a compact summary starts no turn: an idle session compacts itself and
-    // writes one, then attachments, then nothing until the user types.
-    const auto isLocalCommandOutput = [](const QJsonObject &ev) {
-        return ev.value("message").toObject().value("content").toString()
-                   .startsWith(QLatin1String("<local-command-"));
-    };
-    // ANTS-6917 — set when the walk skipped a local command's record. A /clear
-    // opens a transcript holding nothing else, and Claude Code is then at its
-    // prompt.
-    bool localCommandSkipped = false;
-    const auto findStateEvent = [&isLocalCommandOutput,
-                                 &localCommandSkipped](const QList<QJsonObject> &evs) {
-        QSet<QString> localPrompts;
-        QSet<QString> localCommandUuids;
-        for (const QJsonObject &ev : evs) {
-            const QString promptId = ev.value("promptId").toString();
-            if (!promptId.isEmpty() && isLocalCommandOutput(ev))
-                localPrompts.insert(promptId);
-            const QString parent = ev.value("parentUuid").toString();
-            if (!parent.isEmpty() &&
-                ev.value("type").toString() == QLatin1String("system") &&
-                ev.value("subtype").toString() == QLatin1String("local_command"))
-                localCommandUuids.insert(parent);
-        }
-        for (int i = evs.size() - 1; i >= 0; --i) {
-            const QString t = evs[i].value("type").toString();
-            if (t == QLatin1String("user") &&
-                (isLocalCommandOutput(evs[i]) ||
-                 localPrompts.contains(evs[i].value("promptId").toString()) ||
-                 localCommandUuids.contains(evs[i].value("uuid").toString()))) {
-                localCommandSkipped = true;
-                continue;
-            }
-            if (evs[i].value("isCompactSummary").toBool()) continue;
-            if (t == QLatin1String("assistant") || t == QLatin1String("user") ||
-                t == QLatin1String("human"))
-                return evs[i];
-        }
-        return QJsonObject();
-    };
-    QJsonObject stateEvent = findStateEvent(events);
-    // Bookkeeping can outgrow the window (an api-request-blob runs to
-    // hundreds of KiB). Widen it, as for the context reading above, until a
-    // state record is inside.
-    while (stateEvent.isEmpty() && stateWindow < kMaxWindow && stateWindow < size) {
-        stateWindow = std::min(stateWindow * 2, kMaxWindow);
+// ANTS-5731 — the first window stops at two newlines, and a session can end
+// with more metadata than that (attachments, last-prompt, mode records).
+// Keep doubling, for the context reading only, until a usage record or
+// compact boundary is in the window.
+static void readContext(QFile &file, qint64 size, qint64 window,
+                        const QList<QJsonObject> &events,
+                        ClaudeTranscriptSnapshot &snap) {
+    if (readContextTokens(events, snap)) return;
+    while (window < kMaxTailWindow && window < size) {
+        window = std::min(window * 2, kMaxTailWindow);
         const std::optional<QByteArray> wider =
-            readTailWindow(file, size, stateWindow);
+            readTailWindow(file, size, window);
         if (!wider) break;
-        events = parseEvents(*wider);
-        stateEvent = findStateEvent(events);
+        if (readContextTokens(parseTailEvents(*wider), snap)) break;
     }
+}
+
+static bool isLocalCommandOutput(const QJsonObject &ev) {
+    return ev.value("message").toObject().value("content").toString()
+               .startsWith(QLatin1String("<local-command-"));
+}
+
+// ANTS-5779 — only these record types say what Claude is doing. Claude
+// Code writes a growing set of bookkeeping records after a turn's real
+// event (last-prompt, ai-title, mode, atis-latch, api-request, …), so the
+// walk skips everything not on this list, rather than a list of the
+// bookkeeping types, which went stale and froze the state.
+// ANTS-6306 — a local command (/mcp, /model, /clear) starts no turn, and
+// none of its records decides state; a skill's /command has no output
+// record, so it still does. Claude Code writes one of two shapes: caveat,
+// <command-name> and output as `user` records sharing one promptId; or
+// (ANTS-6917, v2.1.332) no promptId, with the output a `system` record of
+// subtype `local_command` whose parentUuid is the <command-name> record.
+// ANTS-6323 — an attachment only ever accompanies a turn's real records, and
+// a compact summary starts no turn: an idle session compacts itself and
+// writes one, then attachments, then nothing until the user types.
+// ANTS-6917 — localCommandSkipped is set when the walk skipped a local
+// command's record. A /clear opens a transcript holding nothing else, and
+// Claude Code is then at its prompt.
+static QJsonObject findStateEvent(const QList<QJsonObject> &evs,
+                                  bool &localCommandSkipped) {
+    QSet<QString> localPrompts;
+    QSet<QString> localCommandUuids;
+    for (const QJsonObject &ev : evs) {
+        const QString promptId = ev.value("promptId").toString();
+        if (!promptId.isEmpty() && isLocalCommandOutput(ev))
+            localPrompts.insert(promptId);
+        const QString parent = ev.value("parentUuid").toString();
+        if (!parent.isEmpty() &&
+            ev.value("type").toString() == QLatin1String("system") &&
+            ev.value("subtype").toString() == QLatin1String("local_command"))
+            localCommandUuids.insert(parent);
+    }
+    for (int i = evs.size() - 1; i >= 0; --i) {
+        const QString t = evs[i].value("type").toString();
+        if (t == QLatin1String("user") &&
+            (isLocalCommandOutput(evs[i]) ||
+             localPrompts.contains(evs[i].value("promptId").toString()) ||
+             localCommandUuids.contains(evs[i].value("uuid").toString()))) {
+            localCommandSkipped = true;
+            continue;
+        }
+        if (evs[i].value("isCompactSummary").toBool()) continue;
+        if (t == QLatin1String("assistant") || t == QLatin1String("user") ||
+            t == QLatin1String("human"))
+            return evs[i];
+    }
+    return QJsonObject();
+}
+
+// Bookkeeping can outgrow the window (an api-request-blob runs to hundreds
+// of KiB). Widen it, as readContext does, until a state record is inside.
+// `events` becomes the window the state was found in, so the /compact,
+// /audit and plan-mode walks read that window (ANTS-6626).
+static QJsonObject findStateEventWidening(QFile &file, qint64 size,
+                                          qint64 window,
+                                          QList<QJsonObject> &events,
+                                          bool &localCommandSkipped) {
+    QJsonObject stateEvent = findStateEvent(events, localCommandSkipped);
+    while (stateEvent.isEmpty() && window < kMaxTailWindow && window < size) {
+        window = std::min(window * 2, kMaxTailWindow);
+        const std::optional<QByteArray> wider =
+            readTailWindow(file, size, window);
+        if (!wider) break;
+        events = parseTailEvents(*wider);
+        stateEvent = findStateEvent(events, localCommandSkipped);
+    }
+    return stateEvent;
+}
+
+// The state the newest turn record implies; with none, a skipped local
+// command means Claude Code is at its prompt.
+static void readState(const QJsonObject &stateEvent, bool localCommandSkipped,
+                      ClaudeTranscriptSnapshot &snap) {
     if (!stateEvent.isEmpty()) {
         const QString type = stateEvent.value("type").toString();
 
@@ -1057,12 +1062,15 @@ ClaudeTranscriptSnapshot ClaudeIntegration::parseTranscriptTail(
         snap.detail = QStringLiteral("idle");
         snap.stateDetermined = true;
     }
+}
 
-    // ANTS-7824 — in Code Mode a question is an inner call of the REPL tool,
-    // and its own tool_use record is written only once it is answered. Until
-    // then the transcript names it in a data-flow-records record newer than
-    // every turn record. A record carrying "snapshot" lists every tool the
-    // session used, so it does not count; one naming no tool is skipped.
+// ANTS-7824 — in Code Mode a question is an inner call of the REPL tool,
+// and its own tool_use record is written only once it is answered. Until
+// then the transcript names it in a data-flow-records record newer than
+// every turn record. A record carrying "snapshot" lists every tool the
+// session used, so it does not count; one naming no tool is skipped.
+static void readCodeModeQuestion(const QList<QJsonObject> &events,
+                                 ClaudeTranscriptSnapshot &snap) {
     for (int i = events.size() - 1; i >= 0 && snap.stateDetermined; --i) {
         const QString t = events[i].value("type").toString();
         if (t == QLatin1String("assistant") || t == QLatin1String("user") ||
@@ -1086,7 +1094,11 @@ ClaudeTranscriptSnapshot ClaudeIntegration::parseTranscriptTail(
         }
         if (namesTool) break;
     }
+}
 
+// /compact and /audit: whether either command's turn is still running.
+static void readCompactAndAudit(const QList<QJsonObject> &events,
+                                ClaudeTranscriptSnapshot &snap) {
     // /compact override. The command is recorded in the transcript as a user
     // event with string content "<command-name>/compact</command-name>...".
     // Compaction completes when Claude writes another user event carrying the
@@ -1155,22 +1167,25 @@ ClaudeTranscriptSnapshot ClaudeIntegration::parseTranscriptTail(
         snap.stateDetermined = true;
     }
     snap.auditing = inAudit;
+}
 
-    // Plan mode: most recent permission-mode event in the tail decides.
-    // Claude Code records `{"type":"permission-mode","permissionMode":"plan",
-    // "sessionId":"…"}` when the user toggles plan mode; switching out
-    // writes another with permissionMode == "default" / "acceptEdits" /
-    // "bypassPermissions". Field name is permissionMode (verified against
-    // live JSONL on disk as of Claude Code v2.1.87); the pre-0.7.12 code
-    // read "mode" which never matched the real schema — see
-    // tests/features/claude_plan_mode_detection/spec.md.
-    //
-    // Important: we parse only a tail window, so a toggle that
-    // happened many turns ago can scroll off. We must NOT silently reset
-    // plan mode to false in that case — the user's last explicit toggle
-    // still stands until they toggle again. Caller passes the latched
-    // value; we override only when we actually observe a permission-mode
-    // event in the window.
+// Plan mode: most recent permission-mode event in the tail decides.
+// Claude Code records `{"type":"permission-mode","permissionMode":"plan",
+// "sessionId":"…"}` when the user toggles plan mode; switching out
+// writes another with permissionMode == "default" / "acceptEdits" /
+// "bypassPermissions". Field name is permissionMode (verified against
+// live JSONL on disk as of Claude Code v2.1.87); the pre-0.7.12 code
+// read "mode" which never matched the real schema — see
+// tests/features/claude_plan_mode_detection/spec.md.
+//
+// Important: we parse only a tail window, so a toggle that
+// happened many turns ago can scroll off. We must NOT silently reset
+// plan mode to false in that case — the user's last explicit toggle
+// still stands until they toggle again. Caller passes the latched
+// value; we override only when we actually observe a permission-mode
+// event in the window.
+static void readPlanMode(const QList<QJsonObject> &events,
+                         ClaudeTranscriptSnapshot &snap) {
     for (int i = events.size() - 1; i >= 0; --i) {
         if (events[i].value("type").toString() != QLatin1String("permission-mode"))
             continue;
@@ -1178,7 +1193,33 @@ ClaudeTranscriptSnapshot ClaudeIntegration::parseTranscriptTail(
         snap.planMode = (mode == QLatin1String("plan"));
         break;
     }
+}
 
+ClaudeTranscriptSnapshot ClaudeIntegration::parseTranscriptTail(
+        const QString &path, bool latchedPlanMode) {
+    ClaudeTranscriptSnapshot snap;
+    snap.planMode = latchedPlanMode;
+
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return snap;
+    const qint64 size = file.size();
+    qint64 window = 0;
+    const std::optional<QByteArray> tail = readFirstTailWindow(file, size, window);
+    if (!tail) return snap;
+
+    QList<QJsonObject> events = parseTailEvents(*tail);
+    if (events.isEmpty()) return snap;
+    snap.hasEvents = true;
+
+    // Each reading widens the window for itself, from the first one's size.
+    readContext(file, size, window, events, snap);
+    bool localCommandSkipped = false;
+    const QJsonObject stateEvent = findStateEventWidening(
+        file, size, window, events, localCommandSkipped);
+    readState(stateEvent, localCommandSkipped, snap);
+    readCodeModeQuestion(events, snap);
+    readCompactAndAudit(events, snap);
+    readPlanMode(events, snap);
     return snap;
 }
 

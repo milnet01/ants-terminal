@@ -103346,9 +103346,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7060] **Split parseTranscriptTail into one function per reading, each taking the events it should search.**
+- ✅ [ANTS-7060] **Split parseTranscriptTail into one function per reading, each taking the events it should search.**
   From ANTS-6665 row 740.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-05: parseTranscriptTail now calls readFirstTailWindow,
+  readContext, findStateEventWidening, readState, readCodeModeQuestion,
+  readCompactAndAudit and readPlanMode, each given the events it reads.
+  Output identical on 1,200 readings of real transcripts.
   **Layman:** Split the code that reads the end of a Claude session log into clear parts.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
