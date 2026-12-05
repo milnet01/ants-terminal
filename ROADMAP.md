@@ -86282,7 +86282,7 @@ it.
   Source: in-session-2026-08-25, found while diagnosing a user report of the terminal locking up.
   Lanes: mcp, roadmap, perf.
 
-- 📋 [ANTS-6916] **A roadmap_log write publishes the text its validating render already built, instead of rendering the project again after the commit.**
+- ✅ [ANTS-6916] **A roadmap_log write publishes the text its validating render already built, instead of rendering the project again after the commit.**
   Measured 2026-11-25 after ANTS-4681, Ants_Terminal's roadmap, one-shot
   ants-mcpd --call: a dry run 0.42 s, a real write 0.79 s. The gap is
   commit, the publishing render and the stamp's store digest; the

@@ -149,7 +149,7 @@ namespace RoadmapWrite {
                        //                          → `write_failed` (existing)
     };
 
-    // begin → mutate → dry render → commit → real render.
+    // begin → mutate → dry render → commit → publish.
     //
     // `mutate` performs the op's store writes and returns false on failure
     // (setting *error). It is a callback rather than a shape this header
@@ -196,7 +196,7 @@ failures:
 | 4b. the render would drop a bullet the store never imported | `rollback()`, `WouldDrop` — ANTS-4141's divergence guard, recorded here by ANTS-5087. Before `dryRun` returns, so a preview reports the refusal a real call would hit. |
 | 5. caller asked for `dry_run` | `rollback()`, **`Ok`** — the op's whole preview, read off `*outcome`. |
 | 6. `store.commit()` fails | `rollback()`, `StoreFailed`. |
-| 7. `render(…, {liveRoadmapPath, dryRun = false})` fails | `PublishFailed` — **the store is already committed and stays so.** |
+| 7. `RoadmapRender::publish(…)` fails — it writes the dry render's text, or renders again if the store changed after it (ANTS-6916) | `PublishFailed` — **the store is already committed and stays so.** |
 | 8. everything succeeded | **`Ok`**, store committed and file written. |
 
 **A failed `commit()` at step 6 is rolled back, and a `rollback()` that itself
@@ -675,7 +675,7 @@ replacing and once over the body it is writing — and the four outcomes are:
 | a value | — | **un-declared** — the body carried it and the write removed it; what that means is the column's own storage contract, below |
 
 The second `trailerValuesIn()` call is the whole cost, on a string already in
-memory, against § 4's per-op budget of two full render walks.
+memory, against § 4's per-op budget of a full render walk.
 
 **Un-declaring is not always clearing** (amended by ANTS-4576, 2026-08-20 —
 this section read "cleared" for all five, and only one of the five can hold
@@ -842,10 +842,11 @@ is new to this part.
 
 ## 4. RAM, latency and build cost
 
-**The added cost of a write op is two full render walks, and the file write is
+**The added cost of a write op is one full render walk, and the file write is
 not new.** `render()` is `listSections()` + `listItems()` + `readItems()` +
-`listElements()` per section, and this spec runs it twice (validate, then
-publish). The item walk was a `readItem()` per item — ANTS-3793 § 2.1.3's N+1 —
+`listElements()` per section, and this spec runs it to validate. The publish
+writes that walk's text, and walks again only when something wrote to the
+store between the commit and the publish (ANTS-6916). The item walk was a `readItem()` per item — ANTS-3793 § 2.1.3's N+1 —
 until ANTS-5087 gave it the batched reader the end of this section named as the
 remedy. `listElements()` per section is still per-section. On this project, the
 corpus's largest roadmap:
@@ -853,19 +854,19 @@ corpus's largest roadmap:
 | Term | Value (2026-08-04) |
 |---|---|
 | Items walked per render | 1,844 (`grep -cE '^- (📋\|🚧\|✅\|💭)' ROADMAP.md`) |
-| Render walks per op | 3 — the diagnostic pre-image (step 0), then validate and publish |
+| Render walks per op | 2 — the diagnostic pre-image (step 0) and the validation; the publish reuses the validation's text (ANTS-6916) |
 | Roadmap files rewritten per op | 3 — the live file plus 2 archives (`ls docs/roadmap/*.md \| wc -l` → 2) |
 | Bytes rewritten per op | ~3.1 MB (`wc -c ROADMAP.md` → 3,110,905, plus 12 KB of archives) |
 
 **The 3.1 MB rewrite is not a regression.** Today's splice path reads the whole
 file, edits a `QStringList` and writes the whole file back through `QSaveFile` —
-the same bytes. What is new is the second store walk, and the two archive files
+the same bytes. What is new is the store walk, and the two archive files
 the render rewrites whether or not they changed (`render()` stages every file it
 emits; until ANTS-5016 it had no unchanged-skip). The archives are 12 KB, so the cost is
 mtime churn rather than I/O, and it is worth naming because a `git status` after
 an unrelated `flip` will show them.
 
-**RAM is `render()`'s peak, twice — and it is not `bulletsFromStore()`'s,
+**RAM is `render()`'s peak — and it is not `bulletsFromStore()`'s,
 which is the read half's.** The walk this spec adds holds two things at once
 (`src/roadmaprender.cpp`): `QHash<qint64, RoadmapStore::ItemWrite> itemOf` over
 every renderable item, and `QHash<QString, QString> contentOf` holding the full
@@ -883,8 +884,10 @@ that is:
 Every cell is MiB, converted from the byte figure rather than relabelled from
 the MB one — 3.1 **MB** of text is 5.9 **MiB** as UTF-16, not 6.2.
 
-The two walks are sequential, not concurrent, so the peak is one walk's and not
-two. Nothing is long-lived: both hashes die with the call.
+The validation's `contentOf` is kept until the publish writes it, and
+`itemOf` dies with the walk, so the peak is one walk's. A publish that walks
+again holds the kept text beside its own walk: ~20.7 MiB. Nothing outlives the
+call.
 
 **The write transaction is held across the *validating* render only.** § 2.1's
 table is the authority and it puts `commit()` at step 6 and the publishing

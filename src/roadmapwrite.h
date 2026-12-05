@@ -138,6 +138,12 @@ void setDropFromPostImageForTest(const QString &needle);
 // it in the same case that sets it.
 void setBeforeBeginHookForTest(std::function<void()> hook);
 
+// ANTS-6916 — TEST ONLY. Runs after commitAndRender() commits and before it
+// publishes: the window in which another session's commit makes the dry
+// render's text stale. An empty function clears it. Clear it in the same case
+// that sets it.
+void setBeforePublishHookForTest(std::function<void()> hook);
+
 // ANTS-5256 — whether the render's INV-5 Layman gate REFUSES this write or
 // merely reports on it. Named rather than a trailing bool, because the call
 // site is where the exemption has to be legible: `LaymanGate::Exempt` at the
@@ -162,7 +168,7 @@ enum class DriftBasis : std::uint8_t {
     AfterMutation,
 };
 
-// begin → mutate → dry render → commit → real render.
+// begin → mutate → dry render → commit → publish.
 //
 // One function, because the ordering is INV-1 and each call site would
 // get a chance to write it differently. And the ordering is not the obvious
@@ -171,7 +177,8 @@ enum class DriftBasis : std::uint8_t {
 // of the store when the store commit then failed — the wrong direction, because
 // roadmap-data-model.md INV-3 makes the store primary. Options::dryRun is what
 // makes the right sequence expressible: validate with a dry render, commit the
-// store, publish with a real one.
+// store, publish. ANTS-6916 — the publish writes the dry render's text, and
+// renders again only if something wrote to the store after it.
 //
 // ANTS-4141 adds one step between the dry render and the commit: the
 // DIVERGENCE GUARD. The sequence above assumes the store is a superset of the

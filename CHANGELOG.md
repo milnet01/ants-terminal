@@ -43,6 +43,9 @@ for security-relevant changes.
 
 ### Changed
 
+- **Saving a roadmap change builds the roadmap text once instead of twice** (ANTS-6916)
+  A `roadmap_log` write now publishes the text its validating render already built. It renders again only if another write reached the store in between. Measured on this project's roadmap: a save took about 1.1 s instead of 1.4 s.
+
 - **A commit can no longer add a line-number citation to a spec or standard** (ANTS-3647)
   The pre-commit hook runs `tools/check-line-citations.sh`, which refuses a new `path:line` citation in `docs/specs/` or `docs/standards/` and asks for the symbol instead. Citations already there stay until their spec is next edited.
 

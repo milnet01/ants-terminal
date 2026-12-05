@@ -298,7 +298,9 @@ whole-project gate on exactly the callers this amendment exists for.
 
 **`commitAndRender` is the only production caller, and it states the scope for
 all three of its renders.** It drives three: the ANTS-4462 pre-image, the
-validating dry render, and the publishing render after the commit. The
+validating dry render, and the publish after the commit, which writes the
+validating render's text and renders again only if the store changed after it
+(ANTS-6916). The
 pre-image is skipped where the publish stamp vouches for the files (ANTS-4681). The
 pre-image gets an engaged EMPTY scope — it is a diagnostic whose output is
 thrown away except for the drift measurement, and gating it meant that on a

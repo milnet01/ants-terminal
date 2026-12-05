@@ -589,7 +589,8 @@ Listed only where behavior isn't obvious from the name.
 - `roadmapwrite` (`ants_roadmapstore_lib`) — the write seam's ordering,
   in one function because eight `roadmap_log` ops would each get a chance
   to write it differently. `commitAndRender()` is begin → mutate → **dry**
-  render → commit → real render: the render commits its own files, so
+  render → commit → publish the dry render's text (rendering again only if
+  the store changed in between, ANTS-6916): the render commits its own files, so
   validating with the real one would leave a file ahead of a store that
   then rolled back, and `Options::dryRun` is what makes the safe order
   expressible. Six outcomes, each with its own refusal code

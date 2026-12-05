@@ -2571,8 +2571,8 @@ TEST(RoadmapWriteHalf, Ants5087RenderReadsEveryItemInOneQuery) {
         ants_test::slurpFunctionBody(
             ants_test::stripComments(
                 ants_test::slurpFile(ANTS_SOURCE_DIR "/src/roadmaprender.cpp")),
-            "std::optional<Outcome> render("));
-    ASSERT_FALSE(body.empty()) << "render()'s body did not scrape";
+            "std::optional<Composition> compose("));   // ANTS-6916
+    ASSERT_FALSE(body.empty()) << "compose()'s body did not scrape";
 
     EXPECT_NE(body.find("readItems("), std::string::npos)
         << "the render reads every item of the project in one query";
@@ -4076,6 +4076,79 @@ TEST(RoadmapWriteHalf, Ants6780OneStrayPaddedIdDoesNotPad) {
             .object();
     ASSERT_TRUE(plain.value(QStringLiteral("ok")).toBool()) << dump(plain);
     EXPECT_EQ(plain.value(QStringLiteral("id")).toString(), QStringLiteral("DEMO-8"));
+}
+
+// ANTS-6916 — a write publishes the text its validating render built. A real
+// append builds the project's text as many times as its dry run does: once,
+// with no second render after the commit.
+TEST(RoadmapWriteHalf, Ants6916WritePublishesTheValidatedText) {
+    const auto dump = [](const QJsonObject &o) {
+        return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    };
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, fixture(), &projectId);
+    ASSERT_FALSE(root.isEmpty());
+
+    RemoteControl rc(nullptr);
+    // The first write stamps the file, so neither call below takes a pre-image.
+    const QJsonObject warm =
+        rc.cmdRoadmapLogAppendForTest(appendReq(root, QStringLiteral("Warm-up."))).object();
+    ASSERT_TRUE(warm.value(QStringLiteral("ok")).toBool()) << dump(warm);
+
+    QJsonObject dryReq = appendReq(root, QStringLiteral("Previewed."));
+    dryReq[QStringLiteral("dry_run")] = true;
+    int before = RoadmapRender::testing::compositions;
+    const QJsonObject dry = rc.cmdRoadmapLogAppendForTest(dryReq).object();
+    const int dryBuilds = RoadmapRender::testing::compositions - before;
+    ASSERT_TRUE(dry.value(QStringLiteral("ok")).toBool()) << dump(dry);
+
+    before = RoadmapRender::testing::compositions;
+    const QJsonObject real =
+        rc.cmdRoadmapLogAppendForTest(appendReq(root, QStringLiteral("Published."))).object();
+    const int realBuilds = RoadmapRender::testing::compositions - before;
+    ASSERT_TRUE(real.value(QStringLiteral("ok")).toBool()) << dump(real);
+
+    EXPECT_EQ(dryBuilds, 1);
+    EXPECT_EQ(realBuilds, dryBuilds) << "the publish rendered the project again";
+    EXPECT_TRUE(readAll(root + QStringLiteral("/ROADMAP.md")).contains("Published."));
+}
+
+// ANTS-6916 — the other half: another session commits between this write's
+// commit and its publish, so the text the dry render built is stale and the
+// publish renders again. The file holds both items.
+TEST(RoadmapWriteHalf, Ants6916ForeignCommitBeforePublishRendersAgain) {
+    const auto dump = [](const QJsonObject &o) {
+        return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    };
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, fixture(), &projectId);
+    ASSERT_FALSE(root.isEmpty());
+
+    RemoteControl rc(nullptr);
+    bool fired = false;
+    RoadmapWrite::setBeforePublishHookForTest([&rc, &root, &fired, &dump] {
+        RoadmapWrite::setBeforePublishHookForTest({});
+        fired = true;
+        const QJsonObject r = rc.cmdRoadmapLogAppendForTest(
+            appendReq(root, QStringLiteral("Other session."))).object();
+        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
+    });
+    const QJsonObject mine =
+        rc.cmdRoadmapLogAppendForTest(appendReq(root, QStringLiteral("This session."))).object();
+    RoadmapWrite::setBeforePublishHookForTest({});
+    ASSERT_TRUE(fired) << "the seam never ran";
+    ASSERT_TRUE(mine.value(QStringLiteral("ok")).toBool()) << dump(mine);
+
+    const QByteArray text = readAll(root + QStringLiteral("/ROADMAP.md"));
+    EXPECT_TRUE(text.contains("This session."));
+    EXPECT_TRUE(text.contains("Other session."))
+        << "the publish wrote text built before another session's commit";
 }
 
 // ANTS-6466 — a store append allocates its id and runs the duplicate check

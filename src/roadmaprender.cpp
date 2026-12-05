@@ -29,6 +29,7 @@ namespace RoadmapRender {
 
 namespace testing {
 void (*beforePublishWrite)() = nullptr;
+std::atomic<int> compositions{0};
 }  // namespace testing
 
 namespace {
@@ -562,28 +563,27 @@ std::optional<QString> legendBlock(const QString &legendText, qint64 projectId,
     return renderLegend(legendDoc.object());
 }
 
-} // namespace
+// ANTS-6483 — taken by every real render from before its first store read to
+// after its last file write. false, with *error set, on timeout.
+bool lockPublish(std::optional<ConfigWriteLock> &lock, RoadmapStore &store,
+                 qint64 projectId, QString *error) {
+    lock.emplace(QFileInfo(store.path()).absolutePath()
+                     + QStringLiteral("/roadmap-publish-%1").arg(projectId),
+                 kPublishLockTimeoutMs);
+    if (lock->acquired())
+        return true;
+    fail(error, QStringLiteral("another publish of this roadmap held its lock for "
+                               "%1 s; the roadmap file was not rewritten; re-run the render")
+                    .arg(kPublishLockTimeoutMs / 1000));
+    return false;
+}
 
-std::optional<Outcome> render(RoadmapStore &store, qint64 projectId,
-                              const QString &projectRoot, const Options &opts,
-                              QString *error, QHash<QString, QString> *contentOut) {
-    if (error)
-        error->clear();
-
-    // ANTS-6483 — held from the first store read to the last file write.
-    std::optional<ConfigWriteLock> publishLock;
-    if (!opts.dryRun) {
-        publishLock.emplace(QFileInfo(store.path()).absolutePath()
-                                + QStringLiteral("/roadmap-publish-%1").arg(projectId),
-                            kPublishLockTimeoutMs);
-        if (!publishLock->acquired()) {
-            fail(error, QStringLiteral("another publish of this roadmap held its lock for "
-                                       "%1 s; the roadmap file was not rewritten; re-run the render")
-                            .arg(kPublishLockTimeoutMs / 1000));
-            return std::nullopt;
-        }
-    }
-
+// Reads the store and builds every file's text; opens no file. A gate failure
+// returns engaged, with gateFailures set and no text.
+std::optional<Composition> compose(RoadmapStore &store, qint64 projectId,
+                                   const QString &projectRoot, const Options &opts,
+                                   QString *error) {
+    ++testing::compositions;
     // ANTS-4803 — only the per-ITEM emission differs between dialects.
     const bool passHeadings =
         opts.dialect == QLatin1String("pass-headings");
@@ -669,7 +669,7 @@ std::optional<Outcome> render(RoadmapStore &store, qint64 projectId,
     if (!out.gateFailures.isEmpty()) {
         std::sort(out.gateFailures.begin(), out.gateFailures.end());
         out.itemsRendered = int(itemOf.size());
-        return out;   // engaged, filesWritten empty — INV-5
+        return Composition{out, {}, {}, {}};   // engaged, no text — INV-5
     }
 
     // § 2.2 — document order is sectionOrderLess()'s (position, slug), now
@@ -836,10 +836,18 @@ std::optional<Outcome> render(RoadmapStore &store, qint64 projectId,
         contentOf.insert(path, text);
     }
 
-    // ANTS-4462 / ANTS-4465 — before the write phase, so a dry render (which
-    // returns two lines below) hands back the same bytes a real one would.
-    if (contentOut)
-        *contentOut = contentOf;
+    return Composition{out, fileOrder, contentOf, liveAbs};
+}
+
+// Writes what compose() built: each file whose bytes changed, then the publish
+// stamp. Under dryRun it only reports which files it would write.
+std::optional<Outcome> writeComposition(RoadmapStore &store, qint64 projectId,
+                                        const Options &opts, const Composition &c,
+                                        QString *error) {
+    Outcome out = c.outcome;
+    const QStringList &fileOrder = c.fileOrder;
+    const QHash<QString, QString> &contentOf = c.contentOf;
+    const QString &liveAbs = c.liveAbs;
 
     if (!opts.dryRun && testing::beforePublishWrite)
         testing::beforePublishWrite();
@@ -909,6 +917,68 @@ std::optional<Outcome> render(RoadmapStore &store, qint64 projectId,
     if (contentOf.contains(liveAbs))
         writePublishStamp(liveAbs, contentOf, store.contentDigest(projectId));
     return out;
+}
+
+// ANTS-6916 — whether `built` still says what the store says: nothing was
+// written since `builtAt` was read, and each file resolves, its folders
+// created now, to the path the dry render chose without creating them.
+bool stillCurrent(RoadmapStore &store, const QString &projectRoot,
+                  const Composition &built,
+                  const std::optional<RoadmapStore::WriteMark> &builtAt) {
+    const auto now = builtAt ? store.writeMark() : std::nullopt;
+    if (!now || *now != *builtAt)
+        return false;
+    for (const QString &path : built.fileOrder) {
+        QString abs;
+        if (!resolveUnderRoot(projectRoot, path, true, &abs, nullptr) || abs != path)
+            return false;
+    }
+    return true;
+}
+
+} // namespace
+
+std::optional<Outcome> render(RoadmapStore &store, qint64 projectId,
+                              const QString &projectRoot, const Options &opts,
+                              QString *error, QHash<QString, QString> *contentOut,
+                              Composition *compositionOut) {
+    if (error)
+        error->clear();
+    std::optional<ConfigWriteLock> publishLock;
+    if (!opts.dryRun && !lockPublish(publishLock, store, projectId, error))
+        return std::nullopt;
+    const auto c = compose(store, projectId, projectRoot, opts, error);
+    if (!c)
+        return std::nullopt;
+    if (!c->outcome.gateFailures.isEmpty())
+        return c->outcome;   // engaged, filesWritten empty — INV-5
+    // ANTS-4462 / ANTS-4465 — before the write phase, so a dry render hands
+    // back the same bytes a real one would.
+    if (contentOut)
+        *contentOut = c->contentOf;
+    if (compositionOut)
+        *compositionOut = *c;
+    return writeComposition(store, projectId, opts, *c, error);
+}
+
+std::optional<Outcome> publish(RoadmapStore &store, qint64 projectId,
+                               const QString &projectRoot, const Options &opts,
+                               const Composition &built,
+                               const std::optional<RoadmapStore::WriteMark> &builtAt,
+                               QString *error) {
+    if (error)
+        error->clear();
+    std::optional<ConfigWriteLock> publishLock;
+    if (!lockPublish(publishLock, store, projectId, error))
+        return std::nullopt;
+    if (stillCurrent(store, projectRoot, built, builtAt))
+        return writeComposition(store, projectId, opts, built, error);
+    const auto fresh = compose(store, projectId, projectRoot, opts, error);
+    if (!fresh)
+        return std::nullopt;
+    if (!fresh->outcome.gateFailures.isEmpty())
+        return fresh->outcome;
+    return writeComposition(store, projectId, opts, *fresh, error);
 }
 
 std::optional<QString> resolveLivePath(const QString &projectRoot,

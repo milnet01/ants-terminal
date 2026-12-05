@@ -444,6 +444,13 @@ public:
     // by the renderer. nullopt on an SQL error.
     std::optional<QByteArray> contentDigest(qint64 projectId,
                                             QString *error = nullptr) const;
+    // ANTS-6916 — moves whenever the store may have changed: PRAGMA
+    // data_version for another connection's commit, total_changes() for a row
+    // this connection wrote (data_version ignores those, and one process
+    // shares one connection). Two equal readings mean nothing was written in
+    // between. nullopt on an SQL error.
+    using WriteMark = std::pair<qint64, qint64>;
+    std::optional<WriteMark> writeMark(QString *error = nullptr) const;
     // ANTS-4079 § 2.6 — make one item's CONVERTED rows match `body`. Its
     // specified-by rows are replaced by the body's Spec: paths. A relates-to row
     // touching it is kept while either endpoint's body declares the pair and

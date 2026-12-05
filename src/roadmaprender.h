@@ -25,6 +25,7 @@
 #include <QSet>          // ANTS-4628 — Options::gateScope
 #include <QString>
 #include <QStringList>
+#include <atomic>
 #include <optional>
 
 namespace RoadmapRender {
@@ -286,6 +287,17 @@ bool isOpen(const QString &status);
 // store's records disagreed with the rendered file they are defined against.
 QString passBlockText(const RoadmapStore::ItemWrite &it);
 
+// ANTS-6916 — the text a render built, before any file is written: the
+// Outcome so far, each file's path in write order, its text, and the live
+// file's path. render() hands it back so a write can publish it later without
+// building it again.
+struct Composition {
+    Outcome outcome;
+    QStringList fileOrder;
+    QHash<QString, QString> contentOf;
+    QString liveAbs;
+};
+
 // nullopt is reserved for failures BEFORE the commit phase — SQL errors, a
 // render error, a path refusal — where there is genuinely nothing to report.
 // A gate failure and a partial commit both return an ENGAGED Outcome, because
@@ -304,11 +316,27 @@ QString passBlockText(const RoadmapStore::ItemWrite &it);
 // leave the older picture on disk. The lock file sits in the store's folder,
 // never in the project. On timeout the render refuses (nullopt), and the
 // caller's "re-run the render" path applies. A dry render takes no lock.
+//
+// `compositionOut`, when given, receives what `contentOut` does and the rest
+// of the Composition, on the same returns.
 inline constexpr int kPublishLockTimeoutMs = 10000;
 std::optional<Outcome> render(RoadmapStore &store, qint64 projectId,
                               const QString &projectRoot, const Options &opts,
                               QString *error = nullptr,
-                              QHash<QString, QString> *contentOut = nullptr);
+                              QHash<QString, QString> *contentOut = nullptr,
+                              Composition *compositionOut = nullptr);
+
+// ANTS-6916 — a real render that writes `built`, a dry render's Composition,
+// instead of building the text again. Under the publish lock it checks that
+// `builtAt`, RoadmapStore::writeMark() read in the same write transaction as
+// the dry render, still holds; if anything was written since, or `builtAt` is
+// nullopt, it renders afresh as render() would. `opts` is the dry render's
+// with dryRun false. Returns as render() does.
+std::optional<Outcome> publish(RoadmapStore &store, qint64 projectId,
+                               const QString &projectRoot, const Options &opts,
+                               const Composition &built,
+                               const std::optional<RoadmapStore::WriteMark> &builtAt,
+                               QString *error = nullptr);
 
 // ANTS-5381 — what the last committed render of a live roadmap file published:
 // the file's SHA-256 and the project's RoadmapStore::contentDigest() at that
@@ -346,6 +374,9 @@ namespace testing {
 // Called by a real render after its store reads and before its file writes;
 // null in production.
 extern void (*beforePublishWrite)();
+// ANTS-6916 — how many times this process has built a project's text from the
+// store. Tests compare it across calls; nothing in production reads it.
+extern std::atomic<int> compositions;
 }  // namespace testing
 
 } // namespace RoadmapRender

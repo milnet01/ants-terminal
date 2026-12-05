@@ -1797,6 +1797,22 @@ std::optional<int> RoadmapStore::unresolvedEdgeCount(const QString &type,
     return q.value(0).toInt();
 }
 
+std::optional<RoadmapStore::WriteMark> RoadmapStore::writeMark(QString *error) const {
+    QSqlQuery version(const_cast<QSqlDatabase &>(m_db));
+    QSqlQuery changes(const_cast<QSqlDatabase &>(m_db));
+    if (!version.exec(QStringLiteral("PRAGMA data_version")) || !version.next()) {
+        if (error)
+            *error = lastErr(version);
+        return std::nullopt;
+    }
+    if (!changes.exec(QStringLiteral("SELECT total_changes()")) || !changes.next()) {
+        if (error)
+            *error = lastErr(changes);
+        return std::nullopt;
+    }
+    return WriteMark{version.value(0).toLongLong(), changes.value(0).toLongLong()};
+}
+
 std::optional<QByteArray> RoadmapStore::contentDigest(qint64 projectId,
                                                       QString *error) const {
     // SELECT * so a column added later is covered without touching this. A

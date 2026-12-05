@@ -32,6 +32,8 @@ QString g_dropFromPostImage;
 
 // ANTS-6729 — see setBeforeBeginHookForTest(). Never set outside a test.
 std::function<void()> g_beforeBeginHook;
+// ANTS-6916 — see setBeforePublishHookForTest(). Never set outside a test.
+std::function<void()> g_beforePublishHook;
 
 // Removes every post-image line containing g_dropFromPostImage, so a test can
 // make the render look as if it would drop the file's text. A no-op outside
@@ -582,6 +584,7 @@ QString wouldDropRefusal(const QStringList &dropped) {
 void setForcePostMutateFailForTest(bool on) { g_forcePostMutateFail = on; }
 void setDropFromPostImageForTest(const QString &needle) { g_dropFromPostImage = needle; }
 void setBeforeBeginHookForTest(std::function<void()> hook) { g_beforeBeginHook = std::move(hook); }
+void setBeforePublishHookForTest(std::function<void()> hook) { g_beforePublishHook = std::move(hook); }
 
 
 // ANTS-4803 — publish in the dialect the project was MIGRATED FROM, read from
@@ -857,8 +860,10 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
     // is measured against THIS render, the one that will replace the file, and
     // REPLACES step 0's measurement (which that path skipped).
     QHash<QString, QString> postImage;
+    RoadmapRender::Composition built;   // ANTS-6916 — what step 8 publishes
     const auto dry = RoadmapRender::render(store, projectId, projectRoot, opts, error,
-                                           measureBefore && !stamped ? nullptr : &postImage);
+                                           measureBefore && !stamped ? nullptr : &postImage,
+                                           &built);
     if (!dry)
         return rollbackAndReturn(Result::RenderFailed);
     if (!measureBefore && !postImage.isEmpty()) {
@@ -925,6 +930,13 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
         return rollbackAndReturn(Result::StoreFailed);
     }
 
+    // ANTS-6916 — read inside the write transaction, after this write's own
+    // rows, where no other connection can commit; an equal reading at the
+    // publish proves the store still holds what the dry render built. Read
+    // after the commit, another session's commit could land first and pass
+    // for this one's.
+    const auto builtAt = store.writeMark();
+
     // Step 7 — commit the store.
     if (!store.commit(error))
         return rollbackAndReturn(Result::StoreFailed);
@@ -933,12 +945,16 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
     // render below, the only copy of a `lost` line is whatever was kept here.
     keptBackups = keepDiscarded(drift.lostFiles);
 
-    // Step 8 — publish. The store is committed from here on and STAYS so on
-    // failure: see the header for why leaving the file stale-behind is the
-    // deliberate answer rather than a gap.
+    // Step 8 — publish the dry render's text; RoadmapRender::publish()
+    // renders again only if another session committed since (ANTS-6916). The
+    // store is committed from here on and STAYS so on failure: see the header
+    // for why leaving the file stale-behind is the deliberate answer rather
+    // than a gap.
+    if (const auto hook = g_beforePublishHook)
+        hook();
     opts.dryRun = false;
-    const auto published =
-        RoadmapRender::render(store, projectId, projectRoot, opts, error);
+    const auto published = RoadmapRender::publish(store, projectId, projectRoot, opts,
+                                                  built, builtAt, error);
     if (published)
         reportOutcome(*published);
     if (!published || !published->committed) {
