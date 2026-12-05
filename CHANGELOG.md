@@ -303,7 +303,7 @@ for security-relevant changes.
   The transcript viewer puts a line break between the text parts of a
   user message.
 
-- **CI caches its apt packages with `awalsh128/cache-apt-pkgs-action` v2.0.1** (ANTS-6932, ANTS-7247)
+- **CI caches its apt packages with `awalsh128/cache-apt-pkgs-action` v2.0.3** (ANTS-6932, ANTS-7247, ANTS-7853)
 
 - **Every reader of a process's `/proc` stat line now goes through one shared helper** (ANTS-6439)
 

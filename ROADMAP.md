@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7852 -->
+<!-- ants-roadmap-id-high-water: ANTS=7853 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -81959,6 +81959,17 @@ in each bullet, not just the reporter's symptom.
   **Layman:** The automatic weekly check failed because a tool our online build uses had a newer, safer version; we now use it.
   Kind: chore.
   Source: ants-projects-hub-website message 2794, 2026-12-03.
+  Lanes: ci.
+
+- ✅ [ANTS-7853] **CI pins awalsh128/cache-apt-pkgs-action v2.0.3, so the scheduled release audit passes.**
+  The 2026-12-05 scheduled Release audit (run 47539217187, on 5893ec55)
+  failed its dependency-pin step: v2.0.2 and v2.0.3 were released
+  2026-12-04 and ci.yml pinned v2.0.1 at four steps with no ledger row.
+  Both are bug fixes (dpkg environment for restored maintainer scripts;
+  quieter job log). Shipped 2026-12-05; pin check passes locally.
+  **Layman:** The automatic weekly check failed because a tool our online build uses had a newer version; we now use it.
+  Kind: chore.
+  Source: ants-projects-hub-website message 2907, 2026-12-05.
   Lanes: ci.
 
 ### 🔌 Ants-MCP feedback from CC sessions — 2026-08-14 triage
