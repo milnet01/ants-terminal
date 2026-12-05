@@ -103374,7 +103374,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7065] **Split source_scrapes' scanPython into a small class with one method per Python path form.**
+- ✅ [ANTS-7065] **Split source_scrapes' scanPython into a small class with one method per Python path form.**
   From ANTS-6667 row 1081: Path join, os.path join, glob/walk, getsource, assignment.
   full-review-2026-12-03 (HEAD 6e46ef65): still holds — F462 —
   src/sourcescrapes.cpp:897 — `scanPython`'s loop (893–995) is where the
@@ -103382,6 +103382,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   `textLocals`) is cleared in two separate branches (902–904 and 907–910).
   - `join` and `osJoin` repeat the same.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-05: scanPython builds a PythonScan, with one method
+  per path form and the shared patterns built once in
+  pythonPathPatterns(). source_scrapes output identical on 21 projects.
   **Layman:** Break up the code that finds which Python tests read which files.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
