@@ -21,7 +21,7 @@ got `ANTS-0001` instead of a project-shaped prefix) + idea B (`dry_run`).
   ANTS-3492 a digit-led prefix is fine *if* it contains a letter (`3D_E`);
   only a letter-free prefix is rejected. On `op:append` and
   `op:append_batch` alike, the refusal echoes the value through
-  `ceSanitiseEcho`: control characters become `?` and the echo stops at
+  `sanitiseEcho`: control characters become `?` and the echo stops at
   64 characters. *Test:* `roadmap_log_prefix.Inv3RefusalEchoIsSanitisedOnBothOps`
 - **INV-4** — `dry_run:true` on `op:append` returns
   `{ok:true, dry_run:true, would_be_id, bullet, line}` and leaves

@@ -1167,7 +1167,7 @@ auto RemoteControl::RoadmapQueryCall::parseStatus() -> std::optional<QJsonDocume
     }
     if (badStatus) {
         // ANTS-3698 — status or its alias.
-        const QString verbatim = rcdetail::ceSanitiseEcho(unknownStatus);
+        const QString verbatim = rcdetail::sanitiseEcho(unknownStatus);
         out["ok"] = false;
         out["error"] = QStringLiteral("unknown status filter: %1").arg(verbatim);
         out["code"] = QStringLiteral("bad_status");
@@ -1246,7 +1246,7 @@ auto RemoteControl::RoadmapQueryCall::parseTextFilters() -> std::optional<QJsonD
     // a fix rather than a convenience. Both together refuse (ANTS-6365).
     QJsonValue queryVal = req.value(QStringLiteral("query"));
     if (queryVal.isUndefined()) queryVal = req.value(QStringLiteral("q"));
-    queryArg = rcdetail::ceSanitiseEcho(queryVal.toString().trimmed(), 200);
+    queryArg = rcdetail::sanitiseEcho(queryVal.toString().trimmed(), 200);
     // ANTS-4367 — narrowing knobs for `query`. `regex` wins when both are
     // sent (it is the more explicit request); `whole_word` is the cheap one a
     // caller reaches for without composing a pattern.
@@ -1293,7 +1293,7 @@ auto RemoteControl::RoadmapQueryCall::parseTextFilters() -> std::optional<QJsonD
     // case-insensitively. Same matcher as `query`, so the two read alike.
     // ANTS-6641 — and the same 200-char cap and control-byte scrub, so its
     // echo is as safe as `query`'s.
-    bodyMatchArg = rcdetail::ceSanitiseEcho(
+    bodyMatchArg = rcdetail::sanitiseEcho(
         req.value(QStringLiteral("body_match")).toString(), 200);
     bodyMatchActive = !bodyMatchArg.isEmpty();
     bodyMatchMode =
@@ -1414,7 +1414,7 @@ auto RemoteControl::RoadmapQueryCall::parseKind() -> std::optional<QJsonDocument
     if (!kindArg.isEmpty()) {
         // The status / id echoes' hygiene, so a stray value cannot smuggle
         // ANSI bytes into the refusal.
-        kindArg = rcdetail::ceSanitiseEcho(kindArg);
+        kindArg = rcdetail::sanitiseEcho(kindArg);
         const QString folded = kindArg.toLower();
         if (!kAcceptedKinds.contains(folded)) {
             out["ok"]       = false;
@@ -1482,7 +1482,7 @@ auto RemoteControl::RoadmapQueryCall::parseSource() -> std::optional<QJsonDocume
         for (QString one : raw) {
             one = one.trimmed();
             if (one.isEmpty()) continue;   // an empty prefix matches everything
-            sourceArgs << rcdetail::ceSanitiseEcho(one).toLower();
+            sourceArgs << rcdetail::sanitiseEcho(one).toLower();
         }
         // Present but empty after scrubbing: refuse rather than return the FULL
         // set, which reads as "everything came from there" and cannot be told
@@ -1525,7 +1525,7 @@ auto RemoteControl::RoadmapQueryCall::parseIdSelectors() -> std::optional<QJsonD
     // the section= contract (ANTS-1524). 64-byte + control-char hygiene
     // matches bad_status / bad_section so a stray id can't smuggle
     // ANSI/control bytes into the echoed envelope.
-    idArg = rcdetail::ceSanitiseEcho(req.value(QStringLiteral("id")).toString());
+    idArg = rcdetail::sanitiseEcho(req.value(QStringLiteral("id")).toString());
 
     // ANTS-3402 — opt-in higher body cap for a TARGETED id/ids fetch. The
     // list default stays kRoadmapQueryBodyCap; an ids[] fetch may raise it
@@ -1605,7 +1605,7 @@ auto RemoteControl::RoadmapQueryCall::parseIdSelectors() -> std::optional<QJsonD
         }
         for (const auto &v : arr) {
             if (!v.isString()) continue;  // skip non-string elements
-            const QString s = rcdetail::ceSanitiseEcho(v.toString());
+            const QString s = rcdetail::sanitiseEcho(v.toString());
             if (s.isEmpty()) continue;
             if (!idsArg.contains(s)) {
                 idsArg.append(s);
@@ -1801,7 +1801,7 @@ auto RemoteControl::RoadmapQueryCall::parseMode() -> std::optional<QJsonDocument
                                         QStringLiteral("ledger") };  // ANTS-5516
     if (!kModes.contains(mode)) {
         const QString verbatim =
-            rcdetail::ceSanitiseEcho(req.value(QStringLiteral("mode")).toString());
+            rcdetail::sanitiseEcho(req.value(QStringLiteral("mode")).toString());
         out["ok"] = false;
         out["error"] = QStringLiteral("unknown mode: %1").arg(verbatim);
         out["code"] = QStringLiteral("bad_mode");
@@ -3342,7 +3342,7 @@ auto RemoteControl::RoadmapQueryCall::sectionOrVersion() -> QJsonDocument {
     }
     if (!sec) {
         // ANTS-1287-INV-10 — bad_section, hygiene parity with INV-11.
-        const QString verbatim = rcdetail::ceSanitiseEcho(section);
+        const QString verbatim = rcdetail::sanitiseEcho(section);
         // ANTS-1524 — distinguish off-case slug from genuinely
         // unknown slug. Slugs are canonically lowercase; an
         // LLM caller that passed "Performance" instead of

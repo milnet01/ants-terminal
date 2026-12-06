@@ -74,8 +74,8 @@ TEST(roadmap_query_section_index, Inv2UnknownModeRejected) {
            "INV-2: unknown-mode error message present");
     // The bad_mode block scrubs the user's input with the shared helper
     // bad_status and bad_section use (ANTS-6240) before echoing it.
-    expect(contains(cpp, "ceSanitiseEcho(req.value(QStringLiteral(\"mode\"))"),
-           "INV-2: mode echo goes through ceSanitiseEcho");
+    expect(contains(cpp, "sanitiseEcho(req.value(QStringLiteral(\"mode\"))"),
+           "INV-2: mode echo goes through sanitiseEcho");
     EXPECT_EQ(0, expect_failures());
 }
 

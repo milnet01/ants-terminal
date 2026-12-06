@@ -103469,7 +103469,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7076] **Rename ceSanitiseEcho to a neutral sanitiseEcho across the roadmap, cold-eyes and session_memory verbs.**
+- ✅ [ANTS-7076] **Rename ceSanitiseEcho to a neutral sanitiseEcho across the roadmap, cold-eyes and session_memory verbs.**
   From ANTS-6676 row 927; about 37 call sites and 6 tests. ANTS-6262 recorded that the name stays, so it waits on the user.
   2026-11-29: the user picked the rename, overriding ANTS-6262's
   keep-the-name record.

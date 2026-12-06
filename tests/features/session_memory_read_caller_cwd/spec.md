@@ -35,7 +35,7 @@ gate by op: reads honour `caller_cwd` directly; writes keep RcGate.
   and "is not a directory" for a file (ANTS-6639).
 - **Regression (ANTS-6639) / echo hygiene.** The caller_cwd echoed in
   session_memory's and project_layout's `cwd_bad` error goes through
-  `ceSanitiseEcho`: a control character becomes `?`. (ReadRefusalsRun)
+  `sanitiseEcho`: a control character becomes `?`. (ReadRefusalsRun)
 - **INV-6 / Contract registry includes session_memory as Required.**
   `callerCwdContractFor("session_memory")` returns `Required` so
   dispatcher refuses empty `caller_cwd` upstream. Source anchor:

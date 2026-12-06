@@ -28,7 +28,7 @@ namespace rcdetail {
 // not bytes; 64 by default) + substitute control characters with '?'. Also
 // session_memory's echo (ANTS-1283 INV-12) and every roadmap_query echo
 // (ANTS-6240).
-QString ceSanitiseEcho(const QString &raw, int cap) {
+QString sanitiseEcho(const QString &raw, int cap) {
     QString verbatim = raw;
     verbatim.truncate(cap);
     QString out;
@@ -59,7 +59,7 @@ QJsonArray ceLaneArrayToJson(const QList<ColdEyesEngine::Lane> &lanes) {
 using namespace rcdetail;  // ANTS-3833
 
 // ANTS-6639, ANTS-6991 — a caller path or ad-hoc lane name echoed back goes
-// through ceSanitiseEcho, with room for a whole path.
+// through sanitiseEcho, with room for a whole path.
 constexpr int kPathEchoCap = 256;
 
 QJsonDocument RemoteControl::cmdColdEyesPartition(const QJsonObject &req) {
@@ -79,7 +79,7 @@ QJsonDocument RemoteControl::cmdColdEyesPartition(const QJsonObject &req) {
             QStringLiteral("bad_scope"),
             QStringLiteral("cold_eyes_partition: scope must be one of "
                            "\"default\", \"docs_only\", \"contracts_only\""));
-        err["echo"] = ceSanitiseEcho(scopeRaw);
+        err["echo"] = sanitiseEcho(scopeRaw);
         return QJsonDocument(err);
     }
 
@@ -232,7 +232,7 @@ QJsonDocument RemoteControl::cmdColdEyesBrief(const QJsonObject &req) {
                 if (pc.bad) {
                     QJsonObject rej;
                     rej[QStringLiteral("path")]   =
-                        ceSanitiseEcho(d, kPathEchoCap);  // ANTS-6991
+                        sanitiseEcho(d, kPathEchoCap);  // ANTS-6991
                     rej[QStringLiteral("reason")] =
                         pc.err.value(QStringLiteral("error")).toString();
                     rejectedDocPaths.append(rej);
@@ -244,7 +244,7 @@ QJsonDocument RemoteControl::cmdColdEyesBrief(const QJsonObject &req) {
                 if (pc.resolved.isEmpty()) {
                     QJsonObject rej;
                     rej[QStringLiteral("path")]   =
-                        ceSanitiseEcho(d, kPathEchoCap);  // ANTS-6991
+                        sanitiseEcho(d, kPathEchoCap);  // ANTS-6991
                     rej[QStringLiteral("reason")] = QStringLiteral(
                         "cold_eyes_brief: \"doc_paths\" no such file");
                     rejectedDocPaths.append(rej);
@@ -258,7 +258,7 @@ QJsonDocument RemoteControl::cmdColdEyesBrief(const QJsonObject &req) {
             }
         }
         if (!adhoc.docPaths.isEmpty()) {
-            adhoc.name    = ceSanitiseEcho(laneName, kPathEchoCap);
+            adhoc.name    = sanitiseEcho(laneName, kPathEchoCap);
             adhoc.summary = QStringLiteral(
                 "Ad-hoc lane (caller-supplied doc_paths).");
             match = &adhoc;
@@ -269,7 +269,7 @@ QJsonDocument RemoteControl::cmdColdEyesBrief(const QJsonObject &req) {
             QStringLiteral("not_found"),
             QStringLiteral("cold_eyes_brief: no such lane (and no "
                            "doc_paths[] override supplied)"));
-        err["echo"] = ceSanitiseEcho(laneNameRaw);
+        err["echo"] = sanitiseEcho(laneNameRaw);
         // List known lanes so the caller can recover without a
         // second round-trip to cold_eyes_partition.
         QJsonArray known;
@@ -425,7 +425,7 @@ static QJsonObject smErr(const QString &code, const QString &msg,
                          const QString &opStr, const QString &keyEcho) {
     QJsonObject o = mcp::refusal(code, msg);
     if (!opStr.isEmpty())   o["op"]   = opStr;
-    if (!keyEcho.isEmpty()) o["echo"] = ceSanitiseEcho(keyEcho);
+    if (!keyEcho.isEmpty()) o["echo"] = sanitiseEcho(keyEcho);
     return o;
 }
 
@@ -500,7 +500,7 @@ QJsonDocument RemoteControl::cmdSessionMemory(const QJsonObject &req) {
             QJsonObject env = smErr(
                 QStringLiteral("cwd_bad"),
                 QStringLiteral("session_memory: caller_cwd \"%1\" %2")
-                    .arg(ceSanitiseEcho(rawCaller, kPathEchoCap),
+                    .arg(sanitiseEcho(rawCaller, kPathEchoCap),
                          dir == CallerDir::Missing
                         ? QStringLiteral("does not exist")
                         : QStringLiteral("is not a directory")),
@@ -789,7 +789,7 @@ QJsonDocument RemoteControl::cmdProjectLayout(const QJsonObject &req) {
         QJsonObject env;
         env["ok"]    = false;
         env["error"] = QStringLiteral("project_layout: caller_cwd \"%1\" %2")
-            .arg(ceSanitiseEcho(rawCaller, kPathEchoCap),
+            .arg(sanitiseEcho(rawCaller, kPathEchoCap),
                  dir == CallerDir::Missing
                      ? QStringLiteral("does not exist")
                      : QStringLiteral("is not a directory"));
@@ -1096,7 +1096,7 @@ QJsonDocument RemoteControl::cmdTestResults(const QJsonObject &req) {
         return QJsonDocument(mcp::refusal(
             QStringLiteral("detail_not_found"),
             QStringLiteral("test_results: \"%1\" not in failing_tests[]")
-                .arg(ceSanitiseEcho(detail))));
+                .arg(sanitiseEcho(detail))));
     }
     QJsonObject env = TestResCache::toJsonWire(*loaded);
     env["ok"] = true;

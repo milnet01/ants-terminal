@@ -58,5 +58,5 @@ itself on a scratch root:
   `4294967297`) refuses `bad_args`; it is never recorded as exit 0.
   (Ants6639NonIntegerExitCodeRefused)
 - The `detail` echoed in a `detail_not_found` error goes through
-  `ceSanitiseEcho`: control characters become `?`.
+  `sanitiseEcho`: control characters become `?`.
   (Ants6639DetailEchoIsSanitised)

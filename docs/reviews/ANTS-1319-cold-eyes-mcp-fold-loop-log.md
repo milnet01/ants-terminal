@@ -65,3 +65,7 @@ Re-read after Loop 1 fixes:
   cap). Acceptable.
 
 Status: **CLEAN**. Ready to implement.
+
+### Correction (2026-12-06)
+
+Correction, no review loop; no reviewer dispatched. ANTS-7076 renamed the shared echo helper ceSanitiseEcho to sanitiseEcho; the spec now cites the new name. No clause changed.

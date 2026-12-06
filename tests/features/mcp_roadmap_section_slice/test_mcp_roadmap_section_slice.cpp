@@ -103,8 +103,8 @@ TEST(McpRoadmapSectionSlice, SectionEchoHygieneMatchesInv11) {
     // 600 to 1500 in ANTS-1524 for the bad_case branch that sits between.
     const size_t windowStart = pos > 1500 ? pos - 1500 : 0;
     const std::string region = rc.substr(windowStart, pos - windowStart);
-    EXPECT_NE(region.find("ceSanitiseEcho(section)"), std::string::npos)
-        << "section echo does not go through ceSanitiseEcho";
+    EXPECT_NE(region.find("sanitiseEcho(section)"), std::string::npos)
+        << "section echo does not go through sanitiseEcho";
 }
 
 // REG-6

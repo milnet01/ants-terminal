@@ -2760,7 +2760,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
                 return rlErr(QStringLiteral("bad_args"),
                     QStringLiteral("roadmap_log: `before_id` \"%1\" is not filed "
                                    "in section \"%2\"; nothing was written")
-                        .arg(rcdetail::ceSanitiseEcho(beforeId), section));
+                        .arg(rcdetail::sanitiseEcho(beforeId), section));
             beforePk = place->pk;
         }
     }

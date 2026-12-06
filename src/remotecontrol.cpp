@@ -731,7 +731,7 @@ std::optional<QJsonDocument> rlValidateIdPrefix(const QString &arg,
     return rlErr(QStringLiteral("bad_args"),
         QStringLiteral("roadmap_log: %1 \"%2\" must contain a letter and be "
                        "1-16 chars of [A-Za-z0-9_-] (e.g. ANTS, 3D_E)")
-            .arg(label, ceSanitiseEcho(arg)));
+            .arg(label, sanitiseEcho(arg)));
 }
 
 // ANTS-2076 — project-default counter-ID prefix derived from the

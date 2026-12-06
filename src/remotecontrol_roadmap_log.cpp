@@ -274,7 +274,7 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
             return rlErr(QStringLiteral("bad_args"),
                 QStringLiteral("roadmap_log: `before_id` \"%1\" is not filed "
                                "in section \"%2\"; nothing was written")
-                    .arg(rcdetail::ceSanitiseEcho(beforeId), section));
+                    .arg(rcdetail::sanitiseEcho(beforeId), section));
         beforePk = place->pk;
     }
 
@@ -598,7 +598,7 @@ QJsonObject rlSectionSlugRefusal(const QVector<RoadmapIndex::Section> &index,
                                  const QString &what, const QString &given) {
     // Sanitise the echo as cmdRoadmapQuery does, so we don't reflect
     // arbitrary bytes through the response.
-    const QString verbatim = ceSanitiseEcho(given);
+    const QString verbatim = sanitiseEcho(given);
     // ANTS-1524 — bad_case parity with cmdRoadmapQuery so a caller that
     // case-mangled the slug gets a loud refusal with the canonical form
     // instead of a silent-miss bad_section.
@@ -789,7 +789,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
     if (statusEmoji == status) {
         return rlErr(QStringLiteral("bad_status"),
             QStringLiteral("roadmap_log: unknown status \"%1\" — expected %2")
-                .arg(rcdetail::ceSanitiseEcho(status),
+                .arg(rcdetail::sanitiseEcho(status),
                      rcStatusWords().join(QStringLiteral(" / "))));
     }
 
@@ -799,7 +799,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
         return rlErr(QStringLiteral("bad_kind"),
             QStringLiteral("roadmap_log: unknown kind \"%1\" — see "
                            "docs/standards/roadmap-format.md § 3.5.3 "
-                           "for recognised values").arg(rcdetail::ceSanitiseEcho(kind)));
+                           "for recognised values").arg(rcdetail::sanitiseEcho(kind)));
     }
 
     if (!located.ok())
@@ -875,7 +875,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
                                "shape: it must contain a letter (a bare "
                                "number is indistinguishable from a counter "
                                "ID). A leading digit is fine — 3D_E-0682")
-                    .arg(rcdetail::ceSanitiseEcho(stableId)));
+                    .arg(rcdetail::sanitiseEcho(stableId)));
         }
         QString declCode;   // ANTS-3771 § 2.3 — rlDeclaredIdRefusal()'s doc
         const QString declMsg = rcdetail::rlDeclaredIdRefusal(
@@ -1882,7 +1882,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
                                "synonyms also accepted: done/complete/completed "
                                "→ shipped, wip/in_progress → in-progress, "
                                "todo/open → planned, maybe/idea → considered")
-                    .arg(rcdetail::ceSanitiseEcho(toStatus),
+                    .arg(rcdetail::sanitiseEcho(toStatus),
                          rcStatusWords().join(QStringLiteral(" / ")),
                          rcStatusGlyphs().join(QLatin1Char('/'))));
         }

@@ -264,10 +264,10 @@ TEST(mcp_roadmap_status_filter, Inv11ErrorMessageHygiene) {
     const std::string cpp = ants_test::slurpRemoteControl();
     expect(contains(cpp, "ANTS-1247-INV-11"),
            "INV-11 anchor comment present");
-    // ANTS-6240 — the cap and the '?' substitution live in ceSanitiseEcho,
+    // ANTS-6240 — the cap and the '?' substitution live in sanitiseEcho,
     // whose behaviour McpColdEyes.EchoHygieneMatchesInv11 tests.
-    expect(contains(cpp, "ceSanitiseEcho(unknownStatus)"),
-           "INV-11: status echo goes through ceSanitiseEcho");
+    expect(contains(cpp, "sanitiseEcho(unknownStatus)"),
+           "INV-11: status echo goes through sanitiseEcho");
     EXPECT_EQ(0, expect_failures());
 }
 

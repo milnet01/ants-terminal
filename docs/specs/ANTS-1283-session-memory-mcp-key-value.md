@@ -264,7 +264,7 @@ empty store — the next `set` will overwrite with a clean state. INV-11.
 - **INV-12** — echo hygiene. Any user-supplied string echoed back in an
   error response is first truncated to 64 chars and has control
   characters (`< 0x20`) replaced with `?`. Mirrors the ANTS-1319
-  `ceSanitiseEcho` helper.
+  `sanitiseEcho` helper.
 
 - **INV-13** — cwd override path validation. When `cwd` is provided as
   an argument, it must canonicalise (i.e. `QFileInfo(cwd).canonicalFilePath()`

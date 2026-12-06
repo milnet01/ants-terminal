@@ -48,3 +48,7 @@ CLEAN — proceed to Loop 2 against actual code paths.
   `mcp_cold_eyes` (ANTS-1319) — no new infrastructure required.
 
 CLEAN — proceed to implementation.
+
+### Correction (2026-12-06)
+
+Correction, no review loop; no reviewer dispatched. ANTS-7076 renamed the shared echo helper ceSanitiseEcho to sanitiseEcho; the spec now cites the new name. No clause changed.

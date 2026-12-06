@@ -22,7 +22,7 @@
 // remotecontrol sources only (RcTuSplit INV-5); the linker checks the
 // signature.
 namespace rcdetail {
-QString ceSanitiseEcho(const QString &raw, int cap);
+QString sanitiseEcho(const QString &raw, int cap);
 }  // namespace rcdetail
 
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
@@ -120,9 +120,9 @@ TEST(McpColdEyes, BadScopeErrorCodePresent) {
 // and control characters become '?'.
 TEST(McpColdEyes, EchoHygieneMatchesInv11) {
     const QString longText(100, QLatin1Char('a'));
-    EXPECT_EQ(rcdetail::ceSanitiseEcho(longText, 64).size(), 64);
-    EXPECT_EQ(rcdetail::ceSanitiseEcho(longText, 200).size(), 100);
-    EXPECT_EQ(rcdetail::ceSanitiseEcho(QStringLiteral("a\x1b[31mb\nc"), 64),
+    EXPECT_EQ(rcdetail::sanitiseEcho(longText, 64).size(), 64);
+    EXPECT_EQ(rcdetail::sanitiseEcho(longText, 200).size(), 100);
+    EXPECT_EQ(rcdetail::sanitiseEcho(QStringLiteral("a\x1b[31mb\nc"), 64),
               QStringLiteral("a?[31mb?c"));
 }
 

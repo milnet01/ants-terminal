@@ -177,7 +177,7 @@ static const RoadmapIndex::Section *rcPassFindSection(
     // Sanitise the echoed slug (≤ 64 B + control-char filter), same
     // hygiene as the GFM cmdRoadmapLogAppend bad_section path — never
     // reflect arbitrary caller bytes through the response.
-    const QString verbatim = ceSanitiseEcho(section);
+    const QString verbatim = sanitiseEcho(section);
     const QString sectionCi = section.toLower();
     for (const auto &s : index) {
         if (s.slug.toLower() == sectionCi && s.slug != section) {
