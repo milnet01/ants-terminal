@@ -1772,6 +1772,21 @@ QJsonObject rcdetail::rlFlipReply(const RlFlipReplyArgs &a) {
     return out;
 }
 
+// ANTS-7077 — one flip or annotate call after cmdRoadmapLogFlip has checked
+// its arguments and read the roadmap. Each per-format path below reads it.
+struct RemoteControl::RlFlipCall {
+    const QJsonObject *req = nullptr;
+    bool annotateMode = false;
+    bool dryRun = false;
+    QString note;                  // scrubbed and wrapped; empty under a bare flip
+    QStringList noteScrubbedNames;
+    QString targetEmoji;           // flip only: the status to write
+    QString targetStatusWord;      // flip only: the same, as a lifecycle word
+    QString locId, locAnchor, locHeadline;
+    bool lineRangeOnly = false;    // ANTS-4485 INV-6
+    const RlRoadmapFile *located = nullptr;   // ok(): the roadmap and its text
+};
+
 // ANTS-1428 — roadmap_log op:"flip". Adapter-mode write path for
 // GFM-format ROADMAP.md files. Locator: bold-ID → caret anchor →
 // headline-hash; on first touch of a bullet that has neither a
@@ -1983,44 +1998,147 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
     // 4. caller_cwd → ROADMAP.md → its text, read above.
     if (!located.ok())
         return rlErr(located.code, located.error);
-    const QString &callerCanonical = located.callerCanonical;
-    const QString &roadmapPath = located.roadmapPath;
-    const QString &markdown = located.markdown;
-    const qint64 markdownBytes = markdown.toUtf8().size();
+    const RlFlipCall call{
+        .req = &req, .annotateMode = annotateMode, .dryRun = dryRun,
+        .note = note, .noteScrubbedNames = noteScrubbedNames,
+        .targetEmoji = targetEmoji, .targetStatusWord = targetStatusWord,
+        .locId = locId, .locAnchor = locAnchor, .locHeadline = locHeadline,
+        .lineRangeOnly = lineRangeOnly, .located = &located};
 
     // ANTS-2126 — a markdown-served pass-headings roadmap was already routed
     // to cmdRoadmapLogPassFlip by the early gate above, so by here the roadmap
     // is GFM / ants-v1, or a STORE-served pass-headings roadmap (ANTS-5334).
-    if (passStoreTarget) {
-        if (lineRangeOnly)   // ANTS-4485 INV-6
+    if (passStoreTarget)
+        return rlFlipPassStore(call, *passStoreTarget);
+    QStringList lines = located.markdown.split(QChar('\n'));
+    if (std::optional<QJsonDocument> stored = rlFlipAntsV1Store(call, lines))
+        return *stored;
+    return rlFlipMarkdown(call, std::move(lines));
+}
+
+// ANTS-5334 — a STORE-served pass-headings roadmap: the pass is written
+// through the store like any other item, located by its PASS-N-M id or
+// heading tail.
+QJsonDocument RemoteControl::rlFlipPassStore(const RlFlipCall &c,
+                                             const RoadmapWriteTarget &target) {
+    const QJsonObject &req = *c.req;
+    const bool annotateMode = c.annotateMode;
+    const bool dryRun = c.dryRun;
+    const QString &note = c.note;
+    const QStringList &noteScrubbedNames = c.noteScrubbedNames;
+    const QString &targetEmoji = c.targetEmoji;
+    const QString &targetStatusWord = c.targetStatusWord;
+    const QString &locId = c.locId;
+    const QString &locAnchor = c.locAnchor;
+    const QString &locHeadline = c.locHeadline;
+    const bool lineRangeOnly = c.lineRangeOnly;
+    const QString &callerCanonical = c.located->callerCanonical;
+    const QString &roadmapPath = c.located->roadmapPath;
+    const QString &markdown = c.located->markdown;
+    const RoadmapWriteTarget *passStoreTarget = &target;
+    if (lineRangeOnly)   // ANTS-4485 INV-6
+        return rlRefuseStoreLocator();
+    // A pass has no anchor: it is addressed by its synthesised PASS-N-M id
+    // or its heading tail, the pass writer's own locate rule.
+    if (!locAnchor.isEmpty())
+        return rlErr(QStringLiteral("bad_op_combo"),
+            QStringLiteral("roadmap_log: a pass-headings roadmap has no "
+                           "anchors — address the pass by `id` (PASS-N-M) "
+                           "or `headline`"));
+    // ANTS-6641 — an id the store holds is written even where the file is
+    // behind (ANTS-4485); a headline, or an id the store lacks, is located
+    // in the file.
+    QString passId, passHeadline;
+    if (!locId.isEmpty() &&
+        passStoreTarget->store->findItem(passStoreTarget->projectId, locId)) {
+        passId = locId;
+    } else {
+        QJsonDocument refusal;
+        if (!rlLocatePassInStore(markdown, locId, locHeadline, &passId,
+                                 &passHeadline, &refusal))
+            return refusal;
+    }
+    return rlStoreFlipOrAnnotate({
+        .req = &req, .store = passStoreTarget->store,
+        .projectId = passStoreTarget->projectId,
+        .id = passId, .headline = passHeadline,
+        .fileStatus = QString(),   // a pass's Status line is a keyword
+        .format = QStringLiteral("pass-headings"),
+        .fileName = QFileInfo(roadmapPath).fileName(),
+        .annotateMode = annotateMode, .dryRun = dryRun,
+        .note = note, .noteScrubbedNames = noteScrubbedNames,
+        .targetStatusWord = targetStatusWord,
+        .targetEmoji = targetEmoji,
+        .callerCanonical = callerCanonical,
+        .roadmapPath = roadmapPath});
+}
+
+// ANTS-4485 — on a store-backed ants-v1 project, locate in the STORE.
+// (`lineRangeOnly` falls to the markdown refusal when this returns nothing.)
+// The file is the render's output and can be behind it; an item
+// roadmap_query returns must be writable. `anchor` keeps its file route,
+// where ants-v1 refuses it as a format error. Nothing comes back when the
+// roadmap is not ants-v1, an anchor is given, or the store does not serve it.
+std::optional<QJsonDocument> RemoteControl::rlFlipAntsV1Store(
+    const RlFlipCall &c, const QStringList &lines) {
+    const QJsonObject &req = *c.req;
+    const bool annotateMode = c.annotateMode;
+    const bool dryRun = c.dryRun;
+    const QString &note = c.note;
+    const QStringList &noteScrubbedNames = c.noteScrubbedNames;
+    const QString &targetEmoji = c.targetEmoji;
+    const QString &targetStatusWord = c.targetStatusWord;
+    const QString &locId = c.locId;
+    const QString &locAnchor = c.locAnchor;
+    const QString &locHeadline = c.locHeadline;
+    const bool lineRangeOnly = c.lineRangeOnly;
+    const QString &callerCanonical = c.located->callerCanonical;
+    const QString &roadmapPath = c.located->roadmapPath;
+    const QString &markdown = c.located->markdown;
+    if (!locAnchor.isEmpty() ||
+        RoadmapParse::detectRoadmapFormat(lines) != QStringLiteral("ants-v1"))
+        return std::nullopt;
+    RoadmapSource::ReadError why = RoadmapSource::ReadError::None;
+    QString seamErr;
+    auto seamText = RoadmapSource::RoadmapText::fromMemory(markdown);
+    const auto target =
+        roadmapWriteTarget(callerCanonical, seamText, &why, &seamErr);
+    QJsonObject refusal;
+    if (rcRoadmapSourceRefused(refusal, why, seamErr))
+        return QJsonDocument(refusal);
+    if (target) {
+        if (lineRangeOnly)
             return rlRefuseStoreLocator();
-        // A pass has no anchor: it is addressed by its synthesised PASS-N-M id
-        // or its heading tail, the pass writer's own locate rule.
-        if (!locAnchor.isEmpty())
-            return rlErr(QStringLiteral("bad_op_combo"),
-                QStringLiteral("roadmap_log: a pass-headings roadmap has no "
-                               "anchors — address the pass by `id` (PASS-N-M) "
-                               "or `headline`"));
-        // ANTS-6641 — an id the store holds is written even where the file is
-        // behind (ANTS-4485); a headline, or an id the store lacks, is located
-        // in the file.
-        QString passId, passHeadline;
-        if (!locId.isEmpty() &&
-            passStoreTarget->store->findItem(passStoreTarget->projectId, locId)) {
-            passId = locId;
-        } else {
-            QJsonDocument refusal;
-            if (!rlLocatePassInStore(markdown, locId, locHeadline, &passId,
-                                     &passHeadline, &refusal))
-                return refusal;
+        const QVector<AntsV1Bullet> fileBullets = walkAntsV1Bullets(lines);
+        QStringList fileIds, fileHeads;
+        for (const AntsV1Bullet &b : fileBullets) {
+            fileIds << b.id;
+            fileHeads << b.headline;
         }
+        const LocateOutcome at = rlLocateTarget(
+            *target->store, target->projectId, locId, locHeadline,
+            fileIds, fileHeads);
+        if (!at.itemPk) {
+            if (at.code == QLatin1String("store_failed"))
+                return rlErr(at.code, at.error);
+            // `matched` 2 means "more than one": the store locate
+            // reports no count, unlike the file path.
+            return rlMatchErr(at.code, at.error,
+                at.code == QLatin1String("bullet_ambiguous") ? 2 : 0,
+                at.inFileOnly ? QJsonArray()
+                              : rlStoreSuggestions(*target->store,
+                                    target->projectId, locId, locHeadline));
+        }
+        QString fileStatus;
+        for (const AntsV1Bullet &b : fileBullets)
+            if (!at.id.isEmpty() && b.id == at.id) fileStatus = b.status;
         return rlStoreFlipOrAnnotate({
-            .req = &req, .store = passStoreTarget->store,
-            .projectId = passStoreTarget->projectId,
-            .id = passId, .headline = passHeadline,
-            .fileStatus = QString(),   // a pass's Status line is a keyword
-            .format = QStringLiteral("pass-headings"),
-            .fileName = QFileInfo(roadmapPath).fileName(),
+            .req = &req, .store = target->store,
+            .projectId = target->projectId,
+            .id = at.id, .headline = at.headline,
+            .fileStatus = fileStatus,
+            .format = QStringLiteral("ants-v1"),
+            .fileName = QStringLiteral("ROADMAP.md"),
             .annotateMode = annotateMode, .dryRun = dryRun,
             .note = note, .noteScrubbedNames = noteScrubbedNames,
             .targetStatusWord = targetStatusWord,
@@ -2028,65 +2146,27 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
             .callerCanonical = callerCanonical,
             .roadmapPath = roadmapPath});
     }
+    return std::nullopt;
+}
 
-    QStringList lines = markdown.split(QChar('\n'));
-
-    // ANTS-4485 — on a store-backed ants-v1 project, locate in the STORE.
-    // (`lineRangeOnly` falls to the markdown refusal after this block.)
-    // The file is the render's output and can be behind it; an item
-    // roadmap_query returns must be writable. `anchor` keeps its file route,
-    // where ants-v1 refuses it as a format error.
-    if (locAnchor.isEmpty() &&
-        RoadmapParse::detectRoadmapFormat(lines) == QStringLiteral("ants-v1")) {
-        RoadmapSource::ReadError why = RoadmapSource::ReadError::None;
-        QString seamErr;
-        auto seamText = RoadmapSource::RoadmapText::fromMemory(markdown);
-        const auto target =
-            roadmapWriteTarget(callerCanonical, seamText, &why, &seamErr);
-        QJsonObject refusal;
-        if (rcRoadmapSourceRefused(refusal, why, seamErr))
-            return QJsonDocument(refusal);
-        if (target) {
-            if (lineRangeOnly)
-                return rlRefuseStoreLocator();
-            const QVector<AntsV1Bullet> fileBullets = walkAntsV1Bullets(lines);
-            QStringList fileIds, fileHeads;
-            for (const AntsV1Bullet &b : fileBullets) {
-                fileIds << b.id;
-                fileHeads << b.headline;
-            }
-            const LocateOutcome at = rlLocateTarget(
-                *target->store, target->projectId, locId, locHeadline,
-                fileIds, fileHeads);
-            if (!at.itemPk) {
-                if (at.code == QLatin1String("store_failed"))
-                    return rlErr(at.code, at.error);
-                // `matched` 2 means "more than one": the store locate
-                // reports no count, unlike the file path.
-                return rlMatchErr(at.code, at.error,
-                    at.code == QLatin1String("bullet_ambiguous") ? 2 : 0,
-                    at.inFileOnly ? QJsonArray()
-                                  : rlStoreSuggestions(*target->store,
-                                        target->projectId, locId, locHeadline));
-            }
-            QString fileStatus;
-            for (const AntsV1Bullet &b : fileBullets)
-                if (!at.id.isEmpty() && b.id == at.id) fileStatus = b.status;
-            return rlStoreFlipOrAnnotate({
-                .req = &req, .store = target->store,
-                .projectId = target->projectId,
-                .id = at.id, .headline = at.headline,
-                .fileStatus = fileStatus,
-                .format = QStringLiteral("ants-v1"),
-                .fileName = QStringLiteral("ROADMAP.md"),
-                .annotateMode = annotateMode, .dryRun = dryRun,
-                .note = note, .noteScrubbedNames = noteScrubbedNames,
-                .targetStatusWord = targetStatusWord,
-                .targetEmoji = targetEmoji,
-                .callerCanonical = callerCanonical,
-                .roadmapPath = roadmapPath});
-        }
-    }
+// The roadmap file itself: GFM bullets first, then ANTS-1441's ants-v1
+// native walker, with an anchor injected on first touch (ANTS-1428).
+QJsonDocument RemoteControl::rlFlipMarkdown(const RlFlipCall &c, QStringList lines) {
+    const QJsonObject &req = *c.req;
+    const bool annotateMode = c.annotateMode;
+    const bool dryRun = c.dryRun;
+    const QString &note = c.note;
+    const QStringList &noteScrubbedNames = c.noteScrubbedNames;
+    const QString &targetEmoji = c.targetEmoji;
+    const QString &targetStatusWord = c.targetStatusWord;
+    const QString &locId = c.locId;
+    const QString &locAnchor = c.locAnchor;
+    const QString &locHeadline = c.locHeadline;
+    const bool lineRangeOnly = c.lineRangeOnly;
+    const QString &callerCanonical = c.located->callerCanonical;
+    const QString &roadmapPath = c.located->roadmapPath;
+    const QString &markdown = c.located->markdown;
+    const qint64 markdownBytes = markdown.toUtf8().size();
 
     if (lineRangeOnly)
         return rlErr(QStringLiteral("missing_field"),

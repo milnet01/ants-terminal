@@ -1628,6 +1628,15 @@ private:
                        RoadmapSource::RoadmapText &text,
                        RoadmapSource::ReadError *why, QString *error) const;
 
+    // ANTS-7077 — cmdRoadmapLogFlip's three paths, one per way the roadmap is
+    // served. RlFlipCall carries the checked arguments; defined beside them.
+    struct RlFlipCall;
+    QJsonDocument rlFlipPassStore(const RlFlipCall &c,
+                                  const RoadmapWriteTarget &target);
+    std::optional<QJsonDocument> rlFlipAntsV1Store(const RlFlipCall &c,
+                                                   const QStringList &lines);
+    QJsonDocument rlFlipMarkdown(const RlFlipCall &c, QStringList lines);
+
     // ANTS-5638 — roadmap-format.md § 3.5.1's rebuild, run by the allocating
     // ops (op:append, op:append_batch) just before roadmapWriteTarget(). When
     // the store has no row for the project's root

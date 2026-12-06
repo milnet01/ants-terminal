@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7854 -->
+<!-- ants-roadmap-id-high-water: ANTS=7855 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -103483,7 +103483,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7077] **Split cmdRoadmapLogFlip into per-format paths (GFM, ants-v1, store) behind a small dispatcher.**
+- ✅ [ANTS-7077] **Split cmdRoadmapLogFlip into per-format paths (GFM, ants-v1, store) behind a small dispatcher.**
   From ANTS-6678 row 827; mind the INV-6 m_main-> scrape.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
   **Layman:** Split the roadmap status-flip code into one path per roadmap format.
@@ -103650,6 +103650,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** One safety test skips five terminal tools, so it would not notice if one of them stopped reading an option.
   Kind: fix.
   Source: ANTS-7070 mutant check 2026-12-05.
+
+- 📋 [ANTS-7855] **A test flips an ants-v1 item that is in the roadmap store but not yet in the rendered ROADMAP.md.**
+  Found by a mutant during ANTS-7077: removing cmdRoadmapLogFlip's
+  early store path (rlFlipAntsV1Store, ANTS-4485) left all 819 flip,
+  annotate, changelog and feedback tests green. The markdown path also
+  reaches the store once it finds the bullet in the file, so only an item
+  the file does not yet hold needs the early path, and no test builds
+  that state. The test: a store-backed ants-v1 project whose ROADMAP.md
+  lacks one stored item; op:flip and op:annotate by id must succeed.
+  **Layman:** Check that changing an item's status works even when the roadmap file has not caught up with the database yet.
+  Kind: test.
+  Source: in-session-2026-12-06 ANTS-7077 mutation check.
 
 ## Full review fixes (2026-12-03)
 
