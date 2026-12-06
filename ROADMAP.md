@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7855 -->
+<!-- ants-roadmap-id-high-water: ANTS=7859 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -95248,6 +95248,39 @@ measured Ants adding about 5,250 tokens to every request.
   **Layman:** The optional shell add-on that marks where each command starts and ends actually switches on in Ants tabs.
   Kind: fix.
   Source: found while building ANTS-7844, 2026-12-05.
+
+- 📋 [ANTS-7856] **The [ants:inbox] SessionStart hint names caller_cwd, which session_message requires.**
+  demoreel, 2026-12-06: the hint tells a session to call
+  session_message op:"inbox" without caller_cwd, which the verb requires
+  (ANTS-1404), so the first call always fails.
+  **Layman:** The start-of-session reminder to read messages shows the full call, so the first try works.
+  Kind: fix.
+  Source: demoreel feedback file 2026-12-06 (full review).
+
+- 📋 [ANTS-7857] **roadmap_query refuses a filter it cannot read, such as filter:{status:[...]}, instead of returning every item.**
+  demoreel, 2026-12-06: filter:{status:["planned","in progress",
+  "considered"]} with headline_only returned shipped items as if
+  unfiltered, with no warning. Refuse an unknown filter shape, or
+  document the accepted one in the schema.
+  **Layman:** Asking for only open items in an unsupported way gets an error, not the whole roadmap.
+  Kind: fix.
+  Source: demoreel feedback file 2026-12-06 (full review).
+
+- 📋 [ANTS-7858] **roadmap_log create_section names every missing field in one refusal, and its description lists them.**
+  demoreel, 2026-12-06: it refused for level, then on retry for title;
+  neither is marked required for that op in the schema.
+  **Layman:** Making a new roadmap section reports all missing details at once.
+  Kind: enhancement.
+  Source: demoreel feedback file 2026-12-06 (full review).
+
+- 📋 [ANTS-7859] **source_scrapes finds source-text checks in a root-level gate script such as ci.sh.**
+  demoreel, 2026-12-06: its suite is ci.sh at the repo root, and
+  source_scrapes reported no tests, so the readability run found the
+  source-text checks by hand. Look at root gate scripts (ci.sh,
+  scripts/local-ci.sh) or take a tests path.
+  **Layman:** The tool that finds tests reading source files also looks in a project's main check script.
+  Kind: enhancement.
+  Source: demoreel feedback file 2026-12-06 (full review).
 
 ### Ants MCP verb gaps found during the 2026-11-06 codebase review
 
