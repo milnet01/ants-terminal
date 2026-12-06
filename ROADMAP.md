@@ -103459,7 +103459,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7074] **Extract feedback_query's mapped-id status resolution into a helper returning statusArr and its flags.**
+- ✅ [ANTS-7074] **Extract feedback_query's mapped-id status resolution into a helper returning statusArr and its flags.**
   From ANTS-6674 row 951.
   full-review-2026-12-03: F354 — src/remotecontrol_feedback.cpp:437 —
   cmdFeedbackQuery has a 200-line mapped-id block nested up to 7 levels

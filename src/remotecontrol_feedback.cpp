@@ -219,6 +219,143 @@ static QJsonObject fbStoreRefusal(const FeedbackStore::Result &r,
     return e;
 }
 
+namespace {
+
+// ANTS-3478 — the caller project's roadmap, read once into the lookups a
+// mapped id's status needs.
+struct FbRoadmapIndex {
+    QHash<QString, QString> idToStatus;
+    QHash<QString, QString> idToShipDate;   // ANTS-3504 — ✅ ids' ship-date
+    // ANTS-3518 — the caller roadmap's own id-prefixes, so a mapped id
+    // whose prefix is absent here can be flagged cross-repo ("foreign_repo")
+    // rather than the ambiguous "unknown".
+    QSet<QString> callerPrefixes;
+};
+
+FbRoadmapIndex fbIndexRoadmap(
+    const QVector<RoadmapParse::BulletRecord> &bullets) {
+    FbRoadmapIndex idx;
+    for (const auto &b : bullets) {
+        if (b.id.isEmpty() || !RoadmapIndex::isCanonicalId(b.id))
+            continue;
+        idx.idToStatus.insert(b.id, b.status);  // later wins (live row)
+        idx.callerPrefixes.insert(fbIdPrefix(b.id));  // ANTS-3518
+        // ANTS-3504 — capture the ship-date for ✅ ids so a
+        // contributor can compare it against their
+        // server_build.build_date.
+        if (b.status == fbShippedMark()) {
+            const QString d =
+                FeedbackFile::shipDateFromRoadmapBody(b.body);
+            if (!d.isEmpty()) idx.idToShipDate.insert(b.id, d);
+            else idx.idToShipDate.remove(b.id);
+        }
+    }
+    return idx;
+}
+
+// feedback_query's mapped_id_status rows, and the flags its notes hang on.
+struct FbMappedIdStatus {
+    QJsonArray statusArr;
+    bool anyForeign = false;   // some id is marked "foreign_repo"
+    bool anyStale   = false;   // some id is flagged possibly_stale_binary
+    bool anyUndated = false;   // ... because it shipped with no date
+};
+
+// Each mapped id's status: the caller roadmap's, else the owning sibling's
+// (`foreignResolved`), else "foreign_repo" or "unknown". `buildDate` is this
+// binary's, for the stale-binary flag.
+FbMappedIdStatus fbMappedIdStatus(
+    const QStringList &mappedIds, const FbRoadmapIndex &idx,
+    const QHash<QString, QJsonObject> &foreignResolved, const QString &buildDate) {
+    FbMappedIdStatus st;
+    for (const QString &id : mappedIds) {
+        QJsonObject o;
+        QString status = idx.idToStatus.value(id, QString());
+        if (status.isEmpty()) {
+            // ANTS-3518 — an id absent from the caller roadmap is either
+            // archived (same repo, migrated to CHANGELOG) or cross-repo.
+            // Feedback files are authored in consumer projects but cite
+            // ANTS ids that live in the Ants Terminal roadmap, so resolving
+            // against the caller roadmap always misses them. When the id's
+            // prefix isn't among the caller roadmap's own prefixes, mark it
+            // "foreign_repo" (not "unknown") so a consumer session doesn't
+            // misread a shipped suggestion as never-shipped. (finbreak
+            // 2026-07-14.) The prefix set is empty when the caller roadmap
+            // was unreadable — fall back to "unknown" there.
+            if (foreignResolved.contains(id)) {
+                // ANTS-3519 — resolved from the owning sibling roadmap.
+                status = foreignResolved.value(id)
+                             .value(QStringLiteral("status")).toString();
+            } else if (!idx.callerPrefixes.isEmpty() &&
+                !idx.callerPrefixes.contains(fbIdPrefix(id))) {
+                status = QStringLiteral("foreign_repo");
+                st.anyForeign = true;
+            } else {
+                status = QStringLiteral("unknown");
+            }
+        }
+        o[QStringLiteral("id")]     = id;
+        o[QStringLiteral("status")] = status;
+        // ANTS-3519 — a cross-repo resolved id carries resolved_from (+ its
+        // ship date if ✅). ANTS-3504 — otherwise the caller-roadmap ship
+        // date, present only on ✅ ids with a parseable Resolved date
+        // (never on non-✅ / dateless ids; never fabricated).
+        if (foreignResolved.contains(id)) {
+            const QJsonObject fr = foreignResolved.value(id);
+            o[QStringLiteral("resolved_from")] =
+                fr.value(QStringLiteral("resolved_from"));
+            if (fr.contains(QStringLiteral("shipped_date")))
+                o[QStringLiteral("shipped_date")] =
+                    fr.value(QStringLiteral("shipped_date"));
+        } else if (status == fbShippedMark() && idx.idToShipDate.contains(id)) {
+            o[QStringLiteral("shipped_date")] = idx.idToShipDate.value(id);
+        }
+        st.statusArr.append(o);
+    }
+    // ANTS-4741 — do the stale-binary comparison rather than describe it.
+    //
+    // This verb already carries `shipped_date`, and its own description
+    // told the caller to fetch session_orient's `server_build.build_date`
+    // and compare. Both operands are server-side at reply time, so the
+    // second call bought nothing — and the guidance lived on a different
+    // verb from the one surfacing the ship date.
+    //
+    // SAME-DAY SETS THE FLAG. `shipped_date` has no time component, so a
+    // fix that shipped after the running build was made is indistinguishable
+    // from one that shipped before it when the dates match — and same-day
+    // is the case most likely to be misread. Flagging it is the safe
+    // direction: the cost of a false flag is one extra check, the cost of a
+    // missed one is a maintainer's triage cycle on a fix that already
+    // shipped.
+    for (QJsonValueRef v : st.statusArr) {
+        QJsonObject o = v.toObject();
+        const QString shipped =
+            o.value(QStringLiteral("shipped_date")).toString();
+        // ANTS-4843 — a SHIPPED id with no parseable ship date is exactly
+        // the case the comparison cannot rule out, and skipping it left the
+        // flag silent where a session most needed it. Flag it, and name
+        // why, so it reads differently from a dated same-day ship.
+        if (shipped.isEmpty() && !buildDate.isEmpty()
+            && o.value(QStringLiteral("status")).toString() == fbShippedMark()) {
+            o[QStringLiteral("possibly_stale_binary")] = true;
+            o[QStringLiteral("stale_check")] = QStringLiteral("no_shipped_date");
+            st.anyStale = true;
+            st.anyUndated = true;
+            v = o;
+            continue;
+        }
+        if (shipped.isEmpty() || buildDate.isEmpty()) continue;
+        if (shipped >= buildDate) {   // ISO dates compare lexically
+            o[QStringLiteral("possibly_stale_binary")] = true;
+            st.anyStale = true;
+            v = o;
+        }
+    }
+    return st;
+}
+
+}  // namespace
+
 QJsonDocument RemoteControl::cmdFeedbackQuery(const QJsonObject &req) {
     FeedbackPath fp;
     if (!resolveFeedbackPath(req, QStringLiteral("feedback_query"), fp))
@@ -313,12 +450,7 @@ QJsonDocument RemoteControl::cmdFeedbackQuery(const QJsonObject &req) {
     // absent/unreadable roadmap leaves every id "unknown" rather than failing
     // the read.
     if (!pr.mappedIds.isEmpty()) {
-        QHash<QString, QString> idToStatus;
-        QHash<QString, QString> idToShipDate;   // ANTS-3504 — ✅ ids' ship-date
-        // ANTS-3518 — the caller roadmap's own id-prefixes, so a mapped id
-        // whose prefix is absent here can be flagged cross-repo ("foreign_repo")
-        // rather than the ambiguous "unknown".
-        QSet<QString> callerPrefixes;
+        FbRoadmapIndex idx;
         const QString callerRaw =
             req.value(QStringLiteral("caller_cwd")).toString();
         const QString callerCanonical = callerRaw.isEmpty()
@@ -341,21 +473,7 @@ QJsonDocument RemoteControl::cmdFeedbackQuery(const QJsonObject &req) {
                                                       rmText,
                                                       /*includeArchive=*/false,
                                                       &srcWhy, &srcErr);
-                for (const auto &b : rmBullets) {
-                    if (b.id.isEmpty() || !RoadmapIndex::isCanonicalId(b.id))
-                        continue;
-                    idToStatus.insert(b.id, b.status);  // later wins (live row)
-                    callerPrefixes.insert(fbIdPrefix(b.id));  // ANTS-3518
-                    // ANTS-3504 — capture the ship-date for ✅ ids so a
-                    // contributor can compare it against their
-                    // server_build.build_date.
-                    if (b.status == fbShippedMark()) {
-                        const QString d =
-                            FeedbackFile::shipDateFromRoadmapBody(b.body);
-                        if (!d.isEmpty()) idToShipDate.insert(b.id, d);
-                        else idToShipDate.remove(b.id);
-                    }
-                }
+                idx = fbIndexRoadmap(rmBullets);
             }
         }
         // ANTS-3519 — resolve foreign-prefix mapped ids (absent from the
@@ -365,101 +483,16 @@ QJsonDocument RemoteControl::cmdFeedbackQuery(const QJsonObject &req) {
         // sibling subdir. Cost and memory bounds: see
         // rlResolveForeignFeedbackIds.
         QSet<QString> alreadyResolved;
-        for (auto it = idToStatus.constBegin(); it != idToStatus.constEnd(); ++it)
+        for (auto it = idx.idToStatus.constBegin(); it != idx.idToStatus.constEnd(); ++it)
             alreadyResolved.insert(it.key());
         const QHash<QString, QJsonObject> foreignResolved =
-            rlResolveForeignFeedbackIds(resolved, roadmapPath, callerPrefixes,
+            rlResolveForeignFeedbackIds(resolved, roadmapPath, idx.callerPrefixes,
                                         pr.mappedIds, alreadyResolved);
 
-        QJsonArray statusArr;
-        bool anyForeign = false;
-        for (const QString &id : pr.mappedIds) {
-            QJsonObject o;
-            QString status = idToStatus.value(id, QString());
-            if (status.isEmpty()) {
-                // ANTS-3518 — an id absent from the caller roadmap is either
-                // archived (same repo, migrated to CHANGELOG) or cross-repo.
-                // Feedback files are authored in consumer projects but cite
-                // ANTS ids that live in the Ants Terminal roadmap, so resolving
-                // against the caller roadmap always misses them. When the id's
-                // prefix isn't among the caller roadmap's own prefixes, mark it
-                // "foreign_repo" (not "unknown") so a consumer session doesn't
-                // misread a shipped suggestion as never-shipped. (finbreak
-                // 2026-07-14.) The prefix set is empty when the caller roadmap
-                // was unreadable — fall back to "unknown" there.
-                if (foreignResolved.contains(id)) {
-                    // ANTS-3519 — resolved from the owning sibling roadmap.
-                    status = foreignResolved.value(id)
-                                 .value(QStringLiteral("status")).toString();
-                } else if (!callerPrefixes.isEmpty() &&
-                    !callerPrefixes.contains(fbIdPrefix(id))) {
-                    status = QStringLiteral("foreign_repo");
-                    anyForeign = true;
-                } else {
-                    status = QStringLiteral("unknown");
-                }
-            }
-            o[QStringLiteral("id")]     = id;
-            o[QStringLiteral("status")] = status;
-            // ANTS-3519 — a cross-repo resolved id carries resolved_from (+ its
-            // ship date if ✅). ANTS-3504 — otherwise the caller-roadmap ship
-            // date, present only on ✅ ids with a parseable Resolved date
-            // (never on non-✅ / dateless ids; never fabricated).
-            if (foreignResolved.contains(id)) {
-                const QJsonObject fr = foreignResolved.value(id);
-                o[QStringLiteral("resolved_from")] =
-                    fr.value(QStringLiteral("resolved_from"));
-                if (fr.contains(QStringLiteral("shipped_date")))
-                    o[QStringLiteral("shipped_date")] =
-                        fr.value(QStringLiteral("shipped_date"));
-            } else if (status == fbShippedMark() && idToShipDate.contains(id)) {
-                o[QStringLiteral("shipped_date")] = idToShipDate.value(id);
-            }
-            statusArr.append(o);
-        }
-        // ANTS-4741 — do the stale-binary comparison rather than describe it.
-        //
-        // This verb already carries `shipped_date`, and its own description
-        // told the caller to fetch session_orient's `server_build.build_date`
-        // and compare. Both operands are server-side at reply time, so the
-        // second call bought nothing — and the guidance lived on a different
-        // verb from the one surfacing the ship date.
-        //
-        // SAME-DAY SETS THE FLAG. `shipped_date` has no time component, so a
-        // fix that shipped after the running build was made is indistinguishable
-        // from one that shipped before it when the dates match — and same-day
-        // is the case most likely to be misread. Flagging it is the safe
-        // direction: the cost of a false flag is one extra check, the cost of a
-        // missed one is a maintainer's triage cycle on a fix that already
-        // shipped.
         const QString buildDate = QString::fromLatin1(ANTS_BUILD_DATE);
-        bool anyStale = false;
-        bool anyUndated = false;
-        for (QJsonValueRef v : statusArr) {
-            QJsonObject o = v.toObject();
-            const QString shipped =
-                o.value(QStringLiteral("shipped_date")).toString();
-            // ANTS-4843 — a SHIPPED id with no parseable ship date is exactly
-            // the case the comparison cannot rule out, and skipping it left the
-            // flag silent where a session most needed it. Flag it, and name
-            // why, so it reads differently from a dated same-day ship.
-            if (shipped.isEmpty() && !buildDate.isEmpty()
-                && o.value(QStringLiteral("status")).toString() == fbShippedMark()) {
-                o[QStringLiteral("possibly_stale_binary")] = true;
-                o[QStringLiteral("stale_check")] = QStringLiteral("no_shipped_date");
-                anyStale = true;
-                anyUndated = true;
-                v = o;
-                continue;
-            }
-            if (shipped.isEmpty() || buildDate.isEmpty()) continue;
-            if (shipped >= buildDate) {   // ISO dates compare lexically
-                o[QStringLiteral("possibly_stale_binary")] = true;
-                anyStale = true;
-                v = o;
-            }
-        }
-        out["mapped_id_status"] = statusArr;
+        const FbMappedIdStatus st =
+            fbMappedIdStatus(pr.mappedIds, idx, foreignResolved, buildDate);
+        out["mapped_id_status"] = st.statusArr;
         // ANTS-4079 § 2.4 / ANTS-3748 — a cited id that was split into parts
         // reports them, so "the parent shipped" is not read as "all of it did".
         // mapped_id_status keeps its meaning: the id's own status. Read from the
@@ -488,7 +521,7 @@ QJsonDocument RemoteControl::cmdFeedbackQuery(const QJsonObject &req) {
             if (!partsById.isEmpty())
                 out[QStringLiteral("mapped_id_parts")] = partsById;
         }
-        if (anyStale) {
+        if (st.anyStale) {
             out[QStringLiteral("server_build_date")]   = buildDate;
             out[QStringLiteral("server_build_commit")] =
                 QString::fromLatin1(ANTS_BUILD_COMMIT);
@@ -499,14 +532,14 @@ QJsonDocument RemoteControl::cmdFeedbackQuery(const QJsonObject &req) {
                 "re-reporting any of them as still broken — a same-day ship "
                 "sets this flag, because shipped_date has no time component to "
                 "compare against the build time.").arg(buildDate)
-                + (anyUndated
+                + (st.anyUndated
                        ? QStringLiteral(
                              " An id marked stale_check:\"no_shipped_date\" is "
                              "shipped but has no Resolved date, so the "
                              "comparison could not run for it.")
                        : QString());
         }
-        if (anyForeign)
+        if (st.anyForeign)
             out[QStringLiteral("mapped_id_status_note")] = QStringLiteral(
                 "Some mapped ids belong to a different project's roadmap "
                 "(their id-prefix is absent from this project's ROADMAP.md) and "
