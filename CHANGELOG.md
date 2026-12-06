@@ -50,6 +50,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The README's install steps name every build tool and minimum version, say the AppImage is for x86_64 only, what to do when it needs FUSE, and where a source install goes and how to remove it.** (ANTS-7498)
+
 - **Saving a roadmap change builds the roadmap text once instead of twice** (ANTS-6916)
   A `roadmap_log` write now publishes the text its validating render already built. It renders again only if another write reached the store in between. Measured on this project's roadmap: a save took about 1.1 s instead of 1.4 s.
 

@@ -110064,7 +110064,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7498] **Add the missing prerequisites and install notes to README: Ninja, git, versions, ARM, FUSE, install location.**
+- ✅ [ANTS-7498] **Add the missing prerequisites and install notes to README: Ninja, git, versions, ARM, FUSE, install location.**
   Review type: Document.
   Area: README.md install and build sections; problem type: missing steps
   for a newcomer.
@@ -110080,6 +110080,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: review-readme re-run on README.md finds none of these
   questions open; each added command or path is run once on a clean
   machine or checked against the file it names.
+  README: git, Ninja, Qt 6.2+, CMake 3.20+, C++20 per distro line;
+  x86_64 only, no ARM build; FUSE note; /usr/local/bin and
+  install_manifest.txt uninstall.
   **Layman:** The README leaves a newcomer guessing at a few steps and terms. Filling those gaps lets a stranger install and connect without asking for help.
   Kind: doc-fix.
   Source: full-review-2026-12-03.

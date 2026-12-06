@@ -196,12 +196,12 @@ sudo urpmi ants-terminal
 The packages are built on openSUSE's own build servers. (Yes, Fedora and Mageia
 too — that service builds for more than openSUSE.)
 
-### The easy way (any Linux, 64-bit)
+### The easy way (any Linux on a 64-bit Intel or AMD PC)
 
 Not on one of the above? Grab the ready-to-run **AppImage** — one file, no
 installer. This link always gives you the newest version:
 
-**[Download Ants Terminal (AppImage, 64-bit Linux)](https://github.com/milnet01/ants-terminal/releases/latest/download/Ants_Terminal-x86_64.AppImage)**
+**[Download Ants Terminal (AppImage, x86_64 Linux)](https://github.com/milnet01/ants-terminal/releases/latest/download/Ants_Terminal-x86_64.AppImage)**
 
 Then make it executable and run it:
 
@@ -218,6 +218,8 @@ curl -L -o Ants_Terminal-x86_64.AppImage \
 chmod +x Ants_Terminal-x86_64.AppImage && ./Ants_Terminal-x86_64.AppImage
 ```
 
+There is no ARM build. On an ARM machine, build it yourself (below).
+
 Prefer a specific version? Every release on the
 [Releases page](https://github.com/milnet01/ants-terminal/releases) also carries
 the same build under its version number.
@@ -229,20 +231,28 @@ version next time you open Ants. You can turn the startup check off in
 Settings → General.
 
 On first launch the AppImage adds itself to your app menu, so its icon shows
-in the panel and task manager.
+in the panel and task manager. The menu entry points at the file where you
+saved it. If you move the file, run it once from its new place to update the
+entry.
 
 It works on most recent Linux distributions and bundles everything it needs.
 Your settings live in `~/.config/ants-terminal/`.
 
+The AppImage needs FUSE, which most desktop systems already have. If it will
+not start and says "Cannot mount AppImage", install your distribution's
+FUSE package (usually `fuse3`). Or start it without FUSE:
+`./Ants_Terminal-x86_64.AppImage --appimage-extract-and-run`.
+
 ### Build it yourself
 
-You'll need a C++ compiler, Qt6, CMake, and (optionally) Lua 5.4:
+You'll need git, a C++20 compiler, Qt 6.2 or newer, CMake 3.20 or newer,
+Ninja, and (optionally) Lua 5.4:
 
 ```bash
-# openSUSE:  sudo zypper install qt6-base-devel cmake gcc-c++ lua54-devel
-# Ubuntu:    sudo apt install qt6-base-dev libqt6opengl6-dev cmake g++ liblua5.4-dev
-# Fedora:    sudo dnf install qt6-qtbase-devel cmake gcc-c++ lua-devel
-# Arch:      sudo pacman -S qt6-base cmake gcc lua
+# openSUSE:  sudo zypper install git qt6-base-devel cmake ninja gcc-c++ lua54-devel
+# Ubuntu:    sudo apt install git qt6-base-dev libqt6opengl6-dev cmake ninja-build g++ liblua5.4-dev
+# Fedora:    sudo dnf install git qt6-qtbase-devel cmake ninja-build gcc-c++ lua-devel
+# Arch:      sudo pacman -S git qt6-base cmake ninja gcc lua
 
 git clone https://github.com/milnet01/ants-terminal.git
 cd ants-terminal
@@ -251,7 +261,10 @@ cmake -G Ninja -B build && cmake --build build
 ```
 
 Use **Ninja** (as above), not plain `make` — it keeps the build from using
-too much memory. To install system-wide: `sudo cmake --install build`.
+too much memory. To install system-wide: `sudo cmake --install build`. That
+puts `ants-terminal` and `ants-mcpd` in `/usr/local/bin`. CMake has no
+uninstall command: to remove it, run
+`sudo xargs rm < build/install_manifest.txt` from the same folder.
 More build options are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Getting started
