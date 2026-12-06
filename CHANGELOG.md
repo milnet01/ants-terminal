@@ -50,6 +50,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The README gives the connect command for every way of installing Ants, says to type /mcp inside a running Claude Code session after an update, and shows how to check for and replace the old mcp-bridge.py connector.** (ANTS-7499)
+
 - **The README's install steps name every build tool and minimum version, say the AppImage is for x86_64 only, what to do when it needs FUSE, and where a source install goes and how to remove it.** (ANTS-7498)
 
 - **Saving a roadmap change builds the roadmap text once instead of twice** (ANTS-6916)

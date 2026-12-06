@@ -110087,7 +110087,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7499] **Clarify the README ants-mcpd connection steps: where to type /mcp, file names, package installs, old connector check.**
+- ✅ [ANTS-7499] **Clarify the README ants-mcpd connection steps: where to type /mcp, file names, package installs, old connector check.**
   Review type: Document.
   Area: README.md MCP section; problem type: unstated order and missing
   steps.
@@ -110106,6 +110106,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: review-readme re-run on README.md finds none of these
   questions open; each added command or path is run once on a clean
   machine or checked against the file it names.
+  README Getting started step 2: one connect line per install form, /mcp
+  after any update, claude mcp get / remove before re-adding.
   **Layman:** The README leaves a newcomer guessing at a few steps and terms. Filling those gaps lets a stranger install and connect without asking for help.
   Kind: doc-fix.
   Source: full-review-2026-12-03.

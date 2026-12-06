@@ -278,20 +278,29 @@ More build options are in [CONTRIBUTING.md](CONTRIBUTING.md).
 2. **Connect Claude Code to it — once per computer.** Claude Code talks to
    Ants through a small helper program, `ants-mcpd`. The welcome window that
    opens on first launch has a button that connects it; reopen that window
-   any time from **Help → Show Welcome**. To connect by hand, run this from
-   a source build's folder:
+   any time from **Help → Show Welcome**. To connect by hand, run the line
+   that matches how you installed Ants:
 
    ```bash
+   # From a package (zypper, dnf or urpmi):
+   claude mcp add --scope user ants -- /usr/bin/ants-mcpd
+   # Built from source and installed with sudo cmake --install build:
+   claude mcp add --scope user ants -- /usr/local/bin/ants-mcpd
+   # Built from source, not installed (run it in the source folder):
    claude mcp add --scope user ants -- "$PWD/build/ants-mcpd"
+   # The AppImage (give the full path of the file you saved):
+   claude mcp add --scope user ants -- /full/path/to/Ants_Terminal-x86_64.AppImage --mcpd
    ```
 
-   With the AppImage, run
-   `claude mcp add --scope user ants -- /path/to/Ants.AppImage --mcpd`.
+   When Ants updates (a new package, the AppImage updating itself, or a
+   rebuild), type `/mcp` inside your running Claude Code session and
+   reconnect `ants` to pick up the new helper. Ants itself keeps running,
+   and so do your other sessions.
 
-   When `ants-mcpd` is rebuilt, reconnect Claude Code (`/mcp`) to pick it
-   up. Ants itself keeps running, and so do your other sessions. The older
-   connector, `tools/mcp-bridge.py`, is gone from 0.7.115. If Claude Code
-   still points at it, run the command above again.
+   The older connector, `tools/mcp-bridge.py`, is gone from 0.7.115. To see
+   what Claude Code runs, type `claude mcp get ants` in a terminal. If it
+   names `mcp-bridge.py`, run `claude mcp remove --scope user ants`, then
+   the matching line above: `claude mcp add` refuses a name already in use.
 3. **Start Claude Code in an Ants tab** by typing `claude`. At the top of
    the session you should see a note that starts "Ants MCP is connected."
 4. **Watch the savings.** Once Claude has used a few of the tools, a
