@@ -374,6 +374,140 @@ std::pair<int, bool> nearestOccurrence(const QByteArray &needle, const Subject &
     return {best, false};
 }
 
+// The subjects read so far in one call, one per (ref, path). Past
+// kMaxHeldSubjectBytes the least recently named is dropped (ANTS-6500).
+struct SubjectCache {
+    std::map<std::pair<QString, QString>, Subject> subjects;
+    // ANTS-6500 — the item that last named each held subject, and their bytes.
+    std::map<std::pair<QString, QString>, qsizetype> lastUse;
+    qsizetype heldBytes = 0;
+    int filesRead = 0;
+
+    // The subject for `rel` at `ref` (the working tree without one), read
+    // on first use. `item` marks it most recently used.
+    const Subject &fetch(const QString &root, bool hasRef, const QString &ref,
+                         const QString &rel, const QString &abs, qsizetype item)
+    {
+        const auto key = std::make_pair(hasRef ? ref : QString(), rel);
+        auto it = subjects.find(key);
+        if (it == subjects.end()) {
+            Subject s = hasRef ? readBlob(root, ref, rel) : readWorkingTree(abs);
+            if (s.reason.isEmpty()) {
+                s.norm = normalise(s.raw);
+                for (qsizetype n = s.raw.indexOf('\n'); n >= 0; n = s.raw.indexOf('\n', n + 1))
+                    s.newlines.push_back(n);
+                ++filesRead;
+            } else {
+                s.raw = QByteArray();  // a refused read keeps only its reason
+            }
+            while (!subjects.empty() &&
+                   heldBytes + s.raw.size() > kMaxHeldSubjectBytes) {
+                const auto oldest = std::min_element(
+                    lastUse.begin(), lastUse.end(),
+                    [](const auto &a, const auto &b) { return a.second < b.second; });
+                heldBytes -= subjects.at(oldest->first).raw.size();
+                subjects.erase(oldest->first);
+                lastUse.erase(oldest);
+            }
+            heldBytes += s.raw.size();
+            it = subjects.emplace(key, std::move(s)).first;
+        }
+        lastUse[key] = item;
+        return it->second;
+    }
+};
+
+// What every item in one call shares: the canonical root, the caller's
+// `allowed` globs and the call-level tolerance.
+struct CallScope {
+    QString root;
+    QDir rootDir;
+    bool hasAllowed = false;
+    QStringList allowed;
+    int tolerance = 3;
+};
+
+// One item's result kind, the reason when it is not_run, and the finding keys
+// only this item's check knows (a line, a miss's nearest text).
+struct ItemOutcome {
+    QString result;
+    QString reason;
+    QJsonObject finding;
+};
+
+ItemOutcome notRun(const QString &reason)
+{
+    return {QStringLiteral("not_run"), reason, {}};
+}
+
+// § 2.2 — check one item: its path, its text, then the quotation itself.
+ItemOutcome evaluateItem(const QJsonObject &o, qsizetype i, const CallScope &scope,
+                         SubjectCache &cache)
+{
+    const QString path = o.value(QStringLiteral("path")).toString();
+    const bool hasRef = o.contains(QStringLiteral("ref"));
+    const QString ref = o.value(QStringLiteral("ref")).toString();
+
+    // bad_path: validatePath's reasons other than escaping the root.
+    const PathValidation::Check chk = PathValidation::validatePath(
+        path, scope.root, QStringLiteral("quotation_check"), QStringLiteral("path"), true);
+    if (chk.bad)
+        return notRun(QStringLiteral("bad_path"));
+
+    const QString lexical = QDir::cleanPath(scope.rootDir.absoluteFilePath(path));
+    QString abs = lexical;
+    if (!hasRef) {
+        const QString canon = QFileInfo(lexical).canonicalFilePath();
+        if (!canon.isEmpty())
+            abs = canon;
+    }
+    const QString rel = scope.rootDir.relativeFilePath(abs);
+    bool ok = underRoot(abs, scope.root);
+    if (ok && scope.hasAllowed) {
+        ok = false;
+        for (const QString &g : scope.allowed) {
+            if (globMatch(g, rel)) {
+                ok = true;
+                break;
+            }
+        }
+    }
+    if (!ok)
+        return {QStringLiteral("outside_allowed"), {}, {}};
+
+    const QByteArray utf8 = o.value(QStringLiteral("text")).toString().toUtf8();
+    if (utf8.size() > kMaxTextBytes)
+        return notRun(QStringLiteral("text_too_long"));
+    const QByteArray needle = normaliseQuotation(utf8);
+    if (needle.isEmpty())
+        return notRun(QStringLiteral("empty_text"));
+    if (hasRef && badRef(ref))
+        return notRun(QStringLiteral("bad_ref"));
+
+    const Subject &s = cache.fetch(scope.root, hasRef, ref, rel, abs, i);
+    if (!s.reason.isEmpty())
+        return notRun(s.reason);
+    ItemOutcome out;
+    if (s.norm.text.indexOf(needle) < 0) {
+        out.result = QStringLiteral("miss");
+        describeMiss(out.finding, needle, s);
+        return out;
+    }
+    out.result = QStringLiteral("hit");
+    if (o.contains(QStringLiteral("line"))) {
+        const int tolerance = o.contains(QStringLiteral("tolerance"))
+                                  ? o.value(QStringLiteral("tolerance")).toInt()
+                                  : scope.tolerance;
+        const auto [line, near] = nearestOccurrence(
+            needle, s, o.value(QStringLiteral("line")).toInt(), tolerance);
+        if (!near) {
+            out.result = QStringLiteral("hit_displaced");
+            out.finding[QStringLiteral("line")] = line;
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 QJsonObject run(const QString &rootIn, const QJsonObject &args)
@@ -429,120 +563,20 @@ QJsonObject run(const QString &rootIn, const QJsonObject &args)
     }
 
     const QString root = QFileInfo(rootIn).canonicalFilePath();
-    const QDir rootDir(root);
-    std::map<std::pair<QString, QString>, Subject> subjects;
-    // ANTS-6500 — the item that last named each held subject, and their bytes.
-    std::map<std::pair<QString, QString>, qsizetype> lastUse;
-    qsizetype heldBytes = 0;
-    int filesRead = 0;
+    const CallScope scope{root, QDir(root), hasAllowed, allowed, callTolerance};
+    SubjectCache cache;
     int nHit = 0, nDisplaced = 0, nMiss = 0, nNotRun = 0, nOutside = 0;
     QJsonArray results, findings, checkErrors;
 
     for (qsizetype i = 0; i < items.size(); ++i) {
         const QJsonObject o = items.at(i).toObject();
         const QString path = o.value(QStringLiteral("path")).toString();
-        const QString text = o.value(QStringLiteral("text")).toString();
         const bool hasRef = o.contains(QStringLiteral("ref"));
         const QString ref = o.value(QStringLiteral("ref")).toString();
-
-        QString result;
-        QString reason;
-        QJsonObject finding;
-        QByteArray needle;
-        QString rel;
-        QString abs;
-
-        // bad_path: validatePath's reasons other than escaping the root.
-        const PathValidation::Check chk = PathValidation::validatePath(
-            path, root, QStringLiteral("quotation_check"), QStringLiteral("path"), true);
-        if (chk.bad) {
-            result = QStringLiteral("not_run");
-            reason = QStringLiteral("bad_path");
-        }
-        if (result.isEmpty()) {
-            const QString lexical = QDir::cleanPath(rootDir.absoluteFilePath(path));
-            abs = lexical;
-            if (!hasRef) {
-                const QString canon = QFileInfo(lexical).canonicalFilePath();
-                if (!canon.isEmpty())
-                    abs = canon;
-            }
-            rel = rootDir.relativeFilePath(abs);
-            bool ok = underRoot(abs, root);
-            if (ok && hasAllowed) {
-                ok = false;
-                for (const QString &g : allowed) {
-                    if (globMatch(g, rel)) {
-                        ok = true;
-                        break;
-                    }
-                }
-            }
-            if (!ok)
-                result = QStringLiteral("outside_allowed");
-        }
-        if (result.isEmpty()) {
-            const QByteArray utf8 = text.toUtf8();
-            if (utf8.size() > kMaxTextBytes) {
-                reason = QStringLiteral("text_too_long");
-            } else {
-                needle = normaliseQuotation(utf8);
-                if (needle.isEmpty())
-                    reason = QStringLiteral("empty_text");
-            }
-            if (reason.isEmpty() && hasRef && badRef(ref))
-                reason = QStringLiteral("bad_ref");
-            if (!reason.isEmpty())
-                result = QStringLiteral("not_run");
-        }
-        if (result.isEmpty()) {
-            const auto key = std::make_pair(hasRef ? ref : QString(), rel);
-            auto it = subjects.find(key);
-            if (it == subjects.end()) {
-                Subject s = hasRef ? readBlob(root, ref, rel) : readWorkingTree(abs);
-                if (s.reason.isEmpty()) {
-                    s.norm = normalise(s.raw);
-                    for (qsizetype n = s.raw.indexOf('\n'); n >= 0; n = s.raw.indexOf('\n', n + 1))
-                        s.newlines.push_back(n);
-                    ++filesRead;
-                } else {
-                    s.raw = QByteArray();  // a refused read keeps only its reason
-                }
-                while (!subjects.empty() &&
-                       heldBytes + s.raw.size() > kMaxHeldSubjectBytes) {
-                    const auto oldest = std::min_element(
-                        lastUse.begin(), lastUse.end(),
-                        [](const auto &a, const auto &b) { return a.second < b.second; });
-                    heldBytes -= subjects.at(oldest->first).raw.size();
-                    subjects.erase(oldest->first);
-                    lastUse.erase(oldest);
-                }
-                heldBytes += s.raw.size();
-                it = subjects.emplace(key, std::move(s)).first;
-            }
-            lastUse[key] = i;
-            const Subject &s = it->second;
-            if (!s.reason.isEmpty()) {
-                result = QStringLiteral("not_run");
-                reason = s.reason;
-            } else if (s.norm.text.indexOf(needle) >= 0) {
-                result = QStringLiteral("hit");
-                if (o.contains(QStringLiteral("line"))) {
-                    const int tolerance = o.contains(QStringLiteral("tolerance"))
-                                              ? o.value(QStringLiteral("tolerance")).toInt()
-                                              : callTolerance;
-                    const auto [line, near] = nearestOccurrence(
-                        needle, s, o.value(QStringLiteral("line")).toInt(), tolerance);
-                    if (!near) {
-                        result = QStringLiteral("hit_displaced");
-                        finding[QStringLiteral("line")] = line;
-                    }
-                }
-            } else {
-                result = QStringLiteral("miss");
-                describeMiss(finding, needle, s);
-            }
-        }
+        ItemOutcome outcome = evaluateItem(o, i, scope, cache);
+        const QString &result = outcome.result;
+        const QString &reason = outcome.reason;
+        QJsonObject &finding = outcome.finding;
 
         results.append(QJsonObject{{QStringLiteral("index"), int(i)},
                                    {QStringLiteral("result"), result}});
@@ -581,7 +615,7 @@ QJsonObject run(const QString &rootIn, const QJsonObject &args)
                                                {QStringLiteral("miss"), nMiss},
                                                {QStringLiteral("not_run"), nNotRun},
                                                {QStringLiteral("outside_allowed"), nOutside}}},
-        {QStringLiteral("files_read"), filesRead},
+        {QStringLiteral("files_read"), cache.filesRead},
         {QStringLiteral("normaliser"), QString::fromLatin1(kNormaliser)},
         {QStringLiteral("results"), results},
         {QStringLiteral("findings"), findings},

@@ -103442,7 +103442,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7072] **Move quotation_check's per-item evaluation out of run into its own function.**
+- ✅ [ANTS-7072] **Move quotation_check's per-item evaluation out of run into its own function.**
   From ANTS-6674 row 937.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
   **Layman:** Split the quotation checker's main function.
