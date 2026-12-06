@@ -82,8 +82,8 @@ struct Gate {
     qint64 idleElapsedMs = -1;
     // ANTS-1917 — configurable idle ceiling. -1 = use kIdleEndOfSessionMs.
     // Controller reads `claude.auto_model_idle_ceiling_sec` (default maps to
-    // kIdleEndOfSessionMs; a value <= 0 there disables the gate by leaving
-    // idleElapsedMs at -1).
+    // kIdleEndOfSessionMs; a value <= 0 there sets this to qint64 max, so
+    // idleElapsedMs never reaches it and the gate never fires).
     qint64 idleCeilingMs = -1;
     // ANTS-1959 — long ToolUse safe-downgrade window. ms since the focused tab
     // entered ClaudeState::ToolUse (-1 = not in ToolUse / no telemetry). When

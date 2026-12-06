@@ -103357,9 +103357,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7061] **modelautoswitch.h's idleCeilingMs comment says what the controller does with a value of 0 or less.**
+- ✅ [ANTS-7061] **modelautoswitch.h's idleCeilingMs comment says what the controller does with a value of 0 or less.**
   From ANTS-6666: the comment says it leaves idleElapsedMs at -1; the controller pushes the ceiling to qint64 max.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  The comment now says a value <= 0 sets idleCeilingMs to qint64 max, so
+  the gate never fires (claudestatuswidgets.cpp sets it so).
   **Layman:** Correct a code comment about the model auto-switch idle setting.
   Kind: doc-fix.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
