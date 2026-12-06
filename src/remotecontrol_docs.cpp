@@ -1173,16 +1173,10 @@ QJsonDocument RemoteControl::cmdSpecLint(const QJsonObject &req) {
         .sectionsSource = sectionsSource,
         .maxFindings = callerCap,
         .sectionsSourceReason =
-            specLintSectionsSourceReason(rootCanonical, sectionsSource)});
+            specLintSectionsSourceReason(rootCanonical, sectionsSource),
+        .outOfDiff = scoped ? std::optional(outOfDiff) : std::nullopt});
     out[QStringLiteral("docs_digest")] = docSetDigest(rootCanonical, checked);
     if (scoped) {
-        const auto countsOf = [](const QList<DocFinding::Finding> &l) {
-            return DocFinding::countsByVerbAndKind(l)
-                .value(QStringLiteral("spec_lint")).toObject();
-        };
-        out[QStringLiteral("counts")]             = countsOf(findings);
-        out[QStringLiteral("counts_in_diff")]     = countsOf(inDiff);
-        out[QStringLiteral("counts_out_of_diff")] = countsOf(outOfDiff);
         if (staged) out[QStringLiteral("staged")] = true;
         else        out[QStringLiteral("since")]  = since;
         out[QStringLiteral("base_commit")] = scope.base;
@@ -1262,12 +1256,20 @@ QJsonObject RemoteControl::specLintBuildResponse(const SpecLintRun &run) {
     } else {
         o[QStringLiteral("findings")] = DocFinding::toJson(findings);
     }
-    // Counts over the whole list this builder is handed, before the cap above
-    // (ANTS-3664, ANTS-4737). A scoped run is handed its in-diff findings only,
-    // so cmdSpecLint then overwrites this key with counts over the full scan.
-    o[QStringLiteral("counts")] =
-        DocFinding::countsByVerbAndKind(findings)
+    // Counts over the whole scan, before the cap above (ANTS-3664,
+    // ANTS-4737). A scoped run's out-of-diff findings count too, and are
+    // split out beside it (ANTS-5537).
+    const auto countsOf = [](const QList<DocFinding::Finding> &l) {
+        return DocFinding::countsByVerbAndKind(l)
             .value(QStringLiteral("spec_lint")).toObject();
+    };
+    if (run.outOfDiff) {
+        o[QStringLiteral("counts")] = countsOf(findings + *run.outOfDiff);
+        o[QStringLiteral("counts_in_diff")]     = countsOf(findings);
+        o[QStringLiteral("counts_out_of_diff")] = countsOf(*run.outOfDiff);
+    } else {
+        o[QStringLiteral("counts")] = countsOf(findings);
+    }
     // Never omitted when false — see the header.
     o[QStringLiteral("sections_checked")] = run.sectionsChecked;
     // ANTS-4623 — reported always, like its two siblings: no document in the

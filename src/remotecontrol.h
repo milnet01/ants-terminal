@@ -789,6 +789,11 @@ public:
         // ANTS-4926 — WHY the project's own standard did not answer. Empty
         // omits both keys; cmdSpecLint always supplies one.
         QString sectionsSourceReason{};
+        // ANTS-5537 — a scoped run's findings outside the diff; `findings`
+        // then holds the in-diff ones. Set, `counts` covers both and
+        // counts_in_diff / counts_out_of_diff split them. Unset on an
+        // unscoped run, which emits no split.
+        std::optional<QList<DocFinding::Finding>> outOfDiff{};
     };
     // Pure, for the same headless-test reason as the doc_* builders above.
     static QJsonObject specLintBuildResponse(const SpecLintRun &run);

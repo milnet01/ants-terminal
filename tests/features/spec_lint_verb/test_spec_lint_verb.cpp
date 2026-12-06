@@ -1584,3 +1584,43 @@ TEST(SpecLintVerb, Ants5554MissingPathRefusesNotFound) {
     EXPECT_NE(rc.cmdDocLint(stagedReq).object().value(QStringLiteral("code")).toString(),
               QStringLiteral("not_found"));
 }
+
+// ANTS-7071 — a scoped run hands the builder its in-diff findings and the
+// rest separately. `counts` covers the whole scan, so a before/after
+// comparison is not shrunk by the scope, and the two split keys add up to it.
+TEST(SpecLintVerb, Ants7071ScopedCountsCoverTheWholeScan) {
+    const auto finding = [](const char *kind, const char *file) {
+        DocFinding::Finding f;
+        f.verb    = QStringLiteral("spec_lint");
+        f.kind    = QString::fromLatin1(kind);
+        f.file    = QString::fromLatin1(file);
+        f.message = QStringLiteral("m");
+        return f;
+    };
+    const QJsonObject o = RemoteControl::specLintBuildResponse(
+        {.findings = {finding("invariant_no_test", "docs/specs/A.md")},
+         .surfaces = {0, false},
+         .outOfDiff = QList<DocFinding::Finding>{
+             finding("invariant_no_test", "docs/specs/B.md"),
+             finding("missing_section", "docs/specs/B.md")}});
+
+    EXPECT_EQ(o.value(QStringLiteral("findings")).toArray().size(), 1)
+        << "findings[] emits the in-diff findings only";
+    const QJsonObject all = o.value(QStringLiteral("counts")).toObject();
+    EXPECT_EQ(all.value(QStringLiteral("invariant_no_test")).toInt(), 2);
+    EXPECT_EQ(all.value(QStringLiteral("missing_section")).toInt(), 1);
+    const QJsonObject in = o.value(QStringLiteral("counts_in_diff")).toObject();
+    EXPECT_EQ(in.value(QStringLiteral("invariant_no_test")).toInt(), 1);
+    EXPECT_FALSE(in.contains(QStringLiteral("missing_section")));
+    const QJsonObject out =
+        o.value(QStringLiteral("counts_out_of_diff")).toObject();
+    EXPECT_EQ(out.value(QStringLiteral("invariant_no_test")).toInt(), 1);
+    EXPECT_EQ(out.value(QStringLiteral("missing_section")).toInt(), 1);
+
+    const QJsonObject unscoped = RemoteControl::specLintBuildResponse(
+        {.findings = {finding("invariant_no_test", "docs/specs/A.md")},
+         .surfaces = {0, false}});
+    EXPECT_FALSE(unscoped.contains(QStringLiteral("counts_in_diff")))
+        << "an unscoped run emits no split";
+    EXPECT_FALSE(unscoped.contains(QStringLiteral("counts_out_of_diff")));
+}

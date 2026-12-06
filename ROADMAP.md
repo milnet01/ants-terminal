@@ -103435,7 +103435,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7071] **Pass spec_lint's reply totals to specLintBuildResponse as one named struct.**
+- ✅ [ANTS-7071] **Pass spec_lint's reply totals to specLintBuildResponse as one named struct.**
   From ANTS-6674 row 935; fold the scoped-mode counts overwrite into the builder.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
   **Layman:** Replace a long list of unnamed arguments in the spec checker with named fields.
