@@ -67,9 +67,10 @@ inline std::string slurpSourceList(const char *list) {
 // ANTS-3833 — the RemoteControl implementation spans several translation units.
 // A scrape that reads one of them reads a fraction of the class: a verb that
 // moved to a sibling TU is indistinguishable from a verb that was deleted.
-// Reads every path in ANTS_RC_SOURCES, in that order — the order they were
-// cut from the original file — joined with a newline, so a two-anchor window
-// (find(A), then find(B, posA)) still sees A before B. An unreadable path
+// Reads every path in ANTS_RC_SOURCES, in list order — the slices of the
+// original file in cut order, then the TUs added since — joined with a
+// newline, so a two-anchor window (find(A), then find(B, posA)) still sees A
+// before B. An unreadable path
 // fails the calling test, as slurpSourceList says.
 //
 // THE GUARD IS REQUIRED, NOT DEFENSIVE. This header is included by 278 test

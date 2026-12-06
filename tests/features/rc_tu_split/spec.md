@@ -10,9 +10,9 @@ into several, and the cut is only safe while six properties keep holding. Each
 of them fails *silently* — the build stays green, the suite stays green, and
 the tests quietly stop testing what they claim to.
 
-The shared failure is that ~130 test files read the RemoteControl source as
+The shared failure is that many test files read the RemoteControl source as
 **text** and assert things about it. `ants_test::slurpRemoteControl()` hands
-them every TU concatenated in cut order, so those scrapes still see one
+them every TU concatenated in list order, so those scrapes still see one
 continuous class. Every case below defends one way that concatenation can stop
 being faithful.
 

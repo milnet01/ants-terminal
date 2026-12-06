@@ -749,6 +749,8 @@ reading TU 1 alone through macros the cut has deleted.
 
 **No runtime cost.** No new state, no new allocation, no new external
 library, no new build target — the eleven TUs join `ants_core_lib`.
+Since ANTS-4932, every TU but `remotecontrol_terminal.cpp` builds into
+`ants_mcpcore_lib` instead (`CMakeLists.txt`, `ANTS_RC_MCP_SOURCES_REL`).
 
 **Compile cost, measured** (commands in § 1):
 

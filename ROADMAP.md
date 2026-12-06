@@ -103603,9 +103603,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6918-6928 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7101] **srcgrep.h and the rc_tu_split spec say the RemoteControl TUs are read in cut order; later TUs were added, so it is list order.**
+- ✅ [ANTS-7101] **srcgrep.h and the rc_tu_split spec say the RemoteControl TUs are read in cut order; later TUs were added, so it is list order.**
   Found by the ANTS-6922 helper. The rc_tu_split spec also gives a count of test files that read the RemoteControl source; drop the count. ANTS-3833 spec section 4 says the TUs join ants_core_lib; since ANTS-4932 all but the terminal one build into ants_mcpcore_lib, so add a one-line pointer there.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  srcgrep.h, the rc_tu_split spec and test say list order; the spec
+  drops its test-file count; ANTS-3833 § 4 points to ants_mcpcore_lib.
   **Layman:** Notes about how the remote-control code is split into files say a few things that are no longer exact.
   Kind: doc-fix.
   Source: ANTS-6918-6928 helper follow-ups 2026-11-29.

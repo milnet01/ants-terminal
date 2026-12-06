@@ -34,7 +34,7 @@ ANTS_TEST_SCOPE();
 
 namespace {
 
-// The TU list, absolute, in cut order — the same ';'-separated value
+// The TU list, absolute, in list order — the same ';'-separated value
 // slurpRemoteControl() walks.
 QStringList rcSources() {
     return QString::fromUtf8(ANTS_RC_SOURCES)
@@ -124,7 +124,7 @@ std::string unescapeLiteral(const QString &raw) {
 }  // namespace
 
 // ---------------------------------------------------------------------------
-// INV-3 — the list is in cut order, and the concatenation proves it.
+// INV-3 — the TU markers ascend in list order, and the concatenation proves it.
 //
 // Breaks when a TU is appended to ANTS_RC_SOURCES_REL rather than inserted at
 // its slice position, which silently reorders every two-anchor scrape window
@@ -162,7 +162,7 @@ TEST(RcTuSplit, TuOrdinalMarkersAscend) {
 
         expect(at > prev, "INV-3/ascending",
                QStringLiteral("`%1` is at offset %2, behind the previous "
-                              "marker at %3 — the list is not in cut order")
+                              "marker at %3 — the TUs are not in list order")
                    .arg(QString::fromUtf8(marker)).arg(at).arg(prev));
         prev = at;
     }
