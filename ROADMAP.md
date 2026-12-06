@@ -102532,7 +102532,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6830 fix).
   Lanes: model-switching.
 
-- 📋 [ANTS-7181] **mcp-error-codes.md lists baseline_did_not_run, and mutation_probe's description names baseline_not_green for a red baseline.**
+- ✅ [ANTS-7181] **mcp-error-codes.md lists baseline_did_not_run, and mutation_probe's description names baseline_not_green for a red baseline.**
   mutation_probe emits baseline_did_not_run when a pytest-style run
   collected nothing; docs/standards/mcp-error-codes.md has no row for it.
   The verb's short description says "refuses a red or unreadable
@@ -102544,6 +102544,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   baseline_not_green for a red baseline). Left: the baseline_did_not_run
   row in mcp-error-codes.md.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  mcp-error-codes.md has the baseline_did_not_run row;
+  MutationProbe.Ants7181DidNotRunIsDocumented red then green. The
+  description half shipped with ANTS-6820.
   **Layman:** The test-checking tool's notes name the wrong error for a failing test run and leave one error out.
   Kind: doc-fix.
   Source: self-found-2026-11-30 (ANTS-6820 fix).

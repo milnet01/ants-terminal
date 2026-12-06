@@ -538,6 +538,15 @@ TEST(MutationProbe, Ants4852CollectionFailureIsDidNotRun) {
         << "the verb must emit the new refusal";
 }
 
+// ANTS-7181 — the refusal ANTS-4852 added has its row in the error-code
+// taxonomy, as its siblings baseline_not_green and baseline_unreadable do.
+TEST(MutationProbe, Ants7181DidNotRunIsDocumented) {
+    const std::string doc = ants_test::slurpFile(MCP_ERROR_CODES_DOC_PATH);
+    ASSERT_FALSE(doc.empty());
+    EXPECT_NE(doc.find("| `baseline_did_not_run` |"), std::string::npos)
+        << "mcp-error-codes.md has no row for baseline_did_not_run";
+}
+
 // RC-33 (audit 2026-09-26) — an edit made to the file WHILE a test runs is not
 // overwritten by the restore. `cp` stands in for the person editing: it
 // replaces the mutant with bytes that are neither the mutant nor the baseline.
