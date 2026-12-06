@@ -1218,8 +1218,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     // On the wire, kEagerDescription (claudeintegration.cpp) replaces this text.
                     t["description"] = QStringLiteral(
                         "Find where a symbol is defined across the project, without a "
-                        "full LSP: a regex-anchored scan over C++/Python/Lua/Shell/GLSL "
-                        "source. Use instead of grep + Read cycles for \"where is Foo "
+                        "full LSP: a regex-anchored scan over C++/Python/Lua/Shell/GLSL/"
+                        "CMake/NASM/YAML source. Use instead of grep + Read cycles for \"where is Foo "
                         "defined?\". Returns {ok, symbol, lang, definitions:[{file, "
                         "line, signature, lang, kind}], definitions_count, "
                         "files_scanned, truncated, walk_capped (+ walk_unreached)}; `kind` is definition, "
@@ -1229,8 +1229,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     t["detail"] = QStringLiteral(
                         "Find where a symbol is defined across the "
                         "project, without a full LSP. Regex-anchored "
-                        "scan over C++/Python/Lua/Shell/GLSL source. Returns "
-                        "{ok, symbol, lang, definitions:[{file, line, "
+                        "scan over C++/Python/Lua/Shell/GLSL/CMake/NASM/YAML "
+                        "source. Returns {ok, symbol, lang, definitions:[{file, line, "
                         "signature, lang, kind}], definitions_count, "
                         "files_scanned, truncated, walk_capped}. `kind` "
                         "is \"definition\" or \"declaration\" (C++ "
@@ -1319,7 +1319,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     t["name"] = "find_caller";
                     t["description"] = QStringLiteral(
                         "Find what calls a symbol across the project, without a full "
-                        "LSP: a regex-anchored scan over C++/Python/Lua/Shell/GLSL source. "
+                        "LSP: a regex-anchored scan over C++/Python/Lua/Shell/GLSL/CMake/NASM/YAML source. "
                         "Returns {ok, symbol, lang, callers:[{file, line, context, "
                         "lang}], callers_count, definition?, files_scanned, truncated, "
                         "walk_capped}; the definition line is excluded from callers. "
@@ -1331,8 +1331,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     t["detail"] = QStringLiteral(
                         "Find what calls a symbol across the project, "
                         "without a full LSP. Regex-anchored scan over "
-                        "C++/Python/Lua/Shell/GLSL source. Returns {ok, "
-                        "symbol, lang, callers:[{file, line, context, "
+                        "C++/Python/Lua/Shell/GLSL/CMake/NASM/YAML source. "
+                        "Returns {ok, symbol, lang, callers:[{file, line, context, "
                         "lang}], callers_count, definition?, "
                         "files_scanned, truncated, walk_capped}. The "
                         "symbol's own definition line is excluded from "

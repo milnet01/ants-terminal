@@ -94546,7 +94546,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: ANTS-6801 fix, 2026-11-17.
   Lanes: mcp-tools.
 
-- 📋 [ANTS-7156] **find_definition's and find_caller's descriptions name every language they read.**
+- ✅ [ANTS-7156] **find_definition's and find_caller's descriptions name every language they read.**
   Found fixing ANTS-6803 (2026-11-30). The descriptions still say
   C++/Python/Lua/Shell/GLSL; CMake (ANTS-5544), NASM and YAML
   (ANTS-6803) are missing. Mind the 140-char arg cap and McpEagerLoad.
@@ -94556,6 +94556,10 @@ measured Ants adding about 5,250 tokens to every request.
   (`makeSymbolLangProp`, `:1515-1520`) and `symbolquery.cpp` (`:42-58`,
   `:1148-1149`) also cover cmake, asm and yaml (ANTS-5.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  Both verbs' wire descriptions, details and the eager find_definition
+  text name CMake, NASM and YAML;
+  McpSymbolQuery.Ants7156DescriptionsNameEveryLanguage reads the
+  families from the lang enum.
   **Layman:** Two lookup tools' descriptions list fewer languages than the tools now understand.
   Kind: doc-fix.
   Source: self-found-2026-11-30 (ANTS-6803 fix).

@@ -4,13 +4,16 @@
 
 #include "../../_support/expect.h"
 
+#include "claudeintegration.h"
 #include "remotecontrol.h"
 #include "symbolquery.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
 
@@ -1958,4 +1961,67 @@ TEST(McpSymbolQuery, Ants7016IncludeBodyBlanksSecrets) {
         << "find_caller attached no body: " << cbody.toStdString();
     EXPECT_FALSE(cbody.contains(token)) << cbody.toStdString();
     EXPECT_TRUE(cbody.contains(QStringLiteral("[REDACTED:"))) << cbody.toStdString();
+}
+
+// ANTS-7156 — find_definition's and find_caller's descriptions name every
+// language family their `lang` enum offers, on the wire and in tool_info.
+// The families are read from the wire schema, so a family added to the enum
+// fails here until it has a name below and in both descriptions.
+TEST(McpSymbolQuery, Ants7156DescriptionsNameEveryLanguage) {
+    const QHash<QString, QString> kName = {
+        {QStringLiteral("cpp"), QStringLiteral("C++")},
+        {QStringLiteral("py"), QStringLiteral("Python")},
+        {QStringLiteral("lua"), QStringLiteral("Lua")},
+        {QStringLiteral("sh"), QStringLiteral("Shell")},
+        {QStringLiteral("glsl"), QStringLiteral("GLSL")},
+        {QStringLiteral("cmake"), QStringLiteral("CMake")},
+        {QStringLiteral("asm"), QStringLiteral("NASM")},
+        {QStringLiteral("yaml"), QStringLiteral("YAML")}};
+    const auto call = [](ClaudeIntegration &ci, const QByteArray &request) {
+        QByteArray line;
+        McpReplyChannel out([&line](const QByteArray &l) { line = l; }, [] {},
+                            [] { return true; });
+        ci.handleMcpLine(request, &out);
+        return QJsonDocument::fromJson(line).object()
+            .value(QStringLiteral("result")).toObject();
+    };
+    ClaudeIntegration ci;
+    const QJsonArray tools =
+        call(ci, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})")
+            .value(QStringLiteral("tools")).toArray();
+    int seen = 0;
+    for (const auto &v : tools) {
+        const QJsonObject t = v.toObject();
+        const QString name = t.value(QStringLiteral("name")).toString();
+        if (name != QLatin1String("find_definition")
+                && name != QLatin1String("find_caller"))
+            continue;
+        ++seen;
+        const QJsonArray langs = t.value(QStringLiteral("inputSchema"))
+            .toObject().value(QStringLiteral("properties")).toObject()
+            .value(QStringLiteral("lang")).toObject()
+            .value(QStringLiteral("enum")).toArray();
+        ASSERT_FALSE(langs.isEmpty()) << name.toStdString();
+        const QString wire = t.value(QStringLiteral("description")).toString();
+        const QJsonObject info = call(ci, QStringLiteral(
+            R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"tool_info","arguments":{"name":"%1"}}})")
+                .arg(name).toUtf8());
+        const QString full = info.value(QStringLiteral("content")).toArray()
+            .at(0).toObject().value(QStringLiteral("text")).toString();
+        ASSERT_FALSE(full.isEmpty()) << name.toStdString();
+        for (const auto &l : langs) {
+            const QString fam = l.toString();
+            if (fam == QLatin1String("auto") || fam == QLatin1String("generic"))
+                continue;
+            ASSERT_TRUE(kName.contains(fam))
+                << "lang family " << fam.toStdString() << " has no name here";
+            EXPECT_TRUE(wire.contains(kName.value(fam)))
+                << name.toStdString() << " wire description omits "
+                << kName.value(fam).toStdString();
+            EXPECT_TRUE(full.contains(kName.value(fam)))
+                << name.toStdString() << " tool_info text omits "
+                << kName.value(fam).toStdString();
+        }
+    }
+    EXPECT_EQ(seen, 2) << "both verbs are listed";
 }

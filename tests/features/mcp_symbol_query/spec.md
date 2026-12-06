@@ -114,4 +114,11 @@ has no public test seam, same contract as INV-9/10/11):
     `find_definition` and `find_caller` attach has its secrets blanked to
     `[REDACTED:<kind>]`, as read_region's lines are.
 
+**Language names** (ANTS-7156, live —
+`Ants7156DescriptionsNameEveryLanguage`):
+
+16. Each verb's `tools/list` description and its `tool_info` text name
+    every language family in its `lang` enum, `auto` and `generic`
+    aside.
+
 Exit 0 = every invariant holds.

@@ -50,6 +50,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **find_definition's and find_caller's descriptions name every language they read: C++, Python, Lua, Shell, GLSL, CMake, NASM and YAML.** (ANTS-7156)
+
 - **The README gives the connect command for every way of installing Ants, says to type /mcp inside a running Claude Code session after an update, and shows how to check for and replace the old mcp-bridge.py connector.** (ANTS-7499)
 
 - **The README's install steps name every build tool and minimum version, say the AppImage is for x86_64 only, what to do when it needs FUSE, and where a source install goes and how to remove it.** (ANTS-7498)
