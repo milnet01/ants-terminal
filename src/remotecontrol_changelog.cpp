@@ -448,6 +448,382 @@ QJsonDocument clAmend(const QJsonObject &req, const QString &clPath, bool dryRun
     return clPreviewOrWrite(out, clPath, res.markdown, dryRun);
 }
 
+// ANTS-3495 — op:"normalize": reorder the `### <category>` blocks in
+// `## [Unreleased]` into canonical Keep-a-Changelog order. No summary/
+// body/id/category resolution — it rewrites layout, not content.
+// ANTS-3381 completes it: the other half of the ANTS-2125 advisory,
+// relocating stray interleaved prose, now runs in the same atomic
+// write and is previewed line by line in `moves[]`.
+QJsonDocument clNormalize(const QString &clPath, bool dryRun) {
+    QString clMarkdown;
+    if (const QJsonDocument e = clReadFile(clPath, &clMarkdown); !e.isNull())
+        return e;
+
+    const auto res = ChangelogLog::normalizeUnreleased(clMarkdown);
+    if (!res.ok) {
+        return clErr(res.code, res.error);
+    }
+
+    auto orderArr = [](const QStringList &v) {
+        QJsonArray a;
+        for (const QString &s : v) a.append(s);
+        return a;
+    };
+    // ANTS-3381 — normalize now folds stray prose into the bullet above
+    // it, so anything the scanner still sees is prose a fold could not
+    // reach: a heading sits between it and the nearest bullet, and
+    // indenting it would not put it under that bullet at all. Say which
+    // case this is rather than repeating the pre-3381 "separate
+    // follow-up" line, which no longer describes anything pending.
+    auto proseAdvisory = [](int line) {
+        return QStringLiteral(
+            "changelog_log: `## [Unreleased]` still interleaves "
+            "non-heading prose between `### ` blocks (first at line %1). "
+            "op:normalize folds stray prose into the bullet above it, but "
+            "this line is separated from that bullet by a heading, so "
+            "there is no bullet to fold it into — tidy it by hand or "
+            "leave in place.").arg(line);
+    };
+    // ANTS-3381 — the fold preview. Unconditional (dry_run and write
+    // alike): the failure mode the accepted policy tolerates is a
+    // stand-alone paragraph being absorbed by the entry above it, and
+    // this list is the only thing that surfaces it.
+    auto movesArr = [](const QVector<ChangelogLog::ProseMove> &v) {
+        QJsonArray a;
+        for (const auto &m : v) {
+            QJsonObject o;
+            o["from_line"]  = m.from_line;
+            o["under_line"] = m.under_line;
+            o["text"]       = m.text;
+            a.append(o);
+        }
+        return a;
+    };
+
+    QJsonObject out;
+    out["ok"]           = true;
+    out["op"]           = QStringLiteral("normalize");
+    out["file"]         = clPath.section('/', -1);
+    out["changed"]      = res.changed;
+    out["order_before"] = orderArr(res.order_before);
+    out["order_after"]  = orderArr(res.order_after);
+    out["prose_moved"]  = res.prose_moves.size();
+    if (!res.prose_moves.isEmpty())
+        out["moves"] = movesArr(res.prose_moves);
+    if (res.malformed_section)
+        out["advisory"] = proseAdvisory(res.malformed_line);
+
+    // An already-canonical section writes nothing.
+    if (!dryRun && !res.changed) {
+        out["bytes"] = static_cast<qint64>(res.markdown.toUtf8().size());
+        return QJsonDocument(out);
+    }
+    // ANTS-3723 — a reorder adds no content, so its bytes_written is 0; a
+    // fold adds two indent spaces per relocated line, so a small positive.
+    return clPreviewOrWrite(out, clPath, res.markdown, dryRun);
+}
+
+// ANTS-4363 — op:"release": CLOSE `## [Unreleased]` into a version block
+// and open a fresh empty one above it. The one changelog edit every
+// release makes, and the only one the verb did not own — so a file the
+// verb otherwise writes had its version headings typed by hand, at the
+// highest-stakes moment. A project whose release workflow greps
+// `^## \[<version>\]` for release notes publishes an EMPTY body when
+// that heading is a character out.
+QJsonDocument clRelease(const QJsonObject &req, const QString &clPath, bool dryRun) {
+    const QString version = req.value(QStringLiteral("version")).toString();
+    const QString relDate = req.value(QStringLiteral("date")).toString();
+
+    QString clMarkdown;
+    if (const QJsonDocument e = clReadFile(clPath, &clMarkdown); !e.isNull())
+        return e;
+
+    // ANTS-5484 — `dated:true` closes under `## <date>` for a project
+    // with no versions. It names no version, so passing one is a
+    // contradiction the caller must resolve, not one the verb picks.
+    const bool dated = req.value(QStringLiteral("dated")).toBool(false);
+    if (dated && !version.trimmed().isEmpty()) {
+        return clErr(QStringLiteral("bad_args"),
+            QStringLiteral("changelog_log: `dated:true` closes under the "
+                           "date alone, so it takes no `version`"));
+    }
+    // ANTS-5522 — the release's `**Theme:**` line. A dated close may
+    // merge into a section that already exists, so it has no one place
+    // for a theme and refuses one.
+    const QJsonValue themeArg = req.value(QStringLiteral("theme"));
+    if (!themeArg.isUndefined() && !themeArg.isString())
+        return clErr(QStringLiteral("bad_args"),
+            QStringLiteral("changelog_log: `theme` must be a string"));
+    const QString theme = themeArg.toString().trimmed();
+    if (dated && !theme.isEmpty())
+        return clErr(QStringLiteral("bad_args"),
+            QStringLiteral("changelog_log: `dated:true` takes no `theme`"));
+    const auto res = dated
+        ? ChangelogLog::closeUnreleasedDated(clMarkdown, relDate)
+        : ChangelogLog::closeUnreleased(clMarkdown, version, relDate, theme);
+    if (!res.ok) return clErr(res.code, res.error);
+
+    QJsonObject out;
+    out["ok"]            = true;
+    out["op"]            = QStringLiteral("release");
+    out["file"]          = clPath.section('/', -1);
+    if (dated) {
+        out["dated"]  = true;
+        out["merged"] = res.merged;
+    } else {
+        out["version"] = version.trimmed();
+        if (!theme.isEmpty()) out["theme"] = theme;
+    }
+    out["heading"]       = res.heading;
+    // ANTS-4833 — on the dry run as well as the write. It is the release
+    // path's only unpredictable field, so previewing everything except it
+    // leaves the caller unable to see which date the heading will carry —
+    // and that date is what a release-notes grep keys on.
+    out["date"]          = res.date;
+    out["line"]          = res.line;
+    // The closed section's content, because a caller wants it as release
+    // notes immediately — otherwise they re-read the file they just wrote.
+    //
+    // ANTS-4561 — capped by default, because a large `[Unreleased]` made
+    // the reply too big for a tool result. A cut body says so and how to
+    // read the rest.
+    {
+        const QByteArray fullBody = res.released_body.toUtf8();
+        // max_body_bytes: default 16384; 0 or less = no cap; any other
+        // value is moved into [2000, 1 MiB] and the reply does not say so.
+        constexpr qint64 kDefaultCap = 16384;
+        constexpr qint64 kMinCap     = 2000;
+        constexpr qint64 kMaxCap     = 1048576;   // 1 MiB
+        qint64 cap = kDefaultCap;
+        const QJsonValue mbv = req.value(QStringLiteral("max_body_bytes"));
+        if (mbv.isDouble()) {
+            const qint64 want = static_cast<qint64>(mbv.toDouble());
+            if (want <= 0)            cap = 0;     // explicit opt-out
+            else if (want < kMinCap)  cap = kMinCap;
+            else if (want > kMaxCap)  cap = kMaxCap;
+            else                      cap = want;
+        }
+        if (cap > 0 && fullBody.size() > cap) {
+            // Cut the bytes, not a QString a character at a time — this
+            // body can be 600 KB.
+            const QByteArray headBytes = Utf8Cut::prefix(fullBody, cap);
+            out["released_body"] =
+                QString::fromUtf8(headBytes) +
+                QStringLiteral("\n\n... [released_body truncated at %1 of "
+                               "%2 bytes — read the whole section with "
+                               "read_region section=\"%3\", or pass "
+                               "max_body_bytes (0 for no cap)] ...")
+                    .arg(cap)
+                    .arg(fullBody.size())
+                    .arg(res.heading);
+            out["released_body_truncated"] = true;
+            out["released_body_bytes"]     =
+                static_cast<qint64>(fullBody.size());
+        } else {
+            out["released_body"] = res.released_body;
+        }
+    }
+
+    out["written"] = !dryRun;
+    return clPreviewOrWrite(out, clPath, res.markdown, dryRun);
+}
+
+// ANTS-3584 — op:"add_subsection": write a DATED feature-grouped block
+// (`### <date> <Category> — <headline>` + prose + bullets) at the TOP of
+// `## [Unreleased]`, for changelogs grouped by dated topic rather than flat
+// categories (Vestige/3D_Engine house style). Opt-in; the flat add /
+// add_from_roadmap paths are unchanged.
+QJsonDocument clAddSubsection(const QJsonObject &req, const QString &clPath,
+                              bool dryRun) {
+    QString headline = req.value(QStringLiteral("headline")).toString();
+    if (headline.trimmed().isEmpty()) {
+        return clErr(QStringLiteral("missing_field"),
+            QStringLiteral("changelog_log: op:\"add_subsection\" requires "
+                           "`headline`"));
+    }
+    QString category = req.value(QStringLiteral("category")).toString();
+    if (category.isEmpty()) {
+        const QString kind = req.value(QStringLiteral("kind")).toString();
+        if (kind.isEmpty()) {
+            return clErr(QStringLiteral("missing_field"),
+                QStringLiteral("changelog_log: op:\"add_subsection\" "
+                               "requires `category` or `kind` (to derive "
+                               "it)"));
+        }
+        category = ChangelogLog::kindToCategory(kind);
+    }
+    // The block leads with the date (newest-first); default to today.
+    QString date = req.value(QStringLiteral("date")).toString().trimmed();
+    if (date.isEmpty())
+        date = QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd"));
+    // ANTS-5148 — changelog_query reads a heading as a dated topic only
+    // when QDate parses its date (ANTS-3533 § 3), so refuse one it cannot.
+    if (!QDate::fromString(date, QStringLiteral("yyyy-MM-dd")).isValid()) {
+        return clErr(QStringLiteral("bad_args"),
+            QStringLiteral("changelog_log: op:\"add_subsection\" `date` "
+                           "\"%1\" is not a yyyy-MM-dd date")
+                .arg(date.left(64)));
+    }
+    QString subBody = req.value(QStringLiteral("body")).toString();
+
+    // Render optional bullets — each a bare string summary, or an object
+    // {summary (required), body?, id?}. Empty summaries are skipped.
+    QStringList bulletBlocks;
+    QStringList scrubbed;   // ANTS-6637 — reported, as op:"add" does
+    const QJsonArray bulletsArr =
+        req.value(QStringLiteral("bullets")).toArray();
+    for (const QJsonValue &bv : bulletsArr) {
+        QString bs, bb, bid;
+        if (bv.isString()) {
+            bs = bv.toString();
+        } else if (bv.isObject()) {
+            const QJsonObject bo = bv.toObject();
+            bs  = bo.value(QStringLiteral("summary")).toString();
+            bb  = bo.value(QStringLiteral("body")).toString();
+            bid = bo.value(QStringLiteral("id")).toString();
+        }
+        if (bs.trimmed().isEmpty()) continue;
+        rcScrubLeakedToolXml(bs, scrubbed);
+        rcScrubLeakedToolXml(bb, scrubbed);
+        bulletBlocks.append(ChangelogLog::formatBullet(bs, bb, bid));
+    }
+
+    rcScrubLeakedToolXml(headline, scrubbed);
+    rcScrubLeakedToolXml(subBody, scrubbed);
+
+    QString clMarkdown;
+    if (const QJsonDocument e = clReadFile(clPath, &clMarkdown); !e.isNull())
+        return e;
+
+    const auto res = ChangelogLog::insertUnreleasedSubsection(
+        clMarkdown, date, category, headline, subBody, bulletBlocks);
+    if (!res.ok) {
+        return clErr(res.code, res.error);
+    }
+
+    const QString heading = QStringLiteral("### %1 %2 — %3")
+                                .arg(date, category, headline.trimmed());
+    QJsonObject out;
+    out["ok"]       = true;
+    out["op"]       = QStringLiteral("add_subsection");
+    out["file"]     = clPath.section('/', -1);
+    out["category"] = category;
+    out["date"]     = date;
+    out["heading"]  = heading;
+    out["line"]     = res.line;
+    clSetScrubbed(out, scrubbed);
+    if (dryRun) out["written"] = false;
+    return clPreviewOrWrite(out, clPath, res.markdown, dryRun);
+}
+
+// One flat entry for op:"add" or op:"add_from_roadmap", before it is
+// rendered as a bullet.
+struct ClEntry {
+    QString summary, body, id, category;
+    QString laymanOmitted;   // ANTS-5673
+};
+
+// op:"add" — the entry's summary and category from the call's own arguments.
+// `entry.id` and `entry.body` are already set. A refusal comes back non-null.
+QJsonDocument clResolveAdd(const QJsonObject &req, ClEntry &entry) {
+    const QString reqCategory = req.value(QStringLiteral("category")).toString();
+    const QString &id = entry.id;
+    QString &summary  = entry.summary;
+    QString &category = entry.category;
+    summary = req.value(QStringLiteral("summary")).toString();
+    if (summary.isEmpty()) {
+        return clErr(QStringLiteral("missing_field"),
+            QStringLiteral("changelog_log: op:\"add\" requires "
+                           "`summary`"));
+    }
+    // ANTS-4629 — refuse a summary that already carries this verb's own
+    // rendering, rather than wrapping it twice and reporting ok:true.
+    {
+        const QString why =
+            ChangelogLog::preRenderedSummaryReason(summary, id);
+        if (!why.isEmpty()) {
+            return clErr(QStringLiteral("bad_summary"),
+                QStringLiteral("changelog_log: %1").arg(why));
+        }
+    }
+    if (!reqCategory.isEmpty()) {
+        category = reqCategory;
+    } else {
+        const QString kind =
+            req.value(QStringLiteral("kind")).toString();
+        if (kind.isEmpty()) {
+            return clErr(QStringLiteral("missing_field"),
+                QStringLiteral("changelog_log: op:\"add\" requires "
+                               "`category` or `kind` (to derive it)"));
+        }
+        category = ChangelogLog::kindToCategory(kind);
+    }
+    return {};
+}
+
+// Render `entry` as a bullet and insert it under `## [Unreleased]`.
+QJsonDocument clInsertEntry(const QString &op, ClEntry entry, const QString &clPath,
+                            bool dryRun) {
+    QString &summary = entry.summary;
+    QString &body    = entry.body;
+    const QString &id            = entry.id;
+    const QString &category      = entry.category;
+    const QString &laymanOmitted = entry.laymanOmitted;
+
+    // Scrub leaked tool-call XML from both fields (parity with
+    // roadmap_log body handling).
+    QStringList scrubbed;
+    rcScrubLeakedToolXml(summary, scrubbed);
+    rcScrubLeakedToolXml(body, scrubbed);
+
+    const QString bullet = ChangelogLog::formatBullet(summary, body, id);
+
+    QString clMarkdown;
+    if (const QJsonDocument e = clReadFile(clPath, &clMarkdown); !e.isNull())
+        return e;
+
+    // ANTS-4563 — a mixed section routes to the dated-topic form at the top;
+    // routeOrInsertUnreleased holds the decision and its reasons.
+    const ClRoutedInsert routedInsert = routeOrInsertUnreleased(
+        clMarkdown, category, summary, body, id, bullet);
+    const ChangelogLog::InsertResult &res = routedInsert.res;
+    const bool routeToSubsection = routedInsert.routed;
+    if (!res.ok) {
+        return clErr(res.code, res.error);
+    }
+    const QString &echoLine = routedInsert.echoLine;
+
+    QJsonObject out;
+    out["ok"]               = true;
+    out["op"]               = op;
+    out["file"]             = clPath.section('/', -1);
+    out["category"]         = category;
+    out["line"]             = res.line;
+    out["created_category"] = res.created_category;
+    out["section"] = QStringLiteral("Unreleased");   // ANTS-4847
+    // ANTS-4629 — echo what is written, on the write as on the preview, so a
+    // malformed bullet is visible without a re-read.
+    out["bullet"]           = echoLine;
+    // ANTS-4563 — a routed write changed SHAPE, so it says so. Silence here
+    // would leave a caller unable to tell it from a flat insert, and
+    // `bullet` then carries a dated heading rather than a bullet.
+    if (routeToSubsection) out["routed_to_subsection"] = true;
+    if (!id.isEmpty()) out["id"] = id;
+    if (!laymanOmitted.isEmpty())
+        out["layman_body_omitted"] = laymanOmitted;   // ANTS-5673
+    // ANTS-2125 — non-blocking advisory: the Unreleased section already
+    // interleaves non-heading prose between its `### ` category blocks, so
+    // the layout is malformed. Surface it (parity with roadmap_log
+    // possible_duplicates) so the caller can tidy it before the insert
+    // compounds it.
+    if (res.malformed_section) {
+        out["advisory"] = changelogMalformedAdvisory(
+            res.malformed_line, /*plural=*/false, /*applied=*/!dryRun);
+    }
+    clSetScrubbed(out, scrubbed);
+    return clPreviewOrWrite(out, clPath, res.markdown, dryRun);  // ANTS-2136
+}
+
 }  // namespace
 
 // ANTS-3533 — changelog_query: read-only structured CHANGELOG.md reader,
@@ -952,311 +1328,22 @@ QJsonDocument RemoteControl::cmdChangelogLog(const QJsonObject &req) {
 
     if (op == QStringLiteral("amend")) return clAmend(req, clPath, dryRun);
 
-    // ANTS-3495 — op:"normalize": reorder the `### <category>` blocks in
-    // `## [Unreleased]` into canonical Keep-a-Changelog order. No summary/
-    // body/id/category resolution — it rewrites layout, not content.
-    // ANTS-3381 completes it: the other half of the ANTS-2125 advisory,
-    // relocating stray interleaved prose, now runs in the same atomic
-    // write and is previewed line by line in `moves[]`.
-    if (op == QStringLiteral("normalize")) {
-        QString clMarkdown;
-        if (const QJsonDocument e = clReadFile(clPath, &clMarkdown); !e.isNull())
-            return e;
+    if (op == QStringLiteral("normalize")) return clNormalize(clPath, dryRun);
+    if (op == QStringLiteral("release")) return clRelease(req, clPath, dryRun);
+    if (op == QStringLiteral("add_subsection"))
+        return clAddSubsection(req, clPath, dryRun);
 
-        const auto res = ChangelogLog::normalizeUnreleased(clMarkdown);
-        if (!res.ok) {
-            return clErr(res.code, res.error);
-        }
-
-        auto orderArr = [](const QStringList &v) {
-            QJsonArray a;
-            for (const QString &s : v) a.append(s);
-            return a;
-        };
-        // ANTS-3381 — normalize now folds stray prose into the bullet above
-        // it, so anything the scanner still sees is prose a fold could not
-        // reach: a heading sits between it and the nearest bullet, and
-        // indenting it would not put it under that bullet at all. Say which
-        // case this is rather than repeating the pre-3381 "separate
-        // follow-up" line, which no longer describes anything pending.
-        auto proseAdvisory = [](int line) {
-            return QStringLiteral(
-                "changelog_log: `## [Unreleased]` still interleaves "
-                "non-heading prose between `### ` blocks (first at line %1). "
-                "op:normalize folds stray prose into the bullet above it, but "
-                "this line is separated from that bullet by a heading, so "
-                "there is no bullet to fold it into — tidy it by hand or "
-                "leave in place.").arg(line);
-        };
-        // ANTS-3381 — the fold preview. Unconditional (dry_run and write
-        // alike): the failure mode the accepted policy tolerates is a
-        // stand-alone paragraph being absorbed by the entry above it, and
-        // this list is the only thing that surfaces it.
-        auto movesArr = [](const QVector<ChangelogLog::ProseMove> &v) {
-            QJsonArray a;
-            for (const auto &m : v) {
-                QJsonObject o;
-                o["from_line"]  = m.from_line;
-                o["under_line"] = m.under_line;
-                o["text"]       = m.text;
-                a.append(o);
-            }
-            return a;
-        };
-
-        QJsonObject out;
-        out["ok"]           = true;
-        out["op"]           = op;
-        out["file"]         = clPath.section('/', -1);
-        out["changed"]      = res.changed;
-        out["order_before"] = orderArr(res.order_before);
-        out["order_after"]  = orderArr(res.order_after);
-        out["prose_moved"]  = res.prose_moves.size();
-        if (!res.prose_moves.isEmpty())
-            out["moves"] = movesArr(res.prose_moves);
-        if (res.malformed_section)
-            out["advisory"] = proseAdvisory(res.malformed_line);
-
-        // An already-canonical section writes nothing.
-        if (!dryRun && !res.changed) {
-            out["bytes"] = static_cast<qint64>(res.markdown.toUtf8().size());
-            return QJsonDocument(out);
-        }
-        // ANTS-3723 — a reorder adds no content, so its bytes_written is 0; a
-        // fold adds two indent spaces per relocated line, so a small positive.
-        return clPreviewOrWrite(out, clPath, res.markdown, dryRun);
-    }
-
-    // ANTS-4363 — op:"release": CLOSE `## [Unreleased]` into a version block
-    // and open a fresh empty one above it. The one changelog edit every
-    // release makes, and the only one the verb did not own — so a file the
-    // verb otherwise writes had its version headings typed by hand, at the
-    // highest-stakes moment. A project whose release workflow greps
-    // `^## \[<version>\]` for release notes publishes an EMPTY body when
-    // that heading is a character out.
-    if (op == QStringLiteral("release")) {
-        const QString version = req.value(QStringLiteral("version")).toString();
-        const QString relDate = req.value(QStringLiteral("date")).toString();
-
-        QString clMarkdown;
-        if (const QJsonDocument e = clReadFile(clPath, &clMarkdown); !e.isNull())
-            return e;
-
-        // ANTS-5484 — `dated:true` closes under `## <date>` for a project
-        // with no versions. It names no version, so passing one is a
-        // contradiction the caller must resolve, not one the verb picks.
-        const bool dated = req.value(QStringLiteral("dated")).toBool(false);
-        if (dated && !version.trimmed().isEmpty()) {
-            return clErr(QStringLiteral("bad_args"),
-                QStringLiteral("changelog_log: `dated:true` closes under the "
-                               "date alone, so it takes no `version`"));
-        }
-        // ANTS-5522 — the release's `**Theme:**` line. A dated close may
-        // merge into a section that already exists, so it has no one place
-        // for a theme and refuses one.
-        const QJsonValue themeArg = req.value(QStringLiteral("theme"));
-        if (!themeArg.isUndefined() && !themeArg.isString())
-            return clErr(QStringLiteral("bad_args"),
-                QStringLiteral("changelog_log: `theme` must be a string"));
-        const QString theme = themeArg.toString().trimmed();
-        if (dated && !theme.isEmpty())
-            return clErr(QStringLiteral("bad_args"),
-                QStringLiteral("changelog_log: `dated:true` takes no `theme`"));
-        const auto res = dated
-            ? ChangelogLog::closeUnreleasedDated(clMarkdown, relDate)
-            : ChangelogLog::closeUnreleased(clMarkdown, version, relDate, theme);
-        if (!res.ok) return clErr(res.code, res.error);
-
-        QJsonObject out;
-        out["ok"]            = true;
-        out["op"]            = op;
-        out["file"]          = clPath.section('/', -1);
-        if (dated) {
-            out["dated"]  = true;
-            out["merged"] = res.merged;
-        } else {
-            out["version"] = version.trimmed();
-            if (!theme.isEmpty()) out["theme"] = theme;
-        }
-        out["heading"]       = res.heading;
-        // ANTS-4833 — on the dry run as well as the write. It is the release
-        // path's only unpredictable field, so previewing everything except it
-        // leaves the caller unable to see which date the heading will carry —
-        // and that date is what a release-notes grep keys on.
-        out["date"]          = res.date;
-        out["line"]          = res.line;
-        // The closed section's content, because a caller wants it as release
-        // notes immediately — otherwise they re-read the file they just wrote.
-        //
-        // ANTS-4561 — capped by default, because a large `[Unreleased]` made
-        // the reply too big for a tool result. A cut body says so and how to
-        // read the rest.
-        {
-            const QByteArray fullBody = res.released_body.toUtf8();
-            // max_body_bytes: default 16384; 0 or less = no cap; any other
-            // value is moved into [2000, 1 MiB] and the reply does not say so.
-            constexpr qint64 kDefaultCap = 16384;
-            constexpr qint64 kMinCap     = 2000;
-            constexpr qint64 kMaxCap     = 1048576;   // 1 MiB
-            qint64 cap = kDefaultCap;
-            const QJsonValue mbv = req.value(QStringLiteral("max_body_bytes"));
-            if (mbv.isDouble()) {
-                const qint64 want = static_cast<qint64>(mbv.toDouble());
-                if (want <= 0)            cap = 0;     // explicit opt-out
-                else if (want < kMinCap)  cap = kMinCap;
-                else if (want > kMaxCap)  cap = kMaxCap;
-                else                      cap = want;
-            }
-            if (cap > 0 && fullBody.size() > cap) {
-                // Cut the bytes, not a QString a character at a time — this
-                // body can be 600 KB.
-                const QByteArray headBytes = Utf8Cut::prefix(fullBody, cap);
-                out["released_body"] =
-                    QString::fromUtf8(headBytes) +
-                    QStringLiteral("\n\n... [released_body truncated at %1 of "
-                                   "%2 bytes — read the whole section with "
-                                   "read_region section=\"%3\", or pass "
-                                   "max_body_bytes (0 for no cap)] ...")
-                        .arg(cap)
-                        .arg(fullBody.size())
-                        .arg(res.heading);
-                out["released_body_truncated"] = true;
-                out["released_body_bytes"]     =
-                    static_cast<qint64>(fullBody.size());
-            } else {
-                out["released_body"] = res.released_body;
-            }
-        }
-
-        out["written"] = !dryRun;
-        return clPreviewOrWrite(out, clPath, res.markdown, dryRun);
-    }
-
-    // ANTS-3584 — op:"add_subsection": write a DATED feature-grouped block
-    // (`### <date> <Category> — <headline>` + prose + bullets) at the TOP of
-    // `## [Unreleased]`, for changelogs grouped by dated topic rather than flat
-    // categories (Vestige/3D_Engine house style). Opt-in; the flat add /
-    // add_from_roadmap paths are unchanged.
-    if (op == QStringLiteral("add_subsection")) {
-        QString headline = req.value(QStringLiteral("headline")).toString();
-        if (headline.trimmed().isEmpty()) {
-            return clErr(QStringLiteral("missing_field"),
-                QStringLiteral("changelog_log: op:\"add_subsection\" requires "
-                               "`headline`"));
-        }
-        QString category = req.value(QStringLiteral("category")).toString();
-        if (category.isEmpty()) {
-            const QString kind = req.value(QStringLiteral("kind")).toString();
-            if (kind.isEmpty()) {
-                return clErr(QStringLiteral("missing_field"),
-                    QStringLiteral("changelog_log: op:\"add_subsection\" "
-                                   "requires `category` or `kind` (to derive "
-                                   "it)"));
-            }
-            category = ChangelogLog::kindToCategory(kind);
-        }
-        // The block leads with the date (newest-first); default to today.
-        QString date = req.value(QStringLiteral("date")).toString().trimmed();
-        if (date.isEmpty())
-            date = QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd"));
-        // ANTS-5148 — changelog_query reads a heading as a dated topic only
-        // when QDate parses its date (ANTS-3533 § 3), so refuse one it cannot.
-        if (!QDate::fromString(date, QStringLiteral("yyyy-MM-dd")).isValid()) {
-            return clErr(QStringLiteral("bad_args"),
-                QStringLiteral("changelog_log: op:\"add_subsection\" `date` "
-                               "\"%1\" is not a yyyy-MM-dd date")
-                    .arg(date.left(64)));
-        }
-        QString subBody = req.value(QStringLiteral("body")).toString();
-
-        // Render optional bullets — each a bare string summary, or an object
-        // {summary (required), body?, id?}. Empty summaries are skipped.
-        QStringList bulletBlocks;
-        QStringList scrubbed;   // ANTS-6637 — reported, as op:"add" does
-        const QJsonArray bulletsArr =
-            req.value(QStringLiteral("bullets")).toArray();
-        for (const QJsonValue &bv : bulletsArr) {
-            QString bs, bb, bid;
-            if (bv.isString()) {
-                bs = bv.toString();
-            } else if (bv.isObject()) {
-                const QJsonObject bo = bv.toObject();
-                bs  = bo.value(QStringLiteral("summary")).toString();
-                bb  = bo.value(QStringLiteral("body")).toString();
-                bid = bo.value(QStringLiteral("id")).toString();
-            }
-            if (bs.trimmed().isEmpty()) continue;
-            rcScrubLeakedToolXml(bs, scrubbed);
-            rcScrubLeakedToolXml(bb, scrubbed);
-            bulletBlocks.append(ChangelogLog::formatBullet(bs, bb, bid));
-        }
-
-        rcScrubLeakedToolXml(headline, scrubbed);
-        rcScrubLeakedToolXml(subBody, scrubbed);
-
-        QString clMarkdown;
-        if (const QJsonDocument e = clReadFile(clPath, &clMarkdown); !e.isNull())
-            return e;
-
-        const auto res = ChangelogLog::insertUnreleasedSubsection(
-            clMarkdown, date, category, headline, subBody, bulletBlocks);
-        if (!res.ok) {
-            return clErr(res.code, res.error);
-        }
-
-        const QString heading = QStringLiteral("### %1 %2 — %3")
-                                    .arg(date, category, headline.trimmed());
-        QJsonObject out;
-        out["ok"]       = true;
-        out["op"]       = op;
-        out["file"]     = clPath.section('/', -1);
-        out["category"] = category;
-        out["date"]     = date;
-        out["heading"]  = heading;
-        out["line"]     = res.line;
-        clSetScrubbed(out, scrubbed);
-        if (dryRun) out["written"] = false;
-        return clPreviewOrWrite(out, clPath, res.markdown, dryRun);
-    }
-
-    // Resolve summary / body / id / category by mode.
-    QString summary, body, id, category;
-    QString laymanOmitted;   // ANTS-5673
-    const QString reqCategory =
-        req.value(QStringLiteral("category")).toString();
-    id = req.value(QStringLiteral("id")).toString();
-    body = req.value(QStringLiteral("body")).toString();
-
+    // add / add_from_roadmap: resolve the entry, then insert it.
+    ClEntry entry;
+    entry.id   = req.value(QStringLiteral("id")).toString();
+    entry.body = req.value(QStringLiteral("body")).toString();
     if (op == QStringLiteral("add")) {
-        summary = req.value(QStringLiteral("summary")).toString();
-        if (summary.isEmpty()) {
-            return clErr(QStringLiteral("missing_field"),
-                QStringLiteral("changelog_log: op:\"add\" requires "
-                               "`summary`"));
-        }
-        // ANTS-4629 — refuse a summary that already carries this verb's own
-        // rendering, rather than wrapping it twice and reporting ok:true.
-        {
-            const QString why =
-                ChangelogLog::preRenderedSummaryReason(summary, id);
-            if (!why.isEmpty()) {
-                return clErr(QStringLiteral("bad_summary"),
-                    QStringLiteral("changelog_log: %1").arg(why));
-            }
-        }
-        if (!reqCategory.isEmpty()) {
-            category = reqCategory;
-        } else {
-            const QString kind =
-                req.value(QStringLiteral("kind")).toString();
-            if (kind.isEmpty()) {
-                return clErr(QStringLiteral("missing_field"),
-                    QStringLiteral("changelog_log: op:\"add\" requires "
-                                   "`category` or `kind` (to derive it)"));
-            }
-            category = ChangelogLog::kindToCategory(kind);
-        }
+        if (const QJsonDocument e = clResolveAdd(req, entry); !e.isNull())
+            return e;
     } else if (op == QStringLiteral("add_from_roadmap")) {
+        const QString &id = entry.id;
+        const QString reqCategory =
+            req.value(QStringLiteral("category")).toString();
         // Reuse the ROADMAP bullet's prose.
         if (id.isEmpty()) {
             return clErr(QStringLiteral("missing_field"),
@@ -1320,73 +1407,22 @@ QJsonDocument RemoteControl::cmdChangelogLog(const QJsonObject &req) {
         const RoadmapCitation cite = citeRoadmapBullet(
             *match, id,
             req.value(QStringLiteral("summary")).toString().trimmed(),
-            reqCategory, body);
+            reqCategory, entry.body);
         if (!cite.code.isEmpty()) {
             return clErr(cite.code,
                 QStringLiteral("changelog_log: %1").arg(cite.error));
         }
-        summary       = cite.summary;
-        category      = cite.category;
-        body          = cite.body;
-        laymanOmitted = cite.laymanOmitted;
+        entry.summary       = cite.summary;
+        entry.category      = cite.category;
+        entry.body          = cite.body;
+        entry.laymanOmitted = cite.laymanOmitted;
     } else {
         // An op admitted by the guard above with no handler of its own.
         return clErr(QStringLiteral("bad_op_combo"),
             QStringLiteral("changelog_log: op \"%1\" has no handler").arg(op));
     }
 
-    // Scrub leaked tool-call XML from both fields (parity with
-    // roadmap_log body handling).
-    QStringList scrubbed;
-    rcScrubLeakedToolXml(summary, scrubbed);
-    rcScrubLeakedToolXml(body, scrubbed);
-
-    const QString bullet = ChangelogLog::formatBullet(summary, body, id);
-
-    QString clMarkdown;
-    if (const QJsonDocument e = clReadFile(clPath, &clMarkdown); !e.isNull())
-        return e;
-
-    // ANTS-4563 — a mixed section routes to the dated-topic form at the top;
-    // routeOrInsertUnreleased holds the decision and its reasons.
-    const ClRoutedInsert routedInsert = routeOrInsertUnreleased(
-        clMarkdown, category, summary, body, id, bullet);
-    const ChangelogLog::InsertResult &res = routedInsert.res;
-    const bool routeToSubsection = routedInsert.routed;
-    if (!res.ok) {
-        return clErr(res.code, res.error);
-    }
-    const QString &echoLine = routedInsert.echoLine;
-
-    QJsonObject out;
-    out["ok"]               = true;
-    out["op"]               = op;
-    out["file"]             = clPath.section('/', -1);
-    out["category"]         = category;
-    out["line"]             = res.line;
-    out["created_category"] = res.created_category;
-    out["section"] = QStringLiteral("Unreleased");   // ANTS-4847
-    // ANTS-4629 — echo what is written, on the write as on the preview, so a
-    // malformed bullet is visible without a re-read.
-    out["bullet"]           = echoLine;
-    // ANTS-4563 — a routed write changed SHAPE, so it says so. Silence here
-    // would leave a caller unable to tell it from a flat insert, and
-    // `bullet` then carries a dated heading rather than a bullet.
-    if (routeToSubsection) out["routed_to_subsection"] = true;
-    if (!id.isEmpty()) out["id"] = id;
-    if (!laymanOmitted.isEmpty())
-        out["layman_body_omitted"] = laymanOmitted;   // ANTS-5673
-    // ANTS-2125 — non-blocking advisory: the Unreleased section already
-    // interleaves non-heading prose between its `### ` category blocks, so
-    // the layout is malformed. Surface it (parity with roadmap_log
-    // possible_duplicates) so the caller can tidy it before the insert
-    // compounds it.
-    if (res.malformed_section) {
-        out["advisory"] = changelogMalformedAdvisory(
-            res.malformed_line, /*plural=*/false, /*applied=*/!dryRun);
-    }
-    clSetScrubbed(out, scrubbed);
-    return clPreviewOrWrite(out, clPath, res.markdown, dryRun);  // ANTS-2136
+    return clInsertEntry(op, entry, clPath, dryRun);
 }
 
 namespace rcdetail {

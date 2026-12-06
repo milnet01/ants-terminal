@@ -103449,7 +103449,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7073] **Extract changelog_log's normalize, release, add_subsection and add ops into their own functions, as clAmend was.**
+- ✅ [ANTS-7073] **Extract changelog_log's normalize, release, add_subsection and add ops into their own functions, as clAmend was.**
   From ANTS-6674 row 950.
   full-review-2026-12-03: F343 — src/remotecontrol_changelog.cpp:901 —
   cmdChangelogLog is 490 lines with five ops inline while amend was
