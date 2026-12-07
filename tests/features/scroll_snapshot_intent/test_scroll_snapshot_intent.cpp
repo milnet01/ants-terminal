@@ -4,7 +4,7 @@
 // scroll intent (wheelEvent: m_smoothScrollTarget > 0 from
 // offset 0 with no existing snapshot), not on committed offset
 // transition. Source-grep only — the fix is a wiring move; the
-// helpers (captureScreenSnapshot, setScrollbackInsertPaused) are
+// helpers (captureScreenSnapshot, setDoublingGuardSuspended) are
 // already exercised by the existing scrollback feature tests.
 //
 // Exit 0 = all invariants hold.
@@ -75,10 +75,10 @@ TEST(ScrollSnapshotIntent, Main) {
             "(empty-snapshot guard missing)");
 
     // INV-2: same branch pauses scrollback insertion synchronously.
-    if (!contains(wheelBody, "setScrollbackInsertPaused(true)"))
+    if (!contains(wheelBody, "setDoublingGuardSuspended(true)"))
         fail("INV-2",
             "wheelEvent body does not call "
-            "m_grid->setScrollbackInsertPaused(true) on scroll intent");
+            "m_grid->setDoublingGuardSuspended(true) on scroll intent");
 
     // INV-3: smoothScrollStep timer-stop branch cleans up stranded
     // snapshots by calling updateScrollBar.
@@ -106,12 +106,12 @@ TEST(ScrollSnapshotIntent, Main) {
     }
 
     // INV-4: regression guard — the existing onVtBatch-side
-    // setScrollbackInsertPaused call is preserved.
+    // setDoublingGuardSuspended call is preserved.
     if (!contains(src,
-            "setScrollbackInsertPaused(m_scrollOffset > 0)"))
+            "setDoublingGuardSuspended(m_scrollOffset > 0)"))
         fail("INV-4",
             "regression: onVtBatch-side "
-            "setScrollbackInsertPaused(m_scrollOffset > 0) lost");
+            "setDoublingGuardSuspended(m_scrollOffset > 0) lost");
 
     std::fprintf(stderr,
         "OK — scroll snapshot intent INVs hold.\n");

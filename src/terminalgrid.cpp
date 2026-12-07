@@ -1120,11 +1120,11 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             // the user is scrolled up, belong to the terminal, not the stream.
             auto debugFile = m_debugFile;
             const bool debugLog = m_debugLog;
-            const bool insertPaused = m_scrollbackInsertPaused;
+            const bool guardSuspended = m_doublingGuardSuspended;
             *this = TerminalGrid(m_rows, m_cols);
             m_debugFile = std::move(debugFile);
             m_debugLog = debugLog;
-            m_scrollbackInsertPaused = insertPaused;
+            m_doublingGuardSuspended = guardSuspended;
             m_responseCallback        = std::move(responseCb);
             m_clipboardCallback       = std::move(clipboardCb);
             m_bellCallback            = std::move(bellCb);
@@ -2269,7 +2269,7 @@ void TerminalGrid::scrollUp(int count) {
     //     in 0.6.25's commit + scrollback_redraw spec — preserved here
     //     verbatim from the per-iteration loop.
     const bool suppressForDoublingGuard =
-        inCsiClearWindow && !m_scrollbackInsertPaused;
+        inCsiClearWindow && !m_doublingGuardSuspended;
     const bool keepInScrollback =
         (m_scrollTop == 0) && !m_altScreenActive && !suppressForDoublingGuard;
 

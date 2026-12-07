@@ -15,7 +15,7 @@ Companion to `docs/specs/ANTS-1118-smooth-scroll-snapshot-race-during.md`. Spec 
 
 Source-grep on `terminalwidget.cpp`. The fix is a wiring move,
 not new behaviour to drive — captureScreenSnapshot /
-setScrollbackInsertPaused already exist; they need to be
+setDoublingGuardSuspended already exist; they need to be
 called from the right place.
 
 - **INV-1** `TerminalWidget::wheelEvent` body calls
@@ -27,14 +27,14 @@ called from the right place.
   the `captureScreenSnapshot()` call. Asserted by source-grep
   on the wheelEvent body region.
 - **INV-2** The same wheelEvent branch calls
-  `m_grid->setScrollbackInsertPaused(true)`. Asserted by
+  `m_grid->setDoublingGuardSuspended(true)`. Asserted by
   source-grep.
 - **INV-3** `TerminalWidget::smoothScrollStep` body, in the
   timer-stop branch where `std::abs(m_smoothScrollTarget) <
   0.01`, calls `updateScrollBar()` so any stranded
   intent-captured snapshot is cleaned up.
 - **INV-4** Regression guard — the existing onVtBatch call
-  to `m_grid->setScrollbackInsertPaused(m_scrollOffset > 0)`
+  to `m_grid->setDoublingGuardSuspended(m_scrollOffset > 0)`
   is preserved.
 
 ## CMake wiring

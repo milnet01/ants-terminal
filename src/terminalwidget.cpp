@@ -2425,7 +2425,7 @@ void TerminalWidget::wheelEvent(QWheelEvent *event) {
     if (m_scrollOffset == 0 && m_smoothScrollTarget > 0.0 &&
             m_frozenScreenRows.empty()) {
         captureScreenSnapshot();
-        m_grid->setScrollbackInsertPaused(true);
+        m_grid->setDoublingGuardSuspended(true);
     }
     if (!m_smoothScrollTimer.isActive())
         m_smoothScrollTimer.start();
@@ -2620,11 +2620,11 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
         clearSelection();
     }
 
-    // Pause scrollback insertion while user is scrolled up (rationale at
-    // TerminalGrid::setScrollbackInsertPaused). This knob must be set
+    // Suspend the doubling guard while the user is scrolled up (rationale at
+    // TerminalGrid::setDoublingGuardSuspended). This knob must be set
     // before processAction runs so any scrollUp() during the batch
     // honours it.
-    m_grid->setScrollbackInsertPaused(m_scrollOffset > 0);
+    m_grid->setDoublingGuardSuspended(m_scrollOffset > 0);
 
     // ANTS-1148 — DEC mode 2026 (sync output) snapshot capture.
     // Two trigger sources, one disjunction:

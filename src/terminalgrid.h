@@ -524,15 +524,13 @@ public:
     // Alt screen active (vim, htop, etc.)
     bool altScreenActive() const { return m_altScreenActive; }
 
-    // Scrollback-insert pause. The TerminalWidget sets this while the user is
-    // scrolled up into history. Lines that scroll off the top are STILL
-    // pushed into scrollback while paused: the flag only switches off the
-    // post-full-clear doubling guard (suppressForDoublingGuard in the scroll
-    // path), so no line is dropped from under the reader. Grid semantics are
-    // otherwise unchanged. (ANTS-5076: this comment used to say paused lines
-    // were dropped.)
-    void setScrollbackInsertPaused(bool paused) { m_scrollbackInsertPaused = paused; }
-    bool scrollbackInsertPaused() const { return m_scrollbackInsertPaused; }
+    // The TerminalWidget suspends the post-full-clear doubling guard
+    // (suppressForDoublingGuard in the scroll path) while the user is
+    // scrolled up into history, so every line that scrolls off the top still
+    // reaches scrollback and none is dropped from under the reader. Grid
+    // semantics are otherwise unchanged.
+    void setDoublingGuardSuspended(bool suspended) { m_doublingGuardSuspended = suspended; }
+    bool doublingGuardSuspended() const { return m_doublingGuardSuspended; }
 
     // Kitty keyboard protocol
     int kittyKeyFlags() const { return m_kittyKeyFlags; }
@@ -1044,10 +1042,10 @@ private:
     // Bell callback
     BellCallback m_bellCallback;
 
-    // True while the user is scrolled up. Lines still go into scrollback;
-    // only the post-full-clear doubling guard is off (see
-    // setScrollbackInsertPaused). False = normal terminal behaviour.
-    bool m_scrollbackInsertPaused = false;
+    // True while the user is scrolled up: the post-full-clear doubling guard
+    // is off (see setDoublingGuardSuspended). False = normal terminal
+    // behaviour.
+    bool m_doublingGuardSuspended = false;
 
     // 0.6.22 — CSI 2J "redraw window" suppression. Main-screen full-display
     // erase (CSI 2J) almost always precedes a TUI full-screen re-paint

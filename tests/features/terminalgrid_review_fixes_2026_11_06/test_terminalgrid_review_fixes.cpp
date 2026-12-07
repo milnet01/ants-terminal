@@ -236,10 +236,10 @@ TEST(TerminalGridReviewFixes, Inv14RisKeepsTerminalState) {
     env.setEnv("XDG_DATA_HOME", dir.path().toLocal8Bit());
     TerminalGrid grid(24, 80);
     grid.setDebugLog(true);
-    grid.setScrollbackInsertPaused(true);
+    grid.setDoublingGuardSuspended(true);
     ris(grid);
     EXPECT_TRUE(grid.debugLog()) << "RIS turned the debug log off";
-    EXPECT_TRUE(grid.scrollbackInsertPaused()) << "RIS cleared the scroll-up pause";
+    EXPECT_TRUE(grid.doublingGuardSuspended()) << "RIS cleared the scroll-up pause";
     grid.setDebugLog(false);
 }
 

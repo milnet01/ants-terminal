@@ -95,7 +95,7 @@ Snapshot snapshotViewport(const TerminalGrid &grid, int scrollOffset) {
 // Returns the new scrollOffset.
 int feedWithAnchor(TerminalGrid &grid, VtParser &parser,
                    int scrollOffset, const std::string &data) {
-    grid.setScrollbackInsertPaused(scrollOffset > 0);
+    grid.setDoublingGuardSuspended(scrollOffset > 0);
     const uint64_t pushedBefore = grid.scrollbackPushed();
     parser.feed(data.data(), static_cast<int>(data.size()));
     if (scrollOffset > 0) {
@@ -132,7 +132,7 @@ int runScenario(const char *scenarioName,
 
     // Phase 2 — user scrolls up by the requested amount. This is a
     // viewport-only change; no grid interaction needed beyond setting
-    // our local scrollOffset. The widget will flip setScrollbackInsertPaused
+    // our local scrollOffset. The widget will flip setDoublingGuardSuspended
     // on the next feed.
     scrollOffset = userScrollOffset;
 

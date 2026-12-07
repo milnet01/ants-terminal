@@ -40,7 +40,7 @@ if (intStep != 0) { ... updateScrollBar(); ... }   // skipped
 So the first 16–32 ms tick produces no offset transition and
 no snapshot capture. During that window:
 
-- `setScrollbackInsertPaused(false)` (still at default — the
+- `setDoublingGuardSuspended(false)` (still at default — the
   `onVtBatch` setter at line 1915 reads `m_scrollOffset > 0`
   which is false).
 - Any `VtBatch` that arrives runs `m_grid->processAction(...)`
@@ -56,13 +56,13 @@ transitions to >0, `updateScrollBar()` calls
 contains the overwrite.
 
 User keeps scrolling up. Eventually they reach pure scrollback
-(which IS correct because by then `setScrollbackInsertPaused`
+(which IS correct because by then `setDoublingGuardSuspended`
 is true). That matches the user report verbatim: *"When I
 scroll back to the affected area, the text shows correctly."*
 
 ## Fix
 
-Trigger snapshot capture + `setScrollbackInsertPaused(true)`
+Trigger snapshot capture + `setDoublingGuardSuspended(true)`
 on **scroll intent** (positive `m_smoothScrollTarget` from
 offset 0 with no existing snapshot) rather than on committed
 `m_scrollOffset` transition.
@@ -74,7 +74,7 @@ Two surgical edits in `terminalwidget.cpp`:
    `m_scrollOffset == 0` and `m_frozenScreenRows.empty()`,
    capture the snapshot and pause scrollback insertion
    synchronously. Subsequent `onVtBatch` calls within the
-   race window now correctly see `setScrollbackInsertPaused`
+   race window now correctly see `setDoublingGuardSuspended`
    already true (mid-batch the existing setter at line 1915
    re-affirms it; both sources agree).
 
@@ -103,14 +103,14 @@ Source-grep + behavioural drive of the cleanup helper.
   equivalent intent-positive predicate) AND
   `m_frozenScreenRows.empty()`. Asserted by source-grep.
 - **INV-2** The same body calls
-  `m_grid->setScrollbackInsertPaused(true)` in the same
+  `m_grid->setDoublingGuardSuspended(true)` in the same
   branch. Asserted by source-grep.
 - **INV-3** `TerminalWidget::smoothScrollStep` body, in the
   timer-stop branch (`std::abs(m_smoothScrollTarget) < 0.01`),
   calls `updateScrollBar()` (or equivalent snapshot-cleanup
   helper) before returning. Asserted by source-grep.
 - **INV-4** Defensive: the existing `onVtBatch`-side
-  `setScrollbackInsertPaused(m_scrollOffset > 0)` call at
+  `setDoublingGuardSuspended(m_scrollOffset > 0)` call at
   line 1915 is preserved (no regression of the existing
   pinned-pause invariant). Asserted by source-grep.
 
