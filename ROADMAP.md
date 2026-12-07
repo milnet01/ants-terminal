@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7859 -->
+<!-- ants-roadmap-id-high-water: ANTS=7860 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -74699,6 +74699,20 @@ fixes don't address. Roadmapped here as their own design tasks.
   Kind: fix.
   Source: self: ANTS-7195 measurement 2026-12-03.
   Lanes: code-index-search.
+
+- 📋 [ANTS-7860] **audit_run runs eslint on a JavaScript tree, from node_modules/.bin or PATH, with the project's own config.**
+  audit_run's tool list (kKnownTools, src/auditrunner.cpp) has no eslint, so
+  tools:["eslint"] refuses bad_tool and a JS-only project gets semgrep alone.
+  Only the GUI dialog has an eslint check: off by default, needs package.json,
+  runs "npx eslint . --max-warnings=50" in the default stylish format
+  (src/auditdialog_catalogue.cpp). Resolve <root>/node_modules/.bin/eslint
+  first, then PATH; use the project's flat or legacy config untouched; read
+  --format json; report skipped when neither binary exists. Check whether
+  the dialog's stylish output parses into file:line findings at all (not yet
+  run). Asked by the RetroDB session 2026-12-07.
+  **Layman:** The code check tool skips JavaScript linting entirely; make it run the project's own eslint.
+  Kind: feature.
+  Source: retrodb-request-2026-12-07.
 
 ### 🔬 Project Audit false-positive reduction (self-audit 2026-05-20)
 
