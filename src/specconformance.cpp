@@ -116,7 +116,7 @@ QJsonObject run(const QString &absPath, const Options &opt) {
     // separate bucket saying what was looked at, which is the whole ask —
     // "6 patterns found, 0 executable, tag them ```regex" beats silence.
     QJsonArray skippedFences;
-    int taggedFences = 0;
+    int executableFences = 0;
     int casesRun = 0;
     // ANTS-5100 — the cap counts every row EXAMINED, malformed ones included;
     // `cases_run` still reports only the cases that ran.
@@ -189,7 +189,7 @@ QJsonObject run(const QString &absPath, const Options &opt) {
         }
         // ANTS-6652 — counted only once the engine is pcre2: a bare `regex`
         // or `regex python` fence runs nothing, so it is not executable.
-        ++taggedFences;
+        ++executableFences;
 
         QStringList body;
         for (int j = fenceLine; j < close; ++j) body << lines.at(j);
@@ -318,10 +318,10 @@ QJsonObject run(const QString &absPath, const Options &opt) {
     // ANTS-4370 — the counters that make a zero legible. `executable_fences`
     // counts the `regex pcre2` fences; 0 with `skipped_fences` non-empty is
     // a corpus tagged for another language, the case that read as a pass.
-    out[QStringLiteral("executable_fences")] = taggedFences;
+    out[QStringLiteral("executable_fences")] = executableFences;
     if (!skippedFences.isEmpty()) {
         out[QStringLiteral("skipped_fences")] = skippedFences;
-        if (taggedFences == 0) {
+        if (executableFences == 0) {
             out[QStringLiteral("hint")] = QStringLiteral(
                 "%1 fenced block(s) were found and NONE is executable by this "
                 "verb — it reads ```regex pcre2 fences only, and every fence "
