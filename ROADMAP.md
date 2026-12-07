@@ -103603,7 +103603,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7090] **Split Pty::start, moving the source-scrape test's pty_closefrom anchor with it.**
+- ✅ [ANTS-7090] **Split Pty::start, moving the source-scrape test's pty_closefrom anchor with it.**
   From ANTS-6694. Run source_scrapes on src/ptyhandler.cpp first.
   full-review-2026-12-03 (HEAD 6e46ef65): still holds — F001 —
   src/ptyhandler.cpp:279 — The reader loses the thread here. -
@@ -103611,6 +103611,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   lines earlier: `flatpakDirArg` at 184, `flatpakMcpSocketArg` at 185,
   `homeBytesPre` at 239..
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-07 in 47b51c1d5: Pty::start is 37 lines; ChildLaunch
+  (pre-fork buffers, exec), resetChildSignals, closeInheritedFds,
+  Pty::watchMaster. pty_closefrom reads closeInheritedFds() and checks the
+  child branch calls it. A real-child before/after harness was
+  byte-identical; 4 planted mutants caught.
   **Layman:** Break the long routine that starts a shell into smaller named parts.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
@@ -108952,7 +108957,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7452] **Remove a redundant static in an anonymous namespace and a needless if/return in vtstream start.**
+- ✅ [ANTS-7452] **Remove a redundant static in an anonymous namespace and a needless if/return in vtstream start.**
   Review type: Debt.
   Area: vtparser, vtstream; problem type: dead code / redundancy.
   Findings:
@@ -108962,6 +108967,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
     return true;` — fix: return the call result directly
   How to prove: existing vtparser/vtstream tests stay green; build has no
   new warnings.
+  Shipped 2026-12-07 in fcbe8b2a0: static dropped; VtStream::start
+  returns Pty::start directly.
   **Layman:** Two tiny tidy-ups that make the code simpler to read without changing what it does.
   Kind: refactor.
   Source: full-review-2026-12-03.
