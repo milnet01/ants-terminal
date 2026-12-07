@@ -7,6 +7,7 @@
 #include "dialogchrome.h"
 #include "roadmapfoldin.h"
 
+#include <QDate>
 #include <QEvent>
 #include <QGroupBox>
 #include <QLabel>
@@ -546,6 +547,32 @@ void ReviewDialogBase::foldInNarrative(QString blockHeading) {
     blockHeading += body.isEmpty() ? QStringLiteral("- (no narrative provided)") : body;
     if (!blockHeading.endsWith(QChar('\n'))) blockHeading += QChar('\n');
     insertFoldInBlock(heading, blockHeading);
+}
+
+QPlainTextEdit *ReviewDialogBase::addResultsView(QVBoxLayout *lay, QWidget *panel) {
+    auto *view = new QPlainTextEdit(panel);
+    view->setReadOnly(true);
+    view->setPlaceholderText(tr("Corroborated findings appear here after dispatch."));
+    lay->addWidget(view, 1);
+    return view;
+}
+
+void ReviewDialogBase::foldInFindings(
+        int count, const std::function<QString(const QString &)> &narrativeHeading,
+        const std::function<QString(const QList<int> &, const QString &)> &block) {
+    const QString date = QDate::currentDate().toString(Qt::ISODate);
+    if (foldInMode() == FoldInMode::Narrative) {
+        foldInNarrative(narrativeHeading(date));
+        return;
+    }
+    const QString heading = activeReleaseHeading();
+    if (count == 0) {
+        if (statusLabel()) statusLabel()->setText(tr("No corroborated findings to fold in."));
+        return;
+    }
+    const QList<int> ids = allocateFoldInIds(count);
+    if (ids.isEmpty()) return;   // allocateFoldInIds surfaced the reason
+    insertFoldInBlock(heading, block(ids, date));
 }
 
 void ReviewDialogBase::addLaneChecklist(QVBoxLayout *lay, QWidget *panel) {

@@ -30,6 +30,7 @@
 class Config;
 class QLabel;
 class QListWidget;
+class QPlainTextEdit;
 class QPushButton;
 class QTabWidget;
 class QVBoxLayout;
@@ -158,6 +159,43 @@ protected:
     // Inserts `blockHeading` (its heading line and the blank line after it)
     // and the narrative under the active release heading.
     void foldInNarrative(QString blockHeading);
+
+    // ---- results pane and per-finding fold-in (cold-eyes and indie-review) ----
+    // ANTS-7199 — adds the read-only results view to `lay`, stretched, and
+    // returns it.
+    QPlainTextEdit *addResultsView(QVBoxLayout *lay, QWidget *panel);
+    // performFoldIn()'s body. Narrative mode folds the narrative in under
+    // narrativeHeading(date). Otherwise `count` corroborated findings get ids
+    // and block(ids, date) goes under the active release heading; with none,
+    // the status line says so. `date` is today, ISO.
+    void foldInFindings(int count,
+                        const std::function<QString(const QString &date)> &narrativeHeading,
+                        const std::function<QString(const QList<int> &ids,
+                                                    const QString &date)> &block);
+    // The corroborated and uncorroborated counts, each followed by one row per
+    // finding: file:line and the citing lanes, then each lane's context
+    // (ANTS-6646).
+    template <class Finding>
+    static QString findingRows(const QList<Finding> &corroborated,
+                               const QList<Finding> &uncorroborated) {
+        QString s;
+        const auto rows = [&s](const QList<Finding> &list) {
+            for (const Finding &f : list) {
+                s += QStringLiteral("  • %1:%2  [%3]\n")
+                         .arg(f.file)
+                         .arg(f.line)
+                         .arg(f.citingLanes.join(QStringLiteral(", ")));
+                for (qsizetype i = 0; i < f.contexts.size(); ++i)
+                    s += QStringLiteral("      %1: %2\n")
+                             .arg(f.citingLanes.value(i), f.contexts.at(i));
+            }
+        };
+        s += tr("Corroborated findings (≥2 lanes): %1\n").arg(corroborated.size());
+        rows(corroborated);
+        s += tr("\nUncorroborated (single-lane): %1\n").arg(uncorroborated.size());
+        rows(uncorroborated);
+        return s;
+    }
 
     // ---- lane checklist (cold-eyes and indie-review) ----
     // Adds the "Lanes to review" label and checklist to `lay`.

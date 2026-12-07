@@ -6,7 +6,6 @@
 #include "briefdispatch.h"
 #include "config.h"
 
-#include <QDate>
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QVBoxLayout>
@@ -53,12 +52,7 @@ void IndieReviewDialog::buildControls() {
 
     addReReviewButton(lay, panel);
 
-    // Results view.
-    m_resultsView = new QPlainTextEdit(panel);
-    m_resultsView->setReadOnly(true);
-    m_resultsView->setPlaceholderText(
-        tr("Corroborated findings appear here after dispatch."));
-    lay->addWidget(m_resultsView, 1);
+    m_resultsView = addResultsView(lay, panel);
 
     addFoldInModeBox(lay, panel, FoldInMode::PerFinding,
                      tr("Narrative (free-text prose, no IDs)"));
@@ -155,47 +149,18 @@ QStringList IndieReviewDialog::lanesToReReview() const {
 }
 
 void IndieReviewDialog::performFoldIn() {
-    const QString dateIso = QDate::currentDate().toString(Qt::ISODate);
-
-    if (foldInMode() == FoldInMode::Narrative) {
-        foldInNarrative(IndieReviewEngine::foldInHeading(dateIso));
-        return;
-    }
-    const QString heading = activeReleaseHeading();
-
     const auto &actionable = m_results.corroborated;
-    if (actionable.isEmpty()) {
-        if (statusLabel())
-            statusLabel()->setText(
-                tr("No corroborated findings to fold in."));
-        return;
-    }
-    const QList<int> ids = allocateFoldInIds(actionable.size());
-    if (ids.isEmpty()) return;   // base surfaced the reason
-    const QString block = IndieReviewEngine::templateIndieReviewFoldInBlock(
-        actionable, ids, dateIso);
-    insertFoldInBlock(heading, block);
+    foldInFindings(
+        int(actionable.size()), &IndieReviewEngine::foldInHeading,
+        [&actionable](const QList<int> &ids, const QString &date) {
+            return IndieReviewEngine::templateIndieReviewFoldInBlock(actionable, ids, date);
+        });
 }
 
 void IndieReviewDialog::renderResultsWidget() {
     if (!m_resultsView) return;
-    QString s;
     // ANTS-6646 — each row shows the per-lane context (ANTS-1258 §2.3).
-    const auto row = [&s](const IndieReviewEngine::CorroboratedFinding &f) {
-        s += QStringLiteral("  • %1:%2  [%3]\n")
-                 .arg(f.file)
-                 .arg(f.line)
-                 .arg(f.citingLanes.join(QStringLiteral(", ")));
-        for (qsizetype i = 0; i < f.contexts.size(); ++i)
-            s += QStringLiteral("      %1: %2\n")
-                     .arg(f.citingLanes.value(i), f.contexts.at(i));
-    };
-    s += tr("Corroborated findings (≥2 lanes): %1\n")
-             .arg(m_results.corroborated.size());
-    for (const auto &f : m_results.corroborated) row(f);
-    s += tr("\nUncorroborated (single-lane): %1\n")
-             .arg(m_results.uncorroborated.size());
-    for (const auto &f : m_results.uncorroborated) row(f);
+    QString s = findingRows(m_results.corroborated, m_results.uncorroborated);
     if (!m_synthText.isEmpty())
         s += QStringLiteral("\n=== Cross-cutting synthesis ===\n\n")
              + m_synthText;
