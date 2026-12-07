@@ -103705,9 +103705,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7093] **Split RoadmapStore::createSchema into its four jobs and move the schema SQL out of the body.**
+- ✅ [ANTS-7093] **Split RoadmapStore::createSchema into its four jobs and move the schema SQL out of the body.**
   Row 640 of docs/reviews/close-findings-2026-11-06.md (src/roadmapstore.cpp); too big for ANTS-6686.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-07 (bbe52432b): the DDL lives in freshSchemaDdl();
+  readUserVersion() and buildFreshSchema() are named steps. A fresh
+  store from ants-mcpd before and after has an identical sqlite_master
+  and user_version. Test:
+  RoadmapStoreSchema.Ants7093CreateSchemaHoldsNoDdl.
   **Layman:** Break the routine that builds the roadmap database into smaller named parts.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
@@ -107703,7 +107708,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7398] **Merge the three inbox-send copies in roadmapstore (sendMessageImpl, sendToMany, broadcastMessage) into one helper.**
+- ✅ [ANTS-7398] **Merge the three inbox-send copies in roadmapstore (sendMessageImpl, sendToMany, broadcastMessage) into one helper.**
   Review type: Debt.
   Area: roadmap-store; problem type: duplicated logic (reopened by user
   decision 2026-12-03: the earlier dismissal of dup:19096bde1fa3, "two
@@ -107717,6 +107722,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a feature test sending to a full inbox through each of the
   three entry points shows the same refusal and the same stored row;
   before the merge at least one path differs.
+  Shipped 2026-12-07 (69d8ba089): resolveRecipient() and
+  deliverMessage() are the one recipient step for sendMessage,
+  sendToMany and broadcastMessage. Red first:
+  SessionMessage.Ants7398LookupFailureIsIoErrorOnEveryPath and
+  Ants7398InboxCapIsCheckedInOnePlace;
+  Ants7398EveryPathRefusesAFullInboxAndStoresTheSameRow green on old and
+  new.
   **Layman:** Three copies of the code that delivers a message between sessions have drifted apart, so a fix to one misses the others. They will share one piece of code.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -108104,7 +108116,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7415] **Fold the migrate pipeline copies, busy refusals and walkSource late body writes into single owners.**
+- ✅ [ANTS-7415] **Fold the migrate pipeline copies, busy refusals and walkSource late body writes into single owners.**
   Review type: Debt.
   Area: roadmap migrate (src/roadmapmigrateverb.cpp,
   src/roadmapmigrate.cpp, src/remotecontrol_roadmap_migrate.cpp); problem
@@ -108121,11 +108133,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
     lastLine) — fix: move late body writes into makeItem or one named step
   How to prove: Existing migrate tests stay green; a source-scrape test
   that each pipeline step and the busy refusal literal appear once.
+  Shipped 2026-12-07 (3d7a65969): discoverAndPlan(), mcp::roadmapBusy()
+  with rootBusyRefusal(), and appendFenceToItem(). Test:
+  RoadmapMigrateVerb.Ants7415PipelineAndBusyRefusalHaveOneOwner, red
+  first; full suite 7225/7225.
   **Layman:** The roadmap migration code repeats the same steps and the same "busy" reply in several places, so a fix in one can miss the others. Merging them makes it safer to change.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7416] **Share the element-kind SELECT and the id-suffix filter in roadmapstore.**
+- ✅ [ANTS-7416] **Share the element-kind SELECT and the id-suffix filter in roadmapstore.**
   Review type: Debt.
   Area: roadmap store (src/roadmapstore.cpp); problem type: duplicated
   logic.
@@ -108140,6 +108156,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
     counterIdWidth (4156) — fix: one shared filter
   How to prove: A source-scrape test that the SELECT and filter text each
   appear once; existing store tests stay green.
+  Shipped 2026-12-07 (215ebc6b4): elementKindAt() and
+  kNumericIdFilter/bindNumericIdFilter/maxNumericSuffix; deleteElement
+  now checks its DELETE removed a row. Red first:
+  RoadmapStoreSchema.Ants7416DeleteElementRefusesAVanishedRow and
+  Ants7416KindReadAndIdFilterHaveOneHome.
   **Layman:** Some small database queries are written two or three times, so a past fix had to be applied in each. One shared copy each avoids drift.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -109115,7 +109136,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7456] **Rename the migrate match lookup that also emits notes and the Layman helper used for drift.**
+- ✅ [ANTS-7456] **Rename the migrate match lookup that also emits notes and the Layman helper used for drift.**
   Review type: Debt.
   Area: roadmap migrate (src/roadmapmigrateload.cpp); problem type:
   misleading names.
@@ -109128,11 +109149,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
     — fix: rename or add a neutral helper for drift
   How to prove: Existing migrate tests stay green; a scrape test that the
   old names are gone.
+  Shipped 2026-12-07 (7b60e5a94): weakKeyCandidatesNotingAmbiguity;
+  drift uses the new RoadmapRender::withoutStop(). Test:
+  RoadmapMigrateVerb.Ants7456NamesSayWhatTheyDo, red first.
   **Layman:** Two functions in the roadmap migration are named like plain lookups but have side effects or a narrower purpose. Better names stop the next editor from misusing them.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7457] **Rename the four rs-prefixed helpers in roadmapstore.cpp.**
+- ✅ [ANTS-7457] **Rename the four rs-prefixed helpers in roadmapstore.cpp.**
   Review type: Debt.
   Area: roadmap store (src/roadmapstore.cpp); problem type: misleading
   names.
@@ -109143,6 +109167,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
     comment the prefix — holds in part: it is a convention question
   How to prove: A scrape test that the old names are gone; build and store
   tests stay green.
+  Shipped 2026-12-07 (bbe52432b): canonicalElementPayload,
+  projectScopeClause, bindProjectScope, itemDaySpread. Test:
+  RoadmapStoreSchema.Ants7457NoRsPrefixedHelpers, red first.
   **Layman:** Four helper functions in the roadmap database code have an unexplained "rs" prefix that their neighbours lack. Clearer names help readers.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -136204,7 +136231,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: roadmap-store-a.
 
-- 📋 [ANTS-5864] **src/roadmapstore.cpp:2334: In sendMessage(), when projectIdForSlug() returns nullopt because of an SQL error, the send is reported as unknown_project and the SQL error text is overwritten.**
+- ✅ [ANTS-5864] **src/roadmapstore.cpp:2334: In sendMessage(), when projectIdForSlug() returns nullopt because of an SQL error, the send is reported as unknown_project and the SQL error text is overwritten.**
   Lead L10-C1 from the readability review of 2026-10-22, lane roadmap-store-b.
   Location: src/roadmapstore.cpp:2334
   In `sendMessage()`, when `projectIdForSlug()` returns nullopt because of an SQL error, the send is reported as `unknown_project` and the SQL error text is overwritten. Searched: none.
@@ -136216,6 +136243,10 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   `projectIdForSlug`'s query fails, `sendMessageImpl` reports
   `unknown_project` and overwrites the database error, so an I/O failure
   looks like a mistyped slug. — Searched: none beyond .
+  Shipped 2026-12-07 (69d8ba089, with ANTS-7398): a failed recipient
+  lookup query is io_error on every send path, with the database error
+  kept. Test: SessionMessage.Ants7398LookupFailureIsIoErrorOnEveryPath,
+  red on the old code.
   **Layman:** A possible bug in the roadmap database, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
