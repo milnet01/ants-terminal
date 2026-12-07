@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7862 -->
+<!-- ants-roadmap-id-high-water: ANTS=7863 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -103644,7 +103644,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7092] **Split resolveFeedbackPath's no-path branch into its seven named attempts.**
+- ✅ [ANTS-7092] **Split resolveFeedbackPath's no-path branch into its seven named attempts.**
   Row 889 of docs/reviews/close-findings-2026-11-06.md (src/remotecontrol_workspace.cpp); too big for ANTS-6679.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
   **Layman:** Break a long routine that finds feedback files into smaller named steps.
@@ -108449,7 +108449,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7431] **Move unrelated verbs out of remotecontrol_state, remotecontrol_feedback and workspace, and mcpprojection's text matcher.**
+- ✅ [ANTS-7431] **Move unrelated verbs out of remotecontrol_state, remotecontrol_feedback and workspace, and mcpprojection's text matcher.**
   Review type: Debt.
   Area: remotecontrol_state.cpp, remotecontrol_feedback.cpp,
   remotecontrol_workspace.cpp, mcpprojection.h; problem type: oversized or
@@ -108478,7 +108478,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7432] **Split cmdWorkspaceSearch and cmdMutationProbe and rename the restore and label helpers.**
+- ✅ [ANTS-7432] **Split cmdWorkspaceSearch and cmdMutationProbe and rename the restore and label helpers.**
   Review type: Debt.
   Area: remotecontrol_workspace.cpp; problem type: oversized or tangled
   code and misleading names.
@@ -108507,7 +108507,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7433] **Split cmdInvariantCheck and the duplicated zero-match safety net in the state verbs.**
+- ✅ [ANTS-7433] **Split cmdInvariantCheck and the duplicated zero-match safety net in the state verbs.**
   Review type: Debt.
   Area: remotecontrol_state.cpp; problem type: oversized or tangled code
   and duplicated logic.
@@ -109297,7 +109297,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 💭 [ANTS-7468] **Fold the duplicated old/new spelling picks, root resolution, rg setup and not-a-file guard into shared helpers.**
+- ✅ [ANTS-7468] **Fold the duplicated old/new spelling picks, root resolution, rg setup and not-a-file guard into shared helpers.**
   Review type: Debt.
   Area: remotecontrol_workspace.cpp; problem type: duplicated logic.
   Findings:
@@ -109333,6 +109333,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Two features read the spec files with near-identical code; share one reader.
   Kind: refactor.
   Source: claude-config-share-the-machine-2026-12-07.
+
+- 💭 [ANTS-7863] **workspace_search and cited_by resolve caller_cwd the way the other verbs do.**
+  rcSearchRoot (src/remotecontrol_workspace.cpp, ANTS-7468) takes the raw
+  caller_cwd as the root and canonicalises it. Every other project verb goes
+  through ants::resolveCallerCwdRoot (resolveRootOrGlobal), which can map a
+  subdirectory to its project root, so a caller inside a subfolder can get a
+  different root from workspace_search than from read_region. Seen while
+  folding the root copies, 2026-12-07. Decide together with LD668 (whether
+  co_change_family and find_sources accept ~global).
+  **Layman:** Two search tools work out which project you are in slightly differently from the rest; make them agree.
+  Kind: fix.
+  Source: batch-25-fold-2026-12-07.
 
 ### Comments and documents (2026-12-03 review)
 
