@@ -4323,6 +4323,163 @@ QString pickFeedbackNameIn(const QString &dir, const QString &leaf,
     return preferred;
 }
 
+// Whether `dir` holds any *_Ants_MCP_Feedback.md file.
+bool holdsFeedbackCorpus(const QString &dir) {
+    if (dir.isEmpty()) return false;
+    return !QDir(dir).entryList(
+        {QLatin1String("*") + QLatin1String(kFeedbackSuffix)},
+        QDir::Files).isEmpty();
+}
+
+// ANTS-4900 — once a machine carries two dozen feedback files they get a
+// folder of their own, so the corpus may sit one level DOWN. Bounded, because
+// `dir` may hold every project on the machine.
+QString childFeedbackCorpus(const QString &dir) {
+    constexpr int kMaxSubdirsProbed = 256;
+    const QDir here(dir);
+    const QStringList kids =
+        here.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    for (int i = 0; i < kids.size() && i < kMaxSubdirsProbed; ++i) {
+        const QString kid = here.absoluteFilePath(kids.at(i));
+        if (holdsFeedbackCorpus(kid)) return kid;
+    }
+    return QString();
+}
+
+// ANTS-4647 — the nearest ancestor of `dir` holding a corpus, or empty.
+QString ancestorFeedbackCorpus(const QString &dir) {
+    QDir up(dir);
+    while (up.cdUp()) {
+        if (holdsFeedbackCorpus(up.absolutePath())) return up.absolutePath();
+    }
+    return QString();
+}
+
+// ANTS-4613 — a caller_cwd leaf beginning with a dot (~/.claude) has no
+// derivable name: `.claude_Ants_MCP_Feedback.md` could never match the
+// `*_Ants_MCP_Feedback.md` glob (ANTS-3714), so nothing would read it.
+// ANTS-5500 — the origin remote may name the repository: exactly one sibling
+// whose stem normalises to it is the answer. Otherwise refuse, naming the
+// siblings as the retry.
+bool resolveDotLeafFeedback(const QString &toolName, const QString &rootCanonical,
+                            const QString &leaf, FeedbackPath &out) {
+    const QString callerParent = QFileInfo(rootCanonical).absolutePath();
+    const QJsonArray cands = feedbackSiblingCandidates(
+        QDir::cleanPath(callerParent + QLatin1Char('/') + leaf));
+    const QString repo = feedbackOriginRepoName(rootCanonical);
+    if (!repo.isEmpty()) {
+        const QString want = normalizeFeedbackStem(repo);
+        QStringList hits;
+        for (const auto &c : cands) {
+            const QString p = c.toString();
+            if (normalizeFeedbackStem(feedbackStemOf(
+                    QFileInfo(p).fileName())) == want)
+                hits << p;
+        }
+        if (hits.size() == 1) {
+            out.resolved = hits.first();
+            out.exists = true;
+            out.derived = true;
+            out.derivedReason = QStringLiteral(
+                "caller_cwd's leaf \"%1\" begins with a dot; the "
+                "git origin remote names the repository \"%2\", "
+                "and exactly one feedback file matches it")
+                    .arg(leaf, repo);
+            return true;
+        }
+    }
+    out.err = mcp::refusal(QStringLiteral("bad_args"),
+                toolName + QStringLiteral(": \"path\" is required — "
+                "caller_cwd's leaf \"%1\" begins with a dot, and a "
+                "feedback name derived from it could never match the "
+                "*_Ants_MCP_Feedback.md convention. Name the file "
+                "explicitly.").arg(leaf));
+    if (!cands.isEmpty()) {
+        out.err[QStringLiteral("candidates")] = cands;
+        out.err[QStringLiteral("hint")] = QStringLiteral(
+            "pass one of `candidates` as `path`");
+    }
+    return false;
+}
+
+// ANTS-4647 — caller_cwd's parent holds no corpus but `corpus` does, so a
+// derived name would land where no maintainer sweep reads it and start a
+// second, empty record. Refuse, naming the corpus's candidates.
+bool refuseOutsideFeedbackCorpus(const QString &toolName,
+                                 const QString &callerParent,
+                                 const QString &leaf, const QString &corpus,
+                                 FeedbackPath &out) {
+    out.err = mcp::refusal(QStringLiteral("bad_args"),
+        toolName + QStringLiteral(": \"path\" is required — "
+        "caller_cwd's parent \"%1\" holds no "
+        "*%2 file, so the derived name would land where no "
+        "maintainer sweep reads it and would start a second, "
+        "empty record for \"%3\". The corpus is \"%4\"; name "
+        "the file explicitly, or set "
+        "`claude.mcp_feedback_root` to that directory and it "
+        "will be derived there.")
+        .arg(callerParent, QLatin1String(kFeedbackSuffix), leaf, corpus));
+    const QJsonArray cands = feedbackSiblingCandidates(
+        QDir::cleanPath(corpus + QLatin1Char('/') + leaf));
+    if (!cands.isEmpty()) {
+        out.err[QStringLiteral("candidates")] = cands;
+        out.err[QStringLiteral("hint")] = QStringLiteral(
+            "pass one of `candidates` as `path`, or the new "
+            "name you want under \"%1\"").arg(corpus);
+    }
+    return false;
+}
+
+// ANTS-3376 — no explicit path: derive `<leaf>_Ants_MCP_Feedback.md` in
+// caller_cwd's parent, the shared root (mcp-feedback-files.md ` "File
+// location & name"). The attempts, in order: refuse with no resolvable
+// caller_cwd; a dot leaf; the file or a normalised sibling in the parent; a
+// parent holding a corpus; the configured root; refuse when a child or an
+// ancestor holds the corpus instead; otherwise this is the first file.
+bool deriveFeedbackPath(const QJsonObject &req, const QString &toolName,
+                        FeedbackPath &out) {
+    const QString rootCanonical = QFileInfo(
+        req.value(QStringLiteral("caller_cwd")).toString()).canonicalFilePath();
+    const QString leaf = QFileInfo(rootCanonical).fileName();
+    if (rootCanonical.isEmpty() || leaf.isEmpty()) {
+        out.err = mcp::refusal(QStringLiteral("bad_args"),
+                    toolName + QStringLiteral(": \"path\" is required "
+                    "(no resolvable caller_cwd to derive a default)"));
+        return false;
+    }
+    if (leaf.startsWith(QChar('.')))
+        return resolveDotLeafFeedback(toolName, rootCanonical, leaf, out);
+
+    const QString callerParent = QFileInfo(rootCanonical).absolutePath();
+    out.resolved = pickFeedbackNameIn(callerParent, leaf, out.exists);
+    // Only a parent holding no corpus goes on: refusing whenever the file is
+    // missing would make the first file of a new corpus impossible.
+    if (out.exists || holdsFeedbackCorpus(callerParent)) {
+        out.derived = true;
+        return true;
+    }
+    // ANTS-4471 — a declared root redirects rather than refuses: the user
+    // has already answered the question (feedback_query_shared_root INV-2).
+    const QString declared = Config().claudeMcpFeedbackRoot();
+    if (holdsFeedbackCorpus(declared)) {
+        out.resolved = pickFeedbackNameIn(declared, leaf, out.exists);
+        out.derived = true;
+        out.derivedReason = QStringLiteral(
+            "caller_cwd's parent \"%1\" holds no feedback file; "
+            "derived under claude.mcp_feedback_root \"%2\"")
+                .arg(callerParent, declared);
+        return true;
+    }
+    // A child of the parent is nearer than an ancestor, so it goes first.
+    QString corpus = childFeedbackCorpus(callerParent);
+    if (corpus.isEmpty()) corpus = ancestorFeedbackCorpus(callerParent);
+    if (!corpus.isEmpty())
+        return refuseOutsideFeedbackCorpus(toolName, callerParent, leaf,
+                                           corpus, out);
+    out.derived = true;
+    return true;
+}
+
 }  // namespace
 
 // Resolve + validate the feedback-file `path` arg into `out` (a fresh
@@ -4330,187 +4487,7 @@ QString pickFeedbackNameIn(const QString &dir, const QString &leaf,
 bool resolveFeedbackPath(const QJsonObject &req, const QString &toolName,
                          FeedbackPath &out) {
     const QString rawPath = req.value(QStringLiteral("path")).toString();
-    if (rawPath.isEmpty()) {
-        // ANTS-3376 — no explicit path: derive the conventional
-        // `<leaf>_Ants_MCP_Feedback.md` at the shared root (the parent of
-        // caller_cwd, where the corpus lives — mcp-feedback-files.md
-        // § "File location & name"), mirroring how roadmap_log /
-        // changelog_log anchor on caller_cwd. With no resolvable
-        // caller_cwd there is nothing to derive from — keep the original
-        // bad_args refusal.
-        const QString callerRaw =
-            req.value(QStringLiteral("caller_cwd")).toString();
-        const QString rootCanonical =
-            QFileInfo(callerRaw).canonicalFilePath();
-        const QString leaf = QFileInfo(rootCanonical).fileName();
-        if (rootCanonical.isEmpty() || leaf.isEmpty()) {
-            out.err = mcp::refusal(QStringLiteral("bad_args"),
-                        toolName + QStringLiteral(": \"path\" is required "
-                        "(no resolvable caller_cwd to derive a default)"));
-            return false;
-        }
-        const QString callerParent = QFileInfo(rootCanonical).absolutePath();
-        // ANTS-4613 — a leaf beginning with a dot has NO derivable name. For
-        // caller_cwd=~/.claude the naive derivation is
-        // `<home>/.claude_Ants_MCP_Feedback.md`: a hidden-looking file in the
-        // user's home directory which — ANTS-3714 settled this on the spec
-        // side — cannot match the authoritative `*_Ants_MCP_Feedback.md` glob,
-        // so nothing will ever read it. The verb kept deriving one anyway and
-        // answered ok:true / created:true, and success plus creation reads as
-        // success: the session silently started a SECOND feedback file while
-        // the project's real one stayed untouched.
-        //
-        // Refuse rather than guess. There is no correct name to infer here,
-        // and the siblings are the actionable retry — the same shape
-        // op:append_tracking's not_found already uses.
-        if (leaf.startsWith(QChar('.'))) {
-            out.err = mcp::refusal(QStringLiteral("bad_args"),
-                        toolName + QStringLiteral(": \"path\" is required — "
-                        "caller_cwd's leaf \"%1\" begins with a dot, and a "
-                        "feedback name derived from it could never match the "
-                        "*_Ants_MCP_Feedback.md convention. Name the file "
-                        "explicitly.").arg(leaf));
-            const QJsonArray cands = feedbackSiblingCandidates(
-                QDir::cleanPath(callerParent + QLatin1Char('/') + leaf));
-            // ANTS-5500 — the leaf has no name, but its origin remote may:
-            // exactly one candidate whose stem normalises to the repository
-            // name is an answer. None, or several, stays a refusal.
-            const QString repo = feedbackOriginRepoName(rootCanonical);
-            if (!repo.isEmpty()) {
-                const QString want = normalizeFeedbackStem(repo);
-                QStringList hits;
-                for (const auto &c : cands) {
-                    const QString p = c.toString();
-                    if (normalizeFeedbackStem(feedbackStemOf(
-                            QFileInfo(p).fileName())) == want)
-                        hits << p;
-                }
-                if (hits.size() == 1) {
-                    out.err = QJsonObject();
-                    out.resolved = hits.first();
-                    out.exists = true;
-                    out.derived = true;
-                    out.derivedReason = QStringLiteral(
-                        "caller_cwd's leaf \"%1\" begins with a dot; the "
-                        "git origin remote names the repository \"%2\", "
-                        "and exactly one feedback file matches it")
-                            .arg(leaf, repo);
-                    return true;
-                }
-            }
-            if (!cands.isEmpty()) {
-                out.err[QStringLiteral("candidates")] = cands;
-                out.err[QStringLiteral("hint")] = QStringLiteral(
-                    "pass one of `candidates` as `path`");
-            }
-            return false;
-        }
-        out.resolved = pickFeedbackNameIn(callerParent, leaf, out.exists);
-        // ANTS-4647 — the derivation assumes caller_cwd sits DIRECTLY under the
-        // shared root, which is every project the convention was designed
-        // around. One level deeper it is wrong: a repo nested inside another
-        // workspace derives into that workspace, where no maintainer sweep
-        // globs it, and the verb answered ok:true / created:true — the same
-        // shape ANTS-4613 refuses for a dot leaf, for the same stated reason.
-        // It also splits the record, starting an empty parallel file for work
-        // the real one already tracks.
-        //
-        // Refuse rather than guess. Walking up to the nearest ancestor holding
-        // a corpus and deriving from the project beneath it would have to
-        // report which ancestor it chose; a refusal naming candidates cannot
-        // pick the wrong file.
-        //
-        // The trigger is deliberately narrow, because the naive form of this
-        // check — "the parent holds no feedback file" — would make the FIRST
-        // file in any new corpus impossible to create, a worse bug than the
-        // one being closed. It fires only when the parent holds NO corpus AND
-        // an ancestor (or the configured `claude.mcp_feedback_root`) does.
-        if (!out.exists) {
-            const auto holdsCorpus = [](const QString &dir) {
-                if (dir.isEmpty()) return false;
-                return !QDir(dir).entryList(
-                    {QLatin1String("*") + QLatin1String(kFeedbackSuffix)},
-                    QDir::Files).isEmpty();
-            };
-            if (!holdsCorpus(callerParent)) {
-                // ANTS-4471's configured root is consulted FIRST, and it
-                // REDIRECTS rather than refusing: a user who declared the
-                // corpus directory has already answered the question this
-                // refusal would ask, and refusing there would contradict that
-                // key's own contract (feedback_query_shared_root INV-2, which
-                // requires ok:true + candidates from the configured root).
-                const QString declared = Config().claudeMcpFeedbackRoot();
-                if (holdsCorpus(declared)) {
-                    out.resolved = pickFeedbackNameIn(declared, leaf, out.exists);
-                    out.derived = true;
-                    out.derivedReason = QStringLiteral(
-                        "caller_cwd's parent \"%1\" holds no feedback file; "
-                        "derived under claude.mcp_feedback_root \"%2\"")
-                            .arg(callerParent, declared);
-                    return true;
-                }
-                // ANTS-4900 — the corpus may also be one level DOWN. Once a
-                // machine carries two dozen feedback files they get a folder
-                // of their own, and then the derivation root holds no corpus
-                // while a child does. ANTS-4647's walk only looks up, so that
-                // layout reads as "the first file in a new corpus": the write
-                // succeeds, the empty file is reported as created, and the
-                // real one goes on sitting one directory down unread.
-                //
-                // Nearest first — a child of the derivation root is nearer
-                // than an ancestor — and bounded, because this walks a
-                // directory that may hold every project on the machine. It is
-                // the miss path only.
-                QString corpus;
-                {
-                    constexpr int kMaxSubdirsProbed = 256;
-                    const QDir here(callerParent);
-                    const QStringList kids =
-                        here.entryList(QDir::Dirs | QDir::NoDotAndDotDot,
-                                       QDir::Name);
-                    for (int i = 0; i < kids.size() && i < kMaxSubdirsProbed;
-                         ++i) {
-                        const QString kid = here.absoluteFilePath(kids.at(i));
-                        if (holdsCorpus(kid)) { corpus = kid; break; }
-                    }
-                }
-                if (corpus.isEmpty()) {
-                    QDir up(callerParent);
-                    while (up.cdUp()) {
-                        if (holdsCorpus(up.absolutePath())) {
-                            corpus = up.absolutePath();
-                            break;
-                        }
-                    }
-                }
-                if (!corpus.isEmpty()) {
-                    out.err = mcp::refusal(QStringLiteral("bad_args"),
-                        toolName + QStringLiteral(": \"path\" is required — "
-                        "caller_cwd's parent \"%1\" holds no "
-                        "*%2 file, so the derived name would land where no "
-                        "maintainer sweep reads it and would start a second, "
-                        "empty record for \"%3\". The corpus is \"%4\"; name "
-                        "the file explicitly, or set "
-                        "`claude.mcp_feedback_root` to that directory and it "
-                        "will be derived there.")
-                        .arg(callerParent, QLatin1String(kFeedbackSuffix), leaf,
-                             corpus));
-                    const QJsonArray cands = feedbackSiblingCandidates(
-                        QDir::cleanPath(corpus + QLatin1Char('/') + leaf));
-                    if (!cands.isEmpty()) {
-                        out.err[QStringLiteral("candidates")] = cands;
-                        out.err[QStringLiteral("hint")] = QStringLiteral(
-                            "pass one of `candidates` as `path`, or the new "
-                            "name you want under \"%1\"").arg(corpus);
-                    }
-                    return false;
-                }
-                // No corpus anywhere above: this IS the first file. Derive.
-            }
-        }
-        out.derived = true;
-        return true;
-    }
+    if (rawPath.isEmpty()) return deriveFeedbackPath(req, toolName, out);
     // Root for the relative case: the caller_cwd canonical dir. Absolute
     // paths bypass it (allowOutsideRoot=true lets the shared-root files,
     // which live outside any project, be accepted). An empty rootCanonical
