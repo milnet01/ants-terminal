@@ -779,6 +779,20 @@ private:
     void oscProgress(const std::string &rest);              // OSC 9;4
     void oscNotify(const std::string &text);                // OSC 9
     void oscNotify777(std::string rest);                    // OSC 777
+    // resize()'s steps (ANTS-7085). ResizeMap records where each old line
+    // lands, so the prompt regions are renumbered once at the end.
+    struct ResizeMap;
+    struct ResizeRowDest;
+    void reflowScrollback(int cols, ResizeMap &map);
+    void reflowScreen(std::vector<TermLine> &lines, int &curRow, int &curCol,
+                      int rows, int cols, ResizeMap &map,
+                      std::vector<ResizeRowDest> *dest);
+    std::vector<TermLine> copyScreen(std::vector<TermLine> &lines, int first,
+                                     int copyRows, int copyCols,
+                                     int rows, int cols) const;
+    void resizeLiveScreen(int rows, int cols, ResizeMap &map);
+    void resizeSavedMainScreen(int rows, int cols, int oldCols, ResizeMap &map);
+    void renumberPromptRegions(int rows, const ResizeMap &map);
     void handleDcs(const std::string &payload, bool truncated = false);  // Sixel graphics and DECRQSS
     void handleApc(const std::string &payload, bool truncated = false);  // Kitty graphics
 

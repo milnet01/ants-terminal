@@ -2844,137 +2844,89 @@ void TerminalGrid::clearScreenContent() {
     m_wrapNext = false;
 }
 
-void TerminalGrid::resize(int rows, int cols) {
-    ++m_contentRevision;  // ANTS-5030
-    if (rows == m_rows && cols == m_cols) return;
+namespace {
+// A "logical line" is a join of all cells from one or more soft-wrapped
+// lines, plus a parallel combining map and link spans keyed by
+// position-in-the-join.
+struct LogicalLine {
+    std::vector<Cell> cells;
+    std::unordered_map<int, std::vector<uint32_t>> combining;
+    std::vector<HyperlinkSpan> spans;
+};
 
-    // Drop any half-staged Kitty m=1 chunked transfer — the chunk
-    // sequence is keyed to the grid dimensions in the sender's
-    // mental model; mixing pre/post-resize chunks risks producing
-    // a poisoned image attributed to the new dimensions.
-    resetKittyChunk();
-
-    // ANTS-1194 — capture "scroll region was at full screen" before any
-    // mutation. If yes, the resize must EXPAND/contract the region with
-    // the grid (the user's mental model: "no scroll region set"). If no,
-    // it's an explicit DECSTBM and resize must preserve / clamp it (the
-    // ANTS-1130 contract). Mixing the two is what produced the user-
-    // reported "output piles into upper rows after maximizing the
-    // window" symptom: tab opened at 24 rows → m_scrollBottom=23 →
-    // window grew to 60 rows → clamp(23, 0, 59) = 23 → bottom 36 rows
-    // stayed empty until DECSTBM/RIS/manual reset.
-    //
-    // ANTS-1204 (indie-review #3 Lane A M1) — naming: m_scrollTop /
-    // m_scrollBottom are LIVE values (whichever buffer is active);
-    // m_altScrollTop / m_altScrollBottom are SAVED values for the
-    // OTHER buffer (set from the primary's region in enterAltScreen;
-    // restored in exitAltScreen). So during
-    // alt-screen mode "live" = alt's region and "saved" = primary's
-    // region; during primary mode it's the reverse. The conditional-
-    // widen logic applies the same way to whichever pair is "live"
-    // (auto-grow if user hadn't carved out an explicit DECSTBM).
-    const bool liveWasFullScreen =
-        (m_scrollTop == 0 && m_scrollBottom == m_rows - 1);
-    const bool savedWasFullScreen =
-        (m_altScrollTop == 0 && m_altScrollBottom == m_rows - 1);
-    // ANTS-1207 — m_cols updates mid-function, so the post-update
-    // pool-clear can't tell pure-rows-resize from cols-resize.
-    // Snapshot old cols here.
-    const int oldCols = m_cols;
-
-    // ANTS-7033 — prompt regions hold global line numbers (scrollback index
-    // plus screen row), which a width change re-wraps. The reflows below
-    // record where each old line lands, and the regions are renumbered once
-    // at the end.
-    applyPromptRegionShift();
-    const bool remapRegions = cols != m_cols &&
-        (!m_promptRegions.empty() || !m_altPromptRegions.empty());
-    const int oldScrollback = static_cast<int>(m_scrollback.size());
-    std::vector<int> scrollbackDest;   // old scrollback row → new, before any trim
-    int reflowedScrollback = oldScrollback;  // the scrollback's size before any trim
-    int pushedAfter = 0;               // screen rows the reflows push after it
-    // Where an old screen row went: the n-th row pushed to the scrollback,
-    // or a screen row.
-    struct RowDest { bool pushed = false; int index = 0; };
-    std::vector<RowDest> liveDest, savedDest;
-
-    // A "logical line" is a join of all cells from one or more soft-wrapped
-    // lines, plus a parallel combining map and link spans keyed by
-    // position-in-the-join.
-    struct LogicalLine {
-        std::vector<Cell> cells;
-        std::unordered_map<int, std::vector<uint32_t>> combining;
-        std::vector<HyperlinkSpan> spans;
-    };
-
-    auto joinLogical = [defaultBg = CellColor(m_defaultBg)](auto &lines) {
-        std::vector<LogicalLine> out;
-        LogicalLine cur;
-        for (size_t i = 0; i < lines.size(); ++i) {
-            auto &sl = lines[i];
-            // ANTS-6851 — size the join once, so it is never re-copied as it grows.
-            if (cur.cells.empty()) {
-                size_t total = 0;
-                for (size_t j = i; j < lines.size(); ++j) {
-                    total += lines[j].cells.size();
-                    if (!lines[j].softWrapped) break;
-                }
-                cur.cells.reserve(total);
+std::vector<LogicalLine> joinLogical(const std::vector<TermLine> &lines, CellColor defaultBg) {
+    std::vector<LogicalLine> out;
+    LogicalLine cur;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        auto &sl = lines[i];
+        // ANTS-6851 — size the join once, so it is never re-copied as it grows.
+        if (cur.cells.empty()) {
+            size_t total = 0;
+            for (size_t j = i; j < lines.size(); ++j) {
+                total += lines[j].cells.size();
+                if (!lines[j].softWrapped) break;
             }
-            auto &cells = sl.cells;
-            int len = static_cast<int>(cells.size());
-            // ANTS-5076 — trim only the row that ends a logical line. A
-            // space in a soft-wrapped row's last column is content, and
-            // dropping it glued the words either side together on re-wrap.
-            // ANTS-7235 — only plain blanks go; a coloured blank tail is kept,
-            // and rewrap stops it at the end of its row.
-            if (!sl.softWrapped)
-                while (len > 0 && isPlainBlank(cells[len - 1], defaultBg)) --len;
-            int before = static_cast<int>(cur.cells.size());
-            cur.cells.insert(cur.cells.end(), cells.begin(), cells.begin() + len);
-            // Merge combining entries, shifted by the logical-line offset.
-            // Drop any entry whose source col fell inside the trimmed trailing
-            // spaces (its base cell is gone).
-            for (auto &kv : sl.combining) {
-                if (kv.first < len)
-                    cur.combining[before + kv.first] = kv.second;
-            }
-            // ANTS-6177 — link spans shift the same way, clipped to the kept
-            // cells. Only screen lines hold spans; scrollback's are in a map.
-            for (const HyperlinkSpan &sp : sl.hyperlinks.view()) {
-                if (sp.startCol >= len) continue;
-                HyperlinkSpan s = sp;
-                s.startCol += before;
-                s.endCol = before + std::min(sp.endCol, len - 1);
-                cur.spans.push_back(std::move(s));
-            }
-            if (!sl.softWrapped) {
-                out.push_back(std::move(cur));
-                cur = {};
-            }
+            cur.cells.reserve(total);
         }
-        if (!cur.cells.empty() || !cur.combining.empty()) out.push_back(std::move(cur));
-        return out;
-    };
+        auto &cells = sl.cells;
+        int len = static_cast<int>(cells.size());
+        // ANTS-5076 — trim only the row that ends a logical line. A
+        // space in a soft-wrapped row's last column is content, and
+        // dropping it glued the words either side together on re-wrap.
+        // ANTS-7235 — only plain blanks go; a coloured blank tail is kept,
+        // and rewrap stops it at the end of its row.
+        if (!sl.softWrapped)
+            while (len > 0 && isPlainBlank(cells[len - 1], defaultBg)) --len;
+        int before = static_cast<int>(cur.cells.size());
+        cur.cells.insert(cur.cells.end(), cells.begin(), cells.begin() + len);
+        // Merge combining entries, shifted by the logical-line offset.
+        // Drop any entry whose source col fell inside the trimmed trailing
+        // spaces (its base cell is gone).
+        for (auto &kv : sl.combining) {
+            if (kv.first < len)
+                cur.combining[before + kv.first] = kv.second;
+        }
+        // ANTS-6177 — link spans shift the same way, clipped to the kept
+        // cells. Only screen lines hold spans; scrollback's are in a map.
+        for (const HyperlinkSpan &sp : sl.hyperlinks.view()) {
+            if (sp.startCol >= len) continue;
+            HyperlinkSpan s = sp;
+            s.startCol += before;
+            s.endCol = before + std::min(sp.endCol, len - 1);
+            cur.spans.push_back(std::move(s));
+        }
+        if (!sl.softWrapped) {
+            out.push_back(std::move(cur));
+            cur = {};
+        }
+    }
+    if (!cur.cells.empty() || !cur.combining.empty()) out.push_back(std::move(cur));
+    return out;
+}
 
-    // ANTS-6851 — each row is built once at its final size: the chunk's cells,
-    // then default blanks out to `cols`. With `forScrollback`, the row ending
-    // a logical line stops where trimmedForScrollback would cut it, so it is
-    // never allocated full width only to be copied again shorter.
+// ANTS-6851 — each row is built once at its final size: the chunk's cells,
+// then default blanks out to `cols`. With `forScrollback`, the row ending
+// a logical line stops where trimmedForScrollback would cut it, so it is
+// never allocated full width only to be copied again shorter.
+struct Rewrap {
+    int cols;
+    QColor fg, bg;
     Cell blank;
-    blank.attrs.fg = m_defaultFg;
-    blank.attrs.bg = m_defaultBg;
-    const CellColor defaultBg(m_defaultBg);
+    CellColor defaultBg;
+
+    Rewrap(int c, const QColor &f, const QColor &b) : cols(c), fg(f), bg(b), defaultBg(b) {
+        blank.attrs.fg = f;
+        blank.attrs.bg = b;
+    }
+
     // ANTS-1220 — `rowStarts`, when given, receives each emitted row's first
     // position in the logical line, so the caller can find the cursor's row.
-    auto rewrap = [cols, this, &blank, defaultBg](LogicalLine &logical,
-                                                  std::vector<TermLine> &out,
-                                                  bool forScrollback,
-                                                  std::vector<int> *rowStarts = nullptr) {
+    void operator()(LogicalLine &logical, std::vector<TermLine> &out,
+                    bool forScrollback, std::vector<int> *rowStarts = nullptr) const {
         if (logical.cells.empty()) {
             if (rowStarts) rowStarts->push_back(0);
             TermLine tl;
-            if (!forScrollback) tl.cells = makeRow(cols, m_defaultFg, m_defaultBg);
+            if (!forScrollback) tl.cells = makeRow(cols, fg, bg);
             out.push_back(std::move(tl));
             return;
         }
@@ -3036,388 +2988,163 @@ void TerminalGrid::resize(int rows, int cols) {
             out.push_back(std::move(tl));
             if (lastRow) break;
         }
-    };
+    }
+};
 
-    // Each row's logical line and its first cell's offset into it, as
-    // joinLogical joins them, plus one entry for a row past the last.
-    auto rowPositions = [](const auto &lines) {
-        std::vector<std::pair<int, int>> pos;
-        pos.reserve(lines.size() + 1);
-        int logical = 0;
-        int offset = 0;
-        for (const TermLine &tl : lines) {
-            pos.emplace_back(logical, offset);
-            if (tl.softWrapped) {
-                offset += static_cast<int>(tl.cells.size());
-            } else {
-                ++logical;
-                offset = 0;
-            }
-        }
+// Each row's logical line and its first cell's offset into it, as
+// joinLogical joins them, plus one entry for a row past the last.
+std::vector<std::pair<int, int>> rowPositions(const std::vector<TermLine> &lines) {
+    std::vector<std::pair<int, int>> pos;
+    pos.reserve(lines.size() + 1);
+    int logical = 0;
+    int offset = 0;
+    for (const TermLine &tl : lines) {
         pos.emplace_back(logical, offset);
-        return pos;
-    };
-    // The row of a re-wrapped logical line that holds `offset`, given the
-    // rows' starts from rewrap.
-    auto rowHolding = [](const std::vector<int> &starts, int offset) {
-        int i = static_cast<int>(starts.size()) - 1;
-        while (i > 0 && starts[i] > offset) --i;
-        return i;
-    };
-
-    // --- Reflow scrollback when width changes (0.6.15 — incremental) ---
-    //
-    // Most scrollback lines are standalone: `softWrapped == false` AND they
-    // aren't the middle of a prior soft-wrap sequence. For such lines whose
-    // content width fits the new `cols`, we can just resize the cells vector
-    // in place — no join-into-logical, no rewrap-into-TermLines, no
-    // allocation of scratch vectors, no cell-by-cell copy. Soft-wrap
-    // sequences (multi-line logical lines) and standalone lines that DON'T
-    // fit still go through the slow join/rewrap path so their existing
-    // correctness guarantees (combining-char position merging, wide-char
-    // boundary respect, trailing-space trim) are preserved verbatim.
-    //
-    // Win scales with scrollback size — a 50k-line scrollback where most
-    // lines are ≤ the new cols reduces from O(N) allocations / cell copies
-    // to O(N) cheap in-place resizes.
-    if (cols != m_cols && !m_scrollback.empty()) {
-        std::deque<TermLine> newScrollback;
-        if (remapRegions) scrollbackDest.reserve(oldScrollback);
-        // ANTS-1333 — rebuild the hyperlink table against the new scrollback,
-        // keyed from 0. INV-2 (fast-path) carries the source row's spans
-        // across with column clipping; INV-3 (slow-path) rows get none, to
-        // match joinLogical's combining-char drop semantics.
-        std::map<qint64, std::vector<HyperlinkSpan>> newScrollbackHyperlinks;
-        std::vector<TermLine> pending; // current soft-wrap sequence
-
-        auto flushPending = [&]() {
-            if (pending.empty()) return;
-            const auto pos = remapRegions ? rowPositions(pending)
-                                          : std::vector<std::pair<int, int>>{};
-            auto logicals = joinLogical(pending);
-            std::vector<TermLine> reflowed;
-            size_t row = 0;
-            for (int k = 0; k < static_cast<int>(logicals.size()); ++k) {
-                const int first = static_cast<int>(newScrollback.size() + reflowed.size());
-                std::vector<int> starts;
-                rewrap(logicals[k], reflowed, /*forScrollback=*/true,
-                       remapRegions ? &starts : nullptr);
-                for (; remapRegions && row < pending.size() && pos[row].first == k; ++row)
-                    scrollbackDest.push_back(first + rowHolding(starts, pos[row].second));
-            }
-            for (; remapRegions && row < pending.size(); ++row)
-                scrollbackDest.push_back(
-                    std::max(0, static_cast<int>(newScrollback.size() + reflowed.size()) - 1));
-            for (auto &tl : reflowed)
-                newScrollback.push_back(trimmedForScrollback(std::move(tl)));  // INV-3
-            pending.clear();
-        };
-
-        auto contentWidth = [](const TermLine &tl) {
-            int len = static_cast<int>(tl.cells.size());
-            while (len > 0 && tl.cells[len - 1].codepoint == ' ') --len;
-            return len;
-        };
-
-        auto clipSpansToCols = [cols](std::vector<HyperlinkSpan> spans) {
-            // INV-2 clipping: drop spans starting past new cols, clamp
-            // endCol into range.
-            std::vector<HyperlinkSpan> out;
-            out.reserve(spans.size());
-            for (auto &s : spans) {
-                if (s.startCol >= cols) continue;
-                if (s.endCol >= cols) s.endCol = cols - 1;
-                out.push_back(std::move(s));
-            }
-            return out;
-        };
-
-        auto inPlaceResize = [this, cols](TermLine &tl) {
-            int oldSize = static_cast<int>(tl.cells.size());
-            if (oldSize == cols) return;
-            if (cols > oldSize) {
-                tl.cells.resize(cols);
-                for (int c = oldSize; c < cols; ++c) {
-                    tl.cells[c] = Cell{};
-                    tl.cells[c].attrs.fg = m_defaultFg;
-                    tl.cells[c].attrs.bg = m_defaultBg;
-                }
-            } else {
-                tl.cells.resize(cols);
-                // Drop combining entries at now-removed columns to match
-                // joinLogical's trim-tail semantics.
-                std::vector<int> toDrop;
-                for (auto &kv : tl.combining) {
-                    if (kv.first >= cols) toDrop.push_back(kv.first);
-                }
-                for (int k : toDrop) tl.combining.erase(k);
-            }
-        };
-
-        qint64 srcKey = m_scrollbackHlBase;
-        for (auto &tl : m_scrollback) {
-            bool inSequence = !pending.empty() || tl.softWrapped;
-            if (inSequence) {
-                bool willEnd = !tl.softWrapped; // read before move
-                pending.push_back(std::move(tl));
-                if (willEnd) flushPending();
-            } else {
-                int cw = contentWidth(tl);
-                if (cw <= cols) {
-                    // ANTS-6703 — narrow a row that is too wide; never pad
-                    // one out to a wider screen.
-                    if (static_cast<int>(tl.cells.size()) > cols) inPlaceResize(tl);
-                    newScrollback.push_back(trimmedForScrollback(std::move(tl)));
-                    if (remapRegions)
-                        scrollbackDest.push_back(static_cast<int>(newScrollback.size()) - 1);
-                    // INV-2: carry spans across with clipping.
-                    const auto src = m_scrollbackHyperlinks.find(srcKey);
-                    if (src != m_scrollbackHyperlinks.end()) {
-                        auto clipped = clipSpansToCols(std::move(src->second));
-                        if (!clipped.empty())
-                            newScrollbackHyperlinks.emplace_hint(
-                                newScrollbackHyperlinks.end(),
-                                static_cast<qint64>(newScrollback.size()) - 1,
-                                std::move(clipped));
-                    }
-                } else {
-                    // Doesn't fit — fall through to slow path as a 1-line
-                    // sequence so rewrap() handles the split exactly as
-                    // before.
-                    pending.push_back(std::move(tl));
-                    flushPending();
-                }
-            }
-            ++srcKey;
-        }
-        // Flush any pending remainder. Defensive — the last scrollback line
-        // should have softWrapped=false so this is usually a no-op.
-        flushPending();
-
-        reflowedScrollback = static_cast<int>(newScrollback.size());
-        m_scrollback = std::move(newScrollback);
-        m_scrollbackHyperlinks = std::move(newScrollbackHyperlinks);
-        m_scrollbackHlBase = 0;
-        m_scrollbackBytes = 0;  // ANTS-4534 — reflow rebuilt every line
-        for (const TermLine &tl : m_scrollback)
-            m_scrollbackBytes += cellBytes(tl);
-
-        trimScrollbackToCap();  // ANTS-1333 INV-5
-    }
-
-    // Reflow one screen (the live one, or the saved main one) to the new
-    // width and `rows`. Rows that no longer fit go to the main scrollback;
-    // the saved main screen and the main scrollback together are the
-    // primary screen's history.
-    //
-    // ANTS-1220 — the cursor moves with its line: it keeps its offset into
-    // its logical line, so an app that redraws upward from the cursor after
-    // a resize (Claude Code does) erases its own rows, not older output.
-    //
-    // ANTS-7033 — `dest`, when given, receives where each old row went.
-    auto reflowScreen = [&](std::vector<TermLine> &lines, int &curRow, int &curCol,
-                            std::vector<RowDest> *dest) {
-        // Which logical line holds the cursor, and how far into it.
-        const auto pos = rowPositions(lines);
-        const auto [curLogical, curRowOffset] =
-            pos[std::clamp(curRow, 0, static_cast<int>(lines.size()))];
-        const int curOffset = curRowOffset + curCol;
-
-        auto logicals = joinLogical(lines);
-        std::vector<TermLine> reflowed;
-        std::vector<int> rowDest;   // old row → its row in `reflowed`
-        int curReflowRow = -1;
-        size_t row = 0;
-        for (int k = 0; k < static_cast<int>(logicals.size()); ++k) {
-            const int first = static_cast<int>(reflowed.size());
-            std::vector<int> starts;
-            rewrap(logicals[k], reflowed, /*forScrollback=*/false, &starts);
-            if (k == curLogical) {
-                const int i = rowHolding(starts, curOffset);
-                curReflowRow = first + i;
-                curCol = curOffset - starts[i];
-            }
-            for (; dest && row < lines.size() && pos[row].first == k; ++row)
-                rowDest.push_back(first + rowHolding(starts, pos[row].second));
-        }
-        for (; dest && row < lines.size(); ++row)
-            rowDest.push_back(std::max(0, static_cast<int>(reflowed.size()) - 1));
-
-        // Skip entirely-blank overflow lines — pushing them just pollutes
-        // scrollback with empty rows the user sees as "scrollable blank lines
-        // above the prompt" after a restore where the saved screen was blank
-        // (e.g. cleared tabs from the previous session). User report
-        // 2026-04-18.
-        auto isBlankLine = [](const TermLine &tl) {
-            for (const Cell &c : tl.cells)
-                if (c.codepoint != ' ' && c.codepoint != 0) return false;
-            return tl.combining.empty();
-        };
-        // Blank rows at the bottom give way first, so a shrink does not push
-        // the prompt into scrollback to keep empty rows below it.
-        // The cursor's own row is never one of them.
-        while (static_cast<int>(reflowed.size()) > rows &&
-               static_cast<int>(reflowed.size()) - 1 > curReflowRow &&
-               isBlankLine(reflowed.back()))
-            reflowed.pop_back();
-        // The overflow is moved out front-to-back and erased in one call;
-        // erasing the front one line at a time was quadratic in the
-        // overflow, which a narrowing resize makes large.
-        const int overflow = std::max(0, static_cast<int>(reflowed.size()) - rows);
-        // A blank row left out takes the place of the next row pushed.
-        std::vector<int> pushOrdinal(dest ? overflow : 0);
-        for (int k = 0; k < overflow; ++k) {
-            if (dest) pushOrdinal[k] = pushedAfter;
-            TermLine front = std::move(reflowed[k]);
-            if (!isBlankLine(front)) {
-                // ANTS-2119 M1 — count reflow overflow as "pushed" so the
-                // scrollbackPushed() contract holds (get_scrollback's
-                // since_cursor diff must see these lines).
-                // ANTS-1333 INV-4 — a reflowed row reaches scrollback with
-                // no spans.
-                front.hyperlinks.clear();
-                pushToScrollback(std::move(front));
-                ++pushedAfter;
-            }
-        }
-        reflowed.erase(reflowed.begin(), reflowed.begin() + overflow);
-        if (curReflowRow >= 0) curRow = curReflowRow - overflow;
-        if (dest) {
-            // A blank bottom row dropped above lands on the last row kept.
-            const int lastRow = std::max(0, std::min(static_cast<int>(reflowed.size()), rows) - 1);
-            dest->clear();
-            for (const int k : rowDest)
-                dest->push_back(k < overflow
-                                    ? RowDest{.pushed = true, .index = pushOrdinal[k]}
-                                    : RowDest{.index = std::min(k - overflow, lastRow)});
-        }
-
-        std::vector<TermLine> newLines(rows);
-        for (auto &line : newLines)
-            line.cells = makeRow(cols, m_defaultFg, m_defaultBg);
-        for (int r = 0; r < static_cast<int>(reflowed.size()) && r < rows; ++r)
-            newLines[r] = std::move(reflowed[r]);
-        lines = std::move(newLines);
-    };
-
-    // The copy without reflow, for the live screen and the saved main screen
-    // alike: `copyRows` lines of `lines` from row `first` go into a fresh
-    // rows x cols screen, each clipped to `copyCols`. 0.6.28 — combining
-    // marks are kept, filtered to the columns that remain; link spans move
-    // with their line, unclipped.
-    auto copyScreen = [&](std::vector<TermLine> &lines, int first,
-                          int copyRows, int copyCols) {
-        std::vector<TermLine> out(rows);
-        for (auto &line : out)
-            line.cells = makeRow(cols, m_defaultFg, m_defaultBg);
-        for (int r = 0; r < copyRows; ++r) {
-            TermLine &src = lines[r + first];
-            const int n = std::min(copyCols, static_cast<int>(src.cells.size()));
-            for (int c = 0; c < n; ++c)
-                out[r].cells[c] = src.cells[c];
-            out[r].softWrapped = src.softWrapped;
-            for (const auto &kv : src.combining) {
-                if (kv.first < copyCols)
-                    out[r].combining.emplace(kv.first, kv.second);
-            }
-            out[r].hyperlinks = std::move(src.hyperlinks);
-        }
-        return out;
-    };
-
-    // Reflow screen lines when width changes
-    if (cols != m_cols && !m_altScreenActive) {
-        reflowScreen(m_screenLines, m_cursorRow, m_cursorCol,
-                     remapRegions ? &liveDest : nullptr);
-        m_cursorRow = std::clamp(m_cursorRow, 0, rows - 1);
-        m_cursorCol = std::clamp(m_cursorCol, 0, cols - 1);
-    } else {
-        // No reflow needed (same width or alt screen) — simple copy.
-        // ANTS-6530 — on the main screen, a shrink that would cut off the
-        // cursor row moves the rows above it into scrollback, as xterm
-        // does, so the cursor line and the newest output stay on screen.
-        int shift = 0;
-        if (!m_altScreenActive)
-            shift = std::max(0, m_cursorRow - rows + 1);
-        for (int r = 0; r < shift; ++r)
-            pushToScrollback(std::move(m_screenLines[r]));
-        m_cursorRow -= shift;
-
-        m_screenLines = copyScreen(m_screenLines, shift,
-                                   std::min(rows, m_rows - shift),
-                                   std::min(cols, m_cols));
-    }
-
-    // Also resize the saved alt-screen buffer if it exists. m_altScreen holds
-    // the saved MAIN screen while alt-screen is active (empty otherwise), so on
-    // a width change it MUST reflow soft-wrap boundaries through the same
-    // join/rewrap path as the live screen — otherwise exiting alt-screen
-    // (1049 l) restores a main buffer whose wrapped lines are corrupted.
-    // ANTS-1654. Pre-fix this branch did a column-clip simple-copy for all
-    // resizes, which broke every wrapped line in the restored buffer.
-    if (!m_altScreen.empty()) {
-        if (cols != oldCols) {
-            // Width changed — reflow the saved main buffer, pushing overflow to
-            // the (already-reflowed) main scrollback.
-            reflowScreen(m_altScreen, m_altCursorRow, m_altCursorCol,
-                         remapRegions ? &savedDest : nullptr);
+        if (tl.softWrapped) {
+            offset += static_cast<int>(tl.cells.size());
         } else {
-            // Rows-only resize — no soft-wrap boundary change, so the same
-            // copyScreen as the live screen.
-            // ANTS-6812 — the saved main screen keeps its cursor line as the
-            // live one does (ANTS-6530): rows above it go to the main
-            // scrollback, which is this screen's while the alt screen runs.
-            const int altRows = static_cast<int>(m_altScreen.size());
-            const int altShift = std::clamp(m_altCursorRow - rows + 1, 0, altRows);
-            for (int r = 0; r < altShift; ++r)
-                pushToScrollback(std::move(m_altScreen[r]));
-            m_altCursorRow -= altShift;
-
-            m_altScreen = copyScreen(m_altScreen, altShift,
-                                     std::min(rows, altRows - altShift),
-                                     std::min(cols, oldCols));
+            ++logical;
+            offset = 0;
         }
-        m_altCursorRow = std::clamp(m_altCursorRow, 0, rows - 1);
-        m_altCursorCol = std::clamp(m_altCursorCol, 0, cols - 1);
     }
+    pos.emplace_back(logical, offset);
+    return pos;
+}
+
+// The row of a re-wrapped logical line that holds `offset`, given the
+// rows' starts from rewrap.
+int rowHolding(const std::vector<int> &starts, int offset) {
+    int i = static_cast<int>(starts.size()) - 1;
+    while (i > 0 && starts[i] > offset) --i;
+    return i;
+}
+
+// A row's width once its trailing spaces are left out.
+int contentWidth(const TermLine &tl) {
+    int len = static_cast<int>(tl.cells.size());
+    while (len > 0 && tl.cells[len - 1].codepoint == ' ') --len;
+    return len;
+}
+
+std::vector<HyperlinkSpan> clipSpansToCols(std::vector<HyperlinkSpan> spans, int cols) {
+    // INV-2 clipping: drop spans starting past new cols, clamp
+    // endCol into range.
+    std::vector<HyperlinkSpan> out;
+    out.reserve(spans.size());
+    for (auto &s : spans) {
+        if (s.startCol >= cols) continue;
+        if (s.endCol >= cols) s.endCol = cols - 1;
+        out.push_back(std::move(s));
+    }
+    return out;
+}
+
+// Pad or cut a row to `cols` in place, new cells in the default colours.
+void inPlaceResize(TermLine &tl, int cols, const QColor &fg, const QColor &bg) {
+    int oldSize = static_cast<int>(tl.cells.size());
+    if (oldSize == cols) return;
+    if (cols > oldSize) {
+        tl.cells.resize(cols);
+        for (int c = oldSize; c < cols; ++c) {
+            tl.cells[c] = Cell{};
+            tl.cells[c].attrs.fg = fg;
+            tl.cells[c].attrs.bg = bg;
+        }
+    } else {
+        tl.cells.resize(cols);
+        // Drop combining entries at now-removed columns to match
+        // joinLogical's trim-tail semantics.
+        std::vector<int> toDrop;
+        for (auto &kv : tl.combining) {
+            if (kv.first >= cols) toDrop.push_back(kv.first);
+        }
+        for (int k : toDrop) tl.combining.erase(k);
+    }
+}
+// Fit a scroll region to `rows` rows: one that filled the screen still
+// does, and an explicit DECSTBM region is clamped (ANTS-1130, ANTS-1194).
+void fitScrollRegion(int &top, int &bottom, bool wasFullScreen, int rows) {
+    if (wasFullScreen) {
+        top = 0;
+        bottom = rows - 1;
+    } else {
+        top = std::clamp(top, 0, rows - 1);
+        bottom = std::clamp(bottom, top, rows - 1);
+    }
+}
+}  // namespace
+
+// ANTS-7033 — prompt regions hold global line numbers (scrollback index
+// plus screen row), which a width change re-wraps. The reflows below
+// record where each old line lands, and the regions are renumbered once
+// at the end.
+// Where an old screen row went: the n-th row pushed to the scrollback,
+// or a screen row.
+struct TerminalGrid::ResizeRowDest { bool pushed = false; int index = 0; };
+
+struct TerminalGrid::ResizeMap {
+    bool remapRegions = false;
+    int oldScrollback = 0;
+    std::vector<int> scrollbackDest;   // old scrollback row → new, before any trim
+    int reflowedScrollback = 0;        // the scrollback's size before any trim
+    int pushedAfter = 0;               // screen rows the reflows push after it
+    std::vector<ResizeRowDest> liveDest, savedDest;
+};
+
+void TerminalGrid::resize(int rows, int cols) {
+    ++m_contentRevision;  // ANTS-5030
+    if (rows == m_rows && cols == m_cols) return;
+
+    // Drop any half-staged Kitty m=1 chunked transfer — the chunk
+    // sequence is keyed to the grid dimensions in the sender's
+    // mental model; mixing pre/post-resize chunks risks producing
+    // a poisoned image attributed to the new dimensions.
+    resetKittyChunk();
+
+    // ANTS-1194 — capture "scroll region was at full screen" before any
+    // mutation. If yes, the resize must EXPAND/contract the region with
+    // the grid (the user's mental model: "no scroll region set"). If no,
+    // it's an explicit DECSTBM and resize must preserve / clamp it (the
+    // ANTS-1130 contract). Mixing the two is what produced the user-
+    // reported "output piles into upper rows after maximizing the
+    // window" symptom: tab opened at 24 rows → m_scrollBottom=23 →
+    // window grew to 60 rows → clamp(23, 0, 59) = 23 → bottom 36 rows
+    // stayed empty until DECSTBM/RIS/manual reset.
+    //
+    // ANTS-1204 (indie-review #3 Lane A M1) — naming: m_scrollTop /
+    // m_scrollBottom are LIVE values (whichever buffer is active);
+    // m_altScrollTop / m_altScrollBottom are SAVED values for the
+    // OTHER buffer (set from the primary's region in enterAltScreen;
+    // restored in exitAltScreen). So during
+    // alt-screen mode "live" = alt's region and "saved" = primary's
+    // region; during primary mode it's the reverse. The conditional-
+    // widen logic applies the same way to whichever pair is "live"
+    // (auto-grow if user hadn't carved out an explicit DECSTBM).
+    const bool liveWasFullScreen =
+        (m_scrollTop == 0 && m_scrollBottom == m_rows - 1);
+    const bool savedWasFullScreen =
+        (m_altScrollTop == 0 && m_altScrollBottom == m_rows - 1);
+    // ANTS-1207 — m_cols updates mid-function, so the post-update
+    // pool-clear can't tell pure-rows-resize from cols-resize.
+    // Snapshot old cols here.
+    const int oldCols = m_cols;
+
+    applyPromptRegionShift();
+    ResizeMap map;
+    map.remapRegions = cols != m_cols &&
+        (!m_promptRegions.empty() || !m_altPromptRegions.empty());
+    map.oldScrollback = static_cast<int>(m_scrollback.size());
+    map.reflowedScrollback = map.oldScrollback;
+
+    if (cols != m_cols && !m_scrollback.empty()) reflowScrollback(cols, map);
+    resizeLiveScreen(rows, cols, map);
+    resizeSavedMainScreen(rows, cols, oldCols, map);
 
     // The reflow overflow above pushes up to a screen of lines after the
     // scrollback was trimmed, so trim again: the cap is a hard bound.
     trimScrollbackToCap();
 
-    // ANTS-7033 — renumber the regions in the re-wrapped layout as if no line
-    // had been evicted: the trims above counted their evictions in
-    // m_promptRegionShift, which the next read settles (ANTS-5029).
-    if (remapRegions) {
-        const int screenTop = reflowedScrollback + pushedAfter;
-        auto renumber = [&](std::vector<PromptRegion> &regions,
-                            const std::vector<RowDest> *screen) {
-            auto line = [&](int g) {
-                if (g < 0) return g;
-                if (g < oldScrollback)
-                    return g < static_cast<int>(scrollbackDest.size()) ? scrollbackDest[g] : g;
-                const int r = g - oldScrollback;
-                if (!screen || r >= static_cast<int>(screen->size()))
-                    return screenTop + std::min(r, rows - 1);
-                const RowDest d = (*screen)[r];
-                return d.pushed ? reflowedScrollback + d.index : screenTop + d.index;
-            };
-            for (PromptRegion &pr : regions) {
-                const bool endSet = pr.endLine >= pr.startLine;  // set at OSC 133 B
-                pr.startLine = line(pr.startLine);
-                if (endSet) pr.endLine = line(pr.endLine);
-                pr.outputStartLine = line(pr.outputStartLine);
-            }
-        };
-        // While the alternate screen runs, m_altPromptRegions holds the main
-        // screen's regions, and the alternate screen is copied, not re-wrapped.
-        if (m_altScreenActive) {
-            renumber(m_promptRegions, nullptr);
-            renumber(m_altPromptRegions, &savedDest);
-        } else {
-            renumber(m_promptRegions, &liveDest);
-        }
-    }
+    if (map.remapRegions) renumberPromptRegions(rows, map);
 
     m_rows = rows;
     m_cols = cols;
@@ -3432,24 +3159,11 @@ void TerminalGrid::resize(int rows, int cols) {
     // clamp(23,0,59)=23 → output piled into top 24 rows, bottom 36
     // stayed empty. Snapshot of "was full-screen" was captured at
     // function entry (before any mutation).
-    if (liveWasFullScreen) {
-        m_scrollTop = 0;
-        m_scrollBottom = m_rows - 1;
-    } else {
-        m_scrollTop = std::clamp(m_scrollTop, 0, m_rows - 1);
-        m_scrollBottom = std::clamp(m_scrollBottom, m_scrollTop, m_rows - 1);
-    }
-    if (savedWasFullScreen) {
-        m_altScrollTop = 0;
-        m_altScrollBottom = m_rows - 1;
-    } else {
-        // Same fix as primary, but on alt scroll-region. Pre-1130 the
-        // alt path was never clamped at all — could leave
-        // m_altScrollBottom > m_rows-1 → next scrollUp reads OOB on
-        // m_screenLines after exit-from-alt → UB → crash.
-        m_altScrollTop = std::clamp(m_altScrollTop, 0, m_rows - 1);
-        m_altScrollBottom = std::clamp(m_altScrollBottom, m_altScrollTop, m_rows - 1);
-    }
+    fitScrollRegion(m_scrollTop, m_scrollBottom, liveWasFullScreen, m_rows);
+    // Pre-1130 the alt region was never clamped at all — could leave
+    // m_altScrollBottom > m_rows-1 → next scrollUp reads OOB on
+    // m_screenLines after exit-from-alt → UB → crash.
+    fitScrollRegion(m_altScrollTop, m_altScrollBottom, savedWasFullScreen, m_rows);
     // ANTS-1207 — pool entries are sized to old m_cols, so they only
     // need invalidation when cols actually changes. Pre-fix cleared
     // unconditionally; a pure rows-resize lost the pool's cached
@@ -3475,6 +3189,327 @@ void TerminalGrid::resize(int rows, int cols) {
 
     // Layout changed — force span caches + full repaint.
     markAllScreenDirty();
+}
+
+
+    // --- Reflow scrollback when width changes (0.6.15 — incremental) ---
+    //
+    // Most scrollback lines are standalone: `softWrapped == false` AND they
+    // aren't the middle of a prior soft-wrap sequence. For such lines whose
+    // content width fits the new `cols`, we can just resize the cells vector
+    // in place — no join-into-logical, no rewrap-into-TermLines, no
+    // allocation of scratch vectors, no cell-by-cell copy. Soft-wrap
+    // sequences (multi-line logical lines) and standalone lines that DON'T
+    // fit still go through the slow join/rewrap path so their existing
+    // correctness guarantees (combining-char position merging, wide-char
+    // boundary respect, trailing-space trim) are preserved verbatim.
+    //
+    // Win scales with scrollback size — a 50k-line scrollback where most
+    // lines are ≤ the new cols reduces from O(N) allocations / cell copies
+    // to O(N) cheap in-place resizes.
+void TerminalGrid::reflowScrollback(int cols, ResizeMap &map) {
+    const Rewrap rewrap(cols, m_defaultFg, m_defaultBg);
+    std::deque<TermLine> newScrollback;
+    if (map.remapRegions) map.scrollbackDest.reserve(map.oldScrollback);
+    // ANTS-1333 — rebuild the hyperlink table against the new scrollback,
+    // keyed from 0. INV-2 (fast-path) carries the source row's spans
+    // across with column clipping; INV-3 (slow-path) rows get none, to
+    // match joinLogical's combining-char drop semantics.
+    std::map<qint64, std::vector<HyperlinkSpan>> newScrollbackHyperlinks;
+    std::vector<TermLine> pending; // current soft-wrap sequence
+
+    auto flushPending = [&]() {
+        if (pending.empty()) return;
+        const auto pos = map.remapRegions ? rowPositions(pending)
+                                      : std::vector<std::pair<int, int>>{};
+        auto logicals = joinLogical(pending, CellColor(m_defaultBg));
+        std::vector<TermLine> reflowed;
+        size_t row = 0;
+        for (int k = 0; k < static_cast<int>(logicals.size()); ++k) {
+            const int first = static_cast<int>(newScrollback.size() + reflowed.size());
+            std::vector<int> starts;
+            rewrap(logicals[k], reflowed, /*forScrollback=*/true,
+                   map.remapRegions ? &starts : nullptr);
+            for (; map.remapRegions && row < pending.size() && pos[row].first == k; ++row)
+                map.scrollbackDest.push_back(first + rowHolding(starts, pos[row].second));
+        }
+        for (; map.remapRegions && row < pending.size(); ++row)
+            map.scrollbackDest.push_back(
+                std::max(0, static_cast<int>(newScrollback.size() + reflowed.size()) - 1));
+        for (auto &tl : reflowed)
+            newScrollback.push_back(trimmedForScrollback(std::move(tl)));  // INV-3
+        pending.clear();
+    };
+
+    qint64 srcKey = m_scrollbackHlBase;
+    for (auto &tl : m_scrollback) {
+        bool inSequence = !pending.empty() || tl.softWrapped;
+        if (inSequence) {
+            bool willEnd = !tl.softWrapped; // read before move
+            pending.push_back(std::move(tl));
+            if (willEnd) flushPending();
+        } else {
+            int cw = contentWidth(tl);
+            if (cw <= cols) {
+                // ANTS-6703 — narrow a row that is too wide; never pad
+                // one out to a wider screen.
+                if (static_cast<int>(tl.cells.size()) > cols) inPlaceResize(tl, cols, m_defaultFg, m_defaultBg);
+                newScrollback.push_back(trimmedForScrollback(std::move(tl)));
+                if (map.remapRegions)
+                    map.scrollbackDest.push_back(static_cast<int>(newScrollback.size()) - 1);
+                // INV-2: carry spans across with clipping.
+                const auto src = m_scrollbackHyperlinks.find(srcKey);
+                if (src != m_scrollbackHyperlinks.end()) {
+                    auto clipped = clipSpansToCols(std::move(src->second), cols);
+                    if (!clipped.empty())
+                        newScrollbackHyperlinks.emplace_hint(
+                            newScrollbackHyperlinks.end(),
+                            static_cast<qint64>(newScrollback.size()) - 1,
+                            std::move(clipped));
+                }
+            } else {
+                // Doesn't fit — fall through to slow path as a 1-line
+                // sequence so rewrap() handles the split exactly as
+                // before.
+                pending.push_back(std::move(tl));
+                flushPending();
+            }
+        }
+        ++srcKey;
+    }
+    // Flush any pending remainder. Defensive — the last scrollback line
+    // should have softWrapped=false so this is usually a no-op.
+    flushPending();
+
+    map.reflowedScrollback = static_cast<int>(newScrollback.size());
+    m_scrollback = std::move(newScrollback);
+    m_scrollbackHyperlinks = std::move(newScrollbackHyperlinks);
+    m_scrollbackHlBase = 0;
+    m_scrollbackBytes = 0;  // ANTS-4534 — reflow rebuilt every line
+    for (const TermLine &tl : m_scrollback)
+        m_scrollbackBytes += cellBytes(tl);
+
+    trimScrollbackToCap();  // ANTS-1333 INV-5
+}
+
+// Reflow one screen (the live one, or the saved main one) to the new
+// width and `rows`. Rows that no longer fit go to the main scrollback;
+// the saved main screen and the main scrollback together are the
+// primary screen's history.
+//
+// ANTS-1220 — the cursor moves with its line: it keeps its offset into
+// its logical line, so an app that redraws upward from the cursor after
+// a resize (Claude Code does) erases its own rows, not older output.
+//
+// ANTS-7033 — `dest`, when given, receives where each old row went.
+void TerminalGrid::reflowScreen(std::vector<TermLine> &lines, int &curRow, int &curCol,
+                                int rows, int cols, ResizeMap &map,
+                                std::vector<ResizeRowDest> *dest) {
+    const Rewrap rewrap(cols, m_defaultFg, m_defaultBg);
+    // Which logical line holds the cursor, and how far into it.
+    const auto pos = rowPositions(lines);
+    const auto [curLogical, curRowOffset] =
+        pos[std::clamp(curRow, 0, static_cast<int>(lines.size()))];
+    const int curOffset = curRowOffset + curCol;
+
+    auto logicals = joinLogical(lines, CellColor(m_defaultBg));
+    std::vector<TermLine> reflowed;
+    std::vector<int> rowDest;   // old row → its row in `reflowed`
+    int curReflowRow = -1;
+    size_t row = 0;
+    for (int k = 0; k < static_cast<int>(logicals.size()); ++k) {
+        const int first = static_cast<int>(reflowed.size());
+        std::vector<int> starts;
+        rewrap(logicals[k], reflowed, /*forScrollback=*/false, &starts);
+        if (k == curLogical) {
+            const int i = rowHolding(starts, curOffset);
+            curReflowRow = first + i;
+            curCol = curOffset - starts[i];
+        }
+        for (; dest && row < lines.size() && pos[row].first == k; ++row)
+            rowDest.push_back(first + rowHolding(starts, pos[row].second));
+    }
+    for (; dest && row < lines.size(); ++row)
+        rowDest.push_back(std::max(0, static_cast<int>(reflowed.size()) - 1));
+
+    // Skip entirely-blank overflow lines — pushing them just pollutes
+    // scrollback with empty rows the user sees as "scrollable blank lines
+    // above the prompt" after a restore where the saved screen was blank
+    // (e.g. cleared tabs from the previous session). User report
+    // 2026-04-18.
+    auto isBlankLine = [](const TermLine &tl) {
+        for (const Cell &c : tl.cells)
+            if (c.codepoint != ' ' && c.codepoint != 0) return false;
+        return tl.combining.empty();
+    };
+    // Blank rows at the bottom give way first, so a shrink does not push
+    // the prompt into scrollback to keep empty rows below it.
+    // The cursor's own row is never one of them.
+    while (static_cast<int>(reflowed.size()) > rows &&
+           static_cast<int>(reflowed.size()) - 1 > curReflowRow &&
+           isBlankLine(reflowed.back()))
+        reflowed.pop_back();
+    // The overflow is moved out front-to-back and erased in one call;
+    // erasing the front one line at a time was quadratic in the
+    // overflow, which a narrowing resize makes large.
+    const int overflow = std::max(0, static_cast<int>(reflowed.size()) - rows);
+    // A blank row left out takes the place of the next row pushed.
+    std::vector<int> pushOrdinal(dest ? overflow : 0);
+    for (int k = 0; k < overflow; ++k) {
+        if (dest) pushOrdinal[k] = map.pushedAfter;
+        TermLine front = std::move(reflowed[k]);
+        if (!isBlankLine(front)) {
+            // ANTS-2119 M1 — count reflow overflow as "pushed" so the
+            // scrollbackPushed() contract holds (get_scrollback's
+            // since_cursor diff must see these lines).
+            // ANTS-1333 INV-4 — a reflowed row reaches scrollback with
+            // no spans.
+            front.hyperlinks.clear();
+            pushToScrollback(std::move(front));
+            ++map.pushedAfter;
+        }
+    }
+    reflowed.erase(reflowed.begin(), reflowed.begin() + overflow);
+    if (curReflowRow >= 0) curRow = curReflowRow - overflow;
+    if (dest) {
+        // A blank bottom row dropped above lands on the last row kept.
+        const int lastRow = std::max(0, std::min(static_cast<int>(reflowed.size()), rows) - 1);
+        dest->clear();
+        for (const int k : rowDest)
+            dest->push_back(k < overflow
+                                ? ResizeRowDest{.pushed = true, .index = pushOrdinal[k]}
+                                : ResizeRowDest{.index = std::min(k - overflow, lastRow)});
+    }
+
+    std::vector<TermLine> newLines(rows);
+    for (auto &line : newLines)
+        line.cells = makeRow(cols, m_defaultFg, m_defaultBg);
+    for (int r = 0; r < static_cast<int>(reflowed.size()) && r < rows; ++r)
+        newLines[r] = std::move(reflowed[r]);
+    lines = std::move(newLines);
+}
+
+// The copy without reflow, for the live screen and the saved main screen
+// alike: `copyRows` lines of `lines` from row `first` go into a fresh
+// rows x cols screen, each clipped to `copyCols`. 0.6.28 — combining
+// marks are kept, filtered to the columns that remain; link spans move
+// with their line, unclipped.
+std::vector<TermLine> TerminalGrid::copyScreen(std::vector<TermLine> &lines, int first,
+                                               int copyRows, int copyCols,
+                                               int rows, int cols) const {
+    std::vector<TermLine> out(rows);
+    for (auto &line : out)
+        line.cells = makeRow(cols, m_defaultFg, m_defaultBg);
+    for (int r = 0; r < copyRows; ++r) {
+        TermLine &src = lines[r + first];
+        const int n = std::min(copyCols, static_cast<int>(src.cells.size()));
+        for (int c = 0; c < n; ++c)
+            out[r].cells[c] = src.cells[c];
+        out[r].softWrapped = src.softWrapped;
+        for (const auto &kv : src.combining) {
+            if (kv.first < copyCols)
+                out[r].combining.emplace(kv.first, kv.second);
+        }
+        out[r].hyperlinks = std::move(src.hyperlinks);
+    }
+    return out;
+}
+
+// The live screen: re-wrapped on a width change on the main screen, else
+// copied.
+void TerminalGrid::resizeLiveScreen(int rows, int cols, ResizeMap &map) {
+    // Reflow screen lines when width changes
+    if (cols != m_cols && !m_altScreenActive) {
+        reflowScreen(m_screenLines, m_cursorRow, m_cursorCol, rows, cols, map,
+                     map.remapRegions ? &map.liveDest : nullptr);
+        m_cursorRow = std::clamp(m_cursorRow, 0, rows - 1);
+        m_cursorCol = std::clamp(m_cursorCol, 0, cols - 1);
+    } else {
+        // No reflow needed (same width or alt screen) — simple copy.
+        // ANTS-6530 — on the main screen, a shrink that would cut off the
+        // cursor row moves the rows above it into scrollback, as xterm
+        // does, so the cursor line and the newest output stay on screen.
+        int shift = 0;
+        if (!m_altScreenActive)
+            shift = std::max(0, m_cursorRow - rows + 1);
+        for (int r = 0; r < shift; ++r)
+            pushToScrollback(std::move(m_screenLines[r]));
+        m_cursorRow -= shift;
+
+        m_screenLines = copyScreen(m_screenLines, shift,
+                                   std::min(rows, m_rows - shift),
+                                   std::min(cols, m_cols), rows, cols);
+    }
+}
+
+// The saved main screen, held while the alternate screen runs.
+void TerminalGrid::resizeSavedMainScreen(int rows, int cols, int oldCols, ResizeMap &map) {
+    // Also resize the saved alt-screen buffer if it exists. m_altScreen holds
+    // the saved MAIN screen while alt-screen is active (empty otherwise), so on
+    // a width change it MUST reflow soft-wrap boundaries through the same
+    // join/rewrap path as the live screen — otherwise exiting alt-screen
+    // (1049 l) restores a main buffer whose wrapped lines are corrupted.
+    // ANTS-1654. Pre-fix this branch did a column-clip simple-copy for all
+    // resizes, which broke every wrapped line in the restored buffer.
+    if (!m_altScreen.empty()) {
+        if (cols != oldCols) {
+            // Width changed — reflow the saved main buffer, pushing overflow to
+            // the (already-reflowed) main scrollback.
+            reflowScreen(m_altScreen, m_altCursorRow, m_altCursorCol, rows, cols, map,
+                         map.remapRegions ? &map.savedDest : nullptr);
+        } else {
+            // Rows-only resize — no soft-wrap boundary change, so the same
+            // copyScreen as the live screen.
+            // ANTS-6812 — the saved main screen keeps its cursor line as the
+            // live one does (ANTS-6530): rows above it go to the main
+            // scrollback, which is this screen's while the alt screen runs.
+            const int altRows = static_cast<int>(m_altScreen.size());
+            const int altShift = std::clamp(m_altCursorRow - rows + 1, 0, altRows);
+            for (int r = 0; r < altShift; ++r)
+                pushToScrollback(std::move(m_altScreen[r]));
+            m_altCursorRow -= altShift;
+
+            m_altScreen = copyScreen(m_altScreen, altShift,
+                                     std::min(rows, altRows - altShift),
+                                     std::min(cols, oldCols), rows, cols);
+        }
+        m_altCursorRow = std::clamp(m_altCursorRow, 0, rows - 1);
+        m_altCursorCol = std::clamp(m_altCursorCol, 0, cols - 1);
+    }
+}
+
+// ANTS-7033 — renumber the regions in the re-wrapped layout as if no line
+// had been evicted: the trims above counted their evictions in
+// m_promptRegionShift, which the next read settles (ANTS-5029).
+void TerminalGrid::renumberPromptRegions(int rows, const ResizeMap &map) {
+    const int screenTop = map.reflowedScrollback + map.pushedAfter;
+    auto renumber = [&](std::vector<PromptRegion> &regions,
+                        const std::vector<ResizeRowDest> *screen) {
+        auto line = [&](int g) {
+            if (g < 0) return g;
+            if (g < map.oldScrollback)
+                return g < static_cast<int>(map.scrollbackDest.size()) ? map.scrollbackDest[g] : g;
+            const int r = g - map.oldScrollback;
+            if (!screen || r >= static_cast<int>(screen->size()))
+                return screenTop + std::min(r, rows - 1);
+            const ResizeRowDest d = (*screen)[r];
+            return d.pushed ? map.reflowedScrollback + d.index : screenTop + d.index;
+        };
+        for (PromptRegion &pr : regions) {
+            const bool endSet = pr.endLine >= pr.startLine;  // set at OSC 133 B
+            pr.startLine = line(pr.startLine);
+            if (endSet) pr.endLine = line(pr.endLine);
+            pr.outputStartLine = line(pr.outputStartLine);
+        }
+    };
+    // While the alternate screen runs, m_altPromptRegions holds the main
+    // screen's regions, and the alternate screen is copied, not re-wrapped.
+    if (m_altScreenActive) {
+        renumber(m_promptRegions, nullptr);
+        renumber(m_altPromptRegions, &map.savedDest);
+    } else {
+        renumber(m_promptRegions, &map.liveDest);
+    }
 }
 
 // --- Sixel Graphics (DCS q ... ST) ---
