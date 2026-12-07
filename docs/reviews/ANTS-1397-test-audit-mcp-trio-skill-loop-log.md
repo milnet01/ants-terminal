@@ -355,3 +355,4 @@ gaps were found and roadmapped along the way (ANTS-3624, 3626, 3627,
 `quick` — is user-facing. Three loops were partly spent re-fixing edits
 that had not landed, a self-inflicted cost recorded in the loop-6 and
 loop-7 process notes.
+- **impl (2026-12-07)** — ANTS-7170 amendment: an uncanonicalisable `caller_cwd` refuses `cwd_bad`, not `bad_path`, from all four verbs; `bad_path` keeps its other three conditions. Tests mcp_test_audit_trio.Inv14BadCallerCwdNamesThePath and McpdCall.Ants7170MissingCallerCwdRefusesCwdBad, seen red then green. No reviewer dispatched.

@@ -36,7 +36,7 @@ const char *const kRcUnavailable = ClaudeIntegration::kMcpRcUnavailable;
 // non-existent root canonicalises to "" and would collapse every such
 // call onto one shared key (one bogus caller blocks real sweeps); the
 // dispatcher only enforces non-empty, not is-a-directory. On reject the
-// `errOut` is a ready-to-return bad_cwd envelope. Returns true (and
+// `errOut` is a ready-to-return cwd_bad envelope. Returns true (and
 // fills canonOut) only for an existing directory.
 bool resolveInflightCallerCwd(const QString &callerCwd, const char *tool,
                               QString *canonOut, QString *errOut) {
@@ -45,9 +45,9 @@ bool resolveInflightCallerCwd(const QString &callerCwd, const char *tool,
             != PathValidation::CallerDir::Ok) {
         QJsonObject env;
         env[QStringLiteral("ok")]    = false;
-        // `bad_cwd` per docs/standards/mcp-error-codes.md — the precise
-        // code for "caller_cwd does not exist or isn't a directory".
-        env[QStringLiteral("code")]  = QStringLiteral("bad_cwd");
+        // `cwd_bad` per docs/standards/mcp-error-codes.md: the one code for
+        // "caller_cwd does not exist or isn't a directory" (ANTS-7170).
+        env[QStringLiteral("code")]  = QStringLiteral("cwd_bad");
         env[QStringLiteral("error")] =
             QStringLiteral("%1: \"caller_cwd\" is not an existing directory")
                 .arg(QLatin1String(tool));
@@ -490,7 +490,7 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
             }
             // Resolve caller_cwd to the same canonical root the async
             // registration keyed on, so a poll only sees its own project's
-            // jobs (bad_cwd on an unresolvable root).
+            // jobs (cwd_bad on an unresolvable root).
             const QString callerCwd = args.value(
                 QStringLiteral("caller_cwd")).toString();
             QString canon, badEnv;

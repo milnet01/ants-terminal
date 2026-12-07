@@ -42,8 +42,8 @@ in v2 (ANTS-1450 follow-up).
 - **INV-14 / path-typed args validated.** `caller_cwd` /
   `reports_dir` / `scope:"path:"` / `scope:"files:..."` all
   validated via `canonicalFilePath` + isDir checks. A bad
-  `caller_cwd` refuses `bad_path` with one message from all four
-  verbs, naming the verb and the path (ANTS-6973;
+  `caller_cwd` refuses `cwd_bad` (ANTS-7170) with one message from all
+  four verbs, naming the verb and the path (ANTS-6973;
   `Inv14BadCallerCwdNamesThePath`).
 - **INV-15 / mtime-walk cache + 5 s recheck rate-limit.**
   `kMtimeRecheckRateLimitMs = 5000`. A token's recheck stamp is dropped

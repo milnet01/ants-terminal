@@ -63,3 +63,4 @@ Record for [`../specs/ANTS-1630-caller-cwd-anchor-two-focused.md`](../specs/ANTS
   arithmetic). Two LOW wording nits folded: INV-6's robustness rationale
   softened to present-tense; the dispatcher cite extended to `~8559-8585`.
   Spec accepted for implementation.
+- **impl (2026-12-07)** — ANTS-7170: § 7 open questions 1 and 2 are done; the family uses `cwd_bad`. No reviewer dispatched.

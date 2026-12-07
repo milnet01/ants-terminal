@@ -211,9 +211,10 @@ TEST(mcp_test_audit_trio, Inv13PrePassNoMatchedText) {
     EXPECT_EQ(0, expect_failures());
 }
 
-// INV-14 (ANTS-6973) — a caller_cwd that is not a directory refuses bad_path
-// with the same message from all four verbs: the verb, the path, the reason.
-// fold_in's used to leave out the path.
+// INV-14 (ANTS-6973) — a caller_cwd that is not a directory refuses cwd_bad
+// (ANTS-7170, the code every verb gives for it), with the same message from
+// all four verbs: the verb, the path, the reason. fold_in's used to leave out
+// the path.
 TEST(mcp_test_audit_trio, Inv14BadCallerCwdNamesThePath) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
@@ -231,10 +232,10 @@ TEST(mcp_test_audit_trio, Inv14BadCallerCwdNamesThePath) {
     const auto b = TestAuditEngine::brief(bq);
     const auto s = TestAuditEngine::synthesize(sq);
     const auto f = TestAuditEngine::foldIn(fq);
-    EXPECT_FALSE(p.ok); EXPECT_EQ(p.code, QStringLiteral("bad_path"));
-    EXPECT_FALSE(b.ok); EXPECT_EQ(b.code, QStringLiteral("bad_path"));
-    EXPECT_FALSE(s.ok); EXPECT_EQ(s.code, QStringLiteral("bad_path"));
-    EXPECT_FALSE(f.ok); EXPECT_EQ(f.code, QStringLiteral("bad_path"));
+    EXPECT_FALSE(p.ok); EXPECT_EQ(p.code, QStringLiteral("cwd_bad"));
+    EXPECT_FALSE(b.ok); EXPECT_EQ(b.code, QStringLiteral("cwd_bad"));
+    EXPECT_FALSE(s.ok); EXPECT_EQ(s.code, QStringLiteral("cwd_bad"));
+    EXPECT_FALSE(f.ok); EXPECT_EQ(f.code, QStringLiteral("cwd_bad"));
     EXPECT_EQ(p.error, expected("test_audit_partition"));
     EXPECT_EQ(b.error, expected("test_audit_brief"));
     EXPECT_EQ(s.error, expected("test_audit_synthesis_prompt"));

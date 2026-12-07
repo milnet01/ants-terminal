@@ -1175,7 +1175,8 @@ int scanChunkReport(const QString &contents, SeverityHistogram &hist) {
 }
 
 // INV-14 — caller_cwd → canonical project root. Empty when it is not an
-// existing directory, with a bad_path refusal naming `verb` and the path in `r`.
+// existing directory, with a cwd_bad refusal naming `verb` and the path in `r`
+// (ANTS-7170, the code every verb gives for it).
 template <typename Result>
 QString canonicalRootOrRefuse(const QString &callerCwd, Result &r,
                               const char *verb) {
@@ -1183,7 +1184,7 @@ QString canonicalRootOrRefuse(const QString &callerCwd, Result &r,
     if (PathValidation::canonicalCallerDir(callerCwd, &canon)
             == PathValidation::CallerDir::Ok)
         return canon;
-    r.ok = false; r.code = QStringLiteral("bad_path");
+    r.ok = false; r.code = QStringLiteral("cwd_bad");
     r.error = QStringLiteral("%1: caller_cwd \"%2\" does not canonicalise to an "
                              "existing directory")
                   .arg(QLatin1String(verb), callerCwd);

@@ -33,6 +33,8 @@
 #include <QTemporaryDir>
 
 #include <functional>
+#include <utility>
+#include <vector>
 
 #ifndef ANTS_SOURCE_DIR
 #error "ANTS_SOURCE_DIR compile definition required"
@@ -740,4 +742,35 @@ TEST(McpdCall, Ants6643CallEndsWhenTheVerbNeverReplies) {
     EXPECT_EQ(code, mcpd::CallFailed);
     EXPECT_LT(clock.elapsed(), 10000) << "the deadline did not end the wait";
     heldReply = nullptr;
+}
+
+// ANTS-7170 — a caller_cwd that is not an existing directory refuses with one
+// code, cwd_bad, whichever layer checks it: the dispatch lambdas (audit_run,
+// audit_poll, indie_review_dispatch), the test-audit engine and the read verbs.
+TEST(McpdCall, Ants7170MissingCallerCwdRefusesCwdBad) {
+    QTemporaryDir tmp, home;
+    ASSERT_TRUE(tmp.isValid() && home.isValid());
+    const QString missing = tmp.filePath(QStringLiteral("no-such-dir"));
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("HOME"), home.path());
+    const std::vector<std::pair<QString, QJsonObject>> calls = {
+        {QStringLiteral("audit_run"), {}},
+        {QStringLiteral("audit_poll"), {{"job_id", "x"}}},
+        {QStringLiteral("indie_review_dispatch"), {}},
+        {QStringLiteral("test_audit_partition"), {}},
+        {QStringLiteral("session_memory"), {{"op", "list"}}},
+        {QStringLiteral("project_layout"), {}},
+    };
+    for (const auto &[verb, extra] : calls) {
+        SCOPED_TRACE(verb.toStdString());
+        QJsonObject args = extra;
+        args.insert(QStringLiteral("caller_cwd"), missing);
+        const CallOutcome r = runMcpdCall({QStringLiteral("--call"), verb, compactJson(args)},
+                                          tmp.path(), env);
+        ASSERT_TRUE(r.finished) << r.err.toStdString();
+        const QJsonObject reply = QJsonDocument::fromJson(r.out).object();
+        EXPECT_FALSE(reply.value(QStringLiteral("ok")).toBool(true)) << r.out.toStdString();
+        EXPECT_EQ(reply.value(QStringLiteral("code")).toString(), QStringLiteral("cwd_bad"))
+            << r.out.toStdString();
+    }
 }

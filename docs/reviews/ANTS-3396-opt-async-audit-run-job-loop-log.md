@@ -72,3 +72,4 @@ Record for [`../specs/ANTS-3396-opt-async-audit-run-job.md`](../specs/ANTS-3396-
   posture (INV-10 added). Also folded during implementation: the
   `kindForName` catalog bucket for `audit_poll` (audit family) and the
   `async`/`audit_poll` schema descriptors. Full suite green, 2402/2402.
+- **impl (2026-12-07)** — ANTS-7170 amendment: `audit_poll` with an unresolvable `caller_cwd` refuses `cwd_bad`, not `bad_cwd`. Test McpdCall.Ants7170MissingCallerCwdRefusesCwdBad, seen red then green. No reviewer dispatched.

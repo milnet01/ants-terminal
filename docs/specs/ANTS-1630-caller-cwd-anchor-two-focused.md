@@ -217,12 +217,13 @@ Rows live in [`../reviews/ANTS-1630-caller-cwd-anchor-two-focused-loop-log.md`](
 1. **(code side, follow-up)** `test_audit_fold_in`'s `foldIn` refuses
    `bad_path` for a non-directory `caller_cwd`, where the migrated verbs use
    `cwd_bad`. Neither is changed by this item; a separate small ROADMAP item
-   could align the family on one code.
+   could align the family on one code. Done by ANTS-7170: `cwd_bad`.
 2. **(docs, follow-up)** The taxonomy carries both `cwd_bad`
    (`mcp-error-codes.md:100`, RcGate lineage) and `bad_cwd` (`:40`,
    path-validation lineage) for "caller_cwd doesn't resolve / isn't a dir."
    This is a pre-existing near-duplication independent of this lane; worth a
-   docs cleanup item.
+   docs cleanup item. Done by ANTS-7170: `cwd_bad` for this condition;
+   `bad_cwd` is left only for `cmdLaunch`'s byte hygiene.
 3. **(behaviour, pre-existing)** A `caller_cwd` that is a valid directory with
    **no `ROADMAP.md` at it**: `findActiveReleaseHeading(root)` returns empty →
    `insertBlock` is skipped → `written=false`, but `allocateIds` may still bump

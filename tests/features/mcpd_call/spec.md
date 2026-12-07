@@ -48,6 +48,7 @@ nested object).
 | Case | What |
 |---|---|
 | `Ants6643CallEndsWhenTheVerbNeverReplies` | ANTS-6643 — `mcpd::runCall` with a short reply deadline, in process, against a deferred verb that never replies: it returns `CallFailed` and reports the time-out instead of waiting for ever. |
+| `Ants7170MissingCallerCwdRefusesCwdBad` | ANTS-7170 — `audit_run`, `audit_poll`, `indie_review_dispatch`, `test_audit_partition`, `session_memory` and `project_layout`, each called with a `caller_cwd` that does not exist, all refuse `cwd_bad`. |
 
 ## Cold-eyes loop log
 

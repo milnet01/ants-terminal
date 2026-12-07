@@ -620,7 +620,8 @@ limitation rather than closing it).
 | code | INV | Notes |
 |---|---|---|
 | `caller_cwd_required` | INV-5 | Every verb in the family — all register the `Required` contract, so the dispatcher refuses before any handler runs (corrected 2026-07-25; the spec previously scoped this to `test_audit_fold_in` alone) |
-| `bad_path` | INV-14 | Four conditions: an uncanonicalisable `caller_cwd` (all verbs, incl. `fold_in`); a **backslash anywhere in a `files:`-prefixed `scope` string** (a `path:` scope is not checked); an **absent** `reports_dir`; and a *present but malformed* `reports_dir` (non-NFC / control char / backslash), which `PathValidation::validatePath` refuses with this same code. **Not** `scope:"path:"` escaping the root (unanchored — ANTS-3627), **not** a malformed CSV entry (silently skipped), **not** `reports_dir` escaping the root (that is `reports_dir_outside_root`) |
+| `cwd_bad` | INV-14 | An uncanonicalisable `caller_cwd`, from all verbs, incl. `fold_in` (ANTS-7170) |
+| `bad_path` | INV-14 | Three conditions: a **backslash anywhere in a `files:`-prefixed `scope` string** (a `path:` scope is not checked); an **absent** `reports_dir`; and a *present but malformed* `reports_dir` (non-NFC / control char / backslash), which `PathValidation::validatePath` refuses with this same code. **Not** `scope:"path:"` escaping the root (unanchored — ANTS-3627), **not** a malformed CSV entry (silently skipped), **not** `reports_dir` escaping the root (that is `reports_dir_outside_root`) |
 | `no_tests_found` | INV-9 | Empty scope, no framework detected, **or** a framework detected but zero files matched |
 | `unknown_dimension` | INV-6 | `dimensions:"csv:foo"` not in `kDimensions` |
 | `stale_partition` | INV-4 | The `partition_token` is not in the engine's in-memory partition cache (LRU cap 16) — eviction or restart, **not** a changed file set; there is no recompute |
@@ -638,7 +639,7 @@ limitation rather than closing it).
 | `narrative_md_required` | INV-3 | fold_in in narrative mode with an empty/absent `narrative_md` |
 | `id_counter_failed` | INV-3 | `.roadmap-counter` unreadable or unadvanceable; the engine result's `counterPath` names the counter file (ANTS-1527); the verb key `counter_path` was removed in ANTS-5485 |
 | `id_space_exhausted` | INV-3 | The ids asked for would pass 2147483647; the engine result's `counterPath` names the counter file (ANTS-7026); no verb sends it since ANTS-5485 |
-| `no_project` | — | **`test_audit_recheck` only** (out of scope for this spec): its `caller_cwd` fails to canonicalise. `fold_in` does *not* emit this — it returns `bad_path` for the same condition |
+| `no_project` | — | **`test_audit_recheck` only** (out of scope for this spec): its `caller_cwd` fails to canonicalise. `fold_in` does *not* emit this — it returns `cwd_bad` for the same condition |
 | `no_roadmap` | — | **`test_audit_recheck` only**: no ROADMAP.md under the resolved root. `fold_in` surfaces a missing/unwritable roadmap as `write_failed`, not this |
 | `server_busy` | INV-9 (ANTS-1351) | ANTS-3612 — `audit_run`'s aggregate concurrency cap (`kMaxConcurrentRuns = 2`) is taken; `retry_after_ms: 5000`. Emitted by the audit engine, not by a pool, and **not** currently emitted by any verb in this spec — see § 2.7's correction |
 

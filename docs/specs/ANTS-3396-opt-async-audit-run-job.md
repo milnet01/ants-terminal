@@ -183,7 +183,7 @@ on `running`, as a liveness hint; a finished run's timings are
 **Refusals.** `audit_poll` is read-only, cheap, and never blocks. A
 missing or non-string `job_id` → `ok:false, code:"bad_args"`; an absent
 `caller_cwd` → `caller_cwd_required` (dispatcher contract); a
-`caller_cwd` that is not an existing directory → `bad_cwd` (the shared
+`caller_cwd` that is not an existing directory → `cwd_bad` (the shared
 `resolveInflightCallerCwd` guard, same as `audit_run`). It is registered
 in `callerCwdContractFor` as `Required` (parity with `audit_run`), under
 the `claude.mcp_enabled` master gate (`mcp_disabled` when off). No new
@@ -401,7 +401,7 @@ its lifetime.
 - **INV-8** — refusal wiring: both the `async` branch and `audit_poll`
   sit under the `claude.mcp_enabled` master gate (`mcp_disabled` when
   off); `audit_poll` with a missing/non-string `job_id` →
-  `bad_args`, an unresolvable `caller_cwd` → `bad_cwd`; `audit_run
+  `bad_args`, an unresolvable `caller_cwd` → `cwd_bad`; `audit_run
   {async:true}` at registry saturation with no evictable terminal entry →
   `too_many_jobs`. *Test:* gate-off → both refuse `mcp_disabled`;
   malformed `job_id` → `bad_args`.
