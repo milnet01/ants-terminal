@@ -30,7 +30,7 @@ check() {  # <label> <output> <expected key>
         echo "FAIL $1: no signed OSC 133;A marker in: $(printf '%s' "$2" | od -c | head -3)"; fail=1
     elif [ "$mac" != "$want" ]; then
         echo "FAIL $1: marker signed with the wrong key"; fail=1
-    elif ! printf '%s' "$2" | grep -q '^child:0$'; then
+    elif ! grep -q '^child:0$' <<<"$2"; then
         echo "FAIL $1: a child process inherits a key variable ($(printf '%s' "$2" | grep '^child:'))"; fail=1
     else
         echo "ok   $1"

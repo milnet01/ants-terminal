@@ -122,13 +122,13 @@ out="$(env CC_JOB_DIR="$many" PATH="$fake:$PATH" "$bin" status)"
 [ ! -s "$calls" ] || { echo "FAIL INV-8: plain status ran is-active $(wc -l <"$calls") times"; exit 1; }
 [ "$(sed -n 1p <<<"$out" | cut -d: -f1)" = oldrun ] ||
     { echo "FAIL INV-9: a running job did not come first: $out"; exit 1; }
-sed -n 1p <<<"$out" | grep -q 'oldrun: running' ||
+grep -q 'oldrun: running' <<<"$(sed -n 1p <<<"$out")" ||
     { echo "FAIL INV-9: the running job read as not running: $out"; exit 1; }
 [ "$(sed -n 2p <<<"$out" | cut -d: -f1)" = job25 ] ||
     { echo "FAIL INV-9: the newest finished job did not follow it: $out"; exit 1; }
 [ "$(sed -n 21p <<<"$out" | cut -d: -f1)" = job06 ] ||
     { echo "FAIL INV-9: finished jobs are not the newest 20: $out"; exit 1; }
-sed -n 22p <<<"$out" | grep -q '5 older finished jobs not shown.*--all' ||
+grep -q '5 older finished jobs not shown.*--all' <<<"$(sed -n 22p <<<"$out")" ||
     { echo "FAIL INV-9: no line counts the rest: $out"; exit 1; }
 [ "$(wc -l <<<"$out")" = 22 ] || { echo "FAIL INV-9: $(wc -l <<<"$out") lines, want 22"; exit 1; }
 out="$(env CC_JOB_DIR="$many" PATH="$fake:$PATH" "$bin" status --all)"
@@ -144,7 +144,7 @@ out="$(env CC_JOB_DIR="$prefix/many-link" PATH="$fake:$PATH" "$bin" status)"
 # than calling a running job finished.
 rm -f "$listing"
 out="$(env CC_JOB_DIR="$many" PATH="$fake:$PATH" "$bin" status)"
-sed -n 1p <<<"$out" | grep -q 'oldrun: running' ||
+grep -q 'oldrun: running' <<<"$(sed -n 1p <<<"$out")" ||
     { echo "FAIL INV-10: a failed list-units hid a running job: $out"; exit 1; }
 [ -s "$calls" ] || { echo "FAIL INV-10: no per-job fallback ran"; exit 1; }
 
@@ -216,7 +216,7 @@ rc=0
 out="$(env CC_JOB_DIR="$sum" PATH="$fake:$PATH" "$bin" wait build --summary 2)" || rc=$?
 [ "$rc" -eq 3 ] || { echo "FAIL INV-13: wait --summary exited $rc, want the job's 3"; exit 1; }
 [ "$(wc -l <<<"$out")" = 3 ] || { echo "FAIL INV-13: --summary 2 printed: $out"; exit 1; }
-sed -n 1p <<<"$out" | grep -q "build: finished, exit 3.*$sum/build.log" ||
+grep -q "build: finished, exit 3.*$sum/build.log" <<<"$(sed -n 1p <<<"$out")" ||
     { echo "FAIL INV-13: the first line is not the status with the log path: $out"; exit 1; }
 [ "$(sed -n 2,3p <<<"$out")" = $'line 29\nline 30' ] ||
     { echo "FAIL INV-13: --summary 2 did not end with the last two lines: $out"; exit 1; }

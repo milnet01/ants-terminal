@@ -92,7 +92,7 @@ else
     for attempt in 1 2 3; do
         push_out=$(git -C "$REPO" push --quiet 2>&1) && break
         printf '%s\n' "$push_out" >&2
-        printf '%s' "$push_out" | grep -q 'moved while this hook ran' && [ "$attempt" -lt 3 ] ||
+        grep -q 'moved while this hook ran' <<<"$push_out" && [ "$attempt" -lt 3 ] ||
             fail "git push to $upstream failed"
         sleep 2
     done

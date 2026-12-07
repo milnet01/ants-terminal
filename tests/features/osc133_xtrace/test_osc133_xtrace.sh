@@ -15,12 +15,12 @@ key=ants7252-test-key-must-not-print
 export TERM_PROGRAM=ants-terminal ANTS_OSC133_KEY="$key" XDG_CONFIG_HOME=/nonexistent-ants-test
 
 check() {  # <shell-label> <sequence and trace>
-    if ! printf '%s' "$2" | grep -q 'ahmac=[0-9a-f]\{64\}'; then
+    if ! grep -q 'ahmac=[0-9a-f]\{64\}' <<<"$2"; then
         echo "FAIL $1: no signed OSC 133;A sequence: $2"; fail=1
-    elif printf '%s' "$2" | grep -qF "$key"; then
+    elif grep -qF "$key" <<<"$2"; then
         echo "FAIL $1: the trace printed the key:"
         printf '%s\n' "$2" | grep -F "$key"; fail=1
-    elif ! printf '%s' "$2" | grep -q '^XTRACE_STILL_ON$'; then
+    elif ! grep -q '^XTRACE_STILL_ON$' <<<"$2"; then
         echo "FAIL $1: tracing was off after the prompt"; fail=1
     else
         echo "ok   $1"

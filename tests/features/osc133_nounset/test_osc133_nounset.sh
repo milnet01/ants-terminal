@@ -11,7 +11,7 @@ command -v openssl >/dev/null 2>&1 || { echo "SKIP: openssl not installed"; exit
 check() {  # <shell-label> <output> <status>
     if [ "$3" -ne 0 ]; then
         echo "FAIL $1: emit exited $3: $2"; fail=1
-    elif ! printf '%s' "$2" | grep -q $'\033\\]133;A;aid=[^;]*;ahmac=[0-9a-f]\\{64\\}\a'; then
+    elif ! grep -q $'\033\\]133;A;aid=[^;]*;ahmac=[0-9a-f]\\{64\\}\a' <<<"$2"; then
         echo "FAIL $1: no OSC 133;A sequence in: $(printf '%s' "$2" | od -c | head -3)"; fail=1
     else
         echo "ok   $1"

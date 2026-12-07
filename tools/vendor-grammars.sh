@@ -93,7 +93,7 @@ if wanted tree-sitter; then
     fi
     rm -rf "$runtime_dir"
     mkdir -p "$runtime_dir/lib"
-    cp -r "$src/lib/src" "$src/lib/include" "$runtime_dir/lib/"
+    cp -R "$src/lib/src" "$src/lib/include" "$runtime_dir/lib/"
     cp "$src/LICENSE" "$runtime_dir/LICENSE"
     echo "vendor-grammars: tree-sitter -> third_party/tree-sitter"
 fi
