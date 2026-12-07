@@ -85,6 +85,15 @@ case that will be edited wrongly.
   `src/remotecontrolgate.cpp` is a different file, not a TU, and does not
   match: the pattern requires `remotecontrol` to be followed by `.` or `_`.
 
+- **ANTS-7431 — `Ants7431EachMovedJobHasItsOwnFile`.** Each function ANTS-7431
+  moved out of a file holding two jobs is defined in its new file and not in
+  the old one: the `--remote` client and the symbol verbs out of
+  `remotecontrol_state.cpp`, `git_state` and the root resolvers out of
+  `remotecontrol_feedback.cpp`, the feedback-file helpers out of
+  `remotecontrol_workspace.cpp`, and `roadmap_query`'s matcher out of
+  `mcpprojection.h` and `mcpprojection.cpp`. Each file is read by path.
+  *Breaks when* a moved function is put back, or a copy is left behind.
+
 ## Deliberate self-exclusion
 
 Both INV-4 and INV-5 scan `tests/`, and this directory has to contain the very
@@ -112,8 +121,9 @@ and can never pass.
 ## Must-fail-first
 
 Per `tests/features/README.md` step 6, each case was verified RED before the
-property was restored — the mutations are recorded in the ANTS-3833 commit
-message. Five of the six mutate only files the test reads **at run time**
+property was restored. ANTS-3833's six cases record their mutations in its
+commit message, and five of them mutate only files the test reads **at run time**
 (the TU sources, `tests/`, `CMakeLists.txt`), so they need no rebuild;
 `TuOrdinalMarkersAscend` needs one, because the list reaches the test as a
-compile definition.
+compile definition. `Ants7431EachMovedJobHasItsOwnFile` reads files by path, so
+its red run (HEAD's files put back) needs no rebuild either.

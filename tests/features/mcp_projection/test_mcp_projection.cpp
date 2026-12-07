@@ -5,6 +5,7 @@
 // See tests/features/mcp_projection/spec.md.
 
 #include "mcpprojection.h"
+#include "mcpquerymatch.h"
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"

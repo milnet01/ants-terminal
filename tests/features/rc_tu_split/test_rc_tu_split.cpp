@@ -471,3 +471,90 @@ TEST(RcTuSplit, LibraryConsumesTheList) {
 
     ASSERT_EQ(0, expect_finish());
 }
+
+// ---------------------------------------------------------------------------
+// ANTS-7431 — each job cut out of a mixed file has its own file.
+//
+// A readability review found four files each holding a second job (F314,
+// F317, F355, F479). For every function moved, its definition is in the new
+// file and gone from the old one. Read by path, not through the
+// concatenation: the claim is about which file holds what.
+// ---------------------------------------------------------------------------
+TEST(RcTuSplit, Ants7431EachMovedJobHasItsOwnFile) {
+    expect_reset();
+
+    struct Move {
+        const char *definition;
+        const char *to;
+        const char *from;
+    };
+    const Move moves[] = {
+        // F314 — the --remote client and the symbol verbs leave the state TU.
+        {"int RemoteControl::runClient(", "src/remotecontrol_client.cpp",
+         "src/remotecontrol_state.cpp"},
+        {"QJsonDocument RemoteControl::cmdFindDefinition(", "src/remotecontrol_symbols.cpp",
+         "src/remotecontrol_state.cpp"},
+        {"QJsonDocument RemoteControl::cmdFindCaller(", "src/remotecontrol_symbols.cpp",
+         "src/remotecontrol_state.cpp"},
+        {"QJsonDocument RemoteControl::cmdSimilarCode(", "src/remotecontrol_symbols.cpp",
+         "src/remotecontrol_state.cpp"},
+        // F355 — git_state, its handler included, gets one file.
+        {"QJsonDocument RemoteControl::cmdGitState(", "src/remotecontrol_gitstate.cpp",
+         "src/remotecontrol_state.cpp"},
+        {"QJsonObject gitErr(", "src/remotecontrol_gitstate.cpp",
+         "src/remotecontrol_feedback.cpp"},
+        {"bool isValidRange(", "src/remotecontrol_gitstate.cpp",
+         "src/remotecontrol_feedback.cpp"},
+        {"QJsonObject runStatusOp(", "src/remotecontrol_gitstate.cpp",
+         "src/remotecontrol_feedback.cpp"},
+        {"QJsonObject runLogOp(", "src/remotecontrol_gitstate.cpp",
+         "src/remotecontrol_feedback.cpp"},
+        {"QJsonObject runDiffOp(", "src/remotecontrol_gitstate.cpp",
+         "src/remotecontrol_feedback.cpp"},
+        {"QJsonObject runRenameSweepOp(", "src/remotecontrol_gitstate.cpp",
+         "src/remotecontrol_feedback.cpp"},
+        // F355 / F317 — the root resolvers get one file.
+        {"QString resolveRootCanonical(", "src/remotecontrol_roots.cpp",
+         "src/remotecontrol_feedback.cpp"},
+        {"QString resolveRootOrGlobal(", "src/remotecontrol_roots.cpp",
+         "src/remotecontrol_feedback.cpp"},
+        {"ResolvedRoot resolveCallerCwdRoot(", "src/remotecontrol_roots.cpp",
+         "src/remotecontrol_feedback.cpp"},
+        {"QString requiredCallerCwd(", "src/remotecontrol_roots.cpp",
+         "src/remotecontrol_feedback.cpp"},
+        {"QString ServerCwdRootProvider::fallbackRoot(", "src/remotecontrol_roots.cpp",
+         "src/remotecontrol_feedback.cpp"},
+        {"QString expandGlobalConfigSentinel(", "src/remotecontrol_roots.cpp",
+         "src/remotecontrol_feedback.cpp"},
+        // F317 — the feedback-file helpers join the feedback verbs.
+        {"QString feedbackCallerLeaf(", "src/remotecontrol_feedback.cpp",
+         "src/remotecontrol_workspace.cpp"},
+        {"QJsonObject fbNotFound(", "src/remotecontrol_feedback.cpp",
+         "src/remotecontrol_workspace.cpp"},
+        {"bool resolveFeedbackPath(", "src/remotecontrol_feedback.cpp",
+         "src/remotecontrol_workspace.cpp"},
+        // F479 — roadmap_query's matcher leaves the projection helper.
+        {"enum class QueryMode", "src/mcpquerymatch.h", "src/mcpprojection.h"},
+        {"class QueryMatcher {", "src/mcpquerymatch.h", "src/mcpprojection.h"},
+        {"bool textMatchesQuery(", "src/mcpquerymatch.h", "src/mcpprojection.h"},
+        {"bool bulletMatchesQuery(", "src/mcpquerymatch.h", "src/mcpprojection.h"},
+        {"QueryMatcher::QueryMatcher(", "src/mcpquerymatch.cpp", "src/mcpprojection.cpp"},
+        {"bool QueryMatcher::matches(", "src/mcpquerymatch.cpp", "src/mcpprojection.cpp"},
+        {"bool textMatchesQuery(", "src/mcpquerymatch.cpp", "src/mcpprojection.cpp"},
+        {"bool bulletMatchesQuery(", "src/mcpquerymatch.cpp", "src/mcpprojection.cpp"},
+    };
+
+    for (const Move &m : moves) {
+        const QByteArray to = readBytes(rootPath(m.to));
+        const QByteArray from = readBytes(rootPath(m.from));
+        expect(!from.isEmpty(), "ANTS-7431/readable",
+               QStringLiteral("%1 is empty or unreadable").arg(QString::fromUtf8(m.from)));
+        expect(to.contains(m.definition), "ANTS-7431/moved-in",
+               QStringLiteral("`%1` is not defined in %2")
+                   .arg(QString::fromUtf8(m.definition), QString::fromUtf8(m.to)));
+        expect(!from.contains(m.definition), "ANTS-7431/moved-out",
+               QStringLiteral("`%1` is still defined in %2")
+                   .arg(QString::fromUtf8(m.definition), QString::fromUtf8(m.from)));
+    }
+    ASSERT_EQ(0, expect_finish());
+}

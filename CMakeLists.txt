@@ -527,7 +527,16 @@ set(ANTS_RC_SOURCES_REL
     src/remotecontrol_workspace.cpp
     src/remotecontrol_docs.cpp
     src/remotecontrol_feedback.cpp
+    # ANTS-7431 — four slices of the TUs on either side, each INSERTED next to
+    # the text it was cut from rather than appended, for the ANTS-4620 reason
+    # above. roots and gitstate come from remotecontrol_feedback.cpp; gitstate
+    # ends with cmdGitState and client is runClient, the two members that
+    # opened remotecontrol_state.cpp; symbols holds the verbs that closed it.
+    src/remotecontrol_roots.cpp
+    src/remotecontrol_gitstate.cpp
+    src/remotecontrol_client.cpp
     src/remotecontrol_state.cpp
+    src/remotecontrol_symbols.cpp
     src/remotecontrol_review.cpp
     src/remotecontrol_coldeyes.cpp
     # ANTS-3855 — roadmap_migrate's HANDLER (the seam itself is
@@ -784,6 +793,8 @@ add_library(ants_mcpcore_lib STATIC
     src/testrunners.cpp
     # ANTS-1720 — `fields=` MCP response projection (pure helper).
     src/mcpprojection.cpp
+    # ANTS-4367 — roadmap_query's text matcher (pure helper).
+    src/mcpquerymatch.cpp
     # ANTS-4547/4550 — the wrapped-quotation matching rule (pure helper),
     # shared by workspace_search and roadmap_log op:amend_body.
     src/wrapmatch.cpp

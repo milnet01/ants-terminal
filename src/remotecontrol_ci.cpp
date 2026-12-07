@@ -1,4 +1,4 @@
-// ANTS-6399 TU 25/25 — the `ci_report` handler, and session_orient's `ci_report`
+// ANTS-6399 TU 29/29 — the `ci_report` handler, and session_orient's `ci_report`
 // block. Contract: docs/specs/ANTS-6399-ci-report-verb.md.
 //
 // The work is in three seams: CiWorkflows reads the workflow files, CiHistory

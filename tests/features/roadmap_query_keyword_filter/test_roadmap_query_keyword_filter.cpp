@@ -4,7 +4,7 @@
 // remotecontrol.cpp (cmdRoadmapQuery wiring) and claudeintegration.cpp
 // (schema property). See tests/features/roadmap_query_keyword_filter/spec.md.
 
-#include "mcpprojection.h"   // mcp::bulletMatchesQuery
+#include "mcpquerymatch.h"   // mcp::bulletMatchesQuery
 
 #include <gtest/gtest.h>
 

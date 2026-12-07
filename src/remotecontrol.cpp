@@ -1,4 +1,4 @@
-// ANTS-3833 TU 1/25 — Shared helpers. The dispatcher and the --remote socket
+// ANTS-3833 TU 1/29 — Shared helpers. The dispatcher and the --remote socket
 // are GUI-side, at the head of TU 2 (ANTS-4932 § 2.2).
 //
 // ANTS-4125 — add an include only when THIS TU names the symbol; a verb body

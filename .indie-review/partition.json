@@ -337,9 +337,12 @@
     },
     {
       "name": "mcp-state-workspace",
-      "summary": "session_orient/state verbs and the workspace read/search verbs.",
+      "summary": "session_orient/state verbs, git_state, the symbol verbs, the --remote client and the workspace read/search verbs.",
       "sourcePaths": [
+        "src/remotecontrol_client.cpp",
+        "src/remotecontrol_gitstate.cpp",
         "src/remotecontrol_state.cpp",
+        "src/remotecontrol_symbols.cpp",
         "src/remotecontrol_workspace.cpp"
       ]
     },
@@ -533,7 +536,7 @@
     },
     {
       "name": "mcp-infra",
-      "summary": "Orientation, projection, result spill, token accounting and JSON/redaction helpers.",
+      "summary": "Orientation, projection, the caller_cwd root resolvers, result spill, token accounting and JSON/redaction helpers.",
       "sourcePaths": [
         "src/injectionhint.h",
         "src/jsoncanonical.cpp",
@@ -546,6 +549,8 @@
         "src/mcporientation.h",
         "src/mcpprojection.cpp",
         "src/mcpprojection.h",
+        "src/mcpquerymatch.cpp",
+        "src/mcpquerymatch.h",
         "src/mcprefusal.h",
         "src/mcpspill.cpp",
         "src/mcpspill.h",
@@ -553,6 +558,7 @@
         "src/mcptoolinfo.h",
         "src/mcpundeclaredargs.cpp",
         "src/mcpundeclaredargs.h",
+        "src/remotecontrol_roots.cpp",
         "src/resolvedroot.h",
         "src/rootprovider.h",
         "src/secretredact.h",

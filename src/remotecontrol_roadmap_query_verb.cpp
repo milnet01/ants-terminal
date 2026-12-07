@@ -1,4 +1,4 @@
-// ANTS-5319 TU 4/25 — Roadmap read ops, second half: the bundle, report and
+// ANTS-5319 TU 4/29 — Roadmap read ops, second half: the bundle, report and
 // query builders, cmdRoadmapQuery, cmdRoadmapLog and the test hooks. Cut from
 // TU 3 at a member boundary when it reached rc_tu_split INV-6's 6,000-line
 // cap; inserted right after it, so the concatenated order is unchanged.
@@ -9,6 +9,7 @@
 #include "projectsettings.h"   // ANTS-3771 — the declared id format
 #include "mcpspill.h"        // ANTS-2094 — read_spill
 #include "mcpprojection.h"
+#include "mcpquerymatch.h"
 #include "regexharden.h"     // ANTS-6641 — the nested-quantifier refusal
 #include "paginationengine.h"
 #include "roadmapfoldin.h"

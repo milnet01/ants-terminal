@@ -1,12 +1,9 @@
-// ANTS-3833 TU 10/25 — feedback_*, spec_log and audit_* verbs; git_state's
-// ops and their helpers (gitErr, gitFailure, isValidRange); and the
-// project-wide root resolvers: resolveRootCanonical,
-// ants::resolveCallerCwdRoot, requiredCallerCwd, ServerCwdRootProvider and
-// expandGlobalConfigSentinel.
+// ANTS-3833 TU 10/29 — feedback_*, spec_log and audit_* verbs, and the
+// feedback-file path helpers they share (resolveFeedbackPath, fbNotFound,
+// feedbackCallerLeaf).
 #include "remotecontrol.h"
 #include "mcprefusal.h"
 #include "remotecontrol_internal.h"
-#include "utf8cut.h"   // ANTS-6269
 #include "build_info.h"    // ANTS-4741 — the stale-binary comparison
 #include "guithread.h"
 #include "feedbackfile.h"        // ANTS-1961 / ANTS-1962
@@ -15,9 +12,10 @@
 #include "readlog.h"
 #include "readregion.h"          // ANTS-4983 — the shared candidate ranker
 #include "speclog.h"             // ANTS-1963
-#include "gitwrap.h"
+#include "utf8cut.h"   // ANTS-6269
 #include "claudeintegration.h"
 #include "rootprovider.h"
+#include "config.h"    // ANTS-4471 — claude.mcp_feedback_root
 #include "pathvalidation.h"
 #include "projectsettings.h"    // ANTS-2160 — .ants/project.json overrides
 #include "falseposledger.h"
@@ -32,6 +30,510 @@
 #include "auditcachedir.h"
 
 using namespace rcdetail;  // ANTS-3833
+
+// ----- ANTS-1961 / ANTS-1962 — feedback-file MCP tools --------------
+//
+// Shared helpers: refusal envelope + target resolution (suffix guard +
+// PathValidation with allowOutsideRoot=true). Both verbs are
+// m_main-independent — an absolute `path` is used as-is; a relative
+// `path` resolves under the caller_cwd canonical (mirrors the
+// changelog_log resolution posture, NOT the focused-tab fallback).
+
+namespace rcdetail {
+
+// ANTS-3376 — the caller's project leaf (the caller_cwd basename). Used to
+// (a) derive the conventional default path when `path` is omitted and
+// (b) rank the caller's own sibling first in a not_found candidate list.
+// Empty when caller_cwd is absent / unresolvable.
+QString feedbackCallerLeaf(const QJsonObject &req) {
+    const QString callerRaw =
+        req.value(QStringLiteral("caller_cwd")).toString();
+    return QFileInfo(QFileInfo(callerRaw).canonicalFilePath()).fileName();
+}
+
+namespace {
+
+// ANTS-3366: a project whose leaf name collides with the convention suffix
+// (e.g. "DOOM_Ants" → "DOOM_Ants_Ants_MCP_Feedback.md") derives a path that
+// doesn't exist. Rather than leave the not_found envelope a dead end —
+// forcing the caller to shell out to `ls | grep feedback` — list the sibling
+// *_Ants_MCP_Feedback.md files in the same dir so the correct basename is one
+// retry away. Cheap dir read; returns absolute paths in name order.
+// ANTS-4471 — and scan the CONFIGURED shared root as well as the derived path's
+// own directory, because the derived directory is not always where the corpus
+// is. Reported against ~/.claude: the derived path is
+// /home/ants/.claude_Ants_MCP_Feedback.md, so the scanned directory is /home/ants,
+// which holds no feedback file at all — `cands` came back empty and the
+// not_found envelope returned before it could attach either field. The verb was
+// never missing the feature; the feature had nothing to find, and the session
+// fell back to a shell `ls`.
+//
+// Two mismatches at once there, which is why the parent-of-caller rule cannot
+// reach it: the corpus is on a different filesystem branch entirely, and the
+// leaf ".claude" is not the file's "claude_config". No path relationship
+// connects the two, so the root has to be told, not derived.
+//
+// Both directories are scanned, not one or the other: the derived directory is
+// right for every project that sits beside the corpus, and dropping it to
+// honour the key would break the common case to fix the rare one. Deduped by
+// absolute path so a configured root that IS the parent yields one entry, not
+// two. Order is deliberate — derived directory first, so ANTS-3376's
+// own-file-floats-first ranking still applies to the caller's own neighbours.
+QJsonArray feedbackSiblingCandidates(const QString &candidatePath) {
+    QJsonArray out;
+    QSet<QString> seen;
+    const auto scan = [&](const QDir &dir) {
+        if (!dir.exists()) return;
+        const QStringList names = dir.entryList(
+            {QLatin1String("*") + QLatin1String(kFeedbackSuffix)},
+            QDir::Files, QDir::Name);
+        for (const QString &n : names) {
+            const QString abs = dir.absoluteFilePath(n);
+            if (seen.contains(abs)) continue;
+            seen.insert(abs);
+            out.append(abs);
+        }
+    };
+    scan(QFileInfo(candidatePath).absoluteDir());
+    // Config is constructed here rather than held: this runs only on a MISS,
+    // which is already an error return, so one parse of config.json is cheaper
+    // than threading a Config through verbs that are deliberately
+    // m_main-independent.
+    const QString sharedRoot = Config().claudeMcpFeedbackRoot();
+    if (!sharedRoot.isEmpty())
+        scan(QDir(sharedRoot));
+    return out;
+}
+
+// ANTS-3439 — normalize a feedback-file stem (or a checkout-dir leaf) to a
+// case- and separator-insensitive token, so a checkout named `Fin_Break`
+// matches the `finbreak_Ants_MCP_Feedback.md` its package ships under. Lower-
+// cases and drops every non-alphanumeric char (`_`, `-`, spaces, `.`).
+QString normalizeFeedbackStem(const QString &s) {
+    QString out;
+    out.reserve(s.size());
+    for (const QChar &c : s)
+        if (c.isLetterOrNumber()) out.append(c.toLower());
+    return out;
+}
+
+// Strip the trailing kFeedbackSuffix from a feedback filename → its stem.
+// (`sizeof - 1` = suffix length without the NUL.)
+QString feedbackStemOf(const QString &fileName) {
+    QString stem = fileName;
+    if (stem.endsWith(QLatin1String(kFeedbackSuffix)))
+        stem.chop(static_cast<int>(sizeof(kFeedbackSuffix)) - 1);
+    return stem;
+}
+
+// ANTS-3426 — the conventional feedback basename(s) for a project leaf, most
+// preferred first. Normally just "<leaf>_Ants_MCP_Feedback.md". When the leaf
+// already ends in "_Ants" (a fork checkout like "DOOM_Ants") that naive form
+// DOUBLES the token → "DOOM_Ants_Ants_MCP_Feedback.md", which never exists;
+// the real file drops the redundant "_Ants" → "DOOM_Ants_MCP_Feedback.md"
+// (the fork's project name is the leaf minus "_Ants"). Return the de-doubled
+// name first so it wins on both the read (adopt the existing file) and the
+// fresh-create (correct name, no forked history) paths. Deterministic — an
+// exact second candidate, not a fuzzy match, so ANTS-3366's "no silent
+// fuzzy-accept" non-goal is preserved. (ANTS-3439's normalized scan can't
+// catch this: the leaf normalizes to "doomants" but the file stem to "doom".)
+QStringList feedbackConventionalNames(const QString &leaf) {
+    QStringList names;
+    if (leaf.endsWith(QLatin1String("_Ants"), Qt::CaseInsensitive)) {
+        QString stem = leaf;
+        stem.chop(5);  // strip the trailing "_Ants"
+        names << stem + QLatin1String(kFeedbackSuffix);
+    }
+    names << leaf + QLatin1String(kFeedbackSuffix);
+    return names;
+}
+
+}  // namespace
+
+// ANTS-3366: augment a feedback not_found envelope with the sibling
+// candidate list (+ a one-line hint) when any exist.
+// ANTS-3376: when `callerLeaf` is known, float the caller's OWN file
+// (`<leaf>_Ants_MCP_Feedback.md`) to the front of `candidates` so the
+// obvious retry is first; if no candidate matches the leaf, the siblings
+// all belong to OTHER projects — say so (`all_other_projects`) rather than
+// implying one fits.
+QJsonObject fbNotFound(const QString &message, const QString &resolved,
+                       const QString &callerLeaf) {
+    QJsonObject e = mcp::refusal(QStringLiteral("not_found"), message);
+    QJsonArray cands = feedbackSiblingCandidates(resolved);
+    if (cands.isEmpty()) {
+        // ANTS-4471 — the reported dead end. `found:false` with no candidates
+        // and no hint is equally consistent with "this project has no feedback
+        // file yet", "you are one character out in the basename", and "the
+        // corpus is not where I looked" — and on the reported repro (~/.claude)
+        // it was the third, with the corpus on a different filesystem branch.
+        // Say which directories were searched and how to add the one that was
+        // not, so the answer is actionable instead of terminal. The session
+        // that hit this fell back to a shell `ls`.
+        const QString scanned =
+            QFileInfo(resolved).absoluteDir().absolutePath();
+        const QString sharedRoot = Config().claudeMcpFeedbackRoot();
+        e[QStringLiteral("searched")] = sharedRoot.isEmpty()
+            ? QJsonArray{ scanned }
+            : QJsonArray{ scanned, sharedRoot };
+        e[QStringLiteral("hint")] = sharedRoot.isEmpty()
+            ? QStringLiteral(
+                  "no *%1 file in \"%2\", the only directory searched. If this "
+                  "project's feedback file lives elsewhere — the corpus is "
+                  "commonly a shared directory that is NOT the parent of "
+                  "caller_cwd — set `claude.mcp_feedback_root` in "
+                  "~/.config/ants-terminal/config.json to that directory and "
+                  "it will be searched too.")
+                  .arg(QLatin1String(kFeedbackSuffix), scanned)
+            : QStringLiteral(
+                  "no *%1 file in \"%2\" or in the configured "
+                  "`claude.mcp_feedback_root` (\"%3\"). Check that key points "
+                  "at the shared corpus directory.")
+                  .arg(QLatin1String(kFeedbackSuffix), scanned, sharedRoot);
+        return e;
+    }
+
+    bool ownMatch = false;
+    bool normMatch = false;   // ANTS-3439 — leaf<->package normalized match
+    QString ownName;          // ANTS-3426 — the matched own basename, for the hint
+    if (!callerLeaf.isEmpty()) {
+        // ANTS-3376 — the caller's own file is "<leaf>_Ants_MCP_Feedback.md".
+        // ANTS-3426 — an "_Ants"-suffixed leaf's real file drops the doubled
+        // token, so accept the de-doubled convention as the caller's own too
+        // (feedbackConventionalNames returns both forms, preferred first).
+        const QStringList wantedNames = feedbackConventionalNames(callerLeaf);
+        for (int i = 0; i < cands.size(); ++i) {
+            const QString base = QFileInfo(cands.at(i).toString()).fileName();
+            if (wantedNames.contains(base)) {
+                if (i != 0)
+                    cands.prepend(cands.takeAt(i));
+                ownMatch = true;
+                ownName  = base;
+                break;
+            }
+        }
+        if (!ownMatch) {
+            // ANTS-3439 — the checkout-dir leaf need not equal the file's
+            // package-name stem (`Fin_Break` vs `finbreak`). Fall back to a
+            // normalized comparison so a normalized-equal sibling is treated
+            // as this project's own file, not an "other project".
+            const QString normLeaf = normalizeFeedbackStem(callerLeaf);
+            for (int i = 0; i < cands.size(); ++i) {
+                const QString base =
+                    QFileInfo(cands.at(i).toString()).fileName();
+                if (normalizeFeedbackStem(feedbackStemOf(base)) == normLeaf) {
+                    if (i != 0)
+                        cands.prepend(cands.takeAt(i));
+                    normMatch = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    e["candidates"] = cands;
+    if (ownMatch) {
+        e["hint"] = QStringLiteral(
+            "no file at that path; this project's own %1 is listed "
+            "first under candidates").arg(ownName);
+    } else if (normMatch) {
+        e["hint"] = QStringLiteral(
+            "no file at that path; this project's own feedback file is "
+            "listed first under candidates — its basename normalizes to the "
+            "caller leaf \"%1\" (the checkout-dir name and the file's "
+            "package-name stem differ; ANTS-3439)").arg(callerLeaf);
+    } else if (!callerLeaf.isEmpty()) {
+        e["all_other_projects"] = true;
+        e["hint"] = QStringLiteral(
+            "no file at that path; the %1 sibling *_Ants_MCP_Feedback.md "
+            "file(s) all belong to OTHER projects (none matches this "
+            "project's leaf \"%2\")").arg(cands.size()).arg(callerLeaf);
+    } else {
+        e["hint"] = QStringLiteral(
+            "no file at that path; %1 sibling *_Ants_MCP_Feedback.md "
+            "file(s) exist in the same directory — see candidates")
+            .arg(cands.size());
+    }
+    return e;
+}
+
+namespace {
+
+// ANTS-5500 — the repository name from `<root>/.git/config`'s origin URL
+// (`https://github.com/milnet01/claude-config.git` -> `claude-config`).
+// Read from the file rather than by running git: this is on every
+// feedback call's resolve path. Empty when there is no such remote.
+QString feedbackOriginRepoName(const QString &root) {
+    QFile f(root + QStringLiteral("/.git/config"));
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
+    bool inOrigin = false;
+    while (!f.atEnd()) {
+        const QString line = QString::fromUtf8(f.readLine()).trimmed();
+        if (line.startsWith(QLatin1Char('['))) {
+            inOrigin = line == QStringLiteral("[remote \"origin\"]");
+            continue;
+        }
+        if (!inOrigin || !line.startsWith(QStringLiteral("url"))) continue;
+        const int eq = line.indexOf(QLatin1Char('='));
+        if (eq < 0) continue;
+        QString url = line.mid(eq + 1).trimmed();
+        if (url.endsWith(QStringLiteral(".git"))) url.chop(4);
+        const int cut = int(qMax(url.lastIndexOf(QLatin1Char('/')),
+                                 url.lastIndexOf(QLatin1Char(':'))));
+        return url.mid(cut + 1);
+    }
+    return QString();
+}
+
+// ANTS-6259 — the feedback file for `leaf` in `dir`, for both the parent
+// folder and the configured root. ANTS-3376's default is
+// "<leaf>_Ants_MCP_Feedback.md"; ANTS-3426 — a leaf already ending in "_Ants"
+// doubles the token, so the de-doubled name is tried first
+// (feedbackConventionalNames). The first that exists wins. Otherwise
+// ANTS-3439: a checkout folder may not equal the file's package-name stem
+// (`Fin_Break` vs `finbreak`), so a sibling whose stem normalises to the
+// leaf's is the file. Otherwise the most-preferred name, so a fresh create
+// uses the de-doubled basename rather than forking history into a doubled one.
+QString pickFeedbackNameIn(const QString &dir, const QString &leaf,
+                           bool &existsOut) {
+    existsOut = false;
+    QString preferred;
+    for (const QString &name : feedbackConventionalNames(leaf)) {
+        const QString cand = QDir::cleanPath(dir + QLatin1Char('/') + name);
+        if (preferred.isEmpty()) preferred = cand;
+        if (QFileInfo::exists(cand)) { existsOut = true; return cand; }
+    }
+    const QString normLeaf = normalizeFeedbackStem(leaf);
+    const QDir sdir(dir);
+    const QStringList sibs = sdir.entryList(
+        {QLatin1String("*") + QLatin1String(kFeedbackSuffix)}, QDir::Files, QDir::Name);
+    for (const QString &n : sibs) {
+        if (normalizeFeedbackStem(feedbackStemOf(n)) == normLeaf) {
+            existsOut = true;
+            return sdir.absoluteFilePath(n);
+        }
+    }
+    return preferred;
+}
+
+// Whether `dir` holds any *_Ants_MCP_Feedback.md file.
+bool holdsFeedbackCorpus(const QString &dir) {
+    if (dir.isEmpty()) return false;
+    return !QDir(dir).entryList(
+        {QLatin1String("*") + QLatin1String(kFeedbackSuffix)},
+        QDir::Files).isEmpty();
+}
+
+// ANTS-4900 — once a machine carries two dozen feedback files they get a
+// folder of their own, so the corpus may sit one level DOWN. Bounded, because
+// `dir` may hold every project on the machine.
+QString childFeedbackCorpus(const QString &dir) {
+    constexpr int kMaxSubdirsProbed = 256;
+    const QDir here(dir);
+    const QStringList kids =
+        here.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    for (int i = 0; i < kids.size() && i < kMaxSubdirsProbed; ++i) {
+        const QString kid = here.absoluteFilePath(kids.at(i));
+        if (holdsFeedbackCorpus(kid)) return kid;
+    }
+    return QString();
+}
+
+// ANTS-4647 — the nearest ancestor of `dir` holding a corpus, or empty.
+QString ancestorFeedbackCorpus(const QString &dir) {
+    QDir up(dir);
+    while (up.cdUp()) {
+        if (holdsFeedbackCorpus(up.absolutePath())) return up.absolutePath();
+    }
+    return QString();
+}
+
+// ANTS-4613 — a caller_cwd leaf beginning with a dot (~/.claude) has no
+// derivable name: `.claude_Ants_MCP_Feedback.md` could never match the
+// `*_Ants_MCP_Feedback.md` glob (ANTS-3714), so nothing would read it.
+// ANTS-5500 — the origin remote may name the repository: exactly one sibling
+// whose stem normalises to it is the answer. Otherwise refuse, naming the
+// siblings as the retry.
+bool resolveDotLeafFeedback(const QString &toolName, const QString &rootCanonical,
+                            const QString &leaf, FeedbackPath &out) {
+    const QString callerParent = QFileInfo(rootCanonical).absolutePath();
+    const QJsonArray cands = feedbackSiblingCandidates(
+        QDir::cleanPath(callerParent + QLatin1Char('/') + leaf));
+    const QString repo = feedbackOriginRepoName(rootCanonical);
+    if (!repo.isEmpty()) {
+        const QString want = normalizeFeedbackStem(repo);
+        QStringList hits;
+        for (const auto &c : cands) {
+            const QString p = c.toString();
+            if (normalizeFeedbackStem(feedbackStemOf(
+                    QFileInfo(p).fileName())) == want)
+                hits << p;
+        }
+        if (hits.size() == 1) {
+            out.resolved = hits.first();
+            out.exists = true;
+            out.derived = true;
+            out.derivedReason = QStringLiteral(
+                "caller_cwd's leaf \"%1\" begins with a dot; the "
+                "git origin remote names the repository \"%2\", "
+                "and exactly one feedback file matches it")
+                    .arg(leaf, repo);
+            return true;
+        }
+    }
+    out.err = mcp::refusal(QStringLiteral("bad_args"),
+                toolName + QStringLiteral(": \"path\" is required — "
+                "caller_cwd's leaf \"%1\" begins with a dot, and a "
+                "feedback name derived from it could never match the "
+                "*_Ants_MCP_Feedback.md convention. Name the file "
+                "explicitly.").arg(leaf));
+    if (!cands.isEmpty()) {
+        out.err[QStringLiteral("candidates")] = cands;
+        out.err[QStringLiteral("hint")] = QStringLiteral(
+            "pass one of `candidates` as `path`");
+    }
+    return false;
+}
+
+// ANTS-4647 — caller_cwd's parent holds no corpus but `corpus` does, so a
+// derived name would land where no maintainer sweep reads it and start a
+// second, empty record. Refuse, naming the corpus's candidates.
+bool refuseOutsideFeedbackCorpus(const QString &toolName,
+                                 const QString &callerParent,
+                                 const QString &leaf, const QString &corpus,
+                                 FeedbackPath &out) {
+    out.err = mcp::refusal(QStringLiteral("bad_args"),
+        toolName + QStringLiteral(": \"path\" is required — "
+        "caller_cwd's parent \"%1\" holds no "
+        "*%2 file, so the derived name would land where no "
+        "maintainer sweep reads it and would start a second, "
+        "empty record for \"%3\". The corpus is \"%4\"; name "
+        "the file explicitly, or set "
+        "`claude.mcp_feedback_root` to that directory and it "
+        "will be derived there.")
+        .arg(callerParent, QLatin1String(kFeedbackSuffix), leaf, corpus));
+    const QJsonArray cands = feedbackSiblingCandidates(
+        QDir::cleanPath(corpus + QLatin1Char('/') + leaf));
+    if (!cands.isEmpty()) {
+        out.err[QStringLiteral("candidates")] = cands;
+        out.err[QStringLiteral("hint")] = QStringLiteral(
+            "pass one of `candidates` as `path`, or the new "
+            "name you want under \"%1\"").arg(corpus);
+    }
+    return false;
+}
+
+// ANTS-3376 — no explicit path: derive `<leaf>_Ants_MCP_Feedback.md` in
+// caller_cwd's parent, the shared root (mcp-feedback-files.md ` "File
+// location & name"). The attempts, in order: refuse with no resolvable
+// caller_cwd; a dot leaf; the file or a normalised sibling in the parent; a
+// parent holding a corpus; the configured root; refuse when a child or an
+// ancestor holds the corpus instead; otherwise this is the first file.
+bool deriveFeedbackPath(const QJsonObject &req, const QString &toolName,
+                        FeedbackPath &out) {
+    const QString rootCanonical = QFileInfo(
+        req.value(QStringLiteral("caller_cwd")).toString()).canonicalFilePath();
+    const QString leaf = QFileInfo(rootCanonical).fileName();
+    if (rootCanonical.isEmpty() || leaf.isEmpty()) {
+        out.err = mcp::refusal(QStringLiteral("bad_args"),
+                    toolName + QStringLiteral(": \"path\" is required "
+                    "(no resolvable caller_cwd to derive a default)"));
+        return false;
+    }
+    if (leaf.startsWith(QChar('.')))
+        return resolveDotLeafFeedback(toolName, rootCanonical, leaf, out);
+
+    const QString callerParent = QFileInfo(rootCanonical).absolutePath();
+    out.resolved = pickFeedbackNameIn(callerParent, leaf, out.exists);
+    // Only a parent holding no corpus goes on: refusing whenever the file is
+    // missing would make the first file of a new corpus impossible.
+    if (out.exists || holdsFeedbackCorpus(callerParent)) {
+        out.derived = true;
+        return true;
+    }
+    // ANTS-4471 — a declared root redirects rather than refuses: the user
+    // has already answered the question (feedback_query_shared_root INV-2).
+    const QString declared = Config().claudeMcpFeedbackRoot();
+    if (holdsFeedbackCorpus(declared)) {
+        out.resolved = pickFeedbackNameIn(declared, leaf, out.exists);
+        out.derived = true;
+        out.derivedReason = QStringLiteral(
+            "caller_cwd's parent \"%1\" holds no feedback file; "
+            "derived under claude.mcp_feedback_root \"%2\"")
+                .arg(callerParent, declared);
+        return true;
+    }
+    // A child of the parent is nearer than an ancestor, so it goes first.
+    QString corpus = childFeedbackCorpus(callerParent);
+    if (corpus.isEmpty()) corpus = ancestorFeedbackCorpus(callerParent);
+    if (!corpus.isEmpty())
+        return refuseOutsideFeedbackCorpus(toolName, callerParent, leaf,
+                                           corpus, out);
+    out.derived = true;
+    return true;
+}
+
+}  // namespace
+
+// Resolve + validate the feedback-file `path` arg into `out` (a fresh
+// FeedbackPath). On reject, fills `out.err` and returns false.
+bool resolveFeedbackPath(const QJsonObject &req, const QString &toolName,
+                         FeedbackPath &out) {
+    const QString rawPath = req.value(QStringLiteral("path")).toString();
+    if (rawPath.isEmpty()) return deriveFeedbackPath(req, toolName, out);
+    // Root for the relative case: the caller_cwd canonical dir. Absolute
+    // paths bypass it (allowOutsideRoot=true lets the shared-root files,
+    // which live outside any project, be accepted). An empty rootCanonical
+    // is fine for an absolute path; PathValidation only anchors when
+    // allowOutsideRoot=false, which we never pass here.
+    const QString callerRaw =
+        req.value(QStringLiteral("caller_cwd")).toString();
+    const QString rootCanonical =
+        QFileInfo(callerRaw).canonicalFilePath();
+
+    const auto check = PathValidation::validatePath(
+        rawPath, rootCanonical, toolName, QStringLiteral("path"),
+        /*allowOutsideRoot=*/true);
+    if (check.bad) { out.err = check.err; return false; }
+
+    // Determine the path to act on. validatePath leaves `resolved` empty
+    // for a non-existent path; reconstruct the would-be absolute path so
+    // the writer (feedback_log) can create it. For an absolute rawPath we
+    // use it directly; for a relative one we join the caller_cwd root.
+    QString candidate = check.resolved;
+    out.exists = !candidate.isEmpty();
+    if (candidate.isEmpty()) {
+        const QFileInfo rawFi(rawPath);
+        if (rawFi.isAbsolute()) {
+            candidate = QDir::cleanPath(rawPath);
+        } else if (!rootCanonical.isEmpty()) {
+            candidate = QDir::cleanPath(
+                rootCanonical + QLatin1Char('/') + rawPath);
+        } else {
+            // Relative path with no resolvable caller_cwd root.
+            out.err = mcp::refusal(QStringLiteral("bad_path"),
+                        toolName + QStringLiteral(": relative \"path\" "
+                        "needs a resolvable caller_cwd"));
+            return false;
+        }
+    }
+
+    // Suffix guard on the resolved/canonical basename (a symlink or `..`
+    // that lands on a non-feedback file is rejected — validatePath has
+    // already canonicalised existing paths into `check.resolved`).
+    const QString base = QFileInfo(candidate).fileName();
+    if (!base.endsWith(QLatin1String(kFeedbackSuffix))) {
+        out.err = mcp::refusal(QStringLiteral("not_feedback_file"),
+                    toolName + QStringLiteral(": \"path\" basename must "
+                    "end in ") + QLatin1String(kFeedbackSuffix));
+        return false;
+    }
+
+    out.resolved = std::move(candidate);
+    return true;
+}
+
+}  // namespace rcdetail
 
 // How the feedback verbs read a roadmap's ids: the ✅ status mark, and an
 // id's prefix ("ANTS" of "ANTS-12").
@@ -1369,856 +1871,6 @@ QJsonDocument RemoteControl::cmdSpecLog(const QJsonObject &req) {
     rcSetWriteBytes(out, specBefore, static_cast<qint64>(utf8.size()));
     return QJsonDocument(out);
 }
-
-// ANTS-1250: git_state — single tool collapsing status / log / diff
-// behind an `op` discriminator. Saves ~240 permanent schema tokens
-// vs three separate tools (cold-eyes pass 2). All git invocations go
-// through gitwrap (shell-less argv, 5 s + 200 ms kill, 4 KiB stderr
-// cap). Argv-injection guards: strict regex on `range`, `--`
-// separator before user-derived positional args, `./` prefix on
-// `-`-leading paths.
-namespace rcdetail {
-constexpr int kGitLogMaxN          = 100;   // ANTS-1250-INV-3
-constexpr int kGitLogBodyCapBytes  = 1024;  // ANTS-1250-INV-3
-
-QJsonObject gitErr(const char *code, const QString &message,
-                   const QByteArray &stderrTail) {
-    QJsonObject o = mcp::refusal(QString::fromLatin1(code), message);
-    if (!stderrTail.isEmpty()) {
-        o["stderr"] = QString::fromUtf8(stderrTail);
-    }
-    return o;
-}
-
-// How every git_state op sorts a failed git run into a refusal. `sub` names
-// the git subcommand in the message. `badRange` holds the stderr phrases that
-// mean an unknown revision, which each subcommand words its own way. Under
-// `exit1IsNoMatch` (git grep), exit 1 with empty stderr is a success.
-// Returns an empty object when git succeeded.
-static QJsonObject gitFailure(const GitWrap::Result &g, const QString &sub,
-                              const QStringList &badRange = {},
-                              bool exit1IsNoMatch = false) {
-    if (!g.started) {
-        return gitErr("git_missing",
-            QStringLiteral("git_state: git binary not found on PATH"));
-    }
-    if (g.timedOut) {
-        QJsonObject e = gitErr("git_failed",
-            QStringLiteral("git_state: git %1 exceeded %2 s wall budget")
-                .arg(sub).arg(GitWrap::kWallBudgetMs / 1000),
-            g.stderrTail);
-        // ANTS-6167 — a grep that matches little walks the whole history
-        // before it can fill `n`, and on a cold disk cache that can pass the
-        // budget. Say what narrows it.
-        if (sub == QLatin1String("log"))
-            e[QStringLiteral("hint")] = QStringLiteral(
-                "the walk covers every commit until `n` match; narrow it with "
-                "`path`, or retry once, since a walk can be far slower on a "
-                "cold disk cache");
-        return e;
-    }
-    if (g.crashed) {
-        return gitErr("git_failed",
-            QStringLiteral("git_state: git %1 crashed").arg(sub), g.stderrTail);
-    }
-    if (g.exitCode == 0 ||
-        (exit1IsNoMatch && g.exitCode == 1 && g.stderrTail.isEmpty())) {
-        return {};
-    }
-    // ANTS-1250-INV-11: not-a-git-repo → distinct code.
-    const QString s = QString::fromUtf8(g.stderrTail);
-    if (s.contains(QStringLiteral("not a git repository"), Qt::CaseInsensitive)) {
-        return gitErr("not_git_repo",
-            QStringLiteral("git_state: not a git repository"));
-    }
-    for (const QString &needle : badRange) {
-        if (s.contains(needle, Qt::CaseInsensitive)) {
-            return gitErr("bad_range",
-                QStringLiteral("git_state: range refers to unknown revision"),
-                g.stderrTail);
-        }
-    }
-    return gitErr("git_failed",
-        QStringLiteral("git_state: git %1 exit %2").arg(sub).arg(g.exitCode),
-        g.stderrTail);
-}
-
-// ANTS-1250-INV-4: stricter range regex — first char of each
-// rev-component MUST NOT be `-` (closes leading-flag injection).
-// Subsequent chars allow `-` so `HEAD~3..HEAD-1` style is still valid.
-bool isValidRange(const QString &range) {
-    static const QRegularExpression re(
-        QStringLiteral(
-            R"(^[a-zA-Z0-9._/^~][a-zA-Z0-9._/^~\-]*)"
-            R"((\.\.\.?[a-zA-Z0-9._/^~][a-zA-Z0-9._/^~\-]*)?$)"));
-    const auto m = re.match(range);
-    return m.hasMatch() && m.capturedLength(0) == range.size();
-}
-
-// The project root a git_state op runs in; when empty, `err` holds its
-// bad_path refusal.
-QString gitStateRoot(const ants::RootProvider *roots, const QJsonObject &req,
-                     QJsonObject &err) {
-    const QString root = resolveRootCanonical(roots, req);
-    if (root.isEmpty())
-        err = gitErr("bad_path",
-            QStringLiteral("git_state: project root does not exist"));
-    return root;
-}
-
-// The bad_range refusal for a `range` given but failing isValidRange, else
-// an empty object.
-QJsonObject gitRangeRefusal(const QString &range) {
-    if (range.isEmpty() || isValidRange(range)) return {};
-    return gitErr("bad_range",
-        QStringLiteral("git_state: \"range\" failed validation"));
-}
-
-// Project root resolution mirrors cmdWorkspaceSearch / cmdFileOutline:
-// the provider's fallbackRoot(); a null provider → the process cwd; an
-// empty answer → empty. Empty string
-// returned when canonicalisation fails (caller maps to bad_path or
-// not_git_repo depending on context).
-QString resolveRootCanonical(const ants::RootProvider *roots) {
-    QString rootCwd;
-    // ANTS-3725 — a null provider falls through to the process cwd rather
-    // than refusing, so every verb on this overload stays testable at the
-    // handler layer. ANTS-4932 — the provider marshals its own reads, so this
-    // is safe on the dispatch worker.
-    // ANTS-5098 — a provider that answers empty (a refused marshal at
-    // shutdown, or no focused tab) refuses via the caller's anchor-failure
-    // code; it never falls back to the process cwd (ANTS-2132 § 2.5).
-    if (roots) rootCwd = roots->fallbackRoot();
-    else       rootCwd = QDir::currentPath();
-    return QFileInfo(rootCwd).canonicalFilePath();
-}
-
-// ANTS-1391: read-verb overload. When the request body carries
-// `caller_cwd`, anchor the read to that cwd's project instead of the
-// focused tab's. Use case: a Claude session in project B asks Ants
-// "what's in ROADMAP?" — without this, the focused-tab default would
-// reply with project A's ROADMAP whenever the user's attention is on
-// a different tab. Empty/absent caller_cwd preserves back-compat (use
-// focused tab). Present-but-unresolvable caller_cwd returns "" so
-// callers' existing bad_path envelope fires — no new error code needed.
-// Mutating verbs continue to enforce strict match via RcGate (ANTS-1372);
-// read verbs just route, without refusing on mismatch.
-//
-// ANTS-1401 refactor: body is now a wrapper around `resolveCallerCwdRoot`,
-// the single source of truth shared with `MainWindow::terminalForCaller`
-// and the `caller_cwd_info` MCP verb (ANTS-1400). Pre-refactor mapping:
-//   EmptyFallback              → focused-tab root
-//   ExplicitMatch / NoMatch    → canonical caller_cwd (no tab walk —
-//                                this overload trusts the caller's
-//                                claim; tab-finding is the other
-//                                wrapper's job)
-//   Unresolvable               → empty string
-QString resolveRootCanonical(const ants::RootProvider *roots,
-                             const QJsonObject &req) {
-    const QString rawCaller =
-        req.value(QStringLiteral("caller_cwd")).toString();
-    const ants::ResolvedRoot rr =
-        ants::resolveCallerCwdRoot(roots, rawCaller);
-    switch (rr.source) {
-        case ants::ResolvedRoot::Source::EmptyFallback:
-        case ants::ResolvedRoot::Source::ServerCwd:
-            return resolveRootCanonical(roots);
-        case ants::ResolvedRoot::Source::ExplicitMatch:
-        case ants::ResolvedRoot::Source::NoMatch:
-            return rr.cwd;
-        case ants::ResolvedRoot::Source::Unresolvable:
-            return QString();
-    }
-    return QString();  // -Wreturn-type
-}
-
-QString resolveRootOrGlobal(const ants::RootProvider *roots,
-                            const QJsonObject &req) {
-    const QString sentinelRoot = ants::expandGlobalConfigSentinel(
-        req.value(QStringLiteral("caller_cwd")).toString());
-    return !sentinelRoot.isEmpty() ? sentinelRoot
-                                   : resolveRootCanonical(roots, req);
-}
-
-}  // namespace rcdetail (opened above — closed early so the
-   // `ants::resolveCallerCwdRoot` definition below has external
-   // linkage and matches its declaration in resolvedroot.h).
-
-// ANTS-1401 — Central `caller_cwd` resolution helper. Single source of
-// truth for the four-case decision tree introduced in ANTS-1396 and now
-// shared with `MainWindow::terminalForCaller`,
-// `resolveRootCanonical(roots, req)`, the `caller_cwd_info` MCP verb
-// (ANTS-1400), and the per-tool contract dispatcher (ANTS-1404).
-namespace ants {
-
-ResolvedRoot resolveCallerCwdRoot(const RootProvider *roots,
-                                  const QString &callerCwd) {
-    ResolvedRoot rr;
-    // ANTS-3725 — a null provider still resolves an EXPLICIT caller_cwd; what
-    // it costs is the fallback and the tab walk, nothing else.
-    if (callerCwd.isEmpty()) {
-        // Case 1 — empty caller_cwd → the host's fallback (ANTS-4932 § 2.4:
-        // the focused tab in the terminal, the process cwd in ants-mcpd).
-        rr.source = roots ? roots->fallbackSource()
-                          : ResolvedRoot::Source::EmptyFallback;
-        if (!roots) return rr;
-        const QString fallback = roots->fallbackRoot();
-        if (!fallback.isEmpty())
-            rr.cwd = QFileInfo(fallback).canonicalFilePath();
-        rr.tabIndex = roots->fallbackTab();
-        return rr;
-    }
-    const QString wantCanonical =
-        QFileInfo(callerCwd).canonicalFilePath();
-    if (wantCanonical.isEmpty()) {
-        // Case 4 — present but unresolvable.
-        rr.source = ResolvedRoot::Source::Unresolvable;
-        return rr;
-    }
-    // INV-5 — deterministic lowest-index tie-break, owned by the provider.
-    if (roots) {
-        if (const auto tab = roots->tabForCwd(wantCanonical)) {
-            // Case 2 — explicit caller_cwd hits an open tab.
-            rr.source   = ResolvedRoot::Source::ExplicitMatch;
-            rr.cwd      = wantCanonical;
-            rr.tabIndex = tab;
-            return rr;
-        }
-    }
-    // Case 3 — explicit caller_cwd, no open tab matches.
-    rr.source = ResolvedRoot::Source::NoMatch;
-    rr.cwd    = wantCanonical;
-    return rr;
-}
-
-QString requiredCallerCwd(const RootProvider *roots, const QJsonObject &req,
-                          const QString &verb, QJsonObject *refusal) {
-    const QString callerRaw = req.value(QStringLiteral("caller_cwd")).toString();
-    const ResolvedRoot rr = resolveCallerCwdRoot(roots, callerRaw);
-    if (rr.source != ResolvedRoot::Source::Unresolvable && !rr.cwd.isEmpty())
-        return rr.cwd;
-    *refusal = QJsonObject{
-        {QStringLiteral("ok"), false},
-        {QStringLiteral("code"), QStringLiteral("no_project")},
-        {QStringLiteral("error"),
-         QStringLiteral("%1: caller_cwd \"%2\" does not resolve to a directory")
-             .arg(verb, callerRaw)}};
-    return QString();
-}
-
-// ANTS-4932 § 2.4 — ants-mcpd's fallback is its process cwd, and its roadmap
-// is the one a caller_cwd naming that directory would get.
-QString ServerCwdRootProvider::fallbackRoot() const {
-    return QDir::currentPath();
-}
-
-QString ServerCwdRootProvider::fallbackRoadmapPath() const {
-    const QString root = QFileInfo(fallbackRoot()).canonicalFilePath();
-    return root.isEmpty() ? QString() : rcdetail::findRoadmapUnder(root);
-}
-
-// ANTS-1390 — global Claude config sentinel. Path tools
-// (workspace_search, file_outline) detect this *before* the normal
-// caller_cwd resolution above, so a Claude session editing global
-// config under ~/.claude/ can search / outline without owning a
-// project root. Returns empty when not a sentinel (caller falls
-// through to the regular resolveRootCanonical path).
-QString expandGlobalConfigSentinel(const QString &callerCwd) {
-    if (callerCwd != QLatin1String("~global") &&
-        callerCwd != QLatin1String("~claude-config")) {
-        return QString();
-    }
-    const QString claudeDir =
-        QDir::homePath() + QStringLiteral("/.claude");
-    const QFileInfo fi(claudeDir);
-    if (!fi.exists() || !fi.isDir()) return QString();
-    return fi.canonicalFilePath();
-}
-
-}  // namespace ants
-
-namespace rcdetail {  // reopen the helper namespace closed above so the
-                      // rest of the gitwrap helpers (parseStatusHeader,
-                      // runStatusOp, etc.) keep their placement. External
-                      // linkage since ANTS-3833 — TU 9 calls them.
-
-// ANTS-1250-INV-8 / ANTS-1295: per-call path validation now lives in
-// the central PathValidation chokepoint. See src/pathvalidation.{h,cpp}.
-
-// Status header line: `## branch...origin/branch [ahead 1, behind 2]`
-// or `## branch` for an untracked branch.
-void parseStatusHeader(const QString &headerLine, QJsonObject &out) {
-    // Strip leading "## ".
-    QString rest = headerLine;
-    if (rest.startsWith(QStringLiteral("## "))) rest = rest.mid(3);
-    // Split off the bracketed ahead/behind suffix if present.
-    int aheadN = 0;
-    int behindN = 0;
-    int bracket = rest.indexOf(QLatin1Char('['));
-    if (bracket >= 0) {
-        const int close = rest.indexOf(QLatin1Char(']'), bracket);
-        if (close > bracket) {
-            const QString inside = rest.mid(bracket + 1, close - bracket - 1);
-            // tokens: "ahead N", "behind N", or "ahead N, behind N"
-            const QStringList parts = inside.split(QLatin1Char(','),
-                                                   Qt::SkipEmptyParts);
-            for (const QString &raw : parts) {
-                const QString t = raw.trimmed();
-                if (t.startsWith(QStringLiteral("ahead "))) {
-                    aheadN = QStringView{t}.mid(6).toInt();
-                } else if (t.startsWith(QStringLiteral("behind "))) {
-                    behindN = QStringView{t}.mid(7).toInt();
-                }
-            }
-            rest.truncate(bracket);
-            rest = rest.trimmed();
-        }
-    }
-    // rest is now "branch" or "branch...upstream" or "branch...upstream"
-    // or just "HEAD (no branch)" for detached.
-    QString branch  = rest;
-    QString upstream;
-    const int dots = rest.indexOf(QStringLiteral("..."));
-    if (dots >= 0) {
-        branch   = rest.left(dots);
-        upstream = rest.mid(dots + 3);
-    }
-    out["branch"]   = branch;
-    out["upstream"] = upstream;
-    out["ahead"]    = aheadN;
-    out["behind"]   = behindN;
-}
-
-// ANTS-1391: req carries optional caller_cwd; pass-through to the
-// read-verb resolveRootCanonical overload.
-QJsonObject runStatusOp(const ants::RootProvider *roots, const QJsonObject &req) {
-    QJsonObject rootErr;
-    const QString rootCanonical = gitStateRoot(roots, req, rootErr);
-    if (rootCanonical.isEmpty()) return rootErr;
-    QStringList argv;
-    argv << QStringLiteral("status")
-         << QStringLiteral("--porcelain=v1")
-         << QStringLiteral("-b");
-    GitWrap::Result g = GitWrap::run(rootCanonical, argv);
-    if (const QJsonObject e = gitFailure(g, QStringLiteral("status"));
-        !e.isEmpty())
-        return e;
-
-    QJsonObject out;
-    out["ok"]   = true;
-    out["op"]   = QStringLiteral("status");
-    QJsonArray files;
-    QJsonArray untracked;
-    QList<QByteArray> lines = g.stdoutBytes.split('\n');
-    // ANTS-5098 — past GitWrap's stdout cap the last line can be a path cut
-    // mid-name: drop it, and say the list is incomplete.
-    if (g.stdoutTruncated && !lines.isEmpty()) {
-        lines.removeLast();
-        out["truncated"] = true;
-    }
-    for (const QByteArray &lineBytes : lines) {
-        if (lineBytes.isEmpty()) continue;
-        const QString line = QString::fromUtf8(lineBytes);
-        if (line.startsWith(QStringLiteral("## "))) {
-            parseStatusHeader(line, out);
-            continue;
-        }
-        // porcelain v1 format: "XY path"
-        if (line.size() < 3) continue;
-        const QString xy   = line.left(2);
-        const QString path = line.mid(3);
-        if (xy == QStringLiteral("??")) {
-            // ANTS-1522 — merge untracked paths into files[] with
-            // `index:"?"` + `worktree:"?"` so callers iterating
-            // files[] hit `git status --porcelain` parity. untracked[]
-            // is still populated in parallel as a derived field, marked
-            // DEPRECATED in the tool description; no removal date.
-            QJsonObject f;
-            f["path"]     = path;
-            f["index"]    = QStringLiteral("?");
-            f["worktree"] = QStringLiteral("?");
-            files.append(f);
-            untracked.append(path);
-            continue;
-        }
-        QJsonObject f;
-        f["path"]     = path;
-        f["index"]    = QString(xy.at(0));
-        f["worktree"] = QString(xy.at(1));
-        files.append(f);
-    }
-    // Backstop fields if header missing (e.g. detached HEAD without
-    // -b output — porcelain emits at least the branch line, but be safe).
-    if (!out.contains("branch"))   out["branch"]   = QString();
-    if (!out.contains("upstream")) out["upstream"] = QString();
-    if (!out.contains("ahead"))    out["ahead"]    = 0;
-    if (!out.contains("behind"))   out["behind"]   = 0;
-    out["files"]     = files;
-    out["untracked"] = untracked;
-    return out;
-}
-
-// ANTS-1340 / ANTS-5508 — a single `path` or a `paths` array, each validated
-// through PathValidation (INV-5 argv `--` follows). False → `err` holds the
-// refusal.
-static bool gitPathArgv(const QJsonObject &req, const QString &rootCanonical,
-                        QStringList &argv, QJsonObject &err) {
-    const QJsonValue pathsVal = req.value("paths");
-    if (pathsVal.isArray()) {
-        for (const QJsonValue &pv : pathsVal.toArray()) {
-            const auto pcp = PathValidation::validatePath(
-                pv.toString(), rootCanonical,
-                QStringLiteral("git_state"), QStringLiteral("paths"));
-            if (pcp.bad) { err = pcp.err; return false; }
-            if (!pcp.argvForm.isEmpty()) argv << pcp.argvForm;
-        }
-        return true;
-    }
-    const auto pc = PathValidation::validatePath(
-        req.value("path").toString(), rootCanonical,
-        QStringLiteral("git_state"), QStringLiteral("path"));
-    if (pc.bad) { err = pc.err; return false; }
-    if (!pc.argvForm.isEmpty()) argv << pc.argvForm;
-    return true;
-}
-
-QJsonObject runLogOp(const ants::RootProvider *roots, const QJsonObject &req) {
-    // ANTS-1391: prefer caller_cwd when present.
-    QJsonObject rootErr;
-    const QString rootCanonical = gitStateRoot(roots, req, rootErr);
-    if (rootCanonical.isEmpty()) return rootErr;
-    // ANTS-1250-INV-3: server-clamp n to [1, 100].
-    int n = 10;
-    const QJsonValue nVal = req.value("n");
-    if (nVal.isDouble()) {
-        const int requested = nVal.toInt();
-        if (requested > 0) n = std::min(requested, kGitLogMaxN);
-    }
-    const bool wantBody = req.value("body").toBool(false);
-
-    // ANTS-1340 — a `paths` array lets the lane recent_changes composer
-    // (cmdSubsystem) resolve the union of touching commits in ONE git call.
-    // `git log -- f1 f2 …` already dedups + date-sorts.
-    QStringList pathArgv;
-    QJsonObject pathErr;
-    if (!gitPathArgv(req, rootCanonical, pathArgv, pathErr)) return pathErr;
-    // ANTS-5508 — grep keeps commits whose message holds the text, any case;
-    // stat adds each commit's --numstat files.
-    const QString grep = req.value("grep").toString();
-    const bool wantStat = req.value("stat").toBool(false);
-
-    // Format: SHA<US>SUBJECT<US>DATE(<US>BODY)?<RS>
-    // Use 0x1f (US) between fields, 0x1e (RS) between commits.
-    const QChar US(0x1f);
-    const QChar RS(0x1e);
-    const QString fmtNoBody = QStringLiteral("%h\x1f%s\x1f%cs");
-    const QString fmtWith   = QStringLiteral("%h\x1f%s\x1f%cs\x1f%b");
-
-    QStringList argv;
-    argv << QStringLiteral("log")
-         << QStringLiteral("--no-color");
-    if (wantStat) {
-        // ANTS-5508 — RS opens each record and 0x1d closes its fields, so the
-        // numstat lines git prints after them stay with their commit.
-        argv << QStringLiteral("--numstat")
-             << QStringLiteral("--pretty=format:") + QChar(0x1e)
-                    + (wantBody ? fmtWith : fmtNoBody) + QChar(0x1d);
-    } else {
-        // -z emits NUL between commits. Override the inter-commit separator
-        // by adding %x1e at end of format and splitting on RS.
-        argv << QStringLiteral("-z")
-             << QStringLiteral("--pretty=format:")
-                    + (wantBody ? fmtWith : fmtNoBody) + QChar(0x1e);
-    }
-    if (!grep.isEmpty())
-        argv << QStringLiteral("--fixed-strings")
-             << QStringLiteral("--regexp-ignore-case")
-             << QStringLiteral("--grep=") + grep;
-    // Fetch n+1 to detect truncation (INV-3).
-    argv << QStringLiteral("-n") << QString::number(n + 1);
-    // ANTS-1250-INV-5: argv -- separator before user-derived path(s).
-    argv << QStringLiteral("--");
-    argv << pathArgv;
-
-    GitWrap::Result g = GitWrap::run(rootCanonical, argv);
-    if (const QJsonObject e = gitFailure(g, QStringLiteral("log"));
-        !e.isEmpty())
-        return e;
-
-    // Parse: split on 0x1e, then per record split on 0x1f.
-    QVector<GitWrap::LogRecord> records;
-    bool cut = false;
-    if (wantStat) {
-        records = GitWrap::parseLogNumstat(g.stdoutBytes);
-        // Past GitWrap's stdout cap the last commit's file list may be cut.
-        cut = g.stdoutTruncated && !records.isEmpty();
-        if (cut) records.removeLast();
-    } else {
-        const QString stdoutAll = QString::fromUtf8(g.stdoutBytes);
-        for (const QString &rec : stdoutAll.split(RS, Qt::SkipEmptyParts)) {
-            // Trim leading NUL that -z inserts between records.
-            QString r = rec;
-            while (!r.isEmpty() && r.at(0) == QLatin1Char('\0')) r = r.mid(1);
-            if (r.isEmpty()) continue;
-            records.append({r.split(US), {}});
-        }
-    }
-    QJsonArray commits;
-    for (const GitWrap::LogRecord &rec : std::as_const(records)) {
-        const QStringList &fields = rec.fields;
-        if (fields.size() < 3) continue;
-        QJsonObject c;
-        c["sha"]     = fields.value(0);
-        c["subject"] = fields.value(1);
-        c["date"]    = fields.value(2);
-        if (wantBody && fields.size() >= 4) {
-            QString body = fields.value(3);
-            // Strip trailing NUL (-z emits one between records that ends
-            // up after the body in the final field of all but the last).
-            while (!body.isEmpty() && body.endsWith(QLatin1Char('\0'))) {
-                body.chop(1);
-            }
-            const QByteArray b = body.toUtf8();
-            if (b.size() > kGitLogBodyCapBytes) {
-                body = QString::fromUtf8(Utf8Cut::prefix(b, kGitLogBodyCapBytes - 1)) +
-                       QChar(0x2026);  // ellipsis
-            }
-            c["body"] = body;
-        }
-        if (wantStat) {
-            QJsonArray files;
-            for (const GitWrap::NumstatRow &f : rec.files) {
-                QJsonObject fo;
-                fo["path"]    = f.path;
-                // null for a binary file, as op:"diff" reports it
-                fo["added"]   = f.added   < 0 ? QJsonValue() : QJsonValue(f.added);
-                fo["removed"] = f.removed < 0 ? QJsonValue() : QJsonValue(f.removed);
-                files.append(fo);
-            }
-            c["files"] = files;
-        }
-        commits.append(c);
-    }
-    bool truncated = cut;
-    if (commits.size() > n) {
-        truncated = true;
-        // Drop the n+1th probe commit.
-        while (commits.size() > n) commits.removeLast();
-    }
-    QJsonObject out;
-    out["ok"]        = true;
-    out["op"]        = QStringLiteral("log");
-    out["commits"]   = commits;
-    out["truncated"] = truncated;
-    return out;
-}
-
-QJsonObject runDiffOp(const ants::RootProvider *roots, const QJsonObject &req) {
-    // ANTS-1391: prefer caller_cwd when present.
-    QJsonObject rootErr;
-    const QString rootCanonical = gitStateRoot(roots, req, rootErr);
-    if (rootCanonical.isEmpty()) return rootErr;
-    const QString range = req.value("range").toString();
-    // ANTS-3377 — staged: diff the index vs HEAD (`git diff --cached`) so a
-    // commit split can verify what has been staged. A cached diff of an
-    // explicit range is nonsensical, so refuse the combination rather than
-    // silently picking one.
-    const bool staged = req.value("staged").toBool();
-    if (staged && !range.isEmpty()) {
-        return gitErr("bad_args",
-            QStringLiteral("git_state: \"staged\" and \"range\" are "
-                           "mutually exclusive"));
-    }
-    // ANTS-2074: range omitted (and not staged) → the working-tree diff
-    // (unstaged changes vs the index), matching bare `git diff`. This is the
-    // single most common "what have I changed so far" call, so it needs no args.
-    const bool worktreeDiff = range.isEmpty() && !staged;
-    // ANTS-1250-INV-4: strict regex; first char excludes `-`.
-    if (QJsonObject e = gitRangeRefusal(range); !e.isEmpty()) return e;
-    QStringList pathArgv;   // ANTS-5508 — path or paths[]
-    QJsonObject pathErr;
-    if (!gitPathArgv(req, rootCanonical, pathArgv, pathErr)) return pathErr;
-
-    // ANTS-3377 — hunks: emit per-file `@@` hunk headers (for a clean commit
-    // split) instead of the --numstat line counts. include_lines attaches the
-    // raw hunk body; context sets the unified-context width (default 3,
-    // clamped 0..10).
-    const bool hunks        = req.value("hunks").toBool();
-    const bool includeLines = req.value("include_lines").toBool();
-    int context = req.contains(QStringLiteral("context"))
-                      ? req.value("context").toInt(3) : 3;
-    if (context < 0)  context = 0;
-    if (context > 10) context = 10;
-    // ANTS-5508 — only the lines the diff added; added_match narrows them.
-    const QString addedMatch = req.value("added_match").toString();
-    const bool addedOnly = req.value("added_lines").toBool() || !addedMatch.isEmpty();
-    if (addedOnly && hunks) {
-        return gitErr("bad_args",
-            QStringLiteral("git_state: \"added_lines\" and \"hunks\" are "
-                           "mutually exclusive"));
-    }
-
-    // ANTS-6650 — plain a/ and b/ headers, whatever the user's diff
-    // settings say, for GitWrap::diffHeaderPath.
-    QStringList argv;
-    argv << QStringLiteral("-c") << QStringLiteral("core.quotePath=false")
-         << QStringLiteral("diff")
-         << QStringLiteral("--no-color") << QStringLiteral("--no-ext-diff")
-         << QStringLiteral("--src-prefix=a/") << QStringLiteral("--dst-prefix=b/");
-    if (addedOnly)  argv << QStringLiteral("--unified=0");
-    else if (hunks) argv << QStringLiteral("--unified=%1").arg(context);
-    else            argv << QStringLiteral("--numstat");
-    if (staged)           argv << QStringLiteral("--cached");
-    if (!range.isEmpty()) argv << range;
-    argv << QStringLiteral("--");
-    argv << pathArgv;
-
-    GitWrap::Result g = GitWrap::run(rootCanonical, argv);
-    if (const QJsonObject e = gitFailure(g, QStringLiteral("diff"),
-            {QStringLiteral("unknown revision"), QStringLiteral("bad revision")});
-        !e.isEmpty())
-        return e;
-
-    // The envelope flags which diff the caller received.
-    auto stampKind = [&](QJsonObject &out) {
-        if (staged)            out["staged"]   = true;
-        else if (worktreeDiff) out["worktree"] = true;
-        else                   out["range"]    = range;
-    };
-
-    if (addedOnly) {
-        QJsonArray afiles;
-        int lineTotal = 0;
-        for (const GitWrap::DiffFile &df :
-             GitWrap::parseDiffHunks(g.stdoutBytes, true)) {
-            const QVector<GitWrap::AddedLine> lines =
-                GitWrap::addedLines(df, addedMatch);
-            if (lines.isEmpty()) continue;
-            QJsonArray ls;
-            for (const GitWrap::AddedLine &l : lines) {
-                QJsonObject lo;
-                lo["line"] = l.line;
-                lo["text"] = l.text;
-                ls.append(lo);
-            }
-            QJsonObject f;
-            f["path"]  = df.path;
-            f["added"] = ls;
-            afiles.append(f);
-            lineTotal += lines.size();
-        }
-        QJsonObject out;
-        out["ok"] = true;
-        out["op"] = QStringLiteral("diff");
-        stampKind(out);
-        if (!addedMatch.isEmpty()) out["added_match"] = addedMatch;
-        out["files"] = afiles;
-        QJsonObject totals;
-        totals["files"] = afiles.size();
-        totals["lines"] = lineTotal;
-        out["totals"] = totals;
-        if (g.stdoutTruncated) out["truncated"] = true;
-        return out;
-    }
-
-    // ANTS-3377 — hunk-header mode: parse the unified diff into per-file
-    // `@@` headers via the pure GitWrap helper (git-free, unit-tested).
-    if (hunks) {
-        const QVector<GitWrap::DiffFile> parsed =
-            GitWrap::parseDiffHunks(g.stdoutBytes, includeLines);
-        QJsonArray hfiles;
-        for (const GitWrap::DiffFile &df : parsed) {
-            QJsonObject f;
-            f["path"] = df.path;
-            QJsonArray hs;
-            for (const GitWrap::DiffHunk &h : df.hunks) {
-                QJsonObject ho;
-                ho["header"]    = h.header;
-                ho["old_start"] = h.oldStart;
-                ho["old_count"] = h.oldCount;
-                ho["new_start"] = h.newStart;
-                ho["new_count"] = h.newCount;
-                if (includeLines) {
-                    QJsonArray ls;
-                    for (const QString &l : h.lines) ls.append(l);
-                    ho["lines"] = ls;
-                }
-                hs.append(ho);
-            }
-            f["hunks"] = hs;
-            hfiles.append(f);
-        }
-        QJsonObject out;
-        out["ok"] = true;
-        out["op"] = QStringLiteral("diff");
-        stampKind(out);
-        out["files"] = hfiles;
-        QJsonObject totals;
-        totals["files"] = hfiles.size();
-        out["totals"] = totals;
-        // ANTS-1839 — flag a diff that hit the 1 MiB stdout cap (the parsed
-        // tail may be incomplete).
-        if (g.stdoutTruncated) out["truncated"] = true;
-        return out;
-    }
-
-    QJsonArray files;
-    int totalAdded   = 0;
-    int totalRemoved = 0;
-    QList<QByteArray> lines = g.stdoutBytes.split('\n');
-    // ANTS-5098 — as runStatusOp: drop a cut last line, flag the rest.
-    const bool cut = g.stdoutTruncated && !lines.isEmpty();
-    if (cut) lines.removeLast();
-    for (const QByteArray &lineBytes : lines) {
-        if (lineBytes.isEmpty()) continue;
-        const QString line = QString::fromUtf8(lineBytes);
-        // numstat format: "<added>\t<removed>\t<path>"
-        // Binary files appear as "-\t-\t<path>".
-        const QStringList parts = line.split(QLatin1Char('\t'));
-        if (parts.size() < 3) continue;
-        bool addOk = false;
-        bool remOk = false;
-        const int added   = parts.at(0).toInt(&addOk);
-        const int removed = parts.at(1).toInt(&remOk);
-        QJsonObject f;
-        f["path"] = parts.mid(2).join(QLatin1Char('\t'));
-        if (addOk) {
-            f["added"]    = added;
-            totalAdded   += added;
-        } else {
-            f["added"]    = QJsonValue();  // null for binary
-        }
-        if (remOk) {
-            f["removed"]  = removed;
-            totalRemoved += removed;
-        } else {
-            f["removed"]  = QJsonValue();
-        }
-        files.append(f);
-    }
-    QJsonObject totals;
-    totals["added"]   = totalAdded;
-    totals["removed"] = totalRemoved;
-    totals["files"]   = files.size();
-
-    QJsonObject out;
-    out["ok"]     = true;
-    out["op"]     = QStringLiteral("diff");
-    // ANTS-2074: echo the explicit range when given; otherwise flag the
-    // working-tree (or ANTS-3377 staged) default so the caller knows which
-    // diff it received.
-    stampKind(out);
-    out["files"]  = files;
-    out["totals"] = totals;
-    if (cut) out["truncated"] = true;
-    return out;
-}
-
-// ANTS-7160 — whether the top-level .gitattributes sets linguist-vendored on
-// any pattern. Nested .gitattributes files are not read.
-static bool marksVendored(const QString &rootCanonical) {
-    QFile f(QDir(rootCanonical).filePath(QStringLiteral(".gitattributes")));
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return false;
-    while (!f.atEnd()) {
-        const QString line = QString::fromUtf8(f.readLine()).trimmed();
-        if (line.startsWith(QLatin1Char('#'))) continue;
-        const QStringList tok = line.split(QRegularExpression(QStringLiteral("\\s+")),
-                                           Qt::SkipEmptyParts);
-        for (int i = 1; i < tok.size(); ++i)
-            if (tok[i] == QLatin1String("linguist-vendored")
-                || tok[i] == QLatin1String("linguist-vendored=true"))
-                return true;
-    }
-    return false;
-}
-
-// ANTS-5508 — every line still using `old`, as a whole word, in the tracked
-// files: at the range's last commit, or in the working tree without one.
-// ANTS-7160 — a sweep naming no path skips vendored files unless
-// include_vendored is set, and says it did.
-QJsonObject runRenameSweepOp(const ants::RootProvider *roots,
-                             const QJsonObject &req) {
-    QJsonObject rootErr;
-    const QString rootCanonical = gitStateRoot(roots, req, rootErr);
-    if (rootCanonical.isEmpty()) return rootErr;
-    const QString old = req.value("old").toString();
-    if (old.isEmpty()) {
-        return gitErr("bad_args",
-            QStringLiteral("git_state: rename_sweep needs \"old\""));
-    }
-    const QString range = req.value("range").toString();
-    if (QJsonObject e = gitRangeRefusal(range); !e.isEmpty()) return e;
-    QStringList pathArgv;
-    QJsonObject pathErr;
-    if (!gitPathArgv(req, rootCanonical, pathArgv, pathErr)) return pathErr;
-    const bool skipVendored = pathArgv.isEmpty()
-        && !req.value(QStringLiteral("include_vendored")).toBool()
-        && marksVendored(rootCanonical);
-    if (skipVendored)
-        pathArgv << QStringLiteral(":(exclude,attr:linguist-vendored)");
-
-    const QString rev = range.isEmpty() ? QString() : GitWrap::rangeTip(range);
-    QStringList argv;
-    // -e keeps an `old` that starts with `-` from reading as an option.
-    argv << QStringLiteral("grep") << QStringLiteral("--no-color")
-         << QStringLiteral("-n") << QStringLiteral("-z")
-         << QStringLiteral("-I") << QStringLiteral("-F")
-         << QStringLiteral("-w") << QStringLiteral("-e") << old;
-    if (!rev.isEmpty()) argv << rev;
-    argv << QStringLiteral("--") << pathArgv;
-
-    GitWrap::Result g = GitWrap::run(rootCanonical, argv);
-    // ANTS-6835 — a sweep stopped at the wall budget keeps the hits git
-    // printed before it stopped, marked incomplete, with the next step.
-    const bool timedOut = g.started && g.timedOut;
-    if (!timedOut) {
-        if (const QJsonObject e = gitFailure(g, QStringLiteral("grep"),
-                {QStringLiteral("unable to resolve revision")}, true);
-            !e.isEmpty())
-            return e;
-    }
-
-    QByteArray bytes = g.stdoutBytes;
-    if (g.stdoutTruncated || timedOut) {   // drop a hit cut mid-line
-        const int nl = bytes.lastIndexOf('\n');
-        bytes.truncate(nl < 0 ? 0 : nl + 1);
-    }
-    QJsonArray hits;
-    QSet<QString> files;
-    for (const GitWrap::GrepHit &h : GitWrap::parseGrepZ(bytes, rev)) {
-        QJsonObject o;
-        o["path"] = h.path;
-        o["line"] = h.line;
-        o["text"] = h.text;
-        hits.append(o);
-        files.insert(h.path);
-    }
-    QJsonObject out;
-    out["ok"]  = true;
-    out["op"]  = QStringLiteral("rename_sweep");
-    out["old"] = old;
-    if (rev.isEmpty()) out["worktree"] = true;
-    else               out["rev"]      = rev;
-    out["hits"]  = hits;
-    out["files"] = files.size();
-    if (skipVendored) {
-        out["vendored_skipped"] = true;
-        out["vendored_hint"] = QStringLiteral(
-            "files .gitattributes marks linguist-vendored were not searched; "
-            "pass include_vendored:true to search them");
-    }
-    if (g.stdoutTruncated || timedOut) out["truncated"] = true;
-    if (timedOut) {
-        out["timed_out"] = true;
-        out["hint"] = QStringLiteral(
-            "git grep stopped at the %1 s wall budget, so these hits cover "
-            "only the files it reached; narrow the sweep with `path` or "
-            "`paths`, or retry once, since a cold disk cache makes the first "
-            "read of a large tree slow").arg(GitWrap::kWallBudgetMs / 1000);
-    }
-    return out;
-}
-}  // namespace rcdetail
 
 // ANTS-2129 — audit_falsepos_log: append a confirmed false positive to
 // <root>/.ants_review_falsepos.jsonl via the atomic O_APPEND in

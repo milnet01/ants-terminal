@@ -233,6 +233,9 @@ Listed only where behavior isn't obvious from the name.
   read tools; `projectFields`, universal since ANTS-4524 (read the
   predicate for the current allowlist — it grows a verb at a time, and a
   count stated here goes stale on the next addition). ANTS-1720.
+- `mcpquerymatch` (Qt6::Core) — `roadmap_query`'s text matcher
+  (`QueryMatcher`, `QueryMode`): substring, whole-word or regex, shared by
+  the `query`, section and body filters. ANTS-4367, ANTS-5104.
 - `mcpundeclaredargs` (Qt6::Core, `ants_core_lib`) — survey ledger of the
   argument names callers send that a verb does not declare. One JSONL line
   per call, names only, never values. `finishToolDispatch` writes it in a
@@ -298,8 +301,8 @@ Listed only where behavior isn't obvious from the name.
   Trust model:
   UID-scoped + 0700 perms + `lstat`-checked `S_ISSOCK`.
   **The class is split across `remotecontrol_*.cpp` translation units
-  (ANTS-3833, ANTS-3855, ANTS-4620, ANTS-4622), each with its own entry
-  below.** `src/remotecontrol.h` is unchanged; only the bodies were cut, and
+  (ANTS-3833, ANTS-3855, ANTS-4620, ANTS-4622, ANTS-7431), each with its own
+  entry below.** `src/remotecontrol.h` is unchanged; only the bodies were cut, and
   `remotecontrol.cpp` keeps the shared `rcdetail` helper pool.
   `CMakeLists.txt`'s `ANTS_RC_SOURCES_REL` names the TUs in slice order, and
   the `ANTS_RC_SOURCES` compile definition carries the same order to the test
@@ -339,13 +342,20 @@ Listed only where behavior isn't obvious from the name.
   citation / dedup checks, spec lint and conformance, and the per-project
   `.ants/project.json` settings verb.
 - `remotecontrol_feedback` — the cross-session feedback files (read and
-  write, through `feedbackstore`), spec-file writes, git status / log / diff plumbing, audit
-  false-positive bookkeeping, and the `caller_cwd` → project-root resolver
-  every verb depends on.
-- `remotecontrol_state` — session orientation and "where am I" state (git,
-  subsystem, audit, spec), the symbol-lookup verbs, and the per-session
-  advisory verbs (`invariant_check`, `task_priors`, `project_conventions`,
+  write, through `feedbackstore`) and the helpers that find them, spec-file
+  writes, and audit false-positive bookkeeping.
+- `remotecontrol_roots` — the `caller_cwd` → project-root resolvers every
+  verb depends on (`resolveRootCanonical`, `ants::resolveCallerCwdRoot`).
+- `remotecontrol_gitstate` — `git_state`: the op dispatch and the status /
+  log / diff / rename_sweep plumbing.
+- `remotecontrol_client` — the `--remote` command-line client
+  (`runClient`).
+- `remotecontrol_state` — session orientation and "where am I" state
+  (subsystem, audit, spec), and the per-session advisory verbs
+  (`invariant_check`, `task_priors`, `project_conventions`,
   `focused_test`).
+- `remotecontrol_symbols` — the symbol-lookup verbs (`find_definition`,
+  `find_caller`, `similar_code`).
 - `remotecontrol_review` — the AI-reviewer pipeline (partition, brief,
   dispatch, corroborate), plus `verify_changes` and `token_usage`.
 - `remotecontrol_coldeyes` — the cold-eyes document-review verbs, alongside
