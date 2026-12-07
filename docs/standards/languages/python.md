@@ -98,6 +98,17 @@ Python.
 - **Do not pessimise** (§6) — a comprehension over an append loop;
   `join()` over repeated string concatenation; generators where the
   whole list is never needed at once.
+- **Share the machine** (§6) — each spelled the capped way:
+  - `pytest -n 4`, or `-n auto --maxprocesses 4`. A bare `-n auto`
+    starts one worker per core, and each worker imports the whole
+    test tree.
+  - `ProcessPoolExecutor(max_workers=min(4, os.cpu_count() or 1))`.
+    Left empty, `max_workers` means one process per core.
+    `ThreadPoolExecutor` and `multiprocessing.Pool` take the same cap.
+  - `for line in f` or `f.read(1 << 20)` in a loop, not `f.read()`
+    on a file that can be large.
+  - In a helper with several commands, import a heavy library such as
+    `numpy`, `torch` or `PIL` inside the function that needs it.
 
 ## Tests
 

@@ -523,6 +523,25 @@ safe-API spelling both delegate to it. Copy the shape of `cpp.md` or
 - **State the cost where it is not obvious.** An operation that is
   fine for a hundred items and hopeless for a million should say
   so, next to the code, not in someone's memory.
+- **Share the machine.** Many sessions, test runs and the desktop
+  share one machine. Code that sizes itself to the whole machine
+  takes it from all of them. Helper scripts, tools and test setups
+  follow four rules:
+  - **Cap the workers at 4.** Never start one worker per core by
+    default: not a pool, not a test runner, not `make -j`. A run that
+    holds the machine alone may go higher (`CLAUDE.md` rule 17c).
+  - **Stream large data.** Read a large input in pieces. Keep only the
+    results you need, not every row on the way to a count.
+  - **A long-lived helper waits, it does not poll.** A tray, watcher or
+    server blocks on an event or sleeps between checks. It holds no
+    cache that grows without bound.
+  - **Use the GPU only when the task needs it**, and take the shared
+    GPU lock for a timed run (`know_how` topic
+    `shared-gpu-timed-run-lock`).
+
+  How to run heavy work at low priority is `CLAUDE.md` rule 17c.
+  Nothing checks these rules. `rg -n 'cpu_count|-n auto'` finds the
+  commonest breach.
 
 ## 7. Security
 
