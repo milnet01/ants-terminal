@@ -103765,7 +103765,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7095] **Split testauditengine.cpp's synthesize into its passes and mode branches.**
+- ✅ [ANTS-7095] **Split testauditengine.cpp's synthesize into its passes and mode branches.**
   Row 1029 of docs/reviews/close-findings-2026-11-06.md; too big for ANTS-6691.
   full-review-2026-12-03 (HEAD 6e46ef65): still holds — F425 —
   src/testauditengine.cpp:1924 — `synthesize` is about 383 lines, and a
@@ -143545,7 +143545,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-12-01 (ANTS-6854 spec pass).
   Lanes: auditengine.
 
-- 📋 [ANTS-7192] **The mcp_last_audit_summary fixture fixture_provenance.sarif and its FIXTURE_PROVENANCE_SARIF define are wired in CMakeLists.txt but read by no test.**
+- ✅ [ANTS-7192] **The mcp_last_audit_summary fixture fixture_provenance.sarif and its FIXTURE_PROVENANCE_SARIF define are wired in CMakeLists.txt but read by no test.**
   Found 2026-12-01 in the ANTS-6854 pass over ANTS-1576's spec: the planned reader test Ants1576ReaderScrapesProvenance was never built, so tests/features/mcp_last_audit_summary/fixture_provenance.sarif and the FIXTURE_PROVENANCE_SARIF compile definition in CMakeLists.txt have no reader. Either write the test (summariseSarif on the fixture yields branch local/test, commit abc1234) or delete the fixture and the define.
   Review type: Test. (Labelled in the full review of 2026-12-03.)
   **Layman:** A test file was prepared for a check that was never written, so it sits unused.
