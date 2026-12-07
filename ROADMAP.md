@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7873 -->
+<!-- ants-roadmap-id-high-water: ANTS=7875 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -95359,6 +95359,40 @@ measured Ants adding about 5,250 tokens to every request.
   **Layman:** Two small upgrades to code-inspection tools that reviewers asked for.
   Kind: enhancement.
   Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
+
+- 📋 [ANTS-7874] **changelog_query lint with since checks cited_not_shipped in every released section in the window, not only [Unreleased].**
+  Reported by OneUp 2026-12-07 (inbox 2998). ONEUP-0112 is 🚧 in the
+  store but cited three times under ## [2.1.0]. review-ledger runs
+  changelog_query mode:"lint" release:true with since set, and the
+  skill says that reports cited_not_shipped. It does not:
+  releaseLint checks cited_not_shipped only in the one section that
+  version picks (empty = [Unreleased]); since only widens
+  shipped_not_cited. Reproduced: since:"2020-01-01" gives 0
+  cited_not_shipped; version:"2.1.0" gives 3 (lines 391, 394, 397).
+  Fix: with since set and no version, check every section whose date
+  is on or after since, plus [Unreleased].
+  Hot reload: a verb reply change; reaches clients on the next
+  ants-mcpd rebuild and reconnect, no relaunch.
+  **Layman:** The release check missed a feature the changelog calls released while the roadmap still says in progress, because it only looked at the newest section.
+  Kind: fix.
+  Source: OneUp-feedback-2026-12-07.
+  Lanes: mcp-roadmap-verbs.
+
+- 📋 [ANTS-7875] **doc_lint names the fix when doc_facts reports version_unavailable.**
+  Reported by OneUp 2026-12-07 (inbox 2998): version_unavailable on
+  every path. Working as designed: OneUp's version lives in
+  oneup/__init__.py (APP_VERSION), with no .claude/bump.json, no
+  CMakeLists.txt and no [project].version in pyproject.toml, so
+  docLintProjectVersion finds nothing and reports itself unavailable
+  rather than guessing. The reply gives no next step, so the session
+  checked by hand. Fix: when version_unavailable is true, add a hint
+  naming .claude/bump.json's version_source and version_pattern.
+  Hot reload: a verb reply field; reaches clients on the next
+  ants-mcpd rebuild and reconnect, no relaunch.
+  **Layman:** When the document checker cannot find a project's version, it should say which settings file to add, instead of only saying it could not.
+  Kind: enhancement.
+  Source: OneUp-feedback-2026-12-07.
+  Lanes: mcp-roadmap-verbs.
 
 ### Ants MCP verb gaps found during the 2026-11-06 codebase review
 
