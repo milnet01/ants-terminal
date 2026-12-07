@@ -220,6 +220,16 @@ int trailerLine(const BulletRecord &rec, QLatin1String label) {
     return line;
 }
 
+// ANTS-7415 — the one write to an item's body after makeItem() built it: a
+// fenced block at section level that directly follows the item joins it. The
+// fence goes in verbatim, since makeItem()'s link and trailer handling ran on
+// the bullet before the walk reached the fence.
+void appendFenceToItem(PlannedItem &owner, const QString &fence, int fenceLastLine) {
+    owner.body.append(QLatin1Char('\n'));
+    owner.body.append(fence);
+    owner.lastLine = fenceLastLine;
+}
+
 // One reader record as migration will file it. § 2.1.1 accounts for the fields
 // left empty; the notes this raises are § 2.10's.
 PlannedItem makeItem(const BulletRecord &rec, const QString &sectionSlug,
@@ -828,10 +838,7 @@ void walkSource(const Source &src, const SourceCtx &ctx, MigrationPlan &plan,
                 for (int k = ln; k <= end; ++k) addIntroLine(k);
             } else if (b.lastItemIndex >= 0 &&
                        onlyBlankBetween(plan.items.at(b.lastItemIndex).lastLine, ln)) {
-                PlannedItem &owner = plan.items[b.lastItemIndex];
-                owner.body.append(QLatin1Char('\n'));
-                owner.body.append(verbatim(ln, end));
-                owner.lastLine = end;
+                appendFenceToItem(plan.items[b.lastItemIndex], verbatim(ln, end), end);
             } else {
                 // Separated from the item by other content, so extending that
                 // item's span would make INV-11 overlap rather than partition.

@@ -294,3 +294,10 @@ generated-file notice from its first commit. The reply carries
   which also notes `ambiguous_rematch`, is no longer named like a pure
   lookup, and source-drift detection calls `RoadmapRender::withoutStop()`
   rather than the Layman helper.
+
+## ANTS-7415 — each migrate step has one owner
+
+- **`Ants7415PipelineAndBusyRefusalHaveOneOwner`** — a source scrape:
+  discovery, the id-format read and the path check each appear once in
+  `roadmapmigrateverb.cpp` (`discoverAndPlan()`); `roadmap_busy` is built
+  only by `mcp::roadmapBusy()`; `walkSource()` writes no item body itself.

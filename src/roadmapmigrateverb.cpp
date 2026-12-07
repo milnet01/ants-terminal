@@ -326,6 +326,52 @@ QString discoveryRefusalCode(const QString &findRoadmapsCode) {
     return findRoadmapsCode;   // case_ambiguous, not_utf8, too_large — no canonical twin
 }
 
+// ANTS-7415 — run() steps 3-4a, which loadInOpenTransaction() runs too.
+struct PlannedRoot {
+    RoadmapMigrate::MigrationPlan plan;
+    RoadmapParse::IdFormat idFormat;
+};
+
+// nullopt when discovery fails, with the canonical refusal code in *code and
+// findRoadmaps()' own in *discErr.
+std::optional<PlannedRoot> discoverAndPlan(const QString &projectRoot,
+                                           const QString &name, const QString &slug,
+                                           QString *code, QString *discErr) {
+    // 3 — discovery. Reads only under the resolved root and <root>/docs/roadmap/
+    // (ANTS-3757 § 2.2); this verb passes the root and reads nothing itself.
+    const auto disc = RoadmapMigrate::findRoadmaps(projectRoot, discErr);
+    if (!disc) {
+        *code = discoveryRefusalCode(*discErr);
+        return std::nullopt;
+    }
+
+    // 3a — ANTS-3771. The project's DECLARED id format, loaded ONCE here and
+    // handed to both halves: the read half classifies parsed-vs-quarantined
+    // against it (§ 2.4) and the load half allocates under its `prefix`
+    // (§ 2.3). This is the impure side, which is where a filesystem read
+    // belongs — planFrom() is pure (ANTS-3757 INV-9) and the loader's library
+    // cannot see ProjectSettings at all.
+    const RoadmapParse::IdFormat idFormat = ProjectSettings::idFormatFor(projectRoot);
+
+    // 4 — the plan. Pure: no filesystem, no clock, no id counter. Cannot fail.
+    PlannedRoot out{RoadmapMigrate::planFrom(*disc, name, slug, idFormat), idFormat};
+
+    // 4a — ANTS-4065 § 2.5. Separate from planFrom() because resolving a cited
+    // path reads the filesystem and planFrom() is pure (ANTS-3757 INV-9). Never
+    // a refusal: a roadmap legitimately cites files that have since moved,
+    // shipped or been archived, so this annotates and moves on.
+    RoadmapMigrate::validatePaths(out.plan, projectRoot);
+    return out;
+}
+
+// ANTS-7415 — the refusal both writer-hold checks give when another call holds
+// the root whose rows this call would change.
+QJsonObject rootBusyRefusal(const QString &root) {
+    return mcp::roadmapBusy(
+        QStringLiteral("roadmap_migrate: \"%1\" is being written by another "
+                       "call; retry shortly").arg(root));
+}
+
 // run(), deregister() and reroot() each open the verb's OWN Access::Bulk
 // connection for the duration of one call (§ 2.2) — never RemoteControl's
 // process-owned Interactive one. `store` is the caller's local, so
@@ -694,34 +740,17 @@ QJsonObject RoadmapMigrateVerb::run(const QString &storePath, const Request &req
                                     "only [a-z0-9-]").arg(slug));
     }
 
-    // 3 — discovery. Reads only under the resolved root and <root>/docs/roadmap/
-    // (ANTS-3757 § 2.2); this verb passes the root and reads nothing itself.
-    QString discErr;
-    const auto disc = RoadmapMigrate::findRoadmaps(req.projectRoot, &discErr);
-    if (!disc) {
-        const QString code = discoveryRefusalCode(discErr);
-        return mcp::refusal(code, QStringLiteral("roadmap_migrate: no usable roadmap "
-                                          "under \"%1\" (%2)")
-                               .arg(req.projectRoot, discErr));
+    // 3-4a — discovery, the declared id format, the plan and the cited-path
+    // check, in discoverAndPlan().
+    QString discCode, discErr;
+    auto planned = discoverAndPlan(req.projectRoot, name, slug, &discCode, &discErr);
+    if (!planned) {
+        return mcp::refusal(discCode, QStringLiteral("roadmap_migrate: no usable roadmap "
+                                              "under \"%1\" (%2)")
+                                   .arg(req.projectRoot, discErr));
     }
-
-    // 3a — ANTS-3771. The project's DECLARED id format, loaded ONCE here and
-    // handed to both halves: the read half classifies parsed-vs-quarantined
-    // against it (§ 2.4) and the load half allocates under its `prefix`
-    // (§ 2.3). This is the impure side, which is where a filesystem read
-    // belongs — planFrom() is pure (ANTS-3757 INV-9) and the loader's library
-    // cannot see ProjectSettings at all.
-    const RoadmapParse::IdFormat idFormat =
-        ProjectSettings::idFormatFor(req.projectRoot);
-
-    // 4 — the plan. Pure: no filesystem, no clock, no id counter. Cannot fail.
-    auto plan = RoadmapMigrate::planFrom(*disc, name, slug, idFormat);
-
-    // 4a — ANTS-4065 § 2.5. Separate from planFrom() because resolving a cited
-    // path reads the filesystem and planFrom() is pure (ANTS-3757 INV-9). Never
-    // a refusal: a roadmap legitimately cites files that have since moved,
-    // shipped or been archived, so this annotates and moves on.
-    RoadmapMigrate::validatePaths(plan, req.projectRoot);
+    auto &plan = planned->plan;
+    const RoadmapParse::IdFormat &idFormat = planned->idFormat;
 
     // 5 — the verb's OWN connection (openBulkStore()). load() refuses the
     // process-owned Interactive one outright (ANTS-3765 INV-12), and this
@@ -1082,21 +1111,15 @@ RoadmapMigrateVerb::loadInOpenTransaction(RoadmapStore &store,
     InTransactionLoad out;
 
     QString discErr;
-    const auto disc = RoadmapMigrate::findRoadmaps(projectRoot, &discErr);
-    if (!disc) {
+    auto planned = discoverAndPlan(projectRoot, name, exportSlug, &out.code, &discErr);
+    if (!planned) {
         // run()'s canonical code, leading the message (ANTS-6649).
-        out.code  = discoveryRefusalCode(discErr);
         out.error = QStringLiteral("%1: no usable roadmap under \"%2\" (%3)")
                         .arg(out.code, projectRoot, discErr);
         return out;
     }
-
-    // The project's DECLARED id format, as run() step 3a loads it and for the
-    // same reason: the read half classifies parsed-vs-quarantined against it,
-    // and the load half allocates under its prefix.
-    const RoadmapParse::IdFormat idFormat = ProjectSettings::idFormatFor(projectRoot);
-    auto plan = RoadmapMigrate::planFrom(*disc, name, exportSlug, idFormat);
-    RoadmapMigrate::validatePaths(plan, projectRoot);
+    auto &plan = planned->plan;
+    const RoadmapParse::IdFormat &idFormat = planned->idFormat;
 
     for (const auto &it : plan.items) {
         ++out.bulletsTotal;
@@ -1259,13 +1282,8 @@ QJsonObject RoadmapMigrateVerb::deregister(const QString &storePath,
 
     // ANTS-5086 — hold the root whose rows go, not the caller's (ANTS-2132
     // § 2.10). The handler owns the hold and releases it after this returns.
-    if (req.holdRoot && !req.holdRoot(row->root)) {
-        QJsonObject e = mcp::refusal(QStringLiteral("roadmap_busy"),
-            QStringLiteral("roadmap_migrate: \"%1\" is being written by another "
-                           "call; retry shortly").arg(row->root));
-        e[QStringLiteral("retry_after_ms")] = 250;
-        return e;
-    }
+    if (req.holdRoot && !req.holdRoot(row->root))
+        return rootBusyRefusal(row->root);
 
     RoadmapStore::DeregisterCounts counts;
     const QString stamp = req.deregisteredAt.isEmpty()
@@ -1362,13 +1380,8 @@ QJsonObject RoadmapMigrateVerb::reroot(const QString &storePath, const RerootReq
         env[QStringLiteral("would_reroot")] = true;
         return env;
     }
-    if (req.holdRoot && !req.holdRoot(row->root)) {
-        QJsonObject e = mcp::refusal(QStringLiteral("roadmap_busy"),
-            QStringLiteral("roadmap_migrate: \"%1\" is being written by another "
-                           "call; retry shortly").arg(row->root));
-        e[QStringLiteral("retry_after_ms")] = 250;
-        return e;
-    }
+    if (req.holdRoot && !req.holdRoot(row->root))
+        return rootBusyRefusal(row->root);
     if (!store.setProjectRoot(row->projectId, req.newRoot, &err))
         return mcp::refusal(QStringLiteral("store_failed"),
                      QStringLiteral("roadmap_migrate: reroot failed: %1").arg(err));

@@ -2622,3 +2622,26 @@ TEST(RoadmapMigrateVerb, Ants7456NamesSayWhatTheyDo) {
     EXPECT_FALSE(load.contains(QStringLiteral("weakKeyCandidates =")));
     EXPECT_FALSE(load.contains(QStringLiteral("laymanForStore")));
 }
+
+// ANTS-7415 — run() and loadInOpenTransaction() share one discover-and-plan
+// step; the roadmap_busy refusal has one builder; walkSource's late append to
+// an item body is one named step.
+TEST(RoadmapMigrateVerb, Ants7415PipelineAndBusyRefusalHaveOneOwner) {
+    const QString verb = srcText("roadmapmigrateverb.cpp");
+    ASSERT_FALSE(verb.isEmpty());
+    for (const char *step : {"RoadmapMigrate::findRoadmaps(", "ProjectSettings::idFormatFor(",
+                             "RoadmapMigrate::validatePaths("})
+        EXPECT_EQ(verb.count(QLatin1String(step)), 1) << step;
+
+    const QString busy = verb + srcText("remotecontrol_roadmap_migrate.cpp")
+                       + srcText("mcprefusal.h");
+    EXPECT_EQ(busy.count(QStringLiteral("QStringLiteral(\"roadmap_busy\")")), 1);
+
+    // walkSource() itself writes no item body; appendFenceToItem() does.
+    const QString walk = srcText("roadmapmigrate.cpp");
+    const qsizetype from = walk.indexOf(QStringLiteral("\nvoid walkSource("));
+    ASSERT_GE(from, 0);
+    const qsizetype to = walk.indexOf(QStringLiteral("\n}\n"), from);
+    ASSERT_GT(to, from);
+    EXPECT_FALSE(walk.mid(from, to - from).contains(QStringLiteral("body.append(")));
+}

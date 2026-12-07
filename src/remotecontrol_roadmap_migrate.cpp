@@ -478,14 +478,9 @@ QString RemoteControl::roadmapWriterRoot(const QString &callerCwd) {
 }
 
 QJsonObject RemoteControl::roadmapBusyRefusal(const QString &verb) {
-    QJsonObject e;
-    e[QStringLiteral("ok")]    = false;
-    e[QStringLiteral("code")]  = QStringLiteral("roadmap_busy");
-    e[QStringLiteral("error")] =
+    return mcp::roadmapBusy(
         QStringLiteral("%1: this project's roadmap is being migrated or written "
-                       "by another call; retry shortly").arg(verb);
-    e[QStringLiteral("retry_after_ms")] = 250;
-    return e;
+                       "by another call; retry shortly").arg(verb));
 }
 
 RemoteControl::RoadmapWriteHold::RoadmapWriteHold(const QString &callerCwd)
