@@ -579,3 +579,14 @@ TEST(McpFocusedTest, Ants6257CtestUnrecognisedCarriesTail) {
     EXPECT_TRUE(out.value("output_tail").toString().contains("no tests here, only this line"))
         << dump(out);
 }
+
+// ANTS-7433 — the 0-match safety net (INV-11) and its reply fields are written
+// once and shared by the ctest path and every other runner.
+TEST(McpFocusedTest, Ants7433ZeroMatchNetWrittenOnce) {
+    const std::string rcCpp = ants_test::slurpRemoteControl();
+    EXPECT_EQ(ants_test::countOccurrences(rcCpp, "\"selection matched 0 tests\""), 1u);
+    EXPECT_EQ(ants_test::countOccurrences(rcCpp, "runWithZeroMatchNet("), 3u)
+        << "one definition and two callers";
+    EXPECT_EQ(ants_test::countOccurrences(rcCpp, "noteDowngrade("), 3u)
+        << "one definition and two callers";
+}

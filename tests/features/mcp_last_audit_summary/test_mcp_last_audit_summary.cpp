@@ -905,6 +905,15 @@ TEST(Ants1625, HelperDeclaredInRemoteControl) {
     EXPECT_EQ(0, expect_failures());
 }
 
+// ANTS-7433 — the newest file is always inside the recency window, so the
+// picker has no "no candidate in the window" branch to fall back through.
+TEST(Ants1625, Ants7433NoUnreachableNoCandidateBranch) {
+    const std::string body = ants_test::slurpFunctionBody(
+        ants_test::slurpRemoteControl(), "static ForeignPick pickForeignReport(");
+    ASSERT_FALSE(body.empty());
+    EXPECT_EQ(body.find("if (!best)"), std::string::npos);
+}
+
 TEST(Ants1625, PickBasisWiredInHandler) {
     expect_reset();
     // INV-2 — `pick_basis` envelope wiring.

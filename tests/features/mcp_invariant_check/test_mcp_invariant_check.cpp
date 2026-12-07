@@ -82,10 +82,16 @@ TEST(McpInvariantCheck, WiringContract) {
            "cmdInvariantCheck must refuse missing/empty files with "
            "code:bad_files");
 
-    // INV-4 — directory walk via QDir + ANTS-*.md filter.
-    expect(contains(body, "QDir"),
+    // INV-4 — directory walk via QDir + ANTS-*.md filter. ANTS-7433 — the
+    // walk is scanSpecDir, which the verb reaches through matchInvariantSpecs.
+    const std::string walk =
+        ants_test::slurpFunctionBody(rcCpp, "void scanSpecDir(");
+    expect(contains(body, "matchInvariantSpecs("),
+           "INV-4",
+           "cmdInvariantCheck must match specs through matchInvariantSpecs");
+    expect(contains(walk, "QDir"),
            "INV-4a",
-           "cmdInvariantCheck must iterate via QDir");
+           "scanSpecDir must iterate via QDir");
     // ANTS-4376 — this assertion used to REQUIRE the `ANTS-*.md` glob, which
     // pinned the defect: the verb saw nothing on any project whose id prefix
     // is not ANTS (LottoTracker 0 specs scanned where spec_query lists 8,
@@ -101,7 +107,7 @@ TEST(McpInvariantCheck, WiringContract) {
            "rather than hard-coding docs/specs");
 
     // INV-5 — shared parser delegation.
-    expect(contains(body, "parseSpecBody"),
+    expect(contains(walk, "parseSpecBody"),
            "INV-5",
            "cmdInvariantCheck must delegate parsing to the shared "
            "parseSpecBody helper (single-source the parser)");
@@ -870,4 +876,21 @@ TEST(McpInvariantCheck, Ants6498OversizedSpecIsSkipped) {
     ASSERT_EQ(env.value("matched_count").toInt(), 1) << QJsonDocument(env).toJson().toStdString();
     EXPECT_TRUE(env.value("matched_specs").toArray().at(0).toObject()
                     .value("path").toString().contains(QStringLiteral("ANTS-9001")));
+}
+
+
+// ANTS-7433 — each pass returns its own result: the suffix fallback is a
+// function returning what it matched, not a lambda that silently replaces the
+// first pass's list through a captured reference.
+TEST(McpInvariantCheck, Ants7433FallbackReturnsItsOwnMatches) {
+    const std::string rcCpp = ants_test::slurpRemoteControl();
+    const std::string fallback = ants_test::slurpFunctionBody(
+        rcCpp, "SuffixFallback suffixFallback(");
+    ASSERT_FALSE(fallback.empty()) << "suffixFallback missing";
+    EXPECT_EQ(fallback.find("[&]"), std::string::npos)
+        << "suffixFallback must not capture by reference";
+    const std::string match = ants_test::slurpFunctionBody(
+        rcCpp, "InvariantMatches matchInvariantSpecs(");
+    EXPECT_NE(match.find("suffixFallback("), std::string::npos);
+    EXPECT_NE(match.find("nearMissSpecs("), std::string::npos);
 }

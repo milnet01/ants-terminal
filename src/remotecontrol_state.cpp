@@ -37,6 +37,7 @@
 #include <QScopedValueRollback>
 #include <QThread>
 #include <algorithm>
+#include <vector>
 #include "build_info.h"
 #include "hostexec.h"   // ANTS-5527 — tools run on the host inside a Flatpak
 #include <unistd.h>
@@ -592,8 +593,9 @@ static ForeignPick pickForeignReport(const QDir &cacheDir, const QString &glob) 
         qint64  size    = 0;
         bool    narrow  = false;
     };
-    QList<Cand> cands;
-    qint64 newestMs = 0;
+    std::vector<Cand> cands;
+    cands.reserve(size_t(ns.size()));
+    std::size_t newest = 0;   // the lex-max-name newest file
     for (const QString &n : ns) {
         const QFileInfo fi(cacheDir.absoluteFilePath(n));
         Cand c;
@@ -605,51 +607,35 @@ static ForeignPick pickForeignReport(const QDir &cacheDir, const QString &glob) 
         // `scope == "narrow"` reads as the picker preferred broader
         // already and the chosen file still looks narrow.
         c.narrow = hasNarrowReportSuffix(n);
-        cands.append(c);
-        if (c.mtimeMs > newestMs) newestMs = c.mtimeMs;
+        cands.push_back(c);
+        const Cand &top = cands[newest];
+        if (c.mtimeMs > top.mtimeMs || (c.mtimeMs == top.mtimeMs && c.name > top.name))
+            newest = cands.size() - 1;
     }
 
     constexpr qint64 kRecencyWindowMs = 24LL * 60LL * 60LL * 1000LL;
-    const qint64 minMs = newestMs - kRecencyWindowMs;
+    const qint64 minMs = cands[newest].mtimeMs - kRecencyWindowMs;
 
-    // Locate the lex-max-name newest file (matches the legacy picker
-    // behaviour: when no broader candidate is in-window, we surface
-    // this entry with basis == "newest").
-    QString newestName;
-    for (const Cand &c : cands) {
-        if (c.mtimeMs != newestMs) continue;
-        if (newestName.isEmpty() || c.name > newestName) newestName = c.name;
-    }
-
-    // Among in-window candidates, prefer non-narrow then larger size;
-    // tiebreak lex-max name.
-    const Cand *best = nullptr;
-    for (const Cand &c : cands) {
+    // Among in-window candidates, prefer non-narrow, then larger size, then
+    // the lex-max name. The newest file is always in the window, so it seeds
+    // the search; a pick equal to it has basis "newest".
+    std::size_t best = newest;
+    for (std::size_t i = 0; i < cands.size(); ++i) {
+        const Cand &c = cands[i];
+        const Cand &b = cands[best];
         if (c.mtimeMs < minMs) continue;
-        if (!best) { best = &c; continue; }
-        // non-narrow beats narrow
-        if (c.narrow != best->narrow) {
-            if (!c.narrow) best = &c;
+        if (c.narrow != b.narrow) {
+            if (!c.narrow) best = i;
             continue;
         }
-        // same narrowness: larger size wins
-        if (c.size != best->size) {
-            if (c.size > best->size) best = &c;
+        if (c.size != b.size) {
+            if (c.size > b.size) best = i;
             continue;
         }
-        // size tie: lex-max name wins (matches legacy ordering)
-        if (c.name > best->name) best = &c;
+        if (c.name > b.name) best = i;
     }
-    if (!best) {
-        // No candidate inside the window (only possible if the file
-        // mtimes span > 24h AND only one file is the newest). Fall
-        // back to the legacy newest.
-        out.name  = std::move(newestName);
-        out.basis = QStringLiteral("newest");
-        return out;
-    }
-    out.name  = best->name;
-    out.basis = (best->name == newestName)
+    out.name  = cands[best].name;
+    out.basis = (best == newest)
         ? QStringLiteral("newest")
         : QStringLiteral("broadest_in_recency_window");
     return out;
@@ -2600,16 +2586,335 @@ static bool isDecisionsIndex(const QString &fname) {
     return fname.compare(QStringLiteral("README.md"), Qt::CaseInsensitive) == 0;
 }
 
+namespace rcdetail {
+namespace {
+
+// What one pass over the spec folders found for one set of search terms.
+struct SpecScanResult {
+    QJsonArray matched;
+    int specsScanned = 0;
+    int phasesScanned = 0;
+    int decisionsScanned = 0;   // ANTS-5513
+    int total() const { return specsScanned + phasesScanned + decisionsScanned; }
+};
+
+// Where invariant_check looks, and whether its matches carry invariant bodies.
+struct SpecScanScope {
+    QString root;
+    QString specsDir;
+    bool wantBodies = false;
+};
+
+QString decisionsDir() { return QStringLiteral("docs/decisions"); }
+
+// Each spec in one folder whose text holds any of `terms`, appended to
+// `matched`; `counter` counts the files read.
+void scanSpecDir(const SpecScanScope &scope, const QString &dirRel,
+                 const QString &glob, const QStringList &terms,
+                 QJsonArray &matched, int &counter) {
+    const QString absDir = scope.root + QLatin1Char('/') + dirRel;
+    QDir dir(absDir);
+    if (!dir.exists()) return;
+    const QStringList files =
+        dir.entryList({glob}, QDir::Files | QDir::Readable, QDir::Name);
+    for (const QString &fname : files) {
+        if (dirRel == decisionsDir() && isDecisionsIndex(fname)) continue;
+        ++counter;
+        QFile f(absDir + QLatin1Char('/') + fname);
+        QString text;
+        if (!f.open(QIODevice::ReadOnly | QIODevice::Text) || !readSpecFile(f, text))
+            continue;
+        f.close();
+        QStringList hits;
+        for (const QString &needle : terms) {
+            if (text.contains(needle, Qt::CaseSensitive)) {
+                if (!hits.contains(needle)) hits.append(needle);
+            }
+        }
+        if (hits.isEmpty()) continue;
+        const QJsonObject parsed = SpecParse::parseSpecBody(text);
+        const QJsonArray invs =
+            parsed.value(QStringLiteral("invariants")).toArray();
+        // ID = filename stem (ANTS-NNNN or phase_<NN>_<topic>).
+        QString sid = fname;
+        if (sid.endsWith(QStringLiteral(".md"))) sid.chop(3);
+        QJsonObject entry;
+        entry["id"]    = sid;
+        entry["path"]  = dirRel + QLatin1Char('/') + fname;
+        entry["title"] = parsed.value(QStringLiteral("title"));
+        QJsonArray hitArr;
+        for (const QString &h : hits) hitArr.append(h);
+        entry["matched_terms"] = hitArr;
+        if (scope.wantBodies) entry["invariants"] = invs;   // ANTS-3699
+        entry["invariants_count"] = invs.size();
+        matched.append(entry);
+    }
+}
+
+// ANTS-1880 — one pass over docs/specs/ (or the project's specs_dir),
+// docs/phases/ (phase_<NN>_<topic>) and docs/decisions/, merged into one
+// list. It returns its matches and counts rather than writing shared state,
+// so the fallback (ANTS-4644) and near-miss (ANTS-4566) passes cannot disturb
+// the first pass's answer.
+//
+// ANTS-4376 — the specs glob was once hard-coded `ANTS-*.md`, so the verb
+// saw NOTHING on any project whose id prefix is not ANTS, and `matched_count:0`
+// with `ok:true` read as "no spec governs these files". Scan every `*.md` in
+// the specs folder, as spec_query does.
+SpecScanResult scanSpecs(const SpecScanScope &scope, const QStringList &terms) {
+    SpecScanResult r;
+    scanSpecDir(scope, scope.specsDir, QStringLiteral("*.md"), terms, r.matched,
+                r.specsScanned);
+    scanSpecDir(scope, QStringLiteral("docs/phases"), QStringLiteral("phase_*.md"),
+                terms, r.matched, r.phasesScanned);
+    scanSpecDir(scope, decisionsDir(), QStringLiteral("*.md"), terms, r.matched,
+                r.decisionsScanned);
+    return r;
+}
+
+// A queried path with leading components stripped. `basename` marks the bare
+// filename, the last and least specific form.
+struct PathSuffix {
+    QString form;
+    QString original;
+    bool basename = false;
+};
+
+// Each path's suffixes, path by path, longest first.
+QList<PathSuffix> pathSuffixes(const QStringList &needles) {
+    QList<PathSuffix> out;
+    for (const QString &n : needles) {
+        const QStringList parts = n.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+        for (int i = 1; i < parts.size(); ++i)
+            out.append({QStringList(parts.mid(i)).join(QLatin1Char('/')), n,
+                        i == parts.size() - 1});
+    }
+    return out;
+}
+
+// What the suffix fallback found: the specs, the tier that found them
+// ("path_suffix" or "basename"; empty when none did) and, per queried path,
+// the form that matched.
+struct SuffixFallback {
+    QJsonArray matched;
+    QString kind;
+    QJsonObject matchedAs;
+};
+
+// ANTS-4644 — a spec cites a module the way a HUMAN writes it, so the
+// project-relative form this verb's description prescribes is often the one
+// form that matches nothing (ANTS-2161's spec cites `projectsettings.cpp` and
+// is invisible to a query for `src/projectsettings.cpp`). A zero beside
+// `specs_scanned:247` reads as a definitive "nothing governs this file".
+//
+// So on a zero that DID look, retry with the path's suffixes, longest first.
+// The bare basename is its own tier and runs only when every fuller form has
+// failed, because it is the tier that can collide (two `auth.py` in one
+// repo); `matched_as` names the form that matched, so a rescued hit never
+// passes for a direct one.
+SuffixFallback suffixFallback(const SpecScanScope &scope, const QStringList &needles) {
+    const QList<PathSuffix> suffixes = pathSuffixes(needles);
+    for (const bool basenameTier : {false, true}) {
+        QStringList forms;
+        for (const PathSuffix &s : suffixes)
+            if (s.basename == basenameTier && !forms.contains(s.form))
+                forms.append(s.form);
+        if (forms.isEmpty()) continue;
+        SuffixFallback fb;
+        fb.matched = scanSpecs(scope, forms).matched;
+        if (fb.matched.isEmpty()) continue;
+        fb.kind = basenameTier ? QStringLiteral("basename")
+                               : QStringLiteral("path_suffix");
+        QStringList hitForms;
+        for (const QJsonValue &v : std::as_const(fb.matched))
+            for (const QJsonValue &t :
+                 v.toObject().value(QStringLiteral("matched_terms")).toArray())
+                hitForms.append(t.toString());
+        // Suffixes run longest first, so the first hit per queried path is
+        // the most specific form that worked.
+        for (const PathSuffix &s : suffixes) {
+            if (s.basename != basenameTier || !hitForms.contains(s.form)) continue;
+            if (!fb.matchedAs.contains(s.original)) fb.matchedAs[s.original] = s.form;
+        }
+        return fb;
+    }
+    return {};
+}
+
+// ANTS-4566 — the NEAR MISS. The fallback fires only on a zero, so a query
+// that matched ONE spec on an incidental full-path mention never learns that
+// the spec GOVERNING the file cites it by basename. An empty result prompts a
+// second look; a confident single result does not.
+//
+// REPORTED, never merged into matched_specs: a shorter form collides (two
+// `auth.py` in one repo), so promoting it would trade a silent miss for a
+// silent wrong answer.
+QJsonArray nearMissSpecs(const SpecScanScope &scope, const QStringList &needles,
+                         const QJsonArray &matched) {
+    QStringList alreadyIds;
+    for (const QJsonValue &v : matched)
+        alreadyIds.append(v.toObject().value(QStringLiteral("id")).toString());
+    QStringList shortForms;
+    for (const PathSuffix &s : pathSuffixes(needles))
+        if (!shortForms.contains(s.form)) shortForms.append(s.form);
+    QJsonArray nearMiss;
+    if (shortForms.isEmpty()) return nearMiss;
+    const QJsonArray shorterHits = scanSpecs(scope, shortForms).matched;
+    for (const QJsonValue &v : shorterHits) {
+        const QJsonObject o = v.toObject();
+        if (alreadyIds.contains(o.value(QStringLiteral("id")).toString()))
+            continue;
+        QJsonObject e;
+        for (const char *key : {"id", "path", "title", "matched_terms", "invariants_count"})
+            e[QLatin1String(key)] = o.value(QLatin1String(key));
+        nearMiss.append(e);
+    }
+    return nearMiss;
+}
+
+// ANTS-4376 / ANTS-4374 — a scan that read NO specs must not answer in the
+// shape of a scan that read specs and matched nothing. Marks `result` and
+// returns the hint saying what was looked at.
+QString noteScannedNothing(QJsonObject &result, const SpecScanScope &scope) {
+    const QString &specsDir = scope.specsDir;
+    result["scanned_nothing"] = true;
+    result["specs_dir"]       = specsDir;
+    const bool specsDirExists =
+        QDir(scope.root + QLatin1Char('/') + specsDir).exists();
+    // ANTS-6332 — specs_dir is right in a linked worktree whose branch lacks
+    // the specs, so the hint must point at the checkout that has them.
+    const QString mainCheckout = rcLinkedMainCheckout(scope.root);   // ANTS-7005
+    if (!specsDirExists && !mainCheckout.isEmpty()
+        && QDir(mainCheckout + QLatin1Char('/') + specsDir).exists()) {
+        result["main_checkout"] = mainCheckout;
+        return QStringLiteral(
+            "no spec files were read: this linked worktree's branch has no %1. "
+            "The main checkout at %2 has it; pass that as caller_cwd.")
+            .arg(specsDir, mainCheckout);
+    }
+    return specsDirExists
+        ? QStringLiteral("no spec files were read: %1 exists but holds no "
+                         "*.md. matched_count:0 here means NOTHING WAS "
+                         "LOOKED AT, not that no spec governs these files.")
+              .arg(specsDir)
+        : QStringLiteral("no spec files were read: %1 does not exist. Set "
+                         "`specs_dir` in .ants/project.json if this "
+                         "project keeps specs elsewhere.").arg(specsDir);
+}
+
+// ANTS-4566 — basename_matches is emitted only when non-empty: its absence
+// means "no spec cites these files by a shorter form". ANTS-5270 — with no
+// spec scanned the rows can only be phase documents and ADRs (sixteen
+// incidental `renderer.h` mentions on Vestige), so keep the count and the
+// route, not the rows.
+void addBasenameMatches(QJsonObject &result, const QJsonArray &nearMiss,
+                        int specsScanned) {
+    if (nearMiss.isEmpty()) return;
+    result["basename_matches_count"] = nearMiss.size();
+    if (specsScanned == 0) {
+        result["basename_matches_hint"] = QStringLiteral(
+            "no spec was scanned: these are phase documents or ADRs naming a "
+            "shorter form of the path. Rows omitted; search the basename with "
+            "workspace_search.");
+        return;
+    }
+    result["basename_matches"]      = nearMiss;
+    result["basename_matches_hint"] = QStringLiteral(
+        "these specs cite a file by a SHORTER form (basename or path "
+        "suffix), so matched_specs missed them; the governing spec is "
+        "often here. Never merged: a short form can name a like-named "
+        "module.");
+}
+
+// What invariant_check found, ready to be put into words.
+struct InvariantMatches {
+    SpecScanResult first;     // the pass over the paths as given
+    SuffixFallback fallback;  // ANTS-4644, on a zero only
+    QJsonArray matched;       // first.matched, or the fallback's on a zero
+    QJsonArray nearMiss;      // ANTS-4566, on a non-zero only
+};
+
+InvariantMatches matchInvariantSpecs(const SpecScanScope &scope,
+                                     const QStringList &needles) {
+    InvariantMatches m;
+    m.first = scanSpecs(scope, needles);
+    m.matched = m.first.matched;
+    if (m.matched.isEmpty() && m.first.total() > 0) {
+        m.fallback = suffixFallback(scope, needles);
+        m.matched = m.fallback.matched;
+    }
+    if (!m.matched.isEmpty()) m.nearMiss = nearMissSpecs(scope, needles, m.matched);
+    return m;
+}
+
+// The reply's scope note and hints. Hints compose: a fallback hit in summary
+// mode owes the caller both messages, and neither may displace the other.
+void addScopeNoteAndHints(QJsonObject &result, const SpecScanScope &scope,
+                          const InvariantMatches &m, const QString &scannedNothingHint) {
+    const QString &specsDir = scope.specsDir;
+    // ANTS-4645 — the envelope says nothing about the ROADMAP being outside the
+    // scan, and a project re-built a feature its own roadmap had specified
+    // because four matched specs read as complete. So this rides on every reply.
+    result["roadmap_scanned"] = false;
+    // ANTS-4972 — the note also says matching is by PATH, on every reply: one
+    // incidental path hit read as the answer while the governing spec cited
+    // the module only by symbol. ANTS-5696 — on a path-only zero the hint below
+    // already says it, so there the note keeps its roadmap sentence only.
+    const bool pathOnlyZero =
+        m.matched.isEmpty() && m.first.total() > 0 && m.nearMiss.isEmpty();
+    QString scopeNote = QStringLiteral(
+        "scope: %1, docs/phases, docs/decisions; the ROADMAP was not read "
+        "(roadmap_query or task_priors).").arg(specsDir);
+    if (!pathOnlyZero)
+        scopeNote += QStringLiteral(
+            " Specs are matched by PATH, so one citing this module by SYMBOL is "
+            "missed: search its stem across %1 with workspace_search.").arg(specsDir);
+    result["scope_note"] = scopeNote;
+
+    QStringList hints;
+    if (!scannedNothingHint.isEmpty()) hints << scannedNothingHint;
+    // ANTS-4742 — a zero that is NOT scanned_nothing still needs saying. Every
+    // tier matches the PATH, so a spec citing the module by SYMBOL is
+    // unreachable and the reply reads "no spec governs this file". A false
+    // zero sends write-code's Phase 0 to write against no contract, while a
+    // false hit is visible and gets read. A hint, not a match: folding bare
+    // stems into matched_specs would hide a weaker match among path hits.
+    if (pathOnlyZero) {
+        result["path_match_only"] = true;
+        hints << QStringLiteral(
+            "specs were read and none names these paths. Matching is by PATH "
+            "substring, so a spec citing the module by SYMBOL is missed and a "
+            "zero does NOT mean uncontracted. Search its stem: workspace_search "
+            "{pattern:\"<stem>\", glob:\"%1/*.md\", files_only:true}.")
+                .arg(specsDir);
+    }
+    if (!m.fallback.kind.isEmpty()) {
+        hints << (m.fallback.kind == QLatin1String("basename")
+            ? QStringLiteral(
+                  "no spec mentioned the paths as given; these matched by BARE "
+                  "FILENAME (see matched_as) — the lowest-confidence tier, "
+                  "since two modules can share a name. Confirm each spec is "
+                  "about your file.")
+            : QStringLiteral(
+                  "no spec mentioned the paths as given; these matched after "
+                  "stripping leading directory components (see matched_as). A "
+                  "spec cites a module the way its author writes it."));
+    }
+    if (!scope.wantBodies && !m.matched.isEmpty()) {
+        hints << QStringLiteral(
+            "summary mode: bodies omitted. Read one spec with spec_query; "
+            "mode:\"full\" returns every body and can exceed the reply cap.");
+    }
+    if (!hints.isEmpty()) result["hint"] = hints.join(QLatin1Char('\n'));
+}
+
+}  // namespace
+}  // namespace rcdetail
+
 QJsonDocument RemoteControl::cmdInvariantCheck(const QJsonObject &req) {
-    // ANTS-4744 — `paths` is an alias for `files`.
-    //
-    // The multi-path verbs disagreed on the name: read_regions takes `items`
-    // and accepts three aliases (ANTS-3500), doc_integrity and file_outline
-    // take `paths`, and this one took `files` and accepted nothing else. A
-    // caller arriving from any of the other three spent a round trip on a
-    // refusal. There is no files-versus-directories distinction behind the
-    // name — every entry is substring-matched against spec bodies — so the
-    // asymmetry was accidental rather than meaningful.
+    // ANTS-4744 — `paths` is an alias for `files`, the name file_outline and
+    // doc_integrity take; every entry is substring-matched against spec
+    // bodies either way.
     const QJsonObject clash = aliasClash(req, "invariant_check", {"files", "paths"});
     if (!clash.isEmpty()) return QJsonDocument(clash);
     QJsonArray filesArr = req.value(QStringLiteral("files")).toArray();
@@ -2644,20 +2949,12 @@ QJsonDocument RemoteControl::cmdInvariantCheck(const QJsonObject &req) {
                            "entries after normalisation")));
     }
 
-    // ANTS-3699 — mode: "summary" (default) omits each spec's invariant
-    // BODIES, keeping id/path/title/matched_terms/invariants_count. That is
-    // the whole answer to this verb's actual question ("does a spec already
-    // claim something about these files?"); spec_query is the drill-in. The
-    // full bodies could not be narrowed at all, and one measured call over
-    // three files — one of them remotecontrol.cpp — returned 267,070
-    // characters, over the response cap and into a spill file. A first-step
-    // lookup that can do that is a step people learn to skip, which takes
-    // /write-code's other three Phase 0 lookups with it.
-    //
-    // Summary is the DEFAULT, not an opt-in: a saving nobody knows to ask
-    // for is a saving almost no session gets. `invariants` is omitted rather
-    // than truncated, so a short list can never be mistaken for a complete
-    // one; `invariants_included` states which shape this response is.
+    // ANTS-3699 — mode "summary" (the default) omits each spec's invariant
+    // BODIES: id, path, title, matched_terms and invariants_count answer this
+    // verb's question, and spec_query is the drill-in. Full bodies over three
+    // files once overflowed the reply cap. `invariants`
+    // is omitted rather than truncated, so a short list never passes for a
+    // complete one.
     const QString mode = req.value(QStringLiteral("mode")).toString();
     if (!mode.isEmpty() && mode != QLatin1String("summary")
         && mode != QLatin1String("full")) {
@@ -2666,367 +2963,49 @@ QJsonDocument RemoteControl::cmdInvariantCheck(const QJsonObject &req) {
             QStringLiteral("invariant_check: mode must be \"summary\" "
                            "(default) or \"full\"")));
     }
-    const bool wantBodies = (mode == QLatin1String("full"));
-
-    // ANTS-1880 — walk both docs/specs/ (ANTS-NNNN canonical) and
-    // docs/phases/ (phase_<NN>_<topic>) when present, merging hits
-    // into one matched_specs[] array. specs_scanned retains its
-    // existing specs-only semantics (back-compat); two new sibling
-    // fields phases_scanned + total_scanned carry the new counts.
-    // One pass over the spec folders for one set of search terms. It returns
-    // its matches and counts rather than writing shared state, so a fallback
-    // pass (ANTS-4644) or the near-miss pass (ANTS-4566) can search for
-    // shorter path forms without disturbing the first pass's answer.
-    struct ScanResult {
-        QJsonArray matched;
-        int specsScanned = 0;
-        int phasesScanned = 0;
-        int decisionsScanned = 0;   // ANTS-5513
-    };
-    const QString kDecisionsDir = QStringLiteral("docs/decisions");
-    auto scanOneDir = [&](const QString &dirRel,
-                          const QString &glob,
-                          const QStringList &terms,
-                          QJsonArray &matched,
-                          int &counter) {
-        const QString absDir = rootCanonical + QLatin1Char('/') + dirRel;
-        QDir dir(absDir);
-        if (!dir.exists()) return;
-        const QStringList files =
-            dir.entryList({glob},
-                          QDir::Files | QDir::Readable, QDir::Name);
-        for (const QString &fname : files) {
-            if (dirRel == kDecisionsDir && isDecisionsIndex(fname)) continue;
-            ++counter;
-            QFile f(absDir + QLatin1Char('/') + fname);
-            QString text;
-            if (!f.open(QIODevice::ReadOnly | QIODevice::Text) || !readSpecFile(f, text))
-                continue;
-            f.close();
-            QStringList hits;
-            for (const QString &needle : terms) {
-                if (text.contains(needle, Qt::CaseSensitive)) {
-                    if (!hits.contains(needle)) hits.append(needle);
-                }
-            }
-            if (hits.isEmpty()) continue;
-            const QJsonObject parsed = SpecParse::parseSpecBody(text);
-            const QJsonArray invs =
-                parsed.value(QStringLiteral("invariants")).toArray();
-            // ID = filename stem (ANTS-NNNN or phase_<NN>_<topic>).
-            QString sid = fname;
-            if (sid.endsWith(QStringLiteral(".md"))) sid.chop(3);
-            QJsonObject entry;
-            entry["id"]    = sid;
-            entry["path"]  = dirRel + QLatin1Char('/') + fname;
-            entry["title"] = parsed.value(QStringLiteral("title"));
-            QJsonArray hitArr;
-            for (const QString &h : hits) hitArr.append(h);
-            entry["matched_terms"] = hitArr;
-            if (wantBodies) entry["invariants"] = invs;   // ANTS-3699
-            entry["invariants_count"] = invs.size();
-            matched.append(entry);
-        }
-    };
-    // ANTS-4376 — the specs glob was hard-coded `ANTS-*.md`, so this verb saw
-    // NOTHING on any project whose id prefix is not ANTS. Measured across four
-    // projects on 2026-08-14: Ants Terminal 243 specs scanned, LottoTracker 0
-    // (spec_query lists 8), DOOM 0 (lists 19), OneUp 0 — while spec_query
-    // resolved docs/specs on every one. It looked like "works only where Ants
-    // is rooted"; the truth is duller and worse — this project's prefix simply
-    // happens to be ANTS.
-    //
-    // It matters because /write-code Phase 0 OPENS with this call to surface a
-    // documented contract before an edit breaks it, and `matched_count:0` with
-    // `ok:true` is indistinguishable from the legitimate "no spec governs
-    // these files". So a session edits under a contract it was never shown.
-    // Three sessions re-confirmed it before it was diagnosed.
-    //
-    // Scan every `*.md` in the project's specs folder, as spec_query does.
-    const QString specsDir = ProjectSettings::specsDirOf(rootCanonical);
-    auto runScan = [&](const QStringList &terms) {
-        ScanResult r;
-        scanOneDir(specsDir, QStringLiteral("*.md"), terms, r.matched,
-                   r.specsScanned);
-        scanOneDir(QStringLiteral("docs/phases"), QStringLiteral("phase_*.md"),
-                   terms, r.matched, r.phasesScanned);
-        scanOneDir(kDecisionsDir, QStringLiteral("*.md"), terms, r.matched,
-                   r.decisionsScanned);
-        return r;
-    };
-    // Every pass reads the same files, so the counts are the first pass's.
-    const ScanResult first = runScan(needles);
-    QJsonArray matched = first.matched;
-    const int specsScanned = first.specsScanned;
-    const int phasesScanned = first.phasesScanned;
-    const int decisionsScanned = first.decisionsScanned;
-    const int totalScanned = specsScanned + phasesScanned + decisionsScanned;
-
-    // ANTS-4644 — a spec cites a module the way a HUMAN writes it, so the
-    // project-relative form this verb's own description prescribes is routinely
-    // the one form that matches nothing. Two projects reported it on the same
-    // day, and it reproduces here: docs/specs/ANTS-2161-auto-detect-non-standard-layout.md, the spec governing
-    // op:detect, cites `projectsettings.cpp` and is invisible to a query for
-    // `src/projectsettings.cpp`.
-    //
-    // The damage is that `matched_count:0` beside `specs_scanned:247` reads as
-    // a definitive "nothing governs this file" — the same confident zero
-    // ANTS-4376 fixed for a blind scan, arriving by a different route.
-    //
-    // So on a zero that DID look, retry with the path's suffixes, longest
-    // first. The bare basename is its own tier and runs only when every fuller
-    // form has failed, because it is the tier that can collide (two `auth.py`
-    // in one repo); `matched_as` names the form that actually matched, so a
-    // rescued hit never passes for a direct one.
-    QJsonObject matchedAs;
-    QString     fallbackKind;
-    if (matched.isEmpty() && totalScanned > 0) {
-        QList<QPair<QString, QString>> pathForms;   // {form, original}
-        QList<QPair<QString, QString>> baseForms;
-        for (const QString &n : std::as_const(needles)) {
-            const QStringList parts =
-                n.split(QLatin1Char('/'), Qt::SkipEmptyParts);
-            for (int i = 1; i < parts.size(); ++i) {
-                const QString form =
-                    QStringList(parts.mid(i)).join(QLatin1Char('/'));
-                if (i < parts.size() - 1) pathForms.append({form, n});
-                else                      baseForms.append({form, n});
-            }
-        }
-        const auto tryTier = [&](const QList<QPair<QString, QString>> &tier,
-                                 const QString &kind) {
-            if (tier.isEmpty() || !matched.isEmpty()) return;
-            QStringList forms;
-            for (const auto &p : tier)
-                if (!forms.contains(p.first)) forms.append(p.first);
-            matched = runScan(forms).matched;
-            if (matched.isEmpty()) return;
-            fallbackKind = kind;
-            QStringList hitForms;
-            for (const QJsonValue &v : std::as_const(matched))
-                for (const QJsonValue &t :
-                     v.toObject().value(QStringLiteral("matched_terms")).toArray())
-                    hitForms.append(t.toString());
-            // `tier` is built longest-suffix-first, so the first hit per
-            // original path is the most specific form that worked.
-            for (const auto &p : tier) {
-                if (!hitForms.contains(p.first)) continue;
-                if (matchedAs.contains(p.second)) continue;
-                matchedAs[p.second] = p.first;
-            }
-        };
-        tryTier(pathForms, QStringLiteral("path_suffix"));
-        tryTier(baseForms, QStringLiteral("basename"));
-    }
-
-    // ANTS-4566 — the NEAR MISS, which is a different failure from the one
-    // above. ANTS-4644's rescue fires only on a ZERO, so a query that matched
-    // ONE spec never learns that the spec actually GOVERNING the file cites it
-    // by basename. Measured by the reporter on Games_Hub: a packaging spec
-    // matched on an incidental full-path mention and came back alone, while
-    // the spec setting that file's contract names it by basename twice and by
-    // full path never. An empty result prompts a second look; a confident
-    // single result does not — and write-code Phase 0 designs the edit against
-    // whatever comes back.
-    //
-    // REPORTED, never merged into matched_specs. The reporter asked for the
-    // near miss rather than a widened match rule and they are right: a shorter
-    // form collides (two `auth.py` in one repo), so promoting it would trade a
-    // silent miss for a silent wrong answer. Costs one more scan of text the
-    // call is already reading.
-    QJsonArray nearMiss;
-    if (!matched.isEmpty()) {
-        QStringList alreadyIds;
-        for (const QJsonValue &v : std::as_const(matched))
-            alreadyIds.append(
-                v.toObject().value(QStringLiteral("id")).toString());
-        QStringList shortForms;
-        for (const QString &n : std::as_const(needles)) {
-            const QStringList parts =
-                n.split(QLatin1Char('/'), Qt::SkipEmptyParts);
-            for (int i = 1; i < parts.size(); ++i) {
-                const QString form =
-                    QStringList(parts.mid(i)).join(QLatin1Char('/'));
-                if (!shortForms.contains(form)) shortForms.append(form);
-            }
-        }
-        if (!shortForms.isEmpty()) {
-            // A separate result, so matched_specs keeps its exact meaning.
-            const QJsonArray shorterHits = runScan(shortForms).matched;
-            for (const QJsonValue &v : std::as_const(shorterHits)) {
-                const QJsonObject o = v.toObject();
-                if (alreadyIds.contains(
-                        o.value(QStringLiteral("id")).toString()))
-                    continue;
-                QJsonObject e;
-                e[QStringLiteral("id")]    = o.value(QStringLiteral("id"));
-                e[QStringLiteral("path")]  = o.value(QStringLiteral("path"));
-                e[QStringLiteral("title")] = o.value(QStringLiteral("title"));
-                e[QStringLiteral("matched_terms")] =
-                    o.value(QStringLiteral("matched_terms"));
-                e[QStringLiteral("invariants_count")] =
-                    o.value(QStringLiteral("invariants_count"));
-                nearMiss.append(e);
-            }
-        }
-    }
+    const SpecScanScope scope{rootCanonical, ProjectSettings::specsDirOf(rootCanonical),
+                              mode == QLatin1String("full")};
+    const InvariantMatches m = matchInvariantSpecs(scope, needles);
 
     // ANTS-5414 — cap the match list (max_specs, default 50, clamped 1-200,
     // read as task_priors reads its caps). matched_count stays the length of
     // the returned array, so a zero still means nothing matched;
     // matched_total is the count before the cap.
+    QJsonArray matched = m.matched;
     const int matchedTotal = int(matched.size());
     int maxSpecs = 50;
     if (const QJsonValue v = req.value(QStringLiteral("max_specs")); v.isDouble())
         maxSpecs = std::clamp(v.toInt(maxSpecs), 1, 200);
     while (matched.size() > maxSpecs) matched.removeLast();
 
+    // Every pass reads the same files, so the counts are the first pass's.
+    // specs_scanned keeps its specs-only meaning (ANTS-1880).
     QJsonObject result;
     result["ok"]             = true;
     result["matched_specs"]  = matched;
     result["matched_total"]  = matchedTotal;
     result["truncated"]      = matchedTotal > maxSpecs;
-    result["specs_scanned"]  = specsScanned;
-    result["phases_scanned"] = phasesScanned;
-    result["decisions_scanned"] = decisionsScanned;
-    result["total_scanned"]  = totalScanned;
+    result["specs_scanned"]  = m.first.specsScanned;
+    result["phases_scanned"] = m.first.phasesScanned;
+    result["decisions_scanned"] = m.first.decisionsScanned;
+    result["total_scanned"]  = m.first.total();
     result["matched_count"]  = matched.size();
     // ANTS-3699 — say which shape this is, so an absent `invariants` reads as
     // "omitted by mode" and never as "this spec has none".
-    result["mode"]                = wantBodies ? QStringLiteral("full")
-                                               : QStringLiteral("summary");
-    result["invariants_included"] = wantBodies;
-    // ANTS-4376 / ANTS-4374 — a scan that read NO specs must not answer in the
-    // same shape as a scan that read specs and matched nothing. `ok:true` with
-    // `matched_count:0` is the legitimate "no spec governs these files", and
-    // for three sessions it was also what a totally blind scan returned. Say
-    // which, and say what was looked at.
-    QString scannedNothingHint;
-    if (totalScanned == 0) {
-        result["scanned_nothing"] = true;
-        result["specs_dir"]       = specsDir;
-        scannedNothingHint = QDir(rootCanonical + QLatin1Char('/') + specsDir).exists()
-            ? QStringLiteral("no spec files were read: %1 exists but holds no "
-                             "*.md. matched_count:0 here means NOTHING WAS "
-                             "LOOKED AT, not that no spec governs these files.")
-                  .arg(specsDir)
-            : QStringLiteral("no spec files were read: %1 does not exist. Set "
-                             "`specs_dir` in .ants/project.json if this "
-                             "project keeps specs elsewhere.").arg(specsDir);
-        // ANTS-6332 — specs_dir is right in a linked worktree whose branch
-        // lacks the specs, so the hint must point at the checkout that has them.
-        const QString mainCheckout = rcLinkedMainCheckout(rootCanonical);   // ANTS-7005
-        if (!QDir(rootCanonical + QLatin1Char('/') + specsDir).exists() && !mainCheckout.isEmpty()
-            && QDir(mainCheckout + QLatin1Char('/') + specsDir).exists()) {
-            result["main_checkout"] = mainCheckout;
-            scannedNothingHint = QStringLiteral(
-                "no spec files were read: this linked worktree's branch has no %1. "
-                "The main checkout at %2 has it; pass that as caller_cwd.")
-                .arg(specsDir, mainCheckout);
-        }
+    result["mode"]                = scope.wantBodies ? QStringLiteral("full")
+                                                     : QStringLiteral("summary");
+    result["invariants_included"] = scope.wantBodies;
+    const QString scannedNothingHint =
+        m.first.total() == 0 ? noteScannedNothing(result, scope) : QString();
+    addBasenameMatches(result, m.nearMiss, m.first.specsScanned);
+    // ANTS-4644 — emitted on EVERY reply: an absent flag is indistinguishable
+    // from a build that has no fallback.
+    result["fallback_match"] = !m.fallback.kind.isEmpty();
+    if (!m.fallback.kind.isEmpty()) {
+        result["fallback_kind"] = m.fallback.kind;
+        result["matched_as"]    = m.fallback.matchedAs;
     }
-    // ANTS-4644 — emitted on EVERY reply. An absent flag is indistinguishable
-    // from a build that has no fallback, which is the class of ambiguity this
-    // item exists to remove.
-    // ANTS-4566 — emitted only when non-empty: a constant empty array on every
-    // call is noise, and its absence means "no spec cites these files by a
-    // shorter form", which is the same answer.
-    // ANTS-5270 — with no spec scanned, these rows can only be phase documents
-    // and ADRs. Measured on Vestige: sixteen rows, all incidental mentions of
-    // `renderer.h`. So keep the count and the route, not the rows.
-    if (!nearMiss.isEmpty()) {
-        result["basename_matches_count"] = nearMiss.size();
-        if (specsScanned == 0) {
-            result["basename_matches_hint"] = QStringLiteral(
-                "no spec was scanned: these are phase documents or ADRs naming a "
-                "shorter form of the path. Rows omitted; search the basename with "
-                "workspace_search.");
-        } else {
-            result["basename_matches"]      = nearMiss;
-            result["basename_matches_hint"] = QStringLiteral(
-                "these specs cite a file by a SHORTER form (basename or path "
-                "suffix), so matched_specs missed them; the governing spec is "
-                "often here. Never merged: a short form can name a like-named "
-                "module.");
-        }
-    }
-    result["fallback_match"] = !fallbackKind.isEmpty();
-    if (!fallbackKind.isEmpty()) {
-        result["fallback_kind"] = fallbackKind;
-        result["matched_as"]    = matchedAs;
-    }
-    // ANTS-4645 — the envelope is confident and complete-looking, and says
-    // nothing about the ROADMAP being outside the scan. A project re-built a
-    // feature its own roadmap had specified because four matched specs read as
-    // a complete answer to "is this under contract?". The harm case is a
-    // NON-zero reply, so this rides on every one.
-    result["roadmap_scanned"] = false;
-    // ANTS-4972 — the note also says matching is by PATH, on every reply. A
-    // non-zero result is where that hides a spec: one incidental path hit read
-    // as the answer while the governing spec cited the module only by symbol.
-    // path_match_only stays zero-only (ANTS-4742); this is not a second flag.
-    // ANTS-5696 — that zero's hint already says it, so there the note keeps
-    // its roadmap sentence only.
-    const bool pathOnlyZero =
-        matched.isEmpty() && totalScanned > 0 && nearMiss.isEmpty();
-    QString scopeNote = QStringLiteral(
-        "scope: %1, docs/phases, docs/decisions; the ROADMAP was not read "
-        "(roadmap_query or task_priors).").arg(specsDir);
-    if (!pathOnlyZero)
-        scopeNote += QStringLiteral(
-            " Specs are matched by PATH, so one citing this module by SYMBOL is "
-            "missed: search its stem across %1 with workspace_search.").arg(specsDir);
-    result["scope_note"] = scopeNote;
-
-    // Hints compose: a fallback hit in summary mode owes the caller both
-    // messages, and neither may displace the other.
-    QStringList hints;
-    if (!scannedNothingHint.isEmpty()) hints << scannedNothingHint;
-    // ANTS-4742 — a zero that is NOT scanned_nothing still needs saying. Every
-    // tier here matches the PATH: as given, with leading components stripped,
-    // or by bare filename. A spec that cites the module by SYMBOL carries no
-    // path form at all, so no suffix of the path can reach it and the reply
-    // reads "no spec governs this file" — the opposite of the truth.
-    //
-    // The direction is what makes it worth a field. write-code's Phase 0 makes
-    // this the first lookup, ahead of the first line of code: a false zero
-    // sends the session to write against no contract, while a false hit is
-    // visible and gets read. On the reporting session the missed spec was the
-    // one that DECIDED the fix — it named the remedy as the opposite of the one
-    // the finding implied, so a session trusting the zero would have shipped
-    // the wrong fix and it would have passed its tests.
-    //
-    // A hint, not a match. Widening the matching to bare stems would fold a
-    // weaker match into `matched_specs`, where a caller cannot tell it apart
-    // from a path hit — the same collision `basename_matches` is deliberately
-    // reported-and-never-merged to avoid.
-    if (pathOnlyZero) {
-        result["path_match_only"] = true;
-        hints << QStringLiteral(
-            "specs were read and none names these paths. Matching is by PATH "
-            "substring, so a spec citing the module by SYMBOL is missed and a "
-            "zero does NOT mean uncontracted. Search its stem: workspace_search "
-            "{pattern:\"<stem>\", glob:\"%1/*.md\", files_only:true}.")
-                .arg(specsDir);
-    }
-    if (!fallbackKind.isEmpty()) {
-        hints << (fallbackKind == QLatin1String("basename")
-            ? QStringLiteral(
-                  "no spec mentioned the paths as given; these matched by BARE "
-                  "FILENAME (see matched_as) — the lowest-confidence tier, "
-                  "since two modules can share a name. Confirm each spec is "
-                  "about your file.")
-            : QStringLiteral(
-                  "no spec mentioned the paths as given; these matched after "
-                  "stripping leading directory components (see matched_as). A "
-                  "spec cites a module the way its author writes it."));
-    }
-    if (!wantBodies && !matched.isEmpty()) {
-        hints << QStringLiteral(
-            "summary mode: bodies omitted. Read one spec with spec_query; "
-            "mode:\"full\" returns every body and can exceed the reply cap.");
-    }
-    if (!hints.isEmpty()) result["hint"] = hints.join(QLatin1Char('\n'));
+    addScopeNoteAndHints(result, scope, m, scannedNothingHint);
     return QJsonDocument(result);
 }
 
@@ -3721,6 +3700,43 @@ static QJsonObject focusedRunRefusal(const FocusedRun &run, const QString &progr
     return err;
 }
 
+// A run with the 0-match safety net (INV-11): a narrowed run that ran
+// nothing, recognised or not, is re-run full once. Only the final output must
+// be recognised; the caller checks that. `runOnce(rerunFull)` starts one run;
+// `rerunLabel` names the re-run in its timeout and crash messages.
+namespace {
+struct NettedRun {
+    FocusedRun run;
+    TestResCache::ParsedTests parsed;
+    bool downgraded = false;
+    QJsonObject err;   // a run that did not finish
+};
+}  // namespace
+template <class RunOnce, class Parse>
+static NettedRun runWithZeroMatchNet(bool narrowed, RunOnce runOnce, Parse parse,
+                                     const QString &program, const QString &rerunLabel,
+                                     int timeoutSec, const FocusedRunCodes &codes) {
+    NettedRun n;
+    n.run = runOnce(false);
+    n.err = focusedRunRefusal(n.run, program, program, timeoutSec, codes);
+    if (!n.err.isEmpty()) return n;
+    n.parsed = parse(n.run.output);
+    if (!narrowed || n.parsed.total != 0) return n;
+    n.run = runOnce(true);
+    n.err = focusedRunRefusal(n.run, program, rerunLabel, timeoutSec, codes);
+    if (!n.err.isEmpty()) return n;
+    n.parsed = parse(n.run.output);
+    n.downgraded = true;
+    return n;
+}
+
+// The reply fields saying the safety net re-ran the full suite.
+static void noteDowngrade(QJsonObject &env, bool downgraded) {
+    if (!downgraded) return;
+    env[QStringLiteral("downgraded_to_full")] = true;
+    env[QStringLiteral("downgrade_reason")]   = QStringLiteral("selection matched 0 tests");
+}
+
 // Output no parser recognised, with the tail that shows what it was.
 static QJsonObject focusedUnrecognised(const FocusedRun &run, const QString &message) {
     QJsonObject e = mcp::refusal(QStringLiteral("unrecognised_output"), message);
@@ -3733,27 +3749,22 @@ static QJsonObject focusedTestOtherRunner(TestRunners::Runner runner, const QStr
                                           const FocusedTest::CoverageMap &map, int timeoutSec,
                                           const QElapsedTimer &wall) {
     const TestRunners::Command cmd = TestRunners::buildCommand(runner, root, changed, map);
-    FocusedRun run = runFocused(root, cmd.program, cmd.args, timeoutSec);
-    QJsonObject err = focusedRunRefusal(run, cmd.program, cmd.program, timeoutSec,
-                                        kRunnerCodes);
-    if (!err.isEmpty()) return err;
-    TestResCache::ParsedTests parsed = TestRunners::parse(runner, run.output);
-
-    // 0-match safety net (INV-11): a narrowed run that ran nothing, recognised
-    // or not, is re-run full once. Only the final output must be recognised.
-    const bool downgraded = cmd.selection != u"full" && parsed.total == 0;
-    if (downgraded) {
-        run = runFocused(root, cmd.program, cmd.fullArgs, timeoutSec);
-        err = focusedRunRefusal(run, cmd.program, cmd.program, timeoutSec, kRunnerCodes);
-        if (!err.isEmpty()) return err;
-        parsed = TestRunners::parse(runner, run.output);
-    }
-    if (!parsed.recognised) {
-        return focusedUnrecognised(run, QStringLiteral("focused_test: %1 output not recognised")
-                                            .arg(TestRunners::name(runner)));
+    const NettedRun n = runWithZeroMatchNet(
+        cmd.selection != u"full",
+        [&](bool rerunFull) {
+            return runFocused(root, cmd.program, rerunFull ? cmd.fullArgs : cmd.args,
+                              timeoutSec);
+        },
+        [&](const QString &out) { return TestRunners::parse(runner, out); },
+        cmd.program, cmd.program, timeoutSec, kRunnerCodes);
+    if (!n.err.isEmpty()) return n.err;
+    const bool downgraded = n.downgraded;
+    if (!n.parsed.recognised) {
+        return focusedUnrecognised(n.run, QStringLiteral("focused_test: %1 output not recognised")
+                                              .arg(TestRunners::name(runner)));
     }
 
-    QJsonObject env = TestResCache::toJsonWire(parsed);
+    QJsonObject env = TestResCache::toJsonWire(n.parsed);
     env[QStringLiteral("ok")]               = true;
     env[QStringLiteral("runner")]           = TestRunners::name(runner);
     if (!evidence.isEmpty()) env[QStringLiteral("runner_evidence")] = evidence;
@@ -3765,10 +3776,7 @@ static QJsonObject focusedTestOtherRunner(TestRunners::Runner runner, const QStr
     env[QStringLiteral("ignored_files")]    = toJsonArray(cmd.ignoredFiles);
     env[QStringLiteral("selection_reason")] = cmd.reason;
     env[QStringLiteral("duration_ms")]      = static_cast<qint64>(wall.elapsed());
-    if (downgraded) {
-        env[QStringLiteral("downgraded_to_full")] = true;
-        env[QStringLiteral("downgrade_reason")]   = QStringLiteral("selection matched 0 tests");
-    }
+    noteDowngrade(env, downgraded);
     return env;
 }
 
@@ -3902,39 +3910,23 @@ QJsonDocument RemoteControl::cmdFocusedTest(const QJsonObject &req) {
         return runFocused(root, QStringLiteral("ctest"), argv, timeoutSec);
     };
 
-    bool isFull = (res.selection == FocusedTest::Selection::Full);
-    QString filter = FocusedTest::buildCtestRegex(res.patterns);
+    const QString filter = FocusedTest::buildCtestRegex(res.patterns);
 
     // ANTS-5812 — ANTS-1302 § 3.4 step 7: a timeout or crash refuses with
     // the tail ctest printed, which usually names the cause.
     const QString ctest = QStringLiteral("ctest");
-    FocusedRun run = runCtest(isFull ? QString() : filter);
-    if (const QJsonObject err = focusedRunRefusal(run, ctest, ctest, timeoutSec, kCtestCodes);
-        !err.isEmpty())
-        return QJsonDocument(err);
+    const bool narrowed = res.selection != FocusedTest::Selection::Full;
+    const NettedRun n = runWithZeroMatchNet(
+        narrowed,
+        [&](bool rerunFull) { return runCtest(rerunFull || !narrowed ? QString() : filter); },
+        [](const QString &out) { return TestResCache::parseCtestOutput(out); },
+        ctest, QStringLiteral("full-suite re-run"), timeoutSec, kCtestCodes);
+    if (!n.err.isEmpty()) return QJsonDocument(n.err);
+    const bool downgraded = n.downgraded;
+    const bool isFull = !narrowed || downgraded;
 
-    TestResCache::ParsedTests parsed =
-        TestResCache::parseCtestOutput(run.output);
-
-    // 0-match safety net: a subset that matched no tests must never
-    // report green — re-run the full suite.
-    bool    downgraded = false;
-    QString downgradeReason;
-    if (!isFull && parsed.total == 0) {
-        run = runCtest(QString());
-        if (const QJsonObject err = focusedRunRefusal(run, ctest, QStringLiteral("full-suite re-run"),
-                                                      timeoutSec, kCtestCodes);
-            !err.isEmpty())
-            return QJsonDocument(err);
-        parsed          = TestResCache::parseCtestOutput(run.output);
-        downgraded      = true;
-        downgradeReason = QStringLiteral("selection matched 0 tests");
-        isFull          = true;
-        filter.clear();
-    }
-
-    if (!parsed.recognised) {
-        return QJsonDocument(focusedUnrecognised(run,
+    if (!n.parsed.recognised) {
+        return QJsonDocument(focusedUnrecognised(n.run,
             QStringLiteral("focused_test: ctest output not recognised "
                            "(no summary footer or per-test lines)")));
     }
@@ -3948,7 +3940,7 @@ QJsonDocument RemoteControl::cmdFocusedTest(const QJsonObject &req) {
         return QStringLiteral("full");
     };
 
-    QJsonObject env = TestResCache::toJsonWire(parsed);
+    QJsonObject env = TestResCache::toJsonWire(n.parsed);
     env[QStringLiteral("ok")]               = true;
     env[QStringLiteral("selection")]        =
         downgraded ? QStringLiteral("full") : selToStr(res.selection);
@@ -3966,10 +3958,7 @@ QJsonDocument RemoteControl::cmdFocusedTest(const QJsonObject &req) {
     env[QStringLiteral("build_dir")]        = buildRel;
     env[QStringLiteral("duration_ms")]      =
         static_cast<qint64>(wall.elapsed());
-    if (downgraded) {
-        env[QStringLiteral("downgraded_to_full")] = true;
-        env[QStringLiteral("downgrade_reason")]   = downgradeReason;
-    }
+    noteDowngrade(env, downgraded);
     return QJsonDocument(env);
 }
 
