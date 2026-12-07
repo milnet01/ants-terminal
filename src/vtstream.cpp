@@ -54,10 +54,7 @@ bool VtStream::start(const QString &shell, const QString &workDir, int rows, int
 
     m_wallClock.start();
 
-    if (!m_pty->start(shell, workDir, rows, cols)) {
-        return false;
-    }
-    return true;
+    return m_pty->start(shell, workDir, rows, cols);
 }
 
 void VtStream::onParsedAction(const VtAction &a) {

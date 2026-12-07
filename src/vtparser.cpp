@@ -30,7 +30,7 @@ namespace {
 // equivalence to emit Print actions for the safe run without running the
 // full state machine. The feature test at tests/features/vtparser_simd_scan/
 // asserts action-stream equivalence against the scalar path.
-static std::size_t scanSafeAsciiRun(const std::uint8_t *data, std::size_t len) noexcept {
+std::size_t scanSafeAsciiRun(const std::uint8_t *data, std::size_t len) noexcept {
     std::size_t i = 0;
 
 #if defined(ANTS_VTPARSER_HAS_SSE2)
