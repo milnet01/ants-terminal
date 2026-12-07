@@ -5553,7 +5553,7 @@ void TerminalWidget::enterUrlQuickSelect() {
         QString lt = lineText(gl);
         std::optional<LineColumns> ltCols;   // offsets → cells, on first match
 
-        auto addMatches = [&](const QRegularExpression &rx, bool isPath) {
+        auto addMatches = [&](const QRegularExpression &rx) {
             auto it = rx.globalMatch(lt);
             while (it.hasNext() && labelIdx < labels.size()) {
                 auto m = it.next();
@@ -5575,16 +5575,15 @@ void TerminalWidget::enterUrlQuickSelect() {
                 ql.startCol = sc;
                 ql.endCol = ec;
                 ql.url = m.captured();
-                ql.isFilePath = isPath;
                 ql.label = labels.mid(labelIdx, 1);
                 m_quickSelectLabels.push_back(ql);
                 ++labelIdx;
             }
         };
 
-        addMatches(rxSha, false);
-        addMatches(rxIp, false);
-        addMatches(rxEmail, false);
+        addMatches(rxSha);
+        addMatches(rxIp);
+        addMatches(rxEmail);
     }
 
     if (m_quickSelectLabels.empty()) {
