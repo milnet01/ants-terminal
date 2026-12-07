@@ -121,6 +121,12 @@ sleeping or faking a clock.
   `RoadmapStore::projectIdContaining()`, never the exact-match
   `projectIdForRoot()`. The walk itself is tested by
   `status_bar_mail_chip` INV-1; this file pins the handler's wiring.
+- **The three send paths share one recipient step** (ANTS-7398):
+  `sendMessage`, `sendToMany` and `broadcastMessage` give a full inbox
+  the same `inbox_full` and store the same row. A failed lookup query is
+  `io_error` on every path, never `unknown_project` (ANTS-5864). The test
+  renames the `project` table away to make the query fail, and a source
+  scrape pins the cap comparison to one place.
 
 ## Out of scope
 

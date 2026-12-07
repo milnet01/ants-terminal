@@ -2525,6 +2525,48 @@ std::optional<qint64> insertMessage(QSqlDatabase &db, qint64 fromProjectId,
     return ins.lastInsertId().toLongLong();
 }
 
+// ANTS-7398 — the recipient step every send path shares. False only on an I/O
+// error, in *error; a slug nobody registered leaves *toProjectId at 0.
+bool resolveRecipient(const RoadmapStore &store, const QString &slug,
+                      qint64 *toProjectId, QString *error) {
+    *toProjectId = 0;
+    QString lookupErr;
+    const auto id = store.projectIdForSlug(slug, &lookupErr);
+    if (id) {
+        *toProjectId = *id;
+        return true;
+    }
+    if (lookupErr.isEmpty())
+        return true;
+    if (error) *error = std::move(lookupErr);
+    return false;
+}
+
+// ANTS-7398 — refuse a full inbox (o->code "inbox_full"), else insert one copy
+// unless dryRun (o->messageId stays 0 on a dry run). False only on an I/O
+// error. A full inbox refuses rather than dropping the oldest: a silently
+// dropped message is indistinguishable from one that was never sent.
+bool deliverMessage(QSqlDatabase &db, qint64 fromProjectId, qint64 toProjectId,
+                    const QString &fromSession, const QString &createdAt,
+                    const QString &body, bool dryRun,
+                    RoadmapStore::BroadcastOutcome *o, QString *error) {
+    const auto unacked = unackedCount(db, toProjectId, error);
+    if (!unacked)
+        return false;
+    if (*unacked >= RoadmapStore::kMailInboxCap) {
+        o->code = QStringLiteral("inbox_full");
+        return true;
+    }
+    if (dryRun)
+        return true;
+    const auto id = insertMessage(db, fromProjectId, toProjectId, fromSession,
+                                  createdAt, body, error);
+    if (!id)
+        return false;
+    o->messageId = *id;
+    return true;
+}
+
 }  // namespace
 
 bool RoadmapStore::sendMessage(qint64 fromProjectId, const QString &toSlug,
@@ -2584,13 +2626,16 @@ bool RoadmapStore::sendMessageImpl(qint64 fromProjectId, const QString &toSlug,
         return false;
     }
 
-    const auto to = projectIdForSlug(toSlug, error);
-    if (!to)
+    qint64 toProjectId = 0;
+    if (!resolveRecipient(*this, toSlug, &toProjectId, error)) {
+        if (code) *code = QStringLiteral("io_error");
+        return false;
+    }
+    if (toProjectId == 0)
         return fail("unknown_project",
                     QStringLiteral("no project is registered under export_slug "
                                    "\"%1\", so mail to it could never be "
                                    "delivered").arg(toSlug));
-    const qint64 toProjectId = *to;
 
     // ANTS-6720 — inside the transaction, so a concurrent sender of the same
     // body sees this one's row or waits for it. Before the cap check: a
@@ -2613,25 +2658,21 @@ bool RoadmapStore::sendMessageImpl(qint64 fromProjectId, const QString &toSlug,
         }
     }
 
-    // A full inbox refuses rather than dropping the oldest: a silently dropped
-    // message is indistinguishable from one that was never sent.
-    const auto unacked = unackedCount(m_db, toProjectId, error);
-    if (!unacked) {
+    BroadcastOutcome o;
+    if (!deliverMessage(m_db, fromProjectId, toProjectId, fromSession, createdAt,
+                        body, false, &o, error)) {
         if (code) *code = QStringLiteral("io_error");
         return false;
     }
-    if (*unacked >= kMailInboxCap)
+    if (!o.code.isEmpty())
         return fail("inbox_full",
                     QStringLiteral("\"%1\" already holds %2 unacked messages, "
                                    "which is the cap").arg(toSlug).arg(kMailInboxCap));
-
-    const auto newId = insertMessage(m_db, fromProjectId, toProjectId,
-                                     fromSession, createdAt, body, error);
-    if (!newId || !tx.commit(error)) {
+    if (!tx.commit(error)) {
         if (code) *code = QStringLiteral("io_error");
         return false;
     }
-    if (messageId) *messageId = *newId;
+    if (messageId) *messageId = o.messageId;
     if (code) code->clear();
     return true;
 }
@@ -2668,29 +2709,14 @@ bool RoadmapStore::sendToMany(qint64 fromProjectId, const QStringList &toSlugs,
         seen.insert(slug);
         BroadcastOutcome o;
         o.toSlug = slug;
-        QString lookupErr;
-        const auto toId = projectIdForSlug(slug, &lookupErr);
-        if (!toId) {
-            if (!lookupErr.isEmpty()) {
-                if (error) *error = std::move(lookupErr);
-                return ioFail();
-            }
-            o.code = QStringLiteral("unknown_project");
-            out.append(o);
-            continue;
-        }
-        const auto unacked = unackedCount(m_db, *toId, error);
-        if (!unacked)
+        qint64 toId = 0;
+        if (!resolveRecipient(*this, slug, &toId, error))
             return ioFail();
-        if (*unacked >= kMailInboxCap) {
-            o.code = QStringLiteral("inbox_full");
-        } else if (!dryRun) {
-            const auto id = insertMessage(m_db, fromProjectId, *toId, fromSession,
-                                          createdAt, body, error);
-            if (!id)
-                return ioFail();
-            o.messageId = *id;
-        }
+        if (toId == 0)
+            o.code = QStringLiteral("unknown_project");
+        else if (!deliverMessage(m_db, fromProjectId, toId, fromSession, createdAt,
+                                 body, dryRun, &o, error))
+            return ioFail();
         out.append(o);
     }
     if (tx && !tx->commit(error))
@@ -2737,18 +2763,9 @@ bool RoadmapStore::broadcastMessage(qint64 fromProjectId, const QString &body,
             continue;
         BroadcastOutcome o;
         o.toSlug = p.exportSlug;
-        const auto unacked = unackedCount(m_db, p.projectId, error);
-        if (!unacked)
+        if (!deliverMessage(m_db, fromProjectId, p.projectId, fromSession,
+                            createdAt, body, dryRun, &o, error))
             return ioFail();
-        if (*unacked >= kMailInboxCap) {
-            o.code = QStringLiteral("inbox_full");
-        } else if (!dryRun) {
-            const auto id = insertMessage(m_db, fromProjectId, p.projectId,
-                                          fromSession, createdAt, body, error);
-            if (!id)
-                return ioFail();
-            o.messageId = *id;
-        }
         out.append(o);
     }
     if (tx && !tx->commit(error))

@@ -354,6 +354,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **session_message reports a database failure while looking up the recipient as io_error on every send path, not as unknown_project.** (ANTS-5864)
+
 - **The code-search tools agree on what a test file is, and read long lines and snake_case words whole** (ANTS-7285)
   find_sources and codebase_index now count a file under a declared test_roots
   folder as a test. find_sources keeps a snake_case word as one search word,

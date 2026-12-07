@@ -1200,3 +1200,99 @@ TEST(SessionMessage, Ants5700HandlerRoutesAnArrayTo) {
     const QString block = sessionMessageToolBlock();
     EXPECT_TRUE(block.contains(QStringLiteral("toProp[\"anyOf\"]")));
 }
+
+// ANTS-7398 — the three send paths (sendMessage, sendToMany, broadcastMessage)
+// share one recipient step: look the slug up, refuse a full inbox, insert.
+// Before the merge, sendMessage reported a failed lookup query as
+// unknown_project (ANTS-5864) while sendToMany reported io_error. Renaming the
+// project table away makes every lookup query fail, so each path must answer
+// io_error, never a refusal that reads like a mistyped slug.
+TEST(SessionMessage, Ants7398LookupFailureIsIoErrorOnEveryPath) {
+    Fixture f;
+    ASSERT_TRUE(f.init());
+    const qint64 a = f.addProject(QStringLiteral("alpha"));
+    ASSERT_GT(f.addProject(QStringLiteral("bravo")), 0);
+    QSqlQuery drop(RoadmapStoreTestAccess::db(*f.store));
+    ASSERT_TRUE(drop.exec(QStringLiteral("ALTER TABLE project RENAME TO project_gone")));
+
+    QString code, err;
+    qint64 id = 0;
+    EXPECT_FALSE(f.store->sendMessage(a, QStringLiteral("bravo"), QStringLiteral("hi"),
+                                      QString(), QString::fromLatin1(kT1), &id,
+                                      &code, &err));
+    EXPECT_EQ(code, QStringLiteral("io_error")) << "sendMessage: " << err.toStdString();
+
+    QVector<RoadmapStore::BroadcastOutcome> got;
+    code.clear();
+    EXPECT_FALSE(f.store->sendToMany(a, {QStringLiteral("bravo")}, QStringLiteral("hi"),
+                                     QString(), QString::fromLatin1(kT1), false, &got,
+                                     &code, &err));
+    EXPECT_EQ(code, QStringLiteral("io_error")) << "sendToMany: " << err.toStdString();
+
+    code.clear();
+    EXPECT_FALSE(f.store->broadcastMessage(a, QStringLiteral("hi"), QString(),
+                                           QString::fromLatin1(kT1), false, false,
+                                           &got, &code, &err));
+    EXPECT_EQ(code, QStringLiteral("io_error")) << "broadcastMessage: " << err.toStdString();
+}
+
+// ANTS-7398 — a full inbox gets the same refusal through every path, and a
+// delivered copy is the same row whichever path wrote it.
+TEST(SessionMessage, Ants7398EveryPathRefusesAFullInboxAndStoresTheSameRow) {
+    Fixture f;
+    ASSERT_TRUE(f.init());
+    const qint64 a = f.addProject(QStringLiteral("alpha"));
+    const qint64 b = f.addProject(QStringLiteral("bravo"));
+    const qint64 c = f.addProject(QStringLiteral("charlie"));
+    ASSERT_GT(c, 0);
+    fillInbox(*f.store, a, QStringLiteral("bravo"));
+    const int before = inboxRows(*f.store, b);
+
+    // One copy to charlie through each path; the stored rows must match.
+    QString code, err;
+    qint64 id = 0;
+    QVector<RoadmapStore::BroadcastOutcome> got;
+    const QString sess = QStringLiteral("s1");
+    ASSERT_TRUE(f.store->sendMessage(a, QStringLiteral("charlie"), QStringLiteral("same"),
+                                     sess, QString::fromLatin1(kT1), &id, &code, &err))
+        << err.toStdString();
+    ASSERT_TRUE(f.store->sendToMany(a, {QStringLiteral("charlie")}, QStringLiteral("same"),
+                                    sess, QString::fromLatin1(kT1), false, &got, &code,
+                                    &err)) << err.toStdString();
+    ASSERT_TRUE(f.store->broadcastMessage(a, QStringLiteral("same"), sess,
+                                          QString::fromLatin1(kT1), false, false, &got,
+                                          &code, &err)) << err.toStdString();
+    EXPECT_EQ(rowCount(*f.store, QStringLiteral(
+                  "SELECT count(DISTINCT from_project_id || '|' || from_session || '|' "
+                  "|| created_at || '|' || body || '|' || coalesce(acked_at,'-')) "
+                  "FROM message WHERE to_project_id = %1").arg(c)), 1)
+        << "the three paths stored different rows";
+    EXPECT_EQ(inboxRows(*f.store, c), 3);
+    EXPECT_FALSE(f.store->sendMessage(a, QStringLiteral("bravo"), QStringLiteral("x"),
+                                      QString(), QString::fromLatin1(kT1), &id, &code,
+                                      &err));
+    EXPECT_EQ(code, QStringLiteral("inbox_full"));
+    ASSERT_TRUE(f.store->sendToMany(a, {QStringLiteral("bravo")}, QStringLiteral("x"),
+                                    QString(), QString::fromLatin1(kT1), false, &got,
+                                    &code, &err)) << err.toStdString();
+    ASSERT_EQ(got.size(), 1);
+    EXPECT_EQ(got[0].code, QStringLiteral("inbox_full"));
+    EXPECT_EQ(got[0].messageId, 0);
+    ASSERT_TRUE(f.store->broadcastMessage(a, QStringLiteral("x"), QString(),
+                                          QString::fromLatin1(kT1), false, false, &got,
+                                          &code, &err)) << err.toStdString();
+    ASSERT_EQ(got.size(), 2);
+    EXPECT_EQ(got[0].toSlug, QStringLiteral("bravo"));
+    EXPECT_EQ(got[0].code, QStringLiteral("inbox_full"));
+    EXPECT_EQ(inboxRows(*f.store, b), before) << "a full inbox took a row";
+}
+
+// ANTS-7398 — the cap comparison has one home, so a fix to it reaches every path.
+TEST(SessionMessage, Ants7398InboxCapIsCheckedInOnePlace) {
+    const QString src = codeOnly(readSrc("roadmapstore.cpp"));
+    ASSERT_FALSE(src.isEmpty());
+    EXPECT_EQ(src.count(QRegularExpression(
+                  QStringLiteral(R"(>=\s*(RoadmapStore::)?kMailInboxCap)"))), 1);
+    EXPECT_EQ(src.count(QStringLiteral("insertMessage(")), 2)
+        << "insertMessage should have its definition and one caller";
+}
