@@ -61,7 +61,7 @@ the same verbs with the same arguments as today.
 
 `kSchemaVersion` (`src/roadmapstore.h`) goes from 4 to 5. Rung 5 joins
 `upgradeLadder()` and runs the DDL below. As with `kMessageTableDdl`, the
-statements are constants shared by `createSchema()` and the rung, so a new
+statements are constants shared by `freshSchemaDdl()` and the rung, so a new
 store and an upgraded one hold the same schema text (ANTS-3781 INV-8).
 
 ```sql
@@ -330,7 +330,7 @@ relaunch is due anyway.
   schema. It reads the table list from `sqlite_master`, so it covers the new
   tables with no change.
   *Breaks when:* the rung carries its own copy of the DDL that drifts from
-  `createSchema()`'s.
+  `freshSchemaDdl()`'s.
 
 - **INV-12 — `feedback_pending` counts stay the same.** For a corpus whose
   files all import, the block's `files_with_pending`, `total_pending_lines`, `total_awaiting`

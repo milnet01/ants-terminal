@@ -186,5 +186,9 @@ Verified by mutating the implementation per each *Breaks when* clause:
 - `deleteElement()` checking only its DELETE's `exec()` — the shape before
   ANTS-7416 — → `Ants7416DeleteElementRefusesAVanishedRow` gets `true` for
   a DELETE that a temp trigger made remove no row.
+- DDL written back into `createSchema()`'s body (ANTS-7093) →
+  `Ants7093CreateSchemaHoldsNoDdl` finds a raw `CREATE` string there.
+- an `rs`-prefixed helper name back in `roadmapstore.cpp` (ANTS-7457) →
+  `Ants7457NoRsPrefixedHelpers` names it.
 - a second copy of the element-kind read or the all-digit id filter in
   `roadmapstore.cpp` → `Ants7416KindReadAndIdFilterHaveOneHome` counts it.

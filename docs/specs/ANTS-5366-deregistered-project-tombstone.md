@@ -33,13 +33,13 @@ can still leave it notes, and its number is never handed to a new project.
 Two routes without a schema change were examined and rejected on 2026-09-27
 (ANTS-5366's body records why). `AUTOINCREMENT` cannot be added: a shipped
 `CREATE TABLE` may only gain a column appended last (the comment above
-`createSchema()`'s `ddl[]`).
+`freshSchemaDdl()`).
 
 ## 2. Surface
 
 ### 2.1 The column and the rung
 
-Append one nullable column to `project`, last, in `createSchema()`'s DDL:
+Append one nullable column to `project`, last, in `freshSchemaDdl()`:
 
 ```sql
   deregistered_at TEXT

@@ -717,134 +717,69 @@ bool RoadmapStore::applyUpgrades(QSqlDatabase &db, int from, int to,
     return true;
 }
 
-bool RoadmapStore::createSchema(QString *error) {
-    // Fast path, and it is about CONTENTION rather than speed: on an existing
-    // store there is nothing to create, so taking a write lock to discover
-    // that makes every ordinary open queue behind any active writer. Measured
-    // — opening while another connection held a write transaction took the
-    // full 5000 ms deadline before this check existed. Reading user_version
-    // needs only a shared lock, which WAL grants alongside a writer.
-    //
-    // This is an optimisation, not the discriminator: the authoritative read
-    // is still the one inside BEGIN IMMEDIATE below, so two processes racing
-    // to create a store are decided there exactly as before.
-    //
-    // ANTS-5086 — a NEWER store is refused here too. Only the equal case
-    // returned early, so an older build met by a newer store queued for the
-    // write lock before reaching the same refusal below.
-    {
-        QSqlQuery q(m_db);
-        if (q.exec(QStringLiteral("PRAGMA user_version")) && q.next()) {
-            const int seen = q.value(0).toInt();
-            if (seen == kSchemaVersion)
-                return true;
-            if (seen > kSchemaVersion) {
-                if (error)
-                    *error = newerSchemaError(seen);
-                return false;
-            }
-        }
-    }
+namespace {
 
-    // Creation is itself a race: two processes finding no store both run the
-    // DDL. BEGIN IMMEDIATE takes the write lock up front (a deferred
-    // transaction that reads then writes must upgrade, and SQLite returns
-    // SQLITE_BUSY on that upgrade WITHOUT honouring busy_timeout).
-    if (!exec(m_db, QStringLiteral("BEGIN IMMEDIATE"), error))
-        return false;
+// ANTS-7093 — the stored schema version, or nullopt when it cannot be read.
+std::optional<int> readUserVersion(QSqlDatabase &db) {
+    QSqlQuery q(db);
+    if (q.exec(QStringLiteral("PRAGMA user_version")) && q.next())
+        return q.value(0).toInt();
+    return std::nullopt;
+}
 
-    // The winner is decided by reading user_version INSIDE this transaction.
-    // CREATE TABLE IF NOT EXISTS succeeds for both and reports nothing, so it
-    // cannot be the discriminator (INV-15).
-    int version = 0;
-    {
-        QSqlQuery q(m_db);
-        if (q.exec(QStringLiteral("PRAGMA user_version")) && q.next())
-            version = q.value(0).toInt();
-    }
-
-    if (version > kSchemaVersion) {
-        exec(m_db, QStringLiteral("ROLLBACK"), nullptr);
-        if (error)
-            *error = newerSchemaError(version);
-        return false;
-    }
-    if (version == kSchemaVersion) {
-        return exec(m_db, QStringLiteral("COMMIT"), error);
-    }
-
-    // ANTS-3781 § 2.2 — everything below kSchemaVersion and not 0 comes here,
-    // negatives included (the two arms above already returned). The guard is
-    // `!= 0` and not `> 0` deliberately: user_version is a SIGNED 32-bit
-    // pragma, so a negative value is representable, and under `> 0` it would
-    // fall through to the DDL and be answered with `table already exists` — the
-    // illegible failure this item exists to close, one input away from the case
-    // everyone thinks about. applyUpgrades()'s `from < 1` arm refuses it naming
-    // the value instead.
-    //
-    // The version read here is the one read inside BEGIN IMMEDIATE, so two
-    // binaries opening the same behind-version store serialise: the winner
-    // climbs and commits, and the loser's own read returns kSchemaVersion and
-    // takes the arm above. m_createdSchema is deliberately NOT set — an
-    // upgraded store's tables were made by an earlier binary (INV-5).
-    if (version != 0) {
-        if (!applyUpgrades(m_db, version, kSchemaVersion, upgradeLadder(), error)) {
-            exec(m_db, QStringLiteral("ROLLBACK"), nullptr);
-            return false;
-        }
-        return exec(m_db, QStringLiteral("COMMIT"), error);
-    }
-
-    // ANTS-3815 § 2.1 — `project.source_format` records which roadmap dialect the
-    // migration read this project's LIVE roadmap (source index 0) in. '' means
-    // "not recorded" and is not a format: it is what a version-1 row takes when
-    // the rung runs, because a rung is SQL and cannot open a roadmap to classify
-    // it. § 2.4 makes that the "behave exactly as version 1 did" path.
-    //
-    // APPENDED LAST in the CREATE TABLE, and that is a rule rather than a layout
-    // preference: ALTER TABLE ADD COLUMN can only append, so the climbed store's
-    // column order is fixed for it and a DDL grouping this beside `root` would
-    // build a different table. INV-3 is what reds it. Every future column
-    // inherits the constraint.
-    //
-    // THE TEXT BELOW IS PART OF THE SCHEMA. SQLite stores a CREATE TABLE
-    // verbatim, comments included, and an ALTER splices in only the column
-    // definition it is handed. So two rules follow, both discovered by INV-3
-    // reddening on the first run of this bump, which is exactly the disagreement
-    // it exists to find:
-    //
-    //   1. A new column's rationale goes HERE, above the array — not as a `--`
-    //      comment beside it, the way `section.source_path` below could still
-    //      afford at version 1. Such a comment would exist in a DDL-built store
-    //      and not in a climbed one, and the two could never compare equal under
-    //      any normalisation.
-    //   2. No EXISTING character of a shipped CREATE TABLE may change — comments
-    //      included. The ONLY permitted edit is appending a new column
-    //      definition last, which is exactly what a rung reproduces and
-    //      therefore the one edit the two stores can agree on. Stated that way
-    //      round deliberately: read as a blanket "this text can never change",
-    //      the rule would forbid the very append a bump is here to make. A
-    //      climbed store replays the frozen text of the version that created it,
-    //      so editing a word *inside* one forks the two stores permanently for
-    //      no schema benefit.
-    //
-    // Rule 2 has one live consequence. `section.source_path`'s comment below says
-    // a later column is "an ALTER in a rung RATHER THAN an edit here". That is
-    // wrong — ANTS-3781 § 2.1 requires a bump to be BOTH, as two expressions of
-    // one change, and ANTS-3815 is the first to make them. ANTS-3815 § 8
-    // scheduled that sentence for correction in place; it cannot be corrected in
-    // place, because it lives inside SQL that shipped at version 1. This
-    // paragraph is the correction.
-    //
-    // ANTS-5366 § 2.1 — `project.deregistered_at`, appended last at version 4.
-    // NULL means registered. deregisterProject() sets it instead of deleting
-    // the row, so a departed project keeps its mailbox and its project_id is
-    // never handed to another (ANTS-5483: `INTEGER PRIMARY KEY` without
-    // AUTOINCREMENT reuses the highest deleted rowid, and AUTOINCREMENT cannot
-    // be added to a shipped table). Nullable with no default, so the rung's
-    // ALTER succeeds on a table that has rows. The GLOB is
-    // `message.created_at`'s, character for character.
-    const QString ddl[] = {
+// ANTS-7093 — the DDL a brand-new store is built from, at kSchemaVersion.
+//
+// ANTS-3815 § 2.1 — `project.source_format` records which roadmap dialect the
+// migration read this project's LIVE roadmap (source index 0) in. '' means
+// "not recorded" and is not a format: it is what a version-1 row takes when
+// the rung runs, because a rung is SQL and cannot open a roadmap to classify
+// it. § 2.4 makes that the "behave exactly as version 1 did" path.
+//
+// APPENDED LAST in the CREATE TABLE, and that is a rule rather than a layout
+// preference: ALTER TABLE ADD COLUMN can only append, so the climbed store's
+// column order is fixed for it and a DDL grouping this beside `root` would
+// build a different table. INV-3 is what reds it. Every future column
+// inherits the constraint.
+//
+// THE TEXT BELOW IS PART OF THE SCHEMA. SQLite stores a CREATE TABLE
+// verbatim, comments included, and an ALTER splices in only the column
+// definition it is handed. So two rules follow, both discovered by INV-3
+// reddening on the first run of this bump, which is exactly the disagreement
+// it exists to find:
+//
+//   1. A new column's rationale goes HERE, above the array — not as a `--`
+//      comment beside it, the way `section.source_path` below could still
+//      afford at version 1. Such a comment would exist in a DDL-built store
+//      and not in a climbed one, and the two could never compare equal under
+//      any normalisation.
+//   2. No EXISTING character of a shipped CREATE TABLE may change — comments
+//      included. The ONLY permitted edit is appending a new column
+//      definition last, which is exactly what a rung reproduces and
+//      therefore the one edit the two stores can agree on. Stated that way
+//      round deliberately: read as a blanket "this text can never change",
+//      the rule would forbid the very append a bump is here to make. A
+//      climbed store replays the frozen text of the version that created it,
+//      so editing a word *inside* one forks the two stores permanently for
+//      no schema benefit.
+//
+// Rule 2 has one live consequence. `section.source_path`'s comment below says
+// a later column is "an ALTER in a rung RATHER THAN an edit here". That is
+// wrong — ANTS-3781 § 2.1 requires a bump to be BOTH, as two expressions of
+// one change, and ANTS-3815 is the first to make them. ANTS-3815 § 8
+// scheduled that sentence for correction in place; it cannot be corrected in
+// place, because it lives inside SQL that shipped at version 1. This
+// paragraph is the correction.
+//
+// ANTS-5366 § 2.1 — `project.deregistered_at`, appended last at version 4.
+// NULL means registered. deregisterProject() sets it instead of deleting
+// the row, so a departed project keeps its mailbox and its project_id is
+// never handed to another (ANTS-5483: `INTEGER PRIMARY KEY` without
+// AUTOINCREMENT reuses the highest deleted rowid, and AUTOINCREMENT cannot
+// be added to a shipped table). Nullable with no default, so the rung's
+// ALTER succeeds on a table that has rows. The GLOB is
+// `message.created_at`'s, character for character.
+QStringList freshSchemaDdl() {
+    return {
         QStringLiteral(R"(CREATE TABLE project (
   project_id   INTEGER PRIMARY KEY,
   root         TEXT UNIQUE,
@@ -1026,14 +961,92 @@ bool RoadmapStore::createSchema(QString *error) {
         QString::fromUtf8(kFeedbackFindingDdl),
         QString::fromUtf8(kFeedbackTriageIdxDdl),
     };
+}
 
-    for (const QString &stmt : ddl) {
-        if (!exec(m_db, stmt, error)) {
-            exec(m_db, QStringLiteral("ROLLBACK"), nullptr);
+// ANTS-7093 — a brand-new store's tables and indexes, inside the caller's
+// open transaction. The caller stamps user_version, and rolls back on false.
+bool buildFreshSchema(QSqlDatabase &db, QString *error) {
+    for (const QString &stmt : freshSchemaDdl()) {
+        if (!exec(db, stmt, error))
+            return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+bool RoadmapStore::createSchema(QString *error) {
+    // Fast path, and it is about CONTENTION rather than speed: on an existing
+    // store there is nothing to create, so taking a write lock to discover
+    // that makes every ordinary open queue behind any active writer. Measured
+    // — opening while another connection held a write transaction took the
+    // full 5000 ms deadline before this check existed. Reading user_version
+    // needs only a shared lock, which WAL grants alongside a writer.
+    //
+    // This is an optimisation, not the discriminator: the authoritative read
+    // is still the one inside BEGIN IMMEDIATE below, so two processes racing
+    // to create a store are decided there exactly as before.
+    //
+    // ANTS-5086 — a NEWER store is refused here too. Only the equal case
+    // returned early, so an older build met by a newer store queued for the
+    // write lock before reaching the same refusal below.
+    if (const auto seen = readUserVersion(m_db)) {
+        if (*seen == kSchemaVersion)
+            return true;
+        if (*seen > kSchemaVersion) {
+            if (error)
+                *error = newerSchemaError(*seen);
             return false;
         }
     }
-    if (!exec(m_db, QStringLiteral("PRAGMA user_version = %1").arg(kSchemaVersion), error)) {
+
+    // Creation is itself a race: two processes finding no store both run the
+    // DDL. BEGIN IMMEDIATE takes the write lock up front (a deferred
+    // transaction that reads then writes must upgrade, and SQLite returns
+    // SQLITE_BUSY on that upgrade WITHOUT honouring busy_timeout).
+    if (!exec(m_db, QStringLiteral("BEGIN IMMEDIATE"), error))
+        return false;
+
+    // The winner is decided by reading user_version INSIDE this transaction.
+    // CREATE TABLE IF NOT EXISTS succeeds for both and reports nothing, so it
+    // cannot be the discriminator (INV-15).
+    const int version = readUserVersion(m_db).value_or(0);
+
+    if (version > kSchemaVersion) {
+        exec(m_db, QStringLiteral("ROLLBACK"), nullptr);
+        if (error)
+            *error = newerSchemaError(version);
+        return false;
+    }
+    if (version == kSchemaVersion) {
+        return exec(m_db, QStringLiteral("COMMIT"), error);
+    }
+
+    // ANTS-3781 § 2.2 — everything below kSchemaVersion and not 0 comes here,
+    // negatives included (the two arms above already returned). The guard is
+    // `!= 0` and not `> 0` deliberately: user_version is a SIGNED 32-bit
+    // pragma, so a negative value is representable, and under `> 0` it would
+    // fall through to the DDL and be answered with `table already exists` — the
+    // illegible failure this item exists to close, one input away from the case
+    // everyone thinks about. applyUpgrades()'s `from < 1` arm refuses it naming
+    // the value instead.
+    //
+    // The version read here is the one read inside BEGIN IMMEDIATE, so two
+    // binaries opening the same behind-version store serialise: the winner
+    // climbs and commits, and the loser's own read returns kSchemaVersion and
+    // takes the arm above. m_createdSchema is deliberately NOT set — an
+    // upgraded store's tables were made by an earlier binary (INV-5).
+    if (version != 0) {
+        if (!applyUpgrades(m_db, version, kSchemaVersion, upgradeLadder(), error)) {
+            exec(m_db, QStringLiteral("ROLLBACK"), nullptr);
+            return false;
+        }
+        return exec(m_db, QStringLiteral("COMMIT"), error);
+    }
+
+    if (!buildFreshSchema(m_db, error)
+        || !exec(m_db, QStringLiteral("PRAGMA user_version = %1").arg(kSchemaVersion),
+                 error)) {
         exec(m_db, QStringLiteral("ROLLBACK"), nullptr);
         return false;
     }
@@ -2107,8 +2120,8 @@ std::optional<QString> elementKindAt(const QSqlDatabase &db, qint64 sectionId,
     return kind;
 }
 
-bool rsCanonicalisePayload(const QString &kind, const QString &payload,
-                                  QString *stored, QString *error) {
+bool canonicalElementPayload(const QString &kind, const QString &payload,
+                             QString *stored, QString *error) {
     if (kind != QLatin1String("table")) {
         *stored = payload;
         return true;
@@ -2145,7 +2158,7 @@ bool RoadmapStore::addElement(qint64 sectionId, int position, const QString &kin
     }
 
     QString stored;
-    if (!rsCanonicalisePayload(kind, payload, &stored, error))
+    if (!canonicalElementPayload(kind, payload, &stored, error))
         return false;
 
     QSqlQuery q(m_db);
@@ -2180,7 +2193,7 @@ bool RoadmapStore::setElementPayload(qint64 sectionId, int position,
     }
 
     QString stored;
-    if (!rsCanonicalisePayload(kind, payload, &stored, error))
+    if (!canonicalElementPayload(kind, payload, &stored, error))
         return false;
 
     QSqlQuery q(m_db);
@@ -3527,11 +3540,11 @@ namespace {
 // two query strings. Written as a fragment + a bind rather than string
 // interpolation of the id: the id is trusted here, but a reader should not have
 // to establish that, and the two forms cost the same.
-QString rsScopeClause(const std::optional<qint64> &projectId) {
+QString projectScopeClause(const std::optional<qint64> &projectId) {
     return projectId ? QStringLiteral(" AND project_id = ?") : QString();
 }
 
-void rsBindScope(QSqlQuery &q, const std::optional<qint64> &projectId) {
+void bindProjectScope(QSqlQuery &q, const std::optional<qint64> &projectId) {
     if (projectId) q.addBindValue(*projectId);
 }
 
@@ -3561,8 +3574,8 @@ RoadmapStore::reportCounts(std::optional<qint64> projectId, QString *error) cons
     // every branch; the alternative is assembling the WHERE keyword
     // conditionally, which is where this shape usually goes wrong.
     q.prepare(QStringLiteral("SELECT status, COUNT(*) FROM item WHERE 1=1%1 "
-                             "GROUP BY status").arg(rsScopeClause(projectId)));
-    rsBindScope(q, projectId);
+                             "GROUP BY status").arg(projectScopeClause(projectId)));
+    bindProjectScope(q, projectId);
     if (!q.exec()) { if (error) *error = lastErr(q); return std::nullopt; }
     while (q.next()) {
         const int n = q.value(1).toInt();
@@ -3576,8 +3589,8 @@ RoadmapStore::reportCounts(std::optional<qint64> projectId, QString *error) cons
     // counted apart instead. Provenance is parsed here, not with json_extract(),
     // for the no-build-flags reason the item-ref read below gives.
     q.prepare(QStringLiteral("SELECT kind, provenance, COUNT(*) FROM item WHERE 1=1%1 "
-                             "GROUP BY kind, provenance").arg(rsScopeClause(projectId)));
-    rsBindScope(q, projectId);
+                             "GROUP BY kind, provenance").arg(projectScopeClause(projectId)));
+    bindProjectScope(q, projectId);
     if (!q.exec()) { if (error) *error = lastErr(q); return std::nullopt; }
     while (q.next()) {
         const int n = q.value(2).toInt();
@@ -3602,8 +3615,8 @@ RoadmapStore::reportCounts(std::optional<qint64> projectId, QString *error) cons
         " SUM(CASE WHEN status='shipped' AND shipped IS     NULL THEN 1 ELSE 0 END), "
         " SUM(CASE WHEN created IS NOT NULL THEN 1 ELSE 0 END), "
         " SUM(CASE WHEN created IS     NULL THEN 1 ELSE 0 END) "
-        "FROM item WHERE 1=1%1").arg(rsScopeClause(projectId)));
-    rsBindScope(q, projectId);
+        "FROM item WHERE 1=1%1").arg(projectScopeClause(projectId)));
+    bindProjectScope(q, projectId);
     if (!q.exec() || !q.next()) { if (error) *error = lastErr(q); return std::nullopt; }
     out.shippedDated   = q.value(0).toInt();
     out.shippedUndated = q.value(1).toInt();
@@ -3630,10 +3643,10 @@ RoadmapStore::countInWindow(std::optional<qint64> projectId, const QDate &from,
         "          THEN 1 ELSE 0 END), "
         " SUM(CASE WHEN created IS NOT NULL AND created >= ? AND created < ? "
         "          THEN 1 ELSE 0 END) "
-        "FROM item WHERE 1=1%1").arg(rsScopeClause(projectId)));
+        "FROM item WHERE 1=1%1").arg(projectScopeClause(projectId)));
     q.addBindValue(lo); q.addBindValue(hi);
     q.addBindValue(lo); q.addBindValue(hi);
-    rsBindScope(q, projectId);
+    bindProjectScope(q, projectId);
     if (!q.exec() || !q.next()) { if (error) *error = lastErr(q); return std::nullopt; }
     out.closed = q.value(0).toInt();
     out.added  = q.value(1).toInt();
@@ -3654,9 +3667,9 @@ RoadmapStore::idsShippedInWindow(std::optional<qint64> projectId, const QDate &f
     q.prepare(QStringLiteral(
         "SELECT id FROM item "
         "WHERE shipped IS NOT NULL AND shipped >= ? AND shipped < ?%1 "
-        "ORDER BY shipped, id").arg(rsScopeClause(projectId)));
+        "ORDER BY shipped, id").arg(projectScopeClause(projectId)));
     q.addBindValue(lo); q.addBindValue(hi);
-    rsBindScope(q, projectId);
+    bindProjectScope(q, projectId);
     if (!q.exec()) { if (error) *error = lastErr(q); return std::nullopt; }
     while (q.next()) out.append(q.value(0).toString());
     return out;
@@ -3671,13 +3684,13 @@ namespace {
 // `dayExpr` is a SQL expression yielding a day count; `whereExtra` narrows the
 // population. Both are internal literals, never caller text.
 std::optional<RoadmapStore::DaySpread>
-rsDaySpread(const QSqlDatabase &db, const std::optional<qint64> &projectId,
-            const QString &dayExpr, const QVariantList &dayExprBinds,
-            const QString &whereExtra, bool wantOldestAndOver90, QString *error) {
+itemDaySpread(const QSqlDatabase &db, const std::optional<qint64> &projectId,
+              const QString &dayExpr, const QVariantList &dayExprBinds,
+              const QString &whereExtra, bool wantOldestAndOver90, QString *error) {
     RoadmapStore::DaySpread out;
     QSqlQuery q(const_cast<QSqlDatabase &>(db));
     const QString base  = QStringLiteral("FROM item WHERE 1=1%1%2")
-                              .arg(whereExtra, rsScopeClause(projectId));
+                              .arg(whereExtra, projectScopeClause(projectId));
 
     // `dayExprBinds` belong to dayExpr, which appears in the SELECT list — so
     // they are bound ONLY by the queries that carry it, and `nDayExpr` says how
@@ -3730,7 +3743,7 @@ RoadmapStore::ageOfOpen(std::optional<qint64> projectId, const QDate &today,
     // date column is date-only, so there is no time-of-day component to round.
     const QString dayExpr =
         QStringLiteral("CAST(julianday(?) - julianday(created) AS INTEGER)");
-    return rsDaySpread(m_db, projectId, dayExpr,
+    return itemDaySpread(m_db, projectId, dayExpr,
                        {today.toString(QStringLiteral("yyyy-MM-dd"))},
                        QStringLiteral(" AND created IS NOT NULL%1")
                            .arg(openStatusIn()),
@@ -3741,7 +3754,7 @@ std::optional<RoadmapStore::DaySpread>
 RoadmapStore::timeToClose(std::optional<qint64> projectId, QString *error) const {
     // BOTH dates known. That population is smaller than the shipped count, and
     // `sample` reporting it rather than the population is INV-9.
-    return rsDaySpread(m_db, projectId,
+    return itemDaySpread(m_db, projectId,
                        QStringLiteral("CAST(julianday(shipped) - julianday(created) "
                                       "AS INTEGER)"),
                        {},

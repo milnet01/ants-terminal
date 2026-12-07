@@ -1427,3 +1427,27 @@ TEST(RoadmapStoreSchema, Ants7416KindReadAndIdFilterHaveOneHome) {
     EXPECT_EQ(text.count(QStringLiteral("SELECT kind FROM element WHERE")), 1);
     EXPECT_EQ(text.count(QStringLiteral("NOT GLOB '*[^0-9]*'")), 1);
 }
+
+// ANTS-7457 — the store's file-local helpers carry plain names, as their
+// siblings do; the rs prefix explained nothing.
+TEST(RoadmapStoreSchema, Ants7457NoRsPrefixedHelpers) {
+    QFile src(QStringLiteral(ANTS_SRC_DIR "/roadmapstore.cpp"));
+    ASSERT_TRUE(src.open(QIODevice::ReadOnly));
+    const QString text = QString::fromUtf8(src.readAll());
+    for (const char *old : {"rsCanonicalisePayload", "rsScopeClause", "rsBindScope",
+                            "rsDaySpread"})
+        EXPECT_FALSE(text.contains(QLatin1String(old))) << old;
+}
+
+// ANTS-7093 — createSchema() decides and sequences; the DDL it runs lives in
+// freshSchemaDdl(), outside its body.
+TEST(RoadmapStoreSchema, Ants7093CreateSchemaHoldsNoDdl) {
+    QFile src(QStringLiteral(ANTS_SRC_DIR "/roadmapstore.cpp"));
+    ASSERT_TRUE(src.open(QIODevice::ReadOnly));
+    const QString text = QString::fromUtf8(src.readAll());
+    const qsizetype from = text.indexOf(QStringLiteral("\nbool RoadmapStore::createSchema("));
+    ASSERT_GE(from, 0);
+    const qsizetype to = text.indexOf(QStringLiteral("\n}\n"), from);
+    ASSERT_GT(to, from);
+    EXPECT_FALSE(text.mid(from, to - from).contains(QStringLiteral("R\"(CREATE")));
+}
