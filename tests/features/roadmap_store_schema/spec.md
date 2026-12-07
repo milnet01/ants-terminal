@@ -183,3 +183,8 @@ Verified by mutating the implementation per each *Breaks when* clause:
 - `setElementPayload()` checking only its UPDATE's `exec()` — the shape before
   ANTS-6965 — → `Ants6965SetElementPayloadRefusesAVanishedRow` gets `true` for
   an UPDATE that a temp trigger made match no row.
+- `deleteElement()` checking only its DELETE's `exec()` — the shape before
+  ANTS-7416 — → `Ants7416DeleteElementRefusesAVanishedRow` gets `true` for
+  a DELETE that a temp trigger made remove no row.
+- a second copy of the element-kind read or the all-digit id filter in
+  `roadmapstore.cpp` → `Ants7416KindReadAndIdFilterHaveOneHome` counts it.

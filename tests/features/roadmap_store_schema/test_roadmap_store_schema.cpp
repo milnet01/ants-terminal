@@ -1391,3 +1391,39 @@ TEST(RoadmapStoreSchema, Ants5046FailedMeasurementIsNotEmpty) {
         << "ANTS-5046: a failed measurement must fail CLOSED (refuse), not "
            "read as an empty history that turns the cap off";
 }
+
+// ANTS-7416 — deleteElement() reads the row's kind, then deletes outside a
+// transaction, so the row can be gone by the DELETE. The same temp-trigger
+// stand-in as Ants6965 above: only a check that the DELETE removed one row
+// can see it.
+TEST(RoadmapStoreSchema, Ants7416DeleteElementRefusesAVanishedRow) {
+    Fixture f;
+    QString err;
+    ASSERT_TRUE(f.store.open(&err)) << err.toStdString();
+    const qint64 sid = f.section(f.project(QStringLiteral("p")));
+    ASSERT_TRUE(f.store.addElement(sid, 0, QStringLiteral("narration"),
+                                   QStringLiteral("before"), &err))
+        << err.toStdString();
+    QSqlQuery q(RoadmapStoreTestAccess::db(f.store));
+    ASSERT_TRUE(q.exec(QStringLiteral(
+        "CREATE TEMP TRIGGER elem_vanish BEFORE DELETE ON element BEGIN "
+        "SELECT RAISE(IGNORE); END")))
+        << q.lastError().text().toStdString();
+
+    err.clear();
+    EXPECT_FALSE(f.store.deleteElement(sid, 0, &err))
+        << "a DELETE that removed no row was reported as a delete";
+    EXPECT_EQ(err.toStdString(), QStringLiteral("no element at section %1 position 0")
+                                     .arg(sid).toStdString());
+}
+
+// ANTS-7416 — the element-kind read and the "this prefix's all-digit
+// suffixes" id filter each have one home, so a fix to either reaches every
+// caller.
+TEST(RoadmapStoreSchema, Ants7416KindReadAndIdFilterHaveOneHome) {
+    QFile src(QStringLiteral(ANTS_SRC_DIR "/roadmapstore.cpp"));
+    ASSERT_TRUE(src.open(QIODevice::ReadOnly));
+    const QString text = QString::fromUtf8(src.readAll());
+    EXPECT_EQ(text.count(QStringLiteral("SELECT kind FROM element WHERE")), 1);
+    EXPECT_EQ(text.count(QStringLiteral("NOT GLOB '*[^0-9]*'")), 1);
+}

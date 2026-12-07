@@ -2079,6 +2079,34 @@ bool RoadmapStore::updateSection(qint64 sectionId, const QString &title, int lev
 // undefined rather than merely wasteful, so a narration payload that happens to
 // look like JSON round-trips unchanged.
 namespace {
+// ANTS-7416 — the kind of the element at (section, position), the read both
+// setElementPayload() and deleteElement() gate on. nullopt, with *error set,
+// when the query fails or no row is there. The query is ended before the
+// caller writes (ANTS-6649 row 155), so an autocommit call does not hold a
+// read snapshot that SQLite refuses to upgrade (ANTS-5499).
+std::optional<QString> elementKindAt(const QSqlDatabase &db, qint64 sectionId,
+                                     int position, QString *error) {
+    QSqlQuery sel(db);
+    sel.prepare(QStringLiteral(
+        "SELECT kind FROM element WHERE section_id = ? AND position = ?"));
+    sel.addBindValue(sectionId);
+    sel.addBindValue(position);
+    if (!sel.exec()) {
+        if (error)
+            *error = lastErr(sel);
+        return std::nullopt;
+    }
+    if (!sel.next()) {
+        if (error)
+            *error = QStringLiteral("no element at section %1 position %2")
+                         .arg(sectionId).arg(position);
+        return std::nullopt;
+    }
+    const QString kind = sel.value(0).toString();
+    sel.finish();
+    return kind;
+}
+
 bool rsCanonicalisePayload(const QString &kind, const QString &payload,
                                   QString *stored, QString *error) {
     if (kind != QLatin1String("table")) {
@@ -2140,27 +2168,10 @@ bool RoadmapStore::addElement(qint64 sectionId, int position, const QString &kin
 // nothing is written until both have passed.
 bool RoadmapStore::setElementPayload(qint64 sectionId, int position,
                                      const QString &payload, QString *error) {
-    QSqlQuery sel(m_db);
-    sel.prepare(QStringLiteral(
-        "SELECT kind FROM element WHERE section_id = ? AND position = ?"));
-    sel.addBindValue(sectionId);
-    sel.addBindValue(position);
-    if (!sel.exec()) {
-        if (error)
-            *error = lastErr(sel);
+    const auto found = elementKindAt(m_db, sectionId, position, error);
+    if (!found)
         return false;
-    }
-    if (!sel.next()) {
-        if (error)
-            *error = QStringLiteral("no element at section %1 position %2")
-                         .arg(sectionId).arg(position);
-        return false;
-    }
-
-    const QString kind = sel.value(0).toString();
-    // ANTS-6649 row 155 — ended before the write, so an autocommit call
-    // does not hold a read snapshot that SQLite refuses to upgrade (ANTS-5499).
-    sel.finish();
+    const QString kind = *found;
     if (kind == QLatin1String("item")) {
         if (error)
             *error = QStringLiteral("setElementPayload() cannot rewrite an item "
@@ -2185,43 +2196,25 @@ bool RoadmapStore::setElementPayload(qint64 sectionId, int position,
 }
 
 bool RoadmapStore::deleteElement(qint64 sectionId, int position, QString *error) {
-    QSqlQuery sel(m_db);
-    sel.prepare(QStringLiteral(
-        "SELECT kind FROM element WHERE section_id = ? AND position = ?"));
-    sel.addBindValue(sectionId);
-    sel.addBindValue(position);
-    if (!sel.exec()) {
-        if (error)
-            *error = lastErr(sel);
+    const auto kind = elementKindAt(m_db, sectionId, position, error);
+    if (!kind)
         return false;
-    }
-    if (!sel.next()) {
-        if (error)
-            *error = QStringLiteral("no element at section %1 position %2")
-                         .arg(sectionId).arg(position);
-        return false;
-    }
-    if (sel.value(0).toString() == QLatin1String("item")) {
+    if (*kind == QLatin1String("item")) {
         if (error)
             *error = QStringLiteral("deleteElement() cannot remove an item filing; "
                                     "use deleteItem() or unfileItem()");
         return false;
     }
-    // ANTS-6649 row 155 — ended before the write, so an autocommit call
-    // does not hold a read snapshot that SQLite refuses to upgrade (ANTS-5499).
-    sel.finish();
 
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
         "DELETE FROM element WHERE section_id = ? AND position = ?"));
     q.addBindValue(sectionId);
     q.addBindValue(position);
-    if (!q.exec()) {
-        if (error)
-            *error = lastErr(q);
-        return false;
-    }
-    return true;
+    // The kind was read in no transaction, so another connection may have
+    // deleted the row since; a DELETE that removed nothing is that miss.
+    return execOneRow(q, QStringLiteral("no element at section %1 position %2")
+                             .arg(sectionId).arg(position), error);
 }
 
 bool RoadmapStore::fileItem(qint64 itemPk, qint64 sectionId, int position,
@@ -4149,23 +4142,32 @@ std::optional<qint64> RoadmapStore::idHighWater(qint64 projectId, const QString 
     return q.value(0).toLongLong();
 }
 
-std::optional<qint64> RoadmapStore::maxAllocatedId(qint64 projectId,
-                                                   const QString &prefix,
-                                                   QString *error) const {
-    if (prefix.isEmpty())
-        return std::nullopt;
-    QSqlQuery q(const_cast<QSqlDatabase &>(m_db));
-    // GLOB narrows to this prefix's ids in SQL; the suffix is then a plain
-    // integer cast. The trailing pattern is `[0-9]*` rather than `*` so a
-    // synthesised `-S` id and a hyphen-extended sibling prefix (`ANTS-X-0001`
-    // for prefix ANTS) cannot contribute.
-    q.prepare(QStringLiteral(
-        "SELECT MAX(CAST(substr(id, ?) AS INTEGER)) FROM item "
-        "WHERE project_id = ? AND id GLOB ? AND substr(id, ?) NOT GLOB '*[^0-9]*'"));
-    q.addBindValue(prefix.size() + 2);          // 1-based, past "PFX-"
+namespace {
+
+// ANTS-7416 — the one filter for "this project's ids that are `stem` plus an
+// all-digit suffix", where `stem` is "PFX-" or "PFX-S". GLOB narrows to the
+// stem in SQL, and the all-digit test (ANTS-6649 row 1339) keeps out a
+// synthesised `-S` id and a hyphen-extended sibling prefix (`ANTS-X-0001`
+// or `ANTS-99-0001` for prefix ANTS). It takes two binds: put it last in the
+// WHERE and call bindNumericIdFilter() last.
+constexpr char kNumericIdFilter[] =
+    "id GLOB ? AND substr(id, ?) NOT GLOB '*[^0-9]*'";
+
+void bindNumericIdFilter(QSqlQuery &q, const QString &stem) {
+    q.addBindValue(stem + QStringLiteral("[0-9]*"));
+    q.addBindValue(stem.size() + 1);   // 1-based, past the stem
+}
+
+// The largest all-digit suffix after `stem`, or nullopt when there is none.
+std::optional<qint64> maxNumericSuffix(const QSqlDatabase &db, qint64 projectId,
+                                       const QString &stem, QString *error) {
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT MAX(CAST(substr(id, ?) AS INTEGER)) FROM item "
+                             "WHERE project_id = ? AND ")
+              + QLatin1String(kNumericIdFilter));
+    q.addBindValue(stem.size() + 1);
     q.addBindValue(projectId);
-    q.addBindValue(prefix + QStringLiteral("-[0-9]*"));
-    q.addBindValue(prefix.size() + 2);   // ANTS-6649 row 1339: an all-digit suffix only
+    bindNumericIdFilter(q, stem);
     if (!q.exec()) {
         if (error)
             *error = lastErr(q);
@@ -4174,6 +4176,16 @@ std::optional<qint64> RoadmapStore::maxAllocatedId(qint64 projectId,
     if (!q.next() || q.value(0).isNull())
         return std::nullopt;
     return q.value(0).toLongLong();
+}
+
+}  // namespace
+
+std::optional<qint64> RoadmapStore::maxAllocatedId(qint64 projectId,
+                                                   const QString &prefix,
+                                                   QString *error) const {
+    if (prefix.isEmpty())
+        return std::nullopt;
+    return maxNumericSuffix(m_db, projectId, prefix + QLatin1Char('-'), error);
 }
 
 int RoadmapStore::counterIdWidth(qint64 projectId, const QString &prefix) const {
@@ -4186,16 +4198,16 @@ int RoadmapStore::counterIdWidth(qint64 projectId, const QString &prefix) const 
     // dropped PASS-59-0298) cannot pad every later id. A suffix starting
     // with 0 votes padded; one shorter than kPadded digits votes unpadded;
     // a longer one fits either. A tie, none included, pads.
+    const QString stem = prefix + QLatin1Char('-');
     q.prepare(QStringLiteral(
         "SELECT COALESCE(SUM(s GLOB '0?*'), 0), "
         "COALESCE(SUM(s NOT GLOB '0*' AND length(s) < ?), 0) "
-        "FROM (SELECT substr(id, ?) AS s FROM item "
-        "WHERE project_id = ? AND id GLOB ? AND substr(id, ?) NOT GLOB '*[^0-9]*')"));
+        "FROM (SELECT substr(id, ?) AS s FROM item WHERE project_id = ? AND ")
+        + QLatin1String(kNumericIdFilter) + QLatin1Char(')'));
     q.addBindValue(kPadded);
-    q.addBindValue(prefix.size() + 2);
+    q.addBindValue(stem.size() + 1);
     q.addBindValue(projectId);
-    q.addBindValue(prefix + QStringLiteral("-[0-9]*"));
-    q.addBindValue(prefix.size() + 2);
+    bindNumericIdFilter(q, stem);
     if (!q.exec() || !q.next())
         return kPadded;
     const qint64 padded = q.value(0).toLongLong();
@@ -4212,26 +4224,9 @@ std::optional<qint64> RoadmapStore::maxSynthesisedId(qint64 projectId,
                                                      QString *error) const {
     if (prefix.isEmpty())
         return std::nullopt;
-    QSqlQuery q(const_cast<QSqlDatabase &>(m_db));
-    // The sibling above with `-S` spliced in. The cast starts past "PFX-S",
-    // one further than maxAllocatedId's "PFX-", and the trailing `[0-9]*`
-    // does the same job here: a project whose prefix is `ANTS` must not
-    // collect a hyphen-extended sibling prefix's id (`ANTS-S-0001`).
-    q.prepare(QStringLiteral(
-        "SELECT MAX(CAST(substr(id, ?) AS INTEGER)) FROM item "
-        "WHERE project_id = ? AND id GLOB ? AND substr(id, ?) NOT GLOB '*[^0-9]*'"));
-    q.addBindValue(prefix.size() + 3);          // 1-based, past "PFX-S"
-    q.addBindValue(projectId);
-    q.addBindValue(prefix + QStringLiteral("-S[0-9]*"));
-    q.addBindValue(prefix.size() + 3);   // ANTS-6649 row 1339: an all-digit suffix only
-    if (!q.exec()) {
-        if (error)
-            *error = lastErr(q);
-        return std::nullopt;
-    }
-    if (!q.next() || q.value(0).isNull())
-        return std::nullopt;
-    return q.value(0).toLongLong();
+    // maxAllocatedId() with `-S` spliced into the stem: a project whose
+    // prefix is `ANTS` must not collect a sibling prefix's `ANTS-S-0001`.
+    return maxNumericSuffix(m_db, projectId, prefix + QStringLiteral("-S"), error);
 }
 
 std::optional<QVector<RoadmapStore::PlacementEvent>>
