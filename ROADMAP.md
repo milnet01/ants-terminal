@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7875 -->
+<!-- ants-roadmap-id-high-water: ANTS=7876 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -102552,7 +102552,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6254 split).
   Lanes: mcp-state-workspace.
 
-- 📋 [ANTS-7170] **One refusal code for a caller_cwd that is not an existing directory, in place of cwd_bad, bad_cwd and bad_path.**
+- ✅ [ANTS-7170] **One refusal code for a caller_cwd that is not an existing directory, in place of cwd_bad, bad_cwd and bad_path.**
   After ANTS-6263 the check is one helper
   (PathValidation::canonicalCallerDir), but callers refuse with three
   codes: cwd_bad (session_memory, workflow_state, project_layout),
@@ -102561,6 +102561,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   code is a wire change for clients that branch on the code.
   Hot reload: ants-mcpd rebuild; clients see it on reconnect.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-07 (7f45d189b): cwd_bad from RcGate, the read verbs,
+  the audit_run/audit_poll/indie_review_dispatch lambdas and
+  test_audit_*; bad_cwd kept only for cmdLaunch/cmdNewTab byte hygiene.
   **Layman:** Different tools answer the same bad-folder mistake with three different error codes.
   Kind: refactor.
   Source: self-found-2026-11-30 (ANTS-6254 split).
@@ -103751,9 +103754,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7094] **Split roadmapmigrate.cpp's per-line loop so each line kind has one owner and one fence check.**
+- ✅ [ANTS-7094] **Split roadmapmigrate.cpp's per-line loop so each line kind has one owner and one fence check.**
   Row 654 of docs/reviews/close-findings-2026-11-06.md; too big for ANTS-6686.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-07 (3f19670c5): walkSource is SourceWalk; step()
+  checks the fence mask once and hands each line to
+  readRecord/readHeading/readFence/readTable/readText. Store dump of 30
+  projects identical before and after.
   **Layman:** Break the long loop that reads an old roadmap file into smaller named parts.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
@@ -103789,19 +103796,22 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: ANTS-6918-6928 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7116] **Quick-select's addMatches drops its unused isPath parameter.**
+- ✅ [ANTS-7116] **Quick-select's addMatches drops its unused isPath parameter.**
   Found by the ANTS-6977 helper: enterUrlQuickSelect's addMatches lambda is always called with isPath false.
   full-review-2026-12-03 (HEAD 6e46ef65): still holds — F054 —
   src/terminalwidget.cpp:5582 — `addMatches`'s `isPath` is `false` at all
   three calls (5611–5613)..
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-07 (b5ed19a4f): the isPath parameter is gone.
   **Layman:** A small unused setting in the link-picker code is removed.
   Kind: refactor.
   Source: ANTS-6975-6983 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7120] **Ants6956.UpperCaseNarrowSuffixClassifiesNarrow uses the shared lasOverCppcheck setup.**
+- ✅ [ANTS-7120] **Ants6956.UpperCaseNarrowSuffixClassifiesNarrow uses the shared lasOverCppcheck setup.**
   Found by the ANTS-6984 helper: about 15 lines repeat what lasOverCppcheck now does in test_mcp_last_audit_summary.cpp.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-07 (70c7e8967): the test calls lasOverCppcheck with
+  the -NARROW report name.
   **Layman:** A test reuses a shared setup helper instead of its own copy.
   Kind: refactor.
   Source: ANTS-6984 helper follow-ups 2026-11-29.
@@ -125635,6 +125645,23 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Kind: implement.
   Source: user request 2026-12-05.
 
+- 💭 [ANTS-7876] **The claude update wrapper runs one update when several sessions start together, and skips one that ran minutes ago.**
+  From Hearth's ANTS-7844 port (HRTH-0152, 2026-12-07). Ants's wrapper
+  (packaging/claude-wrapper/claude) runs `claude update` in every tab
+  that starts a session, with no lock and no cooldown, so N tabs starting
+  together run N updates against one install. Hearth measured an
+  up-to-date check at about 2 s (2.1.337); it shares one in-flight update
+  in-process and skips a check finished in the last 10 minutes, but has
+  no cross-process lock, so Ants and Hearth starting together can both
+  run it. Untested: whether two concurrent `claude update` runs harm
+  the install.
+  Idea: a flock on a file under the wrapper's folder (others wait or
+  skip) plus a stamp file read as "checked < N minutes ago".
+  Hot reload: the wrapper re-reads itself each launch; no restart.
+  **Layman:** Opening several Claude Code tabs at once should check for an update once, not once per tab.
+  Kind: enhancement.
+  Source: Hearth-peer-2026-12-07.
+
 ### 🐛 Claude Code UX — Task List dialog stale across sessions (user report 2026-05-07)
 
 ### 🐛 Claude Code UX — bottom status-bar `Claude:` widget shows wrong tab's state (user report 2026-05-07)
@@ -135533,7 +135560,7 @@ worked after these.
   Source: split from ANTS-6275, 2026-12-01.
   Lanes: doc-engines.
 
-- 📋 [ANTS-7199] **The cold-eyes and indie-review dialogs share their per-finding fold-in, results-pane setup and finding-row rendering through ReviewDialogBase.**
+- ✅ [ANTS-7199] **The cold-eyes and indie-review dialogs share their per-finding fold-in, results-pane setup and finding-row rendering through ReviewDialogBase.**
   After ANTS-7173, coldeyesdialog.cpp and indiereviewdialog.cpp still copy three things: performFoldIn's per-finding half (differs only in the block template), the results QPlainTextEdit setup in buildControls, and renderResultsWidget's corroborated/uncorroborated row loop. Check: each appears once, in ReviewDialogBase.
   Hot reload: none needed; dialogs are built per open.
   full-review-2026-12-03 (HEAD 6e46ef65): still holds — F400 —
@@ -135542,14 +135569,19 @@ worked after these.
   word-for-word copies in `coldeyesdialog.cpp` and
   `indiereviewdialog.cpp`..
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-07 (fdef4cae9): ReviewDialogBase::addResultsView,
+  foldInFindings and findingRows.
   **Layman:** Two review windows still repeat how they list findings and file them on the roadmap.
   Kind: refactor.
   Source: self-found-2026-12-01 (ANTS-7173 pass).
 
-- 📋 [ANTS-7200] **The audit dialog's semgrep and bandit skip flags and audit_run's toolExclusionArgs share one per-tool formatter, each fed its own folder set.**
+- ✅ [ANTS-7200] **The audit dialog's semgrep and bandit skip flags and audit_run's toolExclusionArgs share one per-tool formatter, each fed its own folder set.**
   AuditEngine::semgrepExcludeExpr and banditExcludeArg (shell strings, excludedDirGlobs) and AuditRunner's file-local toolExclusionArgs (argv, kExclusions, which adds data, env, logs and others) encode the same tool syntax. The sets must stay different (kExclusions' comment); the syntax need not. Check: one function per tool takes a folder list and both callers use it.
   Hot reload: none needed.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-07 (40dcee554): AuditEngine::semgrepExcludeArgs and
+  banditExcludeArgs; the dialog bandit flag is now -x with */<d>/* and
+  */<d>.
   **Layman:** Two parts of the audit feature each know how to tell semgrep and bandit which folders to skip.
   Kind: refactor.
   Source: self-found-2026-12-01 (ANTS-7176 pass).
