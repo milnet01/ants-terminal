@@ -46,8 +46,8 @@ thousands.
 
 **INV-1 — `close_range` is invoked at the post-fork close-inherited-FDs
 site.** Source-grep against `src/ptyhandler.cpp`: a literal
-`SYS_close_range` token must appear inside the child branch
-(`if (m_childPid == 0)` body). The mechanism may be a raw
+`SYS_close_range` token must appear inside `closeInheritedFds()`, and
+the child branch (`if (m_childPid == 0)` body) must call it. The mechanism may be a raw
 `::syscall(SYS_close_range, …)` invocation or a glibc wrapper call
 gated on `SYS_close_range` being defined.
 
@@ -58,8 +58,8 @@ exact pattern this fix replaces; resurrecting it would silently
 re-introduce the FD-leak window.
 
 **INV-3 — Fallback consults `RLIMIT_NOFILE`, not a hardcoded cap.**
-Source-grep: `getrlimit` (or `RLIMIT_NOFILE`) must appear inside the
-child branch alongside the FD-close logic. If `close_range` returns
+Source-grep: `getrlimit` (or `RLIMIT_NOFILE`) must appear inside
+`closeInheritedFds()` alongside the FD-close logic. If `close_range` returns
 non-zero (failed for any reason), the fallback loop must be bounded by
 the runtime soft cap, not a compile-time constant.
 
@@ -93,8 +93,8 @@ is that *some* cap is applied.
 - macOS / non-Linux fallback paths. macOS has its own `closefrom(3)`
   in libsystem; cross-platform is out of scope until the H8 macOS port
   lands (ROADMAP).
-- The `m_masterFd` `FD_CLOEXEC` set on the parent side at
-  `ptyhandler.cpp:167` — that is a separate, already-shipped guard
+- The `m_masterFd` `FD_CLOEXEC` set on the parent side in
+  `Pty::start` — that is a separate, already-shipped guard
   that prevents leaks the OTHER direction (master FD into child
   processes the parent later spawns). Distinct concern; out of scope
   here.

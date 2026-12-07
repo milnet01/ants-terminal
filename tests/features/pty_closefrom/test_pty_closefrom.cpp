@@ -15,17 +15,14 @@
 #endif
 
 
-// Locate the body of `if (m_childPid == 0) { ... }` (the post-fork
-// child branch). Returns empty string if not found.
-static std::string extractChildBranch(const std::string &src) {
-    std::regex marker(R"(if\s*\(\s*m_childPid\s*==\s*0\s*\)\s*\{)");
+// The body of the first block opened by `opener` (a regex ending in `{`).
+// Returns empty string if not found. A plain brace counter is enough here:
+// the blocks it reads hold no braces inside strings or comments.
+static std::string extractBlock(const std::string &src, const char *opener) {
+    std::regex marker(opener);
     std::smatch m;
     if (!std::regex_search(src, m, marker)) return {};
     size_t start = m.position(0) + m.length(0);
-    // Walk forward, tracking brace depth. Skip braces inside strings
-    // and char-literals — for ptyhandler.cpp the simple counter is
-    // sufficient because the child branch contains no commented-out
-    // braces.
     int depth = 1;
     size_t i = start;
     while (i < src.size() && depth > 0) {
@@ -40,17 +37,23 @@ static std::string extractChildBranch(const std::string &src) {
 
 static int runMain() {
     const std::string src = ants_test::slurpFile(SRC_PTYHANDLER_CPP_PATH);
-    const std::string childBody = extractChildBranch(src);
+    // ANTS-7090 — the post-fork child branch calls closeInheritedFds();
+    // the invariants below read that function's body.
+    const std::string childBranch =
+        extractBlock(src, R"(if\s*\(\s*m_childPid\s*==\s*0\s*\)\s*\{)");
+    const std::string closeBody =
+        extractBlock(src, R"(void\s+closeInheritedFds\s*\(\s*\)\s*\{)");
     int failures = 0;
     auto fail = [&](const char *msg) {
         std::fprintf(stderr, "FAIL: %s\n", msg);
         ++failures;
     };
 
-    if (childBody.empty()) {
-        fail("precondition: could not locate `if (m_childPid == 0) { ... }` "
-             "block in src/ptyhandler.cpp — refactor likely renamed the "
-             "post-fork child branch and this test needs updating.");
+    if (childBranch.empty() || closeBody.empty()) {
+        fail("precondition: could not locate the `if (m_childPid == 0) { ... }` "
+             "block or the `void closeInheritedFds() { ... }` body in "
+             "src/ptyhandler.cpp — refactor likely renamed one and this test "
+             "needs updating.");
         std::fprintf(stderr,
             "\n%d invariant(s) failed — see "
             "tests/features/pty_closefrom/spec.md for context\n",
@@ -58,13 +61,21 @@ static int runMain() {
         return 1;
     }
 
+    // INV-1 — the child branch runs the FD close before it execs.
+    if (!std::regex_search(childBranch,
+                           std::regex(R"(\bcloseInheritedFds\s*\(\s*\))"))) {
+        fail("INV-1: the post-fork child branch does not call "
+             "closeInheritedFds(), so the child execs with every inherited "
+             "FD open.");
+    }
+
     // INV-1 — close_range syscall is invoked at the close-inherited-FDs
     // site. Accept the raw `SYS_close_range` token; mechanism may be a
     // ::syscall(SYS_close_range, ...) call or a wrapper guarded by an
     // #ifdef SYS_close_range.
-    if (childBody.find("SYS_close_range") == std::string::npos) {
-        fail("INV-1: SYS_close_range not referenced inside the post-fork "
-             "child branch. Without close_range(2) the only path is the "
+    if (closeBody.find("SYS_close_range") == std::string::npos) {
+        fail("INV-1: SYS_close_range not referenced inside "
+             "closeInheritedFds(). Without close_range(2) the only path is the "
              "fallback loop, defeating the speed/correctness gain.");
     }
 
@@ -79,11 +90,11 @@ static int runMain() {
     }
 
     // INV-3 — fallback consults RLIMIT_NOFILE. Either the symbol or
-    // `getrlimit` must appear inside the child branch.
-    if (childBody.find("RLIMIT_NOFILE") == std::string::npos &&
-        childBody.find("getrlimit") == std::string::npos) {
-        fail("INV-3: RLIMIT_NOFILE / getrlimit not referenced inside the "
-             "post-fork child branch. Fallback must be bounded by the "
+    // `getrlimit` must appear inside closeInheritedFds().
+    if (closeBody.find("RLIMIT_NOFILE") == std::string::npos &&
+        closeBody.find("getrlimit") == std::string::npos) {
+        fail("INV-3: RLIMIT_NOFILE / getrlimit not referenced inside "
+             "closeInheritedFds(). Fallback must be bounded by the "
              "runtime soft cap, not a compile-time constant.");
     }
 
@@ -101,15 +112,15 @@ static int runMain() {
     }
 
     // INV-5 — fallback bound is capped to a sane maximum. Look for any
-    // of the common spellings of 65536 within the child body.
+    // of the common spellings of 65536 within closeInheritedFds().
     bool capped =
-        childBody.find("65536") != std::string::npos ||
-        childBody.find("0x10000") != std::string::npos ||
-        childBody.find("1 << 16") != std::string::npos ||
-        childBody.find("1<<16") != std::string::npos;
+        closeBody.find("65536") != std::string::npos ||
+        closeBody.find("0x10000") != std::string::npos ||
+        closeBody.find("1 << 16") != std::string::npos ||
+        closeBody.find("1<<16") != std::string::npos;
     if (!capped) {
         fail("INV-5: no numeric cap (65536 / 0x10000 / 1<<16) found inside "
-             "the post-fork child branch. An unbounded RLIMIT_NOFILE-sized "
+             "closeInheritedFds(). An unbounded RLIMIT_NOFILE-sized "
              "loop on hardened-server profiles (rlim_cur ~ 1M) issues a "
              "million close() syscalls per shell spawn.");
     }

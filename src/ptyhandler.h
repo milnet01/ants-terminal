@@ -91,6 +91,9 @@ private:
     // ANTS-6658 — the EOF reap. A child not yet reapable is polled again
     // every kEofReapRetryMs, up to kEofReapRetries times, then finished(-1).
     void reapAndFinish(int retriesLeft);
+    // Parent side of start(): the master goes non-blocking, then the
+    // read and write notifiers. False (and the child is hung up) on failure.
+    bool watchMaster();
     static constexpr int kEofReapRetries = 50;
     static constexpr int kEofReapRetryMs = 10;  // 50 × 10 ms = 500 ms at most
 
