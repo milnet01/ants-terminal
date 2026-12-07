@@ -1661,27 +1661,31 @@ BriefResult brief(const BriefRequest &req) {
     return r;
 }
 
-SynthResult synthesize(const SynthRequest &req) {
-    SynthResult r;
+namespace {
+
+// synthesize's refusals, in the order the verb has always checked them.
+// Returns the canonical reports folder and sets r.mode, or returns "" with
+// `r` refused.
+QString synthReportsDirOrRefuse(const SynthRequest &req, SynthResult &r) {
     const QString canon = canonicalRootOrRefuse(req.callerCwd, r, "test_audit_synthesis_prompt");
-    if (canon.isEmpty()) return r;
+    if (canon.isEmpty()) return {};
     if (req.partitionToken.isEmpty()) {
         r.ok = false; r.code = QStringLiteral("missing_field");
         r.error = QStringLiteral(
             "test_audit_synthesis_prompt: partition_token required");
-        return r;
+        return {};
     }
     if (!internal::lookupPartition(req.partitionToken)) {
         r.ok = false; r.code = QStringLiteral("stale_partition");
         r.error = QStringLiteral(
             "test_audit_synthesis_prompt: partition_token not found");
-        return r;
+        return {};
     }
     if (req.reportsDir.isEmpty()) {
         r.ok = false; r.code = QStringLiteral("bad_path");
         r.error = QStringLiteral(
             "test audit synthesis: reports_dir required");
-        return r;
+        return {};
     }
     // ANTS-1455 — route through PathValidation::validatePath (single
     // source of truth for NFC + control + backslash + canonicalisation).
@@ -1709,7 +1713,7 @@ SynthResult synthesize(const SynthRequest &req) {
             r.code = e.value(QStringLiteral("code")).toString();
             r.error = e.value(QStringLiteral("error")).toString();
         }
-        return r;
+        return {};
     }
     const QString canonDir = pv.resolved;
     if (canonDir.isEmpty() || !QFileInfo(canonDir).isDir()) {
@@ -1718,7 +1722,7 @@ SynthResult synthesize(const SynthRequest &req) {
             "test_audit_synthesis_prompt: reports_dir \"%1\" does not "
             "exist, is not a directory, or is unreadable")
                 .arg(req.reportsDir);
-        return r;
+        return {};
     }
     // ANTS-1455 — mode validation; default "summary" (breaking change
     // ack: v1 always returned the full-fenced bundle, which exceeded
@@ -1735,18 +1739,24 @@ SynthResult synthesize(const SynthRequest &req) {
         r.error = QStringLiteral(
             "test_audit_synthesis_prompt: mode \"%1\" not in "
             "{summary, full, hybrid}").arg(req.mode);
-        return r;
+        return {};
     }
     r.mode = mode;
+    return canonDir;
+}
 
-    // Read *.md / *.json top-level. ANTS-1485 — accept .json reports
-    // too: subagent harnesses sometimes drop structured JSON instead
-    // of markdown. Downstream passes are regex-over-text so JSON
-    // bodies still match dimension keywords and `[SEV]` bullets; the
-    // experience degrades when a chunk uses pure JSON-object shape
-    // with no prose tags, but that's no worse than receiving fewer
-    // chunks — and dropping the file via reports_dir_empty was worse.
-    QDir dir(canonDir);
+// The report files synthesize reads: *.md and *.json at the folder's top
+// level, at most kMaxSynthReports of them. r.chunksTotal keeps the true
+// count and r.truncated says the rest were left out (ANTS-5102). Empty,
+// with `r` refused, when there are none.
+// ANTS-1485 — .json reports are accepted too: subagent harnesses sometimes
+// drop structured JSON instead of markdown. Downstream passes are
+// regex-over-text so JSON bodies still match dimension keywords and `[SEV]`
+// bullets; the experience degrades when a chunk uses pure JSON-object shape
+// with no prose tags, but that's no worse than receiving fewer chunks — and
+// dropping the file via reports_dir_empty was worse.
+QStringList listChunkReportsOrRefuse(const QDir &dir, const SynthRequest &req,
+                                     SynthResult &r) {
     QStringList reportFiles = dir.entryList({QStringLiteral("*.md"),
                                     QStringLiteral("*.json")},
                                    QDir::Files);
@@ -1755,112 +1765,115 @@ SynthResult synthesize(const SynthRequest &req) {
         r.error = QStringLiteral(
             "test_audit_synthesis_prompt: reports_dir \"%1\" contains "
             "no *.md or *.json files at top level").arg(req.reportsDir);
-        return r;
+        return {};
     }
     r.chunksTotal = reportFiles.size();
-    // ANTS-5102 — a bounded number of reports is read; chunksTotal keeps the
-    // true count and `truncated` says the rest were left out.
     constexpr qsizetype kMaxSynthReports = 1000;
-    const bool reportsCapped = reportFiles.size() > kMaxSynthReports;
-    bool summaryCapped = false;   // the top_dimensions / file_index caps
-    if (reportsCapped) {
+    if (reportFiles.size() > kMaxSynthReports) {
         reportFiles = reportFiles.mid(0, kMaxSynthReports);
         r.truncated = true;
     }
+    return reportFiles;
+}
 
-    // Two-pass: pass 1 reads every chunk to compute dimension counts
-    // + file-reference index (cheap, both modes need it). Pass 2 emits
-    // the fenced bundle for `mode:"full"` only.
-    QHash<QString, int> perDimensionCount;
-    QHash<QString, int> fileRefCount;
+// Escape BOTH the open `<chunk_report` and close `</chunk_report>`
+// markers so a hostile chunk report can't forge a report frame in
+// the synthesis prompt — mirrors indiereviewengine's <lane_report>
+// hardening (ANTS-1445). indie-review-2026-05-21. ANTS-6655 — in any
+// case and with any spacing: `</CHUNK_REPORT >` closed the fence too.
+QString escapeChunkReportMarkers(QString contents) {
+    static const QRegularExpression closeTag(
+        QStringLiteral(R"(<\s*/\s*chunk_report\s*>)"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression openTag(
+        QStringLiteral(R"(<\s*chunk_report)"),
+        QRegularExpression::CaseInsensitiveOption);
+    contents.replace(closeTag, QStringLiteral("&lt;/chunk_report&gt;"));
+    contents.replace(openTag, QStringLiteral("&lt;chunk_report"));
+    return contents;
+}
+
+// Pass 1: what every mode needs from the chunk reports, read once.
+struct ChunkScan {
+    QStringList contents;            // per report, markers escaped; "" if unreadable
+    QList<int>  findingCount;        // per report (ANTS-1486 — hybrid's pick)
+    QHash<QString, int> perDimensionCount;  // reports naming each dimension
+    QHash<QString, int> fileRefCount;       // file:line citations per path
+    // ANTS-1488 — per-dimension severity histograms, every dimension
+    // pre-seeded to zero. The envelope drops a dimension whose total stays
+    // zero.
+    SeverityHistogram   sevHist;
+};
+
+ChunkScan scanChunkReports(const QDir &dir, const QStringList &reportFiles) {
     static const QRegularExpression fileRefRx(QStringLiteral(
         "([\\w./-]+\\.(?:py|cpp|h|hpp|cc|js|ts|tsx|go|rs|rb|java)):"
         "(\\d+)"));
-    // ANTS-1488 — per-dimension severity histograms, every dimension
-    // pre-seeded to zero. The envelope below drops a dimension whose
-    // total stays zero.
-    SeverityHistogram sevHist;
+    ChunkScan scan;
     for (const QString &d : g_kDimensions()) {
-        for (const QString &sev : severityKeys()) sevHist[d][sev] = 0;
+        for (const QString &sev : severityKeys()) scan.sevHist[d][sev] = 0;
     }
-    // ANTS-1486 — per-chunk total finding count, for hybrid mode's
-    // "top-N by max-finding-count" pick. Computed during pass 1 so we
-    // don't re-scan.
-    QList<int> findingCountByChunk;
-    findingCountByChunk.reserve(reportFiles.size());
-    QStringList contentsByChunk;
-    contentsByChunk.reserve(reportFiles.size());
+    scan.findingCount.reserve(reportFiles.size());
+    scan.contents.reserve(reportFiles.size());
     for (const QString &m : reportFiles) {
         QFile f(dir.absoluteFilePath(m));
         if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            contentsByChunk.append(QString());
-            findingCountByChunk.append(0);
+            scan.contents.append(QString());
+            scan.findingCount.append(0);
             continue;
         }
         const QByteArray raw = f.read(64 * 1024);   // ANTS-5102 — bounded read
-        QString contents = QString::fromUtf8(raw);
-        // Escape BOTH the open `<chunk_report` and close `</chunk_report>`
-        // markers so a hostile chunk report can't forge a report frame in
-        // the synthesis prompt — mirrors indiereviewengine's <lane_report>
-        // hardening (ANTS-1445). indie-review-2026-05-21. ANTS-6655 — in any
-        // case and with any spacing: `</CHUNK_REPORT >` closed the fence too.
-        static const QRegularExpression closeTag(
-            QStringLiteral(R"(<\s*/\s*chunk_report\s*>)"),
-            QRegularExpression::CaseInsensitiveOption);
-        static const QRegularExpression openTag(
-            QStringLiteral(R"(<\s*chunk_report)"),
-            QRegularExpression::CaseInsensitiveOption);
-        contents.replace(closeTag, QStringLiteral("&lt;/chunk_report&gt;"));
-        contents.replace(openTag, QStringLiteral("&lt;chunk_report"));
-        contentsByChunk.append(contents);
+        const QString contents = escapeChunkReportMarkers(QString::fromUtf8(raw));
+        scan.contents.append(contents);
         // ANTS-7044 — words name a dimension here as in a header.
         const QString snake = snakeWords(contents);
         for (const QString &d : g_kDimensions()) {
             if (snake.contains(d, Qt::CaseInsensitive)) {
-                ++perDimensionCount[d];
+                ++scan.perDimensionCount[d];
             }
         }
         auto it = fileRefRx.globalMatch(contents);
         while (it.hasNext()) {
-            const QRegularExpressionMatch m2 = it.next();
-            ++fileRefCount[m2.captured(1)];
+            ++scan.fileRefCount[it.next().captured(1)];
         }
-        findingCountByChunk.append(scanChunkReport(contents, sevHist));
+        scan.findingCount.append(scanChunkReport(contents, scan.sevHist));
     }
+    return scan;
+}
 
-    // Dimension summaries (legacy field) + top_dimensions envelope.
-    QJsonObject summaries;
-    QList<QPair<QString, int>> dimRanked;
-    for (auto it = perDimensionCount.constBegin();
-         it != perDimensionCount.constEnd(); ++it) {
-        QJsonObject s; s["count"] = it.value();
-        summaries[it.key()] = s;
-        dimRanked.append({it.key(), it.value()});
+// The `cap` highest counts, high to low, as [{keyName, countName}]. Sets
+// *capped when rows were cut.
+QJsonArray topCounts(const QHash<QString, int> &counts, int cap,
+                     const QString &keyName, const QString &countName,
+                     bool *capped) {
+    QList<QPair<QString, int>> ranked;
+    for (auto it = counts.constBegin(); it != counts.constEnd(); ++it) {
+        ranked.append({it.key(), it.value()});
     }
-    r.dimensionSummaries = summaries;
-    std::sort(dimRanked.begin(), dimRanked.end(),
+    std::sort(ranked.begin(), ranked.end(),
               [](const auto &a, const auto &b) {
                   return a.second > b.second;
               });
-    QJsonArray topDims;
-    const int kTopDimCap = 10;
-    for (int i = 0; i < dimRanked.size() && i < kTopDimCap; ++i) {
+    QJsonArray out;
+    for (int i = 0; i < ranked.size() && i < cap; ++i) {
         QJsonObject o;
-        o["dimension"] = dimRanked.at(i).first;
-        o["count"] = dimRanked.at(i).second;
-        topDims.append(o);
+        o[keyName] = ranked.at(i).first;
+        o[countName] = ranked.at(i).second;
+        out.append(o);
     }
-    if (dimRanked.size() > kTopDimCap) { r.truncated = true; summaryCapped = true; }
-    r.topDimensions = topDims;
+    if (ranked.size() > cap) *capped = true;
+    return out;
+}
 
-    // ANTS-1461 — dedup file_index by basename before ranking.
-    // Chunk subagents cite the same logical file inconsistently
-    // (e.g. `test_X.py` vs `tests/test_X.py`); the raw QHash keeps
-    // them as two entries and double-counts the file in the top-N
-    // display. Two-pass merge: (1) per basename, pick the longest
-    // path as the canonical display key (the directory-prefixed
-    // form is the repo-root-relative truth the walker delivered);
-    // (2) sum counts under the canonical key.
+// ANTS-1461 — dedup file_index by basename before ranking.
+// Chunk subagents cite the same logical file inconsistently
+// (e.g. `test_X.py` vs `tests/test_X.py`); the raw QHash keeps
+// them as two entries and double-counts the file in the top-N
+// display. Two-pass merge: (1) per basename, pick the longest
+// path as the canonical display key (the directory-prefixed
+// form is the repo-root-relative truth the walker delivered);
+// (2) sum counts under the canonical key.
+QHash<QString, int> mergeFileRefsByBasename(const QHash<QString, int> &fileRefCount) {
     QHash<QString, QString> canonicalByBase;
     for (auto it = fileRefCount.constBegin();
          it != fileRefCount.constEnd(); ++it) {
@@ -1877,30 +1890,14 @@ SynthResult synthesize(const SynthRequest &req) {
         const QString base = it.key().section('/', -1);
         mergedRefCount[canonicalByBase.value(base)] += it.value();
     }
-    QList<QPair<QString, int>> fileRanked;
-    for (auto it = mergedRefCount.constBegin();
-         it != mergedRefCount.constEnd(); ++it) {
-        fileRanked.append({it.key(), it.value()});
-    }
-    std::sort(fileRanked.begin(), fileRanked.end(),
-              [](const auto &a, const auto &b) {
-                  return a.second > b.second;
-              });
-    QJsonArray fileIdx;
-    const int kFileIdxCap = 30;
-    for (int i = 0; i < fileRanked.size() && i < kFileIdxCap; ++i) {
-        QJsonObject o;
-        o["file"] = fileRanked.at(i).first;
-        o["dimension_hits_total"] = fileRanked.at(i).second;
-        fileIdx.append(o);
-    }
-    if (fileRanked.size() > kFileIdxCap) { r.truncated = true; summaryCapped = true; }
-    r.fileIndex = fileIdx;
+    return mergedRefCount;
+}
 
-    // ANTS-1488 — assemble per-dimension severity histogram envelope.
-    // Only include dimensions that surfaced at least one finding (keeps
-    // the envelope tight; the orchestrator can probe dimensions absent
-    // from this map as "no findings").
+// ANTS-1488 — the per-dimension severity histogram envelope. Only
+// dimensions that surfaced at least one finding are included (keeps the
+// envelope tight; the orchestrator can probe dimensions absent from this
+// map as "no findings").
+QJsonObject severityEnvelope(const SeverityHistogram &sevHist) {
     QJsonObject sevEnv;
     for (auto it = sevHist.constBegin(); it != sevHist.constEnd(); ++it) {
         int total = 0;
@@ -1910,126 +1907,173 @@ SynthResult synthesize(const SynthRequest &req) {
         for (const QString &s : severityKeys()) row[s] = it.value().value(s);
         sevEnv[it.key()] = row;
     }
-    r.severityHistograms = sevEnv;
+    return sevEnv;
+}
+
+// The stats block summary and hybrid modes open with: top_dimensions,
+// severity histograms, file_index and the chunk inventory, as already set
+// on `r`.
+void renderSummaryBlock(QTextStream &ts, const SynthResult &r,
+                        const QStringList &reportFiles,
+                        const QList<int> &findingCount, bool summaryCapped) {
+    ts << "## Top dimensions (by chunk-keyword hit count)\n\n";
+    for (const auto &entry : r.topDimensions) {
+        const QJsonObject o = entry.toObject();
+        ts << "- **" << o.value("dimension").toString()
+           << "** — " << o.value("count").toInt()
+           << " chunk(s)\n";
+    }
+    // ANTS-1488 — severity histograms.
+    if (!r.severityHistograms.isEmpty()) {
+        ts << "\n## Severity histograms (per dimension)\n\n";
+        for (const QString &d : r.severityHistograms.keys()) {
+            const QJsonObject row = r.severityHistograms.value(d).toObject();
+            ts << "- **" << d << "** — "
+               << "crit:" << row.value("crit").toInt() << " "
+               << "high:" << row.value("high").toInt() << " "
+               << "med:"  << row.value("med").toInt() << " "
+               << "low:"  << row.value("low").toInt() << " "
+               << "info:" << row.value("info").toInt() << "\n";
+        }
+    }
+    ts << "\n## Most-referenced source files\n\n";
+    for (const auto &entry : r.fileIndex) {
+        const QJsonObject o = entry.toObject();
+        ts << "- `" << o.value("file").toString()
+           << "` — " << o.value("dimension_hits_total").toInt()
+           << " ref(s)\n";
+    }
+    if (reportFiles.size() < r.chunksTotal) {
+        ts << "\n*(only the first " << reportFiles.size() << " of " << r.chunksTotal
+           << " chunk reports were read.)*\n";
+    }
+    if (summaryCapped) {
+        ts << "\n*(top_dimensions and/or file_index truncated; "
+              "pass mode:\"full\" for the verbatim chunk reports.)*\n";
+    }
+    ts << "\n## Chunk inventory\n\n";
+    for (int i = 0; i < reportFiles.size(); ++i) {
+        ts << "- " << reportFiles.at(i)
+           << " (" << findingCount.at(i) << " findings)\n";
+    }
+}
+
+// INV-8 — one chunk report, fenced against prompt injection.
+void fenceChunkReport(QTextStream &ts, const QString &file, const QString &contents) {
+    ts << "<chunk_report file=\"" << file.toHtmlEscaped() << "\">\n"
+       << contents << "\n</chunk_report>\n\n";
+}
+
+// mode:"full" — one page of chunk reports verbatim.
+// ANTS-1455 — pagination. Default limit=5 (NOT -1) prevents
+// v1 callers transitioning to mode:"full" from re-creating
+// the 112 KB-blob bug. Explicit limit:-1 opts into "all".
+void renderFullPage(QTextStream &ts, const SynthRequest &req,
+                    const QStringList &reportFiles, const QStringList &contents,
+                    SynthResult &r) {
+    int limit = req.limit;
+    if (limit == 0) limit = 5;           // default for unset
+    const int offset = qMax(0, req.offset);
+    const int end = (limit < 0)
+        ? reportFiles.size()
+        : qMin(reportFiles.size(), offset + limit);
+    ts << "Per-chunk reports (each fenced for prompt-injection "
+          "defence — INV-8):\n\n";
+    for (int i = offset; i < end; ++i) {
+        fenceChunkReport(ts, reportFiles.at(i), contents.at(i));
+        ++r.reportsRead;
+    }
+    r.chunksReturned = end - offset;
+    if (end < reportFiles.size()) {
+        r.nextOffset = end;
+        r.truncatedByLimit = true;
+    } else {
+        r.nextOffset = -1;
+    }
+}
+
+// mode:"hybrid", after the summary block — the top-N highest-finding-count
+// chunks verbatim (ANTS-1486). Default N=3; `limit` overrides it, and -1
+// means every chunk, as in full mode (ANTS-6655). Ties are broken by chunk
+// index, so output order is stable.
+void renderTopChunks(QTextStream &ts, int limit, const QStringList &reportFiles,
+                     const ChunkScan &scan, SynthResult &r) {
+    int topN = limit;
+    if (topN == 0) topN = 3;
+    else if (topN < 0) topN = static_cast<int>(reportFiles.size());
+    QList<QPair<int /*count*/, int /*idx*/>> ranked;
+    ranked.reserve(reportFiles.size());
+    for (int i = 0; i < reportFiles.size(); ++i)
+        ranked.append({scan.findingCount.at(i), i});
+    std::sort(ranked.begin(), ranked.end(),
+              [](const auto &a, const auto &b) {
+                  if (a.first != b.first) return a.first > b.first;
+                  return a.second < b.second;
+              });
+    const int n = qMin(topN, static_cast<int>(ranked.size()));
+    ts << "\n## Top " << n
+       << " chunk(s) verbatim (by finding count)\n\n";
+    ts << "Per-chunk reports (each fenced for prompt-injection "
+          "defence — INV-8):\n\n";
+    for (int i = 0; i < n; ++i) {
+        const int idx = ranked.at(i).second;
+        fenceChunkReport(ts, reportFiles.at(idx), scan.contents.at(idx));
+        ++r.reportsRead;
+    }
+    r.chunksReturned = n;
+    r.nextOffset = -1;
+}
+
+}  // namespace
+
+SynthResult synthesize(const SynthRequest &req) {
+    SynthResult r;
+    const QString canonDir = synthReportsDirOrRefuse(req, r);
+    if (canonDir.isEmpty()) return r;
+    const QDir dir(canonDir);
+    const QStringList reportFiles = listChunkReportsOrRefuse(dir, req, r);
+    if (reportFiles.isEmpty()) return r;
+
+    // Pass 1 reads every chunk for the counts every mode reports; pass 2,
+    // below, writes the prompt for the mode.
+    const ChunkScan scan = scanChunkReports(dir, reportFiles);
+    QJsonObject summaries;
+    for (auto it = scan.perDimensionCount.constBegin();
+         it != scan.perDimensionCount.constEnd(); ++it) {
+        QJsonObject s; s["count"] = it.value();
+        summaries[it.key()] = s;
+    }
+    r.dimensionSummaries = summaries;
+    bool summaryCapped = false;   // the top_dimensions / file_index caps
+    r.topDimensions = topCounts(scan.perDimensionCount, 10,
+                                QStringLiteral("dimension"),
+                                QStringLiteral("count"), &summaryCapped);
+    r.fileIndex = topCounts(mergeFileRefsByBasename(scan.fileRefCount), 30,
+                            QStringLiteral("file"),
+                            QStringLiteral("dimension_hits_total"),
+                            &summaryCapped);
+    if (summaryCapped) r.truncated = true;
+    r.severityHistograms = severityEnvelope(scan.sevHist);
 
     QString prompt;
     QTextStream ts(&prompt);
     ts << "# Test-Audit Synthesis\n\n";
-    ts << "Mode: " << mode << "\n";
+    ts << "Mode: " << r.mode << "\n";
     ts << "Reports: " << reportFiles.size() << " chunk(s) at "
        << req.reportsDir << "\n\n";
-
-    // Shared helper: render summary stats block (top_dimensions +
-    // file_index + severity histograms + chunk inventory). Used by
-    // both summary and hybrid modes.
-    auto renderSummaryBlock = [&]() {
-        ts << "## Top dimensions (by chunk-keyword hit count)\n\n";
-        for (const auto &entry : topDims) {
-            const QJsonObject o = entry.toObject();
-            ts << "- **" << o.value("dimension").toString()
-               << "** — " << o.value("count").toInt()
-               << " chunk(s)\n";
-        }
-        // ANTS-1488 — severity histograms.
-        if (!sevEnv.isEmpty()) {
-            ts << "\n## Severity histograms (per dimension)\n\n";
-            for (const QString &d : sevEnv.keys()) {
-                const QJsonObject row = sevEnv.value(d).toObject();
-                ts << "- **" << d << "** — "
-                   << "crit:" << row.value("crit").toInt() << " "
-                   << "high:" << row.value("high").toInt() << " "
-                   << "med:"  << row.value("med").toInt() << " "
-                   << "low:"  << row.value("low").toInt() << " "
-                   << "info:" << row.value("info").toInt() << "\n";
-            }
-        }
-        ts << "\n## Most-referenced source files\n\n";
-        for (const auto &entry : fileIdx) {
-            const QJsonObject o = entry.toObject();
-            ts << "- `" << o.value("file").toString()
-               << "` — " << o.value("dimension_hits_total").toInt()
-               << " ref(s)\n";
-        }
-        if (reportsCapped) {
-            ts << "\n*(only the first " << reportFiles.size() << " of " << r.chunksTotal
-               << " chunk reports were read.)*\n";
-        }
-        if (summaryCapped) {
-            ts << "\n*(top_dimensions and/or file_index truncated; "
-                  "pass mode:\"full\" for the verbatim chunk reports.)*\n";
-        }
-        ts << "\n## Chunk inventory\n\n";
-        for (int i = 0; i < reportFiles.size(); ++i) {
-            ts << "- " << reportFiles.at(i)
-               << " (" << findingCountByChunk.at(i) << " findings)\n";
-        }
-    };
-
-    if (mode == QStringLiteral("full")) {
-        // ANTS-1455 — pagination. Default limit=5 (NOT -1) prevents
-        // v1 callers transitioning to mode:"full" from re-creating
-        // the 112 KB-blob bug. Explicit limit:-1 opts into "all".
-        int limit = req.limit;
-        if (limit == 0) limit = 5;           // default for unset
-        const int offset = qMax(0, req.offset);
-        const int end = (limit < 0)
-            ? reportFiles.size()
-            : qMin(reportFiles.size(), offset + limit);
-        ts << "Per-chunk reports (each fenced for prompt-injection "
-              "defence — INV-8):\n\n";
-        for (int i = offset; i < end; ++i) {
-            const QString &m = reportFiles.at(i);
-            ts << "<chunk_report file=\"" << m.toHtmlEscaped() << "\">\n"
-               << contentsByChunk.at(i) << "\n</chunk_report>\n\n";
-            ++r.reportsRead;
-        }
-        r.chunksReturned = end - offset;
-        if (end < reportFiles.size()) {
-            r.nextOffset = end;
-            r.truncatedByLimit = true;
+    if (r.mode == QStringLiteral("full")) {
+        renderFullPage(ts, req, reportFiles, scan.contents, r);
+    } else {
+        renderSummaryBlock(ts, r, reportFiles, scan.findingCount, summaryCapped);
+        if (r.mode == QStringLiteral("hybrid")) {
+            renderTopChunks(ts, req.limit, reportFiles, scan, r);
         } else {
+            // mode:"summary" — counts + top-N pointers + severity
+            // histograms; no fenced bundle. Output target ≤ 16 KiB.
+            r.reportsRead = reportFiles.size();
+            r.chunksReturned = 0;
             r.nextOffset = -1;
         }
-    } else if (mode == QStringLiteral("hybrid")) {
-        // ANTS-1486 — summary stats + top-N highest-finding-count
-        // chunks verbatim. Default N=3; caller can override via
-        // `limit`, and -1 means every chunk, as in full mode (ANTS-6655).
-        // Chunks selected from `findingCountByChunk` desc; ties
-        // broken by chunk index (so output order is stable).
-        renderSummaryBlock();
-        int topN = req.limit;
-        if (topN == 0) topN = 3;
-        else if (topN < 0) topN = static_cast<int>(reportFiles.size());
-        QList<QPair<int /*count*/, int /*idx*/>> ranked;
-        ranked.reserve(reportFiles.size());
-        for (int i = 0; i < reportFiles.size(); ++i)
-            ranked.append({findingCountByChunk.at(i), i});
-        std::sort(ranked.begin(), ranked.end(),
-                  [](const auto &a, const auto &b) {
-                      if (a.first != b.first) return a.first > b.first;
-                      return a.second < b.second;
-                  });
-        const int n = qMin(topN, static_cast<int>(ranked.size()));
-        ts << "\n## Top " << n
-           << " chunk(s) verbatim (by finding count)\n\n";
-        ts << "Per-chunk reports (each fenced for prompt-injection "
-              "defence — INV-8):\n\n";
-        for (int i = 0; i < n; ++i) {
-            const int idx = ranked.at(i).second;
-            const QString &m = reportFiles.at(idx);
-            ts << "<chunk_report file=\"" << m.toHtmlEscaped() << "\">\n"
-               << contentsByChunk.at(idx) << "\n</chunk_report>\n\n";
-            ++r.reportsRead;
-        }
-        r.chunksReturned = n;
-        r.nextOffset = -1;
-    } else {
-        // mode:"summary" — counts + top-N pointers + severity
-        // histograms; no fenced bundle. Output target ≤ 16 KiB.
-        renderSummaryBlock();
-        r.reportsRead = reportFiles.size();
-        r.chunksReturned = 0;
-        r.nextOffset = -1;
     }
 
     if (!req.calibrationAnchor.isEmpty()) {
