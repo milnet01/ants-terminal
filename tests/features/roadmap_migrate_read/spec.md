@@ -122,3 +122,13 @@ cell.
 
 **Would break this:** reading the row without the note, or noting the escaped
 pipe `\|`.
+
+## ANTS-7094 — each line kind has one reader
+
+The walk of one source is `SourceWalk`. Its one dispatch, `step()`, checks
+the fence mask once and hands the line to the reader for its kind: a record,
+a heading, a fence block, a table or text. *Test:*
+`roadmap_migrate_read.Ants7094EachLineKindHasOneReader`, a source scrape.
+
+**Would break this:** a reader inlined back into the loop, or a second fence
+check in the dispatch.

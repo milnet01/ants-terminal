@@ -1467,6 +1467,24 @@ TEST(roadmap_migrate_read, Ants5086WalkSourceSplitsTheTextOnce) {
     EXPECT_TRUE(body.contains(QStringLiteral("parseBulletLines(lines")));
 }
 
+// ANTS-7094 — the walk's line loop has one reader per line kind, and the one
+// dispatch that picks a reader checks the fence mask once.
+TEST(roadmap_migrate_read, Ants7094EachLineKindHasOneReader) {
+    QFile src(fixtureDir() + QStringLiteral("/../../../../src/roadmapmigrate.cpp"));
+    ASSERT_TRUE(src.open(QIODevice::ReadOnly | QIODevice::Text)) << src.fileName().toStdString();
+    const QString text = QString::fromUtf8(src.readAll());
+    for (const char *reader : {"int SourceWalk::readRecord(", "int SourceWalk::readHeading(",
+                               "int SourceWalk::readFence(", "int SourceWalk::readTable(",
+                               "int SourceWalk::readText("})
+        EXPECT_EQ(text.count(QLatin1String(reader)), 1) << reader;
+    const qsizetype fn = text.indexOf(QStringLiteral("int SourceWalk::step("));
+    ASSERT_GE(fn, 0) << "no single dispatch picks the reader";
+    const qsizetype end = text.indexOf(QStringLiteral("\n}\n"), fn);
+    ASSERT_GT(end, fn);
+    EXPECT_EQ(text.mid(fn, end - fn).count(QStringLiteral("inFence[")), 1)
+        << "the dispatch checks the fence mask more than once";
+}
+
 // ANTS-5086 — the live roadmap and its archives are refused together when
 // their sizes exceed the byte ceiling, and the refusal is decided from the
 // sizes: an archive that is not valid UTF-8 would otherwise answer not_utf8,

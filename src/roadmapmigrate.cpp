@@ -539,12 +539,405 @@ void noteUnrecognisedStatusMarkers(const QStringList &lines, const QVector<bool>
     }
 }
 
-// The structural walk of ONE source, appending into `plan`. This is
+// ANTS-7094 — the structural walk of ONE source, appending into `plan`. This is
 // ANTS-3757 § 2.11's walk unchanged except where a comment names ANTS-3766.
+// step() reads the line at `ln`, picks its kind with one fence check, and hands
+// it to the reader that owns that kind; each reader consumes its whole span and
+// returns the next line to read.
+struct SourceWalk {
+    SourceWalk(const QStringList &lines, const QVector<BulletRecord> &records,
+               const SourceCtx &ctx, MigrationPlan &plan, const RoadmapParse::IdFormat &fmt);
+    void run();
+
+    const QStringList            &lines;
+    const int                     n;
+    const SourceCtx              &ctx;
+    MigrationPlan                &plan;
+    const RoadmapParse::IdFormat &fmt;
+    QHash<int, const BulletRecord *> recordAt;
+    QVector<bool>   inFence;     // 1-based
+    QHash<int, int> fenceEnd;    // opening line -> closing line
+    QVector<bool>   inComment;   // 1-based
+
+    // ANTS-3766 § 2.3 — uniquing runs PER SOURCE, over this source's own set,
+    // never one shared across sources. That is what makes the live file's
+    // slugs identical whether or not an archive is present (INV-3), and what
+    // makes an archive's slug a function of its own file alone (INV-4).
+    QVector<Build> builds;
+    QSet<QString>  seenSlugs;
+    QString        parentOfSubsection;
+    int            headingOrdinal = 0;   // 1-based over this source's ##/###
+    int            markLine = 0;
+    // Sections this source contributed start here; `cur` is an index into
+    // `builds`, and `sectionBase + cur` the matching index into plan.sections.
+    int            sectionBase = 0;
+    int            cur = 0;
+
+    void maskQuotedLines();
+    void findIdMark();
+    int  step(int ln);
+    int  readRecord(int ln, const BulletRecord &rec);
+    int  readHeading(int ln, int level, const QString &headingText);
+    int  readFence(int ln);
+    int  readTable(int ln);
+    int  readText(int ln);
+
+    PlannedSection &section(int i) { return plan.sections[sectionBase + i]; }
+    void    closeSection();
+    void    addIntroLine(int ln);
+    void    addElement(const QString &kind, const QString &payload, int first, int last);
+    QString verbatim(int first, int last) const;
+    bool    onlyBlankBetween(int after, int before) const;
+};
+
+SourceWalk::SourceWalk(const QStringList &lines_, const QVector<BulletRecord> &records,
+                       const SourceCtx &ctx_, MigrationPlan &plan_,
+                       const RoadmapParse::IdFormat &fmt_)
+    : lines(lines_), n(int(lines_.size())), ctx(ctx_), plan(plan_), fmt(fmt_) {
+    for (const BulletRecord &rec : records)
+        if (rec.firstLine >= 1) recordAt.insert(rec.firstLine, &rec);
+    maskQuotedLines();
+    findIdMark();
+
+    sectionBase = plan.sections.size();
+    // Content before the first heading belongs to a synthetic section. Its
+    // slug is "" for the live file and the bare archive prefix ("0-6", "p01") —
+    // it is not a heading, so it never enters `seenSlugs` (§ 2.3).
+    PlannedSection root;
+    root.slug        = ctx.prefix;
+    root.sourceIndex = ctx.index;
+    plan.sections.append(root);
+    builds.append(Build{});
+}
+
+// Fence extents. This is the one place the walk must not read a line at
+// face value: a `##` inside a fence is not a heading (§ 2.11).
+//
+// ANTS-4403 — the rule is MarkdownScan's (ANTS-3603), not a local
+// `trimmed().startsWith("```")`. That hand-rolled test was wrong twice:
+// it ignored CommonMark § 4.5, which forbids a backtick in a BACKTICK
+// fence's info string precisely so that ```` ```python ```` — how a
+// document quotes fence syntax — stays a paragraph (ANTS-3655); and it
+// accepted any indent, where the allowance is three spaces past the
+// enclosing list item's content column (ANTS-3638).
+//
+// The first cost this project its own roadmap: one such line at
+// ROADMAP.md:31081 opened a fence nothing closed, masking the last 12,700
+// lines of the file. The plan silently lost 481 of 2,040 items and 83 of
+// 218 sections — no note, a well-formed plan that simply ended early — and
+// every store row those bullets would have matched was then reported as an
+// orphan (446 of them, read for a day as a policy question about rows the
+// file no longer explains).
+//
+// ANTS-7023 — the mask is RoadmapIndex::bulletScopedFenceMask, which is
+// MarkdownScan's rule except that a fence opened in a bullet's body closes
+// where that bullet ends, as it does for parseBulletLines and the dialog.
+//
+// ANTS-7010 — a heading inside an HTML comment is text, as it is to the
+// reader (parseBulletLines) and to the render's readers. ANTS-7023 —
+// inFence || inComment is RoadmapIndex::quotedLineMask, the mask those
+// readers skip, so a fenced `<!--` opens no comment here either.
+void SourceWalk::maskQuotedLines() {
+    inFence.fill(false, n + 2);
+    inComment.fill(false, n + 2);
+    QVector<int> starts;
+    const QVector<bool> fenced = RoadmapIndex::bulletScopedFenceMask(lines, &starts);
+    for (int i = 0; i < n; ++i) inFence[i + 1] = fenced.value(i);
+    // A block runs from its opener over the masked lines that follow, up
+    // to the next block's opener — an unterminated top-level opener runs
+    // to end-of-input, the same leniency the local scanner had. A block
+    // its bullet closed may be followed at once by another, so the starts
+    // come from the scanner rather than from the mask's runs.
+    for (int k = 0; k < starts.size(); ++k) {
+        const int next = k + 1 < starts.size() ? starts.at(k + 1) : n;
+        int j = starts.at(k);
+        while (j + 1 < next && fenced.value(j + 1)) ++j;
+        fenceEnd.insert(starts.at(k) + 1, j + 1);
+    }
+    const QVector<bool> mask = RoadmapIndex::commentMask(lines, fenced);
+    for (int i = 0; i < n; ++i) inComment[i + 1] = mask.value(i);
+}
+
+// ANTS-5638 — roadmap-format.md § 3.5.1's header mark, live file only.
+// Its line is its own INV-11 span: the root intro skips it (closeSection()),
+// so a re-render writes the mark fresh from the store instead of replaying
+// the copy it read. A broken mark is kept too, marked invalid, because the
+// rebuild has to say it ignored one.
+void SourceWalk::findIdMark() {
+    if (ctx.index != 0) return;
+    RoadmapParse::IdHighWaterMark mark = RoadmapParse::findIdHighWaterMark(lines);
+    if (mark.present && !inFence[mark.line]) {
+        markLine = mark.line;
+        plan.idMark = std::move(mark);
+    }
+}
+
+void SourceWalk::run() {
+    int ln = 1;
+    while (ln <= n)
+        ln = ln == markLine ? ln + 1 : step(ln);   // ANTS-5638 — carried by plan.idMark
+    closeSection();
+
+    // The synthetic root is dropped when this source put nothing in it. Safe
+    // to erase mid-vector: items and elements reference a section by SLUG, not
+    // by index, and this source's walk is finished.
+    if (builds.at(0).nextPosition == 0 && section(0).intro.isEmpty())
+        plan.sections.remove(sectionBase);
+}
+
+// The one dispatch. A fenced line is never a record, heading or table: it
+// opens a fence block, or, inside one nothing consumed, it is text. A heading
+// inside an HTML comment is text too.
+int SourceWalk::step(int ln) {
+    const QString &raw = lines.at(ln - 1);
+    if (inFence[ln])
+        return fenceEnd.contains(ln) ? readFence(ln) : readText(ln);
+    if (const auto rit = recordAt.constFind(ln); rit != recordAt.constEnd())
+        return readRecord(ln, **rit);
+    // Sections are `##` and `###`, and no deeper: the reader tracks levels
+    // 2 and 3 only, so a larger section set would file items under slugs it
+    // never assigns.
+    QString headingText;
+    const int level = inComment[ln] ? 0 : RoadmapIndex::headingLevel(raw, &headingText);
+    if (RoadmapIndex::isSectionLevel(level)) return readHeading(ln, level, headingText);
+    if (isTableRow(raw)) return readTable(ln);
+    return readText(ln);
+}
+
+// A reader record starts here. Items are filed; the rest are the legend block
+// or narration — § 2.4 rejects them as items, and INV-11 forbids dropping them.
+int SourceWalk::readRecord(int ln, const BulletRecord &rec) {
+    const int last = qMax(rec.lastLine, ln);
+    if (isItem(rec)) {
+        plan.items.append(makeItem(rec, section(cur).slug, builds[cur].nextPosition++,
+                                   ctx.index, plan.notes, fmt));
+        builds[cur].hasElement    = true;
+        builds[cur].lastItemIndex = plan.items.size() - 1;
+        return last + 1;
+    }
+    // A maximal run of legend lines is the legend block, and it belongs
+    // to the PROJECT rather than to this section (roadmap-data-model.md
+    // § 5.1). Only the first such run: a later one has no carrier.
+    //
+    // ANTS-3766 § 2.4 — and only sources[0] may plan one, because
+    // MigrationPlan holds a single optional<PlannedLegend> and the
+    // legend belongs to the project rather than to a file. An
+    // archive's own legend run therefore falls through to `narration`
+    // below, which costs nothing: every line is still carried, so
+    // INV-5's per-source partition holds. Dropping it instead would
+    // leave its lines in no carrier and make INV-5 unsatisfiable.
+    const QString text = rec.body.section(QLatin1Char('\n'), 0, 0).trimmed();
+    if (ctx.index == 0 && !plan.legend && looksLikeLegendLine(text)) {
+        plan.legend = readLegendRun(&rec, ln, ctx.index, recordAt);
+        // Not an element and it takes no `position` — the legend
+        // belongs to the project. It does close the intro, though:
+        // without that, prose after it would join an `intro` whose
+        // contiguous range then covers these lines and INV-11 would
+        // see an overlap rather than a partition.
+        builds[cur].hasElement = true;
+        return plan.legend->lastLine + 1;
+    }
+    // ANTS-5383 — § 2.10: a status-marked bullet that is neither an
+    // item nor a legend-shaped line is carried as narration, and an
+    // open one is lost work, so say so. A legend-shaped line that did
+    // not join the planned legend is legend vocabulary, not a note.
+    if (!looksLikeLegendLine(text)) {
+        const bool open =
+            rec.status == QString::fromUtf8(RoadmapParse::kEmojiPlanned) ||
+            rec.status == QString::fromUtf8(RoadmapParse::kEmojiInProgress);
+        addNote(plan.notes,
+                open ? "narrated_open_status_bullet" : "narrated_status_bullet",
+                lines.at(ln - 1).trimmed(), ln, ctx.index);
+    }
+    addElement(QStringLiteral("narration"), verbatim(ln, last), ln, last);
+    return last + 1;
+}
+
+int SourceWalk::readHeading(int ln, int level, const QString &headingText) {
+    closeSection();
+    ++headingOrdinal;
+    PlannedSection s;
+    s.title = headingText;
+
+    // ANTS-3766 § 2.3. Two rules, in this order, and the order IS the
+    // mechanism:
+    //
+    // 1. A heading that slugifies to empty takes `h<ordinal>` — but
+    //    ONLY in an archive. Applying it at index 0 would change a
+    //    live section's slug from "" to h<n> on any project with an
+    //    emoji-only heading, which is exactly the live-slug shift
+    //    INV-4 and INV-9 forbid; the live path's empty-slug hole is
+    //    uniqueSlug()'s own pre-existing defect and is left alone.
+    // 2. Uniquing runs on the UNPREFIXED base, before the prefix is
+    //    applied. Reversing it breaks the scheme: `seenSlugs` holds
+    //    unprefixed slugs, so a post-prefix `0-6-h3` would never
+    //    compare against a real `### H3` (which slugifies to `h3` and
+    //    prefixes to the same string) and the two would collide.
+    //    Minting `h<ordinal>` outside `seenSlugs` reproduces the same
+    //    bypass, which is why the substitution happens BEFORE the
+    //    uniqueSlug() call rather than instead of it.
+    QString base = RoadmapIndex::slugifyHeading(headingText);
+    if (base.isEmpty() && ctx.index >= 1)
+        base = QStringLiteral("h") + QString::number(headingOrdinal);
+    const QString unique = RoadmapIndex::uniqueSlug(seenSlugs, base);
+    s.slug = ctx.prefix.isEmpty() ? unique : ctx.prefix + QLatin1Char('-') + unique;
+
+    s.level       = level;
+    s.parentSlug  = level == 3 ? parentOfSubsection : QString();
+    s.sourceIndex = ctx.index;
+    if (level == 2) parentOfSubsection = s.slug;
+    s.firstLine = s.lastLine = ln;
+    plan.sections.append(s);
+    builds.append(Build{});
+    cur = builds.size() - 1;
+    return ln + 1;
+}
+
+// A fenced block is never an element (roadmap-data-model.md § 5:
+// "fenced code blocks belong to a `body` or an `intro`. Neither is a
+// section element"). A fence inside an item's span was consumed with
+// that item; one at section level joins the intro, or the preceding
+// item when it immediately follows it.
+int SourceWalk::readFence(int ln) {
+    const int end = fenceEnd.value(ln);
+    Build &b = builds[cur];
+    if (!b.hasElement) {
+        for (int k = ln; k <= end; ++k) addIntroLine(k);
+    } else if (b.lastItemIndex >= 0 &&
+               onlyBlankBetween(plan.items.at(b.lastItemIndex).lastLine, ln)) {
+        appendFenceToItem(plan.items[b.lastItemIndex], verbatim(ln, end), end);
+    } else {
+        // Separated from the item by other content, so extending that
+        // item's span would make INV-11 overlap rather than partition.
+        addElement(QStringLiteral("narration"), verbatim(ln, end), ln, end);
+    }
+    return end + 1;
+}
+
+// A table is a maximal run of contiguous rows. Its separator row is
+// delimiter, not content (roadmap-data-model.md § 5.2), so it is never
+// stored.
+int SourceWalk::readTable(int ln) {
+    int end = ln;
+    while (end < n && !inFence[end + 1] && isTableRow(lines.at(end))) ++end;
+    QJsonArray header, rows;
+    for (int k = ln; k <= end; ++k) {
+        if (isSeparatorRow(lines.at(k - 1))) continue;
+        QJsonArray cells;
+        // The store holds the author's text, not its GFM spelling:
+        // tableRowCells() inverts the render's escaping (ANTS-6640).
+        for (const QString &c : RoadmapParse::tableRowCells(lines.at(k - 1)))
+            cells.append(c);
+        // ANTS-7021 — so a `\\` reads as one `\`: a file written before
+        // ANTS-6640 changes on its first render, and its `\\|` ends the
+        // cell. Named so the row can be checked; run() drops the note
+        // once the store serves the project, whose file it rendered.
+        if (lines.at(k - 1).contains(QLatin1String("\\\\")))
+            addNote(plan.notes, "double_backslash_cell",
+                    QStringLiteral("row starting \"%1\": each \\\\ now reads as one backslash")
+                        .arg(cells.isEmpty() ? QString() : cells.at(0).toString().left(60)),
+                    k, ctx.index);
+        if (header.isEmpty() && rows.isEmpty()) {
+            header = cells;
+        } else {
+            // ANTS-5495 — § 2.10: kept as written, but the render
+            // refuses it, so it is named here, before the store has it.
+            if (cells.size() != header.size())
+                addNote(plan.notes, "ragged_table_row",
+                        QStringLiteral("row starting \"%1\": %2 cells against %3 columns")
+                            .arg(cells.isEmpty() ? QString() : cells.at(0).toString().left(60))
+                            .arg(cells.size()).arg(header.size()),
+                        k, ctx.index);
+            rows.append(cells);
+        }
+    }
+    QJsonObject payload;
+    payload.insert(QStringLiteral("header"), header);
+    payload.insert(QStringLiteral("rows"), rows);
+    addElement(QStringLiteral("table"),
+               QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact)),
+               ln, end);
+    return end + 1;
+}
+
+// Ordinary section-level text. Before the first element it is the
+// section's `intro`; after one it is a `narration` element — a position
+// rule, not a content rule (roadmap-data-model.md § 5).
+int SourceWalk::readText(int ln) {
+    if (lines.at(ln - 1).trimmed().isEmpty()) {
+        if (!builds.at(cur).hasElement && builds.at(cur).introFirst != 0)
+            addIntroLine(ln);
+        return ln + 1;
+    }
+    if (!builds.at(cur).hasElement) {
+        addIntroLine(ln);
+        return ln + 1;
+    }
+    int end = ln;
+    while (end < n) {
+        const QString &next = lines.at(end);           // line end + 1
+        if (next.trimmed().isEmpty()) break;
+        if (recordAt.contains(end + 1)) break;
+        if (inFence[end + 1] || isTableRow(next)) break;
+        const int lvl = RoadmapIndex::headingLevel(next);
+        if (!inComment[end + 1] && RoadmapIndex::isSectionLevel(lvl)) break;
+        ++end;
+    }
+    addElement(QStringLiteral("narration"), verbatim(ln, end), ln, end);
+    return end + 1;
+}
+
+void SourceWalk::closeSection() {
+    PlannedSection &s = section(cur);
+    const Build &b = builds.at(cur);
+    if (b.introLast <= 0) return;
+    QStringList intro;
+    intro.reserve(b.introLast - b.introFirst + 1);
+    for (int k = b.introFirst; k <= b.introLast; ++k)
+        if (k != markLine)
+            intro.append(lines.at(k - 1));
+    s.intro    = intro.join(QLatin1Char('\n'));
+    s.lastLine = b.introLast;
+    if (s.firstLine == 0) s.firstLine = b.introFirst;
+}
+
+void SourceWalk::addIntroLine(int ln) {
+    Build &b = builds[cur];
+    if (b.introFirst == 0) b.introFirst = ln;
+    if (!lines.at(ln - 1).trimmed().isEmpty()) b.introLast = ln;
+}
+
+void SourceWalk::addElement(const QString &kind, const QString &payload, int first, int last) {
+    PlannedElement e;
+    e.kind        = kind;
+    e.payload     = payload;
+    e.sectionSlug = section(cur).slug;
+    e.position    = builds[cur].nextPosition++;
+    e.firstLine   = first;
+    e.lastLine    = last;
+    e.sourceIndex = ctx.index;
+    plan.elements.append(e);
+    builds[cur].hasElement = true;
+}
+
+QString SourceWalk::verbatim(int first, int last) const {
+    QStringList out;
+    out.reserve(last - first + 1);
+    for (int k = first; k <= last && k <= n; ++k) out.append(lines.at(k - 1));
+    return out.join(QLatin1Char('\n'));
+}
+
+bool SourceWalk::onlyBlankBetween(int after, int before) const {
+    for (int k = after + 1; k < before; ++k)
+        if (!lines.at(k - 1).trimmed().isEmpty()) return false;
+    return true;
+}
+
+// One source: split it once, parse its records, walk its lines, then the
+// per-format marker scans.
 void walkSource(const Source &src, const SourceCtx &ctx, MigrationPlan &plan,
                 const RoadmapParse::IdFormat &fmt) {
     const QStringList lines = src.markdown.split(QLatin1Char('\n'));
-    const int n = lines.size();
 
     // ANTS-3771 — the declaration reaches the reader here. Without it the
     // migration would classify against ids the reader resolved WITHOUT the
@@ -553,9 +946,6 @@ void walkSource(const Source &src, const SourceCtx &ctx, MigrationPlan &plan,
     // ANTS-5086 — the lines already split above, not src.markdown: parsing the
     // text re-split it into a second full copy of every line.
     const QVector<BulletRecord> records = RoadmapParse::parseBulletLines(lines, fmt);
-    QHash<int, const BulletRecord *> recordAt;
-    for (const BulletRecord &rec : records)
-        if (rec.firstLine >= 1) recordAt.insert(rec.firstLine, &rec);
 
     // ANTS-4492 — tally the dialect this walk has already resolved per bullet,
     // so `sources[]` can say a file carries both instead of naming one.
@@ -566,380 +956,23 @@ void walkSource(const Source &src, const SourceCtx &ctx, MigrationPlan &plan,
     //
     // Writing through `plan` while `src` aliases the same element is safe: the
     // vector is not resized here, and `src.markdown` was consumed above.
-    {
-        int gfm = 0;
-        for (const BulletRecord &rec : records)
-            if (rec.format == QLatin1String("github-task-list")) ++gfm;
-        plan.sources[ctx.index].bulletsTotal = int(records.size());
-        plan.sources[ctx.index].gfmBullets   = gfm;
-    }
+    int gfm = 0;
+    for (const BulletRecord &rec : records)
+        if (rec.format == QLatin1String("github-task-list")) ++gfm;
+    plan.sources[ctx.index].bulletsTotal = int(records.size());
+    plan.sources[ctx.index].gfmBullets   = gfm;
 
-    // Fence extents. This is the one place the walk must not read a line at
-    // face value: a `##` inside a fence is not a heading (§ 2.11).
-    //
-    // ANTS-4403 — the rule is MarkdownScan's (ANTS-3603), not a local
-    // `trimmed().startsWith("```")`. That hand-rolled test was wrong twice:
-    // it ignored CommonMark § 4.5, which forbids a backtick in a BACKTICK
-    // fence's info string precisely so that ```` ```python ```` — how a
-    // document quotes fence syntax — stays a paragraph (ANTS-3655); and it
-    // accepted any indent, where the allowance is three spaces past the
-    // enclosing list item's content column (ANTS-3638).
-    //
-    // The first cost this project its own roadmap: one such line at
-    // ROADMAP.md:31081 opened a fence nothing closed, masking the last 12,700
-    // lines of the file. The plan silently lost 481 of 2,040 items and 83 of
-    // 218 sections — no note, a well-formed plan that simply ended early — and
-    // every store row those bullets would have matched was then reported as an
-    // orphan (446 of them, read for a day as a policy question about rows the
-    // file no longer explains).
-    //
-    // ANTS-7023 — the mask is RoadmapIndex::bulletScopedFenceMask, which is
-    // MarkdownScan's rule except that a fence opened in a bullet's body closes
-    // where that bullet ends, as it does for parseBulletLines and the dialog.
-    QVector<bool> inFence(n + 2, false);
-    QHash<int, int> fenceEnd;      // opening line -> closing line
-    QVector<bool> fenced;          // 0-based, for commentMask below
-    {
-        QVector<int> starts;
-        fenced = RoadmapIndex::bulletScopedFenceMask(lines, &starts);
-        for (int i = 0; i < n; ++i) inFence[i + 1] = fenced.value(i);
-        // A block runs from its opener over the masked lines that follow, up
-        // to the next block's opener — an unterminated top-level opener runs
-        // to end-of-input, the same leniency the local scanner had. A block
-        // its bullet closed may be followed at once by another, so the starts
-        // come from the scanner rather than from the mask's runs.
-        for (int k = 0; k < starts.size(); ++k) {
-            const int next = k + 1 < starts.size() ? starts.at(k + 1) : n;
-            int j = starts.at(k);
-            while (j + 1 < next && fenced.value(j + 1)) ++j;
-            fenceEnd.insert(starts.at(k) + 1, j + 1);
-        }
-    }
-
-    // ANTS-7010 — a heading inside an HTML comment is text, as it is to the
-    // reader above (parseBulletLines) and to the render's readers. ANTS-7023 —
-    // inFence || inComment is RoadmapIndex::quotedLineMask, the mask those
-    // readers skip, so a fenced `<!--` opens no comment here either.
-    QVector<bool> inComment(n + 2, false);
-    {
-        const QVector<bool> mask = RoadmapIndex::commentMask(lines, fenced);
-        for (int i = 0; i < n; ++i) inComment[i + 1] = mask.value(i);
-    }
-
-    // ANTS-3766 § 2.3 — uniquing runs PER SOURCE, over this source's own set,
-    // never one shared across sources. That is what makes the live file's
-    // slugs identical whether or not an archive is present (INV-3), and what
-    // makes an archive's slug a function of its own file alone (INV-4).
-    QVector<Build> builds;
-    QSet<QString>  seenSlugs;
-    QString        parentOfSubsection;
-    int            headingOrdinal = 0;   // 1-based over this source's ##/###
-
-    // ANTS-5638 — roadmap-format.md § 3.5.1's header mark, live file only.
-    // Its line is its own INV-11 span: the root intro skips it (closeSection()
-    // below), so a re-render writes the mark fresh from the store instead of
-    // replaying the copy it read. A broken mark is kept too, marked invalid,
-    // because the rebuild has to say it ignored one.
-    int markLine = 0;
-    if (ctx.index == 0) {
-        RoadmapParse::IdHighWaterMark mark = RoadmapParse::findIdHighWaterMark(lines);
-        if (mark.present && !inFence[mark.line]) {
-            markLine = mark.line;
-            plan.idMark = std::move(mark);
-        }
-    }
-
-    // Sections this source contributed start here; `cur` is an index into
-    // `builds`, and `sectionBase + cur` the matching index into plan.sections.
-    const int sectionBase = plan.sections.size();
-
-    // Content before the first heading belongs to a synthetic section. Its
-    // slug is "" for the live file and the bare archive prefix ("0-6", "p01") —
-    // it is not a heading, so it never enters `seenSlugs` (§ 2.3).
-    {
-        PlannedSection root;
-        root.slug        = ctx.prefix;
-        root.sourceIndex = ctx.index;
-        plan.sections.append(root);
-        builds.append(Build{});
-    }
-    int cur = 0;
-
-    const auto section = [&](int i) -> PlannedSection & {
-        return plan.sections[sectionBase + i];
-    };
-
-    const auto closeSection = [&]() {
-        PlannedSection &s = section(cur);
-        const Build &b = builds.at(cur);
-        if (b.introLast <= 0) return;
-        QStringList intro;
-        intro.reserve(b.introLast - b.introFirst + 1);
-        for (int k = b.introFirst; k <= b.introLast; ++k)
-            if (k != markLine)
-                intro.append(lines.at(k - 1));
-        s.intro    = intro.join(QLatin1Char('\n'));
-        s.lastLine = b.introLast;
-        if (s.firstLine == 0) s.firstLine = b.introFirst;
-    };
-    const auto addIntroLine = [&](int ln) {
-        Build &b = builds[cur];
-        if (b.introFirst == 0) b.introFirst = ln;
-        if (!lines.at(ln - 1).trimmed().isEmpty()) b.introLast = ln;
-    };
-    const auto addElement = [&](const QString &kind, const QString &payload,
-                                int first, int last) {
-        PlannedElement e;
-        e.kind        = kind;
-        e.payload     = payload;
-        e.sectionSlug = section(cur).slug;
-        e.position    = builds[cur].nextPosition++;
-        e.firstLine   = first;
-        e.lastLine    = last;
-        e.sourceIndex = ctx.index;
-        plan.elements.append(e);
-        builds[cur].hasElement = true;
-    };
-    const auto verbatim = [&](int first, int last) {
-        QStringList out;
-        out.reserve(last - first + 1);
-        for (int k = first; k <= last && k <= n; ++k) out.append(lines.at(k - 1));
-        return out.join(QLatin1Char('\n'));
-    };
-    const auto onlyBlankBetween = [&](int after, int before) {
-        for (int k = after + 1; k < before; ++k)
-            if (!lines.at(k - 1).trimmed().isEmpty()) return false;
-        return true;
-    };
-
-    int ln = 1;
-    while (ln <= n) {
-        const QString &raw = lines.at(ln - 1);
-
-        if (ln == markLine) {   // ANTS-5638 — carried by plan.idMark
-            ++ln;
-            continue;
-        }
-
-        // A reader record starts here. Items are filed; the rest are the
-        // legend block or narration — § 2.4 rejects them as items, and INV-11
-        // forbids dropping them.
-        const auto rit = recordAt.constFind(ln);
-        if (rit != recordAt.constEnd() && !inFence[ln]) {
-            const BulletRecord *rec = *rit;
-            const int last = qMax(rec->lastLine, ln);
-            if (isItem(*rec)) {
-                plan.items.append(makeItem(*rec, section(cur).slug,
-                                           builds[cur].nextPosition++,
-                                           ctx.index, plan.notes, fmt));
-                builds[cur].hasElement    = true;
-                builds[cur].lastItemIndex = plan.items.size() - 1;
-                ln = last + 1;
-                continue;
-            }
-            // A maximal run of legend lines is the legend block, and it belongs
-            // to the PROJECT rather than to this section (roadmap-data-model.md
-            // § 5.1). Only the first such run: a later one has no carrier.
-            //
-            // ANTS-3766 § 2.4 — and only sources[0] may plan one, because
-            // MigrationPlan holds a single optional<PlannedLegend> and the
-            // legend belongs to the project rather than to a file. An
-            // archive's own legend run therefore falls through to `narration`
-            // below, which costs nothing: every line is still carried, so
-            // INV-5's per-source partition holds. Dropping it instead would
-            // leave its lines in no carrier and make INV-5 unsatisfiable.
-            const QString text = rec->body.section(QLatin1Char('\n'), 0, 0).trimmed();
-            if (ctx.index == 0 && !plan.legend && looksLikeLegendLine(text)) {
-                plan.legend = readLegendRun(rec, ln, ctx.index, recordAt);
-                // Not an element and it takes no `position` — the legend
-                // belongs to the project. It does close the intro, though:
-                // without that, prose after it would join an `intro` whose
-                // contiguous range then covers these lines and INV-11 would
-                // see an overlap rather than a partition.
-                builds[cur].hasElement = true;
-                ln = plan.legend->lastLine + 1;
-                continue;
-            }
-            // ANTS-5383 — § 2.10: a status-marked bullet that is neither an
-            // item nor a legend-shaped line is carried as narration, and an
-            // open one is lost work, so say so. A legend-shaped line that did
-            // not join the planned legend is legend vocabulary, not a note.
-            if (!looksLikeLegendLine(text)) {
-                const bool open =
-                    rec->status == QString::fromUtf8(RoadmapParse::kEmojiPlanned) ||
-                    rec->status == QString::fromUtf8(RoadmapParse::kEmojiInProgress);
-                addNote(plan.notes,
-                        open ? "narrated_open_status_bullet" : "narrated_status_bullet",
-                        raw.trimmed(), ln, ctx.index);
-            }
-            addElement(QStringLiteral("narration"), verbatim(ln, last), ln, last);
-            ln = last + 1;
-            continue;
-        }
-
-        // Sections are `##` and `###`, and no deeper: the reader tracks levels
-        // 2 and 3 only, so a larger section set would file items under slugs it
-        // never assigns.
-        QString headingText;
-        const int level = (inFence[ln] || inComment[ln])
-                              ? 0 : RoadmapIndex::headingLevel(raw, &headingText);
-        if (RoadmapIndex::isSectionLevel(level)) {
-            closeSection();
-            ++headingOrdinal;
-            PlannedSection s;
-            s.title = headingText;
-
-            // ANTS-3766 § 2.3. Two rules, in this order, and the order IS the
-            // mechanism:
-            //
-            // 1. A heading that slugifies to empty takes `h<ordinal>` — but
-            //    ONLY in an archive. Applying it at index 0 would change a
-            //    live section's slug from "" to h<n> on any project with an
-            //    emoji-only heading, which is exactly the live-slug shift
-            //    INV-4 and INV-9 forbid; the live path's empty-slug hole is
-            //    uniqueSlug()'s own pre-existing defect and is left alone.
-            // 2. Uniquing runs on the UNPREFIXED base, before the prefix is
-            //    applied. Reversing it breaks the scheme: `seenSlugs` holds
-            //    unprefixed slugs, so a post-prefix `0-6-h3` would never
-            //    compare against a real `### H3` (which slugifies to `h3` and
-            //    prefixes to the same string) and the two would collide.
-            //    Minting `h<ordinal>` outside `seenSlugs` reproduces the same
-            //    bypass, which is why the substitution happens BEFORE the
-            //    uniqueSlug() call rather than instead of it.
-            QString base = RoadmapIndex::slugifyHeading(headingText);
-            if (base.isEmpty() && ctx.index >= 1)
-                base = QStringLiteral("h") + QString::number(headingOrdinal);
-            const QString unique = RoadmapIndex::uniqueSlug(seenSlugs, base);
-            s.slug = ctx.prefix.isEmpty()
-                         ? unique
-                         : ctx.prefix + QLatin1Char('-') + unique;
-
-            s.level       = level;
-            s.parentSlug  = level == 3 ? parentOfSubsection : QString();
-            s.sourceIndex = ctx.index;
-            if (level == 2) parentOfSubsection = s.slug;
-            s.firstLine = s.lastLine = ln;
-            plan.sections.append(s);
-            builds.append(Build{});
-            cur = builds.size() - 1;
-            ++ln;
-            continue;
-        }
-
-        // A fenced block is never an element (roadmap-data-model.md § 5:
-        // "fenced code blocks belong to a `body` or an `intro`. Neither is a
-        // section element"). A fence inside an item's span was consumed with
-        // that item above; one at section level joins the intro, or the
-        // preceding item when it immediately follows it.
-        if (inFence[ln] && fenceEnd.contains(ln)) {
-            const int end = fenceEnd.value(ln);
-            Build &b = builds[cur];
-            if (!b.hasElement) {
-                for (int k = ln; k <= end; ++k) addIntroLine(k);
-            } else if (b.lastItemIndex >= 0 &&
-                       onlyBlankBetween(plan.items.at(b.lastItemIndex).lastLine, ln)) {
-                appendFenceToItem(plan.items[b.lastItemIndex], verbatim(ln, end), end);
-            } else {
-                // Separated from the item by other content, so extending that
-                // item's span would make INV-11 overlap rather than partition.
-                addElement(QStringLiteral("narration"), verbatim(ln, end), ln, end);
-            }
-            ln = end + 1;
-            continue;
-        }
-
-        // A table is a maximal run of contiguous rows. Its separator row is
-        // delimiter, not content (roadmap-data-model.md § 5.2), so it is never
-        // stored.
-        if (!inFence[ln] && isTableRow(raw)) {
-            int end = ln;
-            while (end < n && !inFence[end + 1] && isTableRow(lines.at(end))) ++end;
-            QJsonArray header, rows;
-            for (int k = ln; k <= end; ++k) {
-                if (isSeparatorRow(lines.at(k - 1))) continue;
-                QJsonArray cells;
-                // The store holds the author's text, not its GFM spelling:
-                // tableRowCells() inverts the render's escaping (ANTS-6640).
-                for (const QString &c : RoadmapParse::tableRowCells(lines.at(k - 1)))
-                    cells.append(c);
-                // ANTS-7021 — so a `\\` reads as one `\`: a file written before
-                // ANTS-6640 changes on its first render, and its `\\|` ends the
-                // cell. Named so the row can be checked; run() drops the note
-                // once the store serves the project, whose file it rendered.
-                if (lines.at(k - 1).contains(QLatin1String("\\\\")))
-                    addNote(plan.notes, "double_backslash_cell",
-                            QStringLiteral("row starting \"%1\": each \\\\ now reads as one backslash")
-                                .arg(cells.isEmpty() ? QString() : cells.at(0).toString().left(60)),
-                            k, ctx.index);
-                if (header.isEmpty() && rows.isEmpty()) {
-                    header = cells;
-                } else {
-                    // ANTS-5495 — § 2.10: kept as written, but the render
-                    // refuses it, so it is named here, before the store has it.
-                    if (cells.size() != header.size())
-                        addNote(plan.notes, "ragged_table_row",
-                                QStringLiteral("row starting \"%1\": %2 cells against %3 columns")
-                                    .arg(cells.isEmpty() ? QString() : cells.at(0).toString().left(60))
-                                    .arg(cells.size()).arg(header.size()),
-                                k, ctx.index);
-                    rows.append(cells);
-                }
-            }
-            QJsonObject payload;
-            payload.insert(QStringLiteral("header"), header);
-            payload.insert(QStringLiteral("rows"), rows);
-            addElement(QStringLiteral("table"),
-                       QString::fromUtf8(QJsonDocument(payload).toJson(
-                           QJsonDocument::Compact)),
-                       ln, end);
-            ln = end + 1;
-            continue;
-        }
-
-        if (raw.trimmed().isEmpty()) {
-            if (!builds.at(cur).hasElement && builds.at(cur).introFirst != 0)
-                addIntroLine(ln);
-            ++ln;
-            continue;
-        }
-
-        // Ordinary section-level text. Before the first element it is the
-        // section's `intro`; after one it is a `narration` element — a position
-        // rule, not a content rule (roadmap-data-model.md § 5).
-        if (!builds.at(cur).hasElement) {
-            addIntroLine(ln);
-            ++ln;
-            continue;
-        }
-        int end = ln;
-        while (end < n) {
-            const QString &next = lines.at(end);           // line end + 1
-            if (next.trimmed().isEmpty()) break;
-            if (recordAt.contains(end + 1)) break;
-            if (inFence[end + 1] || isTableRow(next)) break;
-            const int lvl = RoadmapIndex::headingLevel(next);
-            if (!inComment[end + 1] && RoadmapIndex::isSectionLevel(lvl)) break;
-            ++end;
-        }
-        addElement(QStringLiteral("narration"), verbatim(ln, end), ln, end);
-        ln = end + 1;
-    }
-    closeSection();
+    SourceWalk walk(lines, records, ctx, plan, fmt);
+    walk.run();
 
     // Per SOURCE, against that source's own detected format (§ 2.1.1). The
     // marker scan skips pass-headings: its bullets belong to a block.
     if (src.format == QLatin1String("pass-headings"))
-        noteOrphanStatusLines(lines, inFence, plan, ctx.index);
+        noteOrphanStatusLines(lines, walk.inFence, plan, ctx.index);
     if (src.format == QLatin1String("github-task-list"))
-        noteUnrecognisedCheckboxes(lines, inFence, plan, ctx.index);
+        noteUnrecognisedCheckboxes(lines, walk.inFence, plan, ctx.index);
     if (src.format != QLatin1String("pass-headings"))
-        noteUnrecognisedStatusMarkers(lines, inFence, plan, ctx.index);
-
-    // The synthetic root is dropped when this source put nothing in it. Safe
-    // to erase mid-vector: items and elements reference a section by SLUG, not
-    // by index, and this source's walk is finished.
-    if (builds.at(0).nextPosition == 0 && section(0).intro.isEmpty())
-        plan.sections.remove(sectionBase);
+        noteUnrecognisedStatusMarkers(lines, walk.inFence, plan, ctx.index);
 }
 
 }  // namespace
