@@ -2,8 +2,8 @@
 
 ## Invariants
 
-**INV-1 — mutation_probe writes atomically.** `cmdMutationProbe` writes the
-mutant and the restore through `QSaveFile`, never a truncating `QFile` open.
+**INV-1 — mutation_probe writes atomically.** `cmdMutationProbe` and its
+`MutationBatch` steps write the mutant and the restore through `QSaveFile`, never a truncating `QFile` open.
 
 **INV-2 — build_target_for validates `cmake_path`.** `cmdBuildTargetFor`
 runs `PathValidation::validatePath` on `cmake_path` before opening it, as it

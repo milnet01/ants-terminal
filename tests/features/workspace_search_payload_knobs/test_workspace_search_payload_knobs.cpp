@@ -43,6 +43,16 @@ bool contains(const std::string &hay, const std::string &needle) {
     return hay.find(needle) != std::string::npos;
 }
 
+// ANTS-7432 — workspace_search's code is the verb and the WsSearch phases above
+// it, in file order, so a scrape for what the verb does reads both.
+std::string workspaceSearchCode(const std::string &cpp) {
+    const std::string helpers = ants_test::regionBetween(
+        cpp, "struct WsSearch {", "QJsonDocument RemoteControl::cmdWorkspaceSearch(");
+    const std::string verb =
+        ants_test::slurpFunctionBody(cpp, "RemoteControl::cmdWorkspaceSearch");
+    return helpers.empty() || verb.empty() ? std::string() : helpers + verb;
+}
+
 }  // namespace
 
 // INV-1 — max_match_bytes arg parsed, out-of-range → default 0.
@@ -128,12 +138,11 @@ TEST(workspace_search_payload_knobs, Inv4DedupKeyUnaffectedByClip) {
     // The dedup loop normalises the matched text via QString
     // ::simplified() before keying. Look for the call form used by
     // the current code at cmdWorkspaceSearch's dedup branch.
-    // Scope the position anchors to the cmdWorkspaceSearch body: the
+    // Scope the position anchors to workspace_search's code: the
     // `.toString().simplified()` idiom recurs in other functions (e.g.
     // rcProjectChangelogHeadlineOnly, ANTS-3576), so a whole-file find()
     // would match an unrelated earlier occurrence and test the wrong thing.
-    const std::string ws =
-        ants_test::slurpFunctionBody(cpp, "RemoteControl::cmdWorkspaceSearch");
+    const std::string ws = workspaceSearchCode(cpp);
     const auto dedupPos = ws.find(".toString().simplified()");
     // The CLIP-INVOCATION site (not the arg parse) — the call to
     // `rcClipMatchTextFields(matches, ...)`. The arg parse must
@@ -240,17 +249,22 @@ TEST(workspace_search_payload_knobs, Inv9CountOnlyEnvelopeShape) {
     expect(contains(cpp, "out[\"count\"]") &&
            contains(cpp, "out[\"files_count\"]"),
            "INV-9: count + files_count fields emitted");
-    // The count_only branch must sit BEFORE the dedup loop so matches[]
-    // is never serialised (rows-eliminated). Anchor on the branch guard
-    // preceding the dedup site.
-    // Scope to the cmdWorkspaceSearch body (see INV-4) so the dedup anchor
-    // can't match an earlier `.toString().simplified()` in another function.
+    // The count_only branch must return BEFORE the dedup pipeline so matches[]
+    // is never serialised (rows-eliminated). ANTS-7432 — the dedup runs in
+    // WsSearch::rowsEnvelope, so the verb's count_only return must precede
+    // its call to that.
     const std::string ws =
         ants_test::slurpFunctionBody(cpp, "RemoteControl::cmdWorkspaceSearch");
-    const auto branchPos = ws.find("if (countOnly) {");
-    const auto dedupPos  = ws.find(".toString().simplified()");
+    const auto branchPos = ws.find("if (s.countOnly) return s.countOnlyReply(scan);");
+    const auto dedupPos  = ws.find("s.rowsEnvelope(");
     expect(branchPos != std::string::npos,
            "INV-9: count_only early-return branch present");
+    expect(dedupPos != std::string::npos,
+           "INV-9: the verb calls the rows pipeline");
+    expect(contains(ants_test::slurpFunctionBody(
+                        cpp, "QJsonObject WsSearch::rowsEnvelope("),
+                    "dedupMatches(matches)"),
+           "INV-9: the rows pipeline is where the dedup runs");
     if (branchPos != std::string::npos && dedupPos != std::string::npos) {
         expect(branchPos < dedupPos,
                "INV-9: count_only return runs BEFORE the dedup pipeline "
@@ -298,17 +312,18 @@ TEST(workspace_search_payload_knobs, Inv13FilesOnlyEnvelopeShape) {
     const std::string cpp = ants_test::slurpRemoteControl();
     expect(contains(cpp, "out[\"files\"]"),
            "INV-13: files[] field emitted");
-    // The files_only branch must sit BEFORE the dedup loop so matches[]
-    // is never serialised (rows-eliminated). Anchor on the branch guard
-    // preceding the dedup site.
-    // Scope to the cmdWorkspaceSearch body (see INV-4) so the dedup anchor
-    // can't match an earlier `.toString().simplified()` in another function.
+    // The files_only branch must return BEFORE the dedup pipeline so matches[]
+    // is never serialised (rows-eliminated). ANTS-7432 — the dedup runs in
+    // WsSearch::rowsEnvelope (see INV-9), so the verb's files_only return must
+    // precede its call to that.
     const std::string ws =
         ants_test::slurpFunctionBody(cpp, "RemoteControl::cmdWorkspaceSearch");
-    const auto branchPos = ws.find("if (filesOnly) {");
-    const auto dedupPos  = ws.find(".toString().simplified()");
+    const auto branchPos = ws.find("if (s.filesOnly) return s.filesOnlyReply(scan);");
+    const auto dedupPos  = ws.find("s.rowsEnvelope(");
     expect(branchPos != std::string::npos,
            "INV-13: files_only early-return branch present");
+    expect(dedupPos != std::string::npos,
+           "INV-13: the verb calls the rows pipeline");
     if (branchPos != std::string::npos && dedupPos != std::string::npos) {
         expect(branchPos < dedupPos,
                "INV-13: files_only return runs BEFORE the dedup pipeline "
@@ -477,12 +492,11 @@ TEST(workspace_search_payload_knobs, Ants4389ClipMarkerIsNotLatin1Bytes) {
 // existing idiom.
 TEST(workspace_search_payload_knobs, Ants4388DistinctMatchMode) {
     const std::string cpp = ants_test::slurpRemoteControl();
-    const std::string ws =
-        ants_test::slurpFunctionBody(cpp, "RemoteControl::cmdWorkspaceSearch");
+    const std::string ws = workspaceSearchCode(cpp);
     ASSERT_FALSE(ws.empty());
 
     expect(ws.find("\"matches_only\"") != std::string::npos,
-           "ANTS-4388: the arg is parsed inside cmdWorkspaceSearch");
+           "ANTS-4388: the arg is parsed inside workspace_search's code");
     expect(ws.find("\"distinct_count\"") != std::string::npos,
            "ANTS-4388: the envelope reports how many DISTINCT values exist, "
            "so a capped reply is still diagnosable");
@@ -890,9 +904,8 @@ TEST(workspace_search_payload_knobs, Ants7168RowlessRepliesNameHiddenDirsOnlyWhe
 // ANTS-7169 — count_only's reply reads only what onEvent counts for every
 // mode, so its capture builds no rows.
 TEST(workspace_search_payload_knobs, Ants7169CountOnlyCaptureBuildsNoRows) {
-    const std::string ws = ants_test::slurpFunctionBody(
-        ants_test::slurpRemoteControl(), "RemoteControl::cmdWorkspaceSearch");
-    ASSERT_FALSE(ws.empty()) << "cmdWorkspaceSearch not found";
+    const std::string ws = workspaceSearchCode(ants_test::slurpRemoteControl());
+    ASSERT_FALSE(ws.empty()) << "workspace_search's code not found";
     EXPECT_NE(ws.find("const auto captureCount = [](const QString &, const QJsonObject &) {};"),
               std::string::npos) << "count_only needs a capture that builds nothing";
     EXPECT_NE(ws.find("if (countOnly) capture = captureCount;"), std::string::npos)

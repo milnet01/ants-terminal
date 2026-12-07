@@ -21,7 +21,7 @@ live `MainWindow` to invoke).
 | ES-4 | The exact start line of a symbol resolves to that symbol (`start ≤ line` is inclusive). |
 | ES-5 | A qualified method name (`Widget::compute`) is returned verbatim, so the annotation reads as `Foo::bar`. |
 | ES-6 | An empty `symbols` array returns an empty string (no crash on a file the outline could not scan). |
-| WI-1 | `cmdWorkspaceSearch` in `remotecontrol.cpp` reads `enclosing_symbol`, scans each distinct matched file via `FileOutline::compute`, resolves each match through `enclosingSymbolForLine`, and writes the `enclosing` field. |
+| WI-1 | workspace_search (`cmdWorkspaceSearch` and its `WsSearch` steps) reads `enclosing_symbol`, scans each distinct matched file via `FileOutline::compute`, resolves each match through `enclosingSymbolForLine`, and writes the `enclosing` field. |
 | WI-2 | `RemoteControl::enclosingSymbolForLine` is declared as a `static inline` helper in `remotecontrol.h` (testable without the MainWindow chain). |
 | WI-3 | The MCP `tools/list` schema in `claudeintegration.cpp` registers the `enclosing_symbol` property on `workspace_search`. |
 

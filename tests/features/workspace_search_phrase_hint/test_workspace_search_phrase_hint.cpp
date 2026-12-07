@@ -179,7 +179,7 @@ TEST(WorkspaceSearchPhraseHint, Ants4753HiddenGlobHint) {
         << "the entity branch must chain off it, so `hint` is set at most once";
     // ANTS-6958 — one zero for every mode, stamped where every mode's reply
     // ends. Ants6958HiddenGlobHintNeedsATrueZero runs the modes themselves.
-    EXPECT_TRUE(has(src, "const bool hiddenGlobZero = nothingFound && hiddenGlobSkipped;"))
+    EXPECT_TRUE(has(src, "hiddenGlobZero = nothingFound && hiddenGlobSkipped;"))
         << "the advisory's zero must be the one no-match-event test";
     EXPECT_TRUE(has(src, "if (hiddenGlobZero) rcStampHiddenGlobSkipped(out);"))
         << "echoEffectiveArgs must stamp it, so every mode's reply carries it";

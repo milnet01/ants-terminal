@@ -434,13 +434,22 @@ TEST(MutationProbe, Ants4736DeadlineIsMeasuredNotPredicted) {
     EXPECT_TRUE(budgetExhausted(1'000, 60'000, 60));
 }
 
+// ANTS-7432 — mutation_probe's code is the verb and the MutationBatch phases
+// above it, in file order, so a scrape for what the verb does reads both.
+static std::string mutationProbeCode() {
+    const std::string rc = ants_test::slurpRemoteControl();
+    const std::string helpers = ants_test::regionBetween(
+        rc, "struct MutationBatch {", "QJsonDocument RemoteControl::cmdMutationProbe(");
+    const std::string verb =
+        ants_test::slurpFunctionBody(rc, "QJsonDocument RemoteControl::cmdMutationProbe(");
+    return helpers.empty() || verb.empty() ? std::string() : helpers + verb;
+}
+
 // The deadline must live in the loop that WRITES, not merely in the schema. A
 // budget declared and not spent is the defect wearing a fix's clothes.
 TEST(MutationProbe, Ants4736DeadlineIsWiredIntoTheMutationLoop) {
-    const std::string body = ants_test::slurpFunctionBody(
-        ants_test::slurpRemoteControl(),
-        "QJsonDocument RemoteControl::cmdMutationProbe");
-    ASSERT_FALSE(body.empty()) << "cmdMutationProbe body not found";
+    const std::string body = mutationProbeCode();
+    ASSERT_FALSE(body.empty()) << "mutation_probe's code not found";
 
     EXPECT_NE(body.find("budgetExhausted"), std::string::npos)
         << "the deadline must be consulted inside the loop that mutates";
@@ -461,10 +470,8 @@ TEST(MutationProbe, Ants4736DeadlineIsWiredIntoTheMutationLoop) {
 // ANTS-5308 retired, and the text told callers to raise a variable nothing
 // reads. The default now comes from kDefaultTransportBudgetSec.
 TEST(MutationProbe, Ants5804BudgetDefaultIsNotTheRetiredBridgeTimeout) {
-    const std::string body = ants_test::slurpFunctionBody(
-        ants_test::slurpRemoteControl(),
-        "QJsonDocument RemoteControl::cmdMutationProbe");
-    ASSERT_FALSE(body.empty()) << "cmdMutationProbe body not found";
+    const std::string body = mutationProbeCode();
+    ASSERT_FALSE(body.empty()) << "mutation_probe's code not found";
     EXPECT_NE(body.find("kDefaultTransportBudgetSec"), std::string::npos)
         << "the transport_budget_sec default must be the named constant";
     EXPECT_EQ(body.find("ANTS_MCP_READ_TIMEOUT_S"), std::string::npos)
@@ -1539,8 +1546,8 @@ TEST(MutationProbe, Ants4768MalformedEnvRefuses) {
 TEST(MutationProbe, Ants6497OutputIsDrainedWhileTheChildRuns) {
     const std::string body = ants_test::slurpFunctionBody(
         ants_test::slurpRemoteControl(),
-        "QJsonDocument RemoteControl::cmdMutationProbe(");
-    ASSERT_FALSE(body.empty()) << "cmdMutationProbe not found";
+        "MutationBatch::RunOut MutationBatch::runCommand(");
+    ASSERT_FALSE(body.empty()) << "MutationBatch::runCommand not found";
     EXPECT_NE(body.find("ProcessDrain::run("), std::string::npos)
         << "runCommand does not drain the child's output as it runs";
     EXPECT_EQ(body.find("readAllStandardOutput()"), std::string::npos)

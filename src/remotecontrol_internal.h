@@ -130,7 +130,7 @@ extern const int kWorkspaceSearchMinBudgetMs;
 extern const int kWorkspaceSearchMaxBudgetMs;
 extern const int kWorkspaceSearchKillGraceMs;
 extern const int kWorkspaceSearchMaxResultsCap;
-extern const int kWorkspaceSearchMaxColumns;
+extern const int kCoChangeMaxMatchColumns;
 extern const int kWorkspaceSearchThreads;
 extern const int kWorkspaceSearchStderrCapBytes;
 extern const int kWorkspaceSearchGlobBytesCap;

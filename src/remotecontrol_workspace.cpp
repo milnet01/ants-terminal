@@ -69,9 +69,6 @@ constexpr int kWorkspaceSearchMinBudgetMs  = 1000;  // ANTS-1565-INV-2 floor
 constexpr int kWorkspaceSearchMaxBudgetMs  = 30000; // ANTS-1565-INV-2/5 cap
 constexpr int kWorkspaceSearchKillGraceMs  =  200;  // ANTS-1248-INV-5
 constexpr int kWorkspaceSearchMaxResultsCap = 500;  // ANTS-1248-INV-4
-// ANTS-5096 — co_change_family skips a match line longer than this while
-// parsing. rg's own --max-columns does nothing under --json (ANTS-5530).
-constexpr int kWorkspaceSearchMaxColumns    = 500;
 // ANTS-3732 — rg worker threads. Was 1 from ANTS-1248, filed there under
 // "DoS mitigation"; measurement says that was the wrong lever. `--threads 1`
 // caps no per-line work and costs the SAME total CPU
@@ -464,12 +461,82 @@ void rcStampTruncatedReason(QJsonObject &out, const QString &reason,
     }
 }
 
-}  // namespace
+// ─── ANTS-7432 — cmdWorkspaceSearch's phases ────────────────────────────────
+// The verb reads as its phases: parse the request into a WsSearch, build the rg
+// argv, scan into a fresh ScanState, scan once more on a timeout (the git
+// fallback), classify the run, then build the reply for the mode. Each WsSearch
+// field keeps the name it had as one of the verb's locals.
 
-QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
+struct ScanState;
+struct WsScanRun;
+struct WsRescan;
+
+struct WsSearch {
     QElapsedTimer wall;
-    wall.start();
+    // The request, in the order the parse steps check it.
+    QString pattern;
+    QString rootCanonical;
+    QString laneAbs;
+    QString glob;
+    QStringList excludeGlobs;
+    QStringList presetGlobs;
+    int maxResults = 50;
+    int context = 0;
+    int ctxBefore = 0;
+    int ctxAfter = 0;
+    bool isRegex = false;
+    QString caseMode;
+    bool matchWrapped = false;
+    bool multiline = false;
+    QString rgPattern;
+    int maxMatchBytes = kDefaultMaxMatchBytes;
+    bool headlineOnly = false;
+    bool countOnly = false;
+    bool filesOnly = false;
+    bool matchesOnly = false;
+    int offset = 0;
+    int lastPerFile = 0;
+    int budgetMs = kWorkspaceSearchHardKillMs;
+    int budgetSec = 0;
+    bool respect_gitignore = true;
+    bool include_hidden = false;
+    bool hiddenGlobSkipped = false;
+    // Settled by buildRgArgv.
+    QString laneRel;
+    QStringList generatedSkipped;
+    // Settled after the scan: the fallback's by the verb, the rest by
+    // classifyRun and settleTruncation.
+    QString fallbackSkipped;
+    bool fallbackUsed = false;
+    bool scanCutShort = false;
+    QString scanCutReason;
+    bool nothingFound = false;
+    bool hiddenGlobZero = false;
+    int pageMatchCount = 0;
 
+    std::optional<QJsonDocument> parsePattern(const QJsonObject &req);
+    std::optional<QJsonDocument> parseScope(const QJsonObject &req);
+    std::optional<QJsonDocument> parseMatching(const QJsonObject &req);
+    std::optional<QJsonDocument> parseRowShape(const QJsonObject &req);
+    void parseBudgetAndFilters(const QJsonObject &req);
+    QStringList buildRgArgv(const QJsonObject &req);
+    WsScanRun scanOnce(const QStringList &argv, int rgBudgetMs,
+                       qint64 totalBudgetMs, qint64 stdoutCap) const;
+    WsRescan timeoutFallback(const QStringList &argv, qint64 stdoutCap) const;
+    std::optional<QJsonDocument> classifyRun(const RgRun &run, const ScanState &scan);
+    void settleTruncation(ScanState &scan);
+    void echoEffectiveArgs(QJsonObject &out, bool truncated) const;
+    QJsonDocument matchesOnlyReply(const ScanState &scan) const;
+    QJsonDocument countOnlyReply(const ScanState &scan) const;
+    QJsonDocument filesOnlyReply(const ScanState &scan) const;
+    QJsonObject rowsEnvelope(const QJsonObject &req, ScanState &scan) const;
+    void stampHints(QJsonObject &out, const QJsonArray &matches) const;
+    void finishRowsReply(QJsonObject &out, const QJsonObject &req,
+                         const QJsonArray &matches) const;
+};
+
+// The pattern, first: a request without one refuses before anything else.
+std::optional<QJsonDocument> WsSearch::parsePattern(const QJsonObject &req) {
     // ANTS-1248-INV-1: empty/missing pattern → bad_pattern, no fork.
     // ANTS-2041 — accept `query` as an alias for `pattern` (the natural
     // synonym a caller reaches for beside the sibling read verbs
@@ -479,7 +546,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     const QJsonObject clash =
         aliasClash(req, "workspace_search", {"pattern", "query"});
     if (!clash.isEmpty()) return QJsonDocument(clash);
-    QString pattern = req.value("pattern").toString();
+    pattern = req.value("pattern").toString();
     if (pattern.isEmpty()) {
         pattern = req.value(QStringLiteral("query")).toString();
     }
@@ -490,52 +557,18 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
             "pass the search string as `pattern` (alias: `query`).");
         return QJsonDocument(e);
     }
+    return std::nullopt;
+}
 
-    // Server resolves the project root from QCoreApplication::applicationDirPath()
-    // is wrong — that's the build dir. The remote-control + MCP path
-    // semantically targets the *focused tab's CWD*, but ripgrep's
-    // working dir for the search is determined by `lane`. Default
-    // (`lane=""`) is the focused tab's shellCwd; explicit `lane` is
-    // resolved relative to that root and must canonicalise back inside.
-    // ANTS-1391: prefer the caller_cwd-rooted project when present so a
-    // Claude session in project B searches project B, not whichever tab
-    // is focused in Ants.
-    // ANTS-1390: `~global` / `~claude-config` sentinel routes to
-    // ~/.claude/ so global-config edits (skills, agents, the global
-    // CLAUDE.md) can be searched without a project root.
-    const QString callerRaw =
-        req.value(QStringLiteral("caller_cwd")).toString();
-    QString rootCwd;
-    const QString sentinelRoot =
-        ants::expandGlobalConfigSentinel(callerRaw);
-    if (!sentinelRoot.isEmpty()) {
-        rootCwd = sentinelRoot;
-    } else if (!callerRaw.isEmpty()) {
-        rootCwd = callerRaw;
-    // ANTS-4932 — the host's fallback; the provider marshals its own reads.
-    } else if (m_roots) {
-        rootCwd = m_roots->fallbackRoot();
-    } else {
-        // ANTS-5098 — only a null provider falls back to the process cwd; a
-        // provider's empty answer refuses bad_path (ANTS-2132 § 2.5).
-        rootCwd = QDir::currentPath();
-    }
-    const QFileInfo rootInfo(rootCwd);
-    const QString rootCanonical = rootInfo.canonicalFilePath();
-    if (rootCanonical.isEmpty()) {
-        // ANTS-1295: unified to bad_path with the rest of the
-        // anchor-failure envelope; bad_lane is retired.
-        return QJsonDocument(wsErr("bad_path",
-            QStringLiteral("workspace-search: project root \"%1\" does not exist").arg(rootCwd)));
-    }
-
+// Where to search: the lane, the positive glob and the exclusions.
+std::optional<QJsonDocument> WsSearch::parseScope(const QJsonObject &req) {
     // ANTS-1248-INV-2 / ANTS-1295: lane validation through the central
     // PathValidation chokepoint. The historical contract requires the
     // lane to exist on disk (ripgrep's cwd), so reject when
     // check.resolved is empty even though validatePath would otherwise
     // accept via the lexical-fallback branch.
     const QString laneRaw = req.value("lane").toString();
-    QString laneAbs = rootCanonical;
+    laneAbs = rootCanonical;
     if (!laneRaw.isEmpty()) {
         const auto check = PathValidation::validatePath(
             laneRaw, rootCanonical,
@@ -554,7 +587,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
 
     // ANTS-1248-INV-9: glob validation — NFC normalise, 256-byte cap,
     // reject `..` substrings.
-    QString glob = req.value("glob").toString().normalized(QString::NormalizationForm_C);
+    glob = req.value("glob").toString().normalized(QString::NormalizationForm_C);
     if (!glob.isEmpty()) {
         if (glob.toUtf8().size() > kWorkspaceSearchGlobBytesCap) {
             return QJsonDocument(wsErr("bad_glob",
@@ -593,7 +626,6 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // it either. The premise does not hold on the shipped rg, so exclusion here
     // is subtractive only. The guard stays anyway: it costs nothing and now
     // names the alternative rather than only what is forbidden.
-    QStringList excludeGlobs;
     {
         const QJsonValue ex = req.value("exclude_glob");
         QStringList raw;
@@ -628,7 +660,6 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // ANTS-5524 — a named set of exclusions. "history" is the folders that
     // record old names on purpose, which a rename sweep must not report.
     // Echoed in the reply, so the caller sees what was left out.
-    QStringList presetGlobs;
     if (const QJsonValue preset = req.value("exclude_preset"); !preset.isUndefined()) {
         if (preset.toString() != QLatin1String("history"))
             return QJsonDocument(wsErr("bad_args",
@@ -637,9 +668,13 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
                        QStringLiteral("**/reviews/**")};
         excludeGlobs << presetGlobs;
     }
+    return std::nullopt;
+}
 
+// How to match: the row cap, context, regex and case, and the wrapped and
+// multiline forms with the pattern rg is given.
+std::optional<QJsonDocument> WsSearch::parseMatching(const QJsonObject &req) {
     // ANTS-1248-INV-4: server-side max_results clamp at 500.
-    int maxResults = 50;
     const QJsonValue maxVal = req.value("max_results");
     if (maxVal.isDouble()) {
         const int requested = maxVal.toInt();
@@ -648,7 +683,6 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         }
     }
 
-    int context = 0;
     const QJsonValue ctxVal = req.value("context");
     if (ctxVal.isDouble()) {
         const int requested = ctxVal.toInt();
@@ -661,12 +695,12 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         const QJsonValue v = req.value(QLatin1String(key));
         return v.isDouble() ? std::clamp(v.toInt(), 0, 10) : context;
     };
-    const int ctxBefore = ctxSide("context_before");
-    const int ctxAfter  = ctxSide("context_after");
+    ctxBefore = ctxSide("context_before");
+    ctxAfter  = ctxSide("context_after");
     context = std::max(ctxBefore, ctxAfter);
 
-    const bool isRegex = req.value("regex").toBool(false);
-    const QString caseMode = req.value("case").toString(QStringLiteral("smart"));
+    isRegex = req.value("regex").toBool(false);
+    caseMode = req.value("case").toString(QStringLiteral("smart"));
 
     // ANTS-4547 — wrapped-quotation matching. Prose here is hard-wrapped at
     // ~70 columns, so a quotation of ordinary sentence length spans a break
@@ -680,7 +714,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // Off by default, and LITERAL only: re-flowing a caller's regex would
     // change what their own pattern means, so that combination refuses rather
     // than surprising them.
-    const bool matchWrapped =
+    matchWrapped =
         req.value(QStringLiteral("match_wrapped")).toBool(false);
     if (matchWrapped && isRegex) {
         QJsonObject e = wsErr("bad_args",
@@ -695,7 +729,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // ANTS-4851 — the code-shaped twin of match_wrapped: the caller writes the
     // line break into their own regex, so nothing is re-flowed. Regex only,
     // since a literal has no way to name the break.
-    const bool multiline = req.value(QStringLiteral("multiline")).toBool(false);
+    multiline = req.value(QStringLiteral("multiline")).toBool(false);
     if (multiline && !isRegex) {
         QJsonObject e = wsErr("bad_args",
             QStringLiteral("workspace-search: \"multiline\" applies to a regex"));
@@ -707,7 +741,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // The pattern handed to rg: the literal itself, or — under
     // match_wrapped — the same literal with every whitespace run widened to
     // "whitespace, plus any markdown blockquote markers that follow it".
-    QString rgPattern = pattern;
+    rgPattern = pattern;
     if (matchWrapped) {
         rgPattern = WrapMatch::toRegex(pattern);
         if (rgPattern.isEmpty()) {
@@ -717,7 +751,12 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
                                "markers are folded")));
         }
     }
+    return std::nullopt;
+}
 
+// What each row and the reply carry: the clip, headline_only, the three
+// row-eliminating modes, the offset cursor and last_per_file.
+std::optional<QJsonDocument> WsSearch::parseRowShape(const QJsonObject &req) {
     // ANTS-1876 / ANTS-3548 — per-match text clip (INV-1). The clip is
     // now default-ON (token-saver default per the project's "savers
     // default ON, keep an off switch" rule): an absent arg → the
@@ -727,7 +766,6 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // so a mistyped small/large value still clips predictably rather
     // than silently disabling the saver. A non-numeric value leaves the
     // 512 default (so the only opt-out is a numeric `<= 0`).
-    int maxMatchBytes = kDefaultMaxMatchBytes;
     const QJsonValue mmbVal = req.value(QStringLiteral("max_match_bytes"));
     if (mmbVal.isDouble()) {
         const int requested = mmbVal.toInt();
@@ -743,7 +781,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     }
     // ANTS-1876 — headline_only projection. Default false; activates
     // the per-match {file, line, headline} shape.
-    const bool headlineOnly =
+    headlineOnly =
         req.value(QStringLiteral("headline_only")).toBool(false);
     // ANTS-3537 — count_only: rows-ELIMINATED existence/frequency mode.
     // When true, the rg scan still runs (we must count), but matches[] is
@@ -751,7 +789,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // truncated}. Complements headline_only (row-shape trim) and
     // max_match_bytes (row-length trim). Default false → byte-identical to
     // the pre-3537 envelope.
-    const bool countOnly =
+    countOnly =
         req.value(QStringLiteral("count_only")).toBool(false);
     // ANTS-3549 — files_only: rows-ELIMINATED "which files matched" mode.
     // Returns the distinct matched-file set (with per-file hit counts) and
@@ -763,7 +801,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // The three row-eliminating modes are settled here, once, so the scan
     // and the reply each test one flag: count_only wins, then files_only,
     // then matches_only (ANTS-6252). At most one of the three is true.
-    const bool filesOnly = !countOnly &&
+    filesOnly = !countOnly &&
         req.value(QStringLiteral("files_only")).toBool(false);
     // ANTS-4388 — matches_only: the distinct MATCHED SUBSTRINGS, not rows.
     // Every other trim here is row-shaped — count_only drops rows, files_only
@@ -775,19 +813,18 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     //
     // Not a duplicate of count_only either, which counts occurrences of ONE
     // pattern; this asks which distinct strings that pattern matched.
-    const bool matchesOnly = !countOnly && !filesOnly &&
+    matchesOnly = !countOnly && !filesOnly &&
         req.value(QStringLiteral("matches_only")).toBool(false);
     // ANTS-3547 — offset cursor: skip the first `offset` matches so a
     // truncated search can be CONTINUED (page N+1) instead of re-run wider
     // from scratch. Default 0 (byte-identical to the pre-3547 envelope);
     // negative values clamp to 0. Mirrors roadmap_query's offset/next_offset
     // contract. Ignored by count_only / files_only (they emit no rows).
-    const int offset =
+    offset =
         qMax(0, req.value(QStringLiteral("offset")).toInt(0));
     // ANTS-5348 — each file's LAST N matches: the newest rows of an
     // append-only log, without reading every older row first. Rows only;
     // the modes that emit no rows ignore it, as they ignore `offset`.
-    int lastPerFile = 0;
     if (const QJsonValue lv = req.value(QStringLiteral("last_per_file"));
         lv.isDouble()) {
         lastPerFile = lv.toInt();
@@ -801,13 +838,16 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
                                "pass one")));
         lastPerFile = std::min(lastPerFile, kWorkspaceSearchMaxResultsCap);
     }
+    return std::nullopt;
+}
 
+// The wall budget and the ignore filters. Nothing here refuses.
+void WsSearch::parseBudgetAndFilters(const QJsonObject &req) {
     // ANTS-1565-INV-1/2: per-call wall-clock budget. Default 5 s
     // (kWorkspaceSearchHardKillMs); accept `timeout_sec` integer in
     // [1, 30]; out-of-range / non-numeric falls back to default. The
     // effective value is echoed on both success and hard-kill paths
     // (INV-4) so callers can see what they got.
-    int budgetMs = kWorkspaceSearchHardKillMs;
     const QJsonValue tsVal = req.value(QStringLiteral("timeout_sec"));
     if (tsVal.isDouble()) {
         const int requestedSec = tsVal.toInt();
@@ -817,7 +857,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
             budgetMs = requestedMs;
         }
     }
-    const int budgetSec = budgetMs / 1000;
+    budgetSec = budgetMs / 1000;
 
     // ANTS-1452: gitignore-bypass + hidden-file opt-ins. Both default to
     // pre-1452 behaviour (`respect_gitignore=true`, `include_hidden=false`).
@@ -826,24 +866,28 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // `regex` parse idiom). Effective values are echoed back on the
     // ok:true envelope so a caller hitting 0 matches can diagnose
     // filter-induced silence vs. genuine miss.
-    const bool respect_gitignore =
+    respect_gitignore =
         req.value(QStringLiteral("respect_gitignore")).toBool(true);
-    const bool include_hidden =
+    include_hidden =
         req.value(QStringLiteral("include_hidden")).toBool(false);
     // ANTS-4753 — an explicitly scoped `glob` that names a hidden path is an
     // unambiguous statement of intent, and the default filter silently defeats
     // it. Recorded here, spent by `hiddenGlobZero` below.
-    const bool hiddenGlobSkipped =
+    hiddenGlobSkipped =
         !include_hidden && rcGlobNamesHiddenPath(glob);
+}
 
+// The rg command line. Settles laneRel and generatedSkipped on the way,
+// which the fallback and the reply read.
+QStringList WsSearch::buildRgArgv(const QJsonObject &req) {
     // ANTS-5117 — rg runs from the project root with the lane as its path
     // argument, and a glob holding `/` anchors at rg's working directory. So
     // under lane "tests/features", `{a,b}/*.cpp` and an exclude of `c/**`
     // matched nothing and a zero read as "no such code". A slash-bearing glob
     // is resolved against the lane instead, unless it already names the lane
     // or floats (`**/`). A glob with no slash matches at any depth either way.
-    const QString laneRel = QDir(rootCanonical).relativeFilePath(laneAbs);
-    const auto laneGlob = [&laneRel](const QString &g) {
+    laneRel = QDir(rootCanonical).relativeFilePath(laneAbs);
+    const auto laneGlob = [this](const QString &g) {
         if (laneRel.isEmpty() || laneRel == QLatin1String(".")
             || !g.contains(QLatin1Char('/'))
             || g.startsWith(QLatin1String("**/"))
@@ -890,7 +934,6 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // ANTS-5705 — files the project marks as generated are left out, unless
     // the caller asks for them or the glob names one. The globs are
     // root-relative and rg runs from the root, so they take no laneGlob.
-    QStringList generatedSkipped;
     if (!req.value(QStringLiteral("include_generated")).toBool(false)) {
         const QStringList marked = ProjectSettings::generatedGlobs(rootCanonical);
         for (const QString &g : marked)
@@ -914,94 +957,274 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
              << QStringLiteral("--glob") << QStringLiteral("!.git");
     }
     argv << QStringLiteral("--") << rgPattern << laneAbs;
+    return argv;
+}
 
-    // rg --json emits one event per line. We want type=="match" events.
-    // Each match event has data.path.text, data.line_number, and
-    // data.lines.text. ANTS-5127 — rcRunRg hands each line to onLine below
-    // while rg runs, one QJsonDocument per line, so the stream is never held
-    // whole (ANTS-3716 § 4).
-    //
-    // ANTS-1304: when context > 0, rg also emits type=="context" events
-    // around each match. Attribute them to the surrounding match by
-    // line distance — pending-before buffer for events that precede
-    // their owning match, direct-append for events that trail one.
-    //
-    // ANTS-6245 — everything onLine writes sits in one struct, so a second
-    // scan starts from a fresh one and the first scan's results can be put
-    // back. The names below are references into `scan`.
-    struct PendingCtx { int line = 0; QString text; };
-    struct ScanState {
-        QJsonArray matches;
-        int seenMatchEvents = 0;
-        // ANTS-3537 — distinct files that contained a match. rg --json emits
-        // exactly one `begin` event per matched file, so counting begins
-        // gives the true file count without a per-path set (and independent
-        // of the matches[] max_results cap, which count_only bypasses).
-        int filesWithMatches = 0;
-        // ANTS-3549 — files_only capture: matched files in rg output order
-        // plus a parallel per-file match count. rg groups a file's events
-        // between its begin/end, so the path is taken from the begin event
-        // and each match is attributed to the file whose begin we last saw
-        // (filesOnlyCurIdx).
-        QStringList filesOnlyOrder;
-        QList<int>  filesOnlyHits;
-        int         filesOnlyCurIdx = -1;
-        // ANTS-4388 — matches_only capture. First-appearance order, so the
-        // reply is deterministic and reads like the scan.
-        QStringList        distinctOrder;
-        QHash<QString,int> distinctIndex;
-        QList<int>         distinctHits;
-        QList<QSet<QString>> distinctFiles;
-        bool truncated = false;
-        int lastMatchIdx = -1;  // ANTS-1304: index into matches[] for the
-                                // most recent match in the current file
-                                // (reset on each begin / end event).
-        QList<PendingCtx> pendingBefore;
-        // ANTS-5348 — last_per_file state. rg emits a file's events between
-        // its begin and end, so the current file's rows are
-        // matches[rowsStart..].
-        int        rowsStart = 0;        // first row of the last file given rows
-        int        fileTotal = 0;        // every match in the current file
-        QString    filePath;
-        bool       fileSkipped = false;  // the row cap was full when it began
-        bool       lastCapCut  = false;
-        QJsonArray fileTotals;
-        bool parseBudgetExceeded = false;
-        int  scanCounter = 0;
-    };
+// rg --json emits one event per line. We want type=="match" events.
+// Each match event has data.path.text, data.line_number, and
+// data.lines.text. ANTS-5127 — rcRunRg hands each line to onLine below
+// while rg runs, one QJsonDocument per line, so the stream is never held
+// whole (ANTS-3716 § 4).
+//
+// ANTS-1304: when context > 0, rg also emits type=="context" events
+// around each match. Attribute them to the surrounding match by
+// line distance — pending-before buffer for events that precede
+// their owning match, direct-append for events that trail one.
+//
+//
+// ANTS-6245 — everything onLine writes sits in one struct, and
+// WsSearch::scanOnce returns a fresh one per scan, so the fallback's second
+// scan cannot disturb the first one's results.
+struct PendingCtx { int line = 0; QString text; };
+struct ScanState {
+    QJsonArray matches;
+    int seenMatchEvents = 0;
+    // ANTS-3537 — distinct files that contained a match. rg --json emits
+    // exactly one `begin` event per matched file, so counting begins
+    // gives the true file count without a per-path set (and independent
+    // of the matches[] max_results cap, which count_only bypasses).
+    int filesWithMatches = 0;
+    // ANTS-3549 — files_only capture: matched files in rg output order
+    // plus a parallel per-file match count. rg groups a file's events
+    // between its begin/end, so the path is taken from the begin event
+    // and each match is attributed to the file whose begin we last saw
+    // (filesOnlyCurIdx).
+    QStringList filesOnlyOrder;
+    QList<int>  filesOnlyHits;
+    int         filesOnlyCurIdx = -1;
+    // ANTS-4388 — matches_only capture. First-appearance order, so the
+    // reply is deterministic and reads like the scan.
+    QStringList        distinctOrder;
+    QHash<QString,int> distinctIndex;
+    QList<int>         distinctHits;
+    QList<QSet<QString>> distinctFiles;
+    bool truncated = false;
+    int lastMatchIdx = -1;  // ANTS-1304: index into matches[] for the
+                            // most recent match in the current file
+                            // (reset on each begin / end event).
+    QList<PendingCtx> pendingBefore;
+    // ANTS-5348 — last_per_file state. rg emits a file's events between
+    // its begin and end, so the current file's rows are
+    // matches[rowsStart..].
+    int        rowsStart = 0;        // first row of the last file given rows
+    int        fileTotal = 0;        // every match in the current file
+    QString    filePath;
+    bool       fileSkipped = false;  // the row cap was full when it began
+    bool       lastCapCut  = false;
+    QJsonArray fileTotals;
+    bool parseBudgetExceeded = false;
+    int  scanCounter = 0;
+
+    void count(const QString &evType);
+    void captureFiles(const QString &rootCanonical, const QString &evType,
+                      const QJsonObject &data);
+    void captureDistinct(const QString &rootCanonical, const QString &evType,
+                         const QJsonObject &data);
+    void captureRows(const WsSearch &q, const QString &evType,
+                     const QJsonObject &data);
+};
+
+// One scan: how rg ended, and what its events built.
+struct WsScanRun {
+    RgRun run;
     ScanState scan;
-    auto &matches = scan.matches;
-    auto &seenMatchEvents = scan.seenMatchEvents;
-    auto &filesWithMatches = scan.filesWithMatches;
-    auto &filesOnlyOrder = scan.filesOnlyOrder;
-    auto &filesOnlyHits = scan.filesOnlyHits;
-    auto &filesOnlyCurIdx = scan.filesOnlyCurIdx;
-    auto &distinctOrder = scan.distinctOrder;
-    auto &distinctIndex = scan.distinctIndex;
-    auto &distinctHits = scan.distinctHits;
-    auto &distinctFiles = scan.distinctFiles;
-    auto &truncated = scan.truncated;
-    auto &lastMatchIdx = scan.lastMatchIdx;
-    auto &pendingBefore = scan.pendingBefore;
-    auto &rowsStart = scan.rowsStart;
-    auto &fileTotal = scan.fileTotal;
-    auto &filePath = scan.filePath;
-    auto &fileSkipped = scan.fileSkipped;
-    auto &lastCapCut = scan.lastCapCut;
-    auto &fileTotals = scan.fileTotals;
-    auto &parseBudgetExceeded = scan.parseBudgetExceeded;
-    auto &scanCounter = scan.scanCounter;
-    // ANTS-3405 — bound the parse loop by the wall budget too, not just the
-    // rg process. rg --json over a repo with large data blobs (a ~1.2 MB
-    // YAML, per-locale files, *.mo binaries) can emit an enormous match
-    // stream; this loop iterates EVERY line
-    // regardless of max_results (to count seenMatchEvents), so a huge
-    // stream blew the client's ~60 s transport timer with a raw -32000 and
-    // no envelope (RetroDB feedback). Cap the total at rg-budget + an equal
-    // parse budget and return the same soft rg_failed envelope instead.
-    // Checked every 2048 events so the timer cost is negligible.
-    // ANTS-6245 — the fallback's scan moves this deadline on.
-    qint64 totalBudgetMs = static_cast<qint64>(budgetMs) * 2;
+};
+
+// The timeout fallback's answer. `skipped` says why it did not complete (a
+// value from the spec's § 4.1), or is empty when `second` holds a complete
+// second scan.
+struct WsRescan {
+    QString skipped;
+    WsScanRun second;
+};
+
+// ANTS-6254 — what every mode counts, before the event reaches the mode's
+// capture.
+void ScanState::count(const QString &evType) {
+    if (evType == QLatin1String("begin"))
+        ++filesWithMatches;   // ANTS-3537: one begin per matched file
+    else if (evType == QLatin1String("match"))
+        ++seenMatchEvents;
+}
+
+// ANTS-3549 — files_only: the path comes from the begin event (rg emits
+// exactly one per matched file), which opens a fresh per-file count slot
+// for the matches that follow. No row is built and nothing here is
+// capped, so a file's count reflects ALL its matches, not just the first N.
+void ScanState::captureFiles(const QString &rootCanonical, const QString &evType,
+                             const QJsonObject &data) {
+    if (evType == QLatin1String("begin")) {
+        filesOnlyCurIdx = filesOnlyOrder.size();
+        filesOnlyOrder.append(rcRgEventPath(data, rootCanonical));
+        filesOnlyHits.append(0);
+    } else if (evType == QLatin1String("match") && filesOnlyCurIdx >= 0) {
+        ++filesOnlyHits[filesOnlyCurIdx];
+    }
+}
+
+// ANTS-4388 — matches_only: harvest the distinct matched substrings. rg
+// --json already carries each match's own text in data.submatches[].match,
+// so no second scan and no `-o` invocation. The max_results ROW cap is
+// never reached on purpose: the whole defect was that a 3-string answer
+// was truncated at 15 rows with no way to tell whether a fourth existed
+// past the cut. `count` and `files_count` therefore come from the full
+// uncapped scan, as count_only's `count` already does.
+void ScanState::captureDistinct(const QString &rootCanonical, const QString &evType,
+                                const QJsonObject &data) {
+    if (evType != QLatin1String("match")) return;
+    const QString mpath = rcRgEventPath(data, rootCanonical);
+    const QJsonArray subs = data.value("submatches").toArray();
+    for (const auto &sv : subs) {
+        const QString mtext =
+            sv.toObject().value("match").toObject()
+              .value("text").toString();
+        if (mtext.isEmpty()) continue;
+        int idx = distinctIndex.value(mtext, -1);
+        if (idx < 0) {
+            idx = distinctOrder.size();
+            distinctIndex.insert(mtext, idx);
+            distinctOrder.append(mtext);
+            distinctHits.append(0);
+            distinctFiles.append(QSet<QString>());
+        }
+        ++distinctHits[idx];
+        distinctFiles[idx].insert(mpath);
+    }
+}
+
+// The rows: every mode not captured above or by scanOnce's captureCount.
+void ScanState::captureRows(const WsSearch &q, const QString &evType,
+                            const QJsonObject &data) {
+    // The request values a row capture reads, under the verb's names.
+    const int maxResults = q.maxResults, offset = q.offset, lastPerFile = q.lastPerFile;
+    const int context = q.context, ctxBefore = q.ctxBefore, ctxAfter = q.ctxAfter;
+    const QString &rootCanonical = q.rootCanonical;
+    const bool matchWrapped = q.matchWrapped, multiline = q.multiline;
+
+    // ANTS-1304: file boundaries reset context tracking — a context
+    // event in file B never belongs to a match in file A.
+    if (evType == QLatin1String("begin") ||
+        evType == QLatin1String("end")) {
+        if (lastPerFile > 0) {
+            if (evType == QLatin1String("begin")) {
+                filePath = rcRgEventPath(data, rootCanonical);
+                fileTotal   = 0;
+                // Spelled so the scrape tests' anchor on the row cap
+                // below stays that line's alone.
+                fileSkipped = maxResults <= matches.size();
+                if (fileSkipped) lastCapCut = true;
+                else rowsStart = matches.size();
+            } else if (fileTotal > 0) {
+                fileTotals.append(QJsonObject{{"file", filePath},
+                                              {"count", fileTotal}});
+            }
+        }
+        lastMatchIdx = -1;
+        pendingBefore.clear();
+        return;
+    }
+
+    // ANTS-1304: type=="context" — buffer if no prior match in this
+    // file or out-of-window; append to lastMatch.context_after if
+    // within +N of its line.
+    if (evType == QLatin1String("context") && context > 0) {
+        const int ctxLine = data.value("line_number").toInt();
+        QString ctxText = data.value("lines").toObject().value("text").toString();
+        if (ctxText.endsWith(QLatin1Char('\n'))) ctxText.chop(1);
+        if (lastMatchIdx >= 0) {
+            const int anchorLine =
+                matches.at(lastMatchIdx).toObject().value("line").toInt();
+            if (ctxLine > anchorLine && ctxLine - anchorLine <= ctxAfter) {
+                QJsonObject prim = matches.at(lastMatchIdx).toObject();
+                QJsonArray after = prim.value("context_after").toArray();
+                QJsonObject c;
+                c["line"] = ctxLine;
+                c["text"] = ctxText;
+                after.append(c);
+                prim["context_after"] = after;
+                matches.replace(lastMatchIdx, prim);
+                return;
+            }
+        }
+        pendingBefore.append({ctxLine, ctxText});
+        return;
+    }
+
+    if (evType != QLatin1String("match")) return;
+    // ANTS-3547 — offset cursor: skip the first `offset` matches. Placed
+    // after onEvent's ++seenMatchEvents (the total count stays uncapped and
+    // offset-independent) and before the max_results cap (offset pages
+    // within the same cap). Context lines buffered for a skipped match are
+    // bounded out by the per-match line-distance filter when the first
+    // kept match drains pendingBefore.
+    if (lastPerFile > 0) {
+        ++fileTotal;
+        if (fileSkipped) return;
+    } else {
+        if (seenMatchEvents <= offset) return;
+        if (matches.size() >= maxResults) { truncated = true; return; }
+    }
+
+    const QString path = rcRgEventPath(data, rootCanonical);
+    const int lineNo = data.value("line_number").toInt();
+    QString text = data.value("lines").toObject().value("text").toString();
+    // Strip a single trailing newline that rg includes in `lines.text`.
+    if (text.endsWith(QLatin1Char('\n'))) text.chop(1);
+    // ANTS-4547 — a --multiline hit's `text` is the WHOLE matched span,
+    // line breaks and continuation indent included. A row is one line by
+    // contract (every consumer, dedup and the clip included, assumes it),
+    // so fold it the same way the match itself was folded. `line` still
+    // reports where the span STARTS, which is the question the caller
+    // asked.
+    if (matchWrapped || multiline) text = text.simplified();
+
+    QJsonObject m;
+    m["file"] = path;
+    m["line"] = lineNo;
+    m["text"] = text;
+    // ANTS-1304: drain pending-before context — keep entries in
+    // [lineNo-N, lineNo-1]; drop older ones (they belonged to
+    // nothing reachable in this file).
+    if (context > 0) {
+        QJsonArray before;
+        for (const auto &p : pendingBefore) {
+            if (p.line >= lineNo - ctxBefore && p.line < lineNo) {
+                QJsonObject c;
+                c["line"] = p.line;
+                c["text"] = p.text;
+                before.append(c);
+            }
+        }
+        pendingBefore.clear();
+        m["context_before"] = before;
+        m["context_after"]  = QJsonArray();
+    }
+    matches.append(m);
+    lastMatchIdx = matches.size() - 1;
+    // ANTS-5348 — over N rows in this file: drop its oldest.
+    if (lastPerFile > 0 && matches.size() - rowsStart > lastPerFile) {
+        matches.removeAt(rowsStart);
+        --lastMatchIdx;
+    }
+}
+
+// One rg scan into a fresh ScanState. The timeout fallback's second scan calls
+// this again, so the first scan's results are never wiped or put back.
+//
+// ANTS-3405 — bound the parse loop by the wall budget too, not just the
+// rg process. rg --json over a repo with large data blobs (a ~1.2 MB
+// YAML, per-locale files, *.mo binaries) can emit an enormous match
+// stream; this loop iterates EVERY line
+// regardless of max_results (to count seenMatchEvents), so a huge
+// stream blew the client's ~60 s transport timer with a raw -32000 and
+// no envelope (RetroDB feedback). Cap the total at rg-budget + an equal
+// parse budget and return the same soft rg_failed envelope instead.
+// Checked every 2048 events so the timer cost is negligible.
+// ANTS-6245 — the fallback's scan is given its own deadline.
+WsScanRun WsSearch::scanOnce(const QStringList &argv, int rgBudgetMs,
+                             qint64 totalBudgetMs, qint64 stdoutCap) const {
+    WsScanRun out;
+    ScanState &scan = out.scan;
     // ANTS-6254 — every event goes through onEvent, which counts what every
     // mode counts and hands the event's type and `data` to this call's
     // capture. Each mode has its own capture, chosen once before the scan.
@@ -1010,272 +1233,109 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     std::function<void(const QString &evType, const QJsonObject &data)> capture;
     const auto onEvent = [&](const QJsonObject &ev) {
         const QString evType = ev.value("type").toString();
-        if (evType == QLatin1String("begin"))
-            ++filesWithMatches;   // ANTS-3537: one begin per matched file
-        else if (evType == QLatin1String("match"))
-            ++seenMatchEvents;
+        scan.count(evType);
         capture(evType, ev.value("data").toObject());
-    };
-
-    // ANTS-3549 — files_only: the path comes from the begin event (rg emits
-    // exactly one per matched file), which opens a fresh per-file count slot
-    // for the matches that follow. No row is built and nothing here is
-    // capped, so a file's count reflects ALL its matches, not just the first N.
-    const auto captureFiles = [&](const QString &evType, const QJsonObject &data) {
-        if (evType == QLatin1String("begin")) {
-            filesOnlyCurIdx = filesOnlyOrder.size();
-            filesOnlyOrder.append(rcRgEventPath(data, rootCanonical));
-            filesOnlyHits.append(0);
-        } else if (evType == QLatin1String("match") && filesOnlyCurIdx >= 0) {
-            ++filesOnlyHits[filesOnlyCurIdx];
-        }
-    };
-
-    // ANTS-4388 — matches_only: harvest the distinct matched substrings. rg
-    // --json already carries each match's own text in data.submatches[].match,
-    // so no second scan and no `-o` invocation. The max_results ROW cap is
-    // never reached on purpose: the whole defect was that a 3-string answer
-    // was truncated at 15 rows with no way to tell whether a fourth existed
-    // past the cut. `count` and `files_count` therefore come from the full
-    // uncapped scan, as count_only's `count` already does.
-    const auto captureDistinct = [&](const QString &evType, const QJsonObject &data) {
-        if (evType != QLatin1String("match")) return;
-        const QString mpath = rcRgEventPath(data, rootCanonical);
-        const QJsonArray subs = data.value("submatches").toArray();
-        for (const auto &sv : subs) {
-            const QString mtext =
-                sv.toObject().value("match").toObject()
-                  .value("text").toString();
-            if (mtext.isEmpty()) continue;
-            int idx = distinctIndex.value(mtext, -1);
-            if (idx < 0) {
-                idx = distinctOrder.size();
-                distinctIndex.insert(mtext, idx);
-                distinctOrder.append(mtext);
-                distinctHits.append(0);
-                distinctFiles.append(QSet<QString>());
-            }
-            ++distinctHits[idx];
-            distinctFiles[idx].insert(mpath);
-        }
     };
 
     // ANTS-7169 — count_only's reply reads only what onEvent counts.
     const auto captureCount = [](const QString &, const QJsonObject &) {};
-
-    // The rows: every mode not above.
-    const auto captureRows = [&](const QString &evType, const QJsonObject &data) {
-        // ANTS-1304: file boundaries reset context tracking — a context
-        // event in file B never belongs to a match in file A.
-        if (evType == QLatin1String("begin") ||
-            evType == QLatin1String("end")) {
-            if (lastPerFile > 0) {
-                if (evType == QLatin1String("begin")) {
-                    filePath = rcRgEventPath(data, rootCanonical);
-                    fileTotal   = 0;
-                    // Spelled so the scrape tests' anchor on the row cap
-                    // below stays that line's alone.
-                    fileSkipped = maxResults <= matches.size();
-                    if (fileSkipped) lastCapCut = true;
-                    else rowsStart = matches.size();
-                } else if (fileTotal > 0) {
-                    fileTotals.append(QJsonObject{{"file", filePath},
-                                                  {"count", fileTotal}});
-                }
-            }
-            lastMatchIdx = -1;
-            pendingBefore.clear();
-            return;
-        }
-
-        // ANTS-1304: type=="context" — buffer if no prior match in this
-        // file or out-of-window; append to lastMatch.context_after if
-        // within +N of its line.
-        if (evType == QLatin1String("context") && context > 0) {
-            const int ctxLine = data.value("line_number").toInt();
-            QString ctxText = data.value("lines").toObject().value("text").toString();
-            if (ctxText.endsWith(QLatin1Char('\n'))) ctxText.chop(1);
-            if (lastMatchIdx >= 0) {
-                const int anchorLine =
-                    matches.at(lastMatchIdx).toObject().value("line").toInt();
-                if (ctxLine > anchorLine && ctxLine - anchorLine <= ctxAfter) {
-                    QJsonObject prim = matches.at(lastMatchIdx).toObject();
-                    QJsonArray after = prim.value("context_after").toArray();
-                    QJsonObject c;
-                    c["line"] = ctxLine;
-                    c["text"] = ctxText;
-                    after.append(c);
-                    prim["context_after"] = after;
-                    matches.replace(lastMatchIdx, prim);
-                    return;
-                }
-            }
-            pendingBefore.append({ctxLine, ctxText});
-            return;
-        }
-
-        if (evType != QLatin1String("match")) return;
-        // ANTS-3547 — offset cursor: skip the first `offset` matches. Placed
-        // after onEvent's ++seenMatchEvents (the total count stays uncapped and
-        // offset-independent) and before the max_results cap (offset pages
-        // within the same cap). Context lines buffered for a skipped match are
-        // bounded out by the per-match line-distance filter when the first
-        // kept match drains pendingBefore.
-        if (lastPerFile > 0) {
-            ++fileTotal;
-            if (fileSkipped) return;
-        } else {
-            if (seenMatchEvents <= offset) return;
-            if (matches.size() >= maxResults) { truncated = true; return; }
-        }
-
-        const QString path = rcRgEventPath(data, rootCanonical);
-        const int lineNo = data.value("line_number").toInt();
-        QString text = data.value("lines").toObject().value("text").toString();
-        // Strip a single trailing newline that rg includes in `lines.text`.
-        if (text.endsWith(QLatin1Char('\n'))) text.chop(1);
-        // ANTS-4547 — a --multiline hit's `text` is the WHOLE matched span,
-        // line breaks and continuation indent included. A row is one line by
-        // contract (every consumer, dedup and the clip included, assumes it),
-        // so fold it the same way the match itself was folded. `line` still
-        // reports where the span STARTS, which is the question the caller
-        // asked.
-        if (matchWrapped || multiline) text = text.simplified();
-
-        QJsonObject m;
-        m["file"] = path;
-        m["line"] = lineNo;
-        m["text"] = text;
-        // ANTS-1304: drain pending-before context — keep entries in
-        // [lineNo-N, lineNo-1]; drop older ones (they belonged to
-        // nothing reachable in this file).
-        if (context > 0) {
-            QJsonArray before;
-            for (const auto &p : pendingBefore) {
-                if (p.line >= lineNo - ctxBefore && p.line < lineNo) {
-                    QJsonObject c;
-                    c["line"] = p.line;
-                    c["text"] = p.text;
-                    before.append(c);
-                }
-            }
-            pendingBefore.clear();
-            m["context_before"] = before;
-            m["context_after"]  = QJsonArray();
-        }
-        matches.append(m);
-        lastMatchIdx = matches.size() - 1;
-        // ANTS-5348 — over N rows in this file: drop its oldest.
-        if (lastPerFile > 0 && matches.size() - rowsStart > lastPerFile) {
-            matches.removeAt(rowsStart);
-            --lastMatchIdx;
-        }
-    };
-
     if (countOnly) capture = captureCount;
-    else if (filesOnly) capture = captureFiles;
-    else if (matchesOnly) capture = captureDistinct;
-    else capture = captureRows;
+    else if (filesOnly) capture = [&](const QString &evType, const QJsonObject &data) {
+        scan.captureFiles(rootCanonical, evType, data);
+    };
+    else if (matchesOnly) capture = [&](const QString &evType, const QJsonObject &data) {
+        scan.captureDistinct(rootCanonical, evType, data);
+    };
+    else capture = [&](const QString &evType, const QJsonObject &data) {
+        scan.captureRows(*this, evType, data);
+    };
 
     // Once the parse budget is blown the rest of the stream is ignored; rg
     // itself stays bounded by its own wall budget.
-    const auto onLine = rcRgEventReader(wall, totalBudgetMs, scanCounter,
-                                        parseBudgetExceeded, onEvent);
+    const auto onLine = rcRgEventReader(wall, totalBudgetMs, scan.scanCounter,
+                                        scan.parseBudgetExceeded, onEvent);
+    out.run = rcRunRg(argv, rootCanonical, rgBudgetMs, stdoutCap, onLine);
+    return out;
+}
 
-    // ANTS-3716 § 2.4 — the process run (start, budget, hard kill, stderr cap)
-    // lives in rcRunRg() so `cited_by` shares one rg call site (INV-9). The
-    // classification below stays here: it reads the parsed `matches`, which do
-    // not exist until every line has been through onLine.
-    const qint64 stdoutCap =
-        m_rgStdoutCapOverride > 0 ? m_rgStdoutCapOverride : kRgStdoutCapBytes;
-    RgRun run;
-    // ANTS-6245 — the test seam stands in for a scan the wall budget stopped.
-    if (m_searchTimeoutForced) run.hardKilled = true;
-    else run = rcRunRg(argv, rootCanonical, budgetMs, stdoutCap, onLine);
+// ANTS-6245 — a literal scan the wall budget stopped is run again without
+// the files git has proved cannot hold the text. See WsRescan for the answer.
+WsRescan WsSearch::timeoutFallback(const QStringList &argv, qint64 stdoutCap) const {
+    if (isRegex || matchWrapped) return {QStringLiteral("regex"), {}};
+    const QByteArray patternBytes = pattern.toUtf8();
+    if (std::any_of(patternBytes.cbegin(), patternBytes.cend(),
+                    [](char c) { return c >= 0 && c < 0x20; }))
+        return {QStringLiteral("control_char"), {}};
+    const int fallbackMs = SearchPrefilter::fallbackBudgetMs(budgetMs);
+    if (fallbackMs < kWorkspaceSearchMinBudgetMs)
+        return {QStringLiteral("budget"), {}};
+    const QByteArray needle = SearchPrefilter::needle(patternBytes);
+    if (needle.size() < SearchPrefilter::kMinNeedleBytes)
+        return {QStringLiteral("short_needle"), {}};
 
-    // ANTS-6245 — a literal scan the wall budget stopped is run again without
-    // the files git has proved cannot hold the text. Returns why it did not
-    // complete (a value from the spec's § 4.1), or nothing when `run` and
-    // `scan` now hold a complete second scan.
-    const auto timeoutFallback = [&]() -> QString {
-        if (isRegex || matchWrapped) return QStringLiteral("regex");
-        const QByteArray patternBytes = pattern.toUtf8();
-        if (std::any_of(patternBytes.cbegin(), patternBytes.cend(),
-                        [](char c) { return c >= 0 && c < 0x20; }))
-            return QStringLiteral("control_char");
-        const int fallbackMs = SearchPrefilter::fallbackBudgetMs(budgetMs);
-        if (fallbackMs < kWorkspaceSearchMinBudgetMs)
-            return QStringLiteral("budget");
-        const QByteArray needle = SearchPrefilter::needle(patternBytes);
-        if (needle.size() < SearchPrefilter::kMinNeedleBytes)
-            return QStringLiteral("short_needle");
+    QElapsedTimer spent;
+    spent.start();
+    // The pattern reaches git as file content only, never as an argument.
+    QTemporaryFile needles;
+    if (!needles.open()) return {QStringLiteral("git_failed"), {}};
+    needles.write(SearchPrefilter::needleFile(needle));
+    needles.close();
 
-        QElapsedTimer spent;
-        spent.start();
-        // The pattern reaches git as file content only, never as an argument.
-        QTemporaryFile needles;
-        if (!needles.open()) return QStringLiteral("git_failed");
-        needles.write(SearchPrefilter::needleFile(needle));
-        needles.close();
-
-        QStringList lanePathspec;
-        if (!laneRel.isEmpty() && laneRel != QLatin1String("."))
-            lanePathspec << QStringLiteral("--")
-                         << (QStringLiteral(":(literal)") + laneRel);
-        const QStringList steps[] = {
-            QStringList{QStringLiteral("ls-files"), QStringLiteral("-z"),
-                        QStringLiteral("-t"), QStringLiteral("-v"),
-                        QStringLiteral("-c"), QStringLiteral("-m"),
-                        QStringLiteral("-s")} + lanePathspec,
-            QStringList{QStringLiteral("grep"), QStringLiteral("--cached"),
-                        QStringLiteral("-l"), QStringLiteral("-z"),
-                        QStringLiteral("-i"), QStringLiteral("-F"),
-                        QStringLiteral("-f"), needles.fileName()} + lanePathspec,
-            QStringList{QStringLiteral("ls-files"), QStringLiteral("-z"),
-                        QStringLiteral("--"),
-                        QStringLiteral(":(exclude,attr:!filter !ident "
-                                       "!working-tree-encoding)")},
-        };
-        QByteArray listed[3];
-        for (int i = 0; i < 3; ++i) {
-            const qint64 left = fallbackMs - spent.elapsed();
-            if (left <= 0) return QStringLiteral("git_failed");
-            const GitWrap::Result r = GitWrap::runWithin(
-                rootCanonical, steps[i], -1, static_cast<int>(left), true);
-            // `git grep` exits 1 when no file holds the needle.
-            const bool exitOk = r.exitCode == 0 || (i == 1 && r.exitCode == 1);
-            if (!r.started || r.timedOut || r.crashed || !exitOk)
-                return QStringLiteral("git_failed");
-            listed[i] = r.stdoutBytes;
-        }
-        const QStringList skip =
-            SearchPrefilter::skipList(listed[0], listed[1], listed[2]);
-        if (skip.isEmpty()) return QStringLiteral("no_gain");
-        const qint64 left = fallbackMs - spent.elapsed();
-        if (left <= 0) return QStringLiteral("git_failed");
-
-        // The skip globs go last among the globs, before `-- pattern lane`.
-        QStringList argv2 = argv.mid(0, argv.size() - 3);
-        argv2 << SearchPrefilter::skipArgs(skip) << argv.mid(argv.size() - 3);
-        const ScanState first = scan;
-        scan = ScanState();
-        totalBudgetMs = wall.elapsed() + left * 2;
-        const RgRun second = rcRunRg(argv2, rootCanonical,
-                                     static_cast<int>(left), stdoutCap, onLine);
-        if (second.startFailed || second.hardKilled || second.outputCapped
-            || second.crashed || second.exitCode >= 2 || parseBudgetExceeded) {
-            scan = first;
-            return QStringLiteral("scan_failed");
-        }
-        run = second;
-        return QString();
+    QStringList lanePathspec;
+    if (!laneRel.isEmpty() && laneRel != QLatin1String("."))
+        lanePathspec << QStringLiteral("--")
+                     << (QStringLiteral(":(literal)") + laneRel);
+    const QStringList steps[] = {
+        QStringList{QStringLiteral("ls-files"), QStringLiteral("-z"),
+                    QStringLiteral("-t"), QStringLiteral("-v"),
+                    QStringLiteral("-c"), QStringLiteral("-m"),
+                    QStringLiteral("-s")} + lanePathspec,
+        QStringList{QStringLiteral("grep"), QStringLiteral("--cached"),
+                    QStringLiteral("-l"), QStringLiteral("-z"),
+                    QStringLiteral("-i"), QStringLiteral("-F"),
+                    QStringLiteral("-f"), needles.fileName()} + lanePathspec,
+        QStringList{QStringLiteral("ls-files"), QStringLiteral("-z"),
+                    QStringLiteral("--"),
+                    QStringLiteral(":(exclude,attr:!filter !ident "
+                                   "!working-tree-encoding)")},
     };
-    QString fallbackSkipped;
-    bool fallbackUsed = false;
-    if (run.hardKilled) {
-        fallbackSkipped = timeoutFallback();
-        fallbackUsed = fallbackSkipped.isEmpty();
+    QByteArray listed[3];
+    for (int i = 0; i < 3; ++i) {
+        const qint64 left = fallbackMs - spent.elapsed();
+        if (left <= 0) return {QStringLiteral("git_failed"), {}};
+        const GitWrap::Result r = GitWrap::runWithin(
+            rootCanonical, steps[i], -1, static_cast<int>(left), true);
+        // `git grep` exits 1 when no file holds the needle.
+        const bool exitOk = r.exitCode == 0 || (i == 1 && r.exitCode == 1);
+        if (!r.started || r.timedOut || r.crashed || !exitOk)
+            return {QStringLiteral("git_failed"), {}};
+        listed[i] = r.stdoutBytes;
     }
+    const QStringList skip =
+        SearchPrefilter::skipList(listed[0], listed[1], listed[2]);
+    if (skip.isEmpty()) return {QStringLiteral("no_gain"), {}};
+    const qint64 left = fallbackMs - spent.elapsed();
+    if (left <= 0) return {QStringLiteral("git_failed"), {}};
+
+    // The skip globs go last among the globs, before `-- pattern lane`.
+    QStringList argv2 = argv.mid(0, argv.size() - 3);
+    argv2 << SearchPrefilter::skipArgs(skip) << argv.mid(argv.size() - 3);
+    WsScanRun rescan = scanOnce(argv2, static_cast<int>(left),
+                                wall.elapsed() + left * 2, stdoutCap);
+    const RgRun &second = rescan.run;
+    if (second.startFailed || second.hardKilled || second.outputCapped
+        || second.crashed || second.exitCode >= 2 || rescan.scan.parseBudgetExceeded)
+        return {QStringLiteral("scan_failed"), {}};
+    return {QString(), std::move(rescan)};
+}
+
+// After the scan: what the run says about it, settled for the replies
+// (scanCutShort, scanCutReason, nothingFound, hiddenGlobZero), and the
+// refusal for a run that failed.
+std::optional<QJsonDocument> WsSearch::classifyRun(const RgRun &run,
+                                                  const ScanState &scan) {
+    const auto &seenMatchEvents = scan.seenMatchEvents;
+    const auto &parseBudgetExceeded = scan.parseBudgetExceeded;
     if (run.startFailed) {
         return QJsonDocument(wsErr("rg_failed",
             QStringLiteral("workspace-search: %1").arg(run.startDiagnosis)));
@@ -1283,10 +1343,10 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // ANTS-5052 — a run stopped at the output ceiling is a partial answer,
     // reported as a hard-killed one is: truncated, in every mode. This covers
     // both; `run.hardKilled` alone is the wall-budget kill.
-    const bool scanCutShort      = run.hardKilled || run.outputCapped;
+    scanCutShort = run.hardKilled || run.outputCapped;
     const QByteArray &stderrTail = run.stderrTail;
     // ANTS-5323 — the parse budget is time too, so it reports as timeout.
-    const QString scanCutReason =
+    scanCutReason =
         (run.hardKilled || parseBudgetExceeded) ? QStringLiteral("timeout")
         : run.outputCapped ? QStringLiteral("output_cap") : QString();
 
@@ -1299,11 +1359,11 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // ANTS-5711 — "nothing parsed" is counted on match events, not on
     // matches[]: files_only, matches_only and count_only build no rows, so
     // an empty matches[] dropped the results those modes had already found.
-    const bool nothingFound = seenMatchEvents == 0;
+    nothingFound = seenMatchEvents == 0;
     // ANTS-6958 — the hidden-glob advisory's one zero, for every mode. An
     // offset paging past real matches, or a matches_only search whose every
     // hit is empty-width, found something, so it is not this zero.
-    const bool hiddenGlobZero = nothingFound && hiddenGlobSkipped;
+    hiddenGlobZero = nothingFound && hiddenGlobSkipped;
     // rg exit codes: 0 = matches found, 1 = no matches (still ok),
     // 2 = error. Anything ≥ 2 (or hard-kill) is treated as failure
     // only when no matches were parsed.
@@ -1358,6 +1418,17 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
                 .arg(kWorkspaceSearchMaxBudgetMs / 1000);
         return QJsonDocument(o);
     }
+    return std::nullopt;
+}
+
+// Whether the reply is partial, and the page size the next_offset cursor reads.
+void WsSearch::settleTruncation(ScanState &scan) {
+    auto &matches = scan.matches;
+    auto &truncated = scan.truncated;
+    auto &lastCapCut = scan.lastCapCut;
+    const auto &rowsStart = scan.rowsStart;
+    const auto &seenMatchEvents = scan.seenMatchEvents;
+    const auto &parseBudgetExceeded = scan.parseBudgetExceeded;
     // ANTS-1248-INV-4: post-cap detection — truncated iff we either
     // saw more match events than max_results, or the hard kill / parse
     // budget cut us off mid-stream (ANTS-3405).
@@ -1373,305 +1444,264 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
         for (int k = 0; k < over; ++k) matches.removeAt(rowsStart);
         lastCapCut = true;
     }
-    const int pageMatchCount = matches.size();
+    pageMatchCount = matches.size();
     // ANTS-7168 — only the rows modes build rows to cut.
     const bool rowsCut = !(countOnly || filesOnly || matchesOnly)
         && (lastPerFile > 0 ? lastCapCut : seenMatchEvents > offset + matches.size());
     if (rowsCut || scanCutShort || parseBudgetExceeded)
         truncated = true;
+}
 
-    // The echoes every ok:true reply ends with, in every mode, so a field
-    // added here cannot reach one reply and miss the rest.
-    const auto echoEffectiveArgs = [&](QJsonObject &out) {
-        // ANTS-1452-INV-4: echo effective filter values so callers can tell
-        // a filter-induced 0-match result from a genuinely clean tree.
-        out["respect_gitignore"] = respect_gitignore;
-        out["include_hidden"]    = include_hidden;
-        // ANTS-4547 — activation-gated: a caller reading zero matches needs
-        // to know whether the wrapped rule was in force.
-        if (matchWrapped) out["match_wrapped"] = true;
-        if (!presetGlobs.isEmpty())
-            out["exclude_preset_globs"] = QJsonArray::fromStringList(presetGlobs);
-        // ANTS-5705 — a reply that left files out says which.
-        if (!generatedSkipped.isEmpty())
-            out["generated_skipped"] = QJsonArray::fromStringList(generatedSkipped);
-        // ANTS-1565-INV-4: echo effective wall-clock budget so a caller can
-        // see whether they got their requested timeout_sec or the default.
-        out["timeout_sec"] = budgetSec;
-        out["elapsed_ms"]  = static_cast<int>(wall.elapsed());
-        // ANTS-6245 — a timed-out scan says whether the git route finished it.
-        if (fallbackUsed) out["timeout_fallback"] = QStringLiteral("git_index");
-        else if (!fallbackSkipped.isEmpty())
-            out["timeout_fallback_skipped"] = fallbackSkipped;
-        // ANTS-4753 — first in the normal path's hint chain, which yields to it.
-        if (hiddenGlobZero) rcStampHiddenGlobSkipped(out);
-        // ANTS-6188 — a zero or a cut-off reply says what the walk left out.
-        if (!include_hidden && (nothingFound || truncated)) {
-            QJsonArray hiddenDirs;
-            const QStringList dirs = QDir(laneAbs).entryList(
-                {QStringLiteral(".*")}, QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name);
-            for (const QString &d : dirs)
-                if (d != QLatin1String(".git")) hiddenDirs.append(d);
-            if (!hiddenDirs.isEmpty()) {
-                out["hidden_dirs_skipped"] = hiddenDirs;
-                out["hidden_dirs_hint"] = QStringLiteral(
-                    "these were not searched; pass include_hidden:true to search them");
-            }
-        }
-        // ANTS-6202 — ripgrep reads `|` in a glob as a literal character.
-        if (nothingFound && glob.contains(QLatin1Char('|')))
-            out["glob_hint"] = QStringLiteral(
-                "`|` in a glob is a literal character; write alternatives as {a,b}");
-    };
-
-    // ANTS-3537 — count_only: return the totals with no row bodies. Placed
-    // after the genuine-error guards above (rg crash / exit≥2 / hard-kill or
-    // parse-budget with zero results already returned rg_failed) but before
-    // the dedup / clip / enclosing_symbol / byte-cap stages, all of which
-    // operate on matches[] we do not emit. `count` is seenMatchEvents — the
-    // TRUE total (it is incremented before the max_results cap), so unlike
-    // the normal envelope a >max_results result is NOT flagged truncated;
-    // truncated here means the COUNT itself is partial (the scan was
-    // hard-killed or the parse budget was exceeded mid-stream). The filter
-    // echoes mirror the ok:true path so a 0-count stays diagnosable.
-    // ANTS-4388 — matches_only: the DISTINCT matched substrings. Placed
-    // beside count_only for the same reason (no rows to dedup, clip or cap).
-    if (matchesOnly) {
-        QJsonArray distinct;
-        // The cap applies to DISTINCT VALUES, not occurrences. That is the
-        // property the whole mode exists for: a search for `{{[A-Z_]+}}`
-        // returned 15 rows and truncated:true where the true answer was three
-        // strings, and a caller stopping at the default had no way to know
-        // whether a fourth existed past the cut — which is how a placeholder
-        // missed at scaffold time ships into a new project's README.
-        // `emitCount`, not `emit` — the latter is a Qt keyword.
-        const int emitCount =
-            qMin(static_cast<int>(distinctOrder.size()), maxResults);
-        for (int i = 0; i < emitCount; ++i) {
-            QJsonObject m;
-            m["text"]        = distinctOrder.at(i);
-            m["count"]       = distinctHits.at(i);
-            m["files_count"] = static_cast<int>(distinctFiles.at(i).size());
-            distinct.append(m);
-        }
-        QJsonObject out;
-        out["ok"]             = true;
-        out["pattern"]        = pattern;
-        out["matches"]        = distinct;
-        out["distinct_count"] = static_cast<int>(distinctOrder.size());
-        out["count"]          = seenMatchEvents;
-        out["files_count"]    = filesWithMatches;
-        out["matches_only"]   = true;
-        // Truncated means the ANSWER is partial — the distinct set exceeded
-        // max_results, or the scan itself was cut off. Not merely that many
-        // occurrences were seen, which is the normal case here.
-        out["truncated"] = (distinctOrder.size() > emitCount) ||
-                           scanCutShort || parseBudgetExceeded;
-        if (!scanCutReason.isEmpty())
-            rcStampTruncatedReason(out, scanCutReason, budgetSec);
-        else if (distinctOrder.size() > emitCount)
-            rcStampTruncatedReason(out, QStringLiteral("max_results"), budgetSec);
-        echoEffectiveArgs(out);
-        return QJsonDocument(out);
-    }
-
-    if (countOnly) {
-        QJsonObject out;
-        out["ok"]          = true;
-        out["pattern"]     = pattern;
-        out["count"]       = seenMatchEvents;
-        out["files_count"] = filesWithMatches;
-        out["truncated"]   = (scanCutShort || parseBudgetExceeded);
-        out["count_only"]  = true;
-        if (!scanCutReason.isEmpty())
-            rcStampTruncatedReason(out, scanCutReason, budgetSec);
-        echoEffectiveArgs(out);
-        return QJsonDocument(out);
-    }
-
-    // ANTS-3549 — files_only: return the distinct matched-file set (with
-    // per-file hit counts) and no row bodies. Placed alongside count_only —
-    // after the genuine-error guards, before the dedup / clip / enclosing /
-    // byte-cap stages that all operate on matches[] we never emit. The file
-    // list is NOT capped by max_results (like count_only's count it is
-    // complete), and the per-file counts are uncapped too. `count` is the
-    // true total match count across all files; `truncated` means the SCAN was
-    // cut off (hard-kill / parse budget), never the row cap.
-    if (filesOnly) {
-        QJsonArray files;
-        for (int i = 0; i < filesOnlyOrder.size(); ++i) {
-            QJsonObject fe;
-            fe["file"]  = filesOnlyOrder.at(i);
-            fe["count"] = filesOnlyHits.at(i);
-            files.append(fe);
-        }
-        QJsonObject out;
-        out["ok"]          = true;
-        out["pattern"]     = pattern;
-        out["files"]       = files;
-        out["files_count"] = filesWithMatches;
-        out["count"]       = seenMatchEvents;
-        out["truncated"]   = (scanCutShort || parseBudgetExceeded);
-        out["files_only"]  = true;
-        if (!scanCutReason.isEmpty())
-            rcStampTruncatedReason(out, scanCutReason, budgetSec);
-        echoEffectiveArgs(out);
-        return QJsonDocument(out);
-    }
-
-    // ANTS-1501 — near-duplicate excerpt dedup. Broad queries that hit
-    // a common code shape ("emit signalName", `connect(`, "qDebug() <<")
-    // repeat the same surrounding text across N files. Group by
-    // whitespace-normalised excerpt; emit the first verbatim with
-    // `also_at: [{file, line}, …]` carrying the rest. Default on; pass
-    // dedup:false to preserve per-match verbatim output.
-    const bool dedupOn =
-        req.value(QStringLiteral("dedup")).toBool(true);
-    int dedupCollapsed = 0;
-    if (dedupOn && matches.size() > 1) {
-        QHash<QString, int> firstByKey;  // normalised text → matches index
-        QJsonArray collapsed;
-        for (const auto &v : std::as_const(matches)) {
-            const QJsonObject m = v.toObject();
-            QString key = m.value("text").toString().simplified();
-            const auto it = firstByKey.find(key);
-            if (it == firstByKey.end()) {
-                firstByKey.insert(key, collapsed.size());
-                collapsed.append(m);
-            } else {
-                QJsonObject prim = collapsed.at(*it).toObject();
-                QJsonArray alsoAt = prim.value("also_at").toArray();
-                QJsonObject loc;
-                loc["file"] = m.value("file").toString();
-                loc["line"] = m.value("line").toInt();
-                alsoAt.append(loc);
-                prim["also_at"] = alsoAt;
-                collapsed.replace(*it, prim);
-                ++dedupCollapsed;
-            }
-        }
-        matches = collapsed;
-    }
-
-    // ANTS-1876 — pipeline step 3: max_match_bytes clip (post-dedup
-    // so the dedup key sees the unclipped text, INV-4). The clip
-    // walks both the primary `text` and every `text` inside the
-    // context_before / context_after arrays.
-    if (maxMatchBytes > 0) {
-        rcClipMatchTextFields(matches, maxMatchBytes);
-    }
-    // ANTS-1876 — pipeline step 4: headline_only rename + context
-    // drop. Per match: text → headline; context_before /
-    // context_after removed. also_at is untouched (it carries no
-    // text field; INV-5b).
-    if (headlineOnly) {
-        rcApplyHeadlineOnly(matches);
-    }
-
-    // ANTS-2220 — enclosing_symbol: annotate each match with the function /
-    // method it lives inside, folding the common "which function is this in?"
-    // follow-up into the search (the way find_definition include_body folded
-    // in the post-find read). Opt-in (default off): one FileOutline::compute
-    // per UNIQUE matched file (cached), then each match resolves to the
-    // nearest-preceding symbol by start line — the same flat outline map
-    // read_region symbol-mode uses. Heuristic: a match in the gap between two
-    // top-level symbols attributes to the preceding one (the flat outline
-    // carries start lines only — precise brace-bounded attribution is out of
-    // scope). Cost scales with the number of distinct matched files, so it is
-    // off by default and only paid when asked for.
-    const bool enclosingSymbol =
-        req.value(QStringLiteral("enclosing_symbol")).toBool(false);
-    // ANTS-4901 — what the annotation actually managed, reported on the
-    // envelope. A row carries no `enclosing` for two reasons that look
-    // identical from outside: it sits above the first symbol (legitimate, the
-    // heuristic's documented empty case), or its language has no outline at
-    // all, in which case NO row in that file can ever be annotated. The
-    // reporter measured the second across a whole tree and had to call
-    // file_outline separately to learn which — the round-trip the annotation
-    // exists to remove. Same class as spec_lint's sections_checked:false: a
-    // caller who cannot tell "checked, nothing there" from "never ran" reads
-    // the second as the first.
-    int enclosingAnnotated = 0;
-    QStringList enclosingUnavailable;
-    if (enclosingSymbol && !matches.isEmpty()) {
-        // One outline scan per UNIQUE matched file, cached by relative path.
-        QHash<QString, QJsonArray> outlineCache;
-        auto symbolsFor = [&](const QString &relFile) -> const QJsonArray & {
-            const auto it = outlineCache.find(relFile);
-            if (it != outlineCache.end()) return it.value();
-            QJsonArray syms;
-            const QString absPath = QDir::isAbsolutePath(relFile)
-                ? relFile
-                : rootCanonical + QLatin1Char('/') + relFile;
-            const QJsonObject outline = FileOutline::compute(
-                absPath, FileOutline::Mode::Auto,
-                /*includeDocComment=*/false, /*maxSymbols=*/2000);
-            if (outline.value("ok").toBool())
-                syms = outline.value("symbols").toArray();
-            // The language, not the symbol count, decides "unavailable": an
-            // outlined file that happens to declare nothing is a different
-            // fact from one this verb cannot outline at all.
-            if (!outline.value("ok").toBool()
-                || outline.value("language").toString()
-                       == QLatin1String("unknown")) {
-                enclosingUnavailable.append(relFile);
-            }
-            return *outlineCache.insert(relFile, syms);
-        };
-        for (qsizetype i = 0; i < matches.size(); ++i) {
-            QJsonObject m = matches.at(i).toObject();
-            const QString enclosing = enclosingSymbolForLine(
-                symbolsFor(m.value("file").toString()),
-                m.value("line").toInt());
-            if (!enclosing.isEmpty()) {
-                m["enclosing"] = enclosing;
-                matches.replace(i, m);
-                ++enclosingAnnotated;
-            }
+// The echoes every ok:true reply ends with, in every mode, so a field
+// added here cannot reach one reply and miss the rest.
+// `truncated` is the scan's, as settleTruncation left it.
+void WsSearch::echoEffectiveArgs(QJsonObject &out, bool truncated) const {
+    // ANTS-1452-INV-4: echo effective filter values so callers can tell
+    // a filter-induced 0-match result from a genuinely clean tree.
+    out["respect_gitignore"] = respect_gitignore;
+    out["include_hidden"]    = include_hidden;
+    // ANTS-4547 — activation-gated: a caller reading zero matches needs
+    // to know whether the wrapped rule was in force.
+    if (matchWrapped) out["match_wrapped"] = true;
+    if (!presetGlobs.isEmpty())
+        out["exclude_preset_globs"] = QJsonArray::fromStringList(presetGlobs);
+    // ANTS-5705 — a reply that left files out says which.
+    if (!generatedSkipped.isEmpty())
+        out["generated_skipped"] = QJsonArray::fromStringList(generatedSkipped);
+    // ANTS-1565-INV-4: echo effective wall-clock budget so a caller can
+    // see whether they got their requested timeout_sec or the default.
+    out["timeout_sec"] = budgetSec;
+    out["elapsed_ms"]  = static_cast<int>(wall.elapsed());
+    // ANTS-6245 — a timed-out scan says whether the git route finished it.
+    if (fallbackUsed) out["timeout_fallback"] = QStringLiteral("git_index");
+    else if (!fallbackSkipped.isEmpty())
+        out["timeout_fallback_skipped"] = fallbackSkipped;
+    // ANTS-4753 — first in the normal path's hint chain, which yields to it.
+    if (hiddenGlobZero) rcStampHiddenGlobSkipped(out);
+    // ANTS-6188 — a zero or a cut-off reply says what the walk left out.
+    if (!include_hidden && (nothingFound || truncated)) {
+        QJsonArray hiddenDirs;
+        const QStringList dirs = QDir(laneAbs).entryList(
+            {QStringLiteral(".*")}, QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name);
+        for (const QString &d : dirs)
+            if (d != QLatin1String(".git")) hiddenDirs.append(d);
+        if (!hiddenDirs.isEmpty()) {
+            out["hidden_dirs_skipped"] = hiddenDirs;
+            out["hidden_dirs_hint"] = QStringLiteral(
+                "these were not searched; pass include_hidden:true to search them");
         }
     }
+    // ANTS-6202 — ripgrep reads `|` in a glob as a literal character.
+    if (nothingFound && glob.contains(QLatin1Char('|')))
+        out["glob_hint"] = QStringLiteral(
+            "`|` in a glob is a literal character; write alternatives as {a,b}");
+}
 
+// ANTS-4388 — matches_only: the DISTINCT matched substrings. Placed
+// beside count_only for the same reason (no rows to dedup, clip or cap).
+QJsonDocument WsSearch::matchesOnlyReply(const ScanState &scan) const {
+    const auto &distinctOrder = scan.distinctOrder;
+    const auto &distinctHits = scan.distinctHits;
+    const auto &distinctFiles = scan.distinctFiles;
+    const auto &seenMatchEvents = scan.seenMatchEvents;
+    const auto &filesWithMatches = scan.filesWithMatches;
+    const auto &parseBudgetExceeded = scan.parseBudgetExceeded;
+    QJsonArray distinct;
+    // The cap applies to DISTINCT VALUES, not occurrences. That is the
+    // property the whole mode exists for: a search for `{{[A-Z_]+}}`
+    // returned 15 rows and truncated:true where the true answer was three
+    // strings, and a caller stopping at the default had no way to know
+    // whether a fourth existed past the cut — which is how a placeholder
+    // missed at scaffold time ships into a new project's README.
+    // `emitCount`, not `emit` — the latter is a Qt keyword.
+    const int emitCount =
+        qMin(static_cast<int>(distinctOrder.size()), maxResults);
+    for (int i = 0; i < emitCount; ++i) {
+        QJsonObject m;
+        m["text"]        = distinctOrder.at(i);
+        m["count"]       = distinctHits.at(i);
+        m["files_count"] = static_cast<int>(distinctFiles.at(i).size());
+        distinct.append(m);
+    }
     QJsonObject out;
-    out["ok"]         = true;
-    out["pattern"]    = pattern;
-    out["matches"]    = matches;
-    out["truncated"]  = truncated;
-    // ANTS-4901 — opt-in only, so a search that did not ask for the
-    // annotation returns the envelope it always did. The count rides every
-    // annotated search (a stated zero is the answer); the file list only when
-    // non-empty, capped so a sweep over a large un-outlined tree reports the
-    // fact without carrying a thousand paths.
-    if (enclosingSymbol) {
-        out["enclosing_annotated"] = enclosingAnnotated;
-        if (!enclosingUnavailable.isEmpty()) {
-            constexpr int kUnavailableCap = 20;
-            QJsonArray un;
-            for (int i = 0; i < enclosingUnavailable.size()
-                            && i < kUnavailableCap; ++i)
-                un.append(enclosingUnavailable.at(i));
-            out["enclosing_symbol_unavailable"] = un;
-            out["enclosing_symbol_unavailable_count"] =
-                int(enclosingUnavailable.size());
+    out["ok"]             = true;
+    out["pattern"]        = pattern;
+    out["matches"]        = distinct;
+    out["distinct_count"] = static_cast<int>(distinctOrder.size());
+    out["count"]          = seenMatchEvents;
+    out["files_count"]    = filesWithMatches;
+    out["matches_only"]   = true;
+    // Truncated means the ANSWER is partial — the distinct set exceeded
+    // max_results, or the scan itself was cut off. Not merely that many
+    // occurrences were seen, which is the normal case here.
+    out["truncated"] = (distinctOrder.size() > emitCount) ||
+                       scanCutShort || parseBudgetExceeded;
+    if (!scanCutReason.isEmpty())
+        rcStampTruncatedReason(out, scanCutReason, budgetSec);
+    else if (distinctOrder.size() > emitCount)
+        rcStampTruncatedReason(out, QStringLiteral("max_results"), budgetSec);
+    echoEffectiveArgs(out, scan.truncated);
+    return QJsonDocument(out);
+}
+
+// ANTS-3537 — count_only: return the totals with no row bodies. Placed
+// after the genuine-error guards above (rg crash / exit≥2 / hard-kill or
+// parse-budget with zero results already returned rg_failed) but before
+// the dedup / clip / enclosing_symbol / byte-cap stages, all of which
+// operate on matches[] we do not emit. `count` is seenMatchEvents — the
+// TRUE total (it is incremented before the max_results cap), so unlike
+// the normal envelope a >max_results result is NOT flagged truncated;
+// truncated here means the COUNT itself is partial (the scan was
+// hard-killed or the parse budget was exceeded mid-stream). The filter
+// echoes mirror the ok:true path so a 0-count stays diagnosable.
+QJsonDocument WsSearch::countOnlyReply(const ScanState &scan) const {
+    const auto &seenMatchEvents = scan.seenMatchEvents;
+    const auto &filesWithMatches = scan.filesWithMatches;
+    const auto &parseBudgetExceeded = scan.parseBudgetExceeded;
+    QJsonObject out;
+    out["ok"]          = true;
+    out["pattern"]     = pattern;
+    out["count"]       = seenMatchEvents;
+    out["files_count"] = filesWithMatches;
+    out["truncated"]   = (scanCutShort || parseBudgetExceeded);
+    out["count_only"]  = true;
+    if (!scanCutReason.isEmpty())
+        rcStampTruncatedReason(out, scanCutReason, budgetSec);
+    echoEffectiveArgs(out, scan.truncated);
+    return QJsonDocument(out);
+}
+
+// ANTS-3549 — files_only: return the distinct matched-file set (with
+// per-file hit counts) and no row bodies. Placed alongside count_only —
+// after the genuine-error guards, before the dedup / clip / enclosing /
+// byte-cap stages that all operate on matches[] we never emit. The file
+// list is NOT capped by max_results (like count_only's count it is
+// complete), and the per-file counts are uncapped too. `count` is the
+// true total match count across all files; `truncated` means the SCAN was
+// cut off (hard-kill / parse budget), never the row cap.
+QJsonDocument WsSearch::filesOnlyReply(const ScanState &scan) const {
+    const auto &filesOnlyOrder = scan.filesOnlyOrder;
+    const auto &filesOnlyHits = scan.filesOnlyHits;
+    const auto &seenMatchEvents = scan.seenMatchEvents;
+    const auto &filesWithMatches = scan.filesWithMatches;
+    const auto &parseBudgetExceeded = scan.parseBudgetExceeded;
+    QJsonArray files;
+    for (int i = 0; i < filesOnlyOrder.size(); ++i) {
+        QJsonObject fe;
+        fe["file"]  = filesOnlyOrder.at(i);
+        fe["count"] = filesOnlyHits.at(i);
+        files.append(fe);
+    }
+    QJsonObject out;
+    out["ok"]          = true;
+    out["pattern"]     = pattern;
+    out["files"]       = files;
+    out["files_count"] = filesWithMatches;
+    out["count"]       = seenMatchEvents;
+    out["truncated"]   = (scanCutShort || parseBudgetExceeded);
+    out["files_only"]  = true;
+    if (!scanCutReason.isEmpty())
+        rcStampTruncatedReason(out, scanCutReason, budgetSec);
+    echoEffectiveArgs(out, scan.truncated);
+    return QJsonDocument(out);
+}
+
+// ANTS-1501 — near-duplicate excerpt dedup. Broad queries that hit
+// a common code shape ("emit signalName", `connect(`, "qDebug() <<")
+// repeat the same surrounding text across N files. Group by
+// whitespace-normalised excerpt; emit the first verbatim with
+// `also_at: [{file, line}, …]` carrying the rest. Default on; pass
+// dedup:false to preserve per-match verbatim output.
+// Returns how many rows it folded into another row's also_at.
+int dedupMatches(QJsonArray &matches) {
+    int dedupCollapsed = 0;
+    QHash<QString, int> firstByKey;  // normalised text → matches index
+    QJsonArray collapsed;
+    for (const auto &v : std::as_const(matches)) {
+        const QJsonObject m = v.toObject();
+        QString key = m.value("text").toString().simplified();
+        const auto it = firstByKey.find(key);
+        if (it == firstByKey.end()) {
+            firstByKey.insert(key, collapsed.size());
+            collapsed.append(m);
+        } else {
+            QJsonObject prim = collapsed.at(*it).toObject();
+            QJsonArray alsoAt = prim.value("also_at").toArray();
+            QJsonObject loc;
+            loc["file"] = m.value("file").toString();
+            loc["line"] = m.value("line").toInt();
+            alsoAt.append(loc);
+            prim["also_at"] = alsoAt;
+            collapsed.replace(*it, prim);
+            ++dedupCollapsed;
         }
     }
-    // ANTS-3547 — offset cursor echoes. Echo `offset` only when non-default
-    // (keeps the common offset=0 envelope byte-identical), and emit
-    // `next_offset` — the page-N+1 cursor — when more matches remain beyond
-    // this page (mirrors roadmap_query). next_offset is in raw match-event
-    // space so it composes with dedup: each page dedups within itself, and the
-    // next page resumes at the raw cursor. Not emitted on a hard-kill / parse
-    // -budget / byte-cap-only truncation (there is no coherent match cursor).
-    if (offset > 0) out["offset"] = offset;
-    if (lastPerFile > 0) {
-        out["last_per_file"] = lastPerFile;   // ANTS-5348
-        out["file_totals"]   = fileTotals;
-    } else if (seenMatchEvents > offset + pageMatchCount) {
-        out["next_offset"] = offset + pageMatchCount;
+    matches = collapsed;
+    return dedupCollapsed;
+}
+
+// ANTS-2220 — enclosing_symbol: annotate each match with the function /
+// method it lives inside, folding the common "which function is this in?"
+// follow-up into the search (the way find_definition include_body folded
+// in the post-find read). Opt-in (default off): one FileOutline::compute
+// per UNIQUE matched file (cached), then each match resolves to the
+// nearest-preceding symbol by start line — the same flat outline map
+// read_region symbol-mode uses. Heuristic: a match in the gap between two
+// top-level symbols attributes to the preceding one (the flat outline
+// carries start lines only — precise brace-bounded attribution is out of
+// scope). Cost scales with the number of distinct matched files, so it is
+// off by default and only paid when asked for.
+//
+// One outline scan per UNIQUE matched file, cached by relative path. A file
+// this verb cannot outline at all is listed in enclosingUnavailable.
+struct OutlineCache {
+    QString rootCanonical;
+    QHash<QString, QJsonArray> outlineCache;
+    QStringList enclosingUnavailable;
+
+    const QJsonArray &symbolsFor(const QString &relFile) {
+        const auto it = outlineCache.find(relFile);
+        if (it != outlineCache.end()) return it.value();
+        QJsonArray syms;
+        const QString absPath = QDir::isAbsolutePath(relFile)
+            ? relFile
+            : rootCanonical + QLatin1Char('/') + relFile;
+        const QJsonObject outline = FileOutline::compute(
+            absPath, FileOutline::Mode::Auto,
+            /*includeDocComment=*/false, /*maxSymbols=*/2000);
+        if (outline.value("ok").toBool())
+            syms = outline.value("symbols").toArray();
+        // The language, not the symbol count, decides "unavailable": an
+        // outlined file that happens to declare nothing is a different
+        // fact from one this verb cannot outline at all.
+        if (!outline.value("ok").toBool()
+            || outline.value("language").toString()
+                   == QLatin1String("unknown")) {
+            enclosingUnavailable.append(relFile);
+        }
+        return *outlineCache.insert(relFile, syms);
     }
-    if (dedupOn) {
-        out["dedup"]            = true;
-        out["dedup_collapsed"]  = dedupCollapsed;
+};
+
+// Annotates each row with its enclosing symbol; returns how many it annotated.
+int annotateEnclosing(QJsonArray &matches, OutlineCache &outlines) {
+    int enclosingAnnotated = 0;
+    for (qsizetype i = 0; i < matches.size(); ++i) {
+        QJsonObject m = matches.at(i).toObject();
+        const QString enclosing = RemoteControl::enclosingSymbolForLine(
+            outlines.symbolsFor(m.value("file").toString()),
+            m.value("line").toInt());
+        if (!enclosing.isEmpty()) {
+            m["enclosing"] = enclosing;
+            matches.replace(i, m);
+            ++enclosingAnnotated;
+        }
     }
+    return enclosingAnnotated;
+}
+
+// The zero-match hints and the advisories a rows reply carries.
+void WsSearch::stampHints(QJsonObject &out, const QJsonArray &matches) const {
     // Zero-match hints. The chain sets `hint` at most once; the first branch
     // that applies wins, in this order:
     //   1. ANTS-4753 hidden glob: the walk never reached the path, so no
@@ -1742,7 +1772,99 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
             "alone; this search returns every mention, prose included.")
                 .arg(pattern);
     }
-    echoEffectiveArgs(out);
+}
+
+// The rows reply, for every mode not answered above: dedup, clip, headline,
+// the enclosing symbol, then the envelope with its hints and echoes. The verb
+// caps its bytes after.
+QJsonObject WsSearch::rowsEnvelope(const QJsonObject &req, ScanState &scan) const {
+    auto &matches = scan.matches;
+    const auto &truncated = scan.truncated;
+    const auto &fileTotals = scan.fileTotals;
+    const auto &seenMatchEvents = scan.seenMatchEvents;
+    // ANTS-1501 — near-duplicate excerpt dedup (dedupMatches). Default on.
+    const bool dedupOn =
+        req.value(QStringLiteral("dedup")).toBool(true);
+    int dedupCollapsed = 0;
+    if (dedupOn && matches.size() > 1) dedupCollapsed = dedupMatches(matches);
+
+    // ANTS-1876 — pipeline step 3: max_match_bytes clip (post-dedup
+    // so the dedup key sees the unclipped text, INV-4). The clip
+    // walks both the primary `text` and every `text` inside the
+    // context_before / context_after arrays.
+    if (maxMatchBytes > 0) {
+        rcClipMatchTextFields(matches, maxMatchBytes);
+    }
+    // ANTS-1876 — pipeline step 4: headline_only rename + context
+    // drop. Per match: text → headline; context_before /
+    // context_after removed. also_at is untouched (it carries no
+    // text field; INV-5b).
+    if (headlineOnly) {
+        rcApplyHeadlineOnly(matches);
+    }
+
+    // ANTS-2220 — enclosing_symbol (annotateEnclosing). Opt-in, default off.
+    const bool enclosingSymbol =
+        req.value(QStringLiteral("enclosing_symbol")).toBool(false);
+    // ANTS-4901 — what the annotation actually managed, reported on the
+    // envelope. A row carries no `enclosing` for two reasons that look
+    // identical from outside: it sits above the first symbol (legitimate, the
+    // heuristic's documented empty case), or its language has no outline at
+    // all, in which case NO row in that file can ever be annotated. The
+    // reporter measured the second across a whole tree and had to call
+    // file_outline separately to learn which — the round-trip the annotation
+    // exists to remove. Same class as spec_lint's sections_checked:false: a
+    // caller who cannot tell "checked, nothing there" from "never ran" reads
+    // the second as the first.
+    int enclosingAnnotated = 0;
+    OutlineCache outlines{rootCanonical, {}, {}};
+    if (enclosingSymbol && !matches.isEmpty())
+        enclosingAnnotated = annotateEnclosing(matches, outlines);
+    const QStringList &enclosingUnavailable = outlines.enclosingUnavailable;
+
+    QJsonObject out;
+    out["ok"]         = true;
+    out["pattern"]    = pattern;
+    out["matches"]    = matches;
+    out["truncated"]  = truncated;
+    // ANTS-4901 — opt-in only, so a search that did not ask for the
+    // annotation returns the envelope it always did. The count rides every
+    // annotated search (a stated zero is the answer); the file list only when
+    // non-empty, capped so a sweep over a large un-outlined tree reports the
+    // fact without carrying a thousand paths.
+    if (enclosingSymbol) {
+        out["enclosing_annotated"] = enclosingAnnotated;
+        if (!enclosingUnavailable.isEmpty()) {
+            constexpr int kUnavailableCap = 20;
+            QJsonArray un;
+            for (int i = 0; i < enclosingUnavailable.size()
+                            && i < kUnavailableCap; ++i)
+                un.append(enclosingUnavailable.at(i));
+            out["enclosing_symbol_unavailable"] = un;
+            out["enclosing_symbol_unavailable_count"] =
+                int(enclosingUnavailable.size());
+        }
+    }
+    // ANTS-3547 — offset cursor echoes. Echo `offset` only when non-default
+    // (keeps the common offset=0 envelope byte-identical), and emit
+    // `next_offset` — the page-N+1 cursor — when more matches remain beyond
+    // this page (mirrors roadmap_query). next_offset is in raw match-event
+    // space so it composes with dedup: each page dedups within itself, and the
+    // next page resumes at the raw cursor. Not emitted on a hard-kill / parse
+    // -budget / byte-cap-only truncation (there is no coherent match cursor).
+    if (offset > 0) out["offset"] = offset;
+    if (lastPerFile > 0) {
+        out["last_per_file"] = lastPerFile;   // ANTS-5348
+        out["file_totals"]   = fileTotals;
+    } else if (seenMatchEvents > offset + pageMatchCount) {
+        out["next_offset"] = offset + pageMatchCount;
+    }
+    if (dedupOn) {
+        out["dedup"]            = true;
+        out["dedup_collapsed"]  = dedupCollapsed;
+    }
+    stampHints(out, matches);
+    echoEffectiveArgs(out, truncated);
     // ANTS-1876 / ANTS-3548 — activation-gated echo (INV-6). The clip
     // echoes iff its EFFECTIVE value > 0. Since ANTS-3548 made the
     // default 512 (> 0), a default call now echoes `max_match_bytes:512`
@@ -1756,23 +1878,13 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     if (headlineOnly) {
         out["headline_only"] = true;
     }
-    // ANTS-1293: byte-cap the response. max_results bounds the count; this
-    // bounds total size so wide context windows / long lines can't blow
-    // the transport budget. Trims matches[] from the tail and sets
-    // truncated=true (the existing flag already means "not everything").
-    // ANTS-3543 — auto-downshift: if the cap drops rows and the caller isn't
-    // already lean (headline_only), re-project the FULL matches to their lean
-    // {file,line,headline} shape and re-cap so a scanning caller keeps every
-    // file:line instead of losing the tail. `scanTruncated` snapshots the
-    // pre-cap truncated (scan-cutoff meaning) so the helper can recompute an
-    // honest truncated. count_only / files_only / matches_only returned earlier
-    // — they build no per-hit matches[] rows and never reach here.
-    {
-        const bool scanTruncated = out.value("truncated").toBool();  // pre-cap
-        RemoteControl::downshiftMatches(out, headlineOnly, scanTruncated,
-                                        req.value("max_bytes").toInt(0),
-                                        rcApplyHeadlineOnly);
-    }
+    return out;
+}
+
+// After the byte cap: why the reply is partial, and the shaping for a reply
+// that will spill.
+void WsSearch::finishRowsReply(QJsonObject &out, const QJsonObject &req,
+                               const QJsonArray &matches) const {
     // ANTS-5323 — a scan cutoff outranks the caps: it is the one where
     // paging on cannot recover the rest.
     if (out.value("truncated").toBool()) {
@@ -1846,6 +1958,109 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
             out["files_total"] = int(rows.size());
         }
     }
+}
+
+}  // namespace
+
+QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
+    WsSearch s;
+    s.wall.start();
+
+    if (auto refusal = s.parsePattern(req)) return *refusal;
+
+    // Server resolves the project root from QCoreApplication::applicationDirPath()
+    // is wrong — that's the build dir. The remote-control + MCP path
+    // semantically targets the *focused tab's CWD*, but ripgrep's
+    // working dir for the search is determined by `lane`. Default
+    // (`lane=""`) is the focused tab's shellCwd; explicit `lane` is
+    // resolved relative to that root and must canonicalise back inside.
+    // ANTS-1391: prefer the caller_cwd-rooted project when present so a
+    // Claude session in project B searches project B, not whichever tab
+    // is focused in Ants.
+    // ANTS-1390: `~global` / `~claude-config` sentinel routes to
+    // ~/.claude/ so global-config edits (skills, agents, the global
+    // CLAUDE.md) can be searched without a project root.
+    const QString callerRaw =
+        req.value(QStringLiteral("caller_cwd")).toString();
+    QString rootCwd;
+    const QString sentinelRoot =
+        ants::expandGlobalConfigSentinel(callerRaw);
+    if (!sentinelRoot.isEmpty()) {
+        rootCwd = sentinelRoot;
+    } else if (!callerRaw.isEmpty()) {
+        rootCwd = callerRaw;
+    // ANTS-4932 — the host's fallback; the provider marshals its own reads.
+    } else if (m_roots) {
+        rootCwd = m_roots->fallbackRoot();
+    } else {
+        // ANTS-5098 — only a null provider falls back to the process cwd; a
+        // provider's empty answer refuses bad_path (ANTS-2132 § 2.5).
+        rootCwd = QDir::currentPath();
+    }
+    const QFileInfo rootInfo(rootCwd);
+    const QString rootCanonical = rootInfo.canonicalFilePath();
+    if (rootCanonical.isEmpty()) {
+        // ANTS-1295: unified to bad_path with the rest of the
+        // anchor-failure envelope; bad_lane is retired.
+        return QJsonDocument(wsErr("bad_path",
+            QStringLiteral("workspace-search: project root \"%1\" does not exist").arg(rootCwd)));
+    }
+    s.rootCanonical = rootCanonical;
+
+    if (auto refusal = s.parseScope(req)) return *refusal;
+    if (auto refusal = s.parseMatching(req)) return *refusal;
+    if (auto refusal = s.parseRowShape(req)) return *refusal;
+    s.parseBudgetAndFilters(req);
+    const QStringList argv = s.buildRgArgv(req);
+
+    // ANTS-3716 § 2.4 — the process run (start, budget, hard kill, stderr cap)
+    // lives in rcRunRg() so `cited_by` shares one rg call site (INV-9). The
+    // classification (classifyRun) is not there: it reads the parsed
+    // `matches`, which do not exist until every line has been through onLine.
+    const qint64 stdoutCap =
+        m_rgStdoutCapOverride > 0 ? m_rgStdoutCapOverride : kRgStdoutCapBytes;
+    // ANTS-6245 — the test seam stands in for a scan the wall budget stopped.
+    // Otherwise the parse budget is rg's plus an equal one (ANTS-3405; see
+    // scanOnce).
+    WsScanRun scanned;
+    if (m_searchTimeoutForced) scanned.run.hardKilled = true;
+    else scanned = s.scanOnce(argv, s.budgetMs,
+                              static_cast<qint64>(s.budgetMs) * 2, stdoutCap);
+    // ANTS-6245 — a scan the wall budget stopped gets one more try, through
+    // git. When that one does not complete, the first scan's result stands.
+    if (scanned.run.hardKilled) {
+        WsRescan rescan = s.timeoutFallback(argv, stdoutCap);
+        s.fallbackSkipped = rescan.skipped;
+        s.fallbackUsed = s.fallbackSkipped.isEmpty();
+        if (s.fallbackUsed) scanned = std::move(rescan.second);
+    }
+    ScanState &scan = scanned.scan;
+    if (auto refusal = s.classifyRun(scanned.run, scan)) return *refusal;
+    s.settleTruncation(scan);
+
+    if (s.matchesOnly) return s.matchesOnlyReply(scan);
+    if (s.countOnly) return s.countOnlyReply(scan);
+    if (s.filesOnly) return s.filesOnlyReply(scan);
+
+    QJsonObject out = s.rowsEnvelope(req, scan);
+    // ANTS-1293: byte-cap the response. max_results bounds the count; this
+    // bounds total size so wide context windows / long lines can't blow
+    // the transport budget. Trims matches[] from the tail and sets
+    // truncated=true (the existing flag already means "not everything").
+    // ANTS-3543 — auto-downshift: if the cap drops rows and the caller isn't
+    // already lean (headline_only), re-project the FULL matches to their lean
+    // {file,line,headline} shape and re-cap so a scanning caller keeps every
+    // file:line instead of losing the tail. `scanTruncated` snapshots the
+    // pre-cap truncated (scan-cutoff meaning) so the helper can recompute an
+    // honest truncated. count_only / files_only / matches_only returned earlier
+    // — they build no per-hit matches[] rows and never reach here.
+    {
+        const bool scanTruncated = out.value("truncated").toBool();  // pre-cap
+        RemoteControl::downshiftMatches(out, s.headlineOnly, scanTruncated,
+                                        req.value("max_bytes").toInt(0),
+                                        rcApplyHeadlineOnly);
+    }
+    s.finishRowsReply(out, req, scan.matches);
     // ANTS-1248-INV-6: stateless — no cache, no member-state mutation.
     // ANTS-1248-INV-10: reachability gated by the existing UDS +
     // MCP-socket trust model (SO_PEERCRED UID + 0700 + S_ISSOCK).
@@ -2454,46 +2669,84 @@ QJsonDocument RemoteControl::cmdFileOutline(const QJsonObject &req) {
                                         symbolFilter));
 }
 
-// ANTS-4398 — mutation_probe: apply a mutation, run a test selector, restore.
-//
-// The guarantees are the reason this is a verb rather than a documented bash
-// recipe. A shell loop can do the mechanics; it cannot promise them.
-//
-//  * An INERT mutation gets its own outcome, never "survived". See
-//    mutationprobe.h — this is the field the whole verb is for.
-//  * The restore is guaranteed, INCLUDING on a failed or timed-out run. The
-//    hand-rolled version leaks a mutated source file when the run is
-//    interrupted, which is genuinely dangerous in a repo the session then
-//    commits. `restored_clean` is verified against the baseline bytes, not
-//    assumed.
-//  * Each mutation runs against a CLEAN baseline, so two cannot compound.
-//  * Per-mutation pass/fail counts, so "died for the wrong reason" (a
-//    collection error rather than the target assertion) is visible.
-//
-// `test_command` and `build_command` are ARGV ARRAYS, never shell strings, so
-// no argument needs quoting. This does not narrow what runs: argv[0] may be
-// any program, `sh -c` included, so the verb runs whatever command the client
-// sends. A client that can call it can already run commands through Bash.
-QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
-    const QString rootCanonical = resolveRootCanonical(m_roots, req);
-    if (rootCanonical.isEmpty())
-        return rlErr(QStringLiteral("bad_path"),
-                     QStringLiteral("mutation_probe: no focused project"));
+// ─── ANTS-7432 — cmdMutationProbe's phases ──────────────────────────────────
+namespace {
 
-    const QString rawPath = req.value(QStringLiteral("path")).toString();
-    if (rawPath.isEmpty())
-        return rlErr(QStringLiteral("bad_args"),
-                     QStringLiteral("mutation_probe: `path` is required"));
-    const auto check = PathValidation::validatePath(
-        rawPath, rootCanonical, QStringLiteral("mutation_probe"),
-        QStringLiteral("path"));
-    if (check.bad) return QJsonDocument(check.err);
-    if (check.resolved.isEmpty())
-        return rlErr(QStringLiteral("not_found"),
-                     QStringLiteral("mutation_probe: \"%1\" does not exist")
-                         .arg(rawPath));
+// One mutation_probe call: the request, then what the batch has done so far.
+// The verb runs the phases in order; each field keeps the name it had as one
+// of the verb's locals.
+struct MutationBatch {
+    // One file the batch mutates (ANTS-4975): its baseline, and whether its
+    // restore failed or someone else edited it meanwhile.
+    struct Target {
+        QString    rawPath, resolved;
+        QByteArray baselineBytes;
+        QString    baseline;
+        bool       restoreFailed  = false;
+        bool       concurrentEdit = false;
+    };
+    struct RunOut { bool started = false; bool timedOut = false; int exitCode = 0; QString output; qint64 ms = 0; };
 
+    QString rootCanonical;
+    QString rawPath;
     QStringList argv;
+    QStringList buildArgv;
+    bool allowExitCodeBaseline = false;
+    std::optional<QProcessEnvironment> procEnv;
+    QJsonArray muts;
+    QList<Target> targets;
+    QList<int> mutTarget;   // index into targets, per mutation
+    QStringList targetPaths;
+    QString allPaths;
+    int timeoutSec = 0;
+    int budgetSec = 0;
+    QElapsedTimer batchClock;
+    qint64 slowestRunMs = 0;
+    QString journalDir;
+    QList<MutationJournal::Recovered> recovered;
+    bool concurrentEdit = false;   // any file; stops the whole batch
+    QJsonObject out;
+    QJsonArray results;
+    bool restoredClean = true;
+    bool budgetStopped = false;
+    int  notRun        = 0;
+    bool mutantBuilt   = false;
+
+    std::optional<QJsonDocument> parseCommands(const QJsonObject &req);
+    std::optional<QJsonDocument> parseTargets(const QJsonObject &req,
+                                              const QString &resolved);
+    void startDeadline(const QJsonObject &req);
+    std::optional<QJsonDocument> recoverAndReadBaselines();
+    RunOut runCommand(const QStringList &command) const;
+    static bool buildSucceeded(const RunOut &b);
+    bool restoreAndRecordFailure(Target &t, const QByteArray &written);
+    std::optional<QJsonDocument> baselineBuildGate();
+    std::optional<QJsonDocument> greenBaselineGate();
+    QJsonDocument baselineDidNotRun(const RunOut &base) const;
+    static QJsonDocument baselineNotGreen(const RunOut &base,
+                                          const MutationProbe::Counts &bc);
+    static QJsonDocument baselineUnreadableOrEmpty(
+        const RunOut &base, const MutationProbe::Counts &bc,
+        MutationProbe::BaselineVerdict verdict);
+    void probeOne(qsizetype mi);
+    void notApplied(QJsonObject r, const QString &outcome,
+                    const QString &summary = QString());
+    bool refuseOccurrenceMismatch(const QJsonObject &mo,
+                                  const MutationProbe::ApplyResult &ap, QJsonObject r);
+    bool writeMutant(Target &target, const QByteArray &patched, const QJsonObject &r);
+    static void recordRunOutcome(QJsonObject &r, const RunOut &build, const RunOut &run,
+                                 bool built, const MutationProbe::ApplyResult &ap);
+    void reportBudgetStop();
+    void rebuildAfterMutants();
+    QJsonObject clearJournalsAndReply();
+
+private:
+    bool writeBaselineBack(Target &t, const QByteArray &written);
+};
+
+// test_command, build_command, allow_exit_code_baseline and env, refused in
+// that order.
+std::optional<QJsonDocument> MutationBatch::parseCommands(const QJsonObject &req) {
     for (const auto &v :
              req.value(QStringLiteral("test_command")).toArray())
         argv.append(v.toString());
@@ -2508,7 +2761,6 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
     // ANTS-5512 — a compiled suite tests its last build, so each mutant is
     // built first. A malformed value refuses: reading it as "no build" would
     // test the old binary and report `survived`.
-    QStringList buildArgv;
     if (req.contains(QStringLiteral("build_command"))) {
         for (const auto &v :
                  req.value(QStringLiteral("build_command")).toArray())
@@ -2531,13 +2783,12 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
         return rlErr(QStringLiteral("bad_args"),
             QStringLiteral("mutation_probe: `allow_exit_code_baseline` must "
                            "be true or false."));
-    const bool allowExitCodeBaseline = exitCodeArg.toBool(false);
+    allowExitCodeBaseline = exitCodeArg.toBool(false);
 
     // ANTS-4768 — variables the suite needs, such as a machine-local path a
     // test skips without. Merged over the inherited environment for every
     // command this call runs. A malformed map refuses rather than running
     // with part of it.
-    std::optional<QProcessEnvironment> procEnv;
     if (const QJsonValue envArg = req.value(QStringLiteral("env"));
         !envArg.isUndefined()) {
         const auto badEnv = [] {
@@ -2563,8 +2814,13 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
             QStringLiteral("mutation_probe: `allow_exit_code_baseline` only "
                            "changes what `require_green_baseline` accepts; "
                            "set that too, or drop both."));
+    return std::nullopt;
+}
 
-    const QJsonArray muts = req.value(QStringLiteral("mutations")).toArray();
+// The mutations, and the file each one names.
+std::optional<QJsonDocument> MutationBatch::parseTargets(const QJsonObject &req,
+                                                        const QString &resolved) {
+    muts = req.value(QStringLiteral("mutations")).toArray();
     if (muts.isEmpty())
         return rlErr(QStringLiteral("bad_args"),
             QStringLiteral("mutation_probe: `mutations` must hold at least "
@@ -2578,15 +2834,7 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
     // files is probed in one batch against one baseline run. Each distinct
     // file keeps its own baseline, restore and journal. Every path is
     // validated before anything is written.
-    struct Target {
-        QString    rawPath, resolved;
-        QByteArray baselineBytes;
-        QString    baseline;
-        bool       restoreFailed  = false;
-        bool       concurrentEdit = false;
-    };
-    QList<Target> targets{Target{rawPath, check.resolved, {}, {}}};
-    QList<int> mutTarget;   // index into targets, per mutation
+    targets = {Target{rawPath, resolved, {}, {}}};
     for (qsizetype i = 0; i < muts.size(); ++i) {
         const QJsonObject mo = muts.at(i).toObject();
         if (!mo.contains(QStringLiteral("path"))) { mutTarget << 0; continue; }
@@ -2608,12 +2856,15 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
         if (t == targets.size()) targets.append(Target{pv.toString(), mc.resolved, {}, {}});
         mutTarget << int(t);
     }
-    QStringList targetPaths;
     for (const Target &t : targets) targetPaths << t.rawPath;
-    const QString allPaths = targetPaths.join(QStringLiteral("\", \""));
+    allPaths = targetPaths.join(QStringLiteral("\", \""));
+    return std::nullopt;
+}
 
-    int timeoutSec = qBound(5, req.value(QStringLiteral("timeout_sec"))
-                                   .toInt(300), 1800);
+// The per-run timeout, and the batch deadline, whose clock starts here.
+void MutationBatch::startDeadline(const QJsonObject &req) {
+    timeoutSec = qBound(5, req.value(QStringLiteral("timeout_sec"))
+                               .toInt(300), 1800);
 
     // ANTS-4736 — the batch deadline.
     //
@@ -2636,19 +2887,19 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
     // of inferring it from a timeout.
     //
     // 0 disables the deadline, for a client whose tool timeout is longer.
-    const int budgetSec =
+    budgetSec =
         qBound(0, req.value(QStringLiteral("transport_budget_sec"))
                       .toInt(MutationProbe::kDefaultTransportBudgetSec),
                1800);
-    QElapsedTimer batchClock;
     batchClock.start();
-    qint64 slowestRunMs = 0;
+}
 
+std::optional<QJsonDocument> MutationBatch::recoverAndReadBaselines() {
     // ANTS-5096 — put back any mutant a killed probe left on disk, in any
     // file, BEFORE reading any baseline: a leftover mutant here would
     // otherwise become the "original" this run restores to.
-    const QString journalDir = MutationJournal::defaultDir();
-    const QList<MutationJournal::Recovered> recovered =
+    journalDir = MutationJournal::defaultDir();
+    recovered =
         MutationJournal::recover(journalDir);
 
     // Read each baseline ONCE. Every mutation is applied to its file's
@@ -2668,82 +2919,85 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
         t.baselineBytes = bf.readAll();
         t.baseline = QString::fromUtf8(t.baselineBytes);
     }
+    return std::nullopt;
+}
 
-    struct RunOut { bool started = false; bool timedOut = false; int exitCode = 0; QString output; qint64 ms = 0; };
-    auto runCommand = [&](const QStringList &command) -> RunOut {
-        QElapsedTimer runClock;
-        runClock.start();
-        QProcess p;
-        p.setWorkingDirectory(rootCanonical);
-        p.setProcessChannelMode(QProcess::MergedChannels);
-        if (procEnv) p.setProcessEnvironment(*procEnv);
-        HostExec::start(p, command.first(), command.mid(1));
-        RunOut o{true, false, -1, QString()};
-        if (!p.waitForStarted(5000)) {
-            o.started = false;
-            o.ms = runClock.elapsed();
-            return o;
-        }
-        // ANTS-6497 — read while the child runs, so QProcess never holds
-        // more than one read of a long build or test log.
-        const ProcessDrain::Result drained = ProcessDrain::run(
-            p, timeoutSec * 1000, qsizetype{512} * 1024, ProcessDrain::Keep::Tail);
-        o.timedOut = drained.timedOut;
-        o.exitCode = p.exitCode();
-        o.output = QString::fromUtf8(drained.bytes);
+MutationBatch::RunOut MutationBatch::runCommand(const QStringList &command) const {
+    QElapsedTimer runClock;
+    runClock.start();
+    QProcess p;
+    p.setWorkingDirectory(rootCanonical);
+    p.setProcessChannelMode(QProcess::MergedChannels);
+    if (procEnv) p.setProcessEnvironment(*procEnv);
+    HostExec::start(p, command.first(), command.mid(1));
+    RunOut o{true, false, -1, QString()};
+    if (!p.waitForStarted(5000)) {
+        o.started = false;
         o.ms = runClock.elapsed();
         return o;
-    };
-    const auto buildSucceeded = [](const RunOut &b) {
-        return b.started && !b.timedOut && b.exitCode == 0;
-    };
-    // The restore, used on every exit path. Writing the ORIGINAL BYTES (not a
-    // re-encode of the decoded string) is what makes `restored_clean` a real
-    // guarantee rather than a hope.
-    //
-    // ANTS-5096 — both writes go through QSaveFile. A truncating QFile write
-    // that failed part-way (a full disk, a crash) left the source file cut
-    // short, with the only copy of the original in this process's memory.
-    //
-    // RC-33 (audit 2026-09-26) — the file is re-read first. Bytes that are
-    // neither the mutant just written nor the baseline mean someone edited it
-    // while the tests ran, and writing the baseline would destroy that edit.
-    // It is left alone, reported, and the batch stops: every later mutant was
-    // built from the same stale baseline.
-    bool concurrentEdit = false;   // any file; stops the whole batch
-    auto restoreOnce = [&](Target &t, const QByteArray &written) -> bool {
-        {
-            QFile cur(t.resolved);
-            if (cur.open(QIODevice::ReadOnly)) {
-                const QByteArray now = cur.readAll();
-                if (now == t.baselineBytes) return true;
-                if (now != written) {
-                    t.concurrentEdit = concurrentEdit = true;
-                    return false;
-                }
+    }
+    // ANTS-6497 — read while the child runs, so QProcess never holds
+    // more than one read of a long build or test log.
+    const ProcessDrain::Result drained = ProcessDrain::run(
+        p, timeoutSec * 1000, qsizetype{512} * 1024, ProcessDrain::Keep::Tail);
+    o.timedOut = drained.timedOut;
+    o.exitCode = p.exitCode();
+    o.output = QString::fromUtf8(drained.bytes);
+    o.ms = runClock.elapsed();
+    return o;
+}
+
+bool MutationBatch::buildSucceeded(const RunOut &b) {
+    return b.started && !b.timedOut && b.exitCode == 0;
+}
+
+// The restore's work. Writing the ORIGINAL BYTES (not a
+// re-encode of the decoded string) is what makes `restored_clean` a real
+// guarantee rather than a hope.
+//
+// ANTS-5096 — both writes go through QSaveFile. A truncating QFile write
+// that failed part-way (a full disk, a crash) left the source file cut
+// short, with the only copy of the original in this process's memory.
+//
+// RC-33 (audit 2026-09-26) — the file is re-read first. Bytes that are
+// neither the mutant just written nor the baseline mean someone edited it
+// while the tests ran, and writing the baseline would destroy that edit.
+// It is left alone, reported, and the batch stops: every later mutant was
+// built from the same stale baseline.
+//
+// It records nothing. Callers use restoreAndRecordFailure: a target whose
+// restoreFailed is unset has its crash journal cleared at the end.
+bool MutationBatch::writeBaselineBack(Target &t, const QByteArray &written) {
+    {
+        QFile cur(t.resolved);
+        if (cur.open(QIODevice::ReadOnly)) {
+            const QByteArray now = cur.readAll();
+            if (now == t.baselineBytes) return true;
+            if (now != written) {
+                t.concurrentEdit = concurrentEdit = true;
+                return false;
             }
         }
-        QSaveFile w(t.resolved);
-        if (!w.open(QIODevice::WriteOnly)) return false;
-        if (w.write(t.baselineBytes) != t.baselineBytes.size() || !w.commit())
-            return false;
-        QFile v(t.resolved);
-        if (!v.open(QIODevice::ReadOnly)) return false;
-        return v.readAll() == t.baselineBytes;
-    };
-    auto restore = [&](Target &t, const QByteArray &written) -> bool {
-        const bool ok = restoreOnce(t, written);
-        if (!ok) t.restoreFailed = true;
-        return ok;
-    };
+    }
+    QSaveFile w(t.resolved);
+    if (!w.open(QIODevice::WriteOnly)) return false;
+    if (w.write(t.baselineBytes) != t.baselineBytes.size() || !w.commit())
+        return false;
+    QFile v(t.resolved);
+    if (!v.open(QIODevice::ReadOnly)) return false;
+    return v.readAll() == t.baselineBytes;
+}
 
-    QJsonObject out;
-    QJsonArray results;
-    bool restoredClean = true;
-    bool budgetStopped = false;
-    int  notRun        = 0;
-    bool mutantBuilt   = false;
+// The restore, used on every exit path. A failed one sets t.restoreFailed,
+// which keeps that file's crash journal for the next probe
+// (clearJournalsAndReply).
+bool MutationBatch::restoreAndRecordFailure(Target &t, const QByteArray &written) {
+    const bool ok = writeBaselineBack(t, written);
+    if (!ok) t.restoreFailed = true;
+    return ok;
+}
 
+std::optional<QJsonDocument> MutationBatch::baselineBuildGate() {
     // ANTS-5512 — build the unmutated source first. A baseline that does not
     // build would read as every mutant `broken`, and the green-baseline gate
     // below must not judge an old binary. Its time is not a mutant's, so it
@@ -2765,344 +3019,391 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
             return QJsonDocument(o2);
         }
     }
+    return std::nullopt;
+}
 
-    // Optional green-baseline gate. A RED baseline makes every result
-    // meaningless — a mutant "dying" proves nothing when the suite was
-    // already failing — so a caller can refuse the batch up front.
-    if (req.value(QStringLiteral("require_green_baseline")).toBool(false)) {
-        const RunOut base = runCommand(argv);
-        slowestRunMs = qMax(slowestRunMs, base.ms);
-        if (!base.started)
-            return rlErr(QStringLiteral("command_not_found"),
-                QStringLiteral("mutation_probe: could not start \"%1\"")
-                    .arg(argv.first()));
-        const auto bc = MutationProbe::parseCounts(base.output);
-        const auto verdict =
-            MutationProbe::judgeBaseline(base.timedOut, base.exitCode, bc);
-        // ANTS-4852 — the command measured nothing (pytest's usage-error and
-        // no-tests-collected exits), so the refusal names the call, not the
-        // suite.
-        if (verdict == MutationProbe::BaselineVerdict::DidNotRun) {
-            QJsonObject o2 = mcp::refusal(QStringLiteral("baseline_did_not_run"),
-                QStringLiteral(
-                    "mutation_probe: the baseline command ran no tests: it exited %1 "
-                    "with no pass/fail counts, which pytest uses for a usage error "
-                    "(4) or when it collected nothing (5). Check the paths and the "
-                    "filter in test_command; the suite itself was never measured.")
-                        .arg(base.exitCode));
-            o2[QStringLiteral("baseline_command")]   = argv.join(QLatin1Char(' '));
-            o2[QStringLiteral("baseline_exit_code")] = base.exitCode;
-            o2[QStringLiteral("test_command")] = QJsonArray::fromStringList(argv);
-            return QJsonDocument(o2);
-        }
-        if (verdict == MutationProbe::BaselineVerdict::NotGreen) {
-            QJsonObject o2 = mcp::refusal(QStringLiteral("baseline_not_green"),
-                QStringLiteral(
-                    "mutation_probe: the baseline run is not green, so every "
-                    "mutation result would be meaningless — a mutant \"dying\" "
-                    "proves nothing when the suite was already failing. Fix the "
-                    "suite first, or drop require_green_baseline to probe anyway."));
-            o2[QStringLiteral("baseline_exit_code")] = base.exitCode;
-            o2[QStringLiteral("baseline_timed_out")] = base.timedOut;
-            o2[QStringLiteral("baseline_passed")]    = bc.passed;
-            o2[QStringLiteral("baseline_failed")]    = bc.failed;
-            return QJsonDocument(o2);
-        }
-        // ANTS-4401 — a zero exit code is not evidence of a green baseline,
-        // and this gate promised evidence. Two states reach here having failed
-        // nothing without having passed anything either:
-        //
-        //   -1 / -1  the output was unparsable. ANTS-4398 chose -1 over 0
-        //            deliberately — "a run whose output could not be read has
-        //            NOT said that nothing passed" — and then this guard read
-        //            that same value as not-red. So the one flag whose whole
-        //            job is to refuse a red suite stood down in precisely the
-        //            case where the verb does not know.
-        //    0 /  0  parsed, and nothing ran. A gtest binary with a filter
-        //            matching no test exits 0; so does an empty suite.
-        //
-        // Both are the three-silences shape the reporting session named: could
-        // not tell, did not fail, reads as a pass. A caller who asked to be
-        // gated on green is better served by a refusal naming the reason than
-        // by a batch whose premise was never checked — every mutant it then
-        // reports `killed` is unfalsifiable.
-        //
-        // ANTS-6820 — the two refuse under different codes, because their
-        // remedies differ: fix the runner's output, or fix the filter.
-        //
-        // ANTS-6359 — the caller may opt in to exit code 0 as the evidence
-        // for an unreadable run only. A run that parsed and executed nothing
-        // stays refused: its exit code adds nothing to what it printed.
-        const bool exitCodeOnly = allowExitCodeBaseline
-            && verdict == MutationProbe::BaselineVerdict::Unreadable;
-        if (verdict != MutationProbe::BaselineVerdict::Green && !exitCodeOnly) {
-            const bool unreadable =
-                verdict == MutationProbe::BaselineVerdict::Unreadable;
-            QJsonObject o2 = mcp::refusal(
-                unreadable ? QStringLiteral("baseline_unreadable")
-                           : QStringLiteral("baseline_empty"),
-                (unreadable
-                     ? QStringLiteral(
-                           "mutation_probe: the baseline exited 0 but its "
-                           "output could not be parsed for pass/fail counts, "
-                           "so `require_green_baseline` has nothing to check. "
-                           "A run that could not be read has not said the "
-                           "suite is green. Point `test_command` at a runner "
-                           "whose summary this verb recognises (ctest, pytest, "
-                           "gtest, Catch2, jest or vitest), pass "
-                           "allow_exit_code_baseline:true if exit 0 is all "
-                           "this suite reports, or drop "
-                           "require_green_baseline to probe "
-                           "anyway.")
-                     : bc.skipped > 0
-                     ? QStringLiteral(
-                           "mutation_probe: the baseline ran no tests — 0 "
-                           "passed, 0 failed, %1 skipped, exit 0. A suite "
-                           "whose tests all skipped measured nothing. If they "
-                           "skip without a variable, pass it in `env`; or "
-                           "drop require_green_baseline to probe anyway.")
-                           .arg(bc.skipped)
-                     : QStringLiteral(
-                           "mutation_probe: the baseline ran no tests — 0 "
-                           "passed, 0 failed, exit 0. Most often the filter "
-                           "in `test_command` matched no test, or the build "
-                           "produced none. A suite that executes nothing "
-                           "cannot be green, and every mutant would then "
-                           "report `survived` for the wrong reason. Fix the "
-                           "filter or the build, or drop "
-                           "require_green_baseline to probe anyway.")));
-            o2[QStringLiteral("baseline_exit_code")] = base.exitCode;
-            o2[QStringLiteral("baseline_timed_out")] = base.timedOut;
-            o2[QStringLiteral("baseline_passed")]    = bc.passed;
-            o2[QStringLiteral("baseline_failed")]    = bc.failed;
-            if (bc.skipped > 0)
-                o2[QStringLiteral("baseline_skipped")] = bc.skipped;
-            // ANTS-4997 — the output the parser could not read, bounded, so
-            // the caller can see what the runner actually printed.
-            o2[QStringLiteral("baseline_output_tail")] = base.output.right(2048);
-            return QJsonDocument(o2);
-        }
-        if (exitCodeOnly) {
-            out[QStringLiteral("baseline_gate")] = QStringLiteral("exit_code_only");
-            out[QStringLiteral("baseline_exit_code")] = base.exitCode;
-        }
-        out[QStringLiteral("baseline_passed")] = bc.passed;
-        out[QStringLiteral("baseline_failed")] = bc.failed;
+// Optional green-baseline gate. A RED baseline makes every result
+// meaningless — a mutant "dying" proves nothing when the suite was
+// already failing — so a caller can refuse the batch up front.
+std::optional<QJsonDocument> MutationBatch::greenBaselineGate() {
+    const RunOut base = runCommand(argv);
+    slowestRunMs = qMax(slowestRunMs, base.ms);
+    if (!base.started)
+        return rlErr(QStringLiteral("command_not_found"),
+            QStringLiteral("mutation_probe: could not start \"%1\"")
+                .arg(argv.first()));
+    const auto bc = MutationProbe::parseCounts(base.output);
+    const auto verdict =
+        MutationProbe::judgeBaseline(base.timedOut, base.exitCode, bc);
+    // ANTS-4852 — the command measured nothing (pytest's usage-error and
+    // no-tests-collected exits), so the refusal names the call, not the
+    // suite.
+    if (verdict == MutationProbe::BaselineVerdict::DidNotRun)
+        return baselineDidNotRun(base);
+    if (verdict == MutationProbe::BaselineVerdict::NotGreen)
+        return baselineNotGreen(base, bc);
+    // ANTS-4401 — a zero exit code is not evidence of a green baseline,
+    // and this gate promised evidence. Two states reach here having failed
+    // nothing without having passed anything either:
+    //
+    //   -1 / -1  the output was unparsable. ANTS-4398 chose -1 over 0
+    //            deliberately — "a run whose output could not be read has
+    //            NOT said that nothing passed" — and then this guard read
+    //            that same value as not-red. So the one flag whose whole
+    //            job is to refuse a red suite stood down in precisely the
+    //            case where the verb does not know.
+    //    0 /  0  parsed, and nothing ran. A gtest binary with a filter
+    //            matching no test exits 0; so does an empty suite.
+    //
+    // Both are the three-silences shape the reporting session named: could
+    // not tell, did not fail, reads as a pass. A caller who asked to be
+    // gated on green is better served by a refusal naming the reason than
+    // by a batch whose premise was never checked — every mutant it then
+    // reports `killed` is unfalsifiable.
+    //
+    // ANTS-6820 — the two refuse under different codes, because their
+    // remedies differ: fix the runner's output, or fix the filter.
+    //
+    // ANTS-6359 — the caller may opt in to exit code 0 as the evidence
+    // for an unreadable run only. A run that parsed and executed nothing
+    // stays refused: its exit code adds nothing to what it printed.
+    const bool exitCodeOnly = allowExitCodeBaseline
+        && verdict == MutationProbe::BaselineVerdict::Unreadable;
+    if (verdict != MutationProbe::BaselineVerdict::Green && !exitCodeOnly)
+        return baselineUnreadableOrEmpty(base, bc, verdict);
+    if (exitCodeOnly) {
+        out[QStringLiteral("baseline_gate")] = QStringLiteral("exit_code_only");
+        out[QStringLiteral("baseline_exit_code")] = base.exitCode;
+    }
+    out[QStringLiteral("baseline_passed")] = bc.passed;
+    out[QStringLiteral("baseline_failed")] = bc.failed;
+    return std::nullopt;
+}
+
+// ANTS-4852 — the refusal for a baseline that ran no tests at all.
+QJsonDocument MutationBatch::baselineDidNotRun(const RunOut &base) const {
+    QJsonObject o2 = mcp::refusal(QStringLiteral("baseline_did_not_run"),
+        QStringLiteral(
+            "mutation_probe: the baseline command ran no tests: it exited %1 "
+            "with no pass/fail counts, which pytest uses for a usage error "
+            "(4) or when it collected nothing (5). Check the paths and the "
+            "filter in test_command; the suite itself was never measured.")
+                .arg(base.exitCode));
+    o2[QStringLiteral("baseline_command")]   = argv.join(QLatin1Char(' '));
+    o2[QStringLiteral("baseline_exit_code")] = base.exitCode;
+    o2[QStringLiteral("test_command")] = QJsonArray::fromStringList(argv);
+    return QJsonDocument(o2);
+}
+
+QJsonDocument MutationBatch::baselineNotGreen(const RunOut &base,
+                                              const MutationProbe::Counts &bc) {
+    QJsonObject o2 = mcp::refusal(QStringLiteral("baseline_not_green"),
+        QStringLiteral(
+            "mutation_probe: the baseline run is not green, so every "
+            "mutation result would be meaningless — a mutant \"dying\" "
+            "proves nothing when the suite was already failing. Fix the "
+            "suite first, or drop require_green_baseline to probe anyway."));
+    o2[QStringLiteral("baseline_exit_code")] = base.exitCode;
+    o2[QStringLiteral("baseline_timed_out")] = base.timedOut;
+    o2[QStringLiteral("baseline_passed")]    = bc.passed;
+    o2[QStringLiteral("baseline_failed")]    = bc.failed;
+    return QJsonDocument(o2);
+}
+
+// Every verdict the gate does not handle by name lands here. The text fits
+// Unreadable and a run that executed nothing (Empty) only.
+QJsonDocument MutationBatch::baselineUnreadableOrEmpty(
+    const RunOut &base, const MutationProbe::Counts &bc,
+    MutationProbe::BaselineVerdict verdict) {
+    const bool unreadable =
+        verdict == MutationProbe::BaselineVerdict::Unreadable;
+    QJsonObject o2 = mcp::refusal(
+        unreadable ? QStringLiteral("baseline_unreadable")
+                   : QStringLiteral("baseline_empty"),
+        (unreadable
+             ? QStringLiteral(
+                   "mutation_probe: the baseline exited 0 but its "
+                   "output could not be parsed for pass/fail counts, "
+                   "so `require_green_baseline` has nothing to check. "
+                   "A run that could not be read has not said the "
+                   "suite is green. Point `test_command` at a runner "
+                   "whose summary this verb recognises (ctest, pytest, "
+                   "gtest, Catch2, jest or vitest), pass "
+                   "allow_exit_code_baseline:true if exit 0 is all "
+                   "this suite reports, or drop "
+                   "require_green_baseline to probe "
+                   "anyway.")
+             : bc.skipped > 0
+             ? QStringLiteral(
+                   "mutation_probe: the baseline ran no tests — 0 "
+                   "passed, 0 failed, %1 skipped, exit 0. A suite "
+                   "whose tests all skipped measured nothing. If they "
+                   "skip without a variable, pass it in `env`; or "
+                   "drop require_green_baseline to probe anyway.")
+                   .arg(bc.skipped)
+             : QStringLiteral(
+                   "mutation_probe: the baseline ran no tests — 0 "
+                   "passed, 0 failed, exit 0. Most often the filter "
+                   "in `test_command` matched no test, or the build "
+                   "produced none. A suite that executes nothing "
+                   "cannot be green, and every mutant would then "
+                   "report `survived` for the wrong reason. Fix the "
+                   "filter or the build, or drop "
+                   "require_green_baseline to probe anyway.")));
+    o2[QStringLiteral("baseline_exit_code")] = base.exitCode;
+    o2[QStringLiteral("baseline_timed_out")] = base.timedOut;
+    o2[QStringLiteral("baseline_passed")]    = bc.passed;
+    o2[QStringLiteral("baseline_failed")]    = bc.failed;
+    if (bc.skipped > 0)
+        o2[QStringLiteral("baseline_skipped")] = bc.skipped;
+    // ANTS-4997 — the output the parser could not read, bounded, so
+    // the caller can see what the runner actually printed.
+    o2[QStringLiteral("baseline_output_tail")] = base.output.right(2048);
+    return QJsonDocument(o2);
+}
+
+// One mutation: apply it to its file's baseline, build and test the mutant,
+// restore the file, and record the row.
+void MutationBatch::probeOne(qsizetype mi) {
+    const QJsonObject mo = muts.at(mi).toObject();
+    Target &target = targets[mutTarget.at(mi)];
+    MutationProbe::Mutation m;
+    m.label   = mo.value(QStringLiteral("label")).toString();
+    m.oldText = mo.value(QStringLiteral("old")).toString();
+    m.newText = mo.value(QStringLiteral("new")).toString();
+
+    QJsonObject r;
+    r[QStringLiteral("label")] = m.label;
+    r[QStringLiteral("path")]  = target.rawPath;
+
+    // RC-33 — after a concurrent edit nothing more is written.
+    if (concurrentEdit) {
+        ++notRun;
+        notApplied(r, QStringLiteral("not_run"), QStringLiteral(
+            "the file was edited by someone else during an earlier run, so "
+            "this mutation was NOT applied and no test was run."));
+        return;
     }
 
-    for (qsizetype mi = 0; mi < muts.size(); ++mi) {
-        const QJsonObject mo = muts.at(mi).toObject();
-        Target &target = targets[mutTarget.at(mi)];
-        MutationProbe::Mutation m;
-        m.label   = mo.value(QStringLiteral("label")).toString();
-        m.oldText = mo.value(QStringLiteral("old")).toString();
-        m.newText = mo.value(QStringLiteral("new")).toString();
+    // ANTS-4736 — spend the deadline before applying anything. The gate
+    // needs one completed run to estimate from, so the first is always
+    // taken; a batch of one therefore behaves exactly as before.
+    if (!budgetStopped &&
+        MutationProbe::budgetExhausted(batchClock.elapsed(), slowestRunMs,
+                                       budgetSec))
+        budgetStopped = true;
+    if (budgetStopped) {
+        ++notRun;
+        notApplied(r, QStringLiteral("not_run"), QStringLiteral(
+            "the batch would have outlived the transport budget, so this "
+            "mutation was NOT applied and no test was run. This says "
+            "nothing about the suite — re-send it in a smaller batch."));
+        return;
+    }
 
-        QJsonObject r;
-        r[QStringLiteral("label")] = m.label;
-        r[QStringLiteral("path")]  = target.rawPath;
-        // Every row whose mutant was never run ends here: applied:false, its
-        // outcome and, where one is given, a summary. An outcome's own extra
-        // fields are set on `r` before the call.
-        const auto notApplied = [&](const QString &outcome,
-                                    const QString &summary = QString()) {
-            r[QStringLiteral("applied")] = false;
-            r[QStringLiteral("outcome")] = outcome;
-            if (!summary.isEmpty()) r[QStringLiteral("summary")] = summary;
-            results.append(r);
-        };
+    const auto ap = MutationProbe::applyOne(target.baseline, m);
+    if (!ap.ok) {
+        // Inert: NO test run at all. Running one would produce a green
+        // result against unmutated code, which is the false reading this
+        // whole verb exists to prevent — so the run is skipped rather
+        // than performed and disclaimed.
+        r[QStringLiteral("inert")]   = true;
+        r[QStringLiteral("inert_reason")] =
+            ap.inert == MutationProbe::Inert::OldTextAbsent
+                ? QStringLiteral("old_text_absent")
+                : (ap.inert == MutationProbe::Inert::OldTextEmpty
+                       ? QStringLiteral("old_text_empty")
+                       : QStringLiteral("unchanged"));
+        notApplied(r, QStringLiteral("inert"), QStringLiteral(
+            "the file was NOT changed, so no test was run — a run here "
+            "would pass against unmutated code and read as a weak test. "
+            "This is a defect in the mutation, not evidence about the "
+            "suite."));
+        return;
+    }
 
-        // RC-33 — after a concurrent edit nothing more is written.
-        if (concurrentEdit) {
-            ++notRun;
-            notApplied(QStringLiteral("not_run"), QStringLiteral(
-                "the file was edited by someone else during an earlier run, so "
-                "this mutation was NOT applied and no test was run."));
-            continue;
-        }
+    if (refuseOccurrenceMismatch(mo, ap, r)) return;
 
-        // ANTS-4736 — spend the deadline before applying anything. The gate
-        // needs one completed run to estimate from, so the first is always
-        // taken; a batch of one therefore behaves exactly as before.
-        if (!budgetStopped &&
-            MutationProbe::budgetExhausted(batchClock.elapsed(), slowestRunMs,
-                                           budgetSec))
-            budgetStopped = true;
-        if (budgetStopped) {
-            ++notRun;
-            notApplied(QStringLiteral("not_run"), QStringLiteral(
-                "the batch would have outlived the transport budget, so this "
-                "mutation was NOT applied and no test was run. This says "
-                "nothing about the suite — re-send it in a smaller batch."));
-            continue;
-        }
+    const QByteArray patched = ap.patched.toUtf8();
+    if (!writeMutant(target, patched, r)) return;
 
-        const auto ap = MutationProbe::applyOne(target.baseline, m);
-        if (!ap.ok) {
-            // Inert: NO test run at all. Running one would produce a green
-            // result against unmutated code, which is the false reading this
-            // whole verb exists to prevent — so the run is skipped rather
-            // than performed and disclaimed.
-            r[QStringLiteral("inert")]   = true;
-            r[QStringLiteral("inert_reason")] =
-                ap.inert == MutationProbe::Inert::OldTextAbsent
-                    ? QStringLiteral("old_text_absent")
-                    : (ap.inert == MutationProbe::Inert::OldTextEmpty
-                           ? QStringLiteral("old_text_empty")
-                           : QStringLiteral("unchanged"));
-            notApplied(QStringLiteral("inert"), QStringLiteral(
-                "the file was NOT changed, so no test was run — a run here "
-                "would pass against unmutated code and read as a weak test. "
-                "This is a defect in the mutation, not evidence about the "
-                "suite."));
-            continue;
-        }
+    // ANTS-5512 — the deadline's estimate covers the build too.
+    RunOut build;
+    if (!buildArgv.isEmpty()) {
+        mutantBuilt = true;
+        build = runCommand(buildArgv);
+    }
+    // No build_command means nothing to build, which is a pass.
+    const bool built = buildArgv.isEmpty() || buildSucceeded(build);
+    const RunOut run = built ? runCommand(argv) : RunOut{};
+    slowestRunMs = qMax(slowestRunMs, build.ms + run.ms);
+    // Restore BEFORE interpreting anything, so no early return can leak a
+    // mutated file.
+    if (!restoreAndRecordFailure(target, patched)) restoredClean = false;
 
-        // ANTS-4521 — the caller may state how many sites the mutation meant,
-        // and a mismatch is refused here: before the write, before the run,
-        // and therefore before a verdict exists to be misread.
-        //
-        // `inert` guards a mutation that changed LESS than the caller believes.
-        // This is the same defect in the other direction, and the dangerous
-        // half is subtler than survival: with N sites mutated, the mutant can
-        // be killed by a test covering a site the caller never meant to touch
-        // while the site they DID mean to probe stays uncovered. The verdict
-        // reads `killed`, the label — which is what gets quoted as evidence —
-        // says what they intended, and the uncovered site is invisible. A
-        // false GREEN in a verb whose whole purpose is refusing false greens.
-        //
-        // ABSENT is not 1. A mutation meant to hit every site is legitimate
-        // ("the constant 3" usually means all of them), so defaulting would
-        // break the common case to guard the uncommon one. Per-mutation like
-        // `inert`, because the mutation list is data and one malformed entry
-        // must not lose the other results.
-        if (mo.contains(QStringLiteral("expect_occurrences"))) {
-            const int want = mo.value(QStringLiteral("expect_occurrences")).toInt();
-            if (want != ap.occurrences) {
-                r[QStringLiteral("occurrences")]          = ap.occurrences;
-                r[QStringLiteral("expected_occurrences")] = want;
-                notApplied(QStringLiteral("occurrence_mismatch"), QStringLiteral(
-                    "`old` occurs %1 time(s), not the %2 expected — no test was "
-                    "run and the file was not touched. A mutation that hits "
-                    "more sites than intended can be killed by a test covering "
-                    "a site you never meant to probe, while the one you did "
-                    "stays uncovered: the verdict reads `killed` and the label "
-                    "describes a narrower mutation than the one that ran. "
-                    "Narrow `old` until it is unique, or raise "
-                    "`expect_occurrences` if hitting them all is the intent.")
-                        .arg(ap.occurrences).arg(want));
-                continue;
-            }
-        }
+    r[QStringLiteral("applied")]     = true;
+    r[QStringLiteral("inert")]       = false;
+    r[QStringLiteral("occurrences")] = ap.occurrences;
+    recordRunOutcome(r, build, run, built, ap);
+    results.append(r);
+}
 
-        const QByteArray patched = ap.patched.toUtf8();
-        // ANTS-5096 — no mutant goes on disk without a journal to undo it.
-        if (!MutationJournal::write(journalDir, target.resolved, target.baselineBytes,
-                                    patched)) {
-            notApplied(QStringLiteral("write_failed"), QStringLiteral(
-                "the crash-recovery journal could not be written under \"%1\", "
-                "so the mutant was not written either").arg(journalDir));
-            continue;
-        }
-        QSaveFile w(target.resolved);   // ANTS-5096 — see restore()
-        if (!w.open(QIODevice::WriteOnly)) {
-            notApplied(QStringLiteral("write_failed"));
-            continue;
-        }
-        const bool wrote = (w.write(patched) == patched.size()) && w.commit();
-        if (!wrote) {
-            if (!restore(target, patched)) restoredClean = false;
-            notApplied(QStringLiteral("write_failed"));
-            continue;
-        }
+// Every row whose mutant was never run ends here: applied:false, its
+// outcome and, where one is given, a summary. An outcome's own extra
+// fields are set on `r` before the call.
+void MutationBatch::notApplied(QJsonObject r, const QString &outcome,
+                               const QString &summary) {
+    r[QStringLiteral("applied")] = false;
+    r[QStringLiteral("outcome")] = outcome;
+    if (!summary.isEmpty()) r[QStringLiteral("summary")] = summary;
+    results.append(r);
+}
 
-        // ANTS-5512 — the deadline's estimate covers the build too.
-        RunOut build;
-        if (!buildArgv.isEmpty()) {
-            mutantBuilt = true;
-            build = runCommand(buildArgv);
+// ANTS-4521 — the caller may state how many sites the mutation meant,
+// and a mismatch is refused here: before the write, before the run,
+// and therefore before a verdict exists to be misread.
+//
+// `inert` guards a mutation that changed LESS than the caller believes.
+// This is the same defect in the other direction, and the dangerous
+// half is subtler than survival: with N sites mutated, the mutant can
+// be killed by a test covering a site the caller never meant to touch
+// while the site they DID mean to probe stays uncovered. The verdict
+// reads `killed`, the label — which is what gets quoted as evidence —
+// says what they intended, and the uncovered site is invisible. A
+// false GREEN in a verb whose whole purpose is refusing false greens.
+//
+// ABSENT is not 1. A mutation meant to hit every site is legitimate
+// ("the constant 3" usually means all of them), so defaulting would
+// break the common case to guard the uncommon one. Per-mutation like
+// `inert`, because the mutation list is data and one malformed entry
+// must not lose the other results.
+//
+// True when it refused, with the row recorded.
+bool MutationBatch::refuseOccurrenceMismatch(const QJsonObject &mo,
+                                             const MutationProbe::ApplyResult &ap,
+                                             QJsonObject r) {
+    if (mo.contains(QStringLiteral("expect_occurrences"))) {
+        const int want = mo.value(QStringLiteral("expect_occurrences")).toInt();
+        if (want != ap.occurrences) {
+            r[QStringLiteral("occurrences")]          = ap.occurrences;
+            r[QStringLiteral("expected_occurrences")] = want;
+            notApplied(r, QStringLiteral("occurrence_mismatch"), QStringLiteral(
+                "`old` occurs %1 time(s), not the %2 expected — no test was "
+                "run and the file was not touched. A mutation that hits "
+                "more sites than intended can be killed by a test covering "
+                "a site you never meant to probe, while the one you did "
+                "stays uncovered: the verdict reads `killed` and the label "
+                "describes a narrower mutation than the one that ran. "
+                "Narrow `old` until it is unique, or raise "
+                "`expect_occurrences` if hitting them all is the intent.")
+                    .arg(ap.occurrences).arg(want));
+            return true;
         }
-        // No build_command means nothing to build, which is a pass.
-        const bool built = buildArgv.isEmpty() || buildSucceeded(build);
-        const RunOut run = built ? runCommand(argv) : RunOut{};
-        slowestRunMs = qMax(slowestRunMs, build.ms + run.ms);
-        // Restore BEFORE interpreting anything, so no early return can leak a
-        // mutated file.
-        if (!restore(target, patched)) restoredClean = false;
+    }
+    return false;
+}
 
-        r[QStringLiteral("applied")]     = true;
-        r[QStringLiteral("inert")]       = false;
-        r[QStringLiteral("occurrences")] = ap.occurrences;
-        if (!built) {
-            // No test ran, so none of these is a kill.
-            r[QStringLiteral("outcome")] =
-                !build.started   ? QStringLiteral("command_not_found")
-                : build.timedOut ? QStringLiteral("timed_out")
-                                 : QStringLiteral("broken");
-            r[QStringLiteral("exit_code")] = build.exitCode;
-            r[QStringLiteral("build_output_tail")] = build.output.right(2048);
+// Writes the mutant, journal first. False when it was not written; the row
+// is then recorded as write_failed.
+bool MutationBatch::writeMutant(Target &target, const QByteArray &patched,
+                                const QJsonObject &r) {
+    // ANTS-5096 — no mutant goes on disk without a journal to undo it.
+    if (!MutationJournal::write(journalDir, target.resolved, target.baselineBytes,
+                                patched)) {
+        notApplied(r, QStringLiteral("write_failed"), QStringLiteral(
+            "the crash-recovery journal could not be written under \"%1\", "
+            "so the mutant was not written either").arg(journalDir));
+        return false;
+    }
+    QSaveFile w(target.resolved);   // ANTS-5096 — see writeBaselineBack()
+    if (!w.open(QIODevice::WriteOnly)) {
+        notApplied(r, QStringLiteral("write_failed"));
+        return false;
+    }
+    const bool wrote = (w.write(patched) == patched.size()) && w.commit();
+    if (!wrote) {
+        if (!restoreAndRecordFailure(target, patched)) restoredClean = false;
+        notApplied(r, QStringLiteral("write_failed"));
+        return false;
+    }
+    return true;
+}
+
+// The applied row's outcome: a build that did not finish, a run that did not
+// start or timed out, or the suite's verdict on the mutant.
+void MutationBatch::recordRunOutcome(QJsonObject &r, const RunOut &build,
+                                     const RunOut &run, bool built,
+                                     const MutationProbe::ApplyResult &ap) {
+    if (!built) {
+        // No test ran, so none of these is a kill.
+        r[QStringLiteral("outcome")] =
+            !build.started   ? QStringLiteral("command_not_found")
+            : build.timedOut ? QStringLiteral("timed_out")
+                             : QStringLiteral("broken");
+        r[QStringLiteral("exit_code")] = build.exitCode;
+        r[QStringLiteral("build_output_tail")] = build.output.right(2048);
+        r[QStringLiteral("summary")] = QStringLiteral(
+            "build_command did not finish cleanly on this mutant, so no "
+            "test was run. This is NOT a kill and says nothing about the "
+            "suite. Prefer a mutation that leaves the code valid.");
+    } else if (!run.started) {
+        r[QStringLiteral("outcome")] = QStringLiteral("command_not_found");
+    } else if (run.timedOut) {
+        // Timed out is NOT "killed" — a mutant that hangs the suite has
+        // told you something, but not that the test caught it.
+        r[QStringLiteral("outcome")] = QStringLiteral("timed_out");
+    } else {
+        const auto c = MutationProbe::parseCounts(run.output);
+        r[QStringLiteral("passed")]    = c.passed;
+        r[QStringLiteral("failed")]    = c.failed;
+        r[QStringLiteral("exit_code")] = run.exitCode;
+        // ANTS-5360 — a non-zero exit with no failed test counted measured
+        // nothing: a syntax or collection error, a failed compile or a
+        // crash. It is `broken`, never `killed` (ANTS-6655).
+        const auto v = MutationProbe::judgeMutant(run.exitCode, c);
+        using MV = MutationProbe::MutantVerdict;
+        r[QStringLiteral("outcome")] =
+            v == MV::Survived ? QStringLiteral("survived")
+            : v == MV::Broken ? QStringLiteral("broken")
+                              : QStringLiteral("killed");
+        if (v == MV::Survived) {
             r[QStringLiteral("summary")] = QStringLiteral(
-                "build_command did not finish cleanly on this mutant, so no "
-                "test was run. This is NOT a kill and says nothing about the "
-                "suite. Prefer a mutation that leaves the code valid.");
-        } else if (!run.started) {
-            r[QStringLiteral("outcome")] = QStringLiteral("command_not_found");
-        } else if (run.timedOut) {
-            // Timed out is NOT "killed" — a mutant that hangs the suite has
-            // told you something, but not that the test caught it.
-            r[QStringLiteral("outcome")] = QStringLiteral("timed_out");
+                "the mutation applied (%1 occurrence(s)) and the tests "
+                "still passed — the suite does not measure this.")
+                    .arg(ap.occurrences);
+        } else if (v == MV::Broken) {
+            r[QStringLiteral("summary")] = QStringLiteral(
+                "the run exited %1 with no failed test counted, so no "
+                "test is known to have caught it — usually the mutant broke the "
+                "file's syntax, a collection step or the build. This is NOT "
+                "a kill and says nothing about the suite. Prefer a mutation "
+                "that leaves the code valid.")
+                    .arg(run.exitCode);
         } else {
-            const auto c = MutationProbe::parseCounts(run.output);
-            r[QStringLiteral("passed")]    = c.passed;
-            r[QStringLiteral("failed")]    = c.failed;
-            r[QStringLiteral("exit_code")] = run.exitCode;
-            // ANTS-5360 — a non-zero exit with no failed test counted measured
-            // nothing: a syntax or collection error, a failed compile or a
-            // crash. It is `broken`, never `killed` (ANTS-6655).
-            const auto v = MutationProbe::judgeMutant(run.exitCode, c);
-            using MV = MutationProbe::MutantVerdict;
-            r[QStringLiteral("outcome")] =
-                v == MV::Survived ? QStringLiteral("survived")
-                : v == MV::Broken ? QStringLiteral("broken")
-                                  : QStringLiteral("killed");
-            if (v == MV::Survived) {
+            // ANTS-4974 — say what killed it, and which tests failed.
+            const auto k = MutationProbe::readKill(run.output);
+            const QString by = MutationProbe::killedBy(k);
+            r[QStringLiteral("killed_by")] = by;
+            r[QStringLiteral("killed_by_counts")] = QJsonObject{
+                {QStringLiteral("assertion"), k.assertion},
+                {QStringLiteral("error"), k.error},
+                {QStringLiteral("unknown"), k.unknown}};
+            r[QStringLiteral("failed_tests")] = QJsonArray::fromStringList(k.failedTests);
+            if (k.truncated) r[QStringLiteral("failed_tests_truncated")] = true;
+            if (by == QLatin1String("error") || by == QLatin1String("mixed")) {
                 r[QStringLiteral("summary")] = QStringLiteral(
-                    "the mutation applied (%1 occurrence(s)) and the tests "
-                    "still passed — the suite does not measure this.")
-                        .arg(ap.occurrences);
-            } else if (v == MV::Broken) {
-                r[QStringLiteral("summary")] = QStringLiteral(
-                    "the run exited %1 with no failed test counted, so no "
-                    "test is known to have caught it — usually the mutant broke the "
-                    "file's syntax, a collection step or the build. This is NOT "
-                    "a kill and says nothing about the suite. Prefer a mutation "
-                    "that leaves the code valid.")
-                        .arg(run.exitCode);
-            } else {
-                // ANTS-4974 — say what killed it, and which tests failed.
-                const auto k = MutationProbe::readKill(run.output);
-                const QString by = MutationProbe::killedBy(k);
-                r[QStringLiteral("killed_by")] = by;
-                r[QStringLiteral("killed_by_counts")] = QJsonObject{
-                    {QStringLiteral("assertion"), k.assertion},
-                    {QStringLiteral("error"), k.error},
-                    {QStringLiteral("unknown"), k.unknown}};
-                r[QStringLiteral("failed_tests")] = QJsonArray::fromStringList(k.failedTests);
-                if (k.truncated) r[QStringLiteral("failed_tests_truncated")] = true;
-                if (by == QLatin1String("error") || by == QLatin1String("mixed")) {
-                    r[QStringLiteral("summary")] = QStringLiteral(
-                        "%1 of the failing tests crashed or raised (a NameError, an "
-                        "uncaught exception, a segfault) rather than failing a "
-                        "check. A crash says the mutant was not valid code, not that "
-                        "the suite measures it. Prefer a mutation that leaves the "
-                        "code valid and changes only what it means.")
-                            .arg(k.error);
-                }
+                    "%1 of the failing tests crashed or raised (a NameError, an "
+                    "uncaught exception, a segfault) rather than failing a "
+                    "check. A crash says the mutant was not valid code, not that "
+                    "the suite measures it. Prefer a mutation that leaves the "
+                    "code valid and changes only what it means.")
+                        .arg(k.error);
             }
         }
-        results.append(r);
     }
+}
 
+void MutationBatch::reportBudgetStop() {
     // ANTS-4736 — report the arithmetic that stopped the batch, measured. A
     // caller that reads only `results` still sees every skipped mutation as
     // its own `not_run` row, so a skip can never be mistaken for a verdict.
@@ -3122,7 +3423,9 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
                 .arg(batchClock.elapsed()).arg(slowestRunMs)
                 .arg(budgetSec).arg(allPaths);
     }
+}
 
+void MutationBatch::rebuildAfterMutants() {
     // ANTS-5512 — the build tree still holds the last mutant, so it is built
     // again from the restored source. Not on a file this probe could not put
     // back: that would build the mutant or another session's edit.
@@ -3136,7 +3439,9 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
                 "then run build_command before trusting its binaries.")
                     .arg(allPaths);
     }
+}
 
+QJsonObject MutationBatch::clearJournalsAndReply() {
     // ANTS-5096 — the journal goes once the file is the baseline again, or once
     // a concurrent edit owns it. A failed restore keeps it for the next probe.
     QStringList editedPaths, unrestoredPaths;
@@ -3181,7 +3486,65 @@ QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
             "than folded into a per-mutation outcome.")
                 .arg(unrestoredPaths.join(QStringLiteral("\", \"")));
     }
-    return QJsonDocument(out);
+    return out;
+}
+
+}  // namespace
+
+// ANTS-4398 — mutation_probe: apply a mutation, run a test selector, restore.
+//
+// The guarantees are the reason this is a verb rather than a documented bash
+// recipe. A shell loop can do the mechanics; it cannot promise them.
+//
+//  * An INERT mutation gets its own outcome, never "survived". See
+//    mutationprobe.h — this is the field the whole verb is for.
+//  * The restore is guaranteed, INCLUDING on a failed or timed-out run. The
+//    hand-rolled version leaks a mutated source file when the run is
+//    interrupted, which is genuinely dangerous in a repo the session then
+//    commits. `restored_clean` is verified against the baseline bytes, not
+//    assumed.
+//  * Each mutation runs against a CLEAN baseline, so two cannot compound.
+//  * Per-mutation pass/fail counts, so "died for the wrong reason" (a
+//    collection error rather than the target assertion) is visible.
+//
+// `test_command` and `build_command` are ARGV ARRAYS, never shell strings, so
+// no argument needs quoting. This does not narrow what runs: argv[0] may be
+// any program, `sh -c` included, so the verb runs whatever command the client
+// sends. A client that can call it can already run commands through Bash.
+QJsonDocument RemoteControl::cmdMutationProbe(const QJsonObject &req) {
+    const QString rootCanonical = resolveRootCanonical(m_roots, req);
+    if (rootCanonical.isEmpty())
+        return rlErr(QStringLiteral("bad_path"),
+                     QStringLiteral("mutation_probe: no focused project"));
+
+    const QString rawPath = req.value(QStringLiteral("path")).toString();
+    if (rawPath.isEmpty())
+        return rlErr(QStringLiteral("bad_args"),
+                     QStringLiteral("mutation_probe: `path` is required"));
+    const auto check = PathValidation::validatePath(
+        rawPath, rootCanonical, QStringLiteral("mutation_probe"),
+        QStringLiteral("path"));
+    if (check.bad) return QJsonDocument(check.err);
+    if (check.resolved.isEmpty())
+        return rlErr(QStringLiteral("not_found"),
+                     QStringLiteral("mutation_probe: \"%1\" does not exist")
+                         .arg(rawPath));
+
+    MutationBatch b;
+    b.rootCanonical = rootCanonical;
+    b.rawPath = rawPath;
+    if (auto refusal = b.parseCommands(req)) return *refusal;
+    if (auto refusal = b.parseTargets(req, check.resolved)) return *refusal;
+    b.startDeadline(req);
+    if (auto refusal = b.recoverAndReadBaselines()) return *refusal;
+    if (auto refusal = b.baselineBuildGate()) return *refusal;
+    if (req.value(QStringLiteral("require_green_baseline")).toBool(false)) {
+        if (auto refusal = b.greenBaselineGate()) return *refusal;
+    }
+    for (qsizetype mi = 0; mi < b.muts.size(); ++mi) b.probeOne(mi);
+    b.reportBudgetStop();
+    b.rebuildAfterMutants();
+    return QJsonDocument(b.clearJournalsAndReply());
 }
 
 // ANTS-1855 — read_log: filter a log file, return only matching lines.
@@ -4592,6 +4955,12 @@ QJsonDocument RemoteControl::cmdCodebaseIndex(const QJsonObject &req) {
 }
 
 
+namespace rcdetail {
+// ANTS-5096 — co_change_family skips a match line longer than this while
+// parsing. rg's own --max-columns does nothing under --json (ANTS-5530).
+constexpr int kCoChangeMaxMatchColumns = 500;
+}  // namespace rcdetail
+
 // ANTS-3368 — co_change_family. Given one exemplar settings-field stem,
 // return every edit site grouped by file: the JSON string key and the
 // affixed derived names (setX, m_X, XChanged) a whole-word symbol search
@@ -4712,7 +5081,7 @@ QJsonDocument RemoteControl::cmdCoChangeFamily(const QJsonObject &req) {
         if (text.endsWith(QLatin1Char('\n'))) text.chop(1);
         // ANTS-5096 — the column cap: a line longer than it (minified or
         // generated code) is not assembled.
-        if (text.size() > kWorkspaceSearchMaxColumns) return;
+        if (text.size() > kCoChangeMaxMatchColumns) return;
         const QByteArray textUtf8 = text.toUtf8();
 
         const QJsonArray subs =
