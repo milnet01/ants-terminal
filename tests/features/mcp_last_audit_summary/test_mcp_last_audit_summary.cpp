@@ -541,6 +541,19 @@ TEST(Ants1576, HelperEmptyOnNonGit) {
     EXPECT_EQ(0, expect_failures());
 }
 
+TEST(Ants1576, ReaderScrapesProvenance) {
+    // ANTS-1539 path — summariseSarif copies the fixture's
+    // run.versionControlProvenance into branch, commit and repositoryUri.
+    const auto s = AuditEngine::summariseSarif(
+        QString::fromUtf8(FIXTURE_PROVENANCE_SARIF), 50, "note");
+    ASSERT_TRUE(s.has_value());
+    EXPECT_EQ(QStringLiteral("local/test"), s->branch);
+    EXPECT_EQ(QStringLiteral("abc1234abc1234abc1234abc1234abc1234abc12"),
+              s->commit);
+    EXPECT_EQ(QStringLiteral("https://example.invalid/owner/repo.git"),
+              s->repositoryUri);
+}
+
 TEST(Ants1576, WriterAuditRunnerWired) {
     expect_reset();
     // INV-4 — auditrunner.cpp's writeSarif calls buildVcsProvenanceBlock

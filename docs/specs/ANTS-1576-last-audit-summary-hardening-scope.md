@@ -322,7 +322,7 @@ Extend `tests/features/mcp_last_audit_summary/`:
 
 - `fixture_provenance.sarif` — SARIF v2.1.0 with
   `versionControlProvenance` block carrying `branch: "local/test"`,
-  `revisionId: "abc1234"`. (Existing `fixture_min.sarif` retained
+  `revisionId: "abc1234abc1234abc1234abc1234abc1234abc12"`. (Existing `fixture_min.sarif` retained
   as the no-provenance baseline; renamed nothing.)
 - New runtime test cases (in the existing
   `test_mcp_last_audit_summary.cpp`):
@@ -331,9 +331,9 @@ Extend `tests/features/mcp_last_audit_summary/`:
     asserts size 1, `revisionId` matches `/^[0-9a-f]{40}$/`.
   - `Ants1576.HelperEmptyOnNonGit` (INV-3) — `QTemporaryDir`,
     calls helper, asserts `.size() == 0`.
-  - `Ants1576ReaderScrapesProvenance` (not built; existing ANTS-1539 path,
+  - `Ants1576.ReaderScrapesProvenance` (existing ANTS-1539 path,
     runtime) — drives `summariseSarif("fixture_provenance.sarif")`,
-    asserts `branch == "local/test"`, `commit == "abc1234"`.
+    asserts `branch`, `commit` and `repositoryUri` match the fixture.
   - `Ants1576.ScopeSingleFile` (INV-8) — drives the scope helper
     directly on an `AuditSummary` whose `topFindings` has 1
     distinct file, basename without hint → returns `"single_file"`.
