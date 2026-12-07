@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7863 -->
+<!-- ants-roadmap-id-high-water: ANTS=7873 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -95306,6 +95306,60 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: demoreel feedback file 2026-12-06 (full review).
 
+- 📋 [ANTS-7864] **indie_review_partition's computed branch reports every tracked file it leaves out of a lane, templates, page scripts and root .py included.**
+  RetroDB 2026-12-07: with no module map, 58 lanes held 248 files and left out every templates/*.html, every non-vendored static/js/*.js and the root app.py. unassigned_count read 26 with no outside_roots, yet lanes were made for .github/ and packaging/. Fix: list omitted files under outside_roots/unassigned as the declared-source_roots path does. Related: ANTS-5409 (source outside walked roots), ANTS-7012 (suffix-dropped vs unassigned), ANTS-7847 (.css/.cts/.mts).
+  **Layman:** The review splitter quietly skipped web pages, scripts and the main program file; it should list what it skipped.
+  Kind: fix.
+  Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
+
+- 📋 [ANTS-7865] **indie_review_partition returns its oversized-lane fields again, or its description says they were removed.**
+  RetroDB 2026-12-07: fields:["oversized"] came back in fields_unmatched; fields_available has no oversized, oversized_lanes or oversized_hint. review-code reads them. Fix: restore the fields or name the replacement in the description. The missing suggested_merges key is ANTS-7831.
+  **Layman:** A review tool stopped reporting which review groups are too big.
+  Kind: fix.
+  Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
+
+- 📋 [ANTS-7866] **read_regions' refusal names the accepted line-range keys, start_line and end_line.**
+  RetroDB 2026-12-07: items {path, start, end} fail with "exactly one of {line range, symbol, section} required", which does not say the keys are start_line/end_line. Two review runs hit it the same day. Fix: name the keys, and the item's unknown keys, in the refusal.
+  **Layman:** An error message should say the exact names the tool expects.
+  Kind: fix.
+  Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
+
+- 📋 [ANTS-7867] **doc_lint takes an exclude glob list and a kinds filter, and states its citation cap; doc_dedup skips roadmap boilerplate.**
+  RetroDB 2026-12-07: path:"docs" returns 8-14 head rows plus a spill and walks docs/reviews and docs/history with no way out. On a 6,498-line roadmap.md citations_truncated is set with the cap unstated, so counts are a floor of unknown size. doc_dedup near_duplicate flags 204 repeated Layman/Verify trailer lines on roadmap files.
+  **Layman:** The document checker should let you skip folders, pick which problems to see, and say when it stopped counting.
+  Kind: enhancement.
+  Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
+
+- 📋 [ANTS-7868] **roadmap_query mode:ledger reports ids cited in commits but absent from the store and each id's first and last commit date; changelog_query lint names the tag in tag_without_section.**
+  RetroDB 2026-12-07: ledger's commits_checked stops at 500 of 501 without saying so; no field lists ids cited in commits but not in the store; no per-id first/last commit date (the review made 131 git calls instead). changelog_query lint: tag_without_section:1 does not name the tag. The lint kinds filter is ANTS-7811.
+  **Layman:** The record-checking tools should say when they stopped early and give the dates and names a reviewer needs.
+  Kind: enhancement.
+  Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
+
+- 📋 [ANTS-7869] **duplicate_blocks and comment_claims read HTML script blocks and CSS, and take exclude globs.**
+  RetroDB 2026-12-07: duplicate_blocks' top group was help.html against its 21 translations (52 of 446 groups only in translated files) with no exclude; it has no CSS support though lanes found real duplicated CSS. comment_claims skips HTML/CSS (unread_files 124), so inline <script> in templates (settings.html, about 3,200 lines) gets no shortlist.
+  **Layman:** Two code-checking tools should read web pages and style sheets, and let you skip translated copies.
+  Kind: enhancement.
+  Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
+
+- 📋 [ANTS-7870] **workspace_search's zero-match reply on a literal pattern containing | says to pass regex:true for alternation.**
+  RetroDB 2026-12-07: a|b is searched as a literal unless regex:true, and the first call is wasted. The SubagentStart hook's "join names into one regex (a|b|c)" wording is claude-config's (hooks/subagent-verbs-notice.sh), forwarded there. This item is the verb's half: the existing zero-match hint block (the phrase hint) gains a case for an unescaped | with regex off.
+  **Layman:** When a search for "a|b" finds nothing, the tool should explain that it needs the regex switch.
+  Kind: fix.
+  Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
+
+- 📋 [ANTS-7871] **test_audit_partition always returns pre_pass_omitted and additional_frameworks, as false and [] when empty.**
+  RetroDB 2026-12-07: both are omitted when empty; review-tests keys rules off them and an absent field reads as "not checked". Pre-pass yield on 5,002 tests: 20 candidates, all sleep or datetime.now.
+  **Layman:** A test-review tool leaves out empty answers, which look like questions it never asked.
+  Kind: fix.
+  Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
+
+- 📋 [ANTS-7872] **source_scrapes resolves import and AST-parser readers and pins made through a helper; function_sizes takes min_lines.**
+  RetroDB 2026-12-07: 11 of 28 source_scrapes readers had no scrape row and needed reading by hand (imports, ast parsers), and text pins made through a helper were not resolved. function_sizes has no min_lines parameter to ask for every function of 50+ lines.
+  **Layman:** Two small upgrades to code-inspection tools that reviewers asked for.
+  Kind: enhancement.
+  Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
+
 ### Ants MCP verb gaps found during the 2026-11-06 codebase review
 
 - 📋 [ANTS-6427] **Let `duplicate_blocks`, `function_sizes` and `comment_claims` write a whole-tree result to a spill file and return only a summary.**
@@ -127537,6 +127591,12 @@ protocol.
   Kind: investigate.
   Source: split from ANTS-1220, 2026-12-01.
   Lanes: terminalgrid.
+
+- 📋 [ANTS-7873] **Text in a Claude Code reply drawn as a picture can be selected and copied, and its Copy button works, in Ants Terminal.**
+  User report via claude-config, 2026-12-07 about 12:44, Ants Terminal 0.7.116: in a Claude Code tab (the ~/.claude session) the user could neither highlight a resume-prompt code block nor use its "Copy" button, and had to screenshot it. Claude Code draws its replies here as rendered Markdown pictures, so the block is an inline image, not text cells. Ants has no "Copy" string of its own, so the button is part of the picture. To find out: which image protocol and placement Claude Code uses, whether mouse clicks over the image reach the app (mouse reporting), and what Ants' selection copies over image cells. A fix may need Claude Code's side; say so if it does.
+  **Layman:** In the terminal you could not copy text from a Claude reply shown as a picture, or press its Copy button.
+  Kind: fix.
+  Source: claude-config session message 2026-12-07 (user report).
 
 ## scoped indie-review #3 on TerminalGrid + TerminalWidget — shipped 2026-05-08 (0.7.79 wave)
 
