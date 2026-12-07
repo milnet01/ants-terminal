@@ -1405,7 +1405,7 @@ static QJsonObject gitFailure(const GitWrap::Result &g, const QString &sub,
     if (g.timedOut) {
         QJsonObject e = gitErr("git_failed",
             QStringLiteral("git_state: git %1 exceeded %2 s wall budget")
-                .arg(sub).arg(GitWrap::kHardKillMs / 1000),
+                .arg(sub).arg(GitWrap::kWallBudgetMs / 1000),
             g.stderrTail);
         // ANTS-6167 — a grep that matches little walks the whole history
         // before it can fill `n`, and on a cold disk cache that can pass the
@@ -2214,7 +2214,7 @@ QJsonObject runRenameSweepOp(const ants::RootProvider *roots,
             "git grep stopped at the %1 s wall budget, so these hits cover "
             "only the files it reached; narrow the sweep with `path` or "
             "`paths`, or retry once, since a cold disk cache makes the first "
-            "read of a large tree slow").arg(GitWrap::kHardKillMs / 1000);
+            "read of a large tree slow").arg(GitWrap::kWallBudgetMs / 1000);
     }
     return out;
 }

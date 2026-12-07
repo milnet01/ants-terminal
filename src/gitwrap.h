@@ -1,7 +1,7 @@
 // ANTS-1250 — gitwrap: shell-less synchronous git invoker. Wraps
 // QProcess::start("git", argv) (the QStringList overload, never the
 // single-string form, never via shell-c interpolation) with a
-// two-tier wall-clock kill (SIGTERM at kHardKillMs, SIGKILL after
+// two-tier wall-clock kill (SIGTERM at kWallBudgetMs, SIGKILL after
 // kKillGraceMs) and a stderr cap of kStderrCapBytes.
 //
 // The wrapper is intentionally dumb: it does not know about ops or
@@ -45,8 +45,9 @@ struct Result {
 // was stopped writes no stderr, so stderrTail alone can be empty.
 QString failureReason(const Result &r);
 
-// Two-tier wall-clock kill (INV-12).
-constexpr int kHardKillMs   = 5000;
+// Two-tier wall-clock kill (INV-12): SIGTERM once the budget runs out,
+// SIGKILL kKillGraceMs later.
+constexpr int kWallBudgetMs   = 5000;
 constexpr int kKillGraceMs  =  200;
 // Stderr cap (INV-7).
 constexpr int kStderrCapBytes = 4096;
@@ -55,14 +56,14 @@ constexpr int kStderrCapBytes = 4096;
 constexpr int kStdoutCapBytes = 1 * 1024 * 1024;  // 1 MiB
 
 // Run `git <argv...>` with cwd, no shell, capped stderr + stdout,
-// hard-killed at kHardKillMs. workingDir must already be canonical
+// SIGTERM at kWallBudgetMs. workingDir must already be canonical
 // (caller resolves). Pass maxStdoutBytes to widen/narrow the stdout
 // budget for a caller with different size expectations.
 Result run(const QString &workingDir, const QStringList &argv,
            int maxStdoutBytes = kStdoutCapBytes);
 
 // ANTS-6245 — run() with the caller's own wall budget in place of
-// kHardKillMs. cLocale runs git under LC_ALL=C, where `grep -i` folds ASCII
+// kWallBudgetMs. cLocale runs git under LC_ALL=C, where `grep -i` folds ASCII
 // letters only.
 Result runWithin(const QString &workingDir, const QStringList &argv,
                  int maxStdoutBytes, int budgetMs, bool cLocale);

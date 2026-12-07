@@ -19,8 +19,8 @@ constexpr int kStartWaitMs = 5000;  // ANTS-6650 — the longest wait for exec
 
 Result run(const QString &workingDir, const QStringList &argv,
            int maxStdoutBytes) {
-    // ANTS-1250-INV-12: wall-clock kill at kHardKillMs.
-    return runWithin(workingDir, argv, maxStdoutBytes, kHardKillMs, false);
+    // ANTS-1250-INV-12: wall-clock kill at kWallBudgetMs.
+    return runWithin(workingDir, argv, maxStdoutBytes, kWallBudgetMs, false);
 }
 
 Result runWithin(const QString &workingDir, const QStringList &argv,

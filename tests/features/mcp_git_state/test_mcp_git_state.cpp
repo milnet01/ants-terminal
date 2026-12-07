@@ -226,10 +226,10 @@ TEST(McpGitState, WiringContract) {
            "(worktreeDiff) for an omitted range");
 
     // INV-12 — gitwrap uses 5 s + 200 ms two-tier kill timer
-    // (kHardKillMs / kKillGraceMs) and calls terminate() + kill().
-    expect(contains(gwCpp, "kHardKillMs"),
+    // (kWallBudgetMs / kKillGraceMs) and calls terminate() + kill().
+    expect(contains(gwCpp, "kWallBudgetMs"),
            "INV-12a",
-           "gitwrap.cpp missing 5 s hard-kill constant (kHardKillMs)");
+           "gitwrap.cpp missing 5 s wall-budget constant (kWallBudgetMs)");
     expect(contains(gwCpp, "kKillGraceMs"),
            "INV-12b",
            "gitwrap.cpp missing 200 ms grace constant (kKillGraceMs)");

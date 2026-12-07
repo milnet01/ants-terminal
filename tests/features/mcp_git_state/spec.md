@@ -38,7 +38,7 @@ ANTS-1248 / ANTS-1249 harnesses.
     must NOT include `-` as the first allowable character of a
     rev-component (closes the leading-`-` flag-injection vector
     from cold-eyes pass 2).
-12. Two-tier kill timer: gitwrap uses `kHardKillMs` (5 s) +
+12. Two-tier kill timer: gitwrap uses `kWallBudgetMs` (5 s) +
     `kKillGraceMs` (200 ms), calls `.terminate(` and `.kill(`.
 13. CMake wires `src/gitwrap.cpp` into `ants_core_lib`.
 14. ANTS-3365 — `cmdGitState` defaults an omitted/empty `op` to

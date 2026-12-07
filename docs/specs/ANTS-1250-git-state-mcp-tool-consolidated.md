@@ -143,7 +143,7 @@ path filter).
 - **INV-11.** Not a git repo → `{ok:false, code:"not_git_repo"}`
   (`not_a_repo` not built; follows the
   `not_<thing>` pattern, per cold-eyes M1/M2 error-code naming).
-- **INV-12.** Wall-clock kill: `waitForFinished(kHardKillMs)` (5 s)
+- **INV-12.** Wall-clock kill: `waitForFinished(kWallBudgetMs)` (5 s)
   times out, then `terminate()`; 200 ms grace then `kill()`. Two-tier kill mirrors
   ANTS-1248 INV-5.
 - **INV-13.** Reachability gate inherits from UDS + MCP socket

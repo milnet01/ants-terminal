@@ -173,7 +173,7 @@ QJsonObject run(const QString &root, const QString &machineHooksDir) {
     if (probe.timedOut)
         return refuse("git_failed",
                       QStringLiteral("git_state: git rev-parse exceeded %1 s wall budget")
-                          .arg(GitWrap::kHardKillMs / 1000),
+                          .arg(GitWrap::kWallBudgetMs / 1000),
                       probe.stderrTail);
     if (probe.crashed)
         return refuse("git_failed", QStringLiteral("git_state: git rev-parse crashed"),
