@@ -264,11 +264,12 @@ TEST(AuditExclusionSet, Ants7176SemgrepAndBanditFormatters) {
         EXPECT_TRUE(s.contains(QStringLiteral(" --exclude '%1'").arg(d))) << d.toStdString();
 
     // bandit fnmatches each entry against a ./-prefixed path, where * crosses
-    // '/', so */<dir>/* skips the folder at any depth. Quoted: unquoted, the
-    // shell would expand the globs.
+    // '/', so */<dir>/* skips the folder at any depth and */<dir> the entry
+    // itself (ANTS-7200: audit_run's form). Quoted: unquoted, the shell would
+    // expand the globs.
     const QString b = AuditEngine::banditExcludeArg();
-    EXPECT_TRUE(b.startsWith(QStringLiteral(" --exclude='"))) << b.toStdString();
-    EXPECT_TRUE(has(b, "*/build/*,*/build-*/*,")) << b.toStdString();
+    EXPECT_TRUE(b.startsWith(QStringLiteral(" -x '"))) << b.toStdString();
+    EXPECT_TRUE(has(b, "*/build/*,*/build,*/build-*/*,*/build-*,")) << b.toStdString();
     EXPECT_TRUE(has(b, "*/.audit_cache/*")) << b.toStdString();
 }
 
@@ -298,4 +299,16 @@ TEST(AuditExclusionSet, Ants7176CatalogueRoutesThroughEngine) {
                                 "--skip-path node_modules", "./build,./build-test"})
         EXPECT_EQ(src.find(literal), std::string::npos)
             << "a hand-written skip list is back: " << literal;
+}
+
+
+// ANTS-7200 — the dialog's shell flags and audit_run's argv come from one
+// formatter per tool; each caller feeds it its own folder set.
+TEST(AuditExclusionSet, Ants7200OneFormatterPerTool) {
+    const std::string runner = ants_test::slurpFile(SRC_AUDITRUNNER_CPP_PATH);
+    ASSERT_FALSE(runner.empty());
+    EXPECT_NE(runner.find("AuditEngine::semgrepExcludeArgs("), std::string::npos);
+    EXPECT_NE(runner.find("AuditEngine::banditExcludeArgs("), std::string::npos);
+    EXPECT_EQ(runner.find("QStringLiteral(\"*/\") + d"), std::string::npos)
+        << "audit_run spells bandit's globs itself";
 }

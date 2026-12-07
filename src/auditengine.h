@@ -346,17 +346,30 @@ QString findExcludeExpr();
 // `--exclude`, which silently disables a later `--include`).
 QString grepExcludeExpr();
 
-// The audit dialog's semgrep, bandit, trufflehog and checkov skip lists
-// (ANTS-7176). audit_run formats a wider set for semgrep and bandit in argv
-// form (AuditRunner's toolExclusionArgs); the two sets differ on purpose.
+// ANTS-7200 — one formatter per tool for "skip these folders", as argv. The
+// audit dialog feeds it excludedDirGlobs() (shell-joined below); audit_run
+// feeds it a wider set (AuditRunner's toolExclusionArgs). The two sets differ
+// on purpose; the syntax is this one.
 //
-// semgrep `--exclude`: one quoted flag per excludedDirGlobs() entry; semgrep
-// matches each against every path component. Leading space.
-QString semgrepExcludeExpr();
+// semgrep `--exclude <dir>`, once per entry; semgrep matches each against
+// every path component.
+QStringList semgrepExcludeArgs(const QStringList &dirs);
 
-// bandit `--exclude`, quoted: comma-joined `*/<dir>/*` globs. bandit
-// fnmatches each against a `./`-prefixed path, where `*` crosses `/`, so a
-// folder is skipped at any depth. Leading space.
+// bandit `-x` with one comma-joined list. bandit -x drops a file when an
+// entry is a SUBSTRING of its path, so a bare `env` would drop
+// src/environment.py (ANTS-6899). A name becomes `*/<d>/*` (under the
+// folder) and `*/<d>` (the entry itself): bandit fnmatches each against a
+// `./`-prefixed path, where `*` crosses `/`, so both match at a path-segment
+// boundary at any depth. An entry holding a `/` is a caller's path and goes
+// as given: bandit turns an existing dir into `<d>/*`, and a glob would miss
+// `src/<x>` when bandit scans `src` (its paths then carry no leading segment).
+QStringList banditExcludeArgs(const QStringList &dirs);
+
+// The audit dialog's semgrep, bandit, trufflehog and checkov skip lists
+// (ANTS-7176): the formatters above over excludedDirGlobs(), as a shell
+// fragment with a leading space and each value single-quoted, so the shell
+// expands no glob.
+QString semgrepExcludeExpr();
 QString banditExcludeArg();
 
 // One regular expression per excludedDirGlobs() entry, matching the folder

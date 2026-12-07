@@ -4174,7 +4174,9 @@ if(ANTS_TESTS)
     set_property(SOURCE tests/features/audit_exclusion_set/test_audit_exclusion_set.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         # ANTS-1709 — centralised exclusion-set drift guard (INV-7).
-        SRC_FEATURECOVERAGE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/featurecoverage.cpp")
+        SRC_FEATURECOVERAGE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/featurecoverage.cpp"
+        # ANTS-7200 — audit_run's formatter calls are read as source.
+        SRC_AUDITRUNNER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/auditrunner.cpp")
     set_property(SOURCE tests/features/audit_inprocess_lanes_async/test_audit_inprocess_lanes_async.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         # ANTS-5067 INV-8 — runAudit's lane block is read as source.

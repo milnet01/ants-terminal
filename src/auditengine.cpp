@@ -183,18 +183,43 @@ const QStringList &excludedDirGlobs() {
     return kGlobs;
 }
 
-QString semgrepExcludeExpr() {
+QStringList semgrepExcludeArgs(const QStringList &dirs) {
+    QStringList a;
+    for (const QString &d : dirs)
+        a += {QStringLiteral("--exclude"), d};
+    return a;
+}
+
+QStringList banditExcludeArgs(const QStringList &dirs) {
+    QStringList globs;
+    for (const QString &d : dirs) {
+        if (d.contains(QLatin1Char('/')))
+            globs += d;
+        else
+            globs += {QStringLiteral("*/") + d + QStringLiteral("/*"),
+                      QStringLiteral("*/") + d};
+    }
+    return {QStringLiteral("-x"), globs.join(QLatin1Char(','))};
+}
+
+namespace {
+// argv as a shell fragment: a flag bare, a value single-quoted. The values
+// are folder names and globs, none holding a single quote.
+QString shellFragment(const QStringList &argv) {
     QString s;
-    for (const QString &d : excludedDirGlobs())
-        s += QStringLiteral(" --exclude '") + d + QLatin1Char('\'');
+    for (const QString &a : argv)
+        s += a.startsWith(QLatin1Char('-')) ? QLatin1Char(' ') + a
+                                            : QStringLiteral(" '") + a + QLatin1Char('\'');
     return s;
+}
+}  // namespace
+
+QString semgrepExcludeExpr() {
+    return shellFragment(semgrepExcludeArgs(excludedDirGlobs()));
 }
 
 QString banditExcludeArg() {
-    QStringList globs;
-    for (const QString &d : excludedDirGlobs())
-        globs << QStringLiteral("*/") + d + QStringLiteral("/*");
-    return QStringLiteral(" --exclude='") + globs.join(QLatin1Char(',')) + QLatin1Char('\'');
+    return shellFragment(banditExcludeArgs(excludedDirGlobs()));
 }
 
 const QStringList &excludedDirRegexes() {

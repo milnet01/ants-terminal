@@ -75,8 +75,8 @@ The catalogue spelled these four tools' skip lists by hand. Each now comes
 from the engine, in the tool's own syntax.
 
 - **INV-15** `semgrepExcludeExpr()` carries one quoted `--exclude` per
-  `excludedDirGlobs()` entry; `banditExcludeArg()` is one quoted
-  `--exclude=` of `*/<dir>/*` globs, build family first. Run on a scratch
+  `excludedDirGlobs()` entry; `banditExcludeArg()` is one `-x` with a quoted
+  list of `*/<dir>/*` and `*/<dir>` globs, build family first (ANTS-7200). Run on a scratch
   tree (2026-12-01, semgrep 1.161.0, bandit 1.9.4), both skipped
   `build/`, `lib/build-fast/`, `web/dist/`, `tools/x/node_modules/`,
   `.audit_cache/` and `third_party/`, and kept `src/distance.py` and
@@ -112,3 +112,14 @@ The third tightening — `hardcoded_ips` constraining each group to a valid
 octet (0-255) so build numbers like `1.2.300.4` no longer false-match — is
 a **regex** change, locked by `tests/audit_self_test.sh` +
 `tests/audit_fixtures/hardcoded_ips/` rather than here.
+
+## ANTS-7200 — one formatter per tool
+
+- **INV-18** `AuditEngine::semgrepExcludeArgs` and `banditExcludeArgs` are
+  the one place semgrep's and bandit's skip syntax is spelled. The dialog's
+  shell strings and audit_run's `toolExclusionArgs` both call them, each with
+  its own folder set. Run on a scratch tree (2026-12-07, bandit 1.9.4), the
+  new `-x` form skipped `build/`, `lib/build-fast/`, `web/dist/`,
+  `tools/x/node_modules/` and `third_party/`, kept `src/distance.py` and
+  `src/buildinfo.py`, and matched the old `--exclude=` form file for file.
+  *Test:* `AuditExclusionSet.Ants7200OneFormatterPerTool`.
