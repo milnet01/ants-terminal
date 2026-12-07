@@ -103523,21 +103523,25 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7078] **Rename maxFileId in remotecontrol_roadmap_log_batch.cpp to occupiedHighWater, as roadmap_log.cpp now reads.**
+- ✅ [ANTS-7078] **Rename maxFileId in remotecontrol_roadmap_log_batch.cpp to occupiedHighWater, as roadmap_log.cpp now reads.**
   From ANTS-6678 row 822.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-07 in e31ab2f4c: renamed to occupiedHighWater, as
+  op:"append" reads.
   **Layman:** Use the same clear name for the highest used roadmap id in both files.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
 
-- 📋 [ANTS-7081] **Rename gitwrap.h's kHardKillMs: SIGTERM is sent at it, so the name says the opposite of what happens.**
+- ✅ [ANTS-7081] **Rename gitwrap.h's kHardKillMs: SIGTERM is sent at it, so the name says the opposite of what happens.**
   From ANTS-6687, which renamed Result::hardKilled to timedOut.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-07 in 447f0975c: renamed to kWallBudgetMs; the header
+  says SIGTERM at it, SIGKILL kKillGraceMs later.
   **Layman:** Give a time limit in the git helper a name that matches what it does.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7082] **Rename specconformance.cpp's taggedFences to executableFences, the key it is published under.**
+- ✅ [ANTS-7082] **Rename specconformance.cpp's taggedFences to executableFences, the key it is published under.**
   From ANTS-6688.
   full-review-2026-12-03 (HEAD 6e46ef65): still holds — F396 —
   src/specconformance.cpp:119 — It counts only `regex pcre2` fences (line
@@ -103545,11 +103549,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   it as "fences tagged `regex`". The hint at 324–331 relies on that
   reading and is then wrong (see Correctn.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-07 in 4e4f19699: renamed to executableFences, the key
+  it is published under.
   **Layman:** Give a counter in the spec checker the same name it shows to callers.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7084] **Rename TerminalGrid::setScrollbackInsertPaused to say what pausing it does.**
+- ✅ [ANTS-7084] **Rename TerminalGrid::setScrollbackInsertPaused to say what pausing it does.**
   From ANTS-6689.
   full-review-2026-12-03 (HEAD 6e46ef65): still holds — F022 —
   src/terminalgrid.h:501 — The name says scrollback inserts are paused.
@@ -103557,11 +103563,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   switches off the doubling guard after a full-screen clear. The comment
   admits an earlier version of it descri.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-07 in 6b4eb3de9: renamed to setDoublingGuardSuspended
+  / doublingGuardSuspended / m_doublingGuardSuspended.
   **Layman:** Give a terminal-grid switch a name a newcomer can understand.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7085] **Split TerminalGrid's resize into its named steps.**
+- ✅ [ANTS-7085] **Split TerminalGrid's resize into its named steps.**
   From ANTS-6689.
   2026-12-02: ANTS-7033 (0652c460) added the prompt-region renumbering
   to resize() (its setup, rowPositions/rowHolding, and a closing
@@ -103572,11 +103580,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   `reflowScreen` (3179). It quietly increments the outer `pushedAfter` and
   fills `liveDest` and `savedDest`, a.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-07 in 53fbcccbb: resize() calls reflowScrollback,
+  resizeLiveScreen, resizeSavedMainScreen and renumberPromptRegions; a
+  scratch differential over 300 random resize streams was byte-identical
+  to the old code.
   **Layman:** Break a long resize routine into smaller named parts so it is easier to follow.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7086] **Split TerminalGrid's handleOsc into one function per OSC family.**
+- ✅ [ANTS-7086] **Split TerminalGrid's handleOsc into one function per OSC family.**
   From ANTS-6689.
   full-review-2026-12-03 (HEAD 6e46ef65): still holds — F019 —
   src/terminalgrid.cpp:1313 — `handleOsc` is 436 lines: one if/else-if
@@ -103584,6 +103596,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   branch alone runs about 160 lines (1313–1474) and OSC 52 about 65. OSC 8
   and the iTerm2 image are already separ.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-07 in d05b24952: handleOsc dispatches to one function
+  per OSC family; a scratch differential over 300 random OSC streams was
+  byte-identical to the old code.
   **Layman:** Break the long routine that handles terminal control codes into smaller named parts.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
