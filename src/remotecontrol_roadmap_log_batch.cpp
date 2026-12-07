@@ -2138,7 +2138,7 @@ struct AppendBatchPlan {
     QString      counterPfx;
     bool         counterPfxGuessed = false;
     qint64       counter = 0;
-    qint64       maxFileId = 0;
+    qint64       occupiedHighWater = 0;
     bool         counterReconciled = false;
     qint64       nextId = 0;      // one past the last id allocated
     bool         hintUsed = false;
@@ -2802,9 +2802,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
     // ANTS-3450 — also floor to ids migrated out of ROADMAP.md (CHANGELOG +
     // docs/roadmap/*.md), so the now-untracked counter can't reissue a
     // shipped id after a fresh-clone recovery.
-    qint64 maxFileId =
+    qint64 occupiedHighWater =
         rlMaxExistingIdForPrefix(preflightBullets, counterPfx);
-    maxFileId = std::max(maxFileId, RoadmapFoldIn::corpusHighWater(
+    occupiedHighWater = std::max(occupiedHighWater, RoadmapFoldIn::corpusHighWater(
         QFileInfo(counterPath).absolutePath(), counterPfx));
     // ANTS-4493 — and floor to the STORE's high-water, which neither term above
     // can see. A project MIGRATED but not SERVED from the store reaches this
@@ -2821,7 +2821,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
                     store->readProjectByRoot(projectRootDir, &storeErr)) {
                 // ANTS-5639 — allocationFloor(), as op:"append" takes it.
                 QString hwErr;
-                maxFileId = std::max(maxFileId, store->allocationFloor(
+                occupiedHighWater = std::max(occupiedHighWater, store->allocationFloor(
                                                     row->projectId, counterPfx, &hwErr));
             }
         }
@@ -2832,7 +2832,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
     const qint64 effCounter = writeTarget
         ? rlStoreIdHighWater(*writeTarget->store, writeTarget->projectId,
                              counterPfx)
-        : std::max(counter, maxFileId);
+        : std::max(counter, occupiedHighWater);
     const bool counterReconciled =
         !useStablePrefix && !writeTarget && effCounter > counter;
 
@@ -3029,7 +3029,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
                         : QStringLiteral("id_hint %1 is at or below the "
                                          "highest live id %2 (counter %3, "
                                          "file max %4)").arg(hint)
-                              .arg(effCounter).arg(counter).arg(maxFileId));
+                              .arg(effCounter).arg(counter).arg(occupiedHighWater));
                     continue;
                 }
                 if (hint - effCounter > kIdHintMaxJump) {
@@ -3103,7 +3103,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         .markdown = markdown, .insertAt = sec->lineEnd,
         .preflightBullets = preflightBullets, .counterPfx = counterPfx,
         .counterPfxGuessed = counterPfxGuessed, .counter = counter,
-        .maxFileId = maxFileId, .counterReconciled = counterReconciled,
+        .occupiedHighWater = occupiedHighWater, .counterReconciled = counterReconciled,
         .nextId = nextId, .hintUsed = hintUsed, .hasBefore = hasBefore,
         .beforePk = beforePk, .secSlots = secSlots, .accepted = accepted,
         .unresolvedAccepted = unresolvedAccepted, .skipped = skipped,
@@ -3178,7 +3178,7 @@ QJsonDocument RemoteControl::appendBatchToFile(AppendBatchPlan &p) {
         out["bytes"]             = totalBytes;
         if (p.counterReconciled)        // ANTS-2179 — last allocated id
             out["counter_advanced_to"] = p.nextId - 1;
-        if (p.counterReconciled) rlExplainCounterFloor(out, p.counter, p.maxFileId);
+        if (p.counterReconciled) rlExplainCounterFloor(out, p.counter, p.occupiedHighWater);
         return QJsonDocument(out);
     }
 
@@ -3207,7 +3207,7 @@ QJsonDocument RemoteControl::appendBatchToFile(AppendBatchPlan &p) {
     out["bytes_written"] = totalBytes;
     if (p.counterReconciled) {          // ANTS-2179 — self-healed high-water
         out["counter_advanced_to"] = p.nextId - 1;
-        rlExplainCounterFloor(out, p.counter, p.maxFileId);
+        rlExplainCounterFloor(out, p.counter, p.occupiedHighWater);
     }
     // ANTS-4527 — this path never ran rlFillItemBody, which collects the
     // store path's list, so it is read from the request here. ANTS-6640 — from
