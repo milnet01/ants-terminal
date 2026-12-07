@@ -254,6 +254,9 @@ QStringList bulletLines(const RoadmapStore::ItemWrite &it, const TrailerLines &e
 // a stored "Wait.." would then render "Wait.." and re-import as "Wait.".
 QString laymanForStore(const QString &value);
 QString laymanRendered(const QString &stored);
+// One trailing '.' dropped, nothing else: the general form laymanForStore()
+// applies to Layman, for any trailer the parse reads back without its stop.
+QString withoutStop(const QString &value);
 
 // roadmap-format.md § 3.3's five status emojis, by lifecycle word (🚫 for
 // `dropped`, ANTS-4977). An unknown word returns an empty string. Exported for the same reason bulletText() is: ANTS-3793

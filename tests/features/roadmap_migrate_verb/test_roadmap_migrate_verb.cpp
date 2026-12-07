@@ -2605,3 +2605,20 @@ TEST(RoadmapMigrateVerb, Inv10FieldConflictsOnOneColumnCollapseWithSampleIds) {
     EXPECT_FALSE(row.contains(QStringLiteral("id")));
     EXPECT_FALSE(row.contains(QStringLiteral("line")));
 }
+
+namespace {
+QString srcText(const char *name) {
+    QFile f(QStringLiteral(ANTS_SRC_DIR "/") + QLatin1String(name));
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+}
+}  // namespace
+
+// ANTS-7456 — the weak-key search that also records ambiguity says so in its
+// name, and source-drift detection uses a neutral stop helper rather than the
+// Layman one.
+TEST(RoadmapMigrateVerb, Ants7456NamesSayWhatTheyDo) {
+    const QString load = srcText("roadmapmigrateload.cpp");
+    ASSERT_FALSE(load.isEmpty());
+    EXPECT_FALSE(load.contains(QStringLiteral("weakKeyCandidates =")));
+    EXPECT_FALSE(load.contains(QStringLiteral("laymanForStore")));
+}

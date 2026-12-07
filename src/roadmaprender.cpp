@@ -130,8 +130,12 @@ QString passBlockText(const RoadmapStore::ItemWrite &it) {
     return lines.join(QLatin1Char('\n'));
 }
 
-QString laymanForStore(const QString &value) {
+QString withoutStop(const QString &value) {
     return value.endsWith(QLatin1Char('.')) ? value.chopped(1) : value;
+}
+
+QString laymanForStore(const QString &value) {
+    return withoutStop(value);
 }
 
 QString laymanRendered(const QString &stored) {

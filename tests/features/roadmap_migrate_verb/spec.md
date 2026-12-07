@@ -287,3 +287,10 @@ generated-file notice from its first commit. The reply carries
 - **`Ants5671InitHandlerRendersAndUsesTheSeam`** — the wiring, a source
   grep after `if (initialised)`, as `Inv14HandlerWiresTheGuard` does it.
   Both fail against the pre-fix tree.
+
+## ANTS-7456 — names say what the matcher and drift check do
+
+- **`Ants7456NamesSayWhatTheyDo`** — a source scrape: the weak-key search,
+  which also notes `ambiguous_rematch`, is no longer named like a pure
+  lookup, and source-drift detection calls `RoadmapRender::withoutStop()`
+  rather than the Layman helper.

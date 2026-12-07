@@ -607,9 +607,10 @@ bool Loader::matchItems() {
     // corpus is id-less. Its natural key is the weakest thing that is still
     // safe: same section, migration-allocated id, byte-identical headline.
     // Both weak-key passes below call this one search, so the key and the
-    // ambiguity record cannot drift apart between them. The ambiguity is
-    // explained at the first pass.
-    const auto weakKeyCandidates = [&](qsizetype i) {
+    // ambiguity record cannot drift apart between them. It is not a pure
+    // lookup: more than one candidate notes ambiguous_rematch and marks
+    // itemMatches[i]. The ambiguity is explained at the first pass.
+    const auto weakKeyCandidatesNotingAmbiguity = [&](qsizetype i) {
         const PlannedItem &it = plan.items.at(i);
         const qint64 sectionId = sectionIds.value(it.sectionSlug, 0);
         QVector<qint64> candidates;
@@ -629,7 +630,7 @@ bool Loader::matchItems() {
     for (qsizetype i = 0; i < plan.items.size(); ++i) {
         if (!plan.items.at(i).id.isEmpty())
             continue;
-        const QVector<qint64> candidates = weakKeyCandidates(i);
+        const QVector<qint64> candidates = weakKeyCandidatesNotingAmbiguity(i);
         if (!candidates.isEmpty()) {
             // An ambiguous group is paired BY ORDER rather than refused.
             //
@@ -676,7 +677,7 @@ bool Loader::matchItems() {
         const PlannedItem &it = plan.items.at(i);
         if (it.id.isEmpty() || matchPk.at(i))
             continue;
-        const QVector<qint64> candidates = weakKeyCandidates(i);
+        const QVector<qint64> candidates = weakKeyCandidatesNotingAmbiguity(i);
         if (candidates.isEmpty())
             continue;
         const qint64 pk = candidates.first();
@@ -796,10 +797,9 @@ bool Loader::applyPlanFields(const PlannedItem &it, qint64 itemPk, FieldChanges 
         // ANTS-4507 — a stored Source ending in '.' renders the same line as
         // one without (the render adds the stop only where it is missing), and
         // the parse drops it. The file cannot hold that difference, so it is
-        // not drift, and the stored text is left as it is. laymanForStore()
-        // only drops one trailing '.', which is what Source needs here too.
+        // not drift, and the stored text is left as it is.
         if (f.column == QLatin1String("source")
-            && RoadmapRender::laymanForStore(f.storedText) == f.planText)
+            && RoadmapRender::withoutStop(f.storedText) == f.planText)
             continue;
 
         const QString prov = provenanceFor(it, f.column);
