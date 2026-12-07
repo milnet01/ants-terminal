@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7860 -->
+<!-- ants-roadmap-id-high-water: ANTS=7862 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -75064,6 +75064,16 @@ suppression that survives line drift.
   Source: self-found-2026-12-01 (ANTS-7161 measurement).
   Lanes: auditrunner.
 
+- 📋 [ANTS-7861] **The Project Audit dialog's cppcheck and compiler-warnings checks run at most 4 jobs.**
+  src/auditdialog_catalogue.cpp: the cppcheck check passes -j$(nproc), one
+  job per core, and the compiler-warnings build passes -j$(( ($(nproc)+3)/4 )),
+  8 on this host. Both break coding.md section 6 "Share the machine" (cap
+  workers at 4), added by claude-config 2026-12-07. Cap both at 4, or
+  min(4, nproc) for a smaller machine.
+  **Layman:** Two audit checks use every processor core; limit them to four so the desktop stays usable.
+  Kind: fix.
+  Source: claude-config-share-the-machine-2026-12-07.
+
 ### ⚡ Other improvements (performance, security, optimisations)
 
 Items surfaced by the audit cycle that aren't tied to a single
@@ -109313,6 +109323,16 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** The same logic is copied in many places in the workspace verbs and the copies already differ. One helper each keeps them in step. User decides whether co_change_family and find_sources should accept ~global.
   Kind: refactor.
   Source: full-review-2026-12-03.
+
+- 💭 [ANTS-7862] **task_priors' spec and ADR walks reuse invariant_check's scanSpecDir.**
+  cmdTaskPriors (src/remotecontrol_state.cpp) walks the specs folder and
+  docs/decisions with its own copy of the open-read-skip loop that
+  invariant_check's scanSpecDir now holds (duplicate_blocks dup:caf226fc9b19,
+  seen while working ANTS-7433, 2026-12-07). The copies differ in scoring and
+  the ADR-index skip, so a shared walker would take a per-file callback.
+  **Layman:** Two features read the spec files with near-identical code; share one reader.
+  Kind: refactor.
+  Source: claude-config-share-the-machine-2026-12-07.
 
 ### Comments and documents (2026-12-03 review)
 
