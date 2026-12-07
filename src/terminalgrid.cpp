@@ -1184,294 +1184,23 @@ void TerminalGrid::handleOsc(const std::string &payload, bool truncated) {
     // (title, colour query, progress) degrade gracefully on truncation.
     if (truncated && (oscNum == "8" || oscNum == "52" || oscNum == "1337")) return;
 
+    const bool hasArg = semi != std::string::npos;
     // OSC 0 or OSC 2 — window title
-    if ((oscNum == "0" || oscNum == "2") && semi != std::string::npos) {
-        QString title = QString::fromUtf8(payload.c_str() + semi + 1);
-        QString sanitized;
-        sanitized.reserve(title.size());
-        for (const QChar &ch : title) {
-            const ushort u = ch.unicode();
-            // Strip C0 (< 0x20), DEL (0x7F) and — ANTS-1667 — C1 controls
-            // (0x80–0x9F), which would otherwise reach the window-manager
-            // title surface as raw control bytes.
-            if (u >= 0x20 && u != 0x7F && !(u >= 0x80 && u <= 0x9F))
-                sanitized += ch;
-        }
-        // ANTS-4456 — through setTitle, which owns the length bound, so
-        // this ingress and the session-restore path cannot drift apart.
-        setTitle(sanitized);
-    }
-    // OSC 10/11/12 — default fg/bg/cursor color query (xterm convention).
-    // Apps (delta, neovim, bat, lazygit, fzf, jj, …) use the query form to
-    // auto-detect dark vs light theme without relying on COLORFGBG, which is
-    // unreliable across terminals. Only the query form ("?") is handled; we
-    // deliberately ignore the set form since the default fg/bg/cursor are
-    // theme-driven and writable by any in-terminal process would be a theme
-    // injection vector. Response: OSC <num> ; rgb:RRRR/GGGG/BBBB ST (16-bit
-    // per channel, xterm format).
-    else if ((oscNum == "10" || oscNum == "11" || oscNum == "12") &&
-             semi != std::string::npos &&
-             payload.compare(semi + 1, std::string::npos, "?") == 0) {
-        QColor c;
-        // NOLINTNEXTLINE(bugprone-branch-clone): deliberate
-        if (oscNum == "10")      c = m_defaultFg;
-        else if (oscNum == "11") c = m_defaultBg;
-        else                     c = m_defaultFg;  // OSC 12: fall back to fg (grid has no separate cursor color)
-        if (c.isValid() && m_responseCallback) {
-            char buf[64];
-            std::snprintf(buf, sizeof(buf),
-                          "\x1B]%s;rgb:%04x/%04x/%04x\x1B\\",
-                          oscNum.c_str(),
-                          c.red()   * 0x0101,
-                          c.green() * 0x0101,
-                          c.blue()  * 0x0101);
-            sendQueryResponse(buf);
-        }
-    }
+    if ((oscNum == "0" || oscNum == "2") && hasArg)
+        oscSetTitle(payload.c_str() + semi + 1);
+    // OSC 10/11/12 — default colour, the query form ("?") only
+    else if ((oscNum == "10" || oscNum == "11" || oscNum == "12") && hasArg &&
+             payload.compare(semi + 1, std::string::npos, "?") == 0)
+        oscReplyDefaultColour(oscNum);
     // OSC 8 — Hyperlinks: OSC 8 ; params ; uri ST (open) or OSC 8 ; ; ST (close)
-    else if (oscNum == "8" && semi != std::string::npos) {
+    else if (oscNum == "8" && hasArg)
         handleOsc8(payload.substr(semi + 1));
-    }
-    // OSC 52 — Clipboard access: OSC 52 ; selection ; base64-data ST
-    else if (oscNum == "52" && semi != std::string::npos) {
-        std::string rest = payload.substr(semi + 1);
-        size_t semi2 = rest.find(';');
-        if (semi2 != std::string::npos) {
-            // ANTS-1201 — collapse the multi-char selection field
-            // (per xterm: any of c=clipboard, p=primary, s=select,
-            // q=cut-buffer-0, 0-7=cut-buffers, plus combinations like
-            // `s0`) down to a single shipping char {'c','p'}: the
-            // widget routes it to QClipboard::Clipboard or
-            // QClipboard::Selection. Empty selection per xterm spec
-            // defaults to `s0` (=primary); we follow modern OSC52
-            // implementations (xterm.js, kitty) and default to
-            // clipboard ('c') instead — primary's middle-click paste
-            // behaviour surprises users who didn't explicitly request
-            // it.
-            const std::string selectionField = rest.substr(0, semi2);
-            char selChar = 'c';
-            for (char s : selectionField) {
-                if (s == 'p' || s == 's') { selChar = 'p'; break; }
-                if (s == 'c') { selChar = 'c'; break; }
-            }
-            std::string b64 = rest.substr(semi2 + 1);
-            if (b64 == "?") {
-                // Query — not supported for security (terminal exfil vector)
-            } else {
-                // Cap clipboard writes at 1MB decoded (base64 expands ~4/3, so
-                // ~1.33MB encoded). Larger pastes are almost certainly abuse;
-                // real user copy operations are well below this.
-                constexpr int kMaxClipboardBytes = 1 * 1024 * 1024;
-                if (b64.size() > static_cast<size_t>(kMaxClipboardBytes) * 4 / 3 + 16) {
-                    // Silently drop oversized payload
-                    return;
-                }
-                // Strict decode: malformed base64 decodes to nothing rather
-                // than writing corrupt bytes to the clipboard.
-                // indie-review-2026-05-21.
-                QByteArray decoded = inlineimage::decodeBase64Strict(b64);
-                if (decoded.size() > kMaxClipboardBytes) {
-                    return;
-                }
-                if (!decoded.isEmpty()) {
-                    // Per-terminal rolling 60s write quota (independent of the
-                    // per-string cap). Protects against drip-feed exfiltration
-                    // and against runaway programs. Silently drop once the
-                    // window's budget is exhausted.
-                    RateWindow &quota = m_quotas.osc52;
-                    quota.roll(QDateTime::currentMSecsSinceEpoch(), 60'000);
-                    if (quota.count >= OSC52_MAX_WRITES_PER_MIN) return;
-                    if (quota.bytes + decoded.size() > OSC52_MAX_BYTES_PER_MIN) return;
-                    quota.count += 1;
-                    quota.bytes += decoded.size();
-
-                    // ANTS-1739 — emit clipboard set on the DEDICATED
-                    // clipboard channel, never the PTY response callback.
-                    // selChar is 'c' (system clipboard) or 'p' (primary/
-                    // X11 selection); the widget maps it to
-                    // QClipboard::Clipboard / QClipboard::Selection.
-                    // (Pre-fix this muxed through m_responseCallback
-                    // behind a "\0OSC52:" sentinel — see header rationale.)
-                    if (m_clipboardCallback) {
-                        m_clipboardCallback(
-                            std::string(decoded.constData(), decoded.size()),
-                            selChar);
-                    }
-                }
-            }
-        }
-    }
-    // OSC 133 — Shell integration: OSC 133 ; A/B/C/D [ ; key=value ]* ST
-    //
-    // 0.7.0: parse extends from the legacy `OSC 133;<marker>[;<exitCode>]`
-    // form to also accept trailing `key=value` params separated by ';'.
-    // Recognised params: `aid=<promptId>` and `ahmac=<hex>` (HMAC-SHA256
-    // over the canonical message — see verifyOsc133Hmac). With a key
-    // (osc133KeyFromSetup), missing/invalid HMACs cause the marker to be
-    // dropped so printed output can't forge prompt regions or exit codes.
-    // Without one the legacy permissive behaviour is unchanged.
-    else if (oscNum == "133" && semi != std::string::npos && semi + 1 < payload.size()) {
-        const char marker = payload[semi + 1];
-        // ANTS-1209 — bound the marker set BEFORE the HMAC verifier
-        // path runs. With m_osc133Key set, every received `OSC 133;X;...`
-        // triggers a SHA-256 verification round; an attacker can pin
-        // a parse-thread CPU by spamming markers we don't recognize
-        // (`OSC 133;Z;ahmac=<hex>` repeats). Drop early — only A/B/C/D
-        // are spec'd, and unknown markers fall through with no useful
-        // side effect anyway.
-        if (marker != 'A' && marker != 'B' && marker != 'C' && marker != 'D') {
-            return;
-        }
-        std::string rest = payload.substr(semi + 1);
-
-        // Split rest on ';'. parts[0] = marker letter (single char),
-        // parts[1] (D only) = exit code, then any key=value pairs.
-        std::vector<std::string> parts;
-        {
-            size_t pos = 0;
-            while (pos <= rest.size()) {
-                size_t next = rest.find(';', pos);
-                if (next == std::string::npos) {
-                    parts.emplace_back(rest.substr(pos));
-                    break;
-                }
-                parts.emplace_back(rest.substr(pos, next - pos));
-                pos = next + 1;
-            }
-        }
-
-        std::string promptId;
-        std::string providedHmacHex;
-        std::string exitCodeStr;
-        // For D, parts[1] is the bare exit code (legacy positional form).
-        // Trailing key=value pairs start at parts[2] for D, parts[1] for A/B/C.
-        const size_t kvStart = (marker == 'D' && parts.size() >= 2) ? 2 : 1;
-        if (marker == 'D' && parts.size() >= 2) exitCodeStr = parts[1];
-        for (size_t i = kvStart; i < parts.size(); ++i) {
-            const std::string &p = parts[i];
-            const size_t eq = p.find('=');
-            if (eq == std::string::npos) continue;
-            std::string k = p.substr(0, eq);
-            std::string v = p.substr(eq + 1);
-            if (k == "aid") promptId = v;
-            else if (k == "ahmac") providedHmacHex = v;
-        }
-
-        // Verify before mutating any state. On failure: increment the
-        // forgery counter, fire the throttled callback, and return without
-        // touching m_promptRegions / m_lastExitCode / callbacks. The
-        // forging process must not be able to side-effect the UI even
-        // partially.
-        if (!verifyOsc133Hmac(marker, promptId, exitCodeStr, providedHmacHex)) {
-            ++m_osc133ForgeryCount;
-            const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-            if (m_osc133ForgeryCallback &&
-                (m_osc133LastForgeryNotifyMs == 0 ||
-                 nowMs - m_osc133LastForgeryNotifyMs >= OSC133_FORGERY_COOLDOWN_MS)) {
-                m_osc133LastForgeryNotifyMs = nowMs;
-                m_osc133ForgeryCallback(m_osc133ForgeryCount);
-            }
-            DBGLOG("OSC 133 HMAC verification failed: marker=%c aid='%s' ahmac='%s'",
-                   marker, promptId.c_str(), providedHmacHex.c_str());
-            return;
-        }
-
-        // zsh PROMPT_SP-style guard: if the previous command's last
-        // output didn't end with a newline, the prompt would render
-        // partway through the last output line (e.g. `cat file.json`
-        // whose tail is `}` with no trailing newline — the next
-        // `$ ` prompt appears right after the `}`). Nudge the cursor
-        // to column 0 of the next line before recording the prompt
-        // region so the prompt always starts on its own line. User
-        // report 2026-04-20. zsh does this shell-side via its
-        // PROMPT_SP option; bash / fish don't, but they all emit
-        // OSC 133 A at prompt-start when shell integration is
-        // installed, so the terminal can do it instead.
-        if (marker == 'A' && m_cursorCol > 0) {
-            carriageReturn();
-            newLine();
-        }
-        // ANTS-5029 — settle pending eviction before `globalLine` is compared
-        // with, or written beside, the stored regions' line numbers.
-        applyPromptRegionShift();
-        const int globalLine = static_cast<int>(m_scrollback.size()) + m_cursorRow;
-        switch (marker) {
-        case 'A': // Prompt start
-            m_shellIntegState = 'A';
-            // ANTS-7239 — the program that set a pointer shape has ended.
-            m_pointerShape.reset();
-            m_promptRegions.push_back({.startLine = globalLine,
-                                       .endLine = globalLine,
-                                       .id = m_nextPromptRegionId++});
-            break;
-        case 'B': // Command start (end of prompt)
-            m_shellIntegState = 'B';
-            if (!m_promptRegions.empty()) {
-                m_promptRegions.back().endLine = globalLine;
-                m_promptRegions.back().commandStartMs = QDateTime::currentMSecsSinceEpoch();
-                // Record the cursor column at B fire — this is where the PS1
-                // ends and the user's command text begins on the prompt line.
-                // Block UI uses this to extract just the command (strip PS1).
-                m_promptRegions.back().commandStartCol = m_cursorCol;
-            }
-            break;
-        case 'C': // Command output start
-            m_shellIntegState = 'C';
-            if (!m_promptRegions.empty()) {
-                m_promptRegions.back().hasOutput = true;
-                m_promptRegions.back().outputStartLine = globalLine;
-            }
-            m_commandOutputStart = globalLine;
-            break;
-        case 'D': { // Command finished
-            m_shellIntegState = 0;
-            qint64 endMs = QDateTime::currentMSecsSinceEpoch();
-            qint64 durationMs = 0;
-            if (!m_promptRegions.empty()) {
-                m_promptRegions.back().commandEndMs = endMs;
-                qint64 startMs = m_promptRegions.back().commandStartMs;
-                // ANTS-5077 — wall-clock stamps; clamp a backwards clock step.
-                if (startMs > 0) durationMs = qMax<qint64>(0, endMs - startMs);
-            }
-            // ANTS-7083 — a D with no code, or one that does not parse, means
-            // the status is unknown, as other terminals read it (Windows
-            // Terminal sends a bare D when no command ran): no pass/fail mark
-            // and no exit number. m_lastExitCode stays 0 so readers that only
-            // act on a failure stay quiet.
-            m_lastExitCode = 0;
-            m_lastExitCodeKnown = false;
-            if (!exitCodeStr.empty()) {
-                try {
-                    m_lastExitCode = std::stoi(exitCodeStr);
-                    m_lastExitCodeKnown = true;
-                } catch (...) {
-                    DBGLOG("OSC 133 D exit-code parse failed: '%s'", exitCodeStr.c_str());
-                }
-            }
-            // Record the exit code on the closing region (0.7.0 block UI reads
-            // region.exitCode directly so it can paint per-block pass/fail
-            // indicators without relying on the grid-global most-recent value).
-            if (!m_promptRegions.empty()) {
-                m_promptRegions.back().exitCode = m_lastExitCode;
-                m_promptRegions.back().exitCodeKnown = m_lastExitCodeKnown;
-            }
-            // Notify consumers (TerminalWidget → MainWindow → PluginManager
-            // command_finished event). Fires after exit code is parsed so the
-            // payload is complete.
-            if (m_commandFinishedCallback)
-                m_commandFinishedCallback(m_lastExitCode, durationMs);
-            break;
-        }
-        default: break;  // unhandled: ignored, as xterm does
-        }
-        // ANTS-4272 — after the state change, so a plugin sees the marker the
-        // grid has already applied. A forged marker returned above.
-        if (m_promptMarkerCallback)
-            m_promptMarkerCallback(marker, marker == 'D' ? m_lastExitCode : 0);
-        // Cap stored prompt regions
-        while (static_cast<int>(m_promptRegions.size()) > MAX_PROMPT_REGIONS)
-            m_promptRegions.erase(m_promptRegions.begin());
-    }
+    // OSC 52 — Clipboard access
+    else if (oscNum == "52" && hasArg)
+        oscClipboard(payload.substr(semi + 1));
+    // OSC 133 — Shell integration
+    else if (oscNum == "133" && hasArg && semi + 1 < payload.size())
+        oscShellIntegration(payload.substr(semi + 1));
     // OSC 1337 — iTerm2 multi-purpose channel.
     //   ESC ] 1337 ; File=<params>:<base64>      → inline image
     //   ESC ] 1337 ; SetUserVar=<NAME>=<base64>  → user-var (WezTerm/iTerm2)
@@ -1479,47 +1208,10 @@ void TerminalGrid::handleOsc(const std::string &payload, bool truncated) {
     // Cheap prefix peek avoids running the image-decode path on user-var traffic
     // and vice versa.
     else if (payload.compare(0, 5, "1337;") == 0) {
-        if (payload.compare(5, 11, "SetUserVar=") == 0 && m_userVarCallback) {
-            // Format: SetUserVar=NAME=<base64-value>
-            std::string rest = payload.substr(16);  // strip "1337;SetUserVar="
-            size_t eq = rest.find('=');
-            if (eq != std::string::npos) {
-                std::string name = rest.substr(0, eq);
-                std::string b64  = rest.substr(eq + 1);
-                // Reject empty / overlong names. iTerm2 caps NAME to identifier-
-                // ish; we match that pragmatically (≤128 chars, non-empty).
-                if (!name.empty() && name.size() <= 128) {
-                    constexpr int kMaxUserVarBytes = 4096;
-                    // ANTS-1655 — bound the base64 input BEFORE decoding so a
-                    // hostile multi-MB payload can't force a ~7.5 MB transient
-                    // allocation only to be truncated to 4 KiB. base64 inflates
-                    // 4:3, so 4 KiB of value needs ≤ ~5.5 KiB of base64; the
-                    // small slack covers padding.
-                    constexpr int kMaxUserVarB64 = (kMaxUserVarBytes / 3 + 1) * 4 + 4;
-                    if (b64.size() > static_cast<size_t>(kMaxUserVarB64))
-                        b64.resize(kMaxUserVarB64);
-                    // Per-terminal rolling 60s write quota mirroring OSC 52 —
-                    // bounds drip-spam of the user-var surface. ANTS-1655.
-                    RateWindow &quota = m_quotas.userVar;
-                    quota.roll(QDateTime::currentMSecsSinceEpoch(), 60'000);
-                    if (quota.count >= USERVAR_MAX_WRITES_PER_MIN) return;
-                    quota.count += 1;
-                    // Lenient decode, unlike OSC 52 and the image paths: the
-                    // cut above can split the text mid-group, and invalid
-                    // bytes are skipped rather than refusing the value.
-                    QByteArray decoded = QByteArray::fromBase64(
-                        QByteArray::fromRawData(b64.data(), static_cast<int>(b64.size())));
-                    // Cap decoded value at 4 KiB — this is a status payload, not
-                    // a transport. Anything larger is hostile or buggy.
-                    if (decoded.size() > kMaxUserVarBytes)
-                        decoded.truncate(kMaxUserVarBytes);
-                    m_userVarCallback(QString::fromUtf8(name.c_str(), static_cast<int>(name.size())),
-                                       QString::fromUtf8(decoded));
-                }
-            }
-        } else {
+        if (payload.compare(5, 11, "SetUserVar=") == 0 && m_userVarCallback)
+            oscSetUserVar(payload.substr(16));  // strip "1337;SetUserVar="
+        else
             handleOscImage(payload);
-        }
     }
     // OSC 9;4 — ConEmu / Microsoft Terminal progress reporting
     // Spec: https://learn.microsoft.com/en-us/windows/terminal/tutorials/progress-bar-sequences
@@ -1532,76 +1224,412 @@ void TerminalGrid::handleOsc(const std::string &payload, bool truncated) {
     // landed in the notification fall-through branch with body "4".
     // The byte after `4` must be `;` OR end-of-payload — anything
     // else (`9;42`, `9;4Hello`) is a notification.
-    else if (oscNum == "9" && semi != std::string::npos &&
+    else if (oscNum == "9" && hasArg &&
              payload.size() >= semi + 2 &&
              payload[semi + 1] == '4' &&
-             (payload.size() == semi + 2 || payload[semi + 2] == ';')) {
-        std::string rest = (payload.size() > semi + 2)
-                               ? payload.substr(semi + 3)
-                               : std::string{};
-        size_t semi2 = rest.find(';');
-        int stateNum = 0;
-        int percent = 0;
-        if (!rest.empty()) {
-            try {
-                stateNum = std::stoi(semi2 == std::string::npos ? rest : rest.substr(0, semi2));
-                if (semi2 != std::string::npos) {
-                    percent = std::stoi(rest.substr(semi2 + 1));
-                }
-            } catch (...) {
-                DBGLOG("OSC 9;4 progress parse failed: '%s'", rest.c_str());
-                return;  // malformed — ignore
-            }
-        }
-        if (stateNum < 0 || stateNum > 4) return;
-        percent = std::clamp(percent, 0, 100);
-        m_progressState = static_cast<ProgressState>(stateNum);
-        m_progressValue = (stateNum == 0 || stateNum == 3) ? 0 : percent;
-        if (m_progressCallback) m_progressCallback(m_progressState, m_progressValue);
-    }
+             (payload.size() == semi + 2 || payload[semi + 2] == ';'))
+        oscProgress(payload.size() > semi + 2 ? payload.substr(semi + 3) : std::string{});
     // OSC 9 — Desktop notification (body only, iTerm2/Ghostty style)
-    //
-    // The VT parser caps OSC payloads at 10MB (kMaxStringBytes in vtparser.cpp) to cover
-    // inline-image escape sequences. Notifications are short by nature; a
-    // multi-MB body here is either a mistake or an attempt to spam the
-    // freedesktop notification daemon. Clamp aggressively before forwarding.
-    else if (oscNum == "9" && semi != std::string::npos && m_notifyCallback) {
-        // ConEmu's other subcommands, 1 to 12 then `;` or the end (9;9 is
-        // its cwd report), are not messages. `9;42` still is.
-        const size_t numEnd = payload.find_first_not_of("0123456789", semi + 1);
-        const size_t digits = (numEnd == std::string::npos ? payload.size() : numEnd) - semi - 1;
-        if (digits >= 1 && digits <= 2 &&
-            (numEnd == std::string::npos || payload[numEnd] == ';')) {
-            const int sub = std::stoi(payload.substr(semi + 1, digits));
-            if (sub >= 1 && sub <= 12) return;
-        }
-        if (!takeNotifyQuota()) return;
-        constexpr int kMaxNotifyBody = 1024;
-        QString body = stripC1Controls(QString::fromUtf8(payload.c_str() + semi + 1).left(kMaxNotifyBody));
-        m_notifyCallback(QString(), body);
-    }
+    else if (oscNum == "9" && hasArg && m_notifyCallback)
+        oscNotify(payload.substr(semi + 1));
     // ANTS-7239 — OSC 22: the mouse pointer shape. No ';' is an empty name.
     else if (oscNum == "22") {
         setPointerShapeFromOsc(semi == std::string::npos
             ? std::string_view{} : std::string_view(payload).substr(semi + 1));
     }
     // OSC 777 — Desktop notification (notify;title;body, foot/Ghostty/WezTerm style)
-    else if (oscNum == "777" && semi != std::string::npos && m_notifyCallback) {
-        constexpr int kMaxNotifyTitle = 256;
-        constexpr int kMaxNotifyBody = 1024;
-        std::string rest = payload.substr(semi + 1);
-        // Format: notify;title;body
-        if (rest.compare(0, 7, "notify;") == 0) {
-            if (!takeNotifyQuota()) return;
-            rest = rest.substr(7);
-            size_t semi2 = rest.find(';');
-            if (semi2 != std::string::npos) {
-                QString title = stripC1Controls(QString::fromUtf8(rest.c_str(), static_cast<int>(semi2)).left(kMaxNotifyTitle));
-                QString body = stripC1Controls(QString::fromUtf8(rest.c_str() + semi2 + 1).left(kMaxNotifyBody));
-                m_notifyCallback(title, body);
-            } else {
-                m_notifyCallback(QString(), stripC1Controls(QString::fromUtf8(rest.c_str()).left(kMaxNotifyBody)));
+    else if (oscNum == "777" && hasArg && m_notifyCallback)
+        oscNotify777(payload.substr(semi + 1));
+}
+
+// OSC 0 / 2 — the window title, control characters stripped.
+void TerminalGrid::oscSetTitle(const char *utf8) {
+    QString title = QString::fromUtf8(utf8);
+    QString sanitized;
+    sanitized.reserve(title.size());
+    for (const QChar &ch : title) {
+        const ushort u = ch.unicode();
+        // Strip C0 (< 0x20), DEL (0x7F) and — ANTS-1667 — C1 controls
+        // (0x80–0x9F), which would otherwise reach the window-manager
+        // title surface as raw control bytes.
+        if (u >= 0x20 && u != 0x7F && !(u >= 0x80 && u <= 0x9F))
+            sanitized += ch;
+    }
+    // ANTS-4456 — through setTitle, which owns the length bound, so
+    // this ingress and the session-restore path cannot drift apart.
+    setTitle(sanitized);
+}
+
+// OSC 10/11/12 — default fg/bg/cursor color query (xterm convention).
+// Apps (delta, neovim, bat, lazygit, fzf, jj, …) use the query form to
+// auto-detect dark vs light theme without relying on COLORFGBG, which is
+// unreliable across terminals. Only the query form ("?") is handled; we
+// deliberately ignore the set form since the default fg/bg/cursor are
+// theme-driven and writable by any in-terminal process would be a theme
+// injection vector. Response: OSC <num> ; rgb:RRRR/GGGG/BBBB ST (16-bit
+// per channel, xterm format).
+void TerminalGrid::oscReplyDefaultColour(const std::string &oscNum) {
+    QColor c;
+    // NOLINTNEXTLINE(bugprone-branch-clone): deliberate
+    if (oscNum == "10")      c = m_defaultFg;
+    else if (oscNum == "11") c = m_defaultBg;
+    else                     c = m_defaultFg;  // OSC 12: fall back to fg (grid has no separate cursor color)
+    if (c.isValid() && m_responseCallback) {
+        char buf[64];
+        std::snprintf(buf, sizeof(buf),
+                      "\x1B]%s;rgb:%04x/%04x/%04x\x1B\\",
+                      oscNum.c_str(),
+                      c.red()   * 0x0101,
+                      c.green() * 0x0101,
+                      c.blue()  * 0x0101);
+        sendQueryResponse(buf);
+    }
+}
+
+// OSC 52 — Clipboard access: OSC 52 ; selection ; base64-data ST. `rest` is
+// what follows "52;".
+void TerminalGrid::oscClipboard(const std::string &rest) {
+    size_t semi2 = rest.find(';');
+    if (semi2 != std::string::npos) {
+        // ANTS-1201 — collapse the multi-char selection field
+        // (per xterm: any of c=clipboard, p=primary, s=select,
+        // q=cut-buffer-0, 0-7=cut-buffers, plus combinations like
+        // `s0`) down to a single shipping char {'c','p'}: the
+        // widget routes it to QClipboard::Clipboard or
+        // QClipboard::Selection. Empty selection per xterm spec
+        // defaults to `s0` (=primary); we follow modern OSC52
+        // implementations (xterm.js, kitty) and default to
+        // clipboard ('c') instead — primary's middle-click paste
+        // behaviour surprises users who didn't explicitly request
+        // it.
+        const std::string selectionField = rest.substr(0, semi2);
+        char selChar = 'c';
+        for (char s : selectionField) {
+            if (s == 'p' || s == 's') { selChar = 'p'; break; }
+            if (s == 'c') { selChar = 'c'; break; }
+        }
+        std::string b64 = rest.substr(semi2 + 1);
+        if (b64 == "?") {
+            // Query — not supported for security (terminal exfil vector)
+        } else {
+            // Cap clipboard writes at 1MB decoded (base64 expands ~4/3, so
+            // ~1.33MB encoded). Larger pastes are almost certainly abuse;
+            // real user copy operations are well below this.
+            constexpr int kMaxClipboardBytes = 1 * 1024 * 1024;
+            if (b64.size() > static_cast<size_t>(kMaxClipboardBytes) * 4 / 3 + 16) {
+                // Silently drop oversized payload
+                return;
             }
+            // Strict decode: malformed base64 decodes to nothing rather
+            // than writing corrupt bytes to the clipboard.
+            // indie-review-2026-05-21.
+            QByteArray decoded = inlineimage::decodeBase64Strict(b64);
+            if (decoded.size() > kMaxClipboardBytes) {
+                return;
+            }
+            if (!decoded.isEmpty()) {
+                // Per-terminal rolling 60s write quota (independent of the
+                // per-string cap). Protects against drip-feed exfiltration
+                // and against runaway programs. Silently drop once the
+                // window's budget is exhausted.
+                RateWindow &quota = m_quotas.osc52;
+                quota.roll(QDateTime::currentMSecsSinceEpoch(), 60'000);
+                if (quota.count >= OSC52_MAX_WRITES_PER_MIN) return;
+                if (quota.bytes + decoded.size() > OSC52_MAX_BYTES_PER_MIN) return;
+                quota.count += 1;
+                quota.bytes += decoded.size();
+
+                // ANTS-1739 — emit clipboard set on the DEDICATED
+                // clipboard channel, never the PTY response callback.
+                // selChar is 'c' (system clipboard) or 'p' (primary/
+                // X11 selection); the widget maps it to
+                // QClipboard::Clipboard / QClipboard::Selection.
+                // (Pre-fix this muxed through m_responseCallback
+                // behind a "\0OSC52:" sentinel — see header rationale.)
+                if (m_clipboardCallback) {
+                    m_clipboardCallback(
+                        std::string(decoded.constData(), decoded.size()),
+                        selChar);
+                }
+            }
+        }
+    }
+}
+
+// OSC 133 — Shell integration: OSC 133 ; A/B/C/D [ ; key=value ]* ST
+//
+// 0.7.0: parse extends from the legacy `OSC 133;<marker>[;<exitCode>]`
+// form to also accept trailing `key=value` params separated by ';'.
+// Recognised params: `aid=<promptId>` and `ahmac=<hex>` (HMAC-SHA256
+// over the canonical message — see verifyOsc133Hmac). With a key
+// (osc133KeyFromSetup), missing/invalid HMACs cause the marker to be
+// dropped so printed output can't forge prompt regions or exit codes.
+// Without one the legacy permissive behaviour is unchanged.
+//
+// `rest` is what follows "133;": the marker letter first.
+void TerminalGrid::oscShellIntegration(const std::string &rest) {
+    const char marker = rest[0];
+    // ANTS-1209 — bound the marker set BEFORE the HMAC verifier
+    // path runs. With m_osc133Key set, every received `OSC 133;X;...`
+    // triggers a SHA-256 verification round; an attacker can pin
+    // a parse-thread CPU by spamming markers we don't recognize
+    // (`OSC 133;Z;ahmac=<hex>` repeats). Drop early — only A/B/C/D
+    // are spec'd, and unknown markers fall through with no useful
+    // side effect anyway.
+    if (marker != 'A' && marker != 'B' && marker != 'C' && marker != 'D') {
+        return;
+    }
+
+    // Split rest on ';'. parts[0] = marker letter (single char),
+    // parts[1] (D only) = exit code, then any key=value pairs.
+    std::vector<std::string> parts;
+    {
+        size_t pos = 0;
+        while (pos <= rest.size()) {
+            size_t next = rest.find(';', pos);
+            if (next == std::string::npos) {
+                parts.emplace_back(rest.substr(pos));
+                break;
+            }
+            parts.emplace_back(rest.substr(pos, next - pos));
+            pos = next + 1;
+        }
+    }
+
+    std::string promptId;
+    std::string providedHmacHex;
+    std::string exitCodeStr;
+    // For D, parts[1] is the bare exit code (legacy positional form).
+    // Trailing key=value pairs start at parts[2] for D, parts[1] for A/B/C.
+    const size_t kvStart = (marker == 'D' && parts.size() >= 2) ? 2 : 1;
+    if (marker == 'D' && parts.size() >= 2) exitCodeStr = parts[1];
+    for (size_t i = kvStart; i < parts.size(); ++i) {
+        const std::string &p = parts[i];
+        const size_t eq = p.find('=');
+        if (eq == std::string::npos) continue;
+        std::string k = p.substr(0, eq);
+        std::string v = p.substr(eq + 1);
+        if (k == "aid") promptId = v;
+        else if (k == "ahmac") providedHmacHex = v;
+    }
+
+    // Verify before mutating any state. On failure: increment the
+    // forgery counter, fire the throttled callback, and return without
+    // touching m_promptRegions / m_lastExitCode / callbacks. The
+    // forging process must not be able to side-effect the UI even
+    // partially.
+    if (!verifyOsc133Hmac(marker, promptId, exitCodeStr, providedHmacHex)) {
+        ++m_osc133ForgeryCount;
+        const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+        if (m_osc133ForgeryCallback &&
+            (m_osc133LastForgeryNotifyMs == 0 ||
+             nowMs - m_osc133LastForgeryNotifyMs >= OSC133_FORGERY_COOLDOWN_MS)) {
+            m_osc133LastForgeryNotifyMs = nowMs;
+            m_osc133ForgeryCallback(m_osc133ForgeryCount);
+        }
+        DBGLOG("OSC 133 HMAC verification failed: marker=%c aid='%s' ahmac='%s'",
+               marker, promptId.c_str(), providedHmacHex.c_str());
+        return;
+    }
+
+    // zsh PROMPT_SP-style guard: if the previous command's last
+    // output didn't end with a newline, the prompt would render
+    // partway through the last output line (e.g. `cat file.json`
+    // whose tail is `}` with no trailing newline — the next
+    // `$ ` prompt appears right after the `}`). Nudge the cursor
+    // to column 0 of the next line before recording the prompt
+    // region so the prompt always starts on its own line. User
+    // report 2026-04-20. zsh does this shell-side via its
+    // PROMPT_SP option; bash / fish don't, but they all emit
+    // OSC 133 A at prompt-start when shell integration is
+    // installed, so the terminal can do it instead.
+    if (marker == 'A' && m_cursorCol > 0) {
+        carriageReturn();
+        newLine();
+    }
+    // ANTS-5029 — settle pending eviction before `globalLine` is compared
+    // with, or written beside, the stored regions' line numbers.
+    applyPromptRegionShift();
+    const int globalLine = static_cast<int>(m_scrollback.size()) + m_cursorRow;
+    switch (marker) {
+    case 'A': // Prompt start
+        m_shellIntegState = 'A';
+        // ANTS-7239 — the program that set a pointer shape has ended.
+        m_pointerShape.reset();
+        m_promptRegions.push_back({.startLine = globalLine,
+                                   .endLine = globalLine,
+                                   .id = m_nextPromptRegionId++});
+        break;
+    case 'B': // Command start (end of prompt)
+        m_shellIntegState = 'B';
+        if (!m_promptRegions.empty()) {
+            m_promptRegions.back().endLine = globalLine;
+            m_promptRegions.back().commandStartMs = QDateTime::currentMSecsSinceEpoch();
+            // Record the cursor column at B fire — this is where the PS1
+            // ends and the user's command text begins on the prompt line.
+            // Block UI uses this to extract just the command (strip PS1).
+            m_promptRegions.back().commandStartCol = m_cursorCol;
+        }
+        break;
+    case 'C': // Command output start
+        m_shellIntegState = 'C';
+        if (!m_promptRegions.empty()) {
+            m_promptRegions.back().hasOutput = true;
+            m_promptRegions.back().outputStartLine = globalLine;
+        }
+        m_commandOutputStart = globalLine;
+        break;
+    case 'D': { // Command finished
+        m_shellIntegState = 0;
+        qint64 endMs = QDateTime::currentMSecsSinceEpoch();
+        qint64 durationMs = 0;
+        if (!m_promptRegions.empty()) {
+            m_promptRegions.back().commandEndMs = endMs;
+            qint64 startMs = m_promptRegions.back().commandStartMs;
+            // ANTS-5077 — wall-clock stamps; clamp a backwards clock step.
+            if (startMs > 0) durationMs = qMax<qint64>(0, endMs - startMs);
+        }
+        // ANTS-7083 — a D with no code, or one that does not parse, means
+        // the status is unknown, as other terminals read it (Windows
+        // Terminal sends a bare D when no command ran): no pass/fail mark
+        // and no exit number. m_lastExitCode stays 0 so readers that only
+        // act on a failure stay quiet.
+        m_lastExitCode = 0;
+        m_lastExitCodeKnown = false;
+        if (!exitCodeStr.empty()) {
+            try {
+                m_lastExitCode = std::stoi(exitCodeStr);
+                m_lastExitCodeKnown = true;
+            } catch (...) {
+                DBGLOG("OSC 133 D exit-code parse failed: '%s'", exitCodeStr.c_str());
+            }
+        }
+        // Record the exit code on the closing region (0.7.0 block UI reads
+        // region.exitCode directly so it can paint per-block pass/fail
+        // indicators without relying on the grid-global most-recent value).
+        if (!m_promptRegions.empty()) {
+            m_promptRegions.back().exitCode = m_lastExitCode;
+            m_promptRegions.back().exitCodeKnown = m_lastExitCodeKnown;
+        }
+        // Notify consumers (TerminalWidget → MainWindow → PluginManager
+        // command_finished event). Fires after exit code is parsed so the
+        // payload is complete.
+        if (m_commandFinishedCallback)
+            m_commandFinishedCallback(m_lastExitCode, durationMs);
+        break;
+    }
+    default: break;  // unhandled: ignored, as xterm does
+    }
+    // ANTS-4272 — after the state change, so a plugin sees the marker the
+    // grid has already applied. A forged marker returned above.
+    if (m_promptMarkerCallback)
+        m_promptMarkerCallback(marker, marker == 'D' ? m_lastExitCode : 0);
+    // Cap stored prompt regions
+    while (static_cast<int>(m_promptRegions.size()) > MAX_PROMPT_REGIONS)
+        m_promptRegions.erase(m_promptRegions.begin());
+}
+
+// OSC 1337 ; SetUserVar=<NAME>=<base64> — a user variable (WezTerm/iTerm2).
+// `rest` is what follows "SetUserVar=".
+void TerminalGrid::oscSetUserVar(const std::string &rest) {
+    size_t eq = rest.find('=');
+    if (eq != std::string::npos) {
+        std::string name = rest.substr(0, eq);
+        std::string b64  = rest.substr(eq + 1);
+        // Reject empty / overlong names. iTerm2 caps NAME to identifier-
+        // ish; we match that pragmatically (≤128 chars, non-empty).
+        if (!name.empty() && name.size() <= 128) {
+            constexpr int kMaxUserVarBytes = 4096;
+            // ANTS-1655 — bound the base64 input BEFORE decoding so a
+            // hostile multi-MB payload can't force a ~7.5 MB transient
+            // allocation only to be truncated to 4 KiB. base64 inflates
+            // 4:3, so 4 KiB of value needs ≤ ~5.5 KiB of base64; the
+            // small slack covers padding.
+            constexpr int kMaxUserVarB64 = (kMaxUserVarBytes / 3 + 1) * 4 + 4;
+            if (b64.size() > static_cast<size_t>(kMaxUserVarB64))
+                b64.resize(kMaxUserVarB64);
+            // Per-terminal rolling 60s write quota mirroring OSC 52 —
+            // bounds drip-spam of the user-var surface. ANTS-1655.
+            RateWindow &quota = m_quotas.userVar;
+            quota.roll(QDateTime::currentMSecsSinceEpoch(), 60'000);
+            if (quota.count >= USERVAR_MAX_WRITES_PER_MIN) return;
+            quota.count += 1;
+            // Lenient decode, unlike OSC 52 and the image paths: the
+            // cut above can split the text mid-group, and invalid
+            // bytes are skipped rather than refusing the value.
+            QByteArray decoded = QByteArray::fromBase64(
+                QByteArray::fromRawData(b64.data(), static_cast<int>(b64.size())));
+            // Cap decoded value at 4 KiB — this is a status payload, not
+            // a transport. Anything larger is hostile or buggy.
+            if (decoded.size() > kMaxUserVarBytes)
+                decoded.truncate(kMaxUserVarBytes);
+            m_userVarCallback(QString::fromUtf8(name.c_str(), static_cast<int>(name.size())),
+                               QString::fromUtf8(decoded));
+        }
+    }
+}
+
+// OSC 9;4 — progress. `rest` is "<state>[;<percent>]", or empty for the
+// bare "9;4" that removes progress.
+void TerminalGrid::oscProgress(const std::string &rest) {
+    size_t semi2 = rest.find(';');
+    int stateNum = 0;
+    int percent = 0;
+    if (!rest.empty()) {
+        try {
+            stateNum = std::stoi(semi2 == std::string::npos ? rest : rest.substr(0, semi2));
+            if (semi2 != std::string::npos) {
+                percent = std::stoi(rest.substr(semi2 + 1));
+            }
+        } catch (...) {
+            DBGLOG("OSC 9;4 progress parse failed: '%s'", rest.c_str());
+            return;  // malformed — ignore
+        }
+    }
+    if (stateNum < 0 || stateNum > 4) return;
+    percent = std::clamp(percent, 0, 100);
+    m_progressState = static_cast<ProgressState>(stateNum);
+    m_progressValue = (stateNum == 0 || stateNum == 3) ? 0 : percent;
+    if (m_progressCallback) m_progressCallback(m_progressState, m_progressValue);
+}
+
+// OSC 9 — Desktop notification. `text` is what follows "9;".
+//
+// The VT parser caps OSC payloads at 10MB (kMaxStringBytes in vtparser.cpp) to cover
+// inline-image escape sequences. Notifications are short by nature; a
+// multi-MB body here is either a mistake or an attempt to spam the
+// freedesktop notification daemon. Clamp aggressively before forwarding.
+void TerminalGrid::oscNotify(const std::string &text) {
+    // ConEmu's other subcommands, 1 to 12 then `;` or the end (9;9 is
+    // its cwd report), are not messages. `9;42` still is.
+    const size_t numEnd = text.find_first_not_of("0123456789");
+    const size_t digits = numEnd == std::string::npos ? text.size() : numEnd;
+    if (digits >= 1 && digits <= 2 &&
+        (numEnd == std::string::npos || text[numEnd] == ';')) {
+        const int sub = std::stoi(text.substr(0, digits));
+        if (sub >= 1 && sub <= 12) return;
+    }
+    if (!takeNotifyQuota()) return;
+    constexpr int kMaxNotifyBody = 1024;
+    QString body = stripC1Controls(QString::fromUtf8(text.c_str()).left(kMaxNotifyBody));
+    m_notifyCallback(QString(), body);
+}
+
+// OSC 777 — Desktop notification. `rest` is what follows "777;":
+// notify;title;body.
+void TerminalGrid::oscNotify777(std::string rest) {
+    constexpr int kMaxNotifyTitle = 256;
+    constexpr int kMaxNotifyBody = 1024;
+    if (rest.compare(0, 7, "notify;") == 0) {
+        if (!takeNotifyQuota()) return;
+        rest = rest.substr(7);
+        size_t semi2 = rest.find(';');
+        if (semi2 != std::string::npos) {
+            QString title = stripC1Controls(QString::fromUtf8(rest.c_str(), static_cast<int>(semi2)).left(kMaxNotifyTitle));
+            QString body = stripC1Controls(QString::fromUtf8(rest.c_str() + semi2 + 1).left(kMaxNotifyBody));
+            m_notifyCallback(title, body);
+        } else {
+            m_notifyCallback(QString(), stripC1Controls(QString::fromUtf8(rest.c_str()).left(kMaxNotifyBody)));
         }
     }
 }

@@ -770,6 +770,15 @@ private:
     void handleEsc(const VtAction &a);
     void handleOsc(const std::string &payload, bool truncated = false);
     void handleOsc8(const std::string &rest);  // OSC 8 hyperlink open/close
+    // handleOsc's families, one function each (ANTS-7086).
+    void oscSetTitle(const char *utf8);                     // OSC 0 / 2
+    void oscReplyDefaultColour(const std::string &oscNum);  // OSC 10 / 11 / 12 query
+    void oscClipboard(const std::string &rest);             // OSC 52
+    void oscShellIntegration(const std::string &rest);      // OSC 133
+    void oscSetUserVar(const std::string &rest);            // OSC 1337 SetUserVar
+    void oscProgress(const std::string &rest);              // OSC 9;4
+    void oscNotify(const std::string &text);                // OSC 9
+    void oscNotify777(std::string rest);                    // OSC 777
     void handleDcs(const std::string &payload, bool truncated = false);  // Sixel graphics and DECRQSS
     void handleApc(const std::string &payload, bool truncated = false);  // Kitty graphics
 
