@@ -109,6 +109,10 @@ Python.
     on a file that can be large.
   - In a helper with several commands, import a heavy library such as
     `numpy`, `torch` or `PIL` inside the function that needs it.
+  - A script you may not edit: on Python 3.13 or later,
+    `PYTHON_CPU_COUNT=4` in its environment makes `os.cpu_count()`
+    return 4. Earlier versions ignore it. Ubuntu 24.04 ships 3.12, so its
+    CI and `act` runners need a newer Python set up first.
 
 ## Tests
 
