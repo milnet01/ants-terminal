@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7876 -->
+<!-- ants-roadmap-id-high-water: ANTS=7877 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -125660,6 +125660,13 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Hot reload: the wrapper re-reads itself each launch; no restart.
   **Layman:** Opening several Claude Code tabs at once should check for an update once, not once per tab.
   Kind: enhancement.
+  Source: Hearth-peer-2026-12-07.
+
+- 📋 [ANTS-7877] **Ants starts Claude Code with a fixed session name (-n <project slug>), so peers can still message a session after a restart.**
+  Requested by Hearth 2026-12-07 (SendMessage, which says the owner approved it). The owner /exits and starts a fresh session after each run; each start gets a new default name (e.g. hearth-6c), so peers lose the direct SendMessage route and fall back to the inbox. claude --help: "-n, --name <name>  Set a display name for this session". Shape: MainWindow::claudeLaunch adds -n <export_slug> unless the args already carry -n/--name; consider the claude update wrapper too, which covers a typed "claude" (claudeLaunch only covers the Projects dialog and the audit launch). Open points: a second session in the same project would share the name (suffix only the second?); --resume/--continue should probably keep the session's own name. Test with two sessions first that a fresh start under the same -n keeps peers' messages arriving; the docs do not say so.
+  Hot reload: a launch-command change; the next session started from a relaunched terminal gets it. The wrapper half re-reads itself each launch.
+  **Layman:** Sessions Ants starts keep the same name each time, so other sessions can still message them after a restart.
+  Kind: feature.
   Source: Hearth-peer-2026-12-07.
 
 ### 🐛 Claude Code UX — Task List dialog stale across sessions (user report 2026-05-07)
