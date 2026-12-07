@@ -1073,22 +1073,8 @@ TEST(Ants2056, StalenessSignalWiredInHandler) {
 // called `-NARROW`, used to be tagged single_file by the classifier while the
 // picker already counted it narrow.
 TEST(Ants6956, UpperCaseNarrowSuffixClassifiesNarrow) {
-    QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
-    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
-    ASSERT_TRUE(QDir(root).mkpath(QStringLiteral(".audit_cache")));
-    QFile f(root + QStringLiteral("/.audit_cache/cppcheck-ozone-NARROW.xml"));
-    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-    f.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-            "<results version=\"2\"><cppcheck version=\"2.13.0\"/><errors>\n"
-            "<error id=\"uninitMemberVar\" severity=\"error\" msg=\"m\" verbose=\"m\">"
-            "<location file=\"src/foo.cpp\" line=\"42\" column=\"5\"/></error>\n"
-            "</errors></results>\n");
-    f.close();
-
-    QJsonObject req;
-    req[QStringLiteral("caller_cwd")] = root;
-    RemoteControl rc(nullptr);
-    const QJsonObject env = rc.cmdLastAuditSummary(req).object();
+    const QJsonObject env = lasOverCppcheck({QStringLiteral("src/foo.cpp")}, {},
+                                            QStringLiteral("cppcheck-ozone-NARROW.xml"));
     ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(env).toJson().toStdString();
     EXPECT_EQ(env.value(QStringLiteral("scope")).toString(), QStringLiteral("narrow"))
