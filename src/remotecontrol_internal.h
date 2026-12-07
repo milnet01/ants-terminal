@@ -559,8 +559,10 @@ QString resolveRootCanonical(const ants::RootProvider *roots, const QJsonObject 
 // else resolveRootCanonical(roots, req). Empty when neither resolves. The doc
 // verbs and file_outline, read_log, read_region(s), apply_edits and
 // codebase_index use it. mutation_probe and build_target_for do not: ~/.claude
-// has nothing to build. workspace_search, cited_by and co_change_family
-// resolve their roots their own way.
+// has nothing to build. workspace_search and cited_by use rcSearchRoot
+// (remotecontrol_workspace.cpp), which takes caller_cwd as given and names the
+// raw root in its refusal; co_change_family and find_sources canonicalise
+// caller_cwd alone and take no sentinel.
 QString resolveRootOrGlobal(const ants::RootProvider *roots, const QJsonObject &req);
 // `ownerDir` (ANTS-4882, optional) receives the directory the roadmap was found
 // under — the project root the store is keyed on. Cleared when nothing is found.

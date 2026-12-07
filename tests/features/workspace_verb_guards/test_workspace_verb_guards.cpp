@@ -3,6 +3,7 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QString>
 
 #include <gtest/gtest.h>
@@ -59,4 +60,46 @@ TEST(WorkspaceVerbGuards, FileOutlineCapsPaths) {
     ASSERT_FALSE(b.isEmpty());
     EXPECT_TRUE(b.contains(QStringLiteral("paths.size() > kMaxOutlinePaths")))
         << "file_outline's paths array has no count cap";
+}
+
+// INV-4 (ANTS-7468) — apply_edits' spelling lists, the rg output-cap choice,
+// the rg argv head, the search-root resolution and the ANTS-5110 guard each
+// have one home, and every former copy calls it.
+TEST(WorkspaceVerbGuards, Ants7468FoldedCopiesHaveOneHome) {
+    const QString src = source();
+    ASSERT_FALSE(src.isEmpty());
+    const auto count = [&src](const char *s) { return src.count(QString::fromUtf8(s)); };
+
+    // F316 — each spelling of `old` and `new` is written once, in its list.
+    for (const char *key : {"\"old_string\"", "\"old_text\"", "\"new_string\"", "\"new_text\""})
+        EXPECT_EQ(count(key), 1) << key << " is spelled out more than once";
+
+    // F327 — one cap choice, passed by all three rcRunRg callers.
+    EXPECT_EQ(count(": kRgStdoutCapBytes"), 1) << "the rg output cap is chosen in more than one place";
+    EXPECT_EQ(count("rcRgStdoutCap(m_rgStdoutCapOverride)"), 3);
+    EXPECT_EQ(count("m_rgStdoutCapOverride"), 3) << "a caller reads the override without rcRgStdoutCap";
+    // F327 — one rg argv head, used by all three.
+    EXPECT_EQ(count("QStringLiteral(\"--json\")"), 1) << "the rg argv head is built in more than one place";
+    EXPECT_EQ(count("QStringLiteral(\"--threads\")"), 1);
+    EXPECT_EQ(count("rcRgJsonArgv(RgNoHeading::"), 3);
+
+    // F318 — workspace_search and cited_by share one root resolution.
+    EXPECT_EQ(count("expandGlobalConfigSentinel("), 1) << "the sentinel root is resolved in more than one place";
+    for (const char *sig : {"QJsonDocument RemoteControl::cmdWorkspaceSearch(",
+                            "QJsonDocument RemoteControl::cmdCitedBy("})
+        EXPECT_TRUE(body(QString::fromUtf8(sig)).contains(QStringLiteral("rcSearchRoot(m_roots, req,")))
+            << sig << " does not resolve its root through rcSearchRoot";
+
+    // F328 — one not-a-regular-file test and one message; every site calls them.
+    EXPECT_EQ(src.count(QRegularExpression(QStringLiteral(R"(!QFileInfo\([^)]*\)\.isFile\(\))"))), 1)
+        << "the ANTS-5110 guard is written out in more than one place";
+    EXPECT_EQ(count("is not a regular file\")"), 1) << "the ANTS-5110 message is written in more than one place";
+    for (const char *sig : {"QJsonObject outlineOneFile(",
+                            "std::optional<QJsonDocument> MutationBatch::recoverAndReadBaselines(",
+                            "QJsonDocument RemoteControl::cmdReadLog(",
+                            "QJsonDocument RemoteControl::cmdReadRegion(",
+                            "QJsonDocument RemoteControl::cmdApplyEdits(",
+                            "QJsonDocument RemoteControl::cmdBuildTargetFor("})
+        EXPECT_TRUE(body(QString::fromUtf8(sig)).contains(QStringLiteral("rcNotRegularFile(")))
+            << sig << " does not guard through rcNotRegularFile";
 }

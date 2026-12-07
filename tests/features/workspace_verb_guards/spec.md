@@ -12,6 +12,16 @@ does for `path`.
 **INV-3 — file_outline caps `paths`.** `cmdFileOutline` refuses a `paths`
 array longer than `kMaxOutlinePaths` with `bad_args`.
 
+**INV-4 — each shared piece of the workspace verbs has one home** (ANTS-7468).
+apply_edits' spellings of `old` and `new` are each written once, in
+`kApplyEditsOldKeys` and `kApplyEditsNewKeys`. The rg output cap is chosen in
+`rcRgStdoutCap` and the rg argv head built in `rcRgJsonArgv`, for
+workspace_search, cited_by and co_change_family. workspace_search and cited_by
+resolve their root through `rcSearchRoot`. The ANTS-5110 not-a-regular-file
+test is `rcNotRegularFile` and its refusal `rcNotRegularFileRefusal`, called
+by file_outline, mutation_probe, read_log, read_region, apply_edits and
+build_target_for.
+
 ## Rationale
 
 The ANTS-5096 performance pass found all three. A truncating write that failed
@@ -22,8 +32,10 @@ any number of files on the single MCP worker.
 ## Test surface
 
 `test_workspace_verb_guards.cpp` reads `src/remotecontrol_workspace.cpp`
-(located from the test's own path) and checks the three function bodies.
+(located from the test's own path) and checks the function bodies, and for INV-4 the counts of each folded
+copy.
 
 ## Regression history
 
 - **ANTS-5096:** the three defects above. Locked by this spec.
+- **ANTS-7468:** INV-4. Each piece had two to six hand-kept copies.

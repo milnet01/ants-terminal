@@ -255,6 +255,79 @@ constexpr int kRgStartWaitMs = 500;
 // every terminal tab.
 constexpr qint64 kRgStdoutCapBytes = qint64(64) * 1024 * 1024;
 
+// ANTS-7468 — the output ceiling for one rg run: the test seam's override
+// (RemoteControl::setRgStdoutCapOverride) when set, else kRgStdoutCapBytes.
+qint64 rcRgStdoutCap(qint64 overrideBytes) {
+    return overrideBytes > 0 ? overrideBytes : kRgStdoutCapBytes;
+}
+
+// ANTS-7468 — the head of every rg argv: JSON events with line numbers, at
+// workspace_search's thread cap. co_change_family has never passed
+// --no-heading (rg ignores it under --json), so it asks to omit it and its
+// argv stays as it was.
+enum class RgNoHeading { Pass, Omit };
+QStringList rcRgJsonArgv(RgNoHeading noHeading) {
+    // ANTS-1248-INV-3: shell-less argv. Every flag is a separate QString in
+    // the argv list; rcRunRg() starts rg with the two-argument start()
+    // overload and no shell.
+    QStringList argv{QStringLiteral("--json")};
+    if (noHeading == RgNoHeading::Pass) argv << QStringLiteral("--no-heading");
+    // ANTS-5530 — no --max-columns: rg ignores it under --json. A row is
+    // bounded by its caller's own clip, and the scan by kRgStdoutCapBytes.
+    argv << QStringLiteral("--line-number")
+         << QStringLiteral("--threads") << QString::number(kWorkspaceSearchThreads);
+    return argv;
+}
+
+// ANTS-7468 — the project root workspace_search and cited_by search, or the
+// bad_path refusal naming `verb` and the root that did not resolve. In order:
+// the ~global / ~claude-config sentinel (ANTS-1390), so the global config
+// tree under ~/.claude is searchable without a project root; caller_cwd as
+// given (ANTS-1391); the host's fallback (ANTS-4932 — the provider marshals
+// its own reads). Only a null provider falls back to the process cwd; a
+// provider's empty answer refuses bad_path (ANTS-5098, ANTS-2132 § 2.5).
+// Unlike resolveRootOrGlobal it canonicalises caller_cwd itself and names
+// the raw root in its refusal.
+std::optional<QJsonDocument> rcSearchRoot(const ants::RootProvider *roots,
+                                          const QJsonObject &req, const char *verb,
+                                          QString &rootCanonical) {
+    const QString callerRaw = req.value(QStringLiteral("caller_cwd")).toString();
+    QString rootCwd;
+    const QString sentinelRoot = ants::expandGlobalConfigSentinel(callerRaw);
+    if (!sentinelRoot.isEmpty())   rootCwd = sentinelRoot;
+    else if (!callerRaw.isEmpty()) rootCwd = callerRaw;
+    else if (roots)                rootCwd = roots->fallbackRoot();
+    else                           rootCwd = QDir::currentPath();
+    rootCanonical = QFileInfo(rootCwd).canonicalFilePath();
+    if (!rootCanonical.isEmpty()) return std::nullopt;
+    // ANTS-1295: bad_path, as the rest of the anchor-failure envelope.
+    return QJsonDocument(wsErr("bad_path",
+        QStringLiteral("%1: project root \"%2\" does not exist")
+            .arg(QString::fromLatin1(verb), rootCwd)));
+}
+
+// ANTS-5110 — opening a FIFO or a device blocks the single MCP worker until a
+// writer appears, so a path that is not a regular file is never opened.
+// `missing` keeps each caller's answer for a path that does not exist:
+// read_log and build_target_for let it through to their own reply for it;
+// the rest count it as not a regular file.
+enum class RcMissingPath { CountsAsNotAFile, PassesThrough };
+bool rcNotRegularFile(const QString &path, RcMissingPath missing) {
+    if (missing == RcMissingPath::PassesThrough && !QFileInfo::exists(path))
+        return false;
+    return !QFileInfo(path).isFile();
+}
+
+// The bad_path refusal for such a path: `<verb>: "<path>" is not a regular
+// file`. build_target_for has always named its path without the quotes.
+QJsonObject rcNotRegularFileRefusal(const char *verb, const QString &path,
+                                    bool quotePath = true) {
+    const QString shown = quotePath ? QStringLiteral("\"%1\"").arg(path) : path;
+    return mcp::refusal(QStringLiteral("bad_path"),
+        QStringLiteral("%1: %2 is not a regular file")
+            .arg(QString::fromLatin1(verb), shown));
+}
+
 // How long one wait for rg output lasts before the caps are checked again.
 constexpr int kRgReadSliceMs = 50;
 
@@ -897,17 +970,8 @@ QStringList WsSearch::buildRgArgv(const QJsonObject &req) {
                                               : laneRel + QLatin1Char('/') + g;
     };
 
-    // ANTS-1248-INV-3: shell-less argv. Every flag is a separate
-    // QString in the argv list; rcRunRg() above starts rg with the
-    // two-argument start() overload and no shell.
-    QStringList argv;
-    argv << QStringLiteral("--json")
-         << QStringLiteral("--no-heading")
-         << QStringLiteral("--line-number")
-         // ANTS-5530 — no --max-columns: rg ignores it under --json. A row is
-         // bounded by max_match_bytes, and the scan by kRgStdoutCapBytes.
-         << QStringLiteral("--threads")
-         << QString::number(kWorkspaceSearchThreads);
+    // A row is bounded by max_match_bytes (ANTS-5530).
+    QStringList argv = rcRgJsonArgv(RgNoHeading::Pass);
     if (caseMode == QLatin1String("smart"))           argv << QStringLiteral("--smart-case");
     else if (caseMode == QLatin1String("insensitive")) argv << QStringLiteral("--ignore-case");
     else if (caseMode == QLatin1String("sensitive"))   argv << QStringLiteral("--case-sensitive");
@@ -1968,44 +2032,12 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
 
     if (auto refusal = s.parsePattern(req)) return *refusal;
 
-    // Server resolves the project root from QCoreApplication::applicationDirPath()
-    // is wrong — that's the build dir. The remote-control + MCP path
-    // semantically targets the *focused tab's CWD*, but ripgrep's
-    // working dir for the search is determined by `lane`. Default
-    // (`lane=""`) is the focused tab's shellCwd; explicit `lane` is
-    // resolved relative to that root and must canonicalise back inside.
-    // ANTS-1391: prefer the caller_cwd-rooted project when present so a
-    // Claude session in project B searches project B, not whichever tab
-    // is focused in Ants.
-    // ANTS-1390: `~global` / `~claude-config` sentinel routes to
-    // ~/.claude/ so global-config edits (skills, agents, the global
-    // CLAUDE.md) can be searched without a project root.
-    const QString callerRaw =
-        req.value(QStringLiteral("caller_cwd")).toString();
-    QString rootCwd;
-    const QString sentinelRoot =
-        ants::expandGlobalConfigSentinel(callerRaw);
-    if (!sentinelRoot.isEmpty()) {
-        rootCwd = sentinelRoot;
-    } else if (!callerRaw.isEmpty()) {
-        rootCwd = callerRaw;
-    // ANTS-4932 — the host's fallback; the provider marshals its own reads.
-    } else if (m_roots) {
-        rootCwd = m_roots->fallbackRoot();
-    } else {
-        // ANTS-5098 — only a null provider falls back to the process cwd; a
-        // provider's empty answer refuses bad_path (ANTS-2132 § 2.5).
-        rootCwd = QDir::currentPath();
-    }
-    const QFileInfo rootInfo(rootCwd);
-    const QString rootCanonical = rootInfo.canonicalFilePath();
-    if (rootCanonical.isEmpty()) {
-        // ANTS-1295: unified to bad_path with the rest of the
-        // anchor-failure envelope; bad_lane is retired.
-        return QJsonDocument(wsErr("bad_path",
-            QStringLiteral("workspace-search: project root \"%1\" does not exist").arg(rootCwd)));
-    }
-    s.rootCanonical = rootCanonical;
+    // The project root (rcSearchRoot: the ~global sentinel, caller_cwd, then
+    // the host's fallback). rg's working directory is that root; `lane` is
+    // resolved relative to it and must canonicalise back inside (parseScope).
+    // ANTS-1295 retired bad_lane: a root that does not resolve is bad_path.
+    if (auto refusal = rcSearchRoot(m_roots, req, "workspace-search", s.rootCanonical))
+        return *refusal;
 
     if (auto refusal = s.parseScope(req)) return *refusal;
     if (auto refusal = s.parseMatching(req)) return *refusal;
@@ -2017,8 +2049,7 @@ QJsonDocument RemoteControl::cmdWorkspaceSearch(const QJsonObject &req) {
     // lives in rcRunRg() so `cited_by` shares one rg call site (INV-9). The
     // classification (classifyRun) is not there: it reads the parsed
     // `matches`, which do not exist until every line has been through onLine.
-    const qint64 stdoutCap =
-        m_rgStdoutCapOverride > 0 ? m_rgStdoutCapOverride : kRgStdoutCapBytes;
+    const qint64 stdoutCap = rcRgStdoutCap(m_rgStdoutCapOverride);
     // ANTS-6245 — the test seam stands in for a scan the wall budget stopped.
     // Otherwise the parse budget is rg's plus an equal one (ANTS-3405; see
     // scanOnce).
@@ -2106,31 +2137,11 @@ QJsonDocument RemoteControl::cmdCitedBy(const QJsonObject &req) {
     QElapsedTimer wall;
     wall.start();
 
-    // Root resolution mirrors cmdWorkspaceSearch's, ANTS-1390's `~global`
-    // sentinel included — the documents this verb sweeps routinely live under
-    // ~/.claude. Deliberately duplicated rather than hoisted into a shared
-    // helper: ANTS-1390's INV-4 scrapes for the sentinel call *inside*
-    // cmdWorkspaceSearch's body, so extracting it would redden that test.
-    const QString callerRaw = req.value(QStringLiteral("caller_cwd")).toString();
-    QString rootCwd;
-    const QString sentinelRoot = ants::expandGlobalConfigSentinel(callerRaw);
-    if (!sentinelRoot.isEmpty()) {
-        rootCwd = sentinelRoot;
-    } else if (!callerRaw.isEmpty()) {
-        rootCwd = callerRaw;
-    // ANTS-4932 — the host's fallback; the provider marshals its own reads.
-    } else if (m_roots) {
-        rootCwd = m_roots->fallbackRoot();
-    } else {
-        // ANTS-5098 — only a null provider falls back to the process cwd; a
-        // provider's empty answer refuses bad_path (ANTS-2132 § 2.5).
-        rootCwd = QDir::currentPath();
-    }
-    const QString rootCanonical = QFileInfo(rootCwd).canonicalFilePath();
-    if (rootCanonical.isEmpty()) {
-        return QJsonDocument(wsErr("bad_path",
-            QStringLiteral("cited_by: project root \"%1\" does not exist").arg(rootCwd)));
-    }
+    // workspace_search's root, ANTS-1390's `~global` sentinel included — the
+    // documents this verb sweeps routinely live under ~/.claude.
+    QString rootCanonical;
+    if (auto refusal = rcSearchRoot(m_roots, req, "cited_by", rootCanonical))
+        return *refusal;
 
     // § 2.1 — anchors: 1…64 literal strings, none empty (INV-6, INV-13). The
     // empty-string rejection is not pedantry: measured, `rg -F -e ''` matches
@@ -2267,16 +2278,12 @@ QJsonDocument RemoteControl::cmdCitedBy(const QJsonObject &req) {
     for (const QString &anchor : std::as_const(runAnchors)) {
         if (keptArgv.isEmpty()) break;   // nothing survived scope pruning
 
-        QStringList argv;
-        argv << QStringLiteral("--json")
-             << QStringLiteral("--no-heading")
-             << QStringLiteral("--line-number")
-             << QStringLiteral("--threads") << QString::number(kWorkspaceSearchThreads)
-             // INV-3 — literal, and passed UNESCAPED. QRegularExpression::escape
-             // backslashes every non-[A-Za-z0-9_] character, non-ASCII included,
-             // and rg's regex engine rejects a backslash before a non-ASCII
-             // character (exit 2) — so an accented anchor would abort its own run.
-             << QStringLiteral("--fixed-strings")
+        // INV-3 — literal, and passed UNESCAPED. QRegularExpression::escape
+        // backslashes every non-[A-Za-z0-9_] character, non-ASCII included,
+        // and rg's regex engine rejects a backslash before a non-ASCII
+        // character (exit 2) — so an accented anchor would abort its own run.
+        QStringList argv = rcRgJsonArgv(RgNoHeading::Pass);
+        argv << QStringLiteral("--fixed-strings")
              << (caseMode == QLatin1String("sensitive")
                      ? QStringLiteral("--case-sensitive")
                      : QStringLiteral("--ignore-case"))
@@ -2285,8 +2292,7 @@ QJsonDocument RemoteControl::cmdCitedBy(const QJsonObject &req) {
         argv += keptArgv;
 
         const int remainingMs = budgetMs - static_cast<int>(wall.elapsed());
-        const qint64 capBytes =
-            m_rgStdoutCapOverride > 0 ? m_rgStdoutCapOverride : kRgStdoutCapBytes;
+        const qint64 capBytes = rcRgStdoutCap(m_rgStdoutCapOverride);
         // ANTS-5127 — every line is tallied as rg writes it. A run that then
         // fails still refuses below, and INV-10 discards what was tallied.
         bool parseBudgetBlown = false;
@@ -2458,13 +2464,8 @@ QJsonObject outlineOneFile(const QString &rawPath,
             QStringLiteral("file_outline: \"%1\" does not exist")
                 .arg(rawPath));
     }
-    // As read_log (ANTS-5110): opening a FIFO or device blocks the worker
-    // until a writer appears.
-    if (!QFileInfo(check.resolved).isFile()) {
-        return mcp::refusal(QStringLiteral("bad_path"),
-            QStringLiteral("file_outline: \"%1\" is not a regular file")
-                .arg(rawPath));
-    }
+    if (rcNotRegularFile(check.resolved, RcMissingPath::CountsAsNotAFile))
+        return rcNotRegularFileRefusal("file_outline", rawPath);
     // ANTS-3839 — when a name filter is in play the engine must see the WHOLE
     // file. `maxSymbols` is enforced during collection, so asking for the
     // caller's budget and filtering afterwards would search only the first
@@ -2905,12 +2906,8 @@ std::optional<QJsonDocument> MutationBatch::recoverAndReadBaselines() {
     // Read each baseline ONCE. Every mutation is applied to its file's
     // baseline, never to the previous mutant, so two mutations cannot compound.
     for (Target &t : targets) {
-        // As read_log (ANTS-5110): opening a FIFO blocks the worker until a
-        // writer appears.
-        if (!QFileInfo(t.resolved).isFile())
-            return rlErr(QStringLiteral("bad_path"),
-                         QStringLiteral("mutation_probe: \"%1\" is not a regular file")
-                             .arg(t.rawPath));
+        if (rcNotRegularFile(t.resolved, RcMissingPath::CountsAsNotAFile))
+            return QJsonDocument(rcNotRegularFileRefusal("mutation_probe", t.rawPath));
         QFile bf(t.resolved);
         if (!bf.open(QIODevice::ReadOnly))
             return rlErr(QStringLiteral("read_failed"),
@@ -3571,12 +3568,10 @@ QJsonDocument RemoteControl::cmdReadLog(const QJsonObject &req) {
         }
         resolved = check.resolved;
     }
-    // ANTS-5110 — a FIFO or device path blocked the single MCP worker on
-    // open until a writer appeared.
-    if (QFileInfo::exists(resolved) && !QFileInfo(resolved).isFile()) {
-        return rlErr(QStringLiteral("bad_path"),
-            QStringLiteral("read_log: \"%1\" is not a regular file")
-                .arg(rawPath.isEmpty() ? resolved : rawPath));
+    // A path that does not exist goes on to ReadLog::filter.
+    if (rcNotRegularFile(resolved, RcMissingPath::PassesThrough)) {
+        return QJsonDocument(rcNotRegularFileRefusal(
+            "read_log", rawPath.isEmpty() ? resolved : rawPath));
     }
 
     ReadLog::Options opts;
@@ -3634,12 +3629,8 @@ QJsonDocument RemoteControl::cmdReadRegion(const QJsonObject &req) {
         return rlErr(QStringLiteral("not_found"),
             QStringLiteral("read_region: \"%1\" does not exist").arg(rawPath));
     }
-    // As read_log (ANTS-5110): opening a FIFO or device blocks the worker
-    // until a writer appears.
-    if (!QFileInfo(check.resolved).isFile()) {
-        return rlErr(QStringLiteral("bad_path"),
-            QStringLiteral("read_region: \"%1\" is not a regular file").arg(rawPath));
-    }
+    if (rcNotRegularFile(check.resolved, RcMissingPath::CountsAsNotAFile))
+        return QJsonDocument(rcNotRegularFileRefusal("read_region", rawPath));
 
     ReadRegion::Options opts;
     opts.symbol       = req.value(QStringLiteral("symbol")).toString();
@@ -3839,6 +3830,28 @@ QJsonDocument RemoteControl::cmdReadSpill(const QJsonObject &req) {
     return QJsonDocument(o);
 }
 
+namespace {
+
+// ANTS-4089, ANTS-4936 — apply_edits' spellings of `old` and of `new`,
+// canonical first: its own, the native Edit tool's, and roadmap_log
+// op:"amend_body"'s. The clash check, the presence test and the value pick
+// all read these lists (ANTS-7468).
+const std::initializer_list<const char *> kApplyEditsOldKeys = {"old", "old_string", "old_text"};
+const std::initializer_list<const char *> kApplyEditsNewKeys = {"new", "new_string", "new_text"};
+
+// The value under the first of `keys` that `e` carries; nothing when it
+// carries none of them.
+std::optional<QString> firstSpelling(const QJsonObject &e,
+                                     std::initializer_list<const char *> keys) {
+    for (const char *k : keys) {
+        const QString key = QString::fromLatin1(k);
+        if (e.contains(key)) return e.value(key).toString();
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
 // ANTS-2022 — apply_edits: apply N {path, old, new} edits across M project
 // files in one call, atomic per file. caller_cwd Required. Path-escape is a
 // fail-closed whole-call refusal (bad_path); a missing file / absent or
@@ -3902,8 +3915,8 @@ QJsonDocument RemoteControl::cmdApplyEdits(const QJsonObject &req) {
         // ANTS-6365 — two spellings of `old` or of `new` in one edit refuse.
         const QString where = QStringLiteral("apply_edits: edit %1").arg(i);
         for (const QJsonObject &clash :
-             {aliasClash(e, where, {"old", "old_string", "old_text"}),
-              aliasClash(e, where, {"new", "new_string", "new_text"})})
+             {aliasClash(e, where, kApplyEditsOldKeys),
+              aliasClash(e, where, kApplyEditsNewKeys)})
             if (!clash.isEmpty()) return QJsonDocument(clash);
         // ANTS-4936 — a top-level `path` is the default for any edit that
         // omits one. A single-file batch reads naturally with the path stated
@@ -3924,20 +3937,14 @@ QJsonDocument RemoteControl::cmdApplyEdits(const QJsonObject &req) {
         // session arrives from, and arriving from it was the one consistent
         // guess this verb still refused: three spellings of one idea, two of
         // them inside this MCP.
-        const bool hasOld   = e.contains(QStringLiteral("old"))
-                           || e.contains(QStringLiteral("old_string"))
-                           || e.contains(QStringLiteral("old_text"));
-        const bool hasNew   = e.contains(QStringLiteral("new"))
-                           || e.contains(QStringLiteral("new_string"))
-                           || e.contains(QStringLiteral("new_text"));
+        const std::optional<QString> oldArg = firstSpelling(e, kApplyEditsOldKeys);
+        const std::optional<QString> newArg = firstSpelling(e, kApplyEditsNewKeys);
+        const bool hasOld   = oldArg.has_value();
+        const bool hasNew   = newArg.has_value();
         const bool hasStart = e.contains(QStringLiteral("start_line"));
         const bool hasEnd   = e.contains(QStringLiteral("end_line"));
         const bool hasRange = hasStart || hasEnd;
-        const QString oldStr = e.contains(QStringLiteral("old"))
-            ? e.value(QStringLiteral("old")).toString()
-            : e.contains(QStringLiteral("old_string"))
-                ? e.value(QStringLiteral("old_string")).toString()
-                : e.value(QStringLiteral("old_text")).toString();
+        const QString oldStr = oldArg.value_or(QString());
         if (rawPath.isEmpty() || !hasNew) {
             return argErr(QStringLiteral("apply_edits: edit %1 needs a non-empty "
                                          "\"path\" and a \"new\"").arg(i));
@@ -3955,11 +3962,7 @@ QJsonDocument RemoteControl::cmdApplyEdits(const QJsonObject &req) {
         E rec;
         rec.index      = i;
         rec.rawPath    = rawPath;
-        rec.newStr     = e.contains(QStringLiteral("new"))
-            ? e.value(QStringLiteral("new")).toString()
-            : e.contains(QStringLiteral("new_string"))
-                ? e.value(QStringLiteral("new_string")).toString()
-                : e.value(QStringLiteral("new_text")).toString();
+        rec.newStr     = newArg.value_or(QString());
         rec.replaceAll = e.value(QStringLiteral("replace_all")).toBool(false);
         // ANTS-4838 — an optional occurrence count for an `old` edit. A line
         // range replaces one span and has no count, so the pair is refused
@@ -4220,9 +4223,7 @@ QJsonDocument RemoteControl::cmdApplyEdits(const QJsonObject &req) {
             for (int k : group) addSkip(es[k].index, rawPath, QStringLiteral("too_large"));
             continue;
         }
-        // As read_log (ANTS-5110): opening a FIFO blocks the worker until a
-        // writer appears.
-        if (!QFileInfo(resolved).isFile()) {
+        if (rcNotRegularFile(resolved, RcMissingPath::CountsAsNotAFile)) {
             for (int k : group) addSkip(es[k].index, rawPath, QStringLiteral("not_regular_file"));
             continue;
         }
@@ -5041,12 +5042,10 @@ QJsonDocument RemoteControl::cmdCoChangeFamily(const QJsonObject &req) {
         patterns.append(CoChangeFamily::scanPattern(w, s.minRun));
     }
 
-    QStringList argv;
-    argv << QStringLiteral("--json") << QStringLiteral("--line-number")
-         // ANTS-5096 — workspace_search's thread cap. The column cap is applied
-         // while parsing below: rg ignores --max-columns under --json
-         // (measured, ripgrep 15.2.0).
-         << QStringLiteral("--threads") << QString::number(kWorkspaceSearchThreads);
+    // ANTS-5096 — workspace_search's thread cap. The column cap is applied
+    // while parsing below: rg ignores --max-columns under --json (measured,
+    // ripgrep 15.2.0).
+    QStringList argv = rcRgJsonArgv(RgNoHeading::Omit);
     for (const QString &p : patterns) argv << QStringLiteral("-e") << p;
     argv << QStringLiteral("--") << rootCanonical;
 
@@ -5106,8 +5105,7 @@ QJsonDocument RemoteControl::cmdCoChangeFamily(const QJsonObject &req) {
     });
 
     const RgRun run = rcRunRg(argv, rootCanonical, kWorkspaceSearchHardKillMs,
-        m_rgStdoutCapOverride > 0 ? m_rgStdoutCapOverride : kRgStdoutCapBytes,
-        onLine);
+        rcRgStdoutCap(m_rgStdoutCapOverride), onLine);
     // ANTS-5052 — a run stopped at the output ceiling is partial: reported
     // through `truncated`, as a hard kill is.
     const bool cutShort = run.hardKilled || run.outputCapped || parseOverBudget;
@@ -5246,12 +5244,11 @@ QJsonDocument RemoteControl::cmdBuildTargetFor(const QJsonObject &req) {
     if (cmakeCheck.bad) return QJsonDocument(cmakeCheck.err);
     QFile cf(cmakeCheck.resolved.isEmpty() ? root.filePath(cmakeRel)
                                            : cmakeCheck.resolved);
-    // As read_log (ANTS-5110): opening a FIFO blocks the worker until a
-    // writer appears. A source that is not a regular file is not read either.
-    if (QFileInfo::exists(cf.fileName()) && !QFileInfo(cf.fileName()).isFile()) {
-        return rlErr(QStringLiteral("bad_path"),
-            QStringLiteral(
-                "build_target_for: %1 is not a regular file").arg(cmakeRel));
+    // A missing CMakeLists.txt goes on to the not_found below. A source that
+    // is not a regular file is not read either (the isFile checks further down).
+    if (rcNotRegularFile(cf.fileName(), RcMissingPath::PassesThrough)) {
+        return QJsonDocument(rcNotRegularFileRefusal("build_target_for", cmakeRel,
+                                                     /*quotePath=*/false));
     }
     if (!cf.open(QIODevice::ReadOnly | QIODevice::Text)) {
         return rlErr(QStringLiteral("not_found"),

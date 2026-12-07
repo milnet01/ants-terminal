@@ -53,7 +53,8 @@ TEST(DiagnosticsGuards, ReadLogRefusesNonRegularFiles) {
     const QString b = body("remotecontrol_workspace.cpp",
                            QStringLiteral("QJsonDocument RemoteControl::cmdReadLog("));
     ASSERT_FALSE(b.isEmpty());
-    const int guard = b.indexOf(QStringLiteral("!QFileInfo(resolved).isFile()"));
+    // ANTS-7468 — the guard is the shared ANTS-5110 helper.
+    const int guard = b.indexOf(QStringLiteral("rcNotRegularFile(resolved,"));
     const int read = b.indexOf(QStringLiteral("ReadLog::filter("));
     ASSERT_GE(read, 0);
     ASSERT_GE(guard, 0) << "read_log opens a FIFO and blocks";

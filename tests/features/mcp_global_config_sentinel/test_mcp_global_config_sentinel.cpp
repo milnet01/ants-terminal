@@ -76,26 +76,31 @@ TEST(McpGlobalConfigSentinel, WiringContract) {
            "\"~claude-config\" value");
 
     // INV-4 — cmdWorkspaceSearch calls the helper before normal
-    // resolution. Source-grep: the call must appear inside the
-    // workspace_search function body. We assert presence and that
-    // it occurs before the existing `callerRaw.isEmpty()` branch.
+    // resolution. ANTS-7468 — it resolves its root through rcSearchRoot,
+    // shared with cited_by, so the check reads the verb's body for that call
+    // and the helper's body for the sentinel call before the caller_cwd
+    // branch.
     {
-        const size_t wsStart =
-            rcCpp.find("RemoteControl::cmdWorkspaceSearch(");
-        expect(wsStart != std::string::npos,
+        const std::string wsBody = ants_test::slurpFunctionBody(
+            rcCpp, "QJsonDocument RemoteControl::cmdWorkspaceSearch(");
+        expect(!wsBody.empty(),
                "INV-4 location",
                "cmdWorkspaceSearch implementation not found in "
-               "remotecontrol.cpp");
-        if (wsStart != std::string::npos) {
-            const size_t windowEnd =
-                std::min(rcCpp.size(), wsStart + 4000);
-            const std::string window =
-                rcCpp.substr(wsStart, windowEnd - wsStart);
-            expect(contains(window, "expandGlobalConfigSentinel"),
-                   "INV-4 wired",
-                   "cmdWorkspaceSearch body does not call "
-                   "ants::expandGlobalConfigSentinel");
-        }
+               "the remotecontrol TUs");
+        expect(contains(wsBody, "rcSearchRoot(m_roots, req,"),
+               "INV-4 wired",
+               "cmdWorkspaceSearch body does not resolve its root through "
+               "rcSearchRoot");
+        const std::string helper = ants_test::slurpFunctionBody(
+            rcCpp, "std::optional<QJsonDocument> rcSearchRoot(");
+        const size_t sentinelAt = helper.find("expandGlobalConfigSentinel(");
+        const size_t callerAt = helper.find("callerRaw.isEmpty()");
+        expect(sentinelAt != std::string::npos
+                   && callerAt != std::string::npos
+                   && sentinelAt < callerAt,
+               "INV-4 sentinel first",
+               "rcSearchRoot does not call ants::expandGlobalConfigSentinel "
+               "before its caller_cwd branch");
     }
 
     // INV-5 — cmdFileOutline resolves its root through resolveRootOrGlobal
