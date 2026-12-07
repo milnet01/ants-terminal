@@ -14,6 +14,8 @@ for security-relevant changes.
 
 ### Added
 
+- **A Claude Code session started in an Ants tab is named after its project (claude -n <project slug>), so other sessions can still message it after a restart. A second session in the same project gets <slug>-2; your own -n wins.** (ANTS-7877)
+
 - **Claude Code updates itself before each session started in an Ants tab, so a session starts on the newest version.** (ANTS-7844)
   It works however the session starts: `claude` typed in a tab, with
   options or variables in front, or Ants's own Claude Code menus. One-off

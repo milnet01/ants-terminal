@@ -45,6 +45,22 @@ does not bypass it in bash; other shells rely on the PATH entry.
 **INV-8 — install.** Installing writes the wrapper executable, byte for
 byte the built-in copy, and leaves an identical copy untouched.
 
+**INV-9 — a session is named after its project (ANTS-7877).** A session
+launch (INV-1's cases) with no `-n`, `--name` or `--name=…` in its
+arguments runs the real claude as `claude -n <slug> …`. The slug is the
+`export_slug` of the registered project in the roadmap store whose root is
+the working folder or its nearest parent. A deregistered project is skipped.
+Peers can then message the session by the same name after a restart.
+
+**INV-10 — a second session gets a suffix.** When a live Claude Code
+session already answers to the slug, the next one is `<slug>-2`, then
+`-3`. A session is live when its record in Claude Code's `sessions/`
+folder names it and its pid is running.
+
+**INV-11 — no project, no name.** With no store, no matching project, or no
+`sqlite3` command, the real claude gets the arguments unchanged, and
+Claude Code names the session itself.
+
 ## Test surface
 
 `test_claude_update_wrapper.cpp` installs the wrapper into a temporary
@@ -54,9 +70,17 @@ that runs `claude` the way a user would. INV-7's bash case puts the fake's
 folder first on PATH, as `~/.bashrc` does, then types `claude`. INV-6's
 case puts the fake's folder last and runs `command claude`, which skips the
 function. The non-terminal case of INV-2 runs the wrapper through
-QProcess.
+QProcess. The INV-9 and INV-10 cases write a store with the `sqlite3`
+command, and session records into a temporary `CLAUDE_CONFIG_DIR`. Without
+`sqlite3` they print that they did not run. Every other case runs with an
+empty `XDG_DATA_HOME`, which is INV-11's no-store case.
 
 ## Not covered
 
 Ants under Flatpak: the host shell does not get the terminal's environment,
 so the wrapper is not installed there.
+
+A session started outside an Ants tab gets no name from Ants. Two sessions
+started in one project at the same moment can both take the bare slug.
+INV-11's missing-`sqlite3` case has no test: PATH cannot hide `sqlite3`
+from the wrapper without hiding the tools it needs, which share its folder.

@@ -3,7 +3,9 @@
 #
 # Runs `claude update` before an interactive Claude Code session starts, then
 # starts the real claude with the same arguments, so the session begins on the
-# newest version instead of finding an update once it is working.
+# newest version instead of finding an update once it is working. The session
+# is named after its project's roadmap slug unless the arguments name it
+# (ANTS-7877).
 #
 # Ants writes this file at start from packaging/claude-wrapper/claude; edit
 # that copy. Each launch re-reads this file and the switch below.
@@ -33,13 +35,8 @@ if [ -z "$real" ]; then
     exit 127
 fi
 
-# Succeeds when this launch starts an interactive session worth updating for.
-wants_update() {
-    cfg="${XDG_CONFIG_HOME:-$HOME/.config}/ants-terminal/config.json"
-    if [ -r "$cfg" ] &&
-        grep -Eq '"claude\.update_before_session"[[:space:]]*:[[:space:]]*false' "$cfg"; then
-        return 1
-    fi
+# Succeeds when this launch starts an interactive session.
+is_session() {
     [ -t 0 ] && [ -t 1 ] || return 1
     # A one-shot flag anywhere, even after an option's value.
     for arg in "$@"; do
@@ -64,7 +61,61 @@ wants_update() {
     return 0
 }
 
-if wants_update "$@"; then
+# Succeeds unless the off switch is set.
+update_on() {
+    cfg="${XDG_CONFIG_HOME:-$HOME/.config}/ants-terminal/config.json"
+    ! { [ -r "$cfg" ] &&
+        grep -Eq '"claude\.update_before_session"[[:space:]]*:[[:space:]]*false' "$cfg"; }
+}
+
+# ANTS-7877 — succeeds when the user named the session.
+names_itself() {
+    for arg in "$@"; do
+        case $arg in -n | --name | --name=*) return 0 ;; esac
+    done
+    return 1
+}
+
+# Succeeds when a running Claude Code session answers to $1: its record in
+# Claude Code's sessions folder names it, and its pid (the file name) is alive.
+name_taken() {
+    for f in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/sessions/*.json; do
+        [ -f "$f" ] || continue
+        grep -Eq "\"name\"[[:space:]]*:[[:space:]]*\"$1\"" "$f" || continue
+        pid=${f##*/}
+        kill -0 "${pid%.json}" 2>/dev/null && return 0
+    done
+    return 1
+}
+
+# ANTS-7877 — prints the name this session answers to: the export slug of the
+# registered project whose root is this folder or its nearest parent, so
+# peers can still message it after a restart. A second live session in the
+# project gets <slug>-2, then -3, up to -9, which is used even if taken.
+# Prints nothing when no project matches, or the store or sqlite3 cannot be
+# read; Claude Code then names the session itself.
+session_name() {
+    store="${XDG_DATA_HOME:-$HOME/.local/share}/ants-terminal/roadmap.sqlite"
+    [ -r "$store" ] && command -v sqlite3 >/dev/null 2>&1 || return 0
+    here=$(pwd -P | sed "s/'/''/g")
+    slug=$(sqlite3 -readonly -cmd '.timeout 1000' "$store" \
+        "SELECT export_slug FROM project WHERE deregistered_at IS NULL
+         AND ('$here' = root OR substr('$here', 1, length(root) + 1) = root || '/')
+         ORDER BY length(root) DESC LIMIT 1;" 2>/dev/null)
+    [ -n "$slug" ] || return 0
+    name=$slug
+    n=1
+    while [ "$n" -lt 9 ] && name_taken "$name"; do
+        n=$((n + 1))
+        name=$slug-$n
+    done
+    printf '%s\n' "$name"
+}
+
+session=false
+is_session "$@" && session=true
+
+if $session && update_on; then
     echo "Ants: updating Claude Code before the session starts (Settings → General turns this off)."
     # Ctrl-C ends the update and still starts the session. A handler, not
     # an ignore: an ignored signal would stay ignored in claude after exec.
@@ -79,4 +130,9 @@ if wants_update "$@"; then
     fi || echo "Ants: the update did not finish; starting the installed Claude Code." >&2
     trap - INT
 fi
+# Named last: a session's record appears only once claude starts, so the
+# check sits as close to that as it can.
+name=
+$session && ! names_itself "$@" && name=$(session_name)
+[ -n "$name" ] && exec "$real" -n "$name" "$@"
 exec "$real" "$@"

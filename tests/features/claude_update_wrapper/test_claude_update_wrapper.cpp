@@ -18,9 +18,12 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 
+#include <cstdio>
 #include <string>
+#include <tuple>
 #include <sys/stat.h>
 #include <utime.h>
 
@@ -57,6 +60,7 @@ constexpr const char *kFakeClaude =
 // and runs `command claude`, which skips the bash function.
 constexpr const char *kDriver =
     "#!/bin/bash\n"
+    "[ -n \"$CASE_CWD\" ] && cd \"$CASE_CWD\"\n"
     "echo \"first=${PATH%%:*}|type=$(type -t claude)\" >> \"$FAKE_LOG\"\n"
     "if [ \"$CASE_MODE\" = path ]; then\n"
     "  PATH=\"$PATH:$FAKE_BIN\"\n"
@@ -73,10 +77,12 @@ struct Sandbox {
 
 // Runs the driver on a Pty with these case settings; returns the fake's log.
 QByteArray runCase(Sandbox &s, const QByteArray &args, const QByteArray &mode = "bashrc",
-                   const QByteArray &prefix = {}, const QByteArray &update = {}) {
+                   const QByteArray &prefix = {}, const QByteArray &update = {},
+                   const QString &cwd = {}) {
     QFile::remove(s.log);
     ants_test::XdgGuard env;
     env.setEnv("CASE_ARGS", args);
+    env.setEnv("CASE_CWD", cwd.toLocal8Bit());
     env.setEnv("CASE_MODE", mode);
     env.setEnv("CASE_PREFIX", prefix);
     env.setEnv("FAKE_UPDATE", update);
@@ -95,6 +101,69 @@ QByteArray runCase(Sandbox &s, const QByteArray &args, const QByteArray &mode = 
 
 void check(bool ok, const char *tag, const std::string &what, const QByteArray &log) {
     expect(ok, tag, what + "; the fake logged:\n" + log.toStdString());
+}
+
+// ANTS-7877 — INV-9 and INV-10: a session is named after its project's
+// roadmap slug. INV-11's no-store half is every case above, run with an empty
+// XDG_DATA_HOME. The wrapper reads the store with the sqlite3 command;
+// without it these cases cannot run and say so.
+void checkSessionNames(Sandbox &s) {
+    const QString sqlite = QStandardPaths::findExecutable("sqlite3");
+    if (sqlite.isEmpty()) {
+        std::fprintf(stderr, "sqlite3 is not on PATH: ANTS-7877 naming cases not run\n");
+        return;
+    }
+    // The quote checks the wrapper's SQL quoting.
+    const QString proj = s.tmp.path() + "/it's proj";
+    QDir().mkpath(proj + "/deep/dir");
+    QDir().mkpath(proj + "/sub");
+    QDir().mkpath(proj + "/gone");
+    const QString root = QFileInfo(proj).canonicalFilePath();
+    QString q = root;
+    q.replace("'", "''");
+    QDir().mkpath(s.tmp.path() + "/data/ants-terminal");
+    QProcess db;
+    db.start(sqlite, {s.tmp.path() + "/data/ants-terminal/roadmap.sqlite",
+                      "CREATE TABLE project (root TEXT, export_slug TEXT, deregistered_at TEXT);"
+                      "INSERT INTO project VALUES ('" + q + "', 'demo', NULL),"
+                      " ('" + q + "/sub', 'inner', NULL),"
+                      " ('" + q + "/gone', 'gone', '2026-12-01T00:00:00Z');"});
+    db.waitForFinished(5000);
+    expect(db.exitCode() == 0, "ANTS-7877-setup", "could not write the test roadmap store");
+
+    // INV-9 — the nearest registered root names the session; an explicit
+    // name, a one-shot run and an unregistered folder get none.
+    const std::tuple<const char *, QString, const char *> named[] = {
+        {"", proj, "update\nrun:-n demo|X=\n"},
+        {"--chrome", proj + "/deep/dir", "update\nrun:-n demo --chrome|X=\n"},
+        {"", proj + "/sub", "update\nrun:-n inner|X=\n"},
+        {"", proj + "/gone", "update\nrun:-n demo|X=\n"},
+        {"", s.tmp.path(), "update\nrun:|X=\n"},
+        {"-n mine", proj, "update\nrun:-n mine|X=\n"},
+        {"--name=mine", proj, "update\nrun:--name=mine|X=\n"},
+        {"-p hi", proj, "run:-p hi|X=\n"},
+    };
+    for (const auto &[args, dir, expected] : named) {
+        const QByteArray log = runCase(s, args, "bashrc", {}, {}, dir);
+        check(log.endsWith(expected), "ANTS-7877-INV-9",
+              std::string("claude ") + args + " in " + dir.toStdString() +
+                  " must run as: " + expected, log);
+    }
+
+    // INV-10 — a name a live session holds goes to the next free suffix; a
+    // dead session's record does not hold it.
+    QDir().mkpath(s.tmp.path() + "/cc/sessions");
+    auto session = [&](qint64 pid, const char *name) {
+        QFile f(s.tmp.path() + "/cc/sessions/" + QString::number(pid) + ".json");
+        if (f.open(QIODevice::WriteOnly))
+            f.write(QByteArray("{\"pid\":") + QByteArray::number(pid) +
+                    ",\"name\": \"" + name + "\",\"nameSource\":\"derived\"}");
+    };
+    session(QCoreApplication::applicationPid(), "demo");
+    session(2147483646, "demo-2");
+    QByteArray log = runCase(s, "", "bashrc", {}, {}, proj);
+    check(log.endsWith("update\nrun:-n demo-2|X=\n"), "ANTS-7877-INV-10",
+          "with demo held by a live session the next one must be demo-2", log);
 }
 
 int runMain() {
@@ -141,6 +210,10 @@ int runMain() {
     env.setEnv("FAKE_BIN", s.fakeBin.toLocal8Bit());
     env.setEnv("FAKE_LOG", s.log.toLocal8Bit());
     env.setEnv("XDG_CONFIG_HOME", s.cfgDir.toLocal8Bit());
+    // ANTS-7877 — no roadmap store and no Claude Code sessions until the
+    // naming cases below make them.
+    env.setEnv("XDG_DATA_HOME", (s.tmp.path() + "/data").toLocal8Bit());
+    env.setEnv("CLAUDE_CONFIG_DIR", (s.tmp.path() + "/cc").toLocal8Bit());
     env.setEnv("ANTS_CLAUDE_UPDATE_TIMEOUT", "1");
     const QByteArray first = "first=" + s.wrapDir.toLocal8Bit() + "|type=function\n";
 
@@ -199,6 +272,8 @@ int runMain() {
     check(log == first + "run:|X=\n", "ANTS-7844-INV-3",
           "\"claude.update_before_session\": false must skip the update", log);
     QFile::remove(s.cfgDir + "/ants-terminal/config.json");
+
+    checkSessionNames(s);
 
     // INV-2 — no terminal, no update.
     QFile::remove(s.log);
