@@ -43,6 +43,8 @@ true only inside a sandbox, for exit 1 with stderr starting
 `Portal call failed: ` and holding `Failed to start command`. Any other
 exit code or stderr is the tool's own result. `GitWrap::runWithin` then
 reports `started = false`, which `git_state` refuses as `git_missing`.
+`focused_test`'s runner does the same, so it refuses `ctest_missing` or
+`runner_missing` (ANTS-7139).
 
 ## Reload
 

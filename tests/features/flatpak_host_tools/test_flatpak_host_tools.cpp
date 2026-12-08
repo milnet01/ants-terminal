@@ -103,6 +103,21 @@ TEST(FlatpakHostTools, HostStartFailureReadsAsMissingTool) {
                     .contains(QStringLiteral("HostExec::hostStartFailed(")));
 }
 
+// INV-6 (ANTS-7139) — focused_test's runner applies it too, so a runner the
+// host lacks refuses ctest_missing or runner_missing.
+TEST(FlatpakHostTools, Ants7139FocusedTestRunnerUsesHostStartFailed) {
+    QFile f(QStringLiteral(ANTS_SOURCE_DIR "/src/remotecontrol_state.cpp"));
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    const QString text = QString::fromUtf8(f.readAll());
+    const qsizetype begin = text.indexOf(QStringLiteral("static FocusedRun runFocused("));
+    ASSERT_GE(begin, 0) << "runFocused not found";
+    const qsizetype end = text.indexOf(QStringLiteral("\n}\n"), begin);
+    ASSERT_GT(end, begin);
+    EXPECT_TRUE(text.mid(begin, end - begin)
+                    .contains(QStringLiteral("HostExec::hostStartFailed(")))
+        << "runFocused does not read a host start failure as a missing runner";
+}
+
 // INV-4
 TEST(FlatpakHostTools, McpSitesUseTheHelper) {
     const char *files[] = {

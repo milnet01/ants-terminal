@@ -3503,6 +3503,11 @@ static FocusedRun runFocused(const QString &root, const QString &program,
     if (!o.timedOut && p.exitStatus() != QProcess::NormalExit) {
         o.crashed = true;
     }
+    // ANTS-7139 — inside a Flatpak, flatpak-spawn starts even when the host
+    // has no runner; its refusal means the runner is missing (ANTS-7028).
+    if (!o.timedOut && !o.crashed
+        && HostExec::hostStartFailed(HostExec::inFlatpak(), p.exitCode(), r.bytes))
+        o.started = false;
     o.output = QString::fromUtf8(r.bytes);
     return o;
 }

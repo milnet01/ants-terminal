@@ -366,6 +366,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **In the Flatpak build, focused_test says the test runner is missing when the host has none, instead of reporting a failed run (ANTS-7139).**
+
 - **The debug log stops writing to its file, and says so once, when its rotation lock file cannot be opened, as for any failed rotation (ANTS-7143).**
 
 - **AI Insert Cmd offers no command when the reply ends with an opening code fence and nothing after it (ANTS-7180).**
