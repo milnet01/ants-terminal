@@ -672,6 +672,24 @@ TEST(McpReadRegion, Ants7017KeyMarkerPastTheCutStillBlanks) {
     EXPECT_FALSE(got[0].contains("ghp_")) << got[0].toStdString();
 }
 
+// ANTS-7124 — a line cut at read time whose redaction shrinks it under
+// max_bytes is still a cut line: " tail" was never read, so say truncated.
+TEST(McpReadRegion, Ants7124RedactedCutLineSaysTruncated) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString jwt = QStringLiteral("eyJhbGciOiJIUzI1NiJ9.eyJ")
+                        + QString(5000, QChar('a')) + "." + QString(100, QChar('b'));
+    const QString p = writeFile(dir, "j.txt", {"pre " + jwt + " tail"});
+    ReadRegion::Options o = lineOpts(1, 1);
+    o.maxBytes = 200;
+    o.redactSecrets = true;
+    const QJsonObject env = ReadRegion::extract(p, o);
+    const QStringList got = linesOf(env);
+    ASSERT_EQ(got.size(), 1);
+    ASSERT_FALSE(got[0].contains(QStringLiteral(" tail"))) << "setup: the line was not cut";
+    EXPECT_TRUE(env.value(QStringLiteral("truncated")).toBool()) << got[0].toStdString();
+}
+
 // ANTS-7125 — what the 4 KiB look-ahead alone missed. A URL password whose
 // '@' lies past it must not show its head in the clip, and a key-block
 // marker longer than the 128-byte carry, split across the read's pieces,

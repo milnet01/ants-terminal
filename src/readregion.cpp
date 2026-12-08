@@ -1049,6 +1049,9 @@ QJsonObject extract(const QString &absPath, const Options &opts) {
             break;  // this line and all later ones are never read (INV-9)
         }
         lines.append(text);
+        // ANTS-7124 — a line cut at read time lost its end, even when
+        // redaction shrank what was kept under the cap.
+        if (cut) truncated = true;
         keptBytes += cost;
         redacted += lineRedacted;
         effectiveEnd = lineNo;
