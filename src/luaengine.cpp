@@ -685,19 +685,24 @@ int LuaEngine::lua_ants_send(lua_State *L) {
                           static_cast<int>(qMin<size_t>(len, INT_MAX)), kMaxSendBytes);
     if (engine && engine->admitMessage(engine->m_sendBytesInWindow, kMaxSendBytesPerSecond,
                                        engine->m_droppedSends, static_cast<int>(len))) {
-        emit engine->sendToTerminal(QString::fromUtf8(text));
+        // ANTS-7291 — the length, so a zero byte does not end the text.
+        emit engine->sendToTerminal(QString::fromUtf8(text, static_cast<qsizetype>(len)));
     }
     return 0;
 }
 
 int LuaEngine::lua_ants_notify(lua_State *L) {
     LuaEngine *engine = getEngine(L);
-    const char *title = luaL_checkstring(L, 1);
-    const char *message = luaL_optstring(L, 2, "");
+    size_t titleLen = 0;
+    size_t messageLen = 0;
+    const char *title = luaL_checklstring(L, 1, &titleLen);
+    const char *message = luaL_optlstring(L, 2, "", &messageLen);
     if (engine && engine->admitMessage(engine->m_notificationsInWindow,
                                        kMaxNotificationsPerSecond,
                                        engine->m_droppedNotifications)) {
-        emit engine->showNotification(QString::fromUtf8(title), QString::fromUtf8(message));
+        emit engine->showNotification(
+            QString::fromUtf8(title, static_cast<qsizetype>(titleLen)),
+            QString::fromUtf8(message, static_cast<qsizetype>(messageLen)));
     }
     return 0;
 }
@@ -778,10 +783,11 @@ int LuaEngine::lua_ants_get_cwd(lua_State *L) {
 
 int LuaEngine::lua_ants_set_status(lua_State *L) {
     LuaEngine *engine = getEngine(L);
-    const char *text = luaL_checkstring(L, 1);
+    size_t len = 0;
+    const char *text = luaL_checklstring(L, 1, &len);
     if (engine) {
-        engine->postUiUpdate([text](UiUpdates &ui) {
-            ui.status = QString::fromUtf8(text);
+        engine->postUiUpdate([text, len](UiUpdates &ui) {
+            ui.status = QString::fromUtf8(text, static_cast<qsizetype>(len));
             ui.hasStatus = true;
         });
     }
@@ -818,10 +824,11 @@ int LuaEngine::lua_ants_on(lua_State *L) {
 
 int LuaEngine::lua_ants_log(lua_State *L) {
     LuaEngine *engine = getEngine(L);
-    const char *msg = luaL_checkstring(L, 1);
+    size_t len = 0;
+    const char *msg = luaL_checklstring(L, 1, &len);
     if (engine && engine->admitMessage(engine->m_logsInWindow, kMaxLogsPerSecond,
                                        engine->m_droppedLogs)) {
-        emit engine->logMessage(QString::fromUtf8(msg));
+        emit engine->logMessage(QString::fromUtf8(msg, static_cast<qsizetype>(len)));
     }
     return 0;
 }
@@ -861,9 +868,11 @@ int LuaEngine::lua_ants_warn(lua_State *L) {
 
 int LuaEngine::lua_ants_clipboard_write(lua_State *L) {
     LuaEngine *engine = getEngine(L);
-    const char *text = luaL_checkstring(L, 1);
+    size_t len = 0;
+    const char *text = luaL_checklstring(L, 1, &len);
     if (engine && engine->hasPermission("clipboard.write")) {
-        emit engine->clipboardWriteRequested(QString::fromUtf8(text));
+        emit engine->clipboardWriteRequested(
+            QString::fromUtf8(text, static_cast<qsizetype>(len)));
     }
     return 0;
 }

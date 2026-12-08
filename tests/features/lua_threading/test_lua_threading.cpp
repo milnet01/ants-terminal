@@ -713,6 +713,53 @@ TEST(LuaThreading, Ants6507SendIsCappedPerMessageAndPerSecond) {
     })) << "the dropped sends were not reported: " << qPrintable(logs.join(QLatin1Char('|')));
 }
 
+// ANTS-7291 — ants.send, log, notify, set_status and clipboard_write keep the
+// text after a zero byte, as the getters do since ANTS-1802.
+TEST(LuaThreading, Ants7291TextAfterAZeroByteIsKept) {
+    const QString dir = makeTeardownDir();
+    addPlugin(dir, QStringLiteral("nul"),
+              "ants.on('load', function()\n"
+              "  ants.send('a\\0b')\n"
+              "  ants.log('a\\0b')\n"
+              "  ants.notify('a\\0b', 'c\\0d')\n"
+              "  ants.set_status('a\\0b')\n"
+              "  ants.clipboard.write('a\\0b')\n"
+              "end)\n");
+    writeTemp(dir + QStringLiteral("/plugins/nul"), QStringLiteral("manifest.json"),
+              R"({"permissions":["clipboard.write"]})");
+    QStringList got;
+    {
+        PluginManager pm;
+        pm.setGrantStore(
+            [](const QString &) { return QStringList{QStringLiteral("clipboard.write")}; },
+            [](const QString &, const QStringList &) {});
+        QObject::connect(&pm, &PluginManager::sendToTerminal,
+                         [&got](const QString &t) { got << QStringLiteral("send:") + t; });
+        QObject::connect(&pm, &PluginManager::logMessage,
+                         [&got](const QString &t) { got << QStringLiteral("log:") + t; });
+        QObject::connect(&pm, &PluginManager::showNotification,
+                         [&got](const QString &t, const QString &m) {
+            got << QStringLiteral("notify:") + t + QLatin1Char('|') + m;
+        });
+        QObject::connect(&pm, &PluginManager::statusMessage,
+                         [&got](const QString &t) { got << QStringLiteral("status:") + t; });
+        QObject::connect(&pm, &PluginManager::clipboardWriteRequested,
+                         [&got](const QString &t) { got << QStringLiteral("clip:") + t; });
+        pm.setPluginDir(dir + QStringLiteral("/plugins"));
+        pm.scanAndLoad({QStringLiteral("nul")});
+        QThread::msleep(300);
+        pump(300);
+    }
+    QDir(dir).removeRecursively();
+    const QString ab = QString::fromUtf8("a\0b", 3);
+    const QString cd = QString::fromUtf8("c\0d", 3);
+    for (const QString &want : {QStringLiteral("send:") + ab, QStringLiteral("log:") + ab,
+                                QStringLiteral("notify:") + ab + QLatin1Char('|') + cd,
+                                QStringLiteral("status:") + ab, QStringLiteral("clip:") + ab})
+        EXPECT_TRUE(got.contains(want))
+            << qPrintable(want.left(want.indexOf(QLatin1Char(':')))) << " lost the text after the zero byte";
+}
+
 namespace {
 
 // Counts the queued calls delivered to the object it filters.

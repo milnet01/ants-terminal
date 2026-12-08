@@ -48,6 +48,10 @@ responsive no matter what a plugin does.
   nest until Lua raises "C stack overflow". The stack they used, read
   from frame addresses, is at most half the thread's stack. About
   400 KiB is used, so the old 512 KiB stack fails.
+- **R8 (ANTS-7291) — text after a zero byte is kept.**
+  `Ants7291TextAfterAZeroByteIsKept`: a plugin passes `'a\0b'` to
+  `ants.send`, `log`, `notify` (both arguments), `set_status` and
+  `clipboard.write`; each signal carries all three characters.
 
 ## Structural invariants (source)
 
