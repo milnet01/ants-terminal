@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7877 -->
+<!-- ants-roadmap-id-high-water: ANTS=7881 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -126564,6 +126564,38 @@ TypeSafe judge (sends prompts to a third party), and helper effort
   Kind: feature.
   Source: user-request-2026-12-02 (effortless mod review).
   Blocked-by: ANTS-7208.
+
+### Shareable user themes (user request 2026-12-08)
+
+People make their own colour themes and import them into Ants. A theme stays a
+list of colours only: it holds no code, stylesheet or path, so a hostile file
+can at worst look bad. The loader already reads
+~/.config/ants-terminal/themes/*.json and View → Reload User Themes picks up new
+files.
+
+- 📋 [ANTS-7878] **Import a theme file from View → Themes → Import…, with a report of what the checks found.**
+  Run the checks Themes::loadUserThemes already makes (1 MiB cap, JSON parse, invalid colour falls back, text/background contrast under 3:1) and show their result in a dialog; today they reach only qWarning. Report and ignore unknown keys. Ask before a theme whose name matches an existing one (built-in or user) replaces it: mergeUserThemes replaces silently. Copy the file into ~/.config/ants-terminal/themes/ and reload. Themes stay colours-only. Hot reload: copies or writes a file and calls Themes::reload, as Reload User Themes does; no relaunch. No running state and no own process (a menu action), so no stop/start control.
+  **Layman:** Pick a theme file someone shared; Ants checks it, tells you in plain words what it found, and adds it to the Themes menu.
+  Kind: feature.
+  Source: user request 2026-12-08.
+
+- 📋 [ANTS-7879] **Save the current theme as a theme file, as a starting template.**
+  Write every key the loader reads (name, bg_primary, bg_secondary, text_primary, text_secondary, accent, border, cursor, ansi[16]) to a chosen path. The file reloads through loadUserThemes unchanged. Hot reload: copies or writes a file and calls Themes::reload, as Reload User Themes does; no relaunch. No running state and no own process (a menu action), so no stop/start control.
+  **Layman:** Saves the colours you are using now to a file, so you can edit a theme that already works instead of starting blank.
+  Kind: feature.
+  Source: user request 2026-12-08.
+
+- 📋 [ANTS-7880] **A guide for theme authors: what each colour does, an example file, and how to import and share.**
+  One page in docs/, linked from the README and the Import dialog: each key and where it shows on screen, a complete example file, contrast advice (aim for 4.5:1), the checks Import makes, and how to share a file. Plain language. Hot reload: a document; nothing to reload.
+  **Layman:** A short help page that explains how to make your own theme, step by step.
+  Kind: doc.
+  Source: user request 2026-12-08.
+
+- 📋 [ANTS-7881] **Preview an imported theme on the window before accepting it.**
+  Apply the candidate theme until the user accepts or cancels, then keep it or restore the previous one. Needs ANTS-7878. Decide in its design how the old theme comes back if the dialog closes any other way. Hot reload: copies or writes a file and calls Themes::reload, as Reload User Themes does; no relaunch. No running state and no own process (a menu action), so no stop/start control.
+  **Layman:** See how a theme looks on your terminal before you keep it; Cancel puts your old theme back.
+  Kind: feature.
+  Source: user request 2026-12-08.
 
 ### Colony — multi-session orchestration (user-request 2026-09-06)
 
