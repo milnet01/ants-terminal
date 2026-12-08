@@ -333,6 +333,32 @@ TEST(McpFindSources, Ants7443OneSharedDirectoryWalk) {
     }
 }
 
+// ANTS-7463 — each duplicate block, misleading name or hand-kept constant
+// named by the review is gone. F469 is a comment and has no check here.
+TEST(McpFindSources, Ants7463DuplicatesAndOldNamesAreGone) {
+    std::string srcDir = SRC_REMOTECONTROL_H_PATH;
+    srcDir.erase(srcDir.rfind('/') + 1);
+    const auto src = [&](const char *f) {
+        const std::string s = ants_test::slurpFile(srcDir + f);
+        EXPECT_FALSE(s.empty()) << f;
+        return s;
+    };
+    const auto count = [](const std::string &s, const std::string &needle) {
+        int n = 0;
+        for (size_t at = s.find(needle); at != std::string::npos; at = s.find(needle, at + 1)) ++n;
+        return n;
+    };
+    const std::string region = src("readregion.cpp");
+    EXPECT_EQ(count(region, "ambiguous = true"), 1) << "F456: resolveSection repeats its uniqueness rule";
+    EXPECT_EQ(count(region, "raw = text.toUtf8()"), 1) << "F463: the extract loop re-syncs raw by hand";
+    EXPECT_FALSE(contains(src("trace/trace.cpp"), "512 * 1024")) << "F458: trace keeps its own read caps";
+    const std::string scrapes = src("sourcescrapes.cpp");
+    EXPECT_FALSE(contains(scrapes, "readRows")) << "F461";
+    EXPECT_FALSE(contains(scrapes, "readerRows")) << "F461";
+    EXPECT_FALSE(contains(src("commentclaims.cpp"), "familyOf(")) << "F447";
+    EXPECT_FALSE(contains(src("codebaseindex.cpp"), "withLane")) << "F443";
+}
+
 // A symlinked file under a source root that points outside the project is
 // not read: the walk must stay inside the root subtree, as codebase_index's
 // does (QDir::NoSymLinks).

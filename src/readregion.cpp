@@ -553,6 +553,23 @@ struct SecRange {
     QStringList candidates;         // the qualifying heading slugs when ambiguous
 };
 
+// ANTS-7463 (F456) — the uniqueness rule every fallback tier shares: one
+// candidate resolves into *idx; several make *r ambiguous, naming each, and
+// return true so the caller returns *r; none leaves both alone.
+static bool takeUnique(const QVector<int> &cands, const QVector<MarkdownScan::Heading> &heads,
+                int *idx, SecRange *r) {
+    if (cands.size() == 1) {
+        *idx = cands.front();
+        return false;
+    }
+    if (cands.size() > 1) {
+        r->ambiguous = true;
+        for (int i : cands) r->candidates << heads[i].slug;
+        return true;
+    }
+    return false;
+}
+
 SecRange resolveSection(const QString &absPath, const QString &wantSlug) {
     SecRange r;
     QFile f(absPath);
@@ -597,26 +614,14 @@ SecRange resolveSection(const QString &absPath, const QString &wantSlug) {
             const QString &s = heads[i].slug;
             if (s.startsWith(pfx) && !s.at(pfx.size()).isDigit()) cands.push_back(i);
         }
-        if (cands.size() == 1) {
-            idx = cands.front();
-        } else if (cands.size() > 1) {
-            r.ambiguous = true;
-            for (int i : cands) r.candidates << heads[i].slug;
-            return r;
-        }
+        if (takeUnique(cands, heads, &idx, &r)) return r;
     }
     if (idx < 0 && !wantSlug.isEmpty()) {
         const QString pfx = wantSlug + QLatin1Char('-');
         QVector<int> cands;
         for (int i = 0; i < heads.size(); ++i)
             if (heads[i].slug.startsWith(pfx)) cands.push_back(i);
-        if (cands.size() == 1) {
-            idx = cands.front();
-        } else if (cands.size() > 1) {
-            r.ambiguous = true;
-            for (int i : cands) r.candidates << heads[i].slug;
-            return r;
-        }
+        if (takeUnique(cands, heads, &idx, &r)) return r;
     }
     // Tier 3 (ANTS-5345) — tiers 1 and 2 again with each heading's leading
     // section number (`4-8-`, `7-`) stripped, under the same uniqueness rule.
@@ -631,15 +636,8 @@ SecRange resolveSection(const QString &absPath, const QString &wantSlug) {
                     && (exact ? bare == wantSlug : bare.startsWith(pfx)))
                     cands.push_back(i);
             }
-            if (cands.size() == 1) {
-                idx = cands.front();
-                break;
-            }
-            if (cands.size() > 1) {
-                r.ambiguous = true;
-                for (int i : cands) r.candidates << heads[i].slug;
-                return r;
-            }
+            if (takeUnique(cands, heads, &idx, &r)) return r;
+            if (idx >= 0) break;
         }
     }
     if (idx < 0) {
@@ -981,22 +979,29 @@ QJsonObject extract(const QString &absPath, const Options &opts) {
         }
         if (lineNo > endLine) break;
 
+        // ANTS-7463 (F463) — from here `raw` is `text`'s bytes, for the cost,
+        // and setText() is the one place that keeps the two in step.
         QString text = QString::fromUtf8(raw);
+        const auto setText = [&](QString t) {
+            text = std::move(t);
+            raw = text.toUtf8();
+        };
         // ANTS-6642 — redact before the clip, which could cut a secret short
         // of the shape scrub() matches, and before costing, as a label can be
         // longer than what it replaces.
         int lineRedacted = 0;
         if (opts.redactSecrets) {
+            QString redactedText = text;
             if (keys.inside(markerLine)) {
-                text = QStringLiteral("[REDACTED:private_key]");
+                redactedText = QStringLiteral("[REDACTED:private_key]");
                 lineRedacted = 1;
             } else {
-                SecretRedact::Result r = SecretRedact::scrub(text);
-                text = std::move(r.text);
+                SecretRedact::Result r = SecretRedact::scrub(redactedText);
+                redactedText = std::move(r.text);
                 lineRedacted = r.redactedCount;
-                if (cut) lineRedacted += blankOpenUrlPassword(text) + blankOpenJwt(text);
+                if (cut) lineRedacted += blankOpenUrlPassword(redactedText) + blankOpenJwt(redactedText);
             }
-            if (lineRedacted > 0) raw = text.toUtf8();
+            if (lineRedacted > 0) setText(std::move(redactedText));
         }
 
         // Clip BEFORE costing, so the clip makes room rather than competing
@@ -1007,8 +1012,7 @@ QJsonObject extract(const QString &absPath, const Options &opts) {
             const QString clipped = ReadRegion::clipToBytes(text, maxLineBytes);
             if (clipped.size() != text.size()) {
                 ++linesClipped;
-                text = clipped;
-                raw = text.toUtf8();
+                setText(clipped);
             }
         }
 
@@ -1016,8 +1020,7 @@ QJsonObject extract(const QString &absPath, const Options &opts) {
         // progress, but it is CLIPPED to the cap: kept whole, a single-line
         // file of any size came back entire, against ANTS-2021 INV-9.
         if (lines.isEmpty() && raw.size() > maxBytes) {
-            text = ReadRegion::clipToBytes(text, maxBytes);
-            raw = text.toUtf8();
+            setText(ReadRegion::clipToBytes(text, maxBytes));
             ++linesClipped;
             truncated = true;
         }

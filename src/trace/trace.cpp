@@ -12,6 +12,7 @@
 #include "utf8cut.h"
 #include "pathvalidation.h"
 #include "projectsettings.h"
+#include "readregion.h"
 #include "specparse.h"
 #include "trace/extract.h"
 #include "trace/languages.h"
@@ -41,8 +42,9 @@ namespace {
 
 constexpr int kMaxWalkFiles = 5000;                 // § 2.5, SymbolQuery's cap
 constexpr qint64 kMaxFileBytes = 2LL * 1024 * 1024;  // § 2.5
-constexpr int kDefaultMaxBytes = 512 * 1024;         // § 2.1
-constexpr int kMaxBytesCeiling = 4 * 1024 * 1024;    // § 2.1, the read family's
+// § 2.1 — the read family's caps (ANTS-7463, F458: taken, not copied).
+constexpr int kDefaultMaxBytes = ReadRegion::kDefaultBytesCap;
+constexpr int kMaxBytesCeiling = ReadRegion::kMaxBytesCeiling;
 constexpr int kTextMax = 200;                        // a row's quoted line
 constexpr int kGitListMs = 10000;                    // git ls-files' time budget
 

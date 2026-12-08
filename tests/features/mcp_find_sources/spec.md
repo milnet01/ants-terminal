@@ -72,5 +72,12 @@ Contract for the `FindSources` pure-function unit + its MCP wiring.
   codebase_index and `CodeWalk::collect` use; none of the three source
   files holds a walk of its own (`Ants7443OneSharedDirectoryWalk`, a
   source scrape).
+- **ANTS-7463** — the duplicates and misleading names the 2026-12-03
+  review named in read_region, trace, source_scrapes, comment_claims and
+  codebase_index are gone: one uniqueness rule in `resolveSection`, one
+  place that re-syncs a read line's bytes, trace's caps taken from
+  `ReadRegion`, and the renamed `readersShown`/`readersAll`,
+  `familyBySuffix` and `fileEntryJson` (`Ants7463DuplicatesAndOldNamesAreGone`,
+  a source scrape).
 
 Exit 0 = every invariant holds.

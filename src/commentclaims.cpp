@@ -57,7 +57,7 @@ enum class Family { None, CLike, Hash, Lua, Asm };
 // ANTS-7443 (F437) — suffixes FileOutline already classifies come from its
 // lists; the sets here hold only what FileOutline does not read. Hash is asked
 // first: FileOutline's brace family includes Ruby, whose comments are `#`.
-Family familyOf(const QString &fileName) {
+Family familyBySuffix(const QString &fileName) {
     if (fileName == QLatin1String("CMakeLists.txt") || fileName == QLatin1String("Makefile"))
         return Family::Hash;
     static const QSet<QString> kOtherC = {
@@ -82,7 +82,7 @@ Family familyOf(const QString &fileName) {
 // ANTS-5806 — a file with no telling suffix, by its first line: a zsh
 // completion's `#compdef`, or a `#!` naming an interpreter with `#` comments.
 Family familyFor(const QString &fileName, const QString &text) {
-    const Family byName = familyOf(fileName);
+    const Family byName = familyBySuffix(fileName);
     if (byName != Family::None) return byName;
     static const QRegularExpression hashScript(QStringLiteral(
         R"(^(?:#compdef\b|#!.*\b(?:(?:ba|z|k|da|a|fi)?sh|python[0-9.]*|ruby|perl)\b))"));

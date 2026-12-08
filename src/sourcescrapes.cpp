@@ -1294,14 +1294,14 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         return QFileInfo(root.filePath(rel)).isFile();
     };
 
-    QJsonArray scrapes, readRows;
+    QJsonArray scrapes, readersShown;   // ANTS-7463 (F461) — capped at `limit`
     int total = 0, unresolved = 0;
     struct Row {
         QString path, file;
         int line;
         QJsonObject obj;
     };
-    QList<Row> rows, readerRows;
+    QList<Row> rows, readersAll;        // every reader row, before the cap
     QSet<QString> readerSeen;
     int listingsCapped = 0, filesCutShort = 0;   // ANTS-6628 — reported in `scanned`
     const ListFiles listFiles = [&root, &listingsCapped](const QString &dir, const QString &glob,
@@ -1349,7 +1349,7 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
                 o[QStringLiteral("file")] = rel;
                 o[QStringLiteral("line")] = r.line;
                 o[QStringLiteral("via")] = r.via;
-                readerRows.append({p, rel, r.line, o});
+                readersAll.append({p, rel, r.line, o});
             }
         for (const QSet<QString> &u : fr.unresolved)
             if (!matching(u).isEmpty()) ++unresolved;
@@ -1360,17 +1360,17 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         return a.line < b.line;
     };
     std::sort(rows.begin(), rows.end(), order);
-    std::sort(readerRows.begin(), readerRows.end(), order);
+    std::sort(readersAll.begin(), readersAll.end(), order);
     total = int(rows.size());
     for (int i = 0; i < rows.size() && i < limit; ++i) scrapes.append(rows.at(i).obj);
-    for (int i = 0; i < readerRows.size() && i < limit; ++i) readRows.append(readerRows.at(i).obj);
+    for (int i = 0; i < readersAll.size() && i < limit; ++i) readersShown.append(readersAll.at(i).obj);
 
     QJsonObject scanned;
     scanned[QStringLiteral("test_files")] = int(files.size());
     scanned[QStringLiteral("definitions")] = int(defs.size());
     scanned[QStringLiteral("helpers")] = int(readers.helpers.size());
     scanned[QStringLiteral("scrapes_total")] = total;
-    scanned[QStringLiteral("readers_total")] = int(readerRows.size());
+    scanned[QStringLiteral("readers_total")] = int(readersAll.size());
     scanned[QStringLiteral("unresolved_anchors")] = unresolved;
     scanned[QStringLiteral("truncated")] = walk.truncated;
     scanned[QStringLiteral("skipped_too_large")] = walk.skippedTooLarge;  // ANTS-6501
@@ -1379,12 +1379,12 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     scanned[QStringLiteral("files_cut_short")] = filesCutShort;
     scanned[QStringLiteral("listings_capped")] = listingsCapped;
     // True when `limit` cut either list; `truncated` is the file walk's cap.
-    scanned[QStringLiteral("rows_truncated")] = total > limit || readerRows.size() > limit;
+    scanned[QStringLiteral("rows_truncated")] = total > limit || readersAll.size() > limit;
     QJsonObject env;
     env[QStringLiteral("ok")] = true;
     env[QStringLiteral("paths")] = QJsonArray::fromStringList(wanted);
     env[QStringLiteral("scrapes")] = scrapes;
-    env[QStringLiteral("readers")] = readRows;
+    env[QStringLiteral("readers")] = readersShown;
     env[QStringLiteral("limit")] = limit;
     env[QStringLiteral("scanned")] = scanned;
     env[QStringLiteral("not_covered")] = QJsonArray{

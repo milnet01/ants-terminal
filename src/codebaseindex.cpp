@@ -231,14 +231,15 @@ QJsonArray symbolsJson(const QVector<Symbol> &syms) {
     return a;
 }
 
-QJsonObject fileEntryJson(const FileEntry &fe, bool withLane) {
+// ANTS-7463 (F443) — one file's query entry; the lane digest passes its
+// capped symbol list, the file_path query the whole one.
+QJsonObject fileEntryJson(const FileEntry &fe, const QJsonArray &symbols) {
     QJsonObject o;
     o[QStringLiteral("path")]     = fe.path;
     o[QStringLiteral("role")]     = fe.role;
     o[QStringLiteral("language")] = fe.language;
     o[QStringLiteral("lines")]    = fe.lines;
-    if (withLane) o[QStringLiteral("lane")] = fe.lane;
-    o[QStringLiteral("symbols")]  = symbolsJson(fe.symbols);
+    o[QStringLiteral("symbols")]  = symbols;
     return o;
 }
 
@@ -527,26 +528,24 @@ QJsonObject query(const Index &idx, const QueryParams &params,
             for (const QString &rel : idx.laneToFiles.value(params.lane)) {
                 const FileEntry *fe = findFile(idx, rel);
                 if (!fe) continue;
-                QJsonObject fo;
-                fo[QStringLiteral("path")]     = fe->path;
-                fo[QStringLiteral("role")]     = fe->role;
-                fo[QStringLiteral("language")] = fe->language;
-                fo[QStringLiteral("lines")]    = fe->lines;
                 QJsonArray syms;
                 for (const Symbol &s : fe->symbols) {
                     if (emitted >= opts.maxQuerySymbols) { symbolsTruncated = true; break; }
                     syms.append(symbolJson(s));
                     ++emitted;
                 }
-                fo[QStringLiteral("symbols")] = syms;
-                files.append(fo);
+                files.append(fileEntryJson(*fe, syms));
             }
             env[QStringLiteral("files")] = files;
         }
     } else {  // file_path
         const FileEntry *fe = findFile(idx, params.filePath);
         env[QStringLiteral("found")] = fe != nullptr;
-        if (fe) env[QStringLiteral("entry")] = fileEntryJson(*fe, /*withLane=*/true);
+        if (fe) {
+            QJsonObject entry = fileEntryJson(*fe, symbolsJson(fe->symbols));
+            entry[QStringLiteral("lane")] = fe->lane;
+            env[QStringLiteral("entry")] = entry;
+        }
     }
 
     env[QStringLiteral("symbols_truncated")] = symbolsTruncated;

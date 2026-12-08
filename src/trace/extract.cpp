@@ -225,6 +225,8 @@ std::shared_ptr<const FileRows> extractRows(const QString &langId, const TSQuery
             d.qualifier = qualifier;
             rows->defs.append(d);
         } else if (role == "reference.call") {
+            // ANTS-7463 (F469) — the query's qualifier capture: a definition
+            // stores it as DefRow::qualifier, a call as CallRow::receiver.
             if (!haveName) continue;
             const TSPoint sp = ts_node_start_point(name);
             rows->calls.append({nodeText(text, name), int(sp.row) + 1, int(sp.column),
