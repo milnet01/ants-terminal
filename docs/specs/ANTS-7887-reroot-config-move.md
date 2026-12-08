@@ -21,8 +21,9 @@ Roadmap window layout move with it.
 with `RoadmapStore::setProjectRoot()` and nothing else. config.json keeps two
 maps keyed by the old path:
 
-1. **`claude.tokens_saved_by_project`** (ANTS-3579), keyed by the canonical
-   project root. The status bar's "This project" figures read the focused
+1. **`claude.tokens_saved_by_project`** (ANTS-3579), keyed by each call's
+   canonical `caller_cwd` (ANTS-3579 § 2.1), usually the project root. The
+   status bar's "This project" figures read the focused
    root's bucket, so a moved project shows zero, and its history stays under
    the old key. `pruneProjectBuckets()` evicts by count and age only, so the
    old bucket is never dropped for being dead.
@@ -69,9 +70,10 @@ A real reroot that changed `project.root` writes one request file to the
 
 ### 2.2 The terminal applies it
 
-`MainWindow::applyConfigMoves()` runs at startup **before**
-`foldDeadPeers()`, and on every `directoryChanged` of a watcher on the
-config-move directory, created as `m_peerUsageWatcher` is:
+`MainWindow::applyConfigMoves()` runs at startup **after** the
+constructor's `foldDeadPeers()` call, so a helper that exited before the
+start folds under `from` first and then moves, and on every
+`directoryChanged` of a watcher on the config-move directory, created as `m_peerUsageWatcher` is:
 
 1. List `*.json` and adopt `*.claimed-<pid>` files whose pid no process holds
    (ANTS-5311 INV-14's rule). Sort by the `<unix_ms>-<pid>` stem, oldest
@@ -82,11 +84,14 @@ config-move directory, created as `m_peerUsageWatcher` is:
    never become valid.
 4. Apply every claimed move to `m_config` in order with `ConfigMove::apply()`
    (§ 2.3), and re-key the terminal's live per-project counter
-   (`ClaudeIntegration::m_sessionSavedBytesByProject`) from `from` to `to`,
-   adding to any existing `to` entry.
+   (`ClaudeIntegration::m_sessionSavedBytesByProject` and its
+   `m_projectTouchSeq` entry) by the same path rule, adding to any existing
+   entry.
 5. One `m_config.save()` for the batch. Where it wrote, delete the claimed
-   files. Where it did not, rename each back to its `.json` name, to be
-   retried on the next event or start (ANTS-5311 INV-15's rule).
+   files. Where it did not, keep them as `.claimed-<own pid>`: once this
+   terminal exits, the next start adopts them (step 1), and a move already
+   applied changes nothing (§ 2.3). Renaming them back would wake the
+   watcher, and a save that keeps failing would loop (ANTS-5311 § 5).
 
 ### 2.3 `ConfigMove::apply()`
 
@@ -102,10 +107,10 @@ bool apply(Maps &maps, const QString &from, const QString &to);
 }
 ```
 
-- **Token bucket.** `tokensByProject[from]`, if present, merges into
-  `tokensByProject[to]`: `lifetime` summed; each `monthly` month summed;
-  `since` the earlier non-empty date; `updated` the later. Then `from` is
-  removed. No bucket at `from` changes nothing.
+- **Token bucket.** Every `tokensByProject` key equal to `from` or starting
+  with `from + "/"` merges into the same key under `to`: `lifetime` summed;
+  each `monthly` month summed; `since` the earlier non-empty date; `updated` the later. Then the old key is
+  removed. No such key changes nothing.
 - **View state.** Every `roadmapViewState` key equal to `from` or starting
   with `from + "/"` moves to `to` plus the same remainder. Where the new key
   is already held, the moved entry wins: it is the moved project's state.
@@ -145,10 +150,12 @@ NUL, and different.
   lifetime 15, monthly {2026-11: 4, 2026-12: 11}, since 2026-10-01, updated
   2026-12-07T00:00:00, and `from` is gone. *Breaks when:* `to` is
   overwritten (lifetime 10) or months are not summed (2026-12 = 6).
-- **INV-4** — View state moves by path, not by string prefix. *Test:* keys
-  `/p/a/ROADMAP.md`, `/p/a/docs/ROADMAP.md` and `/p/a-old/ROADMAP.md`, move
-  `/p/a` → `/q/a`: the first two become `/q/a/ROADMAP.md` and
-  `/q/a/docs/ROADMAP.md`; `/p/a-old/ROADMAP.md` is unchanged. *Breaks when:*
+- **INV-4** — Both maps move by path, not by string prefix. *Test:* view-state
+  keys `/p/a/ROADMAP.md`, `/p/a/docs/ROADMAP.md` and `/p/a-old/ROADMAP.md`,
+  and token buckets `/p/a/sub` and `/p/a-old`, move `/p/a` → `/q/a`: the
+  first two keys become `/q/a/ROADMAP.md` and `/q/a/docs/ROADMAP.md`, and
+  the bucket `/p/a/sub` becomes `/q/a/sub`; `/p/a-old/ROADMAP.md` and
+  `/p/a-old` are unchanged. *Breaks when:*
   the match is `startsWith(from)` without the `/`.
 - **INV-5** — Applying twice equals once. *Test:* apply INV-3's move twice; the
   maps after the second call equal those after the first, and it returns
@@ -156,21 +163,25 @@ NUL, and different.
 - **INV-6** — One terminal applies a request, once. *Test:* two claims over one
   directory in one process, each as a different pid: one claims the file and
   the other skips it; a `.claimed-<pid>` of a dead pid is adopted; a save
-  that did not write leaves the request back as `.json`. *Breaks when:* the
-  claim is a copy rather than a rename, or files are deleted before the save.
+  that did not write leaves the request as `.claimed-<pid>`. *Breaks when:*
+  the claim is a copy rather than a rename, files are deleted before the
+  save, or a failed save renames the claim back.
 - **INV-7** — Untrusted requests apply nothing. *Test:* one fixture each — a
   symlink, a 5 KiB file, a wrong `format`, a relative `to`, `from` equal to
   `to`, an extra field: each is deleted and config is unchanged. *Breaks
   when:* any § 2.4 check is missing.
-- **INV-8** — Moves apply before peer folds at startup, and the live counter
+- **INV-8** — Moves apply after the startup peer fold, and the live counter
   follows. *Test:* source scrape of the `MainWindow` constructor: the
-  `applyConfigMoves()` call precedes the `foldDeadPeers()` call; and a
+  `applyConfigMoves()` call follows the startup `foldDeadPeers()` call, not
+  only the watcher's; and a
   `ClaudeIntegration` with 100 bytes under `from` holds them under `to`
-  after the re-key. *Breaks when:* the order is reversed, or the live map is
-  left on `from`, so the session's own fold recreates the old bucket.
-- **INV-9** — Only the two maps change. *Test:* apply a move over a config
-  holding `audit_rule_pack_trust` and `claude_project_dirs` entries for
-  `from`; both are byte-equal after. *Breaks when:* the move walks every
+  after the re-key. *Breaks when:* the move runs first, so a dead helper's
+  snapshot under `from` recreates the old bucket, or the live map is left on
+  `from`, so the session's own fold recreates the old bucket.
+- **INV-9** — Only the two maps change. *Test:* a `Config` holding
+  `audit_rule_pack_trust` and `claude_project_dirs` entries for `from` goes
+  through the step `applyConfigMoves()` uses to apply a request to
+  `m_config`; both are byte-equal after. *Breaks when:* the move walks every
   path-keyed map.
 
 ## 4. Tests
@@ -185,16 +196,18 @@ NUL, and different.
 ## 5. Failure modes
 
 - **No terminal is running.** The request waits in the directory and applies
-  at the next start, before any fold (INV-8).
+  at the next start, after the startup peer fold (INV-8).
 - **The running terminal predates this change.** It does not watch the
   directory, so requests wait until it is relaunched, then apply.
 - **Two terminals run.** The rename claim lets one apply it; the other
   reloads config.json when the first saves (`onConfigFileChanged`).
-- **A helper still running at the move holds tokens under the old root.** Its
-  snapshot folds later under `from`, recreating a small old bucket. Accepted:
+- **A helper still running at the move, or a terminal that did not claim the
+  request, holds tokens under the old root.** The helper's snapshot, or that
+  terminal's live counter, folds later under `from`, recreating a small old bucket. Accepted:
   the count is kept, only attributed to the old path, and
   `pruneProjectBuckets()` ages it out.
-- **The save fails.** The claim is returned and retried (§ 2.2 step 5).
+- **The save fails.** The claim is kept and applies at the next start after
+  this terminal exits (§ 2.2 step 5).
 - **The request write fails.** The reroot still succeeds; the reply says
   `config_move_queued:false` with the reason, and the stats stay at the old
   path, as today.
@@ -213,7 +226,8 @@ NUL, and different.
 
 ## 7. Out of scope
 
-- Re-keying snapshots of helpers still running (§ 5).
+- Re-keying snapshots of helpers still running, and the live counters of
+  terminals that did not claim the request (§ 5).
 - Any path-keyed key beyond the two in § 2.3 (§ 2.5).
 
 ## 8. Reload
