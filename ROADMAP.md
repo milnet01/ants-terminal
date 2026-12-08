@@ -108977,7 +108977,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7443] **Share one source-root walk, extension list and language list across the code-analysis verbs.**
+- ✅ [ANTS-7443] **Share one source-root walk, extension list and language list across the code-analysis verbs.**
   Review type: Debt.
   Area: commentclaims, findsources, codebaseindex, codewalk,
   functionsizes, trace, symbolquery; problem type: duplicated logic.
@@ -109004,6 +109004,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a source-scrape or feature test that each copy is gone and
   that one language/extension added in the shared place reaches every
   verb; existing tests stay green.
+  Closed 2026-12-08 under close-findings: F437, F439, F440 (with the
+  read_region CMake body fix it uncovered), F455, F457 fixed, each with
+  a test seen red then green; sweep fixed ANTS-2161 INV-18.
   **Layman:** The same file-walking and file-type rules are copied into several tools and have drifted apart, so tools disagree about which files exist. One shared copy keeps them consistent.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -109385,7 +109388,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7463] **Fix confusing names and structure in readregion, trace, sourcescrapes, commentclaims and codebaseindex.**
+- ✅ [ANTS-7463] **Fix confusing names and structure in readregion, trace, sourcescrapes, commentclaims and codebaseindex.**
   Review type: Debt.
   Area: readregion, trace, sourcescrapes, commentclaims, codebaseindex;
   problem type: duplicated logic and misleading names.
@@ -109413,6 +109416,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
     fix: one fileEntryJson path
   How to prove: existing tests for each verb stay green; a source-scrape
   test that the duplicate block, old name or hand-kept constant is gone.
+  Closed 2026-12-08 under close-findings: F456, F463, F458, F461, F447,
+  F443 fixed and checked by
+  McpFindSources.Ants7463DuplicatesAndOldNamesAreGone (red then green);
+  F469 fixed by a comment.
   **Layman:** Several functions repeat the same block or use names that suggest the wrong thing. Cleaning them up lowers the chance someone edits the wrong copy.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -138360,13 +138367,18 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: code-index-search-b.
 
-- 📋 [ANTS-6005] **src/sourcescrapes.cpp:629 src/trace/trace.cpp:407-410: the default test roots differ when configured roots all fail to exist. sourcescrapes walks nothing; trace falls back to tests.**
+- ✅ [ANTS-6005] **src/sourcescrapes.cpp:629 src/trace/trace.cpp:407-410: the default test roots differ when configured roots all fail to exist. sourcescrapes walks nothing; trace falls back to tests.**
   Lead L31-C7 from the readability review of 2026-10-22, lane code-index-search-b.
   Location: src/sourcescrapes.cpp:629 src/trace/trace.cpp:407-410
   the default test roots differ when configured roots all fail to exist. sourcescrapes walks nothing; trace falls back to `tests`. — Searched: none.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  Settled 2026-12-08 by ANTS-7443 F455: source_scrapes and trace both
+  resolve test roots through ProjectSettings::resolveRoots. A missing
+  entry was already dropped by ProjectSettings::load; the divergence was
+  reachable only with a file entry, now tested
+  (SourceScrapes.Ants6005TestRootsThatAreNotFoldersFallBackToTests).
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
