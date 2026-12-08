@@ -356,6 +356,16 @@ for security-relevant changes.
 
 ### Fixed
 
+- **audit_run's html_error now says why the HTML report could not be written, after the path it tried** (ANTS-7121)
+
+- **read_region sets truncated when a line cut at read time is returned, even after redaction shrank it under the cap** (ANTS-7124)
+
+- **roadmap_log append_batch's dry run previews the store rebuild the real call makes, with the same ids, as op:append does** (ANTS-7123)
+
+- **spec_query gate_drift lists a spec whose loop log has rows but no dates under a new undated bucket, apart from never-reviewed specs** (ANTS-7130)
+
+- **Review briefs keep each file's header on one line when a file name holds a line break** (ANTS-7129)
+
 - **session_message reports a database failure while looking up the recipient as io_error on every send path, not as unknown_project.** (ANTS-5864)
 
 - **The code-search tools agree on what a test file is, and read long lines and snake_case words whole** (ANTS-7285)

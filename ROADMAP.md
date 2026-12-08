@@ -102255,30 +102255,40 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: security.
   Source: ANTS-6984 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7121] **audit_run's html_error says why the HTML report could not be written.**
+- ✅ [ANTS-7121] **audit_run's html_error says why the HTML report could not be written.**
   Found by the ANTS-6984 helper: writeHtml returns only true or false, so html_error names the path but not the cause.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (Batch 29): writeHtml reports QSaveFile's reason;
+  html_error reads "<path>: <reason>".
   **Layman:** When the audit cannot save its web report, it says why.
   Kind: fix.
   Source: ANTS-6984 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7122] **The e2e scrollback case fails now and then in CI: "a boundary marker fell out of history".**
+- ✅ [ANTS-7122] **The e2e scrollback case fails now and then in CI: "a boundary marker fell out of history".**
   CI run 46281441482 on e3b778fa failed only e2e_cases' lane_scrollback (tools/e2e/cases.sh); a --failed re-run passed, and it passed 3/3 locally offscreen. The commit touched nothing in scrollback or get-text. Find whether wait_text's E2E_TEXT_WAIT_S budget runs out on a slow runner before SCROLL_2_BOT, or get-text lines=400 misses SCROLL_1_TOP; make the case deterministic.
   Review type: Test. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (Batch 29): not reproducible locally; probable
+  cause fixed by ANTS-7205 (0 of 38 CI runs since). The case now names
+  the lost marker and grid width on failure.
   **Layman:** One end-to-end test sometimes fails on the CI server though nothing is broken; it should pass every time.
   Kind: fix.
   Source: CI run 46281441482 2026-11-29.
 
-- 📋 [ANTS-7123] **roadmap_log append_batch dry_run previews the store rebuild the real call makes, as op:append now does.**
+- ✅ [ANTS-7123] **roadmap_log append_batch dry_run previews the store rebuild the real call makes, as op:append now does.**
   Found by the ANTS-6997 helper. remotecontrol_roadmap_log_batch.cpp still wraps roadmapRebuildIfAbsent in if (!dryRun), so on a machine with no store row its dry run previews the markdown path. Pass &preview and use preview.store / preview.projectId, as cmdRoadmapLogAppend does. roadmap-format.md § 3.5.1 then drops its append_batch exception.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (Batch 29): append_batch dry run rebuilds into a
+  throwaway store and previews from it (would_rebuild_store);
+  roadmap-format.md drops the exception.
   **Layman:** A practice run of adding several roadmap items at once shows the same result the real run gives.
   Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7124] **read_region sets truncated when a redacted line was cut at read time.**
+- ✅ [ANTS-7124] **read_region sets truncated when a redacted line was cut at read time.**
   Found by the ANTS-7017 helper. When redaction shortens a line that was cut at read time enough to fit the budget, it is emitted without `truncated`, so the cut is silent. Predates ANTS-7017; its 4 KiB look-ahead makes it rarer.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (Batch 29): an emitted line cut at read time sets
+  truncated.
   **Layman:** Reading part of a file always says when a very long line was cut short.
   Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
@@ -102327,16 +102337,21 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7129] **fenceBody neutralises newlines in the path and label on its fence header line.**
+- ✅ [ANTS-7129] **fenceBody neutralises newlines in the path and label on its fence header line.**
   Found by the ANTS-7008 helper. BriefDispatch::fenceBody defuses backticks in the path and label of its "=== label: path ===" line, not newlines, so a path holding a newline (the file must exist) could split that line.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (Batch 29): fenceBody folds CR/LF in the header
+  path and label to spaces; INV-7129.
   **Layman:** A strange file name cannot break the layout of a review brief.
   Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7130] **gate_drift reports a spec whose loop log has rows but no dates as undated, not ungated.**
+- ✅ [ANTS-7130] **gate_drift reports a spec whose loop log has rows but no dates as undated, not ungated.**
   Found by the ANTS-7002 helper. Some loop-log records hold no dates in their rows (e.g. the ANTS-1330 and ANTS-2023 records), so their specs land in `ungated`, which reads as never reviewed. A few specs also point at their record under a heading the ANTS-7002 rule does not match; check those in the same pass.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (Batch 29): new undated bucket; 10 of 110 ungated
+  specs here move. None of the 110 points at a record under an unmatched
+  heading.
   **Layman:** The spec report tells a reviewed spec with undated notes apart from one never reviewed.
   Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
