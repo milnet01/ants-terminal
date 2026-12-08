@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QSet>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -2024,4 +2025,47 @@ TEST(McpSymbolQuery, Ants7156DescriptionsNameEveryLanguage) {
         }
     }
     EXPECT_EQ(seen, 2) << "both verbs are listed";
+}
+
+// ANTS-7443 (F457) — the language families are named once. The schema's lang
+// enum and parseLang agree on every family, and prepare() and parseLang loop
+// over the enum rather than listing it.
+TEST(McpSymbolQuery, Ants7443LanguageFamiliesAreListedOnce) {
+    const auto call = [](ClaudeIntegration &ci, const QByteArray &request) {
+        QByteArray line;
+        McpReplyChannel out([&line](const QByteArray &l) { line = l; }, [] {},
+                            [] { return true; });
+        ci.handleMcpLine(request, &out);
+        return QJsonDocument::fromJson(line).object()
+            .value(QStringLiteral("result")).toObject();
+    };
+    ClaudeIntegration ci;
+    const QJsonArray tools =
+        call(ci, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})")
+            .value(QStringLiteral("tools")).toArray();
+    QSet<int> parsed;
+    for (const auto &v : tools) {
+        const QJsonObject t = v.toObject();
+        if (t.value(QStringLiteral("name")).toString() != QLatin1String("find_definition"))
+            continue;
+        for (const auto &l : t.value(QStringLiteral("inputSchema")).toObject()
+                                 .value(QStringLiteral("properties")).toObject()
+                                 .value(QStringLiteral("lang")).toObject()
+                                 .value(QStringLiteral("enum")).toArray()) {
+            if (l.toString() == QLatin1String("auto")) continue;
+            const auto lang = SymbolQuery::parseLang(l.toString());
+            EXPECT_NE(lang, SymbolQuery::Lang::Auto) << l.toString().toStdString();
+            parsed.insert(static_cast<int>(lang));
+        }
+    }
+    EXPECT_EQ(parsed.size(), SymbolQuery::kLangCount - 1)
+        << "the schema's lang enum and the Lang enum name different families";
+
+    QFile f(QFileInfo(QStringLiteral(SRC_REMOTECONTROL_H_PATH)).absolutePath()
+            + QStringLiteral("/symbolquery.cpp"));
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
+    const QString text = QString::fromUtf8(f.readAll());
+    EXPECT_FALSE(text.contains(QStringLiteral("buildIf(Lang::"))) << "prepare() lists the families";
+    EXPECT_FALSE(text.contains(QStringLiteral("if (s == QLatin1String(\"cpp\"))")))
+        << "parseLang() lists the families";
 }

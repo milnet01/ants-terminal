@@ -1091,19 +1091,13 @@ void prepare(ScanState &st, const QString &rootCanonical,
     st.maxFiles = (opts.maxFiles > 0) ? opts.maxFiles : kDefaultMaxFiles;
 
     const QString s = QRegularExpression::escape(symbol);
-    auto buildIf = [&](Lang l) {
+    // ANTS-7443 (F457) — every family after Auto, so a new Lang needs no
+    // line here.
+    for (int i = static_cast<int>(Lang::Auto) + 1; i < kLangCount; ++i) {
+        const Lang l = static_cast<Lang>(i);
         if (opts.lang == Lang::Auto || opts.lang == l)
-            st.anchors[static_cast<int>(l)] = buildAnchors(l, s);
-    };
-    buildIf(Lang::Cpp);
-    buildIf(Lang::Py);
-    buildIf(Lang::Lua);
-    buildIf(Lang::Sh);
-    buildIf(Lang::Generic);
-    buildIf(Lang::Cmake);  // ANTS-5544
-    buildIf(Lang::Asm);    // ANTS-6803
-    buildIf(Lang::Yaml);
-    buildIf(Lang::Glsl);   // ANTS-3558
+            st.anchors[i] = buildAnchors(l, s);
+    }
 }
 
 // Assemble one needle's result: definitions first, then declarations, each
@@ -1134,16 +1128,10 @@ bool rootUsable(const QString &rootCanonical) {
 }  // namespace
 
 Lang parseLang(const QString &s) {
-    if (s.isEmpty() || s == QLatin1String("auto")) return Lang::Auto;
-    if (s == QLatin1String("cpp")) return Lang::Cpp;
-    if (s == QLatin1String("py"))  return Lang::Py;
-    if (s == QLatin1String("lua")) return Lang::Lua;
-    if (s == QLatin1String("sh"))  return Lang::Sh;
-    if (s == QLatin1String("generic")) return Lang::Generic;
-    if (s == QLatin1String("cmake")) return Lang::Cmake;   // ANTS-5544
-    if (s == QLatin1String("asm")) return Lang::Asm;       // ANTS-6803
-    if (s == QLatin1String("yaml")) return Lang::Yaml;
-    if (s == QLatin1String("glsl")) return Lang::Glsl;   // ANTS-3558
+    // ANTS-7443 (F457) — langStr() is the one name table.
+    for (int i = static_cast<int>(Lang::Auto) + 1; i < kLangCount; ++i)
+        if (s == QLatin1String(langStr(static_cast<Lang>(i))))
+            return static_cast<Lang>(i);
     return Lang::Auto;
 }
 

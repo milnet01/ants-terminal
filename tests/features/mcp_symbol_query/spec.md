@@ -121,4 +121,12 @@ has no public test seam, same contract as INV-9/10/11):
     every language family in its `lang` enum, `auto` and `generic`
     aside.
 
+**Language families named once** (ANTS-7443, live and source-grep —
+`Ants7443LanguageFamiliesAreListedOnce`):
+
+17. Every name in `find_definition`'s `lang` enum but `auto` parses to a
+    family, and together they cover every `SymbolQuery::Lang` after
+    `Auto`. `prepare()` and `parseLang()` loop over the enum and
+    `langStr()`, so a new family needs no line in either.
+
 Exit 0 = every invariant holds.

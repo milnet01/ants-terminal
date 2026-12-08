@@ -43,9 +43,9 @@ namespace SymbolQuery {
 enum class Lang { Auto, Cpp, Py, Lua, Sh, Generic, Cmake, Asm, Yaml, Glsl };   // Glsl stays last
 constexpr int kLangCount = static_cast<int>(Lang::Glsl) + 1;
 
-// "" / "auto" → Auto; "cpp"/"py"/"lua"/"sh"/"generic"/"cmake"/"asm"/"yaml"/"glsl" → the explicit
-// family; anything else → Auto (permissive — the caller's lang hint never
-// hard-fails the scan).
+// A family's name (symbolquery.cpp's langStr) → that family; "", "auto" and
+// anything else → Auto (permissive — the caller's lang hint never hard-fails
+// the scan).
 Lang parseLang(const QString &s);
 
 // ANTS-5669 — the absolute paths of <root>/build/_deps/<name>-src, where CMake
