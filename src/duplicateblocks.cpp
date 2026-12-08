@@ -202,23 +202,26 @@ private:
             if (m_extended.at(fa).at(pa - j)) return false;
         // In one file the first copy must end before the second begins.
         const int limitA = fa == fb ? pb : size(fa);
-        int ea = pa, eb = pb, matched = 0;
-        const auto run = [&](int fromA, int fromB) {
+        // How many compared lines match from fromA and fromB on.
+        const auto runLength = [&](int fromA, int fromB) {
             int n = 0;
-            while (fromA + n < limitA && fromB + n < size(fb) && id(fa, fromA + n) == id(fb, fromB + n)) {
-                if (m_names && m_files.at(fa).raw.at(fromA + n) != m_files.at(fb).raw.at(fromB + n)) {
-                    m->diverged = true;
-                    if (m->diff.size() < kMaxDiffLinesReported) m->diff.append({fa, fromA + n});
-                    if (m->diff.size() < kMaxDiffLinesReported) m->diff.append({fb, fromB + n});
-                }
-                ++n;
-            }
+            while (fromA + n < limitA && fromB + n < size(fb) && id(fa, fromA + n) == id(fb, fromB + n)) ++n;
             return n;
         };
-        const int first = run(pa, pb);
-        matched = first;
-        ea = pa + first;
-        eb = pb + first;
+        // With normalise_names, the lines of a matched run whose raw text
+        // differs: the copies renamed something there.
+        const auto recordRenamed = [&](int fromA, int fromB, int n) {
+            if (!m_names) return;
+            for (int i = 0; i < n; ++i) {
+                if (m_files.at(fa).raw.at(fromA + i) == m_files.at(fb).raw.at(fromB + i)) continue;
+                m->diverged = true;
+                if (m->diff.size() < kMaxDiffLinesReported) m->diff.append({fa, fromA + i});
+                if (m->diff.size() < kMaxDiffLinesReported) m->diff.append({fb, fromB + i});
+            }
+        };
+        int matched = runLength(pa, pb);
+        recordRenamed(pa, pb, matched);
+        int ea = pa + matched, eb = pb + matched;
         for (bool grew = true; grew;) {
             grew = false;
             for (int total = 1; total <= 2 * kMaxGap && !grew; ++total)
@@ -229,8 +232,7 @@ private:
                     if (na + 1 >= limitA || nb + 1 >= size(fb)) continue;
                     if (id(fa, na) != id(fb, nb) || id(fa, na + 1) != id(fb, nb + 1)) continue;
                     // Measure the resumed run before recording anything.
-                    int n = 0;
-                    while (na + n < limitA && nb + n < size(fb) && id(fa, na + n) == id(fb, nb + n)) ++n;
+                    const int n = runLength(na, nb);
                     const int spanA = na + n - pa, spanB = nb + n - pb;
                     const double sim = double(matched + n) / double(qMax(spanA, spanB));
                     if (sim < m_similarity) continue;
@@ -238,7 +240,7 @@ private:
                         if (m->diff.size() < kMaxDiffLinesReported) m->diff.append({fa, i});
                     for (int i = eb; i < nb; ++i)
                         if (m->diff.size() < kMaxDiffLinesReported) m->diff.append({fb, i});
-                    run(na, nb);
+                    recordRenamed(na, nb, n);
                     matched += n;
                     ea = na + n;
                     eb = nb + n;
@@ -305,39 +307,57 @@ private:
     QList<int> m_parent;
 };
 
-} // namespace
+// A group: the sites one or more matches tie together, and what the matches
+// say about them.
+struct Group {
+    QList<int> sites;        // positions in Grouper::sites(), before the merge
+    QList<int> mergedSites;  // positions in the merged site list, after it
+    int lines = 0;
+    double similarity = 1.0;
+    bool diverged = false;
+    QList<DiffLine> diff;
+};
 
-QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
-    const QString verb = QStringLiteral("duplicate_blocks");
-    int minLines = 0;
+struct Options {
+    int minLines = kDefaultMinLines;
+    double similarity = kDefaultSimilarity;
+    int top = kDefaultTop;
+    bool names = false;
+};
+
+// The arguments, or a bad_args refusal.
+QJsonObject parseOptions(const QJsonObject &args, const QString &verb, Options *o) {
     QJsonObject bad = mcp::boundedInt(args, verb, QStringLiteral("min_lines"),
-                                      kDefaultMinLines, 2, 200, &minLines);
+                                      kDefaultMinLines, 2, 200, &o->minLines);
     if (!bad.isEmpty()) return bad;
-    const double similarity = args.value(QStringLiteral("similarity")).toDouble(kDefaultSimilarity);
-    if (similarity < 0.5 || similarity > 1.0)
+    o->similarity = args.value(QStringLiteral("similarity")).toDouble(kDefaultSimilarity);
+    if (o->similarity < 0.5 || o->similarity > 1.0)
         return mcp::refusal(QStringLiteral("bad_args"),
                             QStringLiteral("duplicate_blocks: \"similarity\" must be 0.5 to 1"));
-    int top = 0;
-    bad = mcp::boundedInt(args, verb, QStringLiteral("top"), kDefaultTop, 1, 500, &top);
+    bad = mcp::boundedInt(args, verb, QStringLiteral("top"), kDefaultTop, 1, 500, &o->top);
     if (!bad.isEmpty()) return bad;
-    const bool names = args.value(QStringLiteral("normalise_names")).toBool(false);
+    o->names = args.value(QStringLiteral("normalise_names")).toBool(false);
+    return {};
+}
 
-    const CodeWalk::Result walked = CodeWalk::collectFromArgs(rootCanonical, args, verb);
-    if (!walked.refusal.isEmpty()) return walked.refusal;
-
+QList<File> loadFiles(const QString &rootCanonical, const QStringList &paths, bool names,
+                      int *linesCompared) {
     const QDir root(rootCanonical);
     QHash<QString, int> vocab;
     QList<File> files;
-    int linesCompared = 0;
-    for (const QString &abs : walked.files) {
+    for (const QString &abs : paths) {
         QFile in;   // ANTS-6454 — re-checked at the open, not only at the walk
         if (!PathValidation::openInsideProject(in, rootCanonical, abs)) continue;
         files.append(load(root.relativeFilePath(abs), QString::fromUtf8(in.readAll()), names, &vocab));
-        linesCompared += int(files.last().ids.size());
+        *linesCompared += int(files.last().ids.size());
     }
+    return files;
+}
 
-    const QList<Match> matches = Finder(files, minLines, similarity, names).run();
-    Grouper g;
+// Ties each match's two ranges to sites (Grouper::node merges a range into a
+// site it overlaps by at least half the shorter range) and the matches sharing
+// a site into one group.
+QHash<int, Group> groupMatches(const QList<Match> &matches, Grouper &g) {
     QList<QPair<int, int>> matchNodes;
     for (const Match &m : matches) {
         const int a = g.node(m.fa, m.sa, m.ea);
@@ -346,14 +366,6 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     }
     for (const auto &ab : std::as_const(matchNodes)) g.unite(ab.first, ab.second);
 
-    struct Group {
-        QList<int> sites;        // positions in g.sites(), before the merge
-        QList<int> mergedSites;  // positions in `merged`, after it
-        int lines = 0;
-        double similarity = 1.0;
-        bool diverged = false;
-        QList<DiffLine> diff;
-    };
     QHash<int, Group> groups;
     for (int i = 0; i < g.sites().size(); ++i) groups[g.find(i)].sites.append(i);
     for (int i = 0; i < matches.size(); ++i) {
@@ -369,10 +381,15 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
             if (!seen && gr.diff.size() < kMaxDiffLinesReported) gr.diff.append(d);
         }
     }
+    return groups;
+}
 
-    // A site widened after another was made can come to overlap it; the two
-    // are one place, so they merge before copies are counted.
-    QList<Site> merged;
+// A site widened after another was made can come to overlap it; the two are
+// one place. Unlike Grouper::node's half-overlap rule, ANY overlap or touch
+// merges here, since both already belong to one group. Returns the groups
+// with two or more places left, largest first; `merged` gets the sites.
+QList<Group> mergeSites(QHash<int, Group> &groups, const Grouper &g,
+                        const QList<File> &files, QList<Site> *merged) {
     QList<Group> ordered;
     for (Group &gr : groups) {
         std::sort(gr.sites.begin(), gr.sites.end(), [&](int x, int y) {
@@ -383,14 +400,14 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         for (int si : std::as_const(gr.sites)) {
             const Site &s = g.sites().at(si);
             if (!kept.isEmpty()) {
-                Site &last = merged[kept.last()];
+                Site &last = (*merged)[kept.last()];
                 if (last.file == s.file && s.start <= last.end) {
                     last.end = qMax(last.end, s.end);
                     continue;
                 }
             }
-            merged.append(s);
-            kept.append(int(merged.size()) - 1);
+            merged->append(s);
+            kept.append(int(merged->size()) - 1);
         }
         gr.mergedSites = kept;
         if (gr.mergedSites.size() >= 2) ordered.append(gr);
@@ -399,56 +416,78 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         if (a.lines != b.lines) return a.lines > b.lines;
         if (a.mergedSites.size() != b.mergedSites.size())
             return a.mergedSites.size() > b.mergedSites.size();
-        const Site &sa = merged.at(a.mergedSites.first()), &sb = merged.at(b.mergedSites.first());
+        const Site &sa = merged->at(a.mergedSites.first()), &sb = merged->at(b.mergedSites.first());
         if (sa.file != sb.file) return files.at(sa.file).rel < files.at(sb.file).rel;
         return sa.start < sb.start;
     });
+    return ordered;
+}
+
+QJsonObject groupJson(const Group &gr, const QList<Site> &merged, const QList<File> &files) {
+    QJsonArray sites;
+    for (int si : gr.mergedSites) {
+        const Site &s = merged.at(si);
+        const File &f = files.at(s.file);
+        QJsonObject o;
+        o[QStringLiteral("file")] = f.rel;
+        o[QStringLiteral("start")] = f.lineNo.at(s.start);
+        o[QStringLiteral("end")] = f.lineNo.at(s.end - 1);
+        sites.append(o);
+    }
+    const Site &first = merged.at(gr.mergedSites.first());
+    const QString text = files.at(first.file).norm.mid(first.start, first.end - first.start)
+                             .join(QLatin1Char('\n'));
+    QJsonArray diff;
+    for (const DiffLine &d : gr.diff) {
+        QJsonObject o;
+        o[QStringLiteral("file")] = files.at(d.file).rel;
+        o[QStringLiteral("line")] = files.at(d.file).lineNo.at(d.index);
+        o[QStringLiteral("text")] = files.at(d.file).raw.at(d.index);
+        diff.append(o);
+    }
+    QJsonObject o;
+    o[QStringLiteral("id")] = QStringLiteral("dup:") + QString::fromLatin1(
+        QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha1).toHex().left(12));
+    o[QStringLiteral("lines")] = gr.lines;
+    o[QStringLiteral("copies")] = int(gr.mergedSites.size());
+    o[QStringLiteral("diverged")] = gr.diverged;
+    o[QStringLiteral("finding_shape")] = gr.mergedSites.size() >= 3 || gr.diverged;
+    o[QStringLiteral("similarity")] = gr.similarity;
+    o[QStringLiteral("sites")] = sites;
+    o[QStringLiteral("diff")] = diff;
+    return o;
+}
+
+} // namespace
+
+QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
+    const QString verb = QStringLiteral("duplicate_blocks");
+    Options opt;
+    if (QJsonObject bad = parseOptions(args, verb, &opt); !bad.isEmpty()) return bad;
+
+    const CodeWalk::Result walked = CodeWalk::collectFromArgs(rootCanonical, args, verb);
+    if (!walked.refusal.isEmpty()) return walked.refusal;
+
+    int linesCompared = 0;
+    const QList<File> files = loadFiles(rootCanonical, walked.files, opt.names, &linesCompared);
+    const QList<Match> matches = Finder(files, opt.minLines, opt.similarity, opt.names).run();
+    Grouper g;
+    QHash<int, Group> groups = groupMatches(matches, g);
+    QList<Site> merged;
+    const QList<Group> ordered = mergeSites(groups, g, files, &merged);
 
     QJsonArray out;
-    for (int i = 0; i < ordered.size() && i < top; ++i) {
-        const Group &gr = ordered.at(i);
-        QJsonArray sites;
-        for (int si : gr.mergedSites) {
-            const Site &s = merged.at(si);
-            const File &f = files.at(s.file);
-            QJsonObject o;
-            o[QStringLiteral("file")] = f.rel;
-            o[QStringLiteral("start")] = f.lineNo.at(s.start);
-            o[QStringLiteral("end")] = f.lineNo.at(s.end - 1);
-            sites.append(o);
-        }
-        const Site &first = merged.at(gr.mergedSites.first());
-        const QString text = files.at(first.file).norm.mid(first.start, first.end - first.start)
-                                 .join(QLatin1Char('\n'));
-        QJsonArray diff;
-        for (const DiffLine &d : gr.diff) {
-            QJsonObject o;
-            o[QStringLiteral("file")] = files.at(d.file).rel;
-            o[QStringLiteral("line")] = files.at(d.file).lineNo.at(d.index);
-            o[QStringLiteral("text")] = files.at(d.file).raw.at(d.index);
-            diff.append(o);
-        }
-        QJsonObject o;
-        o[QStringLiteral("id")] = QStringLiteral("dup:") + QString::fromLatin1(
-            QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha1).toHex().left(12));
-        o[QStringLiteral("lines")] = gr.lines;
-        o[QStringLiteral("copies")] = int(gr.mergedSites.size());
-        o[QStringLiteral("diverged")] = gr.diverged;
-        o[QStringLiteral("finding_shape")] = gr.mergedSites.size() >= 3 || gr.diverged;
-        o[QStringLiteral("similarity")] = gr.similarity;
-        o[QStringLiteral("sites")] = sites;
-        o[QStringLiteral("diff")] = diff;
-        out.append(o);
-    }
+    for (int i = 0; i < ordered.size() && i < opt.top; ++i)
+        out.append(groupJson(ordered.at(i), merged, files));
 
     QJsonObject scanned = CodeWalk::scannedSummary(walked);
     scanned[QStringLiteral("lines_compared")] = linesCompared;
     scanned[QStringLiteral("groups_total")] = int(ordered.size());
-    scanned[QStringLiteral("rows_truncated")] = ordered.size() > top;
+    scanned[QStringLiteral("rows_truncated")] = ordered.size() > opt.top;
     QJsonObject env;
     env[QStringLiteral("ok")] = true;
     env[QStringLiteral("groups")] = out;
-    env[QStringLiteral("top")] = top;
+    env[QStringLiteral("top")] = opt.top;
     env[QStringLiteral("scanned")] = scanned;
     return env;
 }

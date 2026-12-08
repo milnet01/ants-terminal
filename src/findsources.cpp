@@ -221,6 +221,115 @@ QStringList variantsForToken(const QString &token) {
     return v;
 }
 
+namespace {
+
+Options clampOptions(Options opts) {
+    if (opts.maxResults <= 0) opts.maxResults = Options{}.maxResults;
+    if (opts.maxResults > opts.maxResultsHard) opts.maxResults = opts.maxResultsHard;
+    if (opts.contentByteCap <= 0) opts.contentByteCap = Options{}.contentByteCap;
+    return opts;
+}
+
+// Each token's spellings, and the same spellings as ASCII-lowercased needle
+// bytes, index-aligned so a needle's hit can be reported by its spelling.
+// Variants are lowercase except the optional PascalCase one; matching is
+// case-insensitive throughout, so the case is informational.
+struct Needles {
+    QStringList tokens;
+    QVector<QStringList> variants;
+    // ANTS-3444 — lowered once, not per file. variantsForToken never yields
+    // an empty variant, so the two arrays stay 1:1.
+    QVector<QVector<QByteArray>> bytes;
+};
+
+Needles buildNeedles(const QStringList &tokens) {
+    Needles n;
+    n.tokens = tokens;
+    for (const QString &t : tokens) {
+        const QStringList variants = variantsForToken(t);
+        QVector<QByteArray> lowered;
+        lowered.reserve(variants.size());
+        for (const QString &v : variants) {
+            QByteArray nb = v.toUtf8();
+            asciiLowerInPlace(nb);
+            lowered.append(nb);
+        }
+        n.variants.append(variants);
+        n.bytes.append(lowered);
+    }
+    return n;
+}
+
+// How many distinct tokens a file NAME matches, by any variant. One token is
+// one match, however many of its variants appear.
+int scoreName(const QString &rel, const Needles &n, QVector<int> *tokenHits,
+              QStringList *evidence) {
+    const QString lowerName = QFileInfo(rel).fileName().toLower();
+    int matches = 0;
+    for (int i = 0; i < n.tokens.size(); ++i) {
+        for (const QString &v : n.variants.at(i)) {
+            if (!lowerName.contains(v.toLower())) continue;
+            ++matches;
+            ++(*tokenHits)[i];
+            evidence->append(QStringLiteral("filename matches \"%1\"").arg(v));
+            break;
+        }
+    }
+    return matches;
+}
+
+// Variant occurrences in the first contentByteCap bytes of the file, each
+// token capped at kTokenHitCap. A file the name missed can still rank here.
+int scoreBody(const QString &path, const Needles &n, int contentByteCap,
+              QVector<int> *tokenHits, QStringList *evidence) {
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return 0;
+    // ANTS-3444 — fold the raw bytes to lowercase ASCII in place and search
+    // with QByteArray::indexOf, skipping a UTF-16 decode and lowered copy.
+    QByteArray data = f.read(contentByteCap);
+    asciiLowerInPlace(data);
+    int hits = 0;
+    for (int i = 0; i < n.tokens.size(); ++i) {
+        int tokenLocalHits = 0;
+        QString matchedVariant;
+        const QVector<QByteArray> &needles = n.bytes.at(i);
+        for (int vi = 0; vi < needles.size(); ++vi) {
+            const QByteArray &needle = needles.at(vi);
+            if (needle.isEmpty()) continue;
+            int from = 0;
+            while (tokenLocalHits < kTokenHitCap) {
+                const int at = data.indexOf(needle, from);
+                if (at < 0) break;
+                ++tokenLocalHits;
+                from = at + needle.size();
+            }
+            if (tokenLocalHits > 0 && matchedVariant.isEmpty())
+                matchedVariant = n.variants.at(i).at(vi);
+        }
+        if (tokenLocalHits == 0) continue;
+        hits += tokenLocalHits;
+        ++(*tokenHits)[i];
+        if (evidence->size() < 2)
+            evidence->append(QStringLiteral("\"%1\" × %2 in body")
+                                 .arg(matchedVariant).arg(tokenLocalHits));
+    }
+    return hits;
+}
+
+// Score desc, then path asc for a stable order; cut to maxResults.
+void rankAndCap(Result *r, int maxResults) {
+    std::sort(r->files.begin(), r->files.end(), [](const FileHit &a, const FileHit &b) {
+        if (a.score != b.score) return a.score > b.score;
+        return a.path < b.path;
+    });
+    if (r->files.size() > maxResults) {
+        r->files.resize(maxResults);
+        r->truncated = true;
+    }
+}
+
+}  // namespace
+
 Result findSources(const QString &topic,
                    const QString &projectRoot,
                    const Options &optsIn) {
@@ -231,44 +340,12 @@ Result findSources(const QString &topic,
     const QString rootCanonical = rootInfo.canonicalFilePath();
     if (rootCanonical.isEmpty()) return r;
 
-    Options opts = optsIn;
-    if (opts.maxResults <= 0) opts.maxResults = Options{}.maxResults;
-    if (opts.maxResults > opts.maxResultsHard) {
-        opts.maxResults = opts.maxResultsHard;
-    }
-    if (opts.contentByteCap <= 0) opts.contentByteCap = Options{}.contentByteCap;
-
+    const Options opts = clampOptions(optsIn);
     const QStringList tokens = tokenise(topic);
     if (tokens.isEmpty()) return r;
     const QStringList testRoots =
         ProjectSettings::load(rootCanonical).testRoots.value_or(QStringList());
-
-    // Precompute variants per token. Variants are lowercase except
-    // the optional PascalCase one; we'll match case-insensitively
-    // throughout so the case detail is informational, not load-bearing.
-    QVector<QStringList> variantsPerToken;
-    variantsPerToken.reserve(tokens.size());
-    for (const QString &t : tokens) {
-        variantsPerToken.append(variantsForToken(t));
-    }
-
-    // ANTS-3444 — ASCII-lowercased needle bytes per variant, computed
-    // once (was a per-file `v.toLower()` inside the content loop). Kept
-    // index-aligned with variantsPerToken so the original variant string
-    // is still available for the evidence lines. variantsForToken never
-    // yields an empty variant, so the two arrays stay 1:1.
-    QVector<QVector<QByteArray>> needlesPerToken;
-    needlesPerToken.reserve(tokens.size());
-    for (const QStringList &variants : variantsPerToken) {
-        QVector<QByteArray> needles;
-        needles.reserve(variants.size());
-        for (const QString &v : variants) {
-            QByteArray nb = v.toUtf8();
-            asciiLowerInPlace(nb);
-            needles.append(nb);
-        }
-        needlesPerToken.append(needles);
-    }
+    const Needles needles = buildNeedles(tokens);
 
     // Walk the declared roots — find_sources is for source code.
     QVector<QString> candidates = collectCandidates(rootCanonical);
@@ -283,105 +360,31 @@ Result findSources(const QString &topic,
     // Hits per token, by file name or body. Only zero is read: it makes the
     // token an unmatched term.
     QVector<int> tokenHitCount(tokens.size(), 0);
-
     for (const QString &rel : candidates) {
-        // Filename score: count distinct tokens whose ANY variant
-        // appears in the filename (case-insensitive). One token = one
-        // match (don't double-count two variants of the same token).
-        const QString lowerName =
-            QFileInfo(rel).fileName().toLower();
-        int filenameTokenMatches = 0;
-        QStringList filenameEvidence;
-        for (int i = 0; i < tokens.size(); ++i) {
-            for (const QString &v : variantsPerToken.at(i)) {
-                if (lowerName.contains(v.toLower())) {
-                    ++filenameTokenMatches;
-                    ++tokenHitCount[i];
-                    filenameEvidence.append(
-                        QStringLiteral("filename matches \"%1\"").arg(v));
-                    break;
-                }
-            }
-        }
-
-        // Content score: open the file (up to contentByteCap bytes),
-        // count total variant-occurrence hits across all tokens. The
-        // filename may not have matched; a file that didn't match by
-        // name can still rank in via content.
-        int contentHits = 0;
-        QStringList contentEvidence;
-        QFile f(rootCanonical + QLatin1Char('/') + rel);
-        if (f.open(QIODevice::ReadOnly)) {
-            // ANTS-3444 — fold the raw bytes to lowercase ASCII in place
-            // and search with QByteArray::indexOf, skipping the UTF-16
-            // decode + lowercased QString copy that dominated the scan.
-            QByteArray data = f.read(opts.contentByteCap);
-            asciiLowerInPlace(data);
-            for (int i = 0; i < tokens.size(); ++i) {
-                int tokenLocalHits = 0;
-                QString matchedVariant;
-                const QVector<QByteArray> &needles = needlesPerToken.at(i);
-                for (int vi = 0; vi < needles.size(); ++vi) {
-                    const QByteArray &needle = needles.at(vi);
-                    if (needle.isEmpty()) continue;
-                    int from = 0;
-                    while (tokenLocalHits < kTokenHitCap) {
-                        const int at = data.indexOf(needle, from);
-                        if (at < 0) break;
-                        ++tokenLocalHits;
-                        from = at + needle.size();
-                    }
-                    if (tokenLocalHits > 0 && matchedVariant.isEmpty()) {
-                        matchedVariant = variantsPerToken.at(i).at(vi);
-                    }
-                }
-                if (tokenLocalHits > 0) {
-                    contentHits += tokenLocalHits;
-                    ++tokenHitCount[i];
-                    if (contentEvidence.size() < 2) {
-                        contentEvidence.append(
-                            QStringLiteral("\"%1\" × %2 in body")
-                                .arg(matchedVariant)
-                                .arg(tokenLocalHits));
-                    }
-                }
-            }
-        }
-
-        if (filenameTokenMatches == 0 && contentHits == 0) continue;
+        QStringList nameEvidence, bodyEvidence;
+        const int nameMatches = scoreName(rel, needles, &tokenHitCount, &nameEvidence);
+        const int bodyHits = scoreBody(rootCanonical + QLatin1Char('/') + rel, needles,
+                                       opts.contentByteCap, &tokenHitCount, &bodyEvidence);
+        if (nameMatches == 0 && bodyHits == 0) continue;
 
         FileHit hit;
         hit.path  = rel;
         hit.role  = classifyRole(rel, testRoots);
-        // Score: 50 per filename-matched-token (heavy bias toward
-        // filename hits) + content count clamped to [0, 60].
-        hit.score = filenameTokenMatches * 50
-                  + std::min(contentHits, 60);
-        hit.evidence = filenameEvidence;
-        for (const QString &e : contentEvidence) {
+        // 50 per name-matched token (a heavy bias toward name hits) plus the
+        // body count clamped to [0, 60].
+        hit.score = nameMatches * 50 + std::min(bodyHits, 60);
+        hit.evidence = nameEvidence;
+        for (const QString &e : bodyEvidence) {
             if (hit.evidence.size() >= 3) break;
             hit.evidence.append(e);
         }
         r.files.append(hit);
     }
-
-    // Rank: score desc, then path asc for stable ordering.
-    std::sort(r.files.begin(), r.files.end(),
-        [](const FileHit &a, const FileHit &b) {
-            if (a.score != b.score) return a.score > b.score;
-            return a.path < b.path;
-        });
-
-    if (r.files.size() > opts.maxResults) {
-        r.files.resize(opts.maxResults);
-        r.truncated = true;
-    }
+    rankAndCap(&r, opts.maxResults);
 
     // unmatchedTerms — the original input tokens with zero hits.
-    for (int i = 0; i < tokens.size(); ++i) {
+    for (int i = 0; i < tokens.size(); ++i)
         if (tokenHitCount[i] == 0) r.unmatchedTerms.append(tokens.at(i));
-    }
-
     return r;
 }
 
