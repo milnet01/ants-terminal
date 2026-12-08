@@ -12,6 +12,7 @@
 #include "roadmapstore.h"
 #include "../../_support/roadmapstoreaccess.h"
 
+#include <QDir>
 #include <QFile>
 #include <QIODevice>
 #include <QRegularExpression>
@@ -770,4 +771,42 @@ TEST(RoadmapStoreUpgrade, Ants3815Inv4ClimbPreservesDataAndIsNotACreation) {
     EXPECT_TRUE(row->sourceFormat.isEmpty())
         << "a row written before the column existed reads back as '' — not "
            "recorded, and § 2.4's version-1 dispatch path";
+}
+
+
+// ANTS-7888 INV-8 — a version-5 store holding a project climbs to version 6
+// with the project intact and an empty project_alias. The version-5 store is
+// made by undoing rung 6, which is the whole of the 5 → 6 difference.
+TEST(RoadmapStoreUpgrade, Ants7888Inv8Version5StoreClimbsWithAnEmptyAliasTable) {
+    ASSERT_EQ(RoadmapStore::kSchemaVersion, 6)
+        << "a later rung must be undone here too before stamping version 5";
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("v5.sqlite"));
+    ASSERT_TRUE(QDir().mkpath(dir.filePath(QStringLiteral("p"))));
+    qint64 id = 0;
+    {
+        RoadmapStore store(path);
+        QString err;
+        ASSERT_TRUE(store.open(&err)) << err.toStdString();
+        id = store.registerProject(dir.filePath(QStringLiteral("p")), QStringLiteral("P"),
+                                   QStringLiteral("p"), &err).value_or(0);
+        ASSERT_GT(id, 0) << err.toStdString();
+        QSqlQuery q(RoadmapStoreTestAccess::db(store));
+        for (const char *sql : {"DROP INDEX idx_alias_project", "DROP TABLE project_alias",
+                                "PRAGMA user_version = 5"})
+            ASSERT_TRUE(q.exec(QLatin1String(sql)))
+                << sql << ": " << q.lastError().text().toStdString();
+    }
+    RoadmapStore store(path);
+    QString err;
+    ASSERT_TRUE(store.open(&err)) << err.toStdString();
+    EXPECT_EQ(userVersion(store), RoadmapStore::kSchemaVersion);
+    const auto row = store.readProject(id, &err);
+    ASSERT_TRUE(row.has_value()) << err.toStdString();
+    EXPECT_EQ(row->exportSlug.toStdString(), std::string("p"));
+    QSqlQuery q(RoadmapStoreTestAccess::db(store));
+    ASSERT_TRUE(q.exec(QStringLiteral("SELECT count(*) FROM project_alias")) && q.next())
+        << q.lastError().text().toStdString();
+    EXPECT_EQ(q.value(0).toInt(), 0);
 }

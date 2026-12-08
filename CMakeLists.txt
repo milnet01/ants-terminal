@@ -4722,6 +4722,8 @@ if(ANTS_TESTS)
                 tests/features/roadmap_migrate_verb/test_roadmap_migrate_verb.cpp
                 tests/features/roadmap_migrate_backup/test_roadmap_migrate_backup.cpp
                 tests/features/session_message/test_session_message.cpp
+                # ANTS-7888 — a renamed project's old slug still receives mail.
+                tests/features/roadmap_slug_alias/test_roadmap_slug_alias.cpp
                 # ANTS-6310 — the know-how store, against a QTemporaryDir.
                 tests/features/know_how/test_know_how.cpp
                 # ANTS-5299 — run_trace: the trace-index writer. Behavioural

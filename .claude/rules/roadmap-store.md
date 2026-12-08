@@ -14,9 +14,9 @@ paths:
   - There is no `ON DELETE CASCADE`. Deregistering a project deletes
     element → history → feedback_ref → relationship → citation → item →
     section → id_prefix, in that order, with `PRAGMA foreign_keys = ON`.
-    `relationship` clears both ends. The `project` row and its `message`
-    rows are kept, with `deregistered_at` set (ANTS-5366); no project row
-    is ever deleted.
+    `relationship` clears both ends. The `project` row, its `message`
+    rows and its `project_alias` rows (ANTS-7888) are kept, with
+    `deregistered_at` set (ANTS-5366); no project row is ever deleted.
   - Back it up with sqlite3 `.backup`, never `cp`.
   - A `kSchemaVersion` bump locks every older build out of every project.
     Ask first whether the value can be derived instead.

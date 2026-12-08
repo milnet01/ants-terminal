@@ -57,7 +57,10 @@ public:
     // 4 → 5 by ANTS-4513 § 4.1, which adds `feedback_reporter`,
     // `feedback_finding` and the triage index: the feedback corpus moves into
     // the store. Whole new tables, so rung 3's shared-constant shape.
-    static constexpr int kSchemaVersion = 5;
+    //
+    // 5 → 6 by ANTS-7888 § 2.1, which adds `project_alias`: a renamed
+    // project's old slugs, so mail to them still arrives.
+    static constexpr int kSchemaVersion = 6;
 
     // ANTS-5366 § 2.3 — whether a project reader returns a DEREGISTERED row.
     // The default hides it, so a reader added later fails closed: a departed
@@ -289,6 +292,20 @@ public:
     // readProject*() is the call that hides it.
     std::optional<qint64> projectIdForSlug(const QString &exportSlug,
                                            QString *error = nullptr) const;
+
+    // ANTS-7888 § 2.4 — resolve a mail recipient: the project whose
+    // export_slug is `slug`, else the project holding `slug` as an alias (a
+    // slug it had before a rename). nullopt with an empty *error = no such
+    // slug; nullopt with an error = the read failed. A deregistered project is
+    // returned, as projectIdForSlug() returns it. projectIdForSlug() stays
+    // exact: only mail answers to an old name.
+    struct SlugTarget {
+        qint64  projectId = 0;
+        QString exportSlug;      // the project's CURRENT slug
+        bool    viaAlias = false;
+    };
+    std::optional<SlugTarget> resolveSlugOrAlias(const QString &slug,
+                                                 QString *error = nullptr) const;
 
     // ANTS-4622 § 2.3 — resolve a root to its project WITHOUT registering it.
     // registerProject() is upsert-shaped, so a verb that used it merely to
@@ -671,7 +688,10 @@ public:
 
     // ANTS-7886 — give a project row a new export_slug and name. Mail and
     // roadmap rows key on project_id, so they follow. Refuses an unknown
-    // projectId, and a slug another row holds through its UNIQUE constraint.
+    // projectId, a slug another row holds through its UNIQUE constraint, and
+    // a slug that is another project's alias. ANTS-7888 § 2.3 — the old slug
+    // becomes this project's alias, in the same transaction; taking back an
+    // old name drops that alias.
     bool setProjectIdentity(qint64 projectId, const QString &exportSlug,
                             const QString &name, QString *error = nullptr);
 
@@ -1107,11 +1127,13 @@ public:
     // On refusal these return false and set *code to the `mcp-error-codes.md`
     // code the verb surfaces verbatim — `unknown_project`, `inbox_full`,
     // `bad_args`, `not_found` — so the handler maps nothing and cannot drift
-    // from § 2.3's table.
+    // from § 2.3's table. ANTS-7888 — when `toSlug` is an alias, *aliasOf is
+    // set to the project's current slug, on a refusal after the lookup too.
     bool sendMessage(qint64 fromProjectId, const QString &toSlug,
                      const QString &body, const QString &fromSession,
                      const QString &createdAt, qint64 *messageId,
-                     QString *code, QString *error = nullptr);
+                     QString *code, QString *error = nullptr,
+                     QString *aliasOf = nullptr);
 
     // ANTS-6720 — sendMessage(), except that an UNACKED message from the same
     // sender to the same project with the identical body is answered instead
@@ -1122,7 +1144,7 @@ public:
                             const QString &body, const QString &fromSession,
                             const QString &createdAt, qint64 *messageId,
                             bool *deduplicated, QString *code,
-                            QString *error = nullptr);
+                            QString *error = nullptr, QString *aliasOf = nullptr);
 
     // ANTS-6720 — the newest unacked message from `fromProjectId` to
     // `toProjectId` whose body is exactly `body`: its id, 0 when there is none,
@@ -1142,6 +1164,7 @@ public:
         QString toSlug;
         qint64 messageId = 0;  // 0 on a refusal or a dry run
         QString code;          // empty ⇒ sent (or would be); else `inbox_full`
+        QString aliasOf;       // ANTS-7888 — toSlug's current slug, when an alias
     };
     bool broadcastMessage(qint64 fromProjectId, const QString &body,
                           const QString &fromSession, const QString &createdAt,
@@ -1381,7 +1404,8 @@ private:
     bool sendMessageImpl(qint64 fromProjectId, const QString &toSlug,
                          const QString &body, const QString &fromSession,
                          const QString &createdAt, bool dedupe, qint64 *messageId,
-                         bool *deduplicated, QString *code, QString *error);
+                         bool *deduplicated, QString *code, QString *error,
+                         QString *aliasOf);
 
     // ANTS-3819 — the raw handle writes around every invariant the typed
     // surface enforces (element density, filing index, provenance, canonical

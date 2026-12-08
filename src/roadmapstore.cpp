@@ -119,6 +119,18 @@ constexpr const char *kFeedbackFindingDdl = R"(CREATE TABLE feedback_finding (
 constexpr const char *kFeedbackTriageIdxDdl =
     "CREATE INDEX idx_feedback_finding_triage ON feedback_finding(triage)";
 
+// ANTS-7888 § 2.1 — a slug a project held before a rename, so mail to it still
+// arrives. The CHECK is project.export_slug's. Shared verbatim with the 5 → 6
+// rung, as kMessageTableDdl is.
+constexpr const char *kProjectAliasDdl = R"(CREATE TABLE project_alias (
+  alias       TEXT PRIMARY KEY
+              CHECK (alias GLOB '[a-z0-9]*'
+                 AND alias NOT GLOB '*[^a-z0-9-]*'),
+  project_id  INTEGER NOT NULL REFERENCES project(project_id)
+))";
+constexpr const char *kProjectAliasIdxDdl =
+    "CREATE INDEX idx_alias_project ON project_alias (project_id)";
+
 bool exec(QSqlDatabase &db, const QString &sql, QString *error) {
     QSqlQuery q(db);
     if (q.exec(sql))
@@ -629,6 +641,9 @@ const QVector<RoadmapStore::Upgrade> &RoadmapStore::upgradeLadder() {
         Upgrade{5, {QString::fromUtf8(kFeedbackReporterDdl),
                     QString::fromUtf8(kFeedbackFindingDdl),
                     QString::fromUtf8(kFeedbackTriageIdxDdl)}},
+        // ANTS-7888 § 2.1 — rung 3's shape: a whole new table.
+        Upgrade{6, {QString::fromUtf8(kProjectAliasDdl),
+                    QString::fromUtf8(kProjectAliasIdxDdl)}},
     };
     return ladder;
 }
@@ -960,6 +975,9 @@ QStringList freshSchemaDdl() {
         QString::fromUtf8(kFeedbackReporterDdl),
         QString::fromUtf8(kFeedbackFindingDdl),
         QString::fromUtf8(kFeedbackTriageIdxDdl),
+        // ANTS-7888 § 2.1 — shared verbatim with the 5 → 6 rung.
+        QString::fromUtf8(kProjectAliasDdl),
+        QString::fromUtf8(kProjectAliasIdxDdl),
     };
 }
 
@@ -1098,15 +1116,28 @@ std::optional<qint64> RoadmapStore::registerProject(const QString &root,
         return id;
     }
 
+    // ANTS-7888 § 2.2 — a slug names one project, as its export_slug or as an
+    // alias. One statement, so no rename can slip between the check and the
+    // insert.
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
-        "INSERT INTO project (root, name, export_slug) VALUES (?, ?, ?)"));
+        "INSERT INTO project (root, name, export_slug) SELECT ?, ?, ? "
+        "WHERE NOT EXISTS (SELECT 1 FROM project_alias WHERE alias = ?)"));
     q.addBindValue(canonical);
     q.addBindValue(name);
+    q.addBindValue(exportSlug);
     q.addBindValue(exportSlug);
     if (!q.exec()) {
         if (error)
             *error = lastErr(q);
+        return std::nullopt;
+    }
+    if (q.numRowsAffected() != 1) {
+        if (error) {
+            const auto held = resolveSlugOrAlias(exportSlug);
+            *error = QStringLiteral("export_slug \"%1\" is an earlier name of project \"%2\"")
+                         .arg(exportSlug, held ? held->exportSlug : QStringLiteral("?"));
+        }
         return std::nullopt;
     }
     return q.lastInsertId().toLongLong();
@@ -2431,6 +2462,32 @@ std::optional<qint64> RoadmapStore::projectIdForSlug(const QString &exportSlug,
     return q.value(0).toLongLong();
 }
 
+std::optional<RoadmapStore::SlugTarget>
+RoadmapStore::resolveSlugOrAlias(const QString &slug, QString *error) const {
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral(
+        "SELECT project_id, export_slug FROM project WHERE export_slug = ?"));
+    q.addBindValue(slug);
+    if (!q.exec()) {
+        if (error) *error = lastErr(q);
+        return std::nullopt;
+    }
+    if (q.next())
+        return SlugTarget{q.value(0).toLongLong(), q.value(1).toString(), false};
+    QSqlQuery a(m_db);
+    a.prepare(QStringLiteral(
+        "SELECT p.project_id, p.export_slug FROM project_alias a "
+        "JOIN project p ON p.project_id = a.project_id WHERE a.alias = ?"));
+    a.addBindValue(slug);
+    if (!a.exec()) {
+        if (error) *error = lastErr(a);
+        return std::nullopt;
+    }
+    if (!a.next())
+        return std::nullopt;
+    return SlugTarget{a.value(0).toLongLong(), a.value(1).toString(), true};
+}
+
 std::optional<qint64> RoadmapStore::projectIdForRoot(const QString &root,
                                                      QString *error) const {
     // The same canonicalisation registerProject() applies before it stores the
@@ -2533,13 +2590,16 @@ std::optional<qint64> insertMessage(QSqlDatabase &db, qint64 fromProjectId,
 
 // ANTS-7398 — the recipient step every send path shares. False only on an I/O
 // error, in *error; a slug nobody registered leaves *toProjectId at 0.
+// ANTS-7888 — an alias resolves too, and *aliasOf gets the current slug.
 bool resolveRecipient(const RoadmapStore &store, const QString &slug,
-                      qint64 *toProjectId, QString *error) {
+                      qint64 *toProjectId, QString *aliasOf, QString *error) {
     *toProjectId = 0;
     QString lookupErr;
-    const auto id = store.projectIdForSlug(slug, &lookupErr);
-    if (id) {
-        *toProjectId = *id;
+    const auto target = store.resolveSlugOrAlias(slug, &lookupErr);
+    if (target) {
+        *toProjectId = target->projectId;
+        if (target->viaAlias && aliasOf)
+            *aliasOf = target->exportSlug;
         return true;
     }
     if (lookupErr.isEmpty())
@@ -2578,18 +2638,18 @@ bool deliverMessage(QSqlDatabase &db, qint64 fromProjectId, qint64 toProjectId,
 bool RoadmapStore::sendMessage(qint64 fromProjectId, const QString &toSlug,
                                const QString &body, const QString &fromSession,
                                const QString &createdAt, qint64 *messageId,
-                               QString *code, QString *error) {
+                               QString *code, QString *error, QString *aliasOf) {
     return sendMessageImpl(fromProjectId, toSlug, body, fromSession, createdAt,
-                           false, messageId, nullptr, code, error);
+                           false, messageId, nullptr, code, error, aliasOf);
 }
 
 bool RoadmapStore::sendMessageDeduped(qint64 fromProjectId, const QString &toSlug,
                                       const QString &body, const QString &fromSession,
                                       const QString &createdAt, qint64 *messageId,
                                       bool *deduplicated, QString *code,
-                                      QString *error) {
+                                      QString *error, QString *aliasOf) {
     return sendMessageImpl(fromProjectId, toSlug, body, fromSession, createdAt,
-                           true, messageId, deduplicated, code, error);
+                           true, messageId, deduplicated, code, error, aliasOf);
 }
 
 std::optional<qint64> RoadmapStore::unackedDuplicate(qint64 fromProjectId,
@@ -2615,8 +2675,9 @@ bool RoadmapStore::sendMessageImpl(qint64 fromProjectId, const QString &toSlug,
                                    const QString &body, const QString &fromSession,
                                    const QString &createdAt, bool dedupe,
                                    qint64 *messageId, bool *deduplicated,
-                                   QString *code, QString *error) {
+                                   QString *code, QString *error, QString *aliasOf) {
     if (deduplicated) *deduplicated = false;
+    if (aliasOf) aliasOf->clear();
     const auto fail = [&](const char *c, const QString &msg) {
         if (code)  *code  = QString::fromLatin1(c);
         if (error) *error = msg;
@@ -2633,7 +2694,7 @@ bool RoadmapStore::sendMessageImpl(qint64 fromProjectId, const QString &toSlug,
     }
 
     qint64 toProjectId = 0;
-    if (!resolveRecipient(*this, toSlug, &toProjectId, error)) {
+    if (!resolveRecipient(*this, toSlug, &toProjectId, aliasOf, error)) {
         if (code) *code = QStringLiteral("io_error");
         return false;
     }
@@ -2716,7 +2777,7 @@ bool RoadmapStore::sendToMany(qint64 fromProjectId, const QStringList &toSlugs,
         BroadcastOutcome o;
         o.toSlug = slug;
         qint64 toId = 0;
-        if (!resolveRecipient(*this, slug, &toId, error))
+        if (!resolveRecipient(*this, slug, &toId, &o.aliasOf, error))
             return ioFail();
         if (toId == 0)
             o.code = QStringLiteral("unknown_project");
@@ -3216,14 +3277,74 @@ bool RoadmapStore::setProjectRoot(qint64 projectId, const QString &canonicalRoot
 
 bool RoadmapStore::setProjectIdentity(qint64 projectId, const QString &exportSlug,
                                       const QString &name, QString *error) {
+    // ANTS-7888 § 2.3 — the slug never changes without its alias.
+    ImmediateTx tx(m_db, m_inTransaction);
+    if (!tx.begin(error))
+        return false;
+    QSqlQuery cur(m_db);
+    cur.prepare(QStringLiteral("SELECT export_slug FROM project WHERE project_id = ?"));
+    cur.addBindValue(projectId);
+    if (!cur.exec()) {
+        if (error) *error = lastErr(cur);
+        return false;
+    }
+    if (!cur.next()) {
+        if (error) *error = QStringLiteral("no project row %1 to rename").arg(projectId);
+        return false;
+    }
+    const QString oldSlug = cur.value(0).toString();
+
+    // § 2.2 — another project's alias is still that project's name.
+    QSqlQuery held(m_db);
+    held.prepare(QStringLiteral(
+        "SELECT 1 FROM project_alias WHERE alias = ? AND project_id <> ?"));
+    held.addBindValue(exportSlug);
+    held.addBindValue(projectId);
+    if (!held.exec()) {
+        if (error) *error = lastErr(held);
+        return false;
+    }
+    if (held.next()) {
+        if (error)
+            *error = QStringLiteral("export_slug \"%1\" is an earlier name of another "
+                                    "project").arg(exportSlug);
+        return false;
+    }
+
+    // Step 1 — taking back an old name drops its alias.
+    QSqlQuery drop(m_db);
+    drop.prepare(QStringLiteral(
+        "DELETE FROM project_alias WHERE alias = ? AND project_id = ?"));
+    drop.addBindValue(exportSlug);
+    drop.addBindValue(projectId);
+    if (!drop.exec()) {
+        if (error) *error = lastErr(drop);
+        return false;
+    }
+    // Step 2.
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
         "UPDATE project SET export_slug = ?, name = ? WHERE project_id = ?"));
     q.addBindValue(exportSlug);
     q.addBindValue(name);
     q.addBindValue(projectId);
-    return execOneRow(q, QStringLiteral("no project row %1 to rename").arg(projectId),
-                      error);
+    if (!execOneRow(q, QStringLiteral("no project row %1 to rename").arg(projectId),
+                    error))
+        return false;
+    // Step 3 — the old slug becomes an alias. Keyed on project_id, so a chain
+    // of renames needs no walking.
+    if (oldSlug != exportSlug) {
+        QSqlQuery ins(m_db);
+        ins.prepare(QStringLiteral(
+            "INSERT INTO project_alias (alias, project_id) VALUES (?, ?)"));
+        ins.addBindValue(oldSlug);
+        ins.addBindValue(projectId);
+        if (!ins.exec()) {
+            if (error) *error = lastErr(ins);
+            return false;
+        }
+    }
+    return tx.commit(error);
 }
 
 bool RoadmapStore::reassignItemId(qint64 itemPk, const QString &newId, QString *error) {

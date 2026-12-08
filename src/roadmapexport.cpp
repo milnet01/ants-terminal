@@ -884,6 +884,16 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
                                      .arg(reviveProjectId));
                 projectId = reviveProjectId;
             } else {
+                // ANTS-7888 § 2.2 — another project's earlier name is taken.
+                const QString slug = o.value(QStringLiteral("project")).toString();
+                QString aliasErr;
+                const auto held = store.resolveSlugOrAlias(slug, &aliasErr);
+                if (!aliasErr.isEmpty())
+                    return abort(aliasErr);
+                if (held && held->viaAlias)
+                    return abort(QStringLiteral("project \"%1\" is an earlier name of "
+                                                "\"%2\" in this store")
+                                     .arg(slug, held->exportSlug));
                 q.prepare(QStringLiteral(
                     "INSERT INTO project (root, name, export_slug, legend) VALUES (?, ?, ?, '{}')"));
                 q.addBindValue(root.isEmpty() ? QVariant(QMetaType(QMetaType::QString))
@@ -1242,6 +1252,18 @@ int RoadmapExport::runImportCommand(const QString &storePath, const QString &fil
         if (bySlug)
             return failWith(1, QStringLiteral("project \"%1\"%2 is already in %3%4")
                                    .arg(slug, tag(*bySlug), storePath, remedy));
+        // ANTS-7888 § 2.2 — an earlier name of another project is held too.
+        err.clear();
+        const auto aliased = slug.isEmpty()
+            ? std::optional<RoadmapStore::SlugTarget>()
+            : store.resolveSlugOrAlias(slug, &err);
+        if (!aliased && !err.isEmpty())
+            return failWith(2, QStringLiteral("cannot look up project \"%1\" in %2: %3")
+                                   .arg(slug, storePath, err));
+        if (aliased && aliased->viaAlias)
+            return failWith(1, QStringLiteral("project \"%1\" is an earlier name of \"%2\" "
+                                              "in %3; restore into another store")
+                                   .arg(slug, aliased->exportSlug, storePath));
     }
 
     if (!rebuildProject(store, &in, &err, canonicalRoot, reviveId))

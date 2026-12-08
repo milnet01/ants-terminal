@@ -118,11 +118,15 @@ QJsonDocument fanOutReply(MailCall &c,
             QJsonObject r;
             r[QStringLiteral("to")]   = o.toSlug;
             r[QStringLiteral("code")] = o.code;
+            if (!o.aliasOf.isEmpty())
+                r[QStringLiteral("alias_of")] = o.aliasOf;   // ANTS-7888 § 2.5
             refused.append(r);
         } else if (!c.dryRun) {
             QJsonObject s;
             s[QStringLiteral("to")]         = o.toSlug;
             s[QStringLiteral("message_id")] = double(o.messageId);
+            if (!o.aliasOf.isEmpty())
+                s[QStringLiteral("alias_of")] = o.aliasOf;
             went.append(s);
         } else {
             went.append(o.toSlug);
@@ -188,8 +192,12 @@ QJsonDocument sendToList(MailCall &c, const QJsonArray &to, const QString &body,
 // reason, so a preview cannot destroy aged mail to measure itself.
 QJsonDocument sendPreview(MailCall &c, const QString &to, const QString &body,
                           const QString &from, bool dedupe) {
-    const auto toId = c.store.projectIdForSlug(to);
-    if (!toId)
+    // ANTS-7888 — the real send's lookup, aliases included.
+    QString lookupErr;
+    const auto target = c.store.resolveSlugOrAlias(to, &lookupErr);
+    if (!target && !lookupErr.isEmpty())
+        return refuseStore(QString(), lookupErr);
+    if (!target)
         return refuseUnknownProject(c.store, to,
                       QStringLiteral("no project is registered under "
                                      "export_slug \"%1\", so mail to it "
@@ -200,7 +208,7 @@ QJsonDocument sendPreview(MailCall &c, const QString &to, const QString &body,
     qint64 duplicate = 0;
     if (dedupe) {
         QString err;
-        const auto dup = c.store.unackedDuplicate(c.self, *toId, body, &err);
+        const auto dup = c.store.unackedDuplicate(c.self, target->projectId, body, &err);
         if (!dup)
             return refuseStore(QString(), err);
         duplicate = *dup;
@@ -210,6 +218,8 @@ QJsonDocument sendPreview(MailCall &c, const QString &to, const QString &body,
     if (duplicate != 0)
         c.out[QStringLiteral("duplicate_of")] = double(duplicate);
     c.out[QStringLiteral("to")]         = to;
+    if (target->viaAlias)
+        c.out[QStringLiteral("alias_of")] = target->exportSlug;
     return QJsonDocument(c.out);
 }
 
@@ -241,18 +251,24 @@ QJsonDocument opSend(MailCall &c) {
 
     qint64 id = 0;
     bool deduplicated = false;
-    QString code, err;
+    QString code, err, aliasOf;
     const bool sent =
         dedupe ? c.store.sendMessageDeduped(c.self, to, body, from, c.now, &id,
-                                            &deduplicated, &code, &err)
-               : c.store.sendMessage(c.self, to, body, from, c.now, &id, &code, &err);
+                                            &deduplicated, &code, &err, &aliasOf)
+               : c.store.sendMessage(c.self, to, body, from, c.now, &id, &code, &err,
+                                     &aliasOf);
     if (!sent) {
         if (code == QLatin1String("unknown_project"))
             return refuseUnknownProject(c.store, to, err);
-        return refuseStore(code, err);
+        QJsonObject e = refuseStore(code, err).object();
+        if (!aliasOf.isEmpty())
+            e[QStringLiteral("alias_of")] = aliasOf;   // ANTS-7888 § 2.5
+        return QJsonDocument(e);
     }
     c.out[QStringLiteral("message_id")] = double(id);
     c.out[QStringLiteral("to")]         = to;
+    if (!aliasOf.isEmpty())
+        c.out[QStringLiteral("alias_of")] = aliasOf;
     if (deduplicated) {
         // Nothing was written, so there is no new created_at and no prune.
         c.out[QStringLiteral("deduplicated")] = true;
