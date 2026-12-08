@@ -20,27 +20,25 @@ is not a delegate; see §3.2). The pattern is mechanically duplicated;
 Rule of Three was crossed at the third delegate tool (ANTS-1244) and
 is now at 12. Each new outward-delegate tool (ANTS-1254 in flight)
 requires four edits in lockstep: setter decl, member decl, setter
-body, dispatch branch. The dispatch chain at
-`claudeintegration.cpp:1554-1646` spans 93 lines (12 outward branches
+body, dispatch branch. The `tools/call` dispatch chain in
+`claudeintegration.cpp` spanned 93 lines (12 outward branches
 + the `get_session_info` inline branch) of
 `else if (toolName == "X" && m_XProvider)` boilerplate.
 
 Verified counts (2026-05-13, by `grep -c` against current `main`):
 - `m_*Provider` members in `claudeintegration.h`: **12**
-  (lines 328-345 — `m_scrollbackProvider`, `m_cwdProvider`,
+  (`m_scrollbackProvider`, `m_cwdProvider`,
   `m_lastCommandProvider`, `m_gitStatusProvider`, `m_envProvider`,
   `m_roadmapQueryProvider`, `m_tabListProvider`, `m_getTextProvider`,
   `m_workspaceSearchProvider`, `m_fileOutlineProvider`,
   `m_gitStateProvider`, `m_subsystemProvider`; `get_session_info` has
   no provider — see §3.2).
-- `setXProvider` decls in `claudeintegration.h`: **12** (lines 174-208).
-- `setXProvider` bodies in `claudeintegration.cpp`: **12** (lines 1089-1143).
-- `tools/call` dispatch entries: **13** total within the chain at
-  lines 1554-1646 — 12 provider-gated outward-delegate branches + 1
+- `setXProvider` decls in `claudeintegration.h`: **12**.
+- `setXProvider` bodies in `claudeintegration.cpp`: **12**.
+- `tools/call` dispatch entries: **13** total within the chain — 12 provider-gated outward-delegate branches + 1
   inline branch for `get_session_info`.
 - `MainWindow::setupClaudeMcpProviders` lambda registrations: **12**
-  (mainwindow.cpp:3550-3674; `setXProvider` calls span lines 3554-3670;
-  `get_session_info` not registered).
+  (`get_session_info` not registered).
 
 Cost of the status quo:
 - **Source-file weight.** ~120 LoC of mechanical boilerplate across two
@@ -93,7 +91,7 @@ extraction and result formatting into the lambda body. Concretely:
 | `subsystem`        | already `QString(const QJsonObject&)` | unchanged | unchanged |
 
 The `get_text` extraction must preserve the `isDouble()` gate on **both**
-`tab` and `lines`, noted at `claudeintegration.cpp:1609-1612` (ANTS-1244
+`tab` and `lines`, noted in the old `get_text` dispatch branch (ANTS-1244
 INV-9 — `tab=0` is a valid index distinct from "tab omitted"). The
 dispatcher passes `lines` through verbatim and the `cmdGetText` verb
 defaults `lines<=0` to 100; the `isDouble()` gate on `lines` exists to
@@ -147,8 +145,8 @@ See §3.2 for the carve-out rationale.
 ### 3.1 Header changes (`claudeintegration.h`)
 
 Delete:
-- All 12 `setXProvider(...)` decls (lines 174-208).
-- All 12 `std::function<...> m_XProvider;` members (lines 328-345).
+- All 12 `setXProvider(...)` decls.
+- All 12 `std::function<...> m_XProvider;` members.
 - The associated comment blocks documenting per-tool widening
   (ANTS-1244/1247/1248/1249/1250/1251 author notes).
 
@@ -204,7 +202,7 @@ carve-out is ~10 LoC of dispatcher code preserved.
 ### 3.3 Source changes (`claudeintegration.cpp`)
 
 Delete:
-- All 12 `setXProvider` bodies (lines 1089-1143).
+- All 12 `setXProvider` bodies.
 
 Add (in their place):
 
@@ -215,15 +213,14 @@ void ClaudeIntegration::registerToolProvider(
 }
 ```
 
-Rewrite the `tools/call` `(else )?if (toolName == ...)` chain at
-`claudeintegration.cpp:1554-1646`:
+Rewrite the `tools/call` `(else )?if (toolName == ...)` chain in
+`claudeintegration.cpp`:
 - The 12 outward-delegate branches collapse to a single registry
   lookup (§2.3); the `get_session_info` inline branch stays as-is. Post-refactor the chain has two `if`-style
   entries: one inline `if`/`else if` for `get_session_info`, one
   `else if (auto it = m_toolProviders.find(toolName); …)` for
-  everything else. The surrounding `tools/call` envelope (lines
-  1541-1554 method-name dispatch and lines 1647-1659 unknown-tool
-  / notification handling) is untouched.
+  everything else. The surrounding `tools/call` envelope (the method-name dispatch before
+  it and the unknown-tool / notification handling after it) is untouched.
 - Net delete inside the chain: ~70 LoC of dispatch boilerplate
   (93 lines today → ~23 lines: 10 for `get_session_info` inline +
   ~13 for the registry lookup branch).
@@ -324,7 +321,7 @@ source-grep test asserting:
   INV-3.
 - **INV-2.** `tools/call` for an unknown tool name returns JSON-RPC
   `-32602 Invalid params` with message `"Unknown tool: <name>"` —
-  unchanged from today (`claudeintegration.cpp:1648-1654`, the
+  unchanged (`claudeintegration.cpp`'s
   `if (toolHandled) { … } else { error[…] }` block).
 - **INV-3.** `get_text` continues to honour ANTS-1244 INV-9: `tab=0`
   passes through as integer 0; `tab` field absent omits the key.
@@ -352,7 +349,7 @@ source-grep test asserting:
   `registerToolProvider` lambda bodies — not into the registry
   surface. Author intent stays close to the code that depends on it.
 - **INV-8.** Schema-vs-registry binding: every tool name appearing
-  inside the `tools/list` builder (`claudeintegration.cpp:1204-1539`)
+  inside the `tools/list` builder
   must have a matching `registerToolProvider("<name>", …)` call in
   `MainWindow::setupClaudeMcpProviders`, **with the sole exception**
   of `get_session_info`. Asserted by the new `mcp_provider_registry`
@@ -400,12 +397,12 @@ Refactor; runtime MCP wire format unchanged. Token saving comes from
 **source-file shrinkage** picked up by future audits / cold-eyes /
 `/indie-review` reads, not from tool calls.
 
-| Surface | Today | After 1253 | Delta |
+| Surface | Before (2026-05-13) | After 1253 | Delta |
 |---------|------:|-----------:|------:|
-| `claudeintegration.h` provider section (lines 174-208 + 328-345) | 53 lines | ~10 lines | **−43 lines** |
-| `claudeintegration.cpp` setter bodies (lines 1089-1143) | 55 lines | ~3 lines | **−52 lines** |
-| `claudeintegration.cpp` dispatch chain (lines 1554-1646) | 93 lines | ~23 lines | **−70 lines** |
-| `mainwindow.cpp` setup block (lines 3554-3670) | 117 lines | ~125 lines | **+8 lines** |
+| `claudeintegration.h` provider section | 53 lines | ~10 lines | **−43 lines** |
+| `claudeintegration.cpp` setter bodies | 55 lines | ~3 lines | **−52 lines** |
+| `claudeintegration.cpp` dispatch chain | 93 lines | ~23 lines | **−70 lines** |
+| `mainwindow.cpp` setup block | 117 lines | ~125 lines | **+8 lines** |
 | **Net source delta** | | | **−157 lines** |
 
 Token impact (audit re-reads at ~7 tokens/line): each cold-eyes /
@@ -461,8 +458,8 @@ Net new schema cost: **0**. No new tools, no schema changes.
 - **Self-registration of `get_session_info`.** §3.2 documented the
   carve-out; revisit only if a second self-state-reading tool
   appears (Rule of Three).
-- **Schema-side consolidation** (`tools/list` block at
-  `claudeintegration.cpp:1204-1539` — 336 lines of `QJsonObject`
+- **Schema-side consolidation** (`tools/list` block in
+  `claudeintegration.cpp`, 336 lines in 2026-05 of `QJsonObject`
   builder boilerplate). Out of scope; would couple registry to schema
   storage and is a larger refactor.
 

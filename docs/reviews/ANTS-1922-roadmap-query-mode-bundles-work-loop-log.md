@@ -80,3 +80,5 @@ Dismissed (INFO / verified false): no-TOC and no-inline-empty-set-example (genre
 **Loop closed at loop 6** — convergence to polish-only confirmed across two consecutive HIGH/CRITICAL-free passes (loops 5 and 6); spec marked **accepted**, ready to implement.
 
 **impl-7105** — 2026-12-02 — correction; no reviewer dispatched (ANTS-7105). The helper notes now name `rcdetail::rcExtractGateNote` in `remotecontrol_roadmap_query.cpp` and `rcdetail::rcHeadlineJaccard` in `remotecontrol.cpp`; neither is static. No invariant or test changed.
+
+**Correction (2026-12-08)** — Correction, no review loop; no reviewer dispatched. ANTS-7242: cmdRoadmapQuery and its status filter are placed in remotecontrol_roadmap_query_verb.cpp; rcComputePossibleDuplicates is said to keep its 0.60 gate; a paginationengine.h line citation is gone. No clause changed.

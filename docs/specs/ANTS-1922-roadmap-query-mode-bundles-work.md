@@ -23,7 +23,7 @@ The grouping logic, the active-item predicate, and a headline-similarity primiti
 
 ## 2. Surface
 
-A new `mode:"bundles"` on the existing `roadmap_query` verb (`RemoteControl::cmdRoadmapQuery`, `src/remotecontrol_roadmap_query.cpp`). No new MCP tool, no new file, no new external lib.
+A new `mode:"bundles"` on the existing `roadmap_query` verb (`RemoteControl::cmdRoadmapQuery`, `src/remotecontrol_roadmap_query_verb.cpp`). No new MCP tool, no new file, no new external lib.
 
 ### 2.1 Dispatch + guards
 
@@ -34,7 +34,7 @@ A new `mode:"bundles"` on the existing `roadmap_query` verb (`RemoteControl::cmd
 
 ### 2.2 Active-item source + predicate
 
-Reuse the canonical active predicate already inline in the status filter (`src/remotecontrol_roadmap_query.cpp`): **active ⟺ status == 📋 OR status == 🚧**. Iterate `m_roadmapCacheBullets` (a `QJsonArray`; each object carries `id`, `status`, `headline`, `headline_oneline`, `lanes` (always present, possibly empty), `body` (truncated to `kRoadmapQueryBodyCap = 2000`), `section_slug`). Build a working vector of the active objects once.
+Reuse the canonical active predicate already inline in the status filter (`src/remotecontrol_roadmap_query_verb.cpp`): **active ⟺ status == 📋 OR status == 🚧**. Iterate `m_roadmapCacheBullets` (a `QJsonArray`; each object carries `id`, `status`, `headline`, `headline_oneline`, `lanes` (always present, possibly empty), `body` (truncated to `kRoadmapQueryBodyCap = 2000`), `section_slug`). Build a working vector of the active objects once.
 
 ### 2.3 Clustering — headline-token connected components
 
@@ -47,7 +47,7 @@ edge(i, j)  ⟺  jaccard(tokens(i.headline), tokens(j.headline)) >= 0.50
 
 - **Why token-similarity, not lane:** lane-as-edge collapses every member of a broad lane (`claude`, `mcp`) into one mega-bundle, and the motivating diff-viewer bundle spans 3 lanes — token overlap is the signal that actually groups it. Lane is used only as a **label** (§2.4).
 - **Why 0.50 (vs the 0.60 dup-detector bar):** bundling tolerates looser grouping than near-duplicate detection (which needs high precision to block a re-file). The `>= 2` shared-token floor still suppresses stop-word-pair false-fires.
-- **Reuse:** factor the inner Jaccard scoring out of `rcComputePossibleDuplicates` (`remotecontrol.cpp`, currently hardcodes the 0.60 gate) into a small helper:
+- **Reuse:** factor the inner Jaccard scoring out of `rcComputePossibleDuplicates` (`remotecontrol.cpp`, which keeps its 0.60 gate) into a small helper:
   ```cpp
   // Returns the token-Jaccard ratio of two already-tokenised headlines,
   // or -1.0 when fewer than `minShared` tokens overlap (the stop-word
@@ -106,7 +106,7 @@ Per-item refinement flags (omitted entirely when they don't fire, per the projec
 - **Id ordering** (used identically for `items[]` sort, the bundle size-tie-break, and the `bundle_label` lowest-id fallback): compare the integer suffix ascending — the `NNNN` in `ANTS-NNNN` — so `ANTS-999` precedes `ANTS-1000` (a plain string sort would invert these); tie-break lexicographically on the full id for any non-conforming id. One rule, three call-sites, so INV-11 byte-stability holds.
 - `bundles` sorted by `size` descending (the biggest coherent group is the likeliest "next bundle"), ties broken by lowest member id (per the id-ordering rule above) for determinism (this already places 1-item bundles last, since they are the smallest).
 - `active_total` is always the **true** active count (📋 + 🚧), independent of truncation. `bundle_count` is the number of bundles **emitted** in `bundles[]`.
-- **Truncation** is a rare backstop, not the common path: with `headline_oneline` (not full `headline`) keeping each item small, a realistic active set fits well inside the cap. The `section_index` soft-cap is `kSoftCapBytes = 20480` (~20 KB — defined as `PaginationEngine::kSoftCapBytes` in `src/paginationengine.h:17`; bundles mode references that existing constant, it does **not** hardcode `20480`), but `section_index` reaches it via `PaginationEngine::pageBullets` / `measureCutPoint`, which slices a **flat array of same-shaped objects** by `offset`/`limit` and emits `next_offset`. That pager does **not** map onto variable-size bundles whose `items[]` must stay intact, so bundles mode does **not** reuse it. Instead bundles mode runs its own measure loop: serialise bundles in sorted order, accumulating byte size, and stop before the first bundle that would cross `kSoftCapBytes`; the bundles already emitted are kept whole (a bundle's `items[]` is never split). When that fires, `truncated:true` is set; **v1 emits no `next_offset`** — the dropped bundles are not retrievable in a follow-up call (a known v1 limitation: the cap is a safety backstop, and the dropped bundles are the trailing entries in the sorted (size-desc, id-asc) order — the smallest-or-equal, lowest-priority groups; pagination is deferred to a follow-on if truncation is ever observed to fire in practice). The emitted sizes then sum to **≤** `active_total` (dropped items are not re-emitted elsewhere). When `truncated:false`, the emitted sizes sum to **exactly** `active_total` (INV-3).
+- **Truncation** is a rare backstop, not the common path: with `headline_oneline` (not full `headline`) keeping each item small, a realistic active set fits well inside the cap. The `section_index` soft-cap is `kSoftCapBytes = 20480` (~20 KB — defined as `PaginationEngine::kSoftCapBytes` in `src/paginationengine.h`; bundles mode references that existing constant, it does **not** hardcode `20480`), but `section_index` reaches it via `PaginationEngine::pageBullets` / `measureCutPoint`, which slices a **flat array of same-shaped objects** by `offset`/`limit` and emits `next_offset`. That pager does **not** map onto variable-size bundles whose `items[]` must stay intact, so bundles mode does **not** reuse it. Instead bundles mode runs its own measure loop: serialise bundles in sorted order, accumulating byte size, and stop before the first bundle that would cross `kSoftCapBytes`; the bundles already emitted are kept whole (a bundle's `items[]` is never split). When that fires, `truncated:true` is set; **v1 emits no `next_offset`** — the dropped bundles are not retrievable in a follow-up call (a known v1 limitation: the cap is a safety backstop, and the dropped bundles are the trailing entries in the sorted (size-desc, id-asc) order — the smallest-or-equal, lowest-priority groups; pagination is deferred to a follow-on if truncation is ever observed to fire in practice). The emitted sizes then sum to **≤** `active_total` (dropped items are not re-emitted elsewhere). When `truncated:false`, the emitted sizes sum to **exactly** `active_total` (INV-3).
 
 ## 3. Invariants
 

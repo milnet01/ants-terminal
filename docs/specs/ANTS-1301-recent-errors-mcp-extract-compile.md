@@ -164,13 +164,13 @@ closes the first block, and the next anchor opens the second.
   `cmdGetText`; defined in `remotecontrol_terminal.cpp` with an `ANTS-1301`
   anchor comment. Resolves the target terminal with the **same chain
   as `cmdGetText`** (ANTS-1392): explicit `tab` (int) →
-  `terminalAtTab`; else `caller_cwd` → `terminalForCaller` (falls
+  `MainWindow::wakeTerminalAtTab`; else `caller_cwd` → `terminalForCaller` (falls
   back to the focused terminal). Reads `recentLogicalOutput(lines)` (default
   500, clamp 1..10000, non-positive → default), passes the string to
   `ScrollbackErrors::parse`, serialises the result. `max_results` is
   passed through to `Options.maxResults` (the lib clamps: ≤ 0 →
-  default 50, > 1000 → 1000); like `lines`, it is clamped, never
-  refused. When no terminal resolves it refuses with
+  default 50, > 1000 → 1000); like `lines`, a whole number is
+  clamped and any other is refused with `bad_args` (ANTS-6989). When no terminal resolves it refuses with
   `code:"no_window"`, per `mcp-error-codes.md`. `cmdGetText` refuses
   the same way: both resolve through `terminalForRequest`.
 - MCP-only (mirrors `get_scrollback`): **no** IPC `dispatch()` branch
@@ -206,8 +206,10 @@ errors on screen" is a valid answer, not a refusal.
 |------|------|
 | `no_window` | `tab` given but no terminal at that index, OR no terminal resolves at all (no `tab`, no `caller_cwd` match, no focused tab). Reuses the resource-state code from `mcp-error-codes.md` § 2 ("No focused tab when one was needed") — the purpose-built code for exactly this miss; no new code added. |
 
-`lines` / `max_results` are clamped, never refused (matches
-`cmdGetText`'s lenient numeric handling). `caller_cwd` absence is
+A whole `lines` or `max_results` is clamped, never refused. A fraction,
+or a number too large for an int, is refused with `bad_args`, as
+`cmdGetText` does (ANTS-6989; test
+`RcWholeIntArgs.Inv1FractionOrHugeNumberRefusesBadArgs`). `caller_cwd` absence is
 allowed (TabSpecific tools fall back to the focused tab); the
 dispatcher does not force `caller_cwd_required`.
 
@@ -238,7 +240,7 @@ dispatcher does not force `caller_cwd_required`.
 | 7 | `errors[]` is in scrollback order (oldest→newest). When capped at `maxResults` (default 50), the **last** `maxResults` are kept (newest), `truncated:true` is set, and `errorsTotal` carries the pre-cap total. |
 | 8 | `ErrorEntry.file`/`line`/`column` are emitted only when non-empty/non-zero in the wire envelope. |
 | 9 | `cmdRecentErrors(const QJsonObject&) -> QJsonDocument` declared public in `remotecontrol.h` next to `cmdGetText`; defined in `remotecontrol_terminal.cpp` with an `ANTS-1301` anchor comment. |
-| 10 | `cmdRecentErrors` resolves the terminal with the same chain as `cmdGetText` (explicit `tab` int → `terminalAtTab`; else `caller_cwd` → `terminalForCaller` → focused fallback), reads `recentLogicalOutput(lines)` (default 500, clamp 1..10000), and refuses with `code:"no_window"` when no terminal resolves or `tab` indexes a missing tab. (`cmdGetText` refuses the same way.) |
+| 10 | `cmdRecentErrors` resolves the terminal with the same chain as `cmdGetText` (explicit `tab` int → `wakeTerminalAtTab`; else `caller_cwd` → `terminalForCaller` → focused fallback), reads `recentLogicalOutput(lines)` (default 500, clamp 1..10000), and refuses with `code:"no_window"` when no terminal resolves or `tab` indexes a missing tab. (`cmdGetText` refuses the same way.) |
 | 11 | `MainWindow::setupClaudeMcpProviders` registers `recent_errors` via `registerToolProvider` delegating to `cmdRecentErrors`, with the `kRcUnavailable` fallback when `m_remoteControl` is null. |
 | 12 | `callerCwdContractFor` classifies `recent_errors` as `TabSpecific` (explicit branch — ANTS-1417 coverage), matching `get_text` / `get_scrollback`. |
 | 13 | `kindForName` classifies `recent_errors` as `"terminal"` (it reads terminal scrollback) — branch added before the fall-through default (ANTS-1567 INV-3 coverage). |
