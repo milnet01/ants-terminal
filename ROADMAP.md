@@ -81273,6 +81273,10 @@ against current source before filing.
   or a new spec) and gate it with review-contract before building.
   Build in a worktree with its own build dir; never rebuild the live
   build/ants-mcpd from the branch. Backfill: forma -> sculta.
+  Spec docs/specs/ANTS-7888-slug-alias.md accepted 2026-12-08 after
+  review-contract (2 loops, calm cap; 8 verified findings fixed; loop
+  log docs/reviews/ANTS-7888-slug-alias-loop-log.md). Ready to build on
+  the worktree branch.
   **Layman:** Messages sent to a project's old inbox name still reach it after a rename.
   Kind: feature.
   Source: sculta-2b session request 2026-12-08; user decision 2026-12-08.
