@@ -533,6 +533,20 @@ bool outsideBlock(const QByteArray &t, QByteArray *before, QByteArray *after) {
 
 }  // namespace
 
+// ANTS-7295 — status reads the key file as install does: a non-empty file
+// that is not 64 hex digits is no key, so the integration is not Installed.
+TEST(ClaudeSetup, Ants7295CorruptKeyFileIsNotInstalled) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    const QString fx = sb.path(QStringLiteral("scripts"));
+    ASSERT_TRUE(writeFile(fx + QStringLiteral("/ants-osc133.bash"), "# fixture bash hook\n"));
+    ASSERT_TRUE(installShellIntegration({fx}).ok);
+    ASSERT_EQ(shellIntegrationStatus({fx}).state, State::Installed);
+    ASSERT_TRUE(writeFile(keyFilePath(sb), "not-a-key\n"));
+    const Status s = shellIntegrationStatus({fx});
+    EXPECT_NE(s.state, State::Installed) << qPrintable(s.detail);
+}
+
 TEST(ClaudeSetup, ShellIntegrationBlocksAndKey) {
     expect_reset();
 

@@ -88,8 +88,9 @@ This amends `docs/specs/ANTS-5558-welcome-dialog.md` § 2.6.
   every byte outside it;
 - writes the `~/.bashrc` / `~/.zshrc` source block as before.
 
-`shellIntegrationStatus()` is `Installed` when the key file holds a key, the
-rc block is present and the sourced script exists; `Partial` when any of
+`shellIntegrationStatus()` is `Installed` when the key file holds a key of
+64 hex digits, as the install reads it (ANTS-7295; *Test:*
+`ClaudeSetup.Ants7295CorruptKeyFileIsNotInstalled`), the rc block is present and the sourced script exists; `Partial` when any of
 those, or an old profile block, is present; `Missing` otherwise. The
 preview names the key file without showing the key. Success says new tabs
 pick up the key and the source line takes effect in a new shell.

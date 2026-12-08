@@ -366,6 +366,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The Welcome dialog no longer reports shell integration as installed when its key file is corrupt (ANTS-7295).**
+
 - **Lua plugins can send, log, notify, set the status and write the clipboard with text that holds a zero byte; the text after it is no longer lost (ANTS-7291).**
 
 - **read_log and read_region treat a private-key marker in inline code as prose on very long lines too, and read_log keeps memory bounded on a long line packed with such markers (ANTS-7147, ANTS-7152).**

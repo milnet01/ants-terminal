@@ -909,12 +909,18 @@ ShellPlan planShell(const QStringList &scriptDirs) {
     return p;
 }
 
+// The key a key file holds: 64 hex digits, else none.
+QByteArray keyFileKey(const ShellPlan &p) {
+    static const QRegularExpression hex(QStringLiteral("^[0-9a-f]{64}$"));
+    QByteArray inFile = readBytes(p.keyFile).trimmed();
+    return hex.match(QString::fromUtf8(inFile)).hasMatch() ? inFile : QByteArray();
+}
+
 // The key a key file holds, else the one an old profile block exports, so a
 // reinstall never changes a working key (ANTS-6441).
 QByteArray existingKey(const ShellPlan &p) {
-    static const QRegularExpression hex(QStringLiteral("^[0-9a-f]{64}$"));
-    QByteArray inFile = readBytes(p.keyFile).trimmed();
-    if (hex.match(QString::fromUtf8(inFile)).hasMatch()) return inFile;
+    const QByteArray inFile = keyFileKey(p);
+    if (!inFile.isEmpty()) return inFile;
     static const QRegularExpression re(
         QStringLiteral(R"re(ANTS_OSC133_KEY="([0-9a-f]{64})")re"));
     const auto m = re.match(QString::fromUtf8(
@@ -976,7 +982,8 @@ QString shellIntegrationPreview(const QStringList &scriptDirs) {
 Status shellIntegrationStatus(const QStringList &scriptDirs) {
     const ShellPlan p = planShell(scriptDirs);
     if (p.blocker.state == State::Unavailable) return p.blocker;
-    const bool haveKey  = !readBytes(p.keyFile).trimmed().isEmpty();
+    // ANTS-7295 — a key as the install reads it, so a corrupt file is none.
+    const bool haveKey  = !keyFileKey(p).isEmpty();
     const bool oldBlock = !blockBody(readBytes(p.profileFile), kShBegin, kShEnd).isNull();
     const bool rcBlock  = !blockBody(readBytes(p.rcFile), kShBegin, kShEnd).isNull();
     const bool script   = QFileInfo(p.sourced).isFile();
