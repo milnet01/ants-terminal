@@ -1,7 +1,7 @@
 <!-- ants-spec-format: 1 -->
 # ANTS-7888 — a renamed project's old slug still receives its mail
 
-**Status:** spec draft (2026-12-08).
+**Status:** accepted, cold-eyes loops 1 + 2 folded (2026-12-08).
 **Kind:** feature.
 **Source:** ROADMAP ANTS-7888 (sculta-2b session request 2026-12-08; route
 decided by the user 2026-12-08: build on a branch, go live at the next
@@ -137,7 +137,8 @@ std::optional<SlugTarget> resolveSlugOrAlias(const QString &slug,
 
 ### 2.5 What the caller sees
 
-When `to` resolved through an alias, the reply and the dry-run reply carry
+When `to` resolved through an alias, the reply, the dry-run reply and a
+refusal carry
 `alias_of: "<current export_slug>"`. When one entry of a `to` list did, that
 entry's object in `sent`, `refused` or `would_refuse` carries it;
 `would_send_to` entries stay strings. Otherwise the field is absent, as
@@ -203,9 +204,11 @@ A (slug `a`) and B (slug `b`).
   handler the way `tests/features/session_message` does.
 - `tests/features/roadmap_store_upgrade` gains the version-5 climb leg of
   INV-8; its existing legs need no edit, since they derive the version range.
-- Each new leg is seen red before its code lands: the test is written first
-  against the unchanged store (where `project_alias` does not exist, every
-  leg fails), then the code is added.
+- Each new leg except INV-5's is seen red before its code lands: the test is
+  written first against the unchanged store, where `project_alias` does not
+  exist, then the code is added. INV-5 already holds today; it is seen red
+  once by folding the alias read into `projectIdForSlug()`, then that change
+  is reverted.
 
 ## 5. Failure modes
 
@@ -298,7 +301,7 @@ dependency.
   `export_slug`, resolved against `project.export_slug`"): amended to say an
   alias also resolves, citing this spec.
 - `docs/specs/ANTS-3756-roadmap-store-schema.md`: an amendment note, as
-  ANTS-4622's — the eleventh table and the 5 → 6 bump.
+  ANTS-4622's — the table and the 5 → 6 bump.
 - `.claude/rules/roadmap-store.md`: deregistering keeps `project_alias`
   rows.
 - `docs/standards/mcp-behavioural-notes.md` (`session_message`): `alias_of`.
