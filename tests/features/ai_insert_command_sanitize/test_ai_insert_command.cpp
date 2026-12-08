@@ -124,6 +124,24 @@ void testExtraction() {
                "extract: a non-empty block still extracts beside the fix",
                QString("got: '%1'").arg(cmd));
     }
+    // ANTS-7180 — a lone opening fence opens a block that runs to the end
+    // of the reply, so a reply ending in one offers no command, never the
+    // fence itself.
+    {
+        QString cmd = AiDialog::extractAndSanitizeCommand("Run this:\n```");
+        expect(cmd.isEmpty(), "extract: lone unclosed fence → empty",
+               QString("got: '%1'").arg(cmd));
+    }
+    {
+        QString cmd = AiDialog::extractAndSanitizeCommand("```bash");
+        expect(cmd.isEmpty(), "extract: lone fence at the start → empty",
+               QString("got: '%1'").arg(cmd));
+    }
+    {
+        QString cmd = AiDialog::extractAndSanitizeCommand("Run:\n```bash\nls -la\n");
+        expect(cmd == "ls -la", "extract: unclosed fence keeps the text after it",
+               QString("got: '%1'").arg(cmd));
+    }
 }
 
 void testSanitization() {

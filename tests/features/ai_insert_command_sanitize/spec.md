@@ -25,7 +25,9 @@ When the last AI response contains a ```-fenced block, the command is
 the contents of the LAST fenced block. The rest of the opening fence's
 line is the info string (a language tag such as `bash` or
 `powershell`, whatever its length) and is never part of the command.
-An empty last fenced block yields an empty command (ANTS-6830). With no
+An empty last fenced block yields an empty command (ANTS-6830). A lone
+opening fence opens a block that runs to the end of the response, so a
+response ending in one yields an empty command (ANTS-7180). With no
 fenced block, falls back to the last non-empty line.
 
 ### Invariant 2 — dangerous controls are stripped

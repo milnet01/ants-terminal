@@ -378,19 +378,21 @@ QString AiDialog::extractAndSanitizeCommand(const QString &response,
     QString cmd;
     bool fenced = false;
     const int end = response.lastIndexOf(QStringLiteral("```"));
-    if (end > 0) {
-        const int start = response.lastIndexOf(QStringLiteral("```"), end - 1);
-        if (start >= 0 && start < end) {
-            fenced = true;
-            // The rest of the opening fence's line is the info string — a
-            // language tag such as "bash" or "powershell" — and never part
-            // of the command (CommonMark fenced code blocks). A fence on one
-            // line ("```ls```") has none. ANTS-6015.
-            QStringView body = QStringView(response).mid(start + 3, end - start - 3);
-            const int nl = int(body.indexOf(QLatin1Char('\n')));
-            if (nl >= 0) body = body.mid(nl + 1);
-            cmd = body.trimmed().toString();
-        }
+    if (end >= 0) {
+        fenced = true;
+        const int start =
+            end > 0 ? response.lastIndexOf(QStringLiteral("```"), end - 1) : -1;
+        // The rest of the opening fence's line is the info string — a
+        // language tag such as "bash" or "powershell" — and never part
+        // of the command (CommonMark fenced code blocks). A fence on one
+        // line ("```ls```") has none. ANTS-6015. A lone opening fence
+        // opens a block that runs to the end of the reply. ANTS-7180.
+        QStringView body = (start >= 0 && start < end)
+            ? QStringView(response).mid(start + 3, end - start - 3)
+            : QStringView(response).mid(end + 3);
+        const int nl = int(body.indexOf(QLatin1Char('\n')));
+        body = nl >= 0 ? body.mid(nl + 1) : (start >= 0 && start < end ? body : QStringView());
+        cmd = body.trimmed().toString();
     }
     // An empty fenced block yields no command: the last line would be the
     // closing fence. ANTS-6830.

@@ -366,6 +366,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **AI Insert Cmd offers no command when the reply ends with an opening code fence and nothing after it (ANTS-7180).**
+
 - **doc_integrity resolves a link that carries a title, such as [t](x.md "T"), instead of reporting it broken (ANTS-7171).**
 
 - **`read_region` with `symbol` returns a whole CMake function or macro, down to its `endfunction()` or `endmacro()`.** (ANTS-7443)
