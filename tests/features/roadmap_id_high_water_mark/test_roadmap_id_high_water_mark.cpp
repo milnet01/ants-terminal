@@ -537,6 +537,29 @@ TEST(RoadmapIdHighWaterMark, Inv6DryRunRebuildsNothing) {
     EXPECT_FALSE(storeHasRow(root)) << "a dry run registered the project";
 }
 
+// ANTS-7123 — append_batch's preview takes the store path its real call
+// takes too: ids above the mark, the rebuild previewed, nothing registered.
+TEST(RoadmapIdHighWaterMark, Inv6DryRunBatchPreviewsTheRebuild) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    const QString root = rebuildRoot(guard, tmp, renderedRoadmap(QString::fromLatin1(kMark40)));
+    ASSERT_FALSE(root.isEmpty());
+
+    QJsonObject req = appendBatchReq(root);
+    req[QStringLiteral("dry_run")] = true;
+    RemoteControl rc(nullptr);
+    const QJsonObject resp = rc.cmdRoadmapLogAppendBatchForTest(req).object();
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << dump(resp);
+    EXPECT_EQ(resp.value(QStringLiteral("would_be_ids")).toArray(),
+              (QJsonArray{QStringLiteral("DEMO-0041")}))
+        << "the preview allocated as the real call does, above the mark" << dump(resp);
+    EXPECT_FALSE(resp.contains(QStringLiteral("store_rebuilt"))) << dump(resp);
+    EXPECT_EQ(resp.value(QStringLiteral("would_rebuild_store")).toObject()
+                  .value(QStringLiteral("id_mark")).toString(),
+              QStringLiteral("applied")) << dump(resp);
+    EXPECT_FALSE(storeHasRow(root)) << "a dry run registered the project";
+}
+
 TEST(RoadmapIdHighWaterMark, Inv6DryRunPreviewsTheRebuildsRefusal) {
     ants_test::XdgGuard guard;
     QTemporaryDir tmp;

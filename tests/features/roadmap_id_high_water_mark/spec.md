@@ -38,10 +38,11 @@ twice.
   ants-v1, rebuild the store first and allocate above the mark. The reply
   carries `store_rebuilt`. Its `id_mark` is `"applied"`, or
   `"ignored_unparseable"` for a broken mark. A dry run registers nothing.
-  `op:"append"`'s previews the real call (ANTS-6997): its `would_be_id`
-  is the id the real call allocates, its `would_rebuild_store` holds the
-  real call's `store_rebuilt` fields bar `backup_path`, and it refuses as
-  the real rebuild would.
+  Either op's dry run previews the real call (ANTS-6997, ANTS-7123): its
+  `would_be_id` (`would_be_ids` for a batch) is what the real call
+  allocates, its `would_rebuild_store` holds the real call's
+  `store_rebuilt` fields bar `backup_path`, and it refuses as the real
+  rebuild would.
 
 ## Test
 

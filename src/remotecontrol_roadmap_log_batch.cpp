@@ -2463,8 +2463,9 @@ QJsonDocument rlAppendBatchToStore(AppendBatchPlan &p) {
     // takes.
     env[p.dryRun ? QStringLiteral("would_be_ids")
                  : QStringLiteral("ids")] = ids;
-    if (!p.storeRebuilt.isEmpty())
-        env[QStringLiteral("store_rebuilt")] = p.storeRebuilt;   // ANTS-5638
+    if (!p.storeRebuilt.isEmpty())   // ANTS-5638; ANTS-7123 names a preview's apart
+        env[p.dryRun ? QStringLiteral("would_rebuild_store")
+                     : QStringLiteral("store_rebuilt")] = p.storeRebuilt;
     // `would_apply_count` under dry_run, mirroring the markdown preview so a
     // caller's branch on it does not change with the backend. No `lines` /
     // `bytes`.
@@ -2653,14 +2654,16 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
     // write differ; the write is rlAppendBatchToStore or appendBatchToFile.
     // ANTS-5638 — op:append's rebuild, at the same point and for the same
     // reason: before the write target is resolved, so it finds the rebuilt row.
+    // ANTS-7123 — as op:append's (ANTS-6997), a dry run rebuilds into
+    // `preview` and previews from it.
     QJsonObject storeRebuilt;
-    if (!dryRun) {
-        if (auto rb = roadmapRebuildIfAbsent(callerCanonical, roadmapPath)) {
-            if (!rb->value(QStringLiteral("ok")).toBool())
-                return QJsonDocument(*rb);
-            rb->remove(QStringLiteral("ok"));
-            storeRebuilt = *rb;
-        }
+    RoadmapRebuildPreview preview;
+    if (auto rb = roadmapRebuildIfAbsent(callerCanonical, roadmapPath,
+                                         dryRun ? &preview : nullptr)) {
+        if (!rb->value(QStringLiteral("ok")).toBool())
+            return QJsonDocument(*rb);
+        rb->remove(QStringLiteral("ok"));
+        storeRebuilt = *rb;
     }
     std::optional<RoadmapWriteTarget> writeTarget;
     {
@@ -2676,6 +2679,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         QJsonObject refusal;
         if (rcRoadmapSourceRefused(refusal, why, seamErr))
             return QJsonDocument(refusal);
+        if (preview.store)
+            writeTarget = RoadmapWriteTarget{preview.store.get(), preview.projectId};
     }
     if (hasBefore && !writeTarget)
         return rlBeforeIdNeedsStore();

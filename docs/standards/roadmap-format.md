@@ -494,9 +494,8 @@ canonical root, the roadmap carries that notice, and the file classifies
 machine with no store file has no row. It runs on `roadmap_log`
 `op:"append"` and `op:"append_batch"`, and never for a root under the
 temp directory, which `roadmap_migrate` refuses too (ANTS-4600). A dry run
-leaves the live store as it was. `op:"append"`'s rebuilds into a
-throwaway store and previews from it, refusing as the real rebuild would;
-`op:"append_batch"`'s skips the rebuild. **A tree whose slug another root owns is refused, not
+leaves the live store as it was: it rebuilds into a throwaway store and
+previews from it, refusing as the real rebuild would. **A tree whose slug another root owns is refused, not
 skipped** (decided by the user 2026-10-11, ANTS-5649). The rebuild takes
 its slug from the root's directory name, so a second clone or a moved
 tree under a name giving the same slug finds no row for its own root,
