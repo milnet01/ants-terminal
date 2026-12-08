@@ -360,6 +360,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`read_region` with `symbol` returns a whole CMake function or macro, down to its `endfunction()` or `endmacro()`.** (ANTS-7443)
+
 - **audit_run's html_error now says why the HTML report could not be written, after the path it tried** (ANTS-7121)
 
 - **read_region sets truncated when a line cut at read time is returned, even after redaction shrank it under the cap** (ANTS-7124)

@@ -146,10 +146,14 @@ bool isShShebang(const QByteArray &firstLine);
 bool isPythonShebang(const QByteArray &firstLine);
 
 // How a body ends in a language, by the outline's `language` string: Python
-// by indentation, Ruby by the keyword `end`, the rest by a closing brace.
-// read_region and function_sizes both decide by it.
-enum class BodyEnd { Brace, Indent, Keyword };
+// by indentation, Ruby by the keyword `end`, assembly at the next symbol (a
+// label has no closing mark), CMake at its endfunction() or endmacro(), the
+// rest by a closing brace. read_region and function_sizes both decide by it.
+enum class BodyEnd { Brace, Indent, Keyword, NextSymbol, EndCommand };
 BodyEnd bodyEndFor(const QString &language);
+
+// ANTS-7443 — true for the line that closes a BodyEnd::EndCommand body.
+bool isEndCommand(const QString &line);
 
 // Compute the outline for a single file. `absPath` MUST be a
 // canonical filesystem path under the project root (the caller is

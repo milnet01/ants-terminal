@@ -369,6 +369,22 @@ int braceEndLineInFile(const QString &absPath, int startLine) {
     return (end == 0 && gaveUp) ? -1 : end;
 }
 
+// ANTS-7443 — the endfunction()/endmacro() line closing a CMake body that
+// starts on `startLine`, or 0 when none follows (or a line is past the cap).
+int endCommandLineInFile(const QString &absPath, int startLine) {
+    QFile f(absPath);
+    if (!f.open(QIODevice::ReadOnly)) return 0;
+    QByteArray scratch;
+    for (int n = 1; !f.atEnd(); ++n) {
+        qint64 full = 0;
+        const QByteArray raw = BoundedReadLine::readKeep(f, kScanLineBytes, scratch, &full);
+        if (n > startLine && full == raw.size()
+            && FileOutline::isEndCommand(QString::fromUtf8(raw)))
+            return n;
+    }
+    return 0;
+}
+
 // Resolve a symbol name to a SymRange via the flat file_outline (no nesting
 // level exists). end is the line before the next outline entry, or INT_MAX
 // (to EOF) when the match is last. A brace-language aggregate or function
@@ -475,9 +491,9 @@ SymRange resolveSymbol(const QString &absPath, const QString &name) {
     // it at the outline's next symbol (ANTS-4735: brace matching a Python
     // body stopped at the first `}` of a dict literal and reported
     // truncated:false).
-    const bool braceDelimited =
-        FileOutline::bodyEndFor(outline.value(QStringLiteral("language")).toString())
-            == FileOutline::BodyEnd::Brace;
+    const FileOutline::BodyEnd bodyEnd =
+        FileOutline::bodyEndFor(outline.value(QStringLiteral("language")).toString());
+    const bool braceDelimited = bodyEnd == FileOutline::BodyEnd::Brace;
     const bool isAggregate = braceDelimited && kind == QLatin1String("class") &&
         (sig.startsWith(QLatin1String("struct")) ||
          sig.startsWith(QLatin1String("class"))  ||
@@ -499,6 +515,9 @@ SymRange resolveSymbol(const QString &absPath, const QString &name) {
         // outlineEnd; the last symbol's INT_MAX (to-EOF) collapses to the close.
         const int braceEnd = braceEndLineInFile(absPath, r.start);
         r.end = (braceEnd >= r.start) ? std::min(braceEnd, outlineEnd) : outlineEnd;
+    } else if (bodyEnd == FileOutline::BodyEnd::EndCommand) {
+        const int close = endCommandLineInFile(absPath, r.start);
+        r.end = close > 0 ? std::min(close, outlineEnd) : outlineEnd;
     } else {
         r.end = outlineEnd;
     }

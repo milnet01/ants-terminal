@@ -604,7 +604,15 @@ bool isGenericExt(const QString &ext) { return !genericLangName(ext).isEmpty(); 
 BodyEnd bodyEndFor(const QString &language) {
     if (language == QLatin1String("py")) return BodyEnd::Indent;
     if (language == QLatin1String("ruby")) return BodyEnd::Keyword;
+    if (language == QLatin1String("asm")) return BodyEnd::NextSymbol;   // ANTS-6801
+    if (language == QLatin1String("cmake")) return BodyEnd::EndCommand;
     return BodyEnd::Brace;
+}
+
+bool isEndCommand(const QString &line) {
+    static const QRegularExpression end(QStringLiteral(R"(^\s*end(?:function|macro)\s*\()"),
+                                        QRegularExpression::CaseInsensitiveOption);
+    return end.match(line).hasMatch();
 }
 
 // ANTS-2148 — the C family (`.c`, `.hxx`) outlines fine with the C++ regex

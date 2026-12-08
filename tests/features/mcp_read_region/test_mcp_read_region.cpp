@@ -206,6 +206,30 @@ TEST(McpReadRegion, SymbolBody) {
     EXPECT_TRUE(got.at(0).contains("Box::area"));
 }
 
+// ANTS-7443 (F440) — a CMake function ends at its endfunction(), the rule
+// FileOutline::bodyEndFor gives function_sizes too. A `${ARGN}` holds
+// balanced braces, so a brace scan stopped on the function's second line.
+TEST(McpReadRegion, Ants7443CmakeFunctionEndsAtEndfunction) {
+    QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
+    const QStringList src = {
+        "function(add_bundle name)",                         // 1
+        "    cmake_parse_arguments(B \"\" \"\" \"SOURCES\" ${ARGN})",  // 2
+        "    add_executable(${name} ${B_SOURCES})",          // 3
+        "endfunction()",                                     // 4
+        "",                                                  // 5
+        "set(UNRELATED 1)",                                  // 6
+        "",                                                  // 7
+        "function(other)",                                   // 8
+        "endfunction()",                                     // 9
+    };
+    const QString p = writeFile(dir, "CMakeLists.txt", src);
+    ReadRegion::Options o; o.symbol = "add_bundle";
+    const QJsonObject env = ReadRegion::extract(p, o);
+    ASSERT_TRUE(env.value("ok").toBool()) << env.value("error").toString().toStdString();
+    EXPECT_EQ(env.value("start_line").toInt(), 1);
+    EXPECT_EQ(env.value("end_line").toInt(), 4);
+}
+
 // ANTS-3399 / ANTS-3404 — a bare method name resolves an unambiguous
 // qualified outline entry via the suffix fallback (`area` → `Box::area`),
 // so a caller that knows only the method name need not spell the class.
