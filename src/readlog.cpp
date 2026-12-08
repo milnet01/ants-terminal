@@ -140,49 +140,19 @@ private:
 };
 
 // The key-block markers of a line read in pieces, joined by spaces, so
-// an oversized line is classified without being held whole. A marker
-// split across two pieces is found in the tail carried from the first;
-// ANTS-7136 carries a marker still open at a piece's end in short form,
-// as read_region's CutMarkers does (ANTS-7125), so one of any length is
-// found.
+// an oversized line is classified without being held whole. The scan is
+// read_region's too (SecretRedact::KeyMarkerScanner).
 class PieceMarkers {
 public:
     void feed(const QByteArray &piece) {
-        static const QRegularExpression kMarker(
-            QStringLiteral("-----(BEGIN|END) [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----"));
-        const QByteArray window = m_carry + piece;
-        auto it = kMarker.globalMatch(QString::fromLatin1(window));
-        while (it.hasNext()) {
-            const QRegularExpressionMatch m = it.next();
-            if (m.capturedEnd() > m_carry.size())   // not found last piece
-                m_markers << m.captured();
-        }
-        m_carry = openMarker(window);
-        if (m_carry.isEmpty()) m_carry = window.right(kCarry);
+        m_scanner.feed(piece, [this](const QRegularExpressionMatch &m) {
+            m_markers << m.captured();
+        });
     }
     QString line() const { return m_markers.join(QLatin1Char(' ')); }
 
 private:
-    // A marker the window ends inside: its head, the last bytes of its
-    // label and any closing dashes so far; else empty. The label holds no
-    // '-' or newline, so only its last kLabelTail bytes decide a match.
-    static QByteArray openMarker(const QByteArray &w) {
-        const qsizetype b = w.lastIndexOf("-----BEGIN ");
-        const qsizetype e = w.lastIndexOf("-----END ");
-        const qsizetype at = qMax(b, e);
-        if (at < 0) return {};
-        const qsizetype labelAt = at + (at == b ? 11 : 9);
-        qsizetype labelEnd = labelAt;
-        while (labelEnd < w.size() && w[labelEnd] != '-' && w[labelEnd] != '\n') ++labelEnd;
-        for (qsizetype i = labelEnd; i < w.size(); ++i)
-            if (w[i] != '-' || i - labelEnd >= 4) return {};  // closed or broken
-        const qsizetype from = qMax(labelAt, labelEnd - kLabelTail);
-        return w.mid(at, labelAt - at) + w.mid(from);
-    }
-
-    static constexpr int kLabelTail = 17;  // "PRIVATE KEY BLOCK"
-    static constexpr int kCarry = 128;
-    QByteArray m_carry;
+    SecretRedact::KeyMarkerScanner m_scanner;
     QStringList m_markers;
 };
 

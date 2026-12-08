@@ -13,6 +13,7 @@
 
 #pragma once
 
+#include <QByteArray>
 #include <QRegularExpression>
 #include <QString>
 #include <QUrl>
@@ -316,5 +317,57 @@ inline qsizetype lastUnquotedMarker(const QRegularExpression &re, const QString 
     }
     return at;
 }
+
+// ANTS-7148 — the key-block markers of a line read in pieces, fed in order;
+// read_region's CutMarkers and read_log's PieceMarkers both scan with it. A
+// marker split between two pieces is found in the tail carried from the
+// first; a marker still open at a piece's end is carried in short form, so
+// one of any length is found (ANTS-7125). `onMarker` gets each marker once.
+class KeyMarkerScanner {
+public:
+    template <typename OnMarker>
+    void feed(const QByteArray &piece, OnMarker &&onMarker) {
+        static const QRegularExpression kMarker(
+            QStringLiteral("-----(BEGIN|END) [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----"));
+        const QByteArray window = m_carry.isEmpty() ? piece : m_carry + piece;
+        if (window.contains("PRIVATE KEY")) {
+            for (auto it = kMarker.globalMatch(QString::fromLatin1(window)); it.hasNext();) {
+                const QRegularExpressionMatch m = it.next();
+                if (m.capturedEnd() > m_carry.size())  // not found last piece
+                    onMarker(m);
+            }
+        }
+        // A deep copy: a piece may borrow a read buffer the next read
+        // overwrites.
+        m_carry = openMarker(window);
+        if (m_carry.isEmpty()) {
+            const qsizetype n = qMin<qsizetype>(window.size(), kCarry);
+            m_carry = QByteArray(window.constData() + window.size() - n, n);
+        }
+    }
+    void clear() { m_carry.clear(); }
+
+private:
+    // A marker the window ends inside: its head, the last bytes of its
+    // label and any closing dashes so far; else empty. The label holds no
+    // '-' or newline, so only its last kLabelTail bytes decide a match.
+    static QByteArray openMarker(const QByteArray &w) {
+        const qsizetype b = w.lastIndexOf("-----BEGIN ");
+        const qsizetype e = w.lastIndexOf("-----END ");
+        const qsizetype at = qMax(b, e);
+        if (at < 0) return {};
+        const qsizetype labelAt = at + (at == b ? 11 : 9);
+        qsizetype labelEnd = labelAt;
+        while (labelEnd < w.size() && w[labelEnd] != '-' && w[labelEnd] != '\n') ++labelEnd;
+        for (qsizetype i = labelEnd; i < w.size(); ++i)
+            if (w[i] != '-' || i - labelEnd >= 4) return {};  // closed or broken
+        const qsizetype from = qMax(labelAt, labelEnd - kLabelTail);
+        return w.mid(at, labelAt - at) + w.mid(from);
+    }
+
+    static constexpr int kLabelTail = 17;  // "PRIVATE KEY BLOCK"
+    static constexpr int kCarry = 128;
+    QByteArray m_carry;
+};
 
 } // namespace SecretRedact
