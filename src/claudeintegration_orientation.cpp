@@ -204,7 +204,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "GATE DRIFT (ANTS-4352): call with no `id`/`path` and "
                         "mode:\"gate_drift\" to answer \"which gated specs "
                         "have been EDITED since their last review loop?\" — "
-                        "returns {stale, current, ungated} with "
+                        "returns {stale, current, ungated, undated} with "
                         "commits_since:[{sha, date, subject, same_day?}] on "
                         "each stale row. A Reviewed stamp does not survive an "
                         "edit made while closing a different item, and that "
@@ -219,7 +219,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "gate's own pass and it does not re-arm the gate. "
                         "`ungated` (no loop log) is its own bucket: \"never "
                         "gated\" is a different answer from \"gated and "
-                        "current\". "
+                        "current\". `undated` (ANTS-7130): a loop log with "
+                        "rows but no date, so reviewed at an unknown time. "
                         "LIST MODE (ANTS-3360): "
                         "call with NEITHER `id` nor `path` to enumerate the "
                         "specs dir — returns {ok, mode:\"list\", specs_dir, "
@@ -297,7 +298,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "to parse one spec — the default. \"gate_drift\" "
                         "takes NEITHER id nor path and reports which gated "
                         "specs were edited since their last review loop "
-                        "{stale, current, ungated}. \"list\" is the explicit "
+                        "{stale, current, ungated, undated}. \"list\" is the explicit "
                         "spelling of the enumerate-the-specs-dir behaviour "
                         "that omitting id AND path already selects.");
                     props["mode"]       = modeProp;

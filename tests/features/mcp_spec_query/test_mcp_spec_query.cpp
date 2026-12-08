@@ -517,7 +517,7 @@ TEST(McpSpecQuery, Ants7002GateDriftReadsTheLoopLogHeadingAndItsRecord) {
     // Without a git repo a dated spec lands in `ungated` with git_error, so
     // look in every bucket; the loop date is set before git runs.
     auto loopDate = [&](const QString &name) -> QString {
-        for (const char *bucket : {"stale", "current", "ungated"})
+        for (const char *bucket : {"stale", "current", "ungated", "undated"})
             for (const QJsonValue &v : out.value(QLatin1String(bucket)).toArray()) {
                 const QJsonObject row = v.toObject();
                 if (row.value(QStringLiteral("path")).toString().endsWith(name))
@@ -537,4 +537,47 @@ TEST(McpSpecQuery, Ants7002GateDriftReadsTheLoopLogHeadingAndItsRecord) {
         << dump;
     EXPECT_EQ(loopDate(QStringLiteral("ANTS-9104-d.md")), QString())
         << "a loop-log pointer outside the project must not be read\n" << dump;
+}
+
+// ANTS-7130 — a spec whose loop log has rows but no dates was reviewed; it
+// lands in `undated`, not `ungated`, which reads as never reviewed. An empty
+// loop-log heading records nothing and stays ungated.
+TEST(McpSpecQuery, Ants7130UndatedLoopLogIsNotUngated) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString specs = tmp.path() + QStringLiteral("/docs/specs/");
+    ASSERT_TRUE(QDir().mkpath(specs));
+    auto write = [](const QString &path, const QByteArray &text) {
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate)) << path.toStdString();
+        f.write(text);
+    };
+    write(specs + QStringLiteral("ANTS-9201-a.md"),
+          "# ANTS-9201 \xE2\x80\x94 a\n\n**Status:** accepted.\n\n"
+          "## Cold-eyes loop log\n\n| Loop | Outcome |\n|---|---|\n| 1 | clean |\n");
+    write(specs + QStringLiteral("ANTS-9202-b.md"),
+          "# ANTS-9202 \xE2\x80\x94 b\n\n**Status:** accepted.\n\n## 1. Goal\n\nText.\n");
+    write(specs + QStringLiteral("ANTS-9203-c.md"),
+          "# ANTS-9203 \xE2\x80\x94 c\n\n**Status:** accepted.\n\n## Cold-eyes loop log\n\n");
+
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    req[QStringLiteral("mode")]       = QStringLiteral("gate_drift");
+    const QJsonObject out = rc.cmdSpecQuery(req).object();
+    const std::string dump = QJsonDocument(out).toJson().toStdString();
+    ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool()) << dump;
+    auto paths = [&](const char *bucket) {
+        QStringList p;
+        for (const QJsonValue &v : out.value(QLatin1String(bucket)).toArray())
+            p << QFileInfo(v.toObject().value(QStringLiteral("path")).toString()).fileName();
+        p.sort();
+        return p;
+    };
+    EXPECT_EQ(paths("undated"), QStringList{QStringLiteral("ANTS-9201-a.md")}) << dump;
+    EXPECT_EQ(paths("ungated"),
+              (QStringList{QStringLiteral("ANTS-9202-b.md"), QStringLiteral("ANTS-9203-c.md")}))
+        << dump;
+    EXPECT_EQ(out.value(QStringLiteral("counts")).toObject()
+                  .value(QStringLiteral("undated")).toInt(), 1) << dump;
 }

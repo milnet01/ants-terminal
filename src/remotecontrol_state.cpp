@@ -2093,12 +2093,16 @@ static QStringList loopLogFileTargets(const QString &section) {
 // (ANTS-4353), so keying on "the last row" would read the wrong end of half
 // the specs. A record is followed one hop and read only when it opens inside
 // the project; an unreadable one adds no date.
+// ANTS-7130 — *hasRows says whether a section holds anything past its
+// heading: a log with rows was reviewed, whether or not it is dated.
 static QString specLastLoopDate(const QString &rootCanonical, const QString &rel,
-                                const QString &body) {
+                                const QString &body, bool *hasRows) {
     const QString specDir =
         QFileInfo(rootCanonical + QLatin1Char('/') + rel).absolutePath();
     QString latest;
     for (const QString &section : specLoopLogSections(body)) {
+        if (!section.section(QLatin1Char('\n'), 1).trimmed().isEmpty())
+            *hasRows = true;
         latest = latestIsoDate(section, latest);
         for (const QString &target : loopLogFileTargets(section)) {
             const QString path = QDir::cleanPath(specDir + QLatin1Char('/') + target);
@@ -2124,7 +2128,7 @@ static QJsonObject specGateDriftEnvelope(const QString &rootCanonical, int budge
 
     QElapsedTimer clock;
     clock.start();
-    QJsonArray stale, current, ungated, unchecked;
+    QJsonArray stale, current, ungated, undated, unchecked;
     for (const QJsonValue &v : list.value(QStringLiteral("specs")).toArray()) {
         const QJsonObject e   = v.toObject();
         const QString     rel = e.value(QStringLiteral("path")).toString();
@@ -2147,13 +2151,16 @@ static QJsonObject specGateDriftEnvelope(const QString &rootCanonical, int budge
         }
         f.close();
 
-        const QString loopDate = specLastLoopDate(rootCanonical, rel, body);
+        bool hasRows = false;
+        const QString loopDate = specLastLoopDate(rootCanonical, rel, body, &hasRows);
         if (loopDate.isEmpty()) {
             // No loop log at all. NOT stale — nobody claimed it was gated, so
             // there is no stamp to have outlived anything. Reported so a
             // caller can tell "never gated" from "gated and current", which
             // is the distinction a bare two-bucket answer loses.
-            ungated.append(row);
+            // ANTS-7130 — a log with rows but no date was gated; when is
+            // unknown, so it is neither ungated nor checkable for drift.
+            (hasRows ? undated : ungated).append(row);
             continue;
         }
         row["last_loop_date"] = loopDate;
@@ -2224,6 +2231,7 @@ static QJsonObject specGateDriftEnvelope(const QString &rootCanonical, int budge
     out["stale"]   = stale;
     out["current"] = current;
     out["ungated"] = ungated;
+    out["undated"] = undated;
     if (!unchecked.isEmpty()) {
         out["unchecked"] = unchecked;
         out["truncated"] = true;
@@ -2231,7 +2239,8 @@ static QJsonObject specGateDriftEnvelope(const QString &rootCanonical, int budge
     out["counts"]  = QJsonObject{
         {QStringLiteral("stale"),   stale.size()},
         {QStringLiteral("current"), current.size()},
-        {QStringLiteral("ungated"), ungated.size()}};
+        {QStringLiteral("ungated"), ungated.size()},
+        {QStringLiteral("undated"), undated.size()}};
     return out;
 }
 
