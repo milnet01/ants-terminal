@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7890 -->
+<!-- ants-roadmap-id-high-water: ANTS=7891 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -74714,6 +74714,20 @@ fixes don't address. Roadmapped here as their own design tasks.
   Kind: feature.
   Source: retrodb-request-2026-12-07.
 
+- 📋 [ANTS-7891] **spec_log append_loop writes a heading-shaped row as its own paragraph, not as a bullet under the last loop.**
+  Seen 2026-12-08 on docs/reviews/ANTS-3600-audit-lane-contract-doc-literal-loop-log.md.
+  Its rows are bold-labelled paragraphs ("**Loop 7 (...)** — ...") followed
+  by "- **HIGH** — ..." finding bullets. append_loop replied
+  row_order:"ambiguous" and wrote the new row as
+  "- **Correction (2026-12-08)** — ...", so it read as a finding of Loop 7.
+  The ANTS-1750 log, same call, got a separate paragraph. Fix: take the row
+  shape from the rows' own labels, not from the last line's bullet; add a
+  test with a log whose last row ends in finding bullets.
+  Hot reload: ants-mcpd rebuild; clients see it on reconnect.
+  **Layman:** The tool that adds a line to a design note's review log sometimes tucks the new line under the previous entry instead of starting its own.
+  Kind: fix.
+  Source: self: session 416 (ANTS-7236) 2026-12-08.
+
 ### 🔬 Project Audit false-positive reduction (self-audit 2026-05-20)
 
 Ran the project's own `ants-audit` CLI against this repo (~300 findings,
@@ -102715,7 +102729,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6296/6297 pass).
   Lanes: app-entry-dialogs.
 
-- 📋 [ANTS-7175] **The concurrent_writer_lock and claude_git_context_hook feature specs name the installers where they live now, and test_installer_grep's INV numbers match its spec.**
+- ✅ [ANTS-7175] **The concurrent_writer_lock and claude_git_context_hook feature specs name the installers where they live now, and test_installer_grep's INV numbers match its spec.**
   concurrent_writer_lock/spec.md's Problem section still names
   SettingsDialog::installClaudeHooks; claude_git_context_hook/spec.md's
   source-grep section names src/settingsdialog.cpp and
@@ -102729,7 +102743,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6296/6297 pass).
   Lanes: app-entry-dialogs.
 
-- 📋 [ANTS-7177] **Clear the remaining anonymous-namespace and widening-multiplication clang-tidy warnings in terminalgrid.cpp.**
+- ✅ [ANTS-7177] **Clear the remaining anonymous-namespace and widening-multiplication clang-tidy warnings in terminalgrid.cpp.**
   Left by ANTS-6794: isPlainBlank, safeStoi and safeStoul are
   file-statics (misc-use-anonymous-namespace), and seven int or unsigned
   products widen to size_t (bugprone-implicit-widening-of-multiplication-
@@ -102742,7 +102756,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6773/6775/6794 pass).
   Lanes: terminal-grid.
 
-- 📋 [ANTS-7178] **ANTS-1750's spec cites the broadcast PaletteAction by symbol, and mcp_task_priors' spec and test header stop saying the verb needs the GUI.**
+- ✅ [ANTS-7178] **ANTS-1750's spec cites the broadcast PaletteAction by symbol, and mcp_task_priors' spec and test header stop saying the verb needs the GUI.**
   docs/specs/ANTS-1750-run-each-lua-plugin-vm.md still cites
   src/mainwindow.cpp:2138 for the broadcast PaletteAction; that line no
   longer holds it (firePaletteAction now sits in
@@ -102940,7 +102954,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-12-02 (ANTS-7037 check).
   Lanes: terminal-grid.
 
-- 📋 [ANTS-7236] **ANTS-3600's spec cites lines of remotecontrol.cpp and auditdialog.cpp that are past those files' ends.**
+- ✅ [ANTS-7236] **ANTS-3600's spec cites lines of remotecontrol.cpp and auditdialog.cpp that are past those files' ends.**
   check-doc.py on docs/specs/ANTS-3600-audit-lane-contract-doc-literal.md
   (2026-12-02): remotecontrol.cpp:2540 (file has 2444 lines) and
   auditdialog.cpp:4361 (3597 lines). Replace each with the symbol it meant,
@@ -103003,7 +103017,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: ANTS-7105 helper read 2026-12-02.
 
-- 📋 [ANTS-7243] **ANTS-1750 names functions instead of its stale mainwindow.cpp, pluginmanager.cpp and luaengine.cpp line citations.**
+- ✅ [ANTS-7243] **ANTS-1750 names functions instead of its stale mainwindow.cpp, pluginmanager.cpp and luaengine.cpp line citations.**
   Left after ANTS-7102. ANTS-1750 cites many line numbers that have moved
   (mainwindow.cpp, pluginmanager.cpp, luaengine.cpp), and its teardown
   paragraph still describes unloadAll's old synchronous path. Other specs
