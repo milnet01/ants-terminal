@@ -74685,7 +74685,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   Source: ANTS-6871 re-measurement (2026-12-01).
   Lanes: mcp.
 
-- 📋 [ANTS-7248] **find_definition labels a C++ declaration whose parameters span several lines as a definition.**
+- ✅ [ANTS-7248] **find_definition labels a C++ declaration whose parameters span several lines as a definition.**
   Seen 2026-12-03: symbol overlaySessionOnReply returns
   src/tokenusageengine.h:217 as kind "definition". That declaration's
   parameter list runs to line 219, which ends in ";". ANTS-1303 INV-8
@@ -82029,7 +82029,7 @@ in each bullet, not just the reporter's symptom.
   Source: user-request-2026-11-19.
   Lanes: tools-ci-gate.
 
-- 📋 [ANTS-7185] **Silence or fix the Qt 6.2 memset size warning in RemoteControl::buildRoadmapBundlesEnvelope.**
+- ✅ [ANTS-7185] **Silence or fix the Qt 6.2 memset size warning in RemoteControl::buildRoadmapBundlesEnvelope.**
   tools/qt62-guard.sh (Ubuntu 22.04 GCC, Qt 6.2) prints one warning
   on 2026-11-30: `__builtin_memset` "specified size between
   18446744065119617024 and 18446744073709551612 exceeds maximum object
@@ -104948,7 +104948,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7290] **Make sessionmemoryengine saveStore use writeFileAtomicOwnerOnly instead of its own QSaveFile and ignored chmod.**
+- ✅ [ANTS-7290] **Make sessionmemoryengine saveStore use writeFileAtomicOwnerOnly instead of its own QSaveFile and ignored chmod.**
   Review type: Debt.
   Area: sessionmemoryengine; problem type: duplicated logic.
   Findings:
