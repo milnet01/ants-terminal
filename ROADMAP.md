@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7881 -->
+<!-- ants-roadmap-id-high-water: ANTS=7885 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -126611,6 +126611,37 @@ files.
   **Layman:** See how a theme looks on your terminal before you keep it; Cancel puts your old theme back.
   Kind: feature.
   Source: user request 2026-12-08.
+
+### Ideas from Hearth testing (user request 2026-12-08)
+
+Ideas the user raised while testing Hearth (HRTH-0171, 0173, 0174, 0175, 0178),
+filed where they fit a terminal. Not filed: HRTH-0176/0177's after-each-turn
+duplication check, which the duplicate_blocks and function_sizes verbs and the
+write-code skill already run on every edit.
+
+- 📋 [ANTS-7882] **Ctrl+click a commit hash or roadmap id in terminal output to open it.**
+  URLs and file paths are already clickable (detectUrls); commit hashes are only in URL quick-select. Add a hash that resolves in the tab's repository (opens the diff viewer) and an id the roadmap store knows (opens the Roadmap dialog at it). Clickable, not recoloured: output colours belong to the program and the theme. Adapted from HRTH-0173. Hot reload: terminal widget code, so a new build reaches a running terminal only on relaunch; no own process and no running state to stop.
+  **Layman:** Click a commit code or an item number like ANTS-1234 in Claude's reply to open that change or that roadmap item.
+  Kind: feature.
+  Source: user request 2026-12-08 (Hearth HRTH-0173..0178).
+
+- 📋 [ANTS-7883] **Start a fresh Claude Code session with the selected text as its first prompt.**
+  A context-menu action on a selection in a tab running Claude Code: send /clear, wait until the session is idle again, then paste the text and press Enter. Offered only while Claude is idle, from the state Ants already tracks. From HRTH-0174. Hot reload: terminal widget code, so a new build reaches a running terminal only on relaunch; no own process and no running state to stop.
+  **Layman:** Select a resume prompt Claude wrote, right-click, and Ants clears the session and sends the prompt for you: no copy, /clear and paste.
+  Kind: feature.
+  Source: user request 2026-12-08 (Hearth HRTH-0173..0178).
+
+- 📋 [ANTS-7884] **Sort the Claude Projects dialog: alphabetical (default) or most recently used.**
+  ClaudeProjectsDialog has no sort today. Remember the choice in config.json. From HRTH-0175. Hot reload: the choice is a config value re-read when the dialog opens; the dialog code itself needs a relaunch.
+  **Layman:** Choose how the project list is ordered; it starts alphabetical, as you prefer.
+  Kind: feature.
+  Source: user request 2026-12-08 (Hearth HRTH-0173..0178).
+
+- 📋 [ANTS-7885] **Every button state in every built-in theme keeps text at 4.5:1 contrast, hover included.**
+  Test every theme's normal, hover, pressed and checked button colours from themedstylesheet against WCAG 4.5:1, and fix the ones that fail. ANTS-7878's import report reuses the check for user themes. Hearth found an orange button that turned grey with black text on hover (HRTH-0171/0178). Hot reload: stylesheet colours apply on the next theme switch; no relaunch for a theme change.
+  **Layman:** Button text stays easy to read when you hover over or press a button, in every theme.
+  Kind: accessibility.
+  Source: user request 2026-12-08 (Hearth HRTH-0173..0178).
 
 ### Colony — multi-session orchestration (user-request 2026-09-06)
 
