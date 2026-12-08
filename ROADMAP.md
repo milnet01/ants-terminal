@@ -81277,6 +81277,11 @@ against current source before filing.
   review-contract (2 loops, calm cap; 8 verified findings fixed; loop
   log docs/reviews/ANTS-7888-slug-alias-loop-log.md). Ready to build on
   the worktree branch.
+  Built on branch ants-7888-slug-alias (worktree
+  /mnt/Emulators/.claude/Scratchpad/Ants_Terminal/wt-7888, commit
+  9ddb5f135); worktree suite green. Merge at the next terminal relaunch
+  per spec § 8: .backup the store, merge, rebuild, relaunch, backfill
+  forma -> sculta, sessions /mcp.
   **Layman:** Messages sent to a project's old inbox name still reach it after a rename.
   Kind: feature.
   Source: sculta-2b session request 2026-12-08; user decision 2026-12-08.
