@@ -165,6 +165,21 @@ TEST(DocIntegrity, BrokenLinks) {
     EXPECT_TRUE(hasMention(fs, Kind::BrokenLink, "gone.md"));
 }
 
+// ANTS-7171 — a CommonMark link title is not part of the target path.
+TEST(DocIntegrity, Ants7171LinkTitleIsNotPartOfTheTarget) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = canon(tmp);
+    ASSERT_TRUE(writeFile(root + "/docs/x.md", "# X\n"));
+    ASSERT_TRUE(writeFile(root + "/docs/a.md",
+                          "[a](x.md \"Title\")\n"
+                          "[b](x.md 'Title')\n"
+                          "[c](gone.md \"Title\")\n"));
+    const auto fs = DocIntegrity::check(root, {"docs/a.md"});
+    EXPECT_EQ(countKind(fs, Kind::BrokenLink), 1);
+    EXPECT_TRUE(hasMention(fs, Kind::BrokenLink, "gone.md"));
+}
+
 // INV-5b (ANTS-3623) — a link inside an INLINE code span is prose about a
 // link, not a link. Fenced blocks were already skipped; inline spans were
 // not, and that was the dominant false-positive source: 21 of 22

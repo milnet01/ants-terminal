@@ -329,7 +329,9 @@ the one-doc lane. That is the intended bound, not a gap: the whole-`docs/` verb
 - **INV-4** — A `[t](relpath)` (`.md` **or** other extension) resolving under
   root to a non-existent file is reported `BrokenLink`; an existing target is
   not. *Test:* fixture linking `[a](./gone.md)` and `[b](../src/real.cpp)`
-  where only the latter exists → one finding.
+  where only the latter exists → one finding. A link title after the target,
+  `[t](x.md "T")` or `[t](x.md 'T')`, is not part of the path (ANTS-7171).
+  *Test:* `DocIntegrity.Ants7171LinkTitleIsNotPartOfTheTarget`.
 - **INV-5** — External (`https://`, `mailto:`) and pure-anchor-only links are
   never reported as broken. *Test:* fixture with an `https://` link → zero
   `BrokenLink`.

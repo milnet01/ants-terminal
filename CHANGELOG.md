@@ -366,6 +366,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **doc_integrity resolves a link that carries a title, such as [t](x.md "T"), instead of reporting it broken (ANTS-7171).**
+
 - **`read_region` with `symbol` returns a whole CMake function or macro, down to its `endfunction()` or `endmacro()`.** (ANTS-7443)
 
 - **audit_run's html_error now says why the HTML report could not be written, after the path it tried** (ANTS-7121)

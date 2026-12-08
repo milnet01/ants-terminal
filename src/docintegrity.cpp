@@ -30,6 +30,15 @@ const QRegularExpression &linkRe() {
     return re;
 }
 
+// ANTS-7171 — a CommonMark link title, [t](x.md "T") or [t](x.md 'T'), is
+// not part of the target.
+QString withoutLinkTitle(const QString &target) {
+    static const QRegularExpression re(
+        QStringLiteral(R"re(^(\S+)\s+("[^"]*"|'[^']*')$)re"));
+    const QRegularExpressionMatch m = re.match(target);
+    return m.hasMatch() ? m.captured(1) : target;
+}
+
 // A markdown list item: bullet (`-`/`*`/`+`) or ordered (`N.`/`N)`) marker,
 // at any indent, followed by whitespace. (A `---` rule has no space, so it is
 // not a list item.)
@@ -248,7 +257,7 @@ QList<Link> extractLinks(const QStringList &lines,
                 if (quotedSkipped) ++*quotedSkipped;
                 continue;
             }
-            out.append({m.captured(1).trimmed(), i + 1});
+            out.append({withoutLinkTitle(m.captured(1).trimmed()), i + 1});
         }
     }
     return out;
@@ -330,7 +339,7 @@ void detectToc(const QStringList &lines, DocData &d) {
         // but does not end the run).
         auto it = linkRe().globalMatch(lines[j]);
         while (it.hasNext()) {
-            const QString target = it.next().captured(1).trimmed();
+            const QString target = withoutLinkTitle(it.next().captured(1).trimmed());
             if (target.startsWith('#'))
                 d.tocEntries.append({target.mid(1), j + 1});
         }
