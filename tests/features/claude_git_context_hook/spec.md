@@ -324,14 +324,16 @@ Claude doesn't need to ask.
 
 **Source-grep test** (`tests/features/claude_git_context_hook/test_installer_grep.cpp`):
 
-Asserts, against `src/settingsdialog.cpp`:
+Asserts, against `src/claudesetup.cpp` and `src/settingsdialog.h`:
 
-- INV-5a: `installClaudeGitContextHook()` (or equivalent) exists.
+- INV-5a: `ants::claude_setup::installGitContextHook()` exists, with
+  `SettingsDialog::installClaudeGitContextHook()` as the dialog slot
+  that calls it.
 - INV-5b: It writes the script path from
   `ConfigPaths::antsClaudeGitContextScript()`.
 - INV-5c: It targets `UserPromptSubmit` in the merged JSON.
 - INV-5d: The JSON-merge path uses the same parse-error-refuse
-  pattern as `installClaudeHooks()` (no clobber on corrupt
+  pattern as `installStatusHooks()` (no clobber on corrupt
   settings): it reads only through `lockAndReadSettings`, which
   returns `readClaudeSettings`'s refusal, and returns that refusal.
 - INV-5e: `hooks.UserPromptSubmit` existing-array handling uses the

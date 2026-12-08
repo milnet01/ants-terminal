@@ -7,8 +7,8 @@ Three save sites converge on two shared paths:
 - `~/.config/ants-terminal/config.json` written by `Config::save`.
 - `~/.claude/settings.json` written by both
   `ClaudeAllowlistDialog::saveSettings` and
-  `SettingsDialog::installClaudeHooks` /
-  `installClaudeGitContextHook`.
+  `ants::claude_setup::installStatusHooks` /
+  `installGitContextHook` (`src/claudesetup.cpp`).
 
 When two Ants processes (a Quake instance + a regular window, or
 two file-manager double-clicks) save the same file at the same time:

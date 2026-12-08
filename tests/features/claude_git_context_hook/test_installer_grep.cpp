@@ -112,14 +112,14 @@ TEST(ClaudeGitContextHook, Main) {
              "spawn it, which may not match the session's project root");
     }
 
-    // INV-5b: installer targets UserPromptSubmit in the merged JSON.
+    // INV-5c: installer targets UserPromptSubmit in the merged JSON.
     if (installer.find("UserPromptSubmit") == std::string::npos) {
-        fail("INV-5b: installer must target hooks.UserPromptSubmit in "
+        fail("INV-5c: installer must target hooks.UserPromptSubmit in "
              "~/.claude/settings.json — that's the event Claude Code fires "
              "before each user message");
     }
 
-    // INV-5c: parse-error-refuse pattern — the corrupt settings file is
+    // INV-5d: parse-error-refuse pattern — the corrupt settings file is
     // rotated aside, not clobbered. ANTS-5558: both installers read the file
     // through one helper, readClaudeSettings, which does the rotation; the
     // installer must go through it and return on its refusal. ANTS-6296: the
@@ -137,7 +137,7 @@ TEST(ClaudeGitContextHook, Main) {
         locked.find("return readClaudeSettings(settingsPath, root);") == std::string::npos ||
         installer.find("lockAndReadSettings(") == std::string::npos ||
         installer.find("readClaudeSettings(") != std::string::npos) {
-        fail("INV-5c: installer must read only through lockAndReadSettings → "
+        fail("INV-5d: installer must read only through lockAndReadSettings → "
              "readClaudeSettings, which calls rotateCorruptFileAside() on a "
              "parse failure — matches the 0.7.12 /indie-review cross-cutting "
              "fix shape (the settings file may contain unrelated Claude-Code "
@@ -149,12 +149,12 @@ TEST(ClaudeGitContextHook, Main) {
     std::regex installerReturns(R"(lockAndReadSettings\([\s\S]{0,200}?if\s*\(!read\.ok\)\s*return\s+read;)");
     if (!std::regex_search(reader, refuseAndReturn) ||
         !std::regex_search(installer, installerReturns)) {
-        fail("INV-5c (cont): after rotateCorruptFileAside, installer must "
+        fail("INV-5d (cont): after rotateCorruptFileAside, installer must "
              "return without writing — otherwise a corrupt settings.json "
              "gets silently overwritten");
     }
 
-    // INV-5d + INV-6 + INV-10: dedup loop prevents appending the same
+    // INV-5e + INV-6 + INV-10: dedup loop prevents appending the same
     // entry twice and preserves user-added sibling entries.
     if (installer.find("ourHookPresent") == std::string::npos &&
         installer.find("eventRuns(") == std::string::npos) {
