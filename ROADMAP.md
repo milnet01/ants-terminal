@@ -104796,7 +104796,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7283] **Make the debt-sweep QString-idiom rewrite skip comments.**
+- ✅ [ANTS-7283] **Make the debt-sweep QString-idiom rewrite skip comments.**
   Review type: Codebase.
   Area: debt sweep engine (debtsweepengine.cpp); problem type: behaviour
   bug.
@@ -104807,6 +104807,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
     rewriting; fix the comment
   How to prove: A feature test applying the fix to a line with the idiom
   in a // comment fails before (comment rewritten) and passes after.
+  Shipped 2026-12-08 (458e12ac6).
   **Layman:** The auto-fix can rewrite text inside a code comment, which the scan itself ignores. Making them agree avoids changed comments.
   Kind: fix.
   Source: full-review-2026-12-03.
@@ -104963,7 +104964,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7291] **Make ants.send, log, notify, set_status and clipboard_write keep text after a zero byte.**
+- ✅ [ANTS-7291] **Make ants.send, log, notify, set_status and clipboard_write keep text after a zero byte.**
   Review type: Codebase.
   Area: luaengine; problem type: behaviour bug.
   Findings:
@@ -104973,6 +104974,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
     NUL-safe — fix: convert with the (data,len) overload
   How to prove: a Lua feature test sending "a\0b" through each call shows
   the received text is "a" before the fix and the full string after.
+  Shipped 2026-12-08 (b366d1b73).
   **Layman:** A plugin sending text that contains a zero byte has the rest of the text silently cut off. The fix makes all outputs treat it the same way as the readers do.
   Kind: fix.
   Source: full-review-2026-12-03.
@@ -105054,7 +105056,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7295] **Make shellIntegrationStatus validate the key file like existingKey (64 hex characters).**
+- ✅ [ANTS-7295] **Make shellIntegrationStatus validate the key file like existingKey (64 hex characters).**
   Review type: Codebase.
   Area: claudesetup; problem type: behaviour bug.
   Findings:
@@ -105064,11 +105066,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
     call the same validation
   How to prove: a test writing a corrupt non-empty key file: status reads
   Installed before the fix and Not installed after.
+  Shipped 2026-12-08 (7fe22eed7).
   **Layman:** The setup screen can say shell integration is installed when its key file is damaged. Checking the key the same way the installer does makes the status honest.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7296] **Add a step-level timeout guard to the qt62 build step in ci.yml like the other jobs.**
+- ✅ [ANTS-7296] **Add a step-level timeout guard to the qt62 build step in ci.yml like the other jobs.**
   Review type: Codebase.
   Area: CI workflows (ci.yml); problem type: behaviour bug (timeout
   guard).
@@ -105079,6 +105082,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
     in timeout like the other jobs
   How to prove: A source-scrape test that every long build step in ci.yml
   uses the timeout guard fails for the qt62 build step before the fix.
+  Shipped 2026-12-08 (061a4b5d6).
   **Layman:** One build step can be cancelled by the overall time cap instead of failing with a clear message, which the other jobs already fixed. Adding the same guard makes failures readable.
   Kind: fix.
   Source: full-review-2026-12-03.
