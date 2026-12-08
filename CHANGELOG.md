@@ -366,6 +366,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The debt sweep's QString-idiom fix no longer rewrites the text of a // comment on the same line (ANTS-7283).**
+
 - **The Welcome dialog no longer reports shell integration as installed when its key file is corrupt (ANTS-7295).**
 
 - **Lua plugins can send, log, notify, set the status and write the clipboard with text that holds a zero byte; the text after it is no longer lost (ANTS-7291).**

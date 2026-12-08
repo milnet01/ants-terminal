@@ -503,7 +503,7 @@ namespace {
 // anchored to *code* usage — `(?=\s*\()` for the call forms, a
 // quote-excluding lookbehind for `QString::null` — so a quoted mention
 // of the idiom name (e.g. this very table, parsed as source) is not a
-// match. Callers additionally strip `//` line-comments before scanning.
+// match. The scan and the rewrite both strip `//` line-comments first.
 struct QtIdiom {
     QRegularExpression find;
     QString            replace;
@@ -1395,7 +1395,10 @@ ApplyVerdict applyMechanicalFix(
         kept.removeAt(idx);
         rawLines.removeAt(idx);
     } else {  // obsolete_qstring_idiom
-        QString rewritten = target;
+        // ANTS-7283 — the code only, as the scan reads it: a `//` comment
+        // keeps its text.
+        const QString code = stripLineComment(target);
+        QString rewritten = code;
         bool any = false;
         for (const QtIdiom &idiom : obsoleteQtIdioms()) {
             if (idiom.find.match(rewritten).hasMatch()) {
@@ -1404,6 +1407,7 @@ ApplyVerdict applyMechanicalFix(
             }
         }
         if (!any) { staleVerdict(); return v; }
+        rewritten += target.mid(code.size());
         kept[idx] = rewritten;
         rawLines[idx] = rewritten.toUtf8();
     }

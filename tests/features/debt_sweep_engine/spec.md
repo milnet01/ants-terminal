@@ -64,7 +64,10 @@ detector-expansion addendum.
   empty for `QString()` / `toLatin1` / `fromLatin1`.
 - **INV-17.** `applyMechanicalFix` rewrites the obsolete idiom in
   place (`QString::null` → `QString()`) for an `obsolete_qstring_idiom`
-  Finding (`applied:true`); a second apply returns `file_changed`.
+  Finding (`applied:true`); a second apply returns `file_changed`. It
+  rewrites only the code before a `//` comment, as the scan reads the
+  line: the comment keeps its text, and a line whose only idiom is in its
+  comment returns `file_changed` (ANTS-7283).
 - **INV-18.** `detail::scanDeadBranchAfterReturn` flags a
   non-auto-fixable Finding for a statement after a bare `return …;`;
   empty when the following line is `}` / `case` / a label / `#…`, and

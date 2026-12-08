@@ -659,6 +659,28 @@ TEST(DebtSweepEngine, Inv17ApplyObsoleteIdiomRewrites) {
     EXPECT_EQ(v2.errorCode, QString("file_changed"));
 }
 
+// INV-17 (ANTS-7283) — the rewrite touches code only, as the scan reads it:
+// a `//` comment on the line keeps its text, and a line whose only idiom is
+// in its comment is not rewritten.
+TEST(DebtSweepEngine, Ants7283ApplyObsoleteIdiomSkipsComments) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    writeFile(tmp.path(), "src/x.cpp",
+              "QString s = QString::null; // was QString::null\n"
+              "int n = 0; // x.toAscii() is gone\n");
+    DebtSweepEngine::Finding f;
+    f.detectorId  = "obsolete_qstring_idiom";
+    f.file        = "src/x.cpp";
+    f.line        = 1;
+    f.autoFixable = true;
+    EXPECT_TRUE(DebtSweepEngine::applyMechanicalFix(tmp.path(), f).applied);
+    f.line = 2;
+    EXPECT_FALSE(DebtSweepEngine::applyMechanicalFix(tmp.path(), f).applied);
+    EXPECT_EQ(slurp(tmp.path() + "/src/x.cpp"),
+              QString("QString s = QString(); // was QString::null\n"
+                      "int n = 0; // x.toAscii() is gone\n"));
+}
+
 // ---------------------------------------------------------------------------
 // INV-18 — dead_branch_after_return  [ANTS-1358]
 // ---------------------------------------------------------------------------
