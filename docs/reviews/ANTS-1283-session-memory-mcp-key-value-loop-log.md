@@ -52,3 +52,7 @@ CLEAN — proceed to implementation.
 ### Correction (2026-12-06)
 
 Correction, no review loop; no reviewer dispatched. ANTS-7076 renamed the shared echo helper ceSanitiseEcho to sanitiseEcho; the spec now cites the new name. No clause changed.
+
+### Amendment (2026-12-08)
+
+Amendment, no review loop; no reviewer dispatched. ANTS-7290: saveStore now writes through writeFileAtomicOwnerOnly, so § 3.3 and INV-3 name it in place of QSaveFile. Tests ENG-11 and ENG-12 were seen red, then green.

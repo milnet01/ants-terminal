@@ -12,10 +12,12 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QLockFile>
-#include <QSaveFile>
 #include <QStandardPaths>
 
 #include <algorithm>
+#include <atomic>
+
+#include <unistd.h>
 
 namespace SessionMemoryEngine {
 
@@ -98,9 +100,7 @@ QJsonObject loadStore(const QString &path, bool *corruptOut) {
 }
 
 QString saveStore(const QString &path, const QByteArray &body) {
-    // ANTS-1364 — body is pre-serialized by the caller. INV-3 + INV-10
-    // logic (atomic temp+rename, parent-dir 0700, leaf 0600) is
-    // unchanged byte-for-byte; only the serialize moved up the stack.
+    // ANTS-1364 — body is pre-serialized by the caller.
     // INV-10 — parent dir exists at mode 0700. ANTS-1821 — create it
     // privately (no mkpath-then-chmod-0755 window) and re-tighten an
     // already-existing 0755 dir (subsumes the old ANTS-1801 chmod).
@@ -110,23 +110,17 @@ QString saveStore(const QString &path, const QByteArray &body) {
                               "directory ") + parent;
     }
 
-    // INV-3 — QSaveFile = temp + rename, atomic on commit.
-    QSaveFile sf(path);
-    if (!sf.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        return QStringLiteral("session_memory: failed to open ")
-            + path + QStringLiteral(" for write: ") + sf.errorString();
-    }
-    if (sf.write(body) != body.size()) {
-        sf.cancelWriting();
-        return QStringLiteral("session_memory: short write to ") + path;
-    }
-    if (!sf.commit()) {
-        return QStringLiteral("session_memory: failed to commit ")
-            + path + QStringLiteral(": ") + sf.errorString();
-    }
-    // INV-10 — mode 0600 on the leaf file.
-    QFile::setPermissions(path,
-        QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    // INV-3 + INV-10 — the shared owner-only writer (ANTS-7290): the temp
+    // file is 0600 from creation, flushed and renamed over the store. The
+    // temp name is per save, because mutateLocked's lock may time out and
+    // let a second writer in.
+    static std::atomic<quint64> s_saveSeq{0};
+    const QString tmpPath = QStringLiteral("%1.%2.%3.tmp")
+                                .arg(path).arg(::getpid()).arg(s_saveSeq++);
+    QString why;
+    if (!writeFileAtomicOwnerOnly(path, tmpPath, body, "session_memory",
+                                  TempPerms::Refuse, &why))
+        return why;
     return QString();
 }
 
@@ -263,7 +257,7 @@ OpResult execute(const QString &cwd, Op op,
 
     switch (op) {
         case Op::Get: {
-            // Read op — no lock; QSaveFile's atomic rename means a
+            // Read op — no lock; saveStore's atomic rename means a
             // concurrent write is seen whole or not at all (ANTS-1823).
             const QJsonObject store = loadStore(path);
             if (store.contains(key)) {

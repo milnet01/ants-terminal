@@ -187,7 +187,8 @@ RemoteControl + tests both call into `execute`.
 
 ### 3.3 Atomicity
 
-Write path uses `QSaveFile` (temp file + `rename(2)` at `commit()`).
+Write path uses `writeFileAtomicOwnerOnly` (`src/secureio.h`): a 0600 temp
+file, fsync, then `rename(2)` (ANTS-7290; it was `QSaveFile`).
 Concurrent writers within the same MCP process are not expected (single
 process, single thread for `RemoteControl::cmd*`).
 
@@ -217,7 +218,7 @@ empty store — the next `set` will overwrite with a clean state. INV-11.
   The cap is measured against the *post-write* serialised size, not the
   running in-memory representation, so users get exact accounting.
 
-- **INV-3** — atomic save. All writes use `QSaveFile::commit()` — no
+- **INV-3** — atomic save. All writes use `writeFileAtomicOwnerOnly` — no
   partial writes survive a crash mid-save. The previous valid store
   remains readable until rename succeeds.
 

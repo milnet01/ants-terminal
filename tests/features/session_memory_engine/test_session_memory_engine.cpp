@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include "secureio.h"
 #include "sessionmemoryengine.h"
 
 #include <QDir>
@@ -13,6 +14,9 @@
 #include <QJsonValue>
 #include <QString>
 #include <QTemporaryDir>
+
+#include <cerrno>
+#include <sys/stat.h>
 
 namespace SME = SessionMemoryEngine;
 
@@ -227,4 +231,61 @@ TEST(SessionMemoryEngine, CorruptStoreTreatedAsEmpty) {
                                     "recovered", QJsonValue(), ws.root());
     EXPECT_TRUE(rGet.found);
     EXPECT_EQ(rGet.value.toString(), QStringLiteral("ok"));
+}
+
+// ENG-11 — ANTS-7290. The store goes through the shared owner-only writer,
+// so its temp file is 0600 from creation even under umask 000.
+namespace {
+int g_tempMode = -1;
+int recordTempMode(int fd) {
+    struct stat st {};
+    g_tempMode = ::fstat(fd, &st) == 0 ? int(st.st_mode & 0777) : -2;
+    return ::fsync(fd);
+}
+int failFsync(int) {
+    errno = EIO;
+    return -1;
+}
+}  // namespace
+
+TEST(SessionMemoryEngine, SaveTempFileIsOwnerOnlyUnderOpenUmask) {
+    Workspace ws;
+    ASSERT_TRUE(ws.valid());
+    g_tempMode = -1;
+    const mode_t oldMask = ::umask(0);
+    g_fsyncTempForTest = recordTempMode;
+    const auto r = SME::execute("/cwd", SME::Op::Set, "k",
+                                QJsonValue(QStringLiteral("v")), ws.root());
+    g_fsyncTempForTest = nullptr;
+    ::umask(oldMask);
+    ASSERT_TRUE(r.ok) << r.error.toStdString();
+    EXPECT_EQ(g_tempMode, 0600)
+        << "the temp file must be created 0600 by the shared writer";
+    struct stat st {};
+    ASSERT_EQ(::stat(QFile::encodeName(r.path).constData(), &st), 0);
+    EXPECT_EQ(int(st.st_mode & 0777), 0600) << "the store ends owner-only";
+}
+
+// ENG-12 — ANTS-7290. A failed save is reported, keeps the previous store
+// and leaves no temp file behind.
+TEST(SessionMemoryEngine, FailedSaveIsReportedAndKeepsPreviousStore) {
+    Workspace ws;
+    ASSERT_TRUE(ws.valid());
+    const auto first = SME::execute("/cwd", SME::Op::Set, "k",
+                                    QJsonValue(QStringLiteral("old")), ws.root());
+    ASSERT_TRUE(first.ok) << first.error.toStdString();
+
+    g_fsyncTempForTest = failFsync;
+    const auto r = SME::execute("/cwd", SME::Op::Set, "k",
+                                QJsonValue(QStringLiteral("new")), ws.root());
+    g_fsyncTempForTest = nullptr;
+    EXPECT_FALSE(r.ok) << "a save whose flush failed must be reported";
+    EXPECT_EQ(r.code, QStringLiteral("io_error"));
+
+    const auto rGet = SME::execute("/cwd", SME::Op::Get, "k", QJsonValue(),
+                                   ws.root());
+    EXPECT_EQ(rGet.value.toString(), QStringLiteral("old"));
+    const QStringList left = QDir(QFileInfo(first.path).absolutePath())
+        .entryList({QStringLiteral("*tmp*")}, QDir::Files | QDir::Hidden);
+    EXPECT_TRUE(left.isEmpty()) << left.join(' ').toStdString();
 }

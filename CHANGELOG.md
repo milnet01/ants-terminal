@@ -931,6 +931,11 @@ for security-relevant changes.
 
 ### Security
 
+- **Session memory saves through the shared owner-only writer** (ANTS-7290)
+  The `session_memory` store is now written through a temp file that is
+  private (0600) from the moment it is created, and a save that fails to
+  reach the disk is reported instead of passing silently.
+
 - **The bash and zsh shell integration also keeps tracing off while it reads the OSC 133 key at load, so sourcing it under set -x or setopt xtrace no longer prints the key.** (ANTS-7803)
 
 - **The bash and zsh shell integration switches tracing off while it signs a prompt marker, so set -x or setopt xtrace no longer prints the OSC 133 key; tracing stays on for everything else.** (ANTS-7252)

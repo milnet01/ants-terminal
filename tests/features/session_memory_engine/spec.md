@@ -8,7 +8,7 @@ Exercises `SessionMemoryEngine::execute` plus its helpers
 `serializedSize`). Standalone GoogleTest binary linking only the
 engine's compile units through `ants_core_lib`.
 
-## Cases (ENG-1..ENG-10)
+## Cases (ENG-1..ENG-12)
 
 | # | Case | Asserts |
 |---|---|---|
@@ -22,6 +22,8 @@ engine's compile units through `ants_core_lib`.
 | ENG-8 | Total-store cap enforced (INV-2) | `Set` that would push past 100 KiB → `cap_exceeded` |
 | ENG-9 | Per-value cap enforced (INV-8) | value > 16 KiB → `bad_value` |
 | ENG-10 | Corrupt store treated as empty (INV-11) | mangled JSON on disk → load returns `{}`, set succeeds |
+| ENG-11 | Save temp file owner-only (INV-10, ANTS-7290) | under umask 000 the temp file is 0600 when flushed; the store ends 0600 |
+| ENG-12 | Failed save reported (INV-3, ANTS-7290) | a failed flush → `io_error`, previous value kept, no temp file left |
 
 ## Build wiring
 

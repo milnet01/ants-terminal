@@ -127,7 +127,8 @@ and still used by the per-value cap check.
   count cap (32), then per-store byte cap (100 KiB). The serialise
   happens between the key-count cap and the byte cap.
 - **INV-5** `saveStore` still uses `QSaveFile` for atomic rename.
-  The serialise just moves up the stack.
+  The serialise just moves up the stack. *Superseded by ANTS-7290:
+  `saveStore` now calls `writeFileAtomicOwnerOnly`.*
 
 ## 4. Test surface
 
