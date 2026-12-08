@@ -43,7 +43,8 @@ tracked path) both catches edits and uses ≈4× fewer watches.
   `diffviewer.cpp` re-runs `git ls-files` on a change only when it is true;
   Refresh always does (ANTS-5109).
 - **INV-8 (moved folders, ANTS-6650)** — a watched folder that moves has its
-  kernel watch released, so it stops reporting from where it went. Adding a
+  kernel watch released, so it stops reporting from where it went; so do the
+  watched folders inside it (ANTS-7141). Adding a
   folder the kernel already watches under another name (its parent was
   renamed) forgets the old name, so a folder made again under that name is
   watched. One sorted re-seed holding both the old and the new names

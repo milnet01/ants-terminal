@@ -93,6 +93,7 @@ void DirTreeWatcher::onActivated() {
                 if (!gone.isEmpty()) {
                     m_pathToWd.remove(gone);
                     m_treeMayHaveGrown = true;
+                    if (ev->mask & IN_MOVE_SELF) releaseInside(gone);
                 }
             }
             // ANTS-5109: only these can widen the caller's directory set, so
@@ -108,6 +109,20 @@ void DirTreeWatcher::onActivated() {
         }
     }
     if (any) m_debounce->start();
+}
+
+// ANTS-7141 — only a moved folder hears that it moved; the folders inside it
+// went with it, silently. Release their watches too, or they report from
+// where they went and their stale names stay held.
+void DirTreeWatcher::releaseInside(const QString &dir) {
+    const QString prefix = dir + QLatin1Char('/');
+    QList<int> inside;
+    for (auto it = m_pathToWd.cbegin(); it != m_pathToWd.cend(); ++it)
+        if (it.key().startsWith(prefix)) inside.append(it.value());
+    for (const int wd : std::as_const(inside)) {
+        inotify_rm_watch(m_fd, wd);
+        m_pathToWd.remove(m_wdToPath.take(wd));
+    }
 }
 
 void DirTreeWatcher::setRescanNames(const QStringList &names) {

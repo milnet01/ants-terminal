@@ -366,6 +366,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Review Changes stops watching folders moved out of the project, including the folders inside them** (ANTS-7141)
+  When a watched folder is moved away, the folders inside it are now
+  released too, so they no longer refresh the dialog from wherever they went.
+
 - **find_definition reads a C++ declaration that wraps over several lines as a declaration** (ANTS-7248)
   A header prototype whose parameter list runs onto later lines is now
   labelled `declaration`, not `definition`; its kind is read where the

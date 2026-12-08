@@ -266,3 +266,29 @@ TEST(DirTreeWatcher, ReseedAfterRenameOldNameSortsFirst) {
 TEST(DirTreeWatcher, ReseedAfterRenameOldNameSortsLast) {
     expectOneReseedWatchesBoth(QStringLiteral("c"), QStringLiteral("a"));
 }
+
+// INV-8 (ANTS-7141) — the folders inside a moved folder move with it, though
+// only the moved folder hears of it: their watches are released too, so none
+// reports from where it went and no stale name stays held.
+TEST(DirTreeWatcher, MovedOutFolderReleasesTheFoldersInsideIt) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString inside = tmp.path() + "/tree/a";
+    const QString away = tmp.path() + "/away";
+    ASSERT_TRUE(QDir().mkpath(inside + "/b"));
+    DirTreeWatcher w;
+    ASSERT_TRUE(w.ok());
+    int fired = 0;
+    QObject::connect(&w, &DirTreeWatcher::changed, [&fired] { ++fired; });
+    ASSERT_EQ(w.addDirs({inside, inside + "/b"}), 2);
+
+    ASSERT_TRUE(QDir().rename(inside, away));
+    ASSERT_TRUE(pumpUntil([&fired] { return fired > 0; }, 3000));
+    pumpUntil([] { return false; }, 800);   // let the releases' own events settle
+    EXPECT_EQ(w.watchCount(), 0) << "the folder inside the moved one is still watched";
+    fired = 0;
+
+    ASSERT_TRUE(writeFile(away + "/b/after.txt", "x\n"));
+    pumpUntil([] { return false; }, 1200);
+    EXPECT_EQ(fired, 0) << "a folder inside a moved-out folder still fired changed()";
+}

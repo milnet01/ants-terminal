@@ -87,6 +87,7 @@ signals:
 private:
     void onActivated();
     void addOne(const QString &dir);
+    void releaseInside(const QString &dir);
 
     int m_fd = -1;
     QSocketNotifier *m_notifier = nullptr;
