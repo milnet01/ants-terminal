@@ -14,6 +14,8 @@ for security-relevant changes.
 
 ### Added
 
+- **A renamed project still receives mail sent to its old name. `session_message` delivers it and tells the sender the new name in `alias_of`, and no other project can take the old name. Takes effect at the next terminal restart, which moves the roadmap store to version 6.** (ANTS-7888)
+
 - **`roadmap_migrate op:"rename"` gives a project a new inbox name (`export_slug`) and display name, keeping its mail and roadmap.** (ANTS-7886)
 
 - **A Claude Code session started in an Ants tab is named after its project (claude -n <project slug>), so other sessions can still message it after a restart. A second session in the same project gets <slug>-2; your own -n wins.** (ANTS-7877)

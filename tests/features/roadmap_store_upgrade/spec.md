@@ -34,6 +34,7 @@ test climbs past `kSchemaVersion` with a ladder of its own.
 | `Inv5CreatedSchemaStaysOnTheCreationPath` | INV-5 — `m_createdSchema` is assigned in exactly one place **and that place is on the creation path**. Both legs, because a count alone is green against the regression the invariant names: *moving* the single assignment onto the upgrade arm leaves the count at one. |
 | `Inv6ExportNeverNamesTheStoresConstant` | INV-6 — zero occurrences of the store's table-version constant in either export source file, **comments included**. |
 | `Inv7FromBelowOneRefusesLegibly`, `Inv7FailedStampRefusesLegibly` | INV-7's two refusals that no other test reaches. The other four are asserted in place, by the INV-2 and INV-3 tests. |
+| `Ants7888Inv8Version5StoreClimbsWithAnEmptyAliasTable` | ANTS-7888 INV-8 — a version-5 store holding a project climbs to version 6 with the project intact and an empty `project_alias`. Pinned to version 6: a later rung must be undone too before the store is stamped 5. |
 | `Inv8DdlBuiltAndClimbedStoresMatch` | INV-8 — **unrunnable until `kSchemaVersion` moves**, and written as a tripwire that reddens at the bump rather than a skip that stays quiet forever. |
 
 ## The delimiting rule the two source scrapes share

@@ -887,6 +887,23 @@ QJsonObject RoadmapMigrateVerb::run(const QString &storePath, const Request &req
                          .arg(req.projectRoot, owner->exportSlug, slug,
                               ownerState(QLatin1String("under")), rerun)));
     }
+    // ANTS-7888 § 2.2 — another project's earlier name is still its name: mail
+    // sent to it reaches that project.
+    sqlErr.clear();
+    const auto aliased = store.resolveSlugOrAlias(slug, &sqlErr);
+    if (!sqlErr.isEmpty())
+        return mcp::refusal(QStringLiteral("store_failed"),
+                     QStringLiteral("roadmap_migrate: export_slug lookup failed: %1")
+                         .arg(sqlErr));
+    if (aliased && aliased->viaAlias && (!owner || owner->projectId != aliased->projectId)) {
+        QJsonObject e = mcp::refusal(QStringLiteral("slug_collision"),
+                     QStringLiteral("roadmap_migrate: export_slug \"%1\" is an earlier "
+                                    "name of \"%2\", and mail to it still reaches "
+                                    "that project — pass a different export_slug")
+                         .arg(slug, aliased->exportSlug));
+        e[QStringLiteral("alias_of")] = aliased->exportSlug;
+        return e;
+    }
     if (owner && owner->name != name) {
         return withOwner(mcp::refusal(QStringLiteral("bad_args"),
                      QStringLiteral("roadmap_migrate: \"%1\" %4 "
@@ -1451,6 +1468,20 @@ QJsonObject RoadmapMigrateVerb::rename(const QString &storePath, const RenameReq
                                "project at \"%2\"; pick another")
                     .arg(slug, holder->root));
             e[QStringLiteral("holder_root")] = holder->root;
+            return e;
+        }
+        // ANTS-7888 § 2.2 — another project's earlier name; its own is free.
+        err.clear();
+        const auto aliased = store.resolveSlugOrAlias(slug, &err);
+        if (!aliased && !err.isEmpty())
+            return mcp::refusal(QStringLiteral("store_failed"),
+                         QStringLiteral("roadmap_migrate: project lookup failed: %1").arg(err));
+        if (aliased && aliased->viaAlias && aliased->projectId != row->projectId) {
+            QJsonObject e = mcp::refusal(QStringLiteral("slug_collision"),
+                QStringLiteral("roadmap_migrate: export_slug \"%1\" is an earlier name "
+                               "of \"%2\"; pick another")
+                    .arg(slug, aliased->exportSlug));
+            e[QStringLiteral("alias_of")] = aliased->exportSlug;
             return e;
         }
     }

@@ -67,6 +67,9 @@ touches it. So:
   already CHECK-constrained to `[a-z0-9][a-z0-9-]*`). Sixteen projects are
   registered as of 2026-08-22 (`sqlite3 -readonly … "SELECT count(*) FROM
   project;"`).
+- A slug a project held before a rename resolves too, and the reply carries
+  `alias_of`, the project's current slug
+  ([ANTS-7888](ANTS-7888-slug-alias.md)).
 - An unresolvable slug **refuses** `unknown_project` with `candidates[]`, the
   nearest registered slugs (ANTS-5473).
   Mail that can never be delivered must not be accepted.

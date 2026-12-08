@@ -1072,6 +1072,16 @@ which heading you expect it under.
     [`mcp-error-codes.md`](mcp-error-codes.md). Spec
     `docs/specs/ANTS-3809-roadmap-write-half.md`.
 
+### `session_message` (ANTS-4622)
+
+The contract is `docs/specs/ANTS-4622-cross-session-mailbox.md`.
+
+- **A slug a project held before a rename still receives its mail**
+  (ANTS-7888). The reply, the dry-run reply and a refusal then carry
+  `alias_of`, the project's current slug. In a `to` list, that entry's
+  object in `sent`, `refused` or `would_refuse` carries it. `to` echoes what
+  was sent, and `op:"outbox"`'s `to` filter takes the current slug only.
+
 ### `know_how` (ANTS-6310)
 
 The contract is `docs/specs/ANTS-6310-know-how-store.md`.
