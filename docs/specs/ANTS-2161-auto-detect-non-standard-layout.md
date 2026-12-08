@@ -525,17 +525,13 @@ std::optional<QJsonObject> applyWrite(const QJsonObject &existing,
   the subdir list; and INV-12, where root-only source → `["."]` too.)
 - **INV-18** (ANTS-3390) — a `"."` source_root must key its files by the
   same repo-relative path a `src/` root would — a bare `retroarch.c`, NOT
-  `./retroarch.c`. `codebaseindex.cpp`'s `walkSubtree` computes
-  `rel = filePath().mid(rootCanonical.size() + 1)`, and a `"."` sub makes
-  the walk base `<root>/.`, so every yielded `rel` is prefixed `./`
-  (`./retroarch.c`, `./libretro-common/x.c`) — verified empirically. Left
-  unstripped, this defeats the whole amendment: `findFile` (`file_path`
-  lookup) is an EXACT `fe.path == rel` match with no normalisation on
-  either side, so `codebase_index(file_path:"retroarch.c")` would still
-  return `found:false`, and `classifyRole`/`tests/`-prefix detection would miss
-  a `./tests/…` path. `walkSubtree` therefore strips a single leading
-  `./` from `rel` before admitting it (the `.` segment only ever appears
-  at the front, since only the base carries the trailing `.`). This also
+  `./retroarch.c`. `findFile` (`file_path` lookup) is an EXACT `fe.path == rel` match with
+  no normalisation on either side, so a `./retroarch.c` key would leave
+  `codebase_index(file_path:"retroarch.c")` at `found:false`, and
+  `classifyRole`/`tests/`-prefix detection would miss a `./tests/…` path.
+  `walkSubtree` walks through `CodeWalk::walkTree`, which cleans the walk
+  base and keys each file by `QDir::relativeFilePath`, so no key carries a
+  leading `./`. This also
   retroactively repairs shipped ANTS-3393's `source_roots=["."]` path
   keys. *Test:* build an index over a fixture declaring
   `source_roots:["."]` with a root `app.cpp`; assert some `fe.path` equals

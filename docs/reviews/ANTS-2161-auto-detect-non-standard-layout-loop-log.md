@@ -252,3 +252,4 @@ returns zero verified findings.
   `op:init`→`applyWrite` routing) are the implementation TODO, resolved by the
   implementing commit.
 - **impl ANTS-6668 (2026-11-28)** — Not a review loop; no reviewer was dispatched. INV-11 and the detect() comment now say the root's own files are counted even after the subdirectory walk spends kDetectFileCeiling, matching the fix that ProjectSettingsVerb.Ants6668RootSourceCountsPastTheBudget locks (seen red on the old code).
+- **impl ANTS-7443 (2026-12-08)** — Not a review loop; no reviewer was dispatched. INV-18 now says the bare-path keys come from CodeWalk::walkTree, which walkSubtree calls since ANTS-7443 (F439), instead of describing walkSubtree stripping a leading ./ by hand. The invariant is unchanged; the codebase_index suites pass.
