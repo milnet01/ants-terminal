@@ -533,7 +533,9 @@ jobs:
         # Compiles the app + every test TU on Qt 6.2; running the suite
         # is the build-test job's responsibility. A baseline-only compile
         # error (find_sources-class) fails here, not at the release tag.
-        run: cmake --build build-qt62 --parallel
+        # ANTS-7296 — guarded like the other jobs' builds: `timeout` exits
+        # 124, so an overrun goes red instead of cancelled.
+        run: timeout 25m cmake --build build-qt62 --parallel
 
       - name: Save ccache (qt62)
         # always(): must survive the overrun it exists to prevent recurring.

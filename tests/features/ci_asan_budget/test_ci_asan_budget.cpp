@@ -262,6 +262,23 @@ TEST(CiAsanBudget, Inv9ReleaseStepBudgetsSumBelowTheJobCap) {
                            << "m against a " << cap << "m cap";
 }
 
+// INV-12 (ANTS-7296) — the Qt 6.2 floor build goes red on an overrun, as the
+// other jobs' builds do, and its guard stays under the job cap.
+TEST(CiAsanBudget, Ants7296Qt62BuildOverrunFailsRatherThanCancels) {
+    const std::string job = jobBlock(ants_test::slurpFile(SRC_CI_WORKFLOW_PATH), "qt62-baseline");
+    ASSERT_FALSE(job.empty()) << "no qt62-baseline job in ci.yml";
+    const std::size_t at = job.find("cmake --build build-qt62");
+    ASSERT_NE(at, std::string::npos) << "qt62-baseline no longer builds build-qt62";
+    const std::size_t bol = job.rfind('\n', at);
+    EXPECT_TRUE(has(job.substr(bol + 1, at - bol - 1), "timeout "))
+        << "qt62-baseline's build is not wrapped in `timeout`; an overrun is "
+           "cancelled by timeout-minutes and does not read as red (ANTS-7296).";
+    const int cap = jobCapMinutes(job), budget = stepBudgetMinutes(job);
+    ASSERT_GT(cap, 0) << "qt62-baseline declares no timeout-minutes";
+    EXPECT_LT(budget, cap) << "qt62-baseline step guards total " << budget
+                           << "m against a " << cap << "m cap";
+}
+
 // ANTS-5188 INV-10 — cppcheck runs in its own job, off the Release job's
 // critical path: multi-threaded, with an analysis cache, guarded, under its cap.
 TEST(CiAsanBudget, Inv10CppcheckRunsInItsOwnGuardedJob) {

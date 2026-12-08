@@ -131,3 +131,8 @@ ci.yml has a `schedule:` trigger. `build-test` carries no job condition, so it
 runs on every push. Decided by the user 2026-09-25: a push waited about half an
 hour on this job. The pre-push hook still runs it locally when `build-asan/` is
 warm, and an ASan-only failure can surface up to a day late.
+
+**INV-12 — the Qt 6.2 floor build goes red on an overrun (ANTS-7296).**
+`qt62-baseline`'s `cmake --build build-qt62` is wrapped in `timeout`, and the
+job's step guards sum below its `timeout-minutes`.
+*Test:* `CiAsanBudget.Ants7296Qt62BuildOverrunFailsRatherThanCancels`.
