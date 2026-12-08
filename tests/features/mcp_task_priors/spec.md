@@ -3,13 +3,9 @@
 **Theme:** `task_priors` MCP tool wiring + ranking-logic markers
 (ANTS-1306). Full spec: `docs/specs/ANTS-1306-task-priors-mcp-bundled-context.md`.
 
-This is a source-grep harness (the same pattern as
-`mcp_current_state` / `mcp_invariant_check`): `task_priors` is a
-RemoteControl method that resolves the project root via
-`resolveRootCanonical(m_main, req)`, which dereferences a live
-`MainWindow` — so the verb cannot be exercised GUI-free. The test
-instead locks the wiring contract and the load-bearing logic markers
-against the source files.
+The test locks the wiring contract and the load-bearing logic markers
+against the source files, and runs `cmdTaskPriors` on a
+`RemoteControl` with no `MainWindow` for INV-13 to INV-15.
 
 ## Invariants
 
@@ -56,8 +52,3 @@ against the source files.
   gets it for `DEMO-0001` and `DEMO-00012-x.md` does not. Test:
   `McpTaskPriors.SpecIdBoostIgnoresTheTopicSuffix`.
 
-## Out of scope
-
-Behavioural exercise of the ranking (requires a live MainWindow for
-root resolution — covered by the GUI-coupled-composer source-grep
-convention this project already uses for `current_state`).

@@ -16,22 +16,20 @@ terminal until it returns.
 
 Grounded in current source:
 
-1. `PluginManager::fireEvent` (`src/pluginmanager.cpp:362`) loops every
-   loaded engine and calls `LuaEngine::fireEvent`
-   (`src/luaengine.cpp:376`), which runs `lua_pcall`
-   (`src/luaengine.cpp:390`) **inline on the calling (GUI) thread**.
+1. `PluginManager::fireEvent` loops every loaded engine and calls
+   `LuaEngine::fireEvent`, which runs `lua_pcall`
+   **inline on the calling (GUI) thread**.
 2. The watchdog is an instruction-count + line hook plus a wall-clock
    deadline checked *inside* that hook
-   (`LuaEngine::instructionHook`, `src/luaengine.cpp:142`;
-   `lua_sethook(... LUA_MASKCOUNT | LUA_MASKLINE, 100000)` at
-   `src/luaengine.cpp:136`). The hook only fires between VM
+   (`LuaEngine::instructionHook`; the
+   `lua_sethook(... LUA_MASKCOUNT | LUA_MASKLINE, 100000)` call in
+   `LuaEngine::buildVm`). The hook only fires between VM
    instructions, so it cannot preempt a single C call already in flight.
-   The code says so explicitly at `src/luaengine.cpp:129-131`:
-   *"A SINGLE C call (one giant gsub) still can't be preempted on the
-   main thread — the budget is enforced at the next bytecode boundary."*
+   The comment above that call says so: *"A SINGLE C call (one giant
+   gsub) can't be preempted: the hook acts only at the next bytecode
+   boundary."*
 3. The per-VM memory cap (`LuaEngine::MAX_LUA_MEMORY = 10 MiB`,
-   `src/luaengine.h:59`, enforced in `LuaEngine::luaAlloc`,
-   `src/luaengine.cpp:34`) bounds *memory* but not *time*: a pathological
+   enforced in `LuaEngine::luaAlloc`) bounds *memory* but not *time*: a pathological
    pattern match can run for many seconds while allocating almost
    nothing.
 
@@ -52,14 +50,14 @@ no matter what a plugin does.
 ### 2.1 Threading model
 
 Each plugin already has its own `LuaEngine` (one VM per plugin —
-`PluginManager::m_engines`, `src/pluginmanager.h:106`). This spec gives
+`PluginManager::m_engines`). This spec gives
 each `LuaEngine` its own `QThread` and moves the engine onto it:
 
 - `PluginManager` (GUI thread) stays the controller. For each plugin it
   owns a `QThread`, moves the engine onto it with
   `engine->moveToThread(thread)`, then `thread->start()`.
 - **The engine must be parentless.** `loadPlugin` currently constructs
-  `new LuaEngine(this)` (`src/pluginmanager.cpp:333`), parenting it to
+  `new LuaEngine(this)`, parenting it to
   `PluginManager`. Qt refuses `moveToThread` on a parented `QObject`
   (it warns and the move silently does not happen). Construct the engine
   with `new LuaEngine(nullptr)` and manage its lifetime explicitly:
@@ -71,8 +69,8 @@ each `LuaEngine` its own `QThread` and moves the engine onto it:
   worker**. By the time the GUI thread deletes the engine, `m_state` is
   null, so `~LuaEngine`'s own `shutdown()` closes nothing (see § 2.5.1 +
   INV-12).
-- The `lua_State` is created (`LuaEngine::initialize`,
-  `src/luaengine.cpp:94`) and **only ever touched** on the engine's
+- The `lua_State` is created (`LuaEngine::initialize`)
+  and **only ever touched** on the engine's
   worker thread. Lua states have single-thread affinity; every
   `lua_*` call must execute on the owning worker.
 - `initialize`, `loadScript`, and a new `dispatchEvent` slot become the
@@ -80,7 +78,7 @@ each `LuaEngine` its own `QThread` and moves the engine onto it:
   thread boundary with `QMetaObject::invokeMethod(..., Qt::QueuedConnection)`
   (non-blocking) — see § 2.3.
 
-`PluginManager::wireEngine` (`src/pluginmanager.cpp:73`) connects the
+`PluginManager::wireEngine` connects the
 engine's outbound signals (`sendToTerminal`, `showNotification`,
 `logMessage`, `clipboardWriteRequested`, and `uiUpdatesPending`, which
 since ANTS-5107 carries status text and palette entries latest-only).
@@ -129,13 +127,11 @@ A broadcast skips a plugin with no handler for the event; until its
 Two events reach a *single* plugin, not the broadcast loop, and both
 currently call `engine->fireEvent(...)` **directly on the GUI thread**:
 
-- `PluginManager::firePaletteAction` (`src/pluginmanager.cpp:88`) →
+- `PluginManager::firePaletteAction` →
   `engine->fireEvent(PluginEvent::PaletteAction, ...)`.
-- The `Keybinding` shortcut lambda in `MainWindow`
-  (`src/mainwindow.cpp:537-539`) reaches into
-  `m_pluginManager->engineFor(pluginName)` and calls
-  `engine->fireEvent(PluginEvent::Keybinding, actionId)` directly (the
-  call is at `src/mainwindow.cpp:538`, lambda spanning 535-540) —
+- The `Keybinding` shortcut lambda in `MainWindow::setupPlugins`
+  reaches into `m_pluginManager->engineFor(pluginName)` and calls
+  `engine->fireEvent(PluginEvent::Keybinding, actionId)` directly —
   bypassing `PluginManager::fireEvent` entirely.
 
 Both are converted to go through one new controller method
@@ -147,8 +143,8 @@ calls it internally; the MainWindow keybinding shortcut calls
 `dispatchTo(...)` instead of touching the engine pointer. The existing
 GUI-side callers of `firePaletteAction` —
 the QAction `triggered` and standalone `QShortcut` lambdas in
-`MainWindow::onPluginPaletteRegistered` — and the broadcast `PaletteAction` at
-`src/mainwindow.cpp:2138` are unchanged: they call `firePaletteAction` /
+`MainWindow::onPluginPaletteRegistered` — and the broadcast `PaletteAction` in
+the `triggerRunScript` handler of `MainWindow::connectTerminal` are unchanged: they call `firePaletteAction` /
 `PluginManager::fireEvent`, both now queued internally. `engineFor()`
 stays for non-Lua lookups but **must not** be used to call a
 `lua_*`-touching method from the GUI thread — `dispatchTo` is the only
@@ -165,8 +161,7 @@ per-plugin in-flight bookkeeping.
 
 `loadPlugin` currently runs `initialize()` and `loadScript()`
 **synchronously and branches on their `bool` return**
-(`src/pluginmanager.cpp:338`, `:349` — `shutdown()`+`deleteLater()`+
-`return` on failure). Once those become queued worker posts they return
+(`shutdown()`+`deleteLater()`+`return` on failure). Once those become queued worker posts they return
 `void` immediately, so the GUI can no longer gate `Load` on their
 result. The load sequence becomes three queued posts to the *same*
 worker, processed FIFO: `initialize` → `loadScript(init.lua)` →
@@ -174,16 +169,16 @@ worker, processed FIFO: `initialize` → `loadScript(init.lua)` →
 `m_state` latch that already exists**:
 
 - `initialize` failure leaves `m_state == nullptr`, so the existing
-  null-guards in `loadScript` (`src/luaengine.cpp:322`) and `fireEvent`
-  (`:377`) make the queued `loadScript` and `Load` no-op. No change
+  null-guards in `loadScript` and `fireEvent`
+  make the queued `loadScript` and `Load` no-op. No change
   needed.
 - A `loadScript` **script error** currently returns `false` *without*
-  nulling `m_state` (`src/luaengine.cpp:347-352`), so a queued `Load`
+  nulling `m_state`, so a queued `Load`
   would fire into a half-loaded VM. Fix: on its failure path the
   worker-side `loadScript` calls `shutdown()` **itself, on the worker**
   (nulling `m_state`) — which both gates the queued `Load` and keeps
   `lua_close` off the GUI thread (replacing today's GUI-side
-  `engine->shutdown()` at `src/pluginmanager.cpp:351`; see § 2.5.1 +
+  `engine->shutdown()` in `loadPlugin`; see § 2.5.1 +
   INV-12).
 
 The GUI thread never waits for any of the three posts.
@@ -193,20 +188,19 @@ The GUI thread never waits for any of the three posts.
 Three API callbacks return data *into* Lua and need care once the VM is
 off-thread:
 
-- **`ants.get_output` / `ants.get_cwd`** (`src/luaengine.cpp:450`,
-  `:465`) read `m_recentOutput` / `m_cwd`. Today
+- **`ants.get_output` / `ants.get_cwd`** read `m_recentOutput` / `m_cwd`. Today
   `PluginManager::setRecentOutput` / `setCwd`
-  (`src/pluginmanager.cpp:373`, `:379`) write these from the GUI thread.
+  write these from the GUI thread.
   Fix: make `LuaEngine::setRecentOutput` / `setCwd` **queued slots**, so
   the members are mutated on the worker thread only — no GUI-write /
   worker-read race. Handlers see a best-effort recent snapshot
   (documented in PLUGINS.md).
-- **`ants.settings.get`** (`src/luaengine.cpp:529`) needs a real
+- **`ants.settings.get`** needs a real
   synchronous round-trip: it emits `settingsGetRequested(name, key,
-  QString &out)` (`src/luaengine.h:88`) and reads `out` back before
+  QString &out)` and reads `out` back before
   returning to Lua. The chain is a **two-hop relay**: engine emits →
-  `PluginManager` re-emits the same signal (`src/pluginmanager.cpp:80`)
-  → a `MainWindow` lambda (`src/mainwindow.cpp:566`) fills `QString &out`
+  `PluginManager` re-emits the same signal (connected in `wireEngine`)
+  → a `MainWindow` lambda in `setupPlugins` fills `QString &out`
   from Config. Today all three are same-thread, so `out` is filled
   synchronously. Once the engine is on a worker, the **first hop only**
   (`LuaEngine::settingsGetRequested` → `PluginManager`, set in
@@ -242,17 +236,17 @@ runaway worker can never stall the UI thread.
 ### 2.5 Watchdog, abort flag, and runaway handling
 
 - The existing instruction/line hook + 1.5 s wall-clock budget
-  (`startPcallBudget`, `src/luaengine.cpp:181`; `m_pcallBudgetMs = 1500`,
-  `src/luaengine.h:145`) stays, now running on the worker. It continues
+  (`startPcallBudget`; `m_pcallBudgetMs = 1500`)
+  stays, now running on the worker. It continues
   to catch pure-Lua and C-in-Lua-loop runaways without GUI involvement.
 - Add `std::atomic<bool> m_abortRequested` to `LuaEngine`, set by the
   GUI controller and read inside `instructionHook`. When set, the hook
   raises `luaL_error` at its **next fire** — bounded by the existing
-  100k-instruction / per-line cadence (`src/luaengine.cpp:136-137`), i.e.
+  100k-instruction / per-line cadence set in `LuaEngine::buildVm`, i.e.
   sub-millisecond for pure-Lua / C-in-loop runaways. The GUI does **not**
   call `lua_sethook` to shrink that window: `lua_sethook` mutates the
   worker's `lua_State` and calling it cross-thread would race the running
-  VM. (The wall-clock path's count=1 re-arm at `src/luaengine.cpp:175-176`
+  VM. (The wall-clock path's count=1 re-arm in `instructionHook`
   runs *inside* the hook, on the worker — safe; an equivalent for abort
   is unnecessary because the first hook fire that observes the flag
   already `luaL_error`-longjmps out, so there is no "subsequent" fire to
@@ -290,7 +284,7 @@ runaway worker can never stall the UI thread.
   deadline. The plugin is neutered for the rest of the session; the UI
   was never blocked.
 - **The health tick is `PluginManager`-owned.** The existing 2 s status
-  timer (`m_statusTimer`, constructed at `src/mainwindow.cpp:737`)
+  timer (`m_statusTimer`, constructed in `MainWindow::setupStatusWidgets`)
   belongs to `MainWindow` and drives status-bar/tab-title refresh —
   `PluginManager` cannot reach it. Give `PluginManager` its own
   lightweight `QTimer` (2 s) wired to a `healthTick()` slot, so the
@@ -302,13 +296,10 @@ runaway worker can never stall the UI thread.
 
 ### 2.5.1 Teardown / detach
 
-Today `unloadAll` (`src/pluginmanager.cpp:64-67`) runs
-`engine->fireEvent(Unload)` + `engine->shutdown()` + `deleteLater()`
-**synchronously on the GUI thread** — and `shutdown()` calls `lua_close`
-(`src/luaengine.cpp:367-368`), a `lua_*` call, so the current teardown
-would violate INV-1 if left as-is. The destructor `~LuaEngine`
-(`src/luaengine.cpp:90-92`) also calls `shutdown()`. The new teardown
-keeps every `lua_close` on the worker. On unload or app exit, for each
+`LuaEngine::shutdown` calls `lua_close`, a `lua_*` call, and the
+destructor `~LuaEngine` calls `shutdown()`, so teardown keeps every
+`lua_close` on the worker. `PluginManager::unloadAll` does it through
+`teardownEngine` and `finishTeardown`. On unload or app exit, for each
 plugin:
 
 1. Post `Unload` via `dispatchEvent` (queued) so the handler runs on the
@@ -327,9 +318,9 @@ plugin:
    `quit`, so `lua_close` executes on the worker, not the GUI thread
    (§ 2.1, INV-12). On clean exit the GUI thread deletes the engine and
    its thread: the worker has finished and `m_state` is null, so
-   `~LuaEngine` closes nothing. The GUI-side `engine->shutdown()`
-   calls at `pluginmanager.cpp:65` (unloadAll) and `:351` (load-failure)
-   are removed in favour of this worker-side path.
+   `~LuaEngine` closes nothing. No GUI-side
+   `engine->shutdown()` call remains, in `unloadAll` or on
+   `loadPlugin`'s failure path.
 4. If `wait` times out (worker stuck in a C call), **detach**: do not
    `delete` the engine/thread and do not call `shutdown()`; move the pair
    to a bounded `m_zombies` list and let the process tear down. The
@@ -353,16 +344,17 @@ caller consumes the `bool` return to cancel:
 
 - Fired today (the complete set of engine-invoking sites):
   - Broadcast via `PluginManager::fireEvent` (converted in § 2.2):
-    `WindowConfigReloaded` (`src/mainwindow.cpp:1902`), `CommandFinished`
-    (`:2107`), `UserVarChanged` (`:2116`), `PaneFocused` (`:2706`),
-    `ThemeChanged` (`:3123`), and `Load`/`Unload` (fired from
-    `src/pluginmanager.cpp` — `:358` / `:66`).
+    `WindowConfigReloaded` (`MainWindow::reapplyConfig`), `CommandFinished`
+    and `UserVarChanged` (`MainWindow::connectTerminal`), `PaneFocused`
+    (`MainWindow::onTabChanged`), `ThemeChanged` (`MainWindow::applyTheme`),
+    and `Load`/`Unload` (fired from `PluginManager::loadPlugin` /
+    `teardownEngine`).
   - Targeted (converted in § 2.2.1): `Keybinding`
-    (`src/mainwindow.cpp:538`) and `PaletteAction`
-    (`PluginManager::firePaletteAction`, `src/pluginmanager.cpp:90`).
+    (`MainWindow::setupPlugins`) and `PaletteAction`
+    (`PluginManager::firePaletteAction`).
 - Defined but **not yet wired** (ANTS-1736): `Output`, `Line`, `Prompt`,
   `KeyPress`, `TitleChanged`, `TabCreated`, `TabClosed`
-  (`src/luaengine.h:14`).
+  (the `PluginEvent` enum in `src/luaengine.h`).
 
 So async delivery (§ 2.2) is a *complete* fix for the freeze surface
 that exists today. The veto-capable event is `KeyPress` (swallow a key
@@ -457,8 +449,8 @@ unbuilt: [`ANTS-4272-plugin-io-events.md`](ANTS-4272-plugin-io-events.md).
   No GUI-thread code path calls `engine->shutdown()`. *Test:* teardown
   feature test asserts `shutdown()`/`lua_close` runs on the worker thread
   (thread-affinity check in a shutdown hook); source-grep asserts no
-  GUI-path `engine->shutdown()` call survives (the `pluginmanager.cpp:65`
-  + `:351` calls are gone).
+  GUI-path `engine->shutdown()` call survives in `unloadAll` or
+  `loadPlugin`.
 
 ## 4. RAM / build cost
 
@@ -479,8 +471,7 @@ unbuilt: [`ANTS-4272-plugin-io-events.md`](ANTS-4272-plugin-io-events.md).
   (ANTS-5107).
 - **No new external libraries.** `QThread` is Qt6::Core, already linked.
 - **Build:** no new library target — `luaengine.cpp` stays in
-  `ants_lua_lib` (`add_library` at `CMakeLists.txt:423`, the source
-  listed at `:424`). One feature-test source added to an existing test
+  the `ants_lua_lib` target. One feature-test source added to an existing test
   bundle (no new `add_executable`).
 
 ## 5. Out of scope
@@ -498,8 +489,8 @@ unbuilt: [`ANTS-4272-plugin-io-events.md`](ANTS-4272-plugin-io-events.md).
 ## 6. Tests
 
 Feature test: `tests/features/lua_threading/` (`spec.md` + a C++ source
-added to the **existing `test_lua` bundle** at `CMakeLists.txt:1384`
-(`ants_add_gui_bundle(test_lua ...)`), which links `ants_lua_lib` +
+added to the **existing `test_lua` bundle**
+(`ants_add_gui_bundle(test_lua ...)` in `CMakeLists.txt`), which links `ants_lua_lib` +
 `ants_core_lib`, drives the live `LuaEngine`/`PluginManager` API, and
 already carries `lua_sandbox_hardening`, `lua_pcall_nesting_timeout`, and
 `plugin_manifest_safety`. No standalone `add_executable`, per
@@ -507,7 +498,7 @@ already carries `lua_sandbox_hardening`, `lua_pcall_nesting_timeout`, and
 
 - Covers INV-2, INV-3, INV-4, INV-8, INV-10, INV-11, INV-12 via a
   runaway/ordering harness driving a `PluginManager` + real `LuaEngine`
-  workers with the `setPcallBudgetMs` knob (`src/luaengine.h:76`) lowered
+  workers with the `setPcallBudgetMs` knob lowered
   so the kill path runs without multi-second sleeps.
 - Covers INV-5 via a focused unit test on `instructionHook` + the abort
   flag.
@@ -520,19 +511,19 @@ restoring the fix, so the test cannot pass on the broken design.
 
 ## 7. Cross-doc impact
 
-- **PLUGINS.md** — the **Performance** block at `PLUGINS.md:391-393`
+- **PLUGINS.md** — the **Performance** block in `PLUGINS.md`
   must be rewritten *as a unit*; every sentence is invalidated:
-  - `:391` *"handlers run synchronously on the UI thread"* → "handlers
+  - *"handlers run synchronously on the UI thread"* → "handlers
     run on a per-plugin background thread; events are delivered
     asynchronously, so a slow handler no longer stalls the terminal."
-  - `:392` the ~1 ms guidance becomes a courtesy (other plugins' events
+  - the ~1 ms guidance becomes a courtesy (other plugins' events
     queue behind a slow handler on its own worker), not a hard UI rule.
-  - `:393` *"offload expensive work (don't — you can't, the sandbox
+  - *"offload expensive work (don't — you can't, the sandbox
     blocks threads)"* is now **false** — each plugin already runs on its
     own thread — and must be removed/rewritten.
 
   Also document that `get_output`/`get_cwd` return a best-effort recent
-  snapshot. The keypress veto contract at `PLUGINS.md:385-389` already
+  snapshot. The keypress veto contract in `PLUGINS.md` already
   reads *"applies once keypress is eventually wired"* (the `†`/not-yet-
   wired marker) — leave the veto semantics to ANTS-1736, but add that
   when wired it uses the bounded-timeout handshake (§ 2.6), so a slow
