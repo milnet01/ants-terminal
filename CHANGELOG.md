@@ -366,6 +366,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The debug log stops writing to its file, and says so once, when its rotation lock file cannot be opened, as for any failed rotation (ANTS-7143).**
+
 - **AI Insert Cmd offers no command when the reply ends with an opening code fence and nothing after it (ANTS-7180).**
 
 - **doc_integrity resolves a link that carries a title, such as [t](x.md "T"), instead of reporting it broken (ANTS-7171).**

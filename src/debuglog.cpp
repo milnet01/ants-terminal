@@ -121,7 +121,7 @@ void DebugLog::openLogFileLocked() {
     g_rotationLockBusy = false;
     if (QFileInfo(path).size() > kMaxLogBytes) {
         const ConfigWriteLock lock(path, ConfigWriteLock::kGuiTimeoutMs);
-        g_rotationLockBusy = !lock.acquired();
+        g_rotationLockBusy = lock.busy();
         if (lock.acquired() && QFileInfo(path).size() > kMaxLogBytes) {
             const QString rotated = path + QStringLiteral(".1");
             QFile::remove(rotated);

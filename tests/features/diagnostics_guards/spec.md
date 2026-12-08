@@ -71,7 +71,8 @@ until `clear()`.
 another instance holds `debug.log.lock` past the wait, the write leaves the
 rotation to it and keeps writing; it tries the lock again only after
 `kRotationRetry`. Once the holder rotates the log away, the next write lands
-in the new `debug.log` (INV-6).
+in the new `debug.log` (INV-6). A lock file that cannot be opened is not a
+busy lock: that rotation has failed, as in INV-15 (ANTS-7143).
 
 ## Rationale
 
@@ -94,3 +95,5 @@ temporary directory.
 - **ANTS-6880:** INV-17 and INV-18. Only the build cache capped its read.
 - **ANTS-7018:** INV-16. A lock held past the wait counted as a failed
   rotation and turned file logging off.
+- **ANTS-7143:** INV-16. A lock file that could not be opened counted as
+  busy, so logging went on past the cap.

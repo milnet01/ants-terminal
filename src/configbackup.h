@@ -85,7 +85,10 @@ inline QString rotateCorruptFileAside(const QString &path) {
 //     (ANTS-5105/5106): the guarded write takes microseconds, so a longer
 //     wait only means a hung holder, and the window freezes meanwhile.
 //   - On timeout, `acquired()` returns false; caller decides whether
-//     to skip the save or proceed unprotected (prefer skip).
+//     to skip the save or proceed unprotected (prefer skip). `busy()`
+//     is true only then: a lock file that cannot be opened, or a flock
+//     error other than EWOULDBLOCK, is a failure, not a busy lock
+//     (ANTS-7143).
 //   - flock is *advisory* — only cooperating processes that also call
 //     this helper are serialised. That covers the in-tree call sites;
 //     external editors (vim, jq, sed -i) bypass the lock by design.
@@ -110,6 +113,7 @@ public:
                 return;
             }
             if (errno != EWOULDBLOCK) break;
+            if (i + 1 == attempts) m_busy = true;
             // No sleep after the last attempt: it only delays the refusal
             // (50 ms of a GUI-thread caller's 250 ms budget).
             if (i + 1 < attempts) nanosleep(&ts, nullptr);
@@ -129,8 +133,10 @@ public:
     ConfigWriteLock &operator=(const ConfigWriteLock &) = delete;
 
     bool acquired() const { return m_held; }
+    bool busy() const { return m_busy; }
 
 private:
     int  m_fd = -1;
     bool m_held = false;
+    bool m_busy = false;
 };
