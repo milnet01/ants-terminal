@@ -81289,6 +81289,9 @@ against current source before filing.
   /mnt/Games/Backups/ants-roadmap-store/pre-ants-7888-schema6-2026-12-08.sqlite,
   climbed to 6, forma -> sculta alias backfilled; dry-run send to
   "forma" replies alias_of:"sculta". Full suite green.
+  User decisions 2026-12-08: session_message op:"outbox" `to` filter
+  stays exact (current slug only); a `to` list naming one project by old
+  and new slug keeps delivering one copy per name (spec § 5).
   **Layman:** Messages sent to a project's old inbox name still reach it after a rename.
   Kind: feature.
   Source: sculta-2b session request 2026-12-08; user decision 2026-12-08.
