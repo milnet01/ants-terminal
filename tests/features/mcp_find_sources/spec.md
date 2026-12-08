@@ -68,5 +68,9 @@ Contract for the `FindSources` pure-function unit + its MCP wiring.
   reads only (one reused buffer, no in-process cache), so its sole
   residency is the OS page cache. `session_orient` launches it on a
   background thread once per project root per session.
+- **ANTS-7443** — the candidate walk is `CodeWalk::walkTree`, the one
+  codebase_index and `CodeWalk::collect` use; none of the three source
+  files holds a walk of its own (`Ants7443OneSharedDirectoryWalk`, a
+  source scrape).
 
 Exit 0 = every invariant holds.

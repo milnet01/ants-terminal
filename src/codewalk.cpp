@@ -18,32 +18,34 @@ namespace CodeWalk {
 
 namespace {
 
-// Every indexable file under `dir`, as root-relative paths, pruning noise
-// directories by name. Stops once `out` holds kMaxFiles + 1 entries, so the
-// caller can tell a full walk from a cut one. A file already in `seen` is
-// not added again, so overlapping `paths` (`src`, `src/x`) count it once.
-void walk(const QDir &root, const QString &dir, QStringList &out, QSet<QString> &seen) {  // NOLINT(misc-no-recursion): directory depth; symlinks are not followed
+// isNoiseDir already names every directory starting with ".".
+void walkInto(const QDir &root, const QString &dir, const KeepFile &keep, int limit,  // NOLINT(misc-no-recursion): directory depth; symlinks are not followed
+              QStringList &out) {
     const QFileInfoList entries = QDir(dir).entryInfoList(
         QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks,
         QDir::Name);
     for (const QFileInfo &fi : entries) {
-        if (out.size() > kMaxFiles) return;
+        if (limit >= 0 && out.size() >= limit) return;
         if (fi.isDir()) {
-            if (fi.fileName().startsWith(QLatin1Char('.'))
-                || ProjectSettings::isNoiseDir(fi.fileName()))
-                continue;
-            walk(root, fi.absoluteFilePath(), out, seen);
-        } else if (CodebaseIndex::isIndexableFile(fi)) {
-            const QString rel = root.relativeFilePath(fi.absoluteFilePath());
-            if (!seen.contains(rel)) {
-                seen.insert(rel);
-                out.append(rel);
-            }
+            if (!ProjectSettings::isNoiseDir(fi.fileName()))
+                walkInto(root, fi.absoluteFilePath(), keep, limit, out);
+            continue;
         }
+        const QString rel = root.relativeFilePath(fi.absoluteFilePath());
+        if (keep(fi, rel)) out.append(rel);
     }
 }
 
 } // namespace
+
+QStringList walkTree(const QString &rootCanonical, const QString &dir, const KeepFile &keep,
+                     int limit) {
+    QStringList out;
+    const QString start = QDir::cleanPath(QDir(rootCanonical).absoluteFilePath(dir));
+    if (QFileInfo(start).isDir())
+        walkInto(QDir(rootCanonical), start, keep, limit, out);
+    return out;
+}
 
 // ANTS-4096 — a generated source file is not review material: a lane briefed
 // from one reviews a compiler's output. The prefix-only test this replaces
@@ -140,8 +142,17 @@ Result collect(const QString &rootCanonical, const QJsonArray &paths,
         }
         if (fi.isFile())
             named.append(root.relativeFilePath(fi.canonicalFilePath()));
-        else
-            walk(root, fi.canonicalFilePath(), walked, seenWalked);
+        else if (walked.size() <= kMaxFiles)
+            // Up to kMaxFiles + 1, so a cut walk can be told from a full one. A
+            // file already walked is not kept again, so overlapping `paths`
+            // (`src`, `src/x`) count it once.
+            walked += walkTree(rootCanonical, fi.canonicalFilePath(),
+                [&](const QFileInfo &f, const QString &rel) {
+                    if (!CodebaseIndex::isIndexableFile(f) || seenWalked.contains(rel))
+                        return false;
+                    seenWalked.insert(rel);
+                    return true;
+                }, kMaxFiles + 1 - int(walked.size()));
     }
 
     // A walk that stopped at kMaxFiles + 1 left files unseen. The cap below

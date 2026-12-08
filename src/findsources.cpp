@@ -6,7 +6,6 @@
 #include "projectsettings.h"   // ANTS-3489 — source_roots / test_roots override
 
 #include <QDir>
-#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -132,28 +131,13 @@ QVector<QString> collectCandidates(const QString &rootCanonical) {
         rootCanonical, settings.testRoots, QStringLiteral("tests"));
     roots.removeDuplicates();
 
+    // ANTS-7443 — CodeWalk::walkTree is the walk codebase_index uses too.
     for (const QString &subdir : roots) {
-        QDir dir(rootCanonical + QLatin1Char('/') + subdir);
-        if (!dir.exists()) continue;
-        // NoSymLinks: a symlinked file under a source root can point
-        // anywhere the user can read; the walk stays inside the root, as
-        // codebaseindex.cpp::candidates does.
-        QDirIterator it(dir.absolutePath(),
-                        QDir::Files | QDir::Readable | QDir::NoSymLinks,
-                        QDirIterator::Subdirectories);
-        while (it.hasNext()) {
-            const QString abs = it.next();
-            QString rel = abs.mid(rootCanonical.size());
-            if (rel.startsWith(QLatin1Char('/'))) rel.remove(0, 1);
-            // Skip files under any vendored / build / virtualenv dir. The
-            // file name is not a dir: src/buildinfo.cpp is kept, as
-            // codebaseindex.cpp::candidates keeps it.
-            bool noisy = false;
-            const QStringList parts = rel.split(QLatin1Char('/'));
-            for (int i = 0; i + 1 < parts.size() && !noisy; ++i)
-                noisy = ProjectSettings::isNoiseDir(parts.at(i));
-            if (!noisy) maybeAddSource(&candidates, rel);
-        }
+        CodeWalk::walkTree(rootCanonical, subdir,
+                           [&](const QFileInfo &fi, const QString &rel) {
+                               if (fi.isReadable()) maybeAddSource(&candidates, rel);
+                               return false;
+                           });
     }
     // Declared roots may nest (source_roots=["."] contains the tests default);
     // dedup so a file isn't scanned twice.

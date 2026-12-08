@@ -320,6 +320,19 @@ TEST(McpFindSources, PrunesNoiseDirsUnderFlatRoot) {
     EXPECT_EQ(0, expect_failures());
 }
 
+// ANTS-7443 (F439) — find_sources, codebase_index and CodeWalk::collect walk
+// a tree through CodeWalk::walkTree alone; no second copy of the walk stays.
+TEST(McpFindSources, Ants7443OneSharedDirectoryWalk) {
+    std::string srcDir = SRC_REMOTECONTROL_H_PATH;
+    srcDir.erase(srcDir.rfind('/') + 1);
+    for (const char *f : {"findsources.cpp", "codebaseindex.cpp", "codewalk.cpp"}) {
+        const std::string src = ants_test::slurpFile(srcDir + f);
+        ASSERT_FALSE(src.empty()) << f;
+        EXPECT_TRUE(contains(src, "walkTree(")) << f << " does not use CodeWalk::walkTree";
+        EXPECT_FALSE(contains(src, "QDirIterator")) << f << " walks a tree of its own";
+    }
+}
+
 // A symlinked file under a source root that points outside the project is
 // not read: the walk must stay inside the root subtree, as codebase_index's
 // does (QDir::NoSymLinks).

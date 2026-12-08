@@ -2,6 +2,7 @@
 // widgets / no subprocess (mirrors findsources.cpp). See docs/specs/ANTS-1637-codebase-index-mcp-tool-pre.md.
 
 #include "codebaseindex.h"
+#include "codewalk.h"   // ANTS-7443 — the shared directory walk
 #include "indexcache.h"
 #include "mcprefusal.h"
 
@@ -11,7 +12,6 @@
 #include "projectsettings.h"   // ANTS-2160 — source_roots / test_roots override
 
 #include <QDir>
-#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -127,43 +127,13 @@ QStringList laneNamesFor(const QString &rootCanonical) {
 }
 
 // Deterministic candidate list: src/ (sorted) then tests/ (sorted), relative
-// paths, admitted suffixes only.
+// paths, admitted suffixes only. ANTS-7443 — CodeWalk::walkTree prunes the
+// vendored / build-output / virtualenv trees (ANTS-3393) and gives a "."
+// source_root (ANTS-3390) paths with no "./" in front, which findFile's exact
+// match and classifyRole's tests/ prefix both need.
 QStringList walkSubtree(const QString &rootCanonical, const QString &sub) {
-    QStringList out;
-    const QString base = rootCanonical + QLatin1Char('/') + sub;
-    if (!QDir(base).exists()) return out;
-    QDirIterator it(base, QDir::Files | QDir::NoSymLinks,
-                    QDirIterator::Subdirectories);
-    const int prefix = rootCanonical.size() + 1;  // strip "<root>/"
-    while (it.hasNext()) {
-        it.next();
-        if (!isIndexableFile(it.fileInfo())) continue;
-        QString rel = it.filePath().mid(prefix);
-        // ANTS-3390 — a "." source_root (ANTS-3393 flat-root layouts, and the
-        // ANTS-3390 op:detect suggestion for repo-root source) makes the walk
-        // base "<root>/.", so QDirIterator yields "./"-prefixed paths
-        // ("./retroarch.c"). Strip the single leading "./" so keys match the
-        // src/-relative convention: findFile (the file_path lookup) is an exact
-        // fe.path==rel match with no normalisation, and classifyRole's tests/-prefix
-        // detection would miss a "./tests/…" path. Only the base carries the
-        // trailing ".", so the artifact is always exactly at the front.
-        if (rel.startsWith(QLatin1String("./"))) rel = rel.mid(2);
-        // ANTS-3393 — prune vendored / build-output / virtualenv trees even
-        // under an explicit source_roots=["."]: a committed venv/ or
-        // node_modules/ otherwise drowns the index (2350 vendored files vs
-        // ~10 real ones on a flat-root Python project). isNoiseDir is the
-        // same predicate op:detect uses, checked per directory component
-        // (a "." / ".." segment from a "." root is not a real dir → skipped).
-        bool noise = false;
-        const QStringList parts = rel.split(QLatin1Char('/'), Qt::SkipEmptyParts);
-        for (int i = 0; i + 1 < parts.size() && !noise; ++i) {
-            const QString &seg = parts.at(i);
-            if (seg == QLatin1String(".") || seg == QLatin1String("..")) continue;
-            if (ProjectSettings::isNoiseDir(seg)) noise = true;
-        }
-        if (noise) continue;
-        out << rel;
-    }
+    QStringList out = CodeWalk::walkTree(rootCanonical, sub,
+        [](const QFileInfo &fi, const QString &) { return isIndexableFile(fi); });
     out.sort();
     return out;
 }

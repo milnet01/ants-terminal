@@ -6,10 +6,13 @@
 // verbs agree on what "the code" is. Its own translation unit, outside
 // ANTS_RC_SOURCES_REL, so a test links it without RemoteControl.
 
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
+
+#include <functional>
 
 namespace CodeWalk {
 
@@ -41,6 +44,16 @@ struct Result {
 // whatever its kind. `verb` names the caller in a refusal.
 Result collect(const QString &rootCanonical, const QJsonArray &paths,
                const Options &opts, const QString &verb);
+
+// ANTS-7443 — the one walk of a directory under a project root, shared by
+// collect(), find_sources and codebase_index. Returns the root-relative paths
+// of the files `keep` accepts, depth first in name order. It never follows a
+// symlink or descends a directory ProjectSettings::isNoiseDir names, and no
+// "./" leads a path, whatever `dir` is. With `limit` >= 0 it stops once that
+// many files are kept.
+using KeepFile = std::function<bool(const QFileInfo &fi, const QString &relPath)>;
+QStringList walkTree(const QString &rootCanonical, const QString &dir, const KeepFile &keep,
+                     int limit = -1);
 
 // The walking verbs' shared arguments: `paths`, `include_tests` and
 // `include_generated`, read from `args` and handed to collect().
