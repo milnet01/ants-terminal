@@ -100,7 +100,12 @@ lane_scrollback() {
     if has "$t" 'SCROLL_1_TOP' && has "$t" 'SCROLL_2_BOT'; then
         pass "scrollback: 300-line history retained (both markers)"
     else
-        fail "scrollback: a boundary marker fell out of history"
+        # ANTS-7122 — name the lost marker and the grid width, so a recurrence
+        # says whether the wait ran out (no BOT) or the window was pre-layout.
+        local miss=""
+        has "$t" 'SCROLL_1_TOP' || miss+=" SCROLL_1_TOP"
+        has "$t" 'SCROLL_2_BOT' || miss+=" SCROLL_2_BOT"
+        fail "scrollback: a boundary marker fell out of history (missing:$miss; grid $(e2e_cols scrollback) cols)"
     fi
 }
 
