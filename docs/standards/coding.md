@@ -401,6 +401,8 @@ Don't:
 - Reference the current task / fix / callers ("used by X", "added
   for Y") — those belong in the commit body. An item ID may label a
   why-comment; it may not be the comment.
+- Point at a line (`see r_segs.c:530`). Lines move and nothing says so; name
+  the symbol.
 - Write multi-line block comments or paragraph docstrings. Banners already
   in a file stay (§ 1.7); a comment you add follows this section.
 
