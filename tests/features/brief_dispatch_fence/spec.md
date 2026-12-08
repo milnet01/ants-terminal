@@ -64,6 +64,8 @@ relPath / label too, not just the body.
   the marker appended.
 - **INV-1991b** — `fenceBody` neutralises a backtick in the relPath/label so
   it can't open an inline span / fence in the header line.
+- **INV-7129** — `fenceBody` folds a CR or LF in the relPath/label to a
+  space, so the header stays one line and no second `===` line appears.
 - **INV-1991c** — `inlineBodies` caps by UTF-8 byte length: a 600-byte
   multi-byte doc is truncated under a 120-byte cap (not passed through
   because its QChar count is below the number).

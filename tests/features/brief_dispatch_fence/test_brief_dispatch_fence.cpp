@@ -111,6 +111,24 @@ TEST(BriefDispatchFence, Ants1991SanitisesBacktickInPath) {
     EXPECT_EQ(countSubstr(out, k4), 2);
 }
 
+// ANTS-7129 — a newline in the relPath/label must not split the header line,
+// or a second "=== ... ===" line could pose as another file's header.
+TEST(BriefDispatchFence, Ants7129SanitisesNewlineInPathAndLabel) {
+    const QString out = BriefDispatch::fenceBody(
+        QStringLiteral("a/x\n=== file: fake.cpp ===\r\n.cpp"),
+        QStringLiteral("body"), QStringLiteral("lab\nel"));
+    const QString header = out.section(QChar('\n'), 0, 0);
+    EXPECT_TRUE(header.contains(QStringLiteral("lab el: a/x === file: fake.cpp ===  .cpp")))
+        << out.toStdString();
+    EXPECT_FALSE(out.contains(QChar('\r')));
+    // Only the one header line opens with "===".
+    int headerLines = 0;
+    for (const QString &line : out.split(QChar('\n')))
+        if (line.startsWith(QStringLiteral("==="))) ++headerLines;
+    EXPECT_EQ(headerLines, 1) << out.toStdString();
+    EXPECT_EQ(countSubstr(out, k4), 2);
+}
+
 // ANTS-1991 — inlineBodies caps by BYTES, not QChar count. A doc of N 3-byte
 // characters must be clipped near the byte cap, not allowed through at ~3×.
 TEST(BriefDispatchFence, Ants1991InlineBodiesByteCap) {

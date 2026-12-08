@@ -76,10 +76,16 @@ QString fenceBody(const QString &relPath, const QString &body,
     // ANTS-1991 — label + relPath are interpolated into the header line above
     // the fence. A backtick in a filename could open an inline code span (or,
     // with enough of them, a fence), corrupting the framing. Neutralise them.
-    QString safeLabel = label;
-    safeLabel.replace(QChar('`'), QChar('\''));
-    QString safeRel = relPath;
-    safeRel.replace(QChar('`'), QChar('\''));
+    // ANTS-7129 — a newline would split the header line, so a second line
+    // could pose as another file's header; fold CR and LF to spaces.
+    const auto headerSafe = [](QString s) {
+        s.replace(QChar('`'), QChar('\''));
+        s.replace(QChar('\r'), QChar(' '));
+        s.replace(QChar('\n'), QChar(' '));
+        return s;
+    };
+    const QString safeLabel = headerSafe(label);
+    const QString safeRel = headerSafe(relPath);
 
     QString out;
     out.reserve(hardened.size() + 128);
