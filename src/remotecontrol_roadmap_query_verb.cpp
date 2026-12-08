@@ -205,8 +205,12 @@ QJsonObject RemoteControl::buildRoadmapBundlesEnvelope(
     // tokens OR a shared lane). Overlap-coefficient + the absolute-count
     // escape replace the union-penalising Jaccard; the lane assist catches
     // same-lane items that share exactly 2 topic words in long headlines.
-    QVector<int> parent(activeTotal);
-    for (int i = 0; i < activeTotal; ++i) parent[i] = i;
+    // ANTS-7185 — appended, not sized: GCC 11 cannot prove an int count
+    // non-negative, and the value-initialising QVector(n) then warns of a
+    // memset beyond any object under the Qt 6.2 floor build.
+    QVector<int> parent;
+    parent.reserve(activeTotal);
+    for (int i = 0; i < activeTotal; ++i) parent.append(i);
     auto findRoot = [&parent](int x) {
         while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; }
         return x;
