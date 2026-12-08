@@ -54,6 +54,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`comment_claims` reads every shader-stage file, and Kotlin script, Scala and PHP files, using the same file-type lists `file_outline` uses.** (ANTS-7443)
+
 - **find_definition's and find_caller's descriptions name every language they read: C++, Python, Lua, Shell, GLSL, CMake, NASM and YAML.** (ANTS-7156)
 
 - **The README gives the connect command for every way of installing Ants, says to type /mcp inside a running Claude Code session after an update, and shows how to check for and replace the old mcp-bridge.py connector.** (ANTS-7499)

@@ -54,27 +54,26 @@ bool attributes(QString between) {
 
 enum class Family { None, CLike, Hash, Lua, Asm };
 
+// ANTS-7443 (F437) — suffixes FileOutline already classifies come from its
+// lists; the sets here hold only what FileOutline does not read. Hash is asked
+// first: FileOutline's brace family includes Ruby, whose comments are `#`.
 Family familyOf(const QString &fileName) {
     if (fileName == QLatin1String("CMakeLists.txt") || fileName == QLatin1String("Makefile"))
         return Family::Hash;
-    static const QSet<QString> kC = {
-        QStringLiteral("c"), QStringLiteral("cc"), QStringLiteral("cpp"), QStringLiteral("cxx"),
-        QStringLiteral("h"), QStringLiteral("hh"), QStringLiteral("hpp"), QStringLiteral("hxx"),
-        QStringLiteral("java"), QStringLiteral("js"), QStringLiteral("ts"), QStringLiteral("go"),
-        QStringLiteral("rs"), QStringLiteral("kt"), QStringLiteral("swift"), QStringLiteral("cs"),
-        QStringLiteral("glsl"), QStringLiteral("vert"), QStringLiteral("frag"), QStringLiteral("comp"),
+    static const QSet<QString> kOtherC = {
         QStringLiteral("qml"), QStringLiteral("m"), QStringLiteral("mm"), QStringLiteral("zig"),
-        QStringLiteral("tsx"), QStringLiteral("jsx"), QStringLiteral("mjs"), QStringLiteral("cjs"),
-        QStringLiteral("jsonc"), QStringLiteral("json5"),   // ANTS-6909 — JSON with comments
-        QStringLiteral("uc"), QStringLiteral("vsh"), QStringLiteral("fsh")};
-    static const QSet<QString> kHash = {
-        QStringLiteral("py"), QStringLiteral("sh"), QStringLiteral("bash"), QStringLiteral("cmake"),
-        QStringLiteral("yml"), QStringLiteral("yaml"), QStringLiteral("toml"), QStringLiteral("rb"),
+        QStringLiteral("jsonc"), QStringLiteral("json5")};   // ANTS-6909 — JSON with comments
+    static const QSet<QString> kOtherHash = {
+        QStringLiteral("py"), QStringLiteral("toml"), QStringLiteral("rb"),
         QStringLiteral("pl"), QStringLiteral("r"), QStringLiteral("nix"),
         QStringLiteral("fish"), QStringLiteral("zsh"), QStringLiteral("ksh")};
     const QString s = QFileInfo(fileName).suffix().toLower();
-    if (kC.contains(s)) return Family::CLike;
-    if (kHash.contains(s)) return Family::Hash;
+    if (kOtherHash.contains(s) || FileOutline::isShExt(s) || FileOutline::isCmakeExt(s)
+        || FileOutline::isYamlExt(s))
+        return Family::Hash;
+    if (kOtherC.contains(s) || FileOutline::isCFamilyExt(s) || FileOutline::isGlslExt(s)
+        || FileOutline::isGenericExt(s))
+        return Family::CLike;
     if (s == QLatin1String("lua")) return Family::Lua;
     if (FileOutline::isAsmExt(s)) return Family::Asm;   // ANTS-6801
     return Family::None;

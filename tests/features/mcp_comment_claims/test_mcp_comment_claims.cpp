@@ -4,6 +4,7 @@
 #include "../../_support/srcgrep.h"
 
 #include "commentclaims.h"
+#include "fileoutline.h"
 
 #include <QDir>
 #include <QFile>
@@ -343,6 +344,32 @@ TEST(CommentClaims, Inv11MoreSlashCommentSuffixes) {
         EXPECT_TRUE(t.contains(ticket)) << ticket.toStdString() << "\n"
                                         << QJsonDocument(r).toJson().constData();
     EXPECT_FALSE(t.contains(QStringLiteral("ANTS-660")));
+}
+
+// ANTS-7443 (F437) — the comment scanner takes its C-family suffixes from
+// FileOutline's lists, so every suffix those lists know is read here too.
+TEST(CommentClaims, Inv13SharedSuffixListsReachTheScanner) {
+    std::unique_ptr<QTemporaryDir> dir(fixture());
+    QStringList suffixes = FileOutline::glslExtensions();
+    suffixes << QStringLiteral("kts") << QStringLiteral("scala") << QStringLiteral("sc")
+             << QStringLiteral("php");
+    int id = 7000;
+    QStringList expected;
+    QJsonArray paths;
+    for (const QString &s : std::as_const(suffixes)) {
+        const QString ticket = QStringLiteral("ANTS-%1").arg(id++);
+        const QString rel = QStringLiteral("src/m.%1").arg(s);
+        writeFile(dir->filePath(rel), QStringLiteral("// %1\n").arg(ticket).toUtf8());
+        paths.append(rel);
+        expected.append(ticket);
+    }
+    const QJsonObject r = call(*dir, {{QStringLiteral("paths"), paths}});
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << QJsonDocument(r).toJson().constData();
+
+    const QStringList t = quotes(rows(r, "findings", QStringLiteral("unknown_ticket")));
+    for (const QString &ticket : expected)
+        EXPECT_TRUE(t.contains(ticket)) << ticket.toStdString() << "\n"
+                                        << QJsonDocument(r).toJson().constData();
 }
 
 // ANTS-6909 — JSON with comments (Cloudflare's wrangler.jsonc), named in
