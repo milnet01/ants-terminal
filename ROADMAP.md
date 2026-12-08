@@ -94902,11 +94902,12 @@ measured Ants adding about 5,250 tokens to every request.
   Source: album-builder-feedback-2026-11-18 (ANTS-6834 second remedy).
   Lanes: docengines.
 
-- 📋 [ANTS-7159] **git_state's description names rename_sweep's timed_out and hint fields.**
+- ✅ [ANTS-7159] **git_state's description names rename_sweep's timed_out and hint fields.**
   Found fixing ANTS-6835 (2026-11-30). The descriptor in
   src/claudeintegration_docs.cpp lists truncated but not timed_out or
   hint. Mind the 140-char arg cap and McpEagerLoad.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (2a1c030fc).
   **Layman:** The rename-sweep tool's description does not yet mention the two fields it now returns when it runs out of time.
   Kind: doc-fix.
   Source: self-found-2026-11-30 (ANTS-6835 fix).
@@ -102404,9 +102405,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: enhancement.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7128] **Escape or fence the lane name in the indie-review synthesis prompt's ## Lane: heading.**
+- ✅ [ANTS-7128] **Escape or fence the lane name in the indie-review synthesis prompt's ## Lane: heading.**
   Found by the ANTS-7008 helper. renderSynthesisPrompt (src/indiereviewengine.cpp) appends "## Lane: " + ln raw; only the tag attribute copy is escaped. A lane name with a newline could forge a line in the synthesis prompt.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (5e139dff1).
   **Layman:** A review lane's name cannot pose as instructions in the review summary prompt.
   Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
@@ -102494,9 +102496,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7139] **focused_test reports ctest_missing or runner_missing when ants-mcpd runs in a Flatpak and the host lacks the runner.**
+- ✅ [ANTS-7139] **focused_test reports ctest_missing or runner_missing when ants-mcpd runs in a Flatpak and the host lacks the runner.**
   Found by the ANTS-7028 helper. runFocused (src/remotecontrol_state.cpp) has git_state's old gap: a runner missing on the host shows as ctest_failed or runner_failed. Use HostExec::hostStartFailed.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (e78c14b82).
   **Layman:** The test runner says plainly when a tool is missing inside the Flatpak build.
   Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
@@ -102514,16 +102517,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7142] **The tree_watcher spec names the bundle the tests build in.**
+- ✅ [ANTS-7142] **The tree_watcher spec names the bundle the tests build in.**
   tests/features/tree_watcher/spec.md § Pass / fail says test_core; build_target_for puts test_tree_watcher.cpp in test_dialogs.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (fcc13a348).
   **Layman:** A test document names the right build.
   Kind: doc-fix.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7143] **ConfigWriteLock reports a lock file it could not open apart from a lock held past the wait.**
+- ✅ [ANTS-7143] **ConfigWriteLock reports a lock file it could not open apart from a lock held past the wait.**
   Found by the ANTS-7018 helper. acquired() is false in both cases, so since ANTS-7018 an unopenable debug.log.lock is treated as busy: logging continues past the cap and retries every 10 s instead of stopping.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (349d73f03).
   **Layman:** The app can tell a broken lock file from a busy one.
   Kind: fix.
   Source: session-356 helper follow-ups 2026-11-29.
@@ -102537,9 +102542,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: investigate.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7145] **The spec_log tool description names paragraph loop-log rows.**
+- ✅ [ANTS-7145] **The spec_log tool description names paragraph loop-log rows.**
   Found by the ANTS-7022 helper: the description in src/claudeintegration_orientation.cpp names heading rows but not paragraph rows (140-char cap; run McpEagerLoad).
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (2a1c030fc).
   **Layman:** A tool's help text lists every row style it writes.
   Kind: doc-fix.
   Source: session-356 helper follow-ups 2026-11-29.
@@ -102552,9 +102558,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: security.
   Source: session-357 helper follow-ups 2026-11-30.
 
-- 📋 [ANTS-7147] **A key-block marker in inline code on a cut or oversized line counts as a marker in read_region and read_log.**
+- ✅ [ANTS-7147] **A key-block marker in inline code on a cut or oversized line counts as a marker in read_region and read_log.**
   Found by the ANTS-7138 helper. CutMarkers and PieceMarkers collect bare marker text and drop the backticks, so ANTS-7138's inline-code rule does not reach a line longer than the read keeps. A quoted BEGIN over-redacts; a quoted END inside a real block closes it early.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (6d4589615).
   **Layman:** Quoted key markers on very long lines are treated the same as on short ones.
   Kind: fix.
   Source: session-357 helper follow-ups 2026-11-30.
@@ -102587,13 +102594,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: investigate.
   Source: session-357 helper follow-ups 2026-11-30.
 
-- 📋 [ANTS-7152] **Cap read_log's PieceMarkers so an oversized line packed with key markers stays bounded.**
+- ✅ [ANTS-7152] **Cap read_log's PieceMarkers so an oversized line packed with key markers stays bounded.**
   From ANTS-7146. PieceMarkers keeps every marker of an oversized line; CutMarkers in read_region keeps only the first BEGIN and the latest marker (ANTS-7137, ANTS-7146). The same two answer PemTracker.
   full-review-2026-12-03: LD710 + LD740 — src/readlog.cpp:148-163 —
   PieceMarkers::feed keeps every key marker of an oversized line,
   unbounded, so read_log memory grows with the line size (ANTS-7137
   bounded only read_region) (still holds at 6e46ef65).
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (6d4589615).
   **Layman:** Reading a strange very long log line cannot use a lot of memory.
   Kind: fix.
   Source: session-357 helper follow-ups 2026-11-30.
@@ -102605,13 +102613,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: session-357 helper follow-ups 2026-11-30.
 
-- 📋 [ANTS-7165] **spec_conformance's detail text names its four candidate kinds, and the ANTS-4108 spec drops its stale fixture counts.**
+- ✅ [ANTS-7165] **spec_conformance's detail text names its four candidate kinds, and the ANTS-4108 spec drops its stale fixture counts.**
   Found building ANTS-6652 row 375 (2026-11-30): the verb's detail in
   src/claudeintegration_docs.cpp names only the fence-with-no-table
   candidate, so unterminated_fence is learnt from the envelope alone.
   ANTS-4108 § 2.7's "engine lane, 10 fixtures" and "verb lane, 3
   fixtures" are stale counts. Mind McpEagerLoad on the detail edit.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (2a1c030fc).
   **Layman:** The help text for the spec-checking tool does not list the kinds of warning it can give, and its design document counts tests that have since grown.
   Kind: doc-fix.
   Source: self-found-2026-11-30 (ANTS-6652 fix).
@@ -102661,13 +102670,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6254 split).
   Lanes: mcp-review-verbs.
 
-- 📋 [ANTS-7171] **doc_integrity resolves a link that carries a title, [t](x.md "T"), instead of reporting it broken.**
+- ✅ [ANTS-7171] **doc_integrity resolves a link that carries a title, [t](x.md "T"), instead of reporting it broken.**
   2026-11-06 review row 369 (docintegrity.cpp linkRe). linkRe keeps the
   whole bracket contents, so the title becomes part of the target path
   and the link is reported broken. Fix: strip a CommonMark link title
   before resolving.
   Hot reload: ants-mcpd rebuild; clients see it on reconnect.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (97a2019a6).
   **Layman:** The document checker calls a working link broken when the link has a hover title.
   Kind: fix.
   Source: self-found-2026-11-30 (ANTS-6275 pass).
@@ -102750,7 +102760,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6773/6775/6794 pass).
   Lanes: specs.
 
-- 📋 [ANTS-7179] **roadmap_log create_section refuses a before_section it does not read, instead of ignoring it.**
+- ✅ [ANTS-7179] **roadmap_log create_section refuses a before_section it does not read, instead of ignoring it.**
   before_section is a roadmap_log argument for move_section only, but
   create_section accepts it silently: with a version title the section
   is placed by version, not where the caller asked; otherwise the call
@@ -102758,12 +102768,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   before_section (or accept it, as move_section does; decide first).
   Hot reload: ants-mcpd rebuild; clients see it on reconnect.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Shipped by ANTS-6995 (da264632, 2026-12-02): create_section now reads
+  before_section and places the section before it, so nothing is
+  ignored. Checked 2026-12-08 in cmdRoadmapLogCreateSection.
   **Layman:** One roadmap command quietly ignores an option the caller gave it.
   Kind: fix.
   Source: self-found-2026-11-30 (ANTS-6817 check).
   Lanes: mcp-roadmap-batch.
 
-- 📋 [ANTS-7180] **AI Insert Cmd offers nothing when the reply ends with a lone, unclosed code fence.**
+- ✅ [ANTS-7180] **AI Insert Cmd offers nothing when the reply ends with a lone, unclosed code fence.**
   After ANTS-6830 an empty fenced block yields an empty command, but a
   reply with only an opening fence ("Run this:\n```") finds no pair, so
   extractAndSanitizeCommand falls back to the last line and offers ```.
@@ -102771,6 +102784,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Hot reload: terminal relaunch; the AI dialog runs in the terminal
   process.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (06286c1b7).
   **Layman:** Asking the AI for a command can still offer three backticks when its reply breaks off mid-code-box.
   Kind: fix.
   Source: self-found-2026-11-30 (ANTS-6830 fix).
