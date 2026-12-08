@@ -81263,6 +81263,9 @@ against current source before filing.
   2026-12-08: move the keys in the terminal via a new ants-mcpd ->
   terminal JSON-RPC method beside ants/verifyTrustPrompt; keys
   claude.tokens_saved_by_project and roadmap_view_state.
+  Spec gated 2026-12-08 (review-contract, 2 loops, cap reached): 11
+  verified, 11 fixed, 0 deferred. Status accepted; ready to build. Log:
+  docs/reviews/ANTS-7887-reroot-config-move-loop-log.md.
   **Layman:** After a folder move, the terminal's saved stats and roadmap window state follow the project.
   Kind: enhancement.
   Source: sculta-2b session request 2026-12-08.

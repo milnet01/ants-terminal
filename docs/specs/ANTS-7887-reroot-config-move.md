@@ -1,7 +1,7 @@
 <!-- ants-spec-format: 1 -->
 # ANTS-7887 — a rerooted project's saved terminal state follows it
 
-**Status:** spec draft (2026-12-08).
+**Status:** accepted (2026-12-08).
 **Kind:** enhancement.
 **Source:** ROADMAP ANTS-7887 (sculta-2b session request 2026-12-08; audit
 trust left behind by the user 2026-12-08; the request-file route (§ 6) and
