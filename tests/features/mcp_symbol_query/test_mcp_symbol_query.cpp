@@ -2069,3 +2069,50 @@ TEST(McpSymbolQuery, Ants7443LanguageFamiliesAreListedOnce) {
     EXPECT_FALSE(text.contains(QStringLiteral("if (s == QLatin1String(\"cpp\"))")))
         << "parseLang() lists the families";
 }
+
+// ANTS-7248 — a C++ declaration whose parameter list spans several lines is
+// a declaration: its kind is read after the list closes, not on the line
+// that names it. The middle line's nested `(int)` must not close the list
+// early, and a list that never closes still yields the one row it did.
+TEST(SymbolQueryCppForms, Ants7248MultiLineParameterListKind) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    writeFile(root, QStringLiteral("src/usage.h"),
+              QStringLiteral("QJsonObject overlaySessionOnReply(const QJsonObject &reply,\n"
+                             "                                  std::function<void(int)> cb,\n"
+                             "                                  int depth);\n"));
+    writeFile(root, QStringLiteral("src/usage.cpp"),
+              QStringLiteral("QJsonObject overlaySessionOnReply(const QJsonObject &reply,\n"
+                             "                                  std::function<void(int)> cb,\n"
+                             "                                  int depth)\n"
+                             "{\n"
+                             "    return reply;\n"
+                             "}\n"));
+    QString unclosed = QStringLiteral("void neverClosed(int a,\n");
+    for (int i = 0; i < 20; ++i) unclosed += QStringLiteral("    int b%1,\n").arg(i);
+    writeFile(root, QStringLiteral("src/odd.cpp"), unclosed);
+
+    SymbolQuery::Options o;
+    const auto single = SymbolQuery::findDefinition(
+        root, QStringLiteral("overlaySessionOnReply"), o);
+    const auto batch = SymbolQuery::findDefinitions(
+        root, {QStringLiteral("overlaySessionOnReply")}, o)
+        .value(QStringLiteral("overlaySessionOnReply"));
+    for (const auto *r : {&single, &batch}) {
+        EXPECT_TRUE(hasDef(*r, QStringLiteral("src/usage.h"),
+                           QStringLiteral("declaration")))
+            << "a prototype whose `);` is two lines down is a declaration";
+        EXPECT_TRUE(hasDef(*r, QStringLiteral("src/usage.cpp"),
+                           QStringLiteral("definition")))
+            << "the body two lines down is still a definition";
+        EXPECT_EQ(r->definitionsTotal, 2) << "one row per file";
+        for (const auto &d : r->definitions)
+            EXPECT_EQ(d.line, 1) << "the row names the line holding the name";
+    }
+
+    const auto never = SymbolQuery::findDefinition(
+        root, QStringLiteral("neverClosed"), o);
+    EXPECT_EQ(never.definitionsTotal, 1)
+        << "a list that never closes still reports its row";
+}

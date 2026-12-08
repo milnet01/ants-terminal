@@ -366,6 +366,11 @@ for security-relevant changes.
 
 ### Fixed
 
+- **find_definition reads a C++ declaration that wraps over several lines as a declaration** (ANTS-7248)
+  A header prototype whose parameter list runs onto later lines is now
+  labelled `declaration`, not `definition`; its kind is read where the
+  list closes. The row still points at the line holding the name.
+
 - **The debt sweep's QString-idiom fix no longer rewrites the text of a // comment on the same line (ANTS-7283).**
 
 - **The Welcome dialog no longer reports shell integration as installed when its key file is corrupt (ANTS-7295).**

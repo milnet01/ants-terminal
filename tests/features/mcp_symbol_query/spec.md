@@ -12,7 +12,9 @@ source tree spanning C++, Python, Lua, Shell):
    before declaration, with `kind` per ANTS-1303 INV-8 — a line ending
    in `;` that opens no body is a `declaration`. A brace opens a body
    only after a parameter list, a capture list or a class-key, so
-   `QTimer *m_t{nullptr};` is a declaration (ANTS-4821).
+   `QTimer *m_t{nullptr};` is a declaration (ANTS-4821). A parameter
+   list left open on the matched line is read where it closes, and the
+   row still names the matched line (ANTS-7248).
 1a. (ANTS-3680) `findDefinitions` answers N needles in one walk and
     returns exactly what N `findDefinition` calls return, including
     `fileStemHint`, per-needle caps and `bad_args` on an invalid needle.

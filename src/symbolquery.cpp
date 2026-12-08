@@ -130,6 +130,17 @@ bool endsWithCaptureList(const QString &head) {
     return false;
 }
 
+// ANTS-7248 — `(` minus `)` in a line of code: above zero, a parameter list
+// is still open at its end.
+int parenDepth(const QString &code) {
+    int depth = 0;
+    for (const QChar c : code) {
+        if (c == QLatin1Char('(')) ++depth;
+        else if (c == QLatin1Char(')')) --depth;
+    }
+    return depth;
+}
+
 // A line is a DECLARATION when it ends in `;` and opens no body. ANTS-4358
 // found the first half of the brace edge: `static const auto f = [](int n) {
 // … };` ends in `;` and is a definition, and so is a one-line `struct Foo {
@@ -759,10 +770,11 @@ bool isPyDefOrClass(const QString &trimmed) {
 // Record one definition or declaration row. `trimmed` is the signature as
 // reported; its shape decides the C++ kind. `local` — the line starts inside
 // a function body or a parameter list (CppScope), so the row is tagged
-// `local` and ranks after every definition.
+// `local` and ranks after every definition. `kindText`, when given, decides
+// the C++ kind in place of `trimmed` (ANTS-7248).
 void recordDef(ScanState &st, const Anchors &an, const QString &rel,
                const QString &trimmed, int lineNo, bool local = false,
-               bool enumerator = false) {
+               bool enumerator = false, const QString &kindText = QString()) {
     ++st.defsTotal;
     QString kind = QStringLiteral("definition");
     if (enumerator) {
@@ -774,7 +786,7 @@ void recordDef(ScanState &st, const Anchors &an, const QString &rel,
             kind = QStringLiteral("namespace");
         } else if (local && !isLambdaDef(trimmed)) {
             kind = QStringLiteral("local");
-        } else if (looksLikeDeclaration(trimmed)) {
+        } else if (looksLikeDeclaration(kindText.isEmpty() ? trimmed : kindText)) {
             kind = QStringLiteral("declaration");
         }
     } else if (an.pyKind && local && !isPyDefOrClass(trimmed)) {
@@ -803,7 +815,8 @@ void matchLine(ScanState &st, const Anchors &an, const QString &rel,
                const QString &line, const QString &thisLine,
                const QString &prevLine, int lineNo,
                bool *splitName = nullptr, bool localScope = false,
-               bool inEnum = false, const QString *callText = nullptr) {
+               bool inEnum = false, const QString *callText = nullptr,
+               QString *openSig = nullptr) {
     bool isDef = false;
     for (const QRegularExpression &re : an.def) {
         if (re.match(line).hasMatch()) { isDef = true; break; }
@@ -837,9 +850,15 @@ void matchLine(ScanState &st, const Anchors &an, const QString &rel,
         // A wrapped match reports BOTH lines, so the signature carries the
         // return type the query was really about. `line` still names where
         // the symbol is, which is what a reader jumps to.
-        recordDef(st, an, rel,
-                  isWrapped ? prevLine + QLatin1Char(' ') + thisLine : thisLine,
-                  lineNo, localScope, isEnumerator);
+        const QString sig =
+            isWrapped ? prevLine + QLatin1Char(' ') + thisLine : thisLine;
+        // ANTS-7248 — a C++ parameter list still open at the end of the line
+        // decides its kind where it closes, which only scanFile can see.
+        if (openSig && an.cppKind && !isEnumerator
+            && parenDepth(codeWithoutComments(thisLine)) > 0)
+            *openSig = sig;
+        else
+            recordDef(st, an, rel, sig, lineNo, localScope, isEnumerator);
     }
 
     // ANTS-4828 — the name alone under a return type may begin a signature
@@ -881,9 +900,32 @@ void scanFile(ScanState &st, const QFileInfo &fi, Lang lang) {
     QString prevLine;   // ANTS-4603 — previous line, trimmed; "" at file start
     // ANTS-4828 — split signatures waiting for their parameter list. `slot`
     // is the batch needle, or -1 on the single-symbol path.
-    struct Pending { int slot; int line; int span; QString sig; bool open; bool local; };
+    // ANTS-7248 — a `deferred` entry is a definition row already matched,
+    // whose parameter list was still open: `kindText` gathers the code of
+    // the list until `depth` closes it. Its row is recorded however the
+    // wait ends.
+    struct Pending {
+        int slot; int line; int span; QString sig; bool open; bool local;
+        int depth = 0; QString kindText; bool deferred = false;
+    };
     QList<Pending> pending;
     constexpr int kMaxSplitLines = 16;
+    const auto recordPending = [&](const Pending &p) {
+        ScanState &target = p.slot < 0 ? st : (*st.batch)[p.slot];
+        if (target.collectDefs)
+            recordDef(target, target.anchors[langOrd], rel, p.sig, p.line,
+                      p.local, false, p.kindText);
+    };
+    const auto flushDeferred = [&] {
+        for (const Pending &p : std::as_const(pending))
+            if (p.deferred) recordPending(p);
+        pending.clear();
+    };
+    const auto openPending = [](int slot, int at, const QString &sig,
+                                bool local, const QString &line) {
+        const QString code = codeWithoutComments(line).trimmed();
+        return Pending{slot, at, 0, sig, true, local, parenDepth(code), code, true};
+    };
     // ANTS-5313 — keyed on the language, not on `an.cppKind`: in batch mode
     // this walk state builds no anchors of its own.
     const bool trackScope = lang == Lang::Cpp || lang == Lang::Glsl;
@@ -911,7 +953,7 @@ void scanFile(ScanState &st, const QFileInfo &fi, Lang lang) {
             // would let a return type license a qualified call two lines
             // below, across text nothing looked at.
             prevLine.clear();
-            pending.clear();   // nothing may join across an unread line
+            flushDeferred();   // nothing may join across an unread line
             continue;                              // backtracking guard
         }
         const QString line = QString::fromUtf8(raw);
@@ -921,22 +963,25 @@ void scanFile(ScanState &st, const QFileInfo &fi, Lang lang) {
         const bool inEnum = trackScope && scope.inEnum();
 
         // ANTS-4828 — resolve split signatures. The line after the name must
-        // open the parameter list with `(`; lines then join until one holds
-        // `)`, so the joined text ends as a prototype (`);`) or a definition.
+        // open the parameter list with `(`; lines then join until its
+        // parentheses balance, so the joined text ends as a prototype (`);`)
+        // or a definition.
         // Anything else means the name was not a signature.
         for (qsizetype k = 0; k < pending.size();) {
             Pending &p = pending[k];
             if ((!p.open && !thisLine.startsWith(QLatin1Char('(')))
                 || ++p.span > kMaxSplitLines) {
+                if (p.deferred) recordPending(p);
                 pending.removeAt(k);
                 continue;
             }
             p.open = true;
-            p.sig += QLatin1Char(' ') + thisLine;
-            if (!thisLine.contains(QLatin1Char(')'))) { ++k; continue; }
-            ScanState &target = p.slot < 0 ? st : (*st.batch)[p.slot];
-            if (target.collectDefs)
-                recordDef(target, target.anchors[langOrd], rel, p.sig, p.line, p.local);
+            const QString code = codeWithoutComments(thisLine).trimmed();
+            p.depth += parenDepth(code);
+            if (p.deferred) p.kindText += QLatin1Char(' ') + code;
+            else p.sig += QLatin1Char(' ') + thisLine;
+            if (p.depth > 0) { ++k; continue; }
+            recordPending(p);
             pending.removeAt(k);
         }
 
@@ -959,17 +1004,20 @@ void scanFile(ScanState &st, const QFileInfo &fi, Lang lang) {
             for (const int idx : hits) {
                 ScanState &sl = (*st.batch)[idx];
                 bool split = false;
+                QString openSig;
                 const int defsBefore = sl.defsTotal;
                 matchLine(sl, sl.anchors[langOrd], rel, line, thisLine,
-                          prevLine, lineNo, &split, local, inEnum);
+                          prevLine, lineNo, &split, local, inEnum, nullptr, &openSig);
+                if (!openSig.isEmpty())
+                    pending.append(openPending(idx, lineNo, openSig, local, thisLine));
                 if (st.recordUse && !sl.firstUse && sl.defsTotal == defsBefore
-                    && codeHits.contains(idx))
+                    && openSig.isEmpty() && codeHits.contains(idx))
                     sl.firstUse = CallMatch{rel, lineNo, thisLine,
                                             QString::fromLatin1(langStr(lang))};
                 if (split)
                     pending.append({idx, lineNo, 0,
                                     prevLine + QLatin1Char(' ') + thisLine,
-                                    false, local});
+                                    false, local, 0, QString(), false});
             }
         } else {
             // ANTS-7157 — strip every line, hit or not, as above.
@@ -977,17 +1025,22 @@ void scanFile(ScanState &st, const QFileInfo &fi, Lang lang) {
                 st.collectCalls ? commentsBlanked.strip(line) : QString();
             if (st.symbol.isEmpty() || line.contains(st.symbol)) {
                 bool split = false;
+                QString openSig;
                 matchLine(st, an, rel, line, thisLine, prevLine, lineNo, &split, local,
-                          inEnum, st.collectCalls ? &callText : nullptr);
+                          inEnum, st.collectCalls ? &callText : nullptr, &openSig);
+                if (!openSig.isEmpty())
+                    pending.append(openPending(-1, lineNo, openSig, local, thisLine));
                 if (split)
                     pending.append({-1, lineNo, 0,
-                                    prevLine + QLatin1Char(' ') + thisLine, false, local});
+                                    prevLine + QLatin1Char(' ') + thisLine, false, local,
+                                    0, QString(), false});
             }
         }
 
         if (trackScope) scope.consume(line);
         prevLine = thisLine;
     }
+    flushDeferred();   // ANTS-7248 — a list the file never closed
     f.close();
 }
 
