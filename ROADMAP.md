@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7887 -->
+<!-- ants-roadmap-id-high-water: ANTS=7888 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -81262,6 +81262,22 @@ against current source before filing.
   Source: sculta-2b session request 2026-12-08.
   Lanes: roadmapstore.
 
+- 📋 [ANTS-7888] **A renamed project's old export_slug still delivers mail to it (slug alias table, store schema 5 to 6).**
+  Follow-up to ANTS-7886: op:"rename" leaves the old slug unknown, so
+  mail to "forma" refuses unknown_project. Needs a slug-alias table:
+  a kSchemaVersion bump (5 to 6), which locks the running terminal
+  (schema 5) out of the store until it is relaunched.
+  User decision 2026-12-08: build and test it on a branch now; merge
+  and go live only at the user's next terminal relaunch.
+  Schema change, so spec-format § 1 applies: spec it (amend ANTS-3756
+  or a new spec) and gate it with review-contract before building.
+  Build in a worktree with its own build dir; never rebuild the live
+  build/ants-mcpd from the branch. Backfill: forma -> sculta.
+  **Layman:** Messages sent to a project's old inbox name still reach it after a rename.
+  Kind: feature.
+  Source: sculta-2b session request 2026-12-08; user decision 2026-12-08.
+  Lanes: roadmapstore.
+
 ### 🔌 Ants-MCP feedback from CC sessions — 2026-08-03 triage
 
 Seven findings from three sessions: finbreak (1), DOOM Ants (3), Vestige (3).
@@ -102329,7 +102345,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: security.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7126] **Fold read_log's PieceMarkers and read_region's CutMarkers into one shared helper.**
+- ✅ [ANTS-7126] **Fold read_log's PieceMarkers and read_region's CutMarkers into one shared helper.**
   Found by the ANTS-7017 helper: CutMarkers (src/readregion.cpp) nearly duplicates PieceMarkers (src/readlog.cpp).
   full-review-2026-12-03 (HEAD 6e46ef65): still holds — F453 —
   src/readregion.cpp:684 — This class has a twin, `PieceMarkers` in
@@ -102348,6 +102364,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   the same `openMarker` code, and comments show past fixes had to be made
   in both places: the readlog.cpp:142-147 c.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (3ed9a071b) with ANTS-7148: both trackers feed
+  SecretRedact::KeyMarkerScanner.
   **Layman:** Two copies of the same code become one.
   Kind: refactor.
   Source: session-356 helper follow-ups 2026-11-29.
@@ -102513,9 +102531,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: session-357 helper follow-ups 2026-11-30.
 
-- 📋 [ANTS-7148] **read_region's CutMarkers and read_log's PieceMarkers share one key-marker scanner.**
+- ✅ [ANTS-7148] **read_region's CutMarkers and read_log's PieceMarkers share one key-marker scanner.**
   Found by the ANTS-7136 helper. openMarker and the marker regex now exist in both src/readregion.cpp and src/readlog.cpp.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 2026-12-08 (3ed9a071b): SecretRedact::KeyMarkerScanner in
+  src/secretredact.h; CutMarkers and PieceMarkers keep only their keep
+  policy.
   **Layman:** One copy of the key-marker reader instead of two.
   Kind: refactor.
   Source: session-357 helper follow-ups 2026-11-30.
@@ -108909,7 +108930,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7442] **Split find_sources and duplicate_blocks run functions, share the refusal and int-arg helpers, and clear dead stores.**
+- ✅ [ANTS-7442] **Split find_sources and duplicate_blocks run functions, share the refusal and int-arg helpers, and clear dead stores.**
   Review type: Debt.
   Area: findsources, duplicateblocks, functionsizes, commentclaims,
   sourcescrapes, codebaseindex, docsindex; problem type: oversized code
@@ -108939,6 +108960,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   refusal tests stay green; a source-scrape test shows the hand-built
   refusal and int-check copies are gone; clang-tidy no longer reports
   B043/B044.
+  Shipped 2026-12-08: F441+F442 in d0c099b90 (mcp::refusal,
+  mcp::boundedInt; duplicate_blocks now refuses a non-integer
+  min_lines/top, red then green); F444, F445, F446, B043/B044 in
+  c1114f3da (byte-identical before/after output).
   **Layman:** Some long functions do too many jobs, and the same error-reply and number-check code is copied in four tools. Splitting and sharing makes them easier to change safely.
   Kind: refactor.
   Source: full-review-2026-12-03.
