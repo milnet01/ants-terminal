@@ -602,7 +602,9 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "Run a spec's own regex patterns against the `| input | expected |` "
                     "table beside them, instead of reading them. Three buckets: a row "
                     "whose actual result differs from `expected` is a FINDING; a "
-                    "```regex fence with no table beside it is a CANDIDATE; a per-case "
+                    "CANDIDATE has a `kind`: pattern_without_expectation (a "
+                    "```regex fence with no table beside it), engine_not_declared, "
+                    "unterminated_fence or malformed_expectation_cell; a per-case "
                     "timing is an OBSERVATION (which is what catches a fixture that "
                     "returns before the pattern under test ever runs). Executes "
                     "PATTERNS ONLY — never fenced code, so nothing it runs can reach "
@@ -2108,7 +2110,9 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "op=\"rename_sweep\" lists hits[{path, line, text}] where "
                     "`old` still appears as a whole word in tracked files, at "
                     "range's last commit or in the working tree; with no path "
-                    "it skips linguist-vendored files (ANTS-7160).");
+                    "it skips linguist-vendored files (ANTS-7160). A sweep that "
+                    "outruns git's wall budget sets truncated, timed_out and a "
+                    "hint saying how to narrow it.");
                 gsTool["selection_hint"] = QStringLiteral(
                     "Use for git status/log/diff in one structured "
                     "call (vs three Bash invocations). Pairs with "

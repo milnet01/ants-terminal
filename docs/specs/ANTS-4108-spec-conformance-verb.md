@@ -399,8 +399,8 @@ fine and was wrong, which is the exact class § 1 is about.)*
 | `src/remotecontrol_docs.cpp` | `cmdSpecConformance` handler |
 | `src/claudeintegration.cpp` | `tools/list` schema + `tools/call` dispatch |
 | `src/mainwindow.cpp` | provider lambda (`rcDelegate`, which forwards the whole arg object — no per-verb allowlist to drop `max_cases` through, the ANTS-3420 class) |
-| `tests/features/spec_conformance/` | engine lane, 10 fixtures |
-| `tests/features/spec_conformance_verb/` | verb lane, 3 fixtures |
+| `tests/features/spec_conformance/` | engine lane |
+| `tests/features/spec_conformance_verb/` | verb lane |
 
 ### 2.8 Caps and the trust boundary
 
