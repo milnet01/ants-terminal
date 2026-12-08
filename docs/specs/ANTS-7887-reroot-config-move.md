@@ -1,0 +1,250 @@
+<!-- ants-spec-format: 1 -->
+# ANTS-7887 — a rerooted project's saved terminal state follows it
+
+**Status:** spec draft (2026-12-08).
+**Kind:** enhancement.
+**Source:** ROADMAP ANTS-7887 (sculta-2b session request 2026-12-08; audit
+trust left behind by the user 2026-12-08; the request-file route (§ 6) and
+"the moved entry wins" (§ 2.3) are the author's calls, session 413).
+**Pairs with:** ANTS-3857 (`roadmap_migrate op:"reroot"`, which this
+extends), ANTS-3579 (the per-project token buckets it moves), ANTS-5311 (the
+dropped-file shape it copies).
+
+**Layman:** After a project folder moves, the terminal's saved token stats and
+Roadmap window layout move with it.
+
+## 1. Problem
+
+*Present tense describes the code before this change.*
+
+`RoadmapMigrateVerb::reroot()` moves a project's store row to a new root
+with `RoadmapStore::setProjectRoot()` and nothing else. config.json keeps two
+maps keyed by the old path:
+
+1. **`claude.tokens_saved_by_project`** (ANTS-3579), keyed by the canonical
+   project root. The status bar's "This project" figures read the focused
+   root's bucket, so a moved project shows zero, and its history stays under
+   the old key. `pruneProjectBuckets()` evicts by count and age only, so the
+   old bucket is never dropped for being dead.
+2. **`roadmap_view_state`**, keyed by the canonical path of the ROADMAP file
+   `RoadmapDialog` shows. The moved project's dialog opens with default tabs
+   and filters. The old entry is dropped by `prunePathKeyedMap()` the next
+   time any view state is saved, since its path no longer exists.
+
+The verb runs in `ants-mcpd`, but the running terminal owns config.json: it
+holds the file in memory and rewrites it. `Config::save()` merges another
+writer's change only per top-level key, so an edit by `ants-mcpd` to either
+map would be overwritten by the terminal's next save of that map. The move
+has to happen in the terminal.
+
+## 2. Surface
+
+### 2.1 The request file
+
+A real reroot that changed `project.root` writes one request file to the
+**config-move directory**,
+`<GenericDataLocation>/ants-terminal/config-moves/` (beside
+`TokenUsageEngine::peerSnapshotDir()`), created 0700 with
+`ensurePrivateDir()`:
+
+```json
+{"format":"ants-config-move/1","from":"<previous_root>","to":"<project_root>"}
+```
+
+- Name `<unix_ms>-<pid>.json`, created with `QIODevice::NewOnly` through a
+  `.tmp` and a rename, so a reader never sees a partial file. A name that
+  exists retries with the next millisecond.
+- `from` and `to` are the reply's `previous_root` and `project_root`:
+  canonical, as the store holds them and as ANTS-3579 INV-11 derives bucket
+  keys.
+- `RerootRequest` gains `QString configMoveDir`. The handler in
+  `RemoteControl::cmdRoadmapMigrate` sets it to the directory above; empty
+  writes nothing (tests that do not exercise it).
+- The reply gains `config_move_queued: true`, or `false` with
+  `config_move_error` when the write failed. **A failed write does not fail
+  the reroot**: the store change is the verb's contract, and it has already
+  committed.
+- A dry run, a refusal, an `unchanged` reply, and a row whose previous root
+  was empty write nothing and carry neither field.
+
+### 2.2 The terminal applies it
+
+`MainWindow::applyConfigMoves()` runs at startup **before**
+`foldDeadPeers()`, and on every `directoryChanged` of a watcher on the
+config-move directory, created as `m_peerUsageWatcher` is:
+
+1. List `*.json` and adopt `*.claimed-<pid>` files whose pid no process holds
+   (ANTS-5311 INV-14's rule). Sort by the `<unix_ms>-<pid>` stem, oldest
+   first, so a chain a → b → c applies in order.
+2. Claim each by renaming it to `.claimed-<own pid>`. A failed rename means
+   another terminal claimed it: skip.
+3. Read and check it (§ 2.4). A file that fails is deleted and logged: it can
+   never become valid.
+4. Apply every claimed move to `m_config` in order with `ConfigMove::apply()`
+   (§ 2.3), and re-key the terminal's live per-project counter
+   (`ClaudeIntegration::m_sessionSavedBytesByProject`) from `from` to `to`,
+   adding to any existing `to` entry.
+5. One `m_config.save()` for the batch. Where it wrote, delete the claimed
+   files. Where it did not, rename each back to its `.json` name, to be
+   retried on the next event or start (ANTS-5311 INV-15's rule).
+
+### 2.3 `ConfigMove::apply()`
+
+A pure function in `src/configmove.{h,cpp}` over the two maps, so the merge
+is testable without a `MainWindow`:
+
+```cpp
+namespace ConfigMove {
+struct Maps { QJsonObject tokensByProject; QJsonObject roadmapViewState; };
+// Moves every entry keyed by `from`, or by a path under `from/`, to the
+// same key under `to`. Returns true when either map changed.
+bool apply(Maps &maps, const QString &from, const QString &to);
+}
+```
+
+- **Token bucket.** `tokensByProject[from]`, if present, merges into
+  `tokensByProject[to]`: `lifetime` summed; each `monthly` month summed;
+  `since` the earlier non-empty date; `updated` the later. Then `from` is
+  removed. No bucket at `from` changes nothing.
+- **View state.** Every `roadmapViewState` key equal to `from` or starting
+  with `from + "/"` moves to `to` plus the same remainder. Where the new key
+  is already held, the moved entry wins: it is the moved project's state.
+- Because the `from` entries are removed in the same save, applying a move
+  twice equals applying it once.
+
+### 2.4 What a valid request is
+
+The directory is the user's and 0700, but its files are input. A request
+counts only when: it is a regular file, not a symlink; at most 4 KiB;
+JSON with exactly `format`, `from` and `to`; `format` is
+`"ants-config-move/1"`; `from` and `to` are absolute, non-empty, free of
+NUL, and different.
+
+### 2.5 What does not move
+
+- `audit_rule_pack_trust`: the user decided on 2026-12-08 that a moved
+  project asks for audit trust again at its new root.
+- `claude_project_dirs`: a list the user chose, not keyed to a store row.
+
+## 3. Invariants
+
+- **INV-1** — A real reroot queues exactly one move. *Test:*
+  `tests/features/reroot_config_move`: reroot a temporary project with
+  `configMoveDir` set; the directory holds one `.json` whose `from` and
+  `to` equal the reply's `previous_root` and `project_root`, and the reply
+  carries `config_move_queued:true`. *Breaks when:* the write is missing, or
+  writes the request's `caller_cwd` rather than the stored root.
+- **INV-2** — Nothing else queues one. *Test:* same directory: a dry run, an
+  `unchanged` reroot and a `confirm_required` refusal leave the directory
+  empty and their replies carry no `config_move_queued`. *Breaks when:* the
+  write sits before the dry-run return or the guard.
+- **INV-3** — A bucket merges, not replaces. *Test:* `ConfigMove::apply` with
+  `from` = {lifetime 10, monthly {2026-11: 4, 2026-12: 6}, since
+  2026-10-01, updated 2026-12-01T00:00:00} and `to` = {lifetime 5, monthly
+  {2026-12: 5}, since 2026-11-15, updated 2026-12-07T00:00:00}: `to` becomes
+  lifetime 15, monthly {2026-11: 4, 2026-12: 11}, since 2026-10-01, updated
+  2026-12-07T00:00:00, and `from` is gone. *Breaks when:* `to` is
+  overwritten (lifetime 10) or months are not summed (2026-12 = 6).
+- **INV-4** — View state moves by path, not by string prefix. *Test:* keys
+  `/p/a/ROADMAP.md`, `/p/a/docs/ROADMAP.md` and `/p/a-old/ROADMAP.md`, move
+  `/p/a` → `/q/a`: the first two become `/q/a/ROADMAP.md` and
+  `/q/a/docs/ROADMAP.md`; `/p/a-old/ROADMAP.md` is unchanged. *Breaks when:*
+  the match is `startsWith(from)` without the `/`.
+- **INV-5** — Applying twice equals once. *Test:* apply INV-3's move twice; the
+  maps after the second call equal those after the first, and it returns
+  false. *Breaks when:* `from` is kept, so the second call adds again.
+- **INV-6** — One terminal applies a request, once. *Test:* two claims over one
+  directory in one process, each as a different pid: one claims the file and
+  the other skips it; a `.claimed-<pid>` of a dead pid is adopted; a save
+  that did not write leaves the request back as `.json`. *Breaks when:* the
+  claim is a copy rather than a rename, or files are deleted before the save.
+- **INV-7** — Untrusted requests apply nothing. *Test:* one fixture each — a
+  symlink, a 5 KiB file, a wrong `format`, a relative `to`, `from` equal to
+  `to`, an extra field: each is deleted and config is unchanged. *Breaks
+  when:* any § 2.4 check is missing.
+- **INV-8** — Moves apply before peer folds at startup, and the live counter
+  follows. *Test:* source scrape of the `MainWindow` constructor: the
+  `applyConfigMoves()` call precedes the `foldDeadPeers()` call; and a
+  `ClaudeIntegration` with 100 bytes under `from` holds them under `to`
+  after the re-key. *Breaks when:* the order is reversed, or the live map is
+  left on `from`, so the session's own fold recreates the old bucket.
+- **INV-9** — Only the two maps change. *Test:* apply a move over a config
+  holding `audit_rule_pack_trust` and `claude_project_dirs` entries for
+  `from`; both are byte-equal after. *Breaks when:* the move walks every
+  path-keyed map.
+
+## 4. Tests
+
+- New `tests/features/reroot_config_move/` (`spec.md`, the test source),
+  label `features;fast`, covering INV-1 to INV-9. Its bundle comes from
+  `build_target_for`. INV-1 and INV-2 call `RoadmapMigrateVerb::reroot` on a
+  store in a `QTemporaryDir`, as `tests/features/roadmap_migrate_verb` does.
+- Each leg is seen red first against a stub: `ConfigMove::apply` returning
+  false, `applyConfigMoves` empty, the verb not writing.
+
+## 5. Failure modes
+
+- **No terminal is running.** The request waits in the directory and applies
+  at the next start, before any fold (INV-8).
+- **The running terminal predates this change.** It does not watch the
+  directory, so requests wait until it is relaunched, then apply.
+- **Two terminals run.** The rename claim lets one apply it; the other
+  reloads config.json when the first saves (`onConfigFileChanged`).
+- **A helper still running at the move holds tokens under the old root.** Its
+  snapshot folds later under `from`, recreating a small old bucket. Accepted:
+  the count is kept, only attributed to the old path, and
+  `pruneProjectBuckets()` ages it out.
+- **The save fails.** The claim is returned and retried (§ 2.2 step 5).
+- **The request write fails.** The reroot still succeeds; the reply says
+  `config_move_queued:false` with the reason, and the stats stay at the old
+  path, as today.
+
+## 6. Alternatives considered (and rejected)
+
+- **A JSON-RPC call from `ants-mcpd` to the terminal**, as
+  `ants/verifyTrustPrompt` does (ANTS-5464). Immediate, but a move made while
+  no terminal runs, or while the running one predates the handler, is lost
+  (`-32601`). The file waits for a terminal that can apply it.
+- **`ants-mcpd` edits config.json itself** under `Config::save()`'s lock. The
+  per-key merge lets the terminal's next save of either map undo the move
+  (§ 1).
+- **Leave it to pruning.** The view state would be dropped, not moved, and the
+  token bucket is never dropped for being dead.
+
+## 7. Out of scope
+
+- Re-keying snapshots of helpers still running (§ 5).
+- Any path-keyed key beyond the two in § 2.3 (§ 2.5).
+
+## 8. Reload
+
+The `ants-mcpd` half (the request write) reaches a session at its next
+`/mcp` reconnect. The terminal half needs a terminal restart: the watcher and
+`applyConfigMoves()` are terminal code. No request is lost meanwhile: one
+written before the restart applies at it (§ 5). The feature has no running
+state, so no stop/start control; deleting a request file cancels it.
+
+## 9. RAM / build cost
+
+One file of under 4 KiB per reroot, deleted once applied; reroots are rare and
+manual, so no cap. One new source pair and one test bundle; no new dependency.
+
+## 10. What checks this
+
+| Rule | What catches a breach |
+|------|----------------------|
+| INV-1 … INV-9 | `tests/features/reroot_config_move` |
+| § 2.5's user decision | INV-9 |
+| § 5's accepted old-root remnant | **nothing** — by design |
+
+## 11. Cross-doc impact
+
+- `docs/standards/mcp-behavioural-notes.md` (`roadmap_migrate`): the reply's
+  `config_move_queued` and `config_move_error`.
+- `docs/specs/ANTS-3579-scope-tokens-saved-status-bar.md`: a note that a
+  reroot merges buckets, citing this spec.
+- CHANGELOG `[Unreleased]`.
+
+## 12. Cold-eyes loop log
+
+Rows live in [`../reviews/ANTS-7887-reroot-config-move-loop-log.md`](../reviews/ANTS-7887-reroot-config-move-loop-log.md).
