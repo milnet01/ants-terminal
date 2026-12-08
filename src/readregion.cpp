@@ -689,37 +689,6 @@ private:
     bool m_inBlock = false;
 };
 
-// ANTS-7017 — the key-block markers of a line longer than the read keeps,
-// fed its pieces in order (BoundedReadLine::readKeep's onCut) and joined by
-// spaces, so KeyBlockTracker sees a BEGIN past the cut. The scan is
-// read_log's too (SecretRedact::KeyMarkerScanner).
-class CutMarkers {
-public:
-    void feed(const QByteArray &piece) {
-        m_scanner.feed(piece, [this](const QRegularExpressionMatch &m) { keep(m); });
-    }
-    const QByteArray &line() const { return m_line; }
-    void clear() { m_scanner.clear(); m_line.clear(); m_firstBegin.clear(); }
-
-private:
-    // ANTS-7137, ANTS-7146 — KeyBlockTracker asks of a line only whether it
-    // holds a BEGIN and which kind its last marker is. The first BEGIN and
-    // the latest marker answer both, so m_line holds at most those two on a
-    // line packed with markers.
-    void keep(const QRegularExpressionMatch &m) {
-        const QByteArray marker = ' ' + m.captured().toLatin1();
-        if (m_firstBegin.isEmpty() && m.captured(1) == QLatin1String("BEGIN")) {
-            m_firstBegin = marker;
-            m_line = marker;
-        } else {
-            m_line = m_firstBegin + marker;
-        }
-    }
-
-    SecretRedact::KeyMarkerScanner m_scanner;
-    QByteArray m_line;
-    QByteArray m_firstBegin;  // with its leading space; empty until one
-};
 
 // ANTS-7017 — bytes read past max_bytes + 1 with redaction on, so scrub()
 // sees a secret that starts before the clip whole and the clip never leaves
@@ -958,7 +927,9 @@ QJsonObject extract(const QString &absPath, const Options &opts) {
     // key-block markers (ANTS-7017).
     QByteArray scratch;
     KeyBlockTracker keys;
-    CutMarkers cutMarkers;
+    // ANTS-7017 — a cut line's key-block markers, from all of it, so
+    // KeyBlockTracker sees a BEGIN past the cut.
+    SecretRedact::KeyMarkerLine cutMarkers;
     bool cut = false;
     std::function<void(const QByteArray &)> onCut;
     if (opts.redactSecrets)
@@ -971,7 +942,7 @@ QJsonObject extract(const QString &absPath, const Options &opts) {
         QByteArray raw = BoundedReadLine::readKeep(f, keep, scratch, nullptr, onCut);
         if (raw.endsWith('\n')) raw.chop(1);
         // What the key tracker reads: a cut line's markers, from all of it.
-        const QByteArray markerLine = cut ? cutMarkers.line() : raw;
+        const QByteArray markerLine = cut ? cutMarkers.line().toLatin1() : raw;
         ++lineNo;
         if (lineNo < startLine) {
             if (opts.redactSecrets) keys.inside(markerLine);

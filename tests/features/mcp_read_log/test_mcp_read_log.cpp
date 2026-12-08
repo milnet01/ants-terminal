@@ -13,6 +13,7 @@
 #include <string>
 
 #include <gtest/gtest.h>
+#include "../../_support/peak_memory.h"
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
 #include <QByteArray>
@@ -600,6 +601,74 @@ TEST(McpReadLog, Ants7146LastKeyMarkerDecidesTheBlock) {
     from.sinceCursor = QStringLiteral("5");   // past "head\n"
     EXPECT_EQ(linesOf(ReadLog::filter(slice, from)), (QStringList{key, key, "after"}))
         << "a slice settled by END..BEGIN..END must leave the block closed";
+}
+
+// B-INV-14 (ANTS-7147) — on a skipped oversized line too, a key-block marker
+// in an inline code span is prose: a quoted BEGIN opens no block and a quoted
+// END does not close a real one. A backtick only before the marker is no
+// span, so that marker still opens a block.
+TEST(McpReadLog, Ants7147QuotedMarkerOnAnOversizedLineIsProse) {
+    QTemporaryDir d;
+    ASSERT_TRUE(d.isValid());
+    const QString key = QStringLiteral("[REDACTED:private_key]");
+    const QString kind = QStringLiteral("RSA PRIVATE") + QStringLiteral(" KEY-----");
+    const QString big(8180, QLatin1Char('x'));
+    ReadLog::Options o; o.maxBytes = 4096;
+
+    const QString opens = writeLog(d, "q_opens.log",
+                                   {big + " see `-----BEGIN " + kind + "` here", "later prose"});
+    EXPECT_EQ(linesOf(ReadLog::filter(opens, o)), (QStringList{"later prose"}))
+        << "a quoted BEGIN on an oversized line opened a block";
+
+    const QString closes = writeLog(d, "q_closes.log", {
+        "-----BEGIN " + kind, "MIIEkeybodyone", big + " see `-----END " + kind + "` here",
+        "MIIEkeybodytwo", "-----END " + kind, "after"});
+    EXPECT_EQ(linesOf(ReadLog::filter(closes, o)), (QStringList{key, key, key, key, "after"}))
+        << "a quoted END on an oversized line closed a real block";
+
+    const QString stray = writeLog(d, "q_stray.log",
+                                   {big + " a stray ` then -----BEGIN " + kind, "MIIEkeybodythree"});
+    EXPECT_EQ(linesOf(ReadLog::filter(stray, o)), (QStringList{key}))
+        << "a BEGIN after a lone backtick must still open a block";
+}
+
+// B-INV-14 (ANTS-7152) — an oversized line packed with key-block markers is
+// classified from a bounded copy of them: a 32 MiB such line must not raise
+// peak memory past 16 MiB, and a packed line ending in BEGIN keeps the block
+// open.
+TEST(McpReadLog, Ants7152LinePackedWithKeyMarkersStaysBounded) {
+    QTemporaryDir d;
+    ASSERT_TRUE(d.isValid());
+    const QByteArray kind = QByteArray("RSA PRIVATE") + " KEY-----";
+    const QByteArray begin = "-----BEGIN " + kind;
+    const QByteArray end = "-----END " + kind;
+    const QString key = QStringLiteral("[REDACTED:private_key]");
+    const auto write = [&](const QString &name, qint64 size) {
+        const QString path = d.path() + "/" + name;
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return QString();
+        const QByteArray pair = end + " " + begin + " ";
+        f.write(begin + "\nb3BlbnNzaC1r\n");
+        for (qint64 n = 0; n < size; n += pair.size()) f.write(pair);
+        f.write("\nZXktdjEAAAAA\n" + end + "\nafter\n");
+        return path;
+    };
+    ReadLog::Options o; o.maxBytes = 4096;
+    const QStringList want = {key, key, key, key, "after"};
+    const QString small = write("small.log", 200000);
+    ASSERT_FALSE(small.isEmpty());
+    EXPECT_EQ(linesOf(ReadLog::filter(small, o)), want)
+        << "a packed line ending in BEGIN keeps the block open";
+#ifndef ANTS_TEST_UNDER_ASAN
+    const QString big = write("big.log", qint64(32) * 1024 * 1024);
+    ASSERT_FALSE(big.isEmpty());
+    const int grew = ants_test::peakGrowthMiB([&] {
+        return linesOf(ReadLog::filter(big, o)) == want;
+    });
+    EXPECT_NE(grew, 251) << "the packed line must still redact";
+    EXPECT_GE(grew, 0) << "fork failed";
+    EXPECT_LE(grew, 16) << "peak memory grew " << grew << " MiB reading a 32 MiB line";
+#endif
 }
 
 // ANTS-7153 — unquotedMarker counts backticks in one pass. It re-counted them

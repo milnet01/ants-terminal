@@ -366,6 +366,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **read_log and read_region treat a private-key marker in inline code as prose on very long lines too, and read_log keeps memory bounded on a long line packed with such markers (ANTS-7147, ANTS-7152).**
+
 - **An indie-review lane's name is written on one escaped line in the synthesis prompt, so it cannot add lines of its own (ANTS-7128).**
 
 - **In the Flatpak build, focused_test says the test runner is missing when the host has none, instead of reporting a failed run (ANTS-7139).**

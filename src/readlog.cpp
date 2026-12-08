@@ -139,22 +139,6 @@ private:
     bool m_headPending;
 };
 
-// The key-block markers of a line read in pieces, joined by spaces, so
-// an oversized line is classified without being held whole. The scan is
-// read_region's too (SecretRedact::KeyMarkerScanner).
-class PieceMarkers {
-public:
-    void feed(const QByteArray &piece) {
-        m_scanner.feed(piece, [this](const QRegularExpressionMatch &m) {
-            m_markers << m.captured();
-        });
-    }
-    QString line() const { return m_markers.join(QLatin1Char(' ')); }
-
-private:
-    SecretRedact::KeyMarkerScanner m_scanner;
-    QStringList m_markers;
-};
 
 // The next line of the file, as one of three outcomes.
 struct NextLine {
@@ -177,7 +161,7 @@ NextLine readNextLine(QIODevice &f, qint64 readSize, QByteArray &scratch) {
         return {NextLine::Line, std::move(raw), {}};
     }
     if (f.atEnd()) return {NextLine::Unfinished, {}, {}};
-    PieceMarkers markers;
+    SecretRedact::KeyMarkerLine markers;
     markers.feed(raw);
     QByteArray piece;
     do {

@@ -16,6 +16,7 @@
 #include <QByteArray>
 #include <QRegularExpression>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 
 #include <algorithm>
@@ -329,14 +330,23 @@ public:
     void feed(const QByteArray &piece, OnMarker &&onMarker) {
         static const QRegularExpression kMarker(
             QStringLiteral("-----(BEGIN|END) [^\\-\\n]*PRIVATE KEY(?: BLOCK)?-----"));
+        const qsizetype carry = m_carry.size();
         const QByteArray window = m_carry.isEmpty() ? piece : m_carry + piece;
+        qsizetype counted = 0;  // bytes of `piece` whose backticks m_ticks holds
+        const auto countTo = [&](qsizetype end) {
+            for (; counted < end; ++counted)
+                if (piece.at(counted) == '`') ++m_ticks;
+        };
         if (window.contains("PRIVATE KEY")) {
             for (auto it = kMarker.globalMatch(QString::fromLatin1(window)); it.hasNext();) {
                 const QRegularExpressionMatch m = it.next();
-                if (m.capturedEnd() > m_carry.size())  // not found last piece
+                if (m.capturedEnd() > carry) {  // not found last piece
+                    countTo(qMax<qsizetype>(0, m.capturedStart() - carry));
                     onMarker(m);
+                }
             }
         }
+        countTo(piece.size());
         // A deep copy: a piece may borrow a read buffer the next read
         // overwrites.
         m_carry = openMarker(window);
@@ -345,7 +355,10 @@ public:
             m_carry = QByteArray(window.constData() + window.size() - n, n);
         }
     }
-    void clear() { m_carry.clear(); }
+    // ANTS-7147 — the backticks fed so far on this line; onMarker reads the
+    // count up to its marker.
+    qsizetype ticks() const { return m_ticks; }
+    void clear() { m_carry.clear(); m_ticks = 0; }
 
 private:
     // A marker the window ends inside: its head, the last bytes of its
@@ -368,6 +381,75 @@ private:
     static constexpr int kLabelTail = 17;  // "PRIVATE KEY BLOCK"
     static constexpr int kCarry = 128;
     QByteArray m_carry;
+    qsizetype m_ticks = 0;
+};
+
+// ANTS-7147, ANTS-7152 — the key-block markers of a line read in pieces, as
+// the short line read_region's KeyBlockTracker and read_log's PemTracker
+// classify. A marker in an inline code span, by unquotedMarker's rule read
+// across pieces, is dropped. Of the rest it keeps the first, the first BEGIN
+// and the latest, joined by spaces: all a tracker asks of a line is which
+// marker comes first, whether it holds a BEGIN and which kind is last. So a
+// line packed with markers stays bounded.
+class KeyMarkerLine {
+public:
+    void feed(const QByteArray &piece) {
+        m_scanner.feed(piece, [this](const QRegularExpressionMatch &m) {
+            const qsizetype ticks = m_scanner.ticks();
+            // A backtick since the pending markers closed their span.
+            if (ticks > m_pendingTicks) m_pending = {};
+            if (ticks % 2) {
+                m_pending.keep(m.captured());
+                m_pendingTicks = ticks;
+            } else {
+                m_kept.keep(m.captured());
+            }
+        });
+    }
+    // Once the line's last piece is fed: a pending marker with no backtick
+    // after it was in no span.
+    QString line() const {
+        Few all = m_kept;
+        if (m_scanner.ticks() == m_pendingTicks) all.merge(m_pending);
+        return all.join();
+    }
+    void clear() {
+        m_scanner.clear();
+        m_kept = {};
+        m_pending = {};
+        m_pendingTicks = 0;
+    }
+
+private:
+    struct Few {
+        QString first, firstBegin, latest;
+        void keep(const QString &marker) {
+            const QLatin1String kBegin("-----BEGIN");
+            if (first.isEmpty()) {
+                first = marker;
+            } else if (firstBegin.isEmpty() && !first.startsWith(kBegin)
+                       && marker.startsWith(kBegin)) {
+                firstBegin = marker;
+                latest.clear();
+            } else {
+                latest = marker;
+            }
+        }
+        void merge(const Few &o) {
+            for (const QString *s : {&o.first, &o.firstBegin, &o.latest})
+                if (!s->isEmpty()) keep(*s);
+        }
+        QString join() const {
+            QStringList l;
+            for (const QString *s : {&first, &firstBegin, &latest})
+                if (!s->isEmpty()) l << *s;
+            return l.join(QLatin1Char(' '));
+        }
+    };
+
+    KeyMarkerScanner m_scanner;
+    Few m_kept, m_pending;
+    qsizetype m_pendingTicks = 0;
 };
 
 } // namespace SecretRedact

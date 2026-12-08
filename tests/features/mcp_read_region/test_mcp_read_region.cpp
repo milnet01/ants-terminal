@@ -874,6 +874,44 @@ TEST(McpReadRegion, Ants7138MarkerInInlineCodeIsProse) {
                            "after", key, key}));
 }
 
+// ANTS-7147 — on a cut line too, a key-block marker in an inline code span is
+// prose: a quoted BEGIN opens no block and a quoted END does not close a real
+// one. A backtick only before the marker is no span, so that marker still
+// opens a block. The markers straddle the kept head (offset 4290) or sit in
+// a drained piece (offset 100000), at max_bytes 200.
+TEST(McpReadRegion, Ants7147QuotedMarkerOnACutLineIsProse) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString kind = QStringLiteral("RSA PRIVATE") + QStringLiteral(" KEY-----");
+    const QString key = QStringLiteral("[REDACTED:private_key]");
+    for (const int offset : {4290, 100000}) {
+        const QString pad(offset, QChar('x'));
+        ReadRegion::Options o = lineOpts(1, 6);
+        o.maxBytes = 200;
+        o.redactSecrets = true;
+
+        const QString opens = writeFile(dir, QStringLiteral("qo%1.md").arg(offset),
+            {pad + " see `-----BEGIN " + kind + "` here", "later prose"});
+        ReadRegion::Options from2 = lineOpts(2, 2);
+        from2.maxBytes = 200;
+        from2.redactSecrets = true;
+        EXPECT_EQ(linesOf(ReadRegion::extract(opens, from2)), (QStringList{"later prose"}))
+            << "offset " << offset << ": a quoted BEGIN on a cut line opened a block";
+
+        const QString closes = writeFile(dir, QStringLiteral("qc%1.md").arg(offset), {
+            "-----BEGIN " + kind, "MIIEkeybodyone", pad + " see `-----END " + kind + "` here",
+            "MIIEkeybodytwo", "-----END " + kind, "after"});
+        EXPECT_EQ(linesOf(ReadRegion::extract(closes, o)),
+                  (QStringList{key, key, key, key, key, "after"}))
+            << "offset " << offset << ": a quoted END on a cut line closed a real block";
+
+        const QString stray = writeFile(dir, QStringLiteral("qs%1.md").arg(offset),
+            {pad + " a stray ` then -----BEGIN " + kind, "MIIEkeybodythree"});
+        EXPECT_EQ(linesOf(ReadRegion::extract(stray, o)), (QStringList{key, key}))
+            << "offset " << offset << ": a BEGIN after a lone backtick must still open a block";
+    }
+}
+
 // ANTS-7146 — a line's last key-block marker decides whether a block is open
 // after it. Outside a block, BEGIN..END..BEGIN opens one, so the body after
 // it is blanked; inside, END..BEGIN..END closes it, so the line after it

@@ -63,9 +63,12 @@ dispatch are locked by source-scrape.
   `since_cursor` slice (ANTS-7138). A line's last marker decides whether
   a block is open after it, on a short, an oversized or a slice-settling
   line: BEGIN..END..BEGIN leaves one open, END..BEGIN..END closed
-  (ANTS-7146). Finding a line's first unquoted marker is one pass over
+  (ANTS-7146). Both hold on a skipped oversized line (ANTS-7147).
+  Finding a line's first unquoted marker is one pass over
   the line, so a line of 30,000 quoted markers takes well under a second
-  (ANTS-7153). The byte cap counts the scrubbed text.
+  (ANTS-7153). An oversized line keeps at most three of its markers, so a
+  32 MiB line packed with them raises peak memory by at most 16 MiB
+  (ANTS-7152). The byte cap counts the scrubbed text.
   `cmdReadLog` sets the option from `claude.mcp_redact_secrets` on each
   call (ANTS-1855 INV-14, ANTS-5707).
 - **B-INV-15** — on the debug log, lines of the `input` and `pty`
