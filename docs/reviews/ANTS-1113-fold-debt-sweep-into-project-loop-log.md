@@ -136,3 +136,7 @@ Not a review loop; no reviewer was dispatched. Implementation amendment: detectS
 ### impl (2026-12-02, ANTS-7106)
 
 Not a review loop; no reviewer was dispatched. Implementation amendment: § 3.11's template gains a git_failed guidance line, matching `triagePrompt`, since scanAll's git_failed finding is not auto-fixable and reaches the prompt. No invariant changed; `DebtSweepEngine.Ants6961TriagePromptGuidesEveryNonFixableDetector` now names git_failed, seen red then green.
+
+### Correction (2026-12-08)
+
+Correction, no review loop; no reviewer dispatched. ANTS-7238: a mainwindow.cpp/remotecontrol.cpp line citation past the files' ends now names ANTS-1112's indie_review_* tools as the precedent; the deferred audit-allowlist writer no longer reads as a path to an existing docs/audit-allowlist.md. No clause changed.

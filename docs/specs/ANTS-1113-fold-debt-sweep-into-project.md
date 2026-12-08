@@ -57,7 +57,7 @@ sends only the LLM-shaped tail through aidialog. v1 ships the engine
 | Engine: detectAddedTodos, detectOrphanQUnused, detectMissingInvariantTests, detectRoadmapShippedWithoutCommit, detectChangelogStaleBullets, runPackagingDrift, scanAll, applyMechanicalFix, templateDebtSweepFoldInBlock, triagePrompt | ✅ pure functions in `debtsweepengine.{h,cpp}` (Qt::Core only) | unchanged by the v2 dialog ship |
 | MCP surface: `debt_sweep_scan`, `debt_sweep_apply_fix`, `debt_sweep_defer`, `debt_sweep_triage_prompt` (removed in ANTS-5485) | ✅ 4 new tools | unchanged |
 | AuditDialog "Debt Sweep" tab: per-category finding list, Fix / Defer / Allow buttons, Triage with AI button | — | ✅ |
-| `docs/audit-allowlist.md` writer | — (deferred per ADR-0003 dec 5) | gated on ANTS-1107 |
+| audit-allowlist doc writer | — (deferred per ADR-0003 dec 5) | gated on ANTS-1107 |
 
 This split keeps v1 small and high-leverage: every existing
 `/debt-sweep` user gets the token saving today; the dialog UI
@@ -280,8 +280,7 @@ convention:
 
 - **Implementation layer:** one `RemoteControl::cmdDebtSweepX`
   (removed in ANTS-5485) method per tool (declared in `remotecontrol.h`, defined in
-  `remotecontrol.cpp` — see `mainwindow.cpp:3696-3700` /
-  `remotecontrol.cpp:1885+` for the ANTS-1112 precedent).
+  `remotecontrol.cpp`, following ANTS-1112's `indie_review_*` tools).
 - **Registration layer:** one `m_claudeIntegration->registerToolProvider(name, lambda)`
   call per tool in `MainWindow::setupClaudeMcpProviders`, where
   the lambda dispatches to the matching `m_remoteControl->cmdDebtSweepX(args)` (removed in ANTS-5485).
@@ -736,8 +735,9 @@ re-measure post-ship per the ANTS-1120 reframed criterion.
   v1 surface is MCP-only.
 - **Per-finding Allow / `.audit_allowlist.json` integration.**
   v2 only — needs the dialog UI to confirm allow scope.
-- **`docs/audit-allowlist.md` writer.** Same ADR-0003 dec 5
-  deferral as ANTS-1111 / ANTS-1112.
+- **Audit-allowlist doc writer.** Same ADR-0003 dec 5
+  deferral as ANTS-1111 / ANTS-1112. The doc itself is ANTS-1107's
+  and is not created.
 - **README CLI flag drift.** The original ROADMAP table listed
   "README CLI flag references vs `ants-terminal --help` output"
   as a doc-drift detector. Dropped from v1: it requires running
@@ -810,7 +810,7 @@ Rows live in [`../reviews/ANTS-1113-fold-debt-sweep-into-project-loop-log.md`](.
 ## 12. v1 / v2 split summary
 
 This is a deliberate near-dup of § 1.1 — the table here adds two
-v2-only rows (`docs/audit-allowlist.md` writer, README CLI flag
+v2-only rows (audit-allowlist doc writer, README CLI flag
 drift detector) that aren't in the § 1.1 cut. Use § 1.1 for the
 v1-engine-+-MCP-surface partition; use the table below for the
 full v1-vs-v2 ship gate.
@@ -822,7 +822,7 @@ full v1-vs-v2 ship gate.
 | AuditDialog "Debt Sweep" tab | — | ✅ |
 | Per-finding Fix / Defer / Allow buttons | — | ✅ |
 | Triage with AI button (aidialog) | — | ✅ |
-| `docs/audit-allowlist.md` writer | — | gated on ANTS-1107 |
+| audit-allowlist doc writer | — | gated on ANTS-1107 |
 | README CLI flag drift detector | — | ✅ (needs binary execution) |
 
 v1 ships when the `debt_sweep_*` MCP tools (removed in ANTS-5485) are callable from any
