@@ -25,6 +25,9 @@
 // ANTS-5076 — the opt-in SGR log is buffered (no flush per line, it ran once
 // per underlined character) and stops growing past kDebugSgrLogCapBytes.
 static constexpr long kDebugSgrLogCapBytes = 32L * 1024 * 1024;
+// ANTS-7177 — a size_t MiB, so byte arithmetic with it never widens an int
+// product.
+constexpr size_t kMiB = size_t{1024} * 1024;
 #define DBGLOG(fmt, ...) do { if (m_debugLog && m_debugFile && ftell(m_debugFile.get()) < kDebugSgrLogCapBytes) { fprintf(m_debugFile.get(), fmt "\n" __VA_OPT__(,) __VA_ARGS__); } } while(0)
 
 void TerminalGrid::setDebugLog(bool enabled) {
@@ -155,12 +158,14 @@ void TerminalGrid::returnCellsRow(std::vector<Cell> &&cells) {
 
 // A plain blank draws exactly like a cell past the row's end, so a scrollback
 // row may drop it from its tail.
-static bool isPlainBlank(const Cell &c, CellColor defaultBg) {
+namespace {
+bool isPlainBlank(const Cell &c, CellColor defaultBg) {
     const CellAttrs &a = c.attrs;
     return c.codepoint == ' ' && !c.isWideChar && !c.isWideCont
         && !a.underline && !a.inverse && !a.strikethrough
         && (!a.bg.isValid() || a.bg == defaultBg);
 }
+}  // namespace
 
 TermLine TerminalGrid::trimmedForScrollback(TermLine &&line) {
     if (line.softWrapped) return std::move(line);
@@ -1728,8 +1733,8 @@ void TerminalGrid::handleOscImage(const std::string &payload) {
     if (!m_imageBudget.canFit(imgBytes)) {
         writeInlineError(QString("[ants: image %1×%2 (%3 MB) exceeds %4 MB image budget]")
                              .arg(img.width()).arg(img.height())
-                             .arg(imgBytes / (1024 * 1024))
-                             .arg(ImageBudget::MAX_BYTES / (1024 * 1024)));
+                             .arg(imgBytes / kMiB)
+                             .arg(ImageBudget::MAX_BYTES / kMiB));
         return;
     }
 
@@ -3528,7 +3533,7 @@ void TerminalGrid::handleDcs(const std::string &payload, bool truncated) {
     // budget), so a 10 MiB payload of valid sixel bytes pins the
     // parse thread for ~10 M iterations. Cap the upper end at 4 MiB
     // — well above any realistic terminal Sixel transfer.
-    constexpr size_t kMaxSixelBytes = 4u * 1024u * 1024u;
+    constexpr size_t kMaxSixelBytes = 4 * kMiB;
     if (payload.size() > kMaxSixelBytes) return;
 
     // DECRQSS — Request Status String: DCS $ q Pt ST
@@ -3634,8 +3639,8 @@ void TerminalGrid::handleDcs(const std::string &payload, bool truncated) {
                 writeInlineError(
                     QString("[ants: sixel %1×%2 (%3 MB) exceeds %4 MB image budget]")
                         .arg(declaredPh).arg(declaredPv)
-                        .arg(projected / (1024 * 1024))
-                        .arg(ImageBudget::MAX_BYTES / (1024 * 1024)));
+                        .arg(projected / kMiB)
+                        .arg(ImageBudget::MAX_BYTES / kMiB));
                 return;
             }
         }
@@ -3712,8 +3717,8 @@ void TerminalGrid::handleDcs(const std::string &payload, bool truncated) {
     if (!m_imageBudget.canFit(projectedBytes)) {
         writeInlineError(QString("[ants: sixel %1×%2 (%3 MB) exceeds %4 MB image budget]")
                              .arg(imgWidth).arg(imgHeight)
-                             .arg(projectedBytes / (1024 * 1024))
-                             .arg(ImageBudget::MAX_BYTES / (1024 * 1024)));
+                             .arg(projectedBytes / kMiB)
+                             .arg(ImageBudget::MAX_BYTES / kMiB));
         return;
     }
 
@@ -3730,7 +3735,7 @@ void TerminalGrid::handleDcs(const std::string &payload, bool truncated) {
     // so one full-width pass per colour is generous headroom, with an
     // absolute backstop so a max-size image cannot spend minutes here.
     const size_t sixelBands = (static_cast<size_t>(imgHeight) + 5) / 6;
-    constexpr size_t kSixelColumnCeiling = 128u * 1024u * 1024u;
+    constexpr size_t kSixelColumnCeiling = 128 * kMiB;
     const size_t maxColumnSteps =
         std::min(static_cast<size_t>(imgWidth) * sixelBands * 256,
                  kSixelColumnCeiling);
@@ -3846,14 +3851,16 @@ void TerminalGrid::handleDcs(const std::string &payload, bool truncated) {
 // Safe integer parsing helpers (returns defaultVal on failure). Used in
 // the Kitty graphics APC-parameter loop which fires per chunk of a paste
 // and would flood any log attached here — kept intentionally silent.
-static int safeStoi(const std::string &s, int defaultVal = 0) {
+namespace {
+int safeStoi(const std::string &s, int defaultVal = 0) {
     try { return std::stoi(s); }
     catch (...) { return defaultVal; }
 }
-static uint32_t safeStoul(const std::string &s, uint32_t defaultVal = 0) {
+uint32_t safeStoul(const std::string &s, uint32_t defaultVal = 0) {
     try { return static_cast<uint32_t>(std::stoul(s)); }
     catch (...) { return defaultVal; }
 }
+}  // namespace
 
 // ANTS-7034 — a Kitty `a=d` whose selector picks placements by where they
 // are: `c` the cursor's cell, `p` cell `x`,`y` (1-based), `q` that cell at
