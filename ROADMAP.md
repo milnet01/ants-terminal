@@ -81257,6 +81257,12 @@ against current source before filing.
   the root, roadmap dialog state under <root>/ROADMAP.md). The running
   terminal owns that file and rewrites it, so ants-mcpd cannot edit it
   safely; the move has to happen in the terminal (or via a re-read).
+  User decision 2026-12-08: audit_rule_pack_trust does not follow a
+  reroot; the Audit dialog asks for trust again at the new root.
+  claude_project_dirs (a user-chosen list) is left alone. Research
+  2026-12-08: move the keys in the terminal via a new ants-mcpd ->
+  terminal JSON-RPC method beside ants/verifyTrustPrompt; keys
+  claude.tokens_saved_by_project and roadmap_view_state.
   **Layman:** After a folder move, the terminal's saved stats and roadmap window state follow the project.
   Kind: enhancement.
   Source: sculta-2b session request 2026-12-08.
