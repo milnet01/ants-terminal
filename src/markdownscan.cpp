@@ -421,6 +421,15 @@ bool isTableDelimiterRow(const QString &line) {
            re.match(s).hasMatch();
 }
 
+bool isTableRow(const QString &line) {
+    const QString t = line.trimmed();
+    return t.size() >= 2 && t.startsWith(QLatin1Char('|'));
+}
+
+bool endsQuoteBlock(const QString &line, bool fenced) {
+    return fenced || line.trimmed().isEmpty() || isTableRow(line);
+}
+
 QVector<QuoteSpan> quoteSpans(QStringView text) {
     QVector<QuoteSpan> out;
     for (qsizetype i = 0; i < text.size(); ++i) {

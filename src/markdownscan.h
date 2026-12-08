@@ -264,6 +264,14 @@ QStringList tableCells(const QString &line);
 // colons and whitespace, and at least one dash. An empty cell is allowed.
 bool isTableDelimiterRow(const QString &line);
 
+// ANTS-7172 — a GFM table row: trimmed, it starts with `|` and holds more.
+bool isTableRow(const QString &line);
+
+// ANTS-7172 — where a quotation's paragraph ends: a blank line, a fenced line
+// or a table row, which cannot wrap and so is a block of its own.
+// doc_integrity and doc_citations both scan by it.
+bool endsQuoteBlock(const QString &line, bool fenced);
+
 // ANTS-6276 — the quotations in `text`, as the offsets of each opening and
 // closing mark. A straight `"` closes on the next `"`; a curly `“` closes only
 // on `”`, and a `”` never opens one. An opening mark with no closing mark is

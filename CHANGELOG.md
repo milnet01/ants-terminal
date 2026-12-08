@@ -366,6 +366,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **doc_integrity and doc_citations agree that a quotation never spans two table rows** (ANTS-7172)
+  Both checkers now end a quotation's paragraph at a blank line, a code
+  fence or a table row, from one shared rule.
+
 - **Review Changes stops watching folders moved out of the project, including the folders inside them** (ANTS-7141)
   When a watched folder is moved away, the folders inside it are now
   released too, so they no longer refresh the dialog from wherever they went.

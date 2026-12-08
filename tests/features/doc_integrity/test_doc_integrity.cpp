@@ -1160,3 +1160,34 @@ TEST(DocIntegrity, Ants5402QuietCases) {
     // Pipes with no delimiter row beneath are not a table.
     EXPECT_TRUE(tableRun("a | b | c\nplain text\n").isEmpty());
 }
+
+// ANTS-7172 — a table row is a block of its own, as doc_citations has it: a
+// quotation never pairs one row's mark with the next row's. The prose control
+// shows the same two marks do make a quotation when they share a paragraph.
+TEST(DocIntegrity, Ants7172QuotationDoesNotCrossTableRows) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = canon(tmp);
+    ASSERT_TRUE(writeFile(root + "/docs/table.md",
+                          "# T\n"
+                          "\n"
+                          "| a | \"opens here and runs on past the cell |\n"
+                          "| b | [gone](missing.md) and closes\" |\n"));
+    ASSERT_TRUE(writeFile(root + "/docs/prose.md",
+                          "# T\n"
+                          "\n"
+                          "\"opens here and runs on past the line\n"
+                          "[gone](missing.md) and closes\" here.\n"));
+
+    DocIntegrity::Suppressed sup;
+    const auto fs = DocIntegrity::check(root, {"docs/table.md"}, {}, nullptr, &sup);
+    EXPECT_TRUE(hasMention(fs, Kind::BrokenLink, QStringLiteral("missing.md")))
+        << "a link between two table rows' quote marks was taken as quoted: "
+        << render(fs);
+    EXPECT_EQ(sup.quotedLinks, 0);
+
+    DocIntegrity::Suppressed proseSup;
+    DocIntegrity::check(root, {"docs/prose.md"}, {}, nullptr, &proseSup);
+    EXPECT_EQ(proseSup.quotedLinks, 1)
+        << "control: in one paragraph the marks do pair, or the test proves nothing";
+}

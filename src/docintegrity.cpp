@@ -187,21 +187,23 @@ QStringList maskInlineCode(const QStringList &lines,
 // ANTS-6276 — the marks pair by MarkdownScan::quoteSpans and the length floor
 // measures MarkdownScan::foldQuotedText, both doc_citations' rules, so the two
 // verbs agree about where a quotation starts and ends. A quotation does not
-// cross a paragraph break or a fence, so each block is scanned on its own.
+// cross a paragraph break, a fence or a table row (MarkdownScan::endsQuoteBlock,
+// ANTS-7172), so each block is scanned on its own, and each table row alone.
 struct QuotedSpan { int startLine, startCol, endLine, endCol; };
 
 QList<QuotedSpan> quotedSpans(const QStringList &lines,
                               const QVector<bool> &fence, int minChars) {
     QList<QuotedSpan> out;
     auto endsBlock = [&](int i) {
-        return fence.value(i) || lines.at(i).trimmed().isEmpty();
+        return MarkdownScan::endsQuoteBlock(lines.at(i), fence.value(i));
     };
     for (int first = 0; first < lines.size(); ++first) {
-        if (endsBlock(first)) continue;
+        if (fence.value(first) || lines.at(first).trimmed().isEmpty()) continue;
         QString window = lines.at(first);
         QVector<qsizetype> starts{0};   // window offset of each block line
         int last = first;
-        while (last + 1 < lines.size() && !endsBlock(last + 1)) {
+        while (!MarkdownScan::isTableRow(lines.at(first)) && last + 1 < lines.size()
+               && !endsBlock(last + 1)) {
             window += QLatin1Char('\n');
             starts.append(window.size());
             window += lines.at(++last);

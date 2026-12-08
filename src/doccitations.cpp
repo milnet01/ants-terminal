@@ -984,11 +984,6 @@ static QStringList dcDocTokensIn(const QString &span) {
     return out;
 }
 
-static bool dcIsTableRow(const QString &line) {
-    const QString t = line.trimmed();
-    return t.size() >= 2 && t.startsWith(QLatin1Char('|'));
-}
-
 // A row's cells as [start, end) offsets into the LINE — offsets rather than
 // strings, because the quotation is located by where its match started. An
 // escaped `\|` is cell content, not a boundary.
@@ -1071,8 +1066,7 @@ static Target dcResolveAttribution(const QString &root, const QString &docDirRel
 // in prose is never credited to a table row above it, which is another
 // subject (ANTS-6598).
 static bool dcEndsBlock(const QStringList &prefix, const QVector<bool> &fence, int j) {
-    return prefix.at(j).trimmed().isEmpty() || (j < fence.size() && fence.at(j))
-        || dcIsTableRow(prefix.at(j));
+    return MarkdownScan::endsQuoteBlock(prefix.at(j), j < fence.size() && fence.at(j));
 }
 
 // ANTS-4638 — the paragraph above this line, nearest first. Without
@@ -1275,7 +1269,7 @@ static void dcQuotationPass(QJsonObject &out, const QString &rootCanonical,
         // window over the same text. Every quotation in the first
         // paragraph after a fenced block was harvested twice.
         if (line.trimmed().isEmpty()) continue;
-        const bool tableRow = dcIsTableRow(line);
+        const bool tableRow = MarkdownScan::isTableRow(line);
         const QVector<QPair<int, int>> cells =
             tableRow ? dcTableCells(line) : QVector<QPair<int, int>>{};
         const bool loopLog = tableRow && dcIsLoopLogRow(line, cells);
@@ -1408,7 +1402,7 @@ static void dcPathTokenPass(QJsonObject &out, const QString &rootCanonical,
         if (i < examples.size() && examples.at(i)) continue;
         const QString &line = prefix.at(i);
         if (i != lastLine) { lastLine = i; seenOnLine.clear(); }
-        const bool loopLog = dcIsTableRow(line)
+        const bool loopLog = MarkdownScan::isTableRow(line)
                              && dcIsLoopLogRow(line, dcTableCells(line));
         const QStringList words =
             line.mid(sp.startCol, sp.endCol - sp.startCol)
@@ -1795,7 +1789,7 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
         // (ANTS-4637).
         if (tok.docLine >= 1 && tok.docLine <= prefix.size()) {
             const QString &srcLine = prefix.at(tok.docLine - 1);
-            if (dcIsTableRow(srcLine) && dcIsLoopLogRow(srcLine, dcTableCells(srcLine))) {
+            if (MarkdownScan::isTableRow(srcLine) && dcIsLoopLogRow(srcLine, dcTableCells(srcLine))) {
                 e.insert(QStringLiteral("loop_log_row"), true);
                 ++loopLogRows;
             }
