@@ -1231,7 +1231,10 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
 
     Readers readers;
     const ProjectSettings::Settings settings = ProjectSettings::load(rootCanonical);
-    const QStringList declaredRoots = settings.testRoots.value_or(QStringList{QStringLiteral("tests")});
+    // ANTS-7443 (F455) — the shared rule: declared roots that exist, else
+    // "tests", as every other walk resolves them (ANTS-6005).
+    const QStringList declaredRoots =
+        ProjectSettings::resolveRoots(rootCanonical, settings.testRoots, QStringLiteral("tests"));
     // ANTS-6340 — a test root's own CMakeLists.txt defines paths too.
     QHash<QString, QStringList> defs;
     for (const QString &t : declaredRoots)

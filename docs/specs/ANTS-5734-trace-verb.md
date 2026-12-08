@@ -157,7 +157,7 @@ The source copies live in `assets/trace-queries/` and are compiled into `ants-mc
 
 ### 2.6 Tests
 
-A test file is one under the project's `test_roots` (`.ants/project.json`, else the `project_layout` default). `tests.files[]` lists each test file holding a `callers` row or a `references` row for the symbol. `tests.ctest_patterns` is `FocusedTest::resolve` run over the files holding the symbol's definitions, with `tests.selection` set to `map` or `heuristic`. Where `resolve` falls back to the full suite, both are absent: "run everything" says nothing about this symbol.
+A test file is one `CodeWalk::isTestPath` names, as `find_sources` does: under the project's test roots, in a `tests`, `test`, `__tests__` or `spec` folder, or named like `test_*`, `*_test.*`, `*.test.*` or `*.spec.*`. `tests.files[]` lists each test file holding a `callers` row or a `references` row for the symbol. `tests.ctest_patterns` is `FocusedTest::resolve` run over the files holding the symbol's definitions, with `tests.selection` set to `map` or `heuristic`. Where `resolve` falls back to the full suite, both are absent: "run everything" says nothing about this symbol.
 
 ### 2.7 Documents, specs, roadmap and path mode
 
@@ -187,7 +187,7 @@ Ship 1's build settled these. Each is what the code in `src/trace/` does.
 - **Only files that hold the name are parsed.** A file whose text has no whole-word match is read and skipped, so `scanned.files_parsed` counts the files parsed for this name, not every file in a vendored language.
 - **The roadmap read is the host's.** `serve` takes a `trace::Env`. `ants-mcpd` binds its `roadmapBullets` to `RemoteControl::roadmapBulletsForTrace`, which reads the store where the project is migrated, else the roadmap file. Without a binding, `serve` parses the roadmap file named by `.ants/project.json`'s `roadmap`, else `ROADMAP.md`.
 - **`lang` filters parsing only.** Files in other § 2.3 languages are skipped; Markdown and files in no § 2.3 language are still searched.
-- **Test roots** follow `codebaseindex.cpp`: the declared `test_roots` that exist, else `tests`.
+- **Test roots** come from `ProjectSettings::resolveRoots`, as `codebase_index`'s do: the declared `test_roots` that exist, else `tests`.
 - **A spec's id** is its file stem's leading `PREFIX-NNNN`, else the whole stem.
 - **The 2 MiB limit applies to every text file**, Markdown and config included, each reported `file_too_large`.
 - **One offset spans every section.** `tests.files` rows and every other section's rows share one row sequence, in § 2.2's section order.

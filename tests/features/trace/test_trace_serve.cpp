@@ -496,6 +496,18 @@ TEST_F(TraceServe, Inv11PathModeFindsTestsAndDocs) {
                   .value(QStringLiteral("files")).toArray().size(), 1);
 }
 
+// ANTS-7443 (F455) — trace names test files by CodeWalk::isTestPath, as
+// find_sources does: a file named *_test.* outside every test root is a test.
+TEST_F(TraceServe, Ants7443TestFilesFollowTheSharedRule) {
+    ASSERT_TRUE(write(QStringLiteral("units/only.conf"), "x=1\n"));
+    ASSERT_TRUE(write(QStringLiteral("lib/only_conf_test.py"), "PATH = 'units/only.conf'\n"));
+    const QJsonObject r = call({{QStringLiteral("path"), QStringLiteral("units/only.conf")}});
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
+    const QJsonArray tests = r.value(QStringLiteral("tests")).toObject()
+                                 .value(QStringLiteral("files")).toArray();
+    EXPECT_TRUE(tests.contains(QStringLiteral("lib/only_conf_test.py"))) << dump(r);
+}
+
 // INV-12 — the walk never follows a symlink.
 TEST_F(TraceServe, Inv12WalkDoesNotFollowSymlinks) {
     QTemporaryDir outside;

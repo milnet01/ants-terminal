@@ -6,6 +6,7 @@
 
 #include "trace/trace.h"
 
+#include "codewalk.h"
 #include "focusedtest.h"
 #include "markdownscan.h"
 #include "utf8cut.h"
@@ -876,16 +877,9 @@ QJsonObject serve(const QJsonObject &args, const QString &rootCanonical, const E
     }
 
     const ProjectSettings::Settings settings = ProjectSettings::load(root);
-    QStringList testRoots;
-    if (settings.testRoots)
-        for (const QString &t : *settings.testRoots)
-            if (QFileInfo(root + QLatin1Char('/') + t).isDir()) testRoots << QDir::cleanPath(t);
-    if (testRoots.isEmpty()) testRoots << QStringLiteral("tests");
-    auto isTestFile = [&](const QString &rel) {
-        return std::any_of(testRoots.begin(), testRoots.end(), [&](const QString &t) {
-            return rel.startsWith(t + QLatin1Char('/'));
-        });
-    };
+    // ANTS-7443 (F455) — the shared test-root and test-file rules.
+    const QStringList testRoots =
+        ProjectSettings::resolveRoots(root, settings.testRoots, QStringLiteral("tests"));
 
     // ---- per file ----
     Gathered g(qint64(req.offset) + pageRows(req.maxBytes));
@@ -933,7 +927,7 @@ QJsonObject serve(const QJsonObject &args, const QString &rootCanonical, const E
         if (hits.isEmpty()) continue;
         // ANTS-5799 — a language's limits bear on the answer only where it matched.
         if (q.query && !q.limits.isEmpty()) g.limitsByLang.insert(lang, q.limits);
-        const bool test = isTestFile(rel);
+        const bool test = CodeWalk::isTestPath(rel, testRoots);
         const LineIndex lines(text);
 
         std::shared_ptr<const FileRows> rows;

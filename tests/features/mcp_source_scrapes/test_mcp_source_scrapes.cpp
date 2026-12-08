@@ -512,6 +512,42 @@ TEST(SourceScrapes, Inv13NoticeWhenNoTestFileWasRead) {
     EXPECT_FALSE(read.contains(QStringLiteral("notices")));
 }
 
+// ANTS-7443 (F455) / ANTS-6005 — declared test_roots none of which is a
+// directory fall back to "tests", as every other walk resolves them. A
+// missing entry is already dropped by ProjectSettings::load(); a file is not.
+TEST(SourceScrapes, Ants6005TestRootsThatAreNotFoldersFallBackToTests) {
+    QTemporaryDir dir;
+    writeFile(dir.filePath(".ants/project.json"), "{\"test_roots\": [\"notes.txt\"]}\n");
+    writeFile(dir.filePath("notes.txt"), "not a folder\n");
+    writeFile(dir.filePath("src/a.py"), "x = 1\n");
+    writeFile(dir.filePath("tests/test_a.py"), "def test_a():\n    open('src/a.py').read()\n");
+    const QJsonObject r = forPath(dir, "src/a.py");
+    EXPECT_EQ(r.value(QStringLiteral("scanned")).toObject().value(QStringLiteral("test_files")).toInt(), 1)
+        << QJsonDocument(r).toJson().constData();
+}
+
+// ANTS-7443 (F455) — trace and source_scrapes resolve test roots through
+// ProjectSettings::resolveRoots, and trace names test files by
+// CodeWalk::isTestPath; neither keeps a copy of its own.
+TEST(SourceScrapes, Ants7443OneTestRootRule) {
+    const auto slurp = [](const char *rel) {
+        std::ifstream f(std::string(ANTS_SRC_DIR) + rel);
+        std::stringstream ss;
+        ss << f.rdbuf();
+        return ss.str();
+    };
+    const std::string trace = slurp("/trace/trace.cpp");
+    const std::string scrapes = slurp("/sourcescrapes.cpp");
+    ASSERT_FALSE(trace.empty());
+    ASSERT_FALSE(scrapes.empty());
+    for (const std::string *s : {&trace, &scrapes})
+        EXPECT_NE(s->find("ProjectSettings::resolveRoots("), std::string::npos);
+    EXPECT_NE(trace.find("CodeWalk::isTestPath("), std::string::npos);
+    EXPECT_EQ(trace.find("isTestFile"), std::string::npos) << "trace keeps its own test rule";
+    EXPECT_EQ(scrapes.find("testRoots.value_or"), std::string::npos)
+        << "source_scrapes keeps its own test-root fallback";
+}
+
 TEST(SourceScrapes, Inv9Wiring) {
     const auto slurp = [](const char *rel) {
         std::ifstream f(std::string(ANTS_SRC_DIR) + rel);

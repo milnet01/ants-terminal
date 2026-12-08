@@ -54,6 +54,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`trace` counts a file as a test by the same rule as `find_sources`, so a file such as `foo_test.py` outside the tests folder is listed under `tests`. `source_scrapes` falls back to the `tests` folder when no declared test root is a folder, as the other tools do.** (ANTS-7443)
+
 - **`comment_claims` reads every shader-stage file, and Kotlin script, Scala and PHP files, using the same file-type lists `file_outline` uses.** (ANTS-7443)
 
 - **find_definition's and find_caller's descriptions name every language they read: C++, Python, Lua, Shell, GLSL, CMake, NASM and YAML.** (ANTS-7156)
