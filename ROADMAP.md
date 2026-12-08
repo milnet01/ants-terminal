@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7888 -->
+<!-- ants-roadmap-id-high-water: ANTS=7890 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -81262,7 +81262,7 @@ against current source before filing.
   Source: sculta-2b session request 2026-12-08.
   Lanes: roadmapstore.
 
-- 📋 [ANTS-7888] **A renamed project's old export_slug still delivers mail to it (slug alias table, store schema 5 to 6).**
+- ✅ [ANTS-7888] **A renamed project's old export_slug still delivers mail to it (slug alias table, store schema 5 to 6).**
   Follow-up to ANTS-7886: op:"rename" leaves the old slug unknown, so
   mail to "forma" refuses unknown_project. Needs a slug-alias table:
   a kSchemaVersion bump (5 to 6), which locks the running terminal
@@ -81282,6 +81282,13 @@ against current source before filing.
   9ddb5f135); worktree suite green. Merge at the next terminal relaunch
   per spec § 8: .backup the store, merge, rebuild, relaunch, backfill
   forma -> sculta, sessions /mcp.
+  Merged to main 2026-12-08 (f2136a9b2) after /code-review high of
+  9ddb5f135: no code change needed (findings 4-7 already decided in spec
+  §§ 1, 2.5, 6, 9 or unreachable; finding 1 is spec § 5 by design;
+  finding 3 filed separately). Store backed up to
+  /mnt/Games/Backups/ants-roadmap-store/pre-ants-7888-schema6-2026-12-08.sqlite,
+  climbed to 6, forma -> sculta alias backfilled; dry-run send to
+  "forma" replies alias_of:"sculta". Full suite green.
   **Layman:** Messages sent to a project's old inbox name still reach it after a rename.
   Kind: feature.
   Source: sculta-2b session request 2026-12-08; user decision 2026-12-08.
@@ -105404,6 +105411,30 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** The daily roadmap backup tries its upload again when another session saves at the same moment.
   Kind: fix.
   Source: user report 2026-12-05.
+
+- 📋 [ANTS-7889] **A project rename leaves other projects' links to it pointing at the old slug.**
+  setProjectIdentity() changes project.export_slug but not
+  relationship.dst_project, which stores the target as slug text. The
+  joins on r.dst_project = p.export_slug then miss, so every other
+  project's link to the renamed one shows unresolved. ANTS-7888 § 7
+  left link resolution out of scope. Fix: rewrite dst_project in the
+  rename's transaction, or make the joins alias-aware.
+  **Layman:** After a project is renamed, other projects' "depends on" links to it stop finding it.
+  Kind: fix.
+  Source: /code-review of ANTS-7888 (9ddb5f135), 2026-12-08; pre-existing since ANTS-7886.
+  Lanes: roadmapstore.
+
+- 📋 [ANTS-7890] **A killed e2e run leaves its --e2e terminal instances running.**
+  tools/e2e/run.sh reaps instances in an EXIT trap, which a SIGKILL
+  skips. On 2026-12-08, 16 offscreen build/ants-terminal --e2e
+  instances of the scrollback lane were still running 3h20m later,
+  reparented to the user manager, each holding a PTY. Fix: have an
+  --e2e instance exit when its launcher dies (PR_SET_PDEATHSIG), or
+  have the runner reap stale instances by their temp-dir socket.
+  **Layman:** Stopping an end-to-end test run abruptly leaves hidden test copies of the terminal running.
+  Kind: fix.
+  Source: session 413 observation, 2026-12-08.
+  Lanes: tests.
 
 ### Speed and memory (2026-12-03 review)
 
