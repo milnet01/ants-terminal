@@ -3,6 +3,7 @@
 
 #include "codebaseindex.h"
 #include "indexcache.h"
+#include "mcprefusal.h"
 
 #include "fileoutline.h"
 #include "findsources.h"   // ANTS-6824 — classifyRole
@@ -512,12 +513,8 @@ QJsonObject query(const Index &idx, const QueryParams &params,
                 + (!params.lane.isEmpty()   ? 1 : 0)
                 + (!params.filePath.isEmpty() ? 1 : 0);
     if (n >= 2) {
-        QJsonObject e;
-        e[QStringLiteral("ok")]    = false;
-        e[QStringLiteral("code")]  = QStringLiteral("bad_args");
-        e[QStringLiteral("error")] = QStringLiteral(
-            "codebase_index: at most one of {symbol, lane, file_path}");
-        return e;
+        return mcp::refusal(QStringLiteral("bad_args"), QStringLiteral(
+            "codebase_index: at most one of {symbol, lane, file_path}"));
     }
 
     QJsonObject env;

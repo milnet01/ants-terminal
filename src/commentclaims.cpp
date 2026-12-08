@@ -593,13 +593,10 @@ QList<Block> harvest(const QString &fileName, const QString &text) {
 
 QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     const QString verb = QStringLiteral("comment_claims");
-    int limit = kDefaultLimit;
-    if (args.contains(QStringLiteral("limit"))) {
-        limit = args.value(QStringLiteral("limit")).toInt(0);
-        if (limit < 1 || limit > kMaxLimit)
-            return mcp::refusal(QStringLiteral("bad_args"),
-                           QStringLiteral("comment_claims: \"limit\" must be 1 to %1").arg(kMaxLimit));
-    }
+    int limit = 0;
+    const QJsonObject badLimit = mcp::boundedInt(args, verb, QStringLiteral("limit"),
+                                                 kDefaultLimit, 1, kMaxLimit, &limit);
+    if (!badLimit.isEmpty()) return badLimit;
     const CodeWalk::Result files = CodeWalk::collectFromArgs(rootCanonical, args, verb);
     if (!files.refusal.isEmpty()) return files.refusal;
 

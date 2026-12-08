@@ -11,6 +11,7 @@
 #include "pathvalidation.h"
 
 #include "codewalk.h"
+#include "mcprefusal.h"
 #include "digitseparator.h"
 
 #include <QCryptographicHash>
@@ -304,27 +305,21 @@ private:
     QList<int> m_parent;
 };
 
-QJsonObject refusal(const QString &error) {
-    QJsonObject e;
-    e[QStringLiteral("ok")] = false;
-    e[QStringLiteral("code")] = QStringLiteral("bad_args");
-    e[QStringLiteral("error")] = error;
-    return e;
-}
-
 } // namespace
 
 QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     const QString verb = QStringLiteral("duplicate_blocks");
-    const int minLines = args.value(QStringLiteral("min_lines")).toInt(kDefaultMinLines);
-    if (args.contains(QStringLiteral("min_lines")) && (minLines < 2 || minLines > 200))
-        return refusal(QStringLiteral("duplicate_blocks: \"min_lines\" must be 2 to 200"));
+    int minLines = 0;
+    QJsonObject bad = mcp::boundedInt(args, verb, QStringLiteral("min_lines"),
+                                      kDefaultMinLines, 2, 200, &minLines);
+    if (!bad.isEmpty()) return bad;
     const double similarity = args.value(QStringLiteral("similarity")).toDouble(kDefaultSimilarity);
     if (similarity < 0.5 || similarity > 1.0)
-        return refusal(QStringLiteral("duplicate_blocks: \"similarity\" must be 0.5 to 1"));
-    const int top = args.value(QStringLiteral("top")).toInt(kDefaultTop);
-    if (args.contains(QStringLiteral("top")) && (top < 1 || top > 500))
-        return refusal(QStringLiteral("duplicate_blocks: \"top\" must be 1 to 500"));
+        return mcp::refusal(QStringLiteral("bad_args"),
+                            QStringLiteral("duplicate_blocks: \"similarity\" must be 0.5 to 1"));
+    int top = 0;
+    bad = mcp::boundedInt(args, verb, QStringLiteral("top"), kDefaultTop, 1, 500, &top);
+    if (!bad.isEmpty()) return bad;
     const bool names = args.value(QStringLiteral("normalise_names")).toBool(false);
 
     const CodeWalk::Result walked = CodeWalk::collectFromArgs(rootCanonical, args, verb);

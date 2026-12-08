@@ -4,6 +4,7 @@
 #include "pathvalidation.h"
 
 #include "codewalk.h"
+#include "mcprefusal.h"
 #include "fileoutline.h"
 #include "readregion.h"
 
@@ -152,18 +153,10 @@ QList<Function> measure(const QString &absPath, const QStringList &lines,
 
 QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     const QString verb = QStringLiteral("function_sizes");
-    int top = kDefaultTop;
-    if (args.contains(QStringLiteral("top"))) {
-        top = args.value(QStringLiteral("top")).toInt(0);
-        if (top < 1 || top > kMaxTop) {
-            QJsonObject e;
-            e[QStringLiteral("ok")] = false;
-            e[QStringLiteral("code")] = QStringLiteral("bad_args");
-            e[QStringLiteral("error")] =
-                QStringLiteral("function_sizes: \"top\" must be 1 to %1").arg(kMaxTop);
-            return e;
-        }
-    }
+    int top = 0;
+    const QJsonObject bad =
+        mcp::boundedInt(args, verb, QStringLiteral("top"), kDefaultTop, 1, kMaxTop, &top);
+    if (!bad.isEmpty()) return bad;
     const CodeWalk::Result files = CodeWalk::collectFromArgs(rootCanonical, args, verb);
     if (!files.refusal.isEmpty()) return files.refusal;
 

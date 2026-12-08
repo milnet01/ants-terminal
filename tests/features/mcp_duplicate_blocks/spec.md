@@ -25,5 +25,5 @@ matches.
 | 5 | Two sites of one group never overlap in one file, and a line repeated over and over in one file is not a group. | `DuplicateBlocks.Inv5NoSelfOverlap` |
 | 6 | `id` is `dup:` and the first 12 hex digits of the SHA-1 of the first site's compared text, so it survives a move of the code. Groups are ordered by `lines`, then `copies`, both largest first. `top` caps them (default 50). | `DuplicateBlocks.Inv6StableIdAndOrder` |
 | 7 | Tests and generated files are left out unless asked for. `scanned` holds the files read, the lines compared, `groups_total`, and `rows_truncated`, true when `top` cut groups. | `DuplicateBlocks.Inv7ScopeAndCounts` |
-| 8 | `min_lines` outside 2 to 200, `similarity` outside 0.5 to 1, `top` outside 1 to 500, or a non-string `paths` entry refuses `bad_args`. A path outside the root or missing refuses `bad_path`. | `DuplicateBlocks.Inv8Refusals` |
+| 8 | `min_lines` that is not an integer from 2 to 200, `similarity` outside 0.5 to 1, `top` that is not an integer from 1 to 500, or a non-string `paths` entry refuses `bad_args`. A path outside the root or missing refuses `bad_path`. | `DuplicateBlocks.Inv8Refusals` |
 | 9 | The verb is registered in `registerProjectScopedVerbs` with `CallerCwdContract::Required`, matches `callerCwdContractFor`, and its schema is a closed object. | `DuplicateBlocks.Inv9Wiring` |

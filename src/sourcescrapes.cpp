@@ -1193,13 +1193,10 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     if (asked.isEmpty())
         return mcp::refusal(QStringLiteral("bad_args"),
                        QStringLiteral("source_scrapes: give \"path\" or \"paths\""));
-    int limit = kDefaultLimit;
-    if (args.contains(QStringLiteral("limit"))) {
-        limit = args.value(QStringLiteral("limit")).toInt(0);
-        if (limit < 1 || limit > kMaxLimit)
-            return mcp::refusal(QStringLiteral("bad_args"),
-                           QStringLiteral("source_scrapes: \"limit\" must be 1 to %1").arg(kMaxLimit));
-    }
+    int limit = 0;
+    const QJsonObject badLimit = mcp::boundedInt(args, QStringLiteral("source_scrapes"), QStringLiteral("limit"),
+                                                 kDefaultLimit, 1, kMaxLimit, &limit);
+    if (!badLimit.isEmpty()) return badLimit;
     const QJsonValue skipArg = args.value(QStringLiteral("skip_walks"));
     if (!skipArg.isUndefined() && !skipArg.isBool())
         return mcp::refusal(QStringLiteral("bad_args"),

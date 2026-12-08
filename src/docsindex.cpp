@@ -3,6 +3,7 @@
 
 #include "docsindex.h"
 #include "indexcache.h"
+#include "mcprefusal.h"
 
 #include "projectsettings.h"   // ANTS-2160 — docs_dir override
 #include "markdownscan.h"      // ANTS-3604 — shared fence-aware scanner
@@ -398,12 +399,8 @@ QJsonObject query(const Index &idx, const QueryParams &params,
                 + (!params.docPath.isEmpty()  ? 1 : 0)
                 + (!params.id.isEmpty()       ? 1 : 0);
     if (n >= 2) {
-        QJsonObject e;
-        e[QStringLiteral("ok")]    = false;
-        e[QStringLiteral("code")]  = QStringLiteral("bad_args");
-        e[QStringLiteral("error")] = QStringLiteral(
-            "docs_index: at most one of {topic, doc_path, id}");
-        return e;
+        return mcp::refusal(QStringLiteral("bad_args"), QStringLiteral(
+            "docs_index: at most one of {topic, doc_path, id}"));
     }
 
     QJsonObject env;

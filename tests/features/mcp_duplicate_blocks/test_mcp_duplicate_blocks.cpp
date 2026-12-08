@@ -242,6 +242,10 @@ TEST(DuplicateBlocks, Inv8Refusals) {
     EXPECT_EQ(code({{QStringLiteral("similarity"), 0.4}}), QStringLiteral("bad_args"));
     EXPECT_EQ(code({{QStringLiteral("similarity"), 1.1}}), QStringLiteral("bad_args"));
     EXPECT_EQ(code({{QStringLiteral("top"), 0}}), QStringLiteral("bad_args"));
+    // ANTS-7442 — a non-integer refuses, as every other verb's bound does.
+    EXPECT_EQ(code({{QStringLiteral("min_lines"), QStringLiteral("six")}}),
+              QStringLiteral("bad_args"));
+    EXPECT_EQ(code({{QStringLiteral("top"), 2.5}}), QStringLiteral("bad_args"));
     EXPECT_EQ(code({{QStringLiteral("paths"), QJsonArray{1}}}), QStringLiteral("bad_args"));
     EXPECT_EQ(code({{QStringLiteral("paths"), QJsonArray{QStringLiteral("../outside")}}}),
               QStringLiteral("bad_path"));
