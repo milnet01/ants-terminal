@@ -198,6 +198,10 @@ void releaseClaimed(const QString &dir, const PeerUsage &dead,
 // `<stem>.claimed-<pid>`, adopted once this process exits. Touches no file,
 // so the directory watcher sees no event.
 void returnClaimed(const QList<int> &heldLocks);
+// True when no process has this pid, so a `.claimed-<pid>` file it left may be
+// adopted (ANTS-5311 INV-14; ConfigMove reuses the rule). A reused pid reads
+// as alive, which only delays adopting its claim.
+bool pidIsGone(qint64 pid);
 // Folds `dead` into the three config values through foldMonthlyBucket /
 // foldProjectBucket / pruneProjectBuckets. Pure. True when a value changed.
 bool foldPeerUsage(const PeerUsage &dead, QJsonObject &monthly, qint64 &lifetime,

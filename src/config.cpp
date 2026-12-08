@@ -506,6 +506,14 @@ bool Config::hasRoadmapViewStates() const {
     return m_data.contains("roadmap_view_state");
 }
 
+QJsonObject Config::roadmapViewStates() const {
+    return m_data.value("roadmap_view_state").toObject();
+}
+
+void Config::setRoadmapViewStates(const QJsonObject &all) {
+    storeIfChanged("roadmap_view_state", all);   // no save(), no prune
+}
+
 // ANTS-1735 §2.7 — typed accessor mirrors the roadmapStatusFilters() shape.
 // The keys and their on-disk names are listed once, at claudeAutoModel() in
 // config.h. Defaults applied here so callers always see a fully-populated

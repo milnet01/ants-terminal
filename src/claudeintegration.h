@@ -568,6 +568,14 @@ public:
     QHash<QString, qint64> sessionSavedBytesByProject() const {
         return m_sessionSavedBytesByProject;
     }
+    // ANTS-7887 — a rerooted project's live bytes follow it: each root at or
+    // under `from` moves to the same path under `to`, adding to any entry
+    // there; the touch sequence keeps the later value.
+    void moveSessionProject(const QString &from, const QString &to);
+    void addSessionSavedBytesForTest(const QString &root, qint64 bytes) {
+        m_sessionSavedBytesByProject[root] += bytes;
+        m_projectTouchSeq[root] = ++m_projectTouchCounter;
+    }
 
     // ANTS-4457 — the two token_usage accounting rules, exposed as
     // statics so each is testable without driving a dispatch.

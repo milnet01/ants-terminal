@@ -42,7 +42,8 @@ has to happen in the terminal.
 
 ### 2.1 The request file
 
-A real reroot that changed `project.root` writes one request file to the
+A real reroot that changed `project.root`, to a root that does not nest
+with the old one (§ 2.4), writes one request file to the
 **config-move directory**,
 `<GenericDataLocation>/ants-terminal/config-moves/` (beside
 `TokenUsageEngine::peerSnapshotDir()`), created 0700 with
@@ -62,7 +63,8 @@ A real reroot that changed `project.root` writes one request file to the
   `RemoteControl::cmdRoadmapMigrate` sets it to the directory above; empty
   writes nothing (tests that do not exercise it).
 - The reply gains `config_move_queued: true`, or `false` with
-  `config_move_error` when the write failed. **A failed write does not fail
+  `config_move_error` when the write failed. A move whose roots nest
+  (§ 2.4) is never written, so it replies `false` with the reason. **A failed write does not fail
   the reroot**: the store change is the verb's contract, and it has already
   committed.
 - A dry run, a refusal, an `unchanged` reply, and a row whose previous root
@@ -71,7 +73,8 @@ A real reroot that changed `project.root` writes one request file to the
 ### 2.2 The terminal applies it
 
 `MainWindow::applyConfigMoves()` runs at startup **after** the
-constructor's `foldDeadPeers()` call, so a helper that exited before the
+startup `foldDeadPeers()` call (in `setupStatusBarChrome()`, which the
+constructor runs), so a helper that exited before the
 start folds under `from` first and then moves, and on every
 `directoryChanged` of a watcher on the config-move directory, created as `m_peerUsageWatcher` is:
 
@@ -145,12 +148,15 @@ equals applying it once (§ 2.3).
 
 ## 3. Invariants
 
-- **INV-1** — A real reroot queues exactly one move. *Test:*
+- **INV-1** — A real reroot queues exactly one move, unless its roots nest. *Test:*
   `tests/features/reroot_config_move`: reroot a temporary project with
   `configMoveDir` set; the directory holds one `.json` whose `from` and
   `to` equal the reply's `previous_root` and `project_root`, and the reply
-  carries `config_move_queued:true`. *Breaks when:* the write is missing, or
-  writes the request's `caller_cwd` rather than the stored root.
+  carries `config_move_queued:true`; a confirmed reroot into a folder
+  under the old root replies `config_move_queued:false` with a
+  `config_move_error` and writes nothing. *Breaks when:* the write is
+  missing, writes the request's `caller_cwd` rather than the stored root,
+  or queues a nested move the terminal would delete.
 - **INV-2** — Nothing else queues one. *Test:* same directory: a dry run, an
   `unchanged` reroot and a `confirm_required` refusal leave the directory
   empty and their replies carry no `config_move_queued`. *Breaks when:* the
@@ -184,9 +190,9 @@ equals applying it once (§ 2.3).
   and returns no request. *Breaks
   when:* any § 2.4 check is missing.
 - **INV-8** — Moves apply after the startup peer fold, and the live counter
-  follows. *Test:* source scrape of the `MainWindow` constructor: the
-  `applyConfigMoves()` call follows the startup `foldDeadPeers()` call, not
-  only the watcher's; and a
+  follows. *Test:* source scrape of `MainWindow::setupStatusBarChrome()`, where
+  the constructor's startup fold runs: the `applyConfigMoves()` call follows
+  the startup `foldDeadPeers()` call, not only the watcher's; and a
   `ClaudeIntegration` with 100 bytes under `from` holds them under `to`
   after `moveSessionProject`. *Breaks when:* the move runs first, so a dead helper's
   snapshot under `from` recreates the old bucket, or the live map is left on

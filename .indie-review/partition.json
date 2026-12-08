@@ -185,6 +185,8 @@
         "src/roadmapmigrateload.h",
         "src/roadmapmigrateverb.cpp",
         "src/roadmapmigrateverb.h",
+        "src/configmove.cpp",
+        "src/configmove.h",
         "src/knowhowstore.cpp",
         "src/knowhowstore.h",
         "src/roadmapstore.cpp",

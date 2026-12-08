@@ -14,6 +14,8 @@ for security-relevant changes.
 
 ### Added
 
+- **After `roadmap_migrate op:"reroot"` moves a project to a new folder, its token-savings history and Roadmap window layout follow it. A move made while no terminal runs applies at the next start. Takes effect at the next terminal restart.** (ANTS-7887)
+
 - **A renamed project still receives mail sent to its old name. `session_message` delivers it and tells the sender the new name in `alias_of`, and no other project can take the old name. Takes effect at the next terminal restart, which moves the roadmap store to version 6.** (ANTS-7888)
 
 - **`roadmap_migrate op:"rename"` gives a project a new inbox name (`export_slug`) and display name, keeping its mail and roadmap.** (ANTS-7886)

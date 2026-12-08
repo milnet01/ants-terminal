@@ -4,6 +4,7 @@
 #include "guithread.h"
 #include "localsockethub.h"  // ANTS-5144 — one listener per path, shared
 
+#include "configmove.h"   // ANTS-7887 — movedKey
 #include "build_info.h"  // ANTS-1952 — git SHA + build time for serverInfo
 #include "debuglog.h"
 #include "mcpdeprecation.h"         // ANTS-5485
@@ -34,6 +35,7 @@
 #include <QTimer>
 #include <QCoreApplication>
 
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <utility>
@@ -774,6 +776,22 @@ void ClaudeIntegration::recordDispatch(
     // ANTS-5104 — the total alone; building and sorting the per-tool report
     // on every dispatch cost more than the one number the chip shows.
     emit tokensSavedUpdated(m_tokenUsage.totalSaved());
+}
+
+void ClaudeIntegration::moveSessionProject(const QString &from, const QString &to) {
+    const QStringList roots = m_sessionSavedBytesByProject.keys();
+    for (const QString &root : roots) {
+        const QString target = ConfigMove::movedKey(root, from, to);
+        if (target.isNull()) continue;
+        m_sessionSavedBytesByProject[target] += m_sessionSavedBytesByProject.take(root);
+        const quint64 seq = m_projectTouchSeq.take(root);
+        m_projectTouchSeq[target] = std::max(m_projectTouchSeq.value(target), seq);
+    }
+    // A memoised caller_cwd still naming the old root would recreate its entry.
+    for (auto it = m_callerCwdRootMemo.begin(); it != m_callerCwdRootMemo.end();) {
+        if (ConfigMove::movedKey(it.value(), from, to).isNull()) ++it;
+        else it = m_callerCwdRootMemo.erase(it);
+    }
 }
 
 void ClaudeIntegration::endTokenSession() {

@@ -1072,6 +1072,19 @@ which heading you expect it under.
     [`mcp-error-codes.md`](mcp-error-codes.md). Spec
     `docs/specs/ANTS-3809-roadmap-write-half.md`.
 
+### `roadmap_migrate op:"reroot"` (ANTS-3857)
+
+- **A real reroot queues a move of the terminal's saved state** (ANTS-7887):
+  the project's token-savings history and Roadmap window layout in
+  config.json follow it to the new root. The reply carries
+  `config_move_queued: true`, or `false` with `config_move_error`; a failed
+  queue does not fail the reroot. A dry run, a refusal or an `unchanged`
+  reply carries neither. A reroot into a folder inside the old root, or the
+  reverse, queues nothing and replies `false` with the reason. The running
+  terminal applies the move; one queued
+  while none runs applies at the next start. Audit trust stays at the old
+  root. Spec `docs/specs/ANTS-7887-reroot-config-move.md`.
+
 ### `session_message` (ANTS-4622)
 
 The contract is `docs/specs/ANTS-4622-cross-session-mailbox.md`.

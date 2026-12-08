@@ -667,6 +667,9 @@ add_library(ants_mcpcore_lib STATIC
     # sharing an object with RemoteControl::cmdRoadmapMigrate would drag
     # MainWindow into test_core, which links ants_core_lib alone.
     src/roadmapmigrateverb.cpp
+    # ANTS-7887 — the reroot's config-move request file and its merge; the
+    # verb writes it, MainWindow applies it.
+    src/configmove.cpp
     # ANTS-5299 — the run_trace seam, its own TU for roadmapmigrateverb.cpp's
     # reason above: the handler lives in ANTS_RC_SOURCES_REL.
     src/runtraceverb.cpp
@@ -4720,6 +4723,10 @@ if(ANTS_TESTS)
                 # store in a QTemporaryDir, never RoadmapStore::defaultPath();
                 # INV-1 and INV-2(b) are source scrapes over ANTS_SRC_DIR.
                 tests/features/roadmap_migrate_verb/test_roadmap_migrate_verb.cpp
+                # ANTS-7887 — a reroot's config move: the verb's request file
+                # and ConfigMove against QTemporaryDirs; INV-8 scrapes
+                # mainwindow.cpp.
+                tests/features/reroot_config_move/test_reroot_config_move.cpp
                 tests/features/roadmap_migrate_backup/test_roadmap_migrate_backup.cpp
                 tests/features/session_message/test_session_message.cpp
                 # ANTS-7888 — a renamed project's old slug still receives mail.

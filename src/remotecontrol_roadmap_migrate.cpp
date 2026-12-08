@@ -26,6 +26,7 @@
 // which must know whether a roadmap already exists before it writes one.
 
 #include "config.h"
+#include "configmove.h"     // ANTS-7887 — requestDir
 #include "mcprefusal.h"
 #include "remotecontrol.h"
 #include "remotecontrol_internal.h"
@@ -157,6 +158,7 @@ QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
         q.confirm    = req.value(QStringLiteral("confirm")).toBool(false);
         q.dryRun     = dryRun;
         q.holdRoot   = [&hold](const QString &rowRoot) { return hold.take(rowRoot); };
+        q.configMoveDir = ConfigMove::requestDir();   // ANTS-7887
         return QJsonDocument(
             RoadmapMigrateVerb::reroot(RoadmapStore::defaultPath(), q));
     }

@@ -114,6 +114,10 @@ public:
     QJsonObject roadmapViewState(const QString &roadmapPath) const;
     void setRoadmapViewState(const QString &roadmapPath, const QJsonObject &state);
     bool hasRoadmapViewStates() const;
+    // ANTS-7887 — the whole map, for ConfigMove. The setter neither prunes nor
+    // saves: the move's caller saves once for its batch.
+    QJsonObject roadmapViewStates() const;
+    void setRoadmapViewStates(const QJsonObject &all);
 
     // ANTS-1735 §2.7 — autonomous Claude-Code model-switcher knobs.
     // claudeAutoModel() returns a QJsonObject keyed by:

@@ -382,14 +382,12 @@ QString claimedSuffix() {
     return QStringLiteral(".claimed-%1").arg(QCoreApplication::applicationPid());
 }
 
-// True when no process has this pid. A reused pid reads as alive, which only
-// delays adopting its claim.
+}  // namespace
+
 bool pidIsGone(qint64 pid) {
     return pid > 0 && pid <= std::numeric_limits<pid_t>::max()
            && ::kill(static_cast<pid_t>(pid), 0) != 0 && errno == ESRCH;
 }
-
-}  // namespace
 
 QString peerSnapshotDir() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)

@@ -81252,7 +81252,7 @@ against current source before filing.
   Source: sculta-2b session request 2026-12-08.
   Lanes: roadmapstore.
 
-- 📋 [ANTS-7887] **op:"reroot" moves config.json's per-path keys (token usage stats, roadmap dialog state) to the new root.**
+- ✅ [ANTS-7887] **op:"reroot" moves config.json's per-path keys (token usage stats, roadmap dialog state) to the new root.**
   config.json keeps state under the old folder path (token usage under
   the root, roadmap dialog state under <root>/ROADMAP.md). The running
   terminal owns that file and rewrites it, so ants-mcpd cannot edit it

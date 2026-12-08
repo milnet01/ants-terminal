@@ -3,6 +3,7 @@
 #include "mainwindow_internal.h"
 
 #include "tokenusageengine.h"  // ANTS-3572 — foldMonthlyBucket / sumYear
+#include "configmove.h"        // ANTS-7887
 #include <QDate>
 #include <QJsonObject>
 #include "themes.h"             // ANTS-1325: include directly where Themes:: is called
@@ -1798,6 +1799,20 @@ void MainWindow::setupStatusBarChrome() {
         foldDeadPeers();   // snapshots left while no terminal was running
     }
 
+    // ANTS-7887 — roadmap_migrate op:"reroot" queues the move of config.json's
+    // per-path keys here, since ants-mcpd cannot edit a file this process
+    // rewrites. After the peer fold, so a dead helper's snapshot under the old
+    // root folds first and then moves.
+    {
+        const QString moveDir = ConfigMove::requestDir();
+        if (ensurePrivateDir(moveDir)) {
+            m_configMoveWatcher = new QFileSystemWatcher({moveDir}, this);
+            connect(m_configMoveWatcher, &QFileSystemWatcher::directoryChanged,
+                    this, [this] { applyConfigMoves(); });
+        }
+        applyConfigMoves();   // requests queued while no terminal was running
+    }
+
     setupClaudeMcpProviders();
 
     // 0.7.39 — Roadmap button. Sibling to Background Tasks; same size/
@@ -2286,6 +2301,22 @@ void MainWindow::foldTokenSavingsIntoConfig() {
     // single write, global + per-project (INV-6)
     const bool saved = !dirty || m_config.save();
     settleClaimedPeers(saved, beforePeers, peerDir, dead, locks);
+}
+
+// ANTS-7887 — the moves of config.json's per-path keys a reroot queued,
+// applied in order and saved once. The claims go only once a save holds them.
+void MainWindow::applyConfigMoves() {
+    const QList<ConfigMove::Request> claimed =
+        ConfigMove::claim(ConfigMove::requestDir(), QCoreApplication::applicationPid());
+    if (claimed.isEmpty()) return;
+    bool changed = false;
+    for (const ConfigMove::Request &r : claimed) {
+        if (ConfigMove::applyToConfig(m_config, r.from, r.to)) changed = true;
+        if (m_claudeIntegration) m_claudeIntegration->moveSessionProject(r.from, r.to);
+    }
+    ConfigMove::settle(claimed, !changed || m_config.save());
+    if (m_claudeStatusBarController)
+        m_claudeStatusBarController->refreshTokensSavedChip();
 }
 
 void MainWindow::foldDeadPeers() {

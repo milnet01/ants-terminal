@@ -267,6 +267,9 @@ struct RerootRequest {
     // As DeregisterRequest::holdRoot: called with the row's STORED root
     // before the write, on a real run only. False refuses `roadmap_busy`.
     std::function<bool(const QString &rowRoot)> holdRoot;
+    // ANTS-7887 — where a real reroot queues its config move for the
+    // terminal (ConfigMove::requestDir() in the handler). Empty writes none.
+    QString configMoveDir;
 };
 QJsonObject reroot(const QString &storePath, const RerootRequest &req);
 

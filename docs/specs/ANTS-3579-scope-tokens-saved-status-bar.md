@@ -241,6 +241,10 @@ evicts to the cap **once over the union**, so eviction is independent of fold
 order — a not-yet-folded root can never be dropped and re-added at lifetime 0.
 One `config.save()` still covers global + per-project (INV-6).
 
+A `roadmap_migrate op:"reroot"` merges the old root's bucket, and those of
+roots under it, into the new root's
+([ANTS-7887](ANTS-7887-reroot-config-move.md) § 2.3).
+
 The live map (+ its touch-seq + memo) is cleared **after** the fold, inside
 `endTokenSession()` — never before the `tokenSessionEnding` emit, which runs the
 fold synchronously and snapshots the map (INV-12, the per-project analogue of

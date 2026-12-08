@@ -87,6 +87,9 @@ private slots:
     // exited. Runs on every change to the snapshot directory and once at
     // construction; saves config only when a value changed.
     void foldDeadPeers();
+    // ANTS-7887 — apply the config moves a reroot queued. Runs on every change
+    // to the request directory and once at construction, after foldDeadPeers.
+    void applyConfigMoves();
     void toggleMaximize();
 
     void newTab();
@@ -771,6 +774,8 @@ private:
     QFileSystemWatcher *m_configWatcher = nullptr;
     // ANTS-5311 — the ants-mcpd usage snapshot directory.
     QFileSystemWatcher *m_peerUsageWatcher = nullptr;
+    // ANTS-7887 — ConfigMove::requestDir().
+    QFileSystemWatcher *m_configMoveWatcher = nullptr;
     // ANTS-5311 — fold claimed dead snapshots into m_config's three values
     // (no save). True when a value changed.
     bool foldClaimedPeersIntoConfig(const TokenUsageEngine::PeerUsage &dead);

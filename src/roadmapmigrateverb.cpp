@@ -16,6 +16,7 @@
 // roadmapmigrateverb.h).
 
 #include "roadmapmigrateverb.h"
+#include "configmove.h"         // ANTS-7887 — the reroot's config move
 #include "mcprefusal.h"
 
 #include "projectsettings.h"
@@ -1405,6 +1406,16 @@ QJsonObject RoadmapMigrateVerb::reroot(const QString &storePath, const RerootReq
         return mcp::refusal(QStringLiteral("store_failed"),
                      QStringLiteral("roadmap_migrate: reroot failed: %1").arg(err));
     env[QStringLiteral("rerooted")] = true;
+    // ANTS-7887 — the terminal owns config.json, so the move of its per-path
+    // keys is queued for it. A failed write does not fail the reroot: the
+    // store change has already committed.
+    if (!req.configMoveDir.isEmpty() && !row->root.isEmpty()) {
+        QString moveErr;
+        const bool queued =
+            ConfigMove::queue(req.configMoveDir, row->root, req.newRoot, &moveErr);
+        env[QStringLiteral("config_move_queued")] = queued;
+        if (!queued) env[QStringLiteral("config_move_error")] = moveErr;
+    }
     return env;
 }
 
