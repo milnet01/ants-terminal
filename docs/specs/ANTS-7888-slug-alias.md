@@ -81,11 +81,13 @@ writers of a slug enforce it, inside their transaction:
 `rg -n "INSERT INTO project \\(|UPDATE project SET export_slug" src` → three
 hits, one in each of those functions.
 
-The verbs that refuse a held slug legibly today refuse an alias-held one the
-same way, with `slug_collision`: `RoadmapMigrateVerb::run()` (registering),
-`RoadmapMigrateVerb::rename()`, and `RoadmapExport::runImportCommand()`.
-Each gains `alias_of` in the refusal, naming the holder's current
+`RoadmapMigrateVerb::run()` (registering) and `RoadmapMigrateVerb::rename()`
+refuse a slug that is another project's alias as they refuse a held one,
+with `slug_collision`, and add `alias_of`, the holder's current
 `export_slug`.
+`RoadmapExport::runImportCommand()` has no refusal code: it refuses an
+alias-held slug as it refuses a held one, exit 1 with a message, and the
+message names the holder's current `export_slug`.
 
 ### 2.3 Rename writes the alias
 
@@ -126,15 +128,19 @@ std::optional<SlugTarget> resolveSlugOrAlias(const QString &slug,
 - `resolveRecipient()` and `sendPreview()` call it instead of
   `projectIdForSlug()`. **`projectIdForSlug()` and `readProjectBySlug()`
   stay exact**: the roadmap verbs, the migration load
-  (`markUnresolvedLinks()`) and the export address a project by its current
-  slug only.
-- `BroadcastOutcome` gains `QString aliasOf`.
+  (`markUnresolvedLinks()`), the export and `opOutbox()`'s `to` filter
+  address a project by its current slug only.
+- `BroadcastOutcome` gains `QString aliasOf`. `sendMessage()` and
+  `sendMessageDeduped()` gain a trailing `QString *aliasOf = nullptr`, set
+  inside the send's transaction when `toSlug` resolved through an alias;
+  `opSend()` reads it for the reply.
 
 ### 2.5 What the caller sees
 
-When `to` (or one entry of a `to` list) resolved through an alias, the
-reply, the dry-run reply and that entry's outcome carry
-`alias_of: "<current export_slug>"`. Otherwise the field is absent, as
+When `to` resolved through an alias, the reply and the dry-run reply carry
+`alias_of: "<current export_slug>"`. When one entry of a `to` list did, that
+entry's object in `sent`, `refused` or `would_refuse` carries it;
+`would_send_to` entries stay strings. Otherwise the field is absent, as
 `duplicate_of` is. `to` still echoes what the caller sent. `unknown_project`
 and its `candidates[]` are unchanged; `slugCandidates()` offers current
 slugs only.
@@ -156,15 +162,17 @@ A (slug `a`) and B (slug `b`).
   slug it points at rather than the `project_id`, or a rename replaces the
   previous alias row.
 - **INV-3** — Taking back an old name leaves no alias for it. *Test:* rename A
-  a → a2 → a; `SELECT alias FROM project_alias WHERE project_id = A` returns
+  a → a2 → a, once by `setProjectIdentity` and once by `roadmap_migrate
+  op:"rename"` from A's root; `SELECT alias FROM project_alias WHERE project_id = A` returns
   exactly `a2`, and `resolveSlugOrAlias("a")` has `viaAlias == false`.
   *Breaks when:* step 1 of § 2.3 is missing (the rename refuses, or a stale
-  `a` row stays beside the export_slug `a`).
+  `a` row stays beside the export_slug `a`), or the verb refuses a project's
+  own alias.
 - **INV-4** — One namespace. *Test:* after renaming A to `a2`:
   `registerProject` of a new root with slug `a` fails and writes no row;
   `setProjectIdentity(B, "a")` fails and B keeps `b`;
-  `roadmap_migrate` (register and `op:"rename"` from B's root) asking for `a`
-  refuses `slug_collision` with `alias_of:"a2"`; `rebuildProject` of an
+  `roadmap_migrate` registering a new root, and `op:"rename"` from B's root,
+  each asking for `a`, refuse `slug_collision` with `alias_of:"a2"`; `rebuildProject` of an
   export whose slug is `a` fails and leaves no project row. *Breaks when:*
   one writer lacks the check, or only the verbs check (the store-level and
   rebuild legs go red).
