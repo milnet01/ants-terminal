@@ -83,10 +83,10 @@ start folds under `from` first and then moves, and on every
 3. Read and check it (§ 2.4). A file that fails is deleted and logged: it can
    never become valid.
 4. Apply every claimed move to `m_config` in order with `ConfigMove::apply()`
-   (§ 2.3), and re-key the terminal's live per-project counter
-   (`ClaudeIntegration::m_sessionSavedBytesByProject` and its
-   `m_projectTouchSeq` entry) by the same path rule, adding to any existing
-   entry.
+   (§ 2.3), and re-key the terminal's live per-project counter with a new
+   `ClaudeIntegration::moveSessionProject(from, to)`: by the same path rule,
+   bytes add to any existing entry and the touch sequence keeps the later
+   value.
 5. One `m_config.save()` for the batch. Where it wrote, delete the claimed
    files. Where it did not, keep them as `.claimed-<own pid>`: once this
    terminal exits, the next start adopts them (step 1), and a move already
@@ -95,8 +95,10 @@ start folds under `from` first and then moves, and on every
 
 ### 2.3 `ConfigMove::apply()`
 
-A pure function in `src/configmove.{h,cpp}` over the two maps, so the merge
-is testable without a `MainWindow`:
+`src/configmove.{h,cpp}` holds the merge and the request-file steps, so
+both are testable without a `MainWindow`. `applyConfigMoves()` runs § 2.2
+steps 1 to 3 through `claim()`, step 4 through `applyToConfig()`, and step
+5's file half through `settle()`:
 
 ```cpp
 namespace ConfigMove {
@@ -104,6 +106,15 @@ struct Maps { QJsonObject tokensByProject; QJsonObject roadmapViewState; };
 // Moves every entry keyed by `from`, or by a path under `from/`, to the
 // same key under `to`. Returns true when either map changed.
 bool apply(Maps &maps, const QString &from, const QString &to);
+
+struct Request { QString from, to, claimedPath; };
+// § 2.2 steps 1-3 over `dir`, claiming as `ownPid`: the valid requests,
+// oldest first. Deletes each file that fails § 2.4.
+QList<Request> claim(const QString &dir, qint64 ownPid);
+// Deletes the claimed files when `saved`; otherwise touches nothing.
+void settle(const QList<Request> &claimed, bool saved);
+// apply() over `config`'s two maps, stored without a save or a prune.
+bool applyToConfig(Config &config, const QString &from, const QString &to);
 }
 ```
 
@@ -123,7 +134,8 @@ The directory is the user's and 0700, but its files are input. A request
 counts only when: it is a regular file, not a symlink; at most 4 KiB;
 JSON with exactly `format`, `from` and `to`; `format` is
 `"ants-config-move/1"`; `from` and `to` are absolute, non-empty, free of
-NUL, and different.
+NUL, and neither is equal to or under the other, so applying a move twice
+equals applying it once (§ 2.3).
 
 ### 2.5 What does not move
 
@@ -160,28 +172,28 @@ NUL, and different.
 - **INV-5** — Applying twice equals once. *Test:* apply INV-3's move twice; the
   maps after the second call equal those after the first, and it returns
   false. *Breaks when:* `from` is kept, so the second call adds again.
-- **INV-6** — One terminal applies a request, once. *Test:* two claims over one
-  directory in one process, each as a different pid: one claims the file and
-  the other skips it; a `.claimed-<pid>` of a dead pid is adopted; a save
-  that did not write leaves the request as `.claimed-<pid>`. *Breaks when:*
+- **INV-6** — One terminal applies a request, once. *Test:* two `ConfigMove::claim`
+  calls over one directory with different `ownPid`s: the first returns the
+  request and the second returns nothing; a `.claimed-<pid>` of a dead pid
+  is adopted; `settle(…, false)` leaves the request as `.claimed-<pid>`. *Breaks when:*
   the claim is a copy rather than a rename, files are deleted before the
   save, or a failed save renames the claim back.
 - **INV-7** — Untrusted requests apply nothing. *Test:* one fixture each — a
   symlink, a 5 KiB file, a wrong `format`, a relative `to`, `from` equal to
-  `to`, an extra field: each is deleted and config is unchanged. *Breaks
+  `to`, `to` under `from`, an extra field: `ConfigMove::claim` deletes each
+  and returns no request. *Breaks
   when:* any § 2.4 check is missing.
 - **INV-8** — Moves apply after the startup peer fold, and the live counter
   follows. *Test:* source scrape of the `MainWindow` constructor: the
   `applyConfigMoves()` call follows the startup `foldDeadPeers()` call, not
   only the watcher's; and a
   `ClaudeIntegration` with 100 bytes under `from` holds them under `to`
-  after the re-key. *Breaks when:* the move runs first, so a dead helper's
+  after `moveSessionProject`. *Breaks when:* the move runs first, so a dead helper's
   snapshot under `from` recreates the old bucket, or the live map is left on
   `from`, so the session's own fold recreates the old bucket.
 - **INV-9** — Only the two maps change. *Test:* a `Config` holding
   `audit_rule_pack_trust` and `claude_project_dirs` entries for `from` goes
-  through the step `applyConfigMoves()` uses to apply a request to
-  `m_config`; both are byte-equal after. *Breaks when:* the move walks every
+  through `ConfigMove::applyToConfig`; both are byte-equal after. *Breaks when:* the move walks every
   path-keyed map.
 
 ## 4. Tests
@@ -206,6 +218,11 @@ NUL, and different.
   terminal's live counter, folds later under `from`, recreating a small old bucket. Accepted:
   the count is kept, only attributed to the old path, and
   `pruneProjectBuckets()` ages it out.
+- **A view state is saved between the folder move and the reroot.**
+  `prunePathKeyedMap()` drops the old entry, whose path is gone (§ 1), so the
+  move finds nothing and the dialog opens with defaults. Accepted: the
+  request applies on the next watcher event after the reroot, so the gap is
+  the time between moving the folder and rerooting it.
 - **The save fails.** The claim is kept and applies at the next start after
   this terminal exits (§ 2.2 step 5).
 - **The request write fails.** The reroot still succeeds; the reply says
@@ -249,7 +266,7 @@ manual, so no cap. One new source pair and one test bundle; no new dependency.
 |------|----------------------|
 | INV-1 … INV-9 | `tests/features/reroot_config_move` |
 | § 2.5's user decision | INV-9 |
-| § 5's accepted old-root remnant | **nothing** — by design |
+| § 5's accepted old-root remnant and view-state loss | **nothing** — by design |
 
 ## 11. Cross-doc impact
 
