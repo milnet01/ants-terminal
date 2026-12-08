@@ -102510,7 +102510,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: investigate.
   Source: session-356 helper follow-ups 2026-11-29.
 
-- 📋 [ANTS-7141] **Release a watched folder's kernel watch when its parent moves out of the tree.**
+- ✅ [ANTS-7141] **Release a watched folder's kernel watch when its parent moves out of the tree.**
   Found by the ANTS-7027 helper: the child's watch is never released, keeps reporting from where it went, and its stale name stays recorded.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
   **Layman:** Review Changes stops watching folders that were moved away.
@@ -102683,7 +102683,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6275 pass).
   Lanes: doc-engines.
 
-- 📋 [ANTS-7172] **doc_integrity and doc_citations end a quotation's paragraph at the same places, table rows included.**
+- ✅ [ANTS-7172] **doc_integrity and doc_citations end a quotation's paragraph at the same places, table rows included.**
   After ANTS-6276 both share MarkdownScan::quoteSpans, but
   doc_integrity's paragraphs end at a blank line or a fence while
   doc_citations' also end at a table row, so the two can still
