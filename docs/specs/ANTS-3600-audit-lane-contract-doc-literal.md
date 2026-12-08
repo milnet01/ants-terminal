@@ -83,7 +83,7 @@ follows `spec_code_drift` (`auditdialog.cpp:474`) exactly.
   own `inProcessRunner`. As with the existing lane, each
   `AuditDialog::runContractDocDrift*Check` is a thin static forwarder to its
   `FeatureCoverage` counterpart. The lanes are
-  dispatched by `AuditDialog::runNextCheck` (`auditdialog.cpp:4361`), the
+  dispatched by `AuditDialog::runNextCheck`, the
   **GUI-dialog** in-process path.
 - **Where it runs:** the in-process (`inProcessRunner`) audit lanes are
   dispatched only by the GUI Audit dialog today, exactly like the existing
@@ -117,7 +117,7 @@ c.inProcessRunner = &AuditDialog::runContractDocDriftStandardsCheck;
 
 **`c.filter.maxLines = 0` is load-bearing.** The `inProcessRunner` output is
 post-processed through the **same** `handleCheckOutput` → `applyFilter` path as
-the shell-command lanes (`auditdialog.cpp:4361`+), and `OutputFilter::maxLines`
+the shell-command lanes (`AuditDialog::runNextCheck`), and `OutputFilter::maxLines`
 **defaults to 100** (`auditengine.h:60`); `applyFilter` `break`s once
 `keptCount >= f.maxLines` (`auditengine.cpp` tail) with **no** truncation
 signal. Over the FP-heavier `docs/specs/` corpus (~200 files, § 2.7), a run can
@@ -206,7 +206,7 @@ doc prose out of the content half.
    scope — that is where contract literals live.
 3. **Citation guard (ANTS-3849).** A token shaped `<head>:<literal>`, where
    the head carries no colon and the literal is a line number, a line range or
-   a JSON scalar (`remotecontrol.cpp:2540`, `src/vault.py:39-49`,
+   a JSON scalar (`src/vault.py:39-49`,
    `applyTheme:3118`, `sections_checked:false`), is skipped: source spells the
    head and the literal as separate tokens, so the joined form can never
    resolve and is false by construction. A citation's staleness has its own
@@ -360,7 +360,7 @@ docs dir gets no coverage here (acceptable: the lane self-no-ops, § INV-9).
   suite still pass unchanged; the default `BlobOptions` is `{true, false}`.
 - **INV-8** — each lane runner is a pure free function that produces
   the same `file:line: message` output regardless of caller, and is dispatched
-  by the GUI Audit dialog's `inProcessRunner` path (`auditdialog.cpp:4361`).
+  by the GUI Audit dialog's `inProcessRunner` path (`AuditDialog::runNextCheck`).
   *Test:* the feature test drives the `FeatureCoverage` lane runners
   directly (headless, no QtWidgets) and asserts the output shape — proving the
   runner is caller-agnostic. (The runner does **not** fire via MCP `audit_run`

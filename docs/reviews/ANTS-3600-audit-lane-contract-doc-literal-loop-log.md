@@ -35,3 +35,5 @@ Record for [`../specs/ANTS-3600-audit-lane-contract-doc-literal.md`](../specs/AN
 
 **Loop 7 (2026-07-24, cold, final)** — CRITICAL 0 · HIGH 1 · MEDIUM 0 · LOW 0 (verified). One integration gap:
 - **HIGH** — the `AuditCheck` registration left `OutputFilter::maxLines` at its **100** default. The `inProcessRunner` output flows through the same `handleCheckOutput` → `applyFilter` path as shell lanes (`auditdialog.cpp:4361`), which silently `break`s past 100 findings — so on the FP-heavy ~200-spec corpus (§ 2.7) the seed pass would see only the first ~100 *alphabetically-sorted* docs and mask drift in the rest, forever. Set `c.filter.maxLines = 0` (uncapped; `applyFilter`'s `f.maxLines > 0` guard) + reasoning in § 2.2 + INV-10 (a registration source-grep, since the feature test bypasses `applyFilter`).
+
+**Correction (2026-12-08)** — Correction, no review loop; no reviewer dispatched. ANTS-7236: three auditdialog.cpp line citations past the file's end now name AuditDialog::runNextCheck, and the citation-guard example no longer names a real file line. No clause changed.
