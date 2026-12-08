@@ -102965,7 +102965,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-12-02 (ANTS-7183 doc check).
   Lanes: doc-engines.
 
-- 📋 [ANTS-7237] **ANTS-1897's spec gives INV-1, INV-3, INV-6 and INV-8 a test clause and states how the hook reaches a running terminal.**
+- ✅ [ANTS-7237] **ANTS-1897's spec gives INV-1, INV-3, INV-6 and INV-8 a test clause and states how the hook reaches a running terminal.**
   spec_lint on docs/specs/ANTS-1897-ants-mcp-discoverability-sessionstart.md
   (2026-12-02): invariant_no_test for INV-1, INV-3, INV-6, INV-8, and
   missing_section ## Reload. The tests exist for most (Inv1.IdempotentRewrite,
@@ -102978,7 +102978,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-12-02 (ANTS-7233 spec_lint).
   Lanes: hook-pack.
 
-- 📋 [ANTS-7238] **ANTS-1113's spec cites a mainwindow.cpp line past the file's end and a docs/audit-allowlist.md that does not exist.**
+- ✅ [ANTS-7238] **ANTS-1113's spec cites a mainwindow.cpp line past the file's end and a docs/audit-allowlist.md that does not exist.**
   check-doc.py on docs/specs/ANTS-1113-fold-debt-sweep-into-project.md
   (2026-12-02): mainwindow.cpp:3696-3700 (file has 3507 lines), and
   docs/audit-allowlist.md named four times (absent; ADR-0003 deferred it).
@@ -103004,7 +103004,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: ANTS-7045 read 2026-12-02.
   Lanes: terminal-widget.
 
-- 📋 [ANTS-7242] **The ANTS-1253, ANTS-1922 and ANTS-1301 specs drop their other stale line ranges and file names.**
+- ✅ [ANTS-7242] **The ANTS-1253, ANTS-1922 and ANTS-1301 specs drop their other stale line ranges and file names.**
   Left after ANTS-7105. ANTS-1253 cites claudeintegration.cpp line ranges and
   line counts throughout. ANTS-1922 says rcComputePossibleDuplicates
   "currently hardcodes the 0.60 gate" and places cmdRoadmapQuery in
