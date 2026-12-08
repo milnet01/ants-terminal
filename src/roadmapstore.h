@@ -669,6 +669,12 @@ public:
     bool setProjectRoot(qint64 projectId, const QString &canonicalRoot,
                         QString *error = nullptr);
 
+    // ANTS-7886 — give a project row a new export_slug and name. Mail and
+    // roadmap rows key on project_id, so they follow. Refuses an unknown
+    // projectId, and a slug another row holds through its UNIQUE constraint.
+    bool setProjectIdentity(qint64 projectId, const QString &exportSlug,
+                            const QString &name, QString *error = nullptr);
+
     // id_prefix high-water. Advances only UPWARD: an id this migration
     // allocated must never be reissued by a later run (§ 2.8). A value at or
     // below the stored one is a no-op, not an error.

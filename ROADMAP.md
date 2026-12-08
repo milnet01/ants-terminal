@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7885 -->
+<!-- ants-roadmap-id-high-water: ANTS=7887 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -81233,6 +81233,34 @@ against current source before filing.
   Kind: review-fix.
   Source: cold-eyes-2026-10-11 roadmap-format loop 27.
   Lanes: docs.
+
+- ✅ [ANTS-7886] **roadmap_migrate op:"rename" changes a project's export_slug and display name, keeping its mail and roadmap rows.**
+  Sculta (was Forma) rerooted after a folder rename but kept slug
+  "forma" and name "Forma (fork)"; no verb changes either.
+  Run from the project's own root. Mail and roadmap rows key on
+  project_id, so they stay. Id prefix is not touched. A slug another
+  row holds (registered or not) refuses slug_collision.
+  Open for the user: an alias so the old slug still delivers needs a
+  new store table (a kSchemaVersion bump); not in this item.
+  Shipped 2026-12-08: op:"rename" in roadmap_migrate, keyed by
+  caller_cwd's root; export_slug and project_name carry the new values.
+  Tests: RoadmapMigrateVerb.Ants7886* (6). Reaches sessions on /mcp
+  reconnect (ants-mcpd). The old-slug alias is not built: it needs a
+  schema bump, left to the user.
+  **Layman:** A project whose folder was renamed can give its inbox the new name too.
+  Kind: feature.
+  Source: sculta-2b session request 2026-12-08.
+  Lanes: roadmapstore.
+
+- 📋 [ANTS-7887] **op:"reroot" moves config.json's per-path keys (token usage stats, roadmap dialog state) to the new root.**
+  config.json keeps state under the old folder path (token usage under
+  the root, roadmap dialog state under <root>/ROADMAP.md). The running
+  terminal owns that file and rewrites it, so ants-mcpd cannot edit it
+  safely; the move has to happen in the terminal (or via a re-read).
+  **Layman:** After a folder move, the terminal's saved stats and roadmap window state follow the project.
+  Kind: enhancement.
+  Source: sculta-2b session request 2026-12-08.
+  Lanes: roadmapstore.
 
 ### 🔌 Ants-MCP feedback from CC sessions — 2026-08-03 triage
 

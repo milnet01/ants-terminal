@@ -3214,6 +3214,18 @@ bool RoadmapStore::setProjectRoot(qint64 projectId, const QString &canonicalRoot
                       error);
 }
 
+bool RoadmapStore::setProjectIdentity(qint64 projectId, const QString &exportSlug,
+                                      const QString &name, QString *error) {
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral(
+        "UPDATE project SET export_slug = ?, name = ? WHERE project_id = ?"));
+    q.addBindValue(exportSlug);
+    q.addBindValue(name);
+    q.addBindValue(projectId);
+    return execOneRow(q, QStringLiteral("no project row %1 to rename").arg(projectId),
+                      error);
+}
+
 bool RoadmapStore::reassignItemId(qint64 itemPk, const QString &newId, QString *error) {
     if (newId.isEmpty()) {
         if (error)

@@ -270,6 +270,23 @@ struct RerootRequest {
 };
 QJsonObject reroot(const QString &storePath, const RerootRequest &req);
 
+// ANTS-7886 — op:"rename": give the project registered at `root` a new
+// export_slug and/or display name, after a rename the reroot alone leaves
+// behind. Mail and roadmap rows key on project_id, so they stay; the id prefix
+// is not touched. An empty field keeps its stored value; both empty refuses
+// `missing_field`. Refuses `bad_args` for an invalid slug or a blank name,
+// `not_found` for an unregistered root, and `slug_collision` for a slug
+// another row holds, deregistered rows included.
+struct RenameRequest {
+    QString root;          // already canonical: the caller's root
+    QString exportSlug;    // the new slug, or empty to keep it
+    QString projectName;   // the new name, or empty to keep it
+    bool    dryRun = false;
+    // As RerootRequest::holdRoot. False refuses `roadmap_busy`.
+    std::function<bool(const QString &rowRoot)> holdRoot;
+};
+QJsonObject rename(const QString &storePath, const RenameRequest &req);
+
 // § 2.1 — the DERIVED DEFAULT for `export_slug`: lowercase, every run of
 // non-[a-z0-9] to a single `-`, leading/trailing `-` stripped. Ants_Terminal →
 // ants-terminal. Declared here so the handler shares the one definition rather

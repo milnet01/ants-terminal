@@ -882,7 +882,8 @@ QJsonObject RoadmapMigrateVerb::run(const QString &storePath, const Request &req
                                     "\"%3\" would re-slug it — pass "
                                     "export_slug:\"%2\" to %5, or read "
                                     "project_id / stored_export_slug here if "
-                                    "you were asking whether it is migrated")
+                                    "you were asking whether it is migrated; "
+                                    "op:\"rename\" changes the slug")
                          .arg(req.projectRoot, owner->exportSlug, slug,
                               ownerState(QLatin1String("under")), rerun)));
     }
@@ -890,7 +891,8 @@ QJsonObject RoadmapMigrateVerb::run(const QString &storePath, const Request &req
         return withOwner(mcp::refusal(QStringLiteral("bad_args"),
                      QStringLiteral("roadmap_migrate: \"%1\" %4 "
                                     "project_name \"%2\"; re-running with "
-                                    "\"%3\" would rename it")
+                                    "\"%3\" would rename it; op:\"rename\" "
+                                    "does that")
                          .arg(req.projectRoot, owner->name, name,
                               ownerState(QLatin1String("as")))));
     }
@@ -1386,6 +1388,84 @@ QJsonObject RoadmapMigrateVerb::reroot(const QString &storePath, const RerootReq
         return mcp::refusal(QStringLiteral("store_failed"),
                      QStringLiteral("roadmap_migrate: reroot failed: %1").arg(err));
     env[QStringLiteral("rerooted")] = true;
+    return env;
+}
+
+QJsonObject RoadmapMigrateVerb::rename(const QString &storePath, const RenameRequest &req) {
+    const QString askedName = req.projectName.trimmed();
+    if (req.exportSlug.isEmpty() && req.projectName.isEmpty())
+        return mcp::refusal(QStringLiteral("missing_field"),
+                     QStringLiteral("roadmap_migrate: rename needs a new export_slug, "
+                                    "a new project_name, or both"));
+    if (!req.exportSlug.isEmpty() && !isValidExportSlug(req.exportSlug))
+        return mcp::refusal(QStringLiteral("bad_args"),
+                     QStringLiteral("roadmap_migrate: export_slug \"%1\" must start "
+                                    "with [a-z0-9] and contain only [a-z0-9-]")
+                         .arg(req.exportSlug));
+    if (!req.projectName.isEmpty() && askedName.isEmpty())
+        return mcp::refusal(QStringLiteral("bad_args"),
+                     QStringLiteral("roadmap_migrate: project_name must not be "
+                                    "empty after trimming"));
+
+    std::optional<RoadmapStore> opened;
+    if (QJsonObject refusal = openBulkStore(opened, storePath); !refusal.isEmpty())
+        return refusal;
+    RoadmapStore &store = *opened;  // NOLINT(bugprone-unchecked-optional-access): openBulkStore always emplaces
+    QString err;
+
+    const auto row = store.readProjectByRoot(req.root, &err);
+    if (!row && !err.isEmpty())
+        return mcp::refusal(QStringLiteral("store_failed"),
+                     QStringLiteral("roadmap_migrate: could not read the project "
+                                    "row: %1").arg(err));
+    if (!row)
+        return mcp::refusal(QStringLiteral("not_found"),
+                     QStringLiteral("roadmap_migrate: no registered project at \"%1\"; "
+                                    "run rename from the project's root (reroot "
+                                    "first if its tree moved)").arg(req.root));
+
+    const QString slug = req.exportSlug.isEmpty() ? row->exportSlug : req.exportSlug;
+    const QString name = askedName.isEmpty() ? row->name : askedName;
+    QJsonObject env;
+    env[QStringLiteral("ok")]                    = true;
+    env[QStringLiteral("op")]                    = QStringLiteral("rename");
+    env[QStringLiteral("project_root")]          = row->root;
+    env[QStringLiteral("previous_export_slug")]  = row->exportSlug;
+    env[QStringLiteral("previous_project_name")] = row->name;
+    env[QStringLiteral("export_slug")]           = slug;
+    env[QStringLiteral("project_name")]          = name;
+    if (slug == row->exportSlug && name == row->name) {
+        env[QStringLiteral("unchanged")] = true;
+        return env;
+    }
+
+    if (slug != row->exportSlug) {
+        const auto holder = store.readProjectBySlug(
+            slug, &err, RoadmapStore::Visibility::IncludeDeregistered);
+        if (!holder && !err.isEmpty())
+            return mcp::refusal(QStringLiteral("store_failed"),
+                         QStringLiteral("roadmap_migrate: project lookup failed: %1").arg(err));
+        if (holder) {
+            QJsonObject e = mcp::refusal(QStringLiteral("slug_collision"),
+                QStringLiteral("roadmap_migrate: export_slug \"%1\" belongs to the "
+                               "project at \"%2\"; pick another")
+                    .arg(slug, holder->root));
+            e[QStringLiteral("holder_root")] = holder->root;
+            return e;
+        }
+    }
+
+    if (req.dryRun) {
+        env[QStringLiteral("dry_run")]     = true;
+        env[QStringLiteral("would_rename")] = true;
+        return env;
+    }
+    if (req.holdRoot && !req.holdRoot(row->root))
+        return rootBusyRefusal(row->root);
+    if (!store.setProjectIdentity(row->projectId, slug, name, &err))
+        return mcp::refusal(QStringLiteral("store_failed"),
+                     QStringLiteral("roadmap_migrate: rename failed: %1").arg(err));
+    env[QStringLiteral("renamed")] = true;
     return env;
 }
 

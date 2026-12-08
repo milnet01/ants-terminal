@@ -176,6 +176,26 @@ changes: section, relationship and citation paths are project-relative.
   moved.
 - **`Ants3857UnknownOrMissingSlugRefuses`** — `not_found` and `missing_field`.
 
+## ANTS-7886 — `op:"rename"`, for a project whose name changed
+
+A reroot keeps `export_slug` and `project.name`. `op:"rename"` gives the
+project at caller_cwd's root the `export_slug` and/or `project_name` passed.
+Mail and roadmap rows key on `project_id`, so they stay; the id prefix is not
+touched. The old slug stops naming the project.
+
+- **`Ants7886RenameChangesSlugAndNameAndKeepsRowsAndMail`** — every table's
+  row count and the mailbox are unchanged, the old slug finds nothing, and a
+  migrate under the new identity is a re-run.
+- **`Ants7886OneFieldKeepsTheOther`** — a name alone keeps the slug, trimmed;
+  the same values again answer `unchanged` with no `renamed` field.
+- **`Ants7886RefusesASlugAnotherProjectHolds`** — `slug_collision`, naming
+  `holder_root`.
+- **`Ants7886DryRunChangesNothing`** — `would_rename`, no `renamed`, and the
+  old slug still resolves.
+- **`Ants7886Refusals`** — `missing_field` for neither value, `bad_args` for
+  an invalid slug or a blank name, `not_found` for an unregistered root.
+- **`Ants7886SchemaOffersRename`** — the `op` enum offers `"rename"`.
+
 ## ANTS-4621 — the schema has to declare what the handler reads
 
 ANTS-4617 shipped `op` and `confirm` documented at length in the verb's

@@ -3100,6 +3100,7 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         e.append(QStringLiteral("deregister"));
                         e.append(QStringLiteral("init"));
                         e.append(QStringLiteral("reroot"));   // ANTS-3857
+                        e.append(QStringLiteral("rename"));   // ANTS-7886
                         p["enum"] = e;
                         p["description"] = QStringLiteral(
                             "Verb mode. Default \"migrate\" (omit it) — load "
@@ -3140,7 +3141,11 @@ void appendToolSchemasStore(QJsonArray &tools) {
                             "It refuses `confirm_required` while the old root "
                             "still exists (a copy, not a move) and `bad_args` "
                             "when another project holds the new root; "
-                            "`dry_run:true` previews.");
+                            "`dry_run:true` previews. \"rename\" (ANTS-7886) "
+                            "gives caller_cwd's project the `export_slug` and/or "
+                            "`project_name` passed; mail and roadmap rows stay. "
+                            "A slug another project holds refuses "
+                            "`slug_collision`.");
                         props["op"] = p;
                     }
                     {

@@ -72,10 +72,12 @@ QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
     // else. It used to fall through to the default, and run a migration.
     const QString op = req.value(QStringLiteral("op")).toString();
     if (!op.isEmpty() && op != QLatin1String("migrate") && op != QLatin1String("deregister")
-        && op != QLatin1String("init") && op != QLatin1String("reroot"))
+        && op != QLatin1String("init") && op != QLatin1String("reroot")
+        && op != QLatin1String("rename"))
         return QJsonDocument(mcp::refusal(QStringLiteral("bad_mode"),
             QStringLiteral("roadmap_migrate: unknown op \"%1\" — expected \"migrate\" "
-                           "(default), \"deregister\", \"init\" or \"reroot\"").arg(op)));
+                           "(default), \"deregister\", \"init\", \"reroot\" or "
+                           "\"rename\"").arg(op)));
 
     // cwd is canonical, and three later steps rest on that: it is the same
     // QFileInfo::canonicalFilePath() form registerProject() stores and
@@ -157,6 +159,19 @@ QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
         q.holdRoot   = [&hold](const QString &rowRoot) { return hold.take(rowRoot); };
         return QJsonDocument(
             RoadmapMigrateVerb::reroot(RoadmapStore::defaultPath(), q));
+    }
+
+    // ANTS-7886 — the project at caller_cwd's root takes a new slug and/or
+    // name; export_slug and project_name carry the NEW values.
+    if (req.value(QStringLiteral("op")).toString() == QLatin1String("rename")) {
+        RoadmapMigrateVerb::RenameRequest q;
+        q.root        = root;
+        q.exportSlug  = req.value(QStringLiteral("export_slug")).toString();
+        q.projectName = req.value(QStringLiteral("project_name")).toString();
+        q.dryRun      = dryRun;
+        q.holdRoot    = [&hold](const QString &rowRoot) { return hold.take(rowRoot); };
+        return QJsonDocument(
+            RoadmapMigrateVerb::rename(RoadmapStore::defaultPath(), q));
     }
 
     if (!dryRun && !hold.take(root))

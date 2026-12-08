@@ -1984,6 +1984,162 @@ TEST(RoadmapMigrateVerb, Ants3857UnknownOrMissingSlugRefuses) {
               QStringLiteral("missing_field"));
 }
 
+// ------------------------------------------------------ ANTS-7886 rename --
+//
+// op:"rename" gives the project at a root a new export_slug and/or name. Mail
+// and roadmap rows key on project_id, so they stay with it.
+
+namespace {
+RoadmapMigrateVerb::RenameRequest renameReq(const QString &root, const QString &slug,
+                                            const QString &name = QString()) {
+    RoadmapMigrateVerb::RenameRequest r;
+    r.root        = root;
+    r.exportSlug  = slug;
+    r.projectName = name;
+    return r;
+}
+
+int messageCount(const QString &storePath) {
+    auto store = openStore(storePath, RoadmapStore::Access::Interactive);
+    if (!store) return -1;
+    QSqlQuery q(RoadmapStoreTestAccess::db(*store));
+    if (!q.exec(QStringLiteral("SELECT COUNT(*) FROM message")) || !q.next()) return -1;
+    return q.value(0).toInt();
+}
+}  // namespace
+
+TEST(RoadmapMigrateVerb, Ants7886RenameChangesSlugAndNameAndKeepsRowsAndMail) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString storePath = dir.filePath(QStringLiteral("store.sqlite"));
+    const QString root = makeProjectRoot(dir, QStringLiteral("proj"), demoRoadmap());
+    ASSERT_TRUE(RoadmapMigrateVerb::run(storePath, request(root))
+                    .value(QStringLiteral("ok")).toBool());
+    {
+        auto store = openStore(storePath, RoadmapStore::Access::Interactive);
+        ASSERT_TRUE(store);
+        const auto row = store->readProjectByRoot(root);
+        ASSERT_TRUE(row);
+        qint64 id = 0;
+        QString code;
+        ASSERT_TRUE(store->sendMessage(row->projectId, QStringLiteral("demo"),
+                                       QStringLiteral("note to self"), QString(),
+                                       QStringLiteral("2026-12-08T10:00:00Z"), &id, &code));
+    }
+    const QList<int> before = rowCounts(storePath);
+
+    const QJsonObject env = RoadmapMigrateVerb::rename(
+        storePath, renameReq(root, QStringLiteral("renamed"), QStringLiteral("Renamed")));
+    ASSERT_TRUE(env.value(QStringLiteral("renamed")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(env.value(QStringLiteral("previous_export_slug")).toString(),
+              QStringLiteral("demo"));
+    EXPECT_EQ(rowCounts(storePath), before) << "a rename moves no row";
+    EXPECT_EQ(messageCount(storePath), 1) << "a rename keeps the mailbox";
+
+    auto store = openStore(storePath, RoadmapStore::Access::Interactive);
+    ASSERT_TRUE(store);
+    const auto row = store->readProjectByRoot(root);
+    ASSERT_TRUE(row);
+    EXPECT_EQ(row->exportSlug, QStringLiteral("renamed"));
+    EXPECT_EQ(row->name, QStringLiteral("Renamed"));
+    EXPECT_FALSE(store->readProjectBySlug(QStringLiteral("demo")))
+        << "the old slug no longer names the project";
+    store.reset();
+
+    // A migrate under the new identity is a re-run, not a collision.
+    EXPECT_TRUE(RoadmapMigrateVerb::run(
+        storePath, request(root, QStringLiteral("renamed"), QStringLiteral("Renamed")))
+                    .value(QStringLiteral("ok")).toBool());
+}
+
+TEST(RoadmapMigrateVerb, Ants7886OneFieldKeepsTheOther) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString storePath = dir.filePath(QStringLiteral("store.sqlite"));
+    const QString root = makeProjectRoot(dir, QStringLiteral("proj"), demoRoadmap());
+    ASSERT_TRUE(RoadmapMigrateVerb::run(storePath, request(root))
+                    .value(QStringLiteral("ok")).toBool());
+
+    const QJsonObject env = RoadmapMigrateVerb::rename(
+        storePath, renameReq(root, QString(), QStringLiteral("  New Name  ")));
+    ASSERT_TRUE(env.value(QStringLiteral("renamed")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(env.value(QStringLiteral("export_slug")).toString(), QStringLiteral("demo"));
+    EXPECT_EQ(env.value(QStringLiteral("project_name")).toString(),
+              QStringLiteral("New Name"));
+
+    const QJsonObject same = RoadmapMigrateVerb::rename(
+        storePath, renameReq(root, QStringLiteral("demo"), QStringLiteral("New Name")));
+    EXPECT_TRUE(same.value(QStringLiteral("unchanged")).toBool());
+    EXPECT_FALSE(same.contains(QStringLiteral("renamed")));
+}
+
+TEST(RoadmapMigrateVerb, Ants7886RefusesASlugAnotherProjectHolds) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString storePath = dir.filePath(QStringLiteral("store.sqlite"));
+    const QString root = makeProjectRoot(dir, QStringLiteral("proj"), demoRoadmap());
+    const QString other = makeProjectRoot(dir, QStringLiteral("other"), demoRoadmap());
+    ASSERT_TRUE(RoadmapMigrateVerb::run(storePath, request(root))
+                    .value(QStringLiteral("ok")).toBool());
+    ASSERT_TRUE(RoadmapMigrateVerb::run(
+        storePath, request(other, QStringLiteral("other"), QStringLiteral("Other")))
+                    .value(QStringLiteral("ok")).toBool());
+
+    const QJsonObject env =
+        RoadmapMigrateVerb::rename(storePath, renameReq(root, QStringLiteral("other")));
+    EXPECT_EQ(env.value(QStringLiteral("code")).toString(), QStringLiteral("slug_collision"))
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(env.value(QStringLiteral("holder_root")).toString(), other);
+}
+
+TEST(RoadmapMigrateVerb, Ants7886DryRunChangesNothing) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString storePath = dir.filePath(QStringLiteral("store.sqlite"));
+    const QString root = makeProjectRoot(dir, QStringLiteral("proj"), demoRoadmap());
+    ASSERT_TRUE(RoadmapMigrateVerb::run(storePath, request(root))
+                    .value(QStringLiteral("ok")).toBool());
+
+    RoadmapMigrateVerb::RenameRequest r = renameReq(root, QStringLiteral("renamed"));
+    r.dryRun = true;
+    const QJsonObject env = RoadmapMigrateVerb::rename(storePath, r);
+    EXPECT_TRUE(env.value(QStringLiteral("would_rename")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_FALSE(env.contains(QStringLiteral("renamed"))) << "no past tense on a preview";
+    auto store = openStore(storePath, RoadmapStore::Access::Interactive);
+    ASSERT_TRUE(store);
+    EXPECT_TRUE(store->readProjectBySlug(QStringLiteral("demo"))) << "the preview renamed it";
+}
+
+TEST(RoadmapMigrateVerb, Ants7886Refusals) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString storePath = dir.filePath(QStringLiteral("store.sqlite"));
+    const QString root = makeProjectRoot(dir, QStringLiteral("proj"), demoRoadmap());
+    ASSERT_TRUE(RoadmapMigrateVerb::run(storePath, request(root))
+                    .value(QStringLiteral("ok")).toBool());
+    const auto code = [&](const RoadmapMigrateVerb::RenameRequest &r) {
+        return RoadmapMigrateVerb::rename(storePath, r).value(QStringLiteral("code")).toString();
+    };
+    EXPECT_EQ(code(renameReq(root, QString())), QStringLiteral("missing_field"));
+    EXPECT_EQ(code(renameReq(root, QStringLiteral("Bad Slug"))), QStringLiteral("bad_args"));
+    EXPECT_EQ(code(renameReq(root, QString(), QStringLiteral("   "))),
+              QStringLiteral("bad_args"));
+    EXPECT_EQ(code(renameReq(dir.filePath(QStringLiteral("nowhere")), QStringLiteral("x"))),
+              QStringLiteral("not_found"));
+}
+
+static QString migrateToolBlock();  // defined with the ANTS-4621 cases below
+
+TEST(RoadmapMigrateVerb, Ants7886SchemaOffersRename) {
+    const QString block = migrateToolBlock();
+    ASSERT_FALSE(block.isEmpty());
+    EXPECT_TRUE(block.contains(QStringLiteral("e.append(QStringLiteral(\"rename\"))")))
+        << "the handler accepts op:\"rename\", so the schema's enum must offer it";
+}
+
 // ---------------------------------------------------- ANTS-4621 schema decl --
 
 // The `roadmap_migrate` entry of the tools/list array, from `t["name"] =
