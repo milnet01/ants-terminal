@@ -220,6 +220,10 @@ TEST(AuditRunPartialEnvelope, Inv5FailedSarifWriteIsReported) {
     const QString htmlWhy = env.value(QStringLiteral("html_error")).toString();
     EXPECT_TRUE(htmlWhy.contains(fallbackDir))
         << "INV-6: html_error does not name the fallback path: " << htmlWhy.toStdString();
+    // ANTS-7121 — and says why the write failed, after the path.
+    const qsizetype at = htmlWhy.indexOf(QStringLiteral(".html: "));
+    EXPECT_TRUE(at >= 0 && htmlWhy.size() > at + 7)
+        << "ANTS-7121: html_error does not say why: " << htmlWhy.toStdString();
 }
 
 // ANTS-7198 — gitleaks and trivy scan the whole tree whatever `paths` says, so

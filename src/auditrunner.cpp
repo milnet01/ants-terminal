@@ -1316,9 +1316,14 @@ bool writeSarif(const QString &path,
 }
 
 bool writeHtml(const QString &path,
-               const QHash<QString, ToolResult> &byTool) {
+               const QHash<QString, ToolResult> &byTool,
+               QString *whyFailed) {
     QSaveFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) return false;
+    const auto fail = [whyFailed, &f]() {
+        if (whyFailed) *whyFailed = f.errorString();
+        return false;
+    };
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) return fail();
     if (!setOwnerOnlyPerms(f))
         warnNotOwnerOnly(path, "audit HTML summary");
     QTextStream s(&f);
@@ -1337,7 +1342,7 @@ bool writeHtml(const QString &path,
     }
     s << "</table></body></html>";
     s.flush();
-    if (!f.commit()) return false;
+    if (!f.commit()) return fail();
     if (!setOwnerOnlyPerms(path))
         warnNotOwnerOnly(path, "audit HTML summary");
     fsyncParentDir(path);  // ANTS-1810 — durable like the cache manifest
@@ -2452,8 +2457,9 @@ void writeArtifacts(const RunRequest &req, const QString &canonProject,
         } else {
             hp = allocFallbackPath(QStringLiteral("html"));
         }
-        if (writeHtml(hp, r.byTool)) r.htmlPath = hp;
-        else r.htmlError = QStringLiteral("cannot write %1").arg(hp);
+        QString why;
+        if (writeHtml(hp, r.byTool, &why)) r.htmlPath = hp;
+        else r.htmlError = QStringLiteral("%1: %2").arg(hp, why);
     }
 
     // ── ANTS-1555 / record the run in `.audit_cache/index.json`.
