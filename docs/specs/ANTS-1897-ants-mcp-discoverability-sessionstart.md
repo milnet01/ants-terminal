@@ -492,7 +492,7 @@ review is a judgment call that doesn't compile to a unit test.
   The byte-difference is the sole gate: a version bump is merely one
   such difference (it changes the marker line); an in-version body
   edit (ANTS-2038) is another. A byte-identical body is the
-  idempotent skip. *Tests:*
+  idempotent skip. *Test:*
   `tests/features/mcp_orientation_install/test_mcp_orientation_install.cpp`
   cases `McpOrientation_Inv1.IdempotentRewrite` (byte-identical → no
   rewrite) and `McpOrientation_Inv1.InVersionBodyRefresh` (same version,
@@ -513,7 +513,7 @@ review is a judgment call that doesn't compile to a unit test.
   single canonical entry. The `command` value bash-single-quotes
   the script path so a space in it does not tokenise at hook-run
   time.
-  *Tests:* same file, cases `McpOrientation_Inv3.SettingsMergeIdempotent`,
+  *Test:* same file, cases `McpOrientation_Inv3.SettingsMergeIdempotent`,
   `McpOrientation_Inv3.SweepsExistingDuplicates`,
   `McpOrientation_Inv3.CommandRunnableWithSpacesInPath` (ANTS-1902 fold-in).
 - **INV-4** — Merging preserves all unrelated entries in
@@ -527,7 +527,7 @@ review is a judgment call that doesn't compile to a unit test.
 - **INV-6** — Every MCP tool descriptor returned by the live
   `tools/list` response has a non-empty `selection_hint` field
   (covers the 65 `registerToolProvider`-routed tools *and* the 2
-  inline-dispatched control-plane tools). *Tests:*
+  inline-dispatched control-plane tools). *Test:*
   `McpOrientation_Inv6.SelectionHintCoverage` in
   `tests/features/mcp_orientation_install/` and
   `McpSelectionHint.EveryToolDeclaresSelectionHint` in
@@ -546,7 +546,10 @@ review is a judgment call that doesn't compile to a unit test.
 - **INV-8** — The first-run nudge latch is set at most once per user:
   `claude.mcp_orientation_nudge_shown` is set to `true` after the
   first successful install. Only the latch is built: the terminal shows
-  no toast. No test covers the latch.
+  no toast. *Test:* manual, as no automated test covers the latch: after
+  a launch with the hook installed, `config.json` holds
+  `claude.mcp_orientation_nudge_shown: true`, and later launches leave it
+  so.
 - **INV-9** — The hook script exits 0 on every code path,
   including the "Ants MCP socket not reachable" branch — Claude
   Code session-start must never fail because of an Ants hook.
@@ -753,6 +756,18 @@ review is a judgment call that doesn't compile to a unit test.
   ANTS-1898 / ANTS-1899 / ANTS-1900 IDs above). A future spec
   bumping from a stale value would collide with those
   allocations — bump from the live counter.
+
+## Reload
+
+The terminal writes the hook script and its `settings.json` entry at
+each start (`MainWindow::setupClaudeMcpProviders`), and the Settings
+dialog's toggle installs or removes both on Apply. Claude Code re-reads
+the script at each session start, so a change reaches the next Claude
+Code session with no terminal relaunch. The script runs in Claude
+Code's own process tree, not the terminal's, so a stuck script cannot
+stall the terminal. Its stop/start control is
+`claude.mcp_orientation_enabled`; turning off `claude.mcp_enabled`
+also removes the hook at once.
 
 ## 8. Open questions
 

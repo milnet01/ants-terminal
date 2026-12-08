@@ -541,3 +541,7 @@ ANTS-6786 doc-fix, not a review; no reviewer was dispatched. Line citations repl
 ### impl (2026-12-02)
 
 Not a review loop; no reviewer was dispatched. Implementation amendment: § 2.1.4 names a second reachability test, a top-level mcpServers.ants registration in ~/.claude.json, and INV-16 states it; the § 2.1.1 excerpt and INV-9's test fixture follow. Origin: ANTS-7233 (hearth-feedback-2026-12-02). The INV-16 test ran red against the pre-fix script.
+
+### Correction (2026-12-08)
+
+Correction, no review loop; no reviewer dispatched. ANTS-7237: INV-1, INV-3 and INV-6 spell their test clause *Test:*, as spec_lint reads it; INV-8 states its manual check; a § Reload section says how the hook reaches a running terminal. No invariant changed.
