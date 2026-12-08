@@ -51,7 +51,6 @@ tracked path) both catches edits and uses ≈4× fewer watches.
 
 ## Pass / fail
 
-`test_core` (`ants_add_core_bundle`, `QCoreApplication` event loop) exits 0 iff
-every gtest case passes. The behavioral cases pump the event loop with a bounded
+`test_dialogs` (`ants_add_gui_bundle`) exits 0 iff every gtest case passes. The behavioral cases pump the event loop with a bounded
 timeout so inotify delivery + the 300 ms debounce complete. INV-6 is a
 source-scrape in `test_dialogs` against `diffviewer.cpp`.
