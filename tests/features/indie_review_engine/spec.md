@@ -51,6 +51,10 @@ Locks the six pure helpers in src/indiereviewengine.{h,cpp}.
 - INV-11 (ANTS-1445): threat-model extras containing
   `<threat_model>` or `</threat_model>` are similarly escaped to
   keep the threat-model fence balanced.
+- INV-14 (ANTS-7128): the `## Lane:` heading and the fence's `lane`
+  attribute hold the lane name on one line: each control or line-separator
+  character becomes a space and the name is HTML-escaped, so a lane name
+  cannot forge a line or a fence tag.
 - assembleThreatModelExtras concatenates CLAUDE.md / SECURITY.md /
   .semgrep.yml under `=== <header> ===` markers; missing files
   contribute empty bodies.

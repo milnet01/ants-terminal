@@ -1382,6 +1382,19 @@ QList<qsizetype> shareBudget(const QList<qsizetype> &sizes, qsizetype budget) {
     return out;
 }
 
+// ANTS-7128 — the lane name on one line and HTML-escaped, so a name cannot
+// forge a prompt line or a fence tag through its heading or fence attribute.
+QString laneLabel(const QString &ln) {
+    QString s = ln;
+    for (QChar &c : s) {
+        const QChar::Category cat = c.category();
+        if (cat == QChar::Other_Control || cat == QChar::Separator_Line
+            || cat == QChar::Separator_Paragraph)
+            c = QLatin1Char(' ');
+    }
+    return s.toHtmlEscaped();
+}
+
 QString renderSynthesisPrompt(const QStringList &laneNames,
                               const QStringList &laneBodies,
                               const QString &extras) {
@@ -1399,10 +1412,10 @@ QString renderSynthesisPrompt(const QStringList &laneNames,
     for (int i = 0; i < laneNames.size(); ++i) {
         const QString &ln = laneNames.at(i);
         out += QStringLiteral("## Lane: ");
-        out += ln;
+        out += laneLabel(ln);
         out += QChar('\n');
         out += QStringLiteral("<lane_report lane=\"");
-        out += ln.toHtmlEscaped();
+        out += laneLabel(ln);
         out += QStringLiteral("\">\n");
         out += laneBodies.at(i);
         if (!out.endsWith(QChar('\n'))) out += QChar('\n');
