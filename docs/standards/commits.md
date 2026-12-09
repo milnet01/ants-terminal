@@ -295,13 +295,13 @@ be tracked on it (any feature, any non-trivial fix, any refactor), it
 gets a ROADMAP item with an ID *first*, then the commit references
 that ID. Don't ship code that should have been planned.
 
-git's own generated subjects — `Merge …`, `Revert "…"`, `fixup!` and
-`squash!` — are kept verbatim. **That means no prefix and no §1.3 limit:
+git's own generated subjects — `Merge …`, `Revert "…"`, `fixup!`,
+`squash!` and `amend!` — are kept verbatim. **That means no prefix and no §1.3 limit:
 neither the 72 characters nor the trailing period applies**, and §5's
 anti-pattern list reads under this exemption. Shortening a reverted
 subject to fit would break the link to what it reverts, which is the
 whole value of keeping it. The `commit-msg` hook exits before every
-§1.3 check for these four forms.
+§1.3 check for these forms.
 
 ### 1.3 Subject line constraints
 
