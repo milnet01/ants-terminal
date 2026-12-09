@@ -940,9 +940,11 @@ struct RemoteControl::RoadmapQueryCall {
     QJsonValue filterEcho;
     QString sectionFilter;     // section_index's coarser view of the status
     QString section;
-    QString queryArg;
+    QString queryArg;   // matched whole (ANTS-7297)
+    QString queryEcho;  // queryArg capped and scrubbed for the reply
     mcp::QueryMode queryMode = mcp::QueryMode::Substring;
-    QString bodyMatchArg;
+    QString bodyMatchArg;   // matched whole (ANTS-7297)
+    QString bodyMatchEcho;  // capped and scrubbed for the reply
     bool bodyMatchActive = false;
     mcp::QueryMode bodyMatchMode = mcp::QueryMode::Substring;
     int bodyMatchContext = 0;  // ANTS-6996 — lines kept either side of a hit
@@ -1267,7 +1269,10 @@ auto RemoteControl::RoadmapQueryCall::parseTextFilters() -> std::optional<QJsonD
     // a fix rather than a convenience. Both together refuse (ANTS-6365).
     QJsonValue queryVal = req.value(QStringLiteral("query"));
     if (queryVal.isUndefined()) queryVal = req.value(QStringLiteral("q"));
-    queryArg = rcdetail::sanitiseEcho(queryVal.toString().trimmed(), 200);
+    // ANTS-7297 — matched whole; only the echo is capped. Cut first, a long
+    // regex lost its tail and could match every bullet.
+    queryArg  = queryVal.toString().trimmed();
+    queryEcho = rcdetail::sanitiseEcho(queryArg, 200);
     // ANTS-4367 — narrowing knobs for `query`. `regex` wins when both are
     // sent (it is the more explicit request); `whole_word` is the cheap one a
     // caller reaches for without composing a pattern.
@@ -1312,10 +1317,10 @@ auto RemoteControl::RoadmapQueryCall::parseTextFilters() -> std::optional<QJsonD
     // ANTS-5468 — `body_match` bounds WHAT of each row comes back, where
     // `query` picks WHICH rows: each body keeps only the lines that match,
     // case-insensitively. Same matcher as `query`, so the two read alike.
-    // ANTS-6641 — and the same 200-char cap and control-byte scrub, so its
-    // echo is as safe as `query`'s.
-    bodyMatchArg = rcdetail::sanitiseEcho(
-        req.value(QStringLiteral("body_match")).toString(), 200);
+    // ANTS-6641 — its echo takes the same 200-char cap and control-byte
+    // scrub as `query`'s; ANTS-7297 — the match uses the whole text.
+    bodyMatchArg  = req.value(QStringLiteral("body_match")).toString();
+    bodyMatchEcho = rcdetail::sanitiseEcho(bodyMatchArg, 200);
     bodyMatchActive = !bodyMatchArg.isEmpty();
     bodyMatchMode =
         req.value(QStringLiteral("body_match_regex")).toBool(false)
@@ -2111,7 +2116,7 @@ auto RemoteControl::RoadmapQueryCall::checkCombos() -> std::optional<QJsonDocume
         out["code"] = QStringLiteral("bad_mode_combo");
         return QJsonDocument(out);
     }
-    if (bodyMatchActive) out["body_match"] = bodyMatchArg;
+    if (bodyMatchActive) out["body_match"] = bodyMatchEcho;
     if (bodyMatchContext > 0) out["body_match_context"] = bodyMatchContext;
     return std::nullopt;
 }
@@ -3001,7 +3006,7 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
             }
         }
         sections = std::move(kept);
-        out["query"]                 = queryArg;
+        out["query"]                 = queryEcho;
         out["sections_considered"]   = considered;
         out["sections_filtered_out"] = considered - sections.size();
     }
@@ -3232,7 +3237,7 @@ void RemoteControl::RoadmapQueryCall::emitBulletPage(QJsonArray &filtered, const
     // ANTS-1247-INV-7: filter echo (canonicalised lowercase).
     out["filter"] = filterEcho;
     if (!queryArg.isEmpty()) {  // ANTS-3391
-        out["query"] = queryArg;
+        out["query"] = queryEcho;
         // ANTS-5257 — what the search covered, so a zero-hit reply says
         // where it looked rather than reading as "no such item".
         out["query_fields"] =
@@ -3292,7 +3297,7 @@ void RemoteControl::RoadmapQueryCall::emitBulletPage(QJsonArray &filtered, const
                 "no bullet%1 matched query \"%2\" (%3 id-bearing bullet(s) "
                 "searched). If you passed multiple space/comma-separated "
                 "ids, use ids:[...] or query one id at a time.")
-                    .arg(where, queryArg, QString::number(n.idBearing));
+                    .arg(where, queryEcho, QString::number(n.idBearing));
         } else if (n.idBearing > 0 &&
                    (!kindArg.isEmpty() || !sourceArgs.isEmpty())) {
             // ANTS-4971 — the kind or source filter emptied it; the result
@@ -4131,7 +4136,7 @@ auto RemoteControl::RoadmapQueryCall::list() -> QJsonDocument {
         rcEmitSourcesRollup(out, filtered, sourceGroup, limitArg);
         out["path"]   = path;
         out["filter"] = filterEcho;
-        if (!queryArg.isEmpty()) out["query"] = queryArg;
+        if (!queryArg.isEmpty()) out["query"] = queryEcho;
         if (!kindArg.isEmpty())  out["kind"]  = kindArg;
         if (!sourceArgs.isEmpty()) {
             out["source"] = QJsonArray::fromStringList(sourceArgs);

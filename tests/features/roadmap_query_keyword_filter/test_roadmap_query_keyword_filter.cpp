@@ -91,7 +91,7 @@ TEST(RoadmapQueryKeywordFilter, Inv5HandlerWiring) {
     EXPECT_TRUE(rc.contains(QStringLiteral(
         "query keyword filter does not combine")))
         << "bad_mode_combo guard for query + targeted/aggregate surfaces";
-    EXPECT_TRUE(rc.contains(QStringLiteral("out[\"query\"] = queryArg")))
+    EXPECT_TRUE(rc.contains(QStringLiteral("out[\"query\"] = queryEcho")))
         << "the applied query must be echoed in the envelope";
 }
 

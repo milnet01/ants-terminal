@@ -62,6 +62,10 @@ It is a list-path filter, not a targeted selector.
   `ANTS-NNNN` item. Both bullet-list paths echo `query_fields`, naming what
   was searched. *Test:* `QueryMatcher.Ants5257TitleParsedIntoIdIsSearched`
   in `tests/features/mcp_projection/`.
+- **INV-11** (ANTS-7297) — `query` and `body_match` are matched whole,
+  whatever their length; only the echoed copy is capped at 200 characters.
+  *Test:* `roadmap_query_prose_no_id_warning.Ants7297LongQueryIsMatchedWhole`,
+  which drives the verb.
 - **INV-7** (ANTS-3420 → ANTS-3422) — the `mainwindow.cpp` `roadmap_query`
   provider forwards `query` (and the ANTS-3402 `max_body_bytes` /
   ANTS-1907 `include_section_etags` / `section_etag_match` companions) to

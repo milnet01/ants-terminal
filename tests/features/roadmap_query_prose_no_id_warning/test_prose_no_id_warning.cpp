@@ -13,6 +13,7 @@
 #include "remotecontrol.h"
 
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
@@ -159,5 +160,64 @@ TEST(roadmap_query_prose_no_id_warning, Ants4423QueryMissIsNamedInBothArms) {
             << arm << " arm did not name the query miss: " << w.toStdString();
         EXPECT_FALSE(w.contains(QStringLiteral("default ID-filter dropped")))
             << arm << " arm blamed the ID filter: " << w.toStdString();
+    }
+}
+
+// ANTS-7297 (keyword filter INV-11) — `query` and `body_match` are matched
+// WHOLE. Both were cut to their 200-character echo cap before matching, so a
+// long regex lost its tail: cut inside a group it was refused, and cut after
+// a `|` it kept an empty alternative that matched every bullet and line.
+TEST(roadmap_query_prose_no_id_warning, Ants7297LongQueryIsMatchedWhole) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    {
+        QFile f(tmp.path() + QStringLiteral("/ROADMAP.md"));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("# Roadmap\n\n## Work\n\n"
+                "- \xF0\x9F\x93\x8B [ANTS-7001] **First fix.**\n"
+                "  alpha line\n"
+                "- \xF0\x9F\x93\x8B [ANTS-7002] **Second fix.**\n"
+                "  second-body line\n"
+                "  other line\n");
+    }
+    // 199 x's and a '|' fill the old cap exactly, so the old cut kept
+    // "xxx…x|", whose empty right-hand side matches everything.
+    const QString pad = QString(199, QChar('x')) + QChar('|');
+
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    req[QStringLiteral("regex")]      = true;
+    req[QStringLiteral("query")]      = pad + QStringLiteral("second (fix|thing)");
+    {
+        RemoteControl rc(nullptr);
+        const QJsonObject o = rc.cmdRoadmapQuery(req).object();
+        ASSERT_TRUE(o.value(QStringLiteral("ok")).toBool())
+            << QJsonDocument(o).toJson().constData();
+        ASSERT_EQ(o.value(QStringLiteral("count")).toInt(), 1)
+            << "query was not matched whole: "
+            << QJsonDocument(o).toJson().constData();
+        EXPECT_EQ(o.value(QStringLiteral("bullets")).toArray().at(0).toObject()
+                      .value(QStringLiteral("id")).toString(),
+                  QStringLiteral("ANTS-7002"));
+        EXPECT_LE(o.value(QStringLiteral("query")).toString().size(), 200)
+            << "the echo keeps its cap";
+    }
+
+    req.remove(QStringLiteral("regex"));
+    req[QStringLiteral("query")]            = QStringLiteral("Second fix");
+    req[QStringLiteral("include_body")]     = true;
+    req[QStringLiteral("body_match")]       = pad + QStringLiteral("second-body");
+    req[QStringLiteral("body_match_regex")] = true;
+    {
+        RemoteControl rc(nullptr);
+        const QJsonObject o = rc.cmdRoadmapQuery(req).object();
+        ASSERT_TRUE(o.value(QStringLiteral("ok")).toBool())
+            << QJsonDocument(o).toJson().constData();
+        ASSERT_EQ(o.value(QStringLiteral("count")).toInt(), 1);
+        const QJsonObject row =
+            o.value(QStringLiteral("bullets")).toArray().at(0).toObject();
+        EXPECT_EQ(row.value(QStringLiteral("body_lines_dropped")).toInt(), 1)
+            << "body_match was not matched whole: "
+            << QJsonDocument(row).toJson().constData();
     }
 }
