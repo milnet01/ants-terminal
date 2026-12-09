@@ -2207,3 +2207,28 @@ TEST(SpecLint, Ants6972InvariantsSectionSkipsFencedHeadings) {
     const SpecLint::Result r = SpecLint::check(doc, QStringLiteral("s.md"), {});
     EXPECT_EQ(r.invariantsFound, 2) << "the lint counts the real section's two";
 }
+
+// ANTS-7281 — a long id gap ending at a number held only as a lettered id
+// (INV-60b) points at that id's line, not line 0.
+TEST(SpecLint, Ants7281LongGapAnchorsOnALetteredId) {
+    const SpecLint::Result r = SpecLint::check(QStringLiteral(
+        "# ANTS-1 — g\n\n## 3. Invariants\n\n"
+        "- **INV-1** — a. *Test:* t → ok.\n"
+        "- **INV-60b** — b. *Test:* t → ok.\n"), QStringLiteral("g.md"), {});
+    ASSERT_EQ(countKind(r, "invariant_id_gap"), 1);
+    for (const auto &f : r.findings)
+        if (f.kind == QLatin1String("invariant_id_gap"))
+            EXPECT_EQ(f.line, 6) << f.message.toStdString();
+}
+
+// ANTS-7281 — a range bullet outside the Invariants section is an example; it
+// accounts for no ids, so the gap it would cover is still reported.
+TEST(SpecLint, Ants7281RangeBulletCountsOnlyInInvariants) {
+    const SpecLint::Result r = SpecLint::check(QStringLiteral(
+        "# ANTS-1 — r\n\n## 3. Invariants\n\n"
+        "- **INV-1** — a. *Test:* t → ok.\n"
+        "- **INV-5** — e. *Test:* t → ok.\n\n"
+        "## 4. Notes\n\n"
+        "- **INV-2 to INV-4** — how a range bullet is written.\n"), QStringLiteral("r.md"), {});
+    EXPECT_EQ(countKind(r, "invariant_id_gap"), 3);
+}

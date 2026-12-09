@@ -500,3 +500,20 @@ TEST(spec_conformance, Inv10UnterminatedFenceIsACandidate) {
               QStringLiteral("unterminated_fence"));
     EXPECT_EQ(at(env, "candidates", 0).value("line").toInt(), 9);
 }
+
+// ANTS-7281 — the hint counts every fence that ran nothing, a regex fence with
+// no engine included, and does not say every fence carries another tag.
+TEST(spec_conformance, Ants7281HintCountsRegexFencesThatRanNothing) {
+    QTemporaryDir d;
+    ASSERT_TRUE(d.isValid());
+    const QString p = writeSpec(d, "mixed.md",
+        fence("cpp", "int x;") + fence("regex", "^a+$") +
+        "| input | expected |\n|---|---|\n| `aaa` | `aaa` |\n");
+    const QJsonObject env = SpecConformance::run(p);
+    ASSERT_TRUE(env.value("ok").toBool());
+    EXPECT_EQ(env.value("executable_fences").toInt(), 0);
+    const QString hint = env.value("hint").toString();
+    EXPECT_TRUE(hint.startsWith(QStringLiteral("2 fenced block"))) << hint.toStdString();
+    EXPECT_FALSE(hint.contains(QStringLiteral("every fence here carries another tag")))
+        << hint.toStdString();
+}

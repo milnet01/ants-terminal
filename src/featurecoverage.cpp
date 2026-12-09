@@ -950,9 +950,9 @@ QString runChangelogCoverageCheck(const QString &projectPath) {
     const QString clogText = readHead(clog);
     clog.close();
 
-    // Collect all feature spec titles. Title is the first `# ` line of
-    // each spec.md (the markdown H1). Specs without an H1 header
-    // contribute nothing — they'd never match anyway.
+    // Collect all feature spec titles. Title is the spec.md's H1, its first
+    // line past any blank lines and HTML comment lines. A spec whose first
+    // such line is not an H1 contributes nothing — it would never match.
     QStringList titles;
     const QDir featuresDir(projectPath + "/tests/features");
     if (featuresDir.exists()) {
@@ -961,8 +961,18 @@ QString runChangelogCoverageCheck(const QString &projectPath) {
         for (const QFileInfo &fi : featureDirs) {
             QFile specFile(fi.filePath() + "/spec.md");
             if (!specFile.open(QIODevice::ReadOnly)) continue;
-            const QString firstLine =
-                QString::fromUtf8(specFile.readLine(4096)).trimmed();
+            QString firstLine;
+            bool inComment = false;
+            for (int n = 0; n < 64 && !specFile.atEnd(); ++n) {
+                const QString l = QString::fromUtf8(specFile.readLine(4096)).trimmed();
+                if (inComment || l.startsWith(QLatin1String("<!--"))) {
+                    inComment = !l.contains(QLatin1String("-->"));
+                    continue;
+                }
+                if (l.isEmpty()) continue;
+                firstLine = l;
+                break;
+            }
             specFile.close();
             if (firstLine.startsWith("# "))
                 titles << firstLine.mid(2).trimmed();

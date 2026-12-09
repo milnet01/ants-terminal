@@ -870,7 +870,7 @@ void checkTestSurfaces(const QVector<InvId> &ids,
 // check guards against: it would report every moved or withdrawn invariant
 // as a gap (INV-3).
 void checkIdGaps(const QStringList &lines, const QVector<bool> &fence,
-                 const QVector<InvId> &ids,
+                 int invStart, int invEnd, const QVector<InvId> &ids,
                  const QHash<QString, int> &anchorLine,
                  const Options &opts, Result &r, Sink &add) {
     if (!ids.isEmpty()) {
@@ -878,12 +878,14 @@ void checkIdGaps(const QStringList &lines, const QVector<bool> &fence,
         for (const InvId &e : ids) have.insert(e.n);
         // ANTS-6765 — a `- **INV-a to INV-b**` bullet accounts for its range
         // (ANTS-1289: "numbered in the engine test's own contract"), as a
-        // tombstone does for one id. Outside fenced code; a range over 500 is
-        // taken for a typo and accounts for nothing.
+        // tombstone does for one id. Read inside the Invariants section only,
+        // as the anchor scan reads ids (ANTS-7281), so a range quoted in
+        // another section accounts for nothing. Outside fenced code; a range
+        // over 500 is taken for a typo and accounts for nothing.
         {
             static const QRegularExpression rangeRe(QStringLiteral(
                 R"(^\s*[-*]\s+\*\*INV-([0-9]+)\s+(?:to|–|—)\s+INV-([0-9]+)\*\*)"));
-            for (int i = 0; i < lines.size(); ++i) {
+            for (int i = qMax(invStart, 0); invStart >= 0 && i < invEnd; ++i) {
                 if (i < fence.size() && fence.at(i)) continue;
                 const auto m = rangeRe.match(lines.at(i));
                 if (!m.hasMatch()) continue;
@@ -993,8 +995,14 @@ void checkIdGaps(const QStringList &lines, const QVector<bool> &fence,
             int from = a + 1;
             if (b - 1 < idBase) { r.idGapsSuppressed += int(run); continue; }
             if (from < idBase) { r.idGapsSuppressed += idBase - from; from = idBase; }
-            add(QStringLiteral("invariant_id_gap"), anchorLine.value(
-                    QStringLiteral("INV-%1").arg(b), 0),
+            // INV-<b> may be held only as a lettered id (INV-7b) or by a
+            // range bullet: then the first anchored id from b on (ANTS-7281).
+            int line = anchorLine.value(QStringLiteral("INV-%1").arg(b), 0);
+            for (const InvId &e : ids) {
+                if (line > 0) break;
+                if (e.n >= b) line = anchorLine.value(e.id, 0);
+            }
+            add(QStringLiteral("invariant_id_gap"), line,
                 QStringLiteral("INV-%1 to INV-%2 (%3 numbers) are missing from "
                                "the id sequence — a run this long is more likely "
                                "a mistyped id than withdrawn invariants")
@@ -1312,7 +1320,7 @@ Result check(const QString &text, const QString &relPath,
     });
 
     checkTestSurfaces(ids, parsedById, anchorLine, parsed, opts, r, add);
-    checkIdGaps(lines, fence, ids, anchorLine, opts, r, add);
+    checkIdGaps(lines, fence, invStart, invEnd, ids, anchorLine, opts, r, add);
     checkLoopRowOutcomes(lines, fence, add);
     checkTestCoverage(lines, fence, ids, parsedById, anchorLine, opts, r, add);
 

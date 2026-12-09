@@ -117,6 +117,7 @@ QJsonObject run(const QString &absPath, const Options &opt) {
     // "6 patterns found, 0 executable, tag them ```regex" beats silence.
     QJsonArray skippedFences;
     int executableFences = 0;
+    int regexNotRun = 0;   // ANTS-7281 — regex fences naming no engine, or another
     int casesRun = 0;
     // ANTS-5100 — the cap counts every row EXAMINED, malformed ones included;
     // `cases_run` still reports only the cases that ran.
@@ -177,6 +178,7 @@ QJsonObject run(const QString &absPath, const Options &opt) {
             c[QStringLiteral("kind")] = QStringLiteral("engine_not_declared");
             c[QStringLiteral("line")] = fenceLine;
             addRow(candidates, c);
+            ++regexNotRun;
             continue;
         }
         if (infoWords.at(1) != QLatin1String("pcre2")) {
@@ -185,6 +187,7 @@ QJsonObject run(const QString &absPath, const Options &opt) {
             r[QStringLiteral("code")] = QStringLiteral("unsupported_engine");
             r[QStringLiteral("engine")] = infoWords.at(1);
             addRow(refusals, r);
+            ++regexNotRun;
             continue;
         }
         // ANTS-6652 — counted only once the engine is pcre2: a bare `regex`
@@ -319,17 +322,21 @@ QJsonObject run(const QString &absPath, const Options &opt) {
     // counts the `regex pcre2` fences; 0 with `skipped_fences` non-empty is
     // a corpus tagged for another language, the case that read as a pass.
     out[QStringLiteral("executable_fences")] = executableFences;
-    if (!skippedFences.isEmpty()) {
+    if (!skippedFences.isEmpty())
         out[QStringLiteral("skipped_fences")] = skippedFences;
-        if (executableFences == 0) {
-            out[QStringLiteral("hint")] = QStringLiteral(
-                "%1 fenced block(s) were found and NONE is executable by this "
-                "verb — it reads ```regex pcre2 fences only, and every fence "
-                "here carries another tag. This run therefore checked nothing; "
-                "it is not a clean result. Retag the pattern fences, or treat "
-                "this spec as outside this verb's reach.")
-                    .arg(skippedFences.size());
-        }
+    if (executableFences == 0 && skippedFences.size() + regexNotRun > 0) {
+        QStringList why;
+        if (!skippedFences.isEmpty())
+            why << QStringLiteral("%1 carry another tag (skipped_fences)").arg(skippedFences.size());
+        if (regexNotRun > 0)
+            why << QStringLiteral("%1 are regex fences naming no engine or another one "
+                                  "(candidates, refusals)").arg(regexNotRun);
+        out[QStringLiteral("hint")] = QStringLiteral(
+            "%1 fenced block(s) were found and NONE is executable by this "
+            "verb — it reads ```regex pcre2 fences only; %2. This run "
+            "therefore checked nothing; it is not a clean result. Retag the "
+            "pattern fences, or treat this spec as outside this verb's reach.")
+                .arg(skippedFences.size() + regexNotRun).arg(why.join(QStringLiteral(" and ")));
     }
     out[QStringLiteral("cases_run")]  = casesRun;
     out[QStringLiteral("findings")]   = findings;

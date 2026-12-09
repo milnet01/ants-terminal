@@ -671,3 +671,23 @@ TEST(FeatureCoverage, Ants6652BoundedBlobIsReportedByTheDriftLanes) {
     EXPECT_TRUE(docs.startsWith(note)) << docs.toStdString();
     EXPECT_TRUE(docs.contains(QStringLiteral("ghost_literal_abc")));
 }
+
+// ANTS-7281 — a spec's title is its first heading past a leading blank line
+// or HTML comment, so the CHANGELOG entry it covers is not reported.
+TEST(FeatureCoverage, Ants7281TitleSkipsLeadingBlankAndComment) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = tmp.path();
+    ASSERT_TRUE(writeFile(root + "/CHANGELOG.md",
+                          "# Changelog\n\n## [1.2.0] - 2026-08-01\n### Added\n"
+                          "- **Receipts export as one bundle**\n"
+                          "- **Overspend nudges land before payday**\n"));
+    ASSERT_TRUE(writeFile(root + "/tests/features/a/spec.md",
+                          "\n# Receipts export as one bundle\n"));
+    ASSERT_TRUE(writeFile(root + "/tests/features/b/spec.md",
+                          "<!-- generated -->\n# Overspend nudges land before payday\n"));
+    ASSERT_TRUE(writeFile(root + "/tests/features/c/spec.md", "# Unrelated widget\n"));
+    const QString out = FeatureCoverage::runChangelogCoverageCheck(root);
+    EXPECT_FALSE(out.contains(QStringLiteral("Receipts export"))) << out.toStdString();
+    EXPECT_FALSE(out.contains(QStringLiteral("Overspend nudges"))) << out.toStdString();
+}
