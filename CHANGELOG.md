@@ -366,6 +366,11 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The search bar keeps its look after a theme change, triple-click selects the line, and a folded command hides its output.** (ANTS-7253)
+  The search toggles keep their "on" style and an invalid pattern keeps
+  its red border when the theme changes. Folded output rows are left
+  blank under the "N lines hidden" bar.
+
 - **doc_integrity and doc_citations agree that a quotation never spans two table rows** (ANTS-7172)
   Both checkers now end a quotation's paragraph at a blank line, a code
   fence or a table row, from one shared rule.

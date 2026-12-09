@@ -851,17 +851,7 @@ void TerminalWidget::applyThemeColors(const QColor &fg, const QColor &bg,
     m_searchCurrentBg = accentColor;
     m_searchCurrentFg = bg;
 
-    // Update search bar colors if visible
-    if (m_searchVisible) {
-        m_searchBar->setStyleSheet(QString(
-            "QWidget#searchBar { background-color: %1; border-bottom: 1px solid %2; }"
-            "QLineEdit { background: %3; color: %4; border: 1px solid %2; border-radius: 4px; padding: 2px 6px; }"
-            "QLabel { color: %5; }"
-            "QPushButton { background: transparent; color: %5; border: none; font-size: 12px; }"
-            "QPushButton:hover { color: %4; }"
-        ).arg(bg.darker(110).name(), border.isValid() ? border.name() : bg.lighter(150).name(),
-              bg.name(), fg.name(), fg.darker(130).name()));
-    }
+    if (m_searchVisible) applySearchBarStyle();
 
     // ANTS-1984 — re-theme the floating scroll-to-bottom chip on every
     // theme change (it used to keep hard-coded rgba colours).
@@ -1062,8 +1052,16 @@ void TerminalWidget::paintEvent(QPaintEvent *event) {
         firstRow = relTop > 0 ? std::min(f.rows - 1, relTop / m_cellHeight) : 0;
         lastRow = relBot >= 0 ? std::min(f.rows - 1, relBot / m_cellHeight) : -1;
     }
-    for (int vr = firstRow; vr <= lastRow; ++vr)
+    // ANTS-7253 — a folded block's output rows stay blank; the fold bar
+    // drawn by paintPromptChrome says how many lines they hold.
+    const auto folded = foldedOutputLines(f.viewStart, f.rows);
+    for (int vr = firstRow; vr <= lastRow; ++vr) {
+        const int gl = f.viewStart + vr;
+        if (std::any_of(folded.begin(), folded.end(),
+                        [gl](const auto &r) { return gl >= r.first && gl < r.second; }))
+            continue;
         paintRow(p, f, vr);
+    }
 
     // Overlays, back to front: each helper returns at once when its
     // overlay is off.
@@ -1655,6 +1653,23 @@ void TerminalWidget::paintPromptChrome(QPainter &p, const PaintFrame &f) const {
         if (canFold(regions, static_cast<std::size_t>(it - regions.begin())))
             paintFoldIndicator(p, pr, static_cast<int>(it - regions.begin()), py);
     }
+}
+
+std::vector<std::pair<int, int>> TerminalWidget::foldedOutputLines(int viewStart,
+                                                                  int rows) const {
+    std::vector<std::pair<int, int>> out;
+    const auto &regions = m_grid->promptRegions();
+    // The first region that can reach the view: the last one starting at or
+    // above its top (as paintStickyHeader finds it).
+    auto it = std::upper_bound(regions.begin(), regions.end(), viewStart,
+        [](int vs, const PromptRegion &r) { return vs < r.startLine; });
+    if (it != regions.begin()) --it;
+    for (; it != regions.end() && it->startLine < viewStart + rows; ++it) {
+        const auto i = static_cast<std::size_t>(it - regions.begin());
+        if (it->folded && canFold(regions, i))
+            out.push_back(m_grid->promptRegionOutputLines(static_cast<int>(i)));
+    }
+    return out;
 }
 
 // A finished command's fold triangle (right = collapsed, down = expanded)
@@ -4296,6 +4311,11 @@ void TerminalWidget::mouseDoubleClickEvent(QMouseEvent *event) {
         QPoint cell = pixelToCell(event->pos());
         int globalLine = cell.x();
         int col = cell.y();
+        // ANTS-7253 — this event is the second press: count it, so the
+        // next press in mousePressEvent is the third of a triple-click.
+        m_clickCount = 2;
+        m_lastClickTime.restart();
+        m_lastClickCell = cell;
 
         // A wide character's second cell holds codepoint 0 but belongs to
         // the character, so it is part of the word (ANTS-7241).
@@ -5098,6 +5118,18 @@ void TerminalWidget::openFileAtPath(const QString &path) {
 void TerminalWidget::showSearchBar() {
     m_searchVisible = true;
     m_searchBar->setGeometry(0, 0, width(), 36);
+    applySearchBarStyle();
+    m_searchBar->show();
+    m_searchInput->setFocus();
+    m_searchInput->selectAll();
+    recalcGridSize();
+    update();
+}
+
+// ANTS-7253 — the search bar's one stylesheet, from the current theme.
+// showSearchBar and applyThemeColors both use it, so a theme change keeps
+// the toggle buttons' checked style and an invalid pattern's border.
+void TerminalWidget::applySearchBarStyle() {
     QColor bg = m_grid->defaultBg();
     QColor fg = m_grid->defaultFg();
     QColor barBg = bg.darker(110);
@@ -5117,12 +5149,14 @@ void TerminalWidget::showSearchBar() {
     ).arg(bg.name(), fg.name(), borderColor.name());
     m_searchBar->setStyleSheet(barStyle);
     m_searchInput->setProperty("baseStyle", inputBase);
-    m_searchInput->setStyleSheet(inputBase);
-    m_searchBar->show();
-    m_searchInput->setFocus();
-    m_searchInput->selectAll();
-    recalcGridSize();
-    update();
+    applySearchInputStyle(m_searchPatternInvalid);
+}
+
+// The input's base style, with a red border while the pattern is invalid.
+void TerminalWidget::applySearchInputStyle(bool invalid) {
+    const QString base = m_searchInput->property("baseStyle").toString();
+    m_searchInput->setStyleSheet(
+        invalid ? base + " QLineEdit { border: 1px solid #f38ba8; }" : base);
 }
 
 void TerminalWidget::hideSearchBar() {
@@ -5136,6 +5170,7 @@ void TerminalWidget::hideSearchBar() {
     m_searchRe.reset();
     m_currentMatchIdx = -1;
     m_searchText.clear();
+    m_searchPatternInvalid = false;
     setFocus();
     recalcGridSize();
     update();
@@ -5183,15 +5218,7 @@ void TerminalWidget::performSearch() {
     m_currentMatchIdx = -1;
     m_searchPatternInvalid = false;
 
-    // Update input styling for invalid regex feedback
-    auto applyInputStyle = [this](bool invalid) {
-        QString base = m_searchInput->property("baseStyle").toString();
-        if (invalid) {
-            m_searchInput->setStyleSheet(base + " QLineEdit { border: 1px solid #f38ba8; }");
-        } else {
-            m_searchInput->setStyleSheet(base);
-        }
-    };
+    auto applyInputStyle = [this](bool invalid) { applySearchInputStyle(invalid); };
 
     if (m_searchText.isEmpty()) {
         m_searchLabel->setText("0/0");

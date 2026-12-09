@@ -2,7 +2,7 @@
 
 ANTS-6654. Small fixes to `TerminalWidget` (and one in `MainWindow`), each
 too small for a feature folder of its own. INV-1 to INV-3 and INV-10
-to INV-15 build a real widget; the rest read the source, because the code they lock
+to INV-18 build a real widget; the rest read the source, because the code they lock
 needs a live PTY, a launched process or a modal dialog.
 
 ## Invariants
@@ -51,6 +51,14 @@ needs a live PTY, a launched process or a modal dialog.
   Double-clicking either column of `中` in `中文 x` selects `中文`.
 - **INV-15 — the fold shortcut folds the nearest block.** With the cursor
   below two finished blocks, `toggleFoldAtCursor` folds the newer one.
+- **INV-16 — a theme change keeps the search bar's look.** With the bar
+  open and an invalid regex typed, `applyThemeColors` keeps the toggle
+  buttons' checked style and the invalid-pattern border, and gives the box
+  and its stored base style the new colours.
+- **INV-17 — a triple-click selects the line.** A press, a double-click
+  (Qt's second press), then a press select the whole line.
+- **INV-18 — folded output is not drawn.** After `toggleFoldAt` folds a
+  block, its output rows paint as blank background under the fold bar.
 
 ## Regression history
 
@@ -67,3 +75,6 @@ needs a live PTY, a launched process or a modal dialog.
   break, so the selection stopped after the first character.
 - **ANTS-7110:** INV-15. The shortcut scanned from the oldest block and
   folded it.
+- **ANTS-7253:** INV-16 to INV-18. The search bar was styled in two places
+  that disagreed; the double-click press was not counted as a click; paint
+  never checked `folded`.

@@ -8,6 +8,10 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QImage>
+#include <QKeyEvent>
+#include <QLineEdit>
+#include <QPushButton>
 #include <QMetaObject>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -306,4 +310,94 @@ TEST(TerminalWidgetReviewFixes, FoldShortcutFoldsTheNearestBlock) {
     w.toggleFoldAtCursor();
     EXPECT_TRUE(regions[1].folded) << "the block above the cursor did not fold";
     EXPECT_FALSE(regions[0].folded) << "the shortcut folded the oldest block";
+}
+
+// INV-16
+TEST(TerminalWidgetReviewFixes, ThemeChangeKeepsSearchBarStyle) {
+    TerminalWidget w;
+    w.resize(640, 240);
+    w.applyThemeColors(QColor("#dddddd"), QColor("#101010"), QColor("#ffffff"),
+                       QColor("#3366cc"), QColor("#444444"));
+    QKeyEvent ctrlShiftF(QEvent::KeyPress, Qt::Key_F,
+                         Qt::ControlModifier | Qt::ShiftModifier);
+    QCoreApplication::sendEvent(&w, &ctrlShiftF);
+    auto *bar = w.findChild<QWidget *>(QStringLiteral("searchBar"));
+    auto *input = w.findChild<QLineEdit *>();
+    QPushButton *regex = nullptr;
+    for (auto *b : w.findChildren<QPushButton *>())
+        if (b->text() == QStringLiteral(".*")) regex = b;
+    ASSERT_TRUE(bar && input && regex);
+    ASSERT_TRUE(bar->styleSheet().contains(QStringLiteral("QPushButton:checked")));
+
+    input->setText(QStringLiteral("("));
+    regex->setChecked(true);   // searches now; "(" is an invalid pattern
+    ASSERT_TRUE(input->styleSheet().contains(QStringLiteral("#f38ba8")));
+
+    const QColor newBg("#202830");
+    w.applyThemeColors(QColor("#eeeeee"), newBg, QColor("#ffffff"),
+                       QColor("#cc6633"), QColor("#555555"));
+    EXPECT_TRUE(bar->styleSheet().contains(QStringLiteral("QPushButton:checked")))
+        << "a theme change dropped the toggle buttons' on style";
+    EXPECT_TRUE(input->styleSheet().contains(newBg.name()))
+        << "the search box kept the old theme's colours";
+    EXPECT_TRUE(input->styleSheet().contains(QStringLiteral("#f38ba8")))
+        << "a theme change cleared the invalid-pattern border";
+    EXPECT_TRUE(input->property("baseStyle").toString().contains(newBg.name()))
+        << "the stored base style is the old theme's";
+}
+
+// INV-17
+TEST(TerminalWidgetReviewFixes, TripleClickSelectsTheLine) {
+    TerminalWidget w;
+    w.resize(640, 240);
+    w.grid()->resize(kRows, 40);
+    feedBatch(w, "hello world");
+    const QPointF at(w.padding() + 2, w.padding() + 2);
+    auto send = [&](QEvent::Type type) {
+        QMouseEvent ev(type, at, w.mapToGlobal(at), Qt::LeftButton,
+                       type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
+                       Qt::NoModifier);
+        QCoreApplication::sendEvent(&w, &ev);
+    };
+    // Qt's order for three quick clicks: the second press arrives as a
+    // double-click event, not a press.
+    send(QEvent::MouseButtonPress);
+    send(QEvent::MouseButtonRelease);
+    send(QEvent::MouseButtonDblClick);
+    send(QEvent::MouseButtonRelease);
+    ASSERT_EQ(w.selectedText(), QStringLiteral("hello"));
+    send(QEvent::MouseButtonPress);
+    send(QEvent::MouseButtonRelease);
+    EXPECT_TRUE(w.selectedText().startsWith(QStringLiteral("hello world")))
+        << "the third click did not select the line: \"" << w.selectedText().toStdString() << "\"";
+}
+
+// INV-18
+TEST(TerminalWidgetReviewFixes, FoldedOutputIsNotPainted) {
+    TerminalWidget w;
+    w.resize(640, 400);
+    w.grid()->resize(8, 40);
+    feedBatch(w, "\x1B]133;A\x07$ \x1B]133;B\x07ls\r\n\x1B]133;C\x07"
+                 "out1\r\nWWWWWWWW\r\nWWWWWWWW\r\n\x1B]133;D;0\x07\x1B]133;A\x07$ "
+                 "\x1B[?25l");   // no cursor: its outline reaches the row above
+    ASSERT_EQ(w.grid()->promptRegions().size(), 2u);
+    const int ch = w.cellHeightForTest();
+    ASSERT_GT(ch, 0);
+    // Pixels on view row vr that differ from the empty last row.
+    auto inked = [&](const QImage &img, int vr) {
+        const int blankY = w.padding() + 7 * ch + ch / 2;
+        const QRgb blank = img.pixel(w.padding() + 1, blankY);
+        int n = 0;
+        for (int y = w.padding() + vr * ch; y < w.padding() + (vr + 1) * ch; ++y)
+            for (int x = w.padding() + 12; x < img.width() - w.padding(); ++x)
+                if (img.pixel(x, y) != blank) ++n;
+        return n;
+    };
+    const QImage before = w.grab().toImage();
+    ASSERT_GT(inked(before, 2), 0) << "the probe sees no text on an output row";
+    w.toggleFoldAt(0);
+    ASSERT_TRUE(w.grid()->promptRegions()[0].folded);
+    const QImage after = w.grab().toImage();
+    EXPECT_EQ(inked(after, 2), 0) << "a folded output line is still drawn";
+    EXPECT_EQ(inked(after, 3), 0) << "a folded output line is still drawn";
 }

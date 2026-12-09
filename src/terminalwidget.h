@@ -643,6 +643,8 @@ private:
     struct SearchMatch { int globalLine; int col; int length; };
     void showSearchBar();
     void hideSearchBar();
+    void applySearchBarStyle();
+    void applySearchInputStyle(bool invalid);
     void performSearch();
     void scrollToMatch();
     void searchNext();
@@ -1130,6 +1132,8 @@ private:
     void paintBackgroundImage(QPainter &p) const;
     void paintBadge(QPainter &p) const;
     void paintRow(QPainter &p, const PaintFrame &f, int vr);
+    // ANTS-7253 — [first, end) global lines of each folded block's output.
+    std::vector<std::pair<int, int>> foldedOutputLines(int viewStart, int rows) const;
     void paintCellDecorations(QPainter &p, const Cell &c, const QColor &fg,
                               int px_x, int px_y, bool isHoveredUrl) const;
     void drawTextRuns(QPainter &p, int px_y);
