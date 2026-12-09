@@ -373,19 +373,20 @@ Replace the L353–365 block. The format is one of (in branch order):
 
 ```
 auto-switch OFF
-auto-switch ON (floor=<floor>) in this project: no switches yet
-auto-switch ON (floor=<floor>) globally: no switches yet
-auto-switch ON (floor=<floor>) in this project: insufficient data (<N>/<F> measured)
-auto-switch ON (floor=<floor>) globally: insufficient data (<N>/<F> measured)
-auto-switch ON (floor=<floor>) in this project: avoided <X> Opus turns (+<Y> clean end), <R> regretted (regret <P>%)
-auto-switch ON (floor=<floor>) globally: avoided <X> Opus turns (+<Y> clean end), <R> regretted (regret <P>%)
+auto-switch ON (floor=<floor>, dwell=<D>s) in this project: no switches yet
+auto-switch ON (floor=<floor>, dwell=<D>s) globally: no switches yet
+auto-switch ON (floor=<floor>, dwell=<D>s) in this project: calibrating (<N>/<F> measured)
+auto-switch ON (floor=<floor>, dwell=<D>s) globally: calibrating (<N>/<F> measured)
+auto-switch ON (floor=<floor>, dwell=<D>s) in this project: avoided <X> Opus turns (+<Y> clean end), <R> regretted (regret <P>%)
+auto-switch ON (floor=<floor>, dwell=<D>s) globally: avoided <X> Opus turns (+<Y> clean end), <R> regretted (regret <P>%)
 ```
 
 Where:
 
 - `<floor>` = `cfg.floorTier` (`haiku` | `sonnet`) — exposes the
-  current floor in the headline so "no switches yet" / "insufficient
-  data" reads honestly (improvement E).
+  current floor in the headline so "no switches yet" / "calibrating"
+  reads honestly (improvement E).
+- `<D>` = `cfg.minDwellSec` (ANTS-1909 added the dwell phrase).
 - `<N>` = `measuredDowngrades` (new tightened definition — § 2.2).
 - `<F>` = `kHeadlineFloorMeasured` (10 by default; see § 2.4).
 - `<X>` = `opusAvoided` (existing).
@@ -395,9 +396,9 @@ Where:
 
 When `recs.isEmpty()`, the headline is the "no switches yet" form.
 When `recs` non-empty but `measuredDowngrades < kHeadlineFloorMeasured`,
-the "insufficient data" form. At/above the floor, the full form. The
+the "calibrating" form. At/above the floor, the full form. The
 floor branch uses `measuredDowngrades` (the *measured* count), so a
-ledger full of inconclusive records reads "insufficient data (0/10
+ledger full of inconclusive records reads "calibrating (0/10
 measured)" rather than the flattering ratio.
 
 ### 2.4 Constants
@@ -557,8 +558,8 @@ automatically.
   (`ModelSwitchStatsV2_INV5.WeightedAvoidedFormula`).
 - **INV-6** — When `cfg.switchEnabled` is true and `recs` is non-empty
   and `measuredDowngrades < kHeadlineFloorMeasured`, the `headline`
-  string starts with `"auto-switch ON (floor=<floor>) "` +
-  `<scope-phrase>` + `": insufficient data ("` and contains the
+  string starts with `"auto-switch ON (floor=<floor>, dwell=<D>s) "` +
+  `<scope-phrase>` + `": calibrating ("` and contains the
   substring `"<N>/<F> measured"` where N = `measuredDowngrades` and
   F = `kHeadlineFloorMeasured` (read from the constant — the test
   reads the constant rather than the literal so a future bump
@@ -570,13 +571,13 @@ automatically.
   substring `"avoided <X> Opus turns (+<Y> clean end)"` where
   X = `opus_turns_avoided` and Y = `clean_end_count`, and the
   substring `"<R> regretted (regret <P>%)"` where R = `regret_count`
-  and P is `regret_rate` to 1 decimal place. The floor phrase
-  `"(floor=<floor>)"` always appears in any "ON" headline. *Test:*
+  and P is `regret_rate` to 1 decimal place. The phrases
+  `"floor=<floor>"` and `"dwell="` appear in every "ON" headline. *Test:*
   `tests/features/model_switch_stats_v2/test_model_switch_stats_v2.cpp`
   (`ModelSwitchStatsV2_INV7.HeadlineFullForm`).
 - **INV-8** — When `recs.isEmpty()`, the headline contains the
   substring `"no switches yet"` and the floor phrase
-  `"(floor=<floor>)"`. (Improvement E — empty headline carries floor.)
+  `"floor=<floor>"`. (Improvement E — empty headline carries floor.)
   *Test:*
   `tests/features/model_switch_stats_v2/test_model_switch_stats_v2.cpp`
   (`ModelSwitchStatsV2_INV8.HeadlineEmptyScope`).
@@ -826,7 +827,7 @@ links + fails) before the spec's code lands. Test names follow the
   list so clients know they exist; (2) update the descriptor's
   behavioural prose — currently "avoided Opus turns vs regret/under-
   route rate" — to reflect the new headline forms
-  ("insufficient data (N/F measured)" below floor; weighted-avoided
+  ("calibrating (N/F measured)" below floor; weighted-avoided
   framing at/above floor) and the tightened `regret_count` definition
   (now includes under-route harm). The `fields=` projection contract
   (ANTS-1720) takes a free-form string array — no schema-side enum

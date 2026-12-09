@@ -508,3 +508,4 @@ no contract changes, no new invariants. The reviewer's closing
 note ("Spec is near-final after 9 cold-eyes loops; the remaining
 surface is precision around the controller-side scan, not new
 structural concerns.") matches the orchestrator's assessment.
+- **impl — ANTS-7187 (2026-12-09)** — Not a review loop; no reviewer dispatched. Headline wording brought in line with src/modelswitchledger.cpp and the INV-6/7/8 tests: "calibrating" for "insufficient data", and the `(floor=<floor>, dwell=<D>s)` phrase ANTS-1909 added. INV-7 and INV-13 were read against HeadlineFullForm and QuietWindowSettlement and already agreed.
