@@ -332,6 +332,45 @@ TEST(RoadmapSlugAlias, Inv6AnAliasIsAtomicWithItsRename) {
 }
 
 // INV-7 — a deregistered project keeps its aliases, so its mail still arrives.
+// ANTS-7889 — a rename moves other projects' links to the new slug in the same
+// transaction. relationship.dst_project stores the target as slug text, and
+// every resolving join matches it against project.export_slug.
+TEST(RoadmapSlugAlias, Ants7889ARenameKeepsLinksToTheProjectResolved) {
+    Fixture f;
+    ASSERT_TRUE(f.init());
+    QString err;
+    const auto put = [&](qint64 project, const QString &id) {
+        const auto sec = f.store->addSection(project, QStringLiteral(""), QStringLiteral(""), 0, 0,
+                                             std::nullopt, &err);
+        EXPECT_TRUE(sec.has_value()) << err.toStdString();
+        RoadmapStore::ItemWrite w;
+        w.projectId = project;
+        w.sectionId = sec.value_or(-1);
+        w.id        = id;
+        w.status    = QStringLiteral("planned");
+        w.headline  = QStringLiteral("h");
+        w.kind      = QStringLiteral("implement");
+        w.source    = QStringLiteral("test");
+        const auto pk = f.store->putItem(w, &err);
+        EXPECT_TRUE(pk.has_value()) << err.toStdString();
+        return pk.value_or(-1);
+    };
+    const qint64 src = put(f.a, QStringLiteral("aaa-1"));
+    put(f.b, QStringLiteral("bbb-1"));
+    const QString type = QStringLiteral("relates-to");
+    ASSERT_TRUE(f.store->relateCrossProject(type, src, QStringLiteral("b"),
+                                            QStringLiteral("bbb-1"), &err))
+        << err.toStdString();
+    ASSERT_EQ(0, f.store->unresolvedEdgeCount(type, &err).value_or(-1));
+
+    ASSERT_TRUE(f.rename(f.b, QStringLiteral("b2")));
+    EXPECT_EQ(0, f.store->unresolvedEdgeCount(type, &err).value_or(-1))
+        << "a's link still names b's old slug";
+    ASSERT_TRUE(f.rename(f.b, QStringLiteral("b")));
+    EXPECT_EQ(0, f.store->unresolvedEdgeCount(type, &err).value_or(-1))
+        << "taking back the old name left the link behind";
+}
+
 TEST(RoadmapSlugAlias, Inv7ADeregisteredProjectKeepsItsAliases) {
     Fixture f;
     ASSERT_TRUE(f.init());

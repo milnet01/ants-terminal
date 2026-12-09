@@ -251,8 +251,9 @@ A (slug `a`) and B (slug `b`).
   one from `alias_of`.
 - **Removing an alias by hand**: excluded; no request for it. A project frees
   one only by taking the name back (§ 2.3).
-- **Other slug readers** (roadmap verbs, the export, `relationship.dst_project`):
-  excluded by § 6's first row.
+- **Other slug readers** (roadmap verbs, the export): excluded by § 6's
+  first row. `relationship.dst_project` is no longer one: ANTS-7889 moves
+  links naming any earlier slug to the new one, in the rename's transaction.
 - **The export losing aliases**: an accepted cost, § 6.
 
 ## 8. Migration / compatibility

@@ -3360,6 +3360,29 @@ bool RoadmapStore::setProjectIdentity(qint64 projectId, const QString &exportSlu
             return false;
         }
     }
+    // Step 4 — ANTS-7889: other projects' links name their target by slug
+    // text, so move every link naming one of this project's earlier names to
+    // the new one. A link the move would duplicate already exists under the
+    // new name, so its old-name copy is dropped rather than left unresolved.
+    QSqlQuery move(m_db);
+    move.prepare(QStringLiteral(
+        "UPDATE OR IGNORE relationship SET dst_project = ? WHERE dst_project IN "
+        "(SELECT alias FROM project_alias WHERE project_id = ?)"));
+    move.addBindValue(exportSlug);
+    move.addBindValue(projectId);
+    if (!move.exec()) {
+        if (error) *error = lastErr(move);
+        return false;
+    }
+    QSqlQuery dupes(m_db);
+    dupes.prepare(QStringLiteral(
+        "DELETE FROM relationship WHERE dst_project IN "
+        "(SELECT alias FROM project_alias WHERE project_id = ?)"));
+    dupes.addBindValue(projectId);
+    if (!dupes.exec()) {
+        if (error) *error = lastErr(dupes);
+        return false;
+    }
     return tx.commit(error);
 }
 

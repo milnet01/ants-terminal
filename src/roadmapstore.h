@@ -691,7 +691,8 @@ public:
     // projectId, a slug another row holds through its UNIQUE constraint, and
     // a slug that is another project's alias. ANTS-7888 § 2.3 — the old slug
     // becomes this project's alias, in the same transaction; taking back an
-    // old name drops that alias.
+    // old name drops that alias. ANTS-7889 — links from other projects that
+    // name any of its earlier slugs move to the new one, in that transaction.
     bool setProjectIdentity(qint64 projectId, const QString &exportSlug,
                             const QString &name, QString *error = nullptr);
 
