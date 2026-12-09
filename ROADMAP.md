@@ -124055,7 +124055,7 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7281] **Fix spec_conformance hint, speclint range anchors, and featurecoverage title read.**
+- ✅ [ANTS-7281] **Fix spec_conformance hint, speclint range anchors, and featurecoverage title read.**
   Review type: Codebase.
   Area: spec engines (specconformance, speclint, featurecoverage); problem
   type: behaviour bug.
@@ -124077,6 +124077,12 @@ Worked together from the fix sections above; pushed as one batch.
   How to prove: A feature test per case (skipped cpp fence plus
   unsupported regex fence; blank first line spec; lettered-only id;
   example range in a later section) fails before and passes after.
+  Shipped in ea469554f: spec_conformance hint counts regex fences that
+  ran nothing; feature coverage title skips leading blank/comment lines;
+  spec_lint long-gap anchor falls back to the first anchored id from b;
+  range bullets count only inside Invariants. Tests: SpecLint.Ants7281*,
+  spec_conformance.Ants7281HintCountsRegexFencesThatRanNothing,
+  FeatureCoverage.Ants7281TitleSkipsLeadingBlankAndComment.
   **Layman:** The spec checkers give a wrong hint, point at line 0, or miss a title in some documents. Fixing them makes their reports correct.
   Kind: fix.
   Source: full-review-2026-12-03.

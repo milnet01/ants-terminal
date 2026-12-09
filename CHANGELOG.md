@@ -370,6 +370,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **spec_conformance names every fence that ran nothing, feature coverage finds a spec title after a blank line or comment, and spec_lint points id-gap findings at a real line.** (ANTS-7281)
+
 - **doc_citations and table_columns agree on where a table cell ends, and doc_lint keeps Windows line endings when it repairs a table of contents.** (ANTS-7280)
 
 - **changelog_log add_subsection names the section it wrote, git_state log bodies stay within their cap, run_trace says when a session has no transcript, and every --remote refusal carries a code a script can check.** (ANTS-7279)
