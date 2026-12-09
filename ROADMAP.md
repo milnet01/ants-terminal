@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7901 -->
+<!-- ants-roadmap-id-high-water: ANTS=7902 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -124001,6 +124001,16 @@ Worked together from the fix sections above; pushed as one batch.
   **Layman:** A few roadmap commands leave out fields they promise or skip limits they state, for example a missing flag in a reply or no cap on a list size. This brings them in line with their own rules.
   Kind: fix.
   Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7902] **Name the real roadmap file and only open locator routes in the batch roadmap_log replies.**
+  Found while fixing ANTS-7272, which covered the single-item ops only.
+  - src/remotecontrol_roadmap_log_batch.cpp still writes a hard-coded "ROADMAP.md" as `file` in its replies, so a project whose roadmap is `roadmap.md` is told about a file it does not have.
+  - Its batch ambiguous-match message still says "narrow with id" even when the id was the locator; the single-item ops now use rlNarrowAdvice.
+  Fix: use QFileInfo(roadmapPath).fileName() and rlNarrowAdvice there too.
+  How to prove: a lowercase roadmap.md fixture through append_batch and flip_batch; an ambiguous id in a batch.
+  **Layman:** Batch roadmap commands can name the wrong file and give advice that cannot work. This brings them in line with the single-item commands.
+  Kind: fix.
+  Source: in-session-2026-12-09.
 
 ## Hook-pack review by claude-config (2026-12-09)
 
