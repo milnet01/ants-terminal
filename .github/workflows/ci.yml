@@ -609,6 +609,12 @@ jobs:
       # its output. Decided in ANTS-4782: suppressed here rather than swept.
       # Re-enable by deleting that line once the convention is adopted.
       #
+      # danglingTempReference is suppressed (ANTS-7298): every hit, 16 of 16 on
+      # 2026-12-09, was a range-for over a data member of a temporary, as in
+      # `for (auto &v : parse(text).versions)`, which C++ keeps alive whole.
+      # tests/audit_fixtures/ holds deliberately bad code for the audit rules'
+      # own tests, so it is left out (-i): its 68 findings were all intended.
+      #
       # -j 4 matches the 4-vCPU runner; unusedFunction, which -j disables, is
       # already suppressed. tools/ci-parity.sh --lints runs this step as
       # written, through tools/ci_workflow.py (ANTS-5322); there is no copy.
@@ -623,7 +629,9 @@ jobs:
                    --suppress=normalCheckLevelMaxBranches \
                    --suppress=syntaxError:tests/* \
                    --suppress=useStlAlgorithm \
+                   --suppress=danglingTempReference \
                    --error-exitcode=0 \
+                   -i tests/audit_fixtures \
                    -I src src/ tests/
 
       - name: Save cppcheck analysis cache
