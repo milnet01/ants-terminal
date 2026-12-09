@@ -12,6 +12,7 @@
 
 #include <algorithm>
 
+#include <sys/un.h>
 #include <unistd.h>
 
 namespace ants {
@@ -35,6 +36,16 @@ bool admitSameUserPeer(QLocalSocket *socket, const char *who) {
     socket->disconnectFromServer();
     socket->deleteLater();
     return false;
+}
+
+QString socketPathTooLong(const QString &path) {
+    // sun_path holds the path and its terminating NUL.
+    constexpr int kMaxBytes = int(sizeof(sockaddr_un::sun_path)) - 1;
+    const int bytes = int(QFile::encodeName(path).size());
+    if (bytes <= kMaxBytes) return {};
+    return QStringLiteral("socket path %1 is %2 bytes; a unix socket path "
+                          "holds at most %3 bytes")
+        .arg(path).arg(bytes).arg(kMaxBytes);
 }
 
 bool admitLiveConnection(QObject *context, QLocalSocket *socket, int &live) {

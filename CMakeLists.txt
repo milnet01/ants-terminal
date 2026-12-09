@@ -2961,6 +2961,8 @@ if(ANTS_TESTS)
                 tests/features/mcp_tools_list_live/test_mcp_tools_list_live.cpp
                 # ANTS-5144 — one socket listener per path, shared by windows.
                 tests/features/shared_socket_listener/test_shared_socket_listener.cpp
+                # ANTS-7307 — inject-key reaches window shortcuts.
+                tests/features/remote_control_inject_key/test_remote_control_inject_key.cpp
                 # ANTS-4932 — ants-mcpd, run as a child process.
                 tests/features/standalone_mcp_server/test_standalone_mcp_server.cpp
                 # ANTS-5506 — ants-mcpd --call, run as a child process.

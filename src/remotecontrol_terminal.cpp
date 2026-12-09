@@ -131,6 +131,13 @@ bool RemoteControl::start() {
     if (m_server) return true;
 
     const QString path = defaultSocketPath();
+    // ANTS-7307 — no client can reach an over-long path, so say why here.
+    if (const QString tooLong = ants::socketPathTooLong(path); !tooLong.isEmpty()) {
+        ANTS_LOG(DebugLog::Network,
+            "remote-control: %s; remote-control disabled for this process",
+            qUtf8Printable(tooLong));
+        return false;
+    }
     // ANTS-1365 — bring up the socket-containing directory at 0700,
     // verified to be owned by us, before listen(). Replaces the
     // previous `QDir::mkpath` (which always creates with 0755 on

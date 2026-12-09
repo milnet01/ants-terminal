@@ -2,6 +2,7 @@
 // a running terminal's socket, checks the server's peer UID, sends one request
 // and prints the reply. Cut from remotecontrol_state.cpp (ANTS-7431).
 #include "remotecontrol.h"
+#include "localsockethub.h"  // ANTS-7307 — socketPathTooLong
 #include "mcpdsocket.h"  // ANTS-6222 — the server's peer-UID check
 #include <QDateTime>
 #include <QJsonDocument>
@@ -20,6 +21,14 @@ int RemoteControl::runClient(const QString &command,
     const QByteArray payload = QJsonDocument(env).toJson(
         QJsonDocument::Compact) + '\n';
 
+    if (const QString tooLong = ants::socketPathTooLong(socketPath);
+        !tooLong.isEmpty()) {
+        fprintf(stderr,
+            "ants-terminal --remote: %s\n"
+            "  Point ANTS_REMOTE_SOCKET=... at a shorter path\n",
+            qUtf8Printable(tooLong));
+        return 1;
+    }
     QLocalSocket socket;
     socket.connectToServer(socketPath);
     if (!socket.waitForConnected(2000)) {

@@ -17,6 +17,7 @@
 #include <QLocalSocket>
 #include <QPointer>
 #include <QTemporaryDir>
+#include <QTemporaryFile>
 
 #include <cstring>
 #include <functional>
@@ -435,6 +436,27 @@ TEST(SharedSocketListener, Inv7AcceptChecksStayInTheHandlers) {
 // first wait that returned nothing, printed "no response" and exited 1,
 // though the server answered. A raw AF_UNIX listener stands in for a slow
 // verb, so no event loop is needed on the server thread.
+// ANTS-7307 — a socket path longer than a unix socket holds fails in Qt as a
+// bare "Invalid name". The --remote client names the limit instead.
+TEST(SharedSocketListener, Ants7307TooLongSocketPathNamesTheLimit) {
+    const QString longPath = QStringLiteral("/nonexistent-dir/") +
+        QString(100, QLatin1Char('d')) + QStringLiteral("/ants-terminal.sock");
+    ASSERT_GT(QFile::encodeName(longPath).size(), 107);
+    QTemporaryFile cap;
+    ASSERT_TRUE(cap.open());
+    std::fflush(stderr);
+    const int saved = ::dup(2);
+    ::dup2(cap.handle(), 2);
+    const int rc = RemoteControl::runClient(QStringLiteral("ping"), QJsonObject{}, longPath);
+    std::fflush(stderr);
+    ::dup2(saved, 2);
+    ::close(saved);
+    cap.seek(0);
+    const QString err = QString::fromUtf8(cap.readAll());
+    EXPECT_EQ(1, rc);
+    EXPECT_TRUE(err.contains(QStringLiteral("at most 107 bytes"))) << err.toStdString();
+}
+
 TEST(SharedSocketListener, Ants5138SlowFirstByteIsStillReceived) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());

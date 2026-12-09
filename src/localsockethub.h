@@ -34,6 +34,11 @@ bool admitLiveConnection(QObject *context, QLocalSocket *socket, int &live);
 // compares uids only, so any process of this user is admitted (ADR-0004).
 bool admitSameUserPeer(QLocalSocket *socket, const char *who);
 
+// ANTS-7307 — "" when `path` fits a unix socket address, else a message
+// naming its length and the limit. Qt reports an over-long path only as
+// "Invalid name".
+QString socketPathTooLong(const QString &path);
+
 class LocalSocketHub : public QObject {
 public:
     // The process's hub, created on first use as a child of QCoreApplication.
