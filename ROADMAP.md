@@ -104192,94 +104192,6 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7274] **Fix roadmap batch and release defects: section_not_found for store errors, lower-cased delete_section ids, unmarked items moved, git stderr pipe stall.**
-  Review type: Codebase.
-  Area: roadmap batch and release verbs
-  (remotecontrol_roadmap_log_batch.cpp, _release.cpp, _backfill.cpp);
-  problem type: behaviour bug.
-  Findings:
-  - F289 + LD660 — src/remotecontrol_roadmap_log_batch.cpp:3744 — a store
-    failure from findSection is reported as section_not_found; four places
-    build it inline (3744, 1768, 2743, 2932) instead of the shared
-    rcSectionNotFound — fix: use rcSectionNotFound and check err first so a
-    store failure reads store_failed
-  - LD661 — src/remotecontrol_roadmap_log_batch.cpp:4193 — delete_section
-    reports item_ids from the lower-cased itemIdFold — fix: read the real
-    ids as :4543 does
-  - F303 + LD662 — src/remotecontrol_roadmap_release.cpp:861-871 — an
-    unmarked no-evidence item in an established release section is moved to
-    unknown; the release path (humanCandidate :648-657) treats it as
-    human-placed; no comment says why the rules differ — fix: use one
-    humanCandidate rule or state the difference
-  - F290 + LD659 + LD742 + LD743 —
-    src/remotecontrol_roadmap_release.cpp:181 — two hand-written git runners
-    (release.cpp:181-220 and backfill.cpp:184-192, 303-333) read stderr only
-    after exit and keep stdout uncapped, so a large stderr stalls git until
-    the budget — fix: one shared runner that drains both streams with a cap
-    (ProcessDrain)
-  How to prove: tests: section lookup under a store error, delete_section
-  on a mixed-case id, an unmarked item in an established section, and a
-  fake git writing over a pipe buffer of stderr; each fails before and
-  passes after.
-  **Layman:** Some roadmap batch operations report the wrong error, return lower-cased ids, or can stall on a git error because they never read git's error output. This corrects them.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7275] **Fix task_priors id pattern, audit_run scope list, report-name marker and gate_drift truncation in the state verbs.**
-  Review type: Codebase.
-  Area: remotecontrol_state.cpp; problem type: behaviour bug.
-  Findings:
-  - LD663 + F305 — src/remotecontrol_state.cpp:3092 — Searched:
-    `kIdPrefixShape` in `src`. — fix: verify, then fix per the finding —
-    related: ANTS-5939
-  - LD664 + F306 — src/remotecontrol_state.cpp:996 — Searched:
-    `since-commit` across the tree. — fix: verify, then fix per the finding
-  - LD665 + F309 — src/remotecontrol_state.cpp:522-524 — Searched: none. —
-    fix: verify, then fix per the finding
-  - LD666 — src/remotecontrol_state.cpp:2292-2296 — Searched: none. — fix:
-    verify, then fix per the finding
-  How to prove: a feature test per finding: a 3D_E-style id, a
-  since-commit scope, a file named cppcheck-singlepass.xml and 501 specs
-  each give the wrong answer before the fix and the right one after.
-  **Layman:** Several small mismatches make some task hints, scope checks and spec lists quietly wrong. Fixing them makes the answers right.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7276] **Make enclosing_symbol ask for no more symbols than FileOutline allows.**
-  Review type: Codebase.
-  Area: remotecontrol_workspace.cpp, remotecontrol_review.cpp; problem
-  type: behaviour bug.
-  Findings:
-  - LD667 + F320 — src/remotecontrol_workspace.cpp:1604 — Searched:
-    `kMaxSymbolsCap` in `src`, and `fileoutline.cpp:1357–1358`. — fix:
-    verify, then fix per the finding
-  How to prove: a feature test on a file with over 1000 symbols and a
-  match past the 1000th shows a wrong enclosing symbol before the fix and
-  a right one after.
-  **Layman:** A search match deep in a very large file can get the wrong enclosing function. Matching the real limit fixes it.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7277] **Fix indie_review and cold_eyes_brief reply gaps: no_lanes message and scope echo.**
-  Review type: Codebase.
-  Area: review and cold-eyes verbs (remotecontrol_review.cpp,
-  remotecontrol_coldeyes.cpp); problem type: behaviour bug (reply
-  accuracy).
-  Findings:
-  - LD670 — src/remotecontrol_review.cpp:808 — no_lanes refusal says "no
-    ## Module map ... no override" though the computed walk also ran and
-    found nothing — fix: say the computed partition also found no lanes —
-    related: ANTS-5943
-  - LD671 — src/remotecontrol_coldeyes.cpp:102 — scope echoes scopeRaw as
-    sent although parseScope trims and lower-cases — fix: echo the scope
-    actually used
-  How to prove: feature tests: a repo with no module map and no source
-  dirs, and scope " DOCS_ONLY "; each shows the old text/echo before and
-  the corrected one after.
-  **Layman:** Two review tools describe what they did slightly wrongly: one refusal omits that a folder scan also found nothing, and one echoes an input unclean. This makes the replies match what really ran.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
 - 📋 [ANTS-7278] **Make GitHub remote and workflow-file detection agree across status bar, ci_report and dependency inventory.**
   Review type: Codebase.
   Area: gitorigin.h, remotecontrol_ci.cpp, dependencyinventory.cpp;
@@ -124024,6 +123936,96 @@ Worked together from the fix sections above; pushed as one batch.
   **Layman:** One roadmap-window test crashed once while every test ran at the same time, then passed when run alone. Find why and make it steady.
   Kind: fix.
   Source: in-session-2026-12-09.
+
+### Batch 6 — roadmap batch, state, workspace and review verb bugs (2026-12-09)
+
+- 📋 [ANTS-7274] **Fix roadmap batch and release defects: section_not_found for store errors, lower-cased delete_section ids, unmarked items moved, git stderr pipe stall.**
+  Review type: Codebase.
+  Area: roadmap batch and release verbs
+  (remotecontrol_roadmap_log_batch.cpp, _release.cpp, _backfill.cpp);
+  problem type: behaviour bug.
+  Findings:
+  - F289 + LD660 — src/remotecontrol_roadmap_log_batch.cpp:3744 — a store
+    failure from findSection is reported as section_not_found; four places
+    build it inline (3744, 1768, 2743, 2932) instead of the shared
+    rcSectionNotFound — fix: use rcSectionNotFound and check err first so a
+    store failure reads store_failed
+  - LD661 — src/remotecontrol_roadmap_log_batch.cpp:4193 — delete_section
+    reports item_ids from the lower-cased itemIdFold — fix: read the real
+    ids as :4543 does
+  - F303 + LD662 — src/remotecontrol_roadmap_release.cpp:861-871 — an
+    unmarked no-evidence item in an established release section is moved to
+    unknown; the release path (humanCandidate :648-657) treats it as
+    human-placed; no comment says why the rules differ — fix: use one
+    humanCandidate rule or state the difference
+  - F290 + LD659 + LD742 + LD743 —
+    src/remotecontrol_roadmap_release.cpp:181 — two hand-written git runners
+    (release.cpp:181-220 and backfill.cpp:184-192, 303-333) read stderr only
+    after exit and keep stdout uncapped, so a large stderr stalls git until
+    the budget — fix: one shared runner that drains both streams with a cap
+    (ProcessDrain)
+  How to prove: tests: section lookup under a store error, delete_section
+  on a mixed-case id, an unmarked item in an established section, and a
+  fake git writing over a pipe buffer of stderr; each fails before and
+  passes after.
+  **Layman:** Some roadmap batch operations report the wrong error, return lower-cased ids, or can stall on a git error because they never read git's error output. This corrects them.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7275] **Fix task_priors id pattern, audit_run scope list, report-name marker and gate_drift truncation in the state verbs.**
+  Review type: Codebase.
+  Area: remotecontrol_state.cpp; problem type: behaviour bug.
+  Findings:
+  - LD663 + F305 — src/remotecontrol_state.cpp:3092 — Searched:
+    `kIdPrefixShape` in `src`. — fix: verify, then fix per the finding —
+    related: ANTS-5939
+  - LD664 + F306 — src/remotecontrol_state.cpp:996 — Searched:
+    `since-commit` across the tree. — fix: verify, then fix per the finding
+  - LD665 + F309 — src/remotecontrol_state.cpp:522-524 — Searched: none. —
+    fix: verify, then fix per the finding
+  - LD666 — src/remotecontrol_state.cpp:2292-2296 — Searched: none. — fix:
+    verify, then fix per the finding
+  How to prove: a feature test per finding: a 3D_E-style id, a
+  since-commit scope, a file named cppcheck-singlepass.xml and 501 specs
+  each give the wrong answer before the fix and the right one after.
+  **Layman:** Several small mismatches make some task hints, scope checks and spec lists quietly wrong. Fixing them makes the answers right.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7276] **Make enclosing_symbol ask for no more symbols than FileOutline allows.**
+  Review type: Codebase.
+  Area: remotecontrol_workspace.cpp, remotecontrol_review.cpp; problem
+  type: behaviour bug.
+  Findings:
+  - LD667 + F320 — src/remotecontrol_workspace.cpp:1604 — Searched:
+    `kMaxSymbolsCap` in `src`, and `fileoutline.cpp:1357–1358`. — fix:
+    verify, then fix per the finding
+  How to prove: a feature test on a file with over 1000 symbols and a
+  match past the 1000th shows a wrong enclosing symbol before the fix and
+  a right one after.
+  **Layman:** A search match deep in a very large file can get the wrong enclosing function. Matching the real limit fixes it.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7277] **Fix indie_review and cold_eyes_brief reply gaps: no_lanes message and scope echo.**
+  Review type: Codebase.
+  Area: review and cold-eyes verbs (remotecontrol_review.cpp,
+  remotecontrol_coldeyes.cpp); problem type: behaviour bug (reply
+  accuracy).
+  Findings:
+  - LD670 — src/remotecontrol_review.cpp:808 — no_lanes refusal says "no
+    ## Module map ... no override" though the computed walk also ran and
+    found nothing — fix: say the computed partition also found no lanes —
+    related: ANTS-5943
+  - LD671 — src/remotecontrol_coldeyes.cpp:102 — scope echoes scopeRaw as
+    sent although parseScope trims and lower-cases — fix: echo the scope
+    actually used
+  How to prove: feature tests: a repo with no module map and no source
+  dirs, and scope " DOCS_ONLY "; each shows the old text/echo before and
+  the corrected one after.
+  **Layman:** Two review tools describe what they did slightly wrongly: one refusal omits that a folder scan also found nothing, and one echoes an input unclean. This makes the replies match what really ran.
+  Kind: fix.
+  Source: full-review-2026-12-03.
 
 ## Hook-pack review by claude-config (2026-12-09)
 
