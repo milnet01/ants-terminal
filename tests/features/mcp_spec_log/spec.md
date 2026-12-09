@@ -90,3 +90,10 @@ Invariants exercised (docs/specs/ANTS-1963-spec-log-mcp-tool-write.md §3 / §6)
   one-line-per-clause form. A table cell's carriage return, alone or before a
   line feed, becomes `<br>` as a line feed does.
   *Test:* `Ants7031LineBreakInAnInvOrCellIsNotWrittenRaw`.
+- T24 — (ANTS-7255) `loopLogPointer` finds the log's heading and reads its
+  rows as `append_loop` does: a `**<label>** — ` paragraph row means the log
+  is here, and a plain `## Loop log` heading can hold the pointer.
+  *Test:* `Ants7255PointerReadsRowsAndHeadingsAsAppendLoopDoes`.
+- T25 — (ANTS-7255) two plain `## Loop log` headings refuse
+  `unrecognised_format`, as two Cold-eyes ones do, and open no third log.
+  *Test:* `Ants7255RefusesWhenThePlainLoopLogIsDuplicated`.

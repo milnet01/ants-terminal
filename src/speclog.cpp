@@ -66,16 +66,16 @@ int findSectionHeading(const QStringList &lines, const QString &keyword) {
 }
 
 // ANTS-6755 — the one `## Loop log` heading, optionally numbered
-// (`## 8. Loop log`), case-insensitive; -1 when there is none or several.
-// Tried only where no "Cold-eyes loop log" heading exists.
-int findPlainLoopLogHeading(const QStringList &lines) {
+// (`## 8. Loop log`), case-insensitive; -1 when there is none, and -1 with
+// *several set when there are more (ANTS-7255).
+int findPlainLoopLogHeading(const QStringList &lines, bool *several) {
     static const QRegularExpression re(
         QStringLiteral(R"(^##\s+(?:\d+(?:\.\d+)*\.?\s+)?loop log\s*$)"),
         QRegularExpression::CaseInsensitiveOption);
     int found = -1;
     for (int i : level2Headings(lines)) {
         if (!re.match(lines.at(i)).hasMatch()) continue;
-        if (found >= 0) return -1;
+        if (found >= 0) { *several = true; return -1; }
         found = i;
     }
     return found;
@@ -91,6 +91,32 @@ int countSectionHeadings(const QStringList &lines, const QString &keyword) {
         if (lines.at(i).contains(keyword, Qt::CaseInsensitive)) ++n;
     }
     return n;
+}
+
+// ANTS-7255 — the loop log's heading, for appendLoop and loopLogPointer
+// alike: the "Cold-eyes loop log" heading, else a plain `## Loop log`. -1
+// when there is none; -1 with *several set when either kind repeats, which
+// is ambiguous (ANTS-3651).
+int findLoopLogHeading(const QStringList &lines, bool *several) {
+    *several = false;
+    const QString cold = QStringLiteral("Cold-eyes loop log");
+    const int nCold = countSectionHeadings(lines, cold);
+    if (nCold > 1) { *several = true; return -1; }
+    if (nCold == 1) return findSectionHeading(lines, cold);
+    return findPlainLoopLogHeading(lines, several);
+}
+
+// ANTS-7255 — the row shapes a loop log holds. appendBulletRow writes by
+// them and loopLogPointer reads by them, so the two agree on what a row is.
+bool isBulletRow(const QString &line) { return line.startsWith(QStringLiteral("- **")); }
+bool isHeadingRow(const QString &line) { return line.startsWith(QStringLiteral("### ")); }
+bool isParagraphRow(const QString &line) {
+    static const QRegularExpression re(QStringLiteral("^\\*\\*[^*]+\\*\\* — "));
+    return re.match(line).hasMatch();
+}
+bool isLoopLogRow(const QString &line) {
+    return line.trimmed().startsWith(QLatin1Char('|')) || isBulletRow(line) ||
+           isHeadingRow(line) || isParagraphRow(line);
 }
 
 // The end of the section headed at `hdrIdx`: the index of the next `## `
@@ -487,18 +513,16 @@ static EditResult appendBulletRow(QStringList lines, int hdr, int loopEnd,
     // heading row. A bullet there was glued to the last heading's prose, in
     // a layout no other row used. ANTS-7022 — likewise a log of
     // `**<label>** — <body>` paragraphs takes a paragraph row.
-    static const QRegularExpression paraRe(
-        QStringLiteral("^\\*\\*[^*]+\\*\\* — "));
     int firstHeading = -1, lastHeading = -1, lastBullet = -1;
     int firstPara = -1, lastPara = -1;
     for (int i = hdr + 1; i < loopEnd; ++i) {
         if (fence.at(i)) continue;
-        if (lines.at(i).startsWith(QStringLiteral("### "))) {
+        if (isHeadingRow(lines.at(i))) {
             if (firstHeading < 0) firstHeading = i;
             lastHeading = i;
-        } else if (lines.at(i).startsWith(QStringLiteral("- **"))) {
+        } else if (isBulletRow(lines.at(i))) {
             lastBullet = i;
-        } else if (paraRe.match(lines.at(i)).hasMatch()) {
+        } else if (isParagraphRow(lines.at(i))) {
             if (firstPara < 0) firstPara = i;
             lastPara = i;
         }
@@ -537,7 +561,7 @@ static EditResult appendBulletRow(QStringList lines, int hdr, int loopEnd,
     // number where both labels lead with one, else by date.
     int firstRow = -1, lastRow = -1;
     for (int i = hdr + 1; i < loopEnd; ++i) {
-        if (fence.at(i) || !lines.at(i).startsWith(QStringLiteral("- **")))
+        if (fence.at(i) || !isBulletRow(lines.at(i)))
             continue;
         if (firstRow < 0) firstRow = i;
         lastRow = i;
@@ -638,20 +662,19 @@ EditResult appendLoop(const QString &content, const QString &label,
     // how ANTS-3636 ended up with loops ordered 1-6, 8, 9, then 7 under a
     // duplicate heading), and appending to whichever comes first buries the
     // problem one row deeper. The author has to see it to repair it.
-    if (countSectionHeadings(lines,
-                             QStringLiteral("Cold-eyes loop log")) > 1) {
+    bool several = false;
+    const int hdr = findLoopLogHeading(lines, &several);
+    if (several) {
         return fail(QStringLiteral("unrecognised_format"),
                     QStringLiteral(
-                        "spec_log: this file holds more than one "
-                        "\"## Cold-eyes loop log\" section, so append_loop "
-                        "cannot tell which one the row belongs in. Merge them "
-                        "into a single section (keeping the loops in order) "
-                        "and retry — appending to one of them would leave the "
-                        "log split and out of order."));
+                        "spec_log: this file holds more than one loop log "
+                        "section (\"## Cold-eyes loop log\" or \"## Loop "
+                        "log\"), so append_loop cannot tell which one the row "
+                        "belongs in. Merge them into a single section "
+                        "(keeping the loops in order) and retry — appending to "
+                        "one of them would leave the log split and out of "
+                        "order."));
     }
-
-    int hdr = findSectionHeading(lines, QStringLiteral("Cold-eyes loop log"));
-    if (hdr < 0) hdr = findPlainLoopLogHeading(lines);   // ANTS-6755
     if (hdr < 0) return createLoopLog(std::move(lines), label, body, cells, bullet, ewn);
 
     // ANTS-4364 — does this section hold a TABLE? The shipped spec
@@ -695,9 +718,9 @@ EditResult appendLoop(const QString &content, const QString &label,
 QString loopLogPointer(const QString &content) {
     bool ewn = false;
     const QStringList lines = toLines(content, ewn);
-    const QString keyword = QStringLiteral("Cold-eyes loop log");
-    if (countSectionHeadings(lines, keyword) != 1) return {};
-    const int hdr = findSectionHeading(lines, keyword);
+    bool several = false;
+    const int hdr = findLoopLogHeading(lines, &several);
+    if (hdr < 0) return {};
     const int end = sectionEnd(lines, hdr);
     const QVector<bool> fence = MarkdownScan::fenceMask(lines);
     static const QRegularExpression linkRe(
@@ -707,9 +730,7 @@ QString loopLogPointer(const QString &content) {
         if (fence.at(i)) continue;
         const QString &line = lines.at(i);
         // A row of any shape appendLoop writes means the log is here.
-        if (line.trimmed().startsWith(QLatin1Char('|')) ||
-            line.startsWith(QStringLiteral("- **")) ||
-            line.startsWith(QStringLiteral("### ")))
+        if (isLoopLogRow(line))
             return {};
         auto it = linkRe.globalMatch(line);
         while (it.hasNext()) {

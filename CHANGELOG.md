@@ -366,6 +366,11 @@ for security-relevant changes.
 
 ### Fixed
 
+- **spec_log keeps loop-log rows in the right file for every row shape and heading.** (ANTS-7255)
+  A log of paragraph rows is no longer mistaken for a link to another
+  file, a link under a plain "Loop log" heading is followed, and two
+  "Loop log" headings refuse instead of opening a third log.
+
 - **roadmap_log set_body and amend_headline refuse rather than overwrite another session's edit, and the pass edits find an item the store holds.** (ANTS-7254)
   Both now return item_changed when the item moved under them, as
   amend_body does. On a store-served pass-headings roadmap, set_body,

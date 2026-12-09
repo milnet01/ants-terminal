@@ -1564,3 +1564,36 @@ TEST(McpSpecLog, Ants7031LineBreakInAnInvOrCellIsNotWrittenRaw) {
         << row.content.toStdString();
     EXPECT_FALSE(row.content.contains(QLatin1Char('\r')));
 }
+
+// T24 (ANTS-7255) — loopLogPointer reads a section the way appendLoop does:
+// a paragraph row means the log is here, whatever it links, and a plain
+// "## Loop log" heading can hold the pointer.
+TEST(McpSpecLog, Ants7255PointerReadsRowsAndHeadingsAsAppendLoopDoes) {
+    const QString paragraphLog = QStringLiteral(
+        "# Spec\n\n## Cold-eyes loop log\n\n"
+        "**Loop 1 (2026-11-01)** — see [notes](../reviews/n.md).\n\n"
+        "## Next\n\nText.\n");
+    EXPECT_TRUE(SpecLog::loopLogPointer(paragraphLog).isEmpty())
+        << "a paragraph row is the log itself; the link is not a pointer";
+
+    const QString plainPointer = QStringLiteral(
+        "# Spec\n\n## 8. Loop log\n\n"
+        "Rows live in [the log](../reviews/ANTS-9999-loop-log.md).\n\n"
+        "## 9. Next\n\nText.\n");
+    EXPECT_EQ(SpecLog::loopLogPointer(plainPointer),
+              QStringLiteral("../reviews/ANTS-9999-loop-log.md"))
+        << "a pointer under a plain Loop log heading was not followed";
+}
+
+// T25 (ANTS-7255) — two plain "## Loop log" headings are as ambiguous as two
+// Cold-eyes ones (T-ANTS-3651): refuse, and open no third log.
+TEST(McpSpecLog, Ants7255RefusesWhenThePlainLoopLogIsDuplicated) {
+    const QString before = QStringLiteral(
+        "# Spec\n\n## Loop log\n\n- **Loop 1** — a.\n\n"
+        "## Notes\n\nProse.\n\n## Loop log\n\n- **Loop 2** — b.\n");
+    const SpecLog::EditResult r = SpecLog::appendLoop(
+        before, QStringLiteral("Loop 3"), QStringLiteral("c."), {});
+    EXPECT_FALSE(r.ok) << "a third log was opened:\n" << r.content.toStdString();
+    EXPECT_EQ(r.code, QStringLiteral("unrecognised_format"));
+    EXPECT_TRUE(r.error.contains(QStringLiteral("Loop log"))) << r.error.toStdString();
+}
