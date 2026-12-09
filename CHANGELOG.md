@@ -998,6 +998,8 @@ for security-relevant changes.
 
 ### Security
 
+- **The session-start summary now shows the last commit title and test summary as quoted text, so wording in them cannot pass itself off as part of the hook's own message.** (ANTS-7899)
+
 - **Session memory saves through the shared owner-only writer** (ANTS-7290)
   The `session_memory` store is now written through a temp file that is
   private (0600) from the moment it is created, and a save that fails to

@@ -252,6 +252,13 @@ others skip. The second test runs five rounds (ANTS-7897).
 At SessionStart it deletes state files idle over a week and keeps a recent
 session's; the pre-compact hook does the same for its snapshots (ANTS-7898).
 
+## ANTS-7899 — repository text in the preamble is a quoted string
+
+In a fixture project whose last commit subject and `.ants-tests-summary`
+each hold `"` followed by a fake `[ants:*]` field, the preamble prints
+`last=` and the `[ants:tests]` line as JSON strings that decode to that
+text exactly.
+
 ANTS-6156: the `session_id` passes `ants_validate_session_id` (INV-2), the
 same check the other hooks use. An id with an underscore is announced and
 keeps its state file; a 65-character id is treated as no id.

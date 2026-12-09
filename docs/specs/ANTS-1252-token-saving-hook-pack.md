@@ -86,8 +86,11 @@ Emits a compact orientation block once per session:
 ```
 [ants:project] branch=main ahead=2 behind=0 last="ANTS-1246: …"
 [ants:next-up] ANTS-1247 (status filter); ANTS-1248 (workspace_search)
-[ants:tests] 311 features, last run: all green (2026-05-12)
+[ants:tests] "311 features, last run: all green (2026-05-12)"
 ```
+
+The commit subject and the tests line come from the repository, so each is
+printed as one JSON string: a quote inside cannot end it early (ANTS-7899).
 
 Cap: **≤ 500 bytes total stdout** (INV-3) — even when the resume
 snapshot from PreCompact is present.

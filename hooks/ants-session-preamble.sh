@@ -23,7 +23,18 @@ branch="$(git symbolic-ref --short HEAD 2>/dev/null || echo '?')"
 upstream_state="$(git rev-list --left-right --count "@{u}...HEAD" 2>/dev/null || echo '0	0')"
 behind="$(printf '%s' "$upstream_state" | awk '{print $1}')"
 ahead="$(printf '%s' "$upstream_state" | awk '{print $2}')"
-last_log="$(git log -1 --format='%s' 2>/dev/null | head -c 80)"
+# ANTS-7899 — text from the repository (a commit subject, the tests
+# summary) goes into Claude's context, so each is printed as one quoted
+# string: a quote inside it cannot end the value or pose as another field.
+# jq escapes it; without jq, quotes, backslashes and control characters go.
+ants_quote() {
+    if command -v jq >/dev/null 2>&1; then
+        jq -Rr '@json' 2>/dev/null | head -n 1
+    else
+        printf '"%s"\n' "$(tr -d '\000-\037"\\')"
+    fi
+}
+last_log="$(git log -1 --format='%s' 2>/dev/null | head -c 80 | ants_quote)"
 
 # Resume snapshot (set by PreCompact) — read it iff the session is the
 # same one. Capped to 240 bytes so the project header always fits in
@@ -57,7 +68,7 @@ fi
 # Compose under the 500 B cap. `head -c` on the final pipeline is the
 # enforcement, but each line is already pre-trimmed.
 {
-    printf '[ants:project] branch=%s ahead=%s behind=%s last="%s"\n' \
+    printf '[ants:project] branch=%s ahead=%s behind=%s last=%s\n' \
         "$branch" "${ahead:-0}" "${behind:-0}" "$last_log"
     # ANTS-5734 § 2.8 — the one-call symbol lookup, named early so the cap
     # never cuts it.
@@ -69,8 +80,7 @@ fi
     # head -c 500'd (INV-3) from the top.
     ants_hook_drift_line
     if [ -f .ants-tests-summary ]; then
-        head -1 .ants-tests-summary | sed 's/^/[ants:tests] /' | head -c 120
-        printf '\n'
+        printf '[ants:tests] %s\n' "$(head -n 1 .ants-tests-summary | head -c 100 | ants_quote)"
     fi
     [ -n "$resume_line" ] && printf '%s\n' "$resume_line"
 } | head -c 500
