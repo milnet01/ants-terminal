@@ -15,6 +15,7 @@
 #include "cihistory.h"
 #include "cireport.h"
 #include "ciworkflows.h"
+#include "gitorigin.h"
 #include "mcprefusal.h"
 #include "resolvedroot.h"
 #include "secureio.h"
@@ -65,8 +66,9 @@ QJsonObject readSaved(const QString &path) {
     return QJsonDocument::fromJson(f.readAll()).object();
 }
 
-// The git remotes whose URL names github.com, read from the config files with
-// no process: the repository's own, and a worktree's common one. `resolved`
+// The git remotes whose URL GitOrigin::githubSlugOf reads, from the config
+// files with no process: the repository's own, and a worktree's common one.
+// `resolved`
 // is true when `gh repo set-default` marked one (`gh-resolved`).
 // ANTS-6722 — `slugs` maps each such remote to its owner/name, and
 // `branchRemote` names the remote the current branch tracks, if any.
@@ -76,15 +78,6 @@ struct GithubRemotes {
     QMap<QString, QString> slugs;
     QString branchRemote;
 };
-
-// owner/name from a GitHub URL: https://github.com/o/n(.git),
-// git@github.com:o/n(.git) or ssh://git@github.com/o/n(.git). Empty otherwise.
-QString githubSlug(const QString &url) {
-    static const QRegularExpression re(
-        QStringLiteral("github\\.com[:/]([\\w.-]+)/([\\w.-]+?)(?:\\.git)?/?$"));
-    const QRegularExpressionMatch m = re.match(url);
-    return m.hasMatch() ? m.captured(1) + QLatin1Char('/') + m.captured(2) : QString();
-}
 
 GithubRemotes githubRemotes(const QString &root) {
     GithubRemotes found;
@@ -131,11 +124,12 @@ GithubRemotes githubRemotes(const QString &root) {
                 found.branchRemote = line.section(QLatin1Char('='), 1).trimmed();
             } else if (remote.isEmpty()) {
                 continue;
-            } else if (line.startsWith(QLatin1String("url")) && line.contains(QLatin1String("github.com"))) {
+            } else if (line.startsWith(QLatin1String("url"))) {
+                const QString slug = GitOrigin::githubSlugOf(line.section(QLatin1Char('='), 1).trimmed());
+                if (slug.isEmpty()) continue;
                 if (!counted) ++found.count;
                 counted = true;
-                const QString slug = githubSlug(line.section(QLatin1Char('='), 1).trimmed());
-                if (!slug.isEmpty() && !found.slugs.contains(remote)) found.slugs.insert(remote, slug);
+                if (!found.slugs.contains(remote)) found.slugs.insert(remote, slug);
             }
             else if (line.startsWith(QLatin1String("gh-resolved")))
                 found.resolved = true;

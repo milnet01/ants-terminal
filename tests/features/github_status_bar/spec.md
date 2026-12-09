@@ -131,10 +131,10 @@ source-grep harness, no Qt link.
   ANTS-6187) and call `GitOrigin::githubRepo` (`gitorigin.h`,
   moved by ANTS-6720); `compareSemver` is in `selfupdate.cpp` (moved
   by ANTS-5560).
-- **INV-4** `GitOrigin::githubRepo` handles both URL forms — source-
-  grep for a `githubSlugOf(` call in it, and for `https://github.com/`
-  AND `git@github.com:` literals in `githubSlugOf`.
-  `SessionMessage.Ants6720GithubRepoFromOrigin` runs it.
+- **INV-4** `GitOrigin::githubRepo` parses through `githubSlugOf` —
+  source-grep for the call. `SessionMessage.Ants6720GithubRepoFromOrigin`
+  runs it; `McpCiReport.Ants7278OneGithubAddressReader` runs the URL forms
+  `githubSlugOf` reads.
 - **INV-5** `refreshStatusBarForActiveTab` calls `refreshRepoVisibility`
   alongside the existing `refresh*Button` calls.
 - **INV-6** `refreshRepoVisibility` early-returns + `hide()`s the label

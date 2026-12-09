@@ -6,6 +6,7 @@
 #include "cihistory.h"
 #include "cireport.h"
 #include "ciworkflows.h"
+#include "gitorigin.h"
 #include "remotecontrol.h"
 #include "sessionmemoryengine.h"
 
@@ -641,6 +642,35 @@ TEST(McpCiReport, Ants6402SubmoduleUrlIsNoGithubRemote) {
     p.write(QStringLiteral(".git/config"),
             "[remote \"origin\"]\n\turl = https://gitlab.com/o/r.git\n"
             "[submodule \"lib\"]\n\turl = https://github.com/a/b.git\n");
+    const QJsonObject r = p.call();
+    EXPECT_EQ(r.value("ci_none_reason").toString(), QStringLiteral("no_github_remote")) << dump(r);
+    EXPECT_FALSE(gh.called());
+}
+
+// ANTS-7278 — ci_report reads GitHub addresses through GitOrigin::githubSlugOf,
+// the status bar's reader, which knows every form and anchors the host.
+TEST(McpCiReport, Ants7278OneGithubAddressReader) {
+    const auto slug = [](const char *url) { return GitOrigin::githubSlugOf(QString::fromLatin1(url)); };
+    EXPECT_EQ(slug("https://github.com/o/n.git"), QStringLiteral("o/n"));
+    EXPECT_EQ(slug("git@github.com:o/n"), QStringLiteral("o/n"));
+    EXPECT_EQ(slug("ssh://git@github.com/o/n.git"), QStringLiteral("o/n"));
+    EXPECT_EQ(slug("https://github.com/o/n/"), QStringLiteral("o/n"));
+    EXPECT_EQ(slug("https://user:token@github.com/o/n"), QStringLiteral("o/n"));
+    EXPECT_EQ(slug("http://github.com/o/n"), QStringLiteral("o/n"));
+    EXPECT_EQ(slug("git://github.com/o/n.git"), QStringLiteral("o/n"));
+    EXPECT_EQ(slug("ssh://git@github.com:22/o/n.git"), QStringLiteral("o/n"));
+    EXPECT_EQ(slug("https://notgithub.com/o/n"), QString());
+    EXPECT_EQ(slug("https://github.com/o/n/tree/main"), QString());
+    EXPECT_EQ(slug("https://github.com/o/n?x=1"), QString());
+    EXPECT_EQ(slug("https://github.com/o"), QString());
+    EXPECT_EQ(slug(""), QString());
+
+    Env env;
+    FakeGh gh;
+    gh.install(env);
+    Project p(/*withWorkflow=*/true, /*withRemote=*/false);
+    env.set("XDG_CACHE_HOME", p.cache.path().toUtf8());
+    p.write(QStringLiteral(".git/config"), "[remote \"origin\"]\n\turl = https://notgithub.com/o/n.git\n");
     const QJsonObject r = p.call();
     EXPECT_EQ(r.value("ci_none_reason").toString(), QStringLiteral("no_github_remote")) << dump(r);
     EXPECT_FALSE(gh.called());

@@ -492,8 +492,10 @@ void parseInto(Result &out, const QString &rel, const QString &body) {
 }
 
 QStringList files(const QString &root) {
-    return QDir(root + QLatin1Char('/') + kDirRel)
-        .entryList({QStringLiteral("*.yml"), QStringLiteral("*.yaml")}, QDir::Files, QDir::Name);
+    QStringList out;
+    for (const QString &name : QDir(root + QLatin1Char('/') + kDirRel).entryList(QDir::Files, QDir::Name))
+        if (isWorkflowFile(kDirRel + QLatin1Char('/') + name)) out.append(name);
+    return out;
 }
 
 Result read(const QString &root) {

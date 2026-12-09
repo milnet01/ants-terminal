@@ -1,26 +1,30 @@
 // The GitHub owner/name a checkout's remotes point at, read from .git/config
 // without running git. Used by the status bar's repo visibility
-// (mainwindow_repo.cpp) and by session_message op:"projects" (ANTS-6720,
-// ANTS-6726).
+// (mainwindow_repo.cpp), by session_message op:"projects" (ANTS-6720,
+// ANTS-6726) and, for githubSlugOf, by ci_report (ANTS-7278).
 #pragma once
 
 #include <QFile>
 #include <QPair>
+#include <QRegularExpression>
 #include <QString>
 #include <QStringList>
 #include <QVector>
 
 namespace GitOrigin {
 
-// "owner/repo" for a GitHub remote url, in the `https://github.com/owner/repo`
-// or `git@github.com:owner/repo` form with or without `.git`; empty otherwise.
-inline QString githubSlugOf(QString url) {
-    if (url.endsWith(QStringLiteral(".git"))) url.chop(4);
-    const QString httpsHost = QStringLiteral("https://github.com/");
-    const QString sshHost = QStringLiteral("git@github.com:");
-    if (url.startsWith(httpsHost)) return url.mid(httpsHost.size());
-    if (url.startsWith(sshHost)) return url.mid(sshHost.size());
-    return {};
+// "owner/repo" for a GitHub remote url; empty otherwise. It reads the URL
+// form (`https://`, `http://`, `ssh://` or `git://`, with an optional
+// user or token before github.com and port after it) and the scp form
+// (`git@github.com:owner/repo`), each with or without `.git` and a trailing
+// "/". The one GitHub address reader: the status bar, session_message and
+// ci_report use it.
+inline QString githubSlugOf(const QString &url) {
+    static const QRegularExpression re(QStringLiteral(
+        "^(?:(?:https?|ssh|git)://(?:[^@/]*@)?github\\.com(?::\\d+)?/|[\\w.-]+@github\\.com:)"
+        "([\\w.-]+/[\\w.-]+?)(?:\\.git)?/?$"));
+    const QRegularExpressionMatch m = re.match(url);
+    return m.hasMatch() ? m.captured(1) : QString();
 }
 
 // Every `[remote "<name>"] url = ...` in `<repoRoot>/.git/config`, in file

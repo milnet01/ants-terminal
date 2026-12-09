@@ -1,6 +1,7 @@
 // dependency_inventory (ANTS-5515). See dependencyinventory.h.
 
 #include "dependencyinventory.h"
+#include "ciworkflows.h"
 #include "pathvalidation.h"
 
 #include <QFile>
@@ -314,8 +315,7 @@ QJsonObject run(const QString &root, const QStringList &trackedFiles) {
     for (const QString &path : trackedFiles) {
         if (isVendored(path)) continue;
         const QString base = path.section(QLatin1Char('/'), -1);
-        if (path.startsWith(QLatin1String(".github/workflows/")) &&
-            (base.endsWith(QLatin1String(".yml")) || base.endsWith(QLatin1String(".yaml"))))
+        if (CiWorkflows::isWorkflowFile(path))
             scanWorkflow(root, path, &inv);
         else if (dockerRe.match(base).hasMatch())
             scanDockerfile(root, path, &inv);

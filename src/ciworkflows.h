@@ -60,8 +60,18 @@ struct Result {
 // The workflow directory, relative to a project root.
 inline const QString kDirRel = QStringLiteral(".github/workflows");
 
-// The *.yml and *.yaml file names in <root>/kDirRel, sorted: what counts as
-// a workflow file, for every reader of the directory.
+// Whether a project-relative path is a workflow file: a *.yml or *.yaml (any
+// case) directly in kDirRel, not hidden. The rule for every reader, whether
+// it lists the directory or walks git's tracked files.
+inline bool isWorkflowFile(const QString &rel) {
+    if (!rel.startsWith(kDirRel + QLatin1Char('/'))) return false;
+    const QString name = rel.mid(kDirRel.size() + 1);
+    return !name.contains(QLatin1Char('/')) && !name.startsWith(QLatin1Char('.'))
+        && (name.endsWith(QLatin1String(".yml"), Qt::CaseInsensitive)
+            || name.endsWith(QLatin1String(".yaml"), Qt::CaseInsensitive));
+}
+
+// The file names in <root>/kDirRel that isWorkflowFile admits, sorted.
 QStringList files(const QString &root);
 // Every file files() names, read.
 Result read(const QString &root);

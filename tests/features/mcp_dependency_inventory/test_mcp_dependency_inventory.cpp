@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include "ciworkflows.h"
 #include "dependencyinventory.h"
 #include "remotecontrol.h"
 
@@ -228,4 +229,21 @@ TEST(McpDependencyInventory, Ants6637CMakeListsIsReadOnce) {
     const QJsonObject env = p.run();
     EXPECT_EQ(env.value("files_read").toInt(), 1) << dump(env);
     EXPECT_EQ(ofKind(env, "runtime").size(), 2) << dump(env);
+}
+
+// ANTS-7278 — a workflow file is one CiWorkflows::files() lists: directly in
+// .github/workflows, so a file in a subfolder is not read here either.
+TEST(McpDependencyInventory, Ants7278WorkflowFilesAreCiWorkflowsFiles) {
+    Project p;
+    const QByteArray steps = "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v4\n";
+    p.add(".github/workflows/ci.yml", steps);
+    p.add(".github/workflows/sub/x.yml", steps);
+    QStringList read;
+    for (const auto &row : ofKind(p.run(), "action"))
+        read.append(row.value("file").toString());
+    QStringList listed;
+    for (const QString &name : CiWorkflows::files(p.tmp.path()))
+        listed.append(CiWorkflows::kDirRel + QLatin1Char('/') + name);
+    EXPECT_EQ(read, listed) << read.join(' ').toStdString();
+    EXPECT_EQ(read, QStringList{QStringLiteral(".github/workflows/ci.yml")});
 }

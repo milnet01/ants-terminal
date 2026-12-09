@@ -9,7 +9,7 @@
 //                 added via addPermanentWidget + start hide()-n.
 // INV-3        — pure helpers GitRepo::rootOf (ANTS-6187), GitOrigin::githubRepo,
 //                 compareSemver exist in the implementation.
-// INV-4        — GitOrigin::githubRepo handles both URL forms.
+// INV-4        — GitOrigin::githubRepo parses through githubSlugOf.
 // INV-5        — refreshStatusBarForActiveTab calls refreshRepoVisibility.
 // INV-6        — refreshRepoVisibility hides on every failure branch.
 // INV-7        — repo-visibility cache has a 10-minute TTL.
@@ -130,8 +130,9 @@ TEST(GithubStatusBar, Main) {    const std::string h = ants_test::slurpFile(SRC_
     if (!contains(su, "int compareSemver"))
         fail("INV-3", "compareSemver helper missing from selfupdate.cpp (ANTS-5560)");
 
-    // INV-4: GitOrigin::githubRepo handles both URL forms, through
-    // githubSlugOf (ANTS-6726 moved the parsing there).
+    // INV-4: GitOrigin::githubRepo parses through githubSlugOf (ANTS-6726
+    // moved the parsing there). The URL forms it reads are run by
+    // McpCiReport.Ants7278OneGithubAddressReader.
     {
         const std::string body = functionBody(go,
             "inline QString githubRepo");
@@ -139,16 +140,6 @@ TEST(GithubStatusBar, Main) {    const std::string h = ants_test::slurpFile(SRC_
             fail("INV-4", "GitOrigin::githubRepo body not found in gitorigin.h");
         if (body.find("githubSlugOf(") == std::string::npos)
             fail("INV-4", "GitOrigin::githubRepo must parse through githubSlugOf");
-        const std::string slug = functionBody(go,
-            "inline QString githubSlugOf");
-        if (slug.empty())
-            fail("INV-4", "GitOrigin::githubSlugOf body not found in gitorigin.h");
-        if (slug.find("https://github.com/") == std::string::npos)
-            fail("INV-4",
-                "GitOrigin::githubSlugOf must recognise the https URL form");
-        if (slug.find("git@github.com:") == std::string::npos)
-            fail("INV-4",
-                "GitOrigin::githubSlugOf must recognise the SSH URL form");
     }
 
     // INV-5: refreshStatusBarForActiveTab calls refreshRepoVisibility.
