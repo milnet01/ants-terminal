@@ -941,7 +941,8 @@ TEST(Ants1625, NarrowSuffixLiteralsConsistent) {
     const std::string rcc = ants_test::slurpRemoteControl();
     const std::string list = ants_test::slurpFunctionBody(
         rcc, "static bool hasNarrowReportSuffix(");
-    for (const char *suffix : {"\"-postfix\"", "\"-single\"", "\"-narrow\""})
+    // ANTS-7275 — one whole-word pattern holds the three markers.
+    for (const char *suffix : {"postfix|", "single|", "narrow)"})
         expect(list.find(suffix) != std::string::npos, "INV-8",
                (std::string("hasNarrowReportSuffix must list ") + suffix).c_str());
     for (const char *sig : {"static ScopeClassification classifyAuditScope(",
@@ -1088,6 +1089,54 @@ TEST(Ants6956, UpperCaseNarrowSuffixClassifiesNarrow) {
         << QJsonDocument(env).toJson().toStdString();
     EXPECT_EQ(env.value(QStringLiteral("scope")).toString(), QStringLiteral("narrow"))
         << "a -NARROW report naming one file is a narrow run, not single_file";
+}
+
+// ANTS-7275 — a narrow marker is a whole word in the report name:
+// cppcheck-singlepass.xml is not a -single run.
+TEST(Ants7275, SinglepassIsNotANarrowMarker) {
+    const QJsonObject env = lasOverCppcheck({QStringLiteral("src/foo.cpp")}, {},
+                                            QStringLiteral("cppcheck-singlepass.xml"));
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    EXPECT_EQ(env.value(QStringLiteral("scope")).toString(), QStringLiteral("single_file"));
+}
+
+// ANTS-7275 — audit_run accepts no since-commit: scope, so a sidecar naming one
+// is an unrecognised scope and keeps the narrow-run heuristic.
+TEST(Ants7275, UnknownSinceCommitScopeKeepsTheNarrowWarning) {
+    auto run = [](const QString &scope) {
+        QTemporaryDir tmp;
+        if (!tmp.isValid()) return QJsonObject();
+        const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+        QDir(root).mkpath(QStringLiteral(".audit_cache"));
+        const QString stem = QStringLiteral("2026-01-01T00-00-00Z-abc1234");
+        QFile f(root + QStringLiteral("/.audit_cache/audit-") + stem + QStringLiteral(".sarif"));
+        if (!f.open(QIODevice::WriteOnly)) return QJsonObject();
+        f.write(R"({"version":"2.1.0","runs":[{
+            "tool":{"driver":{"name":"ants-audit","rules":[]}},
+            "results":[{"ruleId":"r","level":"warning","message":{"text":"m"},
+              "locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/x.cpp"},
+                            "region":{"startLine":1}}}]}]}]})");
+        f.close();
+        QFile s(root + QStringLiteral("/.audit_cache/findings-") + stem + QStringLiteral(".json"));
+        if (!s.open(QIODevice::WriteOnly)) return QJsonObject();
+        s.write(QJsonDocument(QJsonObject{{QStringLiteral("scope"), scope}}).toJson());
+        s.close();
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")] = root;
+        RemoteControl rc(nullptr);
+        return rc.cmdLastAuditSummary(req).object();
+    };
+    const QJsonObject tag = run(QStringLiteral("since-tag:v1.0.0"));
+    ASSERT_TRUE(tag.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(tag).toJson().toStdString();
+    EXPECT_FALSE(tag.contains(QStringLiteral("narrow_run_warning")))
+        << "a since-tag sweep is a confirmed changeset run";
+    const QJsonObject commit = run(QStringLiteral("since-commit:abc1234"));
+    ASSERT_TRUE(commit.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(commit).toJson().toStdString();
+    EXPECT_TRUE(commit.contains(QStringLiteral("narrow_run_warning")))
+        << QJsonDocument(commit).toJson().toStdString();
 }
 
 // ANTS-6642 — the scope tag reads a fixed budget of findings, never the

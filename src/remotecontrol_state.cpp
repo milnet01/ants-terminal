@@ -25,6 +25,7 @@
 #include "projectlayoutengine.h"   // ANTS-3353
 #include "projectsettings.h"    // ANTS-2160 — .ants/project.json overrides
 #include "roadmapbackuphealth.h" // ANTS-3794 — session_orient's roadmap_backup
+#include "roadmapparse.h"       // ANTS-7275 — task_priors' id prefix
 #include "roadmapstore.h"       // ANTS-4622 — session_orient's mail_pending
 #include "subsystemmap.h"
 #include "testrescache.h"
@@ -357,13 +358,16 @@ struct ScopeClassification {
 };
 }  // namespace
 
-// ANTS-1576 / ANTS-1625 — the report-name suffixes that mark a narrow run,
+// ANTS-1576 / ANTS-1625 — the report-name markers that mark a narrow run,
 // shared by classifyAuditScope and pickForeignReport. Matched ignoring case
-// (ANTS-6956), so `-NARROW` is narrow to both.
+// (ANTS-6956), so `-NARROW` is narrow to both. A marker is a whole word,
+// ended by `-`, `.`, `_` or the name's end (ANTS-7275), so
+// `cppcheck-singlepass.xml` is not a -single run.
 static bool hasNarrowReportSuffix(const QString &name) {
-    return name.contains(QStringLiteral("-postfix"), Qt::CaseInsensitive) ||
-           name.contains(QStringLiteral("-single"), Qt::CaseInsensitive)  ||
-           name.contains(QStringLiteral("-narrow"), Qt::CaseInsensitive);
+    static const QRegularExpression rx(
+        QStringLiteral("-(?:postfix|single|narrow)(?=[-._]|$)"),
+        QRegularExpression::CaseInsensitiveOption);
+    return rx.match(name).hasMatch();
 }
 
 static ScopeClassification classifyAuditScope(
@@ -805,7 +809,7 @@ QJsonDocument RemoteControl::cmdLastAuditSummary(const QJsonObject &req) {
             }
         }
         // ANTS-3517 — extend the ANTS-3512 `full`-only gate to every explicit
-        // multi-file scope selector. `since-tag:*`, `since-commit:*`,
+        // multi-file scope selector audit_run accepts. `since-tag:*`,
         // `since-last-run`, `branch-diff` and `files` are deliberate changeset
         // sweeps (auditscope resolveChangedFiles) and `full`/`auto` are
         // whole-tree; surfacing findings in one file is normal for all of them,
@@ -819,8 +823,7 @@ QJsonDocument RemoteControl::cmdLastAuditSummary(const QJsonObject &req) {
             || requestedScope == QLatin1String("since-last-run")
             || requestedScope == QLatin1String("branch-diff")
             || requestedScope == QLatin1String("files")
-            || requestedScope.startsWith(QLatin1String("since-tag:"))
-            || requestedScope.startsWith(QLatin1String("since-commit:"));
+            || requestedScope.startsWith(QLatin1String("since-tag:"));
         if (!requestedScope.isEmpty())
             env["requested_scope"] = requestedScope;
 
@@ -2237,6 +2240,11 @@ static QJsonObject specGateDriftEnvelope(const QString &rootCanonical, int budge
         out["unchecked"] = unchecked;
         out["truncated"] = true;
     }
+    // ANTS-7275 — specs past the list's cap are in no bucket.
+    if (list.contains(QStringLiteral("specs_dropped"))) {
+        out["specs_dropped"] = list.value(QStringLiteral("specs_dropped"));
+        out["truncated"]     = true;
+    }
     out["counts"]  = QJsonObject{
         {QStringLiteral("stale"),   stale.size()},
         {QStringLiteral("current"), current.size()},
@@ -2916,11 +2924,12 @@ struct TpTerms {
 // ANTS-1306 § 3.2 — deterministic three-set extraction, fixed order.
 static TpTerms tpExtract(const QString &description) {
     TpTerms t;
-    // ANTS-6256 — any project's prefix: letter-led, up to 16 characters
-    // (kIdPrefixShape's cap). Three or more digits, so UTF-8 or SHA-1 is not
-    // read as an id.
-    static const QRegularExpression idRe(
-        QStringLiteral("\\b[A-Za-z][A-Za-z0-9_-]{0,15}-[0-9]{3,}\\b"));
+    // ANTS-6256 / ANTS-7275 — any prefix kIdPrefixShape accepts, digit-led
+    // ones such as 3D_E included, up to 16 characters. Three or more digits,
+    // so UTF-8 or SHA-1 is not read as an id.
+    static const QRegularExpression idRe(QStringLiteral("\\b")
+        + RoadmapParse::idPrefixPattern(QLatin1String("{0,15}"))
+        + QStringLiteral("-[0-9]{3,}\\b"));
     auto idIt = idRe.globalMatch(description);
     while (idIt.hasNext()) {
         const QString id = idIt.next().captured(0).toUpper();

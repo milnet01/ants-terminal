@@ -401,6 +401,29 @@ TEST(McpSpecQuery, Ants4468ModeIsDeclaredAndUnknownModeRefuses) {
     EXPECT_TRUE(bare.value(QStringLiteral("ok")).toBool());
 }
 
+// ANTS-7275 — gate_drift reads the spec list, which stops at 500 specs. The
+// specs past it are in no bucket, so the reply says it is partial.
+TEST(McpSpecQuery, GateDriftReportsSpecsPastTheListCap) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString specs = tmp.path() + QStringLiteral("/docs/specs");
+    ASSERT_TRUE(QDir().mkpath(specs));
+    for (int i = 0; i < 501; ++i) {
+        QFile f(specs + QStringLiteral("/ANTS-%1-s.md").arg(9000 + i));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("# A spec\n\n**Status:** spec draft (2026-09-28).\n");
+    }
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    req[QStringLiteral("mode")]       = QStringLiteral("gate_drift");
+    RemoteControl rc(nullptr);
+    const QJsonObject out = rc.cmdSpecQuery(req).object();
+    ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(out).toJson().toStdString();
+    EXPECT_TRUE(out.value(QStringLiteral("truncated")).toBool());
+    EXPECT_EQ(out.value(QStringLiteral("specs_dropped")).toInt(), 1);
+}
+
 // ANTS-5096 — gate_drift runs one git per spec, so the walk has an overall
 // deadline: past it the remaining specs are listed as unchecked and the reply
 // says it is partial. And an unreadable spec is reported, not dropped, so the

@@ -78,7 +78,8 @@ TEST(McpTaskPriors, WiringAndLogicContract) {
            "INV-1", "ANTS-1306 anchor comment missing");
 
     // INV-2 — the three extraction regexes + a stopword set.
-    expect(has(rcCpp, "[A-Za-z][A-Za-z0-9_-]{0,15}-[0-9]{3,}"),
+    // ANTS-7275 — the prefix comes from idPrefixPattern, as kIdPrefixShape's.
+    expect(has(rcCpp, "-[0-9]{3,}\\\\b"),
            "INV-2", "prefix-agnostic id regex missing (ANTS-6256)");
     expect(has(rcCpp, "cpp|cc|cxx|c|h|hpp|hh|hxx|py|lua|sh|md|json|cmake|txt"),
            "INV-2", "path-extension regex set missing");
@@ -371,6 +372,22 @@ TEST(McpTaskPriors, RecognisesIdsOfAnyProjectPrefix) {
     ASSERT_FALSE(cards.isEmpty()) << QJsonDocument(out).toJson().toStdString();
     EXPECT_EQ(cards.at(0).toObject().value(QStringLiteral("id")).toString(),
               QStringLiteral("DOOM-0042"))
+        << QJsonDocument(out).toJson().toStdString();
+}
+
+// ANTS-7275 — a digit-led prefix that kIdPrefixShape accepts, such as 3D_E,
+// is an id too.
+TEST(McpTaskPriors, RecognisesDigitLedPrefixes) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")]  = root;
+    req[QStringLiteral("description")] = QStringLiteral("Fix 3D_E-0042 in the renderer");
+    RemoteControl rc(nullptr);
+    const QJsonObject out = rc.cmdTaskPriors(req).object();
+    EXPECT_EQ(out.value(QStringLiteral("ids")).toArray(),
+              (QJsonArray{QStringLiteral("3D_E-0042")}))
         << QJsonDocument(out).toJson().toStdString();
 }
 
