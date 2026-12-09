@@ -123999,7 +123999,7 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7279] **Fix reply-shape gaps: add_subsection section key, git log body cap, run_trace unknown session, and terminal refusal codes.**
+- ✅ [ANTS-7279] **Fix reply-shape gaps: add_subsection section key, git log body cap, run_trace unknown session, and terminal refusal codes.**
   Review type: Codebase.
   Area: remotecontrol_changelog.cpp, remotecontrol_feedback.cpp,
   runtraceverb.cpp, remotecontrol_terminal.cpp; problem type: behaviour
@@ -124020,6 +124020,14 @@ Worked together from the fix sections above; pushed as one batch.
   How to prove: a feature test per finding: add_subsection reply, a git
   log body over the cap in bytes, an unknown agent- session id, and
   send-text with a bad tab each show the wrong shape before the fix.
+  Shipped in c925fb92f: add_subsection names section and written; git
+  log body cap leaves room for the 3-byte ellipsis; run_trace unknown
+  session_id refuses not_found; every --remote refusal carries a code
+  (bad_args, no_window, bad_mode). Tests:
+  RcRefusalCodes.Inv1EveryRefusalCarriesACode,
+  GitStateTruncation.Ants7279LogBodyCapCountsTheEllipsis,
+  RunTrace.Ants7279UnknownSessionIsNotFound,
+  changelog_log_subsection.Inv7HandlerWrites.
   **Layman:** A few commands reply in a shape other commands do not, or say the wrong thing when something is missing. Fixing them lets callers rely on the answers.
   Kind: fix.
   Source: full-review-2026-12-03.
