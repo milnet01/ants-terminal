@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7907 -->
+<!-- ants-roadmap-id-high-water: ANTS=7908 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -730,36 +730,6 @@ follows normal Bodhi update flow into stable releases.
 Requires Arch Trusted User (TU) sponsorship. Not a near-term goal;
 AUR (P2) is the standard Arch path and serves the Arch community
 adequately.
-
----
-
-## Table of Contents
-
-Regenerated 2026-05-18 to match current `## ` headings. Section
-order below is the source order in the file (top to bottom).
-
-1. [Distribution-adoption overview](#distribution-adoption-overview)
-2. [Per-store publication playbook](#per-store-publication-playbook)
-3. [0.5.x and 0.6.x — archived](#05x-and-06x--archived)
-4. [0.7.0 — shell integration + triggers — shipped 2026-04-15](#070--shell-integration--triggers--shipped-2026-04-15)
-5. [0.7.7 — hardening pass — shipped 2026-04-15](#077--hardening-pass--shipped-2026-04-15)
-6. [0.7.12 — independent-review sweep — shipped 2026-04-19](#0712--independent-review-sweep--shipped-2026-04-19)
-7. [0.7.50–0.7.59 — indie-review sweep + companion prep — shipped 2026-04-28+ (in flight at 0.7.59)](#0750—0759--indie-review-sweep--companion-prep--shipped-2026-04-28-in-flight-at-0759)
-8. [0.7.92 — indie-review #4 + Ants MCP roadmap pass (target: 2026-05-21)](#0792--indie-review-4--ants-mcp-roadmap-pass-target-2026-05-21)
-9. [0.7.65 — Bundle G indie-review sweep + ANTS-1118 fix-pass (target: 2026-05)](#0765--bundle-g-indie-review-sweep--ants-1118-fix-pass-target-2026-05)
-10. [0.7.80–0.7.84 — post-0.7.79 user-feedback rolling sweep — shipped 2026-05-10 → 2026-05-11](#0780—0784--post-0779-user-feedback-rolling-sweep--shipped-2026-05-10--2026-05-11)
-11. [0.7.79 — scoped indie-review #3 on TerminalGrid + TerminalWidget — shipped 2026-05-08](#0779--scoped-indie-review-3-on-terminalgrid--terminalwidget--shipped-2026-05-08)
-12. [0.7.78 — independent-review sweep #2 — shipped 2026-05-08](#0778--independent-review-sweep-2--shipped-2026-05-08)
-13. [0.8.0 — multiplexing + marketplace (target: 2026-08)](#080--multiplexing--marketplace-target-2026-08)
-14. [0.9.0 — platform + a11y (target: 2026-10)](#090--platform--a11y-target-2026-10)
-15. [1.0.0 — stability milestone (target: 2026-12)](#100--stability-milestone-target-2026-12)
-16. [Beyond 1.0 — long-horizon](#beyond-10--long-horizon)
-17. [How to propose a roadmap item](#how-to-propose-a-roadmap-item)
-
-> The 0.7.x section order above is **source-file order**, which the
-> Ants Roadmap dialog uses for position-is-priority filtering — not
-> ship-date order. Section anchors are GitHub-rendered slugs; if the
-> linker fails on GitHub, use the in-page search bar instead.
 
 ---
 
@@ -1577,7 +1547,7 @@ for the rotation contract.
   Lanes: AuditDialog, new AuditEngine module, build.
 
 - ✅ [ANTS-1122] **Audit fold-in fixes — feature-code triage.**
-  Three small actionable findings inside the new code:
+  Small actionable findings inside the new code:
   - **clazy `range-loop-detach` at `src/antshelper.cpp:92`** —
   `for (const QString &line : stdoutText.split('\n', ...))`
   risks detaching the temporary `QStringList` returned by `split`.
@@ -9872,7 +9842,7 @@ for the rotation contract.
   (4 invariants source-grep, GUI-free, label `features`).
   984/984 features green; verified pre-fix that the test fails.
 
-  Build surfaces a repeating -Wnull-dereference warning chain inlining through QtPrivate::QCallableObject::impl → Functor* → MainWindow::refreshRepoVisibility's [this](int, QProcess::ExitStatus) lambda at mainwindow.cpp:5774, ending at qhash.h:966 (QHash<K,T>::isEmpty's `return !d || d->size == 0`). The compiler can't prove the early-null check forecloses the subsequent QHash::remove path.
+  Build surfaces a repeating -Wnull-dereference warning chain inlining through QtPrivate::QCallableObject::impl → Functor* → MainWindow::refreshRepoVisibility's `[this](int, QProcess::ExitStatus)` lambda at mainwindow.cpp:5774, ending at qhash.h:966 (QHash<K,T>::isEmpty's `return !d || d->size == 0`). The compiler can't prove the early-null check forecloses the subsequent QHash::remove path.
 
   Pre-existing (predates pull-7). Per the "flag warnings, don't dismiss" rule it gets a roadmap entry rather than a "known pre-existing" wave-off. Fix candidates:
   (a) Add an explicit `if (m_someHash.isEmpty()) return;` guard before the .remove() call so the compiler sees the null-check.
@@ -10079,7 +10049,7 @@ for the rotation contract.
   Lanes: mcp-current-state, claudeintegration, remotecontrol, perf.
 
 - ✅ [ANTS-1570] **`cold_eyes_partition` summary mismatches `doc_paths` — trim summary to match.**
-  Duplicate-shipped via [ANTS-1506](#ants-1506) (pull 11, fold-in
+  Duplicate-shipped via ANTS-1506 (pull 11, fold-in
   2026-05-18). The shipped fix at
   `src/coldeyesengine.cpp:250–254` builds the contracts-lane
   `summary` from `contracts.docPaths.join(" + ")` after the
@@ -10128,7 +10098,7 @@ for the rotation contract.
   Lanes: mcp-cold-eyes, coldeyesengine, projectlayoutengine.
 
 - ✅ [ANTS-1572] **`cold_eyes_cross_doc_diff` — accept inline `reports[]` array (mirror `indie_review_corroborate`'s shape).**
-  Duplicate-shipped via [ANTS-1509](#ants-1509) (shipped earlier
+  Duplicate-shipped via ANTS-1509 (shipped earlier
   in this section). The shipped fix wired the inline form at
   `src/remotecontrol.cpp:5945–6000`:
   `cold_eyes_cross_doc_diff` now accepts `reports: {lane → body}`
@@ -10146,7 +10116,7 @@ for the rotation contract.
   Lanes: mcp-cold-eyes, coldeyesengine.
 
 - ✅ [ANTS-1573] **`cold_eyes_fold_in` — loosen `[PROJ-NNNN]` ID-format requirement for non-emoji-bullet roadmaps.**
-  Duplicate-shipped via [ANTS-1510](#ants-1510) (shipped earlier
+  Duplicate-shipped via ANTS-1510 (shipped earlier
   in this section). The shipped fix wired
   `id_allocation: "auto" | "skip"` at
   `src/remotecontrol.cpp:6058–6088` — `"skip"` suppresses the
@@ -10202,7 +10172,7 @@ for the rotation contract.
   Lanes: mcp-project-layout, projectlayoutengine.
 
 - ✅ [ANTS-1575] **`project_layout` — emit `roadmap_found: bool` top-level (or `roadmap: null`) when probe found nothing.**
-  Duplicate-shipped via [ANTS-1511](#ants-1511) (shipped earlier
+  Duplicate-shipped via ANTS-1511 (shipped earlier
   in this section). The shipped fix added the top-level booleans
   `roadmap_found` + `changelog_found` at
   `src/projectlayoutengine.cpp:334–335` — a single keyword tells
@@ -14346,7 +14316,7 @@ for the rotation contract.
   Lanes: mcp, roadmap.
   Source: vestige-feedback-2026-06-04.
   Resolved (2026-06-06): fix (a) — parseBullets' native (ants-v1) branch now calls extractBoldId, but adopts the bold token as the id ONLY when it is ID-shaped (single whitespace-free token `^[A-Za-z][A-Za-z0-9_.-]*$`), so `- 📋 **Cl9.**` is found while a bold-prose narrator `- 🚧 **In-progress thing.**` stays id-less (caught a flaw in the unconstrained form via RemoteControlRoadmapQuery INV-2). The ID token is NOT widened to dash-less brackets; the bracketed `[Cl9]` form stays a narrator bullet, already surfaced to a section= caller by the ANTS-1538 default-ID-filter warning (remotecontrol.cpp ~L2888). Test roadmap_query_emoji_bold_id (INV-1..4).
-  Completed (2026-06-06): the 2026-06-06 commit fixed only the bold-dotted form (- 📋 **Cl9.**), but Vestige's actual data is the BRACKET form (- 📋 [Cl9] **headline**: Cl9/Cl10/CE18), reconfirmed across 3 sessions, still invisible. Now the native parse branch also adopts a HEAD-ANCHORED, ID-shaped, link-guarded leading bracket (^\\[([A-Za-z][A-Za-z0-9_.-]*)\\](?!\\()) as the id when no bold-ID is found. Positional signal only — does NOT widen the body-wide idTokenPattern (mid-prose [ref] / [label](url) still ignored). Per user decision 2026-06-06 this reverses ANTS-1405 INV-5 (a dash-less leading bracket like [FOO123] is now adopted) and this item's own prior INV-3 (was: stays narrator). Tests: roadmap_query_emoji_bold_id INV-3/INV-5/INV-6 (bracket adopted, link-guard, GFM-doc Cl9/Cl10/CE18) + roadmap_query_external_project_ids INV-5 updated. Full test_claude (1012) + test_dialogs (92) green.
+  Completed (2026-06-06): the 2026-06-06 commit fixed only the bold-dotted form (- 📋 **Cl9.**), but Vestige's actual data is the BRACKET form (- 📋 [Cl9] **headline**: Cl9/Cl10/CE18), reconfirmed across 3 sessions, still invisible. Now the native parse branch also adopts a HEAD-ANCHORED, ID-shaped, link-guarded leading bracket (^\\[([A-Za-z][A-Za-z0-9_.-]*)\\](?!\\()) as the id when no bold-ID is found. Positional signal only — does NOT widen the body-wide idTokenPattern (mid-prose [ref] / `[label](url)` still ignored). Per user decision 2026-06-06 this reverses ANTS-1405 INV-5 (a dash-less leading bracket like [FOO123] is now adopted) and this item's own prior INV-3 (was: stays narrator). Tests: roadmap_query_emoji_bold_id INV-3/INV-5/INV-6 (bracket adopted, link-guard, GFM-doc Cl9/Cl10/CE18) + roadmap_query_external_project_ids INV-5 updated. Full test_claude (1012) + test_dialogs (92) green.
 
 - ✅ [ANTS-2030] **`roadmap_query include_body:true` is a no-op on `#### Pass N.M` heading roadmaps — body equals headline.**
   The reader parses `#### Pass N.M` IDs/status/headlines (ANTS-1530), but `include_body:true` returns `body == headline` instead of the prose under the heading (the `- **Status**:`/`- **Finding**:`/`- **Decision**:`/`- **Items**:` bullets), so callers fall back to a raw Read to scope work. Fix: populate `body` from the byte range between a `#### Pass N.M …` heading and the next sibling heading, reusing the ~2000-char cap + `body_truncated`. RetroDB's highest-frequency reader gap — hit on every Pass-48 session.
@@ -19832,7 +19802,7 @@ for the rotation contract.
   Source: in-session-2026-07-25 (running doc_integrity after the cold-eyes pass-6 doc edits).
   Resolved (2026-07-25) with fix (a) ONLY — inline-code spans are masked before link harvesting. Fix (c) (placeholder-target heuristics) proved unnecessary and was deliberately NOT built: I dumped the 22 live broken_link findings and read every flagged source line, and all 21 noise findings are inside backticks — including the two `int idx` hits (a C++ lambda in prose) and both `url` hits. A placeholder heuristic would have been a second, fuzzier rule earning nothing on top. Fenced blocks were already skipped via fenceMask; inline spans were the whole gap.
 
-  maskInlineCode BLANKS the span (backticks included) rather than deleting it, so a real link whose TEXT is code — [`a/b.md`](a/b.md), this project's house style for citing a file — still parses: the brackets and target sit outside the span. INV-5c pins exactly that, because "delete the span" would silently stop checking a large fraction of the real links in this doc tree. Follows the CommonMark equal-length closing-run rule.
+  maskInlineCode BLANKS the span (backticks included) rather than deleting it, so a real link whose TEXT is code — `` [`a/b.md`](a/b.md) ``, this project's house style for citing a file — still parses: the brackets and target sit outside the span. INV-5c pins exactly that, because "delete the span" would silently stop checking a large fraction of the real links in this doc tree. Follows the CommonMark equal-length closing-run rule.
 
   Expected effect on the live tree: 22 → 1. The survivor is genuine and worth fixing separately — docs/specs/ANTS-1894-near-miss-telemetry-log-gate.md:851 writes [`docs/specs/ANTS-1894-near-miss-telemetry-log-gate.md`](docs/specs/ANTS-1894-near-miss-telemetry-log-gate.md), a repo-root-relative target resolved relative to docs/specs/, so it probes docs/specs/docs/specs/ANTS-1894-near-miss-telemetry-log-gate.md.
 
@@ -20025,7 +19995,7 @@ for the rotation contract.
   TOC (## Contents, :10-18) — as do ANTS-1870 and ANTS-2141. Their
   entries are plain text (- §1 Problem) while the headings are
   ## 1. Problem. detectToc (docintegrity.cpp:166-171) harvests entries
-  ONLY from [text](#anchor) links, so tocEntries came back empty while
+  ONLY from `[text](#anchor)` links, so tocEntries came back empty while
   tocEndLine was set; check() gated on the REGION (tocEndLine >= 0) but
   matched on entrySlugs, so every H2 after the region fired. So the
   "detection false positive" this item suspected was real, but it was
@@ -102719,7 +102689,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6254 split).
   Lanes: mcp-review-verbs.
 
-- ✅ [ANTS-7171] **doc_integrity resolves a link that carries a title, [t](x.md "T"), instead of reporting it broken.**
+- ✅ [ANTS-7171] **doc_integrity resolves a link that carries a title, `[t](x.md "T")`, instead of reporting it broken.**
   2026-11-06 review row 369 (docintegrity.cpp linkRe). linkRe keeps the
   whole bracket contents, so the title becomes part of the target path
   and the link is reported broken. Fix: strip a CommonMark link title
@@ -104787,7 +104757,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: ux.
   Source: self: session 417 (ANTS-7253) 2026-12-09.
 
-- 📋 [ANTS-7905] **The rendered ROADMAP.md fails doc_integrity: broken links, dead anchors, heading-sequence and list-count findings.**
+- ✅ [ANTS-7905] **The rendered ROADMAP.md fails doc_integrity: broken links, dead anchors, heading-sequence and list-count findings.**
   Found while shipping ANTS-7298, which let doc_lint read a document past
   2 MiB. doc_lint path:"ROADMAP.md" max_doc_bytes:33554432
   checks:["doc_integrity"] reported 5 broken_link, 15 dead_anchor,
@@ -104795,6 +104765,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   body in the store or from the renderer; decide which per finding.
   How to prove: the same call reports 0 findings, or each one left is a
   recorded decision.
+  2026-12-09: 23 of 31 fixed in the store. Sample links in old item
+  bodies and headlines put in backticks (ANTS-1554, 1987, 3623, 3634,
+  5611, 6166, 7171); four [ANTS-NNNN](#ants-nnnn) links to item anchors
+  the render never emits made plain ids (1570, 1572, 1573, 1575); the
+  hand-kept Table of Contents section, stale since 2026-05-18, deleted
+  (the viewer builds its own); three list counts fixed (1122, 6163
+  dropped the count; 3845 lists six tools, so its headline, body and
+  Layman now say six). The 8 heading_sequence findings left are releases
+  with no roadmap items, a checker false positive filed as ANTS-7908.
   **Layman:** The roadmap page has some broken links and odd heading levels. A checker can now read the whole page, so each problem can be fixed.
   Kind: doc-fix.
   Source: in-session-2026-12-09.
@@ -104811,6 +104790,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** A code checker flags an example inside its own instructions as a broken reference.
   Kind: fix.
   Source: in-session-2026-12-09.
+
+- 📋 [ANTS-7908] **doc_integrity's heading_sequence reports a skipped release number between a roadmap's per-release sections.**
+  After ANTS-7905, doc_lint checks:["doc_integrity"] on ROADMAP.md reports only 8 heading_sequence findings, e.g. "section 0.7.59 skips 0.7.58". Each skipped version is a real release in CHANGELOG.md that filed no roadmap item, so the render gives it no section. A release heading is not a numbered outline.
+  Fix: heading_sequence leaves an X.Y.Z release heading out of its sequence check.
+  How to prove: the same call on ROADMAP.md reports 0 findings; a numbered-outline gap (1.1, 1.3) is still reported.
+  **Layman:** The page checker complains that some version numbers are missing from the roadmap, but those versions simply had nothing on the roadmap. It should not count that as a problem.
+  Kind: fix.
+  Source: in-session-2026-12-09 (ANTS-7905).
 
 ### Speed and memory (2026-12-03 review)
 
@@ -140420,7 +140407,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   generated-notice code, not bulletsFromStore. So this is runner
   noise at the edge of the budget: ANTS-6049 brought CI from 72 ms
   to under 50 ms, but by an unknown margin.
-  Two parts:
+  The plan:
   1. Make the CI perf step show the printed p95 on a pass (ctest
      hides test output unless a test fails), so the margin is
      visible per run.
@@ -140536,7 +140523,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Found 2026-10-22 next door to ANTS-6135 (L26-F2), by reading
   src/doclint.cpp patchTocRegion: an insertion is keyed on the anchor
   entry's own line, and the output loop writes it straight after that
-  line. Where the anchor entry has indented children ("  - [Sub](#sub)"),
+  line. Where the anchor entry has indented children ("  - `[Sub](#sub)`"),
   the new row lands above them. kRich in test_doc_lint_fix.cpp is this
   shape (Beta goes in after Alpha, above Alpha's Sub thing), and
   Inv18TocRepairIsAPatch asserts only that Sub survives, not where.
@@ -142088,7 +142075,7 @@ reports are asked for separately, each time.
   Source: in-session-2026-05-21 (surfaced during ANTS-1727 build).
   Resolved (2026-06-17): already fixed by drift — no -Wunused-parameter remains. Grepped every runMain shim: the config_reload_loop_safety shim the bullet cited is now a no-arg runMain() (signature changed since 2026-05-21), and the sole remaining param-taking shim (roadmap_dialog_cards/test_roadmap_dialog_cards.cpp:130) already silences both params with (void)argc; (void)argv; on line 131. Every other runMain() is no-arg. Full build-fast build of all test bundles emits zero unused-parameter warnings. No code change needed (rule: don't churn working code).
 
-- 📋 [ANTS-3845] **Audit sweep auto-detects only 6 of the 11 tools the skills use — add the missing 5.**
+- 📋 [ANTS-3845] **Audit sweep does not auto-detect six tools the skills use — add them.**
   User request 2026-08-06. The audit engine auto-detects and runs cppcheck,
   clazy, ruff, bandit, semgrep, gitleaks and shellcheck. Measured across
   src/*.cpp and src/*.h on 2026-08-06, these have ZERO references and so are
@@ -142108,7 +142095,7 @@ reports are asked for separately, each time.
   added tool must SKIP LOUDLY when its binary is missing, and the envelope
   must say which checkers actually ran, never just the findings.
 
-  What each adds, and why the list is these five:
+  What each adds, and why the list is these six:
   - zizmor      — GitHub Actions security: ${{ }} template injection into a
   run: block, over-broad permissions:, pull_request_target
   misuse. Nothing else here covers workflow security.
@@ -142129,7 +142116,7 @@ reports are asked for separately, each time.
   seven already wired, so this is a runner + parser + availability probe per
   tool, not new analysis. Route findings through the existing confidence
   score and SARIF export rather than a parallel path.
-  **Layman:** The built-in code-checking sweep silently skips five checkers it could be running, so a clean result looks more thorough than it is.
+  **Layman:** The built-in code-checking sweep silently skips six checkers it could be running, so a clean result looks more thorough than it is.
   Kind: enhancement.
   Source: user-request-2026-08-06.
 
@@ -144653,7 +144640,7 @@ reports are asked for separately, each time.
   Kind: doc-fix.
   Source: in-session-2026-10-01 (roadmap-format § 3.9 field pass, gap 7).
 
-- ✅ [ANTS-5611] **The Full roadmap tab shows the roadmap's intro as raw markup: HTML comments, > quote markers and [text](link).**
+- ✅ [ANTS-5611] **The Full roadmap tab shows the roadmap's intro as raw markup: HTML comments, > quote markers and `[text](link)`.**
   Seen 2026-10-01 on 0.7.113 (store read path): the preamble renders
   `<!-- ants-roadmap-format: 1 -->`, the generated-file comment, `> `
   blockquote markers and literal `[CHANGELOG.md](CHANGELOG.md)` links,
