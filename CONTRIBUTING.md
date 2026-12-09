@@ -152,6 +152,9 @@ with a link to the shipped CHANGELOG entry.
 
 ## Commit + PR conventions
 
+- **Changes reach `main` by pull request.** A pull request merges once it
+  has one approving review, its review threads are resolved, and the
+  *Build and test (Release)* and *Qt 6.2 floor build* CI jobs pass.
 - **One logical change per commit.** Rebase your branch before merge so the
   commit log reads as a story.
 - **Imperative subject line**, under 70 characters.

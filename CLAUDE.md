@@ -75,6 +75,9 @@ cmake -G Ninja -B build && cmake --build build && ctest --test-dir build --outpu
   or untracked files. A cold CI image or Qt 6.2 cache blocks the push: run
   the command it names through `cc-job`, then push again.
 - The `ANTS_PREPUSH_NO_*` switches need the user, as `SKIP_LOCAL_CI=1` does.
+- **Not PR-based (user, 2026-12-09).** GitHub rulesets send collaborators'
+  changes to `main` through reviewed pull requests and lock `v*` tags.
+  The owner bypasses both, so sessions keep committing and pushing to main.
 - Faster loops, presets, `tools/safe-build.sh` and the gate in full:
   [`docs/build-and-ci.md`](docs/build-and-ci.md).
 
