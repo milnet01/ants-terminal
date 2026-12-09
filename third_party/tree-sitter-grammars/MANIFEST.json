@@ -2,9 +2,9 @@
   "runtime": {
     "name": "tree-sitter",
     "repo": "https://github.com/tree-sitter/tree-sitter",
-    "tag": "v0.27.1",
-    "commit": "10eb5ac119eec9cb4267a8e035066473983f5f3a",
-    "sha256": "71bbc0a7a98013b519b104e281e6ad98524a438c8c822a095e6f27de05d15562",
+    "tag": "v0.27.2",
+    "commit": "3fb7be49145acfb07e33b61ed5689e2b6771b2e9",
+    "sha256": "fc5fd4dbca1149231c8a9d87a39fbb9ead00cb21bbfc60778b1c8d727f732945",
     "license": "MIT"
   },
   "grammars": [
@@ -34,7 +34,9 @@
       "sha256": "b74d8ba6730535354175436208fe1452fd464f235263959ca40b8bf32cb23dc6",
       "license": "MIT",
       "generated_by": "upstream",
-      "patches": ["patches/python-ants-6344.patch"]
+      "patches": [
+        "patches/python-ants-6344.patch"
+      ]
     },
     {
       "lang": "bash",
@@ -129,9 +131,9 @@
     {
       "lang": "c_sharp",
       "repo": "https://github.com/tree-sitter/tree-sitter-c-sharp",
-      "tag": "v0.23.5",
-      "commit": "cac6d5fb595f5811a076336682d5d595ac1c9e85",
-      "sha256": "e4cd8a1c118a1e176931e9e0a635fc55e3d0f69e1649e40b74d72bda918e948d",
+      "tag": "v0.24.0",
+      "commit": "d4bbe18103c3380c6454085e589d2610938da142",
+      "sha256": "3a8d2c71742fcabd982e2890dcecf733e9c48a553be922be5228d0b05d8e3581",
       "license": "MIT",
       "generated_by": "upstream"
     },
@@ -139,6 +141,7 @@
       "lang": "ruby",
       "repo": "https://github.com/tree-sitter/tree-sitter-ruby",
       "commit": "ad907a69da0c8a4f7a943a7fe012712208da6dee",
+      "pin_reason": "Past v0.23.1, the latest tag, for its fix to heredoc serialization buffer overflows in the scanner.",
       "sha256": "f7aa2408f1b39922f85add38cacd60b59828a8222c609a240f08779d46d079d9",
       "license": "MIT",
       "generated_by": "upstream"
@@ -173,9 +176,9 @@
     {
       "lang": "scala",
       "repo": "https://github.com/tree-sitter/tree-sitter-scala",
-      "tag": "v0.26.3",
-      "commit": "851032fc97297bbe299dabe5bd826f778794d03c",
-      "sha256": "754ca8623cfbc8ef76e8202398e0b93847fd877a6792c3d0c5e6bde27226d0d0",
+      "tag": "v0.26.14",
+      "commit": "c79c32802938e735c11877af1cff14a3ef88488e",
+      "sha256": "7bfb110629a6d2768f0fbe1fbf95c76383e909c703e0b23c5c958e3124e5acc7",
       "license": "MIT",
       "generated_by": "upstream"
     },
@@ -218,9 +221,9 @@
     {
       "lang": "cmake",
       "repo": "https://github.com/uyha/tree-sitter-cmake",
-      "tag": "v0.7.5",
-      "commit": "e997bd0b275ca525ce9befecedf5299031183661",
-      "sha256": "18d0a9d81cea54e3be0fa7c6415c286098e760f7806a6d3f0af3c472e2e09324",
+      "tag": "v0.7.6",
+      "commit": "a3ec2b2144daf7132e7ee824d8cab9610523d10f",
+      "sha256": "06abc122b27af1a04fc4269705ec9c296c0457a796ecd7177f66deff5574432e",
       "license": "MIT",
       "generated_by": "upstream"
     },

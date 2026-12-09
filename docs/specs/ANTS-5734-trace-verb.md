@@ -101,7 +101,7 @@ The values in that example are illustrative, not measured. Rules on the shape:
 
 ### 2.3 The engine
 
-- **Runtime.** tree-sitter 0.27.1, vendored under `third_party/tree-sitter/` (its `lib/src` and `lib/include`, with its MIT `LICENSE`).
+- **Runtime.** tree-sitter 0.27.2, vendored under `third_party/tree-sitter/` (its `lib/src` and `lib/include`, with its MIT `LICENSE`).
 - **Grammars.** Each one is vendored under `third_party/tree-sitter-grammars/<lang>/`: the generated `src/parser.c`, `src/scanner.c` where upstream has one, any other `src/*.h` beside it, `src/tree_sitter/*.h`, and the grammar's `LICENSE`. Every grammar is pinned in `third_party/tree-sitter-grammars/MANIFEST.json`:
 
 ```json
@@ -110,7 +110,7 @@ The values in that example are illustrative, not measured. Rules on the shape:
  "generated_by": "upstream"}
 ```
 
-  The manifest's `runtime` entry pins tree-sitter itself the same way. A grammar entry may also carry `subdir` (where one repository holds two grammars, as tree-sitter-typescript holds `typescript` and `tsx`), `extra` (shared files copied beside the grammars, such as that repository's `common/scanner.h`) and `license_file` (where the licence is not named `LICENSE`).
+  The manifest's `runtime` entry pins tree-sitter itself the same way. A grammar entry may also carry `subdir` (where one repository holds two grammars, as tree-sitter-typescript holds `typescript` and `tsx`), `extra` (shared files copied beside the grammars, such as that repository's `common/scanner.h`) and `license_file` (where the licence is not named `LICENSE`). An entry pinned past its latest tag carries `pin_reason`, saying why.
 
   A grammar is pinned to its latest release (its latest tag where it publishes no release), or to a later commit where that commit fixes a defect the release still has. tree-sitter-ruby is pinned to `ad907a69`, which fixes heredoc serialization buffer overflows in its scanner (committed 2026-03-10; its latest release, v0.23.1, is from 2024-11).
 
