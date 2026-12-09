@@ -123985,7 +123985,7 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7275] **Fix task_priors id pattern, audit_run scope list, report-name marker and gate_drift truncation in the state verbs.**
+- ✅ [ANTS-7275] **Fix task_priors id pattern, audit_run scope list, report-name marker and gate_drift truncation in the state verbs.**
   Review type: Codebase.
   Area: remotecontrol_state.cpp; problem type: behaviour bug.
   Findings:
@@ -124001,6 +124001,8 @@ Worked together from the fix sections above; pushed as one batch.
   How to prove: a feature test per finding: a 3D_E-style id, a
   since-commit scope, a file named cppcheck-singlepass.xml and 501 specs
   each give the wrong answer before the fix and the right one after.
+  Shipped 2026-12-09 (a5a2e5478). All four findings fixed, each with a
+  test seen red then green.
   **Layman:** Several small mismatches make some task hints, scope checks and spec lists quietly wrong. Fixing them makes the answers right.
   Kind: fix.
   Source: full-review-2026-12-03.

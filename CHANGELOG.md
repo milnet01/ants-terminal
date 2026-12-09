@@ -370,6 +370,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **task_priors recognises digit-led id prefixes, last_audit_summary reads narrow report markers as whole words and only real audit_run scopes, and spec_query gate_drift says when specs past its 500 cap went unchecked.** (ANTS-7275)
+
 - **roadmap_log reports a store failure during a section lookup as store_failed, delete_section names items by their real ids, and place_by_release leaves a hand-filed item out of the unknown section.** (ANTS-7274)
 
 - **Batch roadmap_log replies name the real roadmap file and give advice that can be followed** (ANTS-7902)
