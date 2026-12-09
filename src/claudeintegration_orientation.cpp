@@ -2358,7 +2358,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "dimensions: auto (default) | csv:<d1,d2>. scope: "
                         "auto | path:<sub> | files:<csv>. Seed the subagent "
                         "with envelope-level dimensions_active[] "
-                        "(auto omits 5 style dimensions — opt in via csv:; "
+                        "(auto omits 5 style and 2 retired dimensions — opt in via csv:; "
                         "dimensions_skipped[] says which and why). Chunks "
                         "are capped by chunk_byte_budget as well as "
                         "chunk_size. "

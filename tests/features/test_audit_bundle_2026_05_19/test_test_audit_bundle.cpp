@@ -230,6 +230,61 @@ TEST(TestAuditBundle201926519, Ants1616PrePassHitsCppQtSmells) {
     EXPECT_TRUE(hitPatternIds.contains("qputenv_call"));
 }
 
+// ANTS-7305 (MCP-14) — a CMake project registers shell and Python scripts with
+// add_test as well as compiled tests; the partition lists them. A helper
+// script that is not named as a test stays out.
+TEST(TestAuditBundle201926519, Ants7305CtestListsRegisteredScripts) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    writeFile(tmp.path() + "/CMakeLists.txt",
+              QStringLiteral("project(t)\nenable_testing()\n"));
+    writeFile(tmp.path() + "/tests/test_a.cpp", QStringLiteral("int a;\n"));
+    writeFile(tmp.path() + "/tests/features/hooks/test_hooks.sh", QStringLiteral("exit 0\n"));
+    writeFile(tmp.path() + "/tests/audit_self_test.sh", QStringLiteral("exit 0\n"));
+    writeFile(tmp.path() + "/tests/features/pins/test_pins.py", QStringLiteral("pass\n"));
+    writeFile(tmp.path() + "/tests/features/pins/helper.sh", QStringLiteral("exit 0\n"));
+
+    TestAuditEngine::PartitionRequest preq;
+    preq.callerCwd = tmp.path();
+    preq.scope = QStringLiteral("auto");
+    preq.dimensions = QStringLiteral("auto");
+    const auto pr = TestAuditEngine::partition(preq);
+    ASSERT_TRUE(pr.ok) << pr.error.toStdString();
+
+    QStringList listed;
+    for (const auto &c : pr.chunks)
+        for (const QString &p : c.paths)
+            listed << QDir(tmp.path()).relativeFilePath(p);
+    listed.sort();
+    EXPECT_EQ(listed, (QStringList{"tests/audit_self_test.sh",
+                                   "tests/features/hooks/test_hooks.sh",
+                                   "tests/features/pins/test_pins.py",
+                                   "tests/test_a.cpp"}))
+        << listed.join(",").toStdString();
+}
+
+// ANTS-7305 (MCP-14) — a chunk holds about 96 KiB of tests: two 40 KiB files
+// share one, and a third still starts the next (ANTS-4113's bound holds).
+TEST(TestAuditBundle201926519, Ants7305ChunkHoldsTwoMidSizeFiles) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    writeFile(tmp.path() + "/CMakeLists.txt",
+              QStringLiteral("project(t)\nenable_testing()\n"));
+    const QString body = QString(40 * 1024, QLatin1Char('x'));
+    for (const char *n : {"a", "b", "c"})
+        writeFile(tmp.path() + QStringLiteral("/tests/test_%1.cpp").arg(QLatin1String(n)), body);
+
+    TestAuditEngine::PartitionRequest preq;
+    preq.callerCwd = tmp.path();
+    preq.scope = QStringLiteral("auto");
+    preq.dimensions = QStringLiteral("auto");
+    const auto pr = TestAuditEngine::partition(preq);
+    ASSERT_TRUE(pr.ok) << pr.error.toStdString();
+    ASSERT_EQ(pr.chunks.size(), 2);
+    EXPECT_EQ(pr.chunks.at(0).paths.size(), 2);
+    EXPECT_EQ(pr.chunks.at(1).paths.size(), 1);
+}
+
 // ANTS-7284 (LD698) — a raw string whose body ends in ')' closes, and so does
 // one where a ')' restarts a partial delimiter match; the hit after each is
 // still scanned.

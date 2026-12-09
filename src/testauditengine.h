@@ -58,12 +58,14 @@ namespace TestAuditEngine {
 const QStringList &kDimensions();
 
 // ANTS-4111 — what dimensions:"auto" resolves to: kDimensions() minus
-// kStyleDimensions(). The style five stay ACCEPTED (an explicit
+// kStyleDimensions() and kRetiredDimensions(). The style five stay ACCEPTED (an explicit
 // dimensions:"csv:naming" still works) and are merely no longer default, which
 // is what makes dimensions_active match /test-audit's own scope. Both mirrored
 // by docs/standards/test-audit-grep-patterns.json; the drift-guard asserts it.
 const QStringList &kDefaultDimensions();
 const QStringList &kStyleDimensions();
+// ANTS-7305 — dimensions review-tests retired; accepted by name, never default.
+const QStringList &kRetiredDimensions();
 
 // Pre-pass grep pattern set (INV-7). Each entry's `dimension` is one of
 // kDimensions(). Mirrored by docs/standards/test-audit-grep-patterns.json

@@ -119,18 +119,32 @@ TEST(TestAuditPatternDrift, Ants4111DefaultDimensionsMatchEngine) {
     };
     EXPECT_EQ(asList("default_dimensions"), TestAuditEngine::kDefaultDimensions());
     EXPECT_EQ(asList("style_dimensions"), TestAuditEngine::kStyleDimensions());
+    EXPECT_EQ(asList("retired_dimensions"), TestAuditEngine::kRetiredDimensions());
 
     // Internal consistency: default + style partitions the full taxonomy, and
     // the style five are still ACCEPTED — only no longer default.
     const QStringList &all = TestAuditEngine::kDimensions();
     const QStringList &def = TestAuditEngine::kDefaultDimensions();
     const QStringList &sty = TestAuditEngine::kStyleDimensions();
-    EXPECT_EQ(def.size() + sty.size(), all.size());
+    const QStringList &ret = TestAuditEngine::kRetiredDimensions();
+    EXPECT_EQ(def.size() + sty.size() + ret.size(), all.size());
     for (const QString &d : sty) {
         EXPECT_TRUE(all.contains(d)) << d.toStdString() << " must stay accepted";
         EXPECT_FALSE(def.contains(d)) << d.toStdString() << " must not be default";
     }
     for (const QString &d : def) EXPECT_TRUE(all.contains(d));
+}
+
+// ANTS-7305 (MCP-14) — review-tests retired duplication (its dimension 10) and
+// coverage_gaps (its dimension 3). dimensions:"auto" leaves them out, so no
+// lane is briefed on them; named explicitly, they are still accepted.
+TEST(TestAuditPatternDrift, Ants7305RetiredDimensionsLeaveTheDefault) {
+    const QStringList &all = TestAuditEngine::kDimensions();
+    const QStringList &def = TestAuditEngine::kDefaultDimensions();
+    for (const char *d : {"duplication", "coverage_gaps"}) {
+        EXPECT_TRUE(all.contains(QLatin1String(d))) << d << " must stay accepted";
+        EXPECT_FALSE(def.contains(QLatin1String(d))) << d << " must not be default";
+    }
 }
 
 // INV-D3 — every pattern dimension is a member of the dimensions list.

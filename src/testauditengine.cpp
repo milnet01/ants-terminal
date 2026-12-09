@@ -82,11 +82,24 @@ const QStringList &g_kStyleDimensions() {
     return v;
 }
 
+// ANTS-7305 — review-tests retired duplication (its dimension 10) and
+// coverage_gaps (its dimension 3) on 2026-08-12: neither asks whether a test is
+// valid or whether running it hurts. Accepted by name, like the style five,
+// but never briefed by default.
+const QStringList &g_kRetiredDimensions() {
+    static const QStringList v = {
+        QStringLiteral("duplication"),
+        QStringLiteral("coverage_gaps"),
+    };
+    return v;
+}
+
 const QStringList &g_kDefaultDimensions() {
     static const QStringList v = []{
         QStringList out;
         for (const QString &d : g_kDimensions())
-            if (!g_kStyleDimensions().contains(d)) out.append(d);
+            if (!g_kStyleDimensions().contains(d)
+                && !g_kRetiredDimensions().contains(d)) out.append(d);
         return out;
     }();
     return v;
@@ -151,7 +164,10 @@ const QVector<FrameworkProbe> &g_kFrameworks() {
           QStringLiteral("**/tst_*.c")}},
         {QStringLiteral("ctest"),
          {QStringLiteral("CMakeLists.txt")},
-         {QStringLiteral("tests/**/*.cpp"), QStringLiteral("test_*.cpp")}},
+         // ANTS-7305 — add_test registers scripts too.
+         {QStringLiteral("tests/**/*.cpp"), QStringLiteral("test_*.cpp"),
+          QStringLiteral("tests/**/test_*.sh"), QStringLiteral("tests/**/*_test.sh"),
+          QStringLiteral("tests/**/test_*.py"), QStringLiteral("tests/**/*_test.py")}},
         {QStringLiteral("cargo"),
          {QStringLiteral("Cargo.toml")},
          {QStringLiteral("tests/**/*.rs")}},
@@ -1203,6 +1219,7 @@ FoldInResult insertFoldInBlock(FoldInResult r, const QString &canon,
 const QStringList &kDimensions() { return g_kDimensions(); }
 const QStringList &kDefaultDimensions() { return g_kDefaultDimensions(); }
 const QStringList &kStyleDimensions() { return g_kStyleDimensions(); }
+const QStringList &kRetiredDimensions() { return g_kRetiredDimensions(); }
 
 const QVector<PrePassPattern> &prePassPatterns() { return g_kPrePatterns(); }
 
@@ -1429,7 +1446,10 @@ PartitionResult partition(const PartitionRequest &req) {
     // being split into line ranges: a fragment without its header and helpers is
     // a different and worse kind of shallow review, and the Chunk contract is
     // paths, not ranges.
-    constexpr qint64 kChunkByteBudget = 48 * 1024;
+    //
+    // ANTS-7305 — 48 KiB split a 12 MB suite into 285 chunks; 96 KiB is about
+    // 24k tokens for one reviewer, still well under ANTS-4113's 181 KB.
+    constexpr qint64 kChunkByteBudget = 96 * 1024;
     QVector<Chunk> chunks;
     const auto flush = [&chunks](Chunk &c) {
         if (c.paths.isEmpty()) return;
@@ -1471,6 +1491,12 @@ PartitionResult partition(const PartitionRequest &req) {
                 d, QStringLiteral("test style is out of scope by default "
                                   "(/test-audit cut it 2026-07-30); request it "
                                   "explicitly with dimensions:\"csv:%1\"").arg(d));
+        }
+        for (const QString &d : g_kRetiredDimensions()) {
+            r.dimensionsSkipped.append(d);
+            r.skipReasonPerDimension.insert(
+                d, QStringLiteral("review-tests retired this dimension; request "
+                                  "it explicitly with dimensions:\"csv:%1\"").arg(d));
         }
     }
     // Pre-compile patterns. ANTS-1647 — g_kPrePatterns() is a fixed static

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Source of truth for the test_audit_* MCP trio pre-pass grep patterns and dimension taxonomy (ANTS-1397 engine, ANTS-1450 resource). The TestAuditEngine C++ tables (kDimensions() / prePassPatterns()) must match this file exactly (dimensions, default_dimensions, style_dimensions, and each pattern's id/dimension/regex/languages) — a drift-guard feature test (tests/features/test_audit_pattern_drift/) asserts id/dimension/regex parity in order. Edit both together. The skill markdown at ~/.claude/skills/test-audit/references/dimensions.md mirrors the dimensions list in human prose.",
+  "description": "Source of truth for the test_audit_* MCP trio pre-pass grep patterns and dimension taxonomy (ANTS-1397 engine, ANTS-1450 resource). The TestAuditEngine C++ tables (kDimensions() / prePassPatterns()) must match this file exactly (dimensions, default_dimensions, style_dimensions, retired_dimensions, and each pattern's id/dimension/regex/languages) — a drift-guard feature test (tests/features/test_audit_pattern_drift/) asserts id/dimension/regex parity in order. Edit both together. The skill markdown at ~/.claude/skills/test-audit/references/dimensions.md mirrors the dimensions list in human prose.",
   "dimensions": [
     "performance",
     "flakiness",
@@ -113,12 +113,10 @@
   "default_dimensions": [
     "performance",
     "flakiness",
-    "duplication",
     "isolation",
     "determinism",
     "accuracy",
     "security",
-    "coverage_gaps",
     "fixtures",
     "assertions",
     "hardcoded_data",
@@ -131,5 +129,9 @@
     "splitting",
     "parametrisation",
     "doc_strings"
+  ],
+  "retired_dimensions": [
+    "duplication",
+    "coverage_gaps"
   ]
 }
