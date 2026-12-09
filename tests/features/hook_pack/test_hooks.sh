@@ -556,6 +556,32 @@ if [ "$have_jq" -eq 1 ]; then
     else
         fail "ANTS-2141 INV-8 counter n=$n8 (expect 3, warned:false present)"
     fi
+    # ANTS-7896 — records racing a trim lose no row and leave no temp file:
+    # seed 500 rows, append 40 at once; one trim leaves 250, so all 40 stay.
+    # The race is timing-dependent, so it runs five rounds; one loss fails.
+    K_HOME="$(mktemp -d -t ants-nudge-race.XXXXXX)"
+    kdir="$K_HOME/.cache/ants-terminal/grep-nudge"
+    mkdir -p "$kdir"
+    k_bad=""
+    for round in 1 2 3 4 5; do
+        for i in $(seq 500); do printf '{"seed":%d}\n' "$i"; done >"$kdir/count.jsonl"
+        for i in $(seq 40); do
+            ( HOME="$K_HOME"; . "$HOOKS_DIR/_common.sh"; ants_grep_nudge_record grep false search ) &
+        done
+        wait
+        k_new="$(grep -c '"tool":"grep"' "$kdir/count.jsonl")"
+        k_left="$(find "$kdir" -name 'count.jsonl.*' ! -name '*.lock' | wc -l)"
+        if [ "$k_new" -ne 40 ] || ! jq -e . "$kdir/count.jsonl" >/dev/null 2>&1 || [ "$k_left" -ne 0 ]; then
+            k_bad="round $round kept $k_new of 40, temp files left $k_left, rows $(wc -l <"$kdir/count.jsonl")"
+            break
+        fi
+    done
+    if [ -z "$k_bad" ]; then
+        pass "ANTS-7896 40 racing records all kept, tally valid, no temp left (5 rounds)"
+    else
+        fail "ANTS-7896 racing records: $k_bad"
+    fi
+    rm -rf "$K_HOME"
     # INV-8 cap: seed 600 → after one append, exactly 251.
     C_HOME="$(mktemp -d -t ants-nudge-cap.XXXXXX)"
     cdir="$C_HOME/.cache/ants-terminal/grep-nudge"; mkdir -p "$cdir"

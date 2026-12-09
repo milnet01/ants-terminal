@@ -234,19 +234,27 @@ ants_grep_nudge_record() {
     local dir; dir="$(ants_grep_nudge_dir)"
     local f="$dir/count.jsonl"
     mkdir -p "$dir" 2>/dev/null || return 0
-    local n=0
+    # ANTS-7896 — one writer at a time: a row appended while another hook
+    # trims was lost, and two trims shared one temp name. No flock, or no
+    # lock within 2 s, still records (best effort, as before).
+    local lock_fd=""
+    if command -v flock >/dev/null 2>&1 && exec {lock_fd}>>"$f.lock" 2>/dev/null; then
+        flock -w 2 "$lock_fd" 2>/dev/null || :
+    fi
+    local n=0 tmp
     [ -f "$f" ] && n="$(wc -l <"$f" 2>/dev/null || echo 0)"
-    if [ "${n:-0}" -ge 500 ] 2>/dev/null; then
-        if tail -n 250 "$f" 2>/dev/null >"$f.tmp"; then
-            mv -f "$f.tmp" "$f" 2>/dev/null || rm -f "$f.tmp" 2>/dev/null
+    if [ "${n:-0}" -ge 500 ] 2>/dev/null && tmp="$(mktemp "$f.XXXXXX" 2>/dev/null)"; then
+        if tail -n 250 "$f" 2>/dev/null >"$tmp"; then
+            mv -f "$tmp" "$f" 2>/dev/null || rm -f "$tmp" 2>/dev/null
         else
-            rm -f "$f.tmp" 2>/dev/null
+            rm -f "$tmp" 2>/dev/null
         fi
     fi
     local ts
     ts="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '')"
     printf '{"ts":"%s","tool":"%s","kind":"%s","warned":%s,"bypassed":%s,"ppid":%s}\n' \
         "$ts" "$tool" "$kind" "$warned" "$bypassed" "${PPID:-0}" >>"$f" 2>/dev/null || true
+    [ -n "$lock_fd" ] && exec {lock_fd}>&-
     return 0
 }
 

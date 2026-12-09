@@ -366,6 +366,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The search-tip usage log no longer loses rows when several hooks write to it at once.** (ANTS-7896)
+
 - **The new-mail notice now always reaches the main Claude session, even when a helper agent is working when the mail arrives.** (ANTS-7895)
 
 - **The Bash hook no longer refuses git commands or commit messages that only mention ROADMAP.md, and its tips no longer suggest the bypass comment.** (ANTS-7894)

@@ -97,7 +97,9 @@ These run only when `jq` is present (skipped with a `[skip]` line otherwise).
   (empty), and a fire after the window (`touch -d` backdate) warns again.
 - **Counter (INV-8).** Every eligible match appends one `count.jsonl` line
   (incl. `warned:false` for the suppressed fire); seeding 600 lines then firing
-  truncates to exactly 251.
+  truncates to exactly 251. Forty records racing a trim of 500 rows are all
+  kept, the file stays valid JSON lines, and no temp file is left; the test
+  runs five rounds (ANTS-7896).
 - **Fail-open (INV-9).** With the cache path forced unwritable (a regular file
   where the dir should be), the hook still emits the warn and exits 0.
 - **Outside project (INV-11).** Run from a non-ants dir, no `count.jsonl` /
