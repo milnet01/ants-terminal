@@ -4,6 +4,7 @@
 #include "debuglog.h"
 #include "secretredact.h"
 
+#include <QStandardPaths>
 #include <QTimer>
 
 #include <cerrno>
@@ -185,7 +186,16 @@ ChildLaunch::ChildLaunch(const QString &shellPath, const QString &workDir) {
     // ANTS-1135 follow-up (indie-review-2026-05-21): toLocal8Bit()
     // heap-allocates, which is NOT on POSIX's async-signal-safe list, so the
     // shell-path and workdir conversions happen here.
-    shellBytes   = shellPath.toLocal8Bit();
+    // ANTS-7256 — a shell configured by name alone ("zsh") is looked up on
+    // PATH here, as execle takes its argument as a path. Under Flatpak the
+    // host runs the shell and does its own lookup. A name not found is passed
+    // on as given, and the exec fails as for a missing shell.
+    QString shellToRun = shellPath;
+    if (!inFlatpak && !shellPath.contains(QLatin1Char('/'))) {
+        const QString onPath = QStandardPaths::findExecutable(shellPath);
+        if (!onPath.isEmpty()) shellToRun = onPath;
+    }
+    shellBytes   = shellToRun.toLocal8Bit();
     workDirBytes = workDir.toLocal8Bit();
     // ANTS-2204 — HOME too: the child's chdir fallback once read
     // ::getenv("HOME") between fork and exec, which is not on the POSIX
@@ -260,8 +270,8 @@ void ChildLaunch::exec() const {
     }
 
     // ANTS-1135 — execle (signal-safe) replaces execlp. The
-    // shell path is the absolute string resolved in the parent
-    // from caller arg → $SHELL → getpwuid() → "/bin/bash" fallback
+    // shell path is resolved in the parent from caller arg → $SHELL →
+    // getpwuid() → "/bin/bash", a bare name through PATH (ANTS-7256)
     // (no separate validation step; same-UID trust per ADR-0004).
     // It runs the user's own shell with no command
     // string, so the audit's cmd_injection rule does not apply (ANTS-6859).

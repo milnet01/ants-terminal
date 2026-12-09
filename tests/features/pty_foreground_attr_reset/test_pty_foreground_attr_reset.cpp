@@ -241,3 +241,36 @@ TEST(PtyForegroundAttrReset, ResetHeldWhileMidSequence) {
             << " sequence completed.";
     }
 }
+
+TEST(PtyForegroundAttrReset, OwedResetPrecedesThePrompt) {
+    // INV-11 (ANTS-7256) -- a reset held because the exited program stopped
+    // mid-sequence goes in as soon as that sequence ends: before the prompt
+    // the same read carries, which would otherwise render with the
+    // program's attributes.
+    GateRig rig;
+    rig.feed("\033[2");   // the program's last, half-sent SGR
+    ASSERT_FALSE(VtStream::feedSgrResetIfAtGround(rig.parser, rig.pending));
+    const bool stillOwed =
+        VtStream::feedRead(rig.parser, rig.pending, QByteArray("2m$ "), true);
+    EXPECT_FALSE(stillOwed) << "INV-11: the reset is still owed after the sequence ended.";
+    const VtBatch b = rig.take();
+    int resetAt = -1, printAt = -1;
+    for (int i = 0; i < static_cast<int>(b.actions.size()); ++i) {
+        const VtAction &a = b.actions[static_cast<std::size_t>(i)];
+        if (resetAt < 0 && isSgr(a) &&
+            (a.params.empty() || a.params == std::vector<int>{0}))
+            resetAt = i;
+        if (printAt < 0 && a.type == VtAction::Print) printAt = i;
+    }
+    ASSERT_GE(resetAt, 0) << "INV-11: no reset was fed.";
+    ASSERT_GE(printAt, 0);
+    EXPECT_LT(resetAt, printAt)
+        << "INV-11: the prompt was parsed before the owed reset, so it renders "
+           "with the exited program's attributes.";
+
+    // Nothing owed: the read is fed as it came, with no reset added.
+    GateRig plain;
+    EXPECT_FALSE(VtStream::feedRead(plain.parser, plain.pending, QByteArray("$ "), false));
+    for (const VtAction &a : plain.take().actions)
+        EXPECT_FALSE(isSgr(a)) << "INV-11: a reset nobody owed was fed.";
+}

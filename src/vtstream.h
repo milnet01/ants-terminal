@@ -220,6 +220,11 @@ public:
     // program's last bytes may still be arriving, and a reset fed into the
     // middle of one of its sequences would break it. Returns whether it fed.
     static bool feedSgrResetIfAtGround(VtParser &parser, VtBatchBuilder &pending);
+    // ANTS-7256 — feed one read into the parser; a reset owed from a
+    // foreground program's exit (`owed`) is fed once the parser is at
+    // ground. Returns whether it is still owed.
+    static bool feedRead(VtParser &parser, VtBatchBuilder &pending,
+                         const QByteArray &data, bool owed);
 
 signals:
     // Emitted from the worker thread whenever a parse batch is ready.
@@ -242,9 +247,12 @@ public slots:
     // receiver FIFO event queue. While a paste is still being fed, the bytes
     // wait behind it (ANTS-5075).
     void write(const QByteArray &data);
-    // ANTS-5075 — write a whole paste, of any size. Pty::write drops a write
-    // that would overflow its queue, so the paste is fed in slices as the
-    // queue drains. Invoke via Qt::QueuedConnection.
+    // ANTS-5075 — write a whole paste. Pty::write drops a write that would
+    // overflow its queue, so the paste is fed in slices as the queue drains.
+    // A paste that starts the backlog is never capped; one sent while another
+    // is still being fed waits behind it under queueBehindPaste's cap, and
+    // past that cap it is dropped with a warning (ANTS-5415, ANTS-7256).
+    // Invoke via Qt::QueuedConnection.
     void writePaste(const QByteArray &data);
     // Resize the PTY winsize. Invoke via Qt::BlockingQueuedConnection
     // from GUI so the next paint reflects new geometry.

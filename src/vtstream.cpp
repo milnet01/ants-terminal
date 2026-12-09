@@ -151,13 +151,9 @@ void VtStream::drainAck() {
 }
 
 void VtStream::onPtyData(const QByteArray &data) {
-    m_pending.beginFeed(data);
     // Feed the parser. Its action-callback appends to m_pending (set up in
     // start()). This runs synchronously on the worker; no cross-thread hop.
-    m_parser->feed(data.constData(), static_cast<int>(data.size()));
-    m_pending.endFeed();
-    if (m_sgrResetPending && feedSgrResetIfAtGround(*m_parser, m_pending))
-        m_sgrResetPending = false;
+    m_sgrResetPending = feedRead(*m_parser, m_pending, data, m_sgrResetPending);
 
     // Fast path: if we're over either threshold, flush immediately so
     // the GUI sees output with sub-frame latency on heavy streams.
@@ -171,6 +167,36 @@ void VtStream::onPtyData(const QByteArray &data) {
         // heavy load, which is the batching we want.
         scheduleFlush();
     }
+}
+
+bool VtStream::feedRead(VtParser &parser, VtBatchBuilder &pending,
+                        const QByteArray &data, bool owed) {
+    const auto feed = [&](const QByteArray &bytes) {   // kept alive by the caller
+        pending.beginFeed(bytes);
+        parser.feed(bytes.constData(), static_cast<int>(bytes.size()));
+        pending.endFeed();
+    };
+    // While a reset is owed, the read goes in a byte at a time, so the reset
+    // lands the moment the half-read sequence ends: ahead of the prompt that
+    // usually follows it in the same read, not after it.
+    qsizetype from = 0;
+    while (owed) {
+        if (feedSgrResetIfAtGround(parser, pending)) {
+            owed = false;
+            break;
+        }
+        if (from >= data.size()) break;
+        const QByteArray one = data.mid(from, 1);
+        feed(one);
+        ++from;
+    }
+    if (from == 0) {
+        feed(data);
+    } else if (from < data.size()) {
+        const QByteArray rest = data.mid(from);
+        feed(rest);
+    }
+    return owed;
 }
 
 bool VtStream::feedSgrResetIfAtGround(VtParser &parser, VtBatchBuilder &pending) {

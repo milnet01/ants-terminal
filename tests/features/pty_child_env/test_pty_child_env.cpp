@@ -107,3 +107,22 @@ int runMain() {
 TEST(PtyChildEnv, Main) {
     ASSERT_EQ(0, runMain());
 }
+
+// INV-4 (ANTS-7256) — a shell configured by name alone is looked up on PATH,
+// as a shell resolves a command; execle takes the name as a path and fails.
+TEST(PtyChildEnv, BareShellNameIsFoundOnPath) {
+    int exitCode = -1;
+    bool finished = false;
+    Pty pty;
+    QObject::connect(&pty, &Pty::finished, [&](int code) {
+        exitCode = code;
+        finished = true;
+    });
+    ASSERT_TRUE(pty.start(QStringLiteral("true")));
+    QElapsedTimer clock;
+    clock.start();
+    while (!finished && clock.elapsed() < 3000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    ASSERT_TRUE(finished) << "the child did not finish";
+    EXPECT_EQ(exitCode, 0) << "exit 127 means the exec of the bare name failed";
+}

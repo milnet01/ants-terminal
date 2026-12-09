@@ -366,6 +366,11 @@ for security-relevant changes.
 
 ### Fixed
 
+- **A shell set by name alone, such as zsh, starts, and a prompt no longer shows dim after a program exits mid-sequence.** (ANTS-7256)
+  The shell name is looked up on PATH. When a program exits partway
+  through a colour code, the reset now lands before the prompt that
+  follows it.
+
 - **spec_log keeps loop-log rows in the right file for every row shape and heading.** (ANTS-7255)
   A log of paragraph rows is no longer mistaken for a link to another
   file, a link under a plain "Loop log" heading is followed, and two

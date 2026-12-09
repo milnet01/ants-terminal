@@ -11,6 +11,11 @@ shell with its value.
 `TERM=xterm-256color` and `TERM_PROGRAM=AntsTerminal` in place of the parent's
 values for those keys.
 
+**INV-4 — a shell named without a path starts (ANTS-7256).** Outside
+Flatpak, a configured shell with no `/`, such as `zsh`, is looked up on
+`PATH` before the exec, which takes its argument as a path. The test starts
+`true` by name and expects exit 0, not 127.
+
 ## Rationale
 
 `Pty::start` built the child's environment in a fixed-size table and stopped

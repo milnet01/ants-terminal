@@ -78,9 +78,13 @@ table above and updates `lastSeen` in place on every call.
   the parser is at ground: in Ground with no UTF-8 character half-read.
   The exited program's last bytes may still be unread, and a reset fed
   inside a half-read CSI, ESC, OSC or UTF-8 sequence would break it.
-  Held, the reset is fed after the next read that leaves the parser at
-  ground. A fed reset is in the batch's raw bytes where the parser saw
-  it, so a replayed recording clears what the screen cleared.
+  Held, the reset is fed as soon as the parser reaches ground (INV-11).
+  A fed reset is in the batch's raw bytes where the parser saw it, so a
+  replayed recording clears what the screen cleared.
+- **INV-11** `VtStream::feedRead` feeds a held reset the moment the
+  half-read sequence ends, ahead of the rest of that read, which is
+  usually the prompt. With nothing owed it adds no reset. *Test:*
+  `OwedResetPrecedesThePrompt`.
 
 ## Scope
 
@@ -115,3 +119,5 @@ table above and updates `lastSeen` in place on every call.
   state the parser was in, so it could land inside the exited program's
   last, half-read sequence. The decision moved to `VtStream`, behind the
   ground gate (INV-10).
+- **ANTS-7256** (2026-12-09) — a held reset went in after the whole next
+  read, so a prompt in that read could render dim. INV-11.
