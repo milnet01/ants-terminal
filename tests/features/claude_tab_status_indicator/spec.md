@@ -210,6 +210,19 @@ tracker class) rather than pixel-level painting:
     event loop running, and the next detection MUST leave no path bound
     and the state `Idle`.
 
+13. **INV-13 Transcripts are found under `$CLAUDE_CONFIG_DIR`**
+    *(ANTS-7269)*. When it is set, `ConfigPaths::claudeProjectsDir()`
+    is `$CLAUDE_CONFIG_DIR/projects`, where Claude Code writes
+    transcripts. Tested in `Ants7269ConfigDirLocatesTranscripts`:
+    `sessionPathForCwd` MUST find a transcript there while `HOME` holds
+    none.
+
+14. **INV-14 A tab switch releases every watched transcript**
+    *(ANTS-7269)*. `setShellPid` with a new PID MUST leave the watcher
+    empty, not only unwatch the bound path. Tested in
+    `Ants7269TabSwitchUnwatchesEveryTranscript`: with two files watched,
+    a switch to PID 0, which runs no poll, MUST leave none.
+
 ## Rationale
 
 The existing single-global `ClaudeIntegration` design assumes one

@@ -492,6 +492,7 @@ int checkProjectCwdScopedTranscript() {
     // ConfigPaths::claudeProjectsDir() reads $HOME — override it.
     ants_test::XdgGuard envGuard;
     envGuard.setEnv("HOME", tmp.path().toUtf8());
+    envGuard.unsetEnv("CLAUDE_CONFIG_DIR");   // ANTS-7269 — it outranks HOME
 
     const QString projectsDir = tmp.path() + "/.claude/projects";
     QDir().mkpath(projectsDir);
@@ -577,6 +578,7 @@ int checkTranscriptBindsAfterClaudeStarts() {
     // ConfigPaths::claudeProjectsDir() reads $HOME — override it.
     ants_test::XdgGuard envGuard;
     envGuard.setEnv("HOME", tmp.path().toUtf8());
+    envGuard.unsetEnv("CLAUDE_CONFIG_DIR");   // ANTS-7269 — it outranks HOME
 
     const QString projectsDir = tmp.path() + "/.claude/projects";
     const QString cwd = tmp.path() + "/work/proj";
@@ -723,6 +725,7 @@ int checkRestartDropsOldTranscript() {
     // An empty ~/.claude, so the new process resolves no transcript.
     ants_test::XdgGuard envGuard;
     envGuard.setEnv("HOME", tmp.path().toUtf8());
+    envGuard.unsetEnv("CLAUDE_CONFIG_DIR");   // ANTS-7269 — it outranks HOME
     const QString cwd = tmp.path() + "/work/proj";
     QDir().mkpath(cwd);
     QDir().mkpath(tmp.path() + "/bin");
@@ -834,3 +837,52 @@ TEST(ClaudeTabStatusIndicator, Main) {
     std::printf("\nAll invariants hold.\n");
 }
 
+
+// INV-13 (ANTS-7269) — with $CLAUDE_CONFIG_DIR set, Claude Code writes its
+// transcripts under it, so the tab-status lookup must look there, as
+// session_cost and the load hint do.
+TEST(ClaudeTabStatusIndicator, Ants7269ConfigDirLocatesTranscripts) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard envGuard;
+    envGuard.setEnv("HOME", (tmp.path() + "/home").toUtf8());
+    envGuard.setEnv("CLAUDE_CONFIG_DIR", (tmp.path() + "/cfg").toUtf8());
+
+    const QString cwd = tmp.path() + "/work/proj";
+    QDir().mkpath(cwd);
+    const QString dir = tmp.path() + "/cfg/projects/"
+                      + ClaudeIntegration::encodeProjectPath(cwd);
+    QDir().mkpath(dir);
+    const QString jsonl = dir + "/sess.jsonl";
+    write_file(jsonl, "{}\n");
+
+    const QString got = ClaudeIntegration::sessionPathForCwd(cwd);
+    EXPECT_EQ(QFileInfo(got).canonicalFilePath().toStdString(),
+              QFileInfo(jsonl).canonicalFilePath().toStdString())
+        << "the transcript under $CLAUDE_CONFIG_DIR/projects was not found";
+}
+
+// INV-14 (ANTS-7269) — a tab switch releases every watched transcript, as
+// the not-found and PID-change paths do, not only the bound one. A switch to a
+// live shell polls at once and the poll releases them, so the case that shows
+// it is a switch to no shell (PID 0), where no poll runs.
+TEST(ClaudeTabStatusIndicator, Ants7269TabSwitchUnwatchesEveryTranscript) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString a = tmp.path() + "/a.jsonl";
+    const QString b = tmp.path() + "/b.jsonl";
+    write_file(a, "{}\n");
+    write_file(b, "{}\n");
+
+    ClaudeIntegration ci;
+    ci.setShellPid(1111111);
+    ci.setTranscriptPathForTest(a);
+    ci.watchTranscriptForTest(a);
+    ci.watchTranscriptForTest(b);
+    ASSERT_EQ(ci.watchedTranscriptsForTest().size(), 2);
+
+    ci.setShellPid(0);
+    EXPECT_TRUE(ci.watchedTranscriptsForTest().isEmpty())
+        << "still watched after the tab switch: "
+        << ci.watchedTranscriptsForTest().join(", ").toStdString();
+}

@@ -23,9 +23,12 @@ inline QString claudeHome() {
     return QDir::homePath() + QStringLiteral("/.claude");
 }
 
-// ~/.claude/projects — per-project transcript subtree.
+// ~/.claude/projects — per-project transcript subtree. Under
+// $CLAUDE_CONFIG_DIR/projects when that is set, where Claude Code then writes
+// its transcripts (ANTS-7269; session_cost and the load hint read it too).
 inline QString claudeProjectsDir() {
-    return claudeHome() + QStringLiteral("/projects");
+    const QString config = qEnvironmentVariable("CLAUDE_CONFIG_DIR");
+    return (config.isEmpty() ? claudeHome() : config) + QStringLiteral("/projects");
 }
 
 // ~/.claude/sessions — active-session metadata (one .json per session).

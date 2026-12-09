@@ -694,6 +694,10 @@ public:
     void setTranscriptPathForTest(const QString &path) {
         m_transcriptPath = path;
     }
+    // ANTS-7269 — what the transcript watcher holds, and a way to add to it,
+    // so a test can see a tab switch release every watched file.
+    void watchTranscriptForTest(const QString &path) { m_transcriptWatcher.addPath(path); }
+    QStringList watchedTranscriptsForTest() const { return m_transcriptWatcher.files(); }
     // ANTS-6533 — stands in for a poll that found the focused tab's Claude
     // but has not resolved its transcript yet.
     void setClaudePidForTest(pid_t pid) { m_claudePid = pid; }

@@ -122,10 +122,12 @@ void ClaudeIntegration::setShellPid(pid_t pid) {
             emit planModeChanged(cached);
         }
         if (m_auditing) { m_auditing = false; emit auditingChanged(false); }
-        if (!m_transcriptPath.isEmpty()) {
-            m_transcriptWatcher.removePath(m_transcriptPath);
-            m_transcriptPath.clear();
-        }
+        // ANTS-7269 — every watched file, as the poll's not-found and
+        // PID-change paths do: a switch to PID 0 runs no poll to catch one
+        // this missed.
+        m_transcriptPath.clear();
+        if (const QStringList watched = m_transcriptWatcher.files(); !watched.isEmpty())
+            m_transcriptWatcher.removePaths(watched);
         // ANTS-1168: m_touchedFiles is per-tab/per-session; clearing it
         // on PID change keeps MCP `get_session_info` from returning the
         // prior tab's touched-file list to the new tab's queries.
