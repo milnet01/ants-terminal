@@ -74746,7 +74746,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   Source: user-request-2026-12-09.
   Lanes: roadmapstore.
 
-- 📋 [ANTS-7901] **Read a project's whole roadmap in one call: every item with its whole body, plus the section index, with no reply cap.**
+- ✅ [ANTS-7901] **Read a project's whole roadmap in one call: every item with its whole body, plus the section index, with no reply cap.**
   Hearth's Roadmap window reads the store through ants-mcpd --call roadmap_query. Measured by Hearth 2026-12-09 (status:"all", limit:500, include_body:true): each reply stops near 20 KB whatever the limit, so Hearth's 204 items take 15 pages (5.1 s) and RetroDB's 543 take 46 pages (20.1 s); each --call start costs about 0.5 s; list bodies stop near 2,000 characters, so 52 RetroDB items need a second fetch.
   Needs: id, status, headline, whole body and section_slug for every item of one project, plus the section index, in one call with no byte cap and no body cut. A local, non-agent caller only; the MCP reply caps protect an agent's context and stay as they are.
   How to prove: a feature test reads a project with more items than one capped page and bodies over the list cut, and gets every item and every whole body in one reply.
