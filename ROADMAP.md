@@ -108962,7 +108962,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: batch-25-fold-2026-12-07.
 
-- 📋 [ANTS-7904] **Fold the two .git/config remote walkers (GitOrigin::remoteUrls and ci_report githubRemotes) into one.**
+- ✅ [ANTS-7904] **Fold the two .git/config remote walkers (GitOrigin::remoteUrls and ci_report githubRemotes) into one.**
   Found by the cold review of ANTS-7278 (2026-12-09). Both walk .git/config
   for [remote "x"] sections and url lines. githubRemotes also follows a
   worktree commondir, reads branch tracking and gh-resolved, so it cannot
@@ -108970,6 +108970,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: the existing McpCiReport and SessionMessage remote tests stay
   green with one walker.
   **Layman:** Two pieces of code read the same git settings file in the same way. Merging them means a fix to one reaches both.
+  Shipped: GitOrigin::namedSectionEntries is the one .git/config reader;
+  remoteUrls and ci_report githubRemotes filter it. Covering suites
+  105/105 before and after.
   Kind: refactor.
   Source: in-session-2026-12-09.
 

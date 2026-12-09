@@ -68,6 +68,10 @@ for security-relevant changes.
 
 ### Changed
 
+- **One reader for a project's git remote settings.** (ANTS-7904)
+  The status bar, `session_message` and `ci_report` now read a project's
+  git remotes through the same code, so a fix to one reaches all three.
+
 - **Analysis tools for large reviews: function_sizes ranks per path, test_audit_partition lists test scripts in fuller chunks, and dependency_inventory reports vendored, Flatpak and FetchContent pins** (ANTS-7305)
   function_sizes takes per_path:true to give each listed path its own top
   list. test_audit_partition now lists shell and Python tests in a CMake
