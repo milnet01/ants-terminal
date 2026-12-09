@@ -104243,7 +104243,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7284] **Fix the test-audit literal stripper and the pytest walk exclusions.**
+- ✅ [ANTS-7284] **Fix the test-audit literal stripper and the pytest walk exclusions.**
   Review type: Codebase.
   Area: test audit and runners (testauditengine, testrunners); problem
   type: behaviour bug.
@@ -104258,6 +104258,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
     (pathIsExcluded)
   How to prove: Feature tests (raw string R"(f(x))" followed by a hit; a
   pytest copy under build-x/) fail before and pass after.
+  Shipped in fa0e5d526: a ')' that breaks a partial raw-string delimiter
+  match restarts it, and the dead branch is gone; focused_test's pytest
+  walk uses TestAuditEngine::isExcludedDir. projectsettings isNoiseDir
+  (source-root pruning) is a different job and was left alone. Tests:
+  TestAuditBundle201926519.Ants7284RawStringEndingInParenCloses,
+  McpFocusedTest.Ants7284PytestWalkSkipsBuildTrees.
   **Layman:** Two test-finding tools skip the wrong text or search copies of tests in build folders. Fixing them gives correct findings.
   Kind: fix.
   Source: full-review-2026-12-03.

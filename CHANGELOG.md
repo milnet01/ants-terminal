@@ -370,6 +370,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **test_audit keeps scanning a C++ test file after a raw string that ends in a closing parenthesis, and focused_test never picks a pytest copy inside a build-* or cmake-build-* folder.** (ANTS-7284)
+
 - **Cold-eyes reads a spec title behind a blockquote marker, escapes file paths in its fold-in bullets, and keeps cited spec ids whole when picking sections; indie-review names a missing "lanes" list and states its prompt budget in bytes per token.** (ANTS-7282)
 
 - **spec_conformance names every fence that ran nothing, feature coverage finds a spec title after a blank line or comment, and spec_lint points id-gap findings at a real line.** (ANTS-7281)
