@@ -239,8 +239,9 @@ re-serialisation).
   bytes to stdout (assert via `bash <hook> </dev/null | wc -c` = 0
   in test).
 - **INV-11.** Drift-check uses `flock` on a PID-file under
-  `~/.cache/ants-terminal/` to prevent overlapping runs; second
-  invocation skips if first is still running.
+  `~/.cache/ants-terminal/`, one per project root, to prevent
+  overlapping runs; a second invocation in the same project skips if
+  the first is still running, and one in another project runs.
 - **INV-12.** Bash-veto block-reason text MUST NOT contain the
   literal bypass token. The override mechanism is documented in
   `hooks/README` only; reason text references it by description

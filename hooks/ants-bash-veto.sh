@@ -112,16 +112,41 @@ roadmap_cat=0
 # ANTS-7069 — a separator or new line inside quotes is text, so it starts no
 # segment: `git commit -m "x; git status"` is one commit. A backslash escapes
 # the next character, except inside single quotes.
+#
+# ANTS-7302 — a heredoc's body is text too: its lines become empty segments
+# up to the closing delimiter (tab-stripped for `<<-`). Only a delimiter
+# that is a plain word counts, so `$((1<<2))` opens no heredoc.
 git_diff_stat=0
 git_status_log=0
 _scan=$(printf '%s\n' "$cmd" | LC_ALL=C awk -v sq="'" '
+function heredoc(s,   strip, w) {
+    strip = 0
+    if (substr(s, 1, 1) == "-") { strip = 1; s = substr(s, 2) }
+    sub(/^[ \t]+/, "", s)
+    match(s, /^[^ \t|;&()<>]+/)
+    w = substr(s, 1, RLENGTH)
+    gsub("[\"" sq "\\\\]", "", w)
+    if (w !~ /^[A-Za-z_][A-Za-z0-9_]*$/) return
+    nhd++; hd[nhd] = w; hstrip[nhd] = strip
+}
 {
+    if (nhd) {
+        line = $0
+        if (hstrip[1]) sub(/^\t+/, "", line)
+        if (line == hd[1]) {
+            for (k = 1; k < nhd; k++) { hd[k] = hd[k + 1]; hstrip[k] = hstrip[k + 1] }
+            nhd--
+        }
+        printf "\n"
+        next
+    }
     for (i = 1; i <= length($0); i++) {
         c = substr($0, i, 1)
         if (esc) esc = 0
         else if (c == "\\" && q != sq) esc = 1
         else if (q != "") { if (c == q) q = "" }
         else if (c == "\"" || c == sq) q = c
+        else if (substr($0, i, 3) ~ /^<<[^<]/ && substr($0, i - 1, 1) != "<") heredoc(substr($0, i + 2))
         else if (index("|;&()", c)) c = "\n"
         printf "%s", c
     }

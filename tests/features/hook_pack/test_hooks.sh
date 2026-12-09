@@ -328,6 +328,12 @@ if [ "$have_jq" -eq 1 ]; then
     rt_check V23 pass 'grep -n x src/a.c && git add ROADMAP.md'
     rt_check V24 pass 'git commit -m "stop: grep ROADMAP.md"'
     rt_check V25 block 'grep x ROADMAP.md; cp -v a b'
+    # V26-V28 (ANTS-7302): a heredoc's body is text, not commands, whatever
+    # its delimiter's quoting. A command after the closing line still is.
+    rt_check V26 pass "$(printf "cat >notes.txt <<'EOF'\ngrep x ROADMAP.md\nEOF")"
+    rt_check V27 block "$(printf 'cat >notes.txt <<EOF\nsee notes\nEOF\ngrep x ROADMAP.md')"
+    rt_check V28 pass "$(printf 'git commit -F - <<-"EOF"\n\tgrep x ROADMAP.md\n\tEOF')"
+    rt_check V29 block "$(printf 'cat >notes.txt <<-EOF\n\tsee notes\n\tEOF\ngrep x ROADMAP.md')"
     rm -rf "$rt_work"
 
     # ANTS-7229 — a --stat diff runs; its tip names git_state op:"diff", the
@@ -1414,6 +1420,36 @@ if command -v flock >/dev/null 2>&1; then
     rm -rf "$dl_home"
 else
     skip "ANTS-6518 flock not installed"
+fi
+
+# ---------- ANTS-7302: drift checks in two projects both run ----------
+# Each check holds its lock while the helper runs. One lock for the whole
+# machine made a second project's check give up silently.
+if command -v flock >/dev/null 2>&1; then
+    dr_home="$(mktemp -d -t ants-driftroot.XXXXXX)"
+    mkdir -p "$dr_home/bin" "$dr_home/a" "$dr_home/b"
+    touch "$dr_home/a/.ants-project" "$dr_home/b/.ants-project"
+    # Records the --repo-root it was given, then stays busy holding the lock.
+    printf '#!/bin/sh\necho "$3" >>"%s/ran"\nsleep 2\nexit 0\n' "$dr_home" >"$dr_home/bin/ants-helper"
+    chmod +x "$dr_home/bin/ants-helper"
+    for p in a b; do
+        ( cd "$dr_home/$p" && HOME="$dr_home" PATH="$dr_home/bin:$PATH" \
+            bash "$HOOKS_DIR/ants-drift-check.sh" </dev/null >/dev/null 2>&1 )
+    done
+    for _ in $(seq 1 30); do   # the checks run in the background
+        [ "$(wc -l <"$dr_home/ran" 2>/dev/null || echo 0)" -ge 2 ] && break
+        sleep 0.1
+    done
+    if grep -qx "$dr_home/a" "$dr_home/ran" 2>/dev/null \
+        && grep -qx "$dr_home/b" "$dr_home/ran" 2>/dev/null; then
+        pass "ANTS-7302 drift checks in two projects both ran"
+    else
+        fail "ANTS-7302 a drift check in a second project was skipped (ran: $(tr '\n' ' ' <"$dr_home/ran" 2>/dev/null))"
+    fi
+    sleep 2   # let the helpers finish before the folder goes
+    rm -rf "$dr_home"
+else
+    skip "ANTS-7302 flock not installed"
 fi
 
 if [ "$failures" -gt 0 ]; then

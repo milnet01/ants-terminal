@@ -26,9 +26,11 @@ command -v ants-helper >/dev/null 2>&1 || exit 0
 cache_dir="${HOME}/.cache/ants-terminal"
 mkdir -p "$cache_dir" 2>/dev/null || exit 0
 
-lockfile="$cache_dir/drift-check.lock"
 logfile="$cache_dir/drift-check.log"
 project_root="$ANTS_PROJECT_ROOT"
+# ANTS-7302 — one lock per project root, so a check in a second repository
+# or worktree runs beside this one instead of giving up.
+lockfile="$cache_dir/drift-check-$(printf '%s' "$project_root" | cksum | cut -d' ' -f1).lock"
 marker="$project_root/.ants-audit-pending"
 
 # INV-9 belt-and-braces: refuse a project root of "/", "/home", "/root",
@@ -42,8 +44,8 @@ esac
 
 # Background the heavy lifting so Stop returns within 100 ms.
 (
-    # INV-11 — flock with -n: if another drift-check is still running,
-    # bail without contention. Lock-fd 9 is the canonical bash idiom.
+    # INV-11 — flock with -n: if a drift-check of this project is still
+    # running, bail without contention. Lock-fd 9 is the canonical bash idiom.
     exec 9>"$lockfile"
     if ! flock -n 9; then exit 0; fi
     ants_cap_log "$logfile" 262144   # ANTS-6518 — 256 KiB

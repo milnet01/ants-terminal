@@ -200,6 +200,13 @@ unset, and nothing with the file absent, in a directory with no
 `.ants-project`. `install-hooks.sh` registers it, and uninstall removes it. Its
 source names neither `ants-mcpd` nor `sqlite3`.
 
+## ANTS-7302 — a drift check per project root
+
+The test runs the hook in two fixture projects back to back, with a stub
+`ants-helper` that records its `--repo-root` and then holds its lock for
+two seconds. Both roots must be recorded: one lock for the whole machine made
+the second check give up.
+
 ## ANTS-6518 — drift-check.log is capped
 
 Before each check, `ants-drift-check.sh` runs `ants_cap_log` on
@@ -296,6 +303,7 @@ Taken over from claude-config's `bash-veto-roadmap-target` test on
 | V20 | `git add -- a.sh && git diff --stat` runs, add half included (ANTS-7229). |
 | V21 | `git status --short` beside a grep of `ROADMAP.md` still blocks: the roadmap read wins (ANTS-7229). |
 | V22–V25 | Only a command that starts with `grep`, or a `cat` of the file followed by one, reads it: `git log --grep`, a grep elsewhere in the line and a quoted commit message do not block, and another program's `-v` does not lift a real read (ANTS-7894). |
+| V26–V29 | A heredoc's body is text: a grep line inside one does not block, whatever the delimiter's quoting or `<<-`, and a grep after the closing line, tab-stripped for `<<-`, still blocks (ANTS-7302). |
 
 Every allow is paired with a block: allows alone pass against a hook
 that blocks nothing.
