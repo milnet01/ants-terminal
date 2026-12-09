@@ -643,18 +643,21 @@ QJsonDocument RemoteControl::cmdRoadmapLogPlaceByRelease(const QJsonObject &req)
                 break;
             }
     }
-    // § 2.4 — the items that stay because a human placed them, unless they
-    // already sit in their own release section.
-    QSet<qint64> humanCandidate;
-    for (auto it = placement.cbegin(); it != placement.cend(); ++it) {
-        const Marker m = markers.value(it.key());
-        if (m.placedBy && m.movedAfter) { humanCandidate.insert(it.key()); continue; }
-        if (m.placedBy) continue;
-        const qint64 sid = itemAt(it.key()).sectionId;
+    // § 2.4 — an item stays as human_placed when someone moved it after this
+    // op placed it, or filed it unmarked in an established release section
+    // other than its own version's. The release moves and § 2.3a's
+    // no-evidence moves share this one rule.
+    const auto humanPlaced = [&](qint64 pk, const QString &version) {
+        const Marker m = markers.value(pk);
+        if (m.placedBy) return m.movedAfter;
+        const qint64 sid = itemAt(pk).sectionId;
         for (auto e = established.cbegin(); e != established.cend(); ++e)
-            if (e.key() != it->version && subtrees[e.value()].contains(sid))
-                humanCandidate.insert(it.key());
-    }
+            if (e.key() != version && subtrees[e.value()].contains(sid)) return true;
+        return false;
+    };
+    QSet<qint64> humanCandidate;
+    for (auto it = placement.cbegin(); it != placement.cend(); ++it)
+        if (humanPlaced(it.key(), it->version)) humanCandidate.insert(it.key());
     QSet<QString> wanted;
     for (auto it = placement.cbegin(); it != placement.cend(); ++it)
         if (!humanCandidate.contains(it.key())) wanted.insert(it->version);
@@ -861,8 +864,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogPlaceByRelease(const QJsonObject &req)
     for (const qint64 pk : std::as_const(noEvidence)) {
         const qint64 sid = itemAt(pk).sectionId;
         if (unknownSubtree.contains(sid)) { ++alreadyPlaced; continue; }
-        const Marker m = markers.value(pk);
-        if (m.placedBy && m.movedAfter) {
+        if (humanPlaced(pk, QString())) {
             unplaced.push_back({pk, QStringLiteral("human_placed")});
             continue;
         }

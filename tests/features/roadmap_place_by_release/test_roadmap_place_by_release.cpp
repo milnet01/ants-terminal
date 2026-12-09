@@ -990,6 +990,33 @@ TEST(RoadmapPlaceByRelease, Inv17TheUnknownSectionIsOptIn) {
     EXPECT_PLACED(later, "PASS-4-1", "0.2.0", "changelog");
 }
 
+// ANTS-7274 — § 2.4's second case holds for a no-evidence item too: filed by
+// hand into an established release section, it is human_placed and stays.
+TEST(RoadmapPlaceByRelease, Inv17BAHandFiledItemStaysOutOfTheUnknownSection) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const Fixture fx = seed(guard, tmp);
+    ASSERT_FALSE(fx.root.isEmpty());
+
+    // DEMO-0013 is placed in "0.1.0 — first", which establishes it (rule 1).
+    ASSERT_VERB_OK(dryRunThenApply(fx));
+    const QString firstSlug = RoadmapIndex::slugifyHeading(kFirst);
+    ASSERT_EQ(sectionSlugOf(fx.projectId, QStringLiteral("DEMO-0013")), firstSlug);
+    QJsonObject move;
+    move[QStringLiteral("caller_cwd")] = fx.root;
+    move[QStringLiteral("op")]         = QStringLiteral("amend_field");
+    move[QStringLiteral("id")]         = QStringLiteral("DEMO-0014");
+    move[QStringLiteral("field")]      = QStringLiteral("section");
+    move[QStringLiteral("value")]      = firstSlug;
+    ASSERT_VERB_OK(roadmapLog(move));
+
+    const QJsonObject dry = passDryRun(fx, QStringLiteral("Shipped, version not known"));
+    ASSERT_VERB_OK(dry);
+    EXPECT_TRUE(movedRow(dry, "DEMO-0014").isEmpty()) << dump(dry);
+    EXPECT_EQ(unplacedReason(dry, "DEMO-0014"), QStringLiteral("human_placed")) << dump(dry);
+}
+
 // ----------------------------------------------------------------- INV-18 ---
 TEST(RoadmapPlaceByRelease, Inv18CommitEvidenceCanBeTurnedOff) {
     ants_test::XdgGuard guard;
