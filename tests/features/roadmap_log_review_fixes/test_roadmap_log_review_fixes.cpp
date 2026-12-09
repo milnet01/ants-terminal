@@ -725,3 +725,47 @@ TEST(RoadmapLogReviewFixes, Row1390SubdirectoryCallerReadsTheRootDeclaration) {
     ASSERT_TRUE(r2.value(QStringLiteral("ok")).toBool()) << dump(r2);
     EXPECT_TRUE(idsOf(r2).contains(QStringLiteral("AX1"))) << "section path: " << dump(r2);
 }
+
+// INV-17 — ANTS-7254: the body and headline edits locate a pass by id in the
+// store, as flip does (INV-10).
+TEST(RoadmapLogReviewFixes, Ants7254StorePassEditsLocateByIdInTheStore) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seed(guard, tmp, QByteArray(kPass), true, &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    ASSERT_TRUE(itemOf(QStringLiteral("PASS-1-5"), projectId).has_value());
+
+    // The file falls behind the store: Pass 1.5 is gone from it.
+    QByteArray behind(kPass);
+    behind.truncate(behind.indexOf("\n#### Pass 1.5"));
+    behind += "\n";
+    ASSERT_TRUE(writeFile(root + QStringLiteral("/ROADMAP.md"), behind));
+
+    QJsonObject set = call(root, QStringLiteral("set_body"));
+    set[QStringLiteral("id")]       = QStringLiteral("PASS-1-5");
+    set[QStringLiteral("new_text")] = QStringLiteral("- **Status**: todo\n  Rescued.");
+    const QJsonObject s = logOf(set);
+    ASSERT_TRUE(s.value(QStringLiteral("ok")).toBool()) << "set_body: " << dump(s);
+
+    QJsonObject amend = call(root, QStringLiteral("amend_body"));
+    amend[QStringLiteral("id")]       = QStringLiteral("PASS-1-5");
+    amend[QStringLiteral("old_text")] = QStringLiteral("Rescued.");
+    amend[QStringLiteral("new_text")] = QStringLiteral("Saved.");
+    const QJsonObject a = logOf(amend);
+    ASSERT_TRUE(a.value(QStringLiteral("ok")).toBool()) << "amend_body: " << dump(a);
+
+    QJsonObject head = call(root, QStringLiteral("amend_headline"));
+    head[QStringLiteral("id")]       = QStringLiteral("PASS-1-5");
+    head[QStringLiteral("old_text")] = QStringLiteral("Third");
+    head[QStringLiteral("new_text")] = QStringLiteral("Last");
+    const QJsonObject h = logOf(head);
+    ASSERT_TRUE(h.value(QStringLiteral("ok")).toBool()) << "amend_headline: " << dump(h);
+
+    const auto item = itemOf(QStringLiteral("PASS-1-5"), projectId);
+    ASSERT_TRUE(item.has_value());
+    EXPECT_TRUE(item->body.contains(QStringLiteral("Saved."))) << item->body.toStdString();
+    EXPECT_TRUE(item->headline.contains(QStringLiteral("Last pass")))
+        << item->headline.toStdString();
+}

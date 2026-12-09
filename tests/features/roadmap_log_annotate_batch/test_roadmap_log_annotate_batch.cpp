@@ -552,6 +552,14 @@ TEST(roadmap_log_annotate_batch, Inv10ConcurrentEditIsRefusedNotLost) {
              r[QStringLiteral("new_text")] = QStringLiteral("Mine.");
              return rc.cmdRoadmapLogAmendBodyForTest(r).object();
          }},
+        {"set_body", [](RemoteControl &rc, const QString &root) {   // ANTS-7254
+             QJsonObject r;
+             r[QStringLiteral("caller_cwd")] = root;
+             r[QStringLiteral("op")]       = QStringLiteral("set_body");
+             r[QStringLiteral("id")]       = QStringLiteral("ANTS-0042");
+             r[QStringLiteral("new_text")] = QStringLiteral("Mine.");
+             return rc.cmdRoadmapLogSetBodyForTest(r).object();
+         }},
         {"annotate_batch", [](RemoteControl &rc, const QString &root) {
              QJsonArray locs;
              locs.append(loc(QStringLiteral("ANTS-0042"), QStringLiteral("Mine.")));
@@ -605,4 +613,51 @@ TEST(roadmap_log_annotate_batch, Inv10ConcurrentEditIsRefusedNotLost) {
         EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
                   QStringLiteral("item_changed"));
     }
+}
+
+// ── INV-11 — a concurrent headline edit is refused, not lost (ANTS-7254) ───
+
+TEST(roadmap_log_annotate_batch, Inv11ConcurrentHeadlineEditIsRefusedNotLost) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = seedProject(guard, tmp);
+    ASSERT_FALSE(root.isEmpty());
+    ASSERT_TRUE(migrate(root));
+    RemoteControl rc(nullptr);
+    const auto headlineReq = [&root](const QString &from, const QString &to) {
+        QJsonObject r;
+        r[QStringLiteral("caller_cwd")] = root;
+        r[QStringLiteral("op")]       = QStringLiteral("amend_headline");
+        r[QStringLiteral("id")]       = QStringLiteral("ANTS-0042");
+        r[QStringLiteral("old_text")] = from;
+        r[QStringLiteral("new_text")] = to;
+        return r;
+    };
+    // The other session renames the item after this call read the headline.
+    RoadmapWrite::setBeforeBeginHookForTest([&] {
+        RoadmapWrite::setBeforeBeginHookForTest({});
+        const QJsonObject r = rc.cmdRoadmapLogAmendHeadlineForTest(
+            headlineReq(QStringLiteral("bullet"), QStringLiteral("item"))).object();
+        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
+            << QJsonDocument(r).toJson().toStdString();
+    });
+    const QJsonObject resp = rc.cmdRoadmapLogAmendHeadlineForTest(
+        headlineReq(QStringLiteral("First"), QStringLiteral("Primary"))).object();
+    RoadmapWrite::setBeforeBeginHookForTest({});
+
+    auto store = openStore(RoadmapStore::Access::Bulk);
+    ASSERT_TRUE(store);
+    QString err;
+    const auto pid = store->projectIdForRoot(root, &err);
+    ASSERT_TRUE(pid) << err.toStdString();
+    const auto pk = store->findItem(*pid, QStringLiteral("ANTS-0042"), &err);
+    ASSERT_TRUE(pk) << err.toStdString();
+    const auto item = store->readItem(*pk, &err);
+    ASSERT_TRUE(item) << err.toStdString();
+    EXPECT_EQ(item->headline, QStringLiteral("First item."))
+        << "the other session's rename was overwritten: " << item->headline.toStdString();
+    EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("item_changed"));
 }

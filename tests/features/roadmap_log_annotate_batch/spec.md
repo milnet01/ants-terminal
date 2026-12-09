@@ -116,8 +116,15 @@ resolves it and the store lookup does not.
 
 Each Claude Code session runs its own `ants-mcpd`, so two writes to one item
 can interleave. When the item changed between the verb's read and its write
-transaction, `annotate`, `amend_body` and `annotate_batch` refuse with
-`code:"item_changed"` and write nothing; the other edit survives. *Test:*
+transaction, `annotate`, `amend_body`, `set_body` (ANTS-7254) and
+`annotate_batch` refuse with `code:"item_changed"` and write nothing; the
+other edit survives. *Test:*
 `Inv10ConcurrentEditIsRefusedNotLost` lands a second annotate through
 `RoadmapWrite::setBeforeBeginHookForTest`, the window between the read and
 `BEGIN IMMEDIATE`.
+
+### INV-11 — a headline edit never overwrites another session's (ANTS-7254)
+
+When another session changed the headline in that window, `amend_headline`
+refuses with `code:"item_changed"` and the other headline survives. *Test:*
+`Inv11ConcurrentHeadlineEditIsRefusedNotLost`.

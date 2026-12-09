@@ -366,6 +366,12 @@ for security-relevant changes.
 
 ### Fixed
 
+- **roadmap_log set_body and amend_headline refuse rather than overwrite another session's edit, and the pass edits find an item the store holds.** (ANTS-7254)
+  Both now return item_changed when the item moved under them, as
+  amend_body does. On a store-served pass-headings roadmap, set_body,
+  amend_body and amend_headline locate an id in the store first, as flip
+  does, so an item missing from the file is still editable.
+
 - **The search bar keeps its look after a theme change, triple-click selects the line, and a folded command hides its output.** (ANTS-7253)
   The search toggles keep their "on" style and an invalid pattern keeps
   its red border when the theme changes. Folded output rows are left

@@ -138,7 +138,8 @@ bool rcdetail::rlItemUnchanged(RoadmapStore &store, qint64 itemPk,
     const auto now = store.readItem(itemPk, err);
     if (!now)
         return false;
-    if (now->body == before.body && now->status == before.status)
+    if (now->body == before.body && now->status == before.status &&
+        now->headline == before.headline)   // ANTS-7254 — amend_headline's column
         return true;
     if (err)
         *err = QStringLiteral("roadmap_log: %1 changed while this edit was "
@@ -1692,12 +1693,11 @@ QJsonDocument rlRefuseStoreLocator() {
                  QStringLiteral("roadmap_log: ") + rlStoreLineRangeMessage());
 }
 
-// ANTS-6874 — locate a pass in a store-backed pass-headings roadmap's file,
-// for flip's and amend_body's store writes. Fills *id and *headline, or
-// *refusal, and says which.
-bool rlLocatePassInStore(const QString &markdown, const QString &locId,
-                         const QString &locHeadline, QString *id,
-                         QString *headline, QJsonDocument *refusal) {
+// ANTS-6874 — locate a pass in a store-backed pass-headings roadmap's file.
+// Fills *id and *headline, or *refusal, and says which.
+bool rlLocatePassInFile(const QString &markdown, const QString &locId,
+                        const QString &locHeadline, QString *id,
+                        QString *headline, QJsonDocument *refusal) {
     const PassHeadingWrite::WriteResult hit =
         PassHeadingWrite::findPass(markdown, locId, locHeadline);
     if (!hit.ok) {
@@ -1708,6 +1708,22 @@ bool rlLocatePassInStore(const QString &markdown, const QString &locId,
     *id       = hit.matchedId;
     *headline = hit.matchedHeadline;
     return true;
+}
+
+// ANTS-6641, ANTS-7254 — the locate for every store write to a pass (flip,
+// annotate, amend_body, set_body, amend_headline): an id the store holds is
+// written even where the file is behind (ANTS-4485); a headline, or an id the
+// store lacks, is located in the file.
+bool rlLocatePassInStore(RoadmapStore &store, qint64 projectId,
+                         const QString &markdown, const QString &locId,
+                         const QString &locHeadline, QString *id,
+                         QString *headline, QJsonDocument *refusal) {
+    if (!locId.isEmpty() && store.findItem(projectId, locId)) {
+        *id = locId;
+        headline->clear();
+        return true;
+    }
+    return rlLocatePassInFile(markdown, locId, locHeadline, id, headline, refusal);
 }
 
 // ANTS-6953 — the one ants-v1 file locate, for flip's and amend_body's
@@ -2045,19 +2061,12 @@ QJsonDocument RemoteControl::rlFlipPassStore(const RlFlipCall &c,
             QStringLiteral("roadmap_log: a pass-headings roadmap has no "
                            "anchors — address the pass by `id` (PASS-N-M) "
                            "or `headline`"));
-    // ANTS-6641 — an id the store holds is written even where the file is
-    // behind (ANTS-4485); a headline, or an id the store lacks, is located
-    // in the file.
     QString passId, passHeadline;
-    if (!locId.isEmpty() &&
-        passStoreTarget->store->findItem(passStoreTarget->projectId, locId)) {
-        passId = locId;
-    } else {
-        QJsonDocument refusal;
-        if (!rlLocatePassInStore(markdown, locId, locHeadline, &passId,
-                                 &passHeadline, &refusal))
-            return refusal;
-    }
+    QJsonDocument refusal;
+    if (!rlLocatePassInStore(*passStoreTarget->store, passStoreTarget->projectId,
+                             markdown, locId, locHeadline, &passId,
+                             &passHeadline, &refusal))
+        return refusal;
     return rlStoreFlipOrAnnotate({
         .req = &req, .store = passStoreTarget->store,
         .projectId = passStoreTarget->projectId,
@@ -2720,7 +2729,7 @@ static QString rcAmendedParagraph(const QStringList &lines, int editedIdx) {
 }
 
 // ANTS-4808 — op:"set_body"'s store write. Its mutate is amend_body's with the
-// match and the rlItemUnchanged check removed. Both write the body through
+// match removed. Both write the body through
 // rlWriteItemBody, as flip/annotate and rlCommitBodyEdits do, so none can come
 // to disagree about what writing a body entails. The reply is set_body's own.
 //
@@ -2751,6 +2760,10 @@ QJsonDocument rlSetBodyStore(
     QStringList keptColumns;
 
     const auto mutate = [&](QString *err) -> bool {
+        // ANTS-7254 — a rescue still must not overwrite another session's
+        // edit, nor record a stale body as the one it replaced.
+        if (!rlItemUnchanged(store, itemPk, before, err, &deriveCode))
+            return false;
         // The same re-derivation amend_body runs. Skipping it would let a
         // replacement silently change what the render emits: a body that
         // declared `Kind:` and no longer does hands the column back, and one
@@ -3174,7 +3187,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
                                "anchors — address the pass by `id` (PASS-N-M) "
                                "or `headline`"));
         QJsonDocument refusal;
-        if (!rlLocatePassInStore(markdown, locId, locHeadline, &matchedId,
+        if (!rlLocatePassInStore(*passStoreTarget->store, passStoreTarget->projectId,
+                                 markdown, locId, locHeadline, &matchedId,
                                  &matchedHeadline, &refusal))
             return refusal;
         format          = QStringLiteral("pass-headings");
@@ -3360,7 +3374,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
 
                 HistoryContext hHist;      // ANTS-3822 § 2.5 — one op, one stamp
                 hHist.changedAt = rlHistoryStamp();
+                QString hCode;
                 const auto hMutate = [&](QString *err) -> bool {
+                    // ANTS-7254 — newHeadline was built from this read.
+                    if (!rlItemUnchanged(store, *itemPk, *before, err, &hCode))
+                        return false;
                     if (!store.setItemField(*itemPk, QStringLiteral("headline"),
                                             newHeadline,
                                             QStringLiteral("asserted"), err))
@@ -3380,8 +3398,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
                     store, projectId, rcProjectRootFor(callerCanonical), roadmapPath, dryRun,
                     hMutate, &hOutcome, &hWriteErr);
                 QJsonObject env;
-                if (rcRoadmapWriteRefused(env, hr, hWriteErr, hOutcome))
+                if (rcRoadmapWriteRefused(env, hr, hWriteErr, hOutcome)) {
+                    if (!hCode.isEmpty())
+                        env[QStringLiteral("code")] = hCode;
                     return QJsonDocument(env);
+                }
                 rlAttachHistoryNote(env, store, hHist);   // ANTS-3822 § 2.3.1
 
                 env[QStringLiteral("ok")]       = true;

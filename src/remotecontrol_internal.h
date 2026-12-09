@@ -306,8 +306,9 @@ int rlOpenGapBefore(RoadmapStore &store, qint64 sectionId, qint64 itemPk,
 // ANTS-6828 — the refusal for `before_id` on a roadmap the store does not
 // serve, or one of pass headings: neither files an item by position.
 QJsonDocument rlBeforeIdNeedsStore();
-// ANTS-6729 — called first inside a mutate step: true when the item's body and
-// status still match `before`, the read taken before the write transaction.
+// ANTS-6729 — called first inside a mutate step: true when the item's body,
+// status and headline still match `before`, the read taken before the write
+// transaction.
 // Otherwise another session wrote it in between, and this sets *err and
 // *code = "item_changed" so the caller refuses rather than overwrites.
 bool rlItemUnchanged(RoadmapStore &store, qint64 itemPk,

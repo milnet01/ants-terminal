@@ -58,3 +58,6 @@ migrates its fixture into that sandboxed store first.
   high-water refuses `bad_args` on `append` and is skipped `bad_args` on
   `append_batch`, on the file and the store; one exactly 10^6 above is
   accepted. Case `Row118IdHintFarAboveTheHighWaterRefuses`.
+- **INV-17** (ANTS-7254) — on a store-served pass project, `set_body`,
+  `amend_body` and `amend_headline` by `id` reach an item the file has lost,
+  as `flip` does (INV-10). Case `Ants7254StorePassEditsLocateByIdInTheStore`.
