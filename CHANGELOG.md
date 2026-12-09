@@ -752,7 +752,7 @@ for security-relevant changes.
 
 - **The indie-review dispatch brief fences the lane's name, summary and source list as data.** (ANTS-7008)
 
-- **A cold-eyes lane for spec ANTS-0042 pulls in only the roadmap sections that name ANTS-0042.** (ANTS-7009)
+- **A cold-eyes lane for a spec pulls in only the roadmap sections that name that spec's id.** (ANTS-7009)
 
 - **The roadmap store reports a failure, not success, when an element is deleted by another program before its new content is written** (ANTS-6965)
 
