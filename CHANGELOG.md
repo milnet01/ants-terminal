@@ -366,6 +366,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The audit window skips SpotBugs when no compiled Java classes exist, runs clazy on projects without a src folder, and refuses an oversized allowlist file.** (ANTS-7260)
+  clazy now runs from the project root, so the build folder may sit at
+  any depth.
+
 - **Zoom now reaches the same font sizes as Settings (4 to 48), the update dialog matches the colours on screen, and an auto-profile applies to every tab that matches it.** (ANTS-7258)
   Reset Zoom returns to the default size Settings uses.
 

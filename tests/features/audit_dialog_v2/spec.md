@@ -49,6 +49,13 @@ Testable seams on `AuditDialog` (protected; driven via a test subclass):
   `### 🔍 Audit fold-in (DATE)` block (carrying the K allocated
   `[ANTS-N]` ids) after the named heading. A wrong heading returns false
   and leaves both files untouched.
+- **INV-15** (ANTS-7260) — run as the dialog runs it (`bash -c` in the
+  project root): the `spotbugs` check starts SpotBugs only once a
+  `.class` file exists; the `clazy` check gives clazy `src/*.cpp`, or,
+  with no `src/`, the C++ files `compile_commands.json` lists. An
+  allowlist file over the 16 MiB state-file cap is refused, not rewritten.
+  *Tests:* `Ants7260SpotbugsWaitsForClassFiles`,
+  `Ants7260ClazyFindsSourcesWithoutSrc`, `Ants7260OversizedAllowlistIsRefused`.
 
 ## Test notes
 

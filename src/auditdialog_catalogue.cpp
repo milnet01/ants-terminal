@@ -1053,12 +1053,17 @@ void AuditDialog::populateChecks() {
         // findings otherwise.
         m_checks.append({
             "clazy", "clazy (Qt AST analysis)", clazyDesc, "Qt",
-            QString("cd %1 && clazy-standalone -p . "
+            // ANTS-7260 — run from the project root: src/*.cpp when the
+            // project has it, else every C++ file compile_commands.json lists.
+            QString("files=$(ls src/*.cpp 2>/dev/null); "
+                    "[ -n \"$files\" ] || files=$(grep -o '\"file\": *\"[^\"]*\\.cpp\"' "
+                    "%1/compile_commands.json | sed 's/.*\"\\([^\"]*\\)\"$/\\1/' | sort -u); "
+                    "clazy-standalone -p %1 "
                     "--checks=connect-3arg-lambda,lambda-in-connect,"
                     "container-inside-loop,old-style-connect,"
                     "range-loop-detach,qstring-arg,qgetenv "
-                    "../src/*.cpp 2>&1 | head -100").arg(clazyBuildDir.isEmpty()
-                                                         ? "build" : clazyBuildDir),
+                    "$files 2>&1 | head -100").arg(clazyBuildDir.isEmpty()
+                                                   ? "build" : clazyBuildDir),
             CheckType::Bug, Severity::Major,
             // Filter out clang/clazy driver noise; keep warning lines with check tags.
             { .dropIfContains = {"In file included from", "error generated",
@@ -1530,7 +1535,8 @@ void AuditDialog::populateChecks() {
         m_checks.append({
             "spotbugs", "SpotBugs Analysis",
             hasSpotbugs ? "Find bug patterns in Java code" : "(spotbugs not installed)", "Java",
-            "find . -name '*.class'" + kFindExcl + " | head -1 >/dev/null 2>&1"
+            // ANTS-7260 — a test of find's output: "| head -1" exited 0 with none.
+            "[ -n \"$(find . -name '*.class'" + kFindExcl + " -print -quit 2>/dev/null)\" ]"
             " && spotbugs -textui -effort:max . 2>&1 | head -80 || echo 'No compiled .class files found'",
             CheckType::Bug, Severity::Major, { .maxLines = 80 },
             false, hasSpotbugs, nullptr

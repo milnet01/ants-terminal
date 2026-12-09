@@ -19,6 +19,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QSet>
 #include <QString>
 #include <QTemporaryDir>
@@ -37,6 +38,7 @@ public:
     using AuditDialog::visibleSinceBaseline;
     using AuditDialog::appendSnapshot;
     using AuditDialog::trendPath;
+    using AuditDialog::checkFor;
     using TrendSnapshot = AuditDialog::TrendSnapshot;
 };
 
@@ -248,4 +250,88 @@ TEST(AuditDialogV2, ActionableEmptyOnFreshDialog) {
     Config cfg;
     Dlg dlg(QFileInfo(tmp.path()).canonicalFilePath(), nullptr, &cfg);
     EXPECT_TRUE(dlg.actionableFindings().isEmpty());
+}
+
+// ANTS-7260 — the check commands run as the dialog runs them: bash -c in
+// the project root, here with a stand-in tool on PATH that says it ran.
+namespace {
+struct FakeTool {
+    QTemporaryDir bin;
+    QByteArray oldPath = qgetenv("PATH");
+    FakeTool(const QString &name, const QString &script) {
+        const QString p = bin.path() + "/" + name;
+        writeFile(p, "#!/bin/sh\n" + script + "\n");
+        QFile::setPermissions(p, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        qputenv("PATH", bin.path().toUtf8() + ":" + oldPath);
+    }
+    ~FakeTool() { qputenv("PATH", oldPath); }
+};
+QString runCheck(const QString &root, const QString &command) {
+    QProcess p;
+    p.setWorkingDirectory(root);
+    p.setProcessChannelMode(QProcess::MergedChannels);
+    p.start("/bin/bash", {"-c", command});
+    if (!p.waitForFinished(10000)) return QStringLiteral("(timed out)");
+    return QString::fromUtf8(p.readAll());
+}
+}  // namespace
+
+TEST(AuditDialogV2, Ants7260SpotbugsWaitsForClassFiles) {
+    QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ASSERT_TRUE(writeFile(root + "/pom.xml", "<project/>"));
+    ASSERT_TRUE(writeFile(root + "/Foo.java", "class Foo {}"));
+    FakeTool tool("spotbugs", "echo SPOTBUGS-RAN");
+    Config cfg;
+    Dlg dlg(root, nullptr, &cfg);
+    const AuditCheck *c = dlg.checkFor("spotbugs");
+    ASSERT_NE(c, nullptr) << "no spotbugs check for a Java project";
+    const QString without = runCheck(root, c->command);
+    EXPECT_FALSE(without.contains("SPOTBUGS-RAN"))
+        << "spotbugs ran with no .class files: " << without.toStdString();
+    EXPECT_TRUE(without.contains("No compiled .class files found")) << without.toStdString();
+    ASSERT_TRUE(writeFile(root + "/Foo.class", "x"));
+    EXPECT_TRUE(runCheck(root, c->command).contains("SPOTBUGS-RAN"))
+        << "spotbugs did not run once a .class file exists";
+}
+
+TEST(AuditDialogV2, Ants7260ClazyFindsSourcesWithoutSrc) {
+    QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ASSERT_TRUE(writeFile(root + "/CMakeLists.txt",
+                          "find_package(Qt6 REQUIRED COMPONENTS Core)\n"));
+    ASSERT_TRUE(writeFile(root + "/lib/a.cpp", "int a() { return 0; }\n"));
+    ASSERT_TRUE(writeFile(root + "/build/compile_commands.json",
+        "[{\"directory\": \"" + root + "/build\", \"command\": \"c++ -c " + root
+        + "/lib/a.cpp\", \"file\": \"" + root + "/lib/a.cpp\"}]\n"));
+    FakeTool tool("clazy-standalone", "echo \"[clazy-args] $*\"");
+    Config cfg;
+    Dlg dlg(root, nullptr, &cfg);
+    const AuditCheck *c = dlg.checkFor("clazy");
+    ASSERT_NE(c, nullptr) << "no clazy check for a Qt project";
+    const QString out = runCheck(root, c->command);
+    EXPECT_TRUE(out.contains(root + "/lib/a.cpp"))
+        << "clazy was not given the project's sources: " << out.toStdString();
+
+    // A project with src/ still gives clazy its src/ files.
+    ASSERT_TRUE(writeFile(root + "/src/b.cpp", "int b() { return 0; }\n"));
+    const QString withSrc = runCheck(root, c->command);
+    EXPECT_TRUE(withSrc.contains("src/b.cpp")) << withSrc.toStdString();
+}
+
+TEST(AuditDialogV2, Ants7260OversizedAllowlistIsRefused) {
+    QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    const QString path = root + "/.audit_allowlist.json";
+    // Valid JSON, just over the 16 MiB every other audit state file is held to.
+    const QString big = "{\"allowlist\": [], \"pad\": \""
+        + QString(16 * 1024 * 1024 + 1, QLatin1Char('x')) + "\"}";
+    ASSERT_TRUE(writeFile(path, big));
+    const qint64 before = QFileInfo(path).size();
+    Config cfg;
+    Dlg dlg(root, nullptr, &cfg);
+    EXPECT_FALSE(dlg.appendAllowlistEntry(
+        mkFinding("r2", "src/a.cpp", 1, "m", "k"), QStringLiteral("why")))
+        << "an allowlist over the size cap was read whole";
+    EXPECT_EQ(QFileInfo(path).size(), before) << "the oversized allowlist was rewritten";
 }

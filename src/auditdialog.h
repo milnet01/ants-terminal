@@ -182,6 +182,12 @@ protected:
     //   (atomic QSaveFile) and reload, so the next runAudit() drops `f`.
     //   INV-13.
     bool appendAllowlistEntry(const Finding &f, const QString &reason);
+    // The registered check with this id, or null (tests read its command).
+    const AuditCheck *checkFor(const QString &id) const {
+        for (const AuditCheck &c : m_checks)
+            if (c.id == id) return &c;
+        return nullptr;
+    }
     // actionableFindings — currently-visible findings (same filter as the
     //   results pane) whose aiVerdict == TRUE_POSITIVE OR confidence is at
     //   least kActionableConfidence (auditdialog.cpp).

@@ -1127,9 +1127,9 @@ bool AuditDialog::appendAllowlistEntry(const Finding &f, const QString &reason) 
     if (!lock.acquired()) return false;
     QJsonObject rootObj;
     if (QFileInfo::exists(path)) {
-        QFile rf(path);
-        if (!rf.open(QIODevice::ReadOnly)) return false;
-        const QJsonDocument doc = QJsonDocument::fromJson(rf.readAll());
+        QByteArray bytes;   // ANTS-7260 — size-capped like every state file
+        if (!readAuditStateFile(path, &bytes)) return false;
+        const QJsonDocument doc = QJsonDocument::fromJson(bytes);
         if (!doc.isObject()) return false;
         rootObj = doc.object();
     }

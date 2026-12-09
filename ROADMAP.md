@@ -123847,7 +123847,7 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7258] **Fix mainwindow behaviour bugs: zoom clamp vs settings, update-dialog theme, auto-profile scope, bg-tasks dialog lifetime.**
+- ✅ [ANTS-7258] **Fix mainwindow behaviour bugs: zoom clamp vs settings, update-dialog theme, auto-profile scope, bg-tasks dialog lifetime.**
   Review type: Codebase.
   Area: mainwindow; problem type: behaviour bug.
   Findings:
@@ -123871,6 +123871,11 @@ Worked together from the fix sections above; pushed as one batch.
   How to prove: a feature test: Zoom In on font 40 stays 41 not 32 (red
   now); a test that a second tab matching an auto-profile gets its
   font/opacity; a test that closing BgTasks dialog destroys it.
+  Shipped 2026-12-09: zoom and Reset Zoom use Config font
+  bounds/default; update dialog takes m_currentTheme; auto-profile
+  remembered per terminal and cleared on no match. LD597 did not hold
+  (WA_DeleteOnClose set since 2026-04-25). Tests: mainwindow_state_sync
+  INV-6 to INV-8.
   **Layman:** Zooming snaps an unusual font size back into a narrow range, a dialog can show the wrong colours, a per-profile setting applies to only one tab, and one dialog may never be freed. Each is a small mismatch to correct.
   Kind: fix.
   Source: full-review-2026-12-03.
