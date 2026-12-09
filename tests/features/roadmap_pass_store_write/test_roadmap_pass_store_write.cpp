@@ -12,6 +12,8 @@
 #include "roadmapclock.h"
 #include "roadmapmigrate.h"
 #include "roadmapmigrateload.h"
+#include "roadmapmigrateverb.h"
+#include "roadmapparse.h"
 #include "roadmapstore.h"
 
 #include <gtest/gtest.h>
@@ -1135,4 +1137,52 @@ TEST(RoadmapPassStoreWrite, Ants6999NoteRetriedNextDayIsNotWrittenTwice) {
     EXPECT_TRUE(item->body.contains(QStringLiteral(
         "- **Progress** (2026-03-01): Checked on a second library.")))
         << item->body.toStdString();
+}
+
+// INV-18 — ANTS-7264. planPassText() plans with no id format; a re-import
+// (RoadmapMigrateVerb::run) plans with the project's declared one. The rows
+// agree only because the pass-headings path never reads the format: this pins
+// that, so a parser change that starts reading it fails here, not in a store.
+namespace {
+QString describe(const RoadmapMigrate::PlannedItem &it) {
+    QStringList links;
+    for (auto l = it.links.cbegin(); l != it.links.cend(); ++l)
+        links << l.key() + QLatin1Char('=') + l.value().join(QLatin1Char(','));
+    return QStringList{
+        it.id, it.idOrigin, it.status, it.headline, it.kind, it.source, it.layman,
+        it.body, it.lanes.join(QLatin1Char(',')), it.evidence.join(QLatin1Char(',')),
+        it.sectionSlug, QString::number(it.position),
+        QString::fromUtf8(QJsonDocument(it.extras).toJson(QJsonDocument::Compact)),
+        links.join(QLatin1Char(';')),
+        QString::fromUtf8(QJsonDocument(it.provenance).toJson(QJsonDocument::Compact)),
+        QString::number(it.idAllocationOwed), QString::number(it.idInferred),
+        QString::number(it.closed), QString::number(it.firstLine),
+        QString::number(it.lastLine)}.join(QLatin1Char('|'));
+}
+}  // namespace
+
+TEST(RoadmapPassStoreWrite, Ants7264PassPlanMatchesAPlanUnderTheDeclaredFormat) {
+    RoadmapParse::IdFormat fmt;
+    fmt.prefix  = QStringLiteral("PASS");
+    fmt.pattern = QStringLiteral("PASS-[0-9]+(?:-[0-9]+)*(?:-[A-Z])?");
+    const QString path = QStringLiteral("/nonexistent/ROADMAP.md");
+    for (const char *body : {kSeed, kDated, kRetro}) {
+        const QString md = QString::fromUtf8(body);
+        const auto preview = RoadmapMigrateVerb::planPassText(path, md);
+
+        RoadmapMigrate::Source src;
+        src.path     = path;
+        src.markdown = md;
+        src.format   = QStringLiteral("pass-headings");
+        RoadmapMigrate::Discovery disc;
+        disc.sources.append(src);
+        const auto declared = RoadmapMigrate::planFrom(disc, QString(), QString(), fmt);
+
+        ASSERT_FALSE(preview.items.isEmpty()) << body;
+        ASSERT_EQ(preview.items.size(), declared.items.size()) << body;
+        for (int i = 0; i < preview.items.size(); ++i)
+            EXPECT_EQ(describe(preview.items.at(i)).toStdString(),
+                      describe(declared.items.at(i)).toStdString());
+        EXPECT_EQ(preview.notes.size(), declared.notes.size()) << body;
+    }
 }

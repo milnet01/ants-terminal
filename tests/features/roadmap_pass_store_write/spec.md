@@ -112,6 +112,10 @@ and `op:"amend_body"` there still refuses.
   compare ignores the date its `- **Progress** (date):` opening carries
   (ANTS-6999).
   *Test:* `Ants6999NoteRetriedNextDayIsNotWrittenTwice`.
+- **INV-18** — `planPassText()`, which plans an append's block, plans the
+  same rows as a re-import that passes the project's declared id format: the
+  pass-headings path never reads the format (ANTS-7264).
+  *Test:* `Ants7264PassPlanMatchesAPlanUnderTheDeclaredFormat`.
 
 INV-1 to INV-4 fail against the pre-ANTS-5334 code; INV-8 to INV-12 fail
 against the pre-ANTS-5641 code; INV-14 to INV-17 fail against the code
