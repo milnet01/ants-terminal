@@ -104328,7 +104328,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7297] **Fix roadmap_query regex parsing, naming traps and the missing in-window shipped filter.**
+- ✅ [ANTS-7297] **Fix roadmap_query regex parsing, naming traps and the missing in-window shipped filter.**
   Review type: Codebase.
   Area: src/remotecontrol_roadmap_query*.cpp (Ants MCP); problem type:
   behaviour bug / naming.
@@ -104349,6 +104349,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   of an error; headline-only regex returns only headline matches; wontfix
   and body_match cases show the new behaviour. Each fails before the
   change.
+  Shipped in fe1be27ea and d0bb32287 (2026-12-09).
+  - MCP-21: the cause was the 200-character echo cap, applied before
+    matching. query and body_match are now matched whole; only the echo
+    is capped.
+  - MCP-22: query_headline_only:true matches headlines only.
+  - MCP-3: already done by ANTS-6903 (body_match says "Picks no rows").
+  - MCP-8: already there as shipped_since/shipped_until (ANTS-4715).
+  - MCP-4: no change. The docs that name wontfix describe the file
+    reader, correctly; ANTS-4977 section 5 keeps MCP synonyms out of
+    scope, and bad_status lists dropped among the accepted values.
+  Tests: roadmap_query_prose_no_id_warning.Ants7297LongQueryIsMatchedWhole,
+  roadmap_query_prose_no_id_warning.Ants7297QueryHeadlineOnly.
   **Layman:** The roadmap search tool has a few confusing or broken options: one search pattern is refused wrongly, one option name suggests it filters rows but does not, and a useful filter does not exist.
   Kind: fix.
   Source: full-review-2026-12-03.

@@ -370,6 +370,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **roadmap_query matches a long search pattern whole, and query_headline_only:true searches item titles without their bodies.** (ANTS-7297)
+
 - **Review Changes names the work in progress from a CHANGELOG whose file name git quotes, and reads every odd file name with one shared parser.** (ANTS-7294)
 
 - **changelog_log and changelog_query read release-heading dashes, dated topics, code blocks and a lower-case [unreleased] the same way.** (ANTS-7292)
