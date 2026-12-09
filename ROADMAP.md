@@ -104192,41 +104192,6 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- ✅ [ANTS-7282] **Fix blockquoted H1 titles, fold-in escaping, error texts and substring keywords in cold-eyes and indie-review.**
-  Review type: Codebase.
-  Area: cold-eyes and indie-review (coldeyesengine, coldeyesdialog,
-  indiereviewengine, indiereviewdispatcher); problem type: behaviour bug.
-  Findings:
-  - F408 + LD691 — src/coldeyesengine.cpp:257 — readDocFirstH1 strips only
-    spaces and tabs, so a "> # Title" line is never recognised; the header
-    at 241 says the same — fix: use MarkdownScan::stripBlockquote; fix the
-    comment
-  - LD612 — src/coldeyesengine.cpp:1181 — fold-in headline puts f.file
-    unescaped; a path with * or a newline breaks the roadmap bullet — fix:
-    escape in renderFoldInBullet — holds in part: the file sits outside the
-    bold markers, but it is still unescaped
-  - LD695 — src/indiereviewengine.cpp:139 — missing or non-array "lanes"
-    is reported as "no lane has a non-empty name" — fix: give a specific
-    reason
-  - LD696 — src/indiereviewdispatcher.cpp:330 — error text says
-    chars/token but the constant is kBytesPerToken (bytes) — fix: say bytes
-  - LD697 — src/coldeyesdialog.cpp:129 — spec ids other than the lane own
-    are split to a bare number that substring-matches ANTS-14350 etc. — fix:
-    keep whole ids (as ANTS-7009)
-  How to prove: Feature tests (blockquoted H1; path with * and newline;
-  missing lanes; keyword 1435 not matching ANTS-14350) fail before and
-  pass after.
-  Shipped in 3268d01c8: readDocFirstH1 strips a blockquote marker;
-  the fold-in headline escapes the cited file; a partition.json with
-  "lanes" missing or not an array says so; prompt_too_large says
-  bytes/token; laneKeywords keeps every spec id whole. Tests:
-  ColdEyesEngine.Ants7282*, ColdEyesDialog.Ants7282OtherSpecIdsStayWhole,
-  IndieReviewDispatch.Ants7282PromptTooLargeSaysBytesPerToken,
-  IndieReviewEngine.Ants4846OverrideRejectionIsNamed.
-  **Layman:** Several review tools mis-handle unusual titles or file names and give wrong error messages. Fixing them makes the reviews behave correctly.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
 - ✅ [ANTS-7283] **Make the debt-sweep QString-idiom rewrite skip comments.**
   Review type: Codebase.
   Area: debt sweep engine (debtsweepengine.cpp); problem type: behaviour
@@ -104240,31 +104205,6 @@ keeps the reviewer's remedy, which is a claim to check before building.
   in a // comment fails before (comment rewritten) and passes after.
   Shipped 2026-12-08 (458e12ac6).
   **Layman:** The auto-fix can rewrite text inside a code comment, which the scan itself ignores. Making them agree avoids changed comments.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- ✅ [ANTS-7284] **Fix the test-audit literal stripper and the pytest walk exclusions.**
-  Review type: Codebase.
-  Area: test audit and runners (testauditengine, testrunners); problem
-  type: behaviour bug.
-  Findings:
-  - F423 + LD698 — src/testauditengine.cpp:895-919 — in
-    stripCxxLiteralsAndComments the branch at 895-905 can never run, and a
-    raw string whose body ends in ) never closes, blanking later hits in the
-    file — fix: fix the delimiter match restart and remove the dead branch
-  - F421 + LD700 — src/testrunners.cpp:418-420 — three skip-directory
-    lists drifted; the pytest walk enters build-* and cmake-build-* so test
-    copies can be selected — fix: one shared exclusion predicate
-    (pathIsExcluded)
-  How to prove: Feature tests (raw string R"(f(x))" followed by a hit; a
-  pytest copy under build-x/) fail before and pass after.
-  Shipped in fa0e5d526: a ')' that breaks a partial raw-string delimiter
-  match restarts it, and the dead branch is gone; focused_test's pytest
-  walk uses TestAuditEngine::isExcludedDir. projectsettings isNoiseDir
-  (source-root pruning) is a different job and was left alone. Tests:
-  TestAuditBundle201926519.Ants7284RawStringEndingInParenCloses,
-  McpFocusedTest.Ants7284PytestWalkSkipsBuildTrees.
-  **Layman:** Two test-finding tools skip the wrong text or search copies of tests in build folders. Fixing them gives correct findings.
   Kind: fix.
   Source: full-review-2026-12-03.
 
@@ -104323,54 +104263,6 @@ keeps the reviewer's remedy, which is a claim to check before building.
   CodeOnly keeps its own close-within-five rule: it serves many
   languages and handles Rust lifetimes.
   **Layman:** The scanner mistakes the quote in some character literals for a number separator and then reads a brace as real code. This makes its results wrong for that code.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- ✅ [ANTS-7287] **Make token usage totals consistent and report an orphaned claim that fails to read.**
-  Review type: Codebase.
-  Area: tokenusageengine.cpp; problem type: behaviour bug.
-  Findings:
-  - LD714 — src/tokenusageengine.cpp:601-612 — Searched: none. — fix:
-    verify, then fix per the finding
-  - LD715 — src/tokenusageengine.cpp:581-583 — Searched: none. — fix:
-    verify, then fix per the finding
-  How to prove: a feature test: change the file between the first read and
-  the locked re-read, and fail an orphan read; totals disagree and skipped
-  is empty before the fix.
-  Shipped in f141f0542: a claimed snapshot is counted in all from the read
-  dead takes; an unreadable orphaned claim is named in skipped. Tests:
-  McpdUsageSnapshots.Ants7287UnreadableOrphanIsSkipped,
-  McpdUsageSnapshots.Ants7287ClaimedTotalsAgreeWithAll (a thread replaces
-  the json between the reads).
-  **Layman:** Token usage totals can disagree and one failed read goes unreported. Fixing both makes the numbers trustworthy.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- ✅ [ANTS-7288] **Align the two /model parsers and fix model-command leads (aliasFromModelId, TypedKey::Other backspace).**
-  Review type: Codebase.
-  Area: model switching (modelswitchledger, modelrecommender,
-  modelcommandtracker); problem type: behaviour bug.
-  Findings:
-  - F486 — src/modelswitchledger.cpp:262 — two parsers of "user ran /model
-    X" disagree: modelTierFromLocalCommand accepts any argument, this one
-    only three names — fix: share one parser
-  - LD716 — src/modelcommandtracker.h:45 — TypedKey::Other sets mismatchAt
-    = 0 for unknown line, then Backspace to len 0 clears it to -1, so typed
-    /mo counts as a fresh command — fix: keep unknown distinct from empty
-  - LD717 — src/modelswitchledger.cpp:247-254 — aliasFromModelId maps
-    every non-Haiku, non-Opus model to "sonnet", with no isTierFamily guard
-    (ANTS-6750) — fix: add the guard
-  How to prove: Unit tests: /model with an odd argument is parsed the same
-  in both paths; cursor-move then backspaces then "/mo" is not a fresh
-  command; an unknown model id is not mapped to sonnet. Each fails before
-  the fix.
-  Shipped in c1c677b09: ModelSwitchLedger::modelCommandArg is the one
-  /model argument rule, used by both readers; aliasFromModelId returns ""
-  for an unknown family and isTierFamily asks it; ModelCommandTracker
-  keeps an unknown line unknown through Backspace. Tests:
-  ModelSwitchLedger.Ants7288*, ModelSwitchLedger.AliasFromModelId,
-  UnarmedConfirm.Ants7288BackspaceKeepsAnUnknownLineUnknown.
-  **Layman:** The automatic model switcher may misread what the user typed or chose: two code paths read the /model command differently, and a backspace edge case can miscount.
   Kind: fix.
   Source: full-review-2026-12-03.
 
@@ -124111,6 +124003,116 @@ Worked together from the fix sections above; pushed as one batch.
   spec_conformance.Ants7281HintCountsRegexFencesThatRanNothing,
   FeatureCoverage.Ants7281TitleSkipsLeadingBlankAndComment.
   **Layman:** The spec checkers give a wrong hint, point at line 0, or miss a title in some documents. Fixing them makes their reports correct.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+### Batch 8 — review-tool, test-runner, token usage and model-switch bugs (2026-12-09)
+
+- ✅ [ANTS-7282] **Fix blockquoted H1 titles, fold-in escaping, error texts and substring keywords in cold-eyes and indie-review.**
+  Review type: Codebase.
+  Area: cold-eyes and indie-review (coldeyesengine, coldeyesdialog,
+  indiereviewengine, indiereviewdispatcher); problem type: behaviour bug.
+  Findings:
+  - F408 + LD691 — src/coldeyesengine.cpp:257 — readDocFirstH1 strips only
+    spaces and tabs, so a "> # Title" line is never recognised; the header
+    at 241 says the same — fix: use MarkdownScan::stripBlockquote; fix the
+    comment
+  - LD612 — src/coldeyesengine.cpp:1181 — fold-in headline puts f.file
+    unescaped; a path with * or a newline breaks the roadmap bullet — fix:
+    escape in renderFoldInBullet — holds in part: the file sits outside the
+    bold markers, but it is still unescaped
+  - LD695 — src/indiereviewengine.cpp:139 — missing or non-array "lanes"
+    is reported as "no lane has a non-empty name" — fix: give a specific
+    reason
+  - LD696 — src/indiereviewdispatcher.cpp:330 — error text says
+    chars/token but the constant is kBytesPerToken (bytes) — fix: say bytes
+  - LD697 — src/coldeyesdialog.cpp:129 — spec ids other than the lane own
+    are split to a bare number that substring-matches ANTS-14350 etc. — fix:
+    keep whole ids (as ANTS-7009)
+  How to prove: Feature tests (blockquoted H1; path with * and newline;
+  missing lanes; keyword 1435 not matching ANTS-14350) fail before and
+  pass after.
+  Shipped in 3268d01c8: readDocFirstH1 strips a blockquote marker;
+  the fold-in headline escapes the cited file; a partition.json with
+  "lanes" missing or not an array says so; prompt_too_large says
+  bytes/token; laneKeywords keeps every spec id whole. Tests:
+  ColdEyesEngine.Ants7282*, ColdEyesDialog.Ants7282OtherSpecIdsStayWhole,
+  IndieReviewDispatch.Ants7282PromptTooLargeSaysBytesPerToken,
+  IndieReviewEngine.Ants4846OverrideRejectionIsNamed.
+  **Layman:** Several review tools mis-handle unusual titles or file names and give wrong error messages. Fixing them makes the reviews behave correctly.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- ✅ [ANTS-7284] **Fix the test-audit literal stripper and the pytest walk exclusions.**
+  Review type: Codebase.
+  Area: test audit and runners (testauditengine, testrunners); problem
+  type: behaviour bug.
+  Findings:
+  - F423 + LD698 — src/testauditengine.cpp:895-919 — in
+    stripCxxLiteralsAndComments the branch at 895-905 can never run, and a
+    raw string whose body ends in ) never closes, blanking later hits in the
+    file — fix: fix the delimiter match restart and remove the dead branch
+  - F421 + LD700 — src/testrunners.cpp:418-420 — three skip-directory
+    lists drifted; the pytest walk enters build-* and cmake-build-* so test
+    copies can be selected — fix: one shared exclusion predicate
+    (pathIsExcluded)
+  How to prove: Feature tests (raw string R"(f(x))" followed by a hit; a
+  pytest copy under build-x/) fail before and pass after.
+  Shipped in fa0e5d526: a ')' that breaks a partial raw-string delimiter
+  match restarts it, and the dead branch is gone; focused_test's pytest
+  walk uses TestAuditEngine::isExcludedDir. projectsettings isNoiseDir
+  (source-root pruning) is a different job and was left alone. Tests:
+  TestAuditBundle201926519.Ants7284RawStringEndingInParenCloses,
+  McpFocusedTest.Ants7284PytestWalkSkipsBuildTrees.
+  **Layman:** Two test-finding tools skip the wrong text or search copies of tests in build folders. Fixing them gives correct findings.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- ✅ [ANTS-7287] **Make token usage totals consistent and report an orphaned claim that fails to read.**
+  Review type: Codebase.
+  Area: tokenusageengine.cpp; problem type: behaviour bug.
+  Findings:
+  - LD714 — src/tokenusageengine.cpp:601-612 — Searched: none. — fix:
+    verify, then fix per the finding
+  - LD715 — src/tokenusageengine.cpp:581-583 — Searched: none. — fix:
+    verify, then fix per the finding
+  How to prove: a feature test: change the file between the first read and
+  the locked re-read, and fail an orphan read; totals disagree and skipped
+  is empty before the fix.
+  Shipped in f141f0542: a claimed snapshot is counted in all from the read
+  dead takes; an unreadable orphaned claim is named in skipped. Tests:
+  McpdUsageSnapshots.Ants7287UnreadableOrphanIsSkipped,
+  McpdUsageSnapshots.Ants7287ClaimedTotalsAgreeWithAll (a thread replaces
+  the json between the reads).
+  **Layman:** Token usage totals can disagree and one failed read goes unreported. Fixing both makes the numbers trustworthy.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- ✅ [ANTS-7288] **Align the two /model parsers and fix model-command leads (aliasFromModelId, TypedKey::Other backspace).**
+  Review type: Codebase.
+  Area: model switching (modelswitchledger, modelrecommender,
+  modelcommandtracker); problem type: behaviour bug.
+  Findings:
+  - F486 — src/modelswitchledger.cpp:262 — two parsers of "user ran /model
+    X" disagree: modelTierFromLocalCommand accepts any argument, this one
+    only three names — fix: share one parser
+  - LD716 — src/modelcommandtracker.h:45 — TypedKey::Other sets mismatchAt
+    = 0 for unknown line, then Backspace to len 0 clears it to -1, so typed
+    /mo counts as a fresh command — fix: keep unknown distinct from empty
+  - LD717 — src/modelswitchledger.cpp:247-254 — aliasFromModelId maps
+    every non-Haiku, non-Opus model to "sonnet", with no isTierFamily guard
+    (ANTS-6750) — fix: add the guard
+  How to prove: Unit tests: /model with an odd argument is parsed the same
+  in both paths; cursor-move then backspaces then "/mo" is not a fresh
+  command; an unknown model id is not mapped to sonnet. Each fails before
+  the fix.
+  Shipped in c1c677b09: ModelSwitchLedger::modelCommandArg is the one
+  /model argument rule, used by both readers; aliasFromModelId returns ""
+  for an unknown family and isTierFamily asks it; ModelCommandTracker
+  keeps an unknown line unknown through Backspace. Tests:
+  ModelSwitchLedger.Ants7288*, ModelSwitchLedger.AliasFromModelId,
+  UnarmedConfirm.Ants7288BackspaceKeepsAnUnknownLineUnknown.
+  **Layman:** The automatic model switcher may misread what the user typed or chose: two code paths read the /model command differently, and a backspace edge case can miscount.
   Kind: fix.
   Source: full-review-2026-12-03.
 
