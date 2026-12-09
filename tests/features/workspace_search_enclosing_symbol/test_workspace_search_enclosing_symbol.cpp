@@ -259,3 +259,26 @@ TEST(WorkspaceSearchEnclosing, Ants4901KeysAbsentWhenNotRequested) {
     EXPECT_FALSE(env.contains(QStringLiteral("enclosing_annotated")));
     EXPECT_FALSE(env.contains(QStringLiteral("enclosing_symbol_unavailable")));
 }
+
+// ANTS-7276 — FileOutline keeps at most kMaxSymbolsCap symbols. A match past
+// the last kept one may sit in a dropped symbol, so it gets no enclosing
+// name rather than the last kept symbol's.
+TEST(WorkspaceSearchEnclosing, Ants7276MatchPastTheOutlineCapIsNotMisattributed) {
+    if (QStandardPaths::findExecutable(QStringLiteral("rg")).isEmpty())
+        GTEST_SKIP() << "ripgrep not installed";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QByteArray src;
+    for (int i = 0; i < 1000; ++i)
+        src += "void f" + QByteArray::number(i) + "() {}\n";
+    src += "void past_the_cap() { int marker_token = 0; }\n";
+    ASSERT_TRUE(writeSrc(QDir(tmp.path()).filePath(QStringLiteral("big.cpp")), src));
+
+    const QJsonObject env = searchTree(tmp, /*enclosing=*/true);
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(env).toJson().toStdString();
+    const QJsonArray matches = env.value(QStringLiteral("matches")).toArray();
+    ASSERT_EQ(matches.size(), 1) << QJsonDocument(env).toJson().toStdString();
+    EXPECT_FALSE(matches.at(0).toObject().contains(QStringLiteral("enclosing")))
+        << QJsonDocument(env).toJson().toStdString();
+}

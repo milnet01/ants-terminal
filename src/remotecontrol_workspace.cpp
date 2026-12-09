@@ -1732,9 +1732,8 @@ struct OutlineCache {
             : rootCanonical + QLatin1Char('/') + relFile;
         const QJsonObject outline = FileOutline::compute(
             absPath, FileOutline::Mode::Auto,
-            /*includeDocComment=*/false, /*maxSymbols=*/2000);
-        if (outline.value("ok").toBool())
-            syms = outline.value("symbols").toArray();
+            /*includeDocComment=*/false, FileOutline::kMaxSymbolsCap);
+        syms = RemoteControl::enclosingSymbols(outline);   // ANTS-7276
         // The language, not the symbol count, decides "unavailable": an
         // outlined file that happens to declare nothing is a different
         // fact from one this verb cannot outline at all.

@@ -473,6 +473,25 @@ public:
         return best;
     }
 
+    // ANTS-7276 — the symbols[] enclosingSymbolForLine reads, from one
+    // FileOutline::compute reply. The outline keeps at most kMaxSymbolsCap
+    // symbols; when it dropped some, a line past the last kept symbol may sit
+    // in a dropped one. An empty-named marker one line after the last kept
+    // symbol ends attribution there, so such a line gets no name rather than
+    // the last kept symbol's.
+    static inline QJsonArray enclosingSymbols(const QJsonObject &outline) {
+        if (!outline.value(QStringLiteral("ok")).toBool()) return {};
+        QJsonArray syms = outline.value(QStringLiteral("symbols")).toArray();
+        if (outline.value(QStringLiteral("truncated")).toBool() && !syms.isEmpty()) {
+            int last = 0;
+            for (const auto &sv : std::as_const(syms))
+                last = std::max(last, sv.toObject().value(QStringLiteral("line")).toInt());
+            syms.append(QJsonObject{{QStringLiteral("line"), last + 1},
+                                    {QStringLiteral("name"), QString()}});
+        }
+        return syms;
+    }
+
     // ANTS-1347 — path-side byte hygiene for the `cwd` field on
     // `launch` and `new-tab`. Reject-not-strip semantics: silently
     // mutating a path would change its identity and mislead the
