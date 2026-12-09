@@ -413,6 +413,23 @@ QStringList tableCells(const QString &line) {
     return cells;
 }
 
+QVector<QPair<int, int>> tableCellSpans(const QString &line) {
+    QVector<QPair<int, int>> cells;
+    int start = -1;                       // set by the first unescaped pipe
+    for (int i = 0; i < line.size(); ++i) {
+        if (line.at(i) == QLatin1Char('\\') && i + 1 < line.size() &&
+            line.at(i + 1) == QLatin1Char('|')) { ++i; continue; }   // as tableCells
+        if (line.at(i) != QLatin1Char('|')) continue;
+        if (start >= 0) cells.append({start, i});
+        start = i + 1;
+    }
+    // GFM lets a row omit its trailing pipe; that tail is still a cell.
+    if (start >= 0 && start < line.size() &&
+        !line.mid(start).trimmed().isEmpty())
+        cells.append({start, line.size()});
+    return cells;
+}
+
 bool isTableDelimiterRow(const QString &line) {
     static const QRegularExpression re(
         QStringLiteral(R"(^\|?[\s:|-]*-[\s:|-]*\|?$)"));

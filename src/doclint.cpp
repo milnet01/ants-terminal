@@ -696,7 +696,16 @@ Result run(const QStringList &relDocs, const Options &opts) {
             continue;
         }
 
+        // A CRLF document is patched as DocIntegrity::check reads it, `\r`
+        // chopped (ANTS-6634), and written back CRLF, so an inserted line gets
+        // the ending its neighbours have. A mixed one is left as read.
+        const bool crlf = text.count(QLatin1String("\r\n")) == text.count(QLatin1Char('\n'))
+                          && text.contains(QLatin1Char('\n'));
         QStringList lines = text.split(QLatin1Char('\n'));
+        // The last piece ends no line, so a `\r` on it is content.
+        if (crlf)
+            for (qsizetype k = 0; k + 1 < lines.size(); ++k)
+                if (lines[k].endsWith(QLatin1Char('\r'))) lines[k].chop(1);
         QString     reason;
         if (!patchTocRegion(lines, gaps, &reason)) {
             r.fixErrors.append({rel, reason});
@@ -712,7 +721,8 @@ Result run(const QStringList &relDocs, const Options &opts) {
         if (!opts.dryRun) {
             QSaveFile sf(abs);
             if (sf.open(QIODevice::WriteOnly)) {
-                const QByteArray bytes = lines.join(QLatin1Char('\n')).toUtf8();
+                const QByteArray bytes =
+                    lines.join(crlf ? QStringLiteral("\r\n") : QStringLiteral("\n")).toUtf8();
                 if (sf.write(bytes) == bytes.size() && sf.commit()) {
                     fsyncParentDir(abs);
                     wrote = true;

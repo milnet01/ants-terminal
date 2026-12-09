@@ -618,3 +618,17 @@ TEST(MarkdownScan, QuoteSpansPairByOpeningMark) {
     EXPECT_EQ(MarkdownScan::foldQuotedText(QStringLiteral("> a  b\n>  c > d")),
               QStringLiteral("a b c > d"));
 }
+
+// ANTS-7280 — tableCellSpans and tableCells read one row as the same cells,
+// so doc_citations cannot place a cell boundary where table_columns does not.
+// Only `\|` escapes a pipe: in `\\|` the second backslash escapes it.
+TEST(MarkdownScan, Ants7280CellSpansAreTableCells) {
+    for (const char *row : {"| a | b |", "| a \\| b | c |", "| a \\\\| b | c |",
+                            "| a | b", "| a | |", "| a \\|", "| \\x | y |"}) {
+        const QString line = QString::fromLatin1(row);
+        QStringList fromSpans;
+        for (const auto &[start, end] : MarkdownScan::tableCellSpans(line))
+            fromSpans << line.mid(start, end - start).trimmed();
+        EXPECT_EQ(fromSpans, MarkdownScan::tableCells(line)) << row;
+    }
+}

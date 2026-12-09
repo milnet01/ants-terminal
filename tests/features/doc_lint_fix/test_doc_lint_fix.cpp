@@ -713,3 +713,20 @@ TEST(DocLintFix, Inv16DryRunRequiresFix) {
     EXPECT_TRUE(src.contains(QStringLiteral("dry_run requires fix:true")))
         << "the refusal no longer says which pair was wrong";
 }
+
+// ANTS-7280 — a CRLF document is repaired as DocIntegrity reads it, `\r`
+// chopped, and written back with CRLF on every line, the inserted one too.
+TEST(DocLintFix, Ants7280CrlfDocumentStaysCrlf) {
+    Tree t;
+    QString crlf = kSimple;
+    crlf.replace(QLatin1Char('\n'), QLatin1String("\r\n"));
+    t.write(QStringLiteral("docs/crlf.md"), crlf);
+
+    const DocLint::Result r =
+        DocLint::run({QStringLiteral("docs/crlf.md")}, optsFor(t, /*fix=*/true));
+    ASSERT_EQ(1, r.filesWritten) << renderResult(r);
+    const QString after = t.read(QStringLiteral("docs/crlf.md"));
+    EXPECT_TRUE(after.contains(QStringLiteral("- [Beta](#beta)\r\n"))) << after.toStdString();
+    EXPECT_EQ(after.count(QLatin1Char('\n')), after.count(QLatin1String("\r\n")))
+        << "a line lost its \\r";
+}

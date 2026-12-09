@@ -20,6 +20,7 @@
 #pragma once
 
 #include <QChar>
+#include <QPair>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -259,6 +260,11 @@ QString stripBlockquote(const QString &trimmedLine, int *depth = nullptr);
 // that wants the literal pipe unescapes it. One splitter, so the spec engines
 // cannot disagree about how many columns a row has.
 QStringList tableCells(const QString &line);
+
+// ANTS-7280 — the same cells as [start, end) offsets into `line`, for a
+// reader that must know where in the row a match fell (doc_citations). A row
+// with no leading pipe has none. Same escape rule as tableCells.
+QVector<QPair<int, int>> tableCellSpans(const QString &line);
 
 // ANTS-6613 — a GFM delimiter row: starts with `|`, holds only pipes, dashes,
 // colons and whitespace, and at least one dash. An empty cell is allowed.
