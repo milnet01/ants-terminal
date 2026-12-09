@@ -249,6 +249,8 @@ with `--agent` carries only `agent_type` and is told (ANTS-7895).
 The request to `ants-mcpd` is valid JSON for a path holding a tab, and ten
 PostToolUse calls at once give one notice: one checks at a time and the
 others skip. The second test runs five rounds (ANTS-7897).
+At SessionStart it deletes state files idle over a week and keeps a recent
+session's; the pre-compact hook does the same for its snapshots (ANTS-7898).
 
 ANTS-6156: the `session_id` passes `ants_validate_session_id` (INV-2), the
 same check the other hooks use. An id with an underscore is announced and

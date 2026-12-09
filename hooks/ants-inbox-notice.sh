@@ -67,6 +67,7 @@ if [ "$event" = "PostToolUse" ]; then
     if command -v flock >/dev/null 2>&1; then
         exec {lock_fd}>>"$state.lock" 2>/dev/null || exit 0
         flock -n "$lock_fd" 2>/dev/null || exit 0
+        touch "$state.lock" 2>/dev/null   # in use: SessionStart's prune keeps it
     fi
     interval="${ANTS_INBOX_INTERVAL:-30}"
     if [ -f "$state.checked" ]; then
@@ -75,6 +76,12 @@ if [ "$event" = "PostToolUse" ]; then
         [ $((now - last)) -lt "$interval" ] && exit 0
     fi
     mkdir -p "$state_dir" 2>/dev/null && : > "$state.checked" 2>/dev/null
+fi
+
+# ANTS-7898 — one set of state files per session; at SessionStart, drop
+# those idle a week, as the grep-nudge stamps are (_common.sh, ANTS-6519).
+if [ "$event" = "SessionStart" ] && [ -n "$state" ]; then
+    find "$state_dir" -maxdepth 1 -type f -mtime +7 -delete 2>/dev/null || true
 fi
 
 mcpd="${ANTS_MCPD:-}"

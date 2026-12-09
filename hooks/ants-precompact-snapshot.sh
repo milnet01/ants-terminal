@@ -33,6 +33,9 @@ transcript="$(printf '%s' "$payload" | jq -r '.transcript_path // empty' 2>/dev/
 
 cache_dir="${HOME}/.cache/ants-terminal"
 mkdir -p "$cache_dir" 2>/dev/null || exit 0
+# ANTS-7898 — one snapshot per session; drop those idle a week, as the
+# grep-nudge stamps are (_common.sh, ANTS-6519).
+find "$cache_dir" -maxdepth 1 -type f -name 'precompact_*.json' -mtime +7 -delete 2>/dev/null || true
 
 # `sid` already matches `^[a-zA-Z0-9_-]{1,64}$` (INV-2) so it's safe
 # to interpolate into the path.

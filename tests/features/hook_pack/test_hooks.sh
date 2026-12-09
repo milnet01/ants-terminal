@@ -857,6 +857,17 @@ if command -v jq >/dev/null 2>&1; then
     else
         fail "TL-11 precompact snapshot lost its todos: $(cat "$snap" 2>/dev/null)"
     fi
+    # ANTS-7898 — a snapshot idle over a week is removed; a recent one stays.
+    touch -d "8 days ago" "$tl11/.cache/ants-terminal/precompact_oldsid.json"
+    touch "$tl11/.cache/ants-terminal/precompact_newsid.json"
+    (cd "$REPO_ROOT" && printf '{"session_id":"tl11sid","transcript_path":"%s"}' "$tl11/t.jsonl" \
+        | HOME="$tl11" timeout 5 bash "$HOOKS_DIR/ants-precompact-snapshot.sh" >/dev/null 2>&1)
+    if [ ! -e "$tl11/.cache/ants-terminal/precompact_oldsid.json" ] \
+       && [ -e "$tl11/.cache/ants-terminal/precompact_newsid.json" ]; then
+        pass "ANTS-7898 precompact drops a week-old snapshot, keeps a recent one"
+    else
+        fail "ANTS-7898 precompact pruning: $(ls "$tl11/.cache/ants-terminal")"
+    fi
     rm -rf "$tl11"
 else
     skip "TL-11 precompact (jq not available)"
@@ -1064,6 +1075,19 @@ STUB
             pass "ANTS-7897 ten parallel tool calls give one notice (5 rounds)"
         else
             fail "ANTS-7897 ten parallel tool calls: $par_bad"
+        fi
+        # ANTS-7898 — SessionStart removes another session's files idle over a
+        # week, and keeps a recent session's.
+        ib_state="$ib_tmp/run/ants-inbox"
+        for f in olds olds.checked olds.lock; do touch -d "8 days ago" "$ib_state/$f"; done
+        touch "$ib_state/news" "$ib_state/news.checked"
+        (cd "$ib_tmp" && printf '%s\n' '{"hook_event_name":"SessionStart","session_id":"s7898"}' \
+            | ANTS_MCPD="$stub" STUB_REPLY='{"ok":true,"unacked_count":0}' \
+              XDG_RUNTIME_DIR="$ib_tmp/run" HOME="$ib_tmp" timeout 5 bash "$INBOX" >/dev/null)
+        if [ -z "$(find "$ib_state" -name 'olds*')" ] && [ -e "$ib_state/news" ] && [ -e "$ib_state/news.checked" ]; then
+            pass "ANTS-7898 inbox drops a week-idle session's files, keeps a recent one"
+        else
+            fail "ANTS-7898 inbox pruning: $(ls "$ib_state")"
         fi
         # A main session started with --agent carries agent_type, no agent_id.
         rm -f "$ib_tmp/run/ants-inbox/s7895"   # forget the count just announced
