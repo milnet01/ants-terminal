@@ -104412,7 +104412,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7299] **Make roadmap_query and changelog results say when they are cut short and let callers page on.**
+- ✅ [ANTS-7299] **Make roadmap_query and changelog results say when they are cut short and let callers page on.**
   Review type: Codebase.
   Area: src/remotecontrol_roadmap_query*.cpp (Ants MCP); problem type:
   behaviour bug (silent truncation).
@@ -104430,6 +104430,19 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: ants-mcpd --call tests against a fixture store: each case
   shows the truncated flag missing before the fix and present, with
   next_offset that completes the set, after.
+  Resolved (2026-12-09): all four findings already hold; checked live
+  through build/ants-mcpd --call, no code change.
+  - MCP-1: regex query with limit 500 returned count 6 of total 664 with
+    truncated:true and next_offset:6; a status-array list, 64 of 1255,
+    the same.
+  - MCP-2: a count:0 reply carries bullets:[] (changelog_query: entries:[]).
+  - MCP-6: mode:"ledger" over 800 commits reports commits_checked:500 and
+    commits_truncated:true; range pages it.
+  - MCP-7: an ids fetch of 40 with bodies reports bodies_shrunk_to_fit,
+    shrink_reason and ids_per_call:5, with every bullet in the spill.
+  - changelog_query: limit 5 gives truncated:true and next_offset:5.
+  Release note (2026-12-09): no CHANGELOG entry; the behaviour shipped
+  under earlier ids.
   **Layman:** When the roadmap tool returns only part of the answer it does not say so, so callers think they have everything. It should say when more is left and let the caller continue.
   Kind: fix.
   Source: full-review-2026-12-03.
