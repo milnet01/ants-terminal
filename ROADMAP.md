@@ -123827,7 +123827,7 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7254] **Make amend_body, set_body and amend_headline match flip on store-served pass-headings: find store-only ids and guard concurrent edits.**
+- ✅ [ANTS-7254] **Make amend_body, set_body and amend_headline match flip on store-served pass-headings: find store-only ids and guard concurrent edits.**
   Review type: Codebase.
   Area: roadmap_log amend ops (remotecontrol_roadmap_log.cpp); problem
   type: behaviour bug.
@@ -123847,11 +123847,15 @@ Worked together from the fix sections above; pushed as one batch.
   it before the fix and refuse with item_changed after; a pass-headings
   project with a store-only id shows amend_body bullet_not_found before
   and success after.
+  Shipped 2026-12-09: one store-first pass locate for every store write;
+  set_body and amend_headline check rlItemUnchanged (now also headline).
+  Tests: roadmap_log_annotate_batch INV-10, INV-11;
+  roadmap_log_review_fixes INV-17.
   **Layman:** Editing a roadmap item can refuse items that another command can edit, and can overwrite another session's change made a moment earlier. This makes the edit commands consistent and safe.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7255] **Make speclog follow loop-log pointers for every row shape and heading, and handle repeated Loop log headings.**
+- ✅ [ANTS-7255] **Make speclog follow loop-log pointers for every row shape and heading, and handle repeated Loop log headings.**
   Review type: Codebase.
   Area: speclog (speclog.cpp); problem type: behaviour bug (drifted shape
   rules).
@@ -123869,11 +123873,14 @@ Worked together from the fix sections above; pushed as one batch.
   How to prove: A feature test with a paragraph-row log that links one .md
   file, a spec with a plain Loop log pointer, and a spec with two Loop log
   headings: each fails before and passes after.
+  Shipped 2026-12-09: one loop-log heading rule and one set of row-shape
+  checks for appendLoop and loopLogPointer; a repeated plain Loop log
+  heading refuses. Tests: mcp_spec_log T24, T25.
   **Layman:** When a spec keeps its log in another file, the tool sometimes writes to the wrong file or opens a stray third log. Fixing it keeps logs where they belong.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7256] **Fix shell resolution for non-absolute shells and the vtstream reset timing and paste-backlog claims.**
+- ✅ [ANTS-7256] **Fix shell resolution for non-absolute shells and the vtstream reset timing and paste-backlog claims.**
   Review type: Codebase.
   Area: ptyhandler, vtstream; problem type: behaviour bug.
   Findings:
@@ -123894,6 +123901,10 @@ Worked together from the fix sections above; pushed as one batch.
   execs it (fails with 127 before); feed a mid-sequence reset then a
   prompt read and check the dim state at the prompt; paste 5 MiB twice and
   check the second is not silently dropped (or the comment says so).
+  Shipped 2026-12-09: bare shell names resolved on PATH; an owed reset
+  fed as soon as the parser reaches ground; writePaste comment
+  corrected. Tests: pty_foreground_attr_reset INV-11, pty_child_env
+  INV-4.
   **Layman:** Two small input bugs: a shell set as just a name such as zsh does not start, and a prompt can show dim after a reset arrives late. Fixing them makes tabs open and render as expected.
   Kind: fix.
   Source: full-review-2026-12-03.
