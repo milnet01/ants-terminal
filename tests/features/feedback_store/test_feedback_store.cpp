@@ -571,3 +571,31 @@ TEST(FeedbackStore, Ants7263UpdateOfUnknownReporterIsRefused) {
         << "an update of a reporter that does not exist reported success";
     EXPECT_TRUE(err.contains(QStringLiteral("no feedback reporter 424242"))) << err.toStdString();
 }
+
+// ANTS-7293 — a read that cannot open the file refuses read_failed, as a
+// write does (Ants6624UnreadableFileIsNotDrift), rather than calling it drift.
+TEST(FeedbackStore, Ants7293UnreadableFileLoadRefusesAsWriteDoes) {
+    QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
+    RoadmapStore store(dir.path() + "/s.sqlite");
+    ASSERT_TRUE(store.open());
+    const QString p = copyIn(dir, "corpus_mixed.md");
+    ASSERT_FALSE(p.isEmpty());
+    ASSERT_TRUE(FeedbackStore::load(store, p).imported);
+    ASSERT_TRUE(QFile::setPermissions(p, QFileDevice::Permissions()));
+    if (QFile f(p); f.open(QIODevice::ReadOnly))
+        GTEST_SKIP() << "a mode-0 file is still readable here (running as root?)";
+    const FeedbackStore::Result r = FeedbackStore::load(store, p);
+    QFile::setPermissions(p, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    EXPECT_EQ(r.code, QStringLiteral("read_failed")) << r.message.toStdString();
+    EXPECT_FALSE(r.drift);
+}
+
+// ANTS-7293 — the format marker inside a code block is quoted text, not the
+// file's marker; one after the block still counts.
+TEST(FeedbackStore, Ants7293MarkerInACodeBlockIsNotTheFilesMarker) {
+    const QString quoted = QStringLiteral(
+        "# Feedback\n\n```\n<!-- ants-mcp-feedback: 2 -->\n```\n");
+    EXPECT_LT(FeedbackFile::markerVersion(quoted), 2);
+    EXPECT_EQ(FeedbackFile::markerVersion(
+                  quoted + QStringLiteral("<!-- ants-mcp-feedback: 2 -->\n")), 2);
+}

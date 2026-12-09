@@ -212,8 +212,10 @@ QStringList splitTrackingRow(const QString &row) {
 
 int markerVersion(const QString &content) {
     const QStringList lines = content.split(QLatin1Char('\n'));
-    for (const QString &line : lines) {
-        const auto m = markerRe().match(line);
+    const QVector<bool> fenced = fencedLines(lines);  // ANTS-7293 — a quoted marker
+    for (int i = 0; i < lines.size(); ++i) {
+        if (fenced.at(i)) continue;
+        const auto m = markerRe().match(lines.at(i));
         if (m.hasMatch())
             return m.captured(1).isEmpty() ? 0 : m.captured(1).toInt();
     }

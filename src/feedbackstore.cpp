@@ -125,12 +125,6 @@ bool writeExport(const QString &path, const QString &text) {
     return true;
 }
 
-bool fileDrifted(const QString &path, const QString &exportSha) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return true;
-    return sha256Hex(f.readAll()) != exportSha;
-}
-
 Result driftRefusal(const QString &filePath) {
     return refusal(QStringLiteral("export_drift"),
                    QStringLiteral("\"%1\" was edited outside the feedback verbs, "
@@ -140,8 +134,8 @@ Result driftRefusal(const QString &filePath) {
                                   "the file keeps the store's.").arg(filePath));
 }
 
-// ANTS-6624 — the write path's drift check. A file it cannot open is refused
-// as unreadable, not as an outside edit.
+// ANTS-6624 — the drift check. A file it cannot open is refused as
+// unreadable, not as an outside edit; load and write both use it (ANTS-7293).
 Result driftCheck(const QString &filePath, const QString &exportSha) {
     QFile f(filePath);
     if (!f.open(QIODevice::ReadOnly))
@@ -203,8 +197,11 @@ Result load(RoadmapStore &store, const QString &filePath) {
     out.found   = true;
     out.content = row->content;
     out.reporterId = row->reporterId;
-    out.drift   = QFileInfo::exists(filePath)
-                  && fileDrifted(filePath, row->exportSha256);
+    if (QFileInfo::exists(filePath)) {
+        const Result d = driftCheck(filePath, row->exportSha256);
+        if (d.code == QLatin1String("read_failed")) return d;
+        out.drift = !d.code.isEmpty();
+    }
     return out;
 }
 
