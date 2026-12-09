@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7902 -->
+<!-- ants-roadmap-id-high-water: ANTS=7903 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -124006,13 +124006,22 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7902] **Name the real roadmap file and only open locator routes in the batch roadmap_log replies.**
+- ✅ [ANTS-7902] **Name the real roadmap file and only open locator routes in the batch roadmap_log replies.**
   Found while fixing ANTS-7272, which covered the single-item ops only.
   - src/remotecontrol_roadmap_log_batch.cpp still writes a hard-coded "ROADMAP.md" as `file` in its replies, so a project whose roadmap is `roadmap.md` is told about a file it does not have.
   - Its batch ambiguous-match message still says "narrow with id" even when the id was the locator; the single-item ops now use rlNarrowAdvice.
   Fix: use QFileInfo(roadmapPath).fileName() and rlNarrowAdvice there too.
   How to prove: a lowercase roadmap.md fixture through append_batch and flip_batch; an ambiguous id in a batch.
+  Shipped in d3d38b090 (2026-12-09).
   **Layman:** Batch roadmap commands can name the wrong file and give advice that cannot work. This brings them in line with the single-item commands.
+  Kind: fix.
+  Source: in-session-2026-12-09.
+
+- 📋 [ANTS-7903] **RoadmapDialogRebuildCost.RecentCommitsDoNotBlock aborted once under the full suite.**
+  Found while running the full suite for ANTS-7902 (2026-12-09): "Subprocess aborted" in test_dialogs at -j4 under quiet-machine; it passed 3 of 3 alone. The crash text was lost because the run kept only its last 25 lines.
+  First step: rerun the test_dialogs bundle under load with full output and read the abort message. Suspect the in-flight `git log` process the test waits on (spinUntil).
+  How to prove: a loop of the test under load that aborted before and passes after.
+  **Layman:** One roadmap-window test crashed once while every test ran at the same time, then passed when run alone. Find why and make it steady.
   Kind: fix.
   Source: in-session-2026-12-09.
 
