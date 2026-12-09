@@ -104192,110 +104192,6 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7278] **Make GitHub remote and workflow-file detection agree across status bar, ci_report and dependency inventory.**
-  Review type: Codebase.
-  Area: gitorigin.h, remotecontrol_ci.cpp, dependencyinventory.cpp;
-  problem type: behaviour bug and duplicated logic.
-  Findings:
-  - LD673 — src/gitorigin.h:17 — `githubSlugOf` returns empty for
-    `ssh://git@github.com/o/n` and for a trailing `/`. So the status-bar
-    badge and `session_message op:"projects"` show no GitHub repo for re —
-    fix: verify, then fix per the finding
-  - LD675 — src/remotecontrol_ci.cpp:84 — the `githubSlug` regex
-    `github\.com[:/]` is not anchored to the host, so a remote on e.g.
-    `notgithub.com/o/n` would be counted as GitHub. Searched: none. — fix:
-    verify, then fix per the finding
-  - F338 + LD676 — src/dependencyinventory.cpp:317 — `ciworkflows.h:63-64`
-    says `CiWorkflows::files()` is "what counts as a workflow file, for
-    every reader of the directory". This reader keeps its own rule, and the
-    rules di — fix: fold the copies into one shared helper
-  - F337/H11 — src/remotecontrol_ci.cpp:82 — a second
-    GitHub-URL-to-owner/name reader that has drifted from
-    GitOrigin::githubSlugOf (gitorigin.h:17): it accepts
-    ssh://git@github.com/… and a trailing "/", which githubSlugOf rejects —
-    fix: extend githubSlugOf to the forms both need and call it here;
-    tests/features/github_status_bar/test_github_status_bar.cpp:140-149
-    anchors pin gitorigin.h text (merged from I476)
-  Merged (dedupe I476): Same defect: remotecontrol_ci keeps its own GitHub
-  URL parser (F337) that drifted from GitOrigin::githubSlugOf; LD675's
-  unanchored regex is that parser, and I337's fix (one shared slug reader)
-  is I476's fix.
-  How to prove: a feature test: ssh://git@github.com/o/n,
-  notgithub.com/o/n and a workflow file in a subfolder give wrong answers
-  before the fix and agreed answers after.
-  **Layman:** Different parts of the program disagree on what counts as a GitHub address or workflow file. One shared rule makes them consistent.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7279] **Fix reply-shape gaps: add_subsection section key, git log body cap, run_trace unknown session, and terminal refusal codes.**
-  Review type: Codebase.
-  Area: remotecontrol_changelog.cpp, remotecontrol_feedback.cpp,
-  runtraceverb.cpp, remotecontrol_terminal.cpp; problem type: behaviour
-  bug.
-  Findings:
-  - LD677 — src/remotecontrol_changelog.cpp:1209 — the add_subsection
-    reply has no `section` key, though it writes into `[Unreleased]`. Its
-    `written` key appears only on a dry run. Searched: none. — fix: verify,
-    then fix per the finding
-  - LD678 — src/remotecontrol_feedback.cpp:1849 — Searched: none. — fix:
-    verify, then fix per the finding — related: ANTS-5947
-  - LD679 — src/runtraceverb.cpp:644 — Searched: the handler at
-    remotecontrol_run_trace.cpp:89-104. — fix: verify, then fix per the
-    finding
-  - LD680 + F359 — src/remotecontrol_terminal.cpp:478 — Searched: none. —
-    fix: verify, then fix per the finding — holds in part: see verifier note
-    (holds/partly)
-  How to prove: a feature test per finding: add_subsection reply, a git
-  log body over the cap in bytes, an unknown agent- session id, and
-  send-text with a bad tab each show the wrong shape before the fix.
-  **Layman:** A few commands reply in a shape other commands do not, or say the wrong thing when something is missing. Fixing them lets callers rely on the answers.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7280] **Make doc_citations split table cells like MarkdownScan and keep CRLF endings in doc_lint fixes.**
-  Review type: Codebase.
-  Area: doc engines (doccitations, doclint); problem type: behaviour bug.
-  Findings:
-  - F367 + LD681 — src/doccitations.cpp:999 — dcTableCells splits on \|
-    while MarkdownScan::tableCells does not (ANTS-7112), so cell boundaries
-    differ from table_columns — fix: use the shared splitter — related:
-    ANTS-5964 (different splitter)
-  - LD682 — src/doclint.cpp:699 — fix path splits on \n without removing
-    \r, so an inserted TOC row has no \r in a CRLF document — fix: handle \r
-    like DocIntegrity::check (ANTS-6634)
-  How to prove: A feature test with a document holding an escaped pipe,
-  and one with CRLF endings, fails before (cells split differently; mixed
-  endings) and passes after.
-  **Layman:** Two document checkers disagree about where a table cell ends, and one repair writes mixed line endings into Windows-style files. Fixing both makes results consistent.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7281] **Fix spec_conformance hint, speclint range anchors, and featurecoverage title read.**
-  Review type: Codebase.
-  Area: spec engines (specconformance, speclint, featurecoverage); problem
-  type: behaviour bug.
-  Findings:
-  - LD683 — src/specconformance.cpp:324 — a spec with a skipped fence and
-    a regex fence with no/unsupported engine gets "every fence here carries
-    another tag" and a count that omits regex fences — fix: count and phrase
-    the hint from all non-executed fences
-  - LD687 + F389 — src/featurecoverage.cpp:965 — spec title read from line
-    1 only; a spec starting with a blank line or comment adds no title, so
-    its CHANGELOG entries read as uncovered (the comment says otherwise) —
-    fix: read the first heading line; fix the comment
-  - LD688 — src/speclint.cpp:996 — a long gap finding is anchored at
-    anchorLine["INV-<b>"]; a lettered-only id gives line 0 — fix: fall back
-    to the nearest known anchor
-  - LD689 — src/speclint.cpp:886 — range bullets are searched across the
-    whole document, so an example range in a later section hides real gaps —
-    fix: limit to the Invariants section as the anchor scan does
-  How to prove: A feature test per case (skipped cpp fence plus
-  unsupported regex fence; blank first line spec; lettered-only id;
-  example range in a later section) fails before and passes after.
-  **Layman:** The spec checkers give a wrong hint, point at line 0, or miss a title in some documents. Fixing them makes their reports correct.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
 - 📋 [ANTS-7282] **Fix blockquoted H1 titles, fold-in escaping, error texts and substring keywords in cold-eyes and indie-review.**
   Review type: Codebase.
   Area: cold-eyes and indie-review (coldeyesengine, coldeyesdialog,
@@ -124046,6 +123942,112 @@ Worked together from the fix sections above; pushed as one batch.
   Shipped 2026-12-09 (05ea339d9). Both findings fixed, each with a test
   seen red then green.
   **Layman:** Two review tools describe what they did slightly wrongly: one refusal omits that a folder scan also found nothing, and one echoes an input unclean. This makes the replies match what really ran.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+### Batch 7 — GitHub detection, reply shapes, doc and spec engine bugs (2026-12-09)
+
+- 📋 [ANTS-7278] **Make GitHub remote and workflow-file detection agree across status bar, ci_report and dependency inventory.**
+  Review type: Codebase.
+  Area: gitorigin.h, remotecontrol_ci.cpp, dependencyinventory.cpp;
+  problem type: behaviour bug and duplicated logic.
+  Findings:
+  - LD673 — src/gitorigin.h:17 — `githubSlugOf` returns empty for
+    `ssh://git@github.com/o/n` and for a trailing `/`. So the status-bar
+    badge and `session_message op:"projects"` show no GitHub repo for re —
+    fix: verify, then fix per the finding
+  - LD675 — src/remotecontrol_ci.cpp:84 — the `githubSlug` regex
+    `github\.com[:/]` is not anchored to the host, so a remote on e.g.
+    `notgithub.com/o/n` would be counted as GitHub. Searched: none. — fix:
+    verify, then fix per the finding
+  - F338 + LD676 — src/dependencyinventory.cpp:317 — `ciworkflows.h:63-64`
+    says `CiWorkflows::files()` is "what counts as a workflow file, for
+    every reader of the directory". This reader keeps its own rule, and the
+    rules di — fix: fold the copies into one shared helper
+  - F337/H11 — src/remotecontrol_ci.cpp:82 — a second
+    GitHub-URL-to-owner/name reader that has drifted from
+    GitOrigin::githubSlugOf (gitorigin.h:17): it accepts
+    ssh://git@github.com/… and a trailing "/", which githubSlugOf rejects —
+    fix: extend githubSlugOf to the forms both need and call it here;
+    tests/features/github_status_bar/test_github_status_bar.cpp:140-149
+    anchors pin gitorigin.h text (merged from I476)
+  Merged (dedupe I476): Same defect: remotecontrol_ci keeps its own GitHub
+  URL parser (F337) that drifted from GitOrigin::githubSlugOf; LD675's
+  unanchored regex is that parser, and I337's fix (one shared slug reader)
+  is I476's fix.
+  How to prove: a feature test: ssh://git@github.com/o/n,
+  notgithub.com/o/n and a workflow file in a subfolder give wrong answers
+  before the fix and agreed answers after.
+  **Layman:** Different parts of the program disagree on what counts as a GitHub address or workflow file. One shared rule makes them consistent.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7279] **Fix reply-shape gaps: add_subsection section key, git log body cap, run_trace unknown session, and terminal refusal codes.**
+  Review type: Codebase.
+  Area: remotecontrol_changelog.cpp, remotecontrol_feedback.cpp,
+  runtraceverb.cpp, remotecontrol_terminal.cpp; problem type: behaviour
+  bug.
+  Findings:
+  - LD677 — src/remotecontrol_changelog.cpp:1209 — the add_subsection
+    reply has no `section` key, though it writes into `[Unreleased]`. Its
+    `written` key appears only on a dry run. Searched: none. — fix: verify,
+    then fix per the finding
+  - LD678 — src/remotecontrol_feedback.cpp:1849 — Searched: none. — fix:
+    verify, then fix per the finding — related: ANTS-5947
+  - LD679 — src/runtraceverb.cpp:644 — Searched: the handler at
+    remotecontrol_run_trace.cpp:89-104. — fix: verify, then fix per the
+    finding
+  - LD680 + F359 — src/remotecontrol_terminal.cpp:478 — Searched: none. —
+    fix: verify, then fix per the finding — holds in part: see verifier note
+    (holds/partly)
+  How to prove: a feature test per finding: add_subsection reply, a git
+  log body over the cap in bytes, an unknown agent- session id, and
+  send-text with a bad tab each show the wrong shape before the fix.
+  **Layman:** A few commands reply in a shape other commands do not, or say the wrong thing when something is missing. Fixing them lets callers rely on the answers.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7280] **Make doc_citations split table cells like MarkdownScan and keep CRLF endings in doc_lint fixes.**
+  Review type: Codebase.
+  Area: doc engines (doccitations, doclint); problem type: behaviour bug.
+  Findings:
+  - F367 + LD681 — src/doccitations.cpp:999 — dcTableCells splits on \|
+    while MarkdownScan::tableCells does not (ANTS-7112), so cell boundaries
+    differ from table_columns — fix: use the shared splitter — related:
+    ANTS-5964 (different splitter)
+  - LD682 — src/doclint.cpp:699 — fix path splits on \n without removing
+    \r, so an inserted TOC row has no \r in a CRLF document — fix: handle \r
+    like DocIntegrity::check (ANTS-6634)
+  How to prove: A feature test with a document holding an escaped pipe,
+  and one with CRLF endings, fails before (cells split differently; mixed
+  endings) and passes after.
+  **Layman:** Two document checkers disagree about where a table cell ends, and one repair writes mixed line endings into Windows-style files. Fixing both makes results consistent.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7281] **Fix spec_conformance hint, speclint range anchors, and featurecoverage title read.**
+  Review type: Codebase.
+  Area: spec engines (specconformance, speclint, featurecoverage); problem
+  type: behaviour bug.
+  Findings:
+  - LD683 — src/specconformance.cpp:324 — a spec with a skipped fence and
+    a regex fence with no/unsupported engine gets "every fence here carries
+    another tag" and a count that omits regex fences — fix: count and phrase
+    the hint from all non-executed fences
+  - LD687 + F389 — src/featurecoverage.cpp:965 — spec title read from line
+    1 only; a spec starting with a blank line or comment adds no title, so
+    its CHANGELOG entries read as uncovered (the comment says otherwise) —
+    fix: read the first heading line; fix the comment
+  - LD688 — src/speclint.cpp:996 — a long gap finding is anchored at
+    anchorLine["INV-<b>"]; a lettered-only id gives line 0 — fix: fall back
+    to the nearest known anchor
+  - LD689 — src/speclint.cpp:886 — range bullets are searched across the
+    whole document, so an example range in a later section hides real gaps —
+    fix: limit to the Invariants section as the anchor scan does
+  How to prove: A feature test per case (skipped cpp fence plus
+  unsupported regex fence; blank first line spec; lettered-only id;
+  example range in a later section) fails before and passes after.
+  **Layman:** The spec checkers give a wrong hint, point at line 0, or miss a title in some documents. Fixing them makes their reports correct.
   Kind: fix.
   Source: full-review-2026-12-03.
 
