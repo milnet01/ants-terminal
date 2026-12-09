@@ -143,10 +143,12 @@ Detection requires all three signals, to keep the refusal precise (never
 block a legitimate insert): ≥1 `### ` heading, NONE of them a canonical
 category word (a single canonical heading → flat layout, handled by the
 normal insert + the INV-9 advisory), and ≥1 flush-left `**Bold**` run line.
-A normal bullet `- **summary**` trims to a leading `-`, so it never trips
-the bold-run signal. A section whose every `### ` heading is a dated topic
-(`### YYYY-MM-DD …`, the date parsed) needs no bold run: its topics may
-carry plain prose (ANTS-4946).
+A list-item bold run (`- **summary**`) counts too, the shape
+op:"add_subsection" writes (ANTS-3803). A section whose every `### `
+heading is a dated topic (`### YYYY-MM-DD …`, the date parsed by
+`ChangelogLog::isDatedTopic`, changelog_query's rule too) needs no bold
+run: its topics may carry plain prose (ANTS-4946). The refusal calls the
+headings topics, since an undated one can trip it (ANTS-7292).
 
 ### INV-12 — new bullets copy the block's style (ANTS-6800)
 

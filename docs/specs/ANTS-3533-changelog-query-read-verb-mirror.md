@@ -302,8 +302,9 @@ Parsing rules (verified against the live CHANGELOG.md, 2026-07-19):
   makes the parse deterministic rather than dependent on a missing close marker.)
 - **Version heading** — `^## \[(?<ver>[^\]]+)\]`. `version` = the bracket
   contents, trimmed. `date` = the remainder of the line after the closing `]`,
-  trimmed, with a single leading separator character (` — ` em-dash, ` - `
-  hyphen, or `:`) + surrounding whitespace stripped; if nothing remains, `date =
+  trimmed, with a single leading separator character (` — ` em-dash, ` – `
+  en-dash, ` - ` hyphen, or `:`, the set `ChangelogLog::isReleaseDateSeparator`
+  shares with the writer) + surrounding whitespace stripped; if nothing remains, `date =
   ""`. This handles the em-dash the `/bump` release/promote path writes, a hyphen, or trailing text with
   no recognised separator (the whole remainder becomes `date`). `unreleased =
   true` **iff the trimmed version token equals `Unreleased`** (case-insensitive)

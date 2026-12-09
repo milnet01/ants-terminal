@@ -5,7 +5,6 @@
 
 #include "changeloglog.h"  // canonicalCategories() (ANTS-3533 public)
 
-#include <QDate>
 #include <QHash>
 #include <QSet>
 #include <QRegularExpression>
@@ -104,13 +103,8 @@ bool parseVersionHeading(const QString &line, QString &version, QString &date,
     if (close < 0) return false;
     version = line.mid(4, close - 4).trimmed();
     QString rest = line.mid(close + 1).trimmed();
-    if (!rest.isEmpty()) {
-        const QChar c = rest[0];
-        if (c == QChar(0x2014) /* em-dash */ || c == QLatin1Char('-') ||
-            c == QLatin1Char(':')) {
-            rest = rest.mid(1).trimmed();
-        }
-    }
+    if (!rest.isEmpty() && ChangelogLog::isReleaseDateSeparator(rest[0]))
+        rest = rest.mid(1).trimmed();
     date = std::move(rest);
     unreleased = (version.compare(QStringLiteral("Unreleased"), Qt::CaseInsensitive) == 0);
     if (unreleased) version = QStringLiteral("Unreleased");
@@ -133,20 +127,14 @@ bool parseH3Heading(const QString &line, QString &cat) {
 
 // ANTS-5071 — the category a `### ` heading sets, or "" for none. A dated topic
 // `<YYYY-MM-DD> <Category> — <headline>` (changelog_log op:add_subsection)
-// takes the word after the date. The date is PARSED, as
-// ChangelogLog::classifyUnreleased does, so `2026-13-45` is not one. Either
-// name is matched in any case and returned in its canonical spelling, as the
-// writer reads it (ANTS-6588).
+// takes the word after the date, by the writer's own rule
+// (ChangelogLog::datedTopicCategory, ANTS-7292). Either name is matched in any
+// case and returned in its canonical spelling, as the writer reads it
+// (ANTS-6588).
 QString categoryForHeading(const QString &cat) {
     if (const QString c = ChangelogLog::canonicalCategory(cat); !c.isEmpty())
         return c;
-    if (cat.size() > 10 && cat.at(10).isSpace() &&
-        QDate::fromString(cat.left(10), QStringLiteral("yyyy-MM-dd")).isValid()) {
-        const QString word =
-            cat.mid(10).simplified().section(QLatin1Char(' '), 0, 0);
-        return ChangelogLog::canonicalCategory(word);
-    }
-    return QString();
+    return ChangelogLog::datedTopicCategory(cat);
 }
 
 // True for a heading that is a flat category (`### Fixed`, `### fixed`), not a
@@ -469,9 +457,12 @@ QList<DocFinding::Finding> lint(const QString &markdown, const QString &relPath,
             const QString c = categoryForHeading(cat);
             if (c.isEmpty()) {
                 inFlatCategory = false;
-                add(i + 1, QStringLiteral("unknown_category"),
-                    QStringLiteral("\"### %1\" is not a Keep-a-Changelog category")
-                        .arg(cat.left(64)));
+                // ANTS-7292 — a dated topic naming no category is still a
+                // topic, as the writer reads it.
+                if (!ChangelogLog::isDatedTopic(cat))
+                    add(i + 1, QStringLiteral("unknown_category"),
+                        QStringLiteral("\"### %1\" is not a Keep-a-Changelog category")
+                            .arg(cat.left(64)));
                 continue;
             }
             // A dated topic's body is prose by design; only a flat block is

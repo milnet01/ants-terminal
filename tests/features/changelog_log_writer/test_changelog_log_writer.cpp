@@ -25,6 +25,7 @@
 #include <QStringLiteral>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <string>
 
 #include <sys/file.h>
@@ -1841,4 +1842,86 @@ TEST(changelog_log_writer, Ants6468WritersTakeTurns) {
     const QJsonObject r = rc.cmdChangelogLog(add).object();
     EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(r).toJson().toStdString();
+}
+
+// ANTS-7292 — the changelog writer and changelog_query agree. Each case was
+// wrong before the fix.
+namespace {
+const QString kEnDash = QString::fromUtf8("\xE2\x80\x93");
+}
+
+// An en dash between version and date is stripped as the em dash is.
+TEST(changelog_log_writer, Ants7292EnDashIsAReleaseDateSeparator) {
+    const QString md = "# Changelog\n\n## [Unreleased]\n\n## [1.0.0] " + kEnDash +
+                       " 2026-01-01\n\n### Fixed\n\n- **A.** (ANTS-1)\n";
+    const auto r = ChangelogQuery::parse(md, QStringLiteral("ANTS"));
+    ASSERT_EQ(r.versions.size(), 2);
+    EXPECT_EQ(r.versions.at(1).date, QStringLiteral("2026-01-01"));
+    ASSERT_FALSE(r.entries.isEmpty());
+    EXPECT_EQ(r.entries.last().date, QStringLiteral("2026-01-01"));
+}
+
+// A lower-case [unreleased] heading does not hide the file's separator.
+TEST(changelog_log_writer, Ants7292LowerCaseUnreleasedKeepsTheFileSeparator) {
+    const QString md = "# Changelog\n\n## [unreleased]\n\n### Fixed\n\n"
+                       "- **B.** (ANTS-2)\n\n## [1.0.0] " + kEnDash +
+                       " 2026-01-01\n\n### Fixed\n\n- **A.** (ANTS-1)\n";
+    const auto r = ChangelogLog::closeUnreleased(md, QStringLiteral("1.1.0"),
+                                                 QStringLiteral("2026-02-01"));
+    ASSERT_TRUE(r.ok) << r.error.toStdString();
+    EXPECT_EQ(r.heading, "## [1.1.0] " + kEnDash + " 2026-02-01");
+}
+
+// A section whose only heading is ### Notes, over bold bullets, is refused as
+// feature-grouped (an undated topic over list-item bold runs is ANTS-3803's
+// shape too), but the refusal no longer calls ### Notes a dated topic.
+TEST(changelog_log_writer, Ants7292UndatedTopicRefusalDoesNotSayDated) {
+    const QString md = QStringLiteral(
+        "# Changelog\n\n## [Unreleased]\n\n### Notes\n\n- **A note.**\n\n"
+        "## [1.0.0] - 2026-01-01\n");
+    const auto r = ChangelogLog::insertUnreleasedEntry(
+        md, QStringLiteral("Fixed"),
+        ChangelogLog::formatBullet(QStringLiteral("Fix."), QString(),
+                                   QStringLiteral("ANTS-3")));
+    ASSERT_EQ(r.code, QStringLiteral("feature_grouped_section"));
+    EXPECT_FALSE(r.error.contains(QStringLiteral("dated topics")))
+        << r.error.toStdString();
+}
+
+// ### 2026-01-01 with no category is a dated topic for the writer and for
+// changelog_query alike, so lint does not call it an unknown category.
+TEST(changelog_log_writer, Ants7292DateAloneIsADatedTopicForBoth) {
+    const QString md = QStringLiteral(
+        "# Changelog\n\n## [Unreleased]\n\n### 2026-01-01\n\nSome prose.\n\n"
+        "## [1.0.0] - 2026-01-01\n");
+    EXPECT_EQ(ChangelogLog::classifyUnreleased(md).datedCount, 1);
+    const auto fs = ChangelogQuery::lint(md, QStringLiteral("CHANGELOG.md"));
+    EXPECT_TRUE(std::none_of(fs.cbegin(), fs.cend(), [](const DocFinding::Finding &f) {
+        return f.kind == QLatin1String("unknown_category");
+    }));
+}
+
+// A line inside a code block that cites the id is not an entry citing it.
+TEST(changelog_log_writer, Ants7292AmendIgnoresACitationInACodeBlock) {
+    const QString md = QStringLiteral(
+        "# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n"
+        "- **Other.** (ANTS-8)\n\n"
+        "```text\n- quoted (ANTS-9) old words\n```\n\n"
+        "- **Real fix.** (ANTS-9) old words\n\n## [1.0.0] - 2026-01-01\n");
+    const auto r = ChangelogLog::amendUnreleased(
+        md, QStringLiteral("old words"), QStringLiteral("new words"),
+        QStringLiteral("ANTS-9"));
+    ASSERT_TRUE(r.ok) << r.code.toStdString();
+    EXPECT_TRUE(r.markdown.contains(QStringLiteral("- quoted (ANTS-9) old words")));
+    EXPECT_TRUE(r.markdown.contains(QStringLiteral("(ANTS-9) new words")));
+}
+
+// A ### heading inside a code block is not the category whose style is copied.
+TEST(changelog_log_writer, Ants7292BulletStyleIgnoresAHeadingInACodeBlock) {
+    const QString md = QStringLiteral(
+        "# Changelog\n\n## [Unreleased]\n\n### Added\n\n"
+        "- plain added entry (ANTS-1).\n\n"
+        "```md\n### Fixed\n\n- **bold** (ANTS-2)\n```\n\n"
+        "## [1.0.0] - 2026-01-01\n");
+    EXPECT_FALSE(ChangelogLog::unreleasedBulletStyle(md, QStringLiteral("Fixed")).bold);
 }

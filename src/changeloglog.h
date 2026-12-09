@@ -39,6 +39,21 @@ QString canonicalCategory(const QString &name);
 // `bad_category` refusal; previously a file-private helper.
 const QStringList &canonicalCategories();
 
+// ANTS-7292 — the separator a `## [version] <sep> date` heading may put
+// before its date: an em dash, an en dash, a hyphen or a colon. changelog_query
+// strips it from the date; closeUnreleased copies the file's dash.
+bool isReleaseDateSeparator(QChar c);
+
+// ANTS-7292 — true when a `### ` heading's text is a dated topic: a date,
+// alone or followed by whitespace. QDate parses it, so `2026-13-45 Fixed` is
+// not one. The writer and changelog_query both decide "dated topic" with this.
+bool isDatedTopic(const QString &name);
+
+// The category a dated topic names with the word after its date
+// (`<YYYY-MM-DD> <Category> — <headline>`, the form op:"add_subsection"
+// writes), in its canonical spelling; "" when it names none or is no topic.
+QString datedTopicCategory(const QString &name);
+
 // Render a single Keep-a-Changelog bullet block:
 //   - **<summary>** (<id>)
 //     <body line 1>
@@ -117,8 +132,7 @@ struct UnreleasedShape {
     bool mixed            = false;
 };
 
-// A dated topic is `### YYYY-MM-DD …`, parsed by QDate rather than matched by
-// shape, so `### 2026-13-45 Added — …` is not mistaken for one.
+// A dated topic is one isDatedTopic() accepts.
 UnreleasedShape classifyUnreleased(const QString &markdown);
 UnreleasedShape classifyUnreleased(const QStringList &lines, int sectionStart,
                                    int sectionEnd);

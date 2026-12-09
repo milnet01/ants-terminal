@@ -65,6 +65,21 @@ QString canonicalCategory(const QString &name) {
     return QString();
 }
 
+bool isReleaseDateSeparator(QChar c) {
+    return c == QChar(0x2014) || c == QChar(0x2013) || c == QLatin1Char('-') ||
+           c == QLatin1Char(':');
+}
+
+bool isDatedTopic(const QString &name) {
+    return name.size() >= 10 && (name.size() == 10 || name.at(10).isSpace()) &&
+           QDate::fromString(name.left(10), QStringLiteral("yyyy-MM-dd")).isValid();
+}
+
+QString datedTopicCategory(const QString &name) {
+    if (!isDatedTopic(name)) return QString();
+    return canonicalCategory(name.mid(10).simplified().section(QLatin1Char(' '), 0, 0));
+}
+
 namespace {
 // The 0-based Keep-a-Changelog order of a `### ` heading name, in any case,
 // or -1 for a non-canonical heading.
@@ -271,11 +286,10 @@ int firstInterleavedProseLine(const QStringList &lines,
 //       topics carry plain prose and no bold run, so (3) alone missed them
 //       and the flat writer created its category heading at the section end.
 //
-// A dated topic is `### YYYY-MM-DD …`. QDate PARSES it rather than a regex
-// matching its shape, so `### 2026-13-45 Added — …` is not mistaken for one.
+// A dated topic is `### YYYY-MM-DD …`, by isDatedTopic, the rule
+// changelog_query reads it by (ANTS-7292).
 bool isDatedTopicHeading(const QString &trimmed) {
-    return QDate::fromString(trimmed.mid(4, 10),
-                             QStringLiteral("yyyy-MM-dd")).isValid();
+    return isDatedTopic(trimmed.mid(4).trimmed());
 }
 
 int firstFeatureGroupedTopicLine(const QStringList &lines,
@@ -488,12 +502,13 @@ BulletStyle unreleasedBulletStyle(const QString &markdown, const QString &catego
     const QStringList lines = markdown.split(QLatin1Char('\n'));
     const UnreleasedBounds ub = findUnreleased(lines);
     if (ub.heading < 0) return {};
+    const QVector<bool> fenced = fencedLines(lines, ub.heading + 1, ub.end);  // ANTS-7292
     for (int i = ub.heading + 1; i < ub.end; ++i) {
-        if (!isH3Heading(lines.at(i))) continue;
+        if (fenced.at(i) || !isH3Heading(lines.at(i))) continue;
         if (lines.at(i).trimmed().mid(4).trimmed().compare(category, Qt::CaseInsensitive) != 0)
             continue;
         int end = i + 1;
-        while (end < ub.end && !lines.at(end).startsWith(QStringLiteral("### "))) ++end;
+        while (end < ub.end && (fenced.at(end) || !isH3Heading(lines.at(end)))) ++end;
         const QList<WrittenBullet> own = writtenBullets(lines, i + 1, end);
         if (!own.isEmpty()) return styleOf(own);
         break;
@@ -534,7 +549,11 @@ struct CategoryPlacement { int contentAt = -1; bool created = false; };
 CategoryPlacement placeUnderCategory(QStringList &lines, int from, int to,
                                      const QString &category,
                                      const QStringList &content, bool blankAfter) {
-    const int wantOrder = canonicalCategories().indexOf(category);
+    // ANTS-7292 — matched in any case and written in its canonical spelling;
+    // a non-category is never placed, or it would match the first
+    // non-canonical heading (a dated topic), which also orders as -1.
+    const int wantOrder = canonicalIndexCI(category);
+    if (wantOrder < 0) return {};
     int catHeading = -1;
     int laterHeading = -1;
     const QVector<bool> fenced = fencedLines(lines, from, to);
@@ -556,7 +575,7 @@ CategoryPlacement placeUnderCategory(QStringList &lines, int from, int to,
     } else {
         at = laterHeading >= 0 ? laterHeading : to;
         if (at > 0 && !lines.at(at - 1).trimmed().isEmpty()) insert.append(QString());
-        insert.append(QStringLiteral("### ") + category);
+        insert.append(QStringLiteral("### ") + canonicalCategories().at(wantOrder));
         insert.append(QString());
         p.contentAt = at + int(insert.size());
         p.created = true;
@@ -594,10 +613,10 @@ InsertResult insertUnreleasedEntry(const QString &markdown,
         r.code = QStringLiteral("feature_grouped_section");
         r.error = QStringLiteral(
             "changelog_log: `## [Unreleased]` is feature-grouped — its "
-            "`### ` subsections are dated topics (first at line %1), not "
+            "`### ` subsections are topics (first at line %1), not "
             "Keep-a-Changelog categories, with `**Bold**` category runs "
             "beneath. A flat `### %2` insert would land as a sibling of the "
-            "dated topics at the section end, breaking the house style. "
+            "topics at the section end, breaking the house style. "
             // ANTS-4355 — the hint used to describe a THIRD heading shape
             // (`### <id> — <topic> (<date>)`) that neither this verb nor
             // changelog-format.md ever emits, so a caller who followed it
@@ -710,17 +729,19 @@ static bool hasReleasableEntry(const QStringList &body) {
     return false;
 }
 
-// ANTS-5388 — the separator the newest `## [version] <sep> date` heading
-// uses, so a new heading matches the file's style and anchor form. A file
-// with no versioned heading gets Keep a Changelog's ` - `.
+// ANTS-5388 — the dash the newest `## [version] <sep> date` heading uses, so
+// a new heading matches the file's style and anchor form. A file with no
+// versioned heading gets Keep a Changelog's ` - `, and so does one using a
+// colon: the reader accepts `## [1.0]: date`, but ` : ` is no file's style.
 static QString releaseHeadingDash(const QStringList &lines) {
     for (const QString &line : lines) {
         if (!line.startsWith(QStringLiteral("## [")) ||
-            line.startsWith(QStringLiteral("## [Unreleased]")))
+            line.startsWith(QStringLiteral("## [Unreleased]"), Qt::CaseInsensitive))
             continue;
-        const QStringView rest = QStringView(line).mid(line.indexOf(u']') + 1);
-        for (const QString &dash : {QStringLiteral(" — "), QStringLiteral(" – ")})
-            if (rest.startsWith(dash)) return dash;
+        const QString rest = line.mid(line.indexOf(u']') + 1).trimmed();
+        if (!rest.isEmpty() && rest.at(0) != QLatin1Char(':') &&
+            isReleaseDateSeparator(rest.at(0)))
+            return QLatin1Char(' ') + rest.at(0) + QLatin1Char(' ');
         break;
     }
     return QStringLiteral(" - ");
@@ -1088,7 +1109,7 @@ NormalizeResult normalizeUnreleased(const QString &markdown) {
         r.code = QStringLiteral("feature_grouped_section");
         r.error = QStringLiteral(
             "changelog_log: `## [Unreleased]` is feature-grouped — its "
-            "`### ` subsections are dated topics (first at line %1), not "
+            "`### ` subsections are topics (first at line %1), not "
             "Keep-a-Changelog categories; op:normalize only reorders flat "
             "`### <category>` blocks.").arg(topicLine);
         return r;
@@ -1221,16 +1242,21 @@ QVector<LineRange> entriesCiting(const QStringList &lines,
                                  const QString &id) {
     const QRegularExpression cites(
         QStringLiteral("\\b%1\\b").arg(QRegularExpression::escape(id)));
+    // ANTS-7292 — a line inside a code block neither starts nor ends an entry.
+    const QVector<bool> fenced = fencedLines(lines, bounds.heading + 1, bounds.end);
     QVector<LineRange> ranges;
     for (int i = bounds.heading + 1; i < bounds.end; ++i) {
         if (!ranges.isEmpty() && i < ranges.last().to) continue;
+        if (fenced.at(i)) continue;
         const QString &line = lines.at(i);
         const bool isBullet = line.startsWith(QStringLiteral("- "));
         if (!isBullet && !line.startsWith(QStringLiteral("### "))) continue;
         if (!cites.match(line).hasMatch()) continue;
         int to = i + 1;
-        while (to < bounds.end && !lines.at(to).startsWith(QLatin1Char('#'))
-               && !(isBullet && lines.at(to).startsWith(QStringLiteral("- "))))
+        while (to < bounds.end &&
+               (fenced.at(to) ||
+                (!lines.at(to).startsWith(QLatin1Char('#')) &&
+                 !(isBullet && lines.at(to).startsWith(QStringLiteral("- "))))))
             ++to;
         ranges.append({i, to});
     }
