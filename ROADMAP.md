@@ -104192,142 +104192,6 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7270] **Fix the real clazy-range-loop-detach hits: ranges over non-const containers still shared with live objects.**
-  Review type: Codebase.
-  Area: whole codebase (clazy range-loop-detach); problem type: behaviour
-  bug (container detach).
-  Findings:
-  - B-CL01 — clazy-range-loop-detach (550 hits) — range-for over a
-    non-const container shares data with something still alive, detaching it
-    — fix: wrap in std::as_const or qAsConst, or iterate a const reference —
-    holds in part: noise for locally built or freshly returned containers;
-    only 5 of 550 hits were read
-  - B-CL01.2 — src/claudetranscript.cpp:150 — `QJsonArray content =
-    msg.value("content").toArray();` is non-const and shares data with
-    `msg`, so `for (… : content)` (src/claudetranscript.cpp:150) detaches
-    and copies the array, an avoidable copy. — fix: iterate a const copy
-    (std::as_const) or bind the array to a const local
-  - B-CL01.5 — src/roadmapfoldin.cpp:812 — `links.byType.value(…)`
-    (src/roadmapfoldin.cpp:812) returns a `QStringList` sharing data with
-    the `QMap` entry, so the non-const range-for copies the list; the list
-    is likely small. — fix: bind links.byType.value(…) to a const local
-    before the range-for
-  How to prove: Run clazy-range-loop-detach over src/ and keep only hits
-  whose range expression is .toArray() of a held object, map.value() or
-  another member or shared container; for each, a unit test mutating the
-  container during the loop fails before and passes after. Filter out hits
-  on locals and fresh return values.
-  How to find the real subset: list the 550 hits, drop ranges over locally
-  built or freshly returned containers, and keep ranges over a member,
-  held-object .toArray() or map.value().
-  **Layman:** A checker found 550 loops that could copy data by accident. Most are harmless; this item fixes only the ones where a copy can change behaviour or waste memory.
-  Kind: audit-fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7271] **Fix roadmap bullet handling drift in remotecontrol: emoji-safe truncation, dash-less ids, shared candidate list, counter write.**
-  Review type: Codebase.
-  Area: RemoteControl roadmap read/write (remotecontrol.cpp); problem
-  type: behaviour bug.
-  Findings:
-  - F242 + LD642 — src/remotecontrol.cpp:2006 — "cut to N and add …" sites
-    at 2006 and 1511 use bare QString::truncate and can split an emoji,
-    unlike rcSanitizeBulletField — fix: use Utf16Cut::prefixLength —
-    related: ANTS-5914 (different defect)
-  - F243 + LD643 — src/remotecontrol.cpp:2296 — walkAntsV1Bullets and
-    fillBulletRecord drifted: reader adopts [Cl9], writer gives an empty id
-    so a roadmap_log id:"Cl9" misses and the headline keeps its bracket —
-    fix: share one id rule
-  - F244 — src/remotecontrol.cpp:113 — a helper meant to avoid duplicating
-    the path list, yet projectlayoutengine.cpp keeps its own
-    kRoadmapCandidates that differs — fix: one shared list
-  - F254 — src/remotecontrol.cpp:904 — rlIdCounter writes the counter with
-    a copy of rlWriteCounter, missing its g_forceCounterCommit hook — fix:
-    call rlWriteCounter
-  How to prove: Feature tests: a headline with an emoji at the cut point
-  must yield valid UTF-16 JSON; roadmap_log id:"Cl9" on a "- 📋 [Cl9]
-  **h**" bullet must match; project_layout and roadmap verbs find the same
-  file set; the commit-failure hook fires on auto-create. Each is red
-  before the fix.
-  **Layman:** Parts of the roadmap writer disagree with the roadmap reader, so some entries may be cut mid-character or not found. Making them agree prevents lost or garbled entries.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7272] **Fix roadmap_log flip, append and annotate reply and message inconsistencies between the file and store routes.**
-  Review type: Codebase.
-  Area: roadmap_log verbs (remotecontrol_roadmap_log.cpp); problem type:
-  behaviour bug (route inconsistency).
-  Findings:
-  - F257 + LD647 — src/remotecontrol_roadmap_log.cpp:2830 — amend_body GFM
-    "ambiguous" message (and ants-v1 "narrow with id" at 2258, 2876) still
-    names routes that may not exist (ANTS-4574 defect) — fix: build the
-    message from the routes available, shared with flip
-  - LD621 — src/remotecontrol_roadmap_log.cpp:1523 — a pass body with an
-    empty "- **Status**:" line before the real one: date change does
-    nothing, resolution note lands above the empty line, passStatusWordFor
-    ignores that body — fix: make the three sites use the same
-    last-non-empty Status line (passheadingwrite.cpp:371, :404, :421)
-  - LD649 — src/remotecontrol_roadmap_log.cpp:4566 — section move echoes
-    beforeId uncleaned where append (277) uses ceSanitiseEcho — fix:
-    sanitise the echo
-  - LD650 — src/remotecontrol_roadmap_log.cpp:1138 — file route always
-    pads ids to 4 digits; store route uses counterIdWidth (ANTS-6738) — fix:
-    use the same width rule on both routes
-  - LD651 — src/remotecontrol_roadmap_log.cpp:1953 — annotate with no
-    locator names op:"flip" in its message (also 2093); amend_body names
-    opName — fix: use opName
-  - LD652 — src/remotecontrol_roadmap_log.cpp:2068 — after a store miss
-    flip always sends suggestions (empty list for file-only item);
-    amend_body (3129) omits the key — fix: one shape for both
-  - LD653 — src/remotecontrol_roadmap_log.cpp:2180 — file-route replies
-    hard-code "ROADMAP.md"; store route reports the real name (3199) — fix:
-    report the real file name — may not matter for these layouts; confirm
-    first
-  - F148/H05 — src/passheadingwrite.cpp:371 — the comment is false: the
-    reader skips an empty "- **Status**:" line and keeps looking
-    (roadmapparse.cpp:905-907, ANTS-3757 INV-10), and four functions each
-    re-spell that rule — fix: one shared "first classifying Status line"
-    helper and a true comment — related: ANTS-5877 (a different defect in
-    rewriteStatusWord) (merged from I473)
-  How to prove: a feature test per line: pass body with empty Status line,
-  5-digit-id project append on both routes, annotate with no locator on op
-  annotate, ambiguous GFM amend message; each fails before and passes
-  after.
-  **Layman:** The same roadmap command gives different answers, ids or messages depending on how the project is stored, and some messages point to options that do not exist. This makes them agree.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7273] **Fix roadmap_query verb gaps: sync_checked without caller_cwd, uncapped sources limit, all-refused dry_run envelope, store/file separator rule.**
-  Review type: Codebase.
-  Area: roadmap query/write verbs (remotecontrol_roadmap_query.cpp,
-  remotecontrol_roadmap_query_verb.cpp); problem type: behaviour bug.
-  Findings:
-  - F272 + LD656 — src/remotecontrol_roadmap_query_verb.cpp:2568 —
-    check_sync:true without caller_cwd on the list path returns no
-    sync_checked (ANTS-4730 contract at 2586); three sites each apply their
-    own emit rule — fix: one shared sync_checked block used by list, report
-    and ledger
-  - LD658 — src/remotecontrol_roadmap_query_verb.cpp:489 — mode sources
-    takes limitArg uncapped; refusal text says 1..500 but only
-    PaginationEngine enforces kMaxLimit — fix: apply the 1..500 check on
-    this path
-  - LD654 — src/remotecontrol_roadmap_query.cpp:456 — all-refused
-    append_batch on the file path omits dry_run:true when sent; store path
-    (611) includes it — fix: add dry_run to the file-path envelope
-  - LD655 — src/remotecontrol_roadmap_query.cpp:625 — store and file paths
-    use different separator rules when a section ends in non-item narration
-    — fix: one separator rule (see duplicated-logic item F271)
-  - F271 — src/remotecontrol_roadmap_query.cpp:625 — the "section closes
-    its last pass block with ---" rule (ANTS-6734) is written three times;
-    the store copy differs from rcPassSectionClosesLast — fix: one function
-    used by all three (merged from I308)
-  How to prove: feature tests: check_sync with no caller_cwd, limit=100000
-  on sources, all-refused append_batch dry run on a file project,
-  narration-ended section on both routes; each fails before and passes
-  after.
-  **Layman:** A few roadmap commands leave out fields they promise or skip limits they state, for example a missing flag in a reply or no cap on a list size. This brings them in line with their own rules.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
 - 📋 [ANTS-7274] **Fix roadmap batch and release defects: section_not_found for store errors, lower-cased delete_section ids, unmarked items moved, git stderr pipe stall.**
   Review type: Codebase.
   Area: roadmap batch and release verbs
@@ -123997,6 +123861,144 @@ Worked together from the fix sections above; pushed as one batch.
   releases every watched transcript. INV-13 and INV-14 red before, green
   after.
   **Layman:** Two cases may mis-track a Claude conversation: when the config folder is moved, and when the user switches tabs. Both should behave like the rest of the app.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+### Batch 5 — clazy range-loop and roadmap verb drift (2026-12-09)
+
+- 📋 [ANTS-7270] **Fix the real clazy-range-loop-detach hits: ranges over non-const containers still shared with live objects.**
+  Review type: Codebase.
+  Area: whole codebase (clazy range-loop-detach); problem type: behaviour
+  bug (container detach).
+  Findings:
+  - B-CL01 — clazy-range-loop-detach (550 hits) — range-for over a
+    non-const container shares data with something still alive, detaching it
+    — fix: wrap in std::as_const or qAsConst, or iterate a const reference —
+    holds in part: noise for locally built or freshly returned containers;
+    only 5 of 550 hits were read
+  - B-CL01.2 — src/claudetranscript.cpp:150 — `QJsonArray content =
+    msg.value("content").toArray();` is non-const and shares data with
+    `msg`, so `for (… : content)` (src/claudetranscript.cpp:150) detaches
+    and copies the array, an avoidable copy. — fix: iterate a const copy
+    (std::as_const) or bind the array to a const local
+  - B-CL01.5 — src/roadmapfoldin.cpp:812 — `links.byType.value(…)`
+    (src/roadmapfoldin.cpp:812) returns a `QStringList` sharing data with
+    the `QMap` entry, so the non-const range-for copies the list; the list
+    is likely small. — fix: bind links.byType.value(…) to a const local
+    before the range-for
+  How to prove: Run clazy-range-loop-detach over src/ and keep only hits
+  whose range expression is .toArray() of a held object, map.value() or
+  another member or shared container; for each, a unit test mutating the
+  container during the loop fails before and passes after. Filter out hits
+  on locals and fresh return values.
+  How to find the real subset: list the 550 hits, drop ranges over locally
+  built or freshly returned containers, and keep ranges over a member,
+  held-object .toArray() or map.value().
+  **Layman:** A checker found 550 loops that could copy data by accident. Most are harmless; this item fixes only the ones where a copy can change behaviour or waste memory.
+  Kind: audit-fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7271] **Fix roadmap bullet handling drift in remotecontrol: emoji-safe truncation, dash-less ids, shared candidate list, counter write.**
+  Review type: Codebase.
+  Area: RemoteControl roadmap read/write (remotecontrol.cpp); problem
+  type: behaviour bug.
+  Findings:
+  - F242 + LD642 — src/remotecontrol.cpp:2006 — "cut to N and add …" sites
+    at 2006 and 1511 use bare QString::truncate and can split an emoji,
+    unlike rcSanitizeBulletField — fix: use Utf16Cut::prefixLength —
+    related: ANTS-5914 (different defect)
+  - F243 + LD643 — src/remotecontrol.cpp:2296 — walkAntsV1Bullets and
+    fillBulletRecord drifted: reader adopts [Cl9], writer gives an empty id
+    so a roadmap_log id:"Cl9" misses and the headline keeps its bracket —
+    fix: share one id rule
+  - F244 — src/remotecontrol.cpp:113 — a helper meant to avoid duplicating
+    the path list, yet projectlayoutengine.cpp keeps its own
+    kRoadmapCandidates that differs — fix: one shared list
+  - F254 — src/remotecontrol.cpp:904 — rlIdCounter writes the counter with
+    a copy of rlWriteCounter, missing its g_forceCounterCommit hook — fix:
+    call rlWriteCounter
+  How to prove: Feature tests: a headline with an emoji at the cut point
+  must yield valid UTF-16 JSON; roadmap_log id:"Cl9" on a "- 📋 [Cl9]
+  **h**" bullet must match; project_layout and roadmap verbs find the same
+  file set; the commit-failure hook fires on auto-create. Each is red
+  before the fix.
+  **Layman:** Parts of the roadmap writer disagree with the roadmap reader, so some entries may be cut mid-character or not found. Making them agree prevents lost or garbled entries.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7272] **Fix roadmap_log flip, append and annotate reply and message inconsistencies between the file and store routes.**
+  Review type: Codebase.
+  Area: roadmap_log verbs (remotecontrol_roadmap_log.cpp); problem type:
+  behaviour bug (route inconsistency).
+  Findings:
+  - F257 + LD647 — src/remotecontrol_roadmap_log.cpp:2830 — amend_body GFM
+    "ambiguous" message (and ants-v1 "narrow with id" at 2258, 2876) still
+    names routes that may not exist (ANTS-4574 defect) — fix: build the
+    message from the routes available, shared with flip
+  - LD621 — src/remotecontrol_roadmap_log.cpp:1523 — a pass body with an
+    empty "- **Status**:" line before the real one: date change does
+    nothing, resolution note lands above the empty line, passStatusWordFor
+    ignores that body — fix: make the three sites use the same
+    last-non-empty Status line (passheadingwrite.cpp:371, :404, :421)
+  - LD649 — src/remotecontrol_roadmap_log.cpp:4566 — section move echoes
+    beforeId uncleaned where append (277) uses ceSanitiseEcho — fix:
+    sanitise the echo
+  - LD650 — src/remotecontrol_roadmap_log.cpp:1138 — file route always
+    pads ids to 4 digits; store route uses counterIdWidth (ANTS-6738) — fix:
+    use the same width rule on both routes
+  - LD651 — src/remotecontrol_roadmap_log.cpp:1953 — annotate with no
+    locator names op:"flip" in its message (also 2093); amend_body names
+    opName — fix: use opName
+  - LD652 — src/remotecontrol_roadmap_log.cpp:2068 — after a store miss
+    flip always sends suggestions (empty list for file-only item);
+    amend_body (3129) omits the key — fix: one shape for both
+  - LD653 — src/remotecontrol_roadmap_log.cpp:2180 — file-route replies
+    hard-code "ROADMAP.md"; store route reports the real name (3199) — fix:
+    report the real file name — may not matter for these layouts; confirm
+    first
+  - F148/H05 — src/passheadingwrite.cpp:371 — the comment is false: the
+    reader skips an empty "- **Status**:" line and keeps looking
+    (roadmapparse.cpp:905-907, ANTS-3757 INV-10), and four functions each
+    re-spell that rule — fix: one shared "first classifying Status line"
+    helper and a true comment — related: ANTS-5877 (a different defect in
+    rewriteStatusWord) (merged from I473)
+  How to prove: a feature test per line: pass body with empty Status line,
+  5-digit-id project append on both routes, annotate with no locator on op
+  annotate, ambiguous GFM amend message; each fails before and passes
+  after.
+  **Layman:** The same roadmap command gives different answers, ids or messages depending on how the project is stored, and some messages point to options that do not exist. This makes them agree.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7273] **Fix roadmap_query verb gaps: sync_checked without caller_cwd, uncapped sources limit, all-refused dry_run envelope, store/file separator rule.**
+  Review type: Codebase.
+  Area: roadmap query/write verbs (remotecontrol_roadmap_query.cpp,
+  remotecontrol_roadmap_query_verb.cpp); problem type: behaviour bug.
+  Findings:
+  - F272 + LD656 — src/remotecontrol_roadmap_query_verb.cpp:2568 —
+    check_sync:true without caller_cwd on the list path returns no
+    sync_checked (ANTS-4730 contract at 2586); three sites each apply their
+    own emit rule — fix: one shared sync_checked block used by list, report
+    and ledger
+  - LD658 — src/remotecontrol_roadmap_query_verb.cpp:489 — mode sources
+    takes limitArg uncapped; refusal text says 1..500 but only
+    PaginationEngine enforces kMaxLimit — fix: apply the 1..500 check on
+    this path
+  - LD654 — src/remotecontrol_roadmap_query.cpp:456 — all-refused
+    append_batch on the file path omits dry_run:true when sent; store path
+    (611) includes it — fix: add dry_run to the file-path envelope
+  - LD655 — src/remotecontrol_roadmap_query.cpp:625 — store and file paths
+    use different separator rules when a section ends in non-item narration
+    — fix: one separator rule (see duplicated-logic item F271)
+  - F271 — src/remotecontrol_roadmap_query.cpp:625 — the "section closes
+    its last pass block with ---" rule (ANTS-6734) is written three times;
+    the store copy differs from rcPassSectionClosesLast — fix: one function
+    used by all three (merged from I308)
+  How to prove: feature tests: check_sync with no caller_cwd, limit=100000
+  on sources, all-refused append_batch dry run on a file project,
+  narration-ended section on both routes; each fails before and passes
+  after.
+  **Layman:** A few roadmap commands leave out fields they promise or skip limits they state, for example a missing flag in a reply or no cap on a list size. This brings them in line with their own rules.
   Kind: fix.
   Source: full-review-2026-12-03.
 
