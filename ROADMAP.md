@@ -104326,7 +104326,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7287] **Make token usage totals consistent and report an orphaned claim that fails to read.**
+- ✅ [ANTS-7287] **Make token usage totals consistent and report an orphaned claim that fails to read.**
   Review type: Codebase.
   Area: tokenusageengine.cpp; problem type: behaviour bug.
   Findings:
@@ -104337,6 +104337,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a feature test: change the file between the first read and
   the locked re-read, and fail an orphan read; totals disagree and skipped
   is empty before the fix.
+  Shipped in f141f0542: a claimed snapshot is counted in all from the read
+  dead takes; an unreadable orphaned claim is named in skipped. Tests:
+  McpdUsageSnapshots.Ants7287UnreadableOrphanIsSkipped,
+  McpdUsageSnapshots.Ants7287ClaimedTotalsAgreeWithAll (a thread replaces
+  the json between the reads).
   **Layman:** Token usage totals can disagree and one failed read goes unreported. Fixing both makes the numbers trustworthy.
   Kind: fix.
   Source: full-review-2026-12-03.

@@ -370,6 +370,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Token usage counts each finished session the same way in its overall and folded totals, and names a leftover claim file it could not read.** (ANTS-7287)
+
 - **test_audit keeps scanning a C++ test file after a raw string that ends in a closing parenthesis, and focused_test never picks a pytest copy inside a build-* or cmake-build-* folder.** (ANTS-7284)
 
 - **Cold-eyes reads a spec title behind a blockquote marker, escapes file paths in its fold-in bullets, and keeps cited spec ids whole when picking sections; indie-review names a missing "lanes" list and states its prompt budget in bytes per token.** (ANTS-7282)
