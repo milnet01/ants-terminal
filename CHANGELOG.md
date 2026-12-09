@@ -14,6 +14,12 @@ for security-relevant changes.
 
 ### Added
 
+- **Record many dismissed review findings in one call.** (ANTS-7801)
+  `audit_falsepos_log` takes an `entries[]` list, so a review that
+  dismisses many findings records them in one call instead of one call
+  each. Batch roadmap tools now name each refused entry the same way, by
+  `input_index`.
+
 - **roadmap_query mode:"export" returns a whole roadmap in one call** (ANTS-7901)
   Every item with its whole body, plus every section heading, with no
   paging. Built for programs that show a roadmap, such as Hearth.

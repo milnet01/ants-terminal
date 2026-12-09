@@ -104712,7 +104712,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7801] **Give audit_falsepos_log a batch op and make skipped[] index keys consistent across roadmap_log batch ops.**
+- ✅ [ANTS-7801] **Give audit_falsepos_log a batch op and make skipped[] index keys consistent across roadmap_log batch ops.**
   Review type: Codebase.
   Area: mcp-review-verbs / mcp-roadmap-batch; problem type: Ants MCP verb
   gap found while filing the 2026-12-03 review.
@@ -104732,6 +104732,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: feature tests — a batch falsepos append of N records
   writes N lines in one call; append_batch and annotate_batch skipped[]
   rows carry the same index key.
+  Shipped in 29cf453d9: audit_falsepos_log entries[] (one call,
+  per-record atomic writes, skipped[] by input_index); every roadmap_log
+  *_batch skipped[] row carries input_index; annotate_batch description
+  names duplicate_locator (notes not merged).
   **Layman:** Recording many dismissed review findings took 185 separate calls and hit the rate limit; one batch call would do it, and the batch tools should name failed entries the same way.
   Kind: fix.
   Source: full-review-2026-12-03.
