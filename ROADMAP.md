@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7899 -->
+<!-- ants-roadmap-id-high-water: ANTS=7900 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -126915,6 +126915,17 @@ write-code skill already run on every edit.
   **Layman:** Button text stays easy to read when you hover over or press a button, in every theme.
   Kind: accessibility.
   Source: user request 2026-12-08 (Hearth HRTH-0173..0178).
+
+- 📋 [ANTS-7900] **A button opens a project file map: the project's files as a folder tree with line counts, folder totals, and sorting by name or size.**
+  Binary files show their size only. No tokens: it reads git's file list and the files directly.
+  Hearth's notes (HRTH-0181, shipped there 2026-12-09):
+  - List: git ls-files --cached --others --exclude-standard -z, run in the project folder; dedupe paths (merge stages); strip a trailing "/" (nested repo). Cut over-long -z output at the last NUL, not the last newline, or a big listing comes back empty.
+  - Per file: open O_NOFOLLOW|O_NONBLOCK (a link is "not counted", a FIFO cannot hang); fstat is a file; a NUL in the first 8000 bytes = binary (size only); text over 64 MiB = size only (ANTS-3632); else count newlines in 64 KiB chunks, +1 for an unterminated last line.
+  - Measured by Hearth 2026-12-09 on this repo: 3,478 files, 8.9M lines, about 4 s in Node at 64 reads at a time. Caps: 50,000 files, 20 s, with an on-screen notice.
+  - UI: folders first, each with total lines and file count; sort by name or size (lines, then bytes for files with no count); closed folders draw no rows.
+  **Layman:** See how big each file and folder in a project is, without asking Claude.
+  Kind: implement.
+  Source: user request 2026-12-08 (via Hearth HRTH-0181), confirmed by the user 2026-12-09.
 
 ### Colony — multi-session orchestration (user-request 2026-09-06)
 
