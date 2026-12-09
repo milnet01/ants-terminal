@@ -107,6 +107,17 @@ QVector<DiffFile> parseDiffHunks(const QByteArray &unifiedDiff,
 // --dst-prefix=b/`, so the user's diff settings cannot change the headers.
 QString diffHeaderPath(const QString &line);
 
+// ANTS-7294 — a path as git prints it: one git wrapped in double quotes, with
+// C escapes (`\t`, `\"`, `\\`, `\ooo` octal bytes), is decoded; any other
+// is returned as it stands. diffHeaderPath and Review Changes' status list
+// read paths with it.
+QString unquotePath(const QString &path);
+
+// ANTS-7294 — the new-side path a `diff --git a/<old> b/<new>` line names,
+// decoded; empty when the line is not one. A path holding " b/" splits where
+// both halves match; a rename falls back to the first " b/".
+QString diffGitHeaderPath(const QString &line);
+
 // ANTS-5508 — the pure halves of git_state's added-lines diff, log stat and
 // rename sweep. Contract: tests/features/git_state_filters/spec.md.
 

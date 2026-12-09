@@ -224,3 +224,16 @@ TEST(ReviewChangesWip, NoRoadmapIdNoSection) {
 }
 
 }  // namespace
+
+// ANTS-7294 — a CHANGELOG whose name git quotes (it holds a quote) is still
+// read as the changelog: the header goes through the shared parser.
+TEST(ReviewChangesWip, Ants7294QuotedChangelogPathIsRead) {
+    const QString diff = QStringLiteral(
+        "diff --git \"a/CHANGELOG\\\".md\" \"b/CHANGELOG\\\".md\"\n"
+        "index 1111111..2222222 100644\n"
+        "--- \"a/CHANGELOG\\\".md\"\n+++ \"b/CHANGELOG\\\".md\"\n@@ -1,2 +1,3 @@\n"
+        " ### Added\n"
+        "+- **Quoted name.** (DEMO-1)\n");
+    EXPECT_EQ(reviewwip::lines(diff, kHeadlines),
+              QStringList{QStringLiteral("DEMO-1: Quoted name")});
+}

@@ -268,3 +268,23 @@ TEST(GitDiffHunks, Ants6650GitStateDiffIgnoresUserDiffSettings) {
     EXPECT_EQ(paths, (QSet<QString>{spaced, accented}))
         << QJsonDocument(out).toJson().toStdString();
 }
+
+// ANTS-7294 — the one git path decoder. A short octal escape is not a byte:
+// the copy Review Changes had read "\7b" as a NUL and dropped the "b".
+TEST(GitDiffHunks, Ants7294UnquotePathDecodesAsGitQuotes) {
+    EXPECT_EQ(GitWrap::unquotePath(QStringLiteral("plain name")), QStringLiteral("plain name"));
+    EXPECT_EQ(GitWrap::unquotePath(QStringLiteral("\"\\303\\251 \\\"q\\\"\\ttab\"")),
+              QString::fromUtf8("\xc3\xa9 \"q\"\ttab"));
+    EXPECT_EQ(GitWrap::unquotePath(QStringLiteral("\"a\\7b\"")), QStringLiteral("a7b"));
+}
+
+// ANTS-7294 — the one diff --git header parser, moved from Review Changes.
+TEST(GitDiffHunks, Ants7294DiffGitHeaderPath) {
+    EXPECT_EQ(GitWrap::diffGitHeaderPath(QStringLiteral("diff --git a/x b/y.txt b/x b/y.txt")),
+              QStringLiteral("x b/y.txt"));
+    EXPECT_EQ(GitWrap::diffGitHeaderPath(QStringLiteral("diff --git \"a/q\\\".md\" \"b/q\\\".md\"")),
+              QStringLiteral("q\".md"));
+    EXPECT_EQ(GitWrap::diffGitHeaderPath(QStringLiteral("diff --git a/old.txt b/new.txt")),
+              QStringLiteral("new.txt"));
+    EXPECT_EQ(GitWrap::diffGitHeaderPath(QStringLiteral("+++ b/x")), QString());
+}

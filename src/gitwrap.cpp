@@ -159,37 +159,62 @@ QVector<DiffFile> parseDiffHunks(const QByteArray &unifiedDiff,
     return out;
 }
 
+QString unquotePath(const QString &path) {
+    if (path.size() < 2 || !path.startsWith(QLatin1Char('"')) || !path.endsWith(QLatin1Char('"')))
+        return path;
+    // git's quote.c: \a \b \t \n \v \f \r \" \\ and \ooo, one byte each.
+    const QByteArray q = path.mid(1, path.size() - 2).toUtf8();
+    QByteArray raw;
+    for (qsizetype i = 0; i < q.size(); ++i) {
+        const char c = q.at(i);
+        if (c != '\\' || i + 1 == q.size()) { raw += c; continue; }
+        const char e = q.at(++i);
+        const auto octal = [](char d) { return d >= '0' && d <= '7'; };
+        if (octal(e) && i + 2 < q.size() && octal(q.at(i + 1)) && octal(q.at(i + 2))) {
+            raw += char(((e - '0') << 6) | ((q.at(i + 1) - '0') << 3) | (q.at(i + 2) - '0'));
+            i += 2;
+            continue;
+        }
+        switch (e) {
+        case 'a': raw += '\a'; break;
+        case 'b': raw += '\b'; break;
+        case 't': raw += '\t'; break;
+        case 'n': raw += '\n'; break;
+        case 'v': raw += '\v'; break;
+        case 'f': raw += '\f'; break;
+        case 'r': raw += '\r'; break;
+        default:  raw += e;    break;   // a quote or a backslash
+        }
+    }
+    return QString::fromUtf8(raw);
+}
+
+QString diffGitHeaderPath(const QString &line) {
+    if (!line.startsWith(QStringLiteral("diff --git "))) return {};
+    const QString rest = line.mid(11);   // "a/<p> b/<p>": 2 * size(p) + 5
+    // ANTS-7117 — git quotes a path holding a quote, a backslash, a control
+    // or a non-ASCII byte; a quote inside one is escaped, so the new side is
+    // what follows the last space-quote.
+    const qsizetype quoted = rest.lastIndexOf(QStringLiteral(" \"b/"));
+    if (quoted >= 0 && rest.endsWith(QLatin1Char('"')))
+        return unquotePath(rest.mid(quoted + 1)).mid(2);
+    // ANTS-6983 — split where the two halves name the same path, so a path
+    // holding " b/" keys right; a rename, whose halves differ, falls back to
+    // the first " b/".
+    const qsizetype n = (rest.size() - 5) / 2;
+    if (n > 0 && rest.size() == 2 * n + 5 && rest.startsWith(QStringLiteral("a/"))
+        && rest.mid(2 + n, 3) == QStringLiteral(" b/") && rest.mid(2, n) == rest.mid(5 + n))
+        return rest.mid(5 + n);
+    const qsizetype b = line.indexOf(QStringLiteral(" b/"));
+    if (b < 0) return {};
+    return line.mid(b + 3).trimmed();
+}
+
 QString diffHeaderPath(const QString &line) {
     const QLatin1String prefix(line.startsWith(QLatin1Char('-')) ? "a/" : "b/");
     QString p = line.mid(4);
     if (p.endsWith(QLatin1Char('\t'))) p.chop(1);   // a name with a space
-    if (p.size() >= 2 && p.startsWith(QLatin1Char('"')) && p.endsWith(QLatin1Char('"'))) {
-        // git's quote.c: \a \b \t \n \v \f \r \" \\ and \ooo, one byte each.
-        const QByteArray q = p.mid(1, p.size() - 2).toUtf8();
-        QByteArray raw;
-        for (qsizetype i = 0; i < q.size(); ++i) {
-            const char c = q.at(i);
-            if (c != '\\' || i + 1 == q.size()) { raw += c; continue; }
-            const char e = q.at(++i);
-            const auto octal = [](char d) { return d >= '0' && d <= '7'; };
-            if (octal(e) && i + 2 < q.size() && octal(q.at(i + 1)) && octal(q.at(i + 2))) {
-                raw += char(((e - '0') << 6) | ((q.at(i + 1) - '0') << 3) | (q.at(i + 2) - '0'));
-                i += 2;
-                continue;
-            }
-            switch (e) {
-            case 'a': raw += '\a'; break;
-            case 'b': raw += '\b'; break;
-            case 't': raw += '\t'; break;
-            case 'n': raw += '\n'; break;
-            case 'v': raw += '\v'; break;
-            case 'f': raw += '\f'; break;
-            case 'r': raw += '\r'; break;
-            default:  raw += e;    break;   // a quote or a backslash
-            }
-        }
-        p = QString::fromUtf8(raw);
-    }
+    p = unquotePath(p);
     if (p == QLatin1String("/dev/null")) return {};
     if (p.startsWith(prefix)) p = p.mid(2);
     return p;

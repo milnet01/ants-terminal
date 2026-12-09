@@ -1,5 +1,6 @@
 #include "reviewwip.h"
 
+#include "gitwrap.h"
 #include "roadmapparse.h"
 
 #include <QDateTime>
@@ -49,8 +50,7 @@ QStringList lines(const QString &diff,
     bool inChangelog = false;
     for (const QString &line : diff.split(QLatin1Char('\n'))) {
         if (line.startsWith(QStringLiteral("diff --git "))) {
-            const qsizetype b = line.indexOf(QStringLiteral(" b/"));
-            const QString path = b < 0 ? QString() : line.mid(b + 3).trimmed();
+            const QString path = GitWrap::diffGitHeaderPath(line);   // ANTS-7294
             inChangelog = QFileInfo(path).fileName()
                               .startsWith(QStringLiteral("changelog"), Qt::CaseInsensitive);
             continue;

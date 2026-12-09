@@ -4,6 +4,7 @@
 #include "dialogchrome.h"
 #include "themes.h"
 #include "treewatcher.h"
+#include "gitwrap.h"    // ANTS-7294 — the shared git path parsers
 #include "hostexec.h"   // ANTS-5598 — git and gh run on the host inside a Flatpak
 #include "reviewwip.h"  // ANTS-6806 — the Work in progress lines
 
@@ -84,31 +85,6 @@ public:
     }
 };
 
-// New-side path from a `diff --git a/<old> b/<new>` header line; empty if
-// the line isn't a diff header. Used to key the jump-target anchors.
-// ANTS-6983 — split where the two halves name the same path, so a path
-// holding " b/" keys right; a rename, whose halves differ, falls back to
-// the first " b/".
-QString statusPath(const QString &raw);
-
-QString diffHeaderPath(const QString &line) {
-    if (!line.startsWith(QStringLiteral("diff --git "))) return {};
-    const QString rest = line.mid(11);   // "a/<p> b/<p>": 2 * size(p) + 5
-    // ANTS-7117 — git quotes a path holding a quote, a backslash, a control
-    // or a non-ASCII byte; a quote inside one is escaped, so the new side is
-    // what follows the last space-quote, decoded as a Status path is.
-    const qsizetype quoted = rest.lastIndexOf(QStringLiteral(" \"b/"));
-    if (quoted >= 0 && rest.endsWith(QLatin1Char('"')))
-        return statusPath(rest.mid(quoted + 1)).mid(2);
-    const qsizetype n = (rest.size() - 5) / 2;
-    if (n > 0 && rest.size() == 2 * n + 5 && rest.startsWith(QStringLiteral("a/"))
-        && rest.mid(2 + n, 3) == QStringLiteral(" b/") && rest.mid(2, n) == rest.mid(5 + n))
-        return rest.mid(5 + n);
-    const int b = line.indexOf(QStringLiteral(" b/"));
-    if (b < 0) return {};
-    return line.mid(b + 3).trimmed();
-}
-
 // ANTS-3632 — total line count of a working-tree file, for the "(N lines)"
 // suffix in the Status list. Returns -1 when the count would be absent or
 // meaningless, and the caller then renders no suffix: a deleted path, an
@@ -187,32 +163,7 @@ QString lineCountSuffix(const QString &baseDir, const QString &rel) {
 // with C escapes (`\t`, `\"`, `\\`, `\ooo` octal bytes); any other path
 // is returned as it stands.
 QString statusPath(const QString &raw) {
-    const QString s = raw.trimmed();
-    if (s.size() < 2 || !s.startsWith(QLatin1Char('"')) || !s.endsWith(QLatin1Char('"')))
-        return s;
-    const QByteArray in = s.mid(1, s.size() - 2).toUtf8();
-    QByteArray out;
-    for (qsizetype i = 0; i < in.size(); ++i) {
-        const char c = in.at(i);
-        if (c != '\\' || i + 1 == in.size()) { out += c; continue; }
-        const char e = in.at(++i);
-        if (e >= '0' && e <= '7' && i + 2 < in.size()) {
-            out += char(in.mid(i, 3).toInt(nullptr, 8));
-            i += 2;
-            continue;
-        }
-        switch (e) {
-        case 'a': out += '\a'; break;
-        case 'b': out += '\b'; break;
-        case 'f': out += '\f'; break;
-        case 'n': out += '\n'; break;
-        case 'r': out += '\r'; break;
-        case 't': out += '\t'; break;
-        case 'v': out += '\v'; break;
-        default:  out += e;     break;   // `\"` and `\\`
-        }
-    }
-    return QString::fromUtf8(out);
+    return GitWrap::unquotePath(raw.trimmed());   // ANTS-7294 — one decoder
 }
 
 // The untracked files a porcelain status lists (`?? <path>`), repo-relative.
@@ -287,7 +238,7 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
     // --stat list, and the `diff --git … b/<path>` header.
     QSet<QString> anchoredPaths;
     for (const QString &dl : state->diff.split('\n')) {
-        const QString p = diffHeaderPath(dl);
+        const QString p = GitWrap::diffGitHeaderPath(dl);
         if (!p.isEmpty()) anchoredPaths.insert(p);
     }
     // Render `shown` as a link to `path`'s target when it has one,
@@ -524,7 +475,7 @@ QString renderHtml(const ProbeState *state, const QStringList &untracked,
             // each file's patch header, so Status / diffstat links
             // land on the hunk.
             if (isHeader) {
-                const QString hp = diffHeaderPath(line);
+                const QString hp = GitWrap::diffGitHeaderPath(line);
                 if (!hp.isEmpty())
                     html += QStringLiteral("<a name='%1'></a>")
                                 .arg(fileAnchorId(hp));
