@@ -52,6 +52,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
+from collections.abc import Sequence
 from difflib import SequenceMatcher
 
 # stem -> (the srcgrep.h reader for the whole class, the single-file path
@@ -242,8 +243,8 @@ def check_motion(pre: str, post: str, stem: str) -> int:
     print("  list at commit: %s" % " ".join(post_list))
     print("  removed lines needing a match: %d, unmatched: %d"
           % (removed_total, len(still_pending)))
-    for p in problems[:MAX_REPORTED]:
-        print("  FAIL " + p)
+    for problem in problems[:MAX_REPORTED]:
+        print("  FAIL " + problem)
     if len(problems) > MAX_REPORTED:
         print("  … and %d more" % (len(problems) - MAX_REPORTED))
     print("  %s" % ("HOLDS" if not problems else "BROKEN"))
@@ -404,7 +405,7 @@ def expression_end(mask: str, start: int, limit: int) -> int:
 
 
 def bindings_in(code: str, mask: str, start: int, end: int, lines: LineIndex,
-                skip: list[tuple[int, int]] = ()) -> dict[str, list[Binding | None]]:
+                skip: Sequence[tuple[int, int]] = ()) -> dict[str, list[Binding | None]]:
     """name -> its bindings in [start, end). A None entry is an assignment
     this tool will not evaluate (compound, increment), which makes the name
     unknown."""

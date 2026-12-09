@@ -250,7 +250,7 @@ static int runMain() {
         auto *cellKeys   = table->item(0, 0);
         auto *cellAction = table->item(0, 1);
         if (!cellKeys || !cellAction)
-            fail("INV-5", "row 0 has null cells");
+            return fail("INV-5", "row 0 has null cells");
         if (cellKeys->text() != QStringLiteral("?"))
             fail("INV-5",
                 "row 0 column 0 must be `?` (the cheatsheet trigger "

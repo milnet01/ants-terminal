@@ -17,7 +17,6 @@ Usage:
 GLOB defaults to the lane reports of every review under .indie-review/.
 Run from the project root.
 """
-import collections
 import glob
 import re
 import subprocess

@@ -205,7 +205,10 @@ CURL = ("out=; for a; do case \"$a\" in http*) echo \"$a\" >> \"$URLS\" ;; esac;
 name = next(l.strip()[len("- name: "):] for l in release.split("\n")
             if l.strip().startswith("- name: Download linuxdeploy"))
 rc, out = run_step(step_script(release, name), {"curl": CURL}, {"URLS": urls}, cwd=work)
-got = open(urls).read().split() if os.path.exists(urls) else []
+got = []
+if os.path.exists(urls):
+    with open(urls) as f:
+        got = f.read().split()
 pinned = re.compile(r"^https://github\.com/linuxdeploy/[^/]+/releases/download/"
                     r"(?!continuous/|latest/)[^/]+/linuxdeploy[\w-]*-x86_64\.AppImage$")
 check(len(got) == 2 and all(pinned.match(u) for u in got),
