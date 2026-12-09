@@ -452,8 +452,8 @@ public:
 
     // ANTS-1356 — MCP per-tool rate-limit / quota.
     //
-    // Four tiers: Cheap (the default), BriefAssembly, Expensive and
-    // ControlPlane (uncapped). rateLimitClassFor(toolName) holds which
+    // Five tiers: SharedLookup, Cheap (the default), BriefAssembly,
+    // Expensive and ControlPlane (uncapped). rateLimitClassFor(toolName) holds which
     // verb is in which; the caps are the kRateLimit*Cap constants.
     //
     // Sliding-window bucket per (toolName, callerCwd). Monotonic
@@ -467,8 +467,11 @@ public:
     // Cost shape: file reads + template assembly (no shell-out, no
     // subagent dispatch) — semantically closer to Cheap than Expensive,
     // but the per-call I/O justifies a tier below Cheap (60/min).
+    // ANTS-7306 — SharedLookup tier (480/min) for roadmap_query: parallel
+    // helpers share one caller_cwd and so one bucket, and seven of them hit
+    // the 60/min Cheap cap. 480 lets eight each keep the Cheap rate.
     enum class RateLimitClass {
-        Cheap, BriefAssembly, Expensive, ControlPlane };
+        Cheap, BriefAssembly, Expensive, ControlPlane, SharedLookup };
     struct RateLimitTier { int capPerWindow; qint64 windowMs; };
     static RateLimitClass rateLimitClassFor(const QString &toolName);
     static RateLimitTier  rateLimitTierFor(RateLimitClass cls);
@@ -980,6 +983,7 @@ private:
     static constexpr int    kCallerKeyMemoCap   = 256;
     static constexpr qint64 kCallerKeyMemoTtlMs = 30'000;
     static constexpr int kRateLimitMapCap       = 256;
+    static constexpr int kRateLimitSharedLookupCap  = 480;
     static constexpr int kRateLimitCheapCap         = 60;
     static constexpr int kRateLimitBriefAssemblyCap = 30;
     static constexpr int kRateLimitExpensiveCap     = 10;

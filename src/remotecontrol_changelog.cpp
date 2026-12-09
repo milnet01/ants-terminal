@@ -1057,10 +1057,23 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
             const QString sinceArg = req.value(QStringLiteral("since")).toString();
             if (!sinceArg.isEmpty()) {
                 since = QDate::fromString(sinceArg, Qt::ISODate);
+                // ANTS-7306 — or a release tag ("v1.2.0" / "1.2.0"): the
+                // window starts at that version section's date.
+                if (!since.isValid()) {
+                    const QString ver = sinceArg.startsWith(QLatin1Char('v'))
+                        ? sinceArg.mid(1) : sinceArg;
+                    for (const ChangelogQuery::VersionInfo &vi : pr.versions)
+                        if (!vi.unreleased && vi.version == ver) {
+                            since = QDate::fromString(vi.date.left(10), Qt::ISODate);
+                            break;
+                        }
+                }
                 if (!since.isValid())
                     return clErr(QStringLiteral("bad_args"),
                                  QStringLiteral("changelog_query: since takes a "
-                                                "YYYY-MM-DD date"));
+                                                "YYYY-MM-DD date or a release tag "
+                                                "with a dated section; \"%1\" is "
+                                                "neither").arg(sinceArg));
             }
             RoadmapSource::ReadError storeWhy = RoadmapSource::ReadError::None;
             QString skipped;

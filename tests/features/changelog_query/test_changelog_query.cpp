@@ -708,6 +708,37 @@ TEST(ChangelogQueryHandler, Ants5543LintModeIsReadOnly) {
     EXPECT_TRUE(clean.value(QStringLiteral("findings")).toArray().isEmpty());
 }
 
+// ANTS-7306 — release lint's `since` takes a release tag as well as a date.
+// The tag names a version section, whose date starts the window. A tag with
+// no section refuses, as an unparseable date does.
+TEST(ChangelogQueryHandler, Ants7306ReleaseSinceAcceptsATag) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    {
+        QFile f(tmp.path() + QStringLiteral("/CHANGELOG.md"));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("# Changelog\n\n## [Unreleased]\n\n## [1.2.0] - 2026-03-04\n\n"
+                "### Added\n\n- **A thing.**\n");
+    }
+    RemoteControl rc(nullptr);
+    const auto lint = [&](const char *since) {
+        return rc.cmdChangelogQuery(QJsonObject{
+            {QStringLiteral("caller_cwd"), tmp.path()},
+            {QStringLiteral("mode"), QStringLiteral("lint")},
+            {QStringLiteral("release"), true},
+            {QStringLiteral("since"), QString::fromLatin1(since)}}).object();
+    };
+    for (const char *tag : {"v1.2.0", "1.2.0", "2026-03-04"}) {
+        const QJsonObject r = lint(tag);
+        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
+            << tag << ": " << r.value(QStringLiteral("error")).toString().toStdString();
+    }
+    const QJsonObject missing = lint("v9.9.9");
+    EXPECT_EQ(QStringLiteral("bad_args"), missing.value(QStringLiteral("code")).toString());
+    EXPECT_TRUE(missing.value(QStringLiteral("error")).toString().contains(QStringLiteral("9.9.9")))
+        << missing.value(QStringLiteral("error")).toString().toStdString();
+}
+
 // ANTS-6637 — a CHANGELOG.md that exists but cannot be read refuses, rather
 // than linting as an empty file: the push gate keys on findings:[].
 TEST(ChangelogQueryHandler, Ants6637UnreadableFileRefusesLint) {

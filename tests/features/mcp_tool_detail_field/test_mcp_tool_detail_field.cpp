@@ -359,6 +359,23 @@ TEST(mcp_tool_detail_field, Inv9EveryToolWireBudgetUnder800) {
     EXPECT_EQ(0, expect_failures());
 }
 
+// ANTS-7306 — roadmap_log's short (wire) description says up front that an
+// open item needs a Layman line, and names the refusal a caller gets without
+// one. It was only in `detail`, which tools/list strips.
+TEST(mcp_tool_detail_field, Ants7306RoadmapLogDescriptionNamesLayman) {
+    const std::string &ci = ciSource();
+    const auto np = namePos(ci, "roadmap_log");
+    ASSERT_NE(np, std::string::npos);
+    const auto ds = ci.find("[\"description\"]", np);
+    const auto de = ci.find("[\"detail\"]", ds);
+    ASSERT_NE(de, std::string::npos) << "roadmap_log description/detail not found";
+    const std::string shortDesc = ci.substr(ds, de - ds);
+    EXPECT_TRUE(contains(shortDesc, "layman"))
+        << "the wire description does not name the layman requirement";
+    EXPECT_TRUE(contains(shortDesc, "render_gate_unmet"))
+        << "the wire description does not name the render_gate_unmet refusal";
+}
+
 // ANTS-4964 — roadmap_query's detail says when `parseable_bullets` and its
 // warning appear, and that a store-served read never carries them. A caller
 // reading their absence as "parsed" needs to know the store path is included.

@@ -191,7 +191,7 @@ TEST_F(RateLimitTestFixture, Inv9EmptyCwdSharesBucket) {
     ClaudeIntegration::setRateLimitCapsForTest(/*cheap=*/2,
                                                /*expensive=*/10);
     ClaudeIntegration ci;
-    const QString tool = QStringLiteral("roadmap_query");
+    const QString tool = QStringLiteral("tab_list");
     const QString emptyCwd;
     EXPECT_EQ(ci.rateLimitCheck(tool, emptyCwd, /*nowMs=*/1000), 0);
     EXPECT_EQ(ci.rateLimitCheck(tool, emptyCwd, /*nowMs=*/1001), 0);
@@ -354,10 +354,10 @@ TEST_F(RateLimitTestFixture, Inv14TestOverrideRoundTrip) {
     ClaudeIntegration ci;
     // With default caps (60), 60 Cheap calls accept.
     for (int i = 0; i < 60; ++i) {
-        ASSERT_EQ(ci.rateLimitCheck(QStringLiteral("roadmap_query"),
+        ASSERT_EQ(ci.rateLimitCheck(QStringLiteral("tab_list"),
                                     kCwdA, /*nowMs=*/1000 + i), 0);
     }
-    EXPECT_GT(ci.rateLimitCheck(QStringLiteral("roadmap_query"),
+    EXPECT_GT(ci.rateLimitCheck(QStringLiteral("tab_list"),
                                 kCwdA, /*nowMs=*/1060), 0);
 
     // Override Cheap cap to 3 — now the third call to a fresh key
@@ -377,7 +377,7 @@ TEST_F(RateLimitTestFixture, Inv14TestOverrideRoundTrip) {
     ClaudeIntegration::resetRateLimitCapsForTest();
     ClaudeIntegration ci3;
     for (int i = 0; i < 60; ++i) {
-        ASSERT_EQ(ci3.rateLimitCheck(QStringLiteral("roadmap_query"),
+        ASSERT_EQ(ci3.rateLimitCheck(QStringLiteral("tab_list"),
                                      kCwdA, /*nowMs=*/3000 + i), 0)
             << "INV-14: reset restored default 60 cap; call " << i
             << " should accept";
@@ -502,7 +502,7 @@ TEST_F(RateLimitTestFixture, Inv20CapOfZeroRefusesTheFirstCall) {
     ClaudeIntegration::setRateLimitCapsForTest(/*cheap=*/0, /*briefAssembly=*/0,
                                                /*expensive=*/0);
     ClaudeIntegration ci;
-    for (const char *tool : {"roadmap_query", "cold_eyes_brief", "audit_run"}) {
+    for (const char *tool : {"tab_list", "cold_eyes_brief", "audit_run"}) {
         EXPECT_GT(ci.rateLimitCheck(QString::fromLatin1(tool), kCwdA, /*nowMs=*/1000), 0)
             << tool << ": the first call under a cap of 0 was accepted";
     }
@@ -519,6 +519,24 @@ TEST_F(RateLimitTestFixture, Inv21TwoArgOverrideClearsBriefAssembly) {
                   ClaudeIntegration::RateLimitClass::BriefAssembly).capPerWindow,
               30)
         << "the BriefAssembly cap of 1 survived the two-argument override";
+}
+
+// INV-22 (ANTS-7306) — roadmap_query has its own SharedLookup tier. Parallel
+// helpers share one caller_cwd and so one bucket; seven of them each keep the
+// Cheap rate of 60 a minute, and the cap of 480 still refuses past that.
+TEST_F(RateLimitTestFixture, Inv22RoadmapQuerySevenHelpersWithinBudget) {
+    ClaudeIntegration ci;
+    const QString tool = QStringLiteral("roadmap_query");
+    for (int i = 0; i < 480; ++i) {
+        ASSERT_EQ(ci.rateLimitCheck(tool, kCwdA, /*nowMs=*/1000 + i), 0)
+            << "INV-22: call " << i << " of seven helpers' minute was refused";
+    }
+    EXPECT_GT(ci.rateLimitCheck(tool, kCwdA, /*nowMs=*/1480), 0)
+        << "INV-22: the SharedLookup cap of 480 must still refuse";
+    // Its siblings stay Cheap: the 61st tab_list call of a minute refuses.
+    for (int i = 0; i < 60; ++i)
+        ASSERT_EQ(ci.rateLimitCheck(QStringLiteral("tab_list"), kCwdA, 1000 + i), 0);
+    EXPECT_GT(ci.rateLimitCheck(QStringLiteral("tab_list"), kCwdA, 1060), 0);
 }
 
 // ANTS-5090 INV-19 — the canonical bucket key is memoised per raw

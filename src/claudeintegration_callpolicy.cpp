@@ -735,6 +735,9 @@ ClaudeIntegration::rateLimitClassFor(const QString &toolName) {
     if (toolName == QStringLiteral("tool_info"))          return R::ControlPlane;
     if (toolName == QStringLiteral("mcp_trace"))          return R::ControlPlane;
     if (toolName == QStringLiteral("caller_cwd_info"))    return R::ControlPlane;
+    // ANTS-7306 — SharedLookup tier (480/min). Parallel helpers of one
+    // session share its caller_cwd bucket; seven hit the Cheap cap.
+    if (toolName == QStringLiteral("roadmap_query"))      return R::SharedLookup;
     // ANTS-1629 + ANTS-1643 — BriefAssembly tier (30/min). Brief-
     // generation verbs that fan out one-per-lane during a review sweep,
     // which the 10/min Expensive cap was blocking. Cost shape is
@@ -773,6 +776,8 @@ ClaudeIntegration::rateLimitTierFor(RateLimitClass cls) {
     switch (cls) {
         case RateLimitClass::ControlPlane:
             return RateLimitTier{INT_MAX, kRateLimitWindowMs};
+        case RateLimitClass::SharedLookup:
+            return RateLimitTier{kRateLimitSharedLookupCap, kRateLimitWindowMs};
         case RateLimitClass::Expensive: {
             const int cap = (g_rateLimitExpensiveCapOverride >= 0)
                 ? g_rateLimitExpensiveCapOverride

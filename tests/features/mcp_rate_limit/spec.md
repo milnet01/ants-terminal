@@ -1,8 +1,9 @@
 # Feature spec: MCP per-tool rate-limit / quota (ANTS-1356)
 
 Per-(toolName, callerCwd) sliding-window rate-limit on the MCP
-dispatcher. Four tiers: Cheap (60 calls/60 s), BriefAssembly (30
-calls/60 s), Expensive (10 calls/60 s), ControlPlane (uncapped).
+dispatcher. Five tiers: SharedLookup (480 calls/60 s), Cheap (60
+calls/60 s), BriefAssembly (30 calls/60 s), Expensive (10 calls/60 s),
+ControlPlane (uncapped).
 Refuses with
 `{ok:false, code:"rate_limited", retry_after_ms}` when the bucket
 is full. See `docs/specs/ANTS-1356-mcp-per-tool-rate-limit.md` for the full design.
@@ -32,7 +33,7 @@ is full. See `docs/specs/ANTS-1356-mcp-per-tool-rate-limit.md` for the full desi
   the bucket with the oldest most-recent timestamp.
 - **INV-8 / per-(tool, cwd) isolation.** `("audit_run", "/proj/A")`
   and `("audit_run", "/proj/B")` get independent buckets.
-- **INV-9 / caller-cwd-less buckets share.** Two `roadmap_query`
+- **INV-9 / caller-cwd-less buckets share.** Two `tab_list`
   calls with empty `caller_cwd` count toward the same
   `(toolName, "")` bucket.
 - **INV-10 / refusal routed through recordDispatch.** Source-grep
@@ -68,3 +69,8 @@ is full. See `docs/specs/ANTS-1356-mcp-per-tool-rate-limit.md` for the full desi
 - **INV-21 / the two-argument override is whole (ANTS-6626).**
   `setRateLimitCapsForTest(cheap, expensive)` clears an earlier
   BriefAssembly override, so that tier is back at its default of 30.
+- **INV-22 / roadmap_query fits parallel helpers (ANTS-7306).**
+  `roadmap_query` is in its own SharedLookup tier, capped at 480 calls a
+  minute: helpers sharing one `caller_cwd` share its bucket, and seven of
+  them each keep the Cheap rate. The 481st call of a minute refuses, and
+  the other Cheap verbs keep their cap of 60.

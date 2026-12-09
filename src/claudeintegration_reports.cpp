@@ -1161,8 +1161,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     QJsonObject cqSince;
                     cqSince["type"] = "string";
                     cqSince["description"] = QStringLiteral(
-                        "release:true only: YYYY-MM-DD window start for shipped ids "
-                        "(default: the newest dated release section).");
+                        "release:true only: window start for shipped ids, a YYYY-MM-DD "
+                        "date or a release tag (default: the newest dated release).");
                     cqProps["since"] = cqSince;
                     cqProps["offset"]       = cqOffset;
                     cqProps["limit"]        = cqLimit;
