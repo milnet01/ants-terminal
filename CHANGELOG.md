@@ -366,6 +366,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Claude status in the status bar follows sessions whose config folder is moved with `CLAUDE_CONFIG_DIR`, and switching to a tab with no shell stops watching the previous tab's transcripts (ANTS-7269).**
+
 - **Roadmap dialog: in-progress items written with a `* ` bullet now show their "Updated N ago" date, like `- ` items (ANTS-7268).**
 
 - **The new-mail and pre-compact hooks now clear out their small per-session files after a week.** (ANTS-7898)

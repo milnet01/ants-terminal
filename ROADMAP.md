@@ -123926,7 +123926,7 @@ Worked together from the fix sections above; pushed as one batch.
 
 ### Batch 4 — stale docs and Claude session lookup (2026-12-09)
 
-- 📋 [ANTS-7187] **ANTS-1891's spec still words the low-sample headline "insufficient data"; the code says "calibrating".**
+- ✅ [ANTS-7187] **ANTS-1891's spec still words the low-sample headline "insufficient data"; the code says "calibrating".**
   src/modelswitchledger.cpp and ModelSwitchStatsV2_INV6.
   HeadlineFloorCalibrating use "calibrating (N/F measured)" with a
   dwell= part. The spec's INV-6, section 5 and other places still say
@@ -123934,21 +123934,25 @@ Worked together from the fix sections above; pushed as one batch.
   also differ from HeadlineFullForm and QuietWindowSettlement. Make the
   spec describe what the tests check.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  Shipped 7a35082a5: the spec says "calibrating" and carries the dwell
+  phrase; INV-7 and INV-13 already agreed with their tests.
   **Layman:** A design document describes a status message with older wording than the program now shows.
   Kind: doc-fix.
   Source: in-session-2026-12-01 (ANTS-6854 spec pass).
   Lanes: docs, specs.
 
-- 📋 [ANTS-7188] **tests/features/auto_switch_surfacing/spec.md names the suite AutoSwitchSurfacing; the built suite is ConfigSurfacingDefaults.**
+- ✅ [ANTS-7188] **tests/features/auto_switch_surfacing/spec.md names the suite AutoSwitchSurfacing; the built suite is ConfigSurfacingDefaults.**
   It also lists INV-12 as deferred; StatusBarFixedSlots.
   Inv6OccasionalLeftSteadyInOrder covers it.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  Shipped d55a896bd: the suite is ConfigSurfacingDefaults; INV-12 is
+  covered by StatusBarFixedSlots.Inv6OccasionalLeftSteadyInOrder.
   **Layman:** A test folder's notes give the wrong name for its own tests.
   Kind: doc-fix.
   Source: in-session-2026-12-01 (ANTS-6854 spec pass).
   Lanes: tests.
 
-- 📋 [ANTS-7194] **Two source comments describe data shapes the code no longer uses.**
+- ✅ [ANTS-7194] **Two source comments describe data shapes the code no longer uses.**
   src/config.h: the comment above Config::roadmapScrollAnchors gives each
   tab's anchor as {section, id, offset_px}; RoadmapDialog's
   captureScrollAnchor and restoreScrollAnchor write and read {slug, id,
@@ -123958,12 +123962,14 @@ Worked together from the fix sections above; pushed as one batch.
   which the bundle's spec.md already says. Found by the ANTS-6854 spec
   pass, 2026-12-01.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Shipped 0fa989cd7: config.h names {slug, id, offset}; the task-list
+  test says completed/total.
   **Layman:** Two notes inside the code describe an old format, which could mislead the next person who edits it.
   Kind: doc-fix.
   Source: in-session-2026-12-01 (ANTS-6854 spec pass).
   Lanes: config, claudeintegration.
 
-- 📋 [ANTS-7269] **Fix Claude sessions lookup leads: honour CLAUDE_CONFIG_DIR and unwatch every transcript on tab switch.**
+- ✅ [ANTS-7269] **Fix Claude sessions lookup leads: honour CLAUDE_CONFIG_DIR and unwatch every transcript on tab switch.**
   Review type: Codebase.
   Area: Claude sessions (claudeintegration_sessions); problem type:
   behaviour bug.
@@ -123978,6 +123984,9 @@ Worked together from the fix sections above; pushed as one batch.
   How to prove: A feature test sets CLAUDE_CONFIG_DIR and expects the
   transcript found (red now); a test binds a second path then switches
   shell pid and checks the watcher list is empty.
+  Shipped: claudeProjectsDir() honours CLAUDE_CONFIG_DIR; setShellPid
+  releases every watched transcript. INV-13 and INV-14 red before, green
+  after.
   **Layman:** Two cases may mis-track a Claude conversation: when the config folder is moved, and when the user switches tabs. Both should behave like the rest of the app.
   Kind: fix.
   Source: full-review-2026-12-03.
