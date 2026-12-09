@@ -104192,7 +104192,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7282] **Fix blockquoted H1 titles, fold-in escaping, error texts and substring keywords in cold-eyes and indie-review.**
+- ✅ [ANTS-7282] **Fix blockquoted H1 titles, fold-in escaping, error texts and substring keywords in cold-eyes and indie-review.**
   Review type: Codebase.
   Area: cold-eyes and indie-review (coldeyesengine, coldeyesdialog,
   indiereviewengine, indiereviewdispatcher); problem type: behaviour bug.
@@ -104216,6 +104216,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: Feature tests (blockquoted H1; path with * and newline;
   missing lanes; keyword 1435 not matching ANTS-14350) fail before and
   pass after.
+  Shipped in 3268d01c8: readDocFirstH1 strips a blockquote marker;
+  the fold-in headline escapes the cited file; a partition.json with
+  "lanes" missing or not an array says so; prompt_too_large says
+  bytes/token; laneKeywords keeps every spec id whole. Tests:
+  ColdEyesEngine.Ants7282*, ColdEyesDialog.Ants7282OtherSpecIdsStayWhole,
+  IndieReviewDispatch.Ants7282PromptTooLargeSaysBytesPerToken,
+  IndieReviewEngine.Ants4846OverrideRejectionIsNamed.
   **Layman:** Several review tools mis-handle unusual titles or file names and give wrong error messages. Fixing them makes the reviews behave correctly.
   Kind: fix.
   Source: full-review-2026-12-03.

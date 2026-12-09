@@ -370,6 +370,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Cold-eyes reads a spec title behind a blockquote marker, escapes file paths in its fold-in bullets, and keeps cited spec ids whole when picking sections; indie-review names a missing "lanes" list and states its prompt budget in bytes per token.** (ANTS-7282)
+
 - **spec_conformance names every fence that ran nothing, feature coverage finds a spec title after a blank line or comment, and spec_lint points id-gap findings at a real line.** (ANTS-7281)
 
 - **doc_citations and table_columns agree on where a table cell ends, and doc_lint keeps Windows line endings when it repairs a table of contents.** (ANTS-7280)
