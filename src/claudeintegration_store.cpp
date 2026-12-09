@@ -2488,6 +2488,8 @@ void appendToolSchemasStore(QJsonArray &tools) {
                     modeEnum.append("sources");
                     // ANTS-5516 — stale in-progress items and commits with no id.
                     modeEnum.append("ledger");
+                    // ANTS-7901 — every item with its whole body, one reply.
+                    modeEnum.append("export");
                     modeProp["enum"] = modeEnum;
                     modeProp["default"] = "bullets";
                     // ANTS-4501 § 2.4 — the report's own arguments. `scope`

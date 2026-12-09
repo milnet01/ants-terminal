@@ -1013,6 +1013,8 @@ struct RemoteControl::RoadmapQueryCall {
     auto byId() -> QJsonDocument;
     auto byIds() -> QJsonDocument;
     auto list() -> QJsonDocument;
+    auto exportAll() -> QJsonDocument;   // ANTS-7901 — mode:"export"
+    auto exportNarrowingArgs() const -> QStringList;
 
     struct ListCounts { int beforeIdPrune = 0; int idBearing = 0; };
     auto pruneAndFilter(QJsonArray &filtered) -> ListCounts;
@@ -1078,6 +1080,7 @@ auto RemoteControl::RoadmapQueryCall::run() -> QJsonDocument {
     if (!fresh)
         if (auto r = refillCache()) return *r;
 
+    if (mode == QLatin1String("export")) return exportAll();
     if (mode == QLatin1String("section_index")) return sectionIndex();
     if (mode == QLatin1String("bundles")) return bundles();
     if (!section.isEmpty() || !versionArg.isEmpty()) return sectionOrVersion();
@@ -1803,7 +1806,8 @@ auto RemoteControl::RoadmapQueryCall::parseMode() -> std::optional<QJsonDocument
                                         QStringLiteral("bundles"),   // ANTS-1922
                                         QStringLiteral("report"),    // ANTS-4501
                                         QStringLiteral("sources"),   // ANTS-4119
-                                        QStringLiteral("ledger") };  // ANTS-5516
+                                        QStringLiteral("ledger"),    // ANTS-5516
+                                        QStringLiteral("export") };  // ANTS-7901
     if (!kModes.contains(mode)) {
         const QString verbatim =
             rcdetail::sanitiseEcho(req.value(QStringLiteral("mode")).toString());
@@ -1875,7 +1879,8 @@ auto RemoteControl::RoadmapQueryCall::parseMode() -> std::optional<QJsonDocument
     // OWNS its row shape: headline_only's four keys are a tested contract,
     // and the rest emit no bullets[] to project.
     if (!bulletFields.isEmpty()
-        && (mode == QLatin1String("headline_only") || !modeEmitsRows(mode))) {
+        && (mode == QLatin1String("headline_only") || mode == QLatin1String("export")
+            || !modeEmitsRows(mode))) {
         out["ok"] = false;
         out["error"] = QStringLiteral(
             "bullet_fields does not combine with mode:\"%1\" — that mode owns "
@@ -3965,6 +3970,68 @@ auto RemoteControl::RoadmapQueryCall::byIds() -> QJsonDocument {
         out["duplicate_ids"] = rc.m_roadmapCacheDuplicateIds;
     }
     shrinkToFit(out);   // ANTS-5477
+    return QJsonDocument(out);
+}
+
+// ANTS-7901 — the arguments mode:"export" refuses. Refused, never ignored: an
+// ignored narrowing argument returns the whole roadmap, which reads as the
+// narrowed answer, and an ignored body argument reads as a body it shaped.
+auto RemoteControl::RoadmapQueryCall::exportNarrowingArgs() const -> QStringList {
+    QStringList out;
+    if (!idArg.isEmpty())        out << QStringLiteral("id");
+    if (!idsArg.isEmpty())       out << QStringLiteral("ids");
+    if (!section.isEmpty())      out << QStringLiteral("section");
+    if (!versionArg.isEmpty())   out << QStringLiteral("version");
+    if (!queryArg.isEmpty())     out << QStringLiteral("query");
+    if (bodyMatchActive)         out << QStringLiteral("body_match");
+    if (!kindArg.isEmpty())      out << QStringLiteral("kind");
+    if (!sourceArgs.isEmpty())   out << QStringLiteral("source");
+    if (wantShippedWindow)       out << QStringLiteral("shipped_since/shipped_until");
+    if (callerPassedOffset)      out << QStringLiteral("offset");
+    if (callerPassedLimit)       out << QStringLiteral("limit");
+    if (filter != QLatin1String("all")) out << QStringLiteral("status");
+    for (const char *key : {"source_group", "max_body_bytes", "body_from_end"})
+        if (req.contains(QLatin1String(key))) out << QString::fromLatin1(key);
+    if (req.contains(QStringLiteral("include_body"))
+        && !req.value(QStringLiteral("include_body")).toBool())
+        out << QStringLiteral("include_body:false");
+    return out;
+}
+
+// ANTS-7901 — mode:"export": every item with its whole body, and every ## and
+// ### heading, in one reply. For a program that shows the roadmap (Hearth),
+// not an agent: no page cap and no body cut. An MCP reply still meets the
+// dispatcher's offload; `ants-mcpd --call` turns that off.
+auto RemoteControl::RoadmapQueryCall::exportAll() -> QJsonDocument {
+    if (const QStringList narrowing = exportNarrowingArgs(); !narrowing.isEmpty()) {
+        out["ok"]    = false;
+        out["error"] = QStringLiteral("mode:\"export\" returns every item and does "
+                                      "not combine with %1").arg(narrowing.join(QStringLiteral(", ")));
+        out["code"]  = QStringLiteral("bad_mode_combo");
+        return QJsonDocument(out);
+    }
+    if (auto r = fillBulletsIfCold()) return *r;
+    if (auto r = fillIndexIfCold()) return *r;
+    if (auto r = refuseUnrecognisedFormat()) return *r;
+
+    // The list path's row rule: rollup and narrator bullets are not items
+    // unless include_section_headers / include_narrator_bullets asks for them.
+    QJsonArray bullets;
+    for (const auto &v : std::as_const(rc.m_roadmapCacheBullets))
+        if (!shouldDropUnnumbered(v)) bullets.append(v);
+    QJsonArray sections;   // section_index's key names
+    for (const auto &sec : std::as_const(rc.m_roadmapIndex))
+        sections.append(QJsonObject{{QStringLiteral("slug"), sec.slug},
+                                    {QStringLiteral("headline"), sec.headingText},
+                                    {QStringLiteral("level"), sec.level}});
+    out["ok"]       = true;
+    out["mode"]     = QStringLiteral("export");
+    out["path"]     = path;
+    out["count"]    = bullets.size();
+    out["bullets"]  = bullets;
+    out["sections"] = sections;
+    if (!rc.m_roadmapCacheDuplicateIds.isEmpty())
+        out["duplicate_ids"] = rc.m_roadmapCacheDuplicateIds;
     return QJsonDocument(out);
 }
 

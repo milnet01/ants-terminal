@@ -460,8 +460,8 @@ call made before dispatching verbs in parallel.
   `bullet_fields_unmatched` beside `bullet_fields_available`, per ANTS-4930:
   one without the other cannot separate a misspelling from a key that is
   merely gated off on those rows.
-  **Refused, never ignored**, on `headline_only` / `section_index` /
-  `bundles` / `report`, each of which owns its row shape. An ignored
+  **Refused, never ignored**, on `headline_only` / `export` /
+  `section_index` / `bundles` / `report`, each of which owns its row shape. An ignored
   projection returns full rows, which is the one result a caller cannot tell
   from an answer — the same reasoning behind the `filter` and `q` aliases.
   On the `ids` path `input_index` survives a projection that does not name

@@ -3381,6 +3381,7 @@ if(ANTS_TESTS)
                 # ANTS-4079 — item links: link/unlink, the parts guard, links on
                 # id fetches, trailer round-trip, converted Dependencies:/Spec:.
                 tests/features/roadmap_item_links/test_roadmap_item_links.cpp
+                tests/features/roadmap_query_export/test_roadmap_query_export.cpp
                 # ANTS-4580 — {{id:N}} tokens in append_batch.
                 tests/features/roadmap_append_batch_id_tokens/test_roadmap_append_batch_id_tokens.cpp
                 # ANTS-4970 — a wrapped amend_body match re-wraps.
