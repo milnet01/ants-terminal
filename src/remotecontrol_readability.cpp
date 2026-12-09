@@ -40,7 +40,7 @@ QJsonDocument RemoteControl::cmdFunctionSizes(const QJsonObject &req) {
         ants::requiredCallerCwd(m_roots, req, QStringLiteral("function_sizes"), &refusal);
     if (root.isEmpty()) return QJsonDocument(refusal);
     return QJsonDocument(FunctionSizes::run(
-        root, forward(req, {"paths", "top", "include_tests", "include_generated"})));
+        root, forward(req, {"paths", "top", "per_path", "include_tests", "include_generated"})));
 }
 
 QJsonDocument RemoteControl::cmdSourceScrapes(const QJsonObject &req) {

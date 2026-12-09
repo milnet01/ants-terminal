@@ -10,6 +10,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QRegularExpression>
 
@@ -154,6 +155,20 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     const QJsonObject bad =
         mcp::boundedInt(args, verb, QStringLiteral("top"), kDefaultTop, 1, kMaxTop, &top);
     if (!bad.isEmpty()) return bad;
+    // ANTS-7305 — per_path: top applies to each paths entry, not to the whole set.
+    const bool perPath = args.value(QStringLiteral("per_path")).toBool();
+    QList<QPair<QString, QString>> groups;   // {entry as given, its root-relative path}
+    if (perPath) {
+        const QDir rootDir(rootCanonical);
+        for (const QJsonValue v : args.value(QStringLiteral("paths")).toArray()) {
+            const QString raw = v.toString();
+            const QFileInfo fi(QDir::isAbsolutePath(raw) ? raw : rootCanonical + QLatin1Char('/') + raw);
+            groups.append({raw, rootDir.relativeFilePath(fi.canonicalFilePath())});
+        }
+        if (groups.isEmpty())
+            return mcp::refusal(QStringLiteral("bad_args"),
+                                QStringLiteral("%1: \"per_path\" needs \"paths\"").arg(verb));
+    }
     const CodeWalk::Result files = CodeWalk::collectFromArgs(rootCanonical, args, verb);
     if (!files.refusal.isEmpty()) return files.refusal;
 
@@ -216,10 +231,24 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         return a.f.bodyStart < b.f.bodyStart;
     });
 
+    // The first paths entry holding a file is its group; "." holds every file.
+    const auto groupOf = [&groups](const QString &file) -> int {
+        for (int g = 0; g < groups.size(); ++g) {
+            const QString &rel = groups.at(g).second;
+            if (rel == QLatin1String(".") || file == rel
+                || file.startsWith(rel + QLatin1Char('/')))
+                return g;
+        }
+        return -1;
+    };
+    QList<int> taken(groups.size(), 0);
     QJsonArray functions;
-    for (int i = 0; i < rows.size() && i < top; ++i) {
+    for (int i = 0; i < rows.size() && (perPath || i < top); ++i) {
         const Row &r = rows.at(i);
+        const int g = perPath ? groupOf(r.file) : -1;
+        if (perPath && (g < 0 || taken[g]++ >= top)) continue;
         QJsonObject o;
+        if (g >= 0) o[QStringLiteral("path")] = groups.at(g).first;
         o[QStringLiteral("id")] =
             QStringLiteral("%1:%2:%3").arg(r.file).arg(r.f.bodyStart).arg(r.f.symbol);
         o[QStringLiteral("file")] = r.file;

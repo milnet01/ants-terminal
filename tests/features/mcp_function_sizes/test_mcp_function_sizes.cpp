@@ -343,6 +343,32 @@ TEST(FunctionSizes, Inv8Wiring) {
     EXPECT_NE(body.find("schema[\"type\"] = \"object\";"), std::string::npos);
 }
 
+// INV-12 (ANTS-7305) — per_path:true applies top to each paths entry, so one
+// long directory cannot crowd another out; each row names its entry.
+TEST(FunctionSizes, Inv12PerPathTopAppliesToEachPath) {
+    QTemporaryDir dir;
+    writeFile(dir.filePath("a/x.cpp"), kCpp);
+    writeFile(dir.filePath("b/y.cpp"), kCpp);
+    const QJsonArray paths{QStringLiteral("a"), QStringLiteral("./b/")};
+    const QJsonArray global = call(dir, {{QStringLiteral("paths"), paths},
+                                         {QStringLiteral("top"), 1}})
+                                  .value(QStringLiteral("functions")).toArray();
+    EXPECT_EQ(global.size(), 1);
+    const QJsonObject r = call(dir, {{QStringLiteral("paths"), paths},
+                                     {QStringLiteral("top"), 1},
+                                     {QStringLiteral("per_path"), true}});
+    const QJsonArray rows = r.value(QStringLiteral("functions")).toArray();
+    ASSERT_EQ(rows.size(), 2) << QJsonDocument(r).toJson().toStdString();
+    EXPECT_EQ(rows.at(0)[QStringLiteral("file")].toString(), QStringLiteral("a/x.cpp"));
+    EXPECT_EQ(rows.at(0)[QStringLiteral("path")].toString(), QStringLiteral("a"));
+    EXPECT_EQ(rows.at(0)[QStringLiteral("symbol")].toString(), QStringLiteral("long_one"));
+    EXPECT_EQ(rows.at(1)[QStringLiteral("file")].toString(), QStringLiteral("b/y.cpp"));
+    EXPECT_EQ(rows.at(1)[QStringLiteral("path")].toString(), QStringLiteral("./b/"));
+    // Without paths there is nothing to group by.
+    EXPECT_EQ(call(dir, {{QStringLiteral("per_path"), true}})
+                  .value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
+}
+
 // INV-11 (ANTS-6501) — a file over CodeWalk::kMaxFileBytes is never read; the
 // reply counts it in scanned.skipped_too_large.
 TEST(FunctionSizes, Inv11OversizedFileIsSkippedAndCounted) {

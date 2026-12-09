@@ -270,7 +270,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     t["description"] = QStringLiteral(
                         "Rank the longest functions in the given files or directories. "
                         "Each row: {id, file, symbol, lines, body_start, body_end, "
-                        "nesting_depth}. `top_level` ranks shell and Python code outside any "
+                        "nesting_depth}; per_path:true caps each paths entry at top and adds "
+                        "path. `top_level` ranks shell and Python code outside any "
                         "function. A shortlist for review, not a finding. Tests and "
                         "generated files are left out unless asked for; `scanned` counts "
                         "files, functions measured and any unmeasured. Refusals: "
@@ -299,6 +300,13 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     }
                     props["include_tests"] = makeWalkIncludeProp(QStringLiteral("test files"));
                     props["include_generated"] = makeWalkIncludeProp(QStringLiteral("generated files such as moc_*"));
+                    {
+                        QJsonObject p;
+                        p["type"] = "boolean";
+                        p["description"] = QStringLiteral(
+                            "Apply top to each paths entry; each row names its entry in path. Needs paths.");
+                        props["per_path"] = p;
+                    }
                     schema["properties"] = props;
                     setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
