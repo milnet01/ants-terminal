@@ -104627,7 +104627,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7307] **Make remote-control inject-key trigger menu shortcuts and report a too-long socket path clearly.**
+- ✅ [ANTS-7307] **Make remote-control inject-key trigger menu shortcuts and report a too-long socket path clearly.**
   Review type: Codebase.
   Area: src/remotecontrol (inject-key, socket path); problem type:
   behaviour bug.
@@ -104640,6 +104640,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: an offscreen test injects Ctrl+Shift+F and sees the find
   bar open; a socket path over 107 bytes returns an error naming the
   limit. Both fail before.
+  Shipped in 74d0819a7: --remote and the server name the 107-byte unix
+  socket path limit. The inject-key half did not reproduce: inject-key
+  Ctrl+Shift+T opened a tab in a real --e2e instance, and e2e_smoke case
+  2 shows keys reach the grid that handles Ctrl+Shift+F; a new feature
+  test locks both paths.
   **Layman:** The test remote control cannot press menu shortcuts, and a long folder name fails with an unhelpful "Invalid name" message. Both should work or explain themselves.
   Kind: fix.
   Source: full-review-2026-12-03.

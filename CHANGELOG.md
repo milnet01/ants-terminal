@@ -382,6 +382,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Remote control explains a socket path that is too long.** (ANTS-7307)
+  A remote-control socket path over 107 bytes now gets a message naming
+  its length and the limit, instead of a bare "Invalid name".
+
 - **Roadmap and changelog tools fit parallel helpers and take release tags.** (ANTS-7306)
   `roadmap_query` now allows 480 calls a minute, so several helpers
   working on one project no longer run out. `changelog_query`'s release
