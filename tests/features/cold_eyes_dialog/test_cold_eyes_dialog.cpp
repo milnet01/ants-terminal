@@ -470,6 +470,30 @@ TEST(ColdEyesDialog, INV10_SpecLaneKeywordsComeFromItsH1) {
         << "a section matching only the generic placeholder words was inlined";
 }
 
+// ANTS-7282 (LD697) — a spec id in the H1 other than the lane's own stays a
+// whole id, so its number cannot pull in a longer id's section (ANTS-7009).
+TEST(ColdEyesDialog, Ants7282OtherSpecIdsStayWhole) {
+    QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+    buildDocTree(tmp.path());
+    writeFile(tmp.path() + "/docs/specs/ANTS-0042-widget.md",
+              "# ANTS-0042 — follows ANTS-1435\n\nBody.\n");
+    writeFile(tmp.path() + "/ROADMAP.md",
+              "# Roadmap\n\n## Work\n\n"
+              "### ANTS-1435 item\n- RIGHTSECTIONMARK\n\n"
+              "### ANTS-14350 item\n- WRONGSECTIONMARK\n");
+
+    Dlg dlg(tmp.path(), nullptr, nullptr);
+    const ReviewLane spec =
+        laneById(dlg.derivePartition(), QStringLiteral("spec/ANTS-0042-widget"));
+    ASSERT_FALSE(spec.id.isEmpty()) << "fixture should produce the spec lane";
+
+    const QString p = dlg.composeBrief(spec).userPrompt;
+    EXPECT_TRUE(p.contains("RIGHTSECTIONMARK"))
+        << "the section naming the cited spec id must be inlined";
+    EXPECT_FALSE(p.contains("WRONGSECTIONMARK"))
+        << "ANTS-1435's number matched ANTS-14350's section";
+}
+
 // INV-11 — ANTS-6646. A full dispatch starts its stale citations afresh: a
 // lane deselected since the last brief surfaces none.
 TEST(ColdEyesDialog, INV11_FullDispatchDropsDeselectedLaneStaleCitations) {

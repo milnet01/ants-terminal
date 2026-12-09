@@ -689,3 +689,25 @@ TEST(IndieReviewDispatch, Ants7277NoLanesNamesTheDirectoryWalk) {
                     .contains(QStringLiteral("directory walk")))
         << QJsonDocument(out).toJson().toStdString();
 }
+
+// ANTS-7282 (LD696) — the prompt-size refusal names its unit as bytes per
+// token, the unit kBytesPerToken holds.
+TEST(IndieReviewDispatch, Ants7282PromptTooLargeSaysBytesPerToken) {
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    IndieReviewDispatcher::DispatchRequest dr;
+    dr.projectRoot = project.path();
+    dr.reportsDir  = QStringLiteral("reports");
+    dr.endpoint    = QStringLiteral("http://127.0.0.1:9/v1");
+    dr.model       = QStringLiteral("m");
+    dr.maxTokens   = 174999;  // leaves a few bytes of budget
+    IndieReviewDispatcher::LaneRequest lane;
+    lane.name  = QStringLiteral("lane1");
+    lane.brief = QString(64, QLatin1Char('x'));
+    dr.lanes << lane;
+    const auto r = IndieReviewDispatcher::dispatchLanes(dr);
+    ASSERT_EQ(r.reports.size(), 1) << r.code.toStdString() << " " << r.error.toStdString();
+    ASSERT_EQ(r.reports[0].status, QStringLiteral("prompt_too_large"));
+    EXPECT_TRUE(r.reports[0].error.contains(QStringLiteral("bytes/token")))
+        << r.reports[0].error.toStdString();
+}

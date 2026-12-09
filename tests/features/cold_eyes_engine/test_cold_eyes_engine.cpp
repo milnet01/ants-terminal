@@ -426,6 +426,23 @@ TEST(ColdEyesEngine, FoldInBlockHeadingMatchesInv7) {
         "docs/specs/ANTS-1281-indie-review-brief-returns-template.md:42")));
 }
 
+// ANTS-7282 (LD612) — the cited file is escaped in the fold-in headline: a *
+// cannot open emphasis and a newline cannot end the bullet early.
+TEST(ColdEyesEngine, Ants7282FoldInEscapesTheCitedFile) {
+    IndieReviewEngine::CorroboratedFinding f;
+    f.file = QStringLiteral("src/a*b\nc.cpp");
+    f.line = 7;
+    f.citingLanes << QStringLiteral("x") << QStringLiteral("y");
+    const QString block = ColdEyesEngine::templateColdEyesFoldInBlock(
+        {f}, QList<int>{1}, QStringLiteral("2026-12-09"));
+    EXPECT_TRUE(block.contains(QStringLiteral("src/a\\*b c.cpp:7")))
+        << "the path's * must be escaped and its newline a space:\n"
+        << block.toStdString();
+    for (const QString &line : block.split(QChar('\n')))
+        EXPECT_FALSE(line.startsWith(QStringLiteral("c.cpp")))
+            << "the path's newline split the bullet:\n" << block.toStdString();
+}
+
 // ENG-9
 TEST(ColdEyesEngine, PathRuleDefenceOnCitedCodePaths) {
     Workspace ws;
@@ -674,6 +691,20 @@ TEST(ColdEyesEngine, SpecLaneSummaryIsParsedH1) {
         QStringLiteral("ANTS-9999 — sample title with full sentence"));
     EXPECT_TRUE(m.brief.contains(m.summary))
         << "brief text must echo the parsed summary";
+}
+
+// ANTS-7282 (F408) — an H1 behind a blockquote marker is still the title.
+TEST(ColdEyesEngine, Ants7282SpecLaneSummaryReadsBlockquotedH1) {
+    Workspace ws;
+    ASSERT_TRUE(ws.valid());
+    ASSERT_TRUE(ws.writeRel("docs/specs/ANTS-9998.md",
+        QStringLiteral("> # ANTS-9998 — quoted title\n\nbody\n")));
+    ColdEyesEngine::Lane lane;
+    lane.name = QStringLiteral("spec/ANTS-9998");
+    lane.summary = QStringLiteral("Single spec lane");
+    lane.docPaths << QStringLiteral("docs/specs/ANTS-9998.md");
+    const auto m = ColdEyesEngine::assembleBriefManifest(ws.root(), lane);
+    EXPECT_EQ(m.summary, QStringLiteral("ANTS-9998 — quoted title"));
 }
 
 // ANTS-1440 INV-B — Pairs-with markers in the spec header surface as

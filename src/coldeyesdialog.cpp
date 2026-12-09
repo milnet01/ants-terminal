@@ -108,13 +108,16 @@ QList<ReviewLane> ColdEyesDialog::derivePartition() {
     return selectedReviewLanes();
 }
 
-// ANTS-1721 §2.2 — tokens from the lane name, the spec ID as one keyword, and
+// ANTS-1721 §2.2 — tokens from the lane name, each spec ID as one keyword, and
 // the manifest summary (a spec lane's H1). ANTS-6646 — the generic words every
 // spec lane shares would pull in any ROADMAP section that says "spec".
+// ANTS-7282 — every spec ID stays whole, since inlineRelevantSections matches
+// an ID whole-word (ANTS-7009); split, its number substring-matches a longer
+// ID. Four digits is the shortest ID renderId writes.
 QStringList ColdEyesDialog::laneKeywords(const ColdEyesEngine::Lane &lane,
                                          const QString &summary) {
     static const QRegularExpression splitter(QStringLiteral("[^A-Za-z0-9]+"));
-    static const QRegularExpression specIdRe(QStringLiteral("\\b[A-Z][A-Z0-9]*-\\d+\\b"));
+    static const QRegularExpression specIdRe(QStringLiteral("\\b[A-Z][A-Z0-9]*-\\d{4,}\\b"));
     static const QSet<QString> kGeneric{
         QStringLiteral("spec"), QStringLiteral("lane"), QStringLiteral("single"),
         QStringLiteral("ants"), QStringLiteral("docs")};
@@ -125,13 +128,10 @@ QStringList ColdEyesDialog::laneKeywords(const ColdEyesEngine::Lane &lane,
     };
     QString name = lane.name;
     QString words = summary;
-    if (lane.name.startsWith(QStringLiteral("spec/"))) {
-        const QString id = specIdRe.match(lane.name).captured(0);
-        if (!id.isEmpty()) {
-            kw << id.toLower();
-            name.remove(id);
-            words.remove(id);
-        }
+    for (QString *text : {&name, &words}) {
+        for (auto it = specIdRe.globalMatch(*text); it.hasNext();)
+            kw << it.next().captured(0).toLower();
+        text->remove(specIdRe);
     }
     add(name);
     add(words);

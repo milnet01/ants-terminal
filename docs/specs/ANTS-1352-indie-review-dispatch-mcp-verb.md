@@ -314,7 +314,7 @@ MCP handler in `mainwindow.cpp` builds the engine's `RunRequest`).
 ### 3.3 Budget guard and llama3-default footgun
 
 If the assembled brief exceeds the model's input-token budget
-(rough cap of `175000 - max_tokens` tokens, at 4 chars/token), the
+(rough cap of `175000 - max_tokens` tokens, at 4 bytes/token), the
 lane is marked `prompt_too_large` and skipped. Caller can
 subdivide the lane and retry.
 
@@ -377,7 +377,7 @@ into the envelope.
 - **INV-11 / token accounting precedence.** Successful responses extract usage with this precedence: (1) OpenAI shape `usage.prompt_tokens` + `usage.completion_tokens` when present, else (2) Anthropic native `usage.input_tokens` + `usage.output_tokens` when present, else (3) zero. If BOTH OpenAI and Anthropic blocks are present (some proxies emit both), the OpenAI shape wins (defensive; matches the spec's primary endpoint convention). Stored on `LaneResult`. Summed for the envelope total.
 - **INV-12 / env scrub on workers.** Not applicable — this verb fires HTTP requests, not child processes. No env-scrub work needed (INV-10 of audit_run is for QProcess only).
 - **INV-13 / system extras cap.** `system_extras` > 4 KiB → `bad_args`. Source-grep verifies the constant.
-- **INV-14 / prompt size budget.** Assembled brief > `(175000 - max_tokens) × 4` bytes (rough chars-per-token at 4) → lane marked `prompt_too_large`; the lane is NOT dispatched, no HTTP call, no cost. Other lanes proceed.
+- **INV-14 / prompt size budget.** Assembled brief > `(175000 - max_tokens) × 4` bytes (rough bytes-per-token at 4) → lane marked `prompt_too_large`; the lane is NOT dispatched, no HTTP call, no cost. Other lanes proceed.
 - **INV-15 / endpoint scheme.** `Config::aiEndpoint()` must canonicalise to `http://` or `https://`. Other schemes → `bad_args` envelope with `error` naming the offending scheme. Distinct from `ai_not_configured` (= AI disabled or endpoint empty); a non-http scheme means AI *is* configured, just wrongly. ANTS-5018: the check is now `LlmClient::endpointEgressError`, which also refuses URL userinfo, a private or link-local IP literal, and an API key sent over plain http to a remote host, each as `bad_args`. Each request sets `ManualRedirectPolicy`.
 - **INV-16 / chat-completions endpoint shape.** The dispatcher appends `/v1/chat/completions` to the endpoint if the path doesn't already contain `chat/completions`. `LlmClient::chatCompletionsUrl` does this for both this path and the audit triage, so the user's existing AI settings work unchanged.
 - **INV-17 / refusal counts as failed call.** When the dispatcher refuses (any code), `dispatchResult = "<code>"`; this flows through `recordDispatch` per ANTS-1356's seam, so `token_usage` and `mcp_trace` surface refusals correctly (don't accidentally count as `ok`).

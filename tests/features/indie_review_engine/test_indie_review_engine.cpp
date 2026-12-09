@@ -612,6 +612,14 @@ TEST(IndieReviewEngine, Ants4846OverrideRejectionIsNamed) {
         "{\"version\":1,\"lanes\":[{\"summary\":\"no name here\"}]}");
     EXPECT_TRUE(noName.contains(QStringLiteral("name"))) << noName.toStdString();
 
+    // ANTS-7282 (LD695) — a missing or non-array "lanes" says so, instead of
+    // blaming the lanes' names.
+    for (const char *body : {"{\"version\":1}", "{\"version\":1,\"lanes\":{}}"}) {
+        const QString noLanes = rejectionFor(body);
+        EXPECT_TRUE(noLanes.contains(QStringLiteral("\"lanes\"")))
+            << body << " → " << noLanes.toStdString();
+    }
+
     const QString usable = rejectionFor(
         "{\"version\":1,\"lanes\":[{\"name\":\"a\",\"summary\":\"s\","
         "\"sourcePaths\":[\"src/real.cpp\"]}]}");

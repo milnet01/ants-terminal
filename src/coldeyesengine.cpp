@@ -238,7 +238,7 @@ QStringList listStandardsByNameGlob(const QString &projectPath) {
 }
 
 // ANTS-1440 — read the first ~8 KiB of a doc and extract the first
-// markdown H1 line (skipping front-matter quote/blockquote prefixes).
+// markdown H1 line (a leading blockquote marker is skipped).
 // Used to enrich the brief manifest's summary for spec lanes: callers
 // see the spec title ("ANTS-1435 — session_memory reads honour
 // caller_cwd") instead of the generic "Single spec lane" placeholder.
@@ -254,12 +254,8 @@ QString readDocFirstH1(const QString &absPath) {
         int nl = s.indexOf(QChar('\n'), pos);
         if (nl < 0) nl = s.size();
         QString line = s.mid(pos, nl - pos);
-        // strip leading whitespace then a leading '> ' blockquote prefix
-        // (matches the rare spec preamble shape).
-        QString stripped = line;
-        while (stripped.startsWith(QChar(' ')) || stripped.startsWith(QChar('\t'))) {
-            stripped = stripped.mid(1);
-        }
+        // ANTS-7282 — a spec preamble may quote its H1 ("> # Title").
+        const QString stripped = MarkdownScan::stripBlockquote(line.trimmed());
         if (stripped.startsWith(QStringLiteral("# "))
             && !stripped.startsWith(QStringLiteral("## "))) {
             return stripped.mid(2).trimmed();
@@ -1178,7 +1174,8 @@ QString templateColdEyesFoldInBlock(
     out += QChar('\n');
     for (qsizetype i = 0; i < actionable.size(); ++i) {
         const auto &f = actionable[i];
-        QString headline = QStringLiteral("**Cold-eyes finding:** ") + f.file;
+        QString headline = QStringLiteral("**Cold-eyes finding:** ")
+                           + RoadmapFoldIn::escapeMdInline(f.file);
         if (f.line > 0) headline += QChar(':') + QString::number(f.line);
         headline += QStringLiteral(" — cited across [")
                     + f.citingLanes.join(QStringLiteral(", "))

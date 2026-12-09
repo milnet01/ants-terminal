@@ -327,7 +327,7 @@ DispatchResult dispatchLanes(const DispatchRequest &req) {
             r.reports[i].status = QStringLiteral("prompt_too_large");
             r.reports[i].error  = QStringLiteral(
                 "brief is %1 bytes; budget is %2 bytes "
-                "(%3 - max_tokens, %4 chars/token)")
+                "(%3 - max_tokens, %4 bytes/token)")
                     .arg(promptBytes).arg(budgetBytes)
                     .arg(kAssumedContextTokens).arg(kBytesPerToken);
             continue;

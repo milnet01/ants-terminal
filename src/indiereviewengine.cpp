@@ -106,7 +106,12 @@ QList<Lane> parsePartitionOverride(const QString &json,
         if (why) *why = QStringLiteral("\"version\" must be 1");
         return {};
     }
-    const auto lanesArr = root.value(QStringLiteral("lanes")).toArray();
+    const QJsonValue lanesVal = root.value(QStringLiteral("lanes"));
+    if (!lanesVal.isArray()) {
+        if (why) *why = QStringLiteral("\"lanes\" is missing or not an array");
+        return {};
+    }
+    const QJsonArray lanesArr = lanesVal.toArray();
     QList<Lane> out;
     out.reserve(lanesArr.size());
     for (const auto &v : lanesArr) {
