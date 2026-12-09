@@ -366,6 +366,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Roadmap dialog: in-progress items written with a `* ` bullet now show their "Updated N ago" date, like `- ` items (ANTS-7268).**
+
 - **The new-mail and pre-compact hooks now clear out their small per-session files after a week.** (ANTS-7898)
 
 - **The new-mail notice now works in folders with unusual characters in their names, and shows once when several tools finish at the same moment.** (ANTS-7897)

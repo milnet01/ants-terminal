@@ -123905,7 +123905,7 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7264] **Pass the project IdFormat to planFrom in planPassText as run() does.**
+- ✅ [ANTS-7264] **Pass the project IdFormat to planFrom in planPassText as run() does.**
   Review type: Codebase.
   Area: roadmap migrate (src/roadmapmigrateverb.cpp); problem type:
   behaviour bug (ungraded lead).
@@ -123919,11 +123919,14 @@ Worked together from the fix sections above; pushed as one batch.
   How to prove: A feature test with a pass-headings project that has a
   non-default IdFormat shows planPassText rows differ from run() rows
   before the fix and match after.
+  Closed by proof, no code change (07ecead0b): the pass-headings path
+  never reads the id format, so planPassText() and a re-import plan the
+  same rows. INV-18 pins it; a mutant that read the format failed it.
   **Layman:** The migration preview may number items differently from the real migration if the project uses a custom id format. Passing the same setting makes the preview truthful.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7268] **Make the roadmap dialog blame regex accept "* " bullets so they get an Updated-ago date.**
+- ✅ [ANTS-7268] **Make the roadmap dialog blame regex accept "* " bullets so they get an Updated-ago date.**
   Review type: Codebase.
   Area: roadmap dialog (src/roadmapdialog.cpp); problem type: behaviour
   bug (ungraded lead).
@@ -123934,6 +123937,8 @@ Worked together from the fix sections above; pushed as one batch.
     Updated N ago date — fix: accept "* " (and share the bullet-start rule)
   How to prove: A feature test with a "* " in-progress item and a git
   blame: no date before the fix, a date after.
+  Shipped dc1c2acc2: the blame regex accepts `* ` bullets; INV-7 red
+  before, green after.
   **Layman:** In-progress roadmap items written with an asterisk bullet never show how long ago they changed. Matching them like the rest of the code fixes it.
   Kind: fix.
   Source: full-review-2026-12-03.
