@@ -104325,7 +104325,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7292] **Make changeloglog and changelogquery agree on separators, dated topics, bold bullets, code blocks and [unreleased] case.**
+- ✅ [ANTS-7292] **Make changeloglog and changelogquery agree on separators, dated topics, bold bullets, code blocks and [unreleased] case.**
   Review type: Codebase.
   Area: changelog engines (changeloglog / changelogquery); problem type:
   behaviour bug.
@@ -104359,11 +104359,20 @@ keeps the reviewer's remedy, which is a claim to check before building.
   a non-canonical category, a lone ### Notes, ## [unreleased], ###
   2026-01-01 alone, a heading inside a fence) shows the wrong result
   before the fix and the right one after.
+  Shipped in 426af7ff6: ChangelogLog::isReleaseDateSeparator is the one
+  separator set (the reader strips an en dash; closeUnreleased skips a
+  lower-case [unreleased]); ChangelogLog::isDatedTopic is the one dated-topic
+  rule, so lint no longer flags a dated topic naming no category;
+  placeUnderCategory places only a canonical category; entriesCiting and
+  unreleasedBulletStyle skip fenced lines. LD726: the detection is kept (a
+  review showed narrowing it could bury an entry); the refusal now says
+  "topics", not "dated topics". F523 had no public route, so no red test.
+  Tests: changelog_log_writer.Ants7292*.
   **Layman:** The changelog writer and reader disagree in several small cases, so a heading the writer produces can be mis-read, refused or placed in the wrong section. Making them agree stops those surprises.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7293] **Treat an unreadable feedback file consistently in feedbackstore load and write, and ignore a marker inside a code block.**
+- ✅ [ANTS-7293] **Treat an unreadable feedback file consistently in feedbackstore load and write, and ignore a marker inside a code block.**
   Review type: Codebase.
   Area: feedback engines (feedbackstore / feedbackfile); problem type:
   behaviour bug.
@@ -104378,6 +104387,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A feature test with an unreadable file shows load and
   write give the same refusal; a v1 file quoting the v2 marker inside a
   fence is read as v1. Both fail before.
+  Shipped in 46fe4bef8: FeedbackStore::load uses driftCheck, so an
+  unreadable file refuses read_failed as a write does; markerVersion skips
+  fenced lines. Tests: FeedbackStore.Ants7293UnreadableFileLoadRefusesAsWriteDoes,
+  FeedbackStore.Ants7293MarkerInACodeBlockIsNotTheFilesMarker.
   **Layman:** The feedback store treats a file it cannot read as "changed outside" in one place and as a read error in another, and can mistake a quoted marker for a real one. Making these consistent avoids false alarms.
   Kind: fix.
   Source: full-review-2026-12-03.

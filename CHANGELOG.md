@@ -370,6 +370,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **changelog_log and changelog_query read release-heading dashes, dated topics, code blocks and a lower-case [unreleased] the same way.** (ANTS-7292)
+
+- **feedback_query and feedback_log both report a feedback file they cannot open as unreadable, and a format marker quoted in a code block no longer counts.** (ANTS-7293)
+
 - **The project layout scan notices when a declared specs folder is removed, and never takes a folder named CHANGELOG.md for the changelog.** (ANTS-7289)
 
 - **The automatic model switcher reads a /model command the same way everywhere, no longer counts an unknown model family as Sonnet, and no longer mistakes an edited line for a typed /model.** (ANTS-7288)
