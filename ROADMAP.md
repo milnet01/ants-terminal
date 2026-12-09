@@ -104395,7 +104395,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7294] **Make reviewwip use one git diff-header path parser (quoted paths and " b/" paths) shared with diffviewer and gitwrap.**
+- ✅ [ANTS-7294] **Make reviewwip use one git diff-header path parser (quoted paths and " b/" paths) shared with diffviewer and gitwrap.**
   Review type: Codebase.
   Area: diffviewer/reviewwip/gitwrap; problem type: duplicated logic
   (behaviour bug).
@@ -104411,6 +104411,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a feature test feeding a quoted path and a path containing
   " b/" to reviewwip shows the wrong name before the fix; a decoder test
   with a short octal escape.
+  Shipped in e8acde62e: GitWrap::unquotePath is the one quoted-path decoder
+  and GitWrap::diffGitHeaderPath the one diff --git header parser; diffviewer
+  and reviewwip call them. Tests: ReviewChangesWip.Ants7294QuotedChangelogPathIsRead,
+  GitDiffHunks.Ants7294UnquotePathDecodesAsGitQuotes,
+  GitDiffHunks.Ants7294DiffGitHeaderPath.
   **Layman:** The Review Changes screen reads file names from git in two different ways, and one copy got the recent fixes while the other did not. Using one parser makes odd file names work everywhere.
   Kind: fix.
   Source: full-review-2026-12-03.

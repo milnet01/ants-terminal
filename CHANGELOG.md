@@ -370,6 +370,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Review Changes names the work in progress from a CHANGELOG whose file name git quotes, and reads every odd file name with one shared parser.** (ANTS-7294)
+
 - **changelog_log and changelog_query read release-heading dashes, dated topics, code blocks and a lower-case [unreleased] the same way.** (ANTS-7292)
 
 - **feedback_query and feedback_log both report a feedback file they cannot open as unreadable, and a format marker quoted in a code block no longer counts.** (ANTS-7293)
