@@ -370,6 +370,13 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Find keeps the top row in view, Resize Window says what size it got, and the AI Assistant points to its Settings tab** (ANTS-7300)
+  While the find bar is open the terminal is drawn below it, so a match on
+  the top row shows. View → Resize Window sizes the whole tab, split panes
+  included, starts at the tab's current size, and says in the status bar
+  when the window cannot go that small. The AI Assistant's setup hint now
+  names Settings → AI Assistant.
+
 - **comment_claims no longer reports example ids, versions or repeats as unknown tickets; doc_lint can exclude paths and raise its per-document size cap; the CI cppcheck step leaves out audit fixtures.** (ANTS-7298)
 
 - **roadmap_query matches a long search pattern whole, and query_headline_only:true searches item titles without their bodies.** (ANTS-7297)
