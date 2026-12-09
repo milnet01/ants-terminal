@@ -123869,7 +123869,7 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7263] **Fix roadmap store write gaps.**
+- ✅ [ANTS-7263] **Fix roadmap store write gaps.**
   Review type: Codebase.
   Area: roadmap store (src/roadmapstore.cpp,
   src/roadmapstore_feedback.cpp); problem type: behaviour bug (ungraded
@@ -123897,6 +123897,10 @@ Worked together from the fix sections above; pushed as one batch.
   registerProject while another connection holds the write lock, and call
   updateFeedbackContent with an unknown reporterId; each fails or reports
   wrongly before the fix and correctly after.
+  Shipped 2026-12-09: registerProject takes ImmediateTx and finishes its
+  read; updateFeedbackContent refuses an unknown reporter;
+  defer_foreign_keys comment corrected. LD617 did not hold (fixed by
+  ANTS-7416). Tests: roadmap_store_concurrency, feedback_store.
   **Layman:** A few roadmap database calls can report success when nothing happened, or fail under contention. Making each check what it did avoids silent mistakes.
   Kind: fix.
   Source: full-review-2026-12-03.
