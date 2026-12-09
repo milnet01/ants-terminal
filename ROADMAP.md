@@ -123905,7 +123905,7 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7261] **Make audit_run refuse bad arguments before taking a concurrency slot, and settle clazy -p path.**
+- ✅ [ANTS-7261] **Make audit_run refuse bad arguments before taking a concurrency slot, and settle clazy -p path.**
   Review type: Codebase.
   Area: audit runner; problem type: behaviour bug.
   Findings:
@@ -123921,6 +123921,9 @@ Worked together from the fix sections above; pushed as one batch.
   How to prove: a test with the slot full and a bad suppressions mode
   shows server_busy before the fix and bad_args after; a check that clazy
   gets the form it accepts.
+  Shipped 2026-12-09: suppressions and tool-name checks run before the
+  concurrency slot; clazy -p gets the build folder. Tests:
+  audit_run_scoped_check INV-11, INV-12.
   **Layman:** When the machine is busy, a mistyped audit request gets a confusing busy reply instead of the clear argument error. Checking the arguments first gives the right answer every time.
   Kind: fix.
   Source: full-review-2026-12-03.
