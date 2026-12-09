@@ -44,10 +44,13 @@ class QueryMatcher {
 public:
     QueryMatcher(const QString &needle, QueryMode mode);
     bool matches(const QString &hay) const;
-    bool matchesBullet(const QJsonObject &bullet) const;
-    // ANTS-5257 — the bullet keys matchesBullet() searches, echoed beside
+    // ANTS-7297 — headlineOnly leaves the body out of the search.
+    bool matchesBullet(const QJsonObject &bullet,
+                       bool headlineOnly = false) const;
+    // ANTS-5257 — the bullet keys matchesBullet() searches with the same
+    // headlineOnly, echoed beside
     // `query` so a caller can see what a zero-hit search covered.
-    static QStringList bulletFields();
+    static QStringList bulletFields(bool headlineOnly = false);
 
 private:
     QueryMode          m_mode;

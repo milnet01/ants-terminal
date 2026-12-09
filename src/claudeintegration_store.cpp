@@ -2428,6 +2428,16 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         "has no such items\".");
                     props["whole_word"] = wwProp;
                     props["regex"]      = qReProp;
+                    // ANTS-7297 — search the headline, not the body.
+                    QJsonObject qHlProp; qHlProp["type"] = "boolean";
+                                         qHlProp["default"] = false;
+                                         qHlProp["description"] = QStringLiteral(
+                        "Optional (ANTS-7297). Match `query` against the "
+                        "headline, headline_full and a title-shaped id only, "
+                        "not the body, so a broad term or regex stops pulling "
+                        "in every item whose body mentions it. "
+                        "`query_fields` then omits \"body\". Default false.");
+                    props["query_headline_only"] = qHlProp;
                     // ANTS-5468 — per-row body line filter.
                     QJsonObject bmProp; bmProp["type"] = "string";
                                         bmProp["description"] = QStringLiteral(

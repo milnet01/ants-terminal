@@ -943,6 +943,7 @@ struct RemoteControl::RoadmapQueryCall {
     QString queryArg;   // matched whole (ANTS-7297)
     QString queryEcho;  // queryArg capped and scrubbed for the reply
     mcp::QueryMode queryMode = mcp::QueryMode::Substring;
+    bool queryHeadlineOnly = false;  // ANTS-7297 — skip the body
     QString bodyMatchArg;   // matched whole (ANTS-7297)
     QString bodyMatchEcho;  // capped and scrubbed for the reply
     bool bodyMatchActive = false;
@@ -1269,8 +1270,9 @@ auto RemoteControl::RoadmapQueryCall::parseTextFilters() -> std::optional<QJsonD
     // a fix rather than a convenience. Both together refuse (ANTS-6365).
     QJsonValue queryVal = req.value(QStringLiteral("query"));
     if (queryVal.isUndefined()) queryVal = req.value(QStringLiteral("q"));
-    // ANTS-7297 — matched whole; only the echo is capped. Cut first, a long
-    // regex lost its tail and could match every bullet.
+    // ANTS-7297 — the match uses the whole text, control bytes included;
+    // only the echo is capped and scrubbed. No length cap: a regex runs under
+    // PCRE2's pattern-size limit and hardenUserRegex's step limit.
     queryArg  = queryVal.toString().trimmed();
     queryEcho = rcdetail::sanitiseEcho(queryArg, 200);
     // ANTS-4367 — narrowing knobs for `query`. `regex` wins when both are
@@ -1279,6 +1281,8 @@ auto RemoteControl::RoadmapQueryCall::parseTextFilters() -> std::optional<QJsonD
     const bool queryRegex = req.value(QStringLiteral("regex")).toBool(false);
     const bool queryWholeWord =
         req.value(QStringLiteral("whole_word")).toBool(false);
+    queryHeadlineOnly =
+        req.value(QStringLiteral("query_headline_only")).toBool(false);
     queryMode =
         queryRegex     ? mcp::QueryMode::Regex
         : queryWholeWord ? mcp::QueryMode::WholeWord
@@ -1411,7 +1415,7 @@ void RemoteControl::RoadmapQueryCall::applyQueryFilter(QJsonArray &arr) {
     const mcp::QueryMatcher matcher(queryArg, queryMode);
     QJsonArray kept;
     for (const auto &v : std::as_const(arr)) {
-        if (matcher.matchesBullet(v.toObject()))
+        if (matcher.matchesBullet(v.toObject(), queryHeadlineOnly))
             kept.append(v);
     }
     arr = std::move(kept);
@@ -3241,7 +3245,8 @@ void RemoteControl::RoadmapQueryCall::emitBulletPage(QJsonArray &filtered, const
         // ANTS-5257 — what the search covered, so a zero-hit reply says
         // where it looked rather than reading as "no such item".
         out["query_fields"] =
-            QJsonArray::fromStringList(mcp::QueryMatcher::bulletFields());
+            QJsonArray::fromStringList(
+                mcp::QueryMatcher::bulletFields(queryHeadlineOnly));
     }
     if (!kindArg.isEmpty())  out["kind"]  = kindArg;   // ANTS-4836
     if (!sourceArgs.isEmpty()) {   // ANTS-4985
@@ -3393,8 +3398,9 @@ auto RemoteControl::RoadmapQueryCall::sectionOrVersion() -> QJsonDocument {
     QString sectionEtag;   // ANTS-1907 — emitted on the response.
     // ANTS-5094 — the cache holds no bodies (ANTS-1346 § 4's budget), so a
     // call that needs them, to emit or to match `query` against, reads the
-    // section afresh.
-    const bool needBodies = includeBody || !queryArg.isEmpty();
+    // section afresh. ANTS-7297 — a headline-only query needs none.
+    const bool needBodies =
+        includeBody || (!queryArg.isEmpty() && !queryHeadlineOnly);
     if (!needBodies && rc.m_roadmapSectionCache.contains(sec->slug)) {
         sectionBullets = rc.m_roadmapSectionCache.value(sec->slug);
         // ANTS-1907 — cache hit path: etag was computed on insert.

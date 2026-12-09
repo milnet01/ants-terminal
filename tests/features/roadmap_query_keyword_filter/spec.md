@@ -66,6 +66,9 @@ It is a list-path filter, not a targeted selector.
   whatever their length; only the echoed copy is capped at 200 characters.
   *Test:* `roadmap_query_prose_no_id_warning.Ants7297LongQueryIsMatchedWhole`,
   which drives the verb.
+- **INV-12** (ANTS-7297) — `query_headline_only:true` leaves the body out of
+  the `query` match, and `query_fields` then omits `body`.
+  *Test:* `roadmap_query_prose_no_id_warning.Ants7297QueryHeadlineOnly`.
 - **INV-7** (ANTS-3420 → ANTS-3422) — the `mainwindow.cpp` `roadmap_query`
   provider forwards `query` (and the ANTS-3402 `max_body_bytes` /
   ANTS-1907 `include_section_etags` / `section_etag_match` companions) to

@@ -221,3 +221,49 @@ TEST(roadmap_query_prose_no_id_warning, Ants7297LongQueryIsMatchedWhole) {
             << QJsonDocument(row).toJson().constData();
     }
 }
+
+// ANTS-7297 (keyword filter INV-12) — query_headline_only:true matches
+// `query` against the headline surfaces only, so a broad term stops
+// pulling in every bullet whose body mentions it; query_fields says so.
+TEST(roadmap_query_prose_no_id_warning, Ants7297QueryHeadlineOnly) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    {
+        QFile f(tmp.path() + QStringLiteral("/ROADMAP.md"));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("# Roadmap\n\n## Work\n\n"
+                "- \xF0\x9F\x93\x8B [ANTS-7001] **First fix.**\n"
+                "  Needs the gadget.\n"
+                "- \xF0\x9F\x93\x8B [ANTS-7002] **Gadget fix.**\n");
+    }
+    // The section arm reads its bullets from the section cache, which holds
+    // no bodies, when the query needs none.
+    for (const bool withSection : {false, true})
+    for (const bool headlineOnly : {false, true}) {
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")] = tmp.path();
+        if (withSection) req[QStringLiteral("section")] = QStringLiteral("work");
+        req[QStringLiteral("query")]      = QStringLiteral("gad(get|zet)");
+        req[QStringLiteral("regex")]      = true;
+        if (headlineOnly) req[QStringLiteral("query_headline_only")] = true;
+        RemoteControl rc(nullptr);
+        const QJsonObject o = rc.cmdRoadmapQuery(req).object();
+        ASSERT_TRUE(o.value(QStringLiteral("ok")).toBool())
+            << QJsonDocument(o).toJson().constData();
+        const QJsonArray fields = o.value(QStringLiteral("query_fields")).toArray();
+        ASSERT_FALSE(fields.isEmpty()) << "query_fields is echoed";
+        if (!headlineOnly) {
+            EXPECT_EQ(o.value(QStringLiteral("count")).toInt(), 2) << "control";
+            EXPECT_TRUE(fields.contains(QStringLiteral("body")));
+            continue;
+        }
+        ASSERT_EQ(o.value(QStringLiteral("count")).toInt(), 1)
+            << "a body-only hit was kept: "
+            << QJsonDocument(o).toJson().constData();
+        EXPECT_EQ(o.value(QStringLiteral("bullets")).toArray().at(0).toObject()
+                      .value(QStringLiteral("id")).toString(),
+                  QStringLiteral("ANTS-7002"));
+        EXPECT_FALSE(fields.contains(QStringLiteral("body")))
+            << "query_fields must not claim the body was searched";
+    }
+}

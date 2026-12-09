@@ -18,14 +18,17 @@ bool textMatchesQuery(const QString &hayRaw, const QString &needle,
     return QueryMatcher(needle, mode).matches(hayRaw);
 }
 
-QStringList QueryMatcher::bulletFields() {
-    return {QStringLiteral("id (when it contains a space)"),
-            QStringLiteral("headline"), QStringLiteral("headline_full"),
-            QStringLiteral("body")};
+QStringList QueryMatcher::bulletFields(bool headlineOnly) {
+    QStringList f{QStringLiteral("id (when it contains a space)"),
+                  QStringLiteral("headline"), QStringLiteral("headline_full")};
+    if (!headlineOnly) f << QStringLiteral("body");
+    return f;
 }
 
-bool QueryMatcher::matchesBullet(const QJsonObject &bullet) const {
-    // headline + headline_full + body — the text surfaces the list emits.
+bool QueryMatcher::matchesBullet(const QJsonObject &bullet,
+                                 bool headlineOnly) const {
+    // headline + headline_full + body — the text surfaces the list emits;
+    // headlineOnly (ANTS-7297) leaves the body out.
     // headline_full is present only when a long headline was capped; absent
     // keys stringify to "" and drop out harmlessly. body is present at the
     // pre-pagination filter point (rcStripBodyFields runs post-slice), so
@@ -42,7 +45,9 @@ bool QueryMatcher::matchesBullet(const QJsonObject &bullet) const {
         (idIsTitle ? id + QChar('\n') : QString()) +
         bullet.value(QStringLiteral("headline")).toString() + QChar('\n') +
         bullet.value(QStringLiteral("headline_full")).toString() +
-        QChar('\n') + bullet.value(QStringLiteral("body")).toString());
+        (headlineOnly ? QString()
+                      : QChar('\n') +
+                            bullet.value(QStringLiteral("body")).toString()));
 }
 
 bool QueryMatcher::matches(const QString &hayRaw) const {
