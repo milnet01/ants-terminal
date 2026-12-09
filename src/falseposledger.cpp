@@ -361,39 +361,28 @@ QJsonArray formatForJsonArray(const QList<LedgerEntry> &entries,
     return arr;
 }
 
-// ANTS-2129 — write side. See docs/specs/ANTS-2129-audit-falsepos-log-mcp-write.md.
-AppendResult appendEntry(const QString &projectPath, const LedgerEntry &in,
-                         bool dryRun) {
+// ANTS-7801 — validation and encoding, shared by appendEntry and the batch.
+bool buildRecord(const LedgerEntry &in, QByteArray *out, QString *message) {
     // On-disk record must stay under the Linux atomic-write(2) bound so the
     // O_APPEND of one record below this size is torn-write-free.
     constexpr int kMaxRecordBytes = 3584;  // 3.5 KiB
-
-    AppendResult r;
-    if (projectPath.isEmpty()) {
-        r.code = QStringLiteral("bad_args");
-        r.message = QStringLiteral("appendEntry: empty projectPath");
-        return r;
-    }
-
     LedgerEntry e = in;
 
     // review_kind: required + canonical. SEPARATE from isValid() (which does
     // not check review_kind). Absent and empty take this same path → bad_args.
     if (e.reviewKind.isEmpty()
         || !canonicalReviewKinds().contains(e.reviewKind)) {
-        r.code = QStringLiteral("bad_args");
-        r.message = QStringLiteral("review_kind must be one of ")
+        *message = QStringLiteral("review_kind must be one of ")
                     + reviewKindsInOrder().join(QStringLiteral(" / "));
-        return r;
+        return false;
     }
     // claim/rationale non-empty + timestamp valid (one guard, both absent
     // and malformed).
     if (!e.isValid()) {
-        r.code = QStringLiteral("bad_args");
-        r.message = QStringLiteral(
+        *message = QStringLiteral(
             "claim and rationale must be non-empty and timestamp must be "
             "a valid YYYY-MM-DD date");
-        return r;
+        return false;
     }
 
     // Writers MUST trim to the read caps before append (standard § Atomic
@@ -422,11 +411,27 @@ AppendResult appendEntry(const QString &projectPath, const LedgerEntry &in,
     record.append('\n');   // trailing newline (file ends in \n)
 
     if (record.size() >= kMaxRecordBytes) {
-        r.code = QStringLiteral("bad_args");
-        r.message = QStringLiteral(
+        *message = QStringLiteral(
             "record exceeds 3.5 KiB after trim — shorten rationale");
+        return false;
+    }
+
+    *out = record;
+    return true;
+}
+
+// ANTS-7801 — one open; each record its own O_APPEND write, so each stays
+// under the atomic-append bound.
+AppendResult appendRecords(const QString &projectPath,
+                           const QList<QByteArray> &records, bool dryRun) {
+    AppendResult r;
+    if (projectPath.isEmpty()) {
+        r.code = QStringLiteral("bad_args");
+        r.message = QStringLiteral("appendRecords: empty projectPath");
         return r;
     }
+    qint64 total = 0;
+    for (const QByteArray &record : records) total += record.size();
 
     const QString path =
         projectPath + QStringLiteral("/.ants_review_falsepos.jsonl");
@@ -451,12 +456,11 @@ AppendResult appendEntry(const QString &projectPath, const LedgerEntry &in,
     // O_APPEND write.
     if (dryRun) {
         r.ok = true;
-        r.bytesAppended = record.size();
-        r.timestamp = e.timestamp;
+        r.bytesAppended = total;
         return r;
     }
 
-    // True O_APPEND of the complete record — NOT a read-modify-write.
+    // True O_APPEND of each complete record — NOT a read-modify-write.
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Append)) {
         r.code = QStringLiteral("write_failed");
@@ -464,10 +468,12 @@ AppendResult appendEntry(const QString &projectPath, const LedgerEntry &in,
             QStringLiteral("cannot open %1 for append").arg(path);
         return r;
     }
-    const qint64 n = f.write(record);
+    bool written = true;
+    for (const QByteArray &record : records)
+        written = written && f.write(record) == record.size();
     const bool flushed = f.flush();
     f.close();
-    if (n != record.size() || !flushed) {
+    if (!written || !flushed) {
         r.code = QStringLiteral("write_failed");
         r.message = QStringLiteral("short write to %1").arg(path);
         return r;
@@ -481,8 +487,26 @@ AppendResult appendEntry(const QString &projectPath, const LedgerEntry &in,
     }
 
     r.ok = true;
-    r.bytesAppended = record.size();
-    r.timestamp = e.timestamp;
+    r.bytesAppended = total;
+    return r;
+}
+
+// ANTS-2129 — write side. See docs/specs/ANTS-2129-audit-falsepos-log-mcp-write.md.
+AppendResult appendEntry(const QString &projectPath, const LedgerEntry &in,
+                         bool dryRun) {
+    AppendResult r;
+    if (projectPath.isEmpty()) {
+        r.code = QStringLiteral("bad_args");
+        r.message = QStringLiteral("appendEntry: empty projectPath");
+        return r;
+    }
+    QByteArray record;
+    if (!buildRecord(in, &record, &r.message)) {
+        r.code = QStringLiteral("bad_args");
+        return r;
+    }
+    r = appendRecords(projectPath, {record}, dryRun);
+    if (r.ok) r.timestamp = in.timestamp;
     return r;
 }
 

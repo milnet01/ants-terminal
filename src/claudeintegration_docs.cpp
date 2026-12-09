@@ -1838,7 +1838,8 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     QJsonObject t;
                     t["name"] = "audit_falsepos_log";
                     t["description"] = QStringLiteral(
-                        "Append one confirmed false-positive record to "
+                        "Append confirmed false-positive records (one, or many as "
+                        "entries[]) to "
                         "<project>/.ants_review_falsepos.jsonl, the prose ledger the AI "
                         "review skills read so a re-run does not re-litigate a "
                         "dismissed finding. Atomic append; do not hand-write the file. "
@@ -1872,6 +1873,13 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                         "`consumed_by` + `hint`. "
                         "Returns {ok, path, bytes_appended, created, "
                         "timestamp, review_kind, consumed_by, hint}. "
+                        "ANTS-7801 — `entries[]` appends many records in one "
+                        "call, each in its own atomic write; claim and "
+                        "rationale go in each entry and the other fields fall "
+                        "back to the call's. A bad entry lands in `skipped[]` "
+                        "by its `input_index` and the rest still apply; the "
+                        "reply lists `applied[]` {input_index, review_kind, "
+                        "timestamp} and `bytes_appended` is their total. "
                         "Refusals: `bad_args` "
                         "(empty claim/rationale, non-canonical review_kind, "
                         "bad timestamp, or over-size record), `no_project` "
@@ -1900,13 +1908,12 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                             "Required. Which sweep dismissed it.");
                     QJsonObject claimProp; claimProp["type"] = "string";
                         claimProp["description"] = QStringLiteral(
-                            "Required. One-line summary of the dismissed "
-                            "claim (trimmed to 280 units).");
+                            "One-line summary of the dismissed claim (trimmed "
+                            "to 280 units). Required, here or in each entry.");
                     QJsonObject ratProp; ratProp["type"] = "string";
                         ratProp["description"] = QStringLiteral(
-                            "Required. Why it's a false positive — cite the "
-                            "file/line/system that makes it safe (trimmed to "
-                            "1024 units). No secrets; flows into the brief.");
+                            "Why it's a false positive: the file, line or system "
+                            "that makes it safe (1024 units). Required, here or per entry.");
                     QJsonObject tsProp; tsProp["type"] = "string";
                         tsProp["description"] = QStringLiteral(
                             "Optional YYYY-MM-DD; defaults to today.");
@@ -1930,10 +1937,21 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["lane"]        = laneProp;
                     props["topic"]       = topicProp;
                     props["logged_by"]   = lbProp;
+                    // ANTS-7801 — entries[]: many records in one call. Each
+                    // carries claim + rationale; the rest fall back to the call's.
+                    QJsonObject fpEntryItem;
+                    fpEntryItem["type"]       = "object";
+                    fpEntryItem["properties"] = props;
+                    QJsonObject fpEntriesProp; fpEntriesProp["type"] = "array";
+                        fpEntriesProp["items"] = fpEntryItem;
+                        fpEntriesProp["description"] = QStringLiteral(
+                            "Many records in one call. Each takes claim + rationale; "
+                            "the rest fall back to the call's.");
+                    props["entries"]     = fpEntriesProp;
                     props["dry_run"]     = makeDryRunProp();     // ANTS-2227
                     props["caller_cwd"]  = makeCallerCwdReadProp();
                     schema["properties"] = props;
-                    setInputSchema(t, schema, {"review_kind", "claim", "rationale", "caller_cwd"});
+                    setInputSchema(t, schema, {"review_kind", "caller_cwd"});
                     tools.append(t);
                 }
 

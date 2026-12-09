@@ -1872,6 +1872,124 @@ QJsonDocument RemoteControl::cmdSpecLog(const QJsonObject &req) {
     return QJsonDocument(out);
 }
 
+namespace {
+
+// One record's fields. `item` is the call itself on the single form and one
+// element of entries[] on the batch (ANTS-7801), where every field but claim
+// and rationale falls back to the call's.
+ants::falsepos::LedgerEntry afEntry(const QJsonObject &item, const QJsonObject &req) {
+    const auto shared = [&](const char *key) {
+        const QString k = QLatin1String(key);
+        return (item.contains(k) ? item.value(k) : req.value(k)).toString();
+    };
+    ants::falsepos::LedgerEntry e;
+    e.reviewKind = shared("review_kind");
+    e.lane       = shared("lane");
+    e.claim      = item.value(QStringLiteral("claim")).toString();
+    e.rationale  = item.value(QStringLiteral("rationale")).toString();
+    e.topic      = shared("topic");
+    e.loggedBy   = shared("logged_by");
+    // timestamp defaults to today; buildRecord validates a present value.
+    e.timestamp  = shared("timestamp");
+    if (e.timestamp.isEmpty())
+        e.timestamp = QDate::currentDate()
+                          .toString(QStringLiteral("yyyy-MM-dd"));
+    if (e.loggedBy.isEmpty())
+        e.loggedBy = QStringLiteral("cc-session");
+    return e;
+}
+
+// ANTS-4105 — say, on the wire, which ledger this is. A session that logged
+// six tool findings here and re-ran audit_run watched all six come back: this
+// file is prose-grain brief material for the AI reviewers, and the engine's
+// suppressions:"auto" filters on the FINGERPRINT ledger that audit_dismiss
+// writes. Both are working as designed; nothing said so, and /audit names
+// this verb as the preferred route. The two are not merged — their keys
+// differ (a prose claim vs a file+rule+message hash), so matching one against
+// the other would be fuzzy by construction.
+void afPutLedgerNotes(QJsonObject &out) {
+    out["consumed_by"] = QStringLiteral(
+        "review-code and check-code, plus the cold_eyes_brief and "
+        "test_audit_brief verbs (ANTS-5595)");
+    out["hint"] = QStringLiteral(
+        "this ledger does NOT suppress audit_run findings — to dismiss a "
+        "static-analysis TOOL finding so later sweeps drop it, call "
+        "audit_dismiss (it writes .audit_cache/learned-fp.jsonl, which is "
+        "what suppressions:\"auto\" reads)");
+}
+
+// ANTS-7801 — entries[]: N records in one call, appended in one open. Every
+// entry is validated first; a bad one lands in skipped[] by its input_index
+// and costs only itself. A batch that applied nothing is a refusal, as on
+// audit_dismiss.
+QJsonDocument afLogBatch(const QJsonObject &req, const QString &root, bool dryRun) {
+    const auto refuse = [](const QString &message) {
+        return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
+                                          QStringLiteral("audit_falsepos_log: ") + message));
+    };
+    for (const char *key : {"claim", "rationale"}) {
+        if (req.contains(QLatin1String(key)))
+            return refuse(QStringLiteral("`%1` belongs to one record, so it goes "
+                                         "inside each entry, not beside `entries`")
+                              .arg(QLatin1String(key)));
+    }
+    const QJsonArray entries = req.value(QStringLiteral("entries")).toArray();
+    if (entries.isEmpty())
+        return refuse(QStringLiteral("`entries` must be a non-empty array"));
+    if (entries.size() > kMaxBatchEntries)
+        return QJsonDocument(batchTooLarge(QStringLiteral("audit_falsepos_log: `entries`"),
+                                           entries.size()));
+
+    QList<QByteArray> records;
+    QJsonArray applied, skipped;
+    for (int i = 0; i < entries.size(); ++i) {
+        const ants::falsepos::LedgerEntry e = afEntry(entries.at(i).toObject(), req);
+        QByteArray record;
+        QString why;
+        if (!ants::falsepos::buildRecord(e, &record, &why)) {
+            QJsonObject row = mcp::refusal(QStringLiteral("bad_args"),
+                                           QStringLiteral("audit_falsepos_log: ") + why);
+            row.remove(QStringLiteral("ok"));
+            row["input_index"] = i;
+            skipped.append(row);
+            continue;
+        }
+        records.append(record);
+        QJsonObject row;
+        row["input_index"] = i;
+        row["review_kind"] = e.reviewKind;
+        row["timestamp"]   = e.timestamp;
+        applied.append(row);
+    }
+    if (records.isEmpty()) {
+        QJsonObject e = mcp::refusal(QStringLiteral("bad_args"),
+            QStringLiteral("audit_falsepos_log: applied no entry — every one "
+                           "was refused"));
+        rcSetAllRefusedSkipped(e, skipped);
+        return QJsonDocument(e);
+    }
+    const ants::falsepos::AppendResult r =
+        ants::falsepos::appendRecords(root, records, dryRun);
+    if (!r.ok)
+        return QJsonDocument(mcp::refusal(r.code,
+            QStringLiteral("audit_falsepos_log: ") + r.message));
+
+    QJsonObject out;
+    out["ok"]             = true;
+    if (dryRun) out["dry_run"] = true;
+    out["path"]           = root + QStringLiteral("/.ants_review_falsepos.jsonl");
+    out["bytes_appended"] = r.bytesAppended;
+    out["created"]        = r.created;
+    out["applied"]        = applied;
+    out["applied_count"]  = applied.size();
+    out["skipped"]        = skipped;
+    out["skipped_count"]  = skipped.size();
+    afPutLedgerNotes(out);
+    return QJsonDocument(out);
+}
+
+}  // namespace
+
 // ANTS-2129 — audit_falsepos_log: append a confirmed false positive to
 // <root>/.ants_review_falsepos.jsonl via the atomic O_APPEND in
 // ants::falsepos::appendEntry. See docs/specs/ANTS-2129-audit-falsepos-log-mcp-write.md.
@@ -1895,24 +2013,12 @@ QJsonDocument RemoteControl::cmdAuditFalseposLog(const QJsonObject &req) {
                            "to an existing project directory"));
     }
 
-    ants::falsepos::LedgerEntry e;
-    e.reviewKind = req.value(QStringLiteral("review_kind")).toString();
-    e.lane       = req.value(QStringLiteral("lane")).toString();
-    e.claim      = req.value(QStringLiteral("claim")).toString();
-    e.rationale  = req.value(QStringLiteral("rationale")).toString();
-    e.topic      = req.value(QStringLiteral("topic")).toString();
-    e.loggedBy   = req.value(QStringLiteral("logged_by")).toString();
-    // timestamp defaults to today; appendEntry validates a present value.
-    e.timestamp  = req.value(QStringLiteral("timestamp")).toString();
-    if (e.timestamp.isEmpty())
-        e.timestamp = QDate::currentDate()
-                          .toString(QStringLiteral("yyyy-MM-dd"));
-    if (e.loggedBy.isEmpty())
-        e.loggedBy = QStringLiteral("cc-session");
-
     // ANTS-2227 — dry_run: validate + build the record + decide create/append,
     // return the would-be result without the O_APPEND write.
     const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
+    if (req.contains(QStringLiteral("entries")))
+        return afLogBatch(req, root, dryRun);
+    const ants::falsepos::LedgerEntry e = afEntry(req, req);
     const ants::falsepos::AppendResult r =
         ants::falsepos::appendEntry(root, e, dryRun);
     if (!r.ok) {
@@ -1929,22 +2035,7 @@ QJsonDocument RemoteControl::cmdAuditFalseposLog(const QJsonObject &req) {
     out["created"]        = r.created;
     out["timestamp"]      = r.timestamp;
     out["review_kind"]    = e.reviewKind;
-    // ANTS-4105 — say, on the wire, which ledger this is. A session that
-    // logged six tool findings here and re-ran audit_run watched all six come
-    // back: this file is prose-grain brief material for the AI reviewers, and
-    // the engine's suppressions:"auto" filters on the FINGERPRINT ledger that
-    // audit_dismiss writes. Both are working as designed; nothing said so, and
-    // /audit names this verb as the preferred route. The two are not merged —
-    // their keys differ (a prose claim vs a file+rule+message hash), so
-    // matching one against the other would be fuzzy by construction.
-    out["consumed_by"] = QStringLiteral(
-        "review-code and check-code, plus the cold_eyes_brief and "
-        "test_audit_brief verbs (ANTS-5595)");
-    out["hint"] = QStringLiteral(
-        "this ledger does NOT suppress audit_run findings — to dismiss a "
-        "static-analysis TOOL finding so later sweeps drop it, call "
-        "audit_dismiss (it writes .audit_cache/learned-fp.jsonl, which is "
-        "what suppressions:\"auto\" reads)");
+    afPutLedgerNotes(out);
     return QJsonDocument(out);
 }
 

@@ -418,6 +418,7 @@ QJsonDocument rcdetail::cmdRoadmapLogPassAppendBatch(
         if (!it.ok) {
             QJsonObject s;
             s["bullet_index"] = i;
+            s["input_index"]  = i;   // ANTS-7801 — one key across *_batch ops
             s["code"]         = it.code;
             s["error"]        = it.error;
             skipped.append(s);
@@ -583,6 +584,7 @@ QJsonDocument rcdetail::rlPassStoreAppend(const QJsonObject &req, bool batch,
                 return err(code, message);
             QJsonObject s;
             s["bullet_index"] = i;
+            s["input_index"]  = i;   // ANTS-7801 — one key across *_batch ops
             s["code"]         = code;
             s["error"]        = message;
             skipped.append(s);
@@ -805,6 +807,7 @@ QJsonDocument rcdetail::cmdRoadmapLogPassFlipBatch(
         if (locId.isEmpty() && locHeadline.isEmpty()) {
             QJsonObject s;
             s["locator_index"] = i;
+            s["input_index"]   = i;   // ANTS-7801
             s["code"]          = QStringLiteral("missing_field");
             s["error"]         = QStringLiteral("locator needs one of "
                 "id / headline");
@@ -817,6 +820,7 @@ QJsonDocument rcdetail::cmdRoadmapLogPassFlipBatch(
         if (note.size() > kRcMaxNoteChars) {
             QJsonObject s;
             s["locator_index"] = i;
+            s["input_index"]   = i;   // ANTS-7801
             s["code"]          = QStringLiteral("too_large");
             s["error"]         = QStringLiteral("note exceeds %1-char cap (got %2)")
                                      .arg(kRcMaxNoteChars).arg(note.size());
@@ -830,6 +834,7 @@ QJsonDocument rcdetail::cmdRoadmapLogPassFlipBatch(
         if (annotateMode && note.isEmpty()) {
             QJsonObject s;
             s["locator_index"] = i;
+            s["input_index"]   = i;   // ANTS-7801
             s["code"]          = QStringLiteral("missing_field");
             s["error"]         = QStringLiteral("op:\"annotate_batch\" requires "
                 "a non-empty `note` on every locator");
@@ -847,6 +852,7 @@ QJsonDocument rcdetail::cmdRoadmapLogPassFlipBatch(
             if (!r.ok) {
                 QJsonObject s;
                 s["locator_index"] = i;
+                s["input_index"]   = i;   // ANTS-7801
                 s["code"]          = r.code;
                 s["error"]         = QStringLiteral("locator matched no pass");
                 skipped.append(s);
@@ -863,6 +869,7 @@ QJsonDocument rcdetail::cmdRoadmapLogPassFlipBatch(
             if (annotateMode && !an.ok) {
                 QJsonObject s;
                 s["locator_index"] = i;
+                s["input_index"]   = i;   // ANTS-7801
                 s["code"]          = an.code;
                 s["error"]         = QStringLiteral("locator matched no pass");
                 skipped.append(s);
@@ -1628,7 +1635,7 @@ void rcdetail::rcSetAllRefusedSkipped(QJsonObject &out, const QJsonArray &skippe
     // as near-miss candidates, makes the rows differ and keeps them all.
     const auto key = [](const QJsonValue &v) {
         QJsonObject o = v.toObject();
-        for (const char *echo : {"index", "locator_index", "bullet_index", "id",
+        for (const char *echo : {"index", "locator_index", "bullet_index", "input_index", "id",
                                  "heading", "heading_line"})
             o.remove(QLatin1String(echo));
         return o;

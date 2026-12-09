@@ -272,6 +272,49 @@ TEST(roadmap_log_annotate_batch, Inv4NotelessLocatorSkippedNotBatch) {
                          "Kept note."));
 }
 
+// ANTS-7801 — the batch ops name a skipped entry by one key, input_index: its
+// position in the call's input array. append_batch said bullet_index and
+// annotate_batch locator_index, so a caller mapping rows back mis-assigned ids.
+TEST(roadmap_log_annotate_batch, Ants7801SkippedRowsShareTheInputIndexKey) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedV1()));
+    RemoteControl rc(nullptr);
+
+    QJsonArray locs;
+    locs.append(loc(QStringLiteral("ANTS-0042"), QStringLiteral("Kept note.")));
+    locs.append(loc(QStringLiteral("ANTS-0043")));            // no note
+    const QJsonObject annotated = rc.cmdRoadmapLogFlipBatchForTest(
+        batchReq(tmp.path(), QStringLiteral("annotate_batch"), locs)).object();
+
+    QJsonObject good;
+    good[QStringLiteral("headline")] = QStringLiteral("A new item.");
+    good[QStringLiteral("status")]   = QStringLiteral("planned");
+    good[QStringLiteral("kind")]     = QStringLiteral("chore");
+    good[QStringLiteral("source")]   = QStringLiteral("test");
+    good[QStringLiteral("layman")]   = QStringLiteral("A new item, in one plain sentence.");
+    QJsonObject bad = good;
+    bad[QStringLiteral("headline")] = QString();
+    QJsonObject batch;
+    batch[QStringLiteral("caller_cwd")] = tmp.path();
+    batch[QStringLiteral("op")]         = QStringLiteral("append_batch");
+    batch[QStringLiteral("section")]    = QStringLiteral("work-items");
+    batch[QStringLiteral("bullets")]    = QJsonArray{good, bad};
+    const QJsonObject appended = rc.cmdRoadmapLogAppendBatchForTest(batch).object();
+
+    for (const auto &[op, env] : {std::pair{"annotate_batch", annotated},
+                                  std::pair{"append_batch", appended}}) {
+        SCOPED_TRACE(op);
+        ASSERT_EQ(1, env.value(QStringLiteral("skipped_count")).toInt())
+            << QJsonDocument(env).toJson().toStdString();
+        const QJsonObject s =
+            env.value(QStringLiteral("skipped")).toArray().at(0).toObject();
+        ASSERT_TRUE(s.value(QStringLiteral("input_index")).isDouble())
+            << "skipped row has no input_index";
+        EXPECT_EQ(1, s.value(QStringLiteral("input_index")).toInt());
+    }
+}
+
 // INV-4 — every locator noteless still refuses the whole call.
 TEST(roadmap_log_annotate_batch, Inv4AllNotelessRefusesWholeCall) {
     QTemporaryDir tmp;

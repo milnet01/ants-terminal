@@ -11,6 +11,7 @@
 #include <QDate>
 #include <QFile>
 #include <QIODevice>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 #include <QTemporaryDir>
@@ -41,6 +42,35 @@ QJsonObject baseReq(const QTemporaryDir &dir) {
 }
 
 }  // namespace
+
+// ANTS-7801 — entries[]: N records in one call. A bad entry is skipped by its
+// input_index and costs only itself; review_kind falls back to the call's.
+TEST(AuditFalseposLog, Ants7801EntriesAppendEveryValidRecordInOneCall) {
+    QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req["caller_cwd"]  = dir.path();
+    req["review_kind"] = "audit";
+    req["entries"] = QJsonArray{
+        QJsonObject{{"claim", "first claim"}, {"rationale", "first why"}},
+        QJsonObject{{"claim", ""}, {"rationale", "an entry with no claim"}},
+        QJsonObject{{"claim", "third claim"}, {"rationale", "third why"},
+                    {"review_kind", "cold-eyes"}}};
+    const QJsonObject env = rc.cmdAuditFalseposLog(req).object();
+    ASSERT_TRUE(env.value("ok").toBool()) << env.value("error").toString().toStdString();
+    EXPECT_EQ(2, env.value("applied_count").toInt());
+    ASSERT_EQ(1, env.value("skipped_count").toInt());
+    const QJsonObject s = env.value("skipped").toArray().at(0).toObject();
+    ASSERT_TRUE(s.value("input_index").isDouble()) << "skipped row has no input_index";
+    EXPECT_EQ(1, s.value("input_index").toInt());
+    EXPECT_EQ("bad_args", s.value("code").toString());
+
+    const auto entries = ants::falsepos::loadEntries(dir.path());
+    ASSERT_EQ(2, entries.size());
+    EXPECT_EQ("first claim", entries.at(0).claim);
+    EXPECT_EQ("audit", entries.at(0).reviewKind);
+    EXPECT_EQ("cold-eyes", entries.at(1).reviewKind);
+}
 
 // INV-8 — absent ledger is created (created:true, mode 0644); loadEntries
 // returns the one written entry.

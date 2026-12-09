@@ -166,6 +166,7 @@ void rlSkipLocator(QJsonArray &skipped, int idx, const QString &code,
                    const QString &err, const QJsonArray &suggestions = {}) {
     QJsonObject s;
     s["locator_index"] = idx;
+    s["input_index"]   = idx;   // ANTS-7801 — one key across *_batch ops
     s["code"]          = code;
     s["error"]         = err;
     if (!suggestions.isEmpty()) s["suggestions"] = suggestions;
@@ -2927,6 +2928,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         auto skip = [&](const QString &code, const QString &msg) {
             QJsonObject s;
             s["bullet_index"] = i;
+            s["input_index"]  = i;   // ANTS-7801
             s["code"]         = code;
             s["error"]        = msg;
             skipped.append(s);
@@ -2970,6 +2972,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
                     index, QStringLiteral("section"), bulletSection);
                 row.remove(QStringLiteral("ok"));
                 row["bullet_index"] = i;
+                row["input_index"]  = i;   // ANTS-7801
                 skipped.append(row);
                 continue;
             }
@@ -2983,6 +2986,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
                     writeTarget->projectId, bulletSection).object();
                 row.remove(QStringLiteral("ok"));
                 row["bullet_index"] = i;
+                row["input_index"]  = i;   // ANTS-7801
                 skipped.append(row);
                 continue;
             }

@@ -109,5 +109,15 @@ struct AppendResult {
 AppendResult appendEntry(const QString &projectPath, const LedgerEntry &e,
                          bool dryRun = false);
 
+// ANTS-7801 — appendEntry's two halves, for a batch. buildRecord validates,
+// trims and bound-checks one entry and encodes its record; on a refusal it
+// returns false with `message` set (always bad_args). appendRecords appends
+// records in one open, each in its own O_APPEND write so each stays under
+// the atomic-append bound; bytesAppended is their total.
+bool buildRecord(const LedgerEntry &e, QByteArray *record, QString *message);
+AppendResult appendRecords(const QString &projectPath,
+                           const QList<QByteArray> &records,
+                           bool dryRun = false);
+
 }  // namespace falsepos
 }  // namespace ants

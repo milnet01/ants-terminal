@@ -4152,6 +4152,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendFieldBatch(const QJsonObject &req
     const auto skip = [&](int index, const QString &id, const QJsonObject &why) {
         QJsonObject row;
         row[QStringLiteral("index")] = index;
+        row[QStringLiteral("input_index")] = index;   // ANTS-7801
         if (!id.isEmpty()) row[QStringLiteral("id")] = id;
         row[QStringLiteral("code")]  = why.value(QStringLiteral("code"));
         row[QStringLiteral("error")] = why.value(QStringLiteral("error"));
@@ -4381,6 +4382,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBatch(const QJsonObject &req) {
                           const QString &error) {
         QJsonObject row;
         row[QStringLiteral("index")] = index;
+        row[QStringLiteral("input_index")] = index;   // ANTS-7801
         if (!id.isEmpty()) row[QStringLiteral("id")] = id;
         row[QStringLiteral("code")]  = code;
         row[QStringLiteral("error")] = error;

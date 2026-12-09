@@ -376,6 +376,18 @@ TEST(mcp_tool_detail_field, Ants7306RoadmapLogDescriptionNamesLayman) {
         << "the wire description does not name the render_gate_unmet refusal";
 }
 
+// ANTS-7801 — annotate_batch's own passage says a second locator for an item
+// is skipped duplicate_locator, so two notes for one item go in one locator.
+TEST(mcp_tool_detail_field, Ants7801AnnotateBatchNamesDuplicateLocator) {
+    const std::string &ci = ciSource();
+    const auto at = ci.find("\"annotate_batch\\\" (ANTS-4470)");
+    ASSERT_NE(at, std::string::npos) << "annotate_batch passage not found";
+    const auto end = ci.find("\"create_section\\\" (ANTS-1878)", at);
+    ASSERT_NE(end, std::string::npos);
+    EXPECT_TRUE(contains(ci.substr(at, end - at), "duplicate_locator"))
+        << "annotate_batch does not say a repeated item is skipped";
+}
+
 // ANTS-4964 — roadmap_query's detail says when `parseable_bullets` and its
 // warning appear, and that a store-served read never carries them. A caller
 // reading their absence as "parsed" needs to know the store path is included.
