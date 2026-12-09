@@ -370,6 +370,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The project layout scan notices when a declared specs folder is removed, and never takes a folder named CHANGELOG.md for the changelog.** (ANTS-7289)
+
 - **The automatic model switcher reads a /model command the same way everywhere, no longer counts an unknown model family as Sonnet, and no longer mistakes an edited line for a typed /model.** (ANTS-7288)
 
 - **Token usage counts each finished session the same way in its overall and folded totals, and names a leftover claim file it could not read.** (ANTS-7287)

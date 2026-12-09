@@ -104266,7 +104266,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7289] **Reuse ProjectSettings::specsDirOf in projectlayoutengine, record a declared specs_dir as probed, and require isFile() for changelog candidates.**
+- ✅ [ANTS-7289] **Reuse ProjectSettings::specsDirOf in projectlayoutengine, record a declared specs_dir as probed, and require isFile() for changelog candidates.**
   Review type: Codebase.
   Area: projectlayoutengine / projectsettings; problem type: behaviour
   bug.
@@ -104284,6 +104284,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   remove the folder, and isStale must return true; the same with a custom
   specs_dir spelling that specsDirOf accepts; (2) a directory named
   CHANGELOG.md must not be chosen. Both fail before the fix.
+  Shipped in bd55f791d: the layout scan accepts a declared specs_dir
+  through ProjectSettings::specsDirOf and records it in probed_paths and
+  discovered, so removing the folder makes the cache stale; a changelog
+  candidate must be a file. kProbeSetVersion 11. Tests:
+  ProjectLayoutEngine.Ants7289IsStaleWhenDeclaredSpecsDirIsRemoved,
+  ProjectLayoutEngine.Ants7289FolderNamedChangelogIsNotChosen.
   **Layman:** The project layout scan handles a declared specs folder differently from the settings code, and does not notice when it changes. It can also accept a folder named CHANGELOG.md as a changelog.
   Kind: fix.
   Source: full-review-2026-12-03.
