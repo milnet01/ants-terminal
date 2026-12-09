@@ -58,6 +58,10 @@ follows the invariant.
   reported one, such an image keeps its pixel size.
 - **INV-19** (ANTS-7234). A Kitty reply to a command that gives a non-zero
   `p=` carries it after `i=` and `I=`: `i=<id>,p=<placement>;OK`.
+- **INV-20** (ANTS-7257). A reset (`ESC c`) keeps the cell size the widget
+  reported, so INV-18's sizing still works after it.
+- **INV-21** (ANTS-7257). An erase (ECH, EL) that takes one half of a wide
+  character clears the other half, at either edge.
 
 ## Test
 

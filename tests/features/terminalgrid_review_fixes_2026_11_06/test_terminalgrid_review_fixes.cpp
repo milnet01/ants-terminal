@@ -390,3 +390,48 @@ TEST(TerminalGridReviewFixes, Inv18KittyOneSideFollowsAspectRatio) {
     EXPECT_EQ(placed("c=3,r=5", true), std::tuple(3, 5, false)) << "both given";
     EXPECT_EQ(placed("r=2", false), std::tuple(40, 20, true)) << "no cell size: pixel size kept";
 }
+
+// INV-20 (ANTS-7257) — a reset (ESC c) keeps the cell size the widget
+// reported: it describes the font, not the stream. With 10x20-pixel cells a
+// 40x20-pixel image given r=2 is 8 cells wide, as INV-18 measures.
+TEST(TerminalGridReviewFixes, Inv20RisKeepsCellPixelSize) {
+    Term t;
+    t.grid.setCellPixelSize(10, 20);
+    ris(t.grid);
+    t.feed(apc("a=T,f=100,q=2,r=2", pngBase64(40, 20)));
+    ASSERT_EQ(t.grid.inlineImages().size(), 1u);
+    const InlineImage &im = t.grid.inlineImages().back();
+    EXPECT_EQ(std::tuple(im.cellWidth, im.cellHeight, im.pixelSized), std::tuple(8, 2, false))
+        << "after RIS the grid no longer knew the cell size";
+}
+
+// INV-21 (ANTS-7257) — ECH and EL leave no half of a wide character: an erase
+// that takes one half clears the other. Two wide characters fill columns 0-3.
+namespace {
+// Every wide first half has its continuation to its right, and every
+// continuation has its first half to its left.
+std::string widePairFault(const TerminalGrid &g) {
+    for (int c = 0; c < g.cols(); ++c) {
+        const Cell &cell = g.cellAt(0, c);
+        if (cell.isWideChar && (c + 1 >= g.cols() || !g.cellAt(0, c + 1).isWideCont))
+            return "column " + std::to_string(c) + " is a first half with no continuation";
+        if (cell.isWideCont && (c == 0 || !g.cellAt(0, c - 1).isWideChar))
+            return "column " + std::to_string(c) + " is a continuation with no first half";
+    }
+    return {};
+}
+}  // namespace
+
+TEST(TerminalGridReviewFixes, Inv21EraseBreaksWidePairs) {
+    std::setlocale(LC_CTYPE, "");
+    const std::string twoWide = "\xe4\xbd\xa0\xe4\xbd\xa0";
+    const auto after = [&](const std::string &erase) {
+        Term t;
+        t.feed(twoWide + erase);
+        return widePairFault(t.grid);
+    };
+    EXPECT_EQ(after("\x1b[1;2H\x1b[X"), "") << "ECH from a continuation";
+    EXPECT_EQ(after("\x1b[1;1H\x1b[3X"), "") << "ECH ending on a first half";
+    EXPECT_EQ(after("\x1b[1;2H\x1b[K"), "") << "EL 0 from a continuation";
+    EXPECT_EQ(after("\x1b[1;3H\x1b[1K"), "") << "EL 1 ending on a first half";
+}

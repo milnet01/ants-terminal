@@ -11,6 +11,8 @@
 // TerminalGrid's verifier computes it. Whitespace at either end of the key
 // is dropped, as the grid's key reader drops it (osc133keyfile.h). Contract: tests/features/osc133_sign_helper/spec.md.
 
+#include "osc133keyfile.h"   // kOsc133MaxKeyBytes, one cap with the grid
+
 #include <QByteArray>
 #include <QCryptographicHash>
 #include <QMessageAuthenticationCode>
@@ -22,8 +24,6 @@
 
 namespace {
 
-constexpr qsizetype kMaxKeyBytes = 4096;
-
 int refuse(const char *why)
 {
     std::fprintf(stderr, "ants-osc133-sign: %s\n", why);
@@ -33,7 +33,7 @@ int refuse(const char *why)
 int refuseKeyTooLong()
 {
     std::fprintf(stderr, "ants-osc133-sign: key over %lld bytes\n",
-                 static_cast<long long>(kMaxKeyBytes));
+                 static_cast<long long>(kOsc133MaxKeyBytes));
     return 1;
 }
 
@@ -55,11 +55,11 @@ int main(int argc, char **argv)
         if (n == 0) break;
         key.append(buf, n);
         // One byte of slack for a trailing newline, trimmed below.
-        if (key.size() > kMaxKeyBytes + 1) return refuseKeyTooLong();
+        if (key.size() > kOsc133MaxKeyBytes + 1) return refuseKeyTooLong();
     }
     key = std::move(key).trimmed();   // in place: no untrimmed copy is left
     if (key.isEmpty()) return refuse("empty key");
-    if (key.size() > kMaxKeyBytes) return refuseKeyTooLong();
+    if (key.size() > kOsc133MaxKeyBytes) return refuseKeyTooLong();
 
     QMessageAuthenticationCode mac(QCryptographicHash::Sha256, key);
     key.fill('\0');

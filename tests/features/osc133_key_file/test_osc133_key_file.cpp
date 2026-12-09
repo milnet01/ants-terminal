@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QMessageAuthenticationCode>
 #include <QTemporaryDir>
+#include <QtGlobal>
 
 #include <gtest/gtest.h>
 
@@ -99,4 +100,39 @@ TEST(Osc133KeyFile, Inv3NewGridReadsFile) {
     // The verifier is on in both, so each refuses the other's key.
     EXPECT_FALSE(accepts(*before, envKey()));
     EXPECT_FALSE(accepts(*after, fileKey()));
+}
+
+// INV-7 (ANTS-7257) — one cap, 4096 bytes, as ants-osc133-sign applies. A key
+// of exactly the cap is used whole; a longer one, from the file or the
+// environment, is refused with a warning naming the cap, and the verifier is
+// off, as it is with no key. Truncating it instead turned every marker into
+// a forgery, since the hooks cannot sign with it.
+namespace {
+QStringList g_warnings;
+void captureWarnings(QtMsgType type, const QMessageLogContext &, const QString &msg) {
+    if (type == QtWarningMsg) g_warnings << msg;
+}
+}  // namespace
+
+TEST(Osc133KeyFile, Inv7OneKeyLengthCap) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.dir.isValid());
+    const QByteArray atCap(4096, 'c');
+    sb.writeKeyFile(atCap + "\n");
+    auto whole = newGrid();
+    EXPECT_TRUE(accepts(*whole, atCap)) << "a 4096-byte key was not used whole";
+
+    g_warnings.clear();
+    const QtMessageHandler old = qInstallMessageHandler(captureWarnings);
+    sb.writeKeyFile(QByteArray(5000, 'd') + "\n");
+    auto fromFile = newGrid();
+    sb.writeKeyFile("");
+    sb.guard.setEnv("ANTS_OSC133_KEY", QByteArray(5000, 'e'));
+    auto fromEnv = newGrid();
+    qInstallMessageHandler(old);
+
+    EXPECT_FALSE(fromFile->osc133HmacEnforced()) << "an over-long file key was used";
+    EXPECT_FALSE(fromEnv->osc133HmacEnforced()) << "an over-long env key was used";
+    EXPECT_EQ(g_warnings.filter(QStringLiteral("4096")).size(), 2)
+        << "each refusal warns, naming the cap: " << g_warnings.join(" | ").toStdString();
 }

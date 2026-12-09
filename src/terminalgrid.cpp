@@ -937,6 +937,8 @@ void TerminalGrid::handleCsi(const VtAction &a) {
         markScreenDirty(m_cursorRow);
         dropHyperlinkSpans(m_cursorRow, m_cursorCol,
                            std::min(m_cols, m_cursorCol + count));
+        // ANTS-7257 — a wide character cut at either edge loses both halves.
+        breakWidePairsAround(m_cursorRow, m_cursorCol, std::min(m_cols, m_cursorCol + count));
         for (int i = 0; i < count && m_cursorCol + i < m_cols; ++i) {
             auto &c = cell(m_cursorRow, m_cursorCol + i);
             c.codepoint = ' ';
@@ -1121,6 +1123,8 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             const QColor cfgBg     = m_defaultBg;
             const int cfgScrollback = m_maxScrollback;
             const int cfgScrollbackMib = m_maxScrollbackMib;  // ANTS-4534 INV-4
+            // ANTS-7257 — the cell size describes the widget's font.
+            const int cellPxW = m_cellPixelWidth, cellPxH = m_cellPixelHeight;
             // The opt-in SGR debug log, and the pause the widget sets while
             // the user is scrolled up, belong to the terminal, not the stream.
             auto debugFile = m_debugFile;
@@ -1150,6 +1154,7 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             setDefaultBg(cfgBg);
             setMaxScrollback(cfgScrollback);
             setMaxScrollbackMib(cfgScrollbackMib);
+            setCellPixelSize(cellPxW, cellPxH);
             break;
         }
         default: break;  // unhandled: ignored, as xterm does
@@ -2812,6 +2817,7 @@ const Cell &TerminalGrid::cellAt(int row, int col) const {
 
 void TerminalGrid::clearRow(int row, int startCol, int endCol) {
     if (endCol < 0) endCol = m_cols;
+    breakWidePairsAround(row, startCol, std::min(endCol, m_cols));   // ANTS-7257
     auto &cells = screenRow(row);
     const QColor bg = eraseBg();
     for (int c = startCol; c < endCol && c < m_cols; ++c) {

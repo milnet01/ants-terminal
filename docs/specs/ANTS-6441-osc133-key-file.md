@@ -120,6 +120,10 @@ pick up the key and the source line takes effect in a new shell.
   the profile holds no marked block, and a key from an old profile block is
   the key written. *Test:* `test_claude_setup.cpp` (ANTS-5558 INV-8,
   amended).
+- **INV-7 — one key-length cap.** A key of up to 4096 bytes, the limit
+  `ants-osc133-sign` applies, is used whole. A longer key, from the file or
+  the environment, is refused with a warning naming the cap, and the
+  verifier is off, as with no key. *Test:* `Osc133KeyFile.Inv7OneKeyLengthCap`.
 
 ## 6. Failure modes
 
@@ -133,7 +137,7 @@ pick up the key and the source line takes effect in a new shell.
 ## 7. Tests
 
 - `tests/features/osc133_key_file/test_osc133_key_file.cpp` (bundle
-  `test_vt`) — INV-1, INV-2, INV-3. The bundle main already points
+  `test_vt`) — INV-1, INV-2, INV-3, INV-7. The bundle main already points
   `XDG_CONFIG_HOME` at a temporary directory, so no test reads the user's
   real key file.
 - `tests/features/osc133_key_file/test_osc133_key_file.sh` — INV-4,

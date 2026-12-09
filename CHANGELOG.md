@@ -366,6 +366,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Images keep their size after a terminal reset, erasing half of a wide character clears the whole character, and an over-long prompt-mark key gets a clear warning.** (ANTS-7257)
+  A key over 4096 bytes now turns prompt-mark checking off with a
+  warning, instead of being cut short and rejecting every mark.
+
 - **A shell set by name alone, such as zsh, starts, and a prompt no longer shows dim after a program exits mid-sequence.** (ANTS-7256)
   The shell name is looked up on PATH. When a program exits partway
   through a colour code, the reset now lands before the prompt that
