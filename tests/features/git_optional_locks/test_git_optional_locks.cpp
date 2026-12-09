@@ -12,6 +12,7 @@
 #include <QByteArray>
 #include <QDir>
 #include <QString>
+#include <QTemporaryDir>
 
 #include <string>
 
@@ -108,4 +109,28 @@ TEST(GitOptionalLocks, Inv4HookScriptStatusSkipsOptionalLocks) {
         "QString gitContextHookScript() {");
     ASSERT_FALSE(hook.empty());
     EXPECT_NE(hook.find("GIT_OPTIONAL_LOCKS=0 git status"), std::string::npos);
+}
+
+// INV-5 (ANTS-7262) — a read-only git run looks at the folder it is given,
+// whatever repository variables the parent inherited (a git hook sets
+// GIT_DIR and GIT_INDEX_FILE for its children).
+TEST(GitOptionalLocks, Inv5InheritedRepositoryVariablesAreDropped) {
+    QTemporaryDir mine, other;
+    ASSERT_TRUE(mine.isValid() && other.isValid());
+    for (const QString &dir : {mine.path(), other.path()}) {
+        const GitWrap::Result init = GitWrap::run(dir, {QStringLiteral("init"), QStringLiteral("-q")});
+        if (!init.started) GTEST_SKIP() << "git not available on PATH";
+        ASSERT_EQ(init.exitCode, 0) << init.stderrTail.constData();
+    }
+    ants_test::XdgGuard env;
+    env.setEnv("GIT_DIR", (other.path() + "/.git").toUtf8());
+    env.setEnv("GIT_INDEX_FILE", (other.path() + "/.git/index").toUtf8());
+    EXPECT_FALSE(GitWrap::readOnlyEnvironment().contains(QStringLiteral("GIT_DIR")));
+    EXPECT_FALSE(GitWrap::readOnlyEnvironment().contains(QStringLiteral("GIT_INDEX_FILE")));
+    const GitWrap::Result r = GitWrap::run(mine.path(),
+        {QStringLiteral("rev-parse"), QStringLiteral("--absolute-git-dir")});
+    ASSERT_EQ(r.exitCode, 0) << r.stderrTail.constData();
+    EXPECT_EQ(QString::fromUtf8(r.stdoutBytes).trimmed(),
+              QDir(mine.path()).canonicalPath() + QStringLiteral("/.git"))
+        << "git read the repository the inherited GIT_DIR names";
 }

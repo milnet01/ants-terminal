@@ -27,6 +27,11 @@ then skips optional locks and still takes every lock a write needs.
 - **INV-4** — the Claude git-context hook script runs its `git status`
   with `GIT_OPTIONAL_LOCKS=0`. Checked by source scrape. The
   `claude_git_context_hook` behavioural test still runs the script.
+- **INV-5** (ANTS-7262) — `readOnlyEnvironment()` drops git's
+  repository-local variables (`git rev-parse --local-env-vars`), so a run
+  under an inherited `GIT_DIR` and `GIT_INDEX_FILE` still reads the
+  working directory's repository. The test runs `git rev-parse
+  --absolute-git-dir` through `GitWrap::run` with both set to another repo.
 
 ## Not covered
 

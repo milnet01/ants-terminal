@@ -28,6 +28,16 @@ namespace GitWrap {
 inline QProcessEnvironment readOnlyEnvironment() {
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
+    // ANTS-7262 — git's repository-local variables (`git rev-parse
+    // --local-env-vars`), which a git hook sets for its children, would make
+    // git read that repository instead of the working directory's.
+    for (const char *v : {"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG",
+                          "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
+                          "GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE",
+                          "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE", "GIT_INDEX_FILE",
+                          "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX",
+                          "GIT_SHALLOW_FILE", "GIT_COMMON_DIR"})
+        env.remove(QString::fromLatin1(v));
     return env;
 }
 

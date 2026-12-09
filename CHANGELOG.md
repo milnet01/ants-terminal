@@ -366,6 +366,11 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Read-only git queries look at the project's own repository even when started from a git hook that points elsewhere.** (ANTS-7262)
+  The audit's changed-file list, the review button and the other
+  read-only git calls drop git's repository variables (GIT_DIR and its
+  kin) before they run git.
+
 - **audit_run names a mistyped argument even when two audits are already running, instead of replying that the server is busy.** (ANTS-7261)
   clazy is given the build folder, as its help asks.
 
