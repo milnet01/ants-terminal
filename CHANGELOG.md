@@ -370,6 +370,12 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Claude's helper hooks let a heredoc mention ROADMAP.md, and drift checks in two projects run side by side** (ANTS-7302)
+  The Bash hook no longer refuses a command whose heredoc text has a line
+  starting with grep that names ROADMAP.md; a real grep after the heredoc is
+  still sent to roadmap_query. The drift check now takes one lock per project,
+  so a check in a second repository or worktree is no longer skipped.
+
 - **Selected rows keep their text under the mouse, and each roadmap title counts only its own items** (ANTS-7301)
   In lists such as Browse and resume sessions, a selected row now stays
   readable when the mouse is over it. In the Roadmap window, the old-version

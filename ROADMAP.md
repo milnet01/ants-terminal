@@ -104500,7 +104500,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7302] **Fix hook behaviour bugs: ROADMAP veto matched anywhere in a command, machine-wide drift lock, unbounded state files.**
+- ✅ [ANTS-7302] **Fix hook behaviour bugs: ROADMAP veto matched anywhere in a command, machine-wide drift lock, unbounded state files.**
   Review type: Codebase.
   Area: hooks/ (bash-veto, drift-check, precompact/inbox state); problem
   type: behaviour bug.
