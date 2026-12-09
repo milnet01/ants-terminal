@@ -104554,7 +104554,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: audit-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7304] **Bump the vendored tree-sitter runtime and three grammars, and record a tag or reason for the ruby pin.**
+- ✅ [ANTS-7304] **Bump the vendored tree-sitter runtime and three grammars, and record a tag or reason for the ruby pin.**
   Review type: Codebase.
   Area: third_party/tree-sitter and third_party/tree-sitter-grammars
   (MANIFEST.json); problem type: stale dependency pins.

@@ -62,6 +62,11 @@ for security-relevant changes.
 
 ### Changed
 
+- **The trace verb reads code with tree-sitter 0.27.2 and newer C#, Scala and CMake grammars** (ANTS-7304)
+  The C# grammar moves to v0.24.0, Scala to v0.26.14 and CMake to v0.7.6.
+  The Ruby grammar stays on a commit past its last release, and its pin now
+  records why. ants-mcpd clients pick this up on their next reconnect.
+
 - **`trace` counts a file as a test by the same rule as `find_sources`, so a file such as `foo_test.py` outside the tests folder is listed under `tests`. `source_scrapes` falls back to the `tests` folder when no declared test root is a folder, as the other tools do.** (ANTS-7443)
 
 - **`comment_claims` reads every shader-stage file, and Kotlin script, Scala and PHP files, using the same file-type lists `file_outline` uses.** (ANTS-7443)
