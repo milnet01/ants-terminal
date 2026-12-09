@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7892 -->
+<!-- ants-roadmap-id-high-water: ANTS=7893 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -74728,7 +74728,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   Kind: fix.
   Source: self: session 416 (ANTS-7236) 2026-12-08.
 
-- 📋 [ANTS-7892] **Let roadmap_log create_section make a level-4 heading, so review batches can sit under a ### fold-in.**
+- 🚫 [ANTS-7892] **Let roadmap_log create_section make a level-4 heading, so review batches can sit under a ### fold-in.**
   The user asked (2026-12-09) that fixes worked in batches be filed as
   "Batch N" sub-headings under the review heading. create_section takes
   level 2 or 3 only, so this works when the fold-in is a ## (as the
@@ -74738,6 +74738,9 @@ fixes don't address. Roadmapped here as their own design tasks.
   How to prove: a feature test creates a level-4 section under a ###
   section, moves an item into it with amend_field section, and the
   render and a reload keep both.
+  Dropped 2026-12-09: the user ruled two levels (claude-config message
+  3129). A fold-in worked in batches is a ## and each batch a ###, which
+  create_section already makes.
   **Layman:** Lets a batch of review fixes get its own small heading even when the review itself is a sub-heading.
   Kind: enhancement.
   Source: user-request-2026-12-09.
@@ -105399,6 +105402,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: session 413 observation, 2026-12-08.
   Lanes: tests.
 
+- 💭 [ANTS-7893] **Close the gap a folded command leaves, so later output moves up under the fold bar.**
+  ANTS-7253 made folding hide a block's output rows; they paint blank.
+  Closing the gap means view rows no longer map one to one to grid lines:
+  scrolling, selection, clicks, search jumps and the sticky header would
+  all need the folded ranges. Ideas only until the user picks it.
+  **Layman:** Folding a command hides its output but leaves blank lines where it was; this would close that gap.
+  Kind: ux.
+  Source: self: session 417 (ANTS-7253) 2026-12-09.
+
 ### Speed and memory (2026-12-03 review)
 
 - 📋 [ANTS-7311] **Resolve each row and its combining map once per line in terminalwidget copy, paint and accessibility paths.**
@@ -123787,7 +123799,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
 
 Worked together from the fix sections above; pushed as one batch.
 
-- 📋 [ANTS-7253] **Fix search bar theme restyle, triple-click selection and fold bar hiding in terminalwidget.**
+- ✅ [ANTS-7253] **Fix search bar theme restyle, triple-click selection and fold bar hiding in terminalwidget.**
   Review type: Codebase.
   Area: terminalwidget; problem type: behaviour bug.
   Findings:
@@ -123808,6 +123820,9 @@ Worked together from the fix sections above; pushed as one batch.
   with search bar open then check button style and invalid-pattern colour;
   synthetic triple-click selects the line; folded region rows are not
   painted.
+  Shipped in 13e99ffbc (2026-12-09): one search-bar style builder, the
+  double-click counted as click two, folded output rows not painted.
+  Tests: terminal_widget_review_fixes INV-16 to INV-18.
   **Layman:** A few mouse and display bugs: the search bar loses its look after a theme change, triple-click may not select a line, and a folded block still shows its lines.
   Kind: fix.
   Source: full-review-2026-12-03.
