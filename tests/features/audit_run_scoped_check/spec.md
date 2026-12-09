@@ -69,6 +69,13 @@ check-and-subdir matrix.
   `since-last-run` or `since-tag:<t>`, a non-empty `paths` refuses with
   `code:"bad_args"` before any tool runs, since those scopes build their
   own file list. Exercised by calling `runAudit()`.
+- **INV-11** (ANTS-7261) With the concurrency cap full, `runAudit()` still
+  refuses an unknown suppressions mode (`bad_args`), a suppressions file
+  outside the project (`bad_path`) and an unknown tool (`bad_tool`); a
+  well-formed request gets `server_busy`. Exercised by calling
+  `runAudit()` with `internal::setActiveRunsForTest` filling the cap.
+- **INV-12** (ANTS-7261) `toolArgv("clazy", …)` passes `-p` the build
+  folder holding `compile_commands.json`, as for clang-tidy.
 
 ## Rationale
 

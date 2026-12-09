@@ -456,6 +456,10 @@ QHash<QString, QJsonArray> applyConfidenceFloor(
 // non-empty == a scoped invocation (exclusions deliberately omitted).
 // ANTS-3710 — `excludePaths` are the caller's extra exclusions, applied on
 // the same whole-tree path as the hardcoded set.
+// Sets the number of audit runs counted as active and returns the old
+// count, so a test can fill the concurrency cap. Tests only.
+int setActiveRunsForTest(int n);
+
 QStringList toolArgv(const QString &tool, const QString &projectRoot,
                      const QStringList &scopedPaths = {},
                      const QStringList &excludePaths = {});

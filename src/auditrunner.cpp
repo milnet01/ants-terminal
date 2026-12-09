@@ -133,6 +133,16 @@ void runSlotRelease() {
     if (g_activeRuns > 0) --g_activeRuns;
 }
 
+}  // namespace (reopened below)
+
+int internal::setActiveRunsForTest(int n) {
+    std::lock_guard<std::mutex> lk(g_activeRunsMutex);
+    const int old = g_activeRuns;
+    g_activeRuns = n;
+    return old;
+}
+
+namespace {
 // RAII so every `return r;` below the acquisition frees the slot — runAudit
 // has ~20 early-return paths and a leaked slot bricks the cap permanently.
 struct RunSlotGuard {
@@ -450,12 +460,14 @@ QStringList toolArgv(const QString &tool, const QString &projectRoot,
         // build-fast/, …) instead of a hardcoded build/ path: clazy returns
         // 0 findings against a non-existent -p target when the DB lives in
         // an iteration tree like build-fast/.
+        // ANTS-7261 — -p takes the build folder ("-p <build-path>"), as for
+        // clang-tidy below.
         const QString compileDb = AuditEngine::resolveCompileCommands(projectRoot);
         QStringList args = {QStringLiteral("-checks=level1"),
                             QStringLiteral("-p"),
                             compileDb.isEmpty()
-                                ? projectRoot + QLatin1String("/build/compile_commands.json")
-                                : compileDb};
+                                ? projectRoot + QLatin1String("/build")
+                                : QFileInfo(compileDb).absolutePath()};
         // ANTS-1504 — narrowing scopes append the changed source files;
         // clazy-standalone takes source positionals like clang-tidy.
         if (!scoped.isEmpty()) args += scoped;
@@ -2526,20 +2538,6 @@ RunResult runAudit(const RunRequest &req) {
     const QString canonProject = callerFi.canonicalFilePath();
     if (!validateRequest(req, canonProject, r)) return r;
 
-    // ── ANTS-3612 / INV-9 — aggregate concurrency cap. Taken AFTER the
-    // cheap argument validation above (a malformed request should get its
-    // deterministic bad_args refusal whether or not the host is busy) and
-    // BEFORE any filesystem or process work. Released by the guard on
-    // every exit path below.
-    RunSlotGuard slot;
-    if (!runSlotTryAcquire()) {
-        refuse(r, QStringLiteral("server_busy"), QStringLiteral(
-            "audit_run: %1 audits already running (aggregate concurrency "
-            "cap); retry shortly").arg(kMaxConcurrentRuns));
-        return r;
-    }
-    slot.held = true;
-
     // ── ANTS-3615 — honour `suppressions`. Before this the field was parsed
     // into req.suppressionsMode and then never read: a caller passing
     // "none" or "path:<file>" got no effect AND no refusal, which is worse
@@ -2582,6 +2580,32 @@ RunResult runAudit(const RunRequest &req) {
         return r;
     }
 
+    // The requested tools, each one this runner knows (INV-10).
+    QStringList wantedTools = req.tools;
+    if (wantedTools.isEmpty()) wantedTools = kAutoDetectTools();  // ANTS-3418
+    for (const QString &t : wantedTools) {
+        if (!kKnownTools().contains(t)) {
+            refuse(r, QStringLiteral("bad_tool"), QStringLiteral(
+                "audit_run: unknown tool \"%1\"; allowed: %2")
+                    .arg(t).arg(kKnownTools().join(QLatin1String(", "))));
+            return r;
+        }
+    }
+
+    // ── ANTS-3612 / INV-9 — aggregate concurrency cap. Taken AFTER every
+    // argument check above, the suppressions mode and the tool names included
+    // (ANTS-7261: a malformed request gets its own refusal whether or not
+    // the host is busy), and BEFORE the ledger, allowlist or any process
+    // work. Released by the guard on every exit path below.
+    RunSlotGuard slot;
+    if (!runSlotTryAcquire()) {
+        refuse(r, QStringLiteral("server_busy"), QStringLiteral(
+            "audit_run: %1 audits already running (aggregate concurrency "
+            "cap); retry shortly").arg(kMaxConcurrentRuns));
+        return r;
+    }
+    slot.held = true;
+
     // ── ANTS-1820 — load the drift-resilient learned-FP ledger once per run.
     // The GUI dialog records FPs into `.audit_cache/learned-fp.jsonl`; without
     // this the headless MCP/CI sweep re-surfaces every learned false positive.
@@ -2602,17 +2626,6 @@ RunResult runAudit(const RunRequest &req) {
     const QStringList gitIgnored = AuditEngine::gitIgnoredDirs(canonProject);
 
     // ── INV-10 / resolve absolute paths for the requested tool list.
-    QStringList wantedTools = req.tools;
-    if (wantedTools.isEmpty()) wantedTools = kAutoDetectTools();  // ANTS-3418
-    for (const QString &t : wantedTools) {
-        if (!kKnownTools().contains(t)) {
-            refuse(r, QStringLiteral("bad_tool"), QStringLiteral(
-                "audit_run: unknown tool \"%1\"; allowed: %2")
-                    .arg(t).arg(kKnownTools().join(QLatin1String(", "))));
-            return r;
-        }
-    }
-
     QHash<QString, QString> toolAbsPath;
     for (const QString &t : wantedTools) {
         const QString abs = resolveToolAbsolute(t);

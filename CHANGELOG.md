@@ -366,6 +366,9 @@ for security-relevant changes.
 
 ### Fixed
 
+- **audit_run names a mistyped argument even when two audits are already running, instead of replying that the server is busy.** (ANTS-7261)
+  clazy is given the build folder, as its help asks.
+
 - **The audit window skips SpotBugs when no compiled Java classes exist, runs clazy on projects without a src folder, and refuses an oversized allowlist file.** (ANTS-7260)
   clazy now runs from the project root, so the build folder may sit at
   any depth.

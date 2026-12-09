@@ -123880,7 +123880,7 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7260] **Fix audit dialog check bugs: spotbugs gate, clazy without src/, uncapped allowlist read.**
+- ✅ [ANTS-7260] **Fix audit dialog check bugs: spotbugs gate, clazy without src/, uncapped allowlist read.**
   Review type: Codebase.
   Area: audit dialog catalogue; problem type: behaviour bug.
   Findings:
@@ -123898,6 +123898,9 @@ Worked together from the fix sections above; pushed as one batch.
   How to prove: a test running the spotbugs command string in a tree with
   no .class files shows it runs before the fix and is skipped after; a
   no-src fixture for clazy; an oversized allowlist file is refused.
+  Shipped 2026-12-09: spotbugs gate tests find output; clazy runs from
+  the project root on src/*.cpp or the compile DB files; allowlist read
+  is size-capped. Tests: audit_dialog_v2 INV-15.
   **Layman:** Some audit checks run when they should stop, one finds nothing on projects without a src folder, and one file is read without a size limit. Each is a small correctness fix.
   Kind: fix.
   Source: full-review-2026-12-03.
@@ -136444,7 +136447,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: audit-dialog.
 
-- 📋 [ANTS-5854] **src/auditdialog_catalogue.cpp:1017: The clazy command cd <builddir> && … ../src/*.cpp assumes the build directory sits directly under the project root and the sources are in src/.**
+- ✅ [ANTS-5854] **src/auditdialog_catalogue.cpp:1017: The clazy command cd <builddir> && … ../src/*.cpp assumes the build directory sits directly under the project root and the sources are in src/.**
   Lead L07-C8 from the readability review of 2026-10-22, lane audit-dialog.
   Location: src/auditdialog_catalogue.cpp:1017
   The clazy command `cd <builddir> && … ../src/*.cpp` assumes the build directory sits directly under the project root and the sources are in `src/`. — Searched: none. I did not read `resolveBuildDir`.
@@ -136456,6 +136459,10 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   live in `src/`, and that the build folder is one level below the project
   root. Every candidate from `resolveBuildDir` is one level deep today; I
   checked `buildDirCandidates`. The comment.
+  Resolved 2026-12-09 by ANTS-7260: the clazy command now runs from the
+  project root with -p <build dir> on src/*.cpp, or the compile DB files
+  when there is no src/; it no longer assumes a build folder one level
+  down.
   **Layman:** A possible bug in the code-audit window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.

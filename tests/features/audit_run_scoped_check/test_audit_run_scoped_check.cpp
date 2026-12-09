@@ -9,6 +9,8 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
+#include <QDir>
+#include <QFile>
 #include <QTemporaryDir>
 
 #include <string>
@@ -193,4 +195,48 @@ TEST(AuditRunScopedCheck, PathsWithNonAutoScopeRefuses) {
         EXPECT_TRUE(r.error.contains(QStringLiteral("formats")))
             << r.error.toStdString();
     }
+}
+
+// ANTS-7261 — a malformed request gets its own refusal even when the
+// concurrency cap is full: every argument check runs before the slot.
+TEST(AuditRunScopedCheck, Ants7261BadArgsAreRefusedBeforeTheSlot) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    using namespace AuditRunner;
+    const int old = internal::setActiveRunsForTest(2);   // the cap is full
+    const auto codeFor = [&](const QString &mode, const QStringList &tools) {
+        RunRequest req;
+        req.projectRoot = tmp.path();
+        req.suppressionsMode = mode;
+        req.tools = tools;
+        return runAudit(req).code.toStdString();
+    };
+    const std::string busy = codeFor(QStringLiteral("none"), {});
+    const std::string badMode = codeFor(QStringLiteral("bogus"), {});
+    const std::string badPath = codeFor(QStringLiteral("path:/etc/passwd"), {});
+    const std::string badTool = codeFor(QStringLiteral("none"), {QStringLiteral("no-such-tool")});
+    internal::setActiveRunsForTest(old);
+    EXPECT_EQ(busy, "server_busy") << "control: a well-formed request waits for a slot";
+    EXPECT_EQ(badMode, "bad_args") << "an unknown suppressions mode";
+    EXPECT_EQ(badPath, "bad_path") << "a suppressions file outside the project";
+    EXPECT_EQ(badTool, "bad_tool") << "an unknown tool";
+}
+
+// ANTS-7261 — clazy's -p takes the build folder, as clang-tidy's does
+// (clazy-standalone --help: "-p <build-path>").
+TEST(AuditRunScopedCheck, Ants7261ClazyGetsTheBuildFolder) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ASSERT_TRUE(QDir().mkpath(root + "/build"));
+    QFile db(root + "/build/compile_commands.json");
+    ASSERT_TRUE(db.open(QIODevice::WriteOnly));
+    db.write("[]\n");
+    db.close();
+    const QStringList args = AuditRunner::internal::toolArgv(QStringLiteral("clazy"), root);
+    const qsizetype p = args.indexOf(QStringLiteral("-p"));
+    ASSERT_GE(p, 0) << args.join(' ').toStdString();
+    ASSERT_LT(p + 1, args.size());
+    EXPECT_EQ(args.at(p + 1).toStdString(), (root + "/build").toStdString())
+        << "clazy -p was not given the build folder";
 }
