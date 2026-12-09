@@ -33,6 +33,20 @@ both Settings and a config.json reload run, calls the slot when the setting
 differs from that record, so turning it on switches the theme without
 waiting for the next system change. A theme picked while it stays on is kept.
 
+**INV-6 — Zoom uses Config's font bounds (ANTS-7258).** `changeFontSize`
+clamps to `Config::kMinFontSize` and `Config::kMaxFontSize`, the range
+Settings offers, and Reset Zoom sets `Config::kDefaultFontSize`.
+
+**INV-7 — the update dialog takes the theme on screen (ANTS-7258).** Both
+`UpdateDialog` constructions in `handleUpdateClicked` take
+`m_currentTheme`, which an auto-profile may have changed without saving.
+
+**INV-8 — an auto-profile is remembered per terminal (ANTS-7258).**
+`checkAutoProfileRules` keeps the profile it applied on the terminal itself,
+so a second tab that matches gets its font, opacity and badge. The first
+matching rule wins, and when none matches the record is cleared, so the
+profile applies again on the next match.
+
 ## Test surface
 
 `test_mainwindow_state_sync.cpp` reads the MainWindow sources
@@ -46,3 +60,6 @@ tabs, a palette, two windows, or a system colour-scheme change.
   Locked by this spec.
 - **ANTS-6989:** turning the setting on waited for the next system change.
   Locked by INV-5.
+- **ANTS-7258:** Zoom clamped to 8–32, Reset Zoom hard-coded 11, the update
+  dialog took the saved theme, and one window-wide auto-profile record kept
+  other tabs unchanged. Locked by INV-6 to INV-8.

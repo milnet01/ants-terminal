@@ -549,7 +549,7 @@ void SettingsDialog::setupAppearanceTab(QWidget *tab) {
     layout->addRow("Font:", m_fontFamily);
 
     m_fontSize = new QSpinBox(tab);
-    m_fontSize->setRange(4, 48);
+    m_fontSize->setRange(Config::kMinFontSize, Config::kMaxFontSize);
     layout->addRow("Font Size:", m_fontSize);
 
     m_themeCombo = new QComboBox(tab);

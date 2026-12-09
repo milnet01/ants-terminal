@@ -366,6 +366,9 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Zoom now reaches the same font sizes as Settings (4 to 48), the update dialog matches the colours on screen, and an auto-profile applies to every tab that matches it.** (ANTS-7258)
+  Reset Zoom returns to the default size Settings uses.
+
 - **Images keep their size after a terminal reset, erasing half of a wide character clears the whole character, and an over-long prompt-mark key gets a clear warning.** (ANTS-7257)
   A key over 4096 bytes now turns prompt-mark checking off with a
   warning, instead of being cut short and rejecting every mark.

@@ -1249,7 +1249,7 @@ void MainWindow::toggleMaximize() {
 
 void MainWindow::changeFontSize(int delta) {
     int size = m_config.fontSize() + delta;
-    size = qBound(8, size, 32);
+    size = qBound(Config::kMinFontSize, size, Config::kMaxFontSize);
     m_config.setFontSize(size);
     applyFontSizeToAll(size);
 }
@@ -3166,6 +3166,9 @@ void MainWindow::onSystemColorSchemeChanged() {
 
 void MainWindow::checkAutoProfileRules(TerminalWidget *terminal) {
     if (!terminal) return;
+    // ANTS-7258 — the profile last applied is kept on each terminal: the
+    // font, opacity and badge it sets are that terminal's.
+    static constexpr char kAutoProfileProperty[] = "antsAutoProfile";
 
     QJsonArray rules = m_config.autoProfileRules();
     if (rules.isEmpty()) return;
@@ -3237,30 +3240,33 @@ void MainWindow::checkAutoProfileRules(TerminalWidget *terminal) {
         else if (type == "cwd") matches = rx.match(cwd).hasMatch();
         else if (type == "process") matches = rx.match(process).hasMatch();
 
-        if (matches && profileName != m_lastAutoProfile) {
-            m_lastAutoProfile = profileName;
+        if (!matches) continue;
+        // The first matching rule wins; already applied, nothing to do.
+        if (profileName == terminal->property(kAutoProfileProperty).toString()) return;
+        terminal->setProperty(kAutoProfileProperty, profileName);
 
-            // Apply the profile settings
-            QJsonObject profile = profiles.value(profileName).toObject();
-            if (profile.contains("theme")) {
-                applyTheme(profile.value("theme").toString(), ThemeSave::Unsaved);
-            }
-            if (profile.contains("font_size")) {
-                int size = profile.value("font_size").toInt();
-                terminal->setFontSize(size);
-            }
-            if (profile.contains("opacity")) {
-                double opacity = profile.value("opacity").toDouble();
-                terminal->setBackgroundOpacity(opacity);
-            }
-            if (profile.contains("badge_text")) {
-                terminal->setBadgeText(profile.value("badge_text").toString());
-            }
-
-            showStatusMessage("Profile auto-switched to: " + profileName, 3000);
-            return;
+        // Apply the profile settings
+        QJsonObject profile = profiles.value(profileName).toObject();
+        if (profile.contains("theme")) {
+            applyTheme(profile.value("theme").toString(), ThemeSave::Unsaved);
         }
+        if (profile.contains("font_size")) {
+            int size = profile.value("font_size").toInt();
+            terminal->setFontSize(size);
+        }
+        if (profile.contains("opacity")) {
+            double opacity = profile.value("opacity").toDouble();
+            terminal->setBackgroundOpacity(opacity);
+        }
+        if (profile.contains("badge_text")) {
+            terminal->setBadgeText(profile.value("badge_text").toString());
+        }
+
+        showStatusMessage("Profile auto-switched to: " + profileName, 3000);
+        return;
     }
+    // No rule matches: the next match applies its profile again.
+    terminal->setProperty(kAutoProfileProperty, QVariant());
 }
 
 // --- Command Snippets Dialog ---

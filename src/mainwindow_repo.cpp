@@ -287,7 +287,7 @@ void MainWindow::handleUpdateClicked(const QString &url) {
     }
     UpdateDialog *dlg = nullptr;
     if (!m_updateInstalledVersion.isEmpty()) {
-        dlg = new UpdateDialog(m_config.theme(), m_updateInstalledVersion, this);
+        dlg = new UpdateDialog(m_currentTheme, m_updateInstalledVersion, this);
     } else {
         // Only an AppImage updates itself ($APPIMAGE names it); any other
         // install is updated by its package manager, so open the release page.
@@ -296,7 +296,7 @@ void MainWindow::handleUpdateClicked(const QString &url) {
             QDesktopServices::openUrl(QUrl(url));
             return;
         }
-        dlg = new UpdateDialog(m_config.theme(), m_latestRelease, kind, this);
+        dlg = new UpdateDialog(m_currentTheme, m_latestRelease, kind, this);
     }
     m_updateDialog = dlg;
     connect(dlg, &UpdateDialog::skipRequested, this, [this](const QString &version) {

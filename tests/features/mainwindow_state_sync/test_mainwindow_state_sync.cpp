@@ -94,3 +94,43 @@ TEST(MainwindowStateSync, TurningAutoColourSchemeOnAppliesItNow) {
     EXPECT_LT(seen, slot.find("if (!m_config.autoColorScheme()) return;"))
         << "INV-5: the slot records the setting before it returns when off";
 }
+
+// INV-6 (ANTS-7258)
+TEST(MainwindowStateSync, ZoomUsesTheConfigFontBounds) {
+    const std::string zoom = body("void MainWindow::changeFontSize(");
+    ASSERT_FALSE(zoom.empty()) << "changeFontSize not found";
+    EXPECT_TRUE(has(zoom, "Config::kMinFontSize") && has(zoom, "Config::kMaxFontSize"))
+        << "INV-6: Zoom clamps to bounds of its own, not Config's";
+    const std::string src = source();
+    EXPECT_FALSE(has(src, "setFontSize(11)")) << "INV-6: Reset Zoom hard-codes 11";
+    EXPECT_TRUE(has(src, "setFontSize(Config::kDefaultFontSize)"))
+        << "INV-6: Reset Zoom does not use Config's default size";
+}
+
+// INV-7 (ANTS-7258)
+TEST(MainwindowStateSync, UpdateDialogTakesTheShownTheme) {
+    const std::string b = body("void MainWindow::handleUpdateClicked(");
+    ASSERT_FALSE(b.empty()) << "handleUpdateClicked not found";
+    EXPECT_FALSE(has(b, "m_config.theme()"))
+        << "INV-7: the dialog takes the saved theme, not the one on screen";
+    std::size_t shown = 0;
+    for (std::size_t p = b.find("UpdateDialog(m_currentTheme"); p != std::string::npos;
+         p = b.find("UpdateDialog(m_currentTheme", p + 1))
+        ++shown;
+    EXPECT_EQ(shown, 2u) << "INV-7: both UpdateDialog constructions take m_currentTheme";
+}
+
+// INV-8 (ANTS-7258)
+TEST(MainwindowStateSync, AutoProfileIsRememberedPerTerminal) {
+    const std::string b = body("void MainWindow::checkAutoProfileRules(");
+    ASSERT_FALSE(b.empty()) << "checkAutoProfileRules not found";
+    EXPECT_FALSE(has(source(), "m_lastAutoProfile"))
+        << "INV-8: one window-wide record keeps a second matching tab unchanged";
+    EXPECT_TRUE(has(b, "terminal->property(kAutoProfileProperty)"))
+        << "INV-8: the applied profile is not read from the terminal";
+    std::size_t sets = 0;
+    for (std::size_t p = b.find("terminal->setProperty(kAutoProfileProperty"); p != std::string::npos;
+         p = b.find("terminal->setProperty(kAutoProfileProperty", p + 1))
+        ++sets;
+    EXPECT_EQ(sets, 2u) << "INV-8: the record is set on a match and cleared when none matches";
+}

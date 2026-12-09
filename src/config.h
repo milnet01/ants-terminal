@@ -35,6 +35,10 @@ public:
     QString theme() const;
     void setTheme(const QString &name);
 
+    // Font size bounds and default, for Settings and the zoom keys alike.
+    static constexpr int kMinFontSize = 4;
+    static constexpr int kMaxFontSize = 48;
+    static constexpr int kDefaultFontSize = 11;
     int fontSize() const;
     void setFontSize(int size);
 

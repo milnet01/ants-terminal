@@ -338,11 +338,11 @@ void Config::setTheme(const QString &name) {
 }
 
 int Config::fontSize() const {
-    return qBound(4, m_data.value("font_size").toInt(11), 48);
+    return qBound(kMinFontSize, m_data.value("font_size").toInt(kDefaultFontSize), kMaxFontSize);
 }
 
 void Config::setFontSize(int size) {
-    if (!storeIfChanged("font_size", qBound(4, size, 48))) return;
+    if (!storeIfChanged("font_size", qBound(kMinFontSize, size, kMaxFontSize))) return;
     save();
 }
 

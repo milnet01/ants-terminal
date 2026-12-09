@@ -123821,7 +123821,7 @@ Worked together from the fix sections above; pushed as one batch.
 
 Worked together from the fix sections above; pushed as one batch.
 
-- 📋 [ANTS-7257] **Fix terminalgrid RIS cell-size reset, ECH wide-pair split and OSC 133 key length mismatch.**
+- ✅ [ANTS-7257] **Fix terminalgrid RIS cell-size reset, ECH wide-pair split and OSC 133 key length mismatch.**
   Review type: Codebase.
   Area: terminalgrid, osc133keyfile; problem type: behaviour bug.
   Findings:
@@ -123839,6 +123839,10 @@ Worked together from the fix sections above; pushed as one batch.
   How to prove: a feature test per lead showing the bug first: RIS then
   query cell size; ECH over half a wide char; 5000-byte key file yields a
   refusal message.
+  Shipped 2026-12-09: RIS keeps the cell pixel size; ECH and clearRow
+  break wide pairs at their edges; one 4096-byte key cap shared with the
+  signer, over-long keys refused with a warning. Tests:
+  terminalgrid_review_fixes INV-20/21, Osc133KeyFile INV-7.
   **Layman:** Three small screen-grid bugs: a reset forgets the character size, erasing half of a wide character can leave a stray half, and a very long security key is silently cut so prompt marks are rejected.
   Kind: fix.
   Source: full-review-2026-12-03.

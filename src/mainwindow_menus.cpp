@@ -235,8 +235,8 @@ void MainWindow::setupViewMenu() {
     QAction *zoomReset = viewMenu->addAction("&Reset Zoom");
     zoomReset->setShortcut(QKeySequence("Ctrl+0"));
     connect(zoomReset, &QAction::triggered, this, [this]() {
-        m_config.setFontSize(11);
-        applyFontSizeToAll(11);
+        m_config.setFontSize(Config::kDefaultFontSize);
+        applyFontSizeToAll(Config::kDefaultFontSize);
     });
 
     viewMenu->addSeparator();
