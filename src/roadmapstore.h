@@ -1311,6 +1311,9 @@ public:
     // else 0 (ANTS-6780). No such id, or a failed query, answers 4, the
     // width the allocators always used.
     int counterIdWidth(qint64 projectId, const QString &prefix) const;
+    // The same vote over ids already in hand (ANTS-7272, the markdown path):
+    // `digitSuffixes` are the all-digit parts after `<prefix>-`.
+    static int counterIdWidthOf(const QStringList &digitSuffixes);
     // `<prefix>-<n>`, zero-padded to `width` digits.
     static QString formatCounterId(const QString &prefix, qint64 n, int width);
 

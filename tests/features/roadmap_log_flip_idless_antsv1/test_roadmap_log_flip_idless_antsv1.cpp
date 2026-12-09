@@ -90,6 +90,19 @@ QByteArray seedBoldId() {
     return b;
 }
 
+// ANTS-7271 — project-local bracket ids with no dash, the shape the read
+// path adopts by ANTS-1987's head-anchored rule.
+QByteArray seedDashlessBracket() {
+    QByteArray b = "# Test Roadmap\n\n";
+    b += kPad;
+    b += "\n## Work Items\n\n"
+         "- \xF0\x9F\x93\x8B [Cl9] **Dash-less bracket bullet.**\n"
+         "  Source: seed.\n"
+         "- \xF0\x9F\x93\x8B [Cl10] **Its sibling.**\n"
+         "  Source: seed.\n\n";
+    return b;
+}
+
 bool writeFile(const QString &path, const QByteArray &body) {
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
@@ -289,4 +302,55 @@ TEST(roadmap_log_flip_idless_antsv1, Inv5FlipBatchAllSkippedIsNotOk) {
     EXPECT_TRUE(resp2.value(QStringLiteral("ok")).toBool())
         << "partial success is unchanged";
     EXPECT_EQ(resp2.value(QStringLiteral("flipped_count")).toInt(), 1);
+}
+
+// INV-6 (ANTS-7271) — a dash-less bracket id resolves by id, and the
+// headline locator matches the text without the bracket.
+TEST(roadmap_log_flip_idless_antsv1, Inv6DashlessBracketIdResolves) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedDashlessBracket()));
+
+    RemoteControl rc(nullptr);
+    QJsonObject byId;
+    byId[QStringLiteral("caller_cwd")] = tmp.path();
+    byId[QStringLiteral("op")]         = QStringLiteral("flip");
+    byId[QStringLiteral("to_status")]  = QStringLiteral("shipped");
+    byId[QStringLiteral("id")]         = QStringLiteral("Cl9");
+    const QJsonObject resp = rc.cmdRoadmapLogFlipForTest(byId).object();
+    EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << "id:\"Cl9\" must match the bullet roadmap_query reads as Cl9";
+
+    QJsonObject byHead;
+    byHead[QStringLiteral("caller_cwd")] = tmp.path();
+    byHead[QStringLiteral("op")]         = QStringLiteral("flip");
+    byHead[QStringLiteral("to_status")]  = QStringLiteral("shipped");
+    byHead[QStringLiteral("headline")]   = QStringLiteral("Its sibling.");
+    EXPECT_TRUE(rc.cmdRoadmapLogFlipForTest(byHead)
+                    .object().value(QStringLiteral("ok")).toBool())
+        << "the headline excludes the [Cl10] bracket";
+
+    const QByteArray md = readFile(roadmapPath(tmp.path()));
+    EXPECT_TRUE(contains(md, "- \xE2\x9C\x85 [Cl9] **Dash-less bracket bullet.**"));
+    EXPECT_TRUE(contains(md, "- \xE2\x9C\x85 [Cl10] **Its sibling.**"));
+}
+
+// ANTS-7272 — a reply names the roadmap file the project really has: a
+// lowercase roadmap.md is reported as roadmap.md, not ROADMAP.md.
+TEST(roadmap_log_flip_idless_antsv1, Ants7272ReplyNamesTheRealFile) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString lower = QDir(tmp.path()).filePath(QStringLiteral("roadmap.md"));
+    ASSERT_TRUE(writeFile(lower, seedMixed()));
+
+    RemoteControl rc(nullptr);
+    QJsonObject byId;
+    byId[QStringLiteral("caller_cwd")] = tmp.path();
+    byId[QStringLiteral("op")]         = QStringLiteral("flip");
+    byId[QStringLiteral("to_status")]  = QStringLiteral("shipped");
+    byId[QStringLiteral("id")]         = QStringLiteral("ANTS-0042");
+    const QJsonObject resp = rc.cmdRoadmapLogFlipForTest(byId).object();
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+    EXPECT_EQ(resp.value(QStringLiteral("file")).toString(), QStringLiteral("roadmap.md"));
 }

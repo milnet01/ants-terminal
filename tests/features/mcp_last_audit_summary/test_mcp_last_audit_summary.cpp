@@ -444,15 +444,11 @@ TEST(McpLastAuditSummary, Ants1459FindRoadmapUnderWidens) {
            "RQ-1",
            "findRoadmapUnder must early-return on empty canonical "
            "root (defensive guard)");
-    expect(rc.find("docs/private/ROADMAP.md") != std::string::npos,
+    // ANTS-7271 — the folders live in ProjectLayoutEngine::kRoadmapCandidates;
+    // roadmap_log_annotate's Ants7271RoadmapVerbsProbeTheLayoutFolders runs them.
+    expect(rc.find("ProjectLayoutEngine::kRoadmapCandidates") != std::string::npos,
            "RQ-2",
-           "findRoadmapUnder must probe docs/private/ROADMAP.md");
-    expect(rc.find("docs/internal/ROADMAP.md") != std::string::npos,
-           "RQ-2",
-           "findRoadmapUnder must probe docs/internal/ROADMAP.md");
-    expect(rc.find(".github/ROADMAP.md") != std::string::npos,
-           "RQ-2",
-           "findRoadmapUnder must probe .github/ROADMAP.md");
+           "findRoadmapUnder must probe project_layout's roadmap candidates");
     // ANTS-3350 — the resolver walks up to the enclosing git repo so write/
     // query verbs resolve the project from a subdirectory (DOOM_Ants feedback).
     expect(rc.find("/.git") != std::string::npos,

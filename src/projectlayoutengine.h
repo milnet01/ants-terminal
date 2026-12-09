@@ -45,7 +45,8 @@ constexpr int kFormatSniffBytes = 4096;
 //   v7 = ANTS-4439 — the AppStream probe was single-level, so a project packaging for more than one distro (packaging/obs/, packaging/flatpak/) reported appstream_metainfo:"", indistinguishable from shipping no AppStream metadata at all. Widened to one level under packaging/ and pkg/, and to the legacy *.appdata.xml spelling (probed after every *.metainfo.xml candidate, so the current name still wins). Same widening-needs-a-bump case ANTS-1620 already paid for once on the ANTS-1493 set: without it, cached envelopes keep the empty answer and the narrow probed_paths[] echo until 7-day TTL expiry
 //   v8 = ANTS-6987 — a roadmap declared in .ants/project.json joins probed_paths, so an edit to it invalidates the cache
 //   v9 = ANTS-7049 — .ants/project.json itself and a declared changelog join probed_paths
-constexpr int kProbeSetVersion  = 9;
+//   v10 = ANTS-7271 — the roadmap set widened to docs/ and .github/, the folders the roadmap verbs already probed
+constexpr int kProbeSetVersion  = 10;
 
 // ANTS-5106 — the envelope is cached through session_memory, which
 // refuses a value over 16 KiB (SessionMemoryEngine::kMaxValueBytes).
@@ -60,6 +61,8 @@ constexpr int kMaxStandardsFilesBytes = 5 * 1024;
 QString caseInsensitiveResolve(const QString &cwd, const QString &relPath);
 // Spec directories, in preference order: canonical, private, internal, fork.
 extern const QStringList kSpecsCandidates;
+// Roadmap files, in preference order; resolve each with caseInsensitiveResolve.
+extern const QStringList kRoadmapCandidates;
 // The name-based standards fallback: docs/*.md whose name matches
 // standardsNameRegex() and that has at least kStandardsFallbackMinLines lines.
 constexpr int kStandardsFallbackMinLines = 100;

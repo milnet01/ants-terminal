@@ -903,6 +903,21 @@ TEST(RoadmapLogAmendField, Ants5380BeforeIdAmongMovedRefuses) {
     EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
 }
 
+// ANTS-7272 — a refused move echoes `before_id` with control characters
+// replaced, as append's refusal does.
+TEST(RoadmapLogAmendField, Ants7272BeforeIdEchoIsSanitised) {
+    Fx fx; ASSERT_TRUE(fx.ok());
+    RemoteControl rc(nullptr);
+    QJsonObject req = fieldReq(fx.root, QStringLiteral("DEMO-0007"),
+                               QStringLiteral("section"), QStringLiteral("later"));
+    req[QStringLiteral("before_id")] = QStringLiteral("NOPE\nINJECTED");
+    const QJsonObject resp = rc.cmdRoadmapLogAmendFieldForTest(req).object();
+    EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
+    const QString err = resp.value(QStringLiteral("error")).toString();
+    ASSERT_TRUE(err.contains(QStringLiteral("NOPE"))) << err.toStdString();
+    EXPECT_FALSE(err.contains(QChar('\n'))) << "the echo kept a raw newline";
+}
+
 TEST(RoadmapLogAmendField, Ants5380BeforeIdOnAnotherFieldRefuses) {
     Fx fx; ASSERT_TRUE(fx.ok());
     RemoteControl rc(nullptr);

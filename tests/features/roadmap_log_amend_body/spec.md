@@ -92,3 +92,11 @@ note_scrubbed_params?, post_bullets?}`.
 Behavioural (`RemoteControl::cmdRoadmapLogAmendBodyForTest` against a
 seeded `QTemporaryDir` ROADMAP, mirroring roadmap_log_annotate) +
 source-grep for the schema/descriptor surface (INV-9).
+
+## ANTS-7272 — an ambiguous match names only open routes
+
+An ambiguous match names only the locators that can still tell the matches
+apart: an anchor where one exists, an id where the ids differ and the id was
+not the locator, the headline where the headlines differ and it was not the
+locator. Where none can, the refusal says no locator can address them.
+*Test:* `Ants7272AmbiguousMessageNamesOnlyOpenRoutes`.

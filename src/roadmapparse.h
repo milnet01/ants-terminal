@@ -293,6 +293,11 @@ QString idTokenPattern();
 // "{0,15}"). Build every id-shaped regex from this rather than copying it.
 QString idPrefixPattern(QLatin1String tail = QLatin1String("*"));
 
+// ANTS-1987 — a project-local id bracket at the very start of a headline
+// (`[Cl9] **Headline**`): an id-shaped token, not a markdown link. Capture 1
+// is the id. The reader and roadmap_log's ants-v1 walker share it (ANTS-7271).
+const QRegularExpression &leadBracketIdPattern();
+
 // ANTS-1428 — the synthetic-id hash and its headline normaliser: lowercase,
 // collapse whitespace, drop trailing punctuation. The roadmap_log flip
 // locator and the duplicate detector hash with the same pair.
@@ -578,6 +583,11 @@ const QRegularExpression &passStatusValuePattern();
 // passKeyword. Empty for a content-free value. The reader and the migration
 // both call this, so they cannot disagree on which word was written.
 QString passStatusKeywordIn(const QString &statusValue);
+// ANTS-7272 — the Status line a pass block is classified on: the first line in
+// [from, to) matching passStatusLinePattern() whose value passStatusKeywordIn()
+// classifies, or -1. A content-free `- **Status**:` line is skipped. `to` < 0
+// is lines.size(). The reader and every PassHeadingWrite writer call this.
+int passClassifyingStatusLine(const QStringList &lines, int from = 0, int to = -1);
 // The lifecycle word a pass Status keyword names, or an empty string when the
 // reader does not name it and the block falls back to `planned`.
 QString passKeywordStatus(const QString &keyword);

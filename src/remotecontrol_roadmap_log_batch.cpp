@@ -2848,7 +2848,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
     // ANTS-6738 — on the store path, the width the prefix's ids already use.
     const int idWidth = writeTarget
         ? writeTarget->store->counterIdWidth(writeTarget->projectId, counterPfx)
-        : 4;
+        : rlCounterIdWidth(preflightBullets, counterPfx);   // ANTS-7272
 
     // ANTS-5344 — a bullet may name its own `section`; the call-level one is
     // the fallback. The store files each item by section id and position, so

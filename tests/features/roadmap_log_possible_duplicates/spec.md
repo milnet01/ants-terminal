@@ -65,6 +65,11 @@ makes INV-6's swap invisible rather than merely cheaper, and it is the premise
 ANTS-2043's own comment asserted ("the file is the render's own output") with
 nothing checking it.
 
+### INV-8 — a cut headline never ends inside a character (ANTS-7271)
+
+A candidate headline longer than 120 characters is cut with `Utf16Cut`, so an
+emoji at the cut point is dropped whole rather than leaving half of it.
+
 ## Test plan
 
 Behavioural against `cmdRoadmapLogAppendForTest` /
@@ -78,3 +83,9 @@ a store under an `ants_test::XdgGuard`-redirected `XDG_DATA_HOME`. The ants-v1
 marker is load-bearing — `RoadmapSource::migratedProject()` serves the store for
 that dialect only, so a fixture without it would carry a store row and still
 exercise the markdown branch.
+
+## ANTS-7272 — a file-only item misses in one shape
+
+On a migrated project, an item that is in the file and not the store is
+refused by flip and by amend_body with the same code, and both replies carry
+a `suggestions` array. *Test:* `Ants7272FileOnlyItemMissHasOneShape`.

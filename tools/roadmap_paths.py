@@ -21,7 +21,7 @@ import os
 DEFAULT_STORE = os.path.expanduser("~/.local/share/ants-terminal/roadmap.sqlite")
 
 # kRoadmapCandidates' folders, in its order.
-ROADMAP_DIRS = ("", "docs/private", "docs/internal", "docs/fork")
+ROADMAP_DIRS = ("", "docs", "docs/private", "docs/internal", "docs/fork", ".github")
 
 
 def root_roadmap(root):

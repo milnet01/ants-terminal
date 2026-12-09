@@ -395,9 +395,11 @@ On the store path, `append` and `append_batch` pad a counter id to four
 digits only where the prefix's all-digit ids starting with `0`
 (`DEMO-0007`) are at least as many as its unpadded ids under four
 digits. A prefix whose ids are unpadded gets unpadded ids: `DEMO-7` in
-the store gives `DEMO-8`, and `id_hint:12` gives `DEMO-12`. The markdown
-path keeps four digits. *Test:*
+the store gives `DEMO-8`, and `id_hint:12` gives `DEMO-12`. *Test:*
 `RoadmapWriteHalf.Ants6738UnpaddedIdsStayUnpadded`.
+
+ANTS-7272: the markdown path counts the file's ids by the same rule. *Test:*
+`RoadmapWriteHalf.Ants7272MarkdownPathKeepsThePrefixWidth`.
 
 ANTS-6780: one stray padded id among unpadded ones does not pad.
 `DEMO-7` and `DEMO-3` with a dropped `DEMO-0005` give `DEMO-8`. *Test:*

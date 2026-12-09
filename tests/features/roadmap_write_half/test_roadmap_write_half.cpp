@@ -4078,6 +4078,34 @@ TEST(RoadmapWriteHalf, Ants6780OneStrayPaddedIdDoesNotPad) {
     EXPECT_EQ(plain.value(QStringLiteral("id")).toString(), QStringLiteral("DEMO-8"));
 }
 
+// ANTS-7272 — the markdown path takes the same width rule as the store: an
+// unmigrated project whose ids are unpadded gets an unpadded id.
+TEST(RoadmapWriteHalf, Ants7272MarkdownPathKeepsThePrefixWidth) {
+    const auto dump = [](const QJsonObject &o) {
+        return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    };
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QByteArray md = fixture();
+    md.replace("DEMO-000", "DEMO-");
+    QFile f(tmp.path() + QStringLiteral("/ROADMAP.md"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(md);
+    f.close();
+    QFile counter(tmp.path() + QStringLiteral("/.roadmap-counter"));
+    ASSERT_TRUE(counter.open(QIODevice::WriteOnly));
+    counter.write("7\n");
+    counter.close();
+
+    RemoteControl rc(nullptr);
+    const QJsonObject plain =
+        rc.cmdRoadmapLogAppendForTest(appendReq(tmp.path(), QStringLiteral("Plain.")))
+            .object();
+    ASSERT_TRUE(plain.value(QStringLiteral("ok")).toBool()) << dump(plain);
+    EXPECT_EQ(plain.value(QStringLiteral("id")).toString(), QStringLiteral("DEMO-8"));
+}
+
 // ANTS-6916 — a write publishes the text its validating render built. A real
 // append builds the project's text as many times as its dry run does: once,
 // with no second render after the commit.

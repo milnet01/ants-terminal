@@ -894,22 +894,12 @@ parsePassHeadingBullets(const QStringList &lines) {
         // STORAGE strips nothing, so `**un-gated (2026-07-05).**` keeps its
         // asterisks.
         QString statusValue;
-        for (int j = i + 1; j < blockEnd; ++j) {
-            const QString &peek = lines[j];
-            const QRegularExpressionMatch pm = passStatusLinePattern().match(peek);
-            if (pm.hasMatch()) {
-                const QString value = pm.captured(2);
-                // ANTS-2039 — a bare status emoji (`- **Status**: ✅`) is
-                // authoritative; passStatusKeywordIn maps it to its keyword.
-                statusWord = passStatusKeywordIn(value);
-                // A content-free `- **Status**:` line (both groups
-                // empty) is not a classification — keep scanning for a
-                // real status marker within the window.
-                if (!statusWord.isEmpty()) {
-                    statusValue = value.trimmed();   // ANTS-3764 — verbatim
-                    break;
-                }
-            }
+        // ANTS-2039 — a bare status emoji (`- **Status**: ✅`) is
+        // authoritative; a content-free `- **Status**:` line is skipped.
+        if (const int sl = passClassifyingStatusLine(lines, i + 1, blockEnd); sl >= 0) {
+            const QString value = passStatusLinePattern().match(lines.at(sl)).captured(2);
+            statusWord  = passStatusKeywordIn(value);
+            statusValue = value.trimmed();   // ANTS-3764 — verbatim
         }
         // ANTS-2030 — collect the under-heading prose (the
         // `- **Status**:` / `- **Finding**:` / `- **Decision**:` /
@@ -998,7 +988,7 @@ parsePassHeadingBullets(const QStringList &lines) {
 // bullet RoadmapRender::bulletText(item) returns", and reproducing that field
 // by field would have meant re-implementing eight things that live in this
 // file and nowhere else — rxId, rxBold, extractBoldId, rxIdShaped,
-// rxLeadToken, rxLeadBracketId, headlinePrefixEnd and stripInlineEmoji. That
+// rxLeadToken, leadBracketIdPattern, headlinePrefixEnd and stripInlineEmoji. That
 // is the second bullet grammar ANTS-3808's INV-2 forbids, so the split is here
 // instead. What stays with the caller is what a bullet's own text cannot
 // decide: section attribution and the line span, both properties of the
@@ -1274,15 +1264,13 @@ IdResolution resolveId(const QString &head, const QString &body, bool gfmHere,
     // idTokenPattern (rxId still rejects dash-less brackets in body
     // prose). Only fills in when no bold-ID was found.
     if (boldId.isEmpty()) {
-        static const QRegularExpression rxLeadBracketId(
-            QStringLiteral("^\\[([A-Za-z][A-Za-z0-9_.-]*)\\](?!\\()"));
-        const auto lb = rxLeadBracketId.match(head);
+        const auto lb = leadBracketIdPattern().match(head);
         if (lb.hasMatch()) bracketId = lb.captured(1);
     }
 
     // ANTS-3764 — the leading-slot token AS WRITTEN, before any grammar
     // test (ANTS-3757 § 2.5 / § 2.6). Deliberately more permissive than
-    // rxLeadBracketId above, which feeds `id` and must not change: any
+    // leadBracketIdPattern() above, which feeds `id` and must not change: any
     // bracketed run without whitespace qualifies, so a digit-led prefix
     // (`[3D_E-0042]`) and an off-grammar `[Cl9]` both survive to be
     // classified downstream rather than being decided here. This is the
@@ -1702,6 +1690,22 @@ const QRegularExpression &legendLinePattern() {
             QRegularExpression::CaseInsensitiveOption);
     }();
     return re;
+}
+
+const QRegularExpression &leadBracketIdPattern() {
+    static const QRegularExpression re(
+        QStringLiteral("^\\[([A-Za-z][A-Za-z0-9_.-]*)\\](?!\\()"));
+    return re;
+}
+
+int passClassifyingStatusLine(const QStringList &lines, int from, int to) {
+    const int end = to < 0 ? int(lines.size()) : std::min(to, int(lines.size()));
+    for (int j = std::max(from, 0); j < end; ++j) {
+        const QRegularExpressionMatch pm = passStatusLinePattern().match(lines.at(j));
+        if (pm.hasMatch() && !passStatusKeywordIn(pm.captured(2)).isEmpty())
+            return j;
+    }
+    return -1;
 }
 
 bool isPassBlockEnd(const QString &line) {

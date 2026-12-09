@@ -11,6 +11,7 @@
 #include <QString>
 #include <QTemporaryDir>
 #include "remotecontrol.h"
+#include "roadmapparse.h"
 // ANTS-4426 — the migrated-path cases below drive the store backend.
 #include "roadmapmigrate.h"
 #include "roadmapmigrateload.h"
@@ -360,4 +361,64 @@ TEST(roadmap_log_possible_duplicates, Ants4426StoreItemStillSurfaces) {
     EXPECT_EQ(dups[0].toObject()["id"].toString(), QStringLiteral("DEMO-0001"));
     EXPECT_EQ(dups[0].toObject()["score"].toInt(), 100)
         << "an exact normalised match, whichever backend supplied it";
+}
+
+// Declared here, not included: remotecontrol_internal.h stays inside the
+// remotecontrol sources (RcTuSplit INV-5).
+namespace rcdetail {
+QJsonArray rcComputePossibleDuplicates(
+    const QVector<RoadmapParse::BulletRecord> &existing,
+    const QString &newHeadline);
+}
+
+// INV-8 (ANTS-7271) — the echoed headline is cut on a character boundary.
+TEST(roadmap_log_possible_duplicates, Inv8CutHeadlineKeepsWholeCharacters) {
+    // An emoji (two UTF-16 units) whose first half sits at the cut point.
+    const QString headline = QStringLiteral("Fix ") + QString(114, QLatin1Char('x'))
+        + QString::fromUtf8("\xF0\x9F\x98\x80") + QStringLiteral(" and more words");
+    ASSERT_TRUE(headline.at(118).isHighSurrogate());
+    RoadmapParse::BulletRecord rec;
+    rec.id = QStringLiteral("ANTS-9001");
+    rec.headline = headline;
+    const QJsonArray dups = rcdetail::rcComputePossibleDuplicates({rec}, headline);
+    ASSERT_EQ(dups.size(), 1);
+    const QString echoed = dups[0].toObject()[QStringLiteral("headline")].toString();
+    ASSERT_TRUE(echoed.endsWith(QChar(0x2026))) << "the long headline is cut";
+    EXPECT_FALSE(echoed.chopped(1).back().isHighSurrogate())
+        << "the cut left half of an emoji: " << echoed.toStdString();
+}
+
+// ANTS-7272 — flip and amend_body refuse an item that is in the file but not
+// the store with one reply shape: both carry suggestions[], empty here.
+TEST(roadmap_log_possible_duplicates, Ants7272FileOnlyItemMissHasOneShape) {
+    QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
+    ants_test::XdgGuard xdg;
+    xdg.setEnv("XDG_DATA_HOME", dir.filePath(QStringLiteral("xdg")).toLocal8Bit());
+    const QString root = dir.filePath(QStringLiteral("proj"));
+    ASSERT_TRUE(QDir().mkpath(root));
+    ASSERT_TRUE(writeRoadmap(root, migratedRoadmap()));
+    ASSERT_TRUE(ants_test::migrateDefaultStore(root));
+    ASSERT_TRUE(writeRoadmap(root, migratedRoadmap() + handFiledBullet()));
+
+    RemoteControl rc(nullptr);
+    QJsonObject flip;
+    flip["caller_cwd"] = root;
+    flip["op"]         = QStringLiteral("flip");
+    flip["id"]         = QStringLiteral("DEMO-4242");
+    flip["to_status"]  = QStringLiteral("shipped");
+    const QJsonObject f = rc.cmdRoadmapLogFlipForTest(flip).object();
+
+    QJsonObject amend;
+    amend["caller_cwd"] = root;
+    amend["op"]         = QStringLiteral("amend_body");
+    amend["id"]         = QStringLiteral("DEMO-4242");
+    amend["old_text"]   = QStringLiteral("A thing.");
+    amend["new_text"]   = QStringLiteral("Another thing.");
+    const QJsonObject a = rc.cmdRoadmapLogAmendBodyForTest(amend).object();
+
+    ASSERT_FALSE(f["ok"].toBool()) << QJsonDocument(f).toJson().toStdString();
+    ASSERT_FALSE(a["ok"].toBool()) << QJsonDocument(a).toJson().toStdString();
+    EXPECT_EQ(f["code"].toString(), a["code"].toString());
+    EXPECT_TRUE(f["suggestions"].isArray()) << "flip";
+    EXPECT_TRUE(a["suggestions"].isArray()) << "amend_body omitted suggestions[]";
 }

@@ -12,6 +12,7 @@
 #include "../../_support/srcgrep.h"
 
 #include <QByteArray>
+#include <QFileInfo>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -187,6 +188,28 @@ TEST(roadmap_log_annotate, Inv3AnnotateRequiresNote) {
     EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
               QStringLiteral("missing_field"));
+}
+
+// ANTS-7272 — a locator refusal names the op that was called: annotate with
+// no locator, and annotate with only a line_range, both say op:"annotate".
+TEST(roadmap_log_annotate, Ants7272MissingLocatorNamesAnnotate) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seedV1()));
+    RemoteControl rc(nullptr);
+
+    QJsonObject bare = req(tmp.path(), QStringLiteral("annotate"));
+    bare[QStringLiteral("note")] = QStringLiteral("A note.");
+    QJsonObject ranged = bare;
+    ranged[QStringLiteral("line_range")] = QJsonArray{1, 9999};
+    for (const QJsonObject &r : {bare, ranged}) {
+        const QJsonObject resp = rc.cmdRoadmapLogFlipForTest(r).object();
+        EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
+                  QStringLiteral("missing_field"));
+        const std::string err = resp.value(QStringLiteral("error")).toString().toStdString();
+        EXPECT_TRUE(contains(err, "op:\"annotate\"")) << err;
+        EXPECT_FALSE(contains(err, "op:\"flip\"")) << err;
+    }
 }
 
 // ANTS-2053 — a roadmap_query synthetic id (10 lowercase base36 chars,
@@ -750,4 +773,45 @@ TEST(roadmap_log_annotate, Ants7004AttributeRunsAreBounded) {
     rcdetail::rcScrubLeakedToolXml(inCap, inNames, nullptr, nullptr);
     EXPECT_EQ(inNames, (QStringList{QStringLiteral("items"), QStringLiteral("b")}));
     EXPECT_EQ(inCap, QStringLiteral("keep  and"));
+}
+
+// ANTS-7271 — an echoed fragment longer than the cap is cut on a character
+// boundary, never between the two halves of an emoji.
+TEST(roadmap_log_annotate, Ants7271FragmentCutKeepsWholeCharacters) {
+    // "<parameter name=\"" is 17 units, so the emoji starts at unit 119.
+    QString text = QStringLiteral("keep <parameter name=\"") + QString(102, QLatin1Char('a'))
+        + QString::fromUtf8("\xF0\x9F\x98\x80") + QString(10, QLatin1Char('b'))
+        + QStringLiteral("\"> end");
+    QStringList names;
+    QStringList fragments;
+    int unnamed = 0;
+    rcdetail::rcScrubLeakedToolXml(text, names, &unnamed, &fragments);
+    ASSERT_EQ(fragments.size(), 1);
+    const QString frag = fragments.first();
+    ASSERT_TRUE(frag.endsWith(QStringLiteral("…"))) << "the fragment is cut";
+    EXPECT_FALSE(frag.chopped(1).back().isHighSurrogate())
+        << "the cut left half of an emoji";
+}
+
+namespace rcdetail {
+QString findRoadmapUnder(const QString &canonicalRoot, QString *ownerDir);
+}
+
+// ANTS-7271 — the roadmap verbs find a roadmap in every folder project_layout
+// probes, including docs/fork/, and still find a lowercase name under the
+// hidden .github/ folder.
+TEST(roadmap_log_annotate, Ants7271RoadmapVerbsProbeTheLayoutFolders) {
+    for (const QString &rel : {QStringLiteral("docs/fork/ROADMAP.md"),
+                               QStringLiteral(".github/roadmap.md")}) {
+        QTemporaryDir tmp;
+        ASSERT_TRUE(tmp.isValid());
+        const QString root = QDir(tmp.path()).canonicalPath();
+        ASSERT_TRUE(QDir(root).mkpath(QFileInfo(rel).path()));
+        QFile f(root + QLatin1Char('/') + rel);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("# Roadmap\n");
+        f.close();
+        EXPECT_EQ(rcdetail::findRoadmapUnder(root, nullptr),
+                  root + QLatin1Char('/') + rel);
+    }
 }

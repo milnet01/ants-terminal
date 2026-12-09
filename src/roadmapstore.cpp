@@ -4350,8 +4350,24 @@ std::optional<qint64> RoadmapStore::maxAllocatedId(qint64 projectId,
     return maxNumericSuffix(m_db, projectId, prefix + QLatin1Char('-'), error);
 }
 
+namespace {
+constexpr int kPaddedIdWidth = 4;
+int widthByVote(qint64 padded, qint64 unpadded) {
+    return padded >= unpadded ? kPaddedIdWidth : 0;
+}
+}  // namespace
+
+int RoadmapStore::counterIdWidthOf(const QStringList &digitSuffixes) {
+    qint64 padded = 0, unpadded = 0;
+    for (const QString &s : digitSuffixes) {
+        if (s.size() >= 2 && s.startsWith(QLatin1Char('0'))) ++padded;
+        else if (!s.startsWith(QLatin1Char('0')) && s.size() < kPaddedIdWidth) ++unpadded;
+    }
+    return widthByVote(padded, unpadded);
+}
+
 int RoadmapStore::counterIdWidth(qint64 projectId, const QString &prefix) const {
-    constexpr int kPadded = 4;
+    constexpr int kPadded = kPaddedIdWidth;
     if (prefix.isEmpty())
         return kPadded;
     QSqlQuery q(const_cast<QSqlDatabase &>(m_db));
@@ -4372,9 +4388,7 @@ int RoadmapStore::counterIdWidth(qint64 projectId, const QString &prefix) const 
     bindNumericIdFilter(q, stem);
     if (!q.exec() || !q.next())
         return kPadded;
-    const qint64 padded = q.value(0).toLongLong();
-    const qint64 unpadded = q.value(1).toLongLong();
-    return padded >= unpadded ? kPadded : 0;
+    return widthByVote(q.value(0).toLongLong(), q.value(1).toLongLong());
 }
 
 QString RoadmapStore::formatCounterId(const QString &prefix, qint64 n, int width) {

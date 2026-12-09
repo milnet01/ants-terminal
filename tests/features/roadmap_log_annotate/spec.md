@@ -173,3 +173,19 @@ with long names before a closer scrub in no measurable time, and an opener
 whose attributes run past the cap is not read as a tag. A short opener with
 a second attribute is still a pair, removed and named. *Test:*
 `Ants7004AttributeRunsAreBounded`.
+
+## ANTS-7271 — echoed fragments keep whole characters; one roadmap folder list
+
+A removed fragment longer than 120 characters is cut with `Utf16Cut`, so an
+emoji at the cut point is dropped whole. *Test:*
+`Ants7271FragmentCutKeepsWholeCharacters`.
+
+`findRoadmapUnder` probes the folders `ProjectLayoutEngine` probes, from
+the one shared list, so a roadmap under `docs/fork/` is found by the
+roadmap verbs as it is by `project_layout`. *Test:*
+`Ants7271RoadmapVerbsProbeTheLayoutFolders`.
+
+## ANTS-7272 — a missing locator names the op that was called
+
+An annotate call with no usable locator says `op:"annotate"` in its
+refusal, never `op:"flip"`. *Test:* `Ants7272MissingLocatorNamesAnnotate`.

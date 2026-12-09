@@ -656,3 +656,18 @@ TEST(ProjectLayoutEngine, Ants6510RoadmapIsNotHeldWhole) {
     EXPECT_GE(grew, 0) << "fork failed";
     EXPECT_LE(grew, 16) << "peak memory grew " << grew << " MiB scanning the roadmap";
 }
+
+// INV-8 (ANTS-7271) — project_layout finds a roadmap in every folder the
+// roadmap verbs probe, and the widening bumped the probe-set version.
+TEST(ProjectLayoutEngine, Ants7271FindsRoadmapInEveryVerbFolder) {
+    for (const QString &rel : {QStringLiteral("docs/ROADMAP.md"),
+                              QStringLiteral(".github/roadmap.md")}) {
+        QTemporaryDir td;
+        ASSERT_TRUE(td.isValid());
+        writeFile(td.path() + QLatin1Char('/') + rel, "# Roadmap\n");
+        const auto env = PLE::scanLayout(td.path());
+        EXPECT_EQ(env.roadmap.path, rel) << rel.toStdString();
+    }
+    EXPECT_GE(PLE::kProbeSetVersion, 10)
+        << "widening the roadmap probe set requires a kProbeSetVersion bump";
+}

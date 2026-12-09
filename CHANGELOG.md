@@ -370,6 +370,12 @@ for security-relevant changes.
 
 ### Fixed
 
+- **roadmap_log replies name the real roadmap file and give advice that can be followed** (ANTS-7272)
+  Replies name the roadmap file the project actually has, such as roadmap.md. A call with no locator names the op it was (annotate, flip or amend_body). A missed item gets the same reply, with suggestions, on every op. An ambiguous match names only the locators that could still single the item out. An echoed before_id has control characters replaced. A new id in a Markdown roadmap keeps the width most existing ids use. Every pass writer acts on the same Status line the reader reads.
+
+- **Roadmap verbs find a roadmap in every folder the project layout scan does, and keep whole characters when they shorten text** (ANTS-7271)
+  The roadmap verbs now look in docs/private, docs/internal, docs/fork and .github as well as the root and docs, in any letter case, from one shared list. Shortened headlines and fragments no longer split an emoji or other two-unit character. An ants-v1 bullet written as "[ID] headline", with no dash, is found by its id. A new id counter file is written through the same safe-write path as the roadmap.
+
 - **Loops over JSON arrays and shared Qt lists read them in place instead of copying them** (ANTS-7270)
   163 loops across 62 source files now iterate a const view of the array or list they walk, so no copy is made of data another object still holds. clazy range-loop-detach hits in those files fell from 391 to 228; the rest loop over freshly returned or locally built lists, where nothing is shared.
 

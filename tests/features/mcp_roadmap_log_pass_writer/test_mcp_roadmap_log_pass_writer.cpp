@@ -650,3 +650,24 @@ TEST(McpRoadmapLogPassWriter, Ants6372CallLevelStatusIsTheBatchFallback) {
     EXPECT_TRUE(md.contains("#### Pass 2.2 Names its own.\n- **Status**: in-progress"))
         << md.toStdString();
 }
+
+// ANTS-7272 — every pass writer reads the Status line the reader reads: the
+// first one that classifies. A content-free "- **Status**:" line above it is
+// skipped by the redate, the resolution note and the house-word vote alike.
+TEST(McpRoadmapLogPassWriter, Ants7272EmptyStatusLineIsSkippedByEveryWriter) {
+    const QString body = QStringLiteral(
+        "- **Status**:\n"
+        "- **Status**: shipped (2026-01-01). Lanes: docs.\n"
+        "- **Finding**: x");
+    EXPECT_EQ(PassHeadingWrite::redatePassStatus(body, QStringLiteral("2026-12-09")),
+              QStringLiteral("- **Status**:\n"
+                             "- **Status**: shipped (2026-12-09). Lanes: docs.\n"
+                             "- **Finding**: x"));
+    EXPECT_EQ(PassHeadingWrite::insertPassNoteAboveStatus(body, QStringLiteral("- note")),
+              QStringLiteral("- **Status**:\n"
+                             "- note\n"
+                             "- **Status**: shipped (2026-01-01). Lanes: docs.\n"
+                             "- **Finding**: x"));
+    EXPECT_EQ(PassHeadingWrite::passStatusWordFor(QStringLiteral("done"), {body}),
+              QStringLiteral("shipped"));
+}

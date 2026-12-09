@@ -360,15 +360,14 @@ QString redatePassStatus(const QString &body, const QString &isoDate) {
         QStringLiteral("^([^\\sA-Za-z0-9_-]*\\s*[A-Za-z-]+\\s*\\()"
                        "\\d{4}-\\d{2}-\\d{2}"));
     QStringList lines = body.split(QChar('\n'));
-    for (QString &line : lines) {
-        const QRegularExpressionMatch pm = passStatusLinePattern().match(line);
-        if (!pm.hasMatch()) continue;
+    // The item's Status line is the one the reader classifies on (ANTS-7272).
+    if (const int j = RoadmapParse::passClassifyingStatusLine(lines); j >= 0) {
+        const QRegularExpressionMatch pm = passStatusLinePattern().match(lines.at(j));
         const QString value = pm.captured(2);
         const QRegularExpressionMatch dm = rxDate.match(value);
         if (dm.hasMatch())
-            line = pm.captured(1) + dm.captured(1) + isoDate
-                 + value.mid(dm.capturedEnd(0));
-        break;   // the FIRST Status line is the item's, as for the reader
+            lines[j] = pm.captured(1) + dm.captured(1) + isoDate
+                     + value.mid(dm.capturedEnd(0));
     }
     return lines.join(QChar('\n'));
 }
@@ -400,14 +399,16 @@ QString undatedPassNotes(const QString &text) {
 
 QString insertPassNoteAboveStatus(const QString &body, const QString &bullet) {
     QStringList lines = body.split(QChar('\n'));
-    for (int j = 0; j < lines.size(); ++j) {
-        if (!passStatusLinePattern().match(lines.at(j)).hasMatch()) continue;
-        const QStringList add = bullet.split(QChar('\n'));
-        for (int k = int(add.size()) - 1; k >= 0; --k)
-            lines.insert(j, add.at(k));
-        return lines.join(QChar('\n'));
-    }
-    return insertPassNote(body, bullet);
+    // The classifying Status line (ANTS-7272), else a content-free one.
+    int j = RoadmapParse::passClassifyingStatusLine(lines);
+    for (int k = 0; j < 0 && k < lines.size(); ++k)
+        if (passStatusLinePattern().match(lines.at(k)).hasMatch()) j = k;
+    if (j < 0)
+        return insertPassNote(body, bullet);
+    const QStringList add = bullet.split(QChar('\n'));
+    for (int k = int(add.size()) - 1; k >= 0; --k)
+        lines.insert(j, add.at(k));
+    return lines.join(QChar('\n'));
 }
 
 QString passStatusWordFor(const QString &canonicalKeyword,
@@ -416,12 +417,10 @@ QString passStatusWordFor(const QString &canonicalKeyword,
     QStringList order;                 // first-seen order breaks a tie
     QHash<QString, int> count;
     for (const QString &body : bodies) {
-        QString value;
-        for (const QString &line : body.split(QChar('\n'))) {
-            const QRegularExpressionMatch pm = passStatusLinePattern().match(line);
-            if (pm.hasMatch()) { value = pm.captured(2); break; }
-        }
-        if (value.isEmpty()) continue;
+        const QStringList lines = body.split(QChar('\n'));
+        const int j = RoadmapParse::passClassifyingStatusLine(lines);   // ANTS-7272
+        if (j < 0) continue;
+        const QString value = passStatusLinePattern().match(lines.at(j)).captured(2);
         // Classify with the reader itself, so a word counts here exactly
         // when the reader would read it as this status.
         const auto rec = RoadmapParse::parsePassHeadingBlock(

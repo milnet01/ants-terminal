@@ -519,7 +519,7 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
     // Reported by finbreak and reproduced here against this project.
     env[dryRun ? QStringLiteral("would_be_id")
                : QStringLiteral("id")] = idStr;
-    env[QStringLiteral("file")] = QStringLiteral("ROADMAP.md");
+    env[QStringLiteral("file")] = QFileInfo(roadmapPath).fileName();
     if (!storeRebuilt.isEmpty())   // ANTS-5638; ANTS-6997 names a preview's apart
         env[dryRun ? QStringLiteral("would_rebuild_store")
                    : QStringLiteral("store_rebuilt")] = storeRebuilt;
@@ -1136,8 +1136,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
             counterAdvancedPast = occupiedHighWater;
         }
         // The width is a minimum: id 12345 prints in full.
-        idStr = QStringLiteral("%1-%2").arg(pfx).arg(newId, 4, 10,
-                                                     QLatin1Char('0'));
+        idStr = RoadmapStore::formatCounterId(
+            pfx, newId, rlCounterIdWidth(preflightBullets, pfx));
     }
     QStringList scrubbedNames;
     int scrubbedUnnamed = 0;                      // ANTS-4572
@@ -1197,7 +1197,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
         out["ok"]          = true;
         out["dry_run"]     = true;
         out["would_be_id"] = idStr;
-        out["file"]    = QStringLiteral("ROADMAP.md");
+        out["file"]    = QFileInfo(roadmapPath).fileName();
         out["line"]    = insertAt + 1;  // 1-based for humans
         out["bullet"]  = bulletNoTrailNl;
         out["bytes"]   = static_cast<qint64>(bullet.toUtf8().size());
@@ -1234,7 +1234,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppend(const QJsonObject &req,
     QJsonObject out;
     out["ok"]            = true;
     out["id"]            = idStr;
-    out["file"]          = QStringLiteral("ROADMAP.md");
+    out["file"]          = QFileInfo(roadmapPath).fileName();
     out["line"]          = insertAt + 1;  // 1-based for humans
     out["bytes_written"] = static_cast<qint64>(bullet.toUtf8().size());
     if (counterReconciled) {
@@ -1360,6 +1360,19 @@ static QJsonArray rlStoreSuggestions(RoadmapStore &store, qint64 projectId,
     }
     for (const int i : rcRankHeadlines(heads, locHeadline, 3)) add(i);
     return out;
+}
+
+// A store locate that found no item, in the one shape flip and amend_body give
+// (ANTS-7272): `matched` 2 means "more than one", since the store locate
+// reports no count, and `suggestions` is always present, empty for an item
+// filed only in the file.
+static QJsonDocument rlStoreLocateMiss(const LocateOutcome &at, RoadmapStore &store,
+                                       qint64 projectId, const QString &locId,
+                                       const QString &locHeadline) {
+    return rlMatchErr(at.code, at.error,
+        at.code == QLatin1String("bullet_ambiguous") ? 2 : 0,
+        at.inFileOnly ? QJsonArray()
+                      : rlStoreSuggestions(store, projectId, locId, locHeadline));
 }
 
 // The refusal for an op with no store route on a pass-headings roadmap.
@@ -1810,6 +1823,61 @@ struct RemoteControl::RlFlipCall {
 // `^prefix-NNNN` caret anchor on the last line of the headline
 // content. Counter consumes only on anchor injection. See
 // docs/specs/ANTS-1428-adapter-mode-non-ants-roadmap.md § Tier 2.
+// The refusal for a call with no usable locator, naming the op called (ANTS-7272).
+static QJsonDocument rlNoLocatorErr(const QString &op) {
+    return rlErr(QStringLiteral("missing_field"),
+        QStringLiteral("roadmap_log: op:\"%1\" needs at least one "
+                       "locator — `id`, `anchor`, or `headline`").arg(op));
+}
+
+// ANTS-4574, ANTS-7272 — an ambiguous match's advice names only the locators
+// that can still tell the matched bullets apart, and says so when none can.
+struct RlMatched { QString id, anchor, headline; };
+
+static QString rlNarrowAdvice(const QVector<RlMatched> &matched, const QString &locId,
+                              const QString &locAnchor, const QString &locHeadline) {
+    QSet<QString> ids, heads;
+    bool anyAnchor = false, allIds = true;
+    for (const RlMatched &b : matched) {
+        anyAnchor = anyAnchor || !b.anchor.isEmpty();
+        allIds    = allIds && !b.id.isEmpty();
+        ids.insert(b.id);
+        heads.insert(b.headline);
+    }
+    QStringList routes;
+    if (anyAnchor && locAnchor.isEmpty())
+        routes << QStringLiteral("`anchor`");
+    if (locId.isEmpty() && allIds && ids.size() == matched.size())
+        routes << QStringLiteral("`id`");
+    if (locHeadline.isEmpty() && heads.size() == matched.size())
+        routes << QStringLiteral("`headline`");
+    if (routes.isEmpty())
+        return QStringLiteral("no locator can address them — disambiguate "
+                              "them in the file first");
+    return QStringLiteral("narrow with %1, using a value from suggestions[]")
+        .arg(routes.join(QStringLiteral(" or ")));
+}
+
+static QVector<RlMatched> rlMatchedOf(const QVector<GfmBullet> &bullets,
+                                      const QVector<int> &indices) {
+    QVector<RlMatched> out;
+    for (const int i : indices) {
+        const GfmBullet &b = bullets.at(i);
+        out.append({b.boldId, b.anchor, rcGfmCanonicalHeadline(b.headline)});
+    }
+    return out;
+}
+
+static QVector<RlMatched> rlMatchedOf(const QVector<AntsV1Bullet> &bullets,
+                                      const QVector<int> &indices) {
+    QVector<RlMatched> out;
+    for (const int i : indices) {
+        const AntsV1Bullet &b = bullets.at(i);
+        out.append({b.id, QString(), b.headline});
+    }
+    return out;
+}
+
 QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
     // ANTS-1717 — annotate mode shares this handler. annotate appends
     // a body note and leaves status untouched (no emoji swap, no anchor
@@ -1980,10 +2048,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
         locHeadline.isEmpty() && req.contains(QStringLiteral("line_range"));
     if (locId.isEmpty() && locAnchor.isEmpty() &&
         locHeadline.isEmpty() && !lineRangeOnly) {
-        return rlErr(QStringLiteral("missing_field"),
-            QStringLiteral("roadmap_log: op:\"flip\" needs at least "
-                           "one locator — `id`, `anchor`, or "
-                           "`headline`"));
+        return rlNoLocatorErr(annotateMode ? QStringLiteral("annotate")
+                                           : QStringLiteral("flip"));
     }
     if (!locHeadline.isEmpty() &&
         (!locId.isEmpty() || !locAnchor.isEmpty())) {
@@ -2130,13 +2196,8 @@ std::optional<QJsonDocument> RemoteControl::rlFlipAntsV1Store(
         if (!at.itemPk) {
             if (at.code == QLatin1String("store_failed"))
                 return rlErr(at.code, at.error);
-            // `matched` 2 means "more than one": the store locate
-            // reports no count, unlike the file path.
-            return rlMatchErr(at.code, at.error,
-                at.code == QLatin1String("bullet_ambiguous") ? 2 : 0,
-                at.inFileOnly ? QJsonArray()
-                              : rlStoreSuggestions(*target->store,
-                                    target->projectId, locId, locHeadline));
+            return rlStoreLocateMiss(at, *target->store, target->projectId,
+                                     locId, locHeadline);
         }
         QString fileStatus;
         for (const AntsV1Bullet &b : fileBullets)
@@ -2147,7 +2208,7 @@ std::optional<QJsonDocument> RemoteControl::rlFlipAntsV1Store(
             .id = at.id, .headline = at.headline,
             .fileStatus = fileStatus,
             .format = QStringLiteral("ants-v1"),
-            .fileName = QStringLiteral("ROADMAP.md"),
+            .fileName = QFileInfo(roadmapPath).fileName(),
             .annotateMode = annotateMode, .dryRun = dryRun,
             .note = note, .noteScrubbedNames = noteScrubbedNames,
             .targetStatusWord = targetStatusWord,
@@ -2178,10 +2239,8 @@ QJsonDocument RemoteControl::rlFlipMarkdown(const RlFlipCall &c, QStringList lin
     const qint64 markdownBytes = markdown.toUtf8().size();
 
     if (lineRangeOnly)
-        return rlErr(QStringLiteral("missing_field"),
-            QStringLiteral("roadmap_log: op:\"flip\" needs at least "
-                           "one locator — `id`, `anchor`, or "
-                           "`headline`"));
+        return rlNoLocatorErr(annotateMode ? QStringLiteral("annotate")
+                                           : QStringLiteral("flip"));
 
     // 6. Walk GFM bullets first. If none found AND the file is big
     //    enough to be a real roadmap, fall through to ANTS-1441's
@@ -2237,7 +2296,7 @@ QJsonDocument RemoteControl::rlFlipMarkdown(const RlFlipCall &c, QStringList lin
                     .id = v1target.id, .headline = v1target.headline,
                     .fileStatus = v1target.status,
                     .format = QStringLiteral("ants-v1"),
-                    .fileName = QStringLiteral("ROADMAP.md"),
+                    .fileName = QFileInfo(roadmapPath).fileName(),
                     .annotateMode = annotateMode, .dryRun = dryRun,
                     .note = note, .noteScrubbedNames = noteScrubbedNames,
                     .targetStatusWord = targetStatusWord,
@@ -2266,7 +2325,7 @@ QJsonDocument RemoteControl::rlFlipMarkdown(const RlFlipCall &c, QStringList lin
         // ants-v1 never injects an anchor, so anchorInjected stays false.
         QJsonObject out = rlFlipReply({
             .annotate = annotateMode, .format = QStringLiteral("ants-v1"),
-            .file = QStringLiteral("ROADMAP.md"), .line = v1target.firstLine,
+            .file = QFileInfo(roadmapPath).fileName(), .line = v1target.firstLine,
             .id = v1target.id, .fromStatus = fromStatus,
             .toStatus = annotateMode ? fromStatus : targetEmoji,
             .noteGiven = !note.isEmpty(), .noteLine = noteLine,
@@ -2344,8 +2403,10 @@ QJsonDocument RemoteControl::rlFlipMarkdown(const RlFlipCall &c, QStringList lin
                     ? QStringLiteral("roadmap_log: locator matched "
                                      "zero ants-v1 bullets")
                     : QStringLiteral("roadmap_log: locator matched "
-                                     "%1 ants-v1 bullets — narrow with id")
-                        .arg(v1matchedCount);
+                                     "%1 ants-v1 bullets — %2")
+                        .arg(v1matchedCount)
+                        .arg(rlNarrowAdvice(rlMatchedOf(v1bullets, v1matches),
+                                            locId, locAnchor, locHeadline));
                 return rlMatchErr(code, msg, v1matchedCount, suggestions);
             }
             // ANTS-3561 — the surgery + envelope is shared with the
@@ -2502,47 +2563,19 @@ QJsonDocument RemoteControl::rlFlipMarkdown(const RlFlipCall &c, QStringList lin
         const QString code = (matchedCount == 0)
             ? QStringLiteral("bullet_not_found")
             : QStringLiteral("bullet_ambiguous");
-        // ANTS-4574 — "narrow with anchor or id" is only advice when the
-        // caller has an unused locator left. Measured on a GFM roadmap with
-        // two bullets leading `**Photo mode**`: the id WAS the ambiguous
-        // locator and neither bullet carried a caret anchor, so every route
-        // the message named was closed and the caller could reach neither
-        // bullet. Name only routes that exist, and say so when none does.
+        // ANTS-4574 — name only the routes still open (rlNarrowAdvice).
         QString msg;
         if (matchedCount == 0) {
             msg = QStringLiteral("roadmap_log: locator matched zero bullets");
-        } else if (!locId.isEmpty()) {
-            bool anyAnchor = false;
-            for (const int mi : matchIndices) {
-                if (!bullets.at(mi).anchor.isEmpty()) { anyAnchor = true; break; }
-            }
-            // Whether the headline route can actually separate them: two
-            // bullets sharing an id AND a headline are reachable by neither,
-            // and saying so beats naming a third route that also fails.
-            QSet<QString> distinctHeadlines;
-            for (const int mi : matchIndices) {
-                distinctHeadlines.insert(
-                    rcGfmCanonicalHeadline(bullets.at(mi).headline));
-            }
-            msg = QStringLiteral("roadmap_log: id \"%1\" matched %2 bullets — "
-                                 "that id is not unique in this file")
-                      .arg(locId).arg(matchedCount);
-            if (anyAnchor) {
-                msg += QStringLiteral("; narrow with `anchor`, which the "
-                                      "matched bullets carry");
-            } else if (distinctHeadlines.size() == matchedCount) {
-                msg += QStringLiteral("; the matched bullets carry no anchor, "
-                                      "so narrow with `headline` using one of "
-                                      "the headlines in suggestions[]");
-            } else {
-                msg += QStringLiteral("; the matched bullets carry no anchor "
-                                      "and do not have distinct headlines, so "
-                                      "no locator can address them — "
-                                      "disambiguate them in the file first");
-            }
         } else {
-            msg = QStringLiteral("roadmap_log: locator matched %1 bullets — "
-                                 "narrow with anchor or id").arg(matchedCount);
+            msg = (!locId.isEmpty()
+                       ? QStringLiteral("roadmap_log: id \"%1\" matched %2 bullets — "
+                                        "that id is not unique in this file; ")
+                             .arg(locId).arg(matchedCount)
+                       : QStringLiteral("roadmap_log: locator matched %1 bullets — ")
+                             .arg(matchedCount))
+                + rlNarrowAdvice(rlMatchedOf(bullets, matchIndices),
+                                 locId, locAnchor, locHeadline);
         }
         return rlMatchErr(code, msg, matchedCount, suggestions);
     }
@@ -2620,7 +2653,7 @@ QJsonDocument RemoteControl::rlFlipMarkdown(const RlFlipCall &c, QStringList lin
     // patches the file.
     QJsonObject out = rlFlipReply({
         .annotate = annotateMode, .format = QStringLiteral("gfm"),
-        .file = QStringLiteral("ROADMAP.md"), .line = target.firstLine,
+        .file = QFileInfo(roadmapPath).fileName(), .line = target.firstLine,
         .id = target.boldId, .fromStatus = target.status,
         .toStatus = annotateMode ? target.status : targetEmoji,
         .anchorInjected = !anchorToInject.isEmpty(),
@@ -2790,7 +2823,7 @@ QJsonDocument rlSetBodyStore(
     env[QStringLiteral("ok")]      = true;
     env[QStringLiteral("op")]      = QStringLiteral("set_body");
     env[QStringLiteral("format")]  = QStringLiteral("ants-v1");
-    env[QStringLiteral("file")]    = QStringLiteral("ROADMAP.md");
+    env[QStringLiteral("file")]    = QFileInfo(roadmapPath).fileName();
     env[QStringLiteral("amended")] = true;
     // What was destroyed, in the reply. A whole-body write is the one op whose
     // cost a caller cannot read off its own arguments.
@@ -2921,8 +2954,10 @@ std::optional<QJsonDocument> rlLocateInFile(
                         ? QStringLiteral("roadmap_log: locator matched zero "
                                          "GFM bullets")
                         : QStringLiteral("roadmap_log: locator matched %1 GFM "
-                                         "bullets — narrow with id/anchor")
-                            .arg(m.size()),
+                                         "bullets — %2")
+                            .arg(m.size())
+                            .arg(rlNarrowAdvice(rlMatchedOf(bullets, m), locId,
+                                                locAnchor, locHeadline)),
                     m.size(), rlFileSuggestions(ids, heads, m, locId, locHeadline));
             }
             const AntsV1Bullet &t = v1.at(vm.first());
@@ -2966,7 +3001,10 @@ std::optional<QJsonDocument> rlLocateInFile(
                     ? QStringLiteral("roadmap_log: locator matched zero "
                                      "ants-v1 bullets")
                     : QStringLiteral("roadmap_log: locator matched %1 ants-v1 "
-                                     "bullets — narrow with id").arg(m.size()),
+                                     "bullets — %2")
+                        .arg(m.size())
+                        .arg(rlNarrowAdvice(rlMatchedOf(v1, m), locId, locAnchor,
+                                            locHeadline)),
                 m.size(), rlFileSuggestions(ids, heads, m, locId, locHeadline));
         }
         const AntsV1Bullet &t = v1.at(m.first());
@@ -3111,12 +3149,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
     // locator_unsupported once the project is known to be store-backed.
     const bool lineRangeOnly = locId.isEmpty() && locAnchor.isEmpty() &&
         locHeadline.isEmpty() && req.contains(QStringLiteral("line_range"));
-    const auto noLocator = [&] {
-        return rlErr(QStringLiteral("missing_field"),
-            QStringLiteral("roadmap_log: op:\"%1\" needs at least one "
-                           "locator — `id`, `anchor`, or `headline`")
-                .arg(opName));
-    };
+    const auto noLocator = [&] { return rlNoLocatorErr(opName); };
     if (locId.isEmpty() && locAnchor.isEmpty() && locHeadline.isEmpty() &&
         !lineRangeOnly)
         return noLocator();
@@ -3217,13 +3250,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
             if (!at.itemPk) {
                 if (at.code == QLatin1String("store_failed"))
                     return rlErr(at.code, at.error);
-                // `matched` 2 means "more than one" (no count on the store path).
-                QJsonObject env = rlMatchErr(at.code, at.error,
-                    at.code == QLatin1String("bullet_ambiguous") ? 2 : 0).object();
-                if (!at.inFileOnly)
-                    env["suggestions"] = rlStoreSuggestions(*target->store,
-                        target->projectId, locId, locHeadline);
-                return QJsonDocument(env);
+                return rlStoreLocateMiss(at, *target->store, target->projectId,
+                                         locId, locHeadline);
             }
             matchedId       = at.id;
             matchedHeadline = at.headline;
@@ -3288,10 +3316,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
             const auto before = store.readItem(*itemPk, &seamErr);
             if (!before)
                 return rlErr(QStringLiteral("store_failed"), seamErr);
-            // ANTS-5641 — the envelope names the dialect and the file actually
-            // resolved (RetroDB's is lowercase `roadmap.md`, ANTS-4116).
-            const QString envFile = passStore ? QFileInfo(roadmapPath).fileName()
-                                              : QStringLiteral("ROADMAP.md");
+            // ANTS-5641 — the envelope names the file actually resolved
+            // (RetroDB's is lowercase `roadmap.md`, ANTS-4116; ANTS-7272).
+            const QString envFile = QFileInfo(roadmapPath).fileName();
             // ANTS-5641 — a pass's status is its column, and the render rewrites
             // the body's Status line to match it. So an edit that moves the
             // status that line declares would be reverted in silence; refuse it
@@ -3734,7 +3761,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
         out["ok"]        = true;
         out["op"]        = opName;
         out["format"]    = format;
-        out["file"]      = QStringLiteral("ROADMAP.md");
+        out["file"]      = QFileInfo(roadmapPath).fileName();
         out["line"]      = reportLine;
         out["body_line"] = editedLine + 1;
         out["amended"]   = true;
@@ -4664,7 +4691,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendSection(const QJsonObject &req) {
             return rlErr(QStringLiteral("bad_args"),
                 QStringLiteral("roadmap_log: `before_id` \"%1\" is not filed in "
                                "section \"%2\"; nothing was moved")
-                    .arg(beforeId, slug));
+                    .arg(rcdetail::sanitiseEcho(beforeId), slug));
         beforePk = place->pk;
     }
 
@@ -4686,7 +4713,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendSection(const QJsonObject &req) {
         if (*pk == beforePk)
             return rlErr(QStringLiteral("bad_args"),
                 QStringLiteral("roadmap_log: `before_id` \"%1\" is one of the "
-                               "items being moved; nothing was moved").arg(beforeId));
+                               "items being moved; nothing was moved")
+                    .arg(rcdetail::sanitiseEcho(beforeId)));
         if (item->sectionId == *destId && !hasBefore) {
             unchanged << mid;
             continue;

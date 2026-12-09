@@ -177,3 +177,8 @@ in scope matches, `section_not_found` with `candidates[]`, `bad_args` on an
 unknown status, `too_many_matches` above 500 items, and the trailer guard
 (`body_shadowed`). Store-only, as `amend_batch` is. *Tests:* the
 `RoadmapLogReplaceText.*` cases.
+
+## ANTS-7272 — an unknown before_id is echoed safely
+
+A `before_id` that matches no item is echoed with its control characters
+replaced. *Test:* `RoadmapLogAmendField.Ants7272BeforeIdEchoIsSanitised`.

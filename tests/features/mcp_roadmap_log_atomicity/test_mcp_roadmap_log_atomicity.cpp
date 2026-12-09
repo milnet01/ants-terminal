@@ -141,3 +141,24 @@ TEST(McpRoadmapLogAtomicity, Inv3RoadmapRolledBack) {
     EXPECT_EQ(after, before)
         << "ROADMAP.md must be byte-identical to its pre-call content";
 }
+
+// INV-4 (ANTS-7271) — the counter auto-create honours the seam: a forced
+// failure leaves no counter file, as a real failed commit would.
+TEST(McpRoadmapLogAtomicity, Inv4AutoCreateHonoursSeam) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), QByteArray(kRoadmap)));
+    ASSERT_FALSE(QFile::exists(counterPath(tmp.path())));
+
+    RemoteControl rc(nullptr);
+    RemoteControl::setForceCounterCommitFailForTest(true);
+    const QJsonObject resp =
+        rc.cmdRoadmapLogAppendForTest(appendReq(tmp.path())).object();
+    RemoteControl::setForceCounterCommitFailForTest(false);
+
+    EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
+              QStringLiteral("counter_write_failed"));
+    EXPECT_FALSE(QFile::exists(counterPath(tmp.path())))
+        << "a failed auto-create must not leave a counter file";
+}

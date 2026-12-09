@@ -48,6 +48,12 @@ leaving the fully id-less case (RetroArch HIGH + Album Builder,
   `skipped_count` is the full count. Since ANTS-5566, rows that are the same
   apart from their `locator_index` collapse to one row with
   `skipped_uniform:true`.
+- **INV-6** (ANTS-7271) — A head-anchored bracket id with no dash
+  (`- 📋 [Cl9] **Headline.**`) resolves by the `id` locator, as the read
+  path's ANTS-1987 rule adopts it. The bullet's headline is the text after
+  the bracket, without it.
+- **INV-7** (ANTS-7272) — A reply's `file` is the roadmap's real file name:
+  a project whose roadmap is `roadmap.md` is told `roadmap.md`.
 
 ## Tests
 

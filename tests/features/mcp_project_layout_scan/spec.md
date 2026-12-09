@@ -44,6 +44,10 @@ The `ProjectLayoutEngine` surface:
   and `standards_files_total`, which survive `fromJson`. A list
   that was not cut carries neither key.
 
+- **INV-8 / One roadmap folder list (ANTS-7271).** `scanLayout` finds a
+  roadmap in `docs/` and `.github/`, the folders the roadmap verbs
+  probe; both read the same exported `kRoadmapCandidates`.
+
 ## Bundle
 
 `test_audit` — engine-style pure-function test, same family as

@@ -74,6 +74,11 @@ counter leaves a harmless gap: every allocation floors from the file
   id (`ANTS-0101`) nor the new headline, and is byte-identical to the
   snapshot taken before the call.
 
+- **INV-4** (ANTS-7271) With the flag on and no `.roadmap-counter` at
+  all, the auto-create path refuses `counter_write_failed` and leaves no
+  counter file behind. The auto-create write goes through the same
+  `rlWriteCounter` as every other counter write, so the seam reaches it.
+
 ## How to verify pre-fix code fails
 
 The rollback (INV-3) and the typed-code refusal under injection

@@ -58,3 +58,11 @@ design spec's INV-1..16 and from the format-mismatch test's INVs).
 
 Pure-helper unit cases additionally cover `passStatusKeyword` (the total
 4→keyword map) and `passIdFromDesignator` (leading-zero stripping).
+
+## ANTS-7272 — every writer reads the reader's Status line
+
+The redate, the resolution note and the house-word vote all act on the first
+`Status` line whose value classifies, the line the reader reads. A
+content-free `- **Status**:` line above it is skipped. *Test:*
+`Ants7272EmptyStatusLineIsSkippedByEveryWriter`.
+

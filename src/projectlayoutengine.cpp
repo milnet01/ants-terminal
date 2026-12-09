@@ -42,8 +42,8 @@ QString caseInsensitiveResolve(const QString &cwd, const QString &relPath) {
         // Match the part case-insensitively against the directory's
         // entries; first hit wins (stable ordering by Qt::Name).
         const QStringList entries =
-            d.entryList(QDir::AllEntries | QDir::NoDotAndDotDot,
-                        QDir::Name);
+            d.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot,
+                        QDir::Name);   // Hidden: .github/ (ANTS-7271)
         QString hit;
         for (const QString &e : entries) {
             if (e.compare(p, Qt::CaseInsensitive) == 0) { hit = e; break; }
@@ -54,6 +54,17 @@ QString caseInsensitiveResolve(const QString &cwd, const QString &relPath) {
     }
     return cur;
 }
+
+// ANTS-7271 — also findRoadmapUnder's list, so project_layout and the
+// roadmap verbs find the same file.
+const QStringList kRoadmapCandidates = {
+    QStringLiteral("ROADMAP.md"),
+    QStringLiteral("docs/ROADMAP.md"),
+    QStringLiteral("docs/private/ROADMAP.md"),
+    QStringLiteral("docs/internal/ROADMAP.md"),
+    QStringLiteral("docs/fork/ROADMAP.md"),
+    QStringLiteral(".github/ROADMAP.md"),
+};
 
 const QStringList kSpecsCandidates = {
     QStringLiteral("docs/specs"),
@@ -207,12 +218,6 @@ int countBullets(const BodyScan &body, const QString &format) {
 // `caseInsensitiveResolve` so projects that ship `Readme.md` /
 // `Changelog.md` / `roadmap.md` aren't told their docs are missing.
 namespace {
-const QStringList kRoadmapCandidates = {
-    QStringLiteral("ROADMAP.md"),
-    QStringLiteral("docs/private/ROADMAP.md"),
-    QStringLiteral("docs/internal/ROADMAP.md"),
-    QStringLiteral("docs/fork/ROADMAP.md"),
-};
 // The YAML subset is copied in remotecontrol.cpp's findYamlChangelogUnder;
 // keep the two in step.
 const QStringList kChangelogCandidates = {

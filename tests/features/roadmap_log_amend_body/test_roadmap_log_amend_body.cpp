@@ -667,3 +667,46 @@ TEST(roadmap_log_amend_body, Ants3752MultiLineNewTextKeepsBodyIndent) {
         << "ANTS-3752: a second amend must still find text the first wrote — "
            "pre-fix this refused body_match_not_found";
 }
+
+// ANTS-7272 — an ambiguous match names only the routes that can still
+// separate the matches, as flip's does (ANTS-4574).
+TEST(roadmap_log_amend_body, Ants7272AmbiguousMessageNamesOnlyOpenRoutes) {
+    RemoteControl rc(nullptr);
+    {   // GFM: two identical headlines, no anchors, no ids — no route is left.
+        QTemporaryDir tmp;
+        ASSERT_TRUE(tmp.isValid());
+        ASSERT_TRUE(writeFile(roadmapPath(tmp.path()),
+            "# Test Roadmap\n\n## Work Items\n\n"
+            "- [ ] Same headline.\n  Body one foo.\n\n"
+            "- [ ] Same headline.\n  Body two foo.\n\n"));
+        QJsonObject r = req(tmp.path());
+        r[QStringLiteral("headline")] = QStringLiteral("Same headline.");
+        r[QStringLiteral("old_text")] = QStringLiteral("foo");
+        r[QStringLiteral("new_text")] = QStringLiteral("bar");
+        const QJsonObject resp = rc.cmdRoadmapLogAmendBodyForTest(r).object();
+        EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
+                  QStringLiteral("bullet_ambiguous"));
+        const std::string err = resp.value(QStringLiteral("error")).toString().toStdString();
+        EXPECT_FALSE(contains(err, "anchor")) << err;
+        EXPECT_TRUE(contains(err, "no locator can address them")) << err;
+    }
+    {   // ants-v1: one id on two bullets — the id was the locator, so it
+        // cannot narrow; their distinct headlines can.
+        QTemporaryDir tmp;
+        ASSERT_TRUE(tmp.isValid());
+        QByteArray md = seedV1();
+        md.append("- \xF0\x9F\x93\x8B [ANTS-0042] **A second bullet.**\n"
+                  "  Layman: the value is pinned in the spec here.\n\n");
+        ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), md));
+        QJsonObject r = req(tmp.path());
+        r[QStringLiteral("id")]       = QStringLiteral("ANTS-0042");
+        r[QStringLiteral("old_text")] = QStringLiteral("pinned in the spec");
+        r[QStringLiteral("new_text")] = QStringLiteral("set");
+        const QJsonObject resp = rc.cmdRoadmapLogAmendBodyForTest(r).object();
+        EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
+                  QStringLiteral("bullet_ambiguous"));
+        const std::string err = resp.value(QStringLiteral("error")).toString().toStdString();
+        EXPECT_FALSE(contains(err, "narrow with id")) << err;
+        EXPECT_TRUE(contains(err, "`headline`")) << err;
+    }
+}

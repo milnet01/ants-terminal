@@ -13,6 +13,7 @@
 #include "mcpprojection.h"
 #include "pathvalidation.h"     // ANTS-6434 — changelog containment
 #include "projectsettings.h"    // ANTS-2160 — .ants/project.json overrides
+#include "projectlayoutengine.h"  // ANTS-7271 — kRoadmapCandidates
 #include "resolvedroot.h"
 #include "utf8cut.h"         // ANTS-6905 — surrogate-safe QString cuts
 #include "roadmapparse.h"
@@ -125,29 +126,16 @@ QString findRoadmapUnder(const QString &canonicalRoot, QString *ownerDir) {
         ownerDir->clear();
     if (canonicalRoot.isEmpty()) return {};
     // Single-directory probe: .ants/project.json roadmap override (ANTS-2160)
-    // then the candidate list under `dir` (ANTS-1459 — docs/, docs/private/,
-    // docs/internal/, .github/).
+    // then project_layout's candidate list under `dir` (ANTS-7271).
     auto probeDir = [](const QString &dir) -> QString {
         if (const auto rm = ProjectSettings::load(dir).roadmap) {
             const QString c = dir + QLatin1Char('/') + *rm;
             if (QFileInfo(c).isFile()) return c;
         }
-        static const QStringList kCandidates = {
-            QStringLiteral("ROADMAP.md"),
-            QStringLiteral("roadmap.md"),
-            QStringLiteral("Roadmap.md"),
-            QStringLiteral("docs/ROADMAP.md"),
-            QStringLiteral("docs/roadmap.md"),
-            QStringLiteral("docs/private/ROADMAP.md"),
-            QStringLiteral("docs/private/roadmap.md"),
-            QStringLiteral("docs/internal/ROADMAP.md"),
-            QStringLiteral("docs/internal/roadmap.md"),
-            QStringLiteral(".github/ROADMAP.md"),
-            QStringLiteral(".github/roadmap.md"),
-        };
-        for (const QString &n : kCandidates) {
-            const QString c = dir + QLatin1Char('/') + n;
-            if (QFileInfo::exists(c)) return c;
+        for (const QString &n : ProjectLayoutEngine::kRoadmapCandidates) {
+            const QString rel = ProjectLayoutEngine::caseInsensitiveResolve(dir, n);
+            if (!rel.isEmpty() && QFileInfo(dir + QLatin1Char('/') + rel).isFile())
+                return dir + QLatin1Char('/') + rel;
         }
         return {};
     };
@@ -812,6 +800,18 @@ qint64 rlMaxExistingIdForPrefix(
     return maxN;
 }
 
+// ANTS-7272 — the markdown path's id width, by RoadmapStore's vote.
+int rlCounterIdWidth(const QVector<RoadmapParse::BulletRecord> &bullets,
+                     const QString &pfx) {
+    const QRegularExpression &idRe = counterIdRe();
+    QStringList suffixes;
+    for (const auto &b : bullets) {
+        const auto m = idRe.match(b.id);
+        if (m.hasMatch() && m.captured(1) == pfx) suffixes << m.captured(2);
+    }
+    return RoadmapStore::counterIdWidthOf(suffixes);
+}
+
 qint64 rlMaxGfmAnchorForPrefix(const QVector<GfmBullet> &bullets,
                                const QString &prefix) {
     const QString want = prefix.toLower() + QLatin1Char('-');
@@ -900,15 +900,11 @@ std::optional<QJsonDocument> rlIdCounter(const RlCounter &read,
                            "with: echo <highest-id> > %1").arg(counterPath));
     // ANTS-4691 — a dry run must not touch disk: a refused preview once left
     // an untracked counter behind. It reports the id a real call would use.
-    if (!dryRun) {
-        QSaveFile init(counterPath);
-        const QByteArray seedBytes = QByteArray::number(seed) + '\n';
-        if (!init.open(QIODevice::WriteOnly | QIODevice::Text) ||
-            init.write(seedBytes) != seedBytes.size() || !init.commit())
-            return rlErr(QStringLiteral("counter_write_failed"),
-                QStringLiteral("roadmap_log: could not auto-create "
-                               ".roadmap-counter at \"%1\"").arg(counterPath));
-    }
+    // ANTS-7271 — through rlWriteCounter, so the commit-failure seam reaches it.
+    if (!dryRun && !rlWriteCounter(counterPath, seed))
+        return rlErr(QStringLiteral("counter_write_failed"),
+            QStringLiteral("roadmap_log: could not auto-create "
+                           ".roadmap-counter at \"%1\"").arg(counterPath));
     *counter = seed;
     return std::nullopt;
 }
@@ -1508,7 +1504,7 @@ void rcScrubLeakedToolXml(QString &text, QStringList &scrubbedNames,
         if (removedFragments->size() >= kMaxEchoedFragments) return;
         frag = frag.simplified();
         if (frag.size() > kMaxFragmentChars) {
-            frag.truncate(kMaxFragmentChars);
+            frag.truncate(Utf16Cut::prefixLength(frag, kMaxFragmentChars));
             frag.append(QStringLiteral("…"));
         }
         if (!frag.isEmpty() && !removedFragments->contains(frag))
@@ -2003,7 +1999,10 @@ QJsonArray rcComputePossibleDuplicates(
         // Collapse multi-line headlines + bound the echo (parity with
         // headline_oneline; keeps the advisory payload small).
         QString hl = rcHeadlineOneline(cands[i].headline);
-        if (hl.size() > 120) { hl.truncate(119); hl.append(QChar(0x2026)); }
+        if (hl.size() > 120) {
+            hl.truncate(Utf16Cut::prefixLength(hl, 119));
+            hl.append(QChar(0x2026));
+        }
         QJsonObject o;
         o["id"]       = cands[i].id;
         o["headline"] = hl;
@@ -2337,6 +2336,12 @@ QVector<AntsV1Bullet> walkAntsV1Bullets(const QStringList &lines) {
             if (m.hasMatch() && m.capturedStart(0) == afterEmoji + 1) {
                 b.id      = m.captured(1);
                 headStart = m.capturedEnd(0);
+            } else if (const auto lb = RoadmapParse::leadBracketIdPattern().match(
+                           ln.mid(afterEmoji + 1));
+                       lb.hasMatch()) {
+                // ANTS-7271 — the dash-less `[Cl9]` the reader indexes.
+                b.id      = lb.captured(1);
+                headStart = afterEmoji + 1 + int(lb.capturedEnd(0));
             }
         }
         b.status = emoji;
