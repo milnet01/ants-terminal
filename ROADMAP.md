@@ -123756,6 +123756,13 @@ Worked together from the fix sections above; pushed as one batch.
   Found while running the full suite for ANTS-7902 (2026-12-09): "Subprocess aborted" in test_dialogs at -j4 under quiet-machine; it passed 3 of 3 alone. The crash text was lost because the run kept only its last 25 lines.
   First step: rerun the test_dialogs bundle under load with full output and read the abort message. Suspect the in-flight `git log` process the test waits on (spinUntil).
   How to prove: a loop of the test under load that aborted before and passes after.
+  Not reproduced 2026-12-09: RoadmapDialogRebuildCost looped 40x via
+  ctest -j4 beside a Roadmap* features run (240/240), and the whole
+  test_dialogs bundle 10x from build/ beside 8 test_core runs (all
+  green). ~RoadmapDialog disconnects, kills and reaps both git
+  QProcesses, so teardown is not the lead. The full-suite recipe now
+  writes the whole ctest log to scratch, so a recurrence keeps the abort
+  text; reopen work from that text.
   **Layman:** One roadmap-window test crashed once while every test ran at the same time, then passed when run alone. Find why and make it steady.
   Kind: fix.
   Source: in-session-2026-12-09.
