@@ -123968,20 +123968,27 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: review-fix.
   Source: review: claude-config hook review, /home/ants/.claude/docs/reviews/review-code-2026-12-09/lane-02-ants-pack.md.
 
-- 📋 [ANTS-7897] **The inbox notice can be lost on an odd path, and parallel tool calls can each show it.**
+- ✅ [ANTS-7897] **The inbox notice can be lost on an odd path, and parallel tool calls can each show it.**
   ants-inbox-notice.sh hand-escapes only backslash and quote when building its request, so a control character gives invalid JSON and no notice; and its throttle check and told-count update are separate steps. Fix: jq -n --arg, and flock on the state file.
+  Shipped 2026-12-09: request built with jq --arg; PostToolUse takes
+  flock -n on <state>.lock. Tests: hook_pack ANTS-7897.
   **Layman:** The new-mail notice could silently fail on an unusual folder name, or show twice.
   Kind: review-fix.
   Source: review: claude-config hook review, /home/ants/.claude/docs/reviews/review-code-2026-12-09/lane-02-ants-pack.md.
 
-- 📋 [ANTS-7898] **The inbox and pre-compact hooks keep one state file per session forever.**
+- ✅ [ANTS-7898] **The inbox and pre-compact hooks keep one state file per session forever.**
   ants-inbox-notice.sh and ants-precompact-snapshot.sh never prune their per-session files; _common.sh prunes its stamps at 7 days. Fix: the same find -mtime +7 -delete.
+  Shipped 2026-12-09: inbox prunes its state folder at SessionStart
+  (-mtime +7); precompact prunes precompact_*.json. Tests: hook_pack
+  ANTS-7898.
   **Layman:** Two hooks leave small state files behind for every session, and they never get cleaned up.
   Kind: review-fix.
   Source: review: claude-config hook review, /home/ants/.claude/docs/reviews/review-code-2026-12-09/lane-02-ants-pack.md.
 
-- 📋 [ANTS-7899] **The session preamble puts a commit subject and the tests summary into Claude's context word for word.**
+- ✅ [ANTS-7899] **The session preamble puts a commit subject and the tests summary into Claude's context word for word.**
   ants-session-preamble.sh copies `git log -1 %s` and the first line of .ants-tests-summary as free text: a prompt-injection path from repository content. Fix: mark them as data, or leave the free text out.
+  Shipped 2026-12-09: commit subject and tests line printed as JSON
+  strings (jq @json; stripped fallback). Test: hook_pack ANTS-7899.
   **Layman:** Text from the repository was shown to Claude at startup as if it were instructions.
   Kind: review-fix.
   Source: review: claude-config hook review, /home/ants/.claude/docs/reviews/review-code-2026-12-09/lane-02-ants-pack.md.
