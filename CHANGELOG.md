@@ -370,6 +370,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The status bar, session_message and ci_report read GitHub addresses the same way, including ssh://, token and port forms, and dependency_inventory reads only the workflow files GitHub runs.** (ANTS-7278)
+
 - **indie_review_dispatch says its directory walk also found no review lanes, and cold_eyes_partition reports the cleaned-up scope it actually used.** (ANTS-7277)
 
 - **workspace_search enclosing_symbol no longer credits a match in a very large file to the wrong function; past the outline limit it leaves the name off.** (ANTS-7276)

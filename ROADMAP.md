@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7903 -->
+<!-- ants-roadmap-id-high-water: ANTS=7904 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -109049,6 +109049,17 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: batch-25-fold-2026-12-07.
 
+- 📋 [ANTS-7904] **Fold the two .git/config remote walkers (GitOrigin::remoteUrls and ci_report githubRemotes) into one.**
+  Found by the cold review of ANTS-7278 (2026-12-09). Both walk .git/config
+  for [remote "x"] sections and url lines. githubRemotes also follows a
+  worktree commondir, reads branch tracking and gh-resolved, so it cannot
+  simply call remoteUrls; a shared section walker could serve both.
+  How to prove: the existing McpCiReport and SessionMessage remote tests stay
+  green with one walker.
+  **Layman:** Two pieces of code read the same git settings file in the same way. Merging them means a fix to one reaches both.
+  Kind: refactor.
+  Source: in-session-2026-12-09.
+
 ### Comments and documents (2026-12-03 review)
 
 - 📋 [ANTS-7469] **Correct stale comments in globalshortcutsportal, titlebar, reviewdialogbase, themedstylesheet, dialogfocus and themes.**
@@ -123947,7 +123958,7 @@ Worked together from the fix sections above; pushed as one batch.
 
 ### Batch 7 — GitHub detection, reply shapes, doc and spec engine bugs (2026-12-09)
 
-- 📋 [ANTS-7278] **Make GitHub remote and workflow-file detection agree across status bar, ci_report and dependency inventory.**
+- ✅ [ANTS-7278] **Make GitHub remote and workflow-file detection agree across status bar, ci_report and dependency inventory.**
   Review type: Codebase.
   Area: gitorigin.h, remotecontrol_ci.cpp, dependencyinventory.cpp;
   problem type: behaviour bug and duplicated logic.
@@ -123978,6 +123989,12 @@ Worked together from the fix sections above; pushed as one batch.
   How to prove: a feature test: ssh://git@github.com/o/n,
   notgithub.com/o/n and a workflow file in a subfolder give wrong answers
   before the fix and agreed answers after.
+  Shipped in f0e676a52: GitOrigin::githubSlugOf is the one GitHub
+  address reader (ci_report uses it, host-anchored, owner/name only,
+  token/port/ssh/git/http forms); CiWorkflows::isWorkflowFile is the one
+  workflow-file rule (files() and dependency_inventory). Tests:
+  McpCiReport.Ants7278OneGithubAddressReader,
+  McpDependencyInventory.Ants7278WorkflowFilesAreCiWorkflowsFiles.
   **Layman:** Different parts of the program disagree on what counts as a GitHub address or workflow file. One shared rule makes them consistent.
   Kind: fix.
   Source: full-review-2026-12-03.
