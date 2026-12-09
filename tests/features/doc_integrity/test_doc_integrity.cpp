@@ -655,6 +655,35 @@ TEST(DocIntegrity, HeadingSequenceQuietCases) {
                         Kind::HeadingSequence), 0);
 }
 
+// ANTS-7908 — a release heading ("## 0.7.59 — released …") names a version,
+// not an outline position. A roadmap gives a section only to releases that
+// filed items, so 0.7.57 then 0.7.59 is not a gap. A three-part outline
+// number followed by a title word is still checked.
+TEST(DocIntegrity, HeadingSequenceSkipsReleaseHeadings) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = canon(tmp);
+    ASSERT_TRUE(writeFile(root + "/docs/a.md",
+                          "# Roadmap\n\n"
+                          "## 0.7.57 — released 2026-04-30\n\n"
+                          "## 0.7.59 — released 2026-04-30\n\n"
+                          "### 0.6.13 – minor\n\n"
+                          "### 0.6.15 (problem version)\n\n"
+                          "## 0.7.62\n"));
+    EXPECT_EQ(countKind(DocIntegrity::check(root, {"docs/a.md"}),
+                        Kind::HeadingSequence), 0)
+        << "a skipped release number is not a missing section";
+
+    ASSERT_TRUE(writeFile(root + "/docs/b.md",
+                          "# Doc\n\n"
+                          "#### 3.5.1 First\n\n"
+                          "#### 3.5.3 Third\n"));
+    const auto fs = DocIntegrity::check(root, {"docs/b.md"});
+    EXPECT_EQ(countKind(fs, Kind::HeadingSequence), 1);
+    EXPECT_TRUE(hasMention(fs, Kind::HeadingSequence, QStringLiteral("skips 3.5.2")))
+        << "an outline gap under a three-part number is still a gap";
+}
+
 // ANTS-4878 — a MIRROR region is its own numbering scope. Seen on
 // docs/standards/documentation.md, whose delta half numbers its sections and
 // whose mirrored copy then starts at 1 again: read as one run that is an

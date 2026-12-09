@@ -437,6 +437,17 @@ static QList<QPair<int, int>> mirrorRegions(const QStringList &lines) {
     return regions;
 }
 
+// ANTS-7908 — "## 0.7.59 — released …" names a version, not an outline
+// position: a roadmap gives a section only to releases that filed items, so
+// skipped numbers between them are expected. A release heading is a bare
+// X.Y.Z followed by nothing, a dash or a parenthesis; an outline heading
+// ("3.5.1 Pattern invariants") goes on to a title word.
+static bool isReleaseHeading(const QString &text) {
+    static const QRegularExpression re(
+        QStringLiteral(R"(^\d+\.\d+\.\d+(?:\s*$|\s+[-\x{2013}\x{2014}(]))"));
+    return re.match(text).hasMatch();
+}
+
 // ANTS-3700 — check 4. Siblings are headings sharing a numeric parent prefix
 // ([5] and [6] are siblings under ""; [5,1] and [5,2] under "5"), which is the
 // grouping the numbering itself asserts — stricter and cleaner than matching
@@ -476,6 +487,7 @@ static void checkHeadingSequence(const QString &rel, const QList<Heading> &headi
 
     for (const Heading &h : headings) {
         if (h.level < 2) continue;   // H1 is the doc title, not a section
+        if (isReleaseHeading(h.text)) continue;
         const QList<int> num = headingNumber(h.text);
         if (num.isEmpty()) continue;
         QStringList parentParts;

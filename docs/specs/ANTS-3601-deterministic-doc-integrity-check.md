@@ -457,6 +457,12 @@ siblings of the host document's. *Test:*
   "should have started at 1" is a guess, and a guess repeated on every doc is
   what makes a checker something readers filter out), and fenced headings.
   *Test:* `HeadingSequenceQuietCases` — all four fixtures → zero findings.
+  It is also silent on a release heading (ANTS-7908): a bare `X.Y.Z`
+  followed by nothing, a dash or a parenthesis, as `## 0.7.59 — released`.
+  A roadmap gives a section only to releases that filed items, so the
+  version numbers between them are not missing sections. An outline number
+  followed by a title word, as `#### 3.5.1 First`, is still checked.
+  *Test:* `HeadingSequenceSkipsReleaseHeadings`.
 
 ### Oversize documents (ANTS-5055)
 
