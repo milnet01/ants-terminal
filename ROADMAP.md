@@ -104118,73 +104118,6 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7262] **Clear inherited git environment variables in AuditScope::resolveChangedFiles so a hook cannot redirect it to another repository.**
-  Review type: Codebase.
-  Area: AuditScope; problem type: behaviour bug (environment).
-  Findings:
-  - C020 — src/auditscope.cpp:25 — execGit uses
-    GitWrap::readOnlyEnvironment (system env plus GIT_OPTIONAL_LOCKS), so a
-    hooked process with GIT_DIR or GIT_INDEX_FILE set reads the wrong repo —
-    fix: unset GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE and similar in the
-    readonly environment — holds in part: no GIT_DIR is set in the code
-    itself; only the hooked case is exposed
-  How to prove: A feature test setting GIT_DIR to another repo, calling
-  resolveChangedFiles on a temp repo: it returns the other repo files
-  before the fix and the temp repo files after.
-  **Layman:** When the audit asks git which files changed, it can pick up settings from the environment that point it at the wrong repository. Clearing them makes the answer reliable.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7263] **Fix roadmap store write gaps.**
-  Review type: Codebase.
-  Area: roadmap store (src/roadmapstore.cpp,
-  src/roadmapstore_feedback.cpp); problem type: behaviour bug (ungraded
-  leads).
-  Findings:
-  - LD617 — src/roadmapstore.cpp:2203 — deleteElement returns true when
-    the row disappears between its SELECT and DELETE, against the header
-    promise at h:584-587 — fix: return false/refuse when the DELETE matched
-    no row — related: ANTS-5871 covers the missing lock, not this return
-  - LD618 — src/roadmapstore.cpp:2355 — comment says defer_foreign_keys is
-    connection-scoped and could leak; unverified, SQLite resets it at
-    COMMIT/ROLLBACK; also a separate case when the caller owns the
-    transaction — fix: verify against SQLite behaviour, fix the comment or
-    the reset
-  - LD619 — src/roadmapstore.cpp:1065 — registerProject reads then writes
-    with no ImmediateTx and without finishing sel (ANTS-5499 pattern), so
-    SQLite can refuse the write — fix: take the write lock first as
-    ImmediateTx does — related: ANTS-5871 (same rule, method list omits
-    registerProject)
-  - LD620 — src/roadmapstore_feedback.cpp:101 — updateFeedbackContent does
-    not check its UPDATE matched a row (unlike setFeedbackExportSha
-    execOneRow); an unknown reporterId surfaces as an FK error from the row
-    insert — fix: use execOneRow and return a clear unknown-reporter error
-  How to prove: Feature tests: delete an element whose row vanishes, call
-  registerProject while another connection holds the write lock, and call
-  updateFeedbackContent with an unknown reporterId; each fails or reports
-  wrongly before the fix and correctly after.
-  **Layman:** A few roadmap database calls can report success when nothing happened, or fail under contention. Making each check what it did avoids silent mistakes.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7264] **Pass the project IdFormat to planFrom in planPassText as run() does.**
-  Review type: Codebase.
-  Area: roadmap migrate (src/roadmapmigrateverb.cpp); problem type:
-  behaviour bug (ungraded lead).
-  Findings:
-  - LD614 — src/roadmapmigrateverb.cpp:1387 — planPassText calls planFrom
-    without the project IdFormat while run() passes it; header
-    (verb.h:310-313) promises the same row a re-import produces; holds only
-    if parseBulletLines ignores fmt on the pass-headings path (not read by
-    the reviewer) — fix: pass idFormatFor like run(), or prove the format is
-    ignored and say so
-  How to prove: A feature test with a pass-headings project that has a
-  non-default IdFormat shows planPassText rows differ from run() rows
-  before the fix and match after.
-  **Layman:** The migration preview may number items differently from the real migration if the project uses a custom id format. Passing the same setting makes the preview truthful.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
 - ✅ [ANTS-7265] **Make roadmapfoldin maxDeclaredId use the same item-line and fence rules as the reader and survive an unclosed fence.**
   Review type: Codebase.
   Area: roadmap fold-in (src/roadmapfoldin.cpp); problem type: behaviour
@@ -104247,21 +104180,6 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Test: RoadmapExportRoundtrip.Ants7267ImporterRefusesMisplacedMeta, red
   (two projects from one export) then green.
   **Layman:** A roadmap restore could insert records under the wrong project if its input is out of order. Refusing that stops quiet corruption.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7268] **Make the roadmap dialog blame regex accept "* " bullets so they get an Updated-ago date.**
-  Review type: Codebase.
-  Area: roadmap dialog (src/roadmapdialog.cpp); problem type: behaviour
-  bug (ungraded lead).
-  Findings:
-  - LD627 — src/roadmapdialog.cpp:1863 — blame regex ^- (in-progress
-    glyph) matches only "- " bullets; parser, card walk (:1670) and
-    block-end rule also accept "* ", so a "* " in-progress item gets no
-    Updated N ago date — fix: accept "* " (and share the bullet-start rule)
-  How to prove: A feature test with a "* " in-progress item and a git
-  blame: no date before the fix, a date after.
-  **Layman:** In-progress roadmap items written with an asterisk bullet never show how long ago they changed. Matching them like the rest of the code fixes it.
   Kind: fix.
   Source: full-review-2026-12-03.
 
@@ -123925,6 +123843,92 @@ Worked together from the fix sections above; pushed as one batch.
   concurrency slot; clazy -p gets the build folder. Tests:
   audit_run_scoped_check INV-11, INV-12.
   **Layman:** When the machine is busy, a mistyped audit request gets a confusing busy reply instead of the clear argument error. Checking the arguments first gives the right answer every time.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+### Batch 3 — audit scope, roadmap store and roadmap dialog bugs (2026-12-09)
+
+Worked together from the fix sections above; pushed as one batch.
+
+- 📋 [ANTS-7262] **Clear inherited git environment variables in AuditScope::resolveChangedFiles so a hook cannot redirect it to another repository.**
+  Review type: Codebase.
+  Area: AuditScope; problem type: behaviour bug (environment).
+  Findings:
+  - C020 — src/auditscope.cpp:25 — execGit uses
+    GitWrap::readOnlyEnvironment (system env plus GIT_OPTIONAL_LOCKS), so a
+    hooked process with GIT_DIR or GIT_INDEX_FILE set reads the wrong repo —
+    fix: unset GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE and similar in the
+    readonly environment — holds in part: no GIT_DIR is set in the code
+    itself; only the hooked case is exposed
+  How to prove: A feature test setting GIT_DIR to another repo, calling
+  resolveChangedFiles on a temp repo: it returns the other repo files
+  before the fix and the temp repo files after.
+  **Layman:** When the audit asks git which files changed, it can pick up settings from the environment that point it at the wrong repository. Clearing them makes the answer reliable.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7263] **Fix roadmap store write gaps.**
+  Review type: Codebase.
+  Area: roadmap store (src/roadmapstore.cpp,
+  src/roadmapstore_feedback.cpp); problem type: behaviour bug (ungraded
+  leads).
+  Findings:
+  - LD617 — src/roadmapstore.cpp:2203 — deleteElement returns true when
+    the row disappears between its SELECT and DELETE, against the header
+    promise at h:584-587 — fix: return false/refuse when the DELETE matched
+    no row — related: ANTS-5871 covers the missing lock, not this return
+  - LD618 — src/roadmapstore.cpp:2355 — comment says defer_foreign_keys is
+    connection-scoped and could leak; unverified, SQLite resets it at
+    COMMIT/ROLLBACK; also a separate case when the caller owns the
+    transaction — fix: verify against SQLite behaviour, fix the comment or
+    the reset
+  - LD619 — src/roadmapstore.cpp:1065 — registerProject reads then writes
+    with no ImmediateTx and without finishing sel (ANTS-5499 pattern), so
+    SQLite can refuse the write — fix: take the write lock first as
+    ImmediateTx does — related: ANTS-5871 (same rule, method list omits
+    registerProject)
+  - LD620 — src/roadmapstore_feedback.cpp:101 — updateFeedbackContent does
+    not check its UPDATE matched a row (unlike setFeedbackExportSha
+    execOneRow); an unknown reporterId surfaces as an FK error from the row
+    insert — fix: use execOneRow and return a clear unknown-reporter error
+  How to prove: Feature tests: delete an element whose row vanishes, call
+  registerProject while another connection holds the write lock, and call
+  updateFeedbackContent with an unknown reporterId; each fails or reports
+  wrongly before the fix and correctly after.
+  **Layman:** A few roadmap database calls can report success when nothing happened, or fail under contention. Making each check what it did avoids silent mistakes.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7264] **Pass the project IdFormat to planFrom in planPassText as run() does.**
+  Review type: Codebase.
+  Area: roadmap migrate (src/roadmapmigrateverb.cpp); problem type:
+  behaviour bug (ungraded lead).
+  Findings:
+  - LD614 — src/roadmapmigrateverb.cpp:1387 — planPassText calls planFrom
+    without the project IdFormat while run() passes it; header
+    (verb.h:310-313) promises the same row a re-import produces; holds only
+    if parseBulletLines ignores fmt on the pass-headings path (not read by
+    the reviewer) — fix: pass idFormatFor like run(), or prove the format is
+    ignored and say so
+  How to prove: A feature test with a pass-headings project that has a
+  non-default IdFormat shows planPassText rows differ from run() rows
+  before the fix and match after.
+  **Layman:** The migration preview may number items differently from the real migration if the project uses a custom id format. Passing the same setting makes the preview truthful.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7268] **Make the roadmap dialog blame regex accept "* " bullets so they get an Updated-ago date.**
+  Review type: Codebase.
+  Area: roadmap dialog (src/roadmapdialog.cpp); problem type: behaviour
+  bug (ungraded lead).
+  Findings:
+  - LD627 — src/roadmapdialog.cpp:1863 — blame regex ^- (in-progress
+    glyph) matches only "- " bullets; parser, card walk (:1670) and
+    block-end rule also accept "* ", so a "* " in-progress item gets no
+    Updated N ago date — fix: accept "* " (and share the bullet-start rule)
+  How to prove: A feature test with a "* " in-progress item and a git
+  blame: no date before the fix, a date after.
+  **Layman:** In-progress roadmap items written with an asterisk bullet never show how long ago they changed. Matching them like the rest of the code fixes it.
   Kind: fix.
   Source: full-review-2026-12-03.
 
