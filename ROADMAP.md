@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7891 -->
+<!-- ants-roadmap-id-high-water: ANTS=7892 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -74728,6 +74728,21 @@ fixes don't address. Roadmapped here as their own design tasks.
   Kind: fix.
   Source: self: session 416 (ANTS-7236) 2026-12-08.
 
+- 📋 [ANTS-7892] **Let roadmap_log create_section make a level-4 heading, so review batches can sit under a ### fold-in.**
+  The user asked (2026-12-09) that fixes worked in batches be filed as
+  "Batch N" sub-headings under the review heading. create_section takes
+  level 2 or 3 only, so this works when the fold-in is a ## (as the
+  2026-12-03 review is) but not under a ### fold-in inside a release
+  block (roadmap-format.md § 3.8), where a batch needs ####, which the
+  format allows as an optional subgroup.
+  How to prove: a feature test creates a level-4 section under a ###
+  section, moves an item into it with amend_field section, and the
+  render and a reload keep both.
+  **Layman:** Lets a batch of review fixes get its own small heading even when the review itself is a sub-heading.
+  Kind: enhancement.
+  Source: user-request-2026-12-09.
+  Lanes: roadmapstore.
+
 ### 🔬 Project Audit false-positive reduction (self-audit 2026-05-20)
 
 Ran the project's own `ants-audit` CLI against this repo (~300 findings,
@@ -104068,102 +104083,6 @@ keeps the reviewer's remedy, which is a claim to check before building.
 
 ### Bugs (2026-12-03 review)
 
-- 📋 [ANTS-7253] **Fix search bar theme restyle, triple-click selection and fold bar hiding in terminalwidget.**
-  Review type: Codebase.
-  Area: terminalwidget; problem type: behaviour bug.
-  Findings:
-  - F033/H01 + LD591 — src/terminalwidget.cpp:856-863 and 5133-5146 —
-    search bar stylesheet built in two diverged places; after a theme change
-    the toggle buttons lose their "on" style and baseStyle is stale so an
-    invalid pattern turns the box wrong — fix: build the search bar
-    stylesheet in one function used by both applyThemeColors and
-    showSearchBar
-  - LD592 — src/terminalwidget.cpp:4155 — second press of a triple-click
-    goes to mouseDoubleClickEvent which does not count it, so m_clickCount
-    reaches 2, not 3 — fix: count the double-click press so triple-click
-    selects the line
-  - LD593 — src/terminalwidget.cpp:1694 — fold bar says "N lines hidden"
-    but paintEvent/paintRow never check folded, so lines still draw — fix:
-    skip folded rows in paint, or fix the bar text
-  How to prove: a feature test per finding that fails first: theme change
-  with search bar open then check button style and invalid-pattern colour;
-  synthetic triple-click selects the line; folded region rows are not
-  painted.
-  **Layman:** A few mouse and display bugs: the search bar loses its look after a theme change, triple-click may not select a line, and a folded block still shows its lines.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7254] **Make amend_body, set_body and amend_headline match flip on store-served pass-headings: find store-only ids and guard concurrent edits.**
-  Review type: Codebase.
-  Area: roadmap_log amend ops (remotecontrol_roadmap_log.cpp); problem
-  type: behaviour bug.
-  Findings:
-  - F256/H09 + LD646 — src/remotecontrol_roadmap_log.cpp:3097 —
-    amend_body/set_body/amend_headline on a store-served pass-headings
-    roadmap refuse an id the store holds but the file lacks, while flip
-    (2004-2016) writes it — fix: route amend lookups through the same
-    store-first lookup as flip — related: ANTS-4627
-  - F261 + LD648 — src/remotecontrol_roadmap_log.cpp:2642 — set_body
-    (2673) and amend_headline (3283) store writes skip rlItemUnchanged, so
-    another session's edit can be overwritten with a wrong recorded "before"
-    — fix: run rlItemUnchanged on both writes; comment why where it is
-    omitted
-  How to prove: a feature test: store project, item changed by a second
-  writer between locate and write, shows amend_headline/set_body overwrite
-  it before the fix and refuse with item_changed after; a pass-headings
-  project with a store-only id shows amend_body bullet_not_found before
-  and success after.
-  **Layman:** Editing a roadmap item can refuse items that another command can edit, and can overwrite another session's change made a moment earlier. This makes the edit commands consistent and safe.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7255] **Make speclog follow loop-log pointers for every row shape and heading, and handle repeated Loop log headings.**
-  Review type: Codebase.
-  Area: speclog (speclog.cpp); problem type: behaviour bug (drifted shape
-  rules).
-  Findings:
-  - F379/H12 + LD684 + LD685 — src/speclog.cpp:709 — loopLogPointer keeps
-    its own list of row shapes: misses **label** — paragraph rows (a prose
-    link to one .md file is read as a pointer, row written to the wrong
-    file) and only searches "Cold-eyes loop log", not a plain ## Loop log
-    heading — fix: derive the shape tests from the same helpers
-    appendBulletRow/appendLoop use — related: ANTS-5963 (different
-    appendLoop defect)
-  - LD686 — src/speclog.cpp:654 — with two ## Loop log headings
-    findPlainLoopLogHeading returns -1 and createLoopLog opens a third log —
-    fix: refuse like the two Cold-eyes headings (ANTS-3651)
-  How to prove: A feature test with a paragraph-row log that links one .md
-  file, a spec with a plain Loop log pointer, and a spec with two Loop log
-  headings: each fails before and passes after.
-  **Layman:** When a spec keeps its log in another file, the tool sometimes writes to the wrong file or opens a stray third log. Fixing it keeps logs where they belong.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7256] **Fix shell resolution for non-absolute shells and the vtstream reset timing and paste-backlog claims.**
-  Review type: Codebase.
-  Area: ptyhandler, vtstream; problem type: behaviour bug.
-  Findings:
-  - F002 + LD583 — src/ptyhandler.cpp:408,416 — a configured non-absolute
-    shell (e.g. zsh) makes execle fail and the child _exit(127); the comment
-    claiming otherwise is false — fix: resolve a bare name through PATH
-    before execle (or reject it in Config) and correct the comment
-  - F010 + LD585 — src/vtstream.h:260 / src/vtstream.cpp:162 — a reset
-    owed because the parser was mid-sequence is fed after the whole next
-    read, so a prompt in that read can render dim; contradicts
-    ptyhandler.cpp:629-631 — fix: feed the owed reset when the parser
-    reaches ground, or state the real timing in the comment
-  - F011 + LD586 — src/vtstream.h:245 / src/vtstream.cpp:98 — a second
-    paste during one still being fed goes through queueBehindPaste and is
-    dropped past 4 MiB, despite "of any size" — fix: limit the claim to a
-    paste that starts the backlog, or lift the drop — related: ANTS-5815
-  How to prove: a feature test: configure shell "sh" and show the child
-  execs it (fails with 127 before); feed a mid-sequence reset then a
-  prompt read and check the dim state at the prompt; paste 5 MiB twice and
-  check the second is not silently dropped (or the comment says so).
-  **Layman:** Two small input bugs: a shell set as just a name such as zsh does not start, and a prompt can show dim after a reset arrives late. Fixing them makes tabs open and render as expected.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
 - 📋 [ANTS-7257] **Fix terminalgrid RIS cell-size reset, ECH wide-pair split and OSC 133 key length mismatch.**
   Review type: Codebase.
   Area: terminalgrid, osc133keyfile; problem type: behaviour bug.
@@ -123863,6 +123782,106 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: self-found-2026-12-03 (ANTS-7052 baseline).
   Lanes: perf.
+
+### Batch 1 — display, roadmap edit, spec log and shell bugs (2026-12-09)
+
+Worked together from the fix sections above; pushed as one batch.
+
+- 📋 [ANTS-7253] **Fix search bar theme restyle, triple-click selection and fold bar hiding in terminalwidget.**
+  Review type: Codebase.
+  Area: terminalwidget; problem type: behaviour bug.
+  Findings:
+  - F033/H01 + LD591 — src/terminalwidget.cpp:856-863 and 5133-5146 —
+    search bar stylesheet built in two diverged places; after a theme change
+    the toggle buttons lose their "on" style and baseStyle is stale so an
+    invalid pattern turns the box wrong — fix: build the search bar
+    stylesheet in one function used by both applyThemeColors and
+    showSearchBar
+  - LD592 — src/terminalwidget.cpp:4155 — second press of a triple-click
+    goes to mouseDoubleClickEvent which does not count it, so m_clickCount
+    reaches 2, not 3 — fix: count the double-click press so triple-click
+    selects the line
+  - LD593 — src/terminalwidget.cpp:1694 — fold bar says "N lines hidden"
+    but paintEvent/paintRow never check folded, so lines still draw — fix:
+    skip folded rows in paint, or fix the bar text
+  How to prove: a feature test per finding that fails first: theme change
+  with search bar open then check button style and invalid-pattern colour;
+  synthetic triple-click selects the line; folded region rows are not
+  painted.
+  **Layman:** A few mouse and display bugs: the search bar loses its look after a theme change, triple-click may not select a line, and a folded block still shows its lines.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7254] **Make amend_body, set_body and amend_headline match flip on store-served pass-headings: find store-only ids and guard concurrent edits.**
+  Review type: Codebase.
+  Area: roadmap_log amend ops (remotecontrol_roadmap_log.cpp); problem
+  type: behaviour bug.
+  Findings:
+  - F256/H09 + LD646 — src/remotecontrol_roadmap_log.cpp:3097 —
+    amend_body/set_body/amend_headline on a store-served pass-headings
+    roadmap refuse an id the store holds but the file lacks, while flip
+    (2004-2016) writes it — fix: route amend lookups through the same
+    store-first lookup as flip — related: ANTS-4627
+  - F261 + LD648 — src/remotecontrol_roadmap_log.cpp:2642 — set_body
+    (2673) and amend_headline (3283) store writes skip rlItemUnchanged, so
+    another session's edit can be overwritten with a wrong recorded "before"
+    — fix: run rlItemUnchanged on both writes; comment why where it is
+    omitted
+  How to prove: a feature test: store project, item changed by a second
+  writer between locate and write, shows amend_headline/set_body overwrite
+  it before the fix and refuse with item_changed after; a pass-headings
+  project with a store-only id shows amend_body bullet_not_found before
+  and success after.
+  **Layman:** Editing a roadmap item can refuse items that another command can edit, and can overwrite another session's change made a moment earlier. This makes the edit commands consistent and safe.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7255] **Make speclog follow loop-log pointers for every row shape and heading, and handle repeated Loop log headings.**
+  Review type: Codebase.
+  Area: speclog (speclog.cpp); problem type: behaviour bug (drifted shape
+  rules).
+  Findings:
+  - F379/H12 + LD684 + LD685 — src/speclog.cpp:709 — loopLogPointer keeps
+    its own list of row shapes: misses **label** — paragraph rows (a prose
+    link to one .md file is read as a pointer, row written to the wrong
+    file) and only searches "Cold-eyes loop log", not a plain ## Loop log
+    heading — fix: derive the shape tests from the same helpers
+    appendBulletRow/appendLoop use — related: ANTS-5963 (different
+    appendLoop defect)
+  - LD686 — src/speclog.cpp:654 — with two ## Loop log headings
+    findPlainLoopLogHeading returns -1 and createLoopLog opens a third log —
+    fix: refuse like the two Cold-eyes headings (ANTS-3651)
+  How to prove: A feature test with a paragraph-row log that links one .md
+  file, a spec with a plain Loop log pointer, and a spec with two Loop log
+  headings: each fails before and passes after.
+  **Layman:** When a spec keeps its log in another file, the tool sometimes writes to the wrong file or opens a stray third log. Fixing it keeps logs where they belong.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7256] **Fix shell resolution for non-absolute shells and the vtstream reset timing and paste-backlog claims.**
+  Review type: Codebase.
+  Area: ptyhandler, vtstream; problem type: behaviour bug.
+  Findings:
+  - F002 + LD583 — src/ptyhandler.cpp:408,416 — a configured non-absolute
+    shell (e.g. zsh) makes execle fail and the child _exit(127); the comment
+    claiming otherwise is false — fix: resolve a bare name through PATH
+    before execle (or reject it in Config) and correct the comment
+  - F010 + LD585 — src/vtstream.h:260 / src/vtstream.cpp:162 — a reset
+    owed because the parser was mid-sequence is fed after the whole next
+    read, so a prompt in that read can render dim; contradicts
+    ptyhandler.cpp:629-631 — fix: feed the owed reset when the parser
+    reaches ground, or state the real timing in the comment
+  - F011 + LD586 — src/vtstream.h:245 / src/vtstream.cpp:98 — a second
+    paste during one still being fed goes through queueBehindPaste and is
+    dropped past 4 MiB, despite "of any size" — fix: limit the claim to a
+    paste that starts the backlog, or lift the drop — related: ANTS-5815
+  How to prove: a feature test: configure shell "sh" and show the child
+  execs it (fails with 127 before); feed a mid-sequence reset then a
+  prompt read and check the dim state at the prompt; paste 5 MiB twice and
+  check the second is not silently dropped (or the comment says so).
+  **Layman:** Two small input bugs: a shell set as just a name such as zsh does not start, and a prompt can show dim after a reset arrives late. Fixing them makes tabs open and render as expected.
+  Kind: fix.
+  Source: full-review-2026-12-03.
 
 ## check-code whole-tree sweep fold-in (2026-09-01)
 
