@@ -31,6 +31,16 @@ int coloursIn(const QImage &img, QRect r) {
     return static_cast<int>(seen.size());
 }
 
+// Qt 6.3 added scene and global positions to QHoverEvent; 6.2 is the floor.
+void sendHover(QWidget *w, QEvent::Type type, QPointF at) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 3, 0)
+    QHoverEvent ev(type, at, w->mapToGlobal(at), QPointF(-1, -1));
+#else
+    QHoverEvent ev(type, at, QPointF(-1, -1));
+#endif
+    QApplication::sendEvent(w, &ev);
+}
+
 }  // namespace
 
 TEST(ListRowHoverText, Inv1SelectedRowUnderThePointerShowsItsText) {
@@ -45,10 +55,8 @@ TEST(ListRowHoverText, Inv1SelectedRowUnderThePointerShowsItsText) {
     vp->setAttribute(Qt::WA_Hover);
     const QRect row = list.visualItemRect(list.item(0));
     const QPointF at = row.center();
-    QHoverEvent enter(QEvent::HoverEnter, at, at, QPointF(-1, -1));
-    QApplication::sendEvent(vp, &enter);
-    QHoverEvent move(QEvent::HoverMove, at, at, QPointF(-1, -1));
-    QApplication::sendEvent(vp, &move);
+    sendHover(vp, QEvent::HoverEnter, at);
+    sendHover(vp, QEvent::HoverMove, at);
     QApplication::processEvents();
 
     const QImage img = vp->grab().toImage();
