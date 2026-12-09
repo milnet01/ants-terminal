@@ -370,6 +370,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **indie_review_dispatch says its directory walk also found no review lanes, and cold_eyes_partition reports the cleaned-up scope it actually used.** (ANTS-7277)
+
 - **workspace_search enclosing_symbol no longer credits a match in a very large file to the wrong function; past the outline limit it leaves the name off.** (ANTS-7276)
 
 - **task_priors recognises digit-led id prefixes, last_audit_summary reads narrow report markers as whole words and only real audit_run scopes, and spec_query gate_drift says when specs past its 500 cap went unchecked.** (ANTS-7275)

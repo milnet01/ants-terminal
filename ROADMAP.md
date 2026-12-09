@@ -124027,7 +124027,7 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7277] **Fix indie_review and cold_eyes_brief reply gaps: no_lanes message and scope echo.**
+- ✅ [ANTS-7277] **Fix indie_review and cold_eyes_brief reply gaps: no_lanes message and scope echo.**
   Review type: Codebase.
   Area: review and cold-eyes verbs (remotecontrol_review.cpp,
   remotecontrol_coldeyes.cpp); problem type: behaviour bug (reply
@@ -124043,6 +124043,8 @@ Worked together from the fix sections above; pushed as one batch.
   How to prove: feature tests: a repo with no module map and no source
   dirs, and scope " DOCS_ONLY "; each shows the old text/echo before and
   the corrected one after.
+  Shipped 2026-12-09 (05ea339d9). Both findings fixed, each with a test
+  seen red then green.
   **Layman:** Two review tools describe what they did slightly wrongly: one refusal omits that a folder scan also found nothing, and one echoes an input unclean. This makes the replies match what really ran.
   Kind: fix.
   Source: full-review-2026-12-03.
