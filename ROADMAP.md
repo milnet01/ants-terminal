@@ -123939,7 +123939,7 @@ Worked together from the fix sections above; pushed as one batch.
 
 ### Batch 6 — roadmap batch, state, workspace and review verb bugs (2026-12-09)
 
-- 📋 [ANTS-7274] **Fix roadmap batch and release defects: section_not_found for store errors, lower-cased delete_section ids, unmarked items moved, git stderr pipe stall.**
+- ✅ [ANTS-7274] **Fix roadmap batch and release defects: section_not_found for store errors, lower-cased delete_section ids, unmarked items moved, git stderr pipe stall.**
   Review type: Codebase.
   Area: roadmap batch and release verbs
   (remotecontrol_roadmap_log_batch.cpp, _release.cpp, _backfill.cpp);
@@ -123968,6 +123968,19 @@ Worked together from the fix sections above; pushed as one batch.
   on a mixed-case id, an unmarked item in an established section, and a
   fake git writing over a pipe buffer of stderr; each fails before and
   passes after.
+  Shipped 2026-12-09.
+  - F289 + LD660: fixed (part 1). retitle_section, bundle_row and
+    append_batch check findSection's error first (store_failed); a miss
+    uses rcSectionNotFound.
+  - LD661: fixed (part 1). delete_section item_ids carry stored ids.
+  - F303 + LD662: fixed (part 2, 91694b10b). One humanPlaced rule for the
+    release and no-evidence moves, as spec § 2.4 requires.
+  - F290 + LD659 + LD742 + LD743: not reproduced. A probe of rlRunGit's
+    loop against a fake git writing 1 MiB to stderr finished in 13 ms:
+    QProcess reads stderr into its own buffer while waitForReadyRead
+    waits, so git never blocks. Capping stdout would drop tag and log
+    evidence the op needs, and the backfill walk already consumes stdout
+    line by line. No change.
   **Layman:** Some roadmap batch operations report the wrong error, return lower-cased ids, or can stall on a git error because they never read git's error output. This corrects them.
   Kind: fix.
   Source: full-review-2026-12-03.

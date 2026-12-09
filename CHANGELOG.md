@@ -370,6 +370,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **roadmap_log reports a store failure during a section lookup as store_failed, delete_section names items by their real ids, and place_by_release leaves a hand-filed item out of the unknown section.** (ANTS-7274)
+
 - **Batch roadmap_log replies name the real roadmap file and give advice that can be followed** (ANTS-7902)
   flip_batch, append_batch, create_section and bundle_row report a lowercase
   `roadmap.md` as `roadmap.md`. A flip_batch locator that matches several
