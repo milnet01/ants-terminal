@@ -35,7 +35,8 @@ namespace {
 // `where` lands after "failed to resolve", e.g. " in the store".
 QJsonDocument rlNothingResolved(const QString &opName, bool annotateMode,
                                 const QJsonArray &skipped,
-                                const QString &format, const QString &where) {
+                                const QString &format, const QString &where,
+                                const QString &fileName) {
     QJsonObject out;
     out["ok"] = skipped.isEmpty();
     if (!skipped.isEmpty()) {
@@ -56,7 +57,7 @@ QJsonDocument rlNothingResolved(const QString &opName, bool annotateMode,
     }
     out["op"]            = opName;
     out["format"]        = format;
-    out["file"]          = QStringLiteral("ROADMAP.md");
+    out["file"]          = fileName;
     out["flipped"]       = QJsonArray();
     out["flipped_count"] = 0;
     rcSetAllRefusedSkipped(out, skipped);
@@ -162,11 +163,12 @@ struct FlipBatchTarget {
 // A locator that cannot be applied lands in skipped[] with its index, code and
 // error; the rest of the batch still applies.
 void rlSkipLocator(QJsonArray &skipped, int idx, const QString &code,
-                   const QString &err) {
+                   const QString &err, const QJsonArray &suggestions = {}) {
     QJsonObject s;
     s["locator_index"] = idx;
     s["code"]          = code;
     s["error"]         = err;
+    if (!suggestions.isEmpty()) s["suggestions"] = suggestions;
     skipped.append(s);
 }
 
@@ -281,7 +283,8 @@ QJsonDocument rlFlipBatchToStore(RoadmapStore &store, qint64 projectId,
         // items_rendered.
         return rlNothingResolved(opName, annotateMode, skipped,
                                  QStringLiteral("ants-v1"),
-                                 QStringLiteral(" in the store"));
+                                 QStringLiteral(" in the store"),
+                                 QFileInfo(roadmapPath).fileName());
     }
 
     // Sorted here rather than at the envelope so the write order is
@@ -404,7 +407,7 @@ QJsonDocument rlFlipBatchToStore(RoadmapStore &store, qint64 projectId,
     env["ok"]        = true;
     env["op"]        = opName;
     env["format"]    = QStringLiteral("ants-v1");
-    env["file"]      = QStringLiteral("ROADMAP.md");
+    env["file"]      = QFileInfo(roadmapPath).fileName();
     // ANTS-4470 — no batch-wide target status under annotate: each item
     // keeps its own, and a single value here could only be wrong. The
     // per-item `to_status` in `flipped[]` carries the truth.
@@ -859,9 +862,23 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
             continue;
         }
         if (!isRange && candFirstLines.size() > 1) {
-            skip(li, QStringLiteral("bullet_ambiguous"),
-                 QStringLiteral("locator matched %1 bullets — narrow with id")
-                     .arg(candFirstLines.size()));
+            // ANTS-7902 — the single-item ops' advice and suggestions[]
+            // (the first three matched bullets), from the set that matched.
+            QVector<int> idx;
+            QString advice;
+            QJsonArray suggestions;
+            const auto explain = [&](const auto &bullets) {
+                for (int i = 0; i < bullets.size(); ++i)
+                    if (candFirstLines.contains(bullets.at(i).firstLine)) idx.append(i);
+                advice = rlNarrowAdvice(rlMatchedOf(bullets, idx), locId,
+                                        locAnchor, locHeadline);
+                suggestions = rlFileSuggestions(bullets, idx, locId, locHeadline);
+            };
+            if (locViaV1) explain(vbs); else explain(gbs);
+            rlSkipLocator(skipped, li, QStringLiteral("bullet_ambiguous"),
+                QStringLiteral("locator matched %1 bullets — %2")
+                    .arg(candFirstLines.size()).arg(advice),
+                suggestions);
             continue;
         }
 
@@ -928,7 +945,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
         return rlNothingResolved(opName, annotateMode, skipped,
                                  isGfm ? QStringLiteral("gfm")
                                        : QStringLiteral("ants-v1"),
-                                 QString());
+                                 QString(), QFileInfo(roadmapPath).fileName());
 
     // ANTS-3809 § 2.2 — the store path: N × flip in ONE transaction. It sits
     // after phase 1 because § 2.4 requires every per-locator FORMAT refusal to
@@ -1088,7 +1105,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     out["op"]            = opName;
     out["format"]        = isGfm ? QStringLiteral("gfm")
                                  : QStringLiteral("ants-v1");
-    out["file"]          = QStringLiteral("ROADMAP.md");
+    out["file"]          = QFileInfo(roadmapPath).fileName();
     if (!annotateMode && !targetEmoji.isEmpty())   // ANTS-4470, ANTS-5358
         out["to_status"] = targetEmoji;
     out["write_path"]    = QStringLiteral("patch");      // ANTS-4464
@@ -1376,10 +1393,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
             env["code"]           = QStringLiteral("slug_collision");
             env["error"]          = QStringLiteral(
                 "roadmap_log: computed slug \"%1\" already exists in "
-                "ROADMAP.md (heading: \"%2\") — pick a different title. "
+                "%4 (heading: \"%2\") — pick a different title. "
                 "Slugs are roadmap-wide: to repeat a theme under another "
                 "release, suffix the release (\"%3 — 0.1.0\")")
-                .arg(newSlug, s.headingText, title);
+                .arg(newSlug, s.headingText, title,
+                     QFileInfo(roadmapPath).fileName());
             env["computed_slug"]  = newSlug;
             return QJsonDocument(env);
         }
@@ -1488,7 +1506,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
                             QStringLiteral("roadmap_log: section \"%1\" in %2 already "
                                            "carries version %3")
                                 .arg(s.slug,
-                                     s.sourcePath.value_or(QStringLiteral("ROADMAP.md")),
+                                     s.sourcePath.value_or(QFileInfo(roadmapPath).fileName()),
                                      titleVersion));
             }
 
@@ -1590,7 +1608,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
                     env[QStringLiteral("before_section")] = beforeSection;
                 env[QStringLiteral("placed_by_version")] = true;
             }
-            env[QStringLiteral("file")] = QStringLiteral("ROADMAP.md");
+            env[QStringLiteral("file")] = QFileInfo(roadmapPath).fileName();
             // No `line`: a store has no lines — ANTS-3793 INV-2's one declared
             // field difference — and the render, not this op, decides placement.
             // The render's own result is what a caller can act on, and under
@@ -1630,7 +1648,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
     out["ok"]   = true;
     out["op"]   = QStringLiteral("create_section");   // ANTS-6640 — as the store reply
     out["slug"] = newSlug;
-    out["file"] = QStringLiteral("ROADMAP.md");
+    out["file"] = QFileInfo(roadmapPath).fileName();
     out["line"] = insertAt + 1;                   // 1-based heading line
     if (placedByVersion) {                        // ANTS-5315 § 2.3a
         if (beforeSection.isEmpty()) out["after_section"]  = afterSection;
@@ -1900,7 +1918,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogBundleRow(const QJsonObject &req) {
 
             env[QStringLiteral("ok")]            = true;
             env[QStringLiteral("op")]            = QStringLiteral("bundle_row");
-            env[QStringLiteral("file")]          = QStringLiteral("ROADMAP.md");
+            env[QStringLiteral("file")]          = QFileInfo(roadmapPath).fileName();
             env[QStringLiteral("section")]       = section;
             env[QStringLiteral("row_index")]     = rowIndex;
             env[QStringLiteral("columns")]       = columns;
@@ -2081,7 +2099,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogBundleRow(const QJsonObject &req) {
     QJsonObject out;
     out["ok"]            = true;
     out["op"]            = QStringLiteral("bundle_row");   // ANTS-6640
-    out["file"]          = QStringLiteral("ROADMAP.md");
+    out["file"]          = QFileInfo(roadmapPath).fileName();
     out["section"]       = section;
     out["row_index"]     = rowIndex;
     out["columns"]       = createdTable ? header.size() : columns;
@@ -2456,7 +2474,7 @@ QJsonDocument rlAppendBatchToStore(AppendBatchPlan &p) {
     for (const Accepted &a : std::as_const(p.accepted)) ids.append(a.idStr);
     env[QStringLiteral("ok")]   = true;
     env[QStringLiteral("op")]   = QStringLiteral("append_batch");
-    env[QStringLiteral("file")] = QStringLiteral("ROADMAP.md");
+    env[QStringLiteral("file")] = QFileInfo(p.roadmapPath).fileName();
     // ANTS-4634 — `would_be_ids` on a preview, for the reason ANTS-4508
     // gives; see the singular path's note. The rename reached the file
     // write and not this one, which is the write every migrated project
@@ -3077,7 +3095,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         QJsonObject out;
         out["ok"]            = true;
         out["op"]            = QStringLiteral("append_batch");
-        out["file"]          = QStringLiteral("ROADMAP.md");
+        out["file"]          = QFileInfo(roadmapPath).fileName();
         out["ids"]           = QJsonArray();
         out["applied_count"] = 0;
         rcSetAllRefusedSkipped(out, skipped);
@@ -3172,7 +3190,7 @@ QJsonDocument RemoteControl::appendBatchToFile(AppendBatchPlan &p) {
         out["ok"]                = true;
         out["op"]                = QStringLiteral("append_batch");
         out["dry_run"]           = true;
-        out["file"]              = QStringLiteral("ROADMAP.md");
+        out["file"]              = QFileInfo(p.roadmapPath).fileName();
         out["would_be_ids"]      = ids;   // ANTS-4508 — not `ids`: a preview
                                           // must not read as a reservation
         out["lines"]             = emittedLines;
@@ -3204,7 +3222,7 @@ QJsonDocument RemoteControl::appendBatchToFile(AppendBatchPlan &p) {
     QJsonObject out;
     out["ok"]            = true;
     out["op"]            = QStringLiteral("append_batch");
-    out["file"]          = QStringLiteral("ROADMAP.md");
+    out["file"]          = QFileInfo(p.roadmapPath).fileName();
     out["ids"]           = ids;
     out["lines"]         = emittedLines;
     out["applied_count"] = p.accepted.size();

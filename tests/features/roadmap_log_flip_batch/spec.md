@@ -46,6 +46,13 @@ per-locator `note` and `no_anchor`.
   todo/open → planned, maybe/idea → considered), besides the canonical
   words and emoji. Words match in any letter case (ANTS-6287). Any other
   word is still `bad_status`.
+- **INV-10** (ANTS-7902) — A reply's `file` is the roadmap's real file
+  name: a project whose roadmap is `roadmap.md` is told `roadmap.md`, on a
+  write, a preview, and a batch where nothing resolved.
+- **INV-11** (ANTS-7902) — A locator matching several bullets is skipped
+  `bullet_ambiguous`. Its advice names only the locators that can still
+  tell them apart, never the one already used, and the row's
+  `suggestions[]` lists up to three of them.
 
 ## Test
 `tests/features/roadmap_log_flip_batch/` (label `features;fast`), driving

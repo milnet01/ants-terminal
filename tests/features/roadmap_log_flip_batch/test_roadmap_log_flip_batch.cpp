@@ -501,3 +501,54 @@ TEST(roadmap_log_flip_batch, SourceSurface) {
            "ANTS-2089: flip_batch echoes post_bullets under headline_only");
     EXPECT_EQ(0, expect_failures());
 }
+
+// ANTS-7902 — flip_batch replies name the roadmap file the project really
+// has: a lowercase roadmap.md is reported as roadmap.md, on a write, a
+// preview, and a batch where nothing resolved.
+TEST(roadmap_log_flip_batch, Ants7902RepliesNameTheRealFile) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(writeFile(QDir(tmp.path()).filePath(QStringLiteral("roadmap.md")), seedV1()));
+    RemoteControl rc(nullptr);
+
+    QJsonObject preview = batchReq(tmp.path(), QStringLiteral("shipped"),
+                                   QJsonArray{locId(QStringLiteral("ANTS-0042"))});
+    preview[QStringLiteral("dry_run")] = true;
+    const QJsonObject missing = batchReq(tmp.path(), QStringLiteral("shipped"),
+                                         QJsonArray{locId(QStringLiteral("ANTS-9999"))});
+    const QJsonObject write = batchReq(tmp.path(), QStringLiteral("shipped"),
+                                       QJsonArray{locId(QStringLiteral("ANTS-0042"))});
+    for (const QJsonObject &r : {preview, missing, write}) {
+        const QJsonObject resp = rc.cmdRoadmapLogFlipBatchForTest(r).object();
+        EXPECT_EQ(resp.value(QStringLiteral("file")).toString(), QStringLiteral("roadmap.md"))
+            << QJsonDocument(resp).toJson().toStdString();
+    }
+}
+
+// ANTS-7902 — an id that two bullets share is skipped as ambiguous with
+// advice that names only routes still open (not `id`, the locator used),
+// and the row carries the matched bullets as suggestions[].
+TEST(roadmap_log_flip_batch, Ants7902AmbiguousIdAdviceNamesOpenRoutes) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QByteArray seed = seedV1();
+    seed.replace("[ANTS-0043]", "[ANTS-0042]");
+    ASSERT_TRUE(writeFile(roadmapPath(tmp.path()), seed));
+    RemoteControl rc(nullptr);
+
+    const QJsonObject resp = rc.cmdRoadmapLogFlipBatchForTest(
+        batchReq(tmp.path(), QStringLiteral("shipped"),
+                 QJsonArray{locId(QStringLiteral("ANTS-0042")),
+                            locId(QStringLiteral("ANTS-0044"))})).object();
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(resp).toJson().toStdString();
+    const QJsonArray skipped = resp.value(QStringLiteral("skipped")).toArray();
+    ASSERT_EQ(skipped.size(), 1) << QJsonDocument(resp).toJson().toStdString();
+    const QJsonObject row = skipped.at(0).toObject();
+    EXPECT_EQ(row.value(QStringLiteral("code")).toString(), QStringLiteral("bullet_ambiguous"));
+    const std::string err = row.value(QStringLiteral("error")).toString().toStdString();
+    EXPECT_FALSE(contains(err, "narrow with id")) << err;
+    EXPECT_TRUE(contains(err, "`headline`")) << err;
+    EXPECT_EQ(row.value(QStringLiteral("suggestions")).toArray().size(), 2)
+        << QJsonDocument(row).toJson().toStdString();
+}

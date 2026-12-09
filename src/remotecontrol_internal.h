@@ -603,6 +603,25 @@ QJsonDocument rlAppendErr(const QString &code, const QString &message);
 QJsonDocument rlMatchErr(const QString &code, const QString &message, int matched);
 QJsonDocument rlMatchErr(const QString &code, const QString &message, int matched,
                          const QJsonArray &suggestions);
+// ANTS-4574, ANTS-7272 — an ambiguous match's advice names only the locators
+// that can still tell the matched bullets apart. The batch ops share it with
+// the single-item ops (ANTS-7902).
+struct RlMatched { QString id, anchor, headline; };
+QString rlNarrowAdvice(const QVector<RlMatched> &matched, const QString &locId,
+                       const QString &locAnchor, const QString &locHeadline);
+QVector<RlMatched> rlMatchedOf(const QVector<GfmBullet> &bullets,
+                               const QVector<int> &indices);
+QVector<RlMatched> rlMatchedOf(const QVector<AntsV1Bullet> &bullets,
+                               const QVector<int> &indices);
+// ANTS-6641 — up to three of the matches, else the nearest ids for an id
+// locator or the nearest headlines for a headline one.
+QJsonArray rlFileSuggestions(const QStringList &ids, const QStringList &heads,
+                             const QVector<int> &matches, const QString &locId,
+                             const QString &locHeadline);
+QJsonArray rlFileSuggestions(const QVector<GfmBullet> &bullets, const QVector<int> &matches,
+                             const QString &locId, const QString &locHeadline);
+QJsonArray rlFileSuggestions(const QVector<AntsV1Bullet> &bullets, const QVector<int> &matches,
+                             const QString &locId, const QString &locHeadline);
 // Write `text` over the roadmap at `path` in one QSaveFile commit. Empty on
 // success; otherwise the roadmap_write_failed message.
 QString rlAtomicWrite(const QString &path, const QString &text);

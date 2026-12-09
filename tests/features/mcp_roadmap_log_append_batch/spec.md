@@ -40,6 +40,9 @@ Part of **ANTS-1879**. Full design + invariants live in
   or below the file max is refused `id_taken` (single) / skipped
   `id_taken` (batch) rather than written as a duplicate. A counter
   already ahead of the file allocates normally with no reconcile flag.
+- **ANTS-7902** — a reply's `file` is the roadmap's real file name: a
+  project whose roadmap is `roadmap.md` is told `roadmap.md`, on a preview,
+  a write, and a batch where every bullet was skipped.
 
 ## Method
 

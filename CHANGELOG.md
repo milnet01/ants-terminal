@@ -370,6 +370,12 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Batch roadmap_log replies name the real roadmap file and give advice that can be followed** (ANTS-7902)
+  flip_batch, append_batch, create_section and bundle_row report a lowercase
+  `roadmap.md` as `roadmap.md`. A flip_batch locator that matches several
+  bullets names only the locators that can still tell them apart, and lists
+  up to three of them in `suggestions[]`.
+
 - **roadmap_query answers check_sync on every path and keeps its limits and separators consistent** (ANTS-7273)
   A roadmap_query list call that asks for check_sync now gets sync_checked even without caller_cwd. The sources rollup caps its limit at 500 rows, as the list path does. A pass section ending in a long rule such as "-----" closes the same way on the file and store routes. An append_batch dry run whose every bullet is refused still says dry_run:true.
 

@@ -876,3 +876,28 @@ TEST(McpRoadmapLogAppendBatch, Ants4969MarkdownCounterIsNotMarkedMirrored) {
     EXPECT_FALSE(out.contains("counter_mirrored"))
         << "on the markdown path the counter is the source, not a mirror";
 }
+
+// ANTS-7902 — append_batch replies name the roadmap file the project really
+// has: a lowercase roadmap.md is reported as roadmap.md, on a preview, a
+// write, and a batch where every bullet was skipped.
+TEST(McpRoadmapLogAppendBatch, Ants7902RepliesNameTheRealFile) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    {
+        QFile f(dir.path() + QStringLiteral("/roadmap.md"));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Text));
+        f.write(minimalRoadmap().toUtf8());
+    }
+    writeCounter(dir.path(), 9100);
+    RemoteControl rc(nullptr);
+
+    QJsonObject preview = baseReq(dir.path(), QJsonArray{bullet("One.")});
+    preview["dry_run"] = true;
+    const QJsonObject allSkipped = baseReq(dir.path(), QJsonArray{bullet("")});
+    const QJsonObject write = baseReq(dir.path(), QJsonArray{bullet("Two.")});
+    for (const QJsonObject &r : {preview, allSkipped, write}) {
+        const QJsonObject out = rc.cmdRoadmapLogAppendBatchForTest(r).object();
+        EXPECT_EQ(out["file"].toString(), QStringLiteral("roadmap.md"))
+            << QJsonDocument(out).toJson().toStdString();
+    }
+}

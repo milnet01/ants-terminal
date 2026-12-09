@@ -1830,12 +1830,12 @@ static QJsonDocument rlNoLocatorErr(const QString &op) {
                        "locator — `id`, `anchor`, or `headline`").arg(op));
 }
 
+namespace rcdetail {
+
 // ANTS-4574, ANTS-7272 — an ambiguous match's advice names only the locators
 // that can still tell the matched bullets apart, and says so when none can.
-struct RlMatched { QString id, anchor, headline; };
-
-static QString rlNarrowAdvice(const QVector<RlMatched> &matched, const QString &locId,
-                              const QString &locAnchor, const QString &locHeadline) {
+QString rlNarrowAdvice(const QVector<RlMatched> &matched, const QString &locId,
+                       const QString &locAnchor, const QString &locHeadline) {
     QSet<QString> ids, heads;
     bool anyAnchor = false, allIds = true;
     for (const RlMatched &b : matched) {
@@ -1858,8 +1858,8 @@ static QString rlNarrowAdvice(const QVector<RlMatched> &matched, const QString &
         .arg(routes.join(QStringLiteral(" or ")));
 }
 
-static QVector<RlMatched> rlMatchedOf(const QVector<GfmBullet> &bullets,
-                                      const QVector<int> &indices) {
+QVector<RlMatched> rlMatchedOf(const QVector<GfmBullet> &bullets,
+                               const QVector<int> &indices) {
     QVector<RlMatched> out;
     for (const int i : indices) {
         const GfmBullet &b = bullets.at(i);
@@ -1868,8 +1868,8 @@ static QVector<RlMatched> rlMatchedOf(const QVector<GfmBullet> &bullets,
     return out;
 }
 
-static QVector<RlMatched> rlMatchedOf(const QVector<AntsV1Bullet> &bullets,
-                                      const QVector<int> &indices) {
+QVector<RlMatched> rlMatchedOf(const QVector<AntsV1Bullet> &bullets,
+                               const QVector<int> &indices) {
     QVector<RlMatched> out;
     for (const int i : indices) {
         const AntsV1Bullet &b = bullets.at(i);
@@ -1877,6 +1877,50 @@ static QVector<RlMatched> rlMatchedOf(const QVector<AntsV1Bullet> &bullets,
     }
     return out;
 }
+
+// ANTS-6641 — flip's suggestions, for a file locate that missed or matched
+// several: up to three of the matches, else the nearest ids for an id locator
+// or the nearest headlines for a headline one.
+QJsonArray rlFileSuggestions(const QStringList &ids, const QStringList &heads,
+                             const QVector<int> &matches, const QString &locId,
+                             const QString &locHeadline) {
+    QVector<int> pick = matches.mid(0, 3);
+    if (matches.isEmpty()) {
+        if (!locId.isEmpty())            pick = rcRankIdsBySharedPrefix(ids, locId, 3);
+        else if (!locHeadline.isEmpty()) pick = rcRankHeadlines(heads, locHeadline, 3);
+    }
+    QJsonArray out;
+    for (const int idx : std::as_const(pick)) {
+        QJsonObject s;
+        s["headline"] = heads.at(idx);
+        if (!ids.at(idx).isEmpty()) s["id"] = ids.at(idx);
+        out.append(s);
+    }
+    return out;
+}
+
+// The same, read off the walked bullets (ANTS-7902).
+QJsonArray rlFileSuggestions(const QVector<GfmBullet> &bullets, const QVector<int> &matches,
+                             const QString &locId, const QString &locHeadline) {
+    QStringList ids, heads;
+    for (const GfmBullet &b : bullets) {
+        ids << b.boldId;
+        heads << rcGfmCanonicalHeadline(b.headline);
+    }
+    return rlFileSuggestions(ids, heads, matches, locId, locHeadline);
+}
+
+QJsonArray rlFileSuggestions(const QVector<AntsV1Bullet> &bullets, const QVector<int> &matches,
+                             const QString &locId, const QString &locHeadline) {
+    QStringList ids, heads;
+    for (const AntsV1Bullet &b : bullets) {
+        ids << b.id;
+        heads << b.headline;
+    }
+    return rlFileSuggestions(ids, heads, matches, locId, locHeadline);
+}
+
+}  // namespace rcdetail
 
 QJsonDocument RemoteControl::cmdRoadmapLogFlip(const QJsonObject &req) {
     // ANTS-1717 — annotate mode shares this handler. annotate appends
@@ -2858,27 +2902,6 @@ struct RlFileLocate {
     QString format;
 };
 
-// ANTS-6641 — flip's suggestions, for a file locate that missed or matched
-// several: up to three of the matches, else the nearest ids for an id locator
-// or the nearest headlines for a headline one.
-QJsonArray rlFileSuggestions(const QStringList &ids, const QStringList &heads,
-                             const QVector<int> &matches, const QString &locId,
-                             const QString &locHeadline) {
-    QVector<int> pick = matches.mid(0, 3);
-    if (matches.isEmpty()) {
-        if (!locId.isEmpty())            pick = rcRankIdsBySharedPrefix(ids, locId, 3);
-        else if (!locHeadline.isEmpty()) pick = rcRankHeadlines(heads, locHeadline, 3);
-    }
-    QJsonArray out;
-    for (const int idx : std::as_const(pick)) {
-        QJsonObject s;
-        s["headline"] = heads.at(idx);
-        if (!ids.at(idx).isEmpty()) s["id"] = ids.at(idx);
-        out.append(s);
-    }
-    return out;
-}
-
 // Returns the refusal envelope, or fills `out`. `bigEnough` is the file size
 // past kRoadmapMinParseableSize, below which the ants-v1 walk is not tried.
 std::optional<QJsonDocument> rlLocateInFile(
@@ -2942,11 +2965,6 @@ std::optional<QJsonDocument> rlLocateInFile(
                 vm = rlAntsV1Matches(v1, locId, locHeadline);
             }
             if (vm.size() != 1) {
-                QStringList ids, heads;
-                for (const GfmBullet &b : bullets) {
-                    ids << b.boldId;
-                    heads << rcGfmCanonicalHeadline(b.headline);
-                }
                 return rlMatchErr(m.isEmpty()
                         ? QStringLiteral("bullet_not_found")
                         : QStringLiteral("bullet_ambiguous"),
@@ -2958,7 +2976,7 @@ std::optional<QJsonDocument> rlLocateInFile(
                             .arg(m.size())
                             .arg(rlNarrowAdvice(rlMatchedOf(bullets, m), locId,
                                                 locAnchor, locHeadline)),
-                    m.size(), rlFileSuggestions(ids, heads, m, locId, locHeadline));
+                    m.size(), rlFileSuggestions(bullets, m, locId, locHeadline));
             }
             const AntsV1Bullet &t = v1.at(vm.first());
             if (t.insideFenced) {
@@ -2989,11 +3007,6 @@ std::optional<QJsonDocument> rlLocateInFile(
         }
         const QVector<int> m = rlAntsV1Matches(v1, locId, locHeadline);
         if (m.size() != 1) {
-            QStringList ids, heads;
-            for (const AntsV1Bullet &b : v1) {
-                ids << b.id;
-                heads << b.headline;
-            }
             return rlMatchErr(m.isEmpty()
                     ? QStringLiteral("bullet_not_found")
                     : QStringLiteral("bullet_ambiguous"),
@@ -3005,7 +3018,7 @@ std::optional<QJsonDocument> rlLocateInFile(
                         .arg(m.size())
                         .arg(rlNarrowAdvice(rlMatchedOf(v1, m), locId, locAnchor,
                                             locHeadline)),
-                m.size(), rlFileSuggestions(ids, heads, m, locId, locHeadline));
+                m.size(), rlFileSuggestions(v1, m, locId, locHeadline));
         }
         const AntsV1Bullet &t = v1.at(m.first());
         if (t.insideFenced) {
