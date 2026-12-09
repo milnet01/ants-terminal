@@ -6,6 +6,7 @@
 #include "remotecontrol.h"
 #include "terminalaccessible.h"  // ANTS-1078 — screen-reader factory
 #include "dialogshowtracer.h"
+#include "diewithparent.h"   // ANTS-7890 — an --e2e instance stops with its launcher
 #include "roadmapexport.h"
 #include "roadmapstore.h"
 #include "terminalgrid.h"  // ANTS-3792 — ensureUtf8CType
@@ -484,6 +485,10 @@ int main(int argc, char *argv[]) {
     if (remoteCli.requested(parser)) return remoteCli.run(parser);
     bool quakeMode = parser.isSet(quakeOpt);
     const bool e2eMode = parser.isSet(e2eOpt);
+    // ANTS-7890 — a killed harness run skips its EXIT trap, so a throwaway
+    // --e2e instance must not outlive the process that launched it.
+    if (e2eMode && !ants::dieWithParent())
+        return 0;
 
     // Application icon (taskbar, window manager, dialogs)
     QIcon appIcon = QIcon::fromTheme("ants-terminal");

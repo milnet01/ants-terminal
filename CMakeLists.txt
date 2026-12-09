@@ -4512,6 +4512,8 @@ if(ANTS_TESTS)
                 tests/features/remote_control_select_window/test_remote_control_select_window.cpp
                 tests/features/remote_control_set_title/test_remote_control_set_title.cpp
                 tests/features/remote_control_get_text/test_remote_control_get_text.cpp
+                # ANTS-7890 — an --e2e instance stops with its launcher.
+                tests/features/e2e_parent_death/test_e2e_parent_death.cpp
                 tests/features/remote_control_launch/test_remote_control_launch.cpp
                 tests/features/local_subagent_framework/test_local_subagent_framework.cpp
                 tests/features/flatpak_host_shell/test_flatpak_host_shell.cpp
