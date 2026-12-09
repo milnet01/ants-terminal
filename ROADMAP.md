@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7904 -->
+<!-- ants-roadmap-id-high-water: ANTS=7906 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -104365,7 +104365,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7298] **Remove false positives from comment_claims, cited_not_shipped, doc_lint and the cppcheck sweep.**
+- ✅ [ANTS-7298] **Remove false positives from comment_claims, cited_not_shipped, doc_lint and the cppcheck sweep.**
   Review type: Codebase.
   Area: src/ (comment_claims, ledger lint, doc_lint) and project cppcheck
   config; problem type: behaviour bug (false positives).
@@ -104392,6 +104392,22 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: ants-mcpd --call on fixtures: example ids and the
   ANTS-0.7.52 case produce no finding; doc_lint with an exclude skips the
   badutf8 fixture; a cppcheck run shows 0 danglingTempReference findings.
+  Shipped 2026-12-09 in e076507fa, 1738d960e, e184e9584 and 23b862ed4.
+  - MCP-11: comment_claims reads a version (ANTS-0.7.52) as no id, takes
+    ticket prefixes and floors from items at the left margin, skips ids
+    below the floor, and reports a repeat on one line once: 27 false
+    unknown_ticket rows on this tree went to 0.
+  - MCP-10 / LQ3-4: the ANTS-7009 CHANGELOG entry no longer names an
+    example id; the release lint reports no cited_not_shipped row.
+  - MCP-15: doc_lint gains exclude (path globs) and max_doc_bytes (to
+    64 MiB). tests/ with */fixtures/* excluded: 56 left out, the two
+    badutf8 check_failed errors gone; ROADMAP.md now lints.
+  - MCP-20: the CI cppcheck step suppresses danglingTempReference (16 of
+    16 hits were range-for over a temporary's data member) and leaves out
+    tests/audit_fixtures/. The check-code skill's own sweep scope is
+    ~/.claude's, not this repo's.
+  Tests: CommentClaims.Ants7298ExampleIdsAreNotClaims,
+  DocLintVerb.Ants7298ExcludeAndMaxDocBytes.
   **Layman:** Several code and document checkers report many things that are not real problems, which wastes review time. They should ignore example text, fixtures and known false alarms.
   Kind: fix.
   Source: full-review-2026-12-03.
@@ -104727,6 +104743,29 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Folding a command hides its output but leaves blank lines where it was; this would close that gap.
   Kind: ux.
   Source: self: session 417 (ANTS-7253) 2026-12-09.
+
+- 📋 [ANTS-7905] **The rendered ROADMAP.md fails doc_integrity: broken links, dead anchors, heading-sequence and list-count findings.**
+  Found while shipping ANTS-7298, which let doc_lint read a document past
+  2 MiB. doc_lint path:"ROADMAP.md" max_doc_bytes:33554432
+  checks:["doc_integrity"] reported 5 broken_link, 15 dead_anchor,
+  8 heading_sequence and 3 list_count (2026-12-09). Each comes from an item
+  body in the store or from the renderer; decide which per finding.
+  How to prove: the same call reports 0 findings, or each one left is a
+  recorded decision.
+  **Layman:** The roadmap page has some broken links and odd heading levels. A checker can now read the whole page, so each problem can be fixed.
+  Kind: doc-fix.
+  Source: in-session-2026-12-09.
+
+- 📋 [ANTS-7906] **comment_claims reports its own syntax example, see dir/file, in commentclaims.h as a dead reference.**
+  Left after ANTS-7298: comment_claims over src, tests, tools and docs
+  reports one finding, src/commentclaims.h line 33, quote see dir/file,
+  kind dead_reference. The comment documents the "see" syntax; it is not a
+  reference.
+  How to prove: comment_claims over src reports no row for commentclaims.h,
+  and a fixture comment naming a missing file after "see" still does.
+  **Layman:** A code checker flags an example inside its own instructions as a broken reference.
+  Kind: fix.
+  Source: in-session-2026-12-09.
 
 ### Speed and memory (2026-12-03 review)
 

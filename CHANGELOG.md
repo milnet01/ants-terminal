@@ -370,6 +370,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **comment_claims no longer reports example ids, versions or repeats as unknown tickets; doc_lint can exclude paths and raise its per-document size cap; the CI cppcheck step leaves out audit fixtures.** (ANTS-7298)
+
 - **roadmap_query matches a long search pattern whole, and query_headline_only:true searches item titles without their bodies.** (ANTS-7297)
 
 - **Review Changes names the work in progress from a CHANGELOG whose file name git quotes, and reads every odd file name with one shared parser.** (ANTS-7294)
