@@ -382,6 +382,13 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Roadmap and changelog tools fit parallel helpers and take release tags.** (ANTS-7306)
+  `roadmap_query` now allows 480 calls a minute, so several helpers
+  working on one project no longer run out. `changelog_query`'s release
+  check takes a release tag such as `v0.7.115` as its start. The
+  `roadmap_log` description now says up front that an open item needs a
+  plain-language summary line.
+
 - **The roadmap cheatsheet test stops cleanly when a table cell is missing, and three helper tools pass their linters on the cited lines** (ANTS-7303)
 
 - **Claude's helper hooks let a heredoc mention ROADMAP.md, and drift checks in two projects run side by side** (ANTS-7302)

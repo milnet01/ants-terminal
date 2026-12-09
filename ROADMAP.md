@@ -104605,7 +104605,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7306] **Fix roadmap and changelog verb limits: shared rate cap, tag in changelog_query since, Layman requirement in append description.**
+- ✅ [ANTS-7306] **Fix roadmap and changelog verb limits: shared rate cap, tag in changelog_query since, Layman requirement in append description.**
   Review type: Codebase.
   Area: src/ (roadmap_query rate limit, changelog_query, roadmap_log
   descriptor); problem type: behaviour bug.
@@ -104620,6 +104620,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: ants-mcpd --call: since:"v0.7.115" succeeds; the
   descriptor text names layman and a source-scrape test pins it; the
   rate-limit test shows 7 helpers within budget.
+  Shipped in fbe164370: roadmap_query in a SharedLookup tier (480/min);
+  changelog_query since takes a release tag; roadmap_log wire
+  description names the layman requirement.
   **Layman:** A few roadmap and changelog tool details trip up users: a shared request cap is hit by parallel helpers, one option rejects release tags, and a required field is not mentioned up front.
   Kind: fix.
   Source: full-review-2026-12-03.
