@@ -88,6 +88,9 @@ thread and still re-read `ROADMAP.md` from disk after ANTS-4414 moved the
   shows. A blank line followed by column-0 text, a new bullet or EOF still
   ends the block, and nothing after it counts.
 
+- **INV-7** (ANTS-7268). A `* 🚧 [ID]` bullet is dated like a `- 🚧 [ID]`
+  one: the parser and the card walk accept both bullet marks.
+
 ## Scope
 
 In scope: `RoadmapDialog::lastTouchFromBlame()`,
@@ -121,4 +124,5 @@ INV-1 through INV-4 are expected to **fail** against the code as of
 ANTS-5047's filing — that is the point of this contract. INV-5 is expected
 to pass unchanged; it is a regression guard for the fix, not a lock on the
 defect. INV-6 was added for ANTS-5607 and failed against the code as of
-that filing, on its second-paragraph case.
+that filing, on its second-paragraph case. INV-7 failed against the code
+as of ANTS-7268's filing.

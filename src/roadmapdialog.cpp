@@ -1853,14 +1853,14 @@ RoadmapDialog::lastTouchFromBlame(const QByteArray &blameOut) {
     mdLines.removeFirst();
     lineAuthorTime.removeFirst();
 
-    // Walk the text, identify each `- 🚧 [ANTS-NNNN]` bullet,
+    // Walk the text, identify each `- 🚧 [ANTS-NNNN]` or `* 🚧` bullet (ANTS-7268),
     // take MAX over its block (the bullet line + every 2-space-indented
     // continuation line until next-bullet or EOF). A blank line ends the
     // block only when the next non-blank line is not indented — the body
     // rule of RoadmapParse::collectBulletBody (ANTS-5607). See spec § 3.b.2.
     // ANTS-1660 — match any project-ID prefix, not just ANTS-.
     static const QRegularExpression rxInProgress(
-        QStringLiteral("^- 🚧 \\[(") + RoadmapParse::idTokenPattern() +
+        QStringLiteral("^[-*] 🚧 \\[(") + RoadmapParse::idTokenPattern() +
         QStringLiteral(")\\]"));
     for (int i = 0; i < mdLines.size(); ++i) {
         const QString line = QString::fromUtf8(mdLines.at(i));

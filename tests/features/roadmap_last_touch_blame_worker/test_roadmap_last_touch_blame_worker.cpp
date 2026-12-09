@@ -325,3 +325,23 @@ TEST(RoadmapLastTouchBlameWorker, Inv6BlankLineBeforeUnindentedTextEndsBlock) {
         << "a trailing blank line at EOF ends the block without changing "
            "the date";
 }
+
+// INV-7 (ANTS-7268) — a `* ` bullet is a bullet to the parser and the card
+// walk, so a `* 🚧 [ID]` item gets its date like a `- ` one.
+TEST(RoadmapLastTouchBlameWorker, Inv7AsteriskBulletGetsADate) {
+    QByteArray blame;
+    blame += blameRecord(1, 1000, "## Now");
+    blame += blameRecord(2, 1000, "");
+    blame += blameRecord(3, 2000,
+        "* \xF0\x9F\x9A\xA7 [ANTS-6101] **An asterisk bullet.**");
+    blame += blameRecord(4, 7000, "  Kind: fix.");
+    blame += blameRecord(5, 1000, "");
+    blame += blameRecord(6, 3000,
+        "- \xF0\x9F\x9A\xA7 [ANTS-6102] **A dash bullet after it.**");
+
+    const auto out = RoadmapDialog::lastTouchFromBlame(blame);
+
+    EXPECT_EQ(out.value(QStringLiteral("ANTS-6101")), 7000)
+        << "a `* ` in-progress bullet must be dated from its own block";
+    EXPECT_EQ(out.value(QStringLiteral("ANTS-6102")), 3000);
+}

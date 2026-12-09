@@ -159,7 +159,7 @@ Key decisions:
    to ROADMAP size.
 
 3. **Per-bullet aggregate = MAX over the bullet's block.** Walk
-   the markdown, identify each `- 🚧 [ANTS-NNNN]` bullet line,
+   the markdown, identify each `- 🚧 [ANTS-NNNN]` or `* 🚧` bullet line,
    then walk forward through indented continuation lines (start
    with `  `) until a top-level bullet (`- ` / `* ` at column 0)
    OR EOF OR a blank line whose next non-blank line is not
