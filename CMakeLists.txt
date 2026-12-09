@@ -2584,6 +2584,8 @@ if(ANTS_TESTS)
                 tests/features/window_cell_size/test_window_cell_size.cpp
                 # ANTS-7300 — the find bar keeps every row in view.
                 tests/features/find_bar_clears_grid/test_find_bar_clears_grid.cpp
+                # ANTS-7301 — a selected list row keeps its text under the pointer.
+                tests/features/list_row_hover_text/test_list_row_hover_text.cpp
                 # ANTS-3456 — a window drag re-sizes the grid once it settles.
                 tests/features/resize_reflow_coalesced/test_resize_reflow_coalesced.cpp
                 # ANTS-3464 — output redraws only the rows it changed.

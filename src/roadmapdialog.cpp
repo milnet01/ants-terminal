@@ -1077,10 +1077,15 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         RoadmapIndex::buildIndex(markdownText);   // ANTS-5213, as above
     const QHash<QString, SectionCounts> rolledCounts =
         RoadmapIndex::rollupCounts(sectionIndex, countsBySection);
-    // ANTS-6960 — the title's per-status totals: the flat (not rolled-up)
-    // tallies, so each shown item counts once, under this tab's filters.
-    SectionCounts totals;
-    for (const SectionCounts &c : std::as_const(countsBySection)) totals += c;
+    // ANTS-6960 — each level-1 heading's per-status totals: the flat (not
+    // rolled-up) tallies, so each shown item counts once, under this tab's
+    // filters. ANTS-7301 — only the items under that heading, up to the
+    // next one. Its row is written before its sections are walked, so it
+    // holds a placeholder that the loop's end fills in.
+    QVector<SectionCounts> titleTotals;
+    const auto totalsPlaceholder = [](qsizetype i) {
+        return QStringLiteral("\x01rm-totals-%1\x01").arg(i);
+    };
 
     // ANTS-1694 — surface duplicate [PROJ-NNNN] IDs the MCP already
     // flags (roadmap_query's rcComputeDuplicateIds). A collision is
@@ -1596,15 +1601,14 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         if (level == 1) {
             // File title (large heading), on every tab, followed by the
             // per-status totals in the count columns' order (ANTS-6960).
-            QString totalsText;
-            for (size_t s = 0; s < kStatusRows; ++s)
-                totalsText += QStringLiteral("&nbsp;&nbsp;&nbsp;%1&nbsp;%2")
-                                  .arg(QString::fromUtf8(kFilterRows[s].glyph))
-                                  .arg(totals.byStatus[s]);
+            // The first one also counts the bullets above any section.
+            titleTotals.append(titleTotals.isEmpty()
+                                   ? countsBySection.value(QString())
+                                   : SectionCounts{});
             emitFullRow(QStringLiteral("<a name=\"%1\"></a>").arg(anchor)
                         + QStringLiteral("<h1>") + applyInline(hText)
                         + QStringLiteral("<span class=\"rm-totals\">%1</span>")
-                              .arg(totalsText)
+                              .arg(totalsPlaceholder(titleTotals.size() - 1))
                         + QStringLiteral("</h1>"));
             continue;
         }
@@ -1615,6 +1619,7 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
             const QString slug = walkSlugAt < walkSlugs.size()
                 ? walkSlugs.at(walkSlugAt++)
                 : uniqueSlug(seenSlugs, hText);
+            if (!titleTotals.isEmpty()) titleTotals.last() += countsBySection.value(slug);
             if (level == 2 &&
                 hText.compare(QStringLiteral("Table of Contents"),
                               Qt::CaseInsensitive) == 0) {
@@ -1696,6 +1701,14 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
 
     if (tableOpen) html += QStringLiteral("</table>");
     html += QStringLiteral("</body></html>");
+    for (qsizetype i = 0; i < titleTotals.size(); ++i) {
+        QString totalsText;
+        for (size_t s = 0; s < kStatusRows; ++s)
+            totalsText += QStringLiteral("&nbsp;&nbsp;&nbsp;%1&nbsp;%2")
+                              .arg(QString::fromUtf8(kFilterRows[s].glyph))
+                              .arg(titleTotals.at(i).byStatus[s]);
+        html.replace(totalsPlaceholder(i), totalsText);
+    }
     return html;
 }
 

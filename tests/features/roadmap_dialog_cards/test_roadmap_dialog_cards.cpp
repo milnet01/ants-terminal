@@ -1447,3 +1447,37 @@ TEST(RoadmapDialogCards, Ants6960TitleTotalsFollowTheFilter) {
     EXPECT_EQ(totals(all & ~RD::ShowDone).toStdString(),
               "✅ 0 🚧 0 📋 1 💭 0 🚫 0");
 }
+
+// ANTS-7301 — each level-1 heading's totals count only the items under it,
+// up to the next level-1 heading: an archive heading shows its own items.
+TEST(RoadmapDialogCards, Ants7301EachTitleCountsItsOwnItems) {
+    const QString md = QStringLiteral(
+        "# Sample Roadmap\n\n"
+        "- 📋 [ANTS-1299] **Unsectioned.** Body.\n\n"
+        "## Current\n\n"
+        "- 📋 [ANTS-1300] **Planned one.** Body.\n\n"
+        "# 0.6.x archive\n\n"
+        "## Old\n\n"
+        "### Older\n\n"
+        "- ✅ [ANTS-1100] **Shipped one.** Body.\n\n"
+        "# 0.5.x archive\n\n"
+        "## Oldest\n\n"
+        "- 🚫 [ANTS-1050] **Dropped one.** Body.\n");
+    using RD = RoadmapDialog;
+    const unsigned all = RD::ShowDone | RD::ShowPlanned | RD::ShowInProgress
+                       | RD::ShowConsidered | RD::ShowDropped;
+    RD::CardRenderOptions opts;
+    const QString html = RD::renderCardsHtml(
+        md, all, {}, QStringLiteral("default"), RD::SortOrder::Document,
+        QString(), {}, opts);
+    QStringList seen;
+    auto it = QRegularExpression(QStringLiteral(
+        "<span class=\"rm-totals\">(.*?)</span>")).globalMatch(html);
+    while (it.hasNext())
+        seen << it.next().captured(1).replace(QStringLiteral("&nbsp;"),
+                                              QStringLiteral(" ")).simplified();
+    ASSERT_EQ(seen.size(), 3) << html.toStdString();
+    EXPECT_EQ(seen.at(0).toStdString(), "✅ 0 🚧 0 📋 2 💭 0 🚫 0");
+    EXPECT_EQ(seen.at(1).toStdString(), "✅ 1 🚧 0 📋 0 💭 0 🚫 0");
+    EXPECT_EQ(seen.at(2).toStdString(), "✅ 0 🚧 0 📋 0 💭 0 🚫 1");
+}

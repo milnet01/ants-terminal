@@ -209,6 +209,11 @@ QString buildAppStylesheet(const Theme &theme) {
         "  alternate-background-color: %2; outline: none; }"
         "QListWidget::item:hover, QTreeWidget::item:hover, QTableWidget::item:hover"
         "  { background: %2; }"
+        // ANTS-7301 — after the hover rule, so a selected row under the
+        // pointer keeps the selection colours; the hover background is the
+        // selection's text colour.
+        "QListWidget::item:selected, QTreeWidget::item:selected,"
+        "  QTableWidget::item:selected { background: %5; color: %2; }"
         "QHeaderView::section { background-color: %2; color: %3;"
         "  border: 1px solid %4; padding: 4px 8px; }"
         "QScrollBar:vertical { background-color: %2; width: 12px; margin: 0; border: none; }"
