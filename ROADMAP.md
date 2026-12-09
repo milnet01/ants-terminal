@@ -104576,7 +104576,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7305] **Fix caps and field names in function_sizes, test_audit_partition, dependency_inventory and session_cost.**
+- ✅ [ANTS-7305] **Fix caps and field names in function_sizes, test_audit_partition, dependency_inventory and session_cost.**
   Review type: Codebase.
   Area: src/ (Ants MCP analysis verbs); problem type: behaviour bug.
   Findings:
@@ -104595,6 +104595,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: ants-mcpd --call: each case fails before (missing rows,
   unmatched fields) and returns the new data after, checked against a
   fixture project.
+  Shipped: MCP-13 per_path (6861649ea), MCP-14 script globs, 96 KiB
+  chunks, retired dimensions off the default (1b9c274b0), MCP-16
+  vendored, Flatpak and FetchContent rows (f01f8e19b). MCP-17 n/a:
+  session_cost has no token_totals or context_peak_tokens keys; its
+  fields_available lists totals and context, which carry that data
+  (checked 2026-12-09).
   **Layman:** Four analysis tools have limits or gaps that make large reviews awkward: results cut by a global cap, tests missed, third-party pins not read, and two field names refused.
   Kind: fix.
   Source: full-review-2026-12-03.

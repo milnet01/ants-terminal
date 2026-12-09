@@ -62,6 +62,13 @@ for security-relevant changes.
 
 ### Changed
 
+- **Analysis tools for large reviews: function_sizes ranks per path, test_audit_partition lists test scripts in fuller chunks, and dependency_inventory reports vendored, Flatpak and FetchContent pins** (ANTS-7305)
+  function_sizes takes per_path:true to give each listed path its own top
+  list. test_audit_partition now lists shell and Python tests in a CMake
+  project, packs up to 96 KiB per chunk, and leaves the two retired review
+  dimensions out by default. dependency_inventory adds vendored, flatpak_source
+  and fetchcontent rows. ants-mcpd clients pick these up on their next reconnect.
+
 - **The trace verb reads code with tree-sitter 0.27.2 and newer C#, Scala and CMake grammars** (ANTS-7304)
   The C# grammar moves to v0.24.0, Scala to v0.26.14 and CMake to v0.7.6.
   The Ruby grammar stays on a commit past its last release, and its pin now
