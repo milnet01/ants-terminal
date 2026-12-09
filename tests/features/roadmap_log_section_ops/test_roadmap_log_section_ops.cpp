@@ -11,6 +11,7 @@
 #include "roadmapmigrate.h"
 #include "roadmapmigrateload.h"
 #include "roadmapstore.h"
+#include "../../_support/roadmapstoreaccess.h"
 
 #include <gtest/gtest.h>
 
@@ -21,6 +22,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSqlError>
+#include <QSqlQuery>
 #include <QString>
 #include <QStringLiteral>
 #include <QTemporaryDir>
@@ -234,6 +237,9 @@ TEST(RoadmapLogSectionOps, DeleteRefusedWhileAnItemIsFiled) {
         rc.cmdRoadmapLogDeleteSectionForTest(sectionReq(fx.root, QStringLiteral("work"))).object();
     EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("section_not_empty"));
     EXPECT_EQ(resp.value(QStringLiteral("item_ids")).toArray().size(), 1);
+    // ANTS-7274 — the stored id, not its lower-cased fold.
+    EXPECT_EQ(resp.value(QStringLiteral("item_ids")).toArray().at(0).toString(),
+              QStringLiteral("DEMO-0007"));
     EXPECT_EQ(readAll(roadmapPath(fx.root)), before);
 }
 
@@ -357,4 +363,53 @@ TEST(RoadmapLogSectionOps, CreateSectionStepsPastAnotherFilesSection) {
     const std::string md = readAll(roadmapPath(fx.root)).toStdString();
     EXPECT_LT(at(md, "### Child"), at(md, "## Added"))
         << "the new section stopped at the other file's section and adopted Child";
+}
+
+// ANTS-7274 — a failed section lookup is a store failure, not a missing
+// section. Told section_not_found, a caller hunts for a typo in a slug that is
+// right. Each of these ops looks the section up by slug.
+TEST(RoadmapLogSectionOps, SectionLookupStoreErrorIsStoreFailed) {
+    Fx fx; ASSERT_TRUE(fx.ok());
+    {
+        auto store = openStore(RoadmapStore::Access::Bulk);
+        ASSERT_TRUE(store);
+        QSqlQuery q(RoadmapStoreTestAccess::db(*store));
+        ASSERT_TRUE(q.exec(QStringLiteral("ALTER TABLE section RENAME TO section_gone")))
+            << q.lastError().text().toStdString();
+    }
+    RemoteControl rc(nullptr);
+    auto expectStoreFailed = [](const char *op, const QJsonObject &resp) {
+        EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("store_failed"))
+            << op << ": " << QJsonDocument(resp).toJson().toStdString();
+    };
+
+    QJsonObject retitle = sectionReq(fx.root, QStringLiteral("work"));
+    retitle[QStringLiteral("title")] = QStringLiteral("Renamed");
+    expectStoreFailed("retitle_section",
+                      rc.cmdRoadmapLogRetitleSectionForTest(retitle).object());
+
+    QJsonObject row = sectionReq(fx.root, QStringLiteral("work"));
+    row[QStringLiteral("op")]    = QStringLiteral("bundle_row");
+    row[QStringLiteral("cells")] = QJsonArray{QStringLiteral("a"), QStringLiteral("b")};
+    expectStoreFailed("bundle_row", rc.cmdRoadmapLogBundleRowForTest(row).object());
+
+    QJsonObject bullet;
+    bullet[QStringLiteral("headline")] = QStringLiteral("A new item.");
+    bullet[QStringLiteral("status")]   = QStringLiteral("planned");
+    bullet[QStringLiteral("kind")]     = QStringLiteral("implement");
+    bullet[QStringLiteral("source")]   = QStringLiteral("test");
+    QJsonObject batch = sectionReq(fx.root, QStringLiteral("work"));
+    batch[QStringLiteral("op")]      = QStringLiteral("append_batch");
+    batch[QStringLiteral("bullets")] = QJsonArray{bullet};
+    expectStoreFailed("append_batch", rc.cmdRoadmapLogAppendBatchForTest(batch).object());
+
+    // A bullet naming its own section takes a separate lookup.
+    QJsonObject own = bullet;
+    own[QStringLiteral("section")] = QStringLiteral("later");
+    QJsonObject perBullet;
+    perBullet[QStringLiteral("caller_cwd")] = fx.root;
+    perBullet[QStringLiteral("op")]         = QStringLiteral("append_batch");
+    perBullet[QStringLiteral("bullets")]    = QJsonArray{own};
+    expectStoreFailed("append_batch per-bullet section",
+                      rc.cmdRoadmapLogAppendBatchForTest(perBullet).object());
 }

@@ -1672,6 +1672,27 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
     return QJsonDocument(out);
 }
 
+namespace {
+
+// The section_not_found refusal, with ranked slug candidates.
+QJsonDocument rcSectionNotFound(RoadmapStore &store, qint64 projectId,
+                                const QString &slug) {
+    QJsonObject env = rlErr(QStringLiteral("section_not_found"),
+        QStringLiteral("roadmap_log: section \"%1\" is not in the store")
+            .arg(slug)).object();
+    if (const auto sections = store.listSectionsOrdered(projectId)) {
+        QStringList slugs;
+        for (const RoadmapStore::SectionRow &sr : *sections)
+            if (!sr.slug.isEmpty()) slugs << sr.slug;
+        env[QStringLiteral("candidates")] = QJsonArray::fromStringList(
+            ReadRegion::rankSectionCandidates(slug, slugs));
+        env[QStringLiteral("sections_total")] = int(slugs.size());
+    }
+    return QJsonDocument(env);
+}
+
+}  // namespace
+
 // ANTS-1691 — test seam for the bundle_row path (m_main-independent).
 QJsonDocument RemoteControl::cmdRoadmapLogBundleRowForTest(
         const QJsonObject &req) {
@@ -1784,10 +1805,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogBundleRow(const QJsonObject &req) {
             const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
 
             const auto sectionId = store.findSection(projectId, section, &seamErr);
-            if (!sectionId)
-                return rlErr(QStringLiteral("section_not_found"),
-                    QStringLiteral("roadmap_log: section \"%1\" is not in the "
-                                   "roadmap store").arg(section));
+            if (!sectionId && !seamErr.isEmpty())
+                return rlErr(QStringLiteral("store_failed"), seamErr);
+            if (!sectionId) return rcSectionNotFound(store, projectId, section);
             const auto elements = store.listElements(*sectionId, &seamErr);
             if (!elements)
                 return rlErr(QStringLiteral("store_failed"), seamErr);
@@ -2766,10 +2786,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         QString seamErr;
         const auto sid = writeTarget->store->findSection(
             writeTarget->projectId, section, &seamErr);
+        if (!sid && !seamErr.isEmpty())
+            return rlErr(QStringLiteral("store_failed"), seamErr);
         if (!sid)
-            return rlErr(QStringLiteral("section_not_found"),
-                QStringLiteral("roadmap_log: section \"%1\" is not in the "
-                               "roadmap store").arg(section));
+            return rcSectionNotFound(*writeTarget->store, writeTarget->projectId,
+                                     section);
         const auto elements = writeTarget->store->listElements(*sid, &seamErr);
         if (!elements)
             return rlErr(QStringLiteral("store_failed"), seamErr);
@@ -2955,10 +2976,14 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
             QString seamErr;
             const auto sid = writeTarget->store->findSection(
                 writeTarget->projectId, bulletSection, &seamErr);
+            if (!sid && !seamErr.isEmpty())
+                return rlErr(QStringLiteral("store_failed"), seamErr);
             if (!sid) {
-                skip(QStringLiteral("section_not_found"),
-                     QStringLiteral("section \"%1\" is not in the roadmap store")
-                         .arg(bulletSection));
+                QJsonObject row = rcSectionNotFound(*writeTarget->store,
+                    writeTarget->projectId, bulletSection).object();
+                row.remove(QStringLiteral("ok"));
+                row["bullet_index"] = i;
+                skipped.append(row);
                 continue;
             }
             const auto elements = writeTarget->store->listElements(*sid, &seamErr);
@@ -3257,27 +3282,6 @@ QJsonDocument RemoteControl::cmdRoadmapLogRetitleSectionForTest(
         const QJsonObject &req) {
     return cmdRoadmapLogRetitleSection(req);
 }
-
-namespace {
-
-// The section_not_found refusal, with ranked slug candidates.
-QJsonDocument rcSectionNotFound(RoadmapStore &store, qint64 projectId,
-                                const QString &slug) {
-    QJsonObject env = rlErr(QStringLiteral("section_not_found"),
-        QStringLiteral("roadmap_log: section \"%1\" is not in the store")
-            .arg(slug)).object();
-    if (const auto sections = store.listSectionsOrdered(projectId)) {
-        QStringList slugs;
-        for (const RoadmapStore::SectionRow &sr : *sections)
-            if (!sr.slug.isEmpty()) slugs << sr.slug;
-        env[QStringLiteral("candidates")] = QJsonArray::fromStringList(
-            ReadRegion::rankSectionCandidates(slug, slugs));
-        env[QStringLiteral("sections_total")] = int(slugs.size());
-    }
-    return QJsonDocument(env);
-}
-
-}  // namespace
 
 std::optional<RemoteControl::RoadmapWriteTarget>
 RemoteControl::roadmapSectionOpTarget(const QJsonObject &req,
@@ -3767,10 +3771,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogRetitleSection(const QJsonObject &req)
 
     QString err;
     const auto sectionId = store.findSection(projectId, sectionSlug, &err);
-    if (!sectionId)
-        return rlErr(QStringLiteral("section_not_found"),
-            QStringLiteral("roadmap_log: section \"%1\" is not in the store")
-                .arg(sectionSlug));
+    if (!sectionId && !err.isEmpty())
+        return rlErr(QStringLiteral("store_failed"), err);
+    if (!sectionId) return rcSectionNotFound(store, projectId, sectionSlug);
     const auto row = store.readSection(*sectionId, &err);
     if (!row)
         return rlErr(QStringLiteral("store_failed"), err);
@@ -4215,7 +4218,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogDeleteSection(const QJsonObject &req) 
     QJsonArray removed;
     for (const RoadmapStore::ElementRow &e : *elements) {
         if (e.kind == QLatin1String("item")) {
-            items << e.itemIdFold;
+            // The stored id: itemIdFold is lower-cased.
+            const auto item = store.readItem(e.itemPk, &err);
+            if (!item)
+                return rlErr(QStringLiteral("store_failed"), err);
+            items << item->id;
             continue;
         }
         QJsonObject o;

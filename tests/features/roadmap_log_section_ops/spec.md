@@ -7,7 +7,8 @@
 and the reply returns them as `removed_intro` and `removed_elements`.
 
 **INV-2 — it refuses while the section files an item.** The code is
-`section_not_empty`, `item_ids` names the items, and nothing is written.
+`section_not_empty`, `item_ids` names the items by their stored ids, and
+nothing is written.
 
 **INV-3 — it refuses a section with subsections.** The code is
 `section_has_subsections`.
@@ -21,6 +22,10 @@ their section.
 **INV-5 — a move that would change nesting is refused.** Putting a section
 before a deeper one, or next to a section inside itself, refuses
 `bad_args` and writes nothing. So does passing both anchors.
+
+**INV-6 — a store failure is not a missing section.** When the store
+fails while `retitle_section`, `bundle_row` or `append_batch` looks a
+section up by slug, the code is `store_failed`, not `section_not_found`.
 
 INV-3, INV-4 and `create_section` find a section's subsections in its own
 file only. A section stored in another file is skipped, not a stop: it
@@ -46,3 +51,5 @@ store and drives the two `*ForTest` seams.
 - **ANTS-6951:** a section from another file between a section and its
   subsections ended the subtree, so delete missed the subsections, a move
   left them behind, and a new section adopted them.
+- **ANTS-7274:** `item_ids` came back lower-cased, and a store failure in
+  a section lookup read `section_not_found`.
