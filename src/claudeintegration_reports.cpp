@@ -19,8 +19,11 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     t["description"] = QStringLiteral(
                         "List what a project pins, each row with file and line: action "
                         "(repo, ref, version_comment), local_action, docker_action, "
-                        "runner, container (image, tag, digest) and runtime (name, "
-                        "version). Reads tracked files and asks no network, so it never "
+                        "runner, container (image, tag, digest), runtime (name, "
+                        "version), vendored (a third_party MANIFEST.json pin: name, repo, "
+                        "tag, commit, pin_reason), fetchcontent (name, repo or url, tag, "
+                        "hash) and flatpak_source (module, type, url, tag, commit, "
+                        "sha256). Reads tracked files and asks no network, so it never "
                         "says what is latest. A runtime with no version source says "
                         "no_authoritative_source; a value holding $ is unresolved. Read "
                         "skipped[] and not_covered[]. caller_cwd Required.");
@@ -30,7 +33,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "sources: .nvmrc, .node-version, .python-version, .ruby-version, "
                         ".tool-versions, rust-toolchain(.toml), go.mod, requires-python, "
                         "rust-version, engines.node, a workflow's *-version: and, in "
-                        "CMakeLists.txt, cmake_minimum_required and a Qt find_package. "
+                        "CMakeLists.txt, cmake_minimum_required and a Qt find_package; a "
+                        "YAML Flatpak manifest's runtime-version (ANTS-7305). "
                         "A version file counts at the project root only.");
                     QJsonObject schema;
                     schema["type"] = "object";

@@ -231,6 +231,107 @@ TEST(McpDependencyInventory, Ants6637CMakeListsIsReadOnce) {
     EXPECT_EQ(ofKind(env, "runtime").size(), 2) << dump(env);
 }
 
+// ANTS-7305 (MCP-16) — a vendored folder's MANIFEST.json says what each copy
+// is pinned to; its sources still draw no row.
+TEST(McpDependencyInventory, Ants7305VendoredManifestPins) {
+    Project p;
+    p.add("third_party/g/MANIFEST.json",
+          "{\n"
+          "  \"runtime\": {\n"
+          "    \"name\": \"tree-sitter\",\n"
+          "    \"repo\": \"https://github.com/tree-sitter/tree-sitter\",\n"
+          "    \"tag\": \"v0.27.2\",\n"
+          "    \"commit\": \"3fb7be49\"\n"
+          "  },\n"
+          "  \"grammars\": [\n"
+          "    {\"lang\": \"c\", \"repo\": \"https://github.com/tree-sitter/tree-sitter-c\",\n"
+          "     \"tag\": \"v0.24.2\", \"commit\": \"b780e47f\"},\n"
+          "    {\"lang\": \"ruby\", \"repo\": \"https://github.com/tree-sitter/tree-sitter-ruby\",\n"
+          "     \"commit\": \"ad907a69\", \"pin_reason\": \"past v0.23.1 for a fix\"}\n"
+          "  ]\n"
+          "}\n");
+    p.add("third_party/g/c/src/parser.c", "int x;\n");
+    const QJsonObject env = p.run();
+    const auto rows = ofKind(env, "vendored");
+    ASSERT_EQ(rows.size(), 3) << dump(env);
+    EXPECT_EQ(str(rows[0], "name"), "tree-sitter");
+    EXPECT_EQ(str(rows[0], "tag"), "v0.27.2");
+    EXPECT_EQ(str(rows[0], "commit"), "3fb7be49");
+    EXPECT_EQ(str(rows[0], "file"), "third_party/g/MANIFEST.json");
+    EXPECT_EQ(rows[0].value("line").toInt(), 6);
+    EXPECT_EQ(str(rows[1], "name"), "c");
+    EXPECT_EQ(str(rows[1], "repo"), "https://github.com/tree-sitter/tree-sitter-c");
+    EXPECT_EQ(rows[1].value("line").toInt(), 10);
+    EXPECT_EQ(str(rows[2], "name"), "ruby");
+    EXPECT_FALSE(rows[2].contains("tag")) << dump(rows[2]);
+    EXPECT_EQ(str(rows[2], "pin_reason"), "past v0.23.1 for a fix");
+    EXPECT_EQ(env.value("rows").toArray().size(), 3) << "the vendored source draws no row";
+}
+
+// ANTS-7305 (MCP-16) — a Flatpak manifest's runtime and each module source.
+// A YAML file that is no Flatpak manifest draws nothing.
+TEST(McpDependencyInventory, Ants7305FlatpakManifestSources) {
+    Project p;
+    p.add("packaging/flatpak/a.b.C.yml",
+          "app-id: a.b.C\n"
+          "runtime: org.kde.Platform\n"
+          "runtime-version: '6.9'\n"
+          "modules:\n"
+          "  - name: lua\n"
+          "    sources:\n"
+          "      - type: archive\n"
+          "        url: https://www.lua.org/ftp/lua-5.4.9.tar.gz\n"
+          "        sha256: 2335b6c5\n"
+          "  - name: lib\n"
+          "    sources:\n"
+          "      - type: git\n"
+          "        url: https://example.org/lib.git\n"
+          "        tag: v1.2\n"
+          "        commit: abc123\n"
+          "      - type: dir\n"
+          "        path: ..\n");
+    p.add("config.yaml", "url: https://example.org/x.tar.gz\nmodules:\n  - type: archive\n");
+    const QJsonObject env = p.run();
+    const auto rt = ofKind(env, "runtime");
+    ASSERT_EQ(rt.size(), 1) << dump(env);
+    EXPECT_EQ(str(rt[0], "name"), "org.kde.Platform");
+    EXPECT_EQ(str(rt[0], "version"), "6.9");
+    EXPECT_EQ(rt[0].value("line").toInt(), 3);
+    const auto src = ofKind(env, "flatpak_source");
+    ASSERT_EQ(src.size(), 2) << dump(env);
+    EXPECT_EQ(str(src[0], "module"), "lua");
+    EXPECT_EQ(str(src[0], "type"), "archive");
+    EXPECT_EQ(str(src[0], "url"), "https://www.lua.org/ftp/lua-5.4.9.tar.gz");
+    EXPECT_EQ(str(src[0], "sha256"), "2335b6c5");
+    EXPECT_EQ(src[0].value("line").toInt(), 7);
+    EXPECT_EQ(str(src[1], "module"), "lib");
+    EXPECT_EQ(str(src[1], "tag"), "v1.2");
+    EXPECT_EQ(str(src[1], "commit"), "abc123");
+    EXPECT_EQ(str(src[1], "file"), "packaging/flatpak/a.b.C.yml");
+}
+
+// ANTS-7305 (MCP-16) — CMake's FetchContent_Declare names what it fetches.
+TEST(McpDependencyInventory, Ants7305FetchContentPins) {
+    Project p;
+    p.add("CMakeLists.txt",
+          "cmake_minimum_required(VERSION 3.21)\n"
+          "FetchContent_Declare(googletest\n"
+          "    GIT_REPOSITORY https://github.com/google/googletest.git\n"
+          "    GIT_TAG        v1.18.0)\n"
+          "FetchContent_Declare(zlib URL https://example.org/z.tar.gz URL_HASH SHA256=abc)\n");
+    const QJsonObject env = p.run();
+    const auto rows = ofKind(env, "fetchcontent");
+    ASSERT_EQ(rows.size(), 2) << dump(env);
+    EXPECT_EQ(str(rows[0], "name"), "googletest");
+    EXPECT_EQ(str(rows[0], "repo"), "https://github.com/google/googletest.git");
+    EXPECT_EQ(str(rows[0], "tag"), "v1.18.0");
+    EXPECT_EQ(rows[0].value("line").toInt(), 2);
+    EXPECT_EQ(str(rows[1], "name"), "zlib");
+    EXPECT_EQ(str(rows[1], "url"), "https://example.org/z.tar.gz");
+    EXPECT_EQ(str(rows[1], "hash"), "SHA256=abc");
+    EXPECT_EQ(env.value("files_read").toInt(), 1) << dump(env);
+}
+
 // ANTS-7278 — a workflow file is one CiWorkflows::files() lists: directly in
 // .github/workflows, so a file in a subfolder is not read here either.
 TEST(McpDependencyInventory, Ants7278WorkflowFilesAreCiWorkflowsFiles) {

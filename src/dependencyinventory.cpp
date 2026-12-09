@@ -10,6 +10,8 @@
 #include <QRegularExpression>
 #include <QSet>
 
+#include <algorithm>
+
 namespace DependencyInventory {
 namespace {
 
@@ -229,6 +231,8 @@ void scanPackageJson(const QString &root, const QString &rel, Inventory *inv) {
     addRuntime(inv, QStringLiteral("node"), node, rel, at);
 }
 
+void scanFetchContent(const QStringList &lines, const QString &rel, Inventory *inv);
+
 void scanRuntimeFile(const QString &root, const QString &rel, const QString &base, Inventory *inv) {
     if (base == QLatin1String(".nvmrc") || base == QLatin1String(".node-version"))
         scanFirstLine(root, rel, QStringLiteral("node"), inv);
@@ -257,6 +261,135 @@ void scanRuntimeFile(const QString &root, const QString &rel, const QString &bas
                        QStringLiteral("cmake"), inv);
         matchFirstLine(lines, rel, R"(^\s*find_package\s*\(\s*Qt[56]\s+([0-9.]+))",
                        QStringLiteral("qt"), inv);
+        scanFetchContent(lines, rel, inv);
+    }
+}
+
+// ANTS-7305 — the first line holding both `"key"` and `"value"`, else 0.
+int jsonLineOf(const QStringList &lines, const QString &key, const QString &value) {
+    const QString k = QLatin1Char('"') + key + QLatin1Char('"');
+    const QString v = QLatin1Char('"') + value + QLatin1Char('"');
+    for (int i = 0; i < lines.size(); ++i)
+        if (lines[i].contains(k) && lines[i].contains(v)) return i + 1;
+    return 0;
+}
+
+// ANTS-7305 — a vendored folder's MANIFEST.json: each object carrying `repo`, at
+// the top level or in a top-level array, is one copied dependency. Rows follow
+// the file's order.
+void scanVendorManifest(const QString &root, const QString &rel, Inventory *inv) {
+    const QStringList lines = readLines(root, rel, inv);
+    const QJsonObject doc =
+        QJsonDocument::fromJson(lines.join(QLatin1Char('\n')).toUtf8()).object();
+    QList<QJsonObject> pins;
+    for (const QJsonValue &v : doc) {
+        if (v.isObject()) pins.append(v.toObject());
+        else
+            for (const QJsonValue &e : v.toArray()) pins.append(e.toObject());
+    }
+    QList<QJsonObject> rows;
+    for (const QJsonObject &o : std::as_const(pins)) {
+        const QString repo = o.value(QStringLiteral("repo")).toString();
+        if (repo.isEmpty()) continue;
+        const QString commit = o.value(QStringLiteral("commit")).toString();
+        QJsonObject row = baseRow("vendored", rel,
+            commit.isEmpty() ? jsonLineOf(lines, QStringLiteral("repo"), repo)
+                             : jsonLineOf(lines, QStringLiteral("commit"), commit));
+        row[QStringLiteral("name")] =
+            o.value(QStringLiteral("name")).toString(o.value(QStringLiteral("lang")).toString());
+        row[QStringLiteral("repo")] = repo;
+        for (const char *k : {"tag", "commit", "pin_reason"}) {
+            const QString val = o.value(QLatin1String(k)).toString();
+            if (!val.isEmpty()) row[QLatin1String(k)] = val;
+        }
+        rows.append(row);
+    }
+    std::stable_sort(rows.begin(), rows.end(), [](const QJsonObject &a, const QJsonObject &b) {
+        return a.value(QStringLiteral("line")).toInt() < b.value(QStringLiteral("line")).toInt();
+    });
+    for (const QJsonObject &row : std::as_const(rows)) inv->rows.append(row);
+}
+
+// ANTS-7305 — a Flatpak manifest in YAML: a top-level `app-id:` or `id:` and
+// `modules:`. Its runtime-version is a runtime row; each archive, git or file
+// source is a flatpak_source row naming its module.
+void scanFlatpakManifest(const QStringList &lines, const QString &rel, Inventory *inv) {
+    bool hasId = false, hasModules = false;
+    for (const QString &l : lines) {
+        if (l.startsWith(QLatin1String("app-id:")) || l.startsWith(QLatin1String("id:"))) hasId = true;
+        if (l.startsWith(QLatin1String("modules:"))) hasModules = true;
+    }
+    if (!hasId || !hasModules) return;
+    static const QRegularExpression keyRe(QStringLiteral(R"(^( *)(- +)?([A-Za-z0-9_-]+):\s*(.*)$)"));
+    static const QStringList sourceKeys = {QStringLiteral("url"), QStringLiteral("tag"),
+        QStringLiteral("commit"), QStringLiteral("branch"), QStringLiteral("sha256")};
+    QString runtime, version, module;
+    int versionLine = 0;
+    QJsonObject src;
+    int srcColumn = -1;   // where the current source's keys start
+    const auto flush = [&] {
+        if (!src.isEmpty()) inv->rows.append(src);
+        src = QJsonObject();
+        srcColumn = -1;
+    };
+    for (int i = 0; i < lines.size(); ++i) {
+        const auto m = keyRe.match(withoutComment(lines[i]));
+        if (!m.hasMatch()) continue;
+        const bool item = !m.captured(2).isEmpty();
+        const int column = m.capturedLength(1) + m.capturedLength(2);
+        const QString key = m.captured(3);
+        const QString value = unquoted(m.captured(4));
+        if (srcColumn >= 0 && (column < srcColumn || (column == srcColumn && item))) flush();
+        if (column == 0 && key == QLatin1String("runtime")) {
+            runtime = value;
+        } else if (column == 0 && key == QLatin1String("runtime-version")) {
+            version = value;
+            versionLine = i + 1;
+        } else if (item && key == QLatin1String("name")) {
+            module = value;
+        } else if (item && key == QLatin1String("type")
+                   && (value == QLatin1String("archive") || value == QLatin1String("git")
+                       || value == QLatin1String("file"))) {
+            src = baseRow("flatpak_source", rel, i + 1);
+            src[QStringLiteral("module")] = module;
+            src[QStringLiteral("type")] = value;
+            srcColumn = column;
+        } else if (srcColumn == column && sourceKeys.contains(key)) {
+            src[key] = value;
+        }
+    }
+    flush();
+    if (!version.isEmpty())
+        addRuntime(inv, runtime.isEmpty() ? QStringLiteral("flatpak-runtime") : runtime,
+                   version, rel, versionLine);
+}
+
+// ANTS-7305 — FetchContent_Declare(<name> ...): its repository or URL, tag and hash.
+void scanFetchContent(const QStringList &lines, const QString &rel, Inventory *inv) {
+    static const QRegularExpression declRe(
+        QStringLiteral(R"(\bFetchContent_Declare\s*\(\s*([A-Za-z0-9_.+-]+))"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression space(QStringLiteral(R"(\s+)"));
+    static const QList<QPair<QString, QString>> keys = {
+        {QStringLiteral("GIT_REPOSITORY"), QStringLiteral("repo")},
+        {QStringLiteral("GIT_TAG"), QStringLiteral("tag")},
+        {QStringLiteral("URL"), QStringLiteral("url")},
+        {QStringLiteral("URL_HASH"), QStringLiteral("hash")},
+    };
+    for (int i = 0; i < lines.size(); ++i) {
+        const auto m = declRe.match(withoutComment(lines[i]));
+        if (!m.hasMatch()) continue;
+        QString body = withoutComment(lines[i]).mid(m.capturedEnd());
+        for (int j = i + 1; !body.contains(QLatin1Char(')')) && j < lines.size(); ++j)
+            body += QLatin1Char(' ') + withoutComment(lines[j]);
+        body = body.left(body.indexOf(QLatin1Char(')')));
+        const QStringList words = body.split(space, Qt::SkipEmptyParts);
+        QJsonObject row = baseRow("fetchcontent", rel, i + 1);
+        row[QStringLiteral("name")] = m.captured(1);
+        for (int k = 0; k + 1 < words.size(); ++k)
+            for (const auto &[word, field] : keys)
+                if (words[k] == word) row[field] = unquoted(words[k + 1]);
+        inv->rows.append(row);
     }
 }
 
@@ -297,7 +430,8 @@ QJsonObject run(const QString &root, const QStringList &trackedFiles) {
     out[QStringLiteral("not_covered")] = QJsonArray{
         QStringLiteral("library manifests and lock files: audit_run's scanners read those"),
         QStringLiteral("an image or version named in a script or Makefile"),
-        QStringLiteral("third_party/, vendor/ and node_modules/"),
+        QStringLiteral("third_party/, vendor/ and node_modules/, beyond a MANIFEST.json there"),
+        QStringLiteral("a Flatpak manifest written as JSON"),
     };
     if (trackedFiles.isEmpty()) {
         out[QStringLiteral("rows")] = QJsonArray();
@@ -313,12 +447,17 @@ QJsonObject run(const QString &root, const QStringList &trackedFiles) {
         QStringLiteral(R"(^(?:Dockerfile|Containerfile)(?:\..+)?$|\.(?:Dockerfile|Containerfile)$)"),
         QRegularExpression::CaseInsensitiveOption);
     for (const QString &path : trackedFiles) {
-        if (isVendored(path)) continue;
         const QString base = path.section(QLatin1Char('/'), -1);
+        if (isVendored(path)) {
+            if (base == QLatin1String("MANIFEST.json")) scanVendorManifest(root, path, &inv);
+            continue;
+        }
         if (CiWorkflows::isWorkflowFile(path))
             scanWorkflow(root, path, &inv);
         else if (dockerRe.match(base).hasMatch())
             scanDockerfile(root, path, &inv);
+        else if (base.endsWith(QLatin1String(".yml")) || base.endsWith(QLatin1String(".yaml")))
+            scanFlatpakManifest(readLines(root, path, &inv), path, &inv);
         else if (!path.contains(QLatin1Char('/')) || base == QLatin1String("CMakeLists.txt"))
             scanRuntimeFile(root, path, base, &inv);
     }
