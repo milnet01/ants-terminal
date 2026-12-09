@@ -578,6 +578,7 @@ PeerUsage readPeerSnapshots(const QString &dir, bool claimDead,
             QString why;
             if (!readSnapshotFile(claimed, &tools, &bytes, &why)) {
                 QFile::rename(claimed, orphan);
+                all.skipped.append(name + QStringLiteral(": ") + why);  // ANTS-7287
                 continue;
             }
             addSnapshotTo(all, stem, tools, bytes);
@@ -596,29 +597,41 @@ PeerUsage readPeerSnapshots(const QString &dir, bool claimDead,
             all.skipped.append(name + QStringLiteral(": ") + why);
             continue;
         }
-        addSnapshotTo(all, stem, tools, bytes);
-        if (!claimDead || !dead || !heldLocks) continue;
-
-        const QString lockPath = d.filePath(stem + QStringLiteral(".lock"));
-        if (QFileInfo::exists(lockPath)) {
-            const int fd = tryLock(lockPath);
-            if (fd < 0) continue;                      // live, or claimed elsewhere
-            // INV-10 — re-read under the lock: another reader may have
-            // released (and unlinked) this stem since the first read.
-            if (!readSnapshotFile(path, &tools, &bytes, &why)) { ::close(fd); continue; }
-            heldLocks->append(fd);
-            addSnapshotTo(*dead, stem, tools, bytes);
-        } else {
-            // No lock file: dead. Claimed by an atomic rename, so only the
-            // reader whose rename wins folds it.
-            const QString claimed = d.filePath(stem + suffix);
-            if (!QFile::rename(path, claimed)) continue;
-            if (!readSnapshotFile(claimed, &tools, &bytes, &why)) {
-                QFile::rename(claimed, path);          // put it back as found
-                continue;
+        // ANTS-7287 — a claimed stem is counted in `all` from the read `dead`
+        // takes, so the two totals agree; otherwise from the first read.
+        if (claimDead && dead && heldLocks) {
+            QHash<QString, ToolCounter> claimedTools;
+            QHash<QString, qint64> claimedBytes;
+            const QString lockPath = d.filePath(stem + QStringLiteral(".lock"));
+            if (QFileInfo::exists(lockPath)) {
+                // INV-10 — re-read under the lock: another reader may have
+                // released (and unlinked) this stem since the first read.
+                if (const int fd = tryLock(lockPath); fd >= 0) {  // else live, or claimed elsewhere
+                    if (readSnapshotFile(path, &claimedTools, &claimedBytes, &why)) {
+                        heldLocks->append(fd);
+                        addSnapshotTo(*dead, stem, claimedTools, claimedBytes);
+                        tools = claimedTools;
+                        bytes = claimedBytes;
+                    } else {
+                        ::close(fd);
+                    }
+                }
+            } else {
+                // No lock file: dead. Claimed by an atomic rename, so only the
+                // reader whose rename wins folds it.
+                const QString claimed = d.filePath(stem + suffix);
+                if (QFile::rename(path, claimed)) {
+                    if (readSnapshotFile(claimed, &claimedTools, &claimedBytes, &why)) {
+                        addSnapshotTo(*dead, stem, claimedTools, claimedBytes);
+                        tools = claimedTools;
+                        bytes = claimedBytes;
+                    } else {
+                        QFile::rename(claimed, path);  // put it back as found
+                    }
+                }
             }
-            addSnapshotTo(*dead, stem, tools, bytes);
         }
+        addSnapshotTo(all, stem, tools, bytes);
     }
     return all;
 }

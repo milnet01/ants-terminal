@@ -25,9 +25,12 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QTemporaryDir>
+#include <QSaveFile>
 #include <QTimeZone>
 
+#include <atomic>
 #include <limits>
+#include <thread>
 
 #include <fcntl.h>
 #include <sys/file.h>
@@ -424,6 +427,67 @@ TEST(McpdUsageSnapshots, Ants6638OrphanedClaimAdopted) {
     readPeerSnapshots(dir, true, &deadB, &locksB);
     EXPECT_EQ(deadB.sessions, 0) << "an adopted claim was folded again";
     releaseClaimed(dir, deadB, locksB);
+}
+
+// ANTS-7287 (LD715) — an orphaned claim that fails to read is named in
+// skipped, as a .json that fails to read is, and is left as found.
+TEST(McpdUsageSnapshots, Ants7287UnreadableOrphanIsSkipped) {
+    QTemporaryDir tmp;
+    const QString dir = tmp.path();
+    const pid_t child = ::fork();
+    ASSERT_GE(child, 0);
+    if (child == 0) ::_exit(0);
+    ASSERT_EQ(::waitpid(child, nullptr, 0), child);
+    const QString orphan = QStringLiteral("20-20.claimed-%1").arg(child);
+    writeRaw(dir + QLatin1Char('/') + orphan, "not json");
+
+    PeerUsage dead;
+    QList<int> locks;
+    const PeerUsage all = readPeerSnapshots(dir, true, &dead, &locks);
+    releaseClaimed(dir, dead, locks);
+    EXPECT_EQ(dead.sessions, 0);
+    ASSERT_EQ(all.skipped.size(), 1) << all.skipped.join(" | ").toStdString();
+    EXPECT_TRUE(all.skipped.first().startsWith(orphan + QStringLiteral(": ")))
+        << all.skipped.first().toStdString();
+    EXPECT_TRUE(exists(dir, orphan)) << "the unreadable claim was not put back";
+}
+
+// ANTS-7287 (LD714) — a claimed snapshot is counted from one read in both
+// totals. A thread keeps replacing the json, so the file changes between a
+// first read and the read made under the lock; the totals must still agree.
+TEST(McpdUsageSnapshots, Ants7287ClaimedTotalsAgreeWithAll) {
+    QTemporaryDir tmp;
+    const QString dir = tmp.path();
+    writeSnapshot(dir, QStringLiteral("21-21"), {{QStringLiteral("read_region"), counter(1, 1, 1)}}, {});
+    const QByteArray one = QJsonDocument(snapshotToJson(
+        {{QStringLiteral("read_region"), counter(1, 1, 1)}}, {}, 1, 1, 2)).toJson();
+    const QByteArray two = QJsonDocument(snapshotToJson(
+        {{QStringLiteral("read_region"), counter(2, 1, 1)}}, {}, 1, 1, 2)).toJson();
+
+    std::atomic<bool> stop{false};
+    std::thread writer([&] {
+        for (int i = 0; !stop.load(); ++i) {
+            QSaveFile f(dir + QStringLiteral("/21-21.json"));
+            if (!f.open(QIODevice::WriteOnly)) continue;
+            f.write(i % 2 ? two : one);
+            f.commit();
+        }
+    });
+    int claimed = 0, mismatches = 0;
+    for (int round = 0; round < 3000 && mismatches == 0; ++round) {
+        PeerUsage dead;
+        QList<int> locks;
+        const PeerUsage all = readPeerSnapshots(dir, true, &dead, &locks);
+        if (dead.sessions == 1) {
+            ++claimed;
+            if (all.calls != dead.calls) ++mismatches;
+        }
+        returnClaimed(locks);
+    }
+    stop = true;
+    writer.join();
+    ASSERT_GT(claimed, 0) << "no round claimed the snapshot, so nothing was compared";
+    EXPECT_EQ(mismatches, 0) << "all and dead counted different reads of one snapshot";
 }
 
 // INV-11 (ANTS-5262) — through ants-mcpd, token_usage's session fields are
