@@ -81,9 +81,7 @@ When `headline_only:true`:
 - `context_before` / `context_after` are dropped from the per-match
   object even if the caller passed `context > 0`. Rationale: the
   whole point of the flag is to NOT carry context.
-- The envelope still carries the existing `dedup` /
-  `dedup_collapsed` / `truncated` / `respect_gitignore` /
-  `include_hidden` / `timeout_sec` / `elapsed_ms` fields.
+- The envelope carries the same fields as a rows reply.
 
 ### 2.4 Envelope echo
 
@@ -97,6 +95,8 @@ call, so a default `workspace_search` now echoes `max_match_bytes:512`
 — the wire shape is intentionally no longer byte-identical to the
 pre-3548 default (the echo advertises the now-default clip). Only an
 explicit opt-out (`max_match_bytes <= 0`) suppresses the echo.
+ANTS-7907 narrows this: the echo fires only for a value other than the
+default, or with `verbose:true` (INV-6).
 `headline_only` retains its original "echo iff true" back-compat
 behaviour. The below rationale describes the original ANTS-1876
 back-compat intent, retained for provenance:
@@ -197,6 +197,10 @@ Pipeline order (one-shot, top to bottom):
   This supersedes the pre-3548 "default calls add neither field"
   clause for `max_match_bytes` (`headline_only` is unchanged — still
   echoes iff true).
+  **(ANTS-7907 amendment, 2026-12-09)** `max_match_bytes` echoes when
+  its effective value is above 0 and is not the default, or with
+  `verbose:true`. A default call no longer echoes 512: every reply paid
+  for it.
   *Test:* `…::Inv6EchoActivationGated`, `…::Inv6NoEchoOnError`.
 - **INV-7** — `tools/list` schema lists both new args. The
   `workspace_search` descriptor (`src/claudeintegration.cpp`

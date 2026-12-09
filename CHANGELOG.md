@@ -68,6 +68,15 @@ for security-relevant changes.
 
 ### Changed
 
+- **workspace_search sends a shorter default reply; `verbose:true` returns the full one** (ANTS-7907)
+  A default reply now holds the matches, `truncated`, and only what explains
+  them: `dedup_collapsed` when rows were folded, `hidden_dirs_skipped_count`
+  on a zero or cut-off reply, and each argument set to a non-default value.
+  `verbose:true` adds the pattern, every argument, `elapsed_ms` and the
+  skipped directories by name. A zero-match reply measured 532 characters
+  before and 126 after. The raw-search tip hook stays quiet on a search
+  piped into `head` or naming one file.
+
 - **One reader for a project's git remote settings.** (ANTS-7904)
   The status bar, `session_message` and `ci_report` now read a project's
   git remotes through the same code, so a fix to one reaches all three.

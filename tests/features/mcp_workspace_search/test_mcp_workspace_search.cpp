@@ -740,7 +740,8 @@ TEST(McpWorkspaceSearch, Ants6188HiddenDirsAreNamed) {
     QTemporaryDir tmp;
     const QString root = hiddenFixture(tmp);
     for (const char *mode : {"rows", "files_only", "count_only", "matches_only"}) {
-        QJsonObject req{{QStringLiteral("pattern"), QStringLiteral("hidden_6188")}};
+        QJsonObject req{{QStringLiteral("pattern"), QStringLiteral("hidden_6188")},
+                        {QStringLiteral("verbose"), true}};   // ANTS-7907: the list is opt-in
         if (qstrcmp(mode, "rows") != 0) req[QLatin1String(mode)] = true;
         const QJsonObject zero = search6188(root, req);
         EXPECT_EQ(zero.value(QStringLiteral("hidden_dirs_skipped")).toArray(),
@@ -751,7 +752,8 @@ TEST(McpWorkspaceSearch, Ants6188HiddenDirsAreNamed) {
     const QJsonObject found = search6188(root, {{QStringLiteral("pattern"), QStringLiteral("plain_6188")}});
     EXPECT_FALSE(found.contains(QStringLiteral("hidden_dirs_skipped"))) << "a full answer needs no note";
     const QJsonObject capped = search6188(root, {{QStringLiteral("pattern"), QStringLiteral("plain_6188")},
-                                                 {QStringLiteral("max_results"), 1}});
+                                                 {QStringLiteral("max_results"), 1},
+                                                 {QStringLiteral("verbose"), true}});
     EXPECT_TRUE(capped.value(QStringLiteral("truncated")).toBool());
     EXPECT_EQ(capped.value(QStringLiteral("hidden_dirs_skipped")).toArray(),
               QJsonArray{QStringLiteral(".github")});
@@ -771,6 +773,56 @@ TEST(McpWorkspaceSearch, Ants6202BarInGlobIsNamed) {
                                                 {QStringLiteral("glob"), QStringLiteral("*.{txt,yml}")}});
     EXPECT_FALSE(brace.contains(QStringLiteral("glob_hint")));
     EXPECT_EQ(brace.value(QStringLiteral("matches")).toArray().size(), 1);
+}
+
+// ANTS-7907 — the default reply is the matches and what explains them. An
+// argument left at its default is not echoed, and the hidden directories a
+// zero or cut-off reply skipped are counted, not listed; verbose:true returns
+// the list, its hint and every echo.
+TEST(McpWorkspaceSearch, Ants7907DefaultReplyCarriesNoDefaultEchoes) {
+    QTemporaryDir tmp;
+    const QString root = hiddenFixture(tmp);
+    const char *quiet[] = {"hidden_dirs_skipped", "hidden_dirs_hint", "pattern",
+                           "dedup", "dedup_collapsed", "max_match_bytes",
+                           "respect_gitignore", "include_hidden", "timeout_sec",
+                           "elapsed_ms"};
+    const QJsonObject zero = search6188(root, {{QStringLiteral("pattern"), QStringLiteral("hidden_6188")}});
+    ASSERT_TRUE(zero.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(zero.value(QStringLiteral("hidden_dirs_skipped_count")).toInt(), 1);
+    for (const char *key : quiet) EXPECT_FALSE(zero.contains(QLatin1String(key))) << "zero: " << key;
+
+    const QJsonObject found = search6188(root, {{QStringLiteral("pattern"), QStringLiteral("plain_6188")}});
+    EXPECT_EQ(found.value(QStringLiteral("matches")).toArray().size(), 1);
+    EXPECT_FALSE(found.contains(QStringLiteral("hidden_dirs_skipped_count"))) << "a full answer needs no note";
+    EXPECT_EQ(found.value(QStringLiteral("dedup_collapsed")).toInt(), 1) << "a dedup that folded a row says so";
+    for (const char *key : quiet) {
+        if (qstrcmp(key, "dedup") != 0 && qstrcmp(key, "dedup_collapsed") != 0) {
+            EXPECT_FALSE(found.contains(QLatin1String(key))) << "found: " << key;
+        }
+    }
+
+    const QJsonObject set = search6188(root, {{QStringLiteral("pattern"), QStringLiteral("plain_6188")},
+                                              {QStringLiteral("respect_gitignore"), false},
+                                              {QStringLiteral("timeout_sec"), 7},
+                                              {QStringLiteral("max_match_bytes"), 100}});
+    EXPECT_EQ(set.value(QStringLiteral("respect_gitignore")), QJsonValue(false)) << "a value the caller changed echoes";
+    EXPECT_EQ(set.value(QStringLiteral("timeout_sec")).toInt(), 7);
+    EXPECT_EQ(set.value(QStringLiteral("max_match_bytes")).toInt(), 100);
+
+    for (const char *mode : {"files_only", "count_only", "matches_only"}) {
+        QJsonObject req{{QStringLiteral("pattern"), QStringLiteral("plain_6188")}};
+        req[QLatin1String(mode)] = true;
+        const QJsonObject other = search6188(root, req);
+        ASSERT_TRUE(other.value(QStringLiteral("ok")).toBool()) << mode;
+        for (const char *key : quiet) EXPECT_FALSE(other.contains(QLatin1String(key))) << mode << ": " << key;
+    }
+
+    const QJsonObject full = search6188(root, {{QStringLiteral("pattern"), QStringLiteral("hidden_6188")},
+                                               {QStringLiteral("verbose"), true}});
+    EXPECT_EQ(full.value(QStringLiteral("hidden_dirs_skipped")).toArray(), QJsonArray{QStringLiteral(".github")});
+    for (const char *key : {"hidden_dirs_hint", "pattern", "max_match_bytes", "respect_gitignore",
+                            "include_hidden", "timeout_sec", "elapsed_ms"})
+        EXPECT_TRUE(full.contains(QLatin1String(key))) << "verbose: " << key;
 }
 
 // ANTS-6679 — count_only wins over files_only and matches_only in the scan,

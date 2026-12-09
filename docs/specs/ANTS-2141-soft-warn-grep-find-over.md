@@ -193,7 +193,8 @@ Worked cases (→ test table, INV-6):
 | `find src -name '*.cpp' \| xargs grep foo` | warn | project find feeding a content search |
 | `grep foo file.txt` | no warn | non-recursive single-file grep (not a tree search) |
 | `cmake … 2>&1 \| grep error` | no warn | grep is downstream of a pipe (`pre` = `cmake …`) |
-| `grep -rn x src/ \| head` | warn | grep leads `pre`; pipe only caps output |
+| `grep -rn x src/ \| head` | no warn | head bounds the output, so the tip saves nothing (ANTS-7907) |
+| `rg -n x src/foo.h` | no warn | after the pattern, the last word names an existing file and no word a directory (ANTS-7907) |
 | `grep -rn x /var/log` | no warn | non-source root `/var` |
 | `find build -name x` | no warn | `build` not a source dir (PROJECT_FIND whitelist is `.`/`./`/`src`/`tests`/`include`) |
 | `find . -name x -delete` | no warn | mutating primary `-delete` |
@@ -352,8 +353,9 @@ existing sub-millisecond stat-ascent (ANTS-1252 INV-9), zero tokens, zero files.
   (including the `.log`-suffix exemption that blind spot (c) relies on) asserts
   empty stdout.
 - **INV-5** — Piped grep does not warn (`cmake … | grep error` → empty stdout);
-  a leading grep with a trailing pipe still warns (`grep -rn x src/ | head` →
-  warn envelope). *Test:* two harness cases.
+  a leading grep with a trailing pipe still warns (`rg foo src | sort` →
+  warn), unless the pipe runs into `head` (ANTS-7907). *Test:* two harness
+  cases and the ANTS-7907 predicate rows.
 - **INV-6** — `ants_is_source_search` is a pure predicate in `_common.sh`,
   source-able and unit-testable, returning 0 (match) / 1 (no match). *Test:*
   harness sources `_common.sh` and table-tests the §2.2 worked cases

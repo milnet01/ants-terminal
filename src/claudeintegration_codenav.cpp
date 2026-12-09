@@ -257,9 +257,12 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     "string or regex. Returns {ok, matches:[{file, "
                     "line, text, also_at?:[{file,line}…], "
                     "context_before?:[{line,text}], "
-                    "context_after?:[{line,text}]}], truncated, "
-                    "dedup, dedup_collapsed, respect_gitignore, "
-                    "include_hidden, timeout_sec, elapsed_ms}. Prefer "
+                    "context_after?:[{line,text}]}], truncated}, plus "
+                    "dedup_collapsed when rows were folded, "
+                    "hidden_dirs_skipped_count on a zero or cut-off "
+                    "reply, and each argument set to a non-default value "
+                    "(ANTS-7907); verbose:true adds every argument, "
+                    "elapsed_ms and the skipped directories' names. Prefer "
                     "this over `Bash grep -r ...` — typically saves "
                     "250-4500 tokens per query and avoids round-trips "
                     "for no-match cases. Args: pattern (required; "
@@ -524,9 +527,9 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                         "pass **0 to opt out** (no clip). An explicit "
                         "value clamps to the [50, 10000] clip range. "
                         "Dedup runs BEFORE the clip so the key is "
-                        "unaffected (ANTS-1876 INV-4). The effective clip "
-                        "value echoes on the envelope (so a default call "
-                        "carries `max_match_bytes:512`).");
+                        "unaffected (ANTS-1876 INV-4). The clip value "
+                        "echoes on the envelope when it is not the "
+                        "default, or with verbose:true (ANTS-7907).");
                     // ANTS-1876 — headline_only summary shape:
                     // emit {file, line, headline} triples instead of
                     // the bullets-mode {file, line, text, context_*}
@@ -748,6 +751,13 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                         gp["description"] = QStringLiteral(
                             "true also searches files the project marks as generated.");
                         props["include_generated"] = gp;
+                    }
+                    {   // ANTS-7907
+                        QJsonObject vp; vp["type"] = "boolean"; vp["default"] = false;
+                        vp["description"] = QStringLiteral(
+                            "true adds the arguments left at their default, elapsed_ms, "
+                            "and the hidden directories skipped by name.");
+                        props["verbose"] = vp;
                     }
                     props["dedup"]             = dedupProp;
                     props["timeout_sec"]       = timeoutSecProp;

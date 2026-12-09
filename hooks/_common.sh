@@ -96,6 +96,32 @@ ants_nudge_command_head() {
     return 0
 }
 
+# ANTS-7907 — return 0 when a search's output is bounded, so the tip would
+# save nothing: it is piped into head, or after its pattern the last word
+# names an existing file and no word names a directory. `pre` is the first
+# pipeline stage after any leading `cd … &&`, so paths are tested from the
+# hook's own directory; a missing file still counts as a tree search.
+ants_search_output_bounded() {
+    local cmd="$1" pre="$2"
+    local unquoted="$cmd" quoted="(.*)('[^']*'|\"[^\"]*\")(.*)"
+    while [[ "$unquoted" =~ $quoted ]]; do      # a | head inside a pattern
+        unquoted="${BASH_REMATCH[1]}${BASH_REMATCH[3]}"
+    done
+    local capped='\|[[:space:]]*head([[:space:]]|$)'
+    [[ "$unquoted" =~ $capped ]] && return 0
+    local words operands=() w
+    read -r -a words <<<"${pre//[\"\']/}"
+    for w in "${words[@]:1}"; do
+        [[ "$w" == -* ]] || operands+=("$w")
+    done
+    [ "${#operands[@]}" -ge 2 ] || return 1    # a pattern and a path
+    [ -f "${operands[-1]}" ] || return 1
+    for w in "${operands[@]}"; do
+        [ -d "$w" ] && return 1
+    done
+    return 0
+}
+
 # ANTS-2141-INV-6 — pure-ish predicate: return 0 = warn-eligible raw source
 # search, 1 = not. MUST `return`, never `exit`, so the harness can call it
 # in-process. On a match it also sets ANTS_NUDGE_TOOL (the §2.4 tally bucket)
@@ -107,6 +133,7 @@ ants_is_source_search() {
     # pre is the first pipeline stage, so "X | grep" is not a search.
     ants_nudge_command_head "$cmd" || return 1
     local pre="$ANTS_NUDGE_PRE"
+    ants_search_output_bounded "$cmd" "$pre" && return 1
 
     # Eligibility — inspect the leading command token(s).
     local first second

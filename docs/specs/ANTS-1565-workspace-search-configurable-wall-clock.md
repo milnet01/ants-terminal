@@ -53,9 +53,11 @@ Three changes, all behind the existing `cmdWorkspaceSearch` entry point in
 - **INV-3:** The `hardKilled` error envelope includes a `hint` field on
   empty-match hard-kill. The hint mentions the three viable next steps:
   narrower filter, larger `timeout_sec`, fallback Bash.
-- **INV-4:** Response envelope always includes the effective
-  `timeout_sec` (the value the kill timer used, in seconds). Both ok:true
-  and ok:false (hard-kill) paths.
+- **INV-4:** Response envelope includes the effective
+  `timeout_sec` (the value the kill timer used, in seconds). The
+  ok:false (hard-kill) path always carries it; an ok:true reply carries
+  it when it is not the default, when the reply was cut off, or with
+  `verbose:true` (ANTS-7907, 2026-12-09).
 - **INV-5:** `timeout_sec` upper bound stays under the MCP transport
   envelope timeout (60 s today) by a safety margin. 30 s leaves 30 s for
   envelope encode + transport.

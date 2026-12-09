@@ -148,8 +148,8 @@ stable for log parsers:
 ```
 
 Both echoes reflect the **effective** (post-parse, post-default)
-values, not the raw request. A caller that omitted both reads
-`true` / `false` back.
+values, not the raw request. Since ANTS-7907 a value left at its
+default is echoed only with `verbose:true`.
 
 The error branch (`ok:false`) does **not** add the echoes — error
 responses are pre-search refusals; the filter values would not
@@ -209,11 +209,12 @@ schema, surfaced via the envelope echo.
   `/bin/sh`, no `system(`, no `popen(`. Both new flags are
   appended to the existing argv list, never spliced into a
   single string. ANTS-1248-INV-3 holds.
-- **INV-4 / response echoes both filter values on success.**
-  `ok:true` envelopes from `cmdWorkspaceSearch` contain
-  `respect_gitignore: <bool>` and `include_hidden: <bool>`,
-  reflecting the effective values. Both keys absent on
-  `ok:false` envelopes.
+- **INV-4 / response echoes a changed filter value on success.**
+  `ok:true` envelopes from `cmdWorkspaceSearch` carry
+  `respect_gitignore` when it is false and `include_hidden` when it
+  is true, and both with `verbose:true` (ANTS-7907, 2026-12-09: a
+  default value is not echoed). Both keys absent on `ok:false`
+  envelopes.
 - **INV-5 / schema declares both new props with defaults.**
   `tools/list` for `workspace_search` includes
   `respect_gitignore` (type:boolean, default:true) and
@@ -277,7 +278,7 @@ LoC: ~12 in `remotecontrol_workspace.cpp`, ~18 in `claudeintegration_codenav.cpp
 
 None. Existing callers omit both flags and get byte-identical
 argv. The envelope echo is additive — log parsers that key on
-`matches` / `truncated` / `elapsed_ms` ignore unknown fields.
+`matches` / `truncated` ignore unknown fields.
 Future callers needing the audit lane pass `respect_gitignore=false`
 explicitly.
 

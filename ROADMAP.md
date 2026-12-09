@@ -95226,11 +95226,19 @@ measured Ants adding about 5,250 tokens to every request.
   Source: ANTS-7824 live check, 2026-12-04.
   Lanes: claudeintegration, mcp.
 
-- 📋 [ANTS-7907] **Trim workspace_search's fixed reply overhead, and quiet the ants-tip hook on a one-file or capped grep.**
+- ✅ [ANTS-7907] **Trim workspace_search's fixed reply overhead, and quiet the ants-tip hook on a one-file or capped grep.**
   Every reply carries the full hidden_dirs_skipped list, hidden_dirs_hint, call_site_hint and echo fields; a zero-match reply is about 630 chars. Measured by claude-config in RetroDB: 1.4-2.3x the characters of a capped grep for the same matches (2,324 vs 1,022 chars on one file; 5,866 vs 4,288 repo-wide at 50 matches).
   Fix: default reply = matches plus a count of hidden dirs skipped; the list and hints only on request. Quiet the ants-tip PreToolUse hook when the grep names one file or is capped by head or -m.
   How to prove: the same RetroDB queries return fewer characters than before; a zero-match reply carries no list; the hook stays silent on `grep -n x one/file | head`.
   **Layman:** The search tool sends back more text than a plain search for small jobs, so it costs more; it should send only the matches unless asked for more.
+  2026-12-09: default reply drops echoes of default-valued arguments,
+  pattern and elapsed_ms; the hidden-dir list becomes
+  hidden_dirs_skipped_count; verbose:true restores all. Measured with
+  build/ants-mcpd --call in this repo: zero-match 532 → 126 chars, a
+  two-match one-file search 522 → 355. The tip predicate skips a search
+  piped into head or naming one existing file after its pattern. Specs
+  ANTS-1452, 1565, 1876 and 2141 amended. The installed hook copy
+  updates when tools/install-hooks.sh runs.
   Kind: optimize.
   Source: claude_config_Ants_MCP_Feedback.md 2026-12-09.
 

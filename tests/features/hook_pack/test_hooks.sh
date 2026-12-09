@@ -493,7 +493,7 @@ if [ "$have_jq" -eq 1 ]; then
         esac
     done
     assert_warn "find | xargs grep"    '{"tool_input":{"command":"find src -name x | xargs grep foo"}}'
-    assert_warn "grep src/ | head"     '{"tool_input":{"command":"grep -rn x src/ | head"}}'
+    assert_empty "grep src/ | head"    '{"tool_input":{"command":"grep -rn x src/ | head"}}'   # ANTS-7907
 
     assert_empty "piped grep"          '{"tool_input":{"command":"cmake b 2>&1 | grep error"}}'
     assert_empty "single-file grep"    '{"tool_input":{"command":"grep foo file.txt"}}'
@@ -550,7 +550,7 @@ if [ "$have_jq" -eq 1 ]; then
         [ "$(p 'grep -nr foo src/')" = m ] || { echo "grep -nr"; e=1; }
         [ "$(p 'grep -irn foo src/')" = m ] || { echo "grep -irn"; e=1; }
         [ "$(p 'grep -n foo src/bar.cpp')" = n ] || { echo "grep -n"; e=1; }
-        [ "$(p 'grep -r x src/processgroup.h')" = m ] || { echo "grep src/processgroup.h"; e=1; }
+        [ "$(p 'grep -r x src/processgroup.h src/')" = m ] || { echo "grep src/processgroup.h"; e=1; }
         [ "$(r 'cat src/processgroup.h')" = m ] || { echo "cat src/processgroup.h"; e=1; }
         [ "$(r 'cat src/sysinfo.cpp')" = m ] || { echo "cat src/sysinfo.cpp"; e=1; }
         [ "$(p 'grep -r x /proc')" = n ] || { echo "grep /proc"; e=1; }
@@ -560,6 +560,29 @@ if [ "$have_jq" -eq 1 ]; then
         pass "ANTS-6651 clustered -r warns; /proc inside a project path does not exempt"
     else
         fail "ANTS-6651 predicate rows mismatch (cases above)"
+    fi
+
+    # ANTS-7907 — a search naming only files, or capped by head, returns a
+    # bounded output, so the tip stays quiet.
+    if (
+        . "$HOOKS_DIR/_common.sh"
+        p() { if ants_is_source_search "$1"; then echo m; else echo n; fi; }
+        e=0
+        [ "$(p 'rg -n foo src/processgroup.h')" = n ] || { echo "rg one file"; e=1; }
+        [ "$(p 'grep -rn foo src/processgroup.h')" = n ] || { echo "grep -r one file"; e=1; }
+        [ "$(p 'rg foo src | head -20')" = n ] || { echo "rg | head -20"; e=1; }
+        [ "$(p 'grep -rn foo src/ | head')" = n ] || { echo "grep -r | head"; e=1; }
+        [ "$(p 'rg foo src')" = m ] || { echo "rg dir"; e=1; }
+        [ "$(p 'rg foo src/processgroup.h src')" = m ] || { echo "rg file and dir"; e=1; }
+        [ "$(p 'rg foo src/no_such_file.h')" = m ] || { echo "rg missing file"; e=1; }
+        [ "$(p 'rg foo src | sort')" = m ] || { echo "rg | sort"; e=1; }
+        [ "$(p 'rg README.md')" = m ] || { echo "rg pattern that names a file"; e=1; }
+        [ "$(p "rg 'a|head x' src")" = m ] || { echo "head inside a quoted pattern"; e=1; }
+        exit $e
+    ) >&2; then
+        pass "ANTS-7907 a one-file or head-capped search gets no tip"
+    else
+        fail "ANTS-7907 predicate rows mismatch (cases above)"
     fi
 
     # INV-7: throttle — fire→warn, immediate→suppressed, post-window→warn again.

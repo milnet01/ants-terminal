@@ -6,6 +6,7 @@ Record for [`../specs/ANTS-1876-workspace-search-payload-knobs.md`](../specs/ANT
 
 ### ANTS-3548 amendment (default-ON `max_match_bytes`) — 2026-07-17
 
+- **impl — ANTS-7907 amendment (2026-12-09), no reviewer dispatched** — INV-6: `max_match_bytes` echoes only when it is not the default, or with `verbose:true`; §2.3 no longer lists the rows-reply fields. Origin: ANTS-7907 (a default reply paid for echoes of values the caller never set). `McpWorkspaceSearch.Ants7907DefaultReplyCarriesNoDefaultEchoes` was seen red on the old reply, then green.
 - **Loop 1 (2026-07-17).** C0 · H3 · M1 · L2 · I1. The default-flip
   amendment updated its five nominated touchpoints (Status, §2.1, §2.4,
   INV-1, INV-6) self-consistently but left three unreconciled

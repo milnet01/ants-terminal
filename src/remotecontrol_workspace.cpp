@@ -46,7 +46,7 @@ using namespace rcdetail;  // ANTS-3833
 
 // ANTS-1248: workspace_search — structured ripgrep wrapper for MCP +
 // IPC. Replaces `Bash grep -rn 'pattern' src/` with a server-clamped
-// {matches[], truncated, elapsed_ms} envelope. ~6-15 K tokens saved
+// {matches[], truncated} envelope. ~6-15 K tokens saved
 // per typical "investigate a bug" session.
 //
 // Process model (cmdWorkspaceSearch, below; this block holds its constants
@@ -573,6 +573,7 @@ struct WsSearch {
     int budgetSec = 0;
     bool respect_gitignore = true;
     bool include_hidden = false;
+    bool verbose = false;   // ANTS-7907
     bool hiddenGlobSkipped = false;
     // Settled by buildRgArgv.
     QString laneRel;
@@ -919,8 +920,8 @@ void WsSearch::parseBudgetAndFilters(const QJsonObject &req) {
     // ANTS-1565-INV-1/2: per-call wall-clock budget. Default 5 s
     // (kWorkspaceSearchHardKillMs); accept `timeout_sec` integer in
     // [1, 30]; out-of-range / non-numeric falls back to default. The
-    // effective value is echoed on both success and hard-kill paths
-    // (INV-4) so callers can see what they got.
+    // hard-kill path echoes the effective value; a success echoes it only
+    // where echoEffectiveArgs says (INV-4, as ANTS-7907 amends it).
     const QJsonValue tsVal = req.value(QStringLiteral("timeout_sec"));
     if (tsVal.isDouble()) {
         const int requestedSec = tsVal.toInt();
@@ -936,13 +937,14 @@ void WsSearch::parseBudgetAndFilters(const QJsonObject &req) {
     // pre-1452 behaviour (`respect_gitignore=true`, `include_hidden=false`).
     // Default-preserving toBool overload — non-bool JSON values fall back
     // to the default rather than coercing to false (matches the existing
-    // `regex` parse idiom). Effective values are echoed back on the
+    // `regex` parse idiom). A value the caller changed is echoed on the
     // ok:true envelope so a caller hitting 0 matches can diagnose
     // filter-induced silence vs. genuine miss.
     respect_gitignore =
         req.value(QStringLiteral("respect_gitignore")).toBool(true);
     include_hidden =
         req.value(QStringLiteral("include_hidden")).toBool(false);
+    verbose = req.value(QStringLiteral("verbose")).toBool(false);
     // ANTS-4753 — an explicitly scoped `glob` that names a hidden path is an
     // unambiguous statement of intent, and the default filter silently defeats
     // it. Recorded here, spent by `hiddenGlobZero` below.
@@ -1517,13 +1519,17 @@ void WsSearch::settleTruncation(ScanState &scan) {
 }
 
 // The echoes every ok:true reply ends with, in every mode, so a field
-// added here cannot reach one reply and miss the rest.
+// added here cannot reach one reply and miss the rest. Since ANTS-7907
+// most fire only for a non-default value, a cut-off reply, or verbose.
 // `truncated` is the scan's, as settleTruncation left it.
 void WsSearch::echoEffectiveArgs(QJsonObject &out, bool truncated) const {
-    // ANTS-1452-INV-4: echo effective filter values so callers can tell
-    // a filter-induced 0-match result from a genuinely clean tree.
-    out["respect_gitignore"] = respect_gitignore;
-    out["include_hidden"]    = include_hidden;
+    // ANTS-7907 — an argument left at its default is not echoed: every reply
+    // paid for it and the caller knows the defaults. verbose:true echoes all.
+    // ANTS-1452-INV-4: a changed filter still echoes, so a zero it caused
+    // shows.
+    if (verbose) out["pattern"] = pattern;   // the caller sent it
+    if (verbose || !respect_gitignore) out["respect_gitignore"] = respect_gitignore;
+    if (verbose || include_hidden)     out["include_hidden"]    = include_hidden;
     // ANTS-4547 — activation-gated: a caller reading zero matches needs
     // to know whether the wrapped rule was in force.
     if (matchWrapped) out["match_wrapped"] = true;
@@ -1532,10 +1538,11 @@ void WsSearch::echoEffectiveArgs(QJsonObject &out, bool truncated) const {
     // ANTS-5705 — a reply that left files out says which.
     if (!generatedSkipped.isEmpty())
         out["generated_skipped"] = QJsonArray::fromStringList(generatedSkipped);
-    // ANTS-1565-INV-4: echo effective wall-clock budget so a caller can
-    // see whether they got their requested timeout_sec or the default.
-    out["timeout_sec"] = budgetSec;
-    out["elapsed_ms"]  = static_cast<int>(wall.elapsed());
+    // ANTS-1565-INV-4: echo the effective wall-clock budget where the caller
+    // changed it or the reply was cut off, so they see which budget applied.
+    if (verbose || truncated || budgetMs != kWorkspaceSearchHardKillMs)
+        out["timeout_sec"] = budgetSec;
+    if (verbose || truncated) out["elapsed_ms"] = static_cast<int>(wall.elapsed());
     // ANTS-6245 — a timed-out scan says whether the git route finished it.
     if (fallbackUsed) out["timeout_fallback"] = QStringLiteral("git_index");
     else if (!fallbackSkipped.isEmpty())
@@ -1550,9 +1557,12 @@ void WsSearch::echoEffectiveArgs(QJsonObject &out, bool truncated) const {
         for (const QString &d : dirs)
             if (d != QLatin1String(".git")) hiddenDirs.append(d);
         if (!hiddenDirs.isEmpty()) {
-            out["hidden_dirs_skipped"] = hiddenDirs;
-            out["hidden_dirs_hint"] = QStringLiteral(
-                "these were not searched; pass include_hidden:true to search them");
+            out["hidden_dirs_skipped_count"] = int(hiddenDirs.size());  // ANTS-7907
+            if (verbose) {
+                out["hidden_dirs_skipped"] = hiddenDirs;
+                out["hidden_dirs_hint"] = QStringLiteral(
+                    "these were not searched; pass include_hidden:true to search them");
+            }
         }
     }
     // ANTS-6202 — ripgrep reads `|` in a glob as a literal character.
@@ -1589,7 +1599,6 @@ QJsonDocument WsSearch::matchesOnlyReply(const ScanState &scan) const {
     }
     QJsonObject out;
     out["ok"]             = true;
-    out["pattern"]        = pattern;
     out["matches"]        = distinct;
     out["distinct_count"] = static_cast<int>(distinctOrder.size());
     out["count"]          = seenMatchEvents;
@@ -1624,7 +1633,6 @@ QJsonDocument WsSearch::countOnlyReply(const ScanState &scan) const {
     const auto &parseBudgetExceeded = scan.parseBudgetExceeded;
     QJsonObject out;
     out["ok"]          = true;
-    out["pattern"]     = pattern;
     out["count"]       = seenMatchEvents;
     out["files_count"] = filesWithMatches;
     out["truncated"]   = (scanCutShort || parseBudgetExceeded);
@@ -1658,7 +1666,6 @@ QJsonDocument WsSearch::filesOnlyReply(const ScanState &scan) const {
     }
     QJsonObject out;
     out["ok"]          = true;
-    out["pattern"]     = pattern;
     out["files"]       = files;
     out["files_count"] = filesWithMatches;
     out["count"]       = seenMatchEvents;
@@ -1887,7 +1894,6 @@ QJsonObject WsSearch::rowsEnvelope(const QJsonObject &req, ScanState &scan) cons
 
     QJsonObject out;
     out["ok"]         = true;
-    out["pattern"]    = pattern;
     out["matches"]    = matches;
     out["truncated"]  = truncated;
     // ANTS-4901 — opt-in only, so a search that did not ask for the
@@ -1922,20 +1928,17 @@ QJsonObject WsSearch::rowsEnvelope(const QJsonObject &req, ScanState &scan) cons
     } else if (seenMatchEvents > offset + pageMatchCount) {
         out["next_offset"] = offset + pageMatchCount;
     }
-    if (dedupOn) {
+    if (dedupOn && (verbose || dedupCollapsed > 0)) {   // ANTS-7907
         out["dedup"]            = true;
         out["dedup_collapsed"]  = dedupCollapsed;
     }
     stampHints(out, matches);
     echoEffectiveArgs(out, truncated);
-    // ANTS-1876 / ANTS-3548 — activation-gated echo (INV-6). The clip
-    // echoes iff its EFFECTIVE value > 0. Since ANTS-3548 made the
-    // default 512 (> 0), a default call now echoes `max_match_bytes:512`
-    // — the deliberate transparency signal that the default clip is
-    // active. Only an explicit opt-out (`max_match_bytes <= 0` → 0)
-    // suppresses the echo. Only the ok:true path reaches here; error
+    // ANTS-1876 INV-6, as ANTS-7907 amends it: the clip echoes when the
+    // caller set a value other than the default, or asked for verbose. An
+    // opt-out (0) never echoes. Only the ok:true path reaches here; error
     // envelopes return early via wsErr() before this point (INV-6b).
-    if (maxMatchBytes > 0) {
+    if (maxMatchBytes > 0 && (verbose || maxMatchBytes != kDefaultMaxMatchBytes)) {
         out["max_match_bytes"] = maxMatchBytes;
     }
     if (headlineOnly) {
