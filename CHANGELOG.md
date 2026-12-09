@@ -388,6 +388,9 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The comment checker reports no false finding on its own source.** (ANTS-7906)
+  `comment_claims` over `src/` now comes back clean.
+
 - **Test copies of the terminal close when their test run is stopped.** (ANTS-7890)
   A throwaway `--e2e` instance now closes when the test run that started
   it is killed, instead of running on in the background.

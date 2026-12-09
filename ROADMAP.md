@@ -104799,13 +104799,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: in-session-2026-12-09.
 
-- 📋 [ANTS-7906] **comment_claims reports its own syntax example, see dir/file, in commentclaims.h as a dead reference.**
+- ✅ [ANTS-7906] **comment_claims reports its own syntax example, see dir/file, in commentclaims.h as a dead reference.**
   Left after ANTS-7298: comment_claims over src, tests, tools and docs
   reports one finding, src/commentclaims.h line 33, quote see dir/file,
   kind dead_reference. The comment documents the "see" syntax; it is not a
   reference.
   How to prove: comment_claims over src reports no row for commentclaims.h,
   and a fixture comment naming a missing file after "see" still does.
+  Shipped: the example is now in backticks, which the checker already
+  reads as an example; comment_claims over src reports no findings.
   **Layman:** A code checker flags an example inside its own instructions as a broken reference.
   Kind: fix.
   Source: in-session-2026-12-09.
