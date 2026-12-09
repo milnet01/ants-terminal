@@ -104,35 +104,25 @@ GithubRemotes githubRemotes(const QString &root) {
         const QString ref = QString::fromUtf8(head.readAll()).trimmed();
         if (ref.startsWith(QLatin1String("ref: refs/heads/"))) branch = ref.mid(16);
     }
-    static const QRegularExpression section(QStringLiteral("^\\[(remote|branch) \"(.*)\"\\]$"));
     for (const QString &path : configs) {
-        QFile f(path);
-        if (!f.open(QIODevice::ReadOnly)) continue;
         // Only a [remote "…"] section's url: a submodule's is another repository.
-        // A remote counts once, however many url lines it has.
-        QString remote;
-        bool inBranch = false, counted = false;
-        while (!f.atEnd()) {
-            const QString line = QString::fromUtf8(f.readLine()).trimmed();
-            if (line.startsWith(QLatin1Char('['))) {
-                const QRegularExpressionMatch m = section.match(line);
-                const bool isRemote = m.hasMatch() && m.captured(1) == QLatin1String("remote");
-                remote = isRemote ? m.captured(2) : QString();
-                inBranch = m.hasMatch() && !isRemote && !branch.isEmpty() && m.captured(2) == branch;
-                counted = false;
-            } else if (inBranch && line.startsWith(QLatin1String("remote"))) {
-                found.branchRemote = line.section(QLatin1Char('='), 1).trimmed();
-            } else if (remote.isEmpty()) {
+        // A remote section counts once, however many url lines it has.
+        int counted = 0;   // the last section counted; sections number from 1
+        for (const GitOrigin::ConfigEntry &e : GitOrigin::namedSectionEntries(path)) {
+            if (e.kind == QLatin1String("branch")) {
+                if (!branch.isEmpty() && e.name == branch && e.key == QLatin1String("remote"))
+                    found.branchRemote = e.value;
+            } else if (e.kind != QLatin1String("remote")) {
                 continue;
-            } else if (line.startsWith(QLatin1String("url"))) {
-                const QString slug = GitOrigin::githubSlugOf(line.section(QLatin1Char('='), 1).trimmed());
+            } else if (e.key == QLatin1String("url")) {
+                const QString slug = GitOrigin::githubSlugOf(e.value);
                 if (slug.isEmpty()) continue;
-                if (!counted) ++found.count;
-                counted = true;
-                if (!found.slugs.contains(remote)) found.slugs.insert(remote, slug);
-            }
-            else if (line.startsWith(QLatin1String("gh-resolved")))
+                if (counted != e.section) ++found.count;
+                counted = e.section;
+                if (!found.slugs.contains(e.name)) found.slugs.insert(e.name, slug);
+            } else if (e.key == QLatin1String("gh-resolved")) {
                 found.resolved = true;
+            }
         }
     }
     return found;

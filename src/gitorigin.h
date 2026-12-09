@@ -27,28 +27,52 @@ inline QString githubSlugOf(const QString &url) {
     return m.hasMatch() ? m.captured(1) : QString();
 }
 
+// One `key = value` line of a git config file, under a `[kind "name"]`
+// header. `section` numbers the file's headers from 1, so two entries share it
+// only when they sit under the same header.
+struct ConfigEntry {
+    int section = 0;
+    QString kind, name, key, value;
+};
+
+// Every entry of the git config file at `path` under a header with a quoted
+// name (`[remote "origin"]`, `[branch "main"]`), in file order. Empty when
+// the file cannot be read. The one .git/config reader: remoteUrls below and
+// ci_report's remote scan (ANTS-7904).
+inline QVector<ConfigEntry> namedSectionEntries(const QString &path) {
+    QVector<ConfigEntry> out;
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return out;
+    static const QRegularExpression header(QStringLiteral("^\\[([\\w.-]+) \"(.*)\"\\]$"));
+    int section = 0;
+    QString kind, name;   // empty outside a named section
+    while (!f.atEnd()) {
+        const QString line = QString::fromUtf8(f.readLine()).trimmed();
+        if (line.startsWith(QLatin1Char('['))) {
+            const QRegularExpressionMatch m = header.match(line);
+            ++section;
+            kind = m.hasMatch() ? m.captured(1) : QString();
+            name = m.hasMatch() ? m.captured(2) : QString();
+            continue;
+        }
+        if (kind.isEmpty() || line.isEmpty() || line.startsWith(QLatin1Char('#'))
+            || line.startsWith(QLatin1Char(';')))
+            continue;
+        const int eq = line.indexOf(QLatin1Char('='));
+        out.append({section, kind, name, (eq < 0 ? line : line.left(eq)).trimmed(),
+                    eq < 0 ? QString() : line.mid(eq + 1).trimmed()});
+    }
+    return out;
+}
+
 // Every `[remote "<name>"] url = ...` in `<repoRoot>/.git/config`, in file
 // order, as {name, url}. Empty where .git is not a directory (a worktree's
 // .git file is not followed) or has no config.
 inline QVector<QPair<QString, QString>> remoteUrls(const QString &repoRoot) {
     QVector<QPair<QString, QString>> out;
-    QFile f(repoRoot + QStringLiteral("/.git/config"));
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return out;
-    const QString prefix = QStringLiteral("[remote \"");
-    QString remote;  // empty outside a [remote "..."] section
-    while (!f.atEnd()) {
-        const QString line = QString::fromUtf8(f.readLine()).trimmed();
-        if (line.startsWith('[') && line.endsWith(']')) {
-            remote = line.startsWith(prefix) && line.endsWith(QStringLiteral("\"]"))
-                ? line.mid(prefix.size(), line.size() - prefix.size() - 2)
-                : QString();
-            continue;
-        }
-        if (remote.isEmpty() || !line.startsWith(QStringLiteral("url"))) continue;
-        const int eq = line.indexOf('=');
-        if (eq < 0) continue;
-        out.append({remote, line.mid(eq + 1).trimmed()});
-    }
+    for (const ConfigEntry &e : namedSectionEntries(repoRoot + QStringLiteral("/.git/config")))
+        if (e.kind == QLatin1String("remote") && e.key == QLatin1String("url"))
+            out.append({e.name, e.value});
     return out;
 }
 
