@@ -123960,8 +123960,10 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: review-fix.
   Source: review: claude-config hook review, /home/ants/.claude/docs/reviews/review-code-2026-12-09/lane-02-ants-pack.md.
 
-- 📋 [ANTS-7896] **Two hooks trimming the grep-nudge tally at once share one temp file name.**
+- ✅ [ANTS-7896] **Two hooks trimming the grep-nudge tally at once share one temp file name.**
   _common.sh trims the tally through "$f.tmp"; concurrent writers can mix output or lose a row appended between tail and mv. Fix: mktemp beside it, plus flock.
+  Shipped 2026-12-09: flock on count.jsonl.lock around trim+append;
+  mktemp for the trim. Test: hook_pack ANTS-7896 (5 rounds).
   **Layman:** Two hooks writing the same usage log at once could garble it.
   Kind: review-fix.
   Source: review: claude-config hook review, /home/ants/.claude/docs/reviews/review-code-2026-12-09/lane-02-ants-pack.md.
