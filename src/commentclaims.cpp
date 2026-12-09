@@ -284,8 +284,8 @@ bool isHttpStatus(const QString &digits, const QString &word) {
 
 class Checker {
 public:
-    Checker(const QString &root, const QSet<QString> &ids, const QSet<QString> &prefixes)
-        : m_root(root), m_ids(ids), m_prefixes(prefixes) {}
+    Checker(const QString &root, const QSet<QString> &ids, const QHash<QString, qint64> &floors)
+        : m_root(root), m_ids(ids), m_floors(floors) {}
 
     void file(const QString &rel, const QString &text) {
         m_dir = QFileInfo(rel).path();
@@ -482,11 +482,23 @@ private:
     }
 
     void tickets(const Joined &j) {
-        if (m_prefixes.isEmpty()) return;
-        static const QRegularExpression id(QStringLiteral("\\b([A-Z][A-Z0-9]*)-(\\d+)\\b"));
+        if (m_floors.isEmpty()) return;
+        // ANTS-7298 — `ANTS-0.7.52` is a version, not ANTS-0; an id below its
+        // prefix's first roadmap item is an example; a repeat on one line is
+        // one claim.
+        static const QRegularExpression id(
+            QStringLiteral("\\b([A-Z][A-Z0-9]*)-(\\d+)\\b(?!\\.\\d)"));
+        QSet<QString> seen;
         for (auto it = id.globalMatch(j.text); it.hasNext();) {
             const auto m = it.next();
-            if (!m_prefixes.contains(m.captured(1)) || m_ids.contains(m.captured(0))) continue;
+            const auto floor = m_floors.constFind(m.captured(1));
+            if (floor == m_floors.cend() || m.captured(2).toLongLong() < *floor
+                || m_ids.contains(m.captured(0)))
+                continue;
+            const QString key = QString::number(j.lineAt(int(m.capturedStart(0))))
+                                + QLatin1Char(' ') + m.captured(0);
+            if (seen.contains(key)) continue;
+            seen.insert(key);
             add(j, int(m.capturedStart(0)), QStringLiteral("unknown_ticket"), m.captured(0),
                 QStringLiteral("%1 is not in the roadmap").arg(m.captured(0)));
         }
@@ -535,7 +547,7 @@ private:
     bool m_pathsWalked = false;
     bool m_pathsCapped = false;  // walkPaths stopped at g_maxPaths
     QSet<QString> m_ids;
-    QSet<QString> m_prefixes;
+    QHash<QString, qint64> m_floors;  // ticket prefix -> lowest roadmap item number
     QString m_dir;
     QString m_rel;
     QHash<QString, QByteArray> m_normalised;
@@ -545,7 +557,16 @@ private:
 // each item (`- 📋 [ANTS-1] …` or `- **ANTS-1** …`), plus every id of a
 // declared prefix the changelog cites: a shipped item leaves the roadmap and
 // stays in the changelog (ANTS-5795).
-QSet<QString> roadmapIds(const QString &rootCanonical) {
+struct KnownIds {
+    QSet<QString> ids;
+    // ANTS-7298 — each ticket prefix and its lowest item number. Read from
+    // items at the left margin: an indented bullet is an item body quoting an
+    // example (`  - ✅ [DEMO-0003]`), not this project's prefix. A roadmap
+    // whose items are all indented falls back to every item.
+    QHash<QString, qint64> floors;
+};
+
+KnownIds roadmapIds(const QString &rootCanonical) {
     const QDir root(rootCanonical);
     const ProjectSettings::Settings settings = ProjectSettings::load(rootCanonical);
     QStringList files{settings.roadmap.value_or(QStringLiteral("ROADMAP.md"))};
@@ -553,27 +574,37 @@ QSet<QString> roadmapIds(const QString &rootCanonical) {
     for (const QString &f : archive.entryList({QStringLiteral("*.md")}, QDir::Files))
         files.append(QStringLiteral("docs/roadmap/") + f);
     static const QRegularExpression item(
-        QStringLiteral("^\\s*[-*]\\s+(?:\\S+\\s+)?(?:\\[|\\*\\*)([A-Z][A-Z0-9]*-\\d+)(?:\\]|\\*\\*)"),
+        QStringLiteral("^([ \\t]*)[-*]\\s+(?:\\S+\\s+)?(?:\\[|\\*\\*)(([A-Z][A-Z0-9]*)-(\\d+))(?:\\]|\\*\\*)"),
         QRegularExpression::MultilineOption);
-    QSet<QString> ids;
-    for (const QString &f : std::as_const(files))
-        for (auto it = item.globalMatch(readText(rootCanonical, root.filePath(f))); it.hasNext();)
-            ids.insert(it.next().captured(1));
+    KnownIds known;
+    QSet<QString> &ids = known.ids;
+    QHash<QString, qint64> indentedFloors;
+    for (const QString &f : std::as_const(files)) {
+        for (auto it = item.globalMatch(readText(rootCanonical, root.filePath(f))); it.hasNext();) {
+            const QRegularExpressionMatch m = it.next();
+            // ANTS-6784 — INV-<n> names a spec invariant; a roadmap item quoting
+            // one (`  - **INV-1** …`) does not make INV a ticket prefix.
+            if (m.captured(3) == QLatin1String("INV")) continue;
+            ids.insert(m.captured(2));
+            QHash<QString, qint64> &floors =
+                m.captured(1).isEmpty() ? known.floors : indentedFloors;
+            const qint64 n = m.captured(4).toLongLong();
+            const auto at = floors.find(m.captured(3));
+            if (at == floors.end()) floors.insert(m.captured(3), n);
+            else if (n < *at) *at = n;
+        }
+    }
+    if (known.floors.isEmpty()) known.floors = indentedFloors;
 
-    // ANTS-6784 — INV-<n> names a spec invariant; a roadmap item quoting one
-    // (`  - **INV-1** …`) does not make INV a ticket prefix.
-    ids.removeIf([](const QString &id) { return id.startsWith(QLatin1String("INV-")); });
-    QSet<QString> prefixes;
-    for (const QString &id : std::as_const(ids)) prefixes.insert(id.section(QLatin1Char('-'), 0, 0));
     static const QRegularExpression cited(QStringLiteral("\\b([A-Z][A-Z0-9]*)-\\d+\\b"));
     const QString changelog = readText(
         rootCanonical,
         root.filePath(settings.changelog.value_or(QStringLiteral("CHANGELOG.md"))));
     for (auto it = cited.globalMatch(changelog); it.hasNext();) {
         const QRegularExpressionMatch m = it.next();
-        if (prefixes.contains(m.captured(1))) ids.insert(m.captured(0));
+        if (known.floors.contains(m.captured(1))) ids.insert(m.captured(0));
     }
-    return ids;
+    return known;
 }
 
 } // namespace
@@ -599,12 +630,10 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
     const CodeWalk::Result files = CodeWalk::collectFromArgs(rootCanonical, args, verb);
     if (!files.refusal.isEmpty()) return files.refusal;
 
-    const QSet<QString> ids = roadmapIds(rootCanonical);
-    QSet<QString> prefixes;
-    for (const QString &id : ids) prefixes.insert(id.section(QLatin1Char('-'), 0, 0));
+    const KnownIds known = roadmapIds(rootCanonical);
 
     const QDir root(rootCanonical);
-    Checker checker(rootCanonical, ids, prefixes);
+    Checker checker(rootCanonical, known.ids, known.floors);
     for (const QString &abs : files.files) checker.file(root.relativeFilePath(abs), readText(rootCanonical, abs));
 
     QList<Row> rows = checker.rows;

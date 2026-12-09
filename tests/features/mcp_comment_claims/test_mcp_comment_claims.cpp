@@ -187,6 +187,25 @@ TEST(CommentClaims, Inv4ChangelogIdIsKnown) {
         << t.join(QStringLiteral(" | ")).toStdString();
 }
 
+// ANTS-7298 — measured on this project: 27 of 27 unknown_ticket rows were
+// false. A version is not an id, an id below the prefix's first roadmap item
+// is an example, a prefix seen only on an indented body line is another
+// project's example, and an id repeated on a line is one claim.
+TEST(CommentClaims, Ants7298ExampleIdsAreNotClaims) {
+    QTemporaryDir dir;
+    writeFile(dir.filePath("ROADMAP.md"),
+              "- 📋 [ANTS-1001] **One.**\n  - ✅ [DEMO-0003] **An example in a body.**\n");
+    writeFile(dir.filePath("src/c.cpp"),
+              "// the C0 strip came in ANTS-0.7.52; an example id is ANTS-0042.\n"
+              "// ANTS-1 and ANTS-999 sit below the first item.\n"
+              "// DEMO-0057 is another project's example.\n"
+              "// ANTS-1077 and ANTS-1077 again, then ANTS-1078.\n");
+    const QJsonObject r = call(dir);
+    EXPECT_EQ(quotes(rows(r, "findings", QStringLiteral("unknown_ticket"))),
+              (QStringList{QStringLiteral("ANTS-1077"), QStringLiteral("ANTS-1078")}))
+        << QJsonDocument(r).toJson().constData();
+}
+
 // ANTS-6784 — measured on OneUp: a roadmap item quoting `**INV-1**` made INV a
 // ticket prefix, and a pair of flags read as a path.
 TEST(CommentClaims, Inv4InvariantIdsAndFlagsAreNotClaims) {
