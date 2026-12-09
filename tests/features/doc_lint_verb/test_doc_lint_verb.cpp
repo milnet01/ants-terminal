@@ -883,3 +883,35 @@ TEST(DocLintVerb, Ants6834NameInASkippedTrackedFileIsNoFinding) {
     EXPECT_FALSE(all.contains(QStringLiteral("UpgradeCode"))) << dumpJson(r);
     EXPECT_FALSE(all.contains(QStringLiteral("RELEASE_SIGNING_KEY"))) << dumpJson(r);
 }
+
+// ANTS-7298 — `exclude` leaves documents out of the walk by path glob (a
+// fixture tree of deliberately broken files failed doc_citations), and
+// `max_doc_bytes` raises the per-document cap that skipped ROADMAP.md.
+TEST(DocLintVerb, Ants7298ExcludeAndMaxDocBytes) {
+    Tree t;
+    t.write(QStringLiteral("docs/a.md"), "# A\n\nFine.\n");
+    t.write(QStringLiteral("docs/fixtures/bad/b.md"), "# B\n\n[gone](nowhere.md)\n");
+    t.write(QStringLiteral("docs/big.md"),
+            "# Big\n\n" + QByteArray(3 * 1024 * 1024, 'x') + "\n");
+
+    QJsonObject q;
+    q[QStringLiteral("checks")]        = QJsonArray{QStringLiteral("doc_integrity")};
+    q[QStringLiteral("exclude")]       = QJsonArray{QStringLiteral("docs/fixtures/*")};
+    q[QStringLiteral("max_doc_bytes")] = 4 * 1024 * 1024;
+    const QJsonObject r = callDocLint(t.root, q);
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dumpJson(r);
+    const QJsonArray checked = r.value(QStringLiteral("checked_docs")).toArray();
+    EXPECT_TRUE(checked.contains(QStringLiteral("docs/a.md"))) << dumpJson(r);
+    EXPECT_FALSE(checked.contains(QStringLiteral("docs/fixtures/bad/b.md"))) << dumpJson(r);
+    EXPECT_TRUE(checked.contains(QStringLiteral("docs/big.md"))) << dumpJson(r);
+    EXPECT_EQ(r.value(QStringLiteral("excluded")).toInt(-1), 1) << dumpJson(r);
+
+    // Malformed arguments refuse rather than run unfiltered or uncapped.
+    for (const auto &[key, value] : {std::pair{"exclude", QJsonValue(QStringLiteral("docs/*"))},
+                                     std::pair{"max_doc_bytes", QJsonValue(0)}}) {
+        QJsonObject bad;
+        bad[QLatin1String(key)] = value;
+        EXPECT_EQ(callDocLint(t.root, bad).value(QStringLiteral("code")).toString(),
+                  QStringLiteral("bad_args")) << key;
+    }
+}

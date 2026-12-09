@@ -866,6 +866,16 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                             "doc_dedup: leave out the sections under these headings, "
                             "subsections included. Case ignored.");
                     props["exclude_headings"] = dlHeadings;
+                    // ANTS-7298 — leave fixtures out; lint a document past the cap.
+                    QJsonObject dlExclude; dlExclude["type"] = "array";
+                        dlExclude["items"] = QJsonObject{{"type", "string"}};
+                        dlExclude["description"] = QStringLiteral(
+                            "Path globs (* crosses /) the walk leaves out, as test fixtures; the reply counts them in excluded.");
+                    props["exclude"] = dlExclude;
+                    QJsonObject dlMaxBytes; dlMaxBytes["type"] = "integer";
+                        dlMaxBytes["description"] = QStringLiteral(
+                            "Per-document byte cap, 1 to 64 MiB (default 2 MiB); a larger document is skipped as too_large.");
+                    props["max_doc_bytes"] = dlMaxBytes;
                     props["max_findings"] = dlMax;
                     props["fix"] = dlFix;
                     props["dry_run"] = dlDry;

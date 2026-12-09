@@ -2353,9 +2353,34 @@ QJsonDocument RemoteControl::cmdDocLint(const QJsonObject &req) {
         return QJsonDocument(bad);
     }
 
+    // ANTS-7298 — `max_doc_bytes` raises the per-document read cap (a
+    // generated ROADMAP.md is past the default); `exclude` drops documents
+    // from the walk by path glob, `*` crossing `/`. Malformed, each refuses:
+    // ignored, the run would be capped or unfiltered and still read as an answer.
+    constexpr qint64 kMaxDocBytesCeiling = 64LL * 1024 * 1024;
+    const QJsonValue maxBytesArg = req.value(QStringLiteral("max_doc_bytes"));
+    if (!maxBytesArg.isUndefined()
+        && (!maxBytesArg.isDouble() || maxBytesArg.toDouble() < 1
+            || maxBytesArg.toDouble() > double(kMaxDocBytesCeiling)))
+        return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
+            QStringLiteral("doc_lint: max_doc_bytes takes 1 to %1").arg(kMaxDocBytesCeiling)));
+    DocDedup::Options exclude;  // only its excludedPathGlobs is read
+    const QJsonValue excludeArg = req.value(QStringLiteral("exclude"));
+    if (!excludeArg.isUndefined()) {
+        bool good = excludeArg.isArray();
+        for (const QJsonValue &v : excludeArg.toArray()) {
+            good = good && v.isString() && !v.toString().trimmed().isEmpty();
+            exclude.excludedPathGlobs << v.toString().trimmed();
+        }
+        if (!good)
+            return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
+                QStringLiteral("doc_lint: exclude must be an array of non-blank path globs")));
+    }
+
     const QString docsDir  = docsDirOf(rootCanonical);
     const QString specsDir = ProjectSettings::specsDirOf(rootCanonical);
     DocLint::Options opts;
+    if (!maxBytesArg.isUndefined()) opts.walk.maxDocBytes = qint64(maxBytesArg.toDouble());
     bool walkCut = false;
     QStringList relDocs;
     if (staged) {
@@ -2368,6 +2393,9 @@ QJsonDocument RemoteControl::cmdDocLint(const QJsonObject &req) {
             return QJsonDocument(docPathNotFound(QStringLiteral("doc_lint"), rawPath));
         relDocs = docIntegrityEnumerate(rootCanonical, rawPath, docsDir, &walkCut);
     }
+    const qsizetype walked = relDocs.size();
+    if (!exclude.excludedPathGlobs.isEmpty())
+        relDocs.removeIf([&](const QString &rel) { return DocDedup::isExcludedPath(rel, exclude); });
 
     opts.rootCanonical = rootCanonical;
     opts.specsDirRel   = specsDir;
@@ -2413,6 +2441,8 @@ QJsonDocument RemoteControl::cmdDocLint(const QJsonObject &req) {
                                            maxFindings, wantFix, dryRun);
     // ANTS-5623 — a cut walk may have missed a document; say so.
     if (walkCut) out[QStringLiteral("walk_truncated")] = true;
+    if (!excludeArg.isUndefined())
+        out[QStringLiteral("excluded")] = int(walked - relDocs.size());
     return QJsonDocument(out);
 }
 
