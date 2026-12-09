@@ -123866,7 +123866,7 @@ Worked together from the fix sections above; pushed as one batch.
 
 ### Batch 5 — clazy range-loop and roadmap verb drift (2026-12-09)
 
-- 📋 [ANTS-7270] **Fix the real clazy-range-loop-detach hits: ranges over non-const containers still shared with live objects.**
+- ✅ [ANTS-7270] **Fix the real clazy-range-loop-detach hits: ranges over non-const containers still shared with live objects.**
   Review type: Codebase.
   Area: whole codebase (clazy range-loop-detach); problem type: behaviour
   bug (container detach).
@@ -123894,11 +123894,12 @@ Worked together from the fix sections above; pushed as one batch.
   How to find the real subset: list the 550 hits, drop ranges over locally
   built or freshly returned containers, and keep ranges over a member,
   held-object .toArray() or map.value().
+  Shipped in 1425d41ec (2026-12-09).
   **Layman:** A checker found 550 loops that could copy data by accident. Most are harmless; this item fixes only the ones where a copy can change behaviour or waste memory.
   Kind: audit-fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7271] **Fix roadmap bullet handling drift in remotecontrol: emoji-safe truncation, dash-less ids, shared candidate list, counter write.**
+- ✅ [ANTS-7271] **Fix roadmap bullet handling drift in remotecontrol: emoji-safe truncation, dash-less ids, shared candidate list, counter write.**
   Review type: Codebase.
   Area: RemoteControl roadmap read/write (remotecontrol.cpp); problem
   type: behaviour bug.
@@ -123922,11 +123923,12 @@ Worked together from the fix sections above; pushed as one batch.
   **h**" bullet must match; project_layout and roadmap verbs find the same
   file set; the commit-failure hook fires on auto-create. Each is red
   before the fix.
+  Shipped in 5efc437e5 (2026-12-09).
   **Layman:** Parts of the roadmap writer disagree with the roadmap reader, so some entries may be cut mid-character or not found. Making them agree prevents lost or garbled entries.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7272] **Fix roadmap_log flip, append and annotate reply and message inconsistencies between the file and store routes.**
+- ✅ [ANTS-7272] **Fix roadmap_log flip, append and annotate reply and message inconsistencies between the file and store routes.**
   Review type: Codebase.
   Area: roadmap_log verbs (remotecontrol_roadmap_log.cpp); problem type:
   behaviour bug (route inconsistency).
@@ -123966,11 +123968,12 @@ Worked together from the fix sections above; pushed as one batch.
   5-digit-id project append on both routes, annotate with no locator on op
   annotate, ambiguous GFM amend message; each fails before and passes
   after.
+  Shipped in 5efc437e5 (2026-12-09).
   **Layman:** The same roadmap command gives different answers, ids or messages depending on how the project is stored, and some messages point to options that do not exist. This makes them agree.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7273] **Fix roadmap_query verb gaps: sync_checked without caller_cwd, uncapped sources limit, all-refused dry_run envelope, store/file separator rule.**
+- ✅ [ANTS-7273] **Fix roadmap_query verb gaps: sync_checked without caller_cwd, uncapped sources limit, all-refused dry_run envelope, store/file separator rule.**
   Review type: Codebase.
   Area: roadmap query/write verbs (remotecontrol_roadmap_query.cpp,
   remotecontrol_roadmap_query_verb.cpp); problem type: behaviour bug.
@@ -123998,6 +124001,7 @@ Worked together from the fix sections above; pushed as one batch.
   on sources, all-refused append_batch dry run on a file project,
   narration-ended section on both routes; each fails before and passes
   after.
+  Shipped in 0efc4c9a0 (2026-12-09).
   **Layman:** A few roadmap commands leave out fields they promise or skip limits they state, for example a missing flag in a reply or no cap on a list size. This brings them in line with their own rules.
   Kind: fix.
   Source: full-review-2026-12-03.
