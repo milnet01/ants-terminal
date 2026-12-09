@@ -224,21 +224,32 @@ static bool rcPassBlocksUseSeparator(const QString &markdown) {
     return false;
 }
 
-// ANTS-6734 — does the section's last pass block end in its own `---`? Every
+// ANTS-7273 — does this text close with a rule: is its last non-blank line
+// three or more dashes? The one rule both routes apply, to the section's text
+// on the file route and to the last stored item's body on the store route.
+static bool rcPassTextClosesWithRule(const QStringList &lines) {
+    static const QRegularExpression rxRule(QStringLiteral("^-{3,}$"));
+    for (auto it = lines.crbegin(); it != lines.crend(); ++it) {
+        const QString t = it->trimmed();
+        if (!t.isEmpty()) return rxRule.match(t).hasMatch();
+    }
+    return false;
+}
+
+// ANTS-6734 — does the section's last pass block end in its own rule? Every
 // pass append copies the answer: a closed last block means the new blocks
 // close too (INV-17's shape); a bare one (RetroDB's) means the rule goes
 // between blocks and the new last block is bare. *hasBlock: is there one?
 static bool rcPassSectionClosesLast(const QString &markdown,
                                     const RoadmapIndex::Section &sec, bool *hasBlock) {
     const QStringList lines = markdown.split(QChar('\n'));
-    QString last;
     *hasBlock = false;
-    for (int i = sec.lineStart + 1; i < sec.lineEnd && i < lines.size(); ++i) {
-        const QString t = lines.at(i).trimmed();
-        if (t.startsWith(QStringLiteral("#### Pass "))) *hasBlock = true;
-        if (!t.isEmpty()) last = t;
-    }
-    return *hasBlock && last == QStringLiteral("---");
+    const int end = std::min<int>(sec.lineEnd, int(lines.size()));
+    for (int i = sec.lineStart + 1; i < end; ++i)
+        if (lines.at(i).trimmed().startsWith(QStringLiteral("#### Pass "))) *hasBlock = true;
+    return *hasBlock &&
+           rcPassTextClosesWithRule(lines.mid(sec.lineStart + 1,
+                                              std::max(0, end - sec.lineStart - 1)));
 }
 
 // Splice `block` (already rendered, no surrounding blanks) at the end of
@@ -449,6 +460,7 @@ QJsonDocument rcdetail::cmdRoadmapLogPassAppendBatch(
         out["skipped"]       = skipped;
         out["skipped_count"] = skipped.size();
         if (bytesWritten >= 0) out["bytes_written"] = bytesWritten;
+        if (dryRun) out["dry_run"] = true;   // ANTS-7273 — the all-refused reply too
         return QJsonDocument(out);
     };
 
@@ -460,11 +472,7 @@ QJsonDocument rcdetail::cmdRoadmapLogPassAppendBatch(
     const QString updated =
         rcSplicePassBlock(markdown, *sec, combined, &headingIdx0);
 
-    if (dryRun) {
-        QJsonObject out = envelope(-1).object();
-        out["dry_run"] = true;
-        return QJsonDocument(out);
-    }
+    if (dryRun) return envelope(-1);
     if (!rcAtomicWriteRoadmap(roadmapPath, updated))
         return rcPassErr(QStringLiteral("append_batch"),
                          QStringLiteral("roadmap_write_failed"),
@@ -622,7 +630,7 @@ QJsonDocument rcdetail::rlPassStoreAppend(const QJsonObject &req, bool batch,
         const auto prev = store.readItem(lastItemPk, &seamErr);
         if (!prev)
             return err(QStringLiteral("store_failed"), seamErr);
-        if (prev->body.trimmed().endsWith(QStringLiteral("---"))) {
+        if (rcPassTextClosesWithRule(prev->body.split(QChar('\n')))) {
             closeLast = true;
         } else {
             prevId      = prev->id;

@@ -370,6 +370,9 @@ for security-relevant changes.
 
 ### Fixed
 
+- **roadmap_query answers check_sync on every path and keeps its limits and separators consistent** (ANTS-7273)
+  A roadmap_query list call that asks for check_sync now gets sync_checked even without caller_cwd. The sources rollup caps its limit at 500 rows, as the list path does. A pass section ending in a long rule such as "-----" closes the same way on the file and store routes. An append_batch dry run whose every bullet is refused still says dry_run:true.
+
 - **roadmap_log replies name the real roadmap file and give advice that can be followed** (ANTS-7272)
   Replies name the roadmap file the project actually has, such as roadmap.md. A call with no locator names the op it was (annotate, flip or amend_body). A missed item gets the same reply, with suggestions, on every op. An ambiguous match names only the locators that could still single the item out. An echoed before_id has control characters replaced. A new id in a Markdown roadmap keeps the width most existing ids use. Every pass writer acts on the same Status line the reader reads.
 

@@ -490,8 +490,9 @@ void rcEmitSourcesRollup(QJsonObject &out, const QJsonArray &bullets,
         return a < b;
     });
     // 200 by default: a whole-project exact listing runs to thousands of values,
-    // and the count beside it says how many were left out.
-    const int cap = limit > 0 ? limit : 200;
+    // and the count beside it says how many were left out. ANTS-7273 — a
+    // caller's limit is capped as the list path caps it.
+    const int cap = limit > 0 ? std::min(limit, PaginationEngine::kMaxLimit) : 200;
     QJsonArray rows;
     for (int i = 0; i < keys.size() && i < cap; ++i) {
         const Counts &c = by[keys.at(i)];
@@ -828,6 +829,18 @@ bool rcStampDriftFields(QJsonObject &out, RoadmapStore &store, qint64 pid,
         out[QStringLiteral("drift_cause")] = d->cause;   // ANTS-5381
     }
     return true;
+}
+
+// ANTS-4730, ANTS-7273 — check_sync's one answer for the list path, report and
+// ledger: `sync_checked` is present whenever check_sync was asked, and true
+// only where a measurement was taken. Its absence means nobody asked.
+void rcAnswerCheckSync(QJsonObject &out, const QJsonObject &req, RoadmapStore *store,
+                       std::optional<qint64> pid, const QString &root,
+                       const QString &path) {
+    if (!req.value(QStringLiteral("check_sync")).toBool()) return;
+    out[QStringLiteral("sync_checked")] =
+        store && pid && !root.isEmpty() && !path.isEmpty() &&
+        rcStampDriftFields(out, *store, *pid, root, path);
 }
 
 // ANTS-5477 — shorten, then spill. A targeted fetch whose reply would be
@@ -2324,10 +2337,9 @@ auto RemoteControl::RoadmapQueryCall::ledger() -> QJsonDocument {
     if (env.value(QStringLiteral("ok")).toBool() && req.value(QStringLiteral("check_sync")).toBool()) {
         const QString root = rcProjectRootFor(callerCanonical);
         const auto row = store->readProjectByRoot(root, nullptr);
-        const QString rmPath = findRoadmapUnder(callerCanonical);
-        env[QStringLiteral("sync_checked")] =
-            row && !rmPath.isEmpty() &&
-            rcStampDriftFields(env, *store, row->projectId, root, rmPath);
+        rcAnswerCheckSync(env, req, store,
+                          row ? std::optional<qint64>(row->projectId) : std::nullopt,
+                          root, findRoadmapUnder(callerCanonical));
     }
     return QJsonDocument(env);
 }
@@ -2434,20 +2446,14 @@ auto RemoteControl::RoadmapQueryCall::report() -> QJsonDocument {
     // omission. scope:"all" measures nothing on purpose — the question is
     // about ONE file and that scope spans every registered project — so it
     // reports checked:false, which is true rather than evasive.
-    if (req.value(QStringLiteral("check_sync")).toBool()) {
-        bool measured = false;
-        if (projectId && !callerCanonical.isEmpty()) {
-            // The report branch runs before the list path resolves the
-            // roadmap file, so resolve it here rather than reaching for a
-            // variable that is not set yet.
-            const QString rmPath = findRoadmapUnder(callerCanonical);
-            if (!rmPath.isEmpty())
-                measured = rcStampDriftFields(   // ANTS-5667
-                    env, *store, *projectId,
-                    rcProjectRootFor(callerCanonical), rmPath);
-        }
-        env[QStringLiteral("sync_checked")] = measured;
-    }
+    //
+    // The report branch runs before the list path resolves the roadmap file,
+    // so it is resolved here rather than read from a variable not yet set.
+    const bool measurable =
+        req.value(QStringLiteral("check_sync")).toBool() && !callerCanonical.isEmpty();
+    rcAnswerCheckSync(env, req, store, projectId,
+                      measurable ? rcProjectRootFor(callerCanonical) : QString(),
+                      measurable ? findRoadmapUnder(callerCanonical) : QString());
     return QJsonDocument(env);
 }
 
@@ -2575,18 +2581,19 @@ void RemoteControl::RoadmapQueryCall::openTextAndCheckSync() {
     // TTL — so it cannot ride every query, and a CACHED answer to "is my file
     // in sync right now?" would be worse than no answer. A session asks once,
     // at orientation, and pays once.
-    if (req.value(QStringLiteral("check_sync")).toBool() &&
-        !callerCanonical.isEmpty()) {
-        RoadmapSource::ReadError syncWhy = RoadmapSource::ReadError::None;
-        bool measured = false;
-        if (RoadmapStore *store = rc.roadmapStoreOrNull(&syncWhy, nullptr)) {
-            if (const auto pid = RoadmapSource::migratedProject(   // ANTS-4884
-                    *store, rcProjectRootFor(callerCanonical), text, nullptr,
-                    &syncWhy)) {
-                if (rcStampDriftFields(out, *store, *pid,    // ANTS-5667
-                                       rcProjectRootFor(callerCanonical), path))
-                    measured = true;
-            }
+    // ANTS-7273 — a call with no caller_cwd is answered too: nothing is
+    // measured without a project root, and sync_checked says so.
+    if (req.value(QStringLiteral("check_sync")).toBool()) {
+        RoadmapStore *store = nullptr;
+        std::optional<qint64> pid;
+        QString root;
+        if (!callerCanonical.isEmpty()) {
+            RoadmapSource::ReadError syncWhy = RoadmapSource::ReadError::None;
+            root  = rcProjectRootFor(callerCanonical);
+            store = rc.roadmapStoreOrNull(&syncWhy, nullptr);
+            if (store)
+                pid = RoadmapSource::migratedProject(   // ANTS-4884
+                    *store, root, text, nullptr, &syncWhy);
         }
         // A project that is not store-backed, or a render that could not be
         // built, must NOT read as "in sync" — that is the ANTS-4463 lesson in
@@ -2600,7 +2607,7 @@ void RemoteControl::RoadmapQueryCall::openTextAndCheckSync() {
         // it would be false defeated the misread the field was added to
         // prevent, and did so for the CAREFUL caller. Absence now means one
         // thing: check_sync was not requested.
-        out[QStringLiteral("sync_checked")] = measured;
+        rcAnswerCheckSync(out, req, store, pid, root, path);
     }
 }
 

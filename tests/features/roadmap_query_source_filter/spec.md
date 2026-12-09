@@ -72,6 +72,8 @@ caller had to guess one. `mode:"sources"` lists the vocabulary.
   `source` prefix filter narrows which items are counted.
 - **INV-11** — `section`, `id` and `ids` refuse `bad_mode_combo`; a
   `source_group` other than `stem` or `exact` refuses `bad_args`.
+- **ANTS-7273** — in sources mode a `limit` above 500 is capped at 500, as
+  on the list path. *Test:* `Ants7273SourcesLimitIsCappedAt500`.
 
 ## Test shape
 

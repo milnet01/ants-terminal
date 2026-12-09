@@ -125,3 +125,10 @@ before their fixes.
 
 Compiled into the same bundle as `roadmap_write_half`, whose store fixture it
 follows. Label `features;fast`.
+
+## ANTS-7273 — one separator rule on both routes
+
+Both routes decide whether a section's last pass block closes by one rule:
+its last non-blank line is a rule of three or more dashes. A block closed
+with `-----` is appended to the same way by the file route and the store
+route. *Test:* `Ants7273LongRuleClosesTheSectionOnBothRoutes`.

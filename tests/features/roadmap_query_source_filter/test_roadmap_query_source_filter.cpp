@@ -324,3 +324,23 @@ TEST(RoadmapQuerySourceFilter, Inv11SourcesModeRefusals) {
     EXPECT_EQ(queryWith(root, badGroup).value(QStringLiteral("code")).toString(),
               QStringLiteral("bad_args"));
 }
+
+// ANTS-7273 — sources mode caps `limit` at 500, as the list path does.
+TEST(RoadmapQuerySourceFilter, Ants7273SourcesLimitIsCappedAt500) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QByteArray md("# Roadmap\n\n## Work\n\n");
+    for (int i = 0; i < 501; ++i)
+        md += QStringLiteral("- \U0001F4CB [ANTS-%1] **Item %1.**\n  Source: src-%1.\n")
+                  .arg(10000 + i).toUtf8();
+    ASSERT_TRUE(writeFile(QDir(tmp.path()).filePath(QStringLiteral("ROADMAP.md")), md));
+    QJsonObject huge;
+    huge[QStringLiteral("mode")]         = QStringLiteral("sources");
+    huge[QStringLiteral("source_group")] = QStringLiteral("exact");
+    huge[QStringLiteral("limit")]        = 100000;
+    const QJsonObject resp = queryWith(tmp.path(), huge);
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(resp.value(QStringLiteral("distinct_count")).toInt(), 501);
+    EXPECT_EQ(resp.value(QStringLiteral("sources")).toArray().size(), 500);
+    EXPECT_TRUE(resp.value(QStringLiteral("truncated")).toBool());
+}

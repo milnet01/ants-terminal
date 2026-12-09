@@ -66,3 +66,8 @@ The redate, the resolution note and the house-word vote all act on the first
 content-free `- **Status**:` line above it is skipped. *Test:*
 `Ants7272EmptyStatusLineIsSkippedByEveryWriter`.
 
+## ANTS-7273 — an all-refused dry run says it was a dry run
+
+An `append_batch` dry run whose every bullet is refused carries
+`dry_run:true`, as the store path's reply does. *Test:*
+`Inv14AppendBatchPartial`.

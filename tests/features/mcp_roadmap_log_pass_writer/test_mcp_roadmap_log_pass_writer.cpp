@@ -418,6 +418,15 @@ TEST(McpRoadmapLogPassWriter, Inv14AppendBatchPartial) {
     const QJsonObject out2 = rc.cmdRoadmapLogAppendBatchForTest(allBad).object();
     EXPECT_EQ(out2.value(QStringLiteral("applied_count")).toInt(), 0);
     EXPECT_EQ(readFile(rmPath(tmp.path())), before) << "all-invalid: untouched";
+
+    // ANTS-7273 — an all-invalid dry run still says it was a dry run, as the
+    // store path's reply does.
+    allBad[QStringLiteral("dry_run")] = true;
+    const QJsonObject out3 = rc.cmdRoadmapLogAppendBatchForTest(allBad).object();
+    EXPECT_EQ(out3.value(QStringLiteral("applied_count")).toInt(), 0);
+    ASSERT_TRUE(out3.value(QStringLiteral("dry_run")).isBool())
+        << QJsonDocument(out3).toJson().toStdString();
+    EXPECT_TRUE(out3.value(QStringLiteral("dry_run")).toBool());
 }
 
 // ---- INV-15 — append into an empty section lands under its heading.

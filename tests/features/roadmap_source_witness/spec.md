@@ -126,3 +126,9 @@ A dry render writes no stamp (ANTS-3809 INV-7).
   stamp to stand for an older renderer's output (`renderer`); delete the stamp
   (`unknown`). Fails against the tree before ANTS-5381, which emitted no
   `drift_cause`.
+
+## ANTS-7273 — check_sync without caller_cwd
+
+A list-path query with `check_sync` and no `caller_cwd` reads the host's
+fallback roadmap and still answers `sync_checked`. *Test:*
+`Ants7273CheckSyncWithoutCallerCwdIsAnswered`.

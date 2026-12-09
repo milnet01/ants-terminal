@@ -13,6 +13,7 @@
 #include "roadmapmigrate.h"
 #include "roadmapmigrateload.h"
 #include "roadmapstore.h"
+#include "rootprovider.h"
 
 #include <gtest/gtest.h>
 
@@ -681,4 +682,42 @@ TEST(RoadmapSourceWitness, Ants5381DriftCauseNamesTheSideThatMoved) {
     ASSERT_TRUE(QFile::remove(stampPath));
     EXPECT_EQ(checkSync(root).value(QStringLiteral("drift_cause")).toString(),
               QStringLiteral("unknown"));
+}
+
+// ANTS-7273 — check_sync with no caller_cwd still answers sync_checked on
+// the list path, as report and ledger do (ANTS-4730): the roadmap comes from
+// the host's fallback, and an absent key would read as "not requested".
+namespace {
+class FallbackRoadmap final : public ants::RootProvider {
+public:
+    explicit FallbackRoadmap(QString path) : m_path(std::move(path)) {}
+    QString fallbackRoot() const override { return QFileInfo(m_path).absolutePath(); }
+    QString fallbackRoadmapPath() const override { return m_path; }
+    std::optional<int> fallbackTab() const override { return std::nullopt; }
+    ants::ResolvedRoot::Source fallbackSource() const override {
+        return ants::ResolvedRoot::Source::ServerCwd;
+    }
+    std::optional<int> tabForCwd(const QString &) const override { return std::nullopt; }
+private:
+    QString m_path;
+};
+}  // namespace
+
+TEST(RoadmapSourceWitness, Ants7273CheckSyncWithoutCallerCwdIsAnswered) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    XdgRedirect redirect(tmp.path());
+    const QString path = tmp.path() + QStringLiteral("/ROADMAP.md");
+    ASSERT_TRUE(writeFile(path, roadmapText()));
+
+    FallbackRoadmap roots(path);
+    RemoteControl rc(nullptr, nullptr, &roots);
+    QJsonObject req;
+    req[QStringLiteral("check_sync")] = true;
+    const QJsonObject out = rc.cmdRoadmapQuery(req).object();
+    ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(out).toJson().toStdString();
+    ASSERT_TRUE(out.value(QStringLiteral("sync_checked")).isBool())
+        << "check_sync was requested, so sync_checked must be present";
+    EXPECT_FALSE(out.value(QStringLiteral("sync_checked")).toBool());
 }

@@ -1102,6 +1102,52 @@ TEST(RoadmapPassStoreWrite, Ants6734StoreAppendClosesWhereTheSectionDoes) {
     expectReimportIsANoOp(root);
 }
 
+// ANTS-7273 — one separator rule. A section whose last pass block closes
+// with a longer dash rule is appended to the same way by both routes.
+TEST(RoadmapPassStoreWrite, Ants7273LongRuleClosesTheSectionOnBothRoutes) {
+    static const char *kLongRule =
+        "# Demo — Roadmap\n"
+        "\n"
+        "## Phase 59\n"
+        "\n"
+        "#### Pass 59.41 Close the cache on shutdown.\n"
+        "- **Status**: planned (2026-09-01). Lanes: cache, shutdown.\n"
+        "\n"
+        "---\n"
+        "\n"
+        "#### Pass 59.42 Log the close.\n"
+        "- **Status**: planned (2026-09-01). Lanes: logging.\n"
+        "\n"
+        "-----\n"
+        "\n"
+        "## Phase 60\n"
+        "\n"
+        "#### Pass 60.1 Next.\n"
+        "- **Status**: planned (2026-09-01). Lanes: cache.\n";
+    auto appendOn = [](bool migrate) -> QString {
+        ants_test::XdgGuard guard;
+        QTemporaryDir tmp;
+        if (!tmp.isValid()) return QStringLiteral("<no tmp>");
+        const QString root = seed(guard, tmp, migrate, nullptr, kLongRule);
+        if (root.isEmpty()) return QStringLiteral("<no seed>");
+        RemoteControl rc(nullptr);
+        const QJsonObject resp = rc.cmdRoadmapLogAppendForTest(
+            passAppend(root, QStringLiteral("phase-59"), QStringLiteral("59.43"),
+                       QStringLiteral("Test the close."))).object();
+        if (!resp.value(QStringLiteral("ok")).toBool())
+            return QString::fromUtf8(QJsonDocument(resp).toJson());
+        const QString file = QString::fromUtf8(readAll(root + QStringLiteral("/ROADMAP.md")));
+        const auto from = file.indexOf(QStringLiteral("#### Pass 59.42"));
+        const auto to   = file.indexOf(QStringLiteral("## Phase 60"));
+        return from < 0 || to < from ? file : file.mid(from, to - from);
+    };
+    const QString viaFile  = appendOn(false);
+    const QString viaStore = appendOn(true);
+    ASSERT_TRUE(viaFile.contains(QStringLiteral("#### Pass 59.43 Test the close."))) << viaFile.toStdString();
+    EXPECT_EQ(viaFile, viaStore) << "file route:\n" << viaFile.toStdString()
+                                 << "\nstore route:\n" << viaStore.toStdString();
+}
+
 // ANTS-6999 — INV-17. The stored note carries the day it was written; the
 // same annotate retried the next day finds it and writes no second copy.
 TEST(RoadmapPassStoreWrite, Ants6999NoteRetriedNextDayIsNotWrittenTwice) {
