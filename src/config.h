@@ -316,13 +316,13 @@ public:
 
     // RoadmapDialog per-tab scroll anchor. JSON shape:
     //   {
-    //     "full": { "section": "0-7-82", "id": "ANTS-1145", "offset_px": 14 },
+    //     "full": { "slug": "0-7-82", "id": "ANTS-1145", "offset": 14 },
     //     "history": { ... },
     //     ...
     //   }
-    // Restored on open: if `id` still exists, scroll its top - offset_px
-    // to viewport top; else scroll to section; else top. Missing/empty
-    // → scroll to top.
+    // Restored on open: if `id` still exists, scroll to its top + offset;
+    // else to the section's first card; else leave the scroll alone.
+    // Missing/empty → no restore.
     QJsonObject roadmapScrollAnchors() const;
     void setRoadmapScrollAnchors(const QJsonObject &anchors);
 

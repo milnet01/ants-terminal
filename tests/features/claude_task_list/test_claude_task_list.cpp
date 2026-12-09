@@ -415,7 +415,7 @@ void testInv10_widgetLabelFormat() {
         return;
     }
     // Look for a setText that contains a "/" between two arg() calls or
-    // a QString format with %1/%2 — the chip is "<unfinished>/<total>".
+    // a QString format with %1/%2 — the chip is "<completed>/<total>" (ANTS-1218).
     // Heuristic: m_tasksBtn->setText present AND a "/" character used
     // within a QString format that mentions %1 and %2 in the same area.
     const auto pos = csw.find("m_tasksBtn->setText");
@@ -426,7 +426,7 @@ void testInv10_widgetLabelFormat() {
         ok = contains(near, "%1") && contains(near, "%2") && contains(near, "/");
     }
     expect(ok,
-           "ANTS-1158-INV-10: m_tasksBtn label uses <unfinished>/<total> format");
+           "ANTS-1158-INV-10: m_tasksBtn label uses <completed>/<total> format");
 }
 
 void testInv11_dialogRendersRows() {
