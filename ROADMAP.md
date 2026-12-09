@@ -123850,7 +123850,7 @@ Worked together from the fix sections above; pushed as one batch.
 
 Worked together from the fix sections above; pushed as one batch.
 
-- 📋 [ANTS-7262] **Clear inherited git environment variables in AuditScope::resolveChangedFiles so a hook cannot redirect it to another repository.**
+- ✅ [ANTS-7262] **Clear inherited git environment variables in AuditScope::resolveChangedFiles so a hook cannot redirect it to another repository.**
   Review type: Codebase.
   Area: AuditScope; problem type: behaviour bug (environment).
   Findings:
@@ -123863,6 +123863,8 @@ Worked together from the fix sections above; pushed as one batch.
   How to prove: A feature test setting GIT_DIR to another repo, calling
   resolveChangedFiles on a temp repo: it returns the other repo files
   before the fix and the temp repo files after.
+  Shipped 2026-12-09: GitWrap::readOnlyEnvironment drops git
+  repository-local variables. Test: git_optional_locks INV-5.
   **Layman:** When the audit asks git which files changed, it can pick up settings from the environment that point it at the wrong repository. Clearing them makes the answer reliable.
   Kind: fix.
   Source: full-review-2026-12-03.
