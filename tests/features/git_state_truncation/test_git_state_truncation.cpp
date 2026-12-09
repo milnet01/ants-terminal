@@ -188,3 +188,25 @@ TEST(GitStateTruncation, Ants6269LogBodyCutKeepsWholeCharacters) {
     EXPECT_FALSE(got.contains(QChar(0xFFFD)))
         << "the cut split a character: " << got.right(8).toStdString();
 }
+
+// ANTS-7279 — a capped body, ellipsis included, stays within the 1 KiB cap
+// (ANTS-1250 INV-3): the ellipsis is three bytes of UTF-8.
+TEST(GitStateTruncation, Ants7279LogBodyCapCountsTheEllipsis) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = tmp.path();
+    ASSERT_TRUE(git(root, {QStringLiteral("init"), QStringLiteral("-q")}));
+    ASSERT_TRUE(git(root, {QStringLiteral("-c"), QStringLiteral("user.name=T"),
+                           QStringLiteral("-c"), QStringLiteral("user.email=t@example.invalid"),
+                           QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("--allow-empty"),
+                           QStringLiteral("-m"), QStringLiteral("Subject"),
+                           QStringLiteral("-m"), QString(2000, QLatin1Char('a'))}));
+    const QJsonObject env = gitState(root, {{QStringLiteral("op"), QStringLiteral("log")},
+                                            {QStringLiteral("body"), true},
+                                            {QStringLiteral("n"), 1}});
+    ASSERT_TRUE(env.value(QStringLiteral("ok")).toBool()) << QJsonDocument(env).toJson().toStdString();
+    const QString got = env.value(QStringLiteral("commits")).toArray().at(0).toObject()
+                            .value(QStringLiteral("body")).toString();
+    ASSERT_TRUE(got.endsWith(QChar(0x2026))) << "the body was not capped";
+    EXPECT_LE(got.toUtf8().size(), 1024);
+}

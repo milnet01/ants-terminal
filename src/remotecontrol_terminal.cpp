@@ -286,11 +286,8 @@ void RemoteControl::handleSocketLine(QLocalSocket *socket, QTimer *idleTimer,
         RemoteControl::armReplyDrainGuard(sock.data(), kReplyDrainIdleMs);
     };
     if (err.error != QJsonParseError::NoError || !req.isObject()) {
-        QJsonObject e;
-        e["ok"] = false;
-        e["error"] = QStringLiteral("invalid JSON: %1")
-            .arg(err.errorString());
-        resp = QJsonDocument(e);
+        resp = QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
+            QStringLiteral("invalid JSON: %1").arg(err.errorString())));
     } else {
         const QJsonObject reqObj = req.object();
         const QString cmd = reqObj.value(QStringLiteral("cmd")).toString();
@@ -445,10 +442,10 @@ QJsonDocument RemoteControl::dispatch(const QJsonObject &req) {
         // tool. Inner op-switch lives in cmdSubsystem.
         return cmdSubsystem(req);
     }
-    QJsonObject e;
-    e["ok"] = false;
-    e["error"] = QStringLiteral("unknown command: %1").arg(cmd);
-    return QJsonDocument(e);
+    // bad_mode: what a multi-op verb answers an op it does not know
+    // (docs/standards/mcp-error-codes.md).
+    return QJsonDocument(mcp::refusal(QStringLiteral("bad_mode"),
+                                      QStringLiteral("unknown command: %1").arg(cmd)));
 }
 
 QJsonDocument RemoteControl::cmdLs() {
@@ -475,10 +472,8 @@ QJsonDocument RemoteControl::cmdSendText(const QJsonObject &req) {
     QJsonObject out;
     const QJsonValue textVal = req.value("text");
     if (!textVal.isString()) {
-        out["ok"] = false;
-        out["error"] = QStringLiteral(
-            "send-text: missing or non-string \"text\" field");
-        return QJsonDocument(out);
+        return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"), QStringLiteral(
+            "send-text: missing or non-string \"text\" field")));
     }
     const QString text = textVal.toString();
     // `tab` arrives as a JSON number. toInt() returns 0 for a missing
@@ -491,26 +486,20 @@ QJsonDocument RemoteControl::cmdSendText(const QJsonObject &req) {
         // ANTS-6637 — 1.5 or 1e10 refuses; toInt() would read it as tab 0.
         const std::optional<int> tab = wholeIntArg(tabVal);
         if (!tab) {
-            out["ok"] = false;
-            out["error"] = QStringLiteral(
-                "send-text: \"tab\" must be a whole tab index");
-            return QJsonDocument(out);
+            return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"), QStringLiteral(
+                "send-text: \"tab\" must be a whole tab index")));
         }
         const int idx = *tab;
         target = m_main->wakeTerminalAtTab(idx);
         if (!target) {
-            out["ok"] = false;
-            out["error"] = QStringLiteral(
-                "send-text: no tab at index %1").arg(idx);
-            return QJsonDocument(out);
+            return QJsonDocument(mcp::refusal(QStringLiteral("no_window"), QStringLiteral(
+                "send-text: no tab at index %1").arg(idx)));
         }
     } else {
         target = m_main->currentTerminal();
         if (!target) {
-            out["ok"] = false;
-            out["error"] = QStringLiteral(
-                "send-text: no active terminal");
-            return QJsonDocument(out);
+            return QJsonDocument(mcp::refusal(QStringLiteral("no_window"), QStringLiteral(
+                "send-text: no active terminal")));
         }
     }
     const bool rawBypass = req.value("raw").toBool(false);
@@ -544,17 +533,13 @@ QJsonDocument RemoteControl::cmdSelectWindow(const QJsonObject &req) {
     const std::optional<int> tab =
         tabVal.isDouble() ? wholeIntArg(tabVal) : std::nullopt;
     if (!tab) {
-        out["ok"] = false;
-        out["error"] = QStringLiteral(
-            "select-window: missing or non-integer \"tab\" field");
-        return QJsonDocument(out);
+        return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"), QStringLiteral(
+            "select-window: missing or non-integer \"tab\" field")));
     }
     const int idx = *tab;
     if (!m_main->selectTabForRemote(idx)) {
-        out["ok"] = false;
-        out["error"] = QStringLiteral(
-            "select-window: no tab at index %1").arg(idx);
-        return QJsonDocument(out);
+        return QJsonDocument(mcp::refusal(QStringLiteral("no_window"), QStringLiteral(
+            "select-window: no tab at index %1").arg(idx)));
     }
     out["ok"] = true;
     out["index"] = idx;
@@ -780,20 +765,16 @@ QJsonDocument RemoteControl::cmdSetTitle(const QJsonObject &req) {
     QJsonObject out;
     const QJsonValue titleVal = req.value("title");
     if (!titleVal.isString()) {
-        out["ok"] = false;
-        out["error"] = QStringLiteral(
-            "set-title: missing or non-string \"title\" field");
-        return QJsonDocument(out);
+        return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"), QStringLiteral(
+            "set-title: missing or non-string \"title\" field")));
     }
     const QString title = titleVal.toString();
 
     int idx;
     const QJsonValue tabVal = req.value("tab");
     if (anyNotWholeInt({tabVal})) {   // ANTS-6989 — toInt() reads 1.5 as tab 0
-        out["ok"] = false;
-        out["error"] = QStringLiteral(
-            "set-title: \"tab\" must be a whole tab index");
-        return QJsonDocument(out);
+        return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"), QStringLiteral(
+            "set-title: \"tab\" must be a whole tab index")));
     }
     if (tabVal.isDouble()) {
         idx = tabVal.toInt();
@@ -806,10 +787,8 @@ QJsonDocument RemoteControl::cmdSetTitle(const QJsonObject &req) {
     }
 
     if (!m_main->setTabTitleForRemote(idx, title)) {
-        out["ok"] = false;
-        out["error"] = QStringLiteral(
-            "set-title: no tab at index %1").arg(idx);
-        return QJsonDocument(out);
+        return QJsonDocument(mcp::refusal(QStringLiteral("no_window"), QStringLiteral(
+            "set-title: no tab at index %1").arg(idx)));
     }
     out["ok"] = true;
     out["index"] = idx;
@@ -840,11 +819,9 @@ QJsonDocument RemoteControl::cmdLaunch(const QJsonObject &req) {
     QJsonObject out;
     const QJsonValue commandVal = req.value("command");
     if (!commandVal.isString() || commandVal.toString().isEmpty()) {
-        out["ok"] = false;
-        out["error"] = QStringLiteral(
+        return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"), QStringLiteral(
             "launch: missing or empty \"command\" field "
-            "(use new-tab if you want a bare shell)");
-        return QJsonDocument(out);
+            "(use new-tab if you want a bare shell)")));
     }
     QString command = commandVal.toString();
     if (!command.endsWith('\n')) command += '\n';

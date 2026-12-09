@@ -718,3 +718,36 @@ TEST(RunTrace, Ants6973RowWithoutClosingPipeKeepsItsLastCell) {
     EXPECT_EQ(row.value(QStringLiteral("lanes")).toString(), QStringLiteral("3"));
     EXPECT_EQ(row.value(QStringLiteral("outcome")).toString(), QStringLiteral("done"));
 }
+
+// ANTS-7279 — a session_id with no transcript refuses not_found, naming the
+// session, rather than reading as a transcript outside the harness folders.
+TEST(RunTrace, Ants7279UnknownSessionIsNotFound) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard env;
+    env.setEnv("CLAUDE_CONFIG_DIR", tmp.filePath(QStringLiteral("cfg")).toUtf8());
+    env.setEnv("XDG_CACHE_HOME", tmp.filePath(QStringLiteral("cache")).toUtf8());
+    const QString proj = QDir(tmp.filePath(QStringLiteral("proj"))).absolutePath();
+    ASSERT_TRUE(QDir().mkpath(proj + QStringLiteral("/.git")));
+    ASSERT_TRUE(QDir().mkpath(tmp.filePath(QStringLiteral("cfg/projects"))));
+    const QString root = QDir(proj).canonicalPath();
+
+    RemoteControl rc(nullptr);
+    const auto call = [&](QJsonObject req) {
+        req[QStringLiteral("caller_cwd")] = root;
+        return rc.cmdRunTrace(req).object();
+    };
+    const QJsonObject s = call({{QStringLiteral("op"), QStringLiteral("start")},
+                                {QStringLiteral("kind"), QStringLiteral("G")},
+                                {QStringLiteral("subject"), QStringLiteral("docs/specs/x.md")}});
+    ASSERT_TRUE(s.value(QStringLiteral("ok")).toBool()) << QJsonDocument(s).toJson().toStdString();
+    for (const char *sid : {"agent-deadbeef", "abcdef99"}) {
+        QJsonObject req = basicArgs(3);
+        req[QStringLiteral("op")]         = QStringLiteral("finish");
+        req[QStringLiteral("id")]         = s.value(QStringLiteral("id")).toString();
+        req[QStringLiteral("session_id")] = QString::fromLatin1(sid);
+        const QJsonObject r = call(req);
+        EXPECT_EQ(code(r), QStringLiteral("not_found")) << QJsonDocument(r).toJson().toStdString();
+        EXPECT_TRUE(r.value(QStringLiteral("error")).toString().contains(QLatin1String(sid))) << sid;
+    }
+}

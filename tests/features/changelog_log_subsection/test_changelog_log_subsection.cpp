@@ -187,6 +187,10 @@ TEST(changelog_log_subsection, Inv7HandlerWrites) {
     EXPECT_EQ(resp.value(QStringLiteral("date")).toString(),
               QStringLiteral("2026-07-24"));
     EXPECT_GT(resp.value(QStringLiteral("bytes_written")).toInt(), 0);
+    // ANTS-7279 — the reply names the section it wrote, as op:"add" does,
+    // and says it wrote on a real run too.
+    EXPECT_EQ(resp.value(QStringLiteral("section")).toString(), QStringLiteral("Unreleased"));
+    EXPECT_EQ(resp.value(QStringLiteral("written")), QJsonValue(true));
     const std::string md = readFileStd(clPath(tmp.path()));
     EXPECT_TRUE(contains(md, "### 2026-07-24 Added — Shiny feature (PROJ-9)"));
     EXPECT_TRUE(contains(md, "What it does for you."));

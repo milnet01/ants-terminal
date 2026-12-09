@@ -23,6 +23,7 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QFileInfo>
 #include <QRandomGenerator>
 #include <QStandardPaths>
 
@@ -95,6 +96,10 @@ QJsonDocument RemoteControl::cmdRunTrace(const QJsonObject &req) {
             if (path.isEmpty())
                 return refuse("bad_args", QStringLiteral("run_trace: session_id \"%1\" is "
                                                          "not a session id").arg(sessionId));
+            if (transcript.isEmpty() && !QFileInfo(path).isFile())
+                return refuse("not_found", QStringLiteral("run_trace: no transcript for "
+                                                          "session_id \"%1\" (looked for %2)")
+                                               .arg(sessionId, path));
             if (!RunTraceVerb::transcriptAllowed(path, dirs))
                 return refuse("bad_path",
                               QStringLiteral("run_trace: transcript \"%1\" is not a .jsonl "

@@ -711,8 +711,9 @@ QJsonDocument clAddSubsection(const QJsonObject &req, const QString &clPath,
     out["date"]     = date;
     out["heading"]  = heading;
     out["line"]     = res.line;
+    out["section"]  = QStringLiteral("Unreleased");   // as op:"add" names it
     clSetScrubbed(out, scrubbed);
-    if (dryRun) out["written"] = false;
+    out["written"]  = !dryRun;
     return clPreviewOrWrite(out, clPath, res.markdown, dryRun);
 }
 

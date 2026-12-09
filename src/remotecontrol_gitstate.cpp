@@ -358,8 +358,9 @@ QJsonObject runLogOp(const ants::RootProvider *roots, const QJsonObject &req) {
             }
             const QByteArray b = body.toUtf8();
             if (b.size() > kGitLogBodyCapBytes) {
-                body = QString::fromUtf8(Utf8Cut::prefix(b, kGitLogBodyCapBytes - 1)) +
-                       QChar(0x2026);  // ellipsis
+                // The ellipsis is 3 bytes of UTF-8, inside the cap.
+                body = QString::fromUtf8(Utf8Cut::prefix(b, kGitLogBodyCapBytes - 3)) +
+                       QChar(0x2026);
             }
             c["body"] = body;
         }
