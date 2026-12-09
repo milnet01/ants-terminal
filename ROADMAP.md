@@ -104526,7 +104526,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7303] **Clear check-code findings in tests and tools: null deref in cheatsheet test, unclosed file, dead import, split-motion typing.**
+- ✅ [ANTS-7303] **Clear check-code findings in tests and tools: null deref in cheatsheet test, unclosed file, dead import, split-motion typing.**
   Review type: Codebase.
   Area: tests and tools (static-analysis findings); problem type: dead
   code and lint defects.

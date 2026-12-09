@@ -370,6 +370,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The roadmap cheatsheet test stops cleanly when a table cell is missing, and three helper tools pass their linters on the cited lines** (ANTS-7303)
+
 - **Claude's helper hooks let a heredoc mention ROADMAP.md, and drift checks in two projects run side by side** (ANTS-7302)
   The Bash hook no longer refuses a command whose heredoc text has a line
   starting with grep that names ROADMAP.md; a real grep after the heredoc is
