@@ -320,7 +320,7 @@ KillReport readKill(const QString &output) {
     if (t.failingTests.isEmpty()) t = parseGtestBlocks(output);
     KillReport k;
     k.truncated = t.failingTestsTruncated;
-    for (const auto &f : t.failingTests) {
+    for (const auto &f : std::as_const(t.failingTests)) {
         k.failedTests << f.name;
         switch (classifyFailure(f.fullExcerpt)) {
             case FailureKind::Assertion: ++k.assertion; break;

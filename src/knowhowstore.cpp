@@ -186,7 +186,7 @@ QJsonObject secretRefusal(const QJsonObject &args, const QStringList &keys) {
         const QJsonValue v = args.value(key);
         if (v.isString())
             found += SecretRedact::scrub(v.toString()).redactedCount;
-        for (const QJsonValue item : v.toArray())
+        for (const auto elems = v.toArray(); const QJsonValue item : elems)
             found += SecretRedact::scrub(item.toString()).redactedCount;
     }
     if (found == 0)

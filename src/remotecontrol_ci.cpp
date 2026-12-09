@@ -246,7 +246,8 @@ QJsonDocument checksReply(const QString &root, const QJsonObject &req) {
         baseSummary[QStringLiteral("ref")] = got.baseRef;
         QJsonArray fresh, shared;
         const QJsonArray baseFailing = baseSummary.value(QStringLiteral("failing")).toArray();
-        for (const QJsonValue &name : reply.value(QStringLiteral("failing")).toArray())
+        for (const auto failing = reply.value(QStringLiteral("failing")).toArray();
+             const QJsonValue &name : failing)
             (baseFailing.contains(name) ? shared : fresh).append(name);
         reply[QStringLiteral("base")] = baseSummary;
         reply[QStringLiteral("new_failures")] = fresh;
@@ -333,7 +334,8 @@ QJsonDocument RemoteControl::cmdCiReport(const QJsonObject &req) {
         if (readCommits) return atCommit;
         readCommits = true;
         QStringList shas;
-        for (const QJsonValue &v : h.value(QStringLiteral("runs")).toArray())
+        for (const auto elems = h.value(QStringLiteral("runs")).toArray();
+             const QJsonValue &v : elems)
             shas.append(v.toObject().value(QStringLiteral("headSha")).toString());
         atCommit = CiWorkflows::readAtCommits(root, shas);
         return atCommit;

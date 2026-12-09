@@ -794,8 +794,8 @@ EditResult appendInv(const QString &content, const QString &invId,
     // was no duplicate, a fenced example elsewhere was, and INV-3b blocked
     // INV-3 (the pattern stopped at the digits).
     QSet<QString> existing;
-    for (const auto &v : SpecParse::parseSpecBody(content)
-                             .value(QStringLiteral("invariants")).toArray())
+    for (const auto invariants = SpecParse::parseSpecBody(content) .value(QStringLiteral("invariants")).toArray();
+         const auto &v : invariants)
         existing.insert(v.toObject().value(QStringLiteral("id")).toString());
     static const QRegularExpression rowRe(
         QLatin1Char('^') + SpecParse::invRowAnchorPattern(),

@@ -205,7 +205,7 @@ qint64 estimateEntryBytes(const FileEntry &fe) {
 
 void rebuildLaneToFiles(Index &idx) {
     idx.laneToFiles.clear();
-    for (const FileEntry &fe : idx.files)
+    for (const FileEntry &fe : std::as_const(idx.files))
         if (!fe.lane.isEmpty()) idx.laneToFiles[fe.lane] << fe.path;
     for (auto it = idx.laneToFiles.begin(); it != idx.laneToFiles.end(); ++it)
         it.value().sort();
@@ -312,7 +312,7 @@ void addSummary(QJsonObject &env, const Index &idx, const QueryParams &params,
         l[QStringLiteral("file_count")] = it.value();
         if (params.laneFiles) {
             QJsonArray files;
-            for (const QString &p : laneSource.value(it.key())) {
+            for (const auto elems = laneSource.value(it.key()); const QString &p : elems) {
                 if (digestEmitted >= opts.maxLaneDigestFiles) {
                     digestTruncated = true;
                     break;
@@ -525,7 +525,8 @@ QJsonObject query(const Index &idx, const QueryParams &params,
             env[QStringLiteral("lane")]  = params.lane;
             QJsonArray files;
             int emitted = 0;
-            for (const QString &rel : idx.laneToFiles.value(params.lane)) {
+            for (const auto elems = idx.laneToFiles.value(params.lane);
+                 const QString &rel : elems) {
                 const FileEntry *fe = findFile(idx, rel);
                 if (!fe) continue;
                 QJsonArray syms;
@@ -584,7 +585,8 @@ Index fromJson(const QJsonObject &obj) {
     idx.mapSourceMtimeMs = static_cast<qint64>(
         obj.value(QStringLiteral("map_source_mtime_ms")).toDouble());
     idx.filesTruncated   = obj.value(QStringLiteral("files_truncated")).toBool();
-    for (const QJsonValue &v : obj.value(QStringLiteral("files")).toArray()) {
+    for (const auto elems = obj.value(QStringLiteral("files")).toArray();
+         const QJsonValue &v : elems) {
         const QJsonObject f = v.toObject();
         FileEntry fe;
         fe.path     = f.value(QStringLiteral("path")).toString();
@@ -593,7 +595,8 @@ Index fromJson(const QJsonObject &obj) {
         fe.lane     = f.value(QStringLiteral("lane")).toString();
         fe.lines    = f.value(QStringLiteral("lines")).toInt();
         fe.mtimeMs  = static_cast<qint64>(f.value(QStringLiteral("mtime_ms")).toDouble());
-        for (const QJsonValue &sv : f.value(QStringLiteral("symbols")).toArray()) {
+        for (const auto symbolArr = f.value(QStringLiteral("symbols")).toArray();
+             const QJsonValue &sv : symbolArr) {
             const QJsonObject so = sv.toObject();
             Symbol s;
             s.name = so.value(QStringLiteral("name")).toString();

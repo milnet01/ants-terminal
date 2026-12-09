@@ -1737,8 +1737,8 @@ QJsonDocument RemoteControl::cmdSpecLog(const QJsonObject &req) {
         // the table's own header; the engine refuses rather than writing a
         // bullet into a table.
         QStringList loopCells;
-        for (const QJsonValue &cv :
-                 req.value(QStringLiteral("cells")).toArray())
+        for (const auto cells = req.value(QStringLiteral("cells")).toArray();
+             const QJsonValue &cv : cells)
             loopCells.append(cv.toString());
         if (loopCells.isEmpty() && (label.isEmpty() || body.isEmpty())) {
             return slErr(QStringLiteral("bad_args"),

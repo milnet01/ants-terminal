@@ -318,7 +318,7 @@ void SshDialog::clearForm() {
 
 void SshDialog::refreshList() {
     m_bookmarkList->clear();
-    for (const auto &bm : m_bookmarks) {
+    for (const auto &bm : std::as_const(m_bookmarks)) {
         QString label = bm.name.isEmpty() ? bm.host : bm.name;
         if (!bm.user.isEmpty()) label += " (" + bm.user + "@" + bm.host + ")";
         m_bookmarkList->addItem(label);

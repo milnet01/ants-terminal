@@ -195,7 +195,7 @@ QJsonObject RemoteControl::buildRoadmapBundlesEnvelope(
             if (!isNoiseToken(t) && !labelStops.contains(t)) df[t] += 1;
     const int dfDrop = std::max(8, (activeTotal * 2) / 5);   // > max(8, 40%) ⟹ too common
     for (int i = 0; i < activeTotal; ++i)
-        for (const QString &t : active[i].tokens)
+        for (const QString &t : std::as_const(active[i].tokens))
             if (!isNoiseToken(t) && !labelStops.contains(t) && df.value(t) <= dfDrop)
                 active[i].clusterTokens.insert(t);
 
@@ -217,7 +217,7 @@ QJsonObject RemoteControl::buildRoadmapBundlesEnvelope(
     };
     const auto sharedLane = [&active](int x, int y) -> bool {
         const QSet<QString> lx(active[x].lanes.begin(), active[x].lanes.end());
-        for (const QString &l : active[y].lanes)
+        for (const QString &l : std::as_const(active[y].lanes))
             if (lx.contains(l)) return true;
         return false;
     };
@@ -322,7 +322,7 @@ QJsonObject RemoteControl::buildRoadmapBundlesEnvelope(
             // (`"most"` and `most`) onto one key, which would otherwise let a
             // single member vote twice and clear the majority gate alone.
             QSet<QString> counted;
-            for (const QString &t : active[mi].tokens) {
+            for (const QString &t : std::as_const(active[mi].tokens)) {
                 const QString c = labelToken(t);
                 if (c.isEmpty() || counted.contains(c)) continue;
                 counted.insert(c);
@@ -354,7 +354,7 @@ QJsonObject RemoteControl::buildRoadmapBundlesEnvelope(
             // ascending case-folded key); else lowest member id.
             QHash<QString, int> laneFreq;
             for (int mi : members) {
-                for (const QString &l : active[mi].lanes) {
+                for (const QString &l : std::as_const(active[mi].lanes)) {
                     laneFreq[l.toLower()] += 1;
                 }
             }
@@ -377,7 +377,7 @@ QJsonObject RemoteControl::buildRoadmapBundlesEnvelope(
         // lanes union — distinct, case-sensitive verbatim, sorted asc.
         QSet<QString> laneUnion;
         for (int mi : members) {
-            for (const QString &l : active[mi].lanes) laneUnion.insert(l);
+            for (const QString &l : std::as_const(active[mi].lanes)) laneUnion.insert(l);
         }
         QStringList laneList(laneUnion.begin(), laneUnion.end());
         std::sort(laneList.begin(), laneList.end());
@@ -1130,7 +1130,7 @@ auto RemoteControl::RoadmapQueryCall::parseStatus() -> std::optional<QJsonDocume
     filterSet = QStringList{filter};
     if (statusVal.isArray()) {
         filterSet.clear();
-        for (const auto &v : statusVal.toArray()) {
+        for (const auto elems = statusVal.toArray(); const auto &v : elems) {
             const QString s = statusName(v.toString()).toLower();
             if (!filterSet.contains(s)) filterSet.append(s);
         }
@@ -1611,7 +1611,7 @@ auto RemoteControl::RoadmapQueryCall::parseIdSelectors() -> std::optional<QJsonD
             out["code"] = QStringLiteral("bad_args");
             return QJsonDocument(out);
         }
-        for (const auto &v : arr) {
+        for (const auto &v : std::as_const(arr)) {
             if (!v.isString()) continue;  // skip non-string elements
             const QString s = rcdetail::sanitiseEcho(v.toString());
             if (s.isEmpty()) continue;

@@ -459,7 +459,7 @@ void noteOrphanStatusLines(const QStringList &lines, const QVector<bool> &inFenc
                            MigrationPlan &plan, int sourceIndex) {
     const int n = lines.size();
     QVector<bool> insideItem(n + 2, false);
-    for (const PlannedItem &it : plan.items)
+    for (const PlannedItem &it : std::as_const(plan.items))
         if (it.sourceIndex == sourceIndex)
             for (int k = it.firstLine; k <= it.lastLine && k <= n; ++k)
                 insideItem[k] = true;
@@ -1249,7 +1249,7 @@ MigrationPlan planFrom(const Discovery &discovery, const QString &projectName,
     // second is a real defect this note is the only detector for.
     for (int i = 0; i < plan.sources.size(); ++i) {
         bool any = false;
-        for (const PlannedItem &it : plan.items)
+        for (const PlannedItem &it : std::as_const(plan.items))
             if (it.sourceIndex == i) { any = true; break; }
         if (!any)
             addNote(plan.notes, "empty_source",
@@ -1264,9 +1264,9 @@ MigrationPlan planFrom(const Discovery &discovery, const QString &projectName,
     // visible; load() refuses a plan carrying it.
     if (plan.sources.size() > 1) {
         QSet<QString> liveSlugs;
-        for (const PlannedSection &s : plan.sections)
+        for (const PlannedSection &s : std::as_const(plan.sections))
             if (s.sourceIndex == 0) liveSlugs.insert(s.slug);
-        for (const PlannedSection &s : plan.sections) {
+        for (const PlannedSection &s : std::as_const(plan.sections)) {
             if (s.sourceIndex == 0) continue;
             if (liveSlugs.contains(s.slug))
                 addNote(plan.notes, "archive_slug_collision", s.slug,

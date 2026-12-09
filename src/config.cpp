@@ -1290,7 +1290,7 @@ void Config::setPluginDir(const QString &dir) {
 QStringList Config::enabledPlugins() const {
     QStringList result;
     QJsonArray arr = m_data.value("enabled_plugins").toArray();
-    for (const QJsonValue &v : arr)
+    for (const QJsonValue &v : std::as_const(arr))
         result.append(v.toString());
     return result;
 }
@@ -1312,7 +1312,7 @@ QStringList Config::pluginGrants(const QString &pluginName) const {
     QStringList out;
     QJsonObject grants = m_data.value("plugin_grants").toObject();
     QJsonArray arr = grants.value(pluginName).toArray();
-    for (const QJsonValue &v : arr) out.append(v.toString());
+    for (const QJsonValue &v : std::as_const(arr)) out.append(v.toString());
     return out;
 }
 
@@ -1367,7 +1367,7 @@ QString Config::setPluginSetting(const QString &pluginName, const QString &key, 
 QStringList Config::claudeProjectDirs() const {
     QStringList result;
     QJsonArray arr = m_data.value("claude_project_dirs").toArray();
-    for (const QJsonValue &v : arr)
+    for (const QJsonValue &v : std::as_const(arr))
         result.append(v.toString());
     return result;
 }

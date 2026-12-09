@@ -266,7 +266,7 @@ void GlobalShortcutsPortal::flushPending() {
 
     QList<PortalShortcut> shortcuts;
     shortcuts.reserve(m_pending.size());
-    for (const PendingBind &pb : m_pending) {
+    for (const PendingBind &pb : std::as_const(m_pending)) {
         PortalShortcut s;
         s.id = pb.id;
         s.properties[QStringLiteral("description")] = pb.description;

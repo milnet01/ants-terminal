@@ -97,7 +97,7 @@ QList<TerminalWidget *> MainWindow::liveTerminals() const {
         [](const QPointer<TerminalWidget> &p) { return p.isNull(); });
     QList<TerminalWidget *> live;
     live.reserve(m_allTerminals.size());
-    for (const QPointer<TerminalWidget> &p : m_allTerminals) {
+    for (const QPointer<TerminalWidget> &p : std::as_const(m_allTerminals)) {
         live.append(p.data());
     }
     return live;

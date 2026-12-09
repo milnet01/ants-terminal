@@ -1472,7 +1472,8 @@ static void dcResolveSymbolRefs(const QString &rootCanonical, const QVector<Symb
             const QJsonObject ol =
                 FileOutline::compute(st.absPath, FileOutline::Mode::Auto, false,
                                      FileOutline::kMaxSymbolsCap);
-            for (const QJsonValue &v : ol.value(QStringLiteral("symbols")).toArray()) {
+            for (const auto symbols = ol.value(QStringLiteral("symbols")).toArray();
+                 const QJsonValue &v : symbols) {
                 const QJsonObject so = v.toObject();
                 const QString name   = so.value(QStringLiteral("name")).toString();
                 if (name.isEmpty()) continue;
@@ -1698,7 +1699,7 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
     // not a status: each is also counted under its own status.
     int loopLogRows   = 0;
 
-    for (const Citation &tok : citations) {
+    for (const Citation &tok : std::as_const(citations)) {
         // A fence is a context break, not merely skipped text: a `:45` after a
         // code sample far more likely discusses that sample, and a visible
         // `unresolved` beats a silent mis-attribution. ANTS-3659 — an example

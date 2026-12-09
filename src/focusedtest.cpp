@@ -152,7 +152,7 @@ CoverageMap loadCoverageMap(const QString &rootCanonical) {
     auto readPatterns = [&invalidPattern](const QJsonValue &list,
                                           QStringList *out) -> QString {
         if (!list.isArray()) return QStringLiteral("bad_schema");
-        for (const QJsonValue &v : list.toArray()) {
+        for (const auto elems = list.toArray(); const QJsonValue &v : elems) {
             const QString s = v.toString();
             if (s.isEmpty()) continue;
             if (invalidPattern(s)) return QStringLiteral("bad_pattern");
@@ -174,8 +174,8 @@ CoverageMap loadCoverageMap(const QString &rootCanonical) {
                                 &cm.defaultPatterns);
         if (!cm.error.isEmpty()) return cm;
     }
-    for (const QJsonValue &v :
-         root.value(QStringLiteral("ignore")).toArray()) {
+    for (const auto ignore = root.value(QStringLiteral("ignore")).toArray();
+         const QJsonValue &v : ignore) {
         const QString s = v.toString();
         if (!s.isEmpty()) cm.ignoreGlobs.append(s);
     }

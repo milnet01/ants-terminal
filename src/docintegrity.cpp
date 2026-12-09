@@ -306,7 +306,7 @@ QSet<int> accountedNumbers(const QStringList &lines,
 // region it repairs; a change here is a change there.
 void detectToc(const QStringList &lines, DocData &d) {
     int contentsLine = -1;  // 1-based line of the `## Contents` heading
-    for (const Heading &h : d.headings) {
+    for (const Heading &h : std::as_const(d.headings)) {
         if (h.slug == QLatin1String("contents") ||
             h.slug == QLatin1String("table-of-contents")) {
             contentsLine = h.line;
@@ -934,7 +934,7 @@ QList<Finding> check(const QString &rootCanonical, const QStringList &relDocs,
         d.rel = rel;
         d.absDir = QFileInfo(abs).absolutePath();
         d.headings = extractHeadings(lines, fence, opts.maxHeadingsPerDoc);
-        for (const Heading &h : d.headings) d.slugs.insert(h.slug);
+        for (const Heading &h : std::as_const(d.headings)) d.slugs.insert(h.slug);
         d.links = extractLinks(lines, fence, opts.maxLinksPerDoc,
                                suppressed ? &suppressed->quotedLinks : nullptr);
         d.accounted = accountedNumbers(lines, d.headings);   // ANTS-4641

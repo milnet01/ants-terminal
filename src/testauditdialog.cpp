@@ -149,7 +149,7 @@ void TestAuditDialog::dropReportsForChangedChunks() {
     // about files the chunk no longer covers (ANTS-1722 § 4). Compare the
     // files each report was written against with the chunk's files now.
     QHash<QString, QStringList> current;
-    for (const TestAuditEngine::Chunk &c : m_chunks)
+    for (const TestAuditEngine::Chunk &c : std::as_const(m_chunks))
         current.insert(c.id, c.paths);
     for (auto it = m_collectedReports.begin(); it != m_collectedReports.end();) {
         const auto now = current.constFind(it.key());
@@ -170,7 +170,7 @@ QList<ReviewLane> TestAuditDialog::derivePartition() {
     runEnginePartition(/*withPrePass=*/false);
     QList<ReviewLane> out;
     out.reserve(m_chunks.size());
-    for (const TestAuditEngine::Chunk &c : m_chunks)
+    for (const TestAuditEngine::Chunk &c : std::as_const(m_chunks))
         out << ReviewLane{ c.id, c.id, c.paths.join(QChar('\n')) };
     return out;
 }
@@ -195,14 +195,14 @@ void TestAuditDialog::prepareDispatch() {
     const QStringList wanted = resuming ? unreviewedChunkIds() : QStringList();
     QList<ReviewLane> lanes;
     lanes.reserve(m_chunks.size());
-    for (const TestAuditEngine::Chunk &c : m_chunks)
+    for (const TestAuditEngine::Chunk &c : std::as_const(m_chunks))
         if (!resuming || wanted.contains(c.id))
             lanes << ReviewLane{ c.id, c.id, c.paths.join(QChar('\n')) };
     // A resume that would skip EVERY chunk (the prior run finished) leaves
     // nothing to dispatch — fall back to a full re-audit rather than stranding
     // the dialog with an empty job set.
     if (lanes.isEmpty())
-        for (const TestAuditEngine::Chunk &c : m_chunks)
+        for (const TestAuditEngine::Chunk &c : std::as_const(m_chunks))
             lanes << ReviewLane{ c.id, c.id, c.paths.join(QChar('\n')) };
     setLanes(lanes);
 
@@ -338,7 +338,7 @@ void TestAuditDialog::onAllReportsCollected(
     for (auto it = reportsById.constBegin(); it != reportsById.constEnd(); ++it) {
         m_collectedReports.insert(it.key(), it.value());
         // ANTS-5102 — remember which files this report was written against.
-        for (const TestAuditEngine::Chunk &c : m_chunks) {
+        for (const TestAuditEngine::Chunk &c : std::as_const(m_chunks)) {
             if (c.id == it.key()) {
                 m_collectedChunkPaths.insert(c.id, c.paths);
                 break;
@@ -403,7 +403,7 @@ void TestAuditDialog::performFoldIn() {
     fr.framework  = m_framework;
     fr.dimensions = m_dimensionsActive;
     int files = 0;
-    for (const auto &c : m_chunks) files += c.paths.size();
+    for (const auto &c : std::as_const(m_chunks)) files += c.paths.size();
     fr.filesScanned = files;
 
     if (foldInMode() == FoldInMode::Narrative) {
@@ -425,7 +425,7 @@ void TestAuditDialog::performFoldIn() {
                  it != m_collectedReports.cend(); ++it)
                 reports << it.value();
             const QString absDir = projectCwd() + QChar('/') + reportsRelDir();
-            for (const TestAuditEngine::Chunk &c : m_chunks) {
+            for (const TestAuditEngine::Chunk &c : std::as_const(m_chunks)) {
                 if (m_token.isEmpty() || m_collectedReports.contains(c.id))
                     continue;
                 QFile f(absDir + QChar('/') + c.id + QStringLiteral(".md"));

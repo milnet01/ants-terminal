@@ -811,7 +811,8 @@ bool isWorkable(const RoadmapParse::BulletRecord &b,
     static const QString dropped = QString::fromUtf8(RoadmapParse::kEmojiDropped);
     if (b.status != planned && b.status != inProgress) return false;
     const auto links = RoadmapParse::extractLinkLines(b.body, true);
-    for (const QString &id : links.byType.value(QStringLiteral("blocked-by"))) {
+    for (const auto elems = links.byType.value(QStringLiteral("blocked-by"));
+         const QString &id : elems) {
         const QString s = statusById.value(id);
         if (s != done && s != dropped) return false;
     }

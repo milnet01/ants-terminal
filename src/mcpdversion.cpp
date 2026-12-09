@@ -139,7 +139,7 @@ Launch registeredLaunch(const QString &claudeJsonPath) {
         .value(QStringLiteral("ants")).toObject();
     Launch l;
     l.program = ants.value(QStringLiteral("command")).toString();
-    for (const auto &a : ants.value(QStringLiteral("args")).toArray())
+    for (const auto elems = ants.value(QStringLiteral("args")).toArray(); const auto &a : elems)
         l.args.append(a.toString());
     return l;
 }

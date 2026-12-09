@@ -1646,7 +1646,7 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
                                   sectionExpanded);
                 // If expanded, emit its bullets as cards.
                 if (sectionExpanded) {
-                    for (const BulletRecord *rec : bySection.value(slug))
+                    for (const auto elems = bySection.value(slug); const BulletRecord *rec : elems)
                         emitCard(*rec);
                 }
             }
@@ -3152,15 +3152,18 @@ RoadmapDialog::Preset RoadmapDialog::restoreViewState() {
             // An absent status key reads as the tab's default, so a
             // status added later (as ANTS-4977's dropped was) shows.
             f.mask = maskFrom(tab.value(QLatin1String("status")).toObject(), defaultMaskFor(p));
-            for (const auto &k : tab.value(QLatin1String("kinds")).toArray())
+            for (const auto elems = tab.value(QLatin1String("kinds")).toArray();
+                 const auto &k : elems)
                 if (m_kindCheckboxes.contains(k.toString())) f.kinds.insert(k.toString());
             m_tabFilters.insert(static_cast<int>(p), f);
         }
         // ANTS-5214 — what is open, and where each tab was scrolled to,
         // belong to the project too.
-        for (const auto &v : state.value(QLatin1String("expanded_items")).toArray())
+        for (const auto elems = state.value(QLatin1String("expanded_items")).toArray();
+             const auto &v : elems)
             m_expandedItems.insert(v.toString());
-        for (const auto &v : state.value(QLatin1String("expanded_sections")).toArray())
+        for (const auto elems = state.value(QLatin1String("expanded_sections")).toArray();
+             const auto &v : elems)
             m_expandedSections.insert(v.toString());
         m_scrollAnchors = state.value(QLatin1String("scroll")).toObject();
     } else if (!m_config->hasRoadmapViewStates()) {

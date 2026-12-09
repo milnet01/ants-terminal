@@ -147,7 +147,7 @@ QString ClaudeTranscriptDialog::formatEntry(const QJsonObject &entry) const {
         QJsonObject msg = entry.value("message").toObject();
         QJsonArray content = msg.value("content").toArray();
 
-        for (const QJsonValue &c : content) {
+        for (const QJsonValue &c : std::as_const(content)) {
             QJsonObject block = c.toObject();
             QString blockType = block.value("type").toString();
 

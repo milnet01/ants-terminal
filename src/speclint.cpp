@@ -1257,7 +1257,8 @@ Result check(const QString &text, const QString &relPath,
     // id gap where the dropped row was (INV-2, INV-3).
     const QJsonObject parsed = SpecParse::parseSpecBody(text);
     QHash<QString, QJsonObject> parsedById;
-    for (const auto &v : parsed.value(QStringLiteral("invariants")).toArray()) {
+    for (const auto invariants = parsed.value(QStringLiteral("invariants")).toArray();
+         const auto &v : invariants) {
         const QJsonObject o = v.toObject();
         parsedById.insert(o.value(QStringLiteral("id")).toString(), o);
     }

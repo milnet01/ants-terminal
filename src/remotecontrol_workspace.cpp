@@ -703,7 +703,7 @@ std::optional<QJsonDocument> WsSearch::parseScope(const QJsonObject &req) {
         const QJsonValue ex = req.value("exclude_glob");
         QStringList raw;
         if (ex.isString()) raw << ex.toString();
-        else if (ex.isArray()) for (const auto &v : ex.toArray())
+        else if (ex.isArray()) for (const auto elems = ex.toArray(); const auto &v : elems)
             if (v.isString()) raw << v.toString();
 
         for (QString g : raw) {
@@ -1999,7 +1999,8 @@ void WsSearch::finishRowsReply(QJsonObject &out, const QJsonObject &req,
             for (const auto &v : std::as_const(matches)) {
                 const QJsonObject m = v.toObject();
                 ++perFile[m.value(QStringLiteral("file")).toString()];
-                for (const auto &a : m.value(QStringLiteral("also_at")).toArray())
+                for (const auto elems = m.value(QStringLiteral("also_at")).toArray();
+                     const auto &a : elems)
                     ++perFile[a.toObject().value(QStringLiteral("file")).toString()];
             }
             QList<QPair<QString, int>> rows(perFile.keyValueBegin(), perFile.keyValueEnd());
@@ -2748,8 +2749,8 @@ private:
 // test_command, build_command, allow_exit_code_baseline and env, refused in
 // that order.
 std::optional<QJsonDocument> MutationBatch::parseCommands(const QJsonObject &req) {
-    for (const auto &v :
-             req.value(QStringLiteral("test_command")).toArray())
+    for (const auto testCommand = req.value(QStringLiteral("test_command")).toArray();
+         const auto &v : testCommand)
         argv.append(v.toString());
     if (argv.isEmpty())
         return rlErr(QStringLiteral("bad_args"),
@@ -2763,8 +2764,8 @@ std::optional<QJsonDocument> MutationBatch::parseCommands(const QJsonObject &req
     // built first. A malformed value refuses: reading it as "no build" would
     // test the old binary and report `survived`.
     if (req.contains(QStringLiteral("build_command"))) {
-        for (const auto &v :
-                 req.value(QStringLiteral("build_command")).toArray())
+        for (const auto buildCommand = req.value(QStringLiteral("build_command")).toArray();
+             const auto &v : buildCommand)
             buildArgv.append(v.toString());
         if (buildArgv.isEmpty())
             return rlErr(QStringLiteral("bad_args"),

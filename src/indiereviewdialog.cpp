@@ -63,7 +63,7 @@ void IndieReviewDialog::buildControls() {
 QList<ReviewLane> IndieReviewDialog::derivePartition() {
     m_allLanes = IndieReviewEngine::derivePartition(projectCwd());
     QList<ReviewLane> catalogue;
-    for (const IndieReviewEngine::Lane &lane : m_allLanes)
+    for (const IndieReviewEngine::Lane &lane : std::as_const(m_allLanes))
         catalogue << ReviewLane{ lane.name,
                                  QStringLiteral("%1 (%2 files)")
                                      .arg(lane.name)

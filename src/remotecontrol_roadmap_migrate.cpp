@@ -268,7 +268,7 @@ QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
     // Request default, which is where the 200 lives.
     r.maxNotes    = req.value(QStringLiteral("max_notes")).toInt(r.maxNotes);
     // ANTS-4992 — report scope only; the migration still runs whole.
-    for (const auto &v : req.value(QStringLiteral("only_ids")).toArray())
+    for (const auto elems = req.value(QStringLiteral("only_ids")).toArray(); const auto &v : elems)
         if (v.isString() && !v.toString().trimmed().isEmpty())
             r.onlyIds.append(v.toString().trimmed());
     // ANTS-4499 — the pre-migration snapshot, ON unless the caller says

@@ -1059,7 +1059,7 @@ void SettingsDialog::populatePluginsTab() {
     }
     m_pluginsEmptyLabel->setVisible(false);
 
-    for (const auto &info : m_plugins) {
+    for (const auto &info : std::as_const(m_plugins)) {
         auto *group = new QGroupBox(
             QString("%1 (v%2)%3")
                 .arg(info.name, info.version,

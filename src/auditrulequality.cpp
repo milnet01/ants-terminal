@@ -270,7 +270,7 @@ void RuleQualityTracker::save() {
 
     // ANTS-5085 — one entry per rule per day; days past retention are dropped.
     QJsonArray fireDaysJson;
-    for (const FireDay &fd : fireDays) {
+    for (const FireDay &fd : std::as_const(fireDays)) {
         if (fd.day < cutoff.date()) continue;
         QJsonObject o;
         o["rule"]  = fd.ruleId;
@@ -279,7 +279,7 @@ void RuleQualityTracker::save() {
         fireDaysJson.append(o);
     }
     QJsonArray suppJson;
-    for (const SuppressRecord &r : suppOut) {
+    for (const SuppressRecord &r : std::as_const(suppOut)) {
         QJsonObject o;
         o["rule"]   = r.ruleId;
         o["key"]    = r.dedupKey;
@@ -353,7 +353,7 @@ bool RuleQualityTracker::readHistory(const QString &path, QVector<FireDay> &fire
     // ANTS-5085 — count fires into (rule, day) buckets: v2 fire_days as
     // stored, and a v1 file's per-fire records one each.
     QHash<QPair<QString, QDate>, int> counts;
-    for (const auto &v : root.value("fire_days").toArray()) {
+    for (const auto elems = root.value("fire_days").toArray(); const auto &v : elems) {
         const QJsonObject o = v.toObject();
         const QString rule = o.value("rule").toString();
         const QDate day = QDate::fromString(o.value("day").toString(), Qt::ISODate);
@@ -361,7 +361,7 @@ bool RuleQualityTracker::readHistory(const QString &path, QVector<FireDay> &fire
         if (!rule.isEmpty() && day.isValid() && count > 0)
             counts[{rule, day}] += count;
     }
-    for (const auto &v : root.value("fires").toArray()) {
+    for (const auto fires = root.value("fires").toArray(); const auto &v : fires) {
         const QJsonObject o = v.toObject();
         const QString rule = o.value("rule").toString();
         const QDateTime ts = QDateTime::fromString(o.value("ts").toString(), Qt::ISODate);
@@ -372,7 +372,7 @@ bool RuleQualityTracker::readHistory(const QString &path, QVector<FireDay> &fire
         fireDays.append({it.key().first, it.key().second, it.value()});
     std::sort(fireDays.begin(), fireDays.end(),
               [](const FireDay &a, const FireDay &b) { return a.day < b.day; });
-    for (const auto &v : root.value("suppressions").toArray()) {
+    for (const auto elems = root.value("suppressions").toArray(); const auto &v : elems) {
         const QJsonObject o = v.toObject();
         SuppressRecord r;
         r.ruleId = o.value("rule").toString();

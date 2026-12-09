@@ -283,7 +283,7 @@ QJsonObject toJsonWire(const ParsedTests &tests) {
     // Strip full_excerpt from each failing_tests[i] — INV-18.
     QJsonArray failArr = obj.value(QStringLiteral("failing_tests")).toArray();
     QJsonArray stripped;
-    for (const QJsonValue &v : failArr) {
+    for (const QJsonValue &v : std::as_const(failArr)) {
         QJsonObject fo = v.toObject();
         fo.remove(QStringLiteral("full_excerpt"));
         stripped.append(fo);

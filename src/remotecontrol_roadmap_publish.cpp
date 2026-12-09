@@ -165,7 +165,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogRender(const QJsonObject &req) {
     // run: no bytes were written, and a past-tense name is an assertion.
     if (!dryRun) {
         qint64 bytes = 0;
-        for (const QString &f : outcome.filesWritten)
+        for (const QString &f : std::as_const(outcome.filesWritten))
             bytes += QFileInfo(f).size();
         env[QStringLiteral("bytes_written")] = double(bytes);
     }
@@ -727,7 +727,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogConvert(const QJsonObject &req) {
         QJsonObject missing;
         missing[QStringLiteral("count")] = outcome.laymanMissing.size();
         QJsonArray shown;
-        for (const QString &id : outcome.laymanMissing) {
+        for (const QString &id : std::as_const(outcome.laymanMissing)) {
             if (shown.size() >= kMaxEchoedIds)
                 break;
             shown.append(id);

@@ -175,7 +175,7 @@ QHash<QString, QStringList> pathDefinitions(const QString &cmakeText) {
             QStringList paths;
             const auto var = wholeVar.match(value);
             if (var.hasMatch() && !isRootVar(var.captured(1))) {
-                for (const QString &item : vars.value(var.captured(1))) {
+                for (const auto elems = vars.value(var.captured(1)); const QString &item : elems) {
                     // Null is "not a path"; "" is the root itself (ANTS-6655).
                     const QString rel = rootRelative(item);
                     if (!rel.isNull()) paths.append(rel);

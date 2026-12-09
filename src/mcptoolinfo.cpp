@@ -13,7 +13,7 @@ namespace {
 // Every description string under one argument's schema, nested ones included.
 void collectDescriptions(const QJsonValue &v, QString *out) {  // NOLINT(misc-no-recursion): walks this server's own tool schemas
     if (v.isArray()) {
-        for (const QJsonValue &e : v.toArray())
+        for (const auto elems = v.toArray(); const QJsonValue &e : elems)
             collectDescriptions(e, out);
         return;
     }
@@ -64,7 +64,8 @@ QJsonObject toolInfoForOp(const QJsonObject &descriptor, const QString &op) {
     const QJsonObject props = schema.value(QStringLiteral("properties")).toObject();
     const QJsonObject opProp = props.value(QStringLiteral("op")).toObject();
     QStringList ops;
-    for (const QJsonValue &v : opProp.value(QStringLiteral("enum")).toArray())
+    for (const auto enumValues = opProp.value(QStringLiteral("enum")).toArray();
+         const QJsonValue &v : enumValues)
         ops << v.toString();
     if (ops.isEmpty())
         return refusal(QStringLiteral("bad_args"),
@@ -92,7 +93,8 @@ QJsonObject toolInfoForOp(const QJsonObject &descriptor, const QString &op) {
     sliced[QStringLiteral("properties")] = kept;
     if (schema.contains(QStringLiteral("required"))) {
         QJsonArray required;
-        for (const QJsonValue &r : schema.value(QStringLiteral("required")).toArray())
+        for (const auto elems = schema.value(QStringLiteral("required")).toArray();
+             const QJsonValue &r : elems)
             if (kept.contains(r.toString()))
                 required.append(r);
         sliced[QStringLiteral("required")] = required;

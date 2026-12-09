@@ -66,7 +66,8 @@ QString recipeDefect(const QJsonObject &recipe) {
         return QStringLiteral("version_pattern is required");
     if (recipe.contains(QStringLiteral("post_bump")))
         return QStringLiteral("post_bump is not part of the recipe format");
-    for (const QJsonValue &v : recipe.value(QStringLiteral("files")).toArray()) {
+    for (const auto elems = recipe.value(QStringLiteral("files")).toArray();
+         const QJsonValue &v : elems) {
         const QJsonObject o = v.toObject();
         const QString pattern = o.value(QStringLiteral("pattern")).toString();
         if (o.value(QStringLiteral("path")).toString().isEmpty() || pattern.isEmpty())
@@ -234,7 +235,8 @@ QJsonObject run(const QString &root, const QStringList &trackedFiles) {
 
     QJsonArray files;
     QJsonArray findings;
-    for (const QJsonValue &v : recipe.value(QStringLiteral("files")).toArray())
+    for (const auto elems = recipe.value(QStringLiteral("files")).toArray();
+         const QJsonValue &v : elems)
         checkListedFile(root, v.toObject(), version, &files, &findings);
 
     QJsonArray skipped;

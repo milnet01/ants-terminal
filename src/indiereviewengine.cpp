@@ -115,7 +115,8 @@ QList<Lane> parsePartitionOverride(const QString &json,
         l.name    = o.value(QStringLiteral("name")).toString();
         l.summary = o.value(QStringLiteral("summary")).toString();
         if (l.name.isEmpty()) continue;  // schema: name required
-        for (const auto &sp : o.value(QStringLiteral("sourcePaths")).toArray()) {
+        for (const auto elems = o.value(QStringLiteral("sourcePaths")).toArray();
+             const auto &sp : elems) {
             const QString s = sp.toString();
             // ANTS-5583 — any project-relative path. This kept only entries
             // starting "src/", so a project with its code in api/, core/ or

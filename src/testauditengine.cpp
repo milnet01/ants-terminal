@@ -1563,7 +1563,7 @@ PartitionResult partition(const PartitionRequest &req) {
         if (r.truncated) r.nextOffset = off + page.size();
         // Filter prePassFindingsByChunk to retained chunk ids.
         QHash<QString, QJsonArray> filtered;
-        for (const Chunk &c : r.chunks) {
+        for (const Chunk &c : std::as_const(r.chunks)) {
             if (r.prePassFindingsByChunk.contains(c.id))
                 filtered.insert(c.id, r.prePassFindingsByChunk.value(c.id));
         }

@@ -379,7 +379,7 @@ std::optional<QJsonObject> parseRequest(const QJsonObject &args, const QString &
         const QJsonValue v = args.value(QStringLiteral("include"));
         if (!v.isArray())
             return refuse("bad_args", QStringLiteral("\"include\" must be an array"));
-        for (const QJsonValue &e : v.toArray()) {
+        for (const auto elems = v.toArray(); const QJsonValue &e : elems) {
             const QString s = e.toString();
             if (!e.isString() || !allSections().contains(s))
                 return refuse("bad_args", QStringLiteral("unknown \"include\" member \"%1\"")
@@ -673,7 +673,8 @@ QVector<Row> specInvariantRows(const QString &root, const Request &req, QJsonArr
         const QJsonObject parsed = SpecParse::parseSpecBody(QString::fromUtf8(f.readAll()));
         const QString sid = specIdOf(fname);
         int n = 0;
-        for (const QJsonValue &inv : parsed.value(QStringLiteral("invariants")).toArray()) {
+        for (const auto invariants = parsed.value(QStringLiteral("invariants")).toArray();
+             const QJsonValue &inv : invariants) {
             const QJsonObject io = inv.toObject();
             ++n;
             if (!textNames(io.value(QStringLiteral("body")).toString(), pathMode, req.needle,

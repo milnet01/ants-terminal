@@ -141,7 +141,8 @@ Outcome writeClaudeSettings(const QString &settingsPath, const QJsonObject &root
 // Does any entry of a hook event's array run `command`?
 bool eventRuns(const QJsonArray &entries, const QString &command) {
     for (const auto &v : entries)
-        for (const auto &h : v.toObject().value(QStringLiteral("hooks")).toArray())
+        for (const auto elems = v.toObject().value(QStringLiteral("hooks")).toArray();
+             const auto &h : elems)
             if (h.toObject().value(QStringLiteral("command")).toString() == command)
                 return true;
     return false;
@@ -612,8 +613,9 @@ QStringList packFiles(const QString &packDir) {
 QStringList missingHookScripts(const QJsonObject &hooks) {
     QStringList missing;
     for (auto ev = hooks.begin(); ev != hooks.end(); ++ev)
-        for (const auto &group : ev.value().toArray())
-            for (const auto &h : group.toObject().value(QStringLiteral("hooks")).toArray()) {
+        for (const auto groups = ev.value().toArray(); const auto &group : groups)
+            for (const auto entries = group.toObject().value(QStringLiteral("hooks")).toArray();
+                 const auto &h : entries) {
                 const QString cmd = h.toObject().value(QStringLiteral("command")).toString();
                 if (!cmd.startsWith(QLatin1Char('/'))) continue;
                 const QString path = cmd.section(QLatin1Char(' '), 0, 0);

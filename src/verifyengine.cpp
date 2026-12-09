@@ -544,7 +544,7 @@ VerifyReport runVerify(const QString &projectPath,
     // over the ran gates is vacuously true when none ran, which read as
     // green on a project that verified nothing.
     bool anyFailed = false;
-    for (const auto &r : rep.gates) {
+    for (const auto &r : std::as_const(rep.gates)) {
         if (!r.ran) continue;
         ++rep.ranCount;
         if (!r.passed) anyFailed = true;

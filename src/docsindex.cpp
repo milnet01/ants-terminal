@@ -581,7 +581,8 @@ Index fromJson(const QJsonObject &obj) {
     idx.generatedAtMs = static_cast<qint64>(
         obj.value(QStringLiteral("generated_at_ms")).toDouble());
     idx.docsTruncated = obj.value(QStringLiteral("docs_truncated")).toBool();
-    for (const QJsonValue &v : obj.value(QStringLiteral("docs")).toArray()) {
+    for (const auto elems = obj.value(QStringLiteral("docs")).toArray();
+         const QJsonValue &v : elems) {
         const QJsonObject d = v.toObject();
         DocEntry de;
         de.path    = d.value(QStringLiteral("path")).toString();
@@ -591,7 +592,8 @@ Index fromJson(const QJsonObject &obj) {
         de.lines   = d.value(QStringLiteral("lines")).toInt();
         de.mtimeMs = static_cast<qint64>(
             d.value(QStringLiteral("mtime_ms")).toDouble());
-        for (const QJsonValue &hv : d.value(QStringLiteral("headings")).toArray()) {
+        for (const auto headingArr = d.value(QStringLiteral("headings")).toArray();
+             const QJsonValue &hv : headingArr) {
             const QJsonObject ho = hv.toObject();
             Heading h;
             h.level = ho.value(QStringLiteral("level")).toInt();
@@ -599,7 +601,8 @@ Index fromJson(const QJsonObject &obj) {
             h.line  = ho.value(QStringLiteral("line")).toInt();
             de.headings << h;
         }
-        for (const QJsonValue &lv : d.value(QStringLiteral("links")).toArray())
+        for (const auto linkArr = d.value(QStringLiteral("links")).toArray();
+             const QJsonValue &lv : linkArr)
             de.links << lv.toString();
         idx.docs << de;
     }

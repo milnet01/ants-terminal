@@ -145,8 +145,8 @@ OverrideReadResult readPartitionOverride(const QString &projectPath) {
         l.name    = o.value(QStringLiteral("name")).toString();
         l.summary = o.value(QStringLiteral("summary")).toString();
         if (l.name.isEmpty()) { ++filteredLanes; continue; }
-        for (const auto &dv :
-             o.value(QStringLiteral("doc_paths")).toArray()) {
+        for (const auto elems = o.value(QStringLiteral("doc_paths")).toArray();
+             const auto &dv : elems) {
             const QString d = dv.toString();
             if (d.isEmpty()) continue;
             // Indie-review-2026-05-14 lane-5 CR-1: anchor each
@@ -1012,7 +1012,7 @@ BriefManifest assembleBriefManifest(const QString &projectPath,
     const QSet<QString> largeRefSet(m.largeCrossReferenceDocs.begin(),
                                     m.largeCrossReferenceDocs.end());
     QStringList smallCrossRefs;
-    for (const QString &p : m.crossReferenceDocs) {
+    for (const QString &p : std::as_const(m.crossReferenceDocs)) {
         if (!largeRefSet.contains(p)) smallCrossRefs << p;
     }
     if (!smallCrossRefs.isEmpty()) {
@@ -1025,14 +1025,14 @@ BriefManifest assembleBriefManifest(const QString &projectPath,
     if (!m.largeCrossReferenceDocs.isEmpty()) {
         b += QStringLiteral("\n## Cross-reference logs "
                             "(append-only — SEARCH, do NOT full-read)\n\n");
-        for (const QString &p : m.largeCrossReferenceDocs) {
+        for (const QString &p : std::as_const(m.largeCrossReferenceDocs)) {
             b += QStringLiteral("- ") + p + QChar('\n');
         }
     }
     if (!m.citedCodePaths.isEmpty()) {
         b += QStringLiteral("\n## Cited code files (read-only, "
                             "verify doc-vs-code accuracy)\n\n");
-        for (const QString &p : m.citedCodePaths) {
+        for (const QString &p : std::as_const(m.citedCodePaths)) {
             b += QStringLiteral("- ") + p + QChar('\n');
         }
     }
@@ -1146,9 +1146,9 @@ BriefManifest assembleBriefManifest(const QString &projectPath,
             QFile f(abs);
             if (f.open(QIODevice::ReadOnly)) h.addData(&f);
         };
-        for (const QString &p : m.docPaths)       addFile(p);
+        for (const QString &p : std::as_const(m.docPaths))       addFile(p);
         for (const QString &p : smallCrossRefs)   addFile(p);
-        for (const QString &p : m.citedCodePaths) addFile(p);
+        for (const QString &p : std::as_const(m.citedCodePaths)) addFile(p);
         m.inputHash = QString::fromLatin1(h.result().toHex());
     }
     return m;

@@ -919,7 +919,8 @@ private:
             QVector<std::optional<QString>> dirs;
             const QString name = m.captured(1).section(QLatin1Char('.'), 0, 0);
             if (m_loopRoots.contains(name)) {
-                for (const QString &root : m_loopRoots.value(name)) dirs.append(applyTail(root, m));
+                for (const auto elems = m_loopRoots.value(name);
+                     const QString &root : elems) dirs.append(applyTail(root, m));
             } else {
                 dirs.append(evaluate(m));
             }
@@ -1281,7 +1282,8 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         QString want = literal;
         while (want.startsWith(QLatin1Char('/'))) want.remove(0, 1);
         QStringList out;
-        for (const QString &rel : byFileName.value(QFileInfo(want).fileName()))
+        for (const auto elems = byFileName.value(QFileInfo(want).fileName());
+             const QString &rel : elems)
             if (rel == want || rel.endsWith(QLatin1Char('/') + want)) out.append(rel);
         return out;
     };

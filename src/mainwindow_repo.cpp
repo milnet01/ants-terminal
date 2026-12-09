@@ -260,7 +260,7 @@ void MainWindow::checkForUpdates(bool userInitiated) {
         release.tag = rawTag;
         release.notes = rel.value("body").toString();
         release.pageUrl = QUrl(url);
-        for (const auto &a : rel.value("assets").toArray()) {
+        for (const auto elems = rel.value("assets").toArray(); const auto &a : elems) {
             const QJsonObject o = a.toObject();
             release.assets.insert(o.value("name").toString(),
                                   QUrl(o.value("browser_download_url").toString()));

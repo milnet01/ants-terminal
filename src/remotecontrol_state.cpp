@@ -491,7 +491,7 @@ static AuditEngine::AuditSummary applyRuleIdsFilter(
     int cap) {
     QList<AuditEngine::AuditSummaryFinding> kept;
     kept.reserve(s.topFindings.size());
-    for (const auto &f : s.topFindings) {
+    for (const auto &f : std::as_const(s.topFindings)) {
         if (ruleIds.contains(f.ruleId)) kept.append(f);
         if (kept.size() >= cap) break;
     }
@@ -2129,7 +2129,8 @@ static QJsonObject specGateDriftEnvelope(const QString &rootCanonical, int budge
     QElapsedTimer clock;
     clock.start();
     QJsonArray stale, current, ungated, undated, unchecked;
-    for (const QJsonValue &v : list.value(QStringLiteral("specs")).toArray()) {
+    for (const auto elems = list.value(QStringLiteral("specs")).toArray();
+         const QJsonValue &v : elems) {
         const QJsonObject e   = v.toObject();
         const QString     rel = e.value(QStringLiteral("path")).toString();
         if (clock.elapsed() >= budgetMs) {
@@ -2577,8 +2578,8 @@ SuffixFallback suffixFallback(const SpecScanScope &scope, const QStringList &nee
                                : QStringLiteral("path_suffix");
         QStringList hitForms;
         for (const QJsonValue &v : std::as_const(fb.matched))
-            for (const QJsonValue &t :
-                 v.toObject().value(QStringLiteral("matched_terms")).toArray())
+            for (const auto matchedTerms = v.toObject().value(QStringLiteral("matched_terms")).toArray();
+                 const QJsonValue &t : matchedTerms)
                 hitForms.append(t.toString());
         // Suffixes run longest first, so the first hit per queried path is
         // the most specific form that worked.
@@ -2786,7 +2787,7 @@ QJsonDocument RemoteControl::cmdInvariantCheck(const QJsonObject &req) {
 
     // Normalise input file list: strip leading ./, dedup, drop empties.
     QStringList needles;
-    for (const QJsonValue &v : filesArr) {
+    for (const QJsonValue &v : std::as_const(filesArr)) {
         QString s = v.toString().trimmed();
         while (s.startsWith(QStringLiteral("./"))) s = s.mid(2);
         if (s.isEmpty()) continue;
@@ -3703,7 +3704,7 @@ QJsonDocument RemoteControl::cmdFocusedTest(const QJsonObject &req) {
                 QStringLiteral("focused_test: \"changed_files\" must be "
                                "an array of project-relative paths")));
         }
-        for (const QJsonValue &v : cfv.toArray()) {
+        for (const auto elems = cfv.toArray(); const QJsonValue &v : elems) {
             QString s = v.toString().trimmed();
             while (s.startsWith(QStringLiteral("./"))) s = s.mid(2);
             if (!s.isEmpty() && !changed.contains(s)) changed.append(s);
@@ -3715,8 +3716,8 @@ QJsonDocument RemoteControl::cmdFocusedTest(const QJsonObject &req) {
         gs[QStringLiteral("op")]         = QStringLiteral("status");
         const QJsonObject gsObj = cmdGitState(gs).object();
         if (gsObj.value(QStringLiteral("ok")).toBool(false)) {
-            for (const QJsonValue &v :
-                 gsObj.value(QStringLiteral("files")).toArray()) {
+            for (const auto elems = gsObj.value(QStringLiteral("files")).toArray();
+                 const QJsonValue &v : elems) {
                 QString s = v.toObject()
                                 .value(QStringLiteral("path"))
                                 .toString()

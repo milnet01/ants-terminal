@@ -216,7 +216,7 @@ std::optional<QStringList> excludedHeadingsArg(const QJsonValue &value) {
     if (value.isUndefined() || value.isNull()) return QStringList{};
     if (!value.isArray()) return std::nullopt;
     QStringList out;
-    for (const QJsonValue &v : value.toArray()) {
+    for (const auto elems = value.toArray(); const QJsonValue &v : elems) {
         if (!v.isString() || headingKey(v.toString()).isEmpty()) return std::nullopt;
         out << v.toString();
     }

@@ -243,7 +243,7 @@ static bool gitPathArgv(const QJsonObject &req, const QString &rootCanonical,
                         QStringList &argv, QJsonObject &err) {
     const QJsonValue pathsVal = req.value("paths");
     if (pathsVal.isArray()) {
-        for (const QJsonValue &pv : pathsVal.toArray()) {
+        for (const auto elems = pathsVal.toArray(); const QJsonValue &pv : elems) {
             const auto pcp = PathValidation::validatePath(
                 pv.toString(), rootCanonical,
                 QStringLiteral("git_state"), QStringLiteral("paths"));

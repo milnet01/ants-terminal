@@ -395,7 +395,7 @@ static void parseManifestInto(PluginInfo &info, const QJsonObject &obj) {
     info.author = obj["author"].toString();
     if (obj.contains("permissions") && obj["permissions"].isArray()) {
         QStringList perms;
-        for (const auto &v : obj["permissions"].toArray()) {
+        for (const auto elems = obj["permissions"].toArray(); const auto &v : elems) {
             if (!v.isString()) continue;
             const QString p = v.toString();
             // Filter against the engine's known-permission allow-list.

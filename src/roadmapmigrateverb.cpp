@@ -1141,7 +1141,7 @@ RoadmapMigrateVerb::loadInOpenTransaction(RoadmapStore &store,
     auto &plan = planned->plan;
     const RoadmapParse::IdFormat &idFormat = planned->idFormat;
 
-    for (const auto &it : plan.items) {
+    for (const auto &it : std::as_const(plan.items)) {
         ++out.bulletsTotal;
         if (it.idOrigin == QLatin1String("parsed"))
             ++out.idsParsed;

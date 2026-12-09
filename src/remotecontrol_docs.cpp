@@ -213,7 +213,7 @@ QJsonDocument RemoteControl::cmdDocIntegrity(const QJsonObject &req) {
         DocIntegrity::check(rootCanonical, relDocs, opts, &checked, &suppressed);
 
     QSet<QString> kindFilter;
-    for (const auto &v : req.value(QStringLiteral("kinds")).toArray())
+    for (const auto elems = req.value(QStringLiteral("kinds")).toArray(); const auto &v : elems)
         kindFilter.insert(v.toString());
 
     // etag injected centrally (isEtagSupportedTool) — over THIS envelope, so
@@ -2301,7 +2301,8 @@ QJsonDocument RemoteControl::cmdDocLint(const QJsonObject &req) {
     // running the other checks for a caller who asked for a missing one
     // returns a clean report about a question nobody answered.
     QSet<QString> checks;
-    for (const QJsonValue &v : req.value(QStringLiteral("checks")).toArray()) {
+    for (const auto elems = req.value(QStringLiteral("checks")).toArray();
+         const QJsonValue &v : elems) {
         const QString n = v.toString();
         if (!DocLint::checkNames().contains(n)) {
             QJsonObject bad;

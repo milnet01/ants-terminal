@@ -3828,7 +3828,7 @@ QJsonObject rlPrepareFieldChange(const QJsonObject &src, RlFieldChange *out,
         };
         const QJsonValue v = src.value(QStringLiteral("value"));
         if (v.isArray()) {
-            for (const QJsonValue &e : v.toArray()) {
+            for (const auto elems = v.toArray(); const QJsonValue &e : elems) {
                 if (!e.isString())
                     return mcp::refusal(QStringLiteral("bad_args"),
                         QStringLiteral("roadmap_log: `value` for %1 must be an "
@@ -4755,7 +4755,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendSection(const QJsonObject &req) {
             if (env.value(QStringLiteral("code")).toString()
                     == QLatin1String("render_gate_unmet")) {
                 QStringList blocked;
-                for (const auto &v : env.value(QStringLiteral("gate_failures")).toArray())
+                for (const auto gateFailures = env.value(QStringLiteral("gate_failures")).toArray();
+                     const auto &v : gateFailures)
                     blocked << v.toString();
                 env[QStringLiteral("error")] = QStringLiteral(
                     "roadmap_log: a moved item that is open needs a Layman line "

@@ -280,7 +280,7 @@ void ReviewDialogBase::setLanes(const QList<ReviewLane> &lanes) {
             m_laneTabs->removeTab(0);
             delete page;
         }
-        for (const ReviewLane &lane : m_lanes) {
+        for (const ReviewLane &lane : std::as_const(m_lanes)) {
             auto *view = new QTextEdit(m_laneTabs);
             view->setReadOnly(true);
             // Show the surviving report if we kept one; else the lane summary.
@@ -315,7 +315,7 @@ void ReviewDialogBase::startDispatch() {
     m_reports.clear();
     QList<LlmJob> jobs;
     jobs.reserve(m_lanes.size());
-    for (const ReviewLane &lane : m_lanes)
+    for (const ReviewLane &lane : std::as_const(m_lanes))
         jobs << LlmJob{ lane.id, LlmRequest{} };   // composed when the job starts
     beginRound();
     m_dispatcher->enqueue(jobs);
@@ -329,7 +329,7 @@ void ReviewDialogBase::redispatch(const QStringList &laneIds) {
         return;
     }
     QList<LlmJob> jobs;
-    for (const ReviewLane &lane : m_lanes) {
+    for (const ReviewLane &lane : std::as_const(m_lanes)) {
         if (laneIds.contains(lane.id))
             jobs << LlmJob{ lane.id, LlmRequest{} };   // composed when the job starts
     }
@@ -592,7 +592,7 @@ void ReviewDialogBase::setLaneCatalogue(QList<ReviewLane> lanes) {
     if (!m_laneList) return;
     QSignalBlocker block(m_laneList);   // don't fire itemChanged during rebuild
     m_laneList->clear();
-    for (const ReviewLane &lane : m_laneCatalogue) {
+    for (const ReviewLane &lane : std::as_const(m_laneCatalogue)) {
         auto *item = new QListWidgetItem(lane.title, m_laneList);
         item->setData(Qt::UserRole, lane.id);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);

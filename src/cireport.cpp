@@ -130,7 +130,8 @@ QList<RunRec> readRuns(const QJsonObject &history, const QDateTime &now, int day
     const QDateTime cutoff = now.addSecs(-qint64(days) * 86400);
     const QJsonObject jobs = history.value(QStringLiteral("jobs")).toObject();
     QList<RunRec> runs;
-    for (const QJsonValue &v : history.value(QStringLiteral("runs")).toArray()) {
+    for (const auto runArr = history.value(QStringLiteral("runs")).toArray();
+         const QJsonValue &v : runArr) {
         const QJsonObject o = v.toObject();
         RunRec r;
         r.id = CiHistory::runIdOf(o);
@@ -146,7 +147,8 @@ QList<RunRec> readRuns(const QJsonObject &history, const QDateTime &now, int day
         for (int a = 1; a <= r.attempt; ++a) {
             QList<JobRec> list;
             const QJsonObject reply = jobs.value(CiHistory::jobsKey(r.id, a)).toObject();
-            for (const QJsonValue &jv : reply.value(QStringLiteral("jobs")).toArray()) {
+            for (const auto jobArr = reply.value(QStringLiteral("jobs")).toArray();
+                 const QJsonValue &jv : jobArr) {
                 const QJsonObject jo = jv.toObject();
                 JobRec j;
                 j.attempt = a;
@@ -156,7 +158,8 @@ QList<RunRec> readRuns(const QJsonObject &history, const QDateTime &now, int day
                 j.created = when(jo.value(QStringLiteral("created_at")));
                 j.started = when(jo.value(QStringLiteral("started_at")));
                 j.completed = when(jo.value(QStringLiteral("completed_at")));
-                for (const QJsonValue &sv : jo.value(QStringLiteral("steps")).toArray()) {
+                for (const auto stepArr = jo.value(QStringLiteral("steps")).toArray();
+                     const QJsonValue &sv : stepArr) {
                     const QJsonObject so = sv.toObject();
                     const QDateTime s0 = when(so.value(QStringLiteral("started_at")));
                     const QDateTime s1 = when(so.value(QStringLiteral("completed_at")));
@@ -582,7 +585,8 @@ void checkAnnotations(const QList<RunRec> &runs, const QJsonObject &annotations,
         seenWf.insert(r.workflow);
         QSet<QString> quoted;
         for (const JobRec &j : r.attempts.at(r.attempt - 1))
-            for (const QJsonValue &v : annotations.value(QString::number(j.id)).toArray()) {
+            for (const auto elems = annotations.value(QString::number(j.id)).toArray();
+                 const QJsonValue &v : elems) {
                 const QJsonObject a = v.toObject();
                 if (a.value(QStringLiteral("annotation_level")).toString() != QLatin1String("warning"))
                     continue;
@@ -864,7 +868,7 @@ QJsonObject toJson(Finding f, const QJsonObject &logs) {
     std::stable_sort(f.evidence.begin(), f.evidence.end(),
                      [](const Evidence &a, const Evidence &b) { return a.t > b.t; });
     QJsonArray runs, shas, earlier;
-    for (const Evidence &e : f.evidence) {
+    for (const Evidence &e : std::as_const(f.evidence)) {
         if (runs.size() < kMaxEvidence && !runs.contains(QJsonValue(double(e.run))))
             runs.append(double(e.run));
         if (shas.size() < kMaxEvidence && !shas.contains(QJsonValue(e.sha))) shas.append(e.sha);
@@ -900,7 +904,8 @@ void checkRepoAmbiguous(const QJsonObject &history, QList<Finding> &found) {
     const QJsonObject amb = history.value(QStringLiteral("repo_ambiguous")).toObject();
     if (amb.isEmpty()) return;
     QStringList others;
-    for (const QJsonValue &v : amb.value(QStringLiteral("others")).toArray())
+    for (const auto elems = amb.value(QStringLiteral("others")).toArray();
+         const QJsonValue &v : elems)
         others << v.toString();
     Finding f = makeFinding("repo_ambiguous", Severity::Problem);
     f.message = QStringLiteral(

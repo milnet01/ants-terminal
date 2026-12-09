@@ -2676,7 +2676,7 @@ void leanAlwaysLoadedSchemas(QJsonArray &tools,
                      .toBool()
                 || kLeanVerbs.contains(name)) {
                 shorten(props, name);
-                for (const QString &arg : kWireHidden.value(name)) {
+                for (const auto elems = kWireHidden.value(name); const QString &arg : elems) {
                     if (!props.contains(arg)) continue;
                     const QJsonValue type =
                         props.value(arg).toObject().value(QStringLiteral("type"));

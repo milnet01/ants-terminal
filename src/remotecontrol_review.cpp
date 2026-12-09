@@ -86,7 +86,7 @@ static void appendPartitionCoverage(
     env["unassigned_by_suffix"] = bySuffix;
     if (!unassignedSample.isEmpty()) {
         QJsonArray sampleArr;
-        for (const QString &p : unassignedSample) sampleArr.append(p);
+        for (const QString &p : std::as_const(unassignedSample)) sampleArr.append(p);
         env["unassigned_sample"] = sampleArr;
     }
     const QString cause =

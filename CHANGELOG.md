@@ -370,6 +370,9 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Loops over JSON arrays and shared Qt lists read them in place instead of copying them** (ANTS-7270)
+  163 loops across 62 source files now iterate a const view of the array or list they walk, so no copy is made of data another object still holds. clazy range-loop-detach hits in those files fell from 391 to 228; the rest loop over freshly returned or locally built lists, where nothing is shared.
+
 - **Claude status in the status bar follows sessions whose config folder is moved with `CLAUDE_CONFIG_DIR`, and switching to a tab with no shell stops watching the previous tab's transcripts (ANTS-7269).**
 
 - **Roadmap dialog: in-progress items written with a `* ` bullet now show their "Updated N ago" date, like `- ` items (ANTS-7268).**

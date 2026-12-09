@@ -98,7 +98,7 @@ QList<ReviewLane> ColdEyesDialog::derivePartition() {
         statusLabel()->setText(notes.join(QStringLiteral("  ")));
 
     QList<ReviewLane> catalogue;
-    for (const ColdEyesEngine::Lane &lane : m_allLanes)
+    for (const ColdEyesEngine::Lane &lane : std::as_const(m_allLanes))
         catalogue << ReviewLane{ lane.name,
                                  QStringLiteral("%1 (%2 docs)")
                                      .arg(lane.name)
@@ -311,12 +311,12 @@ void ColdEyesDialog::renderResultsWidget() {
     if (!m_results.staleFindings.isEmpty()) {
         s += tr("\nStale citations (accuracy): %1\n")
                  .arg(m_results.staleFindings.size());
-        for (const QString &line : m_results.staleFindings)
+        for (const QString &line : std::as_const(m_results.staleFindings))
             s += QStringLiteral("  %1\n").arg(line);
     }
     if (!m_loopLog.isEmpty()) {
         s += tr("\nLoop log:\n");
-        for (const LoopEntry &e : m_loopLog)
+        for (const LoopEntry &e : std::as_const(m_loopLog))
             s += tr("  Round %1 — %2 — %3 corroborated, %4 uncorroborated\n")
                      .arg(QString::number(e.loop),
                           e.lanes.join(QStringLiteral(", ")),

@@ -39,7 +39,7 @@ qint64 contentBytes(const QJsonValue &content, int *images) {
     if (content.isString())
         return textBytes(content);
     qint64 total = 0;
-    for (const auto &b : content.toArray()) {
+    for (const auto elems = content.toArray(); const auto &b : elems) {
         const QJsonObject o = b.toObject();
         const QString type = o.value(QStringLiteral("type")).toString();
         if (type == QLatin1String("image"))
@@ -52,11 +52,11 @@ qint64 contentBytes(const QJsonValue &content, int *images) {
 
 QJsonObject startupFrom(const QJsonObject &shape, int top) {
     qint64 systemBytes = 0;
-    for (const auto &b : shape.value(QStringLiteral("system")).toArray())
+    for (const auto system = shape.value(QStringLiteral("system")).toArray(); const auto &b : system)
         systemBytes += textBytes(b.toObject().value(QStringLiteral("text")));
     std::vector<std::pair<qint64, QString>> tools;
     qint64 toolBytes = 0;
-    for (const auto &t : shape.value(QStringLiteral("tools")).toArray()) {
+    for (const auto elems = shape.value(QStringLiteral("tools")).toArray(); const auto &t : elems) {
         const QJsonObject o = t.toObject();
         const qint64 n = QJsonDocument(o).toJson(QJsonDocument::Compact).size();
         toolBytes += n;
@@ -90,7 +90,7 @@ QString serverOf(const QString &tool) {
 qint64 renderedBytes(const QJsonValue &rendered) {
     qint64 total = 0;
     int images = 0;
-    for (const auto &b : rendered.toArray())
+    for (const auto elems = rendered.toArray(); const auto &b : elems)
         total += contentBytes(b.toObject().value(QStringLiteral("content")), &images);
     return total;
 }
@@ -103,7 +103,7 @@ struct Shape {
 
 Shape shapeFrom(const QJsonObject &shape) {
     Shape out;
-    for (const auto &t : shape.value(QStringLiteral("tools")).toArray()) {
+    for (const auto elems = shape.value(QStringLiteral("tools")).toArray(); const auto &t : elems) {
         const QJsonObject o = t.toObject();
         const QString name = o.value(QStringLiteral("name")).toString();
         const qint64 n = QJsonDocument(o).toJson(QJsonDocument::Compact).size();
@@ -373,7 +373,8 @@ QJsonObject analyse(const QString &transcriptPath, int top, const Prices &prices
                                  requests + 1});
             } else if (kind == QLatin1String("deferred_tools_delta")) {
                 deferredLists.push_back({{}, n, requests + 1});
-                for (const auto &name : at.value(QStringLiteral("addedNames")).toArray()) {
+                for (const auto addedNames = at.value(QStringLiteral("addedNames")).toArray();
+                     const auto &name : addedNames) {
                     const QString s = name.toString();
                     deferredNames.push_back({serverOf(s), s.toUtf8().size() + 1, requests + 1});
                 }
@@ -382,7 +383,8 @@ QJsonObject analyse(const QString &transcriptPath, int top, const Prices &prices
         }
         const QJsonObject m = e.value(QStringLiteral("message")).toObject();
         if (type == QLatin1String("assistant")) {
-            for (const auto &b : m.value(QStringLiteral("content")).toArray()) {
+            for (const auto elems = m.value(QStringLiteral("content")).toArray();
+                 const auto &b : elems) {
                 const QJsonObject o = b.toObject();
                 if (o.value(QStringLiteral("type")).toString() == QLatin1String("tool_use"))
                     toolNames.insert(o.value(QStringLiteral("id")).toString(),
@@ -422,7 +424,7 @@ QJsonObject analyse(const QString &transcriptPath, int top, const Prices &prices
             items.push_back({textKind, {}, textBytes(content), requests + 1});
             continue;
         }
-        for (const auto &b : content.toArray()) {
+        for (const auto elems = content.toArray(); const auto &b : elems) {
             const QJsonObject o = b.toObject();
             const QString bt = o.value(QStringLiteral("type")).toString();
             if (bt == QLatin1String("tool_result")) {
@@ -706,8 +708,8 @@ QJsonObject run(const QStringList &projectsDirs, const QString &cwd,
             const QJsonValue helperUsd = a.value(QStringLiteral("cost_usd"));
             usd = usd.isDouble() && helperUsd.isDouble()
                       ? QJsonValue(usd.toDouble() + helperUsd.toDouble()) : QJsonValue();
-            for (const auto &u : a.value(QStringLiteral("cost")).toObject()
-                                     .value(QStringLiteral("unpriced")).toArray())
+            for (const auto elems = a.value(QStringLiteral("cost")).toObject() .value(QStringLiteral("unpriced")).toArray();
+                 const auto &u : elems)
                 unpriced.insert(u.toString());
             const QJsonObject t = a.value(QStringLiteral("totals")).toObject();
             for (auto it = t.constBegin(); it != t.constEnd(); ++it)

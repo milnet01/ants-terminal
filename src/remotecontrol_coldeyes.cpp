@@ -113,12 +113,12 @@ QJsonDocument RemoteControl::cmdColdEyesPartition(const QJsonObject &req) {
     // partition silently skipped a doc the summary mentioned.
     {
         QJsonArray disc;
-        for (const QString &p : m_coldEyesCache.discoveredContractFiles) {
+        for (const QString &p : std::as_const(m_coldEyesCache.discoveredContractFiles)) {
             disc.append(p);
         }
         env["discovered_contract_files"] = disc;
         QJsonArray miss;
-        for (const QString &p : m_coldEyesCache.missingContractFiles) {
+        for (const QString &p : std::as_const(m_coldEyesCache.missingContractFiles)) {
             miss.append(p);
         }
         env["missing_contract_files"] = miss;
@@ -197,7 +197,7 @@ QJsonDocument RemoteControl::cmdColdEyesBrief(const QJsonObject &req) {
     }
 
     const ColdEyesEngine::Lane *match = nullptr;
-    for (const auto &l : m_coldEyesCache.lanes) {
+    for (const auto &l : std::as_const(m_coldEyesCache.lanes)) {
         if (l.name == laneName) { match = &l; break; }
     }
     // ANTS-6639 — a lane the partition names keeps its own docs; the reply
@@ -220,7 +220,7 @@ QJsonDocument RemoteControl::cmdColdEyesBrief(const QJsonObject &req) {
     if (!match) {
         const QJsonValue dpV = req.value(QStringLiteral("doc_paths"));
         if (dpV.isArray()) {
-            for (const QJsonValue &v : dpV.toArray()) {
+            for (const auto elems = dpV.toArray(); const QJsonValue &v : elems) {
                 const QString d = v.toString().trimmed();
                 if (d.isEmpty()) continue;
                 // ANTS-1831 — route through the central cwd-anchor
@@ -273,7 +273,7 @@ QJsonDocument RemoteControl::cmdColdEyesBrief(const QJsonObject &req) {
         // List known lanes so the caller can recover without a
         // second round-trip to cold_eyes_partition.
         QJsonArray known;
-        for (const auto &l : m_coldEyesCache.lanes) known.append(l.name);
+        for (const auto &l : std::as_const(m_coldEyesCache.lanes)) known.append(l.name);
         err["known_lanes"] = known;
         // ANTS-1831 — if every supplied doc_paths entry was rejected the
         // ad-hoc lane is empty and we land here; tell the caller why.
@@ -290,7 +290,7 @@ QJsonDocument RemoteControl::cmdColdEyesBrief(const QJsonObject &req) {
     const QJsonValue priorFixesV =
         req.value(QStringLiteral("prior_loop_fixes"));
     if (priorFixesV.isArray()) {
-        for (const QJsonValue &v : priorFixesV.toArray()) {
+        for (const auto elems = priorFixesV.toArray(); const QJsonValue &v : elems) {
             if (!v.isObject()) continue;
             const QJsonObject o = v.toObject();
             ColdEyesEngine::PriorLoopFix fix;
@@ -1082,7 +1082,7 @@ QJsonDocument RemoteControl::cmdTestResults(const QJsonObject &req) {
     }
     const QString detail = req.value(QStringLiteral("detail")).toString();
     if (!detail.isEmpty()) {
-        for (const auto &pf : loaded->failingTests) {
+        for (const auto &pf : std::as_const(loaded->failingTests)) {
             if (pf.name == detail) {
                 QJsonObject env;
                 env["ok"]     = true;

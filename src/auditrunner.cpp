@@ -1630,8 +1630,8 @@ bool validateCompileCommandsImpl(const QString &canonProject,
                                   .toString();
         QStringList args;
         if (e.value(QStringLiteral("arguments")).isArray()) {
-            for (const QJsonValue &av :
-                 e.value(QStringLiteral("arguments")).toArray()) {
+            for (const auto arguments = e.value(QStringLiteral("arguments")).toArray();
+                 const QJsonValue &av : arguments) {
                 args << av.toString();
             }
         } else if (e.value(QStringLiteral("command")).isString()) {
@@ -2048,7 +2048,8 @@ void applyBaseline(const QString &canonProject, const RunRequest &req,
                     notInBaseline.append(it.key());
                     continue;
                 }
-                for (const QJsonValue &v : shownFindingsByTool.value(it.key()))
+                for (const auto elems = shownFindingsByTool.value(it.key());
+                     const QJsonValue &v : elems)
                     current.append(v);
             }
             const QJsonArray fresh =
@@ -2070,7 +2071,7 @@ void applyBaseline(const QString &canonProject, const RunRequest &req,
     for (auto it = r.byTool.constBegin(); it != r.byTool.constEnd(); ++it) {
         if (it->status != QLatin1String("ok")) continue;
         tools.append(it.key());
-        for (const QJsonValue &v : findingsByTool.value(it.key()))
+        for (const auto elems = findingsByTool.value(it.key()); const QJsonValue &v : elems)
             findings.append(v);
     }
     tools.sort();
@@ -3039,7 +3040,7 @@ RunResult runAudit(const RunRequest &req) {
     r.findingsTruncated = anyFindingsTruncated;
     QJsonArray currentFindings;
     for (auto it = r.byTool.constBegin(); it != r.byTool.constEnd(); ++it)
-        for (const QJsonValue &v : fullFindingsByTool.value(it.key()))
+        for (const auto elems = fullFindingsByTool.value(it.key()); const QJsonValue &v : elems)
             currentFindings.append(v);
 
     RecordedFindings recorded;

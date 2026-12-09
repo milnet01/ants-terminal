@@ -1404,7 +1404,7 @@ void MainWindow::setupPlugins() {
     // shortcuts without restart.
     auto registerPluginKeybindings = [this]() {
         // Drop any previously-registered plugin shortcuts
-        for (auto *sc : m_pluginShortcuts) sc->deleteLater();
+        for (auto *sc : std::as_const(m_pluginShortcuts)) sc->deleteLater();
         m_pluginShortcuts.clear();
         for (const auto &info : m_pluginManager->plugins()) {
             if (!info.enabled) continue;
@@ -1485,7 +1485,7 @@ void MainWindow::setupPlugins() {
     // prompt's exec() inside the load can deliver this load's first entries
     // before it ends (ANTS-6846).
     connect(m_pluginManager, &PluginManager::pluginsAboutToLoad, this, [this]() {
-        for (const auto &e : m_pluginPaletteEntries) e.release();
+        for (const auto &e : std::as_const(m_pluginPaletteEntries)) e.release();
         m_pluginPaletteEntries.clear();
         rebuildCommandPalette();
     });
@@ -3465,7 +3465,7 @@ void MainWindow::rebuildCommandPalette() {
 #ifdef ANTS_LUA_PLUGINS
     // Append plugin-registered entries last so they sort below built-ins —
     // keeps muscle memory for users who already know the menu hierarchy.
-    for (const auto &e : m_pluginPaletteEntries) {
+    for (const auto &e : std::as_const(m_pluginPaletteEntries)) {
         if (e.qaction) all.append(e.qaction);
     }
 #endif

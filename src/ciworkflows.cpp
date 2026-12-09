@@ -331,7 +331,7 @@ QString text(const QVariant &v) {
     if (isBlock(v)) return v.value<BlockText>().text;
     if (v.typeId() == QMetaType::QVariantList) {
         QStringList parts;
-        for (const QVariant &e : v.toList()) parts.append(e.toString());
+        for (const auto elems = v.toList(); const QVariant &e : elems) parts.append(e.toString());
         return parts.join(QStringLiteral(", "));
     }
     return v.typeId() == QMetaType::QString ? v.toString() : QString();
@@ -368,8 +368,9 @@ QStringList keyValues(const QString &key, const QVariant &strategy) {
         const QString t = text(v).trimmed();
         if (!t.isEmpty() && !out.contains(t)) out.append(t);
     };
-    for (const QVariant &v : matrix.value(key).toList()) add(v);
-    for (const QVariant &e : matrix.value(QStringLiteral("include")).toList())
+    for (const auto elems = matrix.value(key).toList(); const QVariant &v : elems) add(v);
+    for (const auto elems = matrix.value(QStringLiteral("include")).toList();
+         const QVariant &e : elems)
         if (e.toMap().contains(key)) add(e.toMap().value(key));
     return out;
 }
@@ -467,7 +468,8 @@ void parseInto(Result &out, const QString &rel, const QString &body) {
         j.matrixNames = matrixNamePattern(j.name, jm.value(QStringLiteral("strategy")));
         j.budgetMin = budgetOf(jm, out, rel, j.id, QStringLiteral("timeout-minutes"));
         j.envKeys = keysOf(jm.value(QStringLiteral("env")));
-        for (const QVariant &sv : jm.value(QStringLiteral("steps")).toList()) {
+        for (const auto elems = jm.value(QStringLiteral("steps")).toList();
+             const QVariant &sv : elems) {
             const QVariantMap sm = sv.toMap();
             Step s;
             s.name = text(sm.value(QStringLiteral("name")));

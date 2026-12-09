@@ -1704,8 +1704,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogBundleRow(const QJsonObject &req) {
             QStringLiteral("roadmap_log: bundle_row cells (array) is "
                            "required"));
     QStringList cells;
-    for (const auto &v :
-         req.value(QStringLiteral("cells")).toArray())
+    for (const auto rangeItems = req.value(QStringLiteral("cells")).toArray();
+         const auto &v : rangeItems)
         cells << v.toString();
     if (cells.isEmpty())
         return rlErr(QStringLiteral("missing_field"),
@@ -1714,8 +1714,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogBundleRow(const QJsonObject &req) {
 
     QStringList header;
     if (req.value(QStringLiteral("header")).isArray())
-        for (const auto &v :
-             req.value(QStringLiteral("header")).toArray())
+        for (const auto rangeItems = req.value(QStringLiteral("header")).toArray();
+             const auto &v : rangeItems)
             header << v.toString();
 
     const QString position =
@@ -2309,7 +2309,7 @@ QJsonDocument rlAppendBatchToStore(AppendBatchPlan &p) {
     const auto buildWrites = [&](QHash<QString, SecSlot> nextPos) {
         QVector<RoadmapStore::ItemWrite> writes;
         writes.reserve(p.accepted.size());
-        for (const Accepted &a : p.accepted) {
+        for (const Accepted &a : std::as_const(p.accepted)) {
             RoadmapStore::ItemWrite w = a.w;
             w.projectId = projectId;
             w.id        = a.idStr;
@@ -2453,7 +2453,7 @@ QJsonDocument rlAppendBatchToStore(AppendBatchPlan &p) {
     }
 
     QJsonArray ids;
-    for (const Accepted &a : p.accepted) ids.append(a.idStr);
+    for (const Accepted &a : std::as_const(p.accepted)) ids.append(a.idStr);
     env[QStringLiteral("ok")]   = true;
     env[QStringLiteral("op")]   = QStringLiteral("append_batch");
     env[QStringLiteral("file")] = QStringLiteral("ROADMAP.md");
@@ -2571,7 +2571,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         // ANTS-5344 — the pass writer files the batch under one section; a
         // per-bullet one would be ignored silently.
         const QString callSection = req.value(QStringLiteral("section")).toString();
-        for (const auto &v : req.value(QStringLiteral("bullets")).toArray()) {
+        for (const auto rangeItems = req.value(QStringLiteral("bullets")).toArray();
+             const auto &v : rangeItems) {
             const QString bs = v.toObject().value(QStringLiteral("section")).toString();
             if (!bs.isEmpty() && bs != callSection)
                 return rlErr(QStringLiteral("unsupported_format"),
@@ -3124,7 +3125,7 @@ QJsonDocument RemoteControl::appendBatchToFile(AppendBatchPlan &p) {
     // 7. Format every accepted bullet via the shared helper.
     QStringList bulletBlocks;
     qint64 totalBytes = 0;
-    for (const Accepted &a : p.accepted) {
+    for (const Accepted &a : std::as_const(p.accepted)) {
         QStringList scrubbed;
         const QString blk = formatRoadmapBullet(
             a.bulletReq, a.idStr, a.emoji, scrubbed,
@@ -3160,7 +3161,7 @@ QJsonDocument RemoteControl::appendBatchToFile(AppendBatchPlan &p) {
     // would_apply_count carries the count that a real call would apply.
     if (p.dryRun) {
         QJsonArray ids;
-        for (const Accepted &a : p.accepted) ids.append(a.idStr);
+        for (const Accepted &a : std::as_const(p.accepted)) ids.append(a.idStr);
         QJsonArray previewBullets;
         for (const QString &blk : bulletBlocks) {
             QString b = blk;
@@ -3199,7 +3200,7 @@ QJsonDocument RemoteControl::appendBatchToFile(AppendBatchPlan &p) {
 
     // 10. Success envelope.
     QJsonArray ids;
-    for (const Accepted &a : p.accepted) ids.append(a.idStr);
+    for (const Accepted &a : std::as_const(p.accepted)) ids.append(a.idStr);
     QJsonObject out;
     out["ok"]            = true;
     out["op"]            = QStringLiteral("append_batch");
@@ -3217,9 +3218,10 @@ QJsonDocument RemoteControl::appendBatchToFile(AppendBatchPlan &p) {
     // ANTS-4527 — this path never ran rlFillItemBody, which collects the
     // store path's list, so it is read from the request here. ANTS-6640 — from
     // the accepted bullets only: a skipped one was never filed.
-    for (const Accepted &a : p.accepted) {
+    for (const Accepted &a : std::as_const(p.accepted)) {
         const QJsonObject ev = rlEvidenceAdvisoryForReq(a.bulletReq);
-        for (const auto &e : ev.value(QStringLiteral("elements")).toArray())
+        for (const auto rangeItems = ev.value(QStringLiteral("elements")).toArray();
+             const auto &e : rangeItems)
             p.evNotPathRollup << e.toString();
     }
     rlAppendBatchAdvisories(out, p);
@@ -3607,7 +3609,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogRotateMinor(const QJsonObject &req) {
         const qint64 id = frontier.takeLast();
         if (candidates.contains(id)) continue;
         candidates.insert(id);
-        for (qint64 child : childrenOf.value(id))
+        for (const auto rangeItems = childrenOf.value(id); qint64 child : rangeItems)
             frontier.append(child);
     }
 

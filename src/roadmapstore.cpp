@@ -1599,7 +1599,7 @@ bool attachAuthoredLinks(QSqlDatabase &db, const QString &where, qint64 key,
     for (RoadmapStore::ItemWrite *w : std::as_const(byPk)) {
         const QJsonObject un = w->extras.value(QStringLiteral("unresolved_links")).toObject();
         for (auto t = un.constBegin(); t != un.constEnd(); ++t)
-            for (const auto &v : t.value().toArray())
+            for (const auto elems = t.value().toArray(); const auto &v : elems)
                 w->authoredLinks[t.key()].append(v.toString());
     }
     return true;

@@ -434,7 +434,7 @@ AuditCache::SidecarLoad readFindingsSidecar(const QString &canonProject,
     s.findings  = o.value(QStringLiteral("findings")).toArray();
     s.commit    = o.value(QStringLiteral("commit")).toString();
     s.isoTimestamp = o.value(QStringLiteral("iso_timestamp")).toString();
-    for (const QJsonValue &v : o.value(QStringLiteral("tools")).toArray())
+    for (const auto elems = o.value(QStringLiteral("tools")).toArray(); const QJsonValue &v : elems)
         s.tools.append(v.toString());
     return s;
 }

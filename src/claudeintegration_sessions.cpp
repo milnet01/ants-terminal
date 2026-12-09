@@ -773,11 +773,11 @@ static qint64 userRecordTextBytes(const QJsonObject &record) {
     const auto textOf = [](const QJsonValue &v) -> qint64 {
         if (v.isString()) return v.toString().toUtf8().size();
         qint64 n = 0;
-        for (const QJsonValue &b : v.toArray())
+        for (const auto elems = v.toArray(); const QJsonValue &b : elems)
             n += b.toObject().value("text").toString().toUtf8().size();
         return n;
     };
-    for (const QJsonValue &c : content.toArray()) {
+    for (const auto elems = content.toArray(); const QJsonValue &c : elems) {
         const QJsonObject block = c.toObject();
         const QString type = block.value("type").toString();
         if (type == QLatin1String("text"))
@@ -1016,7 +1016,7 @@ static void readState(const QJsonObject &stateEvent, bool localCommandSkipped,
             QString toolName;
             QJsonObject toolUseBlock;
             bool hasToolUse = false;
-            for (const QJsonValue &c : content) {
+            for (const QJsonValue &c : std::as_const(content)) {
                 QJsonObject block = c.toObject();
                 if (block.value("type").toString() == "tool_use") {
                     hasToolUse = true;
@@ -1047,7 +1047,7 @@ static void readState(const QJsonObject &stateEvent, bool localCommandSkipped,
             QJsonValue content = stateEvent.value("message").toObject().value("content");
             bool isToolResult = false;
             if (content.isArray()) {
-                for (const QJsonValue &c : content.toArray()) {
+                for (const auto elems = content.toArray(); const QJsonValue &c : elems) {
                     if (c.toObject().value("type").toString() == "tool_result") {
                         isToolResult = true;
                         break;
@@ -1081,7 +1081,7 @@ static void readCodeModeQuestion(const QList<QJsonObject> &events,
         if (t != QLatin1String("data-flow-records") || events[i].contains("snapshot"))
             continue;
         bool namesTool = false;
-        for (const QJsonValue &v : events[i].value("records").toArray()) {
+        for (const auto records = events[i].value("records").toArray(); const QJsonValue &v : records) {
             const QJsonObject rec = v.toObject();
             const QString name = rec.value("tool_name").toString();
             namesTool = namesTool || !name.isEmpty();
@@ -1568,7 +1568,7 @@ QString ClaudeIntegration::sessionSummary(const QString &transcriptPath) const {
 
         QString text;
         if (content.isArray()) {
-            for (const QJsonValue &c : content.toArray()) {
+            for (const auto elems = content.toArray(); const QJsonValue &c : elems) {
                 QJsonObject block = c.toObject();
                 if (block.value("type").toString() == "text") {
                     text = block.value("text").toString();

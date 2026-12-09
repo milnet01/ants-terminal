@@ -711,7 +711,7 @@ QString userLineText(const QJsonObject &line)
                               .value(QStringLiteral("content"));
     if (cv.isString()) return cv.toString();
     QStringList parts;
-    for (const auto &blk : cv.toArray()) {
+    for (const auto elems = cv.toArray(); const auto &blk : elems) {
         const QJsonObject b = blk.toObject();
         if (b.value(QStringLiteral("type")).toString() == QStringLiteral("text"))
             parts.append(b.value(QStringLiteral("text")).toString());
