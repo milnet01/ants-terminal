@@ -155,12 +155,18 @@ UnderRoute detectUnderRoute(const QString &toTier,
 // Linear regex (no ReDoS); false-fires on prose by design — never ground truth.
 bool detectCorrection(const QString &firstUserTurnText);
 
-// modelId → alias mapping ("claude-haiku-…" → "haiku", "claude-opus-…" →
-// "opus", everything else → "sonnet"; empty modelId → ""). Mirrors
-// ModelRecommender::tierFromModelId without taking a claude_lib dependency
-// (ants_core_lib must not link claude_lib). Lower-case alias matches
-// `toTier` field encoding in the ledger.
+// modelId → alias mapping: "haiku", "sonnet" or "opus" when the id names
+// that family, else "" (ANTS-7288 — an unknown family is no tier). The one
+// list of tier families: ModelRecommender::isTierFamily asks it, since
+// ants_core_lib must not link claude_lib. Lower-case alias matches `toTier`
+// field encoding in the ledger.
 QString aliasFromModelId(const QString &modelId);
+
+// ANTS-7288 — the argument of a "/model <arg>" command, as every reader of
+// one takes it: the text after "/model", trimmed and lower-cased; empty when
+// there is none (the picker was opened). Any name counts, since the switcher
+// accepts any model (ANTS-6754).
+QString modelCommandArg(const QString &args);
 
 // One assistant or user turn projected from the transcript, with just the
 // fields the outcome fill-in helper needs, in chronological order.

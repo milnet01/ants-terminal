@@ -60,9 +60,10 @@ bool hasPlanKeyword(const QString &text) {
 //   <command-name>/model</command-name>
 //   <command-message>model</command-message>
 //   <command-args>haiku</command-args>
-// Returns "haiku" / "sonnet" / "opus" (lower-cased, trimmed) or an empty
-// string when the event is not a /model command or carries no arg (the
-// user opened the picker without choosing). The model field on assistant
+// Returns the argument as ModelSwitchLedger::modelCommandArg reads it (any
+// name, lower-cased, trimmed) or an empty string when the event is not a
+// /model command or carries no arg (the user opened the picker without
+// choosing). The model field on assistant
 // turns only updates on the NEXT assistant turn, so a /model command that
 // is more recent than the last assistant turn is the true current model —
 // without this the chip + auto-switcher both lag a full turn behind and
@@ -81,7 +82,7 @@ QString modelTierFromLocalCommand(const QJsonObject &ev) {
         QRegularExpression::DotMatchesEverythingOption);
     const QRegularExpressionMatch m = kArgRe.match(content);
     if (!m.hasMatch()) return {};
-    return m.captured(1).trimmed().toLower();
+    return ModelSwitchLedger::modelCommandArg(m.captured(1));
 }
 
 // ANTS-1890 — narrow stem regex over the latest user prompt. Per-keyword
@@ -381,11 +382,7 @@ Tier tierFromModelId(const QString &modelId)
 
 bool isTierFamily(const QString &modelId)
 {
-    for (const char *family : {"haiku", "sonnet", "opus"}) {
-        if (modelId.contains(QLatin1String(family), Qt::CaseInsensitive))
-            return true;
-    }
-    return false;
+    return !ModelSwitchLedger::aliasFromModelId(modelId).isEmpty();
 }
 
 QString modelDisplayName(const QString &modelId)

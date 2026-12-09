@@ -20,6 +20,7 @@ namespace ModelAutoSwitch {
 struct ModelCommandTracker {
     int len = 0;           // characters on the line, as far as we can tell
     int mismatchAt = -1;   // first position not matching "/mo"; -1 if none
+    bool known = true;     // false after a cursor move or control key, until Enter
 };
 
 enum class TypedKey : unsigned char { Text, Backspace, Tab, Enter, Other };
@@ -47,12 +48,12 @@ inline bool feedModelCommandKey(ModelCommandTracker &t, TypedKey key,
     case TypedKey::Tab:
         return false;
     case TypedKey::Enter: {
-        const bool submitted = t.mismatchAt < 0 && t.len >= kPrefix.size();
+        const bool submitted = t.known && t.mismatchAt < 0 && t.len >= kPrefix.size();
         t = ModelCommandTracker{};
         return submitted;
     }
     case TypedKey::Other:
-        t.mismatchAt = 0;
+        t.known = false;   // ANTS-7288 — no Backspace can make it known again
         return false;
     }
     return false;

@@ -301,9 +301,33 @@ TEST(ModelSwitchLedger, AliasFromModelId) {
     EXPECT_EQ(L::aliasFromModelId("claude-haiku-4-5"), "haiku");
     EXPECT_EQ(L::aliasFromModelId("claude-sonnet-4-6"), "sonnet");
     EXPECT_EQ(L::aliasFromModelId("claude-opus-4-7"), "opus");
-    // Unknown model id → "sonnet" (default — matches ModelRecommender).
-    EXPECT_EQ(L::aliasFromModelId("claude-some-future-id"), "sonnet");
+    // ANTS-7288 — an id naming none of the three families has no alias.
+    EXPECT_EQ(L::aliasFromModelId("claude-some-future-id"), "");
+    EXPECT_EQ(L::aliasFromModelId("claude-fable-5-2"), "");
     EXPECT_EQ(L::aliasFromModelId(""), "");
+}
+
+// ANTS-7288 (LD717) — turns on a model outside the three families are not
+// on-tier for a Sonnet switch.
+TEST(ModelSwitchLedger, Ants7288UnknownFamilyIsNotOnSonnet) {
+    const QList<L::TranscriptTurn> turns = {
+        assistantTurn(2000, "claude-fable-5-2"),
+        assistantTurn(3000, "claude-fable-5-2"),
+    };
+    const auto res = L::computeOutcome("opus", "sonnet", 1000, turns, {}, {});
+    EXPECT_EQ(res.outcome.turnsOnToTier, 0);
+}
+
+// ANTS-7288 (F486) — "/model <any name>" is a user override, as the
+// recommender's reading of the same command accepts any argument.
+TEST(ModelSwitchLedger, Ants7288AnyModelArgumentIsAnOverride) {
+    const QList<L::TranscriptTurn> turns = {
+        assistantTurn(2000, "claude-haiku-4-5"),
+        userTurn(2500, "/model claude-fable-5-2"),
+        assistantTurn(3000, "claude-fable-5-2"),
+    };
+    const auto res = L::computeOutcome("opus", "haiku", 1000, turns, {}, {});
+    EXPECT_TRUE(res.outcome.userOverrideWithin5);
 }
 
 // Outcome fill-in: zero post-switch turns → pending, defaults.

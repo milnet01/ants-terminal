@@ -245,24 +245,27 @@ bool detectCorrection(const QString &firstUserTurnText) {
 }
 
 QString aliasFromModelId(const QString &modelId) {
-    if (modelId.isEmpty()) return {};
-    if (modelId.contains(QStringLiteral("haiku"), Qt::CaseInsensitive))
-        return QStringLiteral("haiku");
-    if (modelId.contains(QStringLiteral("opus"),  Qt::CaseInsensitive))
-        return QStringLiteral("opus");
-    return QStringLiteral("sonnet");
+    for (const char *family : {"haiku", "opus", "sonnet"}) {
+        if (modelId.contains(QLatin1String(family), Qt::CaseInsensitive))
+            return QString::fromLatin1(family);
+    }
+    return {};
+}
+
+QString modelCommandArg(const QString &args) {
+    return args.trimmed().toLower();
 }
 
 namespace {
 
-// Detect "/model X" prefix in a user turn's joined text content. Returns the
-// alias ("haiku"/"sonnet"/"opus") or empty if not a model command.
+// Detect "/model X" at the start of a user turn's joined text content.
+// Returns X as modelCommandArg reads it, or empty if not a model command.
 QString parseUserModelCommand(const QString &userText) {
     static const QRegularExpression re(
-        QStringLiteral("^\\s*/model\\s+(haiku|sonnet|opus)\\b"),
+        QStringLiteral("^\\s*/model[ \\t]+([^\\n]*)"),
         QRegularExpression::CaseInsensitiveOption);
     const auto m = re.match(userText);
-    return m.hasMatch() ? m.captured(1).toLower() : QString();
+    return m.hasMatch() ? modelCommandArg(m.captured(1)) : QString();
 }
 
 }  // namespace

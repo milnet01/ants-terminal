@@ -182,6 +182,16 @@ TEST(UnarmedConfirm, TrackerOtherKeyMakesTheLineUnknown) {
     EXPECT_FALSE(feedModelCommandKey(t, K::Enter, QString()));
 }
 
+// ANTS-7288 (LD716) — backspacing to the start of an unknown line does not
+// make it known: the cursor may have moved, so "/mo" typed now proves nothing.
+TEST(UnarmedConfirm, Ants7288BackspaceKeepsAnUnknownLineUnknown) {
+    ModelCommandTracker t;
+    feedModelCommandKey(t, K::Text, QStringLiteral("ab"));
+    feedModelCommandKey(t, K::Other, QString());
+    for (int i = 0; i < 3; ++i) feedModelCommandKey(t, K::Backspace, QString());
+    EXPECT_FALSE(typeAndSubmit(t, QStringLiteral("/mo")));
+}
+
 // The window opens at a stamp and closes kUserModelCommandWindowMs later.
 TEST(UnarmedConfirm, ModelCommandWindow) {
     using ModelAutoSwitch::modelCommandRecent;
