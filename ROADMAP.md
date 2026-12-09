@@ -104764,13 +104764,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: /code-review of ANTS-7888 (9ddb5f135), 2026-12-08; pre-existing since ANTS-7886.
   Lanes: roadmapstore.
 
-- 📋 [ANTS-7890] **A killed e2e run leaves its --e2e terminal instances running.**
+- ✅ [ANTS-7890] **A killed e2e run leaves its --e2e terminal instances running.**
   tools/e2e/run.sh reaps instances in an EXIT trap, which a SIGKILL
   skips. On 2026-12-08, 16 offscreen build/ants-terminal --e2e
   instances of the scrollback lane were still running 3h20m later,
   reparented to the user manager, each holding a PTY. Fix: have an
   --e2e instance exit when its launcher dies (PR_SET_PDEATHSIG), or
   have the runner reap stale instances by their temp-dir socket.
+  Shipped: --e2e instances ask for SIGTERM on parent death
+  (PR_SET_PDEATHSIG); a SIGKILLed harness run leaves none behind.
   **Layman:** Stopping an end-to-end test run abruptly leaves hidden test copies of the terminal running.
   Kind: fix.
   Source: session 413 observation, 2026-12-08.

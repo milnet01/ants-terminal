@@ -388,6 +388,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Test copies of the terminal close when their test run is stopped.** (ANTS-7890)
+  A throwaway `--e2e` instance now closes when the test run that started
+  it is killed, instead of running on in the background.
+
 - **Links to a renamed project keep working.** (ANTS-7889)
   When a project is renamed, other projects' "depends on" and similar
   links to it move to the new name at the same moment.
