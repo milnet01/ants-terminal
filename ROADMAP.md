@@ -104479,7 +104479,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7301] **Fix list-row text vanishing on hover and the roadmap archive-heading counts.**
+- ✅ [ANTS-7301] **Fix list-row text vanishing on hover and the roadmap archive-heading counts.**
   Review type: Codebase.
   Area: src/themedstylesheet.cpp, src/roadmapdialog.cpp; problem type:
   behaviour bug.

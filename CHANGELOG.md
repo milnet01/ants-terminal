@@ -370,6 +370,11 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Selected rows keep their text under the mouse, and each roadmap title counts only its own items** (ANTS-7301)
+  In lists such as Browse and resume sessions, a selected row now stays
+  readable when the mouse is over it. In the Roadmap window, the old-version
+  archive headings show their own counts instead of the whole file's.
+
 - **Find keeps the top row in view, Resize Window says what size it got, and the AI Assistant points to its Settings tab** (ANTS-7300)
   While the find bar is open the terminal is drawn below it, so a match on
   the top row shows. View → Resize Window sizes the whole tab, split panes
