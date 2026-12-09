@@ -388,6 +388,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Links to a renamed project keep working.** (ANTS-7889)
+  When a project is renamed, other projects' "depends on" and similar
+  links to it move to the new name at the same moment.
+
 - **Remote control explains a socket path that is too long.** (ANTS-7307)
   A remote-control socket path over 107 bytes now gets a message naming
   its length and the limit, instead of a bare "Invalid name".

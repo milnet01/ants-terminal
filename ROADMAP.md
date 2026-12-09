@@ -104750,13 +104750,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: user report 2026-12-05.
 
-- 📋 [ANTS-7889] **A project rename leaves other projects' links to it pointing at the old slug.**
+- ✅ [ANTS-7889] **A project rename leaves other projects' links to it pointing at the old slug.**
   setProjectIdentity() changes project.export_slug but not
   relationship.dst_project, which stores the target as slug text. The
   joins on r.dst_project = p.export_slug then miss, so every other
   project's link to the renamed one shows unresolved. ANTS-7888 § 7
   left link resolution out of scope. Fix: rewrite dst_project in the
   rename's transaction, or make the joins alias-aware.
+  Shipped: setProjectIdentity moves links naming any of the project's
+  earlier slugs to the new one in the rename transaction.
   **Layman:** After a project is renamed, other projects' "depends on" links to it stop finding it.
   Kind: fix.
   Source: /code-review of ANTS-7888 (9ddb5f135), 2026-12-08; pre-existing since ANTS-7886.
