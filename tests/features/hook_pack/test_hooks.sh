@@ -1030,6 +1030,41 @@ STUB
         else
             fail "ANTS-7895 the main session was not told: ${out:-<empty>}"
         fi
+        # ANTS-7897 — a path with a control character still yields a valid
+        # request, and parallel tool calls give one notice, not one each.
+        tab_dir="$ib_tmp/tab$(printf '\t')dir"
+        mkdir -p "$tab_dir"
+        rm -f "$ib_tmp/argv"
+        run_inbox '{"ok":true,"unacked_count":0}' "$(jq -nc --arg c "$tab_dir" '{cwd:$c}')" >/dev/null
+        if sed -n 3p "$ib_tmp/argv" 2>/dev/null | jq -e --arg p "$tab_dir" '.caller_cwd == $p' >/dev/null 2>&1; then
+            pass "ANTS-7897 a path with a tab gives a valid request"
+        else
+            fail "ANTS-7897 request for a path with a tab: $(sed -n 3p "$ib_tmp/argv" 2>/dev/null)"
+        fi
+        # The race is timing-dependent, so it runs five rounds, each a fresh
+        # session; any round with more than one notice fails.
+        par_bad=""
+        for round in 1 2 3 4 5; do
+            psid="s7897_$round"
+            (cd "$ib_tmp" && printf '{"hook_event_name":"SessionStart","session_id":"%s"}\n' "$psid" \
+                | ANTS_MCPD="$stub" STUB_REPLY='{"ok":true,"unacked_count":2}' \
+                  XDG_RUNTIME_DIR="$ib_tmp/run" HOME="$ib_tmp" timeout 5 bash "$INBOX" >/dev/null)
+            for i in $(seq 10); do
+                (cd "$ib_tmp" && printf '{"hook_event_name":"PostToolUse","session_id":"%s"}\n' "$psid" \
+                    | ANTS_MCPD="$stub" STUB_REPLY='{"ok":true,"unacked_count":3}' \
+                      ANTS_INBOX_INTERVAL=30 XDG_RUNTIME_DIR="$ib_tmp/run" HOME="$ib_tmp" \
+                      timeout 5 bash "$INBOX" >"$ib_tmp/par.$i") &
+            done
+            wait
+            par_n="$(cat "$ib_tmp"/par.* | grep -c 'New mail arrived')"
+            rm -f "$ib_tmp"/par.*
+            if [ "$par_n" -ne 1 ]; then par_bad="round $round gave $par_n notices"; break; fi
+        done
+        if [ -z "$par_bad" ]; then
+            pass "ANTS-7897 ten parallel tool calls give one notice (5 rounds)"
+        else
+            fail "ANTS-7897 ten parallel tool calls: $par_bad"
+        fi
         # A main session started with --agent carries agent_type, no agent_id.
         rm -f "$ib_tmp/run/ants-inbox/s7895"   # forget the count just announced
         out="$(post_7895 ',"agent_type":"claude"')"

@@ -246,6 +246,9 @@ nothing inside that window. With no `session_id` it stays silent.
 A subagent's PostToolUse (its payload carries `agent_id`) says nothing and
 records nothing, so the main session is still told; a main session started
 with `--agent` carries only `agent_type` and is told (ANTS-7895).
+The request to `ants-mcpd` is valid JSON for a path holding a tab, and ten
+PostToolUse calls at once give one notice: one checks at a time and the
+others skip. The second test runs five rounds (ANTS-7897).
 
 ANTS-6156: the `session_id` passes `ants_validate_session_id` (INV-2), the
 same check the other hooks use. An id with an underscore is announced and

@@ -366,6 +366,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The new-mail notice now works in folders with unusual characters in their names, and shows once when several tools finish at the same moment.** (ANTS-7897)
+
 - **The search-tip usage log no longer loses rows when several hooks write to it at once.** (ANTS-7896)
 
 - **The new-mail notice now always reaches the main Claude session, even when a helper agent is working when the mail arrives.** (ANTS-7895)

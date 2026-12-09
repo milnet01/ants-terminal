@@ -60,6 +60,14 @@ fi
 if [ "$event" = "PostToolUse" ]; then
     [ -n "$agent" ] && exit 0
     [ -n "$state" ] || exit 0
+    # ANTS-7897 — parallel tool calls each passed the check below and each
+    # announced the same mail. One checks at a time; the others skip, and the
+    # lock is released when this script exits. No flock: unguarded, as before.
+    mkdir -p "$state_dir" 2>/dev/null || exit 0
+    if command -v flock >/dev/null 2>&1; then
+        exec {lock_fd}>>"$state.lock" 2>/dev/null || exit 0
+        flock -n "$lock_fd" 2>/dev/null || exit 0
+    fi
     interval="${ANTS_INBOX_INTERVAL:-30}"
     if [ -f "$state.checked" ]; then
         last="$(stat -c %Y "$state.checked" 2>/dev/null || echo 0)"
@@ -88,12 +96,18 @@ if command -v git >/dev/null 2>&1; then
     [ -n "$top" ] && cwd="$top"
 fi
 
-# JSON-escape the two characters a path can carry that break a string.
-esc="${cwd//\\/\\\\}"
-esc="${esc//\"/\\\"}"
+# ANTS-7897 — jq escapes every character a path can carry, control
+# characters included. Without jq, only the two that break a string most
+# often are escaped.
+if command -v jq >/dev/null 2>&1; then
+    request="$(jq -nc --arg c "$cwd" '{caller_cwd: $c, op: "inbox", limit: 1}')"
+else
+    esc="${cwd//\\/\\\\}"
+    esc="${esc//\"/\\\"}"
+    request="{\"caller_cwd\":\"$esc\",\"op\":\"inbox\",\"limit\":1}"
+fi
 
-reply="$(timeout 2 "$mcpd" --call session_message \
-    "{\"caller_cwd\":\"$esc\",\"op\":\"inbox\",\"limit\":1}" 2>/dev/null || true)"
+reply="$(timeout 2 "$mcpd" --call session_message "$request" 2>/dev/null || true)"
 
 count="$(printf '%s' "$reply" | grep -o '"unacked_count":[0-9]*' | head -n 1 | cut -d: -f2)"
 case "$count" in
