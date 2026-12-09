@@ -354,7 +354,7 @@ void scanChangelog(const QString &cwd, ChangelogInfo &out,
         const QString resolved = caseInsensitiveResolve(cwd, cand);
         if (resolved.isEmpty()) continue;
         QFileInfo fi(cwd + QLatin1Char('/') + resolved);
-        if (!fi.exists()) continue;
+        if (!fi.isFile()) continue;  // ANTS-7289 — as the declared path above
         out.path      = resolved;
         out.sizeBytes = fi.size();
         out.mtimeMs   = fi.lastModified().toMSecsSinceEpoch();
@@ -550,10 +550,16 @@ LayoutEnvelope scanLayout(const QString &absoluteCwd) {
     // ANTS-2160 — a declared specs_dir wins over the candidate probe below
     // (roadmap / changelog overrides live in scanRoadmap / scanChangelog so
     // the existing format/size enrichment runs on the declared file). Setting
-    // env.specsDir here short-circuits the candidate loop.
-    if (const auto sd = ProjectSettings::load(absoluteCwd).specsDir;
-        sd && QDir(absoluteCwd + QLatin1Char('/') + *sd).exists())
-        env.specsDir = *sd;
+    // env.specsDir here short-circuits the candidate loop. ANTS-7289 —
+    // specsDirOf is the one rule for accepting it, and it is probed and
+    // discovered like a candidate, so isStale() sees its removal.
+    if (const auto sd = ProjectSettings::load(absoluteCwd).specsDir) {
+        env.probedPaths.append(*sd);
+        if (ProjectSettings::specsDirOf(absoluteCwd) == *sd) {
+            env.specsDir = *sd;
+            env.discovered.append(*sd);
+        }
+    }
     // ANTS-1493 — iterate candidate dirs; first-hit wins per field.
     for (const QString &cand : kSpecsCandidates) {
         if (!env.specsDir.isEmpty()) break;

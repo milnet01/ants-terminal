@@ -296,6 +296,36 @@ TEST(ProjectLayoutEngine, Ants7049IsStaleOnProjectSettingsEdit) {
     EXPECT_TRUE(PLE::isStale(env, QDateTime::currentMSecsSinceEpoch()));
 }
 
+// INV-3f (ANTS-7289) — a declared specs_dir is probed and discovered, so
+// removing the folder makes the cache stale. Checked with a plain and a
+// "./…/" spelling, both of which ProjectSettings::specsDirOf accepts.
+TEST(ProjectLayoutEngine, Ants7289IsStaleWhenDeclaredSpecsDirIsRemoved) {
+    for (const char *spelling : {"design/specs", "./design/specs/"}) {
+        SCOPED_TRACE(spelling);
+        QTemporaryDir td;
+        writeFile(td.path() + "/.ants/project.json",
+                  QByteArray(R"({"specs_dir": ")") + spelling + "\"}");
+        writeFile(td.path() + "/design/specs/a.md", "# A\n");
+        makeOld(td.path() + "/.ants/project.json");
+        auto env = PLE::scanLayout(td.path());
+        ASSERT_EQ(env.specsDir, QString::fromLatin1(spelling));
+        EXPECT_TRUE(env.probedPaths.contains(QString::fromLatin1(spelling)));
+        EXPECT_FALSE(PLE::isStale(env, env.scannedAtMs + 5));
+        ASSERT_TRUE(QDir(td.path() + "/design/specs").removeRecursively());
+        EXPECT_TRUE(PLE::isStale(env, env.scannedAtMs + 5));
+    }
+}
+
+// INV-3g (ANTS-7289) — a folder named CHANGELOG.md is not a changelog, as a
+// declared changelog that is a folder is not.
+TEST(ProjectLayoutEngine, Ants7289FolderNamedChangelogIsNotChosen) {
+    QTemporaryDir td;
+    ASSERT_TRUE(QDir().mkpath(td.path() + "/CHANGELOG.md"));
+    writeFile(td.path() + "/CHANGELOG.yaml", "releases: []\n");
+    const auto env = PLE::scanLayout(td.path());
+    EXPECT_EQ(env.changelog.path, QStringLiteral("CHANGELOG.yaml"));
+}
+
 // INV-4 — TTL invalidation: a cached envelope older than ttlDays
 // is stale even if nothing changed on disk.
 TEST(ProjectLayoutEngine, IsStaleOnTtlExpiry) {

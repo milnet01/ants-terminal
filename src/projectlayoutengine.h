@@ -46,7 +46,8 @@ constexpr int kFormatSniffBytes = 4096;
 //   v8 = ANTS-6987 — a roadmap declared in .ants/project.json joins probed_paths, so an edit to it invalidates the cache
 //   v9 = ANTS-7049 — .ants/project.json itself and a declared changelog join probed_paths
 //   v10 = ANTS-7271 — the roadmap set widened to docs/ and .github/, the folders the roadmap verbs already probed
-constexpr int kProbeSetVersion  = 10;
+//   v11 = ANTS-7289 — a declared specs_dir joins probed_paths and discovered
+constexpr int kProbeSetVersion  = 11;
 
 // ANTS-5106 — the envelope is cached through session_memory, which
 // refuses a value over 16 KiB (SessionMemoryEngine::kMaxValueBytes).

@@ -29,6 +29,16 @@ The `ProjectLayoutEngine` surface:
   declared in `.ants/project.json` is in `probedPaths`, so editing it
   makes `isStale` true before TTL. Red before ANTS-6987, which probed
   only the heuristic candidates.
+- **INV-3d / Declared changelog invalidation (ANTS-7049).** A declared
+  changelog is in `probedPaths`, so editing it makes `isStale` true.
+- **INV-3e / Settings invalidation (ANTS-7049).** `.ants/project.json`
+  is in `probedPaths`, so editing it makes `isStale` true.
+- **INV-3f / Declared specs_dir invalidation (ANTS-7289).** A
+  `specs_dir` that `ProjectSettings::specsDirOf` accepts is in
+  `probedPaths` and `discovered`, so removing the folder makes
+  `isStale` true.
+- **INV-3g / A changelog is a file (ANTS-7289).** A folder named
+  `CHANGELOG.md` is skipped, as a declared changelog that is a folder is.
 - **INV-4 / TTL invalidation.** `isStale(cached,
   scannedAtMs + (ttl_days + 1) * 86400000)` is true regardless
   of mtime state.
