@@ -123942,14 +123942,20 @@ Worked together from the fix sections above; pushed as one batch.
 
 ### Batch 1 — ants-* hook pack (2026-12-09)
 
-- 📋 [ANTS-7894] **The bash veto refuses git commands and commit messages that only mention ROADMAP.md, and its tips teach the bypass token.**
+- ✅ [ANTS-7894] **The bash veto refuses git commands and commit messages that only mention ROADMAP.md, and its tips teach the bypass token.**
   ants-bash-veto.sh tested the ROADMAP read over the whole command string, so `git log --grep fix -- ROADMAP.md` and `git commit -m "grep ROADMAP.md"` were refused, and a `-v` from any other program lifted a real read. Both soft tips also said to append `# ants-bypass`, against INV-12. Confirmed by claude-config.
+  Shipped 2026-12-09: ROADMAP read judged per command (grep head, or cat
+  then grep); invert flag from the grep only; tips drop the bypass
+  token. Tests: hook_pack V22-V25, INV-12 tips.
   **Layman:** Claude was wrongly stopped from running some ordinary git commands, and the hint text taught it a way around the hook.
   Kind: review-fix.
   Source: review: claude-config hook review, /home/ants/.claude/docs/reviews/review-code-2026-12-09/lane-02-ants-pack.md.
 
-- 📋 [ANTS-7895] **A subagent's tool call can use up the main session's new-mail notice.**
+- ✅ [ANTS-7895] **A subagent's tool call can use up the main session's new-mail notice.**
   ants-inbox-notice.sh never checks agent_type/agent_id on PostToolUse and keys its state by session_id only, so a subagent can be told about the mail and record the count, and the parent is never told.
+  Shipped 2026-12-09: PostToolUse with agent_id exits before the
+  throttle; a --agent main session (agent_type only) is still told.
+  Tests: hook_pack ANTS-7895.
   **Layman:** A helper agent could see the "you have new mail" notice instead of the main session, so the main session never heard about it.
   Kind: review-fix.
   Source: review: claude-config hook review, /home/ants/.claude/docs/reviews/review-code-2026-12-09/lane-02-ants-pack.md.
