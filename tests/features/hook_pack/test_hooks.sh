@@ -294,6 +294,14 @@ if [ "$have_jq" -eq 1 ]; then
     rt_check V21 block 'git status --short; grep foo ROADMAP.md'
     # ANTS-6635: the diff phrase as text must not hide a ROADMAP read.
     rt_check V19 block 'echo "see git diff --stat"; grep foo ROADMAP.md'
+    # V22-V25 (ANTS-7894): only a command that starts
+    # with grep (or a cat piped to one) reads the roadmap. Git's --grep, a
+    # grep elsewhere in the line, quoted text and another program's -v do not
+    # count. V1, V4 and V21 are the blocks these pair with.
+    rt_check V22 pass 'git log --grep fix -- ROADMAP.md'
+    rt_check V23 pass 'grep -n x src/a.c && git add ROADMAP.md'
+    rt_check V24 pass 'git commit -m "stop: grep ROADMAP.md"'
+    rt_check V25 block 'grep x ROADMAP.md; cp -v a b'
     rm -rf "$rt_work"
 
     # ANTS-7229 — a --stat diff runs; its tip names git_state op:"diff", the
@@ -443,6 +451,15 @@ if [ "$have_jq" -eq 1 ]; then
     assert_warn "grep -rn pathless"    '{"tool_input":{"command":"grep -rn foo"}}'
     assert_warn "rg"                    '{"tool_input":{"command":"rg foo"}}'
     assert_warn "git grep"             '{"tool_input":{"command":"git grep TerminalGrid"}}'
+    # INV-12 (ANTS-7894): no tip names the bypass token.
+    for tipcmd in 'grep -rn foo src/' 'cat src/main.cpp'; do
+        tipout="$(nveto "$(jq -nc --arg c "$tipcmd" '{tool_input:{command:$c}}')")"
+        case "$tipout" in
+            *additionalContext*ants-bypass*) fail "INV-12 tip names the bypass token :: $tipcmd" ;;
+            *additionalContext*) pass "INV-12 tip omits the bypass token :: $tipcmd" ;;
+            *) fail "INV-12 no tip to check :: $tipcmd -> ${tipout:-<empty>}" ;;
+        esac
+    done
     assert_warn "find | xargs grep"    '{"tool_input":{"command":"find src -name x | xargs grep foo"}}'
     assert_warn "grep src/ | head"     '{"tool_input":{"command":"grep -rn x src/ | head"}}'
 

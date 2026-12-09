@@ -29,7 +29,8 @@ passes, non-zero (with FAIL lines on stderr) otherwise.
    appear in `ants-bash-veto.sh` source (inside the `case` glob
    that *enables* the bypass) — INV-12's concern is leakage into
    the model's input, i.e. the reason string. The override
-   mechanism is documented in `hooks/README.md` only.
+   mechanism is documented in `hooks/README.md` only. The
+   soft-warn tips do not name it either (ANTS-7894).
 7. **Bash-veto block hits.** One positive case that MUST produce a
    PreToolUse `permissionDecision:"deny"` envelope with no top-level
    `decision` (ANTS-6651): `cat ROADMAP.md | grep`. A full
@@ -277,6 +278,7 @@ Taken over from claude-config's `bash-veto-roadmap-target` test on
 | V19 | `git diff --stat` written as text (an echo) does not stop a grep of `ROADMAP.md` in the same command from blocking (ANTS-6635). |
 | V20 | `git add -- a.sh && git diff --stat` runs, add half included (ANTS-7229). |
 | V21 | `git status --short` beside a grep of `ROADMAP.md` still blocks: the roadmap read wins (ANTS-7229). |
+| V22–V25 | Only a command that starts with `grep`, or a `cat` of the file followed by one, reads it: `git log --grep`, a grep elsewhere in the line and a quoted commit message do not block, and another program's `-v` does not lift a real read (ANTS-7894). |
 
 Every allow is paired with a block: allows alone pass against a hook
 that blocks nothing.

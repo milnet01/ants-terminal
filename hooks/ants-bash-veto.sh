@@ -54,7 +54,7 @@ if ants_is_source_search "$cmd"; then
     fi
     ants_grep_nudge_record "$nudge_tool" true search
     # shellcheck disable=SC2016  # backticks are literal markdown, not a subshell
-    ctx='Ants tip: that was a raw source search. Prefer mcp__ants__workspace_search (project-wide code search) / find_definition (where it is defined) / trace (who calls it) — indexed, far fewer tokens than streaming grep/find output back. Append `# ants-bypass` to silence.'
+    ctx='Ants tip: that was a raw source search. Prefer mcp__ants__workspace_search (project-wide code search) / find_definition (where it is defined) / trace (who calls it) — indexed, far fewer tokens than streaming grep/find output back.'
     jq -nc --arg c "$ctx" \
         '{hookSpecificOutput:{hookEventName:"PreToolUse", additionalContext:$c}}'
     exit 0
@@ -72,7 +72,7 @@ if ants_is_source_read "$cmd"; then
     fi
     ants_grep_nudge_record "$nudge_tool" true read
     # shellcheck disable=SC2016  # backticks are literal markdown, not a subshell
-    ctx='Ants tip: that dumped a whole source file. Prefer mcp__ants__file_outline (symbols/structure) or mcp__ants__read_region (a line range) — far fewer tokens than cat-ing the entire file back. Append `# ants-bypass` to silence.'
+    ctx='Ants tip: that dumped a whole source file. Prefer mcp__ants__file_outline (symbols/structure) or mcp__ants__read_region (a line range) — far fewer tokens than cat-ing the entire file back.'
     jq -nc --arg c "$ctx" \
         '{hookSpecificOutput:{hookEventName:"PreToolUse", additionalContext:$c}}'
     exit 0
@@ -84,27 +84,19 @@ fi
 # blocking it is a refusal, not a redirect. Only a word that names THIS
 # project's file counts: `ROADMAP.md`, `./ROADMAP.md` or its absolute path.
 # `read -ra` splits on whitespace and expands no glob, so a pattern is
-# seen as the text it is; separators become spaces first so
-# `cat ROADMAP.md|grep x` still yields the bare word, and `-d ''` reads
-# past the first line of a multi-line command.
+# seen as the text it is.
 #
 # ANTS-2169 — nor is ROADMAP.md read when grep EXCLUDES it (`grep -v
 # ROADMAP.md`, `--exclude=ROADMAP.md`): filtering the file out of a list is a
 # legitimate use. The invert flag counts only as an option word of its own,
 # alone or in a cluster (`-nv`); a `-v` inside a path (`my-vault/`) is not it.
-roadmap_read=1
-roadmap_own=0
-read -r -d '' -a _words <<<"$(printf '%s' "$cmd" | tr '|;&()<>' '       ')" || :
-for _w in "${_words[@]}"; do
-    _w=${_w#[\"\']}; _w=${_w%[\"\']}
-    case "$_w" in
-        ROADMAP.md|./ROADMAP.md|"$ANTS_PROJECT_ROOT/ROADMAP.md") roadmap_own=1 ;;
-        --invert-match|--exclude*) roadmap_read=0 ;;
-        --*) ;;
-        -*v*) roadmap_read=0 ;;
-    esac
-done
-[ "$roadmap_own" -eq 1 ] || roadmap_read=0
+#
+# Both are judged per command, in the segment loop below, as the git check
+# is: only a command that starts with grep and names the file reads it, or a
+# `cat ROADMAP.md` followed by a grep. So `git log --grep x -- ROADMAP.md`,
+# a commit message naming both, and another program's `-v` do not count.
+roadmap_read=0
+roadmap_cat=0
 
 # ANTS-4517 — same false-positive shape, on the git branch. The diff pattern
 # below once matched the phrase ANYWHERE in the command, so WRITING about a diff —
@@ -138,6 +130,25 @@ _scan=$(printf '%s\n' "$cmd" | LC_ALL=C awk -v sq="'" '
 }')
 while IFS= read -r _seg; do
     _seg=${_seg#"${_seg%%[![:space:]]*}"}
+    read -r -a _words <<<"$_seg" || :
+    case "${_words[0]:-}" in
+        grep|cat)
+            _own=0; _inv=0
+            for _w in "${_words[@]:1}"; do
+                _w=${_w#[\"\']}; _w=${_w%[\"\']}
+                case "$_w" in
+                    ROADMAP.md|./ROADMAP.md|"$ANTS_PROJECT_ROOT/ROADMAP.md") _own=1 ;;
+                    --invert-match|--exclude*) _inv=1 ;;
+                    --*) ;;
+                    -*v*) _inv=1 ;;
+                esac
+            done
+            if [ "${_words[0]}" = cat ]; then
+                [ "$_own" -eq 1 ] && roadmap_cat=1
+            elif [ "$_inv" -eq 0 ] && { [ "$_own" -eq 1 ] || [ "$roadmap_cat" -eq 1 ]; }; then
+                roadmap_read=1
+            fi ;;
+    esac
     case "$_seg" in
         "git diff --stat"*) git_diff_stat=1 ;;
         "git status"|"git status "*|"git log --oneline"*|"git log -n"*"--oneline"*)
@@ -149,12 +160,8 @@ SCAN
 
 # The block branch: a read of this project's own ROADMAP.md.
 reason=""
-case "$cmd" in
-    *"cat ROADMAP.md"*"grep"*|*"grep "*"ROADMAP.md"*)
-        [ "$roadmap_read" -eq 1 ] && \
-            reason='use mcp__ants__roadmap_query (status=active returns ~10x fewer tokens than full ROADMAP)'
-        ;;
-esac
+[ "$roadmap_read" -eq 1 ] && \
+    reason='use mcp__ants__roadmap_query (status=active returns ~10x fewer tokens than full ROADMAP)'
 
 # ANTS-7229 — a read-only git form runs, with a tip toward git_state. Refused,
 # it cost a whole turn 729 times in 45 days (claude-config, 2026-12-02), and a
