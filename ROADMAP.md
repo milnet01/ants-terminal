@@ -104086,56 +104086,6 @@ keeps the reviewer's remedy, which is a claim to check before building.
 
 ### Bugs (2026-12-03 review)
 
-- 📋 [ANTS-7257] **Fix terminalgrid RIS cell-size reset, ECH wide-pair split and OSC 133 key length mismatch.**
-  Review type: Codebase.
-  Area: terminalgrid, osc133keyfile; problem type: behaviour bug.
-  Findings:
-  - LD588 — src/terminalgrid.cpp:1124 — RIS zeroes
-    m_cellPixelWidth/Height, set only at construction and on font change, so
-    Kitty aspect sizing and delete-by-position fall back to "unknown" — fix:
-    preserve the cell pixel size across RIS — related: ANTS-5817, ANTS-5819
-  - LD589 — src/terminalgrid.cpp:935 — ECH (CSI X) and clearRow do not
-    break a wide-character pair cut at the erase edge — fix: clear the
-    stranded half like prepareCellWrite and deleteChars
-  - LD590 — src/osc133keyfile.h:27 — key file read with readLine(4096)
-    silently truncates a longer key, env path has no cap, signer refuses >
-    4096, so every marker is rejected without a message — fix: apply one cap
-    and reject an over-long key with a clear message
-  How to prove: a feature test per lead showing the bug first: RIS then
-  query cell size; ECH over half a wide char; 5000-byte key file yields a
-  refusal message.
-  **Layman:** Three small screen-grid bugs: a reset forgets the character size, erasing half of a wide character can leave a stray half, and a very long security key is silently cut so prompt marks are rejected.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7258] **Fix mainwindow behaviour bugs: zoom clamp vs settings, update-dialog theme, auto-profile scope, bg-tasks dialog lifetime.**
-  Review type: Codebase.
-  Area: mainwindow; problem type: behaviour bug.
-  Findings:
-  - F061 + LD594 — src/mainwindow.cpp:1251 — Zoom clamps font size to 8-32
-    but Config::fontSize and the Settings spin box allow 4-48, so Zoom snaps
-    33-48 or 4-7 on the first keypress; Reset Zoom (menus.cpp:238)
-    hard-codes 11 — fix: take the bounds and default from Config
-  - LD595 — src/mainwindow_repo.cpp:290 — UpdateDialog is themed from
-    m_config.theme() (saved) while the window may show an unsaved
-    auto-profile theme m_currentTheme; line 299 same — fix: use
-    m_currentTheme
-  - LD596 — src/mainwindow.cpp:3211 — m_lastAutoProfile is window-wide but
-    font_size, opacity, badge_text apply only to the terminal focused at
-    first match; never cleared when no rule matches — fix: apply per
-    terminal and clear on no match
-  - LD597 — src/mainwindow.cpp:2818 — showBgTasksDialog creates a new
-    dialog per click without WA_DeleteOnClose; ClaudeBgTasksDialog sets none
-    itself — fix: set WA_DeleteOnClose or reuse one dialog — holds in part:
-    ClaudeTaskListDialog already sets it (claudetasklistdialog.cpp:166);
-    only BgTasks leaks
-  How to prove: a feature test: Zoom In on font 40 stays 41 not 32 (red
-  now); a test that a second tab matching an auto-profile gets its
-  font/opacity; a test that closing BgTasks dialog destroys it.
-  **Layman:** Zooming snaps an unusual font size back into a narrow range, a dialog can show the wrong colours, a per-profile setting applies to only one tab, and one dialog may never be freed. Each is a small mismatch to correct.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
 - ✅ [ANTS-7259] **Fix the review dialog brief timing, the fold-in lock wording and the verify-trust modal exec.**
   Review type: Codebase.
   Area: reviewdialogbase, verifytrustmodal; problem type: behaviour bug.
@@ -104165,48 +104115,6 @@ keeps the reviewer's remedy, which is a claim to check before building.
   why it blocks with exec(); the Wayland click check stays with ANTS-6633.
   Both tests seen red, then green.
   **Layman:** The review and trust dialogs have a possible timing bug, a wrong "lock contention" message and a modal that may lose clicks on Wayland. Fixing them makes these dialogs reliable.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7260] **Fix audit dialog check bugs: spotbugs gate, clazy without src/, uncapped allowlist read.**
-  Review type: Codebase.
-  Area: audit dialog catalogue; problem type: behaviour bug.
-  Findings:
-  - LD603 — src/auditdialog_catalogue.cpp:1533 — in find ... | head -1
-    >/dev/null && spotbugs the pipeline exit is head status (always 0) so
-    the any .class files gate never stops the run — fix: use a real test for
-    a match (e.g. grep -q or a find -quit check)
-  - LD607 — src/auditdialog_catalogue.cpp:1060 — clazy produces no
-    findings on a project without src/ — fix: handle a project with no src/
-    — related: ANTS-5854 (same ../src command; that item is about the
-    build-dir assumption)
-  - LD609 — src/auditdialog.cpp:1125 — appendAllowlistEntry reads
-    .audit_allowlist.json with an uncapped readAll() while other state files
-    use readAuditStateFile — fix: use the size-capped reader
-  How to prove: a test running the spotbugs command string in a tree with
-  no .class files shows it runs before the fix and is skipped after; a
-  no-src fixture for clazy; an oversized allowlist file is refused.
-  **Layman:** Some audit checks run when they should stop, one finds nothing on projects without a src folder, and one file is read without a size limit. Each is a small correctness fix.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- 📋 [ANTS-7261] **Make audit_run refuse bad arguments before taking a concurrency slot, and settle clazy -p path.**
-  Review type: Codebase.
-  Area: audit runner; problem type: behaviour bug.
-  Findings:
-  - F113 + LD611 — src/auditrunner.cpp:2544 and :2586-2626 — comment says
-    every malformed-argument refusal happens before the concurrency slot,
-    but a bad suppressions mode or unknown tool is refused after it, so
-    under load the caller gets server_busy instead of bad_args/bad_tool —
-    fix: validate before the slot, or correct the comment
-  - LD613 — src/auditrunner.cpp:476-478 — clazy -p gets the
-    compile_commands.json file path while clang-tidy gets the folder
-    (492-494); the two comments disagree — fix: confirm which clazy accepts
-    and make both agree — lead, reviewer unsure it is a defect
-  How to prove: a test with the slot full and a bad suppressions mode
-  shows server_busy before the fix and bad_args after; a check that clazy
-  gets the form it accepts.
-  **Layman:** When the machine is busy, a mistyped audit request gets a confusing busy reply instead of the clear argument error. Checking the arguments first gives the right answer every time.
   Kind: fix.
   Source: full-review-2026-12-03.
 
@@ -123906,6 +123814,102 @@ Worked together from the fix sections above; pushed as one batch.
   corrected. Tests: pty_foreground_attr_reset INV-11, pty_child_env
   INV-4.
   **Layman:** Two small input bugs: a shell set as just a name such as zsh does not start, and a prompt can show dim after a reset arrives late. Fixing them makes tabs open and render as expected.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+### Batch 2 — terminal grid, main window and audit bugs (2026-12-09)
+
+Worked together from the fix sections above; pushed as one batch.
+
+- 📋 [ANTS-7257] **Fix terminalgrid RIS cell-size reset, ECH wide-pair split and OSC 133 key length mismatch.**
+  Review type: Codebase.
+  Area: terminalgrid, osc133keyfile; problem type: behaviour bug.
+  Findings:
+  - LD588 — src/terminalgrid.cpp:1124 — RIS zeroes
+    m_cellPixelWidth/Height, set only at construction and on font change, so
+    Kitty aspect sizing and delete-by-position fall back to "unknown" — fix:
+    preserve the cell pixel size across RIS — related: ANTS-5817, ANTS-5819
+  - LD589 — src/terminalgrid.cpp:935 — ECH (CSI X) and clearRow do not
+    break a wide-character pair cut at the erase edge — fix: clear the
+    stranded half like prepareCellWrite and deleteChars
+  - LD590 — src/osc133keyfile.h:27 — key file read with readLine(4096)
+    silently truncates a longer key, env path has no cap, signer refuses >
+    4096, so every marker is rejected without a message — fix: apply one cap
+    and reject an over-long key with a clear message
+  How to prove: a feature test per lead showing the bug first: RIS then
+  query cell size; ECH over half a wide char; 5000-byte key file yields a
+  refusal message.
+  **Layman:** Three small screen-grid bugs: a reset forgets the character size, erasing half of a wide character can leave a stray half, and a very long security key is silently cut so prompt marks are rejected.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7258] **Fix mainwindow behaviour bugs: zoom clamp vs settings, update-dialog theme, auto-profile scope, bg-tasks dialog lifetime.**
+  Review type: Codebase.
+  Area: mainwindow; problem type: behaviour bug.
+  Findings:
+  - F061 + LD594 — src/mainwindow.cpp:1251 — Zoom clamps font size to 8-32
+    but Config::fontSize and the Settings spin box allow 4-48, so Zoom snaps
+    33-48 or 4-7 on the first keypress; Reset Zoom (menus.cpp:238)
+    hard-codes 11 — fix: take the bounds and default from Config
+  - LD595 — src/mainwindow_repo.cpp:290 — UpdateDialog is themed from
+    m_config.theme() (saved) while the window may show an unsaved
+    auto-profile theme m_currentTheme; line 299 same — fix: use
+    m_currentTheme
+  - LD596 — src/mainwindow.cpp:3211 — m_lastAutoProfile is window-wide but
+    font_size, opacity, badge_text apply only to the terminal focused at
+    first match; never cleared when no rule matches — fix: apply per
+    terminal and clear on no match
+  - LD597 — src/mainwindow.cpp:2818 — showBgTasksDialog creates a new
+    dialog per click without WA_DeleteOnClose; ClaudeBgTasksDialog sets none
+    itself — fix: set WA_DeleteOnClose or reuse one dialog — holds in part:
+    ClaudeTaskListDialog already sets it (claudetasklistdialog.cpp:166);
+    only BgTasks leaks
+  How to prove: a feature test: Zoom In on font 40 stays 41 not 32 (red
+  now); a test that a second tab matching an auto-profile gets its
+  font/opacity; a test that closing BgTasks dialog destroys it.
+  **Layman:** Zooming snaps an unusual font size back into a narrow range, a dialog can show the wrong colours, a per-profile setting applies to only one tab, and one dialog may never be freed. Each is a small mismatch to correct.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7260] **Fix audit dialog check bugs: spotbugs gate, clazy without src/, uncapped allowlist read.**
+  Review type: Codebase.
+  Area: audit dialog catalogue; problem type: behaviour bug.
+  Findings:
+  - LD603 — src/auditdialog_catalogue.cpp:1533 — in find ... | head -1
+    >/dev/null && spotbugs the pipeline exit is head status (always 0) so
+    the any .class files gate never stops the run — fix: use a real test for
+    a match (e.g. grep -q or a find -quit check)
+  - LD607 — src/auditdialog_catalogue.cpp:1060 — clazy produces no
+    findings on a project without src/ — fix: handle a project with no src/
+    — related: ANTS-5854 (same ../src command; that item is about the
+    build-dir assumption)
+  - LD609 — src/auditdialog.cpp:1125 — appendAllowlistEntry reads
+    .audit_allowlist.json with an uncapped readAll() while other state files
+    use readAuditStateFile — fix: use the size-capped reader
+  How to prove: a test running the spotbugs command string in a tree with
+  no .class files shows it runs before the fix and is skipped after; a
+  no-src fixture for clazy; an oversized allowlist file is refused.
+  **Layman:** Some audit checks run when they should stop, one finds nothing on projects without a src folder, and one file is read without a size limit. Each is a small correctness fix.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7261] **Make audit_run refuse bad arguments before taking a concurrency slot, and settle clazy -p path.**
+  Review type: Codebase.
+  Area: audit runner; problem type: behaviour bug.
+  Findings:
+  - F113 + LD611 — src/auditrunner.cpp:2544 and :2586-2626 — comment says
+    every malformed-argument refusal happens before the concurrency slot,
+    but a bad suppressions mode or unknown tool is refused after it, so
+    under load the caller gets server_busy instead of bad_args/bad_tool —
+    fix: validate before the slot, or correct the comment
+  - LD613 — src/auditrunner.cpp:476-478 — clazy -p gets the
+    compile_commands.json file path while clang-tidy gets the folder
+    (492-494); the two comments disagree — fix: confirm which clazy accepts
+    and make both agree — lead, reviewer unsure it is a defect
+  How to prove: a test with the slot full and a bad suppressions mode
+  shows server_busy before the fix and bad_args after; a check that clazy
+  gets the form it accepts.
+  **Layman:** When the machine is busy, a mistyped audit request gets a confusing busy reply instead of the clear argument error. Checking the arguments first gives the right answer every time.
   Kind: fix.
   Source: full-review-2026-12-03.
 
