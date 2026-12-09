@@ -370,6 +370,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The automatic model switcher reads a /model command the same way everywhere, no longer counts an unknown model family as Sonnet, and no longer mistakes an edited line for a typed /model.** (ANTS-7288)
+
 - **Token usage counts each finished session the same way in its overall and folded totals, and names a leftover claim file it could not read.** (ANTS-7287)
 
 - **test_audit keeps scanning a C++ test file after a raw string that ends in a closing parenthesis, and focused_test never picks a pytest copy inside a build-* or cmake-build-* folder.** (ANTS-7284)

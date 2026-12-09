@@ -104346,7 +104346,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7288] **Align the two /model parsers and fix model-command leads (aliasFromModelId, TypedKey::Other backspace).**
+- ✅ [ANTS-7288] **Align the two /model parsers and fix model-command leads (aliasFromModelId, TypedKey::Other backspace).**
   Review type: Codebase.
   Area: model switching (modelswitchledger, modelrecommender,
   modelcommandtracker); problem type: behaviour bug.
@@ -104364,6 +104364,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   in both paths; cursor-move then backspaces then "/mo" is not a fresh
   command; an unknown model id is not mapped to sonnet. Each fails before
   the fix.
+  Shipped in c1c677b09: ModelSwitchLedger::modelCommandArg is the one
+  /model argument rule, used by both readers; aliasFromModelId returns ""
+  for an unknown family and isTierFamily asks it; ModelCommandTracker
+  keeps an unknown line unknown through Backspace. Tests:
+  ModelSwitchLedger.Ants7288*, ModelSwitchLedger.AliasFromModelId,
+  UnarmedConfirm.Ants7288BackspaceKeepsAnUnknownLineUnknown.
   **Layman:** The automatic model switcher may misread what the user typed or chose: two code paths read the /model command differently, and a backspace edge case can miscount.
   Kind: fix.
   Source: full-review-2026-12-03.
@@ -109808,6 +109814,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
     written as a number — fix: refer to the constant
   How to prove: check-doc-facts clean; a source-scrape that the literal
   values are gone; existing tests green.
+  F485 in part (c1c677b09): the modelTierFromLocalCommand comment now says
+  it returns any argument. The repeat of the old claim near
+  modelrecommender.cpp's currentModel comment is still open.
   **Layman:** A few comments hard-code numbers or claim narrower behaviour than the code. Updating them avoids false assumptions.
   Kind: doc-fix.
   Source: full-review-2026-12-03.
