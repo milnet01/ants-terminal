@@ -370,6 +370,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **workspace_search enclosing_symbol no longer credits a match in a very large file to the wrong function; past the outline limit it leaves the name off.** (ANTS-7276)
+
 - **task_priors recognises digit-led id prefixes, last_audit_summary reads narrow report markers as whole words and only real audit_run scopes, and spec_query gate_drift says when specs past its 500 cap went unchecked.** (ANTS-7275)
 
 - **roadmap_log reports a store failure during a section lookup as store_failed, delete_section names items by their real ids, and place_by_release leaves a hand-filed item out of the unknown section.** (ANTS-7274)

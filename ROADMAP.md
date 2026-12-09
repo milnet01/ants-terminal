@@ -124007,7 +124007,7 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7276] **Make enclosing_symbol ask for no more symbols than FileOutline allows.**
+- ✅ [ANTS-7276] **Make enclosing_symbol ask for no more symbols than FileOutline allows.**
   Review type: Codebase.
   Area: remotecontrol_workspace.cpp, remotecontrol_review.cpp; problem
   type: behaviour bug.
@@ -124018,6 +124018,11 @@ Worked together from the fix sections above; pushed as one batch.
   How to prove: a feature test on a file with over 1000 symbols and a
   match past the 1000th shows a wrong enclosing symbol before the fix and
   a right one after.
+  Shipped 2026-12-09 (0553edbb0). Both callers (workspace_search,
+  indie_review shared symbols) ask for kMaxSymbolsCap. A truncated
+  outline gives no name past its last kept symbol, rather than the right
+  one: the symbol holding the match was dropped, so the honest answer is
+  none.
   **Layman:** A search match deep in a very large file can get the wrong enclosing function. Matching the real limit fixes it.
   Kind: fix.
   Source: full-review-2026-12-03.
