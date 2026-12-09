@@ -119,9 +119,8 @@ TEST(PromptJumpChip, Main) {
                has(updater, "m_promptNextBtn->hide()"),
            "INV-3/both-hide-in-updater");
 
-    // INV-4 — reuse-based positioning relative to the shared local x/y (so
-    // the search-bar shift baked into y is inherited). Whitespace-normalised
-    // so a reformat of the move() call can't false-fail.
+    // INV-4 — reuse-based positioning relative to the shared local x/y.
+    // Whitespace-normalised so a reformat of the move() call can't false-fail.
     const std::string sqUpdater = squashWhitespace(updater);
     expect(has(sqUpdater, "move(x, y - 40)"), "INV-4/next-stride");
     expect(has(sqUpdater, "move(x, y - 80)"), "INV-4/prev-stride");

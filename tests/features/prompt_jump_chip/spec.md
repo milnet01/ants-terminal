@@ -43,8 +43,7 @@ here, which is the whole point of writing the test against the real code.
   chips in the not-shown path.
 - **INV-4 — reuse-based positioning.** The updater positions the chips via
   `move(x, y - 40)` (next) and `move(x, y - 80)` (prev), reusing the
-  scroll-to-bottom chip's local `x`/`y` (so the search-bar shift baked into
-  `y` is inherited).
+  scroll-to-bottom chip's local `x`/`y`.
 - **INV-5 — hidden at construction.** Each chip's construction block calls
   `->hide()`.
 - **INV-6 — constructed exactly once.** `m_promptPrevBtn = new QPushButton`
@@ -59,7 +58,7 @@ Run a shell with OSC 133 integration, emit a few commands, scroll up → the
 `↑`/`↓` chips appear above the `▼` chip; `↑` jumps to the previous prompt,
 `↓` to the next; return-to-bottom hides all three; a shell without
 shell-integration shows only `▼`. Open the search bar while scrolled up →
-all three shift up together and none overlaps it.
+all three stay at the bottom and none overlaps it.
 
 ## Failure surface
 

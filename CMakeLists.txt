@@ -2582,6 +2582,8 @@ if(ANTS_TESTS)
                 tests/features/tab_list_panel/test_tab_list_panel.cpp
                 # ANTS-6742 — window size in columns × rows.
                 tests/features/window_cell_size/test_window_cell_size.cpp
+                # ANTS-7300 — the find bar keeps every row in view.
+                tests/features/find_bar_clears_grid/test_find_bar_clears_grid.cpp
                 # ANTS-3456 — a window drag re-sizes the grid once it settles.
                 tests/features/resize_reflow_coalesced/test_resize_reflow_coalesced.cpp
                 # ANTS-3464 — output redraws only the rows it changed.
@@ -3546,6 +3548,8 @@ if(ANTS_TESTS)
                 # ANTS-5010 — plaintext-prompt warning: AiDialog chat surface
                 # (INV-1) + AuditDialog triage call-site source-grep (INV-2).
                 tests/features/plaintext_prompt_warning/test_plaintext_prompt_warning.cpp
+                # ANTS-7300 — the AI Assistant dialog's setup hint.
+                tests/features/ai_setup_hint/test_ai_setup_hint.cpp
                 # ANTS-1453 per-tool MCP selection_hint descriptor field.
                 tests/features/mcp_selection_hint/test_mcp_selection_hint.cpp
                 # ANTS-1512 audit_run scoped-check mode.

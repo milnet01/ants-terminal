@@ -1047,8 +1047,8 @@ void TerminalWidget::paintEvent(QPaintEvent *event) {
     int firstRow = 0;
     int lastRow = f.rows - 1;
     if (m_cellHeight > 0) {
-        const int relTop = damage.top() - m_padding;
-        const int relBot = damage.bottom() - m_padding;
+        const int relTop = damage.top() - gridTop();
+        const int relBot = damage.bottom() - gridTop();
         firstRow = relTop > 0 ? std::min(f.rows - 1, relTop / m_cellHeight) : 0;
         lastRow = relBot >= 0 ? std::min(f.rows - 1, relBot / m_cellHeight) : -1;
     }
@@ -1125,7 +1125,7 @@ void TerminalWidget::paintBadge(QPainter &p) const {
 // highlight-rule state.
 void TerminalWidget::paintRow(QPainter &p, const PaintFrame &f, int vr) {
     const int globalLine = f.viewStart + vr;
-    const int px_y = m_padding + vr * m_cellHeight;
+    const int px_y = gridTop() + vr * m_cellHeight;
 
     // URL spans — use cache to avoid per-frame regex matching
     const auto &urlSpans = urlSpansForLine(globalLine);
@@ -1586,7 +1586,7 @@ void TerminalWidget::paintBookmarkMarkers(QPainter &p, const PaintFrame &f) cons
     for (int bm : m_bookmarks) {
         int vr = bm - f.viewStart;
         if (vr >= 0 && vr < f.rows) {
-            int py = m_padding + vr * m_cellHeight + m_cellHeight / 2;
+            int py = gridTop() + vr * m_cellHeight + m_cellHeight / 2;
             p.drawEllipse(QPoint(2, py), 2, 2);
         }
     }
@@ -1609,7 +1609,7 @@ void TerminalWidget::paintPromptChrome(QPainter &p, const PaintFrame &f) const {
         const auto &pr = *it;
         int vr = pr.startLine - f.viewStart;   // guaranteed in [0, rows) by the loop bounds
 
-        int py = m_padding + vr * m_cellHeight;
+        int py = gridTop() + vr * m_cellHeight;
 
         // Command duration and timestamp (right-aligned)
         if (pr.commandStartMs > 0) {
@@ -1729,7 +1729,7 @@ void TerminalWidget::paintInlineImages(QPainter &p, const PaintFrame &f) const {
         int screenGlobalLine = f.scrollbackSize + imgRow;
         int vr = screenGlobalLine - f.viewStart;
         if (vr < 0 || vr >= f.rows) continue;
-        int px_y = m_padding + vr * m_cellHeight;
+        int px_y = gridTop() + vr * m_cellHeight;
         int pw, ph;
         if (img.pixelSized) {
             // Sixel/Kitty: dimensions are pixels, render at actual size
@@ -1755,7 +1755,7 @@ void TerminalWidget::paintCursor(QPainter &p, const PaintFrame &f) const {
     // below, in paintSuggestionGhost and paintPreedit, plus
     // blinkCursor's partial-update rect).
     int cx = m_padding + effectiveCursorCol() * m_cellWidth;
-    int cy = m_padding + effectiveCursorRow() * m_cellHeight;
+    int cy = gridTop() + effectiveCursorRow() * m_cellHeight;
     CursorShape shape = m_grid->cursorShape();
 
     // Cursor glow effect (subtle radial glow behind cursor in dark themes)
@@ -1806,7 +1806,7 @@ void TerminalWidget::paintSuggestionGhost(QPainter &p, const PaintFrame &f) cons
     if (m_scrollOffset != 0 || m_currentSuggestion.isEmpty()) return;
     int cursorCol = effectiveCursorCol();
     int gx = m_padding + cursorCol * m_cellWidth;
-    int gy = m_padding + effectiveCursorRow() * m_cellHeight;
+    int gy = gridTop() + effectiveCursorRow() * m_cellHeight;
 
     QColor ghost = m_grid->defaultFg();
     ghost.setAlpha(80);
@@ -1827,7 +1827,7 @@ void TerminalWidget::paintPreedit(QPainter &p) const {
     if (m_scrollOffset != 0 || m_preeditString.isEmpty()) return;
     int cursorCol = effectiveCursorCol();
     int gx = m_padding + cursorCol * m_cellWidth;
-    int gy = m_padding + effectiveCursorRow() * m_cellHeight;
+    int gy = gridTop() + effectiveCursorRow() * m_cellHeight;
     QString text = m_preeditString;
     const QFontMetrics &fm = m_fontMetrics;  // ANTS-3460 — cached
     int textW = fm.horizontalAdvance(text);
@@ -1848,7 +1848,7 @@ void TerminalWidget::paintNewOutputMarker(QPainter &p, const PaintFrame &f) cons
     if (m_newOutputMarkerLine < 0 || m_scrollOffset <= 0) return;
     int vr = m_newOutputMarkerLine - f.viewStart;
     if (vr < 0 || vr >= f.rows) return;
-    int markerY = m_padding + vr * m_cellHeight;
+    int markerY = gridTop() + vr * m_cellHeight;
     QColor markerColor = m_cursorColor;
     markerColor.setAlpha(120);
     QPen dashPen(markerColor, 1, Qt::DashLine);
@@ -1871,7 +1871,7 @@ void TerminalWidget::paintQuickSelect(QPainter &p, const PaintFrame &f) const {
         int vr = ql.globalLine - f.viewStart;
         if (vr < 0 || vr >= f.rows) continue;
         int lx = m_padding + ql.startCol * m_cellWidth - 2;
-        int ly = m_padding + vr * m_cellHeight;
+        int ly = gridTop() + vr * m_cellHeight;
 
         // Draw label badge
         int labelW = lfm.horizontalAdvance(ql.label) + 8;
@@ -1896,7 +1896,7 @@ void TerminalWidget::paintQuickSelect(QPainter &p, const PaintFrame &f) const {
         QColor inputBg = m_grid->defaultBg().darker(120);
         inputBg.setAlpha(220);
         int ibH = m_cellHeight + 8;
-        int ibY = height() - ibH - (m_searchVisible ? m_searchBar->height() : 0);
+        int ibY = height() - ibH;
         p.fillRect(0, ibY, width(), ibH, inputBg);
         p.setPen(m_grid->defaultFg());
         p.drawText(m_padding + 4, ibY + m_fontAscent + 4,
@@ -1934,22 +1934,23 @@ void TerminalWidget::paintStickyHeader(QPainter &p, const PaintFrame &f) const {
         [this](int gl) { return lineText(gl); });
     if (truncated.isEmpty()) return;
 
-    // Draw sticky header bar at top
+    // Draw sticky header bar at the grid's top, below the find bar.
+    const int top = gridTop() - m_padding;
     QColor headerBg = m_grid->defaultBg().lighter(120);
     headerBg.setAlpha(230);
     int headerH = m_cellHeight + 4;
-    p.fillRect(0, 0, width(), headerH, headerBg);
+    p.fillRect(0, top, width(), headerH, headerBg);
 
     // Bottom border
     QColor borderColor = m_cursorColor;
     borderColor.setAlpha(100);
     p.setPen(borderColor);
-    p.drawLine(0, headerH, width(), headerH);
+    p.drawLine(0, top + headerH, width(), top + headerH);
 
     // Command text
     p.setPen(m_grid->defaultFg());
     p.setFont(m_font);
-    p.drawText(m_padding + 4, 2 + m_fontAscent, truncated);
+    p.drawText(m_padding + 4, top + 2 + m_fontAscent, truncated);
 
     // Duration (right side)
     if (pr.commandStartMs > 0 && pr.commandEndMs > 0) {
@@ -1959,7 +1960,7 @@ void TerminalWidget::paintStickyHeader(QPainter &p, const PaintFrame &f) const {
         dimColor.setAlpha(130);
         p.setPen(dimColor);
         const QFontMetrics &fm = m_fontMetrics;  // ANTS-3460 — cached
-        p.drawText(width() - fm.horizontalAdvance(durStr) - m_padding - 4, 2 + m_fontAscent, durStr);
+        p.drawText(width() - fm.horizontalAdvance(durStr) - m_padding - 4, top + 2 + m_fontAscent, durStr);
     }
 }
 
@@ -2480,7 +2481,7 @@ QVariant TerminalWidget::inputMethodQuery(Qt::InputMethodQuery query) const {
         // effectiveCursorRow/Col already encapsulate the
         // "snapshot if frozen, else live" logic that paintEvent uses.
         int x = m_padding + effectiveCursorCol() * m_cellWidth;
-        int y = m_padding + effectiveCursorRow() * m_cellHeight;
+        int y = gridTop() + effectiveCursorRow() * m_cellHeight;
         return QRect(x, y, m_cellWidth, m_cellHeight);
     }
     return QWidget::inputMethodQuery(query);
@@ -2506,7 +2507,7 @@ void TerminalWidget::scheduleCoalescedUpdate() {
 
 // ANTS-3464 — a screen row's full-width pixel band at scroll offset 0.
 QRect TerminalWidget::rowBand(int row) const {
-    return QRect(0, m_padding + row * m_cellHeight, width(), m_cellHeight);
+    return QRect(0, gridTop() + row * m_cellHeight, width(), m_cellHeight);
 }
 
 // ANTS-3464 — the rows this batch changed, read from the grid's dirty bits
@@ -2880,7 +2881,7 @@ void TerminalWidget::blinkCursor() {
     // m_grid->cursorRow/Col() here would invalidate a rect that
     // paintEvent doesn't paint, leaving the blink visually stalled.
     int cx = m_padding + effectiveCursorCol() * m_cellWidth;
-    int cy = m_padding + effectiveCursorRow() * m_cellHeight;
+    int cy = gridTop() + effectiveCursorRow() * m_cellHeight;
     // Cover the glow paintEvent draws glowSize (4) px around the cell, or
     // the halo outside the cell stays on screen through the blink-off phase.
     constexpr int kGlow = 4;
@@ -3765,7 +3766,7 @@ void TerminalWidget::forceRecalcSize() {
 
 QSize TerminalWidget::gridMargins() const {
     const int scrollBarW = m_scrollBar ? m_scrollBar->width() : 0;
-    const int searchBarH = m_searchVisible ? m_searchBar->height() : 0;
+    const int searchBarH = searchBarHeight();
     return {m_padding * 2 + scrollBarW, m_padding * 2 + searchBarH};
 }
 
@@ -3773,12 +3774,15 @@ QSize TerminalWidget::sizeForGrid(int cols, int rows) const {
     return gridMargins() + QSize(cols * m_cellWidth, rows * m_cellHeight);
 }
 
+QSize TerminalWidget::gridForSize(QSize size) const {
+    const QSize avail = (size - gridMargins()).expandedTo(QSize(0, 0));
+    return {avail.width() / m_cellWidth, avail.height() / m_cellHeight};
+}
+
 void TerminalWidget::recalcGridSize() {
-    const QSize margins = gridMargins();
-    int availW = width() - margins.width();
-    int availH = height() - margins.height();
-    int cols = std::max(availW / m_cellWidth, 10);
-    int rows = std::max(availH / m_cellHeight, 3);
+    const QSize fits = gridForSize(size());
+    int cols = std::max(fits.width(), 10);
+    int rows = std::max(fits.height(), 3);
 
     // Defer the resize when the widget isn't laid out yet. This
     // happens during restoreSessions for tabs that aren't the
@@ -3858,7 +3862,7 @@ void TerminalWidget::resizePty(int rows, int cols) {
 void TerminalWidget::positionScrollBar() {
     if (!m_scrollBar) return;
     int sbW = m_scrollBar->sizeHint().width();
-    int searchBarH = m_searchVisible ? m_searchBar->height() : 0;
+    const int searchBarH = searchBarHeight();
     m_scrollBar->setGeometry(width() - sbW, searchBarH, sbW, height() - searchBarH);
 }
 
@@ -3912,7 +3916,7 @@ void TerminalWidget::updateScrollBar() {
 
 QPoint TerminalWidget::pixelToCell(const QPoint &pos) const {
     int col = std::clamp((pos.x() - m_padding) / m_cellWidth, 0, m_grid->cols() - 1);
-    int vr = std::clamp((pos.y() - m_padding) / m_cellHeight, 0, m_grid->rows() - 1);
+    int vr = std::clamp((pos.y() - gridTop()) / m_cellHeight, 0, m_grid->rows() - 1);
     int globalLine = m_grid->scrollbackSize() - m_scrollOffset + vr;
     return QPoint(globalLine, col);
 }
@@ -4231,11 +4235,11 @@ void TerminalWidget::mouseMoveEvent(QMouseEvent *event) {
         m_hasSelection = (m_selStart != m_selEnd);
 
         // Auto-scroll when dragging past top/bottom edges
-        if (event->pos().y() < m_padding) {
+        if (event->pos().y() < gridTop()) {
             m_selectionScrollDirection = 1; // scroll up (increase offset)
             if (!m_selectionScrollTimer.isActive())
                 m_selectionScrollTimer.start();
-        } else if (event->pos().y() > height() - m_padding - (m_searchVisible ? m_searchBar->height() : 0)) {
+        } else if (event->pos().y() > height() - m_padding) {
             m_selectionScrollDirection = -1; // scroll down (decrease offset)
             if (!m_selectionScrollTimer.isActive())
                 m_selectionScrollTimer.start();
@@ -4525,7 +4529,7 @@ QRect TerminalWidget::accessibleRectForOffset(int offset) const {
                 const int clen = composeCols(gl, c, c + 1).size();
                 if (inLine < used + clen)
                     return QRect(m_padding + c * m_cellWidth,
-                                 m_padding + i * m_cellHeight,
+                                 gridTop() + i * m_cellHeight,
                                  m_cellWidth, m_cellHeight);
                 used += clen;
             }
@@ -4542,9 +4546,9 @@ QRect TerminalWidget::accessibleRectForOffset(int offset) const {
 
 int TerminalWidget::accessibleOffsetAt(const QPoint &widgetPos) const {
     if (m_cellWidth <= 0 || m_cellHeight <= 0) return -1;
-    if (widgetPos.x() < m_padding || widgetPos.y() < m_padding) return -1;
+    if (widgetPos.x() < m_padding || widgetPos.y() < gridTop()) return -1;
     const int col = (widgetPos.x() - m_padding) / m_cellWidth;
-    const int row = (widgetPos.y() - m_padding) / m_cellHeight;
+    const int row = (widgetPos.y() - gridTop()) / m_cellHeight;
     const QStringList lines = a11yViewportLines();
     if (row < 0 || row >= lines.size()) return -1;
     if (col < 0 || col >= m_grid->cols()) return -1;
@@ -5896,13 +5900,11 @@ void TerminalWidget::updateScrollToBottomButton() {
     if (m_scrollOffset > 0) {
         int x = width() - 52;
         int y = height() - 52;
-        if (m_searchVisible) y -= m_searchBar->height();
         m_scrollToBottomBtn->move(x, y);
         m_scrollToBottomBtn->show();
         m_scrollToBottomBtn->raise();
         // ANTS-1330 — the prompt-jump chips stack above the back-to-bottom
-        // chip, reusing its x/y (y already carries the search-bar shift, so
-        // they inherit it). Shown only when scrolled up AND at least one OSC
+        // chip, reusing its x/y. Shown only when scrolled up AND at least one OSC
         // 133 prompt has been recorded — a shell without shell-integration
         // records none, so the chips would be inert; hide them rather than
         // show dead controls.

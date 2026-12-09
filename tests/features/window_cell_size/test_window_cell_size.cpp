@@ -1,6 +1,6 @@
 // ANTS-6742 — the window's size in columns × rows. Contract: spec.md beside
 // this file. INV-1 round-trips Config in a temp XDG_CONFIG_HOME; INV-2 and
-// INV-3 drive a TerminalWidget offscreen; INV-4..6 read the MainWindow and
+// INV-3 drive a TerminalWidget offscreen; INV-4..7 read the MainWindow and
 // SettingsDialog sources (a MainWindow cannot be built headless here).
 
 #include "config.h"
@@ -60,6 +60,12 @@ TEST(WindowCellSize, Inv2SizeForGridGivesThatGrid) {
         w.forceRecalcSize();
         EXPECT_EQ(w.grid()->cols(), cols);
         EXPECT_EQ(w.grid()->rows(), rows);
+        // gridForSize is the inverse; a part-cell counts for nothing.
+        const QSize px = w.sizeForGrid(cols, rows);
+        const QSize cell = w.sizeForGrid(1, 1) - w.sizeForGrid(0, 0);
+        EXPECT_EQ(w.gridForSize(px), QSize(cols, rows));
+        EXPECT_EQ(w.gridForSize(px + cell - QSize(1, 1)), QSize(cols, rows));
+        EXPECT_EQ(w.gridForSize(px + cell), QSize(cols + 1, rows + 1));
     }
 }
 
@@ -68,10 +74,13 @@ TEST(WindowCellSize, Inv3OneHelperForTheMargins) {
     ASSERT_FALSE(src.empty());
     const std::string recalc = body(src, "void TerminalWidget::recalcGridSize(");
     const std::string forGrid = body(src, "QSize TerminalWidget::sizeForGrid(");
+    const std::string forSize = body(src, "QSize TerminalWidget::gridForSize(");
     ASSERT_FALSE(recalc.empty());
     ASSERT_FALSE(forGrid.empty());
-    EXPECT_NE(recalc.find("gridMargins()"), std::string::npos);
+    ASSERT_FALSE(forSize.empty());
+    EXPECT_NE(recalc.find("gridForSize("), std::string::npos);
     EXPECT_NE(forGrid.find("gridMargins()"), std::string::npos);
+    EXPECT_NE(forSize.find("gridMargins()"), std::string::npos);
     EXPECT_EQ(recalc.find("m_padding"), std::string::npos)
         << "recalcGridSize sums the margins itself again";
 }
@@ -81,8 +90,10 @@ TEST(WindowCellSize, Inv4ResizeMovesTheTerminalShareOnly) {
     const std::string fn = body(src, "void MainWindow::resizeToCells(");
     ASSERT_FALSE(fn.empty());
     EXPECT_NE(fn.find("m_quakeMode"), std::string::npos) << "quake mode is resized";
-    EXPECT_NE(fn.find("sizeForGrid(cols, rows) - t->size()"), std::string::npos)
-        << "the window is not resized by the terminal's difference";
+    EXPECT_NE(fn.find("m_tabWidget->currentWidget()"), std::string::npos)
+        << "a split tab is sized by its focused pane";
+    EXPECT_NE(fn.find("sizeForGrid(cols, rows) - area->size()"), std::string::npos)
+        << "the window is not resized by the terminal area's difference";
 }
 
 TEST(WindowCellSize, Inv5FixedSizeAppliesOnShowAndOnlyWhenChanged) {
@@ -107,6 +118,10 @@ TEST(WindowCellSize, Inv6MenuAndSettingsControls) {
     const std::string src = ants_test::slurpMainWindow();
     EXPECT_NE(src.find("\"&Resize Window...\""), std::string::npos);
     EXPECT_NE(src.find("&MainWindow::showResizeWindowDialog"), std::string::npos);
+    const std::string ask = body(src, "void MainWindow::showResizeWindowDialog(");
+    EXPECT_NE(ask.find("gridForSize(area->size())"), std::string::npos)
+        << "the dialog starts at the focused pane's size";
+    EXPECT_NE(ask.find("m_tabWidget->currentWidget()"), std::string::npos);
     const std::string dialog =
         ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP_PATH);
     ASSERT_FALSE(dialog.empty());
@@ -118,4 +133,14 @@ TEST(WindowCellSize, Inv6MenuAndSettingsControls) {
     EXPECT_NE(save.find("setWindowFixedSize("), std::string::npos);
     EXPECT_NE(save.find("setWindowColumns("), std::string::npos);
     EXPECT_NE(save.find("setWindowRows("), std::string::npos);
+}
+
+TEST(WindowCellSize, Inv7AShortfallIsReported) {
+    const std::string src = ants_test::slurpMainWindow();
+    const std::string fn = body(src, "void MainWindow::resizeToCells(");
+    ASSERT_FALSE(fn.empty());
+    // resize() stops at minimumSize(); the report predicts the same stop.
+    EXPECT_NE(fn.find("expandedTo(minimumSize())"), std::string::npos);
+    EXPECT_NE(fn.find("showStatusMessage("), std::string::npos)
+        << "a size the window cannot reach is not reported";
 }

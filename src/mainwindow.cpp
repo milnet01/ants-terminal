@@ -1201,9 +1201,19 @@ void MainWindow::resizeToCells(int cols, int rows) {
     TerminalWidget *t = currentTerminal();
     if (m_quakeMode || !t) return;  // quake mode owns its own geometry
     if (isMaximized() || isFullScreen()) showNormal();
+    // The tab's terminal area: its one terminal, or all its split panes.
     // The window's other parts (title bar, menus, tabs, side panel,
-    // status bar) keep their size; only the terminal's share changes.
-    resize(size() + (t->sizeForGrid(cols, rows) - t->size()));
+    // status bar) keep their size; only the terminal area's share changes.
+    QWidget *area = m_tabWidget->currentWidget();
+    const QSize want = size() + (t->sizeForGrid(cols, rows) - area->size());
+    // resize() stops at minimumSize(); work out the grid the area gets.
+    const QSize got = want.expandedTo(minimumSize()).boundedTo(maximumSize());
+    const QSize grid = t->gridForSize(t->sizeForGrid(cols, rows) + (got - want));
+    resize(want);
+    if (grid != QSize(cols, rows))
+        showStatusMessage(tr("The window can't take that size, so the terminal area is %1 × %2.")
+                              .arg(grid.width()).arg(grid.height()),
+                          8000);
 }
 
 void MainWindow::applyFixedWindowSize(bool force) {
@@ -1218,6 +1228,9 @@ void MainWindow::applyFixedWindowSize(bool force) {
 void MainWindow::showResizeWindowDialog() {
     TerminalWidget *t = currentTerminal();
     if (!t) return;
+    // ANTS-7300 — start at what the whole terminal area holds, not one pane.
+    QWidget *area = m_tabWidget->currentWidget();
+    const QSize now = t->gridForSize(area->size());
     QDialog dlg(this);
     dlg.setWindowTitle(tr("Resize Window"));
     // ANTS-5681 — dialogs.md D1–D4.
@@ -1226,10 +1239,10 @@ void MainWindow::showResizeWindowDialog() {
     auto *form = new QFormLayout(chrome.contentArea);
     auto *cols = new QSpinBox(&dlg);
     cols->setRange(20, 1000);
-    cols->setValue(t->grid()->cols());
+    cols->setValue(now.width());
     auto *rows = new QSpinBox(&dlg);
     rows->setRange(5, 500);
-    rows->setValue(t->grid()->rows());
+    rows->setValue(now.height());
     form->addRow(tr("Columns:"), cols);
     form->addRow(tr("Rows:"), rows);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);

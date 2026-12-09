@@ -266,6 +266,9 @@ public:
 
     // ANTS-6742 — the widget size whose grid is exactly cols × rows.
     QSize sizeForGrid(int cols, int rows) const;
+    // ANTS-7300 — its inverse: the columns × rows a widget of `size` holds;
+    // a part-cell counts for nothing, and a size under the margins holds none.
+    QSize gridForSize(QSize size) const;
 
     // URL / hints quick-select mode (extended: URLs, paths, SHAs, IPs, emails)
     void enterUrlQuickSelect();
@@ -479,6 +482,12 @@ private:
     // The widget's width and height that hold no cells: padding on both
     // sides, the scroll bar, and the search bar while it shows.
     QSize gridMargins() const;
+    // ANTS-7300 — the grid's top edge in pixels: below the find bar while it
+    // shows, so no row is drawn under it. Every row position, drawn or hit,
+    // and the sticky command header start from it.
+    int gridTop() const { return m_padding + searchBarHeight(); }
+    // The find bar's height while it shows, else 0.
+    int searchBarHeight() const { return m_searchVisible ? m_searchBar->height() : 0; }
 
     // ANTS-5078 — the running export, one per widget. Each slice writes up to
     // kExportLinesPerStep lines per step until kExportSliceMs has passed.

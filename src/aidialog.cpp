@@ -108,8 +108,8 @@ void AiDialog::setConfig(const QString &endpoint, const QString &apiKey,
             m_contextLines = contextLines;
             m_statusLabel->setText(
                 tr("AI endpoint rejected — only http/https are "
-                   "permitted (got '%1'). Set ai_endpoint in "
-                   "config.json to a https://… URL.").arg(scheme));
+                   "permitted (got '%1'). Set a https://… endpoint "
+                   "in Settings, on the AI Assistant tab.").arg(scheme));
             return;
         }
     }
@@ -120,7 +120,7 @@ void AiDialog::setConfig(const QString &endpoint, const QString &apiKey,
     m_contextLines = contextLines;
 
     if (m_endpoint.isEmpty()) {
-        m_statusLabel->setText(tr("No AI endpoint configured. Set ai_endpoint in config.json"));
+        m_statusLabel->setText(tr("No AI endpoint configured. Set one in Settings, on the AI Assistant tab."));
     } else {
         // 0.6.22 — redact basic-auth credentials before displaying. A user
         // who pasted `https://user:password@host/v1` into ai_endpoint
