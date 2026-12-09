@@ -418,6 +418,21 @@ TEST(McpFocusedTest, Ants5503UnplaceableChangeRunsFull) {
     EXPECT_TRUE(c.unmappedFiles.contains("lonely.py"));
 }
 
+// ANTS-7284 (LD700) — the pytest walk skips build trees the way the test
+// audit does (build, build-*, cmake-build-*), so a copied test there is
+// never selected.
+TEST(McpFocusedTest, Ants7284PytestWalkSkipsBuildTrees) {
+    QTemporaryDir td;
+    ASSERT_TRUE(td.isValid());
+    const QString root = td.path();
+    writeFile(root + "/src/foo.py", "");
+    writeFile(root + "/tests/test_foo.py", "");
+    writeFile(root + "/build-x/tests/test_foo.py", "");
+    writeFile(root + "/cmake-build-debug/test_foo.py", "");
+    const TR::Command c = build(TR::Runner::Pytest, root, {"src/foo.py"});
+    EXPECT_EQ(c.selector, sl({"./tests/test_foo.py"})) << c.selector.join(" ").toStdString();
+}
+
 // INV-10 — a changed entry reaches the argument list only as ./<path> under
 // the root; one outside the root is dropped into ignored_files.
 TEST(McpFocusedTest, Ants5503Inv10EntriesAreRootRelativePaths) {

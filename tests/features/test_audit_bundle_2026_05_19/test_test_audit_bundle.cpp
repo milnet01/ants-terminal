@@ -230,6 +230,44 @@ TEST(TestAuditBundle201926519, Ants1616PrePassHitsCppQtSmells) {
     EXPECT_TRUE(hitPatternIds.contains("qputenv_call"));
 }
 
+// ANTS-7284 (LD698) — a raw string whose body ends in ')' closes, and so does
+// one where a ')' restarts a partial delimiter match; the hit after each is
+// still scanned.
+TEST(TestAuditBundle201926519, Ants7284RawStringEndingInParenCloses) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    writeFile(tmp.path() + "/CMakeLists.txt",
+              QStringLiteral("project(t)\nenable_testing()\n"));
+    writeFile(tmp.path() + "/tests/test_paren.cpp",
+              QStringLiteral("void f() {\n"
+                             "    auto a = R\"(f(x))\";\n"
+                             "    QThread::msleep(100);\n"
+                             "}\n"));
+    writeFile(tmp.path() + "/tests/test_delim.cpp",
+              QStringLiteral("void g() {\n"
+                             "    auto b = R\"ab(x)a)ab\";\n"
+                             "    std::exit(2);\n"
+                             "}\n"));
+
+    TestAuditEngine::PartitionRequest preq;
+    preq.callerCwd = tmp.path();
+    preq.scope = QStringLiteral("auto");
+    preq.dimensions = QStringLiteral("auto");
+    const auto pr = TestAuditEngine::partition(preq);
+    ASSERT_TRUE(pr.ok) << pr.error.toStdString();
+
+    QStringList hits;
+    for (const auto &c : pr.chunks)
+        for (const QJsonValue &v : pr.prePassFindingsByChunk.value(c.id))
+            hits << v.toObject().value(QStringLiteral("pattern_id")).toString();
+    EXPECT_TRUE(hits.contains("qt_msleep"))
+        << "R\"(f(x))\" left the rest of the file blanked; hits: "
+        << hits.join(",").toStdString();
+    EXPECT_TRUE(hits.contains("cpp_exit"))
+        << "R\"ab(x)a)ab\" left the rest of the file blanked; hits: "
+        << hits.join(",").toStdString();
+}
+
 // ANTS-6901 — pytest's monkeypatch.setenv undoes itself at teardown, so
 // setenv_call skips it; a bare os.putenv still leaks and still hits.
 TEST(TestAuditBundle201926519, Ants6901SetenvSkipsPytestMonkeypatch) {

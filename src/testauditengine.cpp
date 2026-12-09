@@ -446,10 +446,6 @@ bool pathIsExcluded(const QString &path) {
     return excludeRx.match(path).hasMatch();
 }
 
-bool isExcludedDir(const QString &name) {
-    return pathIsExcluded(QLatin1Char('/') + name + QLatin1Char('/'));
-}
-
 // Walk the project tree honouring the test_globs.
 QStringList walkTestFiles(const QString &projectRoot,
                           const QStringList &testGlobs,
@@ -882,42 +878,21 @@ QString stripCxxLiteralsAndComments(const QString &src) {
             }
             break;
         case RawString: {
-            // Watch for )delim" — track progress without rescanning.
-            if (rawDelimMatched == 0 && c == QLatin1Char(')')) {
-                rawDelimMatched = 1;
-                out.append(QLatin1Char(' '));
-            } else if (rawDelimMatched >= 1 &&
-                       rawDelimMatched <= rawDelim.size()) {
-                if (rawDelimMatched - 1 < rawDelim.size() &&
-                    c == rawDelim[rawDelimMatched - 1]) {
-                    ++rawDelimMatched;
-                    out.append(QLatin1Char(' '));
-                } else if (c == QLatin1Char('"')) {
-                    // Edge: ')' followed immediately by '"' with empty delim.
-                    if (rawDelim.isEmpty()) {
-                        st = Normal;
-                        out.append(QLatin1Char(' '));
-                        rawDelimMatched = 0;
-                    } else {
-                        rawDelimMatched = 0;
-                        out.append(c == QLatin1Char('\n')
-                                   ? QLatin1Char('\n') : QLatin1Char(' '));
-                    }
-                } else {
-                    rawDelimMatched = 0;
-                    out.append(c == QLatin1Char('\n')
-                               ? QLatin1Char('\n') : QLatin1Char(' '));
-                }
+            // Watch for )delim" — rawDelimMatched counts the ')' and the
+            // delimiter characters seen so far. ANTS-7284 — a character that
+            // breaks a partial match may itself start a new one: in R"(f(x))"
+            // the second ')' is the closer's.
+            if (rawDelimMatched >= 1 && rawDelimMatched <= rawDelim.size() &&
+                c == rawDelim[rawDelimMatched - 1]) {
+                ++rawDelimMatched;
             } else if (rawDelimMatched == rawDelim.size() + 1 &&
                        c == QLatin1Char('"')) {
                 st = Normal;
                 rawDelimMatched = 0;
-                out.append(QLatin1Char(' '));
             } else {
-                rawDelimMatched = 0;
-                out.append(c == QLatin1Char('\n')
-                           ? QLatin1Char('\n') : QLatin1Char(' '));
+                rawDelimMatched = (c == QLatin1Char(')')) ? 1 : 0;
             }
+            out.append(c == QLatin1Char('\n') ? QLatin1Char('\n') : QLatin1Char(' '));
             break;
         }
         }
@@ -1230,6 +1205,10 @@ const QStringList &kDefaultDimensions() { return g_kDefaultDimensions(); }
 const QStringList &kStyleDimensions() { return g_kStyleDimensions(); }
 
 const QVector<PrePassPattern> &prePassPatterns() { return g_kPrePatterns(); }
+
+bool isExcludedDir(const QString &name) {
+    return pathIsExcluded(QLatin1Char('/') + name + QLatin1Char('/'));
+}
 
 namespace internal {
 // A copy, taken under the lock: a pointer into the cache outlived the lock,

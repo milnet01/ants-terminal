@@ -307,6 +307,12 @@ int pruneReportDirs(const QString &projectRoot, const QString &currentDir,
 // values, not the counts, and additive code cannot destabilise it.
 [[nodiscard]] QJsonArray      parseActionableFindings(const QStringList &reports);
 
+// ANTS-1451 — the one rule for which directories a walk for tests skips:
+// build trees by name (build, build-*, cmake-build-*) and tooling output.
+// `name` is a single directory name. ANTS-7284 — focused_test's pytest walk
+// uses it too, so the two walks cannot drift apart.
+bool isExcludedDir(const QString &name);
+
 // In-process partition cache so brief / synth can recover the
 // chunk layout for a given token without re-walking the tree.
 // Bounded; LRU-evicted to kPartitionCacheCap entries.

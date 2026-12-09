@@ -3,6 +3,8 @@
 
 #include "testrunners.h"
 
+#include "testauditengine.h"  // ANTS-7284 — isExcludedDir
+
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -401,7 +403,8 @@ bool isPytestFile(const QString &fileName) {
 }
 
 // Every test_*.py / *_test.py under root, root-relative, skipping
-// dot-directories, node_modules, build and virtualenvs. `capped` when the
+// dot-directories, the test audit's excluded directories (build trees,
+// node_modules, …) and virtualenvs. `capped` when the
 // walk stopped at kPytestWalkCap files.
 QStringList pytestFiles(const QString &root, bool *capped) {
     QStringList out;
@@ -415,8 +418,8 @@ QStringList pytestFiles(const QString &root, bool *capped) {
         for (const QFileInfo &fi : entries) {
             if (fi.isDir()) {
                 const QString n = fi.fileName();
-                if (!n.startsWith(QLatin1Char('.')) && n != u"node_modules" &&
-                    n != u"build" && !fi.isSymLink())
+                if (!n.startsWith(QLatin1Char('.')) &&
+                    !TestAuditEngine::isExcludedDir(n) && !fi.isSymLink())
                     dirs << fi.filePath();
                 continue;
             }
