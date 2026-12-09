@@ -104266,34 +104266,6 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- ✅ [ANTS-7289] **Reuse ProjectSettings::specsDirOf in projectlayoutengine, record a declared specs_dir as probed, and require isFile() for changelog candidates.**
-  Review type: Codebase.
-  Area: projectlayoutengine / projectsettings; problem type: behaviour
-  bug.
-  Findings:
-  - F494 + LD719 — src/projectlayoutengine.cpp:549-551 — a second copy of
-    the declared specs-folder rule has drifted from
-    ProjectSettings::specsDirOf (projectsettings.cpp:279), and a declared
-    specs_dir is never added to probedPaths/discovered so isStale misses its
-    removal — fix: call specsDirOf and record the declared path as probed —
-    related: ANTS-6021 (covers roadmap and changelog only)
-  - LD721 — src/projectlayoutengine.cpp:351-352 — a changelog candidate is
-    accepted on fi.exists(), so a folder named CHANGELOG.md qualifies; the
-    declared path (338) requires isFile() — fix: require fi.isFile()
-  How to prove: A feature test: (1) declare specs_dir, cache a layout,
-  remove the folder, and isStale must return true; the same with a custom
-  specs_dir spelling that specsDirOf accepts; (2) a directory named
-  CHANGELOG.md must not be chosen. Both fail before the fix.
-  Shipped in bd55f791d: the layout scan accepts a declared specs_dir
-  through ProjectSettings::specsDirOf and records it in probed_paths and
-  discovered, so removing the folder makes the cache stale; a changelog
-  candidate must be a file. kProbeSetVersion 11. Tests:
-  ProjectLayoutEngine.Ants7289IsStaleWhenDeclaredSpecsDirIsRemoved,
-  ProjectLayoutEngine.Ants7289FolderNamedChangelogIsNotChosen.
-  **Layman:** The project layout scan handles a declared specs folder differently from the settings code, and does not notice when it changes. It can also accept a folder named CHANGELOG.md as a changelog.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
 - ✅ [ANTS-7290] **Make sessionmemoryengine saveStore use writeFileAtomicOwnerOnly instead of its own QSaveFile and ignored chmod.**
   Review type: Debt.
   Area: sessionmemoryengine; problem type: duplicated logic.
@@ -104322,101 +104294,6 @@ keeps the reviewer's remedy, which is a claim to check before building.
   the received text is "a" before the fix and the full string after.
   Shipped 2026-12-08 (b366d1b73).
   **Layman:** A plugin sending text that contains a zero byte has the rest of the text silently cut off. The fix makes all outputs treat it the same way as the readers do.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- ✅ [ANTS-7292] **Make changeloglog and changelogquery agree on separators, dated topics, bold bullets, code blocks and [unreleased] case.**
-  Review type: Codebase.
-  Area: changelog engines (changeloglog / changelogquery); problem type:
-  behaviour bug.
-  Findings:
-  - F519 + LD728 — src/changelogquery.cpp:109 — reader accepts em dash, -
-    or : between version and date but the writer (releaseHeadingDash,
-    changeloglog.cpp:722) copies the file own separator, so an en dash stays
-    at the start of Entry.date and VersionInfo.date — fix: one shared
-    separator set, trimmed from date — related: ANTS-6029 is a different gap
-  - F523 — src/changeloglog.cpp:537 — placeUnderCategory assumes exact
-    canonical spelling; any other gives -1, the same as canonicalIndexCI for
-    non-canonical headings, so content lands under the first dated topic
-    with no error — fix: normalise or refuse a non-canonical category
-  - LD726 — src/changeloglog.cpp:300 — any - ** bullet satisfies the
-    bold-run signal, so a flat [Unreleased] with only ### Notes is refused
-    as feature_grouped_section and the message (596-597) calls it a dated
-    topic — fix: require a real dated topic or reword the message
-  - LD729 — src/changeloglog.cpp:719 — releaseHeadingDash skips ##
-    [Unreleased] case-sensitively; ## [unreleased] stops it and falls back
-    to " - " — fix: compare case-insensitively
-  - LD731 — src/changelogquery.cpp:143 — writer (isDatedTopicHeading,
-    changeloglog.cpp:276) accepts ### 2026-01-01 followed by anything; the
-    reader also requires a space and a canonical category so lint flags
-    unknown_category; comment 136-137 claims they match — fix: use one
-    predicate
-  - LD732 — src/changeloglog.cpp:1228 — entriesCiting and
-    unreleasedBulletStyle heading scan (491-496) ignore code blocks; every
-    other scan has handled them since ANTS-5108 — fix: use the shared fence
-    mask
-  How to prove: One feature test per finding (an en-dash release heading,
-  a non-canonical category, a lone ### Notes, ## [unreleased], ###
-  2026-01-01 alone, a heading inside a fence) shows the wrong result
-  before the fix and the right one after.
-  Shipped in 426af7ff6: ChangelogLog::isReleaseDateSeparator is the one
-  separator set (the reader strips an en dash; closeUnreleased skips a
-  lower-case [unreleased]); ChangelogLog::isDatedTopic is the one dated-topic
-  rule, so lint no longer flags a dated topic naming no category;
-  placeUnderCategory places only a canonical category; entriesCiting and
-  unreleasedBulletStyle skip fenced lines. LD726: the detection is kept (a
-  review showed narrowing it could bury an entry); the refusal now says
-  "topics", not "dated topics". F523 had no public route, so no red test.
-  Tests: changelog_log_writer.Ants7292*.
-  **Layman:** The changelog writer and reader disagree in several small cases, so a heading the writer produces can be mis-read, refused or placed in the wrong section. Making them agree stops those surprises.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- ✅ [ANTS-7293] **Treat an unreadable feedback file consistently in feedbackstore load and write, and ignore a marker inside a code block.**
-  Review type: Codebase.
-  Area: feedback engines (feedbackstore / feedbackfile); problem type:
-  behaviour bug.
-  Findings:
-  - F521 + LD730 — src/feedbackstore.cpp:130 — fileDrifted (used by load)
-    treats an unopenable file as drifted while driftCheck (143-152, used by
-    write) refuses it as read_failed (ANTS-6624) — fix: one drift check
-    returning read_failed vs drifted
-  - LD733 — src/feedbackfile.cpp:216 — markerVersion takes the first
-    marker anywhere, including in a code block, so a v1 file quoting <!--
-    ants-mcp-feedback: 2 --> reads as v2 — fix: skip fenced lines
-  How to prove: A feature test with an unreadable file shows load and
-  write give the same refusal; a v1 file quoting the v2 marker inside a
-  fence is read as v1. Both fail before.
-  Shipped in 46fe4bef8: FeedbackStore::load uses driftCheck, so an
-  unreadable file refuses read_failed as a write does; markerVersion skips
-  fenced lines. Tests: FeedbackStore.Ants7293UnreadableFileLoadRefusesAsWriteDoes,
-  FeedbackStore.Ants7293MarkerInACodeBlockIsNotTheFilesMarker.
-  **Layman:** The feedback store treats a file it cannot read as "changed outside" in one place and as a read error in another, and can mistake a quoted marker for a real one. Making these consistent avoids false alarms.
-  Kind: fix.
-  Source: full-review-2026-12-03.
-
-- ✅ [ANTS-7294] **Make reviewwip use one git diff-header path parser (quoted paths and " b/" paths) shared with diffviewer and gitwrap.**
-  Review type: Codebase.
-  Area: diffviewer/reviewwip/gitwrap; problem type: duplicated logic
-  (behaviour bug).
-  Findings:
-  - F531 + LD736 — src/reviewwip.cpp:52 — second diff --git header parser
-    without the ANTS-6983 (" b/" in a path) and ANTS-7117 (git-quoted path)
-    fixes, so the changelog-file test reads the wrong name — fix: call the
-    shared diffHeaderPath
-  - F532 + LD737 — src/diffviewer.cpp:199 — statusPath C-quote decoder
-    duplicates gitwrap.cpp:162 and disagrees (checks only the first octal
-    digit, then toInt fails and adds a NUL) — fix: use the one decoder in
-    gitwrap — lead: probably unreachable because git emits three digits
-  How to prove: a feature test feeding a quoted path and a path containing
-  " b/" to reviewwip shows the wrong name before the fix; a decoder test
-  with a short octal escape.
-  Shipped in e8acde62e: GitWrap::unquotePath is the one quoted-path decoder
-  and GitWrap::diffGitHeaderPath the one diff --git header parser; diffviewer
-  and reviewwip call them. Tests: ReviewChangesWip.Ants7294QuotedChangelogPathIsRead,
-  GitDiffHunks.Ants7294UnquotePathDecodesAsGitQuotes,
-  GitDiffHunks.Ants7294DiffGitHeaderPath.
-  **Layman:** The Review Changes screen reads file names from git in two different ways, and one copy got the recent fixes while the other did not. Using one parser makes odd file names work everywhere.
   Kind: fix.
   Source: full-review-2026-12-03.
 
@@ -124137,6 +124014,131 @@ Worked together from the fix sections above; pushed as one batch.
   ModelSwitchLedger.Ants7288*, ModelSwitchLedger.AliasFromModelId,
   UnarmedConfirm.Ants7288BackspaceKeepsAnUnknownLineUnknown.
   **Layman:** The automatic model switcher may misread what the user typed or chose: two code paths read the /model command differently, and a backspace edge case can miscount.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+### Batch 9 — layout scan, changelog, feedback store and diff path bugs (2026-12-09)
+
+- ✅ [ANTS-7289] **Reuse ProjectSettings::specsDirOf in projectlayoutengine, record a declared specs_dir as probed, and require isFile() for changelog candidates.**
+  Review type: Codebase.
+  Area: projectlayoutengine / projectsettings; problem type: behaviour
+  bug.
+  Findings:
+  - F494 + LD719 — src/projectlayoutengine.cpp:549-551 — a second copy of
+    the declared specs-folder rule has drifted from
+    ProjectSettings::specsDirOf (projectsettings.cpp:279), and a declared
+    specs_dir is never added to probedPaths/discovered so isStale misses its
+    removal — fix: call specsDirOf and record the declared path as probed —
+    related: ANTS-6021 (covers roadmap and changelog only)
+  - LD721 — src/projectlayoutengine.cpp:351-352 — a changelog candidate is
+    accepted on fi.exists(), so a folder named CHANGELOG.md qualifies; the
+    declared path (338) requires isFile() — fix: require fi.isFile()
+  How to prove: A feature test: (1) declare specs_dir, cache a layout,
+  remove the folder, and isStale must return true; the same with a custom
+  specs_dir spelling that specsDirOf accepts; (2) a directory named
+  CHANGELOG.md must not be chosen. Both fail before the fix.
+  Shipped in bd55f791d: the layout scan accepts a declared specs_dir
+  through ProjectSettings::specsDirOf and records it in probed_paths and
+  discovered, so removing the folder makes the cache stale; a changelog
+  candidate must be a file. kProbeSetVersion 11. Tests:
+  ProjectLayoutEngine.Ants7289IsStaleWhenDeclaredSpecsDirIsRemoved,
+  ProjectLayoutEngine.Ants7289FolderNamedChangelogIsNotChosen.
+  **Layman:** The project layout scan handles a declared specs folder differently from the settings code, and does not notice when it changes. It can also accept a folder named CHANGELOG.md as a changelog.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- ✅ [ANTS-7292] **Make changeloglog and changelogquery agree on separators, dated topics, bold bullets, code blocks and [unreleased] case.**
+  Review type: Codebase.
+  Area: changelog engines (changeloglog / changelogquery); problem type:
+  behaviour bug.
+  Findings:
+  - F519 + LD728 — src/changelogquery.cpp:109 — reader accepts em dash, -
+    or : between version and date but the writer (releaseHeadingDash,
+    changeloglog.cpp:722) copies the file own separator, so an en dash stays
+    at the start of Entry.date and VersionInfo.date — fix: one shared
+    separator set, trimmed from date — related: ANTS-6029 is a different gap
+  - F523 — src/changeloglog.cpp:537 — placeUnderCategory assumes exact
+    canonical spelling; any other gives -1, the same as canonicalIndexCI for
+    non-canonical headings, so content lands under the first dated topic
+    with no error — fix: normalise or refuse a non-canonical category
+  - LD726 — src/changeloglog.cpp:300 — any - ** bullet satisfies the
+    bold-run signal, so a flat [Unreleased] with only ### Notes is refused
+    as feature_grouped_section and the message (596-597) calls it a dated
+    topic — fix: require a real dated topic or reword the message
+  - LD729 — src/changeloglog.cpp:719 — releaseHeadingDash skips ##
+    [Unreleased] case-sensitively; ## [unreleased] stops it and falls back
+    to " - " — fix: compare case-insensitively
+  - LD731 — src/changelogquery.cpp:143 — writer (isDatedTopicHeading,
+    changeloglog.cpp:276) accepts ### 2026-01-01 followed by anything; the
+    reader also requires a space and a canonical category so lint flags
+    unknown_category; comment 136-137 claims they match — fix: use one
+    predicate
+  - LD732 — src/changeloglog.cpp:1228 — entriesCiting and
+    unreleasedBulletStyle heading scan (491-496) ignore code blocks; every
+    other scan has handled them since ANTS-5108 — fix: use the shared fence
+    mask
+  How to prove: One feature test per finding (an en-dash release heading,
+  a non-canonical category, a lone ### Notes, ## [unreleased], ###
+  2026-01-01 alone, a heading inside a fence) shows the wrong result
+  before the fix and the right one after.
+  Shipped in 426af7ff6: ChangelogLog::isReleaseDateSeparator is the one
+  separator set (the reader strips an en dash; closeUnreleased skips a
+  lower-case [unreleased]); ChangelogLog::isDatedTopic is the one dated-topic
+  rule, so lint no longer flags a dated topic naming no category;
+  placeUnderCategory places only a canonical category; entriesCiting and
+  unreleasedBulletStyle skip fenced lines. LD726: the detection is kept (a
+  review showed narrowing it could bury an entry); the refusal now says
+  "topics", not "dated topics". F523 had no public route, so no red test.
+  Tests: changelog_log_writer.Ants7292*.
+  **Layman:** The changelog writer and reader disagree in several small cases, so a heading the writer produces can be mis-read, refused or placed in the wrong section. Making them agree stops those surprises.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- ✅ [ANTS-7293] **Treat an unreadable feedback file consistently in feedbackstore load and write, and ignore a marker inside a code block.**
+  Review type: Codebase.
+  Area: feedback engines (feedbackstore / feedbackfile); problem type:
+  behaviour bug.
+  Findings:
+  - F521 + LD730 — src/feedbackstore.cpp:130 — fileDrifted (used by load)
+    treats an unopenable file as drifted while driftCheck (143-152, used by
+    write) refuses it as read_failed (ANTS-6624) — fix: one drift check
+    returning read_failed vs drifted
+  - LD733 — src/feedbackfile.cpp:216 — markerVersion takes the first
+    marker anywhere, including in a code block, so a v1 file quoting <!--
+    ants-mcp-feedback: 2 --> reads as v2 — fix: skip fenced lines
+  How to prove: A feature test with an unreadable file shows load and
+  write give the same refusal; a v1 file quoting the v2 marker inside a
+  fence is read as v1. Both fail before.
+  Shipped in 46fe4bef8: FeedbackStore::load uses driftCheck, so an
+  unreadable file refuses read_failed as a write does; markerVersion skips
+  fenced lines. Tests: FeedbackStore.Ants7293UnreadableFileLoadRefusesAsWriteDoes,
+  FeedbackStore.Ants7293MarkerInACodeBlockIsNotTheFilesMarker.
+  **Layman:** The feedback store treats a file it cannot read as "changed outside" in one place and as a read error in another, and can mistake a quoted marker for a real one. Making these consistent avoids false alarms.
+  Kind: fix.
+  Source: full-review-2026-12-03.
+
+- ✅ [ANTS-7294] **Make reviewwip use one git diff-header path parser (quoted paths and " b/" paths) shared with diffviewer and gitwrap.**
+  Review type: Codebase.
+  Area: diffviewer/reviewwip/gitwrap; problem type: duplicated logic
+  (behaviour bug).
+  Findings:
+  - F531 + LD736 — src/reviewwip.cpp:52 — second diff --git header parser
+    without the ANTS-6983 (" b/" in a path) and ANTS-7117 (git-quoted path)
+    fixes, so the changelog-file test reads the wrong name — fix: call the
+    shared diffHeaderPath
+  - F532 + LD737 — src/diffviewer.cpp:199 — statusPath C-quote decoder
+    duplicates gitwrap.cpp:162 and disagrees (checks only the first octal
+    digit, then toInt fails and adds a NUL) — fix: use the one decoder in
+    gitwrap — lead: probably unreachable because git emits three digits
+  How to prove: a feature test feeding a quoted path and a path containing
+  " b/" to reviewwip shows the wrong name before the fix; a decoder test
+  with a short octal escape.
+  Shipped in e8acde62e: GitWrap::unquotePath is the one quoted-path decoder
+  and GitWrap::diffGitHeaderPath the one diff --git header parser; diffviewer
+  and reviewwip call them. Tests: ReviewChangesWip.Ants7294QuotedChangelogPathIsRead,
+  GitDiffHunks.Ants7294UnquotePathDecodesAsGitQuotes,
+  GitDiffHunks.Ants7294DiffGitHeaderPath.
+  **Layman:** The Review Changes screen reads file names from git in two different ways, and one copy got the recent fixes while the other did not. Using one parser makes odd file names work everywhere.
   Kind: fix.
   Source: full-review-2026-12-03.
 
