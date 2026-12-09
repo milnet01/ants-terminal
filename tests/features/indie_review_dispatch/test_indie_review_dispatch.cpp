@@ -6,6 +6,12 @@
 #include "../../_support/srcgrep.h"
 
 #include "indiereviewdispatcher.h"
+#include "../../_support/xdg_guard.h"
+#include "config.h"
+#include "remotecontrol.h"
+#include "rootprovider.h"
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include <gtest/gtest.h>
 
@@ -656,4 +662,30 @@ TEST(IndieReviewDispatch, Ants5042RequestBodyScrubsSecrets) {
     EXPECT_TRUE(body.contains("[REDACTED:github_pat]"))
         << "the scrubber's marker must replace it: " << body.constData();
     EXPECT_EQ(redacted, 2) << "one token in the system prompt, one in the brief";
+}
+
+// ANTS-7277 — since ANTS-6639 the computed directory walk runs too, so the
+// no_lanes refusal says it found nothing as well.
+TEST(IndieReviewDispatch, Ants7277NoLanesNamesTheDirectoryWalk) {
+    ants_test::XdgGuard env;
+    QTemporaryDir configHome;
+    QTemporaryDir project;
+    ASSERT_TRUE(configHome.isValid() && project.isValid());
+    env.setEnv("XDG_CONFIG_HOME", configHome.path().toUtf8());
+    {
+        Config cfg;
+        cfg.setAiEnabled(true);
+        cfg.setAiEndpoint(QStringLiteral("http://127.0.0.1:9/v1"));
+    }
+    ants::ServerCwdRootProvider roots;
+    RemoteControl rc(nullptr, nullptr, &roots);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")]  = project.path();
+    req[QStringLiteral("reports_dir")] = QStringLiteral("reports");
+    const QJsonObject out = rc.cmdIndieReviewDispatch(req, project.path()).object();
+    ASSERT_EQ(out.value(QStringLiteral("code")).toString(), QStringLiteral("no_lanes"))
+        << QJsonDocument(out).toJson().toStdString();
+    EXPECT_TRUE(out.value(QStringLiteral("error")).toString()
+                    .contains(QStringLiteral("directory walk")))
+        << QJsonDocument(out).toJson().toStdString();
 }

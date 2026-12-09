@@ -806,7 +806,8 @@ QJsonDocument RemoteControl::cmdIndieReviewDispatch(const QJsonObject &req,
         QStringLiteral("no_lanes"),
         QStringLiteral("indie_review_dispatch: partition resolved empty "
                        "(no ## Module map in docs/subsystems.md or "
-                       "CLAUDE.md, no override)")));
+                       "CLAUDE.md, no override, and the directory walk "
+                       "found no lanes)")));
 
     QStringList requestedLanes;
     const QJsonArray lanesArr =

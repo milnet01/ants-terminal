@@ -323,3 +323,19 @@ TEST(McpColdEyes, Ants6991AdHocLaneEchoesAreScrubbed) {
         rejected.at(0).toObject().value(QStringLiteral("path")).toString(),
         QStringLiteral("docs/no?pe.md"));
 }
+
+// ANTS-7277 — scope echoes the scope that ran: parseScope trims and
+// lower-cases, so " DOCS_ONLY " runs docs_only and says so.
+TEST(McpColdEyes, Ants7277ScopeEchoIsTheParsedScope) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants::ServerCwdRootProvider roots;
+    RemoteControl rc(nullptr, nullptr, &roots);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    req[QStringLiteral("scope")]      = QStringLiteral(" DOCS_ONLY ");
+    const QJsonObject out = rc.cmdColdEyesPartition(req).object();
+    ASSERT_TRUE(out.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(out).toJson().toStdString();
+    EXPECT_EQ(out.value(QStringLiteral("scope")).toString(), QStringLiteral("docs_only"));
+}

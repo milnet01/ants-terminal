@@ -99,8 +99,10 @@ QJsonDocument RemoteControl::cmdColdEyesPartition(const QJsonObject &req) {
     env["ok"]            = true;
     env["lanes"]         = ceLaneArrayToJson(m_coldEyesCache.lanes);
     env["path"]          = m_coldEyesCache.overridePath;
-    env["scope"]         = !scopeRaw.isEmpty() ? scopeRaw
-                                              : QStringLiteral("default");
+    // ANTS-7277 — the scope that ran: parseScope trims and lower-cases.
+    const QString scopeUsed = scopeRaw.trimmed().toLower();
+    env["scope"]         = !scopeUsed.isEmpty() ? scopeUsed
+                                               : QStringLiteral("default");
     env["scoped_count"]  = m_coldEyesCache.scopedCount;
     env["truncated"]     = m_coldEyesCache.truncated;
     // ANTS-1619 — debug field naming which code path built the
