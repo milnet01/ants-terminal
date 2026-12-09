@@ -124032,7 +124032,7 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7280] **Make doc_citations split table cells like MarkdownScan and keep CRLF endings in doc_lint fixes.**
+- ✅ [ANTS-7280] **Make doc_citations split table cells like MarkdownScan and keep CRLF endings in doc_lint fixes.**
   Review type: Codebase.
   Area: doc engines (doccitations, doclint); problem type: behaviour bug.
   Findings:
@@ -124046,6 +124046,11 @@ Worked together from the fix sections above; pushed as one batch.
   How to prove: A feature test with a document holding an escaped pipe,
   and one with CRLF endings, fails before (cells split differently; mixed
   endings) and passes after.
+  Shipped: doc_citations reads cells through
+  MarkdownScan::tableCellSpans with tableCells' escape rule; doc_lint
+  fix keeps a CRLF document CRLF. Tests:
+  MarkdownScan.Ants7280CellSpansAreTableCells,
+  DocLintFix.Ants7280CrlfDocumentStaysCrlf.
   **Layman:** Two document checkers disagree about where a table cell ends, and one repair writes mixed line endings into Windows-style files. Fixing both makes results consistent.
   Kind: fix.
   Source: full-review-2026-12-03.

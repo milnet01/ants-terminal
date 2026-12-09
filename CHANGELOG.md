@@ -370,6 +370,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **doc_citations and table_columns agree on where a table cell ends, and doc_lint keeps Windows line endings when it repairs a table of contents.** (ANTS-7280)
+
 - **changelog_log add_subsection names the section it wrote, git_state log bodies stay within their cap, run_trace says when a session has no transcript, and every --remote refusal carries a code a script can check.** (ANTS-7279)
 
 - **The status bar, session_message and ci_report read GitHub addresses the same way, including ssh://, token and port forms, and dependency_inventory reads only the workflow files GitHub runs.** (ANTS-7278)
