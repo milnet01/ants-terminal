@@ -366,6 +366,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The new-mail notice now always reaches the main Claude session, even when a helper agent is working when the mail arrives.** (ANTS-7895)
+
 - **The Bash hook no longer refuses git commands or commit messages that only mention ROADMAP.md, and its tips no longer suggest the bypass comment.** (ANTS-7894)
 
 - **Re-registering a project no longer fails when another session writes to the roadmap at the same moment, and a feedback update for an unknown file is refused.** (ANTS-7263)

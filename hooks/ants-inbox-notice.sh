@@ -35,8 +35,10 @@ input="$(cat 2>/dev/null || true)"
 event=""
 cwd=""
 sid=""
+agent=""
 if command -v jq >/dev/null 2>&1; then
     event="$(printf '%s' "$input" | jq -r '.hook_event_name // empty' 2>/dev/null || true)"
+    agent="$(printf '%s' "$input" | jq -r '.agent_id // empty' 2>/dev/null || true)"
     cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null || true)"
     sid="$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null || true)"
 fi
@@ -51,7 +53,12 @@ if [ -n "$sid" ]; then
 fi
 
 # PostToolUse fires on every tool call: throttle before spawning anything.
+# ANTS-7895 — a subagent's call carries its parent's session id, so it would
+# be told about the mail and record the count, and the parent never would.
+# agent_id marks a subagent; agent_type alone also marks a main session
+# started with --agent, which must still be told.
 if [ "$event" = "PostToolUse" ]; then
+    [ -n "$agent" ] && exit 0
     [ -n "$state" ] || exit 0
     interval="${ANTS_INBOX_INTERVAL:-30}"
     if [ -f "$state.checked" ]; then

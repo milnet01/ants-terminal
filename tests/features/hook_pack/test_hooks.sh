@@ -983,6 +983,35 @@ STUB
         else
             fail "ANTS-7251 a multi-line id was used: $out; $(ls "$ib_tmp")"
         fi
+        # ANTS-7895 — a subagent's tool call says nothing and records nothing,
+        # so the main session's next call still announces the new mail.
+        (cd "$ib_tmp" && printf '%s\n' '{"hook_event_name":"SessionStart","session_id":"s7895"}' \
+            | ANTS_MCPD="$stub" STUB_REPLY='{"ok":true,"unacked_count":2}' \
+              XDG_RUNTIME_DIR="$ib_tmp/run" HOME="$ib_tmp" timeout 5 bash "$INBOX" >/dev/null)
+        post_7895() {  # $1 = extra payload fields
+            (cd "$ib_tmp" && printf '{"hook_event_name":"PostToolUse","session_id":"s7895"%s}\n' "$1" \
+                | ANTS_MCPD="$stub" STUB_REPLY='{"ok":true,"unacked_count":3}' \
+                  ANTS_INBOX_INTERVAL=0 XDG_RUNTIME_DIR="$ib_tmp/run" HOME="$ib_tmp" \
+                  timeout 5 bash "$INBOX")
+        }
+        for extra in ',"agent_id":"a1","agent_type":"review-lane"' ',"agent_id":"a1"'; do
+            out="$(post_7895 "$extra")"
+            if [ -z "$out" ]; then pass "ANTS-7895 a subagent's tool call is silent ($extra)"; else fail "ANTS-7895 a subagent was told ($extra): $out"; fi
+        done
+        out="$(post_7895 '')"
+        if printf '%s' "$out" | jq -e '.systemMessage | contains("New mail arrived")' >/dev/null 2>&1; then
+            pass "ANTS-7895 the main session is still told after a subagent's call"
+        else
+            fail "ANTS-7895 the main session was not told: ${out:-<empty>}"
+        fi
+        # A main session started with --agent carries agent_type, no agent_id.
+        rm -f "$ib_tmp/run/ants-inbox/s7895"   # forget the count just announced
+        out="$(post_7895 ',"agent_type":"claude"')"
+        if printf '%s' "$out" | jq -e '.systemMessage | contains("New mail arrived")' >/dev/null 2>&1; then
+            pass "ANTS-7895 a main session started with --agent is still told"
+        else
+            fail "ANTS-7895 a --agent main session was not told: ${out:-<empty>}"
+        fi
         for ev in SessionStart UserPromptSubmit PostToolUse; do
             if printf '%s\n' "$dry" | jq -e --arg ev "$ev" \
                 '[.hooks[$ev][]?.hooks[]?.command] | any(endswith("/ants-inbox-notice.sh"))' >/dev/null 2>&1; then

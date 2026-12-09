@@ -241,6 +241,9 @@ On PostToolUse it keeps the count it last announced per `session_id`
 risen past that, once, saying new mail arrived. It calls `ants-mcpd` at
 most once per `ANTS_INBOX_INTERVAL` seconds (default 30), and calls
 nothing inside that window. With no `session_id` it stays silent.
+A subagent's PostToolUse (its payload carries `agent_id`) says nothing and
+records nothing, so the main session is still told; a main session started
+with `--agent` carries only `agent_type` and is told (ANTS-7895).
 
 ANTS-6156: the `session_id` passes `ants_validate_session_id` (INV-2), the
 same check the other hooks use. An id with an underscore is announced and
