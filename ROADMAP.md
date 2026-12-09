@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7908 -->
+<!-- ants-roadmap-id-high-water: ANTS=7910 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -104775,7 +104775,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   recorded decision.
   2026-12-09: 23 of 31 fixed in the store. Sample links in old item
   bodies and headlines put in backticks (ANTS-1554, 1987, 3623, 3634,
-  5611, 6166, 7171); four [ANTS-NNNN](#ants-nnnn) links to item anchors
+  5611, 6166, 7171); four `[ANTS-NNNN](#ants-nnnn)` links to item anchors
   the render never emits made plain ids (1570, 1572, 1573, 1575); the
   hand-kept Table of Contents section, stale since 2026-05-18, deleted
   (the viewer builds its own); three list counts fixed (1122, 6163
@@ -104799,13 +104799,35 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: in-session-2026-12-09.
 
-- 📋 [ANTS-7908] **doc_integrity's heading_sequence reports a skipped release number between a roadmap's per-release sections.**
+- ✅ [ANTS-7908] **doc_integrity's heading_sequence reports a skipped release number between a roadmap's per-release sections.**
   After ANTS-7905, doc_lint checks:["doc_integrity"] on ROADMAP.md reports only 8 heading_sequence findings, e.g. "section 0.7.59 skips 0.7.58". Each skipped version is a real release in CHANGELOG.md that filed no roadmap item, so the render gives it no section. A release heading is not a numbered outline.
   Fix: heading_sequence leaves an X.Y.Z release heading out of its sequence check.
   How to prove: the same call on ROADMAP.md reports 0 findings; a numbered-outline gap (1.1, 1.3) is still reported.
   **Layman:** The page checker complains that some version numbers are missing from the roadmap, but those versions simply had nothing on the roadmap. It should not count that as a problem.
   Kind: fix.
   Source: in-session-2026-12-09 (ANTS-7905).
+
+- 📋 [ANTS-7909] **Spec ANTS-3601 cites mainwindow.cpp:5129, past the end of the file, and holds one 113-word sentence.**
+  check-doc.py on docs/specs/ANTS-3601-deterministic-doc-integrity-check.md
+  (2026-12-09): the Handler bullet cites `mainwindow.cpp:5129` for the
+  cmdDocsIndex registration, but mainwindow.cpp is shorter than that now.
+  It also flags one 113-word sentence (a list written as a sentence).
+  Fix: cite the registration by symbol, not line; split the sentence.
+  How to prove: check-doc.py reports neither.
+  **Layman:** One design document points at a line of code that has since moved, and has one sentence too long to read easily.
+  Kind: doc-fix.
+  Source: in-session-2026-12-09 (ANTS-7908).
+
+- 📋 [ANTS-7910] **roadmap_log refuses a status emoji (📋) that roadmap_query accepts as a filter.**
+  roadmap_log op:"append" status:"📋" refused bad_status, "expected planned /
+  in-progress / shipped / considered / dropped" (2026-12-09). roadmap_query's
+  status filter takes both the names and the emoji, and flip to_status:"✅"
+  wrote. One verb family, two vocabularies.
+  Fix: roadmap_log's status argument takes the five emoji as aliases.
+  How to prove: append status:"📋" writes a planned item.
+  **Layman:** One roadmap command accepts the status symbols and another does not; both should.
+  Kind: fix.
+  Source: in-session-2026-12-09 (ANTS-7908).
 
 ### Speed and memory (2026-12-03 review)
 

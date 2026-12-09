@@ -401,6 +401,11 @@ for security-relevant changes.
 
 ### Fixed
 
+- **doc_integrity no longer counts version numbers between release headings as missing sections** (ANTS-7908)
+  A heading such as "## 0.7.59 — released" names a version, so
+  `heading_sequence` leaves it out. Numbered outline headings are still
+  checked.
+
 - **The comment checker reports no false finding on its own source.** (ANTS-7906)
   `comment_claims` over `src/` now comes back clean.
 
