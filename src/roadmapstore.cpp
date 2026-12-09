@@ -1090,6 +1090,13 @@ std::optional<qint64> RoadmapStore::registerProject(const QString &root,
         return std::nullopt;
     }
 
+    // ANTS-7263 — the write lock first, as every read-then-write here takes
+    // it: a read left open while another connection commits makes SQLite
+    // refuse the write at once ("database is locked").
+    ImmediateTx tx(m_db, m_inTransaction);
+    if (!tx.begin(error))
+        return std::nullopt;
+
     // Deliberately NOT `INSERT ... RETURNING`: RETURNING landed in SQLite
     // 3.35, and this spec's floor is 3.31 (generated columns, § 2.3). Using it
     // would raise the project's floor by four releases to save one round trip.
@@ -1099,10 +1106,12 @@ std::optional<qint64> RoadmapStore::registerProject(const QString &root,
     sel.addBindValue(canonical);
     if (sel.exec() && sel.next()) {
         const qint64 id = sel.value(0).toLongLong();
+        const bool deregistered = sel.value(1).toBool();
+        sel.finish();
         // ANTS-5366 § 2.4 — a deregistered root is revived in place: the same
         // project_id comes back, so its mail and its id survive the round trip.
         // An INSERT here would be refused by `root TEXT UNIQUE` anyway.
-        if (sel.value(1).toBool()) {
+        if (deregistered) {
             QSqlQuery up(m_db);
             up.prepare(QStringLiteral(
                 "UPDATE project SET deregistered_at = NULL WHERE project_id = ?"));
@@ -1113,8 +1122,11 @@ std::optional<qint64> RoadmapStore::registerProject(const QString &root,
                 return std::nullopt;
             }
         }
+        if (!tx.commit(error))
+            return std::nullopt;
         return id;
     }
+    sel.finish();
 
     // ANTS-7888 § 2.2 — a slug names one project, as its export_slug or as an
     // alias. One statement, so no rename can slip between the check and the
@@ -1140,7 +1152,10 @@ std::optional<qint64> RoadmapStore::registerProject(const QString &root,
         }
         return std::nullopt;
     }
-    return q.lastInsertId().toLongLong();
+    const qint64 id = q.lastInsertId().toLongLong();
+    if (!tx.commit(error))
+        return std::nullopt;
+    return id;
 }
 
 std::optional<qint64> RoadmapStore::addSection(qint64 projectId, const QString &slug,
@@ -2405,8 +2420,9 @@ bool RoadmapStore::deregisterProject(qint64 projectId, const QString &deregister
         return false;
     // ANTS-5046 — the history DELETE below bypasses appendHistory().
     m_historyTotal.reset();
-    // Connection-scoped and reset below, because a leaked deferral would turn
-    // every later write's FK enforcement into a commit-time surprise.
+    // SQLite clears the deferral at COMMIT or ROLLBACK; restore() also clears
+    // it at once, so a caller's own open transaction does not keep it for its
+    // later writes (ANTS-7263).
     if (!exec(m_db, QStringLiteral("PRAGMA defer_foreign_keys = ON"), error))
         return false;
     const auto restore = [&] {

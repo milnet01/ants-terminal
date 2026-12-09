@@ -104,7 +104,9 @@ bool RoadmapStore::updateFeedbackContent(qint64 reporterId, const QString &conte
     q.addBindValue(content);
     q.addBindValue(now);
     q.addBindValue(reporterId);
-    if (!q.exec()) return fail(q, error);
+    // ANTS-7263 — an unknown reporter is refused here, not reported as done.
+    if (!execOneRow(q, QStringLiteral("no feedback reporter %1").arg(reporterId), error))
+        return false;
     QSqlQuery d(m_db);
     d.prepare(QStringLiteral("DELETE FROM feedback_finding WHERE reporter_id = ?"));
     d.addBindValue(reporterId);

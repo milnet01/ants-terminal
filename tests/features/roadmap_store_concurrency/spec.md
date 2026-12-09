@@ -54,6 +54,13 @@ the busy deadline. The error names `/mcp` as the remedy (ANTS-5643).
 `open()` also creates a missing store file before SQLite
 opens it, so its permissions are set before the schema is written.
 
+**registerProject waits for another writer (ANTS-7263).** With another
+connection holding the write lock and committing a write 400 ms later,
+`registerProject` on a deregistered root revives it, and on a new root
+adds it; neither fails with "database is locked". It takes the write lock
+before it reads, as `ImmediateTx` does. *Test:*
+`Ants7263RegisterProjectWaitsForAnotherWriter`.
+
 ## Must fail first
 
 Each mutation applied to `src/roadmapstore.cpp`, built, run, reverted:

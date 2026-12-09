@@ -556,3 +556,18 @@ TEST(FeedbackStore, Ants6624StrayH1IsNotTheEntryHeading) {
               QString::fromUtf8("## 2026-11-01 \xE2\x80\x94 a session"));
     EXPECT_EQ(rows.at(0).filedOn, QStringLiteral("2026-11-01"));
 }
+
+// ANTS-7263 — an update that matches no reporter is refused, as
+// setFeedbackExportSha refuses; it used to report success.
+TEST(FeedbackStore, Ants7263UpdateOfUnknownReporterIsRefused) {
+    QTemporaryDir dir; ASSERT_TRUE(dir.isValid());
+    RoadmapStore store(dir.path() + "/s.sqlite");
+    QString err;
+    ASSERT_TRUE(store.open(&err)) << err.toStdString();
+    ASSERT_TRUE(store.begin(&err)) << err.toStdString();
+    err.clear();
+    EXPECT_FALSE(store.updateFeedbackContent(424242, QStringLiteral("x"),
+                                             QStringLiteral("2026-12-09T00:00:00Z"), {}, &err))
+        << "an update of a reporter that does not exist reported success";
+    EXPECT_TRUE(err.contains(QStringLiteral("no feedback reporter 424242"))) << err.toStdString();
+}

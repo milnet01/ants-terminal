@@ -21,6 +21,10 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
+#include <atomic>
+#include <chrono>
+#include <thread>
+
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -373,4 +377,54 @@ TEST(RoadmapStoreConcurrency, Inv16BlockedWriteFailsAndWritesNothing) {
     ASSERT_TRUE(c.exec(QStringLiteral("SELECT count(*) FROM item")));
     ASSERT_TRUE(c.next());
     EXPECT_EQ(c.value(0).toInt(), 0) << "a refused write may leave no row behind";
+}
+
+// ANTS-7263 — registerProject takes the write lock before it reads, as
+// ImmediateTx does: another connection's write that commits while it waits
+// must not make it fail with "database is locked". Both paths: a new root,
+// and a deregistered root revived in place (its read is still open when it
+// writes).
+TEST(RoadmapStoreConcurrency, Ants7263RegisterProjectWaitsForAnotherWriter) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = dir.path() + QStringLiteral("/roadmap.sqlite");
+    QString err;
+    RoadmapStore store(path);
+    ASSERT_TRUE(store.open(&err)) << err.toStdString();
+    const QString first = dir.path() + QStringLiteral("/first");
+    const QString second = dir.path() + QStringLiteral("/second");
+    QDir().mkpath(first);
+    QDir().mkpath(second);
+    const auto firstId = store.registerProject(first, "first", "first", &err);
+    ASSERT_TRUE(firstId.has_value()) << err.toStdString();
+    ASSERT_TRUE(store.deregisterProject(*firstId, QStringLiteral("2026-12-09T00:00:00Z"),
+                                        nullptr, &err)) << err.toStdString();
+
+    std::atomic<bool> holding{false}, holderOk{true};
+    std::thread holder([&] {   // its own connection, made on its own thread
+        RoadmapStore other(path);
+        QString e;
+        if (!other.open(&e)) { holderOk = false; holding = true; return; }
+        QSqlQuery b(RoadmapStoreTestAccess::db(other));
+        QSqlQuery w(RoadmapStoreTestAccess::db(other));
+        QSqlQuery c(RoadmapStoreTestAccess::db(other));
+        if (!b.exec(QStringLiteral("BEGIN IMMEDIATE"))
+            || !w.exec(QStringLiteral("UPDATE project SET name = 'held'")))
+            holderOk = false;
+        holding = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
+        if (!c.exec(QStringLiteral("COMMIT"))) holderOk = false;
+    });
+    while (!holding) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    err.clear();
+    const auto revived = store.registerProject(first, "first", "first", &err);
+    const QString revivedErr = err;
+    holder.join();
+    ASSERT_TRUE(holderOk) << "the other writer could not take or release the lock";
+    EXPECT_EQ(revived, firstId)
+        << "reviving a project failed while another write committed: "
+        << revivedErr.toStdString();
+    err.clear();
+    EXPECT_TRUE(store.registerProject(second, "second", "second", &err).has_value())
+        << err.toStdString();
 }

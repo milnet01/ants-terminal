@@ -50,3 +50,5 @@ never the live ones: the verbs' store sits under the bundle main's
 - **ANTS-6985** — a write whose chmod to 0444 fails refuses `write_failed`
   and leaves the file unchanged, so the next write succeeds rather than
   refusing `export_drift`.
+- **ANTS-7263** — `updateFeedbackContent` on a reporter id with no row
+  refuses with "no feedback reporter <id>", as `setFeedbackExportSha` does.

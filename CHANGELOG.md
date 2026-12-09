@@ -366,6 +366,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Re-registering a project no longer fails when another session writes to the roadmap at the same moment, and a feedback update for an unknown file is refused.** (ANTS-7263)
+  Registering a project now takes the database write lock before it
+  reads, as the other roadmap writes do.
+
 - **Read-only git queries look at the project's own repository even when started from a git hook that points elsewhere.** (ANTS-7262)
   The audit's changed-file list, the review button and the other
   read-only git calls drop git's repository variables (GIT_DIR and its
