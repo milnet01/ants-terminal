@@ -90,9 +90,9 @@ TEST(AuditDialogLows, NoStackProcessOutlivesItsTimeout) {
     EXPECT_FALSE(m.hasMatch())
         << "a stack QProcess waits for its child again on destruction: "
         << m.captured(0).trimmed().toStdString();
-    // The definition, the stat probe's call and the git runner's deleter.
+    // The definition, the destructor's release and the git runner's deleter.
     EXPECT_GE(src.count(QStringLiteral("releaseProcess")), 3)
-        << "the stat probe and the git runner no longer release their process";
+        << "the destructor and the git runner no longer release their process";
 }
 
 // INV-8

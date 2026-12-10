@@ -11,6 +11,7 @@
 #include "gitblameparse.h"
 
 #include <functional>
+#include <future>
 #include <memory>
 
 #include <QDialog>
@@ -193,6 +194,8 @@ protected:
     //   least kActionableConfidence (auditdialog.cpp).
     //   Drives the "Fold actionable" button's enable state + fold set.
     QList<Finding> actionableFindings() const;
+    int actionableCount() const;   // actionableFindings().size(), copying nothing
+    void forEachActionable(const std::function<void(const Finding &)> &visit) const;
     // foldFindingsIntoRoadmap — allocate K ids, template the fold-in block,
     //   insert it after `releaseHeading`. Returns false (no write) on empty
     //   set, id-alloc failure, or heading-not-found. INV-14.
@@ -206,10 +209,17 @@ protected:
     //   `recentLines` AND dedupKey is NOT in `baselineFingerprints`. Unfiled
     //   findings (no file/line) pass the recent test. Pure + static so the
     //   feature test drives it without a GUI.
+    //   `byFileName`, from indexByFileName(recentLines), replaces the scan of
+    //   every changed file with a lookup of those sharing f's file name.
     static bool visibleSinceBaseline(
         const Finding &f,
         const QHash<QString, QSet<int>> &recentLines,
-        const QSet<QString> &baselineFingerprints);
+        const QSet<QString> &baselineFingerprints,
+        const QHash<QString, QStringList> *byFileName = nullptr);
+    // ANTS-7312 — recentLines' keys by file name, each list in the hash's
+    //   own order, so a lookup returns the key the full scan would.
+    static QHash<QString, QStringList> indexByFileName(
+        const QHash<QString, QSet<int>> &recentLines);
     // ANTS-5084 — visibleSinceBaseline over this run's sets, keeping only its
     //   baseline half while m_recentScopeError says the sets are unknown.
     bool passesSinceBaselineFilter(const Finding &f) const;
@@ -220,6 +230,15 @@ protected:
     // inBaselineView — isFindingVisible's Since baseline / New since
     //   baseline half; the summary counts apply it alone.
     bool inBaselineView(const Finding &f) const;
+    // ANTS-7312 — isSuppressed(f), and inBaselineView(f) when not suppressed,
+    //   computed once per finding while renderResults runs.
+    struct FindingFilter {
+        bool suppressed = false;
+        bool shown = false;   // not suppressed and inside the baseline view
+    };
+    FindingFilter findingFilter(const Finding &f) const;
+    mutable QHash<const Finding *, FindingFilter> m_filterMemo;
+    bool m_filterMemoOn = false;
 
     // ANTS-1259 — Debt Sweep tab orchestration (testable seams; the
     // QTextBrowser anchors + buttons are thin wrappers over these).
@@ -332,8 +351,9 @@ private:
         QStringList skipRules;
     };
     QList<PathRule> m_pathRules;
-    // ANTS-6894 — AuditEngine::gitIgnoredDirs(), read at construction.
-    QStringList m_gitIgnoredDirs;
+    // ANTS-6894 — AuditEngine::gitIgnoredDirs(). ANTS-7312 — read on a
+    // worker started at construction; applyPathRules waits for it.
+    std::shared_future<QStringList> m_gitIgnoredDirs;
     // Apply path rules + generated-file skip to a single finding; returns
     // false if the finding should be dropped entirely.
     bool applyPathRules(Finding &f) const;
@@ -377,7 +397,7 @@ private:
     QString summaryBannerHtml(const SummaryCounts &c, qsizetype checkCount) const;
     QString trendLineHtml(const SummaryCounts &c) const;
     QString noiseFloorLineHtml(const SummaryCounts &c) const;
-    void renderCheckSection(const CheckResult &r);
+    QString checkSectionHtml(const CheckResult &r) const;
     QString findingRowHtml(const Finding &f) const;
     // The previous run's snapshot, read by finishRun before it saves this
     // run's, so a re-render never compares the run with itself.
@@ -398,10 +418,11 @@ private:
     QString baselinePath() const;
 
     QString m_projectPath;
+    QString m_canonicalProjectPath;   // ANTS-7312 — resolved once, at construction
     QStringList m_detectedTypes;
 
-    // Filesystem type of the project root (e.g. "ext2/ext3", "btrfs", "fuseblk",
-    // "ntfs", "vfat"). Populated once at construction via `stat -f -c %T`.
+    // Filesystem type of the project root (e.g. "ext4", "btrfs", "fuseblk",
+    // "ntfs3", "vfat"). Read once at construction from the mount table.
     // Used to suppress POSIX-only checks (e.g. world-writable permissions)
     // when the project lives on a filesystem that doesn't enforce them — on
     // such mounts, every file appears world-writable regardless of intent.
@@ -497,6 +518,8 @@ private:
     int  m_recentCommits = 10;
     QStringList m_recentFiles;                 // computed at runAudit() start
     QHash<QString, QSet<int>> m_recentLines;   // file → {modified line numbers}
+    QHash<QString, QStringList> m_recentLinesByName;   // indexByFileName(m_recentLines)
+    void setRecentLines(QHash<QString, QSet<int>> lines);   // sets both above
     // ANTS-5084 — why the sets above could not be computed (git failed, timed
     // out, or wrote too much); empty when they are good. The recent filters
     // stand down while it is set.
@@ -563,6 +586,8 @@ private:
     mutable QHash<QString, BlameEntry> m_blameCache;
     QHash<QString, QSet<int>> m_blameQueue;    // relPath -> lines to blame
     int m_blameInFlight = 0;
+    QSet<QString> m_blameInFlightLines;   // ANTS-7312 — blameKey()s a running job holds
+    static QString blameKey(const QString &file, int line);   // m_blameCache's key
     // ANTS-6982 — bumped where runAudit clears m_blameCache; a blame job
     // started before that drops its result.
     quint64 m_blameGeneration = 0;
@@ -620,7 +645,7 @@ private:
     // gathers actionableFindings(), pops a confirmation modal (editable
     // release heading), and calls foldFindingsIntoRoadmap().
     void onFoldRoadmapClicked();
-    void refreshFoldRoadmapButton();   // enable iff actionableFindings() non-empty
+    void refreshFoldRoadmapButton();   // enable iff actionableCount() > 0
     QPushButton *m_foldRoadmapBtn = nullptr;
 
     // ANTS-1257 v2 — "Since baseline" filter pill. When on, the results

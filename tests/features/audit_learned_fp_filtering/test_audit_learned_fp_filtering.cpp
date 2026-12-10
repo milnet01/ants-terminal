@@ -98,8 +98,17 @@ TEST(AuditLearnedFpFiltering, Inv3FiltersTakeTheWholeFinding) {
     expect(!contains(elsewhere, "if (isSuppressed(f.dedupKey))"),
            "INV-3: no filter passes a bare dedupKey; the ledger would be "
            "invisible to it");
-    expect(countOccurrences(cpp, "if (isSuppressed(f))") >= 6,
-           "INV-3: the render and export paths filter on the whole Finding");
+    expect(countOccurrences(cpp, "if (isSuppressed(f))") >= 3,
+           "INV-3: the export paths filter on the whole Finding");
+    // ANTS-7312 — the render's counts and rows take it once per finding,
+    // through findingFilter(f).
+    expect(contains(cpp, "ff.suppressed = isSuppressed(f);"),
+           "INV-3: findingFilter does not filter on the whole Finding");
+    for (const char *fn : {"bool AuditDialog::isFindingVisible(",
+                           "AuditDialog::SummaryCounts AuditDialog::countFindings(",
+                           "QString AuditDialog::noiseFloorLineHtml("})
+        expect(contains(ants_test::slurpFunctionBody(cpp, fn), "findingFilter(f)"),
+               "INV-3: a render path filters without findingFilter");
     // ANTS-6191 — the results rows, Fold actionable and Triage visible take
     // that filter through one isFindingVisible(f).
     expect(countOccurrences(cpp, "if (!isFindingVisible(f)) continue;") >= 3,

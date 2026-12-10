@@ -4251,6 +4251,8 @@ if(ANTS_TESTS)
                 tests/features/indie_review_dialog/test_indie_review_dialog.cpp
                 # ANTS-1257 — AuditDialog v2 affordances (allow / fold / since-baseline).
                 tests/features/audit_dialog_v2/test_audit_dialog_v2.cpp
+                # ANTS-7312 — the audit results render does each piece of work once.
+                tests/features/audit_render_once/test_audit_render_once.cpp
                 # ANTS-1677 INV-5 — audit_self_test.sh and the
                 # audit_fixture_coverage check extract one non-empty id set.
                 tests/features/audit_fixture_readers/test_audit_fixture_readers.cpp

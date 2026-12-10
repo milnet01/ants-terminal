@@ -47,12 +47,14 @@
 #include <QNetworkRequest>
 #include <QNetworkReply>
 #include <QScopeGuard>
+#include <QStorageInfo>
 #include <QRegularExpression>
 #include <QThread>
 #include "secretredact.h"   // ANTS-4448 — scrub the AI-triage prompt
 #include "hostexec.h"   // ANTS-5598 — git and gh run on the host inside a Flatpak
 
 #include <algorithm>
+#include <future>
 #include <memory>
 
 using namespace auditdialogdetail;
@@ -118,14 +120,13 @@ const QStringList kCommonNoiseExcludes = {
 
 // Filesystems that don't enforce POSIX permission bits. On these, every file
 // reports as world-writable regardless of intent, so the `file_perms` check
-// produces 100% false positives. Values match the `stat -f -c %T` output
-// on Linux (FUSE mounts commonly report "fuseblk"; NTFS-3G appears as
-// "fuseblk" too, but explicit "ntfs"/"ntfs3" covers the kernel driver).
+// produces 100% false positives. Values are mount-table type names
+// (QStorageInfo::fileSystemType); isPosixFilesystem() adds every FUSE type.
+// "ntfs"/"ntfs3" cover the kernel drivers; NTFS-3G mounts as "fuseblk".
 const QSet<QString> kNonPosixFilesystems = {
-    "fuseblk", "fuse", "fuse.sshfs", "fuse.glusterfs",
     "ntfs", "ntfs3",
     "msdos", "vfat", "exfat",
-    "cifs", "smbfs", "smb2",
+    "cifs", "smbfs", "smb2", "smb3",
     "9p",
 };
 
@@ -200,21 +201,26 @@ AuditDialog::AuditDialog(const QString &projectPath,
         }
     });
 
+    m_canonicalProjectPath = QFileInfo(m_projectPath).canonicalFilePath();
     detectProject();
     m_blameEnabled = m_detectedTypes.contains("Git");
 
-    // Probe the filesystem type once (e.g. "ext2/ext3", "btrfs", "fuseblk",
-    // "ntfs", "vfat"). Used by populateChecks() to conditionally skip
-    // POSIX-only checks on filesystems that don't enforce them.
+    // The filesystem type from the mount table (e.g. "ext4", "btrfs",
+    // "fuseblk", "vfat"). Used by populateChecks() to conditionally skip
+    // POSIX-only checks on filesystems that don't enforce them. ANTS-7312 —
+    // no `stat` process for the GUI thread to wait on.
+    m_projectFsType = QString::fromUtf8(QStorageInfo(m_projectPath).fileSystemType());
+    // ANTS-6894 — read once. ANTS-7312 — on a worker, like requestDebtScan;
+    // applyPathRules waits for it, bounded by runGit's budget.
     {
-        auto *st = new QProcess;
-        st->start("stat", {"-f", "-c", "%T", m_projectPath});
-        if (st->waitForFinished(2000) && st->exitCode() == 0)
-            m_projectFsType = QString::fromUtf8(st->readAllStandardOutput()).trimmed();
-        auditdialogdetail::releaseProcess(st);
+        auto ignored = std::make_shared<std::promise<QStringList>>();
+        m_gitIgnoredDirs = ignored->get_future().share();
+        QThread *worker = QThread::create([ignored, root = m_projectPath]() {
+            ignored->set_value(AuditEngine::gitIgnoredDirs(root));
+        });
+        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+        worker->start();
     }
-    // ANTS-6894 — read once, beside the probe above; bounded by runGit's budget.
-    m_gitIgnoredDirs = AuditEngine::gitIgnoredDirs(m_projectPath);
 
     loadBaseline();
     loadSuppressions();
@@ -283,7 +289,9 @@ QString AuditDialog::claudeReviewHandoffForTest(const QList<CheckResult> &result
 // security checks are meaningless.
 bool AuditDialog::isPosixFilesystem() const {
     if (m_projectFsType.isEmpty()) return true;  // detection failed — assume POSIX
-    return !kNonPosixFilesystems.contains(m_projectFsType);
+    // Every FUSE type: "fuse", "fuseblk", "fuse.sshfs", "fuse.rclone", …
+    return !kNonPosixFilesystems.contains(m_projectFsType)
+        && !m_projectFsType.startsWith(QLatin1String("fuse"));
 }
 
 // ---------------------------------------------------------------------------
@@ -348,37 +356,44 @@ void AuditDialog::detectProject() {
     if (AuditEngine::projectUsesQt(m_projectPath)) m_detectedTypes << "Qt";
 
     // IaC / container / CI detection — used by populateChecks() to decide
-    // whether hadolint / checkov lanes should auto-enable. Kept cheap: a
-    // shallow QDirIterator that stops at the first match per kind.
-    auto hasAnyFile = [&](const QStringList &patterns, int maxDepth = 3) {
-        // ANTS-5084 — list only maxDepth directory levels. A recursive
+    // whether hadolint / checkov lanes should auto-enable. Kept cheap: one
+    // shallow walk for both kinds (ANTS-7312), stopping once each has a match.
+    auto hasAnyFile = [&](const QStringList &first, const QStringList &second) {
+        // ANTS-5084 — list only kMaxDepth directory levels. A recursive
         // iterator walked every build and dependency tree before the depth
         // cap applied to a match.
+        constexpr int kMaxDepth = 3;
         constexpr int kMaxDirs = 2000;
+        std::pair<bool, bool> found{false, false};
+        const QStringList either = first + second;
         int dirsSeen = 0;
         QStringList level{m_projectPath};
-        for (int depth = 0; depth <= maxDepth && !level.isEmpty(); ++depth) {
+        for (int depth = 0; depth <= kMaxDepth && !level.isEmpty(); ++depth) {
             QStringList next;
             for (const QString &d : std::as_const(level)) {
                 const QDir levelDir(d);
-                if (!levelDir.entryList(patterns, QDir::Files).isEmpty()) return true;
-                if (depth == maxDepth) continue;
+                for (const QString &name : levelDir.entryList(either, QDir::Files)) {
+                    found.first = found.first || QDir::match(first, name);
+                    found.second = found.second || QDir::match(second, name);
+                }
+                if (found.first && found.second) return found;
+                if (depth == kMaxDepth) continue;
                 const QStringList subs = levelDir.entryList(
                     QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
                 for (const QString &sub : subs) {
-                    if (++dirsSeen > kMaxDirs) return false;
+                    if (++dirsSeen > kMaxDirs) return found;
                     next << levelDir.filePath(sub);
                 }
             }
             level = next;
         }
-        return false;
+        return found;
     };
 
-    if (hasAnyFile({"Dockerfile", "Dockerfile.*", "*.Dockerfile"}))
-        m_detectedTypes << "Docker";
-    if (hasAnyFile({"*.tf", "*.tfvars"}))
-        m_detectedTypes << "Terraform";
+    const auto [docker, terraform] = hasAnyFile({"Dockerfile", "Dockerfile.*", "*.Dockerfile"},
+                                                {"*.tf", "*.tfvars"});
+    if (docker) m_detectedTypes << "Docker";
+    if (terraform) m_detectedTypes << "Terraform";
     if (QDir(m_projectPath + "/.github/workflows").exists())
         m_detectedTypes << "GitHub Actions";
     // Kubernetes / K8s manifests — conservative: require both a telltale
@@ -474,7 +489,7 @@ void AuditDialog::addToolCheck(const QString &id, const QString &name,
 // ---------------------------------------------------------------------------
 
 QString AuditDialog::resolveProjectPath(const QString &maybeRelative) const {
-    return AuditEngine::resolveProjectPath(maybeRelative, m_projectPath);
+    return AuditEngine::resolveUnderCanonicalRoot(maybeRelative, m_canonicalProjectPath);
 }
 
 bool AuditDialog::lineIsCode(const QString &absPath, int line) {
@@ -727,7 +742,7 @@ bool AuditDialog::applyPathRules(Finding &f) const {
     }
     // ANTS-6894 — a folder git ignores (local tool copies, caches) is not
     // the project's code, whatever its name.
-    if (AuditEngine::inIgnoredDir(relFile, m_gitIgnoredDirs)) return false;
+    if (AuditEngine::inIgnoredDir(relFile, m_gitIgnoredDirs.get())) return false;
 
     for (const PathRule &rule : m_pathRules) {
         if (!rule.compiled.match(relFile).hasMatch()) continue;
@@ -783,13 +798,16 @@ bool AuditDialog::applyCachedBlame(Finding &f) const {
     if (QDir::isAbsolutePath(f.file) ||
         f.file.split(QLatin1Char('/')).contains(QStringLiteral("..")))
         return true;
-    const auto it =
-        m_blameCache.constFind(f.file + QLatin1Char(':') + QString::number(f.line));
+    const auto it = m_blameCache.constFind(blameKey(f.file, f.line));
     if (it == m_blameCache.constEnd()) return false;
     f.blameAuthor = it->author;
     f.blameDate   = it->date;
     f.blameSha    = it->sha;
     return true;
+}
+
+QString AuditDialog::blameKey(const QString &file, int line) {
+    return file + QLatin1Char(':') + QString::number(line);
 }
 
 // ANTS-5040 — one `git blame --line-porcelain` per file, a few at a time,
@@ -821,15 +839,18 @@ void AuditDialog::startQueuedBlame() {
         auto *git = new QProcess(this);
         git->setWorkingDirectory(m_projectPath);
         ++m_blameInFlight;
+        for (int line : std::as_const(lines)) m_blameInFlightLines.insert(blameKey(file, line));
         const quint64 generation = m_blameGeneration;
         auto done = [this, git, file, lines, generation](bool ok) {
             const QHash<int, BlameEntry> parsed =
                 ok ? GitBlame::parseLinePorcelain(git->readAllStandardOutput())
                    : QHash<int, BlameEntry>{};
-            if (generation == m_blameGeneration)   // ANTS-6982
-                for (int line : lines)
-                    m_blameCache.insert(file + QLatin1Char(':') + QString::number(line),
-                                        parsed.value(line));
+            for (int line : lines) {
+                const QString key = blameKey(file, line);
+                m_blameInFlightLines.remove(key);
+                if (generation == m_blameGeneration)   // ANTS-6982
+                    m_blameCache.insert(key, parsed.value(line));
+            }
             git->deleteLater();
             --m_blameInFlight;
             startQueuedBlame();
@@ -1174,11 +1195,24 @@ static bool pathSuffixMatches(const QString &a, const QString &b) {
         && longer.at(longer.size() - shorter.size() - 1) == QLatin1Char('/');
 }
 
+static QString fileNameOf(const QString &path) {
+    return path.mid(path.lastIndexOf(QLatin1Char('/')) + 1);
+}
+
+QHash<QString, QStringList> AuditDialog::indexByFileName(
+    const QHash<QString, QSet<int>> &recentLines) {
+    QHash<QString, QStringList> byName;
+    for (auto it = recentLines.constBegin(); it != recentLines.constEnd(); ++it)
+        byName[fileNameOf(it.key())].append(it.key());
+    return byName;
+}
+
 // ANTS-1257 v2 — INV-11 "Since baseline" predicate. Pure + static.
 bool AuditDialog::visibleSinceBaseline(
     const Finding &f,
     const QHash<QString, QSet<int>> &recentLines,
-    const QSet<QString> &baselineFingerprints) {
+    const QSet<QString> &baselineFingerprints,
+    const QHash<QString, QStringList> *byFileName) {
     // Baseline half: drop findings already present in the saved baseline.
     if (baselineFingerprints.contains(f.dedupKey)) return false;
     // Recent half: unfiled findings always pass; filed findings must sit on
@@ -1187,6 +1221,13 @@ bool AuditDialog::visibleSinceBaseline(
     if (f.file.isEmpty() || f.line <= 0) return true;
     const auto exact = recentLines.constFind(f.file);
     if (exact != recentLines.constEnd()) return exact->contains(f.line);
+    if (byFileName) {
+        // Paths that suffix-match end in the same file name.
+        for (const QString &key : byFileName->value(fileNameOf(f.file)))
+            if (pathSuffixMatches(f.file, key))
+                return recentLines.constFind(key)->contains(f.line);
+        return false;
+    }
     for (auto it = recentLines.constBegin(); it != recentLines.constEnd(); ++it)
         if (pathSuffixMatches(f.file, it.key()))
             return it->contains(f.line);
@@ -1196,7 +1237,13 @@ bool AuditDialog::visibleSinceBaseline(
 bool AuditDialog::passesSinceBaselineFilter(const Finding &f) const {
     if (!m_recentScopeError.isEmpty())
         return !m_baselineFingerprints.contains(f.dedupKey);
-    return visibleSinceBaseline(f, m_recentLines, m_baselineFingerprints);
+    return visibleSinceBaseline(f, m_recentLines, m_baselineFingerprints,
+                                &m_recentLinesByName);
+}
+
+void AuditDialog::setRecentLines(QHash<QString, QSet<int>> lines) {
+    m_recentLines = std::move(lines);
+    m_recentLinesByName = indexByFileName(m_recentLines);
 }
 
 bool AuditDialog::inBaselineView(const Finding &f) const {
@@ -1205,9 +1252,20 @@ bool AuditDialog::inBaselineView(const Finding &f) const {
              && m_baselineFingerprints.contains(f.dedupKey));
 }
 
+AuditDialog::FindingFilter AuditDialog::findingFilter(const Finding &f) const {
+    if (m_filterMemoOn) {
+        const auto it = m_filterMemo.constFind(&f);
+        if (it != m_filterMemo.constEnd()) return *it;
+    }
+    FindingFilter ff;
+    ff.suppressed = isSuppressed(f);
+    ff.shown = !ff.suppressed && inBaselineView(f);
+    if (m_filterMemoOn) m_filterMemo.insert(&f, ff);
+    return ff;
+}
+
 bool AuditDialog::isFindingVisible(const Finding &f) const {
-    if (isSuppressed(f)) return false;
-    if (!inBaselineView(f)) return false;
+    if (!findingFilter(f).shown) return false;
     if (!m_activeSeverities.contains(static_cast<int>(f.severity))) return false;
     if (m_textFilter.isEmpty()) return true;
     const QString hay = (f.file + " " + f.message + " " +
@@ -1223,19 +1281,28 @@ constexpr int kActionableConfidence = 70;
 
 // ANTS-1257 v2 — the visible findings that are actionable:
 // aiVerdict == TRUE_POSITIVE OR confidence >= kActionableConfidence.
-QList<Finding> AuditDialog::actionableFindings() const {
-    QList<Finding> out;
+void AuditDialog::forEachActionable(const std::function<void(const Finding &)> &visit) const {
     for (const auto &r : m_completedResults) {
         if (r.warning) continue;
         for (const Finding &f : r.findings) {
             if (!isFindingVisible(f)) continue;
-            const bool actionable =
-                f.aiVerdict == QStringLiteral("TRUE_POSITIVE")
-                || f.confidence >= kActionableConfidence;
-            if (actionable) out.append(f);
+            if (f.aiVerdict == QStringLiteral("TRUE_POSITIVE")
+                || f.confidence >= kActionableConfidence)
+                visit(f);
         }
     }
+}
+
+QList<Finding> AuditDialog::actionableFindings() const {
+    QList<Finding> out;
+    forEachActionable([&out](const Finding &f) { out.append(f); });
     return out;
+}
+
+int AuditDialog::actionableCount() const {
+    int n = 0;
+    forEachActionable([&n](const Finding &) { ++n; });
+    return n;
 }
 
 // ANTS-1257 v2 — fold orchestration. INV-14: allocateIds once, template
@@ -1276,7 +1343,7 @@ QString AuditDialog::foldBusyText() {
 
 void AuditDialog::refreshFoldRoadmapButton() {
     if (!m_foldRoadmapBtn) return;
-    const int n = actionableFindings().size();
+    const int n = actionableCount();
     m_foldRoadmapBtn->setEnabled(n > 0);
     m_foldRoadmapBtn->setText(n > 0
         ? QString("🌳 Fold actionable (%1)").arg(n)
@@ -2546,7 +2613,7 @@ void AuditDialog::requestRecentChangeSets(bool includeLines,
     m_recentScopeWaiters.append(std::move(then));
     if (!m_detectedTypes.contains("Git")) {
         m_recentFiles.clear();
-        m_recentLines.clear();
+        setRecentLines({});
         m_recentScopeError.clear();
         for (const auto &waiter : std::exchange(m_recentScopeWaiters, {})) waiter();
         return;
@@ -2556,7 +2623,7 @@ void AuditDialog::requestRecentChangeSets(bool includeLines,
 
     // While git runs, the recent filters stand down, as they do when it fails.
     m_recentFiles.clear();
-    m_recentLines.clear();
+    setRecentLines({});
     m_recentScopeError = QStringLiteral("reading git history");
     m_recentScopeInFlight = true;
     m_recentScopeInFlightLines = includeLines;
@@ -2575,7 +2642,7 @@ void AuditDialog::requestRecentChangeSets(bool includeLines,
         if (request != m_recentScopeRequest) return;   // a later request supersedes
         m_recentScopeInFlight = false;
         m_recentFiles = std::move(result->files);
-        m_recentLines = std::move(result->lines);
+        setRecentLines(std::move(result->lines));
         m_recentScopeError = std::move(result->error);
         for (const auto &waiter : std::exchange(m_recentScopeWaiters, {})) waiter();
     }, Qt::QueuedConnection);
@@ -2627,7 +2694,7 @@ void AuditDialog::runAudit() {
         return;
     }
     m_recentFiles.clear();
-    m_recentLines.clear();
+    setRecentLines({});
     m_recentScopeError.clear();
     startSelectedChecks();
 }
@@ -3112,9 +3179,16 @@ Finding AuditDialog::findingForKey(const QString &key) const {
 }
 
 void AuditDialog::renderResults() {
-    m_results->clear();
     m_findingIndexByKey.clear();
     enrichFindings();
+    // ANTS-7312 — each finding's suppression and baseline view, once per
+    // render. Keyed by address, so nothing below copies a finding.
+    m_filterMemo.clear();
+    m_filterMemoOn = true;
+    const auto memoOff = qScopeGuard([this] {
+        m_filterMemoOn = false;
+        m_filterMemo.clear();
+    });
 
     // ANTS-1111's corroboration shift is not applied here. This runs on
     // every filter keystroke and the shift is not idempotent, so ANTS-5041
@@ -3128,17 +3202,21 @@ void AuditDialog::renderResults() {
     }
 
     // Sort: highest severity first, then by category, then by name.
-    std::vector<CheckResult> sorted(m_completedResults.begin(), m_completedResults.end());
-    std::sort(sorted.begin(), sorted.end(), [](const CheckResult &a, const CheckResult &b) {
-        if (a.severity != b.severity) return a.severity > b.severity;
-        if (a.category != b.category) return a.category < b.category;
-        return a.checkName < b.checkName;
+    std::vector<const CheckResult *> sorted;
+    sorted.reserve(static_cast<size_t>(m_completedResults.size()));
+    for (const CheckResult &r : std::as_const(m_completedResults)) sorted.push_back(&r);
+    std::sort(sorted.begin(), sorted.end(), [](const CheckResult *a, const CheckResult *b) {
+        if (a->severity != b->severity) return a->severity > b->severity;
+        if (a->category != b->category) return a->category < b->category;
+        return a->checkName < b->checkName;
     });
 
     const SummaryCounts counts = countFindings();
     const auto checkCount = static_cast<qsizetype>(sorted.size());
-    m_results->append(summaryBannerHtml(counts, checkCount));
-    for (const auto &r : sorted) renderCheckSection(r);
+    // ANTS-7312 — one document write: each append parsed its HTML on its own.
+    QString html = summaryBannerHtml(counts, checkCount);
+    for (const CheckResult *r : sorted) html += checkSectionHtml(*r);
+    m_results->setHtml(html);
 
     auto *sb = m_results->verticalScrollBar();
     if (sb) sb->setValue(0);
@@ -3187,17 +3265,28 @@ void AuditDialog::enrichFindings() {
     // snippet reads are cached in m_fileLineCache). Skip when a finding
     // has no file:line — free-form findings don't benefit from enrichment.
     m_fileLineCache.clear();   // reset on every render — files may have changed
+    QHash<QString, QString> resolved;   // ANTS-7312 — each file once per render
     int enriched = 0;
     const int kSnippetBudget = 300;        // per-render cap (cheap but bounded)
     for (auto &r : m_completedResults) {
         for (Finding &f : r.findings) {
             if (f.file.isEmpty() || f.line <= 0) continue;
             if (enriched >= kSnippetBudget) break;
-            const QString abs = resolveProjectPath(f.file);
-            if (abs.isEmpty()) continue;  // traversal: skip enrichment entirely
-            if (f.snippet.isEmpty())
-                f.snippet = readSnippet(abs, f.line, 3, &f.snippetStart);
-            if (f.blameSha.isEmpty() && !applyCachedBlame(f))
+            // ANTS-7312 — only the snippet read needs the path; a filled
+            // snippet resolved on an earlier render. A file deleted since
+            // then gets one failed blame and an empty cache entry.
+            if (f.snippet.isEmpty()) {
+                auto abs = resolved.constFind(f.file);
+                if (abs == resolved.constEnd())
+                    abs = resolved.insert(f.file, resolveProjectPath(f.file));
+                if (abs->isEmpty()) continue;  // traversal: skip enrichment entirely
+                f.snippet = readSnippet(*abs, f.line, 3, &f.snippetStart);
+            }
+            // ANTS-7312 — a line a running job holds is not queued again. A
+            // job from before runAudit's generation bump still holds its
+            // lines; its finish clears them and re-renders, which queues them.
+            if (f.blameSha.isEmpty() && !applyCachedBlame(f)
+                && !m_blameInFlightLines.contains(blameKey(f.file, f.line)))
                 m_blameQueue[f.file].insert(f.line);   // ANTS-5040
             ++enriched;
         }
@@ -3221,8 +3310,9 @@ AuditDialog::SummaryCounts AuditDialog::countFindings() const {
     for (const auto &r : m_completedResults) {
         if (r.warning) continue;
         for (const Finding &f : r.findings) {
-            if (isSuppressed(f)) { ++c.suppressed; continue; }
-            if (!inBaselineView(f)) continue;
+            const FindingFilter ff = findingFilter(f);
+            if (ff.suppressed) { ++c.suppressed; continue; }
+            if (!ff.shown) continue;
             ++c.bySev[static_cast<int>(f.severity)];
             ++c.total;
             if (findingIsNew(f)) ++c.fresh;
@@ -3319,7 +3409,7 @@ QString AuditDialog::noiseFloorLineHtml(const SummaryCounts &c) const {
     for (const auto &r : m_completedResults) {
         if (r.warning) continue;
         for (const Finding &f : r.findings) {
-            if (isSuppressed(f)) continue;
+            if (findingFilter(f).suppressed) continue;
             if (f.aiVerdict == "FALSE_POSITIVE") ++aiFalsePositiveCount;
         }
     }
@@ -3365,11 +3455,11 @@ QString AuditDialog::noiseFloorLineHtml(const SummaryCounts &c) const {
      .arg(historySuffix);
 }
 
-void AuditDialog::renderCheckSection(const CheckResult &r) {
+QString AuditDialog::checkSectionHtml(const CheckResult &r) const {
     if (m_showNewOnly && m_hasBaseline
         && std::none_of(r.findings.cbegin(), r.findings.cend(),
                         [this](const Finding &f) { return findingIsNew(f); }))
-        return;
+        return QString();
     const bool clean = r.findings.isEmpty() && r.omittedCount == 0 && !r.warning;
     const QString color = r.warning ? "#E74856" : severityColor(r.severity);
 
@@ -3385,7 +3475,7 @@ void AuditDialog::renderCheckSection(const CheckResult &r) {
         : QString();
 
     // Header
-    m_results->append(QString(
+    QString html = QString(
         "<div style='margin-bottom:4px;'>"
         "<span style='color:%1; font-weight:bold;'>[%2] %3 — %4%5</span>%8"
         "<span style='color:#888; font-size:10px;'>  · %6 · %7</span>"
@@ -3397,18 +3487,14 @@ void AuditDialog::renderCheckSection(const CheckResult &r) {
           r.warning ? " (tool issue)" : "",  // timeout or failed start (ANTS-5084)
           r.category.toHtmlEscaped(),
           r.source,
-          corroSuffix));
+          corroSuffix);
 
-    if (r.warning) {
-        m_results->append(QString("<pre style='margin:2px 0 10px 10px; color:#c00;'>%1</pre>")
-                          .arg(r.output.toHtmlEscaped()));
-        return;
-    }
-    if (clean) {
-        m_results->append("<div style='margin:2px 0 10px 10px; color:#888;'>"
-                          "No issues found.</div>");
-        return;
-    }
+    if (r.warning)
+        return html + QString("<pre style='margin:2px 0 10px 10px; color:#c00;'>%1</pre>")
+                          .arg(r.output.toHtmlEscaped());
+    if (clean)
+        return html + "<div style='margin:2px 0 10px 10px; color:#888;'>"
+                      "No issues found.</div>";
 
     // Sorting: within a check, higher confidence first when m_sortByConfidence.
     // Filtering: respects active severity pills and the text filter input.
@@ -3432,9 +3518,9 @@ void AuditDialog::renderCheckSection(const CheckResult &r) {
         rows << QString("<span style='color:#FFA500;'>… and %1 more (capped at %2 per check)</span>")
                 .arg(r.omittedCount).arg(kMaxFindingsPerCheck);
     }
-    if (rows.isEmpty()) return;  // everything filtered out — hide the check
-    m_results->append("<div style='margin:0 0 10px 10px;'><div style='white-space:pre-wrap; margin:0;'>"
-                      + rows.join("<br>") + "</div></div>");
+    if (rows.isEmpty()) return html;  // everything filtered out — header only
+    return html + "<div style='margin:0 0 10px 10px;'><div style='white-space:pre-wrap; margin:0;'>"
+                + rows.join("<br>") + "</div></div>";
 }
 
 // One finding's row:

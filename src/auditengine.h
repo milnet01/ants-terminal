@@ -198,6 +198,10 @@ QString sourceForCheck(const QString &checkId);
 // resolver for the engine and AuditDialog::resolveProjectPath.
 QString resolveProjectPath(const QString &maybeRelative,
                            const QString &projectPath);
+// ANTS-7312 — resolveProjectPath for a caller holding the project root's
+// canonical path already, so the root is not resolved again per call.
+QString resolveUnderCanonicalRoot(const QString &maybeRelative,
+                                  const QString &canonProject);
 
 // Compute a stable 24-hex-char (96-bit) dedup key for a finding.
 // Promoted to the public header so a future synthetic-finding site

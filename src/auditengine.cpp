@@ -392,16 +392,21 @@ namespace {
 QString resolveProjectPath(const QString &maybeRelative,
                            const QString &projectPath) {
     if (maybeRelative.isEmpty() || projectPath.isEmpty()) return {};
+    return resolveUnderCanonicalRoot(maybeRelative,
+                                     QFileInfo(projectPath).canonicalFilePath());
+}
+
+QString resolveUnderCanonicalRoot(const QString &maybeRelative,
+                                  const QString &canonProject) {
+    if (maybeRelative.isEmpty() || canonProject.isEmpty()) return {};
     // Build the candidate absolute path without yet canonicalizing the
     // relative join — QFileInfo::canonicalFilePath follows symlinks and
     // resolves `..`, so we get a single-pass check of both traversal vectors.
     const QString candidate = QFileInfo(maybeRelative).isAbsolute()
         ? maybeRelative
-        : (projectPath + QStringLiteral("/") + maybeRelative);
+        : (canonProject + QStringLiteral("/") + maybeRelative);
     QString canonCandidate = QFileInfo(candidate).canonicalFilePath();   // non-const: returned by move
     if (canonCandidate.isEmpty()) return {};  // file doesn't exist
-    const QString canonProject = QFileInfo(projectPath).canonicalFilePath();
-    if (canonProject.isEmpty()) return {};
     // Require a path-segment boundary after the project root so that
     // sibling dirs sharing a prefix (e.g. /proj-foo vs /proj) don't escape.
     const QString anchored = canonProject.endsWith('/')
