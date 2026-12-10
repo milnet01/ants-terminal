@@ -147,6 +147,7 @@ If step 1 or 2 fails, nothing after it runs and the switch returns to off. The o
   1. Turn the switch on and start Claude in an Ants tab in fullscreen.
   2. Ask for an answer with a code block and click "Resume in new session".
   3. A new tab opens in the same folder, and Claude starts with the block as its first message.
+  4. Repeat with a block whose first line starts with `/` (a path). Record whether Claude takes it as a message or as a slash command; a slash command is a defect to file.
 
 ## 8. Reload
 

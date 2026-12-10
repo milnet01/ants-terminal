@@ -124291,6 +124291,10 @@ Worked together from the fix sections above; pushed as one batch.
   What Ants already has: the per-tab Claude transcript reader (the reply text), Kitty graphics display, and the remote-control new-tab and launch commands (src/remotecontrol_terminal.cpp: a new tab with a cwd and a command).
   The spec decides: Qt-native rendering or the Typst CLI with the add-on's templates; where pages draw (inline image placements or an overlay); how clicks map to targets; how it coexists with or replaces the add-on while both are installed; and the hot-reload statement (own process? stop/start control).
   Next step: write-spec, then review-contract before any code.
+  review-contract 2026-12-10: 2 loops, 11 findings fixed, 1 dismissed,
+  cap reached (calm); spec accepted
+  (docs/specs/ANTS-7912-claude-reply-pages-plugin.md); no deferred tail.
+  Next: build with write-code.
   **Layman:** Ants Terminal will show Claude's answers as neat formatted pages itself, like the Intelligent UI add-on does today, and add a button on each code block that starts a new Claude session with that text.
   Kind: feature.
   Source: user-request-2026-12-10.
