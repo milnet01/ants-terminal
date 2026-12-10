@@ -11,7 +11,7 @@
 The Intelligent UI add-on (`cc-intelligent-ui` 0.3.5, MIT, by razorback16) draws each Claude answer as rendered pages inside Claude Code. The user wants a "Resume in new session" button left of each code block's Copy button, as Hearth's HRTH-0174 has (Hearth `src/ui/Markdown.tsx` `PlainCode`).
 
 1. **The add-on has no place for another program's button.** Its code-block header is fixed in `render/md.typ` (`#show raw.where(block: true)`: language label, then Copy), and its click targets are a closed set in `hooks/lib/targets.ts` (`Target`: `web`, `file`, `command`, `code`).
-2. **A local patch would not last.** The add-on auto-updates from its author's marketplace and would overwrite it.
+2. **A local patch would not last.** The add-on updates from its author's marketplace and would overwrite it.
 3. **Ants cannot draw the pages itself.** The add-on knows which screen cells hold which answer because it runs inside Claude Code's renderer (its `ui.render` hook on `AssistantMessage`). Ants sees only the cells Claude Code prints and redraws, so it has no stable place to paint a page over. Placing a picture is already solved: Ants draws the add-on's kitty Unicode-placeholder pictures (`TerminalGrid::handleApc`, `src/kittyplaceholder.h`, ANTS-7203).
 4. **Nothing in Ants can start a Claude session on request from a plugin.** `MainWindow::newTabForRemote` opens a tab with a cwd and a command, but its only outside callers are the remote-control commands `launch` and `new-tab` (`RemoteControl::cmdLaunch`, `RemoteControl::cmdNewTab`). Remote control is off by default (`Config::remoteControlEnabled`, key `remote_control_enabled`), is read once per run (the function-static `remoteControlGate` in `src/mainwindow.cpp`), and grants far more than this button needs.
 
@@ -41,13 +41,14 @@ claude-plugins/ants-intelligent-ui/
 ```
 
 - **Not copied:** `outcomes/` (demo media), `site/` (the author's install site) and `.github/`. The README is rewritten, because the upstream one links into `outcomes/`.
+- **Renamed in the copy:** each `cc-intelligent-ui` and `razorback16` in the copied `hooks/`, `skills/`, `types/` and `tests/` (`grep -rnE 'cc-intelligent-ui|razorback16'`) becomes `ants-intelligent-ui` and `ants-terminal`. The copy then keeps its own cache folders, stored settings and skill name. The update check in `hooks/lib/updates.ts` reads this repository's `claude-plugins/ants-intelligent-ui/.claude-plugin/plugin.json` on `main`. `UPSTREAM.md` lists these files among those Ants changed.
 - **marketplace.json** lists the plugin with `"source": "./claude-plugins/ants-intelligent-ui"`.
 - **Install command:** `claude plugin marketplace add milnet01/ants-terminal --sparse .claude-plugin claude-plugins`. `--sparse` checks out only those two folders, not the whole Ants repo.
 - **Updates:** Claude Code updates a marketplace plugin only when `plugin.json`'s `version` changes. Every commit that changes the plugin folder bumps it.
 
 ### 3.2 The button, inside the plugin
 
-- **Template** (`render/md.typ`): the code-block header becomes language label, then "Resume in new session", then Copy. It takes a template input `resume` (bool). With `resume` false the header is byte-identical to upstream's. The probe marks the new button `mark("t", kind: "resume", …)` with the same `code` and `lang` fields as the copy mark. A live drawing (`no-marks`) has no header, and so no button, as today.
+- **Template** (`render/md.typ`): the code-block header becomes language label, then "Resume in new session", then Copy. It takes a template input `resume` (bool). With `resume` false the header is byte-identical to upstream's. The probe marks the new button `mark("t", kind: "resume", …)` with the same `code` and `lang` fields as the copy mark. `resume` joins the page key (`renderKey` in `hooks/lib/draw.tsx`), so pages drawn with and without the button are cached apart. A live drawing (`no-marks`) has no header, and so no button, as today.
 - **Targets** (`hooks/lib/targets.ts`): `Target` gains `{ kind: 'resume'; text: string; lang?: string }`, built from the new mark as the copy button's `code` target is.
 - **Which sessions show it:** `resume` is true only when `TERM_PROGRAM` is `AntsTerminal` (`kTermOverrides` in `src/ptyhandler.cpp`) and an Ants client binary is found (§ 3.3).
 - **Click** (`hooks/register.tsx`, beside the copy and open handling):
@@ -64,16 +65,16 @@ claude-plugins/ants-intelligent-ui/
 ants-terminal --claude-session <message-file> --remote-cwd <dir>
 ```
 
-- **Finding the binary:** the plugin uses `ANTS_TERMINAL_BIN` when set, else `ants-terminal` on `PATH`, else it sets `resume` false. Ants exports `ANTS_TERMINAL_BIN` (the absolute path of the running executable) into each new tab's environment, as it exports `TERM_PROGRAM_VERSION` (`buildChildEnvp` in `src/ptyhandler.cpp`).
-- **What it does:** it reads the file (a file over § 3.4's `message_too_large` cap refuses before connecting), connects to the session socket (§ 3.4), sends one request, prints the reply, and exits. It starts no GUI, as `--remote` does.
-- **Exit codes:** 0 the tab opened; 2 refused (the reply JSON is on stdout); 3 no listener (the switch is off, or Ants is not running).
+- **Finding the binary:** the plugin uses `ANTS_TERMINAL_BIN` when it names an executable file, else `ants-terminal` on `PATH`, else it sets `resume` false. Ants exports `ANTS_TERMINAL_BIN` (the absolute path of the running executable) into each new tab's environment through `buildChildEnvp` in `src/ptyhandler.cpp`. The Flatpak build leaves it out of its `flatpak-spawn --env=` arguments, because that path names a file inside the sandboxed build (§ 6).
+- **What it does:** it reads the file (a file over § 3.4's `message_too_large` cap refuses before connecting), connects to the session socket (§ 3.4), sends one request, prints the reply, and exits. It starts no GUI, as `--remote` does. A refusal the client makes itself (a file over the cap, or one it cannot read) prints a line of the reply's refusal shape, `message_too_large` for the cap.
+- **Exit codes:** 0 the tab opened; 2 refused, with the reply JSON on stdout; 3 no listener (the switch is off, or Ants is not running).
 
 ### 3.4 The listener, inside Ants
 
-New files `src/claudesessionrequest.{h,cpp}`, class `ClaudeSessionRequests`, owned by `MainWindow`.
+New files `src/claudesessionrequest.{h,cpp}`, class `ClaudeSessionRequests`, one per `MainWindow`. Each attaches to the socket path through `ants::LocalSocketHub` (ANTS-5144), as `RemoteControl` does: the process has one listener, the hub picks the window that opens the tab, and closing one window leaves the listener to the others.
 
 - **Socket:** `$XDG_RUNTIME_DIR/ants-terminal-session.sock`, else `/tmp/ants-<uid>/ants-terminal-session.sock`. The parent directory and checks follow remote control's ANTS-1365 rule (0700 directory, `lstat`-checked socket).
-- **Protocol:** one JSON line, `{"cmd":"claude-session","cwd":"<abs dir>","message":"<text>"}`. The reply is `{"ok":true,"tab":<index>}`, or `{"ok":false,"code":"<code>","error":"<text>"}`.
+- **Protocol:** one JSON line, `{"cmd":"claude-session","cwd":"<abs dir>","message":"<text>"}`. The reply is `{"ok":true,"tab":<index>}`, or `{"ok":false,"code":"<code>","error":"<text>"}`. A new tab whose shell did not start replies `shell_failed`, as remote control's `newTabReply` does.
 - **Accepted:** `cmd` exactly `claude-session`. Any other `cmd` refuses `unknown_cmd` and does nothing.
 - **Checks, in this order:**
   1. `bad_json`: the line does not parse.
@@ -84,9 +85,9 @@ New files `src/claudesessionrequest.{h,cpp}`, class `ClaudeSessionRequests`, own
   6. `busy`: a request was accepted under 1,000 ms ago, or 8 message files are still pending.
 - **On acceptance:**
   1. Write `message` to a new 0600 file in the socket's directory.
-  2. Call `MainWindow::newTabForRemote(cwd, line)`, where `line` is exactly `claude "$(cat -- '<path>')"` plus a newline. `<path>` is single-quoted with each `'` written as `'\''`. The message text never goes through the PTY; only this line does.
+  2. Call `MainWindow::newTabForRemote(cwd, line)`, where `line` is exactly `claude -- "$(cat -- '<path>')"` plus a newline. The `--` keeps a message starting with `-` from reading as an option. `<path>` is single-quoted with each `'` written as `'\''`. The message text never goes through the PTY; only this line does.
 - **Deleting the file:** when `ClaudeTabTracker` reports Claude running in that tab (the shell has already read the file by then), or 600 s after acceptance, or at Ants exit, whichever is first.
-- **Running:** the listener runs only while `claude.reply_pages_enabled` is true. Turning the switch on or off starts or stops it at once, with no relaunch.
+- **Running:** the listener runs only while `claude.reply_pages_enabled` is true. Turning the switch on or off starts or stops it at once, with no relaunch. Each window attaches or detaches when the key changes: on Settings Apply, and in `MainWindow::onConfigFileChanged` for the other windows. `LocalSocketHub::detach` keeps the server today, so the hub gains a release that closes the listener and removes the socket file when the last owner on the path detaches.
 
 ### 3.5 The Settings switch
 
@@ -115,7 +116,7 @@ If step 1 or 2 fails, nothing after it runs and the switch returns to off. The o
 - **INV-1** — The session socket exists only while `claude.reply_pages_enabled` is true, and turning the key on or off creates or removes it in a running Ants. *Test:* `tests/features/claude_session_request` toggles the key and checks the socket path each way. *Breaks when:* the listener starts at launch only (as remote control's does), or is not closed on off.
 - **INV-2** — A request failing any § 3.4 check gets that check's code and opens no tab. When several checks fail, the first in § 3.4's order wins. *Test:* `tests/features/claude_session_request` sends one fixture per code, plus one failing both `bad_cwd` and `message_too_large` (expects `bad_cwd`), and counts tabs before and after. *Breaks when:* a check is skipped, reordered, or runs after the tab opens.
 - **INV-3** — Any `cmd` other than `claude-session`, including the remote-control names `launch`, `new-tab` and `send-text`, refuses `unknown_cmd` and changes no tab. *Test:* `tests/features/claude_session_request` sends each name with otherwise valid fields. *Breaks when:* the listener reuses `RemoteControl`'s dispatch table.
-- **INV-4** — The bytes written to the new tab's PTY are exactly `claude "$(cat -- '<path>')"` and a newline. The message's bytes never appear in them, and the file holds the message byte for byte. *Test:* `tests/features/claude_session_request` with a message holding `'`, `"`, `$(touch x)`, a backtick, a tab and a newline, and a socket directory path holding `'`. It checks the PTY bytes against the expected line and `cmp`s the file. *Breaks when:* the message is typed into the shell, or the path is not quote-escaped.
+- **INV-4** — The bytes written to the new tab's PTY are exactly `claude -- "$(cat -- '<path>')"` and a newline. The message's bytes never appear in them, and the file holds the message byte for byte. *Test:* `tests/features/claude_session_request` with a message holding `'`, `"`, `$(touch x)`, a backtick, a tab and a newline, and a socket directory path holding `'`. It checks the PTY bytes against the expected line and `cmp`s the file. *Breaks when:* the message is typed into the shell, or the path is not quote-escaped.
 - **INV-5** — A message file is mode 0600, and is deleted on the first of: Claude seen in its tab, 600 s, Ants exit. *Test:* `tests/features/claude_session_request` reads the mode and drives each of the three with a fake clock and a fake tracker signal. *Breaks when:* the file is created with the umask's mode, or a deletion path is missing.
 - **INV-6** — The client exits 0, 2 or 3 as § 3.3 states, and refuses a file over 102,400 bytes without connecting. *Test:* `tests/features/claude_session_request` runs the built binary against a live listener, a refusing request, no listener, and a 102,401-byte file with no listener (expects 2, not 3). *Breaks when:* the size check runs after connecting.
 - **INV-7** — With `resume` false, `md.typ`'s output for a code block is identical to upstream 0.3.5's. With `resume` true, the header holds the new button left of Copy, and the probe reports one `resume` mark per `copy` mark with the same `code`. *Test:* the plugin's `tests/code-sh-test.sh`, extended: it compiles one fixture both ways, and compiles the same fixture with upstream 0.3.5's `md.typ` (kept as a test fixture) on the same machine; the false case's PNG equals upstream's byte for byte. *Breaks when:* the header changes for non-Ants sessions, or the marks disagree.
@@ -155,7 +156,7 @@ If step 1 or 2 fails, nothing after it runs and the switch returns to off. The o
 
 ## 9. Cross-doc impact
 
-- `README.md`: the Claude Code integration section describes the switch and credits razorback16.
+- `README.md`: the "Why use it with Claude Code" section describes the switch and credits razorback16.
 - `CHANGELOG.md`: one entry under `[Unreleased]`.
 - `docs/subsystems.md` and `.indie-review/partition.json`: the two new source files and the plugin folder.
 - `packaging/debian/copyright`: § 3.6.
