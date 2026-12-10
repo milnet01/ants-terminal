@@ -1,6 +1,7 @@
 // ANTS-1677 mainwindow piece 2/9 — the menu bar
 #include "mainwindow.h"
 #include "mainwindow_internal.h"
+#include "claudesessionrequest.h"  // ANTS-7912 — ReplyPagesSwitch
 #include "coloredtabbar.h"
 #include "tablistpanel.h"  // ANTS-5656 — sort-mode keys
 #include "mcporientation.h"  // ANTS-1897 — SessionStart hook installer.
@@ -944,6 +945,11 @@ void MainWindow::setupSettingsMenu() {
                 reapplyConfig();
                 showStatusMessage("Settings applied", 3000);
             });
+            // ANTS-7912 — the reply-pages switch (a child of this window, so
+            // it outlives the dialog) starts or stops the socket.
+            if (auto *sw = findChild<ReplyPagesSwitch *>(QString(), Qt::FindDirectChildrenOnly))
+                connect(sw, &ReplyPagesSwitch::finished, this,
+                        &MainWindow::syncClaudeSessionListener, Qt::UniqueConnection);
             connect(m_settingsDialog, &QDialog::finished, this, [this]() {
                 if (auto *t = focusedTerminal()) t->setFocus();
             });

@@ -13,8 +13,9 @@
 //
 //   runs,min_ms,median_ms
 //
-// ANTS_TERMINAL_BIN is baked in by CMake; the environment variable of the
-// same name overrides it.
+// ANTS_TERMINAL_BIN is baked in by CMake; ANTS_STARTUP_BENCH_BIN in the
+// environment overrides it. Not ANTS_TERMINAL_BIN: every Ants tab exports
+// that (ANTS-7912), so a run from an Ants tab would time the running Ants.
 
 #include <QCoreApplication>
 #include <QDir>
@@ -87,7 +88,7 @@ double launchOnce(const QString &bin) {
 
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
-    QString bin = qEnvironmentVariable("ANTS_TERMINAL_BIN");
+    QString bin = qEnvironmentVariable("ANTS_STARTUP_BENCH_BIN");
     if (bin.isEmpty()) bin = QStringLiteral(ANTS_TERMINAL_BIN);
 
     std::vector<double> ms;

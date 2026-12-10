@@ -1,5 +1,6 @@
 #include "settingsdialog.h"
 #include "auditengine.h"
+#include "claudesessionrequest.h"  // ANTS-7912 — ReplyPagesSwitch
 #include "claudesetup.h"      // ANTS-5558 — the hook installers
 #include "config.h"
 #include "configbackup.h"
@@ -221,6 +222,44 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
     layout->addRow("Claude Code:", m_installClaudeHooksBtn);
     layout->addRow(QString(), m_claudeHooksStatus);
     refreshClaudeHooksStatus();
+
+    // ANTS-7912 — Ants' copy of Intelligent UI, from this repository's Claude
+    // Code marketplace. On installs it and turns the original add-on off; off
+    // reverses both. The claude commands run in the background.
+    m_replyPagesCheck = new QCheckBox(
+        "Draw Claude's answers as pages (Ants copy of Intelligent UI)", tab);
+    m_replyPagesCheck->setToolTip(
+        "Installs Ants' copy of the Intelligent UI add-on for Claude Code, "
+        "which draws Claude's answers as formatted pages and gives each code "
+        "block a \"Resume in new session\" button. Turns the original add-on "
+        "off while it is on.");
+    m_replyPagesCheck->setChecked(m_config->claudeReplyPagesEnabled());
+    m_replyPagesStatus = new QLabel(tab);
+    m_replyPagesStatus->setWordWrap(true);
+    // The switch belongs to the window, so a run survives the dialog closing
+    // (a config change elsewhere rebuilds it); a reopened dialog finds it.
+    QObject *owner = parentWidget() ? static_cast<QObject *>(parentWidget()) : this;
+    m_replyPagesSwitch = owner->findChild<ReplyPagesSwitch *>(QString(), Qt::FindDirectChildrenOnly);
+    if (!m_replyPagesSwitch) m_replyPagesSwitch = new ReplyPagesSwitch(m_config, owner);
+    if (m_replyPagesSwitch->isRunning()) {
+        m_replyPagesCheck->setEnabled(false);
+        m_replyPagesStatus->setText("Working…");
+    }
+    connect(m_replyPagesCheck, &QCheckBox::toggled, this, [this](bool on) {
+        m_replyPagesCheck->setEnabled(false);
+        m_replyPagesStatus->setText(on ? "Turning on…" : "Turning off…");
+        if (on) m_replyPagesSwitch->turnOn();
+        else m_replyPagesSwitch->turnOff();
+    });
+    connect(m_replyPagesSwitch, &ReplyPagesSwitch::finished, this,
+            [this](bool on, const QString &status) {
+                const QSignalBlocker block(m_replyPagesCheck);
+                m_replyPagesCheck->setChecked(on);
+                m_replyPagesCheck->setEnabled(true);
+                m_replyPagesStatus->setText(status);
+            });
+    layout->addRow(QString(), m_replyPagesCheck);
+    layout->addRow(QString(), m_replyPagesStatus);
 
     // Claude Code `UserPromptSubmit` git-context hook (user ask 2026-04-24).
     // Independent of the status-bar hooks above — this one runs in the

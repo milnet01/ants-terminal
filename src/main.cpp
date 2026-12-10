@@ -2,6 +2,7 @@
 #include "antsversion.h"
 #include "appimagedesktop.h"
 #include "appimageenv.h"
+#include "claudesessionrequest.h"  // ANTS-7912 — --claude-session
 #include "claudeupdatewrapper.h"
 #include "remotecontrol.h"
 #include "terminalaccessible.h"  // ANTS-1078 — screen-reader factory
@@ -477,11 +478,24 @@ int main(int argc, char *argv[]) {
     parser.addOption(e2eOpt);
     const RemoteCli remoteCli;
     remoteCli.addTo(parser);
+    // ANTS-7912 — the client Ants' copy of Intelligent UI runs from a code
+    // block's Resume in new session button.
+    QCommandLineOption claudeSessionOpt("claude-session",
+        "Open a new tab in --remote-cwd (else this folder) and start Claude "
+        "with the file's text as its first message. Needs \"Draw Claude's "
+        "answers as pages\" on in Settings. Exit 0 opened, 2 refused, "
+        "3 nothing listening, 1 another failure.",
+        "file");
+    parser.addOption(claudeSessionOpt);
     parser.process(app);
 
     if (parser.isSet(newPluginOpt)) {
         return scaffoldPlugin(parser.value(newPluginOpt));
     }
+    if (parser.isSet(claudeSessionOpt))
+        return ClaudeSessionRequests::runClient(parser.value(claudeSessionOpt),
+                                                parser.value(remoteCli.cwdOpt),
+                                                ClaudeSessionRequests::socketPath());
     if (remoteCli.requested(parser)) return remoteCli.run(parser);
     bool quakeMode = parser.isSet(quakeOpt);
     const bool e2eMode = parser.isSet(e2eOpt);

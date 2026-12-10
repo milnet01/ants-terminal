@@ -1169,6 +1169,9 @@ add_library(ants_dialogs_lib STATIC
     # SettingsDialog.
     src/welcomedialog.cpp
     src/claudesetup.cpp
+    # ANTS-7912 — the session socket and the Settings switch of Ants' copy of
+    # Intelligent UI (claude-plugins/ants-intelligent-ui/).
+    src/claudesessionrequest.cpp
     # ANTS-5560 — the AppImage self-updater.
     src/selfupdate.cpp
     src/updatedialog.cpp
@@ -1819,6 +1822,16 @@ if(ANTS_TESTS)
         TIMEOUT 60
         SKIP_RETURN_CODE 77
         ENVIRONMENT "PREPUSH_HOOK=${CMAKE_CURRENT_SOURCE_DIR}/tools/local-ci.sh")
+
+    # ANTS-7912 — Ants' copy of Intelligent UI: the licence hash (INV-10),
+    # the template (INV-7) and the resume button (INV-8); see
+    # tests/features/plugin_ants_intelligent_ui/spec.md.
+    add_test(NAME plugin_ants_intelligent_ui
+             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/plugin_ants_intelligent_ui/test_plugin_ants_intelligent_ui.sh")
+    set_tests_properties(plugin_ants_intelligent_ui PROPERTIES
+        LABELS "plugin"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77)
 
     # ANTS-6631 — tools/check-shipped-coverage.sh's argument and path
     # quoting; see tests/features/shipped_coverage_args/spec.md.
@@ -2961,6 +2974,8 @@ if(ANTS_TESTS)
                 tests/features/mcp_tools_list_live/test_mcp_tools_list_live.cpp
                 # ANTS-5144 — one socket listener per path, shared by windows.
                 tests/features/shared_socket_listener/test_shared_socket_listener.cpp
+                # ANTS-7912 — the session socket and the reply-pages switch.
+                tests/features/claude_session_request/test_claude_session_request.cpp
                 # ANTS-7307 — inject-key reaches window shortcuts.
                 tests/features/remote_control_inject_key/test_remote_control_inject_key.cpp
                 # ANTS-4932 — ants-mcpd, run as a child process.
@@ -3813,6 +3828,8 @@ if(ANTS_TESTS)
                         # need a real MainWindow-equivalent, so these two
                         # rows drive a real ants-mcpd child.
                         tests/features/doc_lint_verb/test_doc_lint_verb.cpp
+                        # ANTS-7912 INV-6 — runs ants-terminal --claude-session.
+                        tests/features/claude_session_request/test_claude_session_request.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         ANTS_MCPD_BIN="$<TARGET_FILE:ants-mcpd>"
         ANTS_TERMINAL_BIN="$<TARGET_FILE:ants-terminal>")

@@ -40,6 +40,8 @@
 #include "claudeintegration.h"
 #include "claudestatuswidgets.h"
 #include "claudetabtracker.h"
+#include "claudesessionrequest.h"  // ANTS-7912
+#include "ptyhandler.h"            // ANTS-7912 — Pty::resolveShell
 #include "tablistpanel.h"      // ANTS-5645 — side tab list
 #include <QSplitter>
 #include "mcpprojection.h"   // ANTS-2085 — mcp::setTerseDefault
@@ -797,6 +799,25 @@ MainWindow::MainWindow(bool quakeMode, bool e2eMode, QWidget *parent)
     // ANTS-5144 — the listener is shared by every window and prefers a
     // visible one when it picks who serves a request.
     m_remoteControl->setWindowVisibleProbe([this] { return isVisible(); });
+    // ANTS-7912 — a Resume in new session click opens its tab here; the
+    // socket listens only while the Settings switch is on.
+    m_claudeSessionRequests = new ClaudeSessionRequests(
+        {[this](const QString &cwd, const QString &line, bool *started, pid_t *shellPid) {
+             const int idx = newTabForRemote(cwd, line, started);
+             auto *t = activeTerminalInTab(m_tabWidget->widget(idx));
+             *shellPid = t ? t->shellPid() : pid_t(0);
+             return idx;
+         },
+         [this] { return isVisible(); },
+         [this] { return Pty::resolveShell(m_config.shellCommand()); }},
+        this);
+    // Claude seen in a tab deletes the message file its shell has read.
+    connect(m_claudeTabTracker, &ClaudeTabTracker::shellStateChanged, this,
+            [this](pid_t pid) {
+                if (m_claudeTabTracker->shellState(pid).state != ClaudeState::NotRunning)
+                    ClaudeSessionRequests::noteClaudeRunning(pid);
+            });
+    syncClaudeSessionListener();
     // ANTS-3661 § 2.4 / ANTS-3688 — inject the verb vocabulary doc_symbols
     // excludes from its candidate harvest. Here rather than in the MCP
     // provider-setup function, because that runs from setupStatusBarChrome
@@ -2046,6 +2067,7 @@ bool MainWindow::event(QEvent *event) {
             // activated window.
             ants::LocalSocketHub::instance().noteActivated(m_claudeIntegration);
             ants::LocalSocketHub::instance().noteActivated(m_remoteControl);
+            ants::LocalSocketHub::instance().noteActivated(m_claudeSessionRequests);
         } else if (event->type() == QEvent::WindowDeactivate) {
             m_statusTimer->stop();
         }
@@ -3063,6 +3085,13 @@ void MainWindow::reapplyConfig() {
         m_claudeIntegration->setMcpEnabled(m_config.claudeMcpEnabled());
     if (!m_config.claudeMcpEnabled())
         ants::mcp_orientation::uninstall();
+
+    syncClaudeSessionListener();
+}
+
+void MainWindow::syncClaudeSessionListener() {
+    if (m_claudeSessionRequests)
+        m_claudeSessionRequests->setListening(m_config.claudeReplyPagesEnabled());
 }
 
 void MainWindow::onConfigFileChanged(const QString &path) {

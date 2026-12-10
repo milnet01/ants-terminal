@@ -23,6 +23,62 @@ Files: debian/*
 Copyright: 2026 Ants Terminal Contributors
 License: MIT
 
+Files: claude-plugins/ants-intelligent-ui/*
+Copyright: 2026 razorback16
+ 2026 Ants Terminal Contributors
+License: MIT
+Comment: Ants' copy of Intelligent UI
+ (https://github.com/razorback16/cc-intelligent-ui); see claude-plugins/ants-intelligent-ui/UPSTREAM.md.
+ The CELL_SH command in hooks/lib/host.ts is from show-your-work,
+ MIT, Copyright (c) 2026 Umer Ansari.
+
+Files: claude-plugins/ants-intelligent-ui/render/themes/*
+Copyright: 2015 - present Microsoft Corporation
+License: MIT
+
+Files: claude-plugins/ants-intelligent-ui/render/packages/preview/cmarker/*
+Copyright: 2023 Sabrina Jewson
+License: MIT
+
+Files: claude-plugins/ants-intelligent-ui/render/packages/preview/fletcher/*
+Copyright: 2023 Joseph Wilson
+License: MIT
+
+Files: claude-plugins/ants-intelligent-ui/render/packages/preview/mitex/*
+Copyright: Myriad-Dreamin, OrangeX4, Enter-tainer, Shichien
+License: Apache-2.0
+ On Debian systems, the full text is in /usr/share/common-licenses/Apache-2.0.
+
+Files: claude-plugins/ants-intelligent-ui/render/packages/preview/cetz/*
+ claude-plugins/ants-intelligent-ui/render/packages/preview/cetz-plot/*
+Copyright: Johannes Wolf, fenjalien
+License: LGPL-3.0+
+ On Debian systems, the full text is in /usr/share/common-licenses/LGPL-3.
+
+Files: claude-plugins/ants-intelligent-ui/render/packages/preview/oxifmt/1.0.0/*
+Copyright: 2024 PgBiel
+License: MIT or Apache-2.0
+ On Debian systems, the full text of the Apache licence is in
+ /usr/share/common-licenses/Apache-2.0.
+
+Files: claude-plugins/ants-intelligent-ui/render/packages/preview/oxifmt/0.2.1/*
+Copyright: 2023 Pg Biel
+License: MIT-0
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+
 License: MIT
  Permission is hereby granted, free of charge, to any person obtaining a copy
  of this software and associated documentation files (the "Software"), to deal

@@ -26,4 +26,5 @@ complete -c ants-terminal      -l remote-cwd     -r -a '(__fish_complete_directo
 complete -c ants-terminal      -l remote-command -x -d 'Command for new-tab or launch to run'
 complete -c ants-terminal      -l remote-title   -x -d 'Title for set-title'
 complete -c ants-terminal      -l remote-lines   -x -d 'Trailing lines for get-text'
+complete -c ants-terminal      -l claude-session -r -F -d 'Open a new tab running Claude with this file as its first message'
 complete -c ants-terminal      -l remote-json    -x -d 'Send a raw JSON command object'

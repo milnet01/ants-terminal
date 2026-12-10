@@ -144,6 +144,21 @@ void LocalSocketHub::detach(const QString &path, QObject *owner) {
     });
 }
 
+void LocalSocketHub::release(const QString &path, QObject *owner) {
+    detach(path, owner);
+    const auto it = m_paths.find(path);
+    if (it == m_paths.end()) return;
+    const bool owned = std::any_of(it->owners.cbegin(), it->owners.cend(),
+                                   [](const Owner &o) { return !o.obj.isNull(); });
+    if (owned) return;
+    QLocalServer *server = it->server;
+    m_paths.erase(it);
+    if (!server) return;
+    // close() stops listening and unlinks the socket file.
+    server->close();
+    server->deleteLater();
+}
+
 void LocalSocketHub::deliverHookEvent(const QString &path,
                                       const QJsonObject &event) {
     const auto it = m_paths.constFind(path);

@@ -27,6 +27,7 @@ _ants-terminal() {
         '--remote-command[Command for new-tab or launch to run]:command:'
         '--remote-title[Title for set-title]:title:'
         '--remote-lines[Trailing lines for get-text]:lines:'
+        '--claude-session[Open a new tab running Claude with this file as its first message]:file:_files'
         '--remote-json[Send a raw JSON command object]:json:'
     )
     _arguments -s -S $args

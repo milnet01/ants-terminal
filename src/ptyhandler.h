@@ -20,6 +20,9 @@ public:
 
     bool start(const QString &shell = QString(), const QString &workDir = QString(),
                int rows = 24, int cols = 80);
+    // The shell start() runs for `shell`: it, else $SHELL, else the passwd
+    // entry, else /bin/bash.
+    static QString resolveShell(const QString &shell);
     // ANTS-4456 — read on the GUI thread (TerminalWidget::ptyChildPid),
     // written on this object's own worker thread. See the member.
     pid_t childPid() const { return m_childPid.load(std::memory_order_relaxed); }

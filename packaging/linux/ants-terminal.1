@@ -157,6 +157,18 @@ Send a raw JSON command object (it must carry a string
 .B cmd
 field) to the remote-control socket and print the reply. Exit status 0 on
 success, 2 when the command is refused, 1 on a connection error.
+.TP
+.BI \-\-claude\-session " FILE"
+Ask the running instance to open a new tab and start Claude Code there with
+the text of
+.I FILE
+as its first message. The tab opens in the
+.B \-\-remote\-cwd
+folder, else the current one. Ants' copy of Intelligent UI sends this for its
+"Resume in new session" button; the instance listens only while
+"Draw Claude's answers as pages" is on in Settings. Exit status 0 when the tab
+opened, 2 when the request is refused, 3 when nothing listens, 1 on another
+error.
 .SH ENVIRONMENT
 .TP
 .B SHELL

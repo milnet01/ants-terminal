@@ -17,6 +17,7 @@
 #include <QMap>
 
 class Config;
+class ReplyPagesSwitch;
 
 class SettingsDialog : public QDialog {
     Q_OBJECT
@@ -94,6 +95,10 @@ private:
     QSpinBox *m_notificationTimeout = nullptr;    // status-bar toast timeout
     QPushButton *m_installClaudeHooksBtn = nullptr;
     QLabel *m_claudeHooksStatus = nullptr;
+    // ANTS-7912 — the reply-pages switch, its status line and its runner.
+    QCheckBox *m_replyPagesCheck = nullptr;
+    QLabel *m_replyPagesStatus = nullptr;
+    ReplyPagesSwitch *m_replyPagesSwitch = nullptr;
     QPushButton *m_installClaudeGitContextBtn = nullptr;
     QLabel *m_claudeGitContextStatus = nullptr;
     QPushButton *m_installHookPackBtn = nullptr;  // ANTS-6708

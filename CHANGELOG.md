@@ -14,6 +14,16 @@ for security-relevant changes.
 
 ### Added
 
+- **Claude's answers as pages, with a Resume in new session button.** (ANTS-7912)
+  A new switch in Settings → General, *Draw Claude's answers as pages*,
+  installs Ants' copy of the Intelligent UI add-on by razorback16 from this
+  repository's Claude Code marketplace. While it is on, the original add-on
+  is off. Each code block in an answer gets a **Resume in new session**
+  button that opens a new tab in the same folder and starts Claude there
+  with the block as its first message. Turning the switch on or off takes
+  effect in running Ants windows at once; running Claude sessions pick it up
+  after `/reload-plugins`.
+
 - **Record many dismissed review findings in one call.** (ANTS-7801)
   `audit_falsepos_log` takes an `entries[]` list, so a review that
   dismisses many findings records them in one call instead of one call

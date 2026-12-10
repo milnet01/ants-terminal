@@ -39,7 +39,7 @@ _ants_terminal()
             mapfile -t COMPREPLY < <(compgen -d -- "${cur}")
             return 0
             ;;
-        --remote-socket)
+        --remote-socket|--claude-session)
             compopt -o filenames 2>/dev/null
             mapfile -t COMPREPLY < <(compgen -f -- "${cur}")
             return 0
@@ -49,7 +49,7 @@ _ants_terminal()
     local opts="-h --help -v --version --quake --dropdown --new-plugin
         --export-roadmaps --import-roadmap --e2e --remote --remote-socket --remote-tab
         --remote-text --remote-cwd --remote-command --remote-title
-        --remote-lines --remote-json"
+        --remote-lines --remote-json --claude-session"
     mapfile -t COMPREPLY < <(compgen -W "${opts}" -- "${cur}")
     return 0
 }

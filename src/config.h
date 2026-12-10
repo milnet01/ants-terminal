@@ -236,6 +236,14 @@ public:
     // per-call compact:true (an explicit per-call compact:false still wins).
     bool claudeMcpTerseResponses() const;
     void setClaudeMcpTerseResponses(bool enabled);
+    // ANTS-7912 — claude.reply_pages_enabled (default false): Ants' copy of
+    // Intelligent UI is on, and the session socket listens.
+    // claude.reply_pages_disabled_upstream: that switch turned the original
+    // add-on off, so turning it off turns the original back on.
+    bool claudeReplyPagesEnabled() const;
+    void setClaudeReplyPagesEnabled(bool enabled);
+    bool claudeReplyPagesDisabledUpstream() const;
+    void setClaudeReplyPagesDisabledUpstream(bool disabled);
 
     // ANTS-3550 — advisory-hint "already-taught" latch. Default true: the
     // per-call next_call_hint / leaner_call_hint nudges are emitted once per

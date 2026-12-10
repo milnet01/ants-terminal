@@ -37,6 +37,7 @@ class ClaudeIntegration;
 #include "tokenusageengine.h"   // ANTS-5311 — PeerUsage in tokenSavingsSummary()
 #include "updatedialog.h"       // ANTS-5560 — UpdateDialog::Release member
 class ClaudeTabTracker;
+class ClaudeSessionRequests;
 class ClaudeBgTaskTracker;
 class ClaudeStatusBarController;
 class ColoredTabBar;
@@ -788,6 +789,9 @@ private:
     // Re-applies every live setting; the Settings dialog's Apply and
     // onConfigFileChanged both call it (ANTS-6173).
     void reapplyConfig();
+    // ANTS-7912 — attach this window to the session socket while
+    // claude.reply_pages_enabled is on, else let go of it.
+    void syncClaudeSessionListener();
     // Re-entrancy guard for onConfigFileChanged. Set true on entry, cleared
     // by a deferred singleShot that fires after Qt's event loop has had a
     // chance to drain any inotify events queued by save() calls inside the
@@ -836,6 +840,9 @@ private:
     // Remote-control JSON-over-Unix-socket server. Non-owning
     // pointer — MainWindow owns it via QObject parent/child tree.
     RemoteControl *m_remoteControl = nullptr;
+    // ANTS-7912 — the session socket, listening while
+    // claude.reply_pages_enabled is on (syncClaudeSessionListener).
+    ClaudeSessionRequests *m_claudeSessionRequests = nullptr;
     // ANTS-4932 § 2.4 — answers the project-scoped verbs' host reads
     // (focused-tab fallback, tab match). Built before m_remoteControl,
     // which holds it non-owning.

@@ -119,6 +119,13 @@ a running total of what the tools have saved you this session.
   sections you had open in each project.
 - **See what Claude left running** — a **Background Tasks** button in the
   bottom bar lists the commands Claude started in the background.
+- **Read Claude's answers as pages** — turn on *Draw Claude's answers as
+  pages* in Settings → General. Claude's answers then show as formatted
+  pages, with tables, maths and drawings. Each code block gets a **Resume in
+  new session** button that opens a new tab with a fresh Claude working on
+  that block. The drawing is Ants' copy of
+  [Intelligent UI](https://github.com/razorback16/cc-intelligent-ui) by
+  razorback16; see [its folder](claude-plugins/ants-intelligent-ui/).
 
 > Power users: the tools are [Model Context Protocol](https://modelcontextprotocol.io)
 > tools in the `mcp__ants__*` namespace. An optional extra set of Claude Code

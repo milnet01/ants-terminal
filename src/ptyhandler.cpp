@@ -4,6 +4,8 @@
 #include "debuglog.h"
 #include "secretredact.h"
 
+#include <QCoreApplication>
+#include <QFile>
 #include <QStandardPaths>
 #include <QTimer>
 
@@ -66,17 +68,6 @@ bool sameKey(const char *entry, const char *assignment) {
     }
 }
 
-// The caller's choice, else $SHELL, else the passwd entry, else /bin/bash.
-QString resolveShell(const QString &shell) {
-    if (!shell.isEmpty()) return shell;
-    const char *envShell = ::getenv("SHELL");
-    if (envShell && envShell[0] != '\0') return QString::fromLocal8Bit(envShell);
-    struct passwd *pw = ::getpwuid(::getuid());
-    if (pw && pw->pw_shell && pw->pw_shell[0] != '\0')
-        return QString::fromLocal8Bit(pw->pw_shell);
-    return QStringLiteral("/bin/bash");
-}
-
 struct winsize makeWinsize(int rows, int cols, int xpixel = 0, int ypixel = 0) {
     struct winsize ws = {};
     ws.ws_row = static_cast<unsigned short>(rows);
@@ -121,7 +112,7 @@ std::vector<const char *> buildChildEnvp(const char *termProgramVersion,
 // thread held. So every buffer the child reads — argv, envp, paths — is built
 // here, in the parent, and the child reads them through fork's copy-on-write
 // until exec replaces it. Built in place and never copied: childEnvp points
-// into termProgramVerArg and claudeWrapperEnv.
+// into termProgramVerArg and extraEnv.
 struct ChildLaunch {
     ChildLaunch(const QString &shellPath, const QString &workDir);
     ChildLaunch(const ChildLaunch &) = delete;
@@ -137,8 +128,9 @@ struct ChildLaunch {
     // One buffer for both launches: flatpak-spawn takes it whole, the
     // native envp from kEnvFlagLen on.
     char termProgramVerArg[128] = {};
-    // ANTS-7844 — the claude update wrapper's PATH entry and bash function.
-    QList<QByteArray> claudeWrapperEnv;
+    // ANTS-7844 — the claude update wrapper's PATH entry and bash function;
+    // ANTS-7912 — ANTS_TERMINAL_BIN.
+    QList<QByteArray> extraEnv;
     std::vector<const char *> childEnvp;
     QByteArray shellBytes;
     QByteArray workDirBytes;
@@ -180,8 +172,19 @@ ChildLaunch::ChildLaunch(const QString &shellPath, const QString &workDir) {
                      "--env=TERM_PROGRAM_VERSION=%s", ANTS_VERSION);
     // ANTS-1135 — the child's envp, built here rather than by setenv() in
     // the child, because setenv can realloc `environ`.
-    claudeWrapperEnv = ClaudeUpdateWrapper::tabEnv();
-    childEnvp = buildChildEnvp(termProgramVerArg + kEnvFlagLen, claudeWrapperEnv);
+    extraEnv = ClaudeUpdateWrapper::tabEnv();
+    // ANTS-7912 — the running executable, so Ants' copy of Intelligent UI
+    // can run its client. Under an AppImage, the image itself: AppRun sets up
+    // the bundled libraries the inner binary needs. Not under Flatpak: the
+    // path is inside the sandbox, and only the --env= arguments reach the
+    // host shell anyway.
+    if (!inFlatpak && QCoreApplication::instance()) {
+        const QByteArray appImage = qgetenv("APPIMAGE");
+        extraEnv.append("ANTS_TERMINAL_BIN=" +
+                        (appImage.startsWith('/') ? appImage
+                             : QFile::encodeName(QCoreApplication::applicationFilePath())));
+    }
+    childEnvp = buildChildEnvp(termProgramVerArg + kEnvFlagLen, extraEnv);
 
     // ANTS-1135 follow-up (indie-review-2026-05-21): toLocal8Bit()
     // heap-allocates, which is NOT on POSIX's async-signal-safe list, so the
@@ -396,8 +399,18 @@ Pty::~Pty() {
     }
 }
 
+QString Pty::resolveShell(const QString &shell) {
+    if (!shell.isEmpty()) return shell;
+    const char *envShell = ::getenv("SHELL");
+    if (envShell && envShell[0] != '\0') return QString::fromLocal8Bit(envShell);
+    struct passwd *pw = ::getpwuid(::getuid());
+    if (pw && pw->pw_shell && pw->pw_shell[0] != '\0')
+        return QString::fromLocal8Bit(pw->pw_shell);
+    return QStringLiteral("/bin/bash");
+}
+
 bool Pty::start(const QString &shell, const QString &workDir, int rows, int cols) {
-    const QString shellPath = resolveShell(shell);
+    const QString shellPath = Pty::resolveShell(shell);
     struct winsize ws = makeWinsize(rows, cols);
     const ChildLaunch launch(shellPath, workDir);
 

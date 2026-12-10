@@ -1,0 +1,16 @@
+{
+  "name": "ants-terminal",
+  "owner": {
+    "name": "Ants Terminal",
+    "url": "https://github.com/milnet01/ants-terminal"
+  },
+  "metadata": {
+    "description": "Claude Code plugins published by Ants Terminal"
+  },
+  "plugins": [
+    {
+      "name": "ants-intelligent-ui",
+      "source": "./claude-plugins/ants-intelligent-ui"
+    }
+  ]
+}

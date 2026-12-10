@@ -591,7 +591,9 @@ worry about.
 
 ## Distribution
 
-Today there is **no plugin marketplace**. Distribute plugins as:
+Claude Code plugins are separate from these Lua plugins: this repository's
+Claude Code marketplace (`.claude-plugin/marketplace.json`) serves them.
+For Ants Lua plugins there is **no plugin marketplace**. Distribute them as:
 
 - Git repositories with `init.lua` + `manifest.json` at root. Users
   clone into `~/.config/ants-terminal/plugins/<name>/`.

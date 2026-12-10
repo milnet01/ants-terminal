@@ -65,6 +65,10 @@ public:
     // Stop serving `owner` on `path`. The server stays: other owners may
     // still be attached.
     void detach(const QString &path, QObject *owner);
+    // ANTS-7912 — detach, and when no owner is left on `path`, stop
+    // listening and remove the socket file. For a listener its owners turn
+    // off while the process runs; detach() keeps the server for the rest.
+    void release(const QString &path, QObject *owner);
 
     // Run `onHookEvent` for exactly one owner on `path` (§ 2.4).
     void deliverHookEvent(const QString &path, const QJsonObject &event);

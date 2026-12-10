@@ -65,9 +65,9 @@ claude-plugins/ants-intelligent-ui/
 ants-terminal --claude-session <message-file> --remote-cwd <dir>
 ```
 
-- **Finding the binary:** the plugin sets `resume` true only when `ANTS_TERMINAL_BIN` names an executable file, and runs that file. Ants exports `ANTS_TERMINAL_BIN` (the absolute path of the running executable) into each new tab's environment through `buildChildEnvp` in `src/ptyhandler.cpp`. The Flatpak build leaves it out of its `flatpak-spawn --env=` arguments, because that path names a file inside the sandboxed build (§ 6).
+- **Finding the binary:** the plugin sets `resume` true only when `ANTS_TERMINAL_BIN` names an executable file, and runs that file. Ants exports `ANTS_TERMINAL_BIN` (the absolute path of the running executable, or under an AppImage the image named by `$APPIMAGE`, whose `AppRun` sets up the bundled libraries) into each new tab's environment through `buildChildEnvp` in `src/ptyhandler.cpp`. The Flatpak build leaves it out of its `flatpak-spawn --env=` arguments, because that path names a file inside the sandboxed build (§ 6).
 - **What it does:** it reads the file (a file over § 3.4's `message_too_large` cap refuses before connecting), connects to the session socket (§ 3.4), sends one request, prints the reply, and exits. It starts no GUI, as `--remote` does. A refusal the client makes itself (a file over the cap, or one it cannot read) prints a line of the reply's refusal shape, `message_too_large` for the cap.
-- **Exit codes:** 0 the tab opened; 2 refused, with the reply JSON on stdout; 3 no listener (the switch is off, or Ants is not running).
+- **Exit codes:** 0 the tab opened; 2 refused, with the reply JSON on stdout; 3 no listener (the switch is off, or Ants is not running); 1 any other failure (the listener runs as another user, or sends no reply within 10 s).
 
 ### 3.4 The listener, inside Ants
 
@@ -81,7 +81,7 @@ New files `src/claudesessionrequest.{h,cpp}`, class `ClaudeSessionRequests`, one
   2. `bad_cwd`: `cwd` is not an absolute path to an existing directory.
   3. `empty_message`: `message` is empty.
   4. `message_too_large`: `message` is over 102,400 UTF-8 bytes. Claude receives the message as one argument, and Linux caps one argument at 128 KiB (`MAX_ARG_STRLEN`).
-  5. `unsupported_shell`: the tab shell (`resolveShell` in `src/ptyhandler.cpp`) has a basename other than `bash`, `zsh`, `sh`, `dash`, `ksh`, `mksh` or `fish`.
+  5. `unsupported_shell`: the tab shell (`resolveShell` in `src/ptyhandler.cpp`) has a basename other than `bash`, `zsh`, `sh`, `dash`, `ksh`, `mksh` or `fish`; or it is `fish` and the socket path holds a `\`, which fish reads as an escape inside single quotes.
   6. `busy`: a request was accepted under 1,000 ms ago, or 8 message files are still pending.
 - **On acceptance:**
   1. Write `message` to a new 0600 file in the socket's directory.
@@ -101,7 +101,7 @@ A row in the Claude Code part of `SettingsDialog` (next to "Install Claude Code 
 
 If step 1 or 2 fails, nothing after it runs and the switch returns to off. The original add-on is never turned off before the copy is installed, so a failure never leaves the user with neither. If step 3 fails, the status line says that both may draw each answer.
 
-**Turning it off:** disable `ants-intelligent-ui@ants-terminal`. Re-enable `cc-intelligent-ui@razorback16` only if `claude.reply_pages_disabled_upstream` is true, then clear it. Stop the listener and set `claude.reply_pages_enabled` to false.
+**Turning it off:** disable `ants-intelligent-ui@ants-terminal`. If that fails, stop there: the switch stays on and nothing else changes, because re-enabling the original would make both draw. Re-enable `cc-intelligent-ui@razorback16` only if `claude.reply_pages_disabled_upstream` is true, then clear it. Stop the listener and set `claude.reply_pages_enabled` to false.
 
 **Status line:** the last command's result, plus the reminder "Running Claude sessions change after /reload-plugins or a restart."
 
@@ -142,7 +142,7 @@ If step 1 or 2 fails, nothing after it runs and the switch returns to off. The o
 ## 7. Tests
 
 - **Feature test:** `tests/features/claude_session_request/`. Covers INV-1 to INV-6 and INV-9. Label `features;fast`. Each test is first run red against source without the behaviour.
-- **Plugin tests** (INV-7, INV-8, INV-10): the copied suite in `claude-plugins/ants-intelligent-ui/tests/`, run with `claude plugin test claude-plugins/ants-intelligent-ui` and `sh tests/code-sh-test.sh`. A ctest entry, `plugin_ants_intelligent_ui` (label `plugin`), runs both and skips when `claude` or `typst` is missing. Its INV-10 hash check needs neither and always runs.
+- **Plugin tests** (INV-7, INV-8, INV-10): a ctest entry, `plugin_ants_intelligent_ui` (label `plugin`), runs `sh tests/code-sh-test.sh` (INV-7) and `claude plugin test` on a copy of the plugin holding only `tests/resume.test.ts` (INV-8). It skips them when `claude` or `typst` is missing. Its INV-10 hash check needs neither and always runs. The rest of the copied suite in `claude-plugins/ants-intelligent-ui/tests/` is a manual check after an upstream merge: on Linux some of upstream's own tests fail, so `UPSTREAM.md` records the baseline to compare against.
 - **Manual check:**
   1. Turn the switch on and start Claude in an Ants tab in fullscreen.
   2. Ask for an answer with a code block and click "Resume in new session".

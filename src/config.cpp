@@ -796,6 +796,24 @@ void Config::setClaudeMcpTerseResponses(bool enabled) {
     save();
 }
 
+bool Config::claudeReplyPagesEnabled() const {
+    return m_data.value("claude.reply_pages_enabled").toBool(false);
+}
+
+void Config::setClaudeReplyPagesEnabled(bool enabled) {
+    if (!storeIfChanged("claude.reply_pages_enabled", enabled)) return;
+    save();
+}
+
+bool Config::claudeReplyPagesDisabledUpstream() const {
+    return m_data.value("claude.reply_pages_disabled_upstream").toBool(false);
+}
+
+void Config::setClaudeReplyPagesDisabledUpstream(bool disabled) {
+    if (!storeIfChanged("claude.reply_pages_disabled_upstream", disabled)) return;
+    save();
+}
+
 // ANTS-3550 — the advisory-hint "already-taught" latch (next_call_hint /
 // leaner_call_hint emitted once per process, then suppressed). Default TRUE:
 // token-saving on out of the box. Getter-only: mainwindow publishes it to the

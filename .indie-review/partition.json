@@ -639,6 +639,8 @@
         "src/antshelper.cpp",
         "src/antshelper.h",
         "src/antshelpermain.cpp",
+        "src/claudesessionrequest.cpp",
+        "src/claudesessionrequest.h",
         "src/claudesetup.cpp",
         "src/claudesetup.h",
         "src/diffviewer.cpp",
@@ -707,6 +709,26 @@
         ".github/workflows/ci.yml",
         ".github/workflows/release-audit.yml",
         ".github/workflows/release.yml"
+      ]
+    },
+    {
+      "name": "claude-plugin-iui",
+      "summary": "Ants' copy of the Intelligent UI Claude Code plugin: the files Ants changed or added for the Resume in new session button (the rest is upstream's; see its UPSTREAM.md).",
+      "sourcePaths": [
+        ".claude-plugin/marketplace.json",
+        "claude-plugins/ants-intelligent-ui/.claude-plugin/plugin.json",
+        "claude-plugins/ants-intelligent-ui/hooks/lib/answer.ts",
+        "claude-plugins/ants-intelligent-ui/hooks/lib/api.ts",
+        "claude-plugins/ants-intelligent-ui/hooks/lib/copy.ts",
+        "claude-plugins/ants-intelligent-ui/hooks/lib/draw.tsx",
+        "claude-plugins/ants-intelligent-ui/hooks/lib/env.ts",
+        "claude-plugins/ants-intelligent-ui/hooks/lib/resume.ts",
+        "claude-plugins/ants-intelligent-ui/hooks/lib/state.ts",
+        "claude-plugins/ants-intelligent-ui/hooks/lib/targets.ts",
+        "claude-plugins/ants-intelligent-ui/hooks/lib/typst.ts",
+        "claude-plugins/ants-intelligent-ui/hooks/lib/updates.ts",
+        "claude-plugins/ants-intelligent-ui/hooks/register.tsx",
+        "claude-plugins/ants-intelligent-ui/render/md.typ"
       ]
     }
   ]
