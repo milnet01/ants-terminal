@@ -78,6 +78,11 @@ for security-relevant changes.
 
 ### Changed
 
+- **Audit results show faster: the page is built in one step, and "Since baseline" finds changed files by name** (ANTS-7312)
+  A re-render of 3,000 findings with "Since baseline" on takes about 14 ms
+  instead of about 200 ms. Opening the Audit dialog no longer waits on a
+  `stat` process or on git, and finding rows get their intended indent.
+
 - **Copying a large selection is faster.** (ANTS-7311)
   Copying text, drawing the screen and answering screen-reader questions
   now look up each screen line once instead of once per character.
