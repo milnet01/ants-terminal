@@ -113,9 +113,10 @@ copy; existing call-sites may adopt it later).
 each line from `cellAtGlobal(gl, c).codepoint` (treating `0` as space)
 plus any `combiningAt(gl, c)` marks — the same per-cell composition
 `selectedText()` already uses (`terminalwidget.cpp:3600-3618`).
-`cellAtGlobal` is the single source of truth across the scrollback/screen
-seam (it already resolves scrollback, frozen-snapshot, and live-screen
-ranges), so no special seam handling is needed. Each line then has its
+`globalRow`, which `cellAtGlobal` and `combiningAt` call, is the single
+source of truth across the scrollback/screen seam (it resolves scrollback,
+frozen-snapshot, and live-screen ranges), so no special seam handling is
+needed. Each line then has its
 trailing **blank cells** trimmed and trailing all-blank lines dropped
 (so an all-blank viewport yields `""`), using the § 2.6 blank-cell
 predicate — codepoint-and-combining aware, deliberately distinct from

@@ -1192,10 +1192,11 @@ void TerminalWidget::paintRow(QPainter &p, const PaintFrame &f, int vr) {
             p.setCompositionMode(QPainter::CompositionMode_SourceOver);
     };
 
+    const GlobalRow lineCells = globalRow(globalLine);   // ANTS-7311 — once per row
     for (int col = 0; col < f.cols; ++col) {
         int px_x = m_padding + col * m_cellWidth;
 
-        const Cell &c = cellAtGlobal(globalLine, col);
+        const Cell &c = lineCells.cell(col);
         QColor fg = c.attrs.fg;
         QColor bg = c.attrs.bg;
         if (c.attrs.inverse) std::swap(fg, bg);
@@ -1301,7 +1302,7 @@ void TerminalWidget::paintRow(QPainter &p, const PaintFrame &f, int vr) {
             leftPlaceholder = kittyph::resolve(
                 leftPlaceholder, c.attrs.fg.isValid(), c.attrs.fg.rgba(),
                 c.attrs.underlineColor.isValid(), c.attrs.underlineColor.rgba(),
-                combiningAt(globalLine, col));
+                lineCells.combining(col));
             const kittyph::Cell &ph = leftPlaceholder;
             if (!ph.valid) continue;
             if (!m_placeholderRuns.empty()) {
@@ -1347,7 +1348,7 @@ void TerminalWidget::paintRow(QPainter &p, const PaintFrame &f, int vr) {
             }
             m_paintCps.push_back(static_cast<char32_t>(c.codepoint));
             ++current.cpLen;
-            if (auto *comb = combiningAt(globalLine, col)) {
+            if (auto *comb = lineCells.combining(col)) {
                 for (uint32_t combCp : *comb) {
                     m_paintCps.push_back(static_cast<char32_t>(combCp));
                     ++current.cpLen;
@@ -1518,6 +1519,13 @@ void TerminalWidget::paintCellDecorations(QPainter &p, const Cell &c,
     }
 }
 
+// The codepoint composeCols and the paint write for `cp`: U+FFFD for one
+// that is not a Unicode scalar value. The VT parser never stores one, so
+// only a damaged restored session reaches the replacement.
+static uint32_t scalarOrReplacement(uint32_t cp) {
+    return (cp > 0x10FFFF || QChar::isSurrogate(cp)) ? uint32_t(QChar::ReplacementCharacter) : cp;
+}
+
 // Draw all text runs using QTextLayout for proper ligature shaping.
 // Build the QString from accumulated codepoints once per run.
 //
@@ -1561,7 +1569,13 @@ void TerminalWidget::drawTextRuns(QPainter &p, int px_y) {
                 out[i] = QChar(static_cast<ushort>(cps[i]));
             }
         } else {
-            runText = QString::fromUcs4(cps, n);
+            // ANTS-7311 — into the same reused buffer, as the ASCII path
+            // does, at most two units per codepoint.
+            runText.resize(2 * n);
+            char16_t *const begin = reinterpret_cast<char16_t *>(runText.data());
+            char16_t *out = begin;
+            for (int i = 0; i < n; ++i) out = Utf16::put(out, scalarOrReplacement(cps[i]));
+            runText.resize(out - begin);
         }
         // ANTS-3453 — resolve the shaped layout from the cache. A hit
         // skips beginLayout/endLayout (the HarfBuzz pass); a miss shapes
@@ -3921,31 +3935,61 @@ QPoint TerminalWidget::pixelToCell(const QPoint &pos) const {
     return QPoint(globalLine, col);
 }
 
-const Cell &TerminalWidget::cellAtGlobal(int globalLine, int col) const {
-    static const Cell s_blankCell{' ', {}};
-    int scrollbackSize = m_grid->scrollbackSize();
+TerminalWidget::GlobalRow TerminalWidget::globalRow(int globalLine) const {
+    GlobalRow row;
+    const int scrollbackSize = m_grid->scrollbackSize();
     if (globalLine >= 0 && globalLine < scrollbackSize) {
-        const auto &line = m_grid->scrollbackLine(globalLine);
-        if (col >= 0 && col < static_cast<int>(line.size()))
-            return line[col];
-    } else {
-        int sr = globalLine - scrollbackSize;
-        if (sr >= 0 && sr < m_grid->rows() && col >= 0 && col < m_grid->cols()) {
-            // Frozen-view snapshot: while the user is scrolled up, the
-            // screen portion of the viewport reads from the snapshot
-            // taken at scroll-up time, not the live screen. That makes
-            // the user's view fully immune to incoming PTY output.
-            // When m_scrollOffset returns to 0, the snapshot is
-            // cleared (see updateScrollBar) and live reads resume.
-            if (!m_frozenScreenRows.empty()
-                && sr < static_cast<int>(m_frozenScreenRows.size())
-                && col < static_cast<int>(m_frozenScreenRows[sr].size())) {
-                return m_frozenScreenRows[sr][col];
-            }
-            return m_grid->cellAt(sr, col);
-        }
+        row.cells = &m_grid->scrollbackLine(globalLine);
+        row.width = static_cast<int>(row.cells->size());
+        row.marks = &m_grid->scrollbackCombining(globalLine);
+        return row;
     }
+    const int sr = globalLine - scrollbackSize;
+    if (sr < 0 || sr >= m_grid->rows()) return row;
+    row.width = m_grid->cols();
+    // Frozen-view snapshot: while the user is scrolled up, the screen
+    // portion of the viewport reads from the snapshot taken at scroll-up
+    // time, not the live screen. That makes the user's view fully immune
+    // to incoming PTY output. When m_scrollOffset returns to 0, the
+    // snapshot is cleared (see updateScrollBar) and live reads resume.
+    const std::vector<Cell> &live = m_grid->screenRowCells(sr);
+    if (!m_frozenScreenRows.empty() && sr < static_cast<int>(m_frozenScreenRows.size())) {
+        row.cells = &m_frozenScreenRows[sr];
+        row.liveCells = &live;
+    } else {
+        row.cells = &live;
+    }
+    const bool frozenMarks = !m_frozenScreenCombining.empty()
+        && sr < static_cast<int>(m_frozenScreenCombining.size());
+    row.marks = frozenMarks ? &m_frozenScreenCombining[sr] : &m_grid->screenCombining(sr);
+    return row;
+}
+
+const Cell &TerminalWidget::GlobalRow::cell(int col) const {
+    static const Cell s_blankCell{' ', {}};
+    if (col < 0 || col >= width) return s_blankCell;
+    if (col < static_cast<int>(cells->size())) return (*cells)[col];
+    if (liveCells && col < static_cast<int>(liveCells->size())) return (*liveCells)[col];
     return s_blankCell;
+}
+
+const std::vector<uint32_t> *TerminalWidget::GlobalRow::combining(int col) const {
+    if (!marks) return nullptr;
+    const auto it = marks->find(col);
+    return it == marks->end() ? nullptr : &it->second;
+}
+
+int TerminalWidget::GlobalRow::composedUnits(int col) const {
+    const Cell &c = cell(col);
+    if (c.isWideCont) return 0;
+    int n = Utf16::units(scalarOrReplacement(c.codepoint == 0 ? ' ' : c.codepoint));
+    if (const auto *comb = combining(col))
+        for (uint32_t combCp : *comb) n += Utf16::units(scalarOrReplacement(combCp));
+    return n;
+}
+
+const Cell &TerminalWidget::cellAtGlobal(int globalLine, int col) const {
+    return globalRow(globalLine).cell(col);
 }
 
 void TerminalWidget::captureScreenSnapshot() {
@@ -3981,29 +4025,7 @@ void TerminalWidget::clearScreenSnapshot() {
 }
 
 const std::vector<uint32_t> *TerminalWidget::combiningAt(int globalLine, int col) const {
-    int scrollbackSize = m_grid->scrollbackSize();
-    const std::unordered_map<int, std::vector<uint32_t>> *map = nullptr;
-    if (globalLine >= 0 && globalLine < scrollbackSize) {
-        map = &m_grid->scrollbackCombining(globalLine);
-    } else {
-        int sr = globalLine - scrollbackSize;
-        if (sr >= 0 && sr < m_grid->rows()) {
-            // Frozen-view: read screen combining chars from the snapshot
-            // when it's populated, matching cellAtGlobal's behavior.
-            if (!m_frozenScreenCombining.empty()
-                && sr < static_cast<int>(m_frozenScreenCombining.size())) {
-                map = &m_frozenScreenCombining[sr];
-            } else {
-                map = &m_grid->screenCombining(sr);
-            }
-        }
-    }
-    if (map) {
-        auto it = map->find(col);
-        if (it != map->end())
-            return &it->second;
-    }
-    return nullptr;
+    return globalRow(globalLine).combining(col);
 }
 
 QString TerminalWidget::cellText(int globalLine, int col) const {
@@ -4434,10 +4456,11 @@ int TerminalWidget::firstVisibleGlobalLine() const {
 // Last column of `globalLine` that is not a blank cell — blank ==
 // codepoint 0/' ' with no combining marks (§2.6) — or -1 if all blank.
 int TerminalWidget::a11yLastNonBlankCol(int globalLine) const {
+    const GlobalRow row = globalRow(globalLine);
     for (int c = m_grid->cols() - 1; c >= 0; --c) {
-        const Cell &cell = cellAtGlobal(globalLine, c);
+        const Cell &cell = row.cell(c);
         const bool blankCp = (cell.codepoint == 0 || cell.codepoint == ' ');
-        const auto *comb = combiningAt(globalLine, c);
+        const auto *comb = row.combining(c);
         if (!blankCp || (comb && !comb->empty())) return c;
     }
     return -1;
@@ -4452,20 +4475,14 @@ QString TerminalWidget::composeCols(int globalLine, int beginCol, int endCol) co
     if (endCol > beginCol) out.reserve(endCol - beginCol);
     // Append UTF-16 directly: a temporary QString per cell made a
     // whole-scrollback selectedText() allocate once per cell.
-    const auto put = [&out](char32_t cp) {
-        // Same output as fromUcs4 for a codepoint it rejects.
-        if (cp > 0x10FFFF || QChar::isSurrogate(cp)) cp = QChar::ReplacementCharacter;
-        Utf16::append(out, cp);
-    };
+    const GlobalRow row = globalRow(globalLine);
     for (int c = beginCol; c < endCol; ++c) {
-        const Cell &cell = cellAtGlobal(globalLine, c);
+        const Cell &cell = row.cell(c);
         if (cell.isWideCont) continue;
-        uint32_t cp = cell.codepoint;
-        if (cp == 0) cp = ' ';
-        put(cp);
-        if (auto *comb = combiningAt(globalLine, c)) {
+        Utf16::append(out, scalarOrReplacement(cell.codepoint == 0 ? ' ' : cell.codepoint));
+        if (const auto *comb = row.combining(c)) {
             for (uint32_t combCp : *comb)
-                put(combCp);
+                Utf16::append(out, scalarOrReplacement(combCp));
         }
     }
     return out;
@@ -4522,11 +4539,11 @@ QRect TerminalWidget::accessibleRectForOffset(int offset) const {
         const int lineLen = lines[i].size();
         if (offset >= acc && offset < acc + lineLen) {
             const int inLine = offset - acc;       // UTF-16 index within line i
-            const int gl = top + i;
+            const GlobalRow row = globalRow(top + i);
             const int cols = m_grid->cols();
             int used = 0;
             for (int c = 0; c < cols; ++c) {
-                const int clen = composeCols(gl, c, c + 1).size();
+                const int clen = row.composedUnits(c);
                 if (inLine < used + clen)
                     return QRect(m_padding + c * m_cellWidth,
                                  gridTop() + i * m_cellHeight,

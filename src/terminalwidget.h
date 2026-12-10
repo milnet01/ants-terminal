@@ -548,6 +548,21 @@ private:
     };
     OrderedSelection orderedSelection() const;
 
+    // ANTS-7311 — one global line's cells and combining marks, found once
+    // (history, frozen snapshot or live screen). cell() and combining() then
+    // read a column as cellAtGlobal and combiningAt do, which call them.
+    struct GlobalRow {
+        const std::vector<Cell> *cells = nullptr;
+        const std::vector<Cell> *liveCells = nullptr;  // past a short snapshot row
+        int width = 0;                                 // columns from here read blank
+        const std::unordered_map<int, std::vector<uint32_t>> *marks = nullptr;
+        const Cell &cell(int col) const;
+        const std::vector<uint32_t> *combining(int col) const;
+        // UTF-16 units composeCols writes for this column.
+        int composedUnits(int col) const;
+    };
+    GlobalRow globalRow(int globalLine) const;
+
     // Cell access helper (consolidates scrollback/screen lookup)
     const Cell &cellAtGlobal(int globalLine, int col) const;
 

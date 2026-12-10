@@ -403,6 +403,7 @@ public:
     // Drops every scrollback line, as CSI 3J does; the screen is kept.
     void clearScrollback();
     const std::vector<Cell> &scrollbackLine(int index) const { return m_scrollback[index].cells; }
+    const std::vector<Cell> &screenRowCells(int row) const { return m_screenLines[row].cells; }
     bool scrollbackLineWrapped(int index) const { return m_scrollback[index].softWrapped; }
     bool screenLineWrapped(int row) const { return m_screenLines[std::clamp(row, 0, m_rows - 1)].softWrapped; }
     // Monotonic counter of lines ever pushed into scrollback — unlike scrollbackSize()

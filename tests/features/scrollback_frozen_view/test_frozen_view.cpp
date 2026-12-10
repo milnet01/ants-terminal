@@ -158,16 +158,17 @@ TEST(ScrollbackFrozenView, ResizeClearsSnapshot) {
            "stale snapshots with wrong dimensions persist";
 }
 
-// cellAtGlobal must intercept screen-row reads when the snapshot is populated.
+// Screen-row reads must come from the snapshot when it is populated.
+// globalRow resolves every line for cellAtGlobal, combiningAt and the paint.
 TEST(ScrollbackFrozenView, CellAtGlobalHonorsSnapshot) {
     const QString src = readSource(QStringLiteral(SRC_TERMINALWIDGET_CPP_PATH));
     ASSERT_FALSE(src.isEmpty());
 
     const QString body = extractFunctionBody(
-        src, QStringLiteral("const Cell &TerminalWidget::cellAtGlobal"));
-    ASSERT_FALSE(body.isEmpty()) << "cellAtGlobal not found";
+        src, QStringLiteral("TerminalWidget::GlobalRow TerminalWidget::globalRow"));
+    ASSERT_FALSE(body.isEmpty()) << "globalRow not found";
 
     EXPECT_TRUE(body.contains(QStringLiteral("m_frozenScreenRows")))
-        << "cellAtGlobal does not read from m_frozenScreenRows — snapshot "
+        << "globalRow does not read from m_frozenScreenRows — snapshot "
            "is captured but never consulted by the paint path";
 }

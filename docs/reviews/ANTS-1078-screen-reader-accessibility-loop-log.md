@@ -124,3 +124,5 @@ citation items — all fixed. Per the project's polish-convergence rule
 (a loop whose only verified findings are polish/precision, nothing
 structural/mechanical/architectural, is the sign-off gate), the spec is
 **accepted**; ready to implement.
+
+**impl (2026-12-10)** — ANTS-7311 amendment, no reviewer dispatched: § 2.1 now names `globalRow` as the seam lookup that `cellAtGlobal` and `combiningAt` call. Behaviour unchanged; a before/after dump of accessibleText, caret, rects, offsets, copy and paint matched byte for byte.
