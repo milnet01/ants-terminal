@@ -104831,7 +104831,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
 
 ### Speed and memory (2026-12-03 review)
 
-- 🚧 [ANTS-7311] **Resolve each row and its combining map once per line in terminalwidget copy, paint and accessibility paths.**
+- ✅ [ANTS-7311] **Resolve each row and its combining map once per line in terminalwidget copy, paint and accessibility paths.**
   Review type: Codebase.
   Area: terminalwidget; problem type: performance.
   Findings:
@@ -104864,6 +104864,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   bench_selection_copy alternately, old, new, old, new, on a quiet
   machine. Prebuilt old and new copies are in the session scratch folder
   7311/.
+  2026-12-10: timed on a held, settled machine (load < 3), old and new
+  builds alternated, 3 rounds each. bench_selection_copy, 50,000
+  scrollback lines: extract 176.6 ms old, 131.5 ms new (26% faster; old
+  174.5-178.6, new 130.0-133.3, no overlap). bench_full_paint, CJK
+  screen: 10.87 ms/frame old, 10.82 new, no measurable change (both
+  moved together across rounds); same ink pixel count, so the same
+  output.
   **Layman:** Copying text, drawing the screen and answering screen-reader questions look up each character from scratch. Looking up each line once makes these faster.
   Kind: perf.
   Source: full-review-2026-12-03.
