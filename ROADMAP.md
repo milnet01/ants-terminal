@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7912 -->
+<!-- ants-roadmap-id-high-water: ANTS=7913 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -124292,6 +124292,17 @@ Worked together from the fix sections above; pushed as one batch.
   The spec decides: Qt-native rendering or the Typst CLI with the add-on's templates; where pages draw (inline image placements or an overlay); how clicks map to targets; how it coexists with or replaces the add-on while both are installed; and the hot-reload statement (own process? stop/start control).
   Next step: write-spec, then review-contract before any code.
   **Layman:** Ants Terminal will show Claude's answers as neat formatted pages itself, like the Intelligent UI add-on does today, and add a button on each code block that starts a new Claude session with that text.
+  Kind: feature.
+  Source: user-request-2026-12-10.
+
+- 📋 [ANTS-7913] **Plugins page in Ants: browse the Ants plugins published in the GitHub repo and install one with a click.**
+  User request (2026-12-10). Today PLUGINS.md § Distribution has no download path:
+  users copy a Lua plugin into ~/.config/ants-terminal/plugins/<name>/ by hand.
+  The page lists both kinds the repo publishes: Ants Lua plugins, and Claude Code
+  plugins served from the repo's Claude Code marketplace (ANTS-7912 sets that up).
+  PLUGINS.md already plans a signed store; this item decides signing and trust
+  before any download runs.
+  **Layman:** A page inside Ants Terminal lists the add-ons you can download for it and installs the one you pick.
   Kind: feature.
   Source: user-request-2026-12-10.
 
