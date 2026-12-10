@@ -104875,7 +104875,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7312] **Make audit-dialog results render once per run with cached visibility, blame, path and baseline lookups.**
+- ✅ [ANTS-7312] **Make audit-dialog results render once per run with cached visibility, blame, path and baseline lookups.**
   Review type: Codebase.
   Area: audit dialog; problem type: performance.
   Findings:
@@ -104901,6 +104901,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a timer and counters (setHtml calls, canonicalFilePath
   calls, blame jobs queued) over a render of a few thousand findings
   before and after the fix.
+  Shipped 3b0154b93 (2026-12-10). Measured on a held machine, old/new
+  alternated 3x, 3,000 findings: re-render 148-150 -> 136-138 ms, page
+  writes 63 -> 2, realpath 600 -> 0; Since-baseline re-render 194-200 ->
+  13.7-13.8 ms; blame jobs 304 -> 300 for 300 files; dialog open 176-185
+  -> 138-144 ms. Page text identical; rows now get their own indent (the
+  appends had carried the banner block style).
   **Layman:** Showing audit results rebuilds the whole results page more than once and repeats the same file lookups for each finding. Doing each step once makes large audits show up faster.
   Kind: perf.
   Source: full-review-2026-12-03.
