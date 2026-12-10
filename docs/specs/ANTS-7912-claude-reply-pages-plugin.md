@@ -1,6 +1,6 @@
 # ANTS-7912 — Ship an Ants-owned copy of the Intelligent UI add-on with a "Resume in new session" button
 
-**Status:** spec draft (2026-12-10).
+**Status:** accepted (2026-12-10).
 **Kind:** implement.
 **Source:** ROADMAP.md ANTS-7912 (user-request-2026-12-10).
 **Pairs with:** ANTS-7913 (a Plugins page in Ants that lists what this repo publishes).
@@ -65,13 +65,13 @@ claude-plugins/ants-intelligent-ui/
 ants-terminal --claude-session <message-file> --remote-cwd <dir>
 ```
 
-- **Finding the binary:** the plugin uses `ANTS_TERMINAL_BIN` when it names an executable file, else `ants-terminal` on `PATH`, else it sets `resume` false. Ants exports `ANTS_TERMINAL_BIN` (the absolute path of the running executable) into each new tab's environment through `buildChildEnvp` in `src/ptyhandler.cpp`. The Flatpak build leaves it out of its `flatpak-spawn --env=` arguments, because that path names a file inside the sandboxed build (§ 6).
+- **Finding the binary:** the plugin sets `resume` true only when `ANTS_TERMINAL_BIN` names an executable file, and runs that file. Ants exports `ANTS_TERMINAL_BIN` (the absolute path of the running executable) into each new tab's environment through `buildChildEnvp` in `src/ptyhandler.cpp`. The Flatpak build leaves it out of its `flatpak-spawn --env=` arguments, because that path names a file inside the sandboxed build (§ 6).
 - **What it does:** it reads the file (a file over § 3.4's `message_too_large` cap refuses before connecting), connects to the session socket (§ 3.4), sends one request, prints the reply, and exits. It starts no GUI, as `--remote` does. A refusal the client makes itself (a file over the cap, or one it cannot read) prints a line of the reply's refusal shape, `message_too_large` for the cap.
 - **Exit codes:** 0 the tab opened; 2 refused, with the reply JSON on stdout; 3 no listener (the switch is off, or Ants is not running).
 
 ### 3.4 The listener, inside Ants
 
-New files `src/claudesessionrequest.{h,cpp}`, class `ClaudeSessionRequests`, one per `MainWindow`. Each attaches to the socket path through `ants::LocalSocketHub` (ANTS-5144), as `RemoteControl` does: the process has one listener, the hub picks the window that opens the tab, and closing one window leaves the listener to the others.
+New files `src/claudesessionrequest.{h,cpp}`, class `ClaudeSessionRequests`, one per `MainWindow`. Each attaches to the socket path through `ants::LocalSocketHub` (ANTS-5144), as `RemoteControl` does: the process has one listener, the hub picks the window that opens the tab, and closing one window leaves the listener to the others. The instances share one pending-file list and one `busy` timestamp, so § 5's bounds hold for the whole process.
 
 - **Socket:** `$XDG_RUNTIME_DIR/ants-terminal-session.sock`, else `/tmp/ants-<uid>/ants-terminal-session.sock`. The parent directory and checks follow remote control's ANTS-1365 rule (0700 directory, `lstat`-checked socket).
 - **Protocol:** one JSON line, `{"cmd":"claude-session","cwd":"<abs dir>","message":"<text>"}`. The reply is `{"ok":true,"tab":<index>}`, or `{"ok":false,"code":"<code>","error":"<text>"}`. A new tab whose shell did not start replies `shell_failed`, as remote control's `newTabReply` does.
@@ -87,7 +87,7 @@ New files `src/claudesessionrequest.{h,cpp}`, class `ClaudeSessionRequests`, one
   1. Write `message` to a new 0600 file in the socket's directory.
   2. Call `MainWindow::newTabForRemote(cwd, line)`, where `line` is exactly `claude -- "$(cat -- '<path>')"` plus a newline. The `--` keeps a message starting with `-` from reading as an option. `<path>` is single-quoted with each `'` written as `'\''`. The message text never goes through the PTY; only this line does.
 - **Deleting the file:** when `ClaudeTabTracker` reports Claude running in that tab (the shell has already read the file by then), or 600 s after acceptance, or at Ants exit, whichever is first.
-- **Running:** the listener runs only while `claude.reply_pages_enabled` is true. Turning the switch on or off starts or stops it at once, with no relaunch. Each window attaches or detaches when the key changes: on Settings Apply, and in `MainWindow::onConfigFileChanged` for the other windows. `LocalSocketHub::detach` keeps the server today, so the hub gains a release that closes the listener and removes the socket file when the last owner on the path detaches.
+- **Running:** the listener runs only while `claude.reply_pages_enabled` is true. Turning the switch on or off starts or stops it at once, with no relaunch. Each window attaches or detaches when the key changes: the Settings dialog's window at step 4 of § 3.5's on sequence and at the end of its off sequence, the other windows in `MainWindow::onConfigFileChanged`. `LocalSocketHub::detach` keeps the server today, so the hub gains a release that closes the listener and removes the socket file when the last owner on the path detaches.
 
 ### 3.5 The Settings switch
 
@@ -109,7 +109,7 @@ If step 1 or 2 fails, nothing after it runs and the switch returns to off. The o
 
 - The plugin folder keeps upstream's `LICENSE` unchanged and `THIRD-PARTY-NOTICES.md` with its vendored package licence files (cmarker MIT, mitex Apache-2.0, cetz and cetz-plot LGPL-3.0-or-later, fletcher MIT, oxifmt MIT OR Apache-2.0 and MIT-0, the VS Code theme values MIT, show-your-work MIT).
 - Ants' `README.md` credits razorback16 and links the upstream repository.
-- `packaging/debian/copyright` gains a stanza for `claude-plugins/ants-intelligent-ui/*`, because a source package carries the folder.
+- `packaging/debian/copyright` gains stanzas for `claude-plugins/ants-intelligent-ui/`, because a source package carries the folder: one for the folder under upstream's MIT, and one per vendored package or theme folder under the licence the first bullet gives it.
 
 ## 4. Invariants
 
@@ -152,7 +152,7 @@ If step 1 or 2 fails, nothing after it runs and the switch returns to off. The o
 
 - **The plugin** runs inside each Claude Code session's own process. A change reaches a running session after `/reload-plugins` or a new session. No terminal relaunch.
 - **The listener** runs inside the terminal, because opening a tab needs `MainWindow`. Its stop/start control is the Settings switch (`claude.reply_pages_enabled`), which takes effect at once.
-- **The new Ants code** (listener, client option, environment variable, Settings row) needs a relaunch, as all code the terminal serves does. Tabs opened before the upgrade lack `ANTS_TERMINAL_BIN` and fall back to `PATH` (§ 3.3).
+- **The new Ants code** (listener, client option, environment variable, Settings row) needs a relaunch, as all code the terminal serves does. Tabs opened before the upgrade lack `ANTS_TERMINAL_BIN`, so they show no button (§ 3.3).
 
 ## 9. Cross-doc impact
 
