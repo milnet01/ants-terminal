@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7911 -->
+<!-- ants-roadmap-id-high-water: ANTS=7912 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -124281,6 +124281,19 @@ Worked together from the fix sections above; pushed as one batch.
   **Layman:** The Review Changes screen reads file names from git in two different ways, and one copy got the recent fixes while the other did not. Using one parser makes odd file names work everywhere.
   Kind: fix.
   Source: full-review-2026-12-03.
+
+## Claude reply rendering — Intelligent UI port (user request 2026-12-10)
+
+- 📋 [ANTS-7912] **Spec: draw Claude's replies as rendered Markdown inside Ants Terminal, ported from the MIT-licensed Intelligent UI add-on, with a "Resume in new session" button left of each code block's Copy button.**
+  User decision (2026-12-10): build Intelligent UI's reply rendering into Ants Terminal instead of relying on the add-on, credit its author (razorback16) for the idea and any code, and add a "Resume in new session" button just left of each code block's Copy button. The model for that button is Hearth's HRTH-0174 ("New session with this": every fenced block; it starts a new session in the same project folder with the block as the first message, and is disabled while the session starts). See src/ui/Markdown.tsx (PlainCode, StartWithBlock) in /mnt/Games/Scripts/Linux/Hearth.
+  Why native: the add-on (cc-intelligent-ui 0.3.5, installed under ~/.claude/plugins/cache/razorback16/) hard-codes its code-block header in render/md.typ (language label plus Copy) and has no extension point for another program's button. It auto-updates, so a local patch would be lost.
+  Licence: the add-on is MIT (keep its copyright notice and licence text with any copied or adapted code). It bundles Typst packages under their own licences: cetz and cetz-plot are LGPL-3.0, and cmarker, mitex, fletcher, oxifmt and the VS Code themes each carry their own. List each in Ants' third-party notices if shipped.
+  What Ants already has: the per-tab Claude transcript reader (the reply text), Kitty graphics display, and the remote-control new-tab and launch commands (src/remotecontrol_terminal.cpp: a new tab with a cwd and a command).
+  The spec decides: Qt-native rendering or the Typst CLI with the add-on's templates; where pages draw (inline image placements or an overlay); how clicks map to targets; how it coexists with or replaces the add-on while both are installed; and the hot-reload statement (own process? stop/start control).
+  Next step: write-spec, then review-contract before any code.
+  **Layman:** Ants Terminal will show Claude's answers as neat formatted pages itself, like the Intelligent UI add-on does today, and add a button on each code block that starts a new Claude session with that text.
+  Kind: feature.
+  Source: user-request-2026-12-10.
 
 ## Hook-pack review by claude-config (2026-12-09)
 
