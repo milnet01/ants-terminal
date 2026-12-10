@@ -213,9 +213,12 @@ jobs:
       # mean noise or an unaudited suppression file. The file list is not
       # `*.sh` because tools/hooks/pre-commit and pre-push carry no extension
       # and are the scripts the finding was about.
+      # claude-plugins/ holds Ants' copy of a third-party Claude Code plugin
+      # (ANTS-7912); its scripts stay as upstream wrote them, so merging a
+      # later upstream release stays a diff (UPSTREAM.md there).
       - name: "Run shellcheck (shell surface)"
         run: |
-          { git ls-files '*.sh'; git ls-files tools/hooks | grep -v '\.md$'; } \
+          { git ls-files '*.sh' ':!claude-plugins/'; git ls-files tools/hooks | grep -v '\.md$'; } \
             | sort -u | xargs shellcheck -S warning
 
       # Packaging artefact validation (H2 — distribution readiness).
