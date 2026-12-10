@@ -78,6 +78,11 @@ for security-relevant changes.
 
 ### Changed
 
+- **Copying a large selection is faster.** (ANTS-7311)
+  Copying text, drawing the screen and answering screen-reader questions
+  now look up each screen line once instead of once per character.
+  Copying 50,000 lines of scrollback takes about a quarter less time.
+
 - **workspace_search sends a shorter default reply; `verbose:true` returns the full one** (ANTS-7907)
   A default reply now holds the matches, `truncated`, and only what explains
   them: `dedup_collapsed` when rows were folded, `hidden_dirs_skipped_count`
