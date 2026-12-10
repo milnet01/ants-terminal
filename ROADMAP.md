@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7910 -->
+<!-- ants-roadmap-id-high-water: ANTS=7911 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -104831,7 +104831,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
 
 ### Speed and memory (2026-12-03 review)
 
-- 📋 [ANTS-7311] **Resolve each row and its combining map once per line in terminalwidget copy, paint and accessibility paths.**
+- 🚧 [ANTS-7311] **Resolve each row and its combining map once per line in terminalwidget copy, paint and accessibility paths.**
   Review type: Codebase.
   Area: terminalwidget; problem type: performance.
   Findings:
@@ -104855,6 +104855,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a bench (bench copy-selection of a full screen and
   50k-line scrollback; paint of a full non-ASCII screen) with a timer or
   allocation counter before and after.
+  2026-12-10: code landed in f6fb02536 (H1, M2, M3, first half of L1).
+  Old and new give byte-identical text, screen-reader, copy and paint
+  output; three planted mutants were caught. L5 and the second half of
+  L1 not done: the review judged both to hold only in part (capped,
+  trivial work). Still owed: the before/after timing. The machine was
+  held, then busy. Run bench_full_paint (cjk corpus) and
+  bench_selection_copy alternately, old, new, old, new, on a quiet
+  machine. Prebuilt old and new copies are in the session scratch folder
+  7311/.
   **Layman:** Copying text, drawing the screen and answering screen-reader questions look up each character from scratch. Looking up each line once makes these faster.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -107215,6 +107224,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** A git helper waits for output in a blocking way. If anything calls it from the window thread, the window could freeze, so this needs checking first.
   Kind: perf.
   Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7911] **bench_full_paint's scrolled_back corpus may time the live screen: its wheel scroll is never processed before the frames render.**
+  Found while building the ANTS-7311 differential harness, which scrolls the same way (8 wheel events via QApplication::sendEvent, then QWidget::render). With no event processing after the wheel events, the view's first line did not change; after about 600 ms of processEvents it did (the scroll is animated). bench_full_paint sends its wheel events and renders straight away, so scrolled_back probably paints the live screen. Not yet confirmed inside the bench itself.
+  Fix: process events until the scroll offset settles, then assert the view moved (a VACUOUS exit, as the ink-pixel check does).
+  How to prove: print the first visible line, or the scroll offset, before and after the fix.
+  **Layman:** One of the speed tests meant to measure drawing while scrolled back may not scroll at all, so its number could describe the normal view instead.
+  Kind: fix.
+  Source: ants-7311-session-2026-12-10.
 
 ### Tidy-up and duplicate code (2026-12-03 review)
 
