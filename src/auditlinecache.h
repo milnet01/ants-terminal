@@ -3,9 +3,9 @@
 // ANTS-6520 — the lines of each file an audit run reads for snippets and
 // inline suppressions, read from disk once per file. A file of
 // kMaxFileBytes or more reads as one empty line, and one that cannot be
-// opened as no lines. The cache holds at most kMaxChars characters: a file
-// that would pass it clears the cache first. Its spec:
-// tests/features/audit_line_cache/spec.md.
+// opened as no lines. The cache holds at most kMaxBytes of memory, as
+// lineBytes() estimates it: a file that would pass it clears the cache
+// first. Its spec: tests/features/audit_line_cache/spec.md.
 
 #include <QFile>
 #include <QHash>
@@ -15,7 +15,15 @@
 class AuditLineCache {
 public:
     static constexpr qint64 kMaxFileBytes = 4LL * 1024 * 1024;
-    static constexpr qsizetype kMaxChars = 32LL * 1024 * 1024;
+    static constexpr qsizetype kMaxBytes = 64LL * 1024 * 1024;
+    // ANTS-7313 — the heap a cached line costs beyond its UTF-16 text: its
+    // QString in the list, plus the text block's header and rounding. A
+    // short line costs more here than in text.
+    static constexpr qsizetype kLineOverheadBytes = qsizetype(sizeof(QString)) + 32;
+
+    static qsizetype lineBytes(const QString &line) {
+        return kLineOverheadBytes + line.size() * qsizetype(sizeof(QChar));
+    }
 
     QStringList lines(const QString &absPath) {
         const auto it = m_files.constFind(absPath);
@@ -27,23 +35,23 @@ public:
                 f.size() < kMaxFileBytes ? f.read(kMaxFileBytes) : QByteArray();
             out = QString::fromUtf8(all).split(QLatin1Char('\n'), Qt::KeepEmptyParts);
         }
-        qsizetype chars = 0;
-        for (const QString &l : out) chars += l.size();
-        if (m_chars + chars > kMaxChars) clear();   // start over at the cap
+        qsizetype bytes = 0;
+        for (const QString &l : out) bytes += lineBytes(l);
+        if (m_bytes + bytes > kMaxBytes) clear();   // start over at the cap
         m_files.insert(absPath, out);
-        m_chars += chars;
+        m_bytes += bytes;
         return out;
     }
 
     void clear() {
         m_files.clear();
-        m_chars = 0;
+        m_bytes = 0;
     }
 
-    // Characters held across every cached file.
-    qsizetype cachedChars() const { return m_chars; }
+    // Bytes held across every cached file, by lineBytes().
+    qsizetype cachedBytes() const { return m_bytes; }
 
 private:
     QHash<QString, QStringList> m_files;
-    qsizetype m_chars = 0;
+    qsizetype m_bytes = 0;
 };

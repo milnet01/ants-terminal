@@ -13,13 +13,15 @@ Each file was capped at 4 MiB, but the cache had no limit across files.
 
 - **INV-1** A file read twice is read from disk once, and both reads return
   the same lines.
-- **INV-2** The cache never holds more than `AuditLineCache::kMaxChars`
-  characters. A file whose lines would take it past that clears the cache
-  first, so the file just read stays cached.
+- **INV-2** The cache never holds more than `AuditLineCache::kMaxBytes`
+  bytes, counting each line's UTF-16 text and its per-line overhead
+  (`lineBytes`, ANTS-7313). A file whose lines would take it past that
+  clears the cache first, so the file just read stays cached.
 - **INV-3** A file of `kMaxFileBytes` or more reads as one empty line; a file
   that cannot be opened reads as no lines.
 
 ## Tests
 
 `test_audit_line_cache.cpp` drives the class on files in a temporary
-folder. INV-2 reads twelve 3 MB files, 36 million characters in all.
+folder. INV-2 reads twelve 3 MB files, about 91 MB as cached, and checks
+each file counts more than its UTF-16 text.
