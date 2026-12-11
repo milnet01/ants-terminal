@@ -5,7 +5,7 @@ locks its invariants; the numbering below is that spec's.
 
 ## Invariants under test
 
-- **INV-1** — `AuditDialog::runNextCheck` runs an `inProcessRunner` on a
+- **INV-1** — `AuditDialog::startCheck` runs an `inProcessRunner` on a
   `QThread::create` worker, never on the GUI thread. Source scrape.
 - **INV-2** — the dialog discards a lane result from an earlier run: the
   delivery compares a captured generation with `m_runGeneration`, and

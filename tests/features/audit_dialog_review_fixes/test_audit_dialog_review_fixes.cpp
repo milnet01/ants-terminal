@@ -126,18 +126,17 @@ TEST(AuditDialogReviewFixes, ProjectTextIsEscapedInRichText) {
 
 // INV-8 — row 303
 TEST(AuditDialogReviewFixes, StuckProcessIsReplacedBeforeTheNextCheck) {
-    const QString body = functionText(auditSource(), "void AuditDialog::runNextCheck() {");
-    ASSERT_FALSE(body.isEmpty()) << "runNextCheck not found";
-    const qsizetype start = body.indexOf(QStringLiteral("m_process->start("));
+    // ANTS-7313 — every check starts on a process of its own, so one that
+    // outlived SIGKILL is never reused.
+    const QString body = functionText(auditSource(), "void AuditDialog::startCheck(int index) {");
+    ASSERT_FALSE(body.isEmpty()) << "startCheck not found";
+    const qsizetype start = body.indexOf(QStringLiteral("process->start("));
     ASSERT_GE(start, 0) << "the check's process start not found";
-    const QString before = body.left(start);
-    const qsizetype probe = before.indexOf(QStringLiteral("m_process->state() != QProcess::NotRunning"));
-    ASSERT_GE(probe, 0) << "a process that outlived SIGKILL is reused: start() fails, "
-                           "waitForStarted() says true, and every later check times out";
-    const QString replace = before.mid(probe);
-    EXPECT_TRUE(replace.contains(QStringLiteral("releaseProcess(m_process)")));
-    EXPECT_TRUE(replace.contains(QStringLiteral("m_process = new QProcess(this)")));
-    EXPECT_TRUE(replace.contains(QStringLiteral("connectProcessSignals()")));
+    EXPECT_TRUE(body.left(start).contains(QStringLiteral("auto *process = new QProcess(this);")))
+        << "a check's process is not made for that check: one that outlived SIGKILL "
+           "would be reused, start() fails on it, and every later check times out";
+    EXPECT_FALSE(auditSource().contains(QStringLiteral("m_process")))
+        << "a dialog-wide process is back";
 }
 
 // INV-9 — row 305

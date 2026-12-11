@@ -62,7 +62,7 @@ TEST(AuditToolCrashDistinct, Main) {
     }
     // Positive form: signature must use named parameters.
     std::regex namedSig(
-        R"(void\s+AuditDialog::onCheckFinished\s*\(\s*int\s+\w+\s*,\s*QProcess::ExitStatus\s+\w+\s*\))");
+        R"(void\s+AuditDialog::onCheckFinished\s*\(\s*(?:CheckRun\s*&\s*\w+\s*,\s*)?int\s+\w+\s*,\s*QProcess::ExitStatus\s+\w+\s*\))");
     if (!std::regex_search(cpp, namedSig)) {
         fail("INV-1: onCheckFinished signature does not use named "
              "parameters of the expected shape `(int <name>, "
@@ -153,9 +153,9 @@ TEST(AuditToolCrashDistinct, Main) {
 // by makeToolHealthWarning, and never given the check's own severity.
 TEST(AuditToolCrashDistinct, Inv5FailedToStartIsAToolHealthRow) {
     const std::string body =
-        extractFnBody(ants_test::slurpAuditDialog(), "AuditDialog::runNextCheck");
-    ASSERT_FALSE(body.empty()) << "runNextCheck body could not be extracted";
-    const size_t at = body.find("waitForStarted(");
+        extractFnBody(ants_test::slurpAuditDialog(), "AuditDialog::startCheck");
+    ASSERT_FALSE(body.empty()) << "startCheck body could not be extracted";
+    const size_t at = body.find("QProcess::FailedToStart");
     ASSERT_NE(at, std::string::npos);
     const std::string branch = body.substr(at);
     ASSERT_NE(branch.find("Failed to start process"), std::string::npos);

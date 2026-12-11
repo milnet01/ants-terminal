@@ -3,7 +3,7 @@
 ## Contract
 
 Every `AuditCheck` carries its own `timeoutMs` field. The audit runner
-MUST start `m_timeout` with the per-check value, not a global hard-coded
+MUST start each check's watchdog with the per-check value, not a global hard-coded
 constant. Check definitions that wrap genuinely slow tools (cppcheck on
 the full tree, semgrep with a rule pack, osv-scanner over the dependency
 graph, trufflehog over the git history) MUST set `timeoutMs` above the
@@ -50,15 +50,15 @@ the `struct AuditCheck { … };` body. The default value MUST be the
 30000 ms previously used as a global constant so existing positional
 aggregate-init call sites that don't name the field stay correct.
 
-**INV-2 — `runNextCheck` starts the timer with the per-check value.**
-Source-grep against `src/auditdialog.cpp`: the `m_timeout->start(…)`
-call inside `runNextCheck` must read its argument from the current
-`AuditCheck` instance (regex `m_timeout->start\(\s*check\.timeoutMs\)`
-or `\.timeoutMs` adjacent to the start call). Hard-coded literals
-(`m_timeout->start(30000)`) inside `runNextCheck` are forbidden.
+**INV-2 — `startCheck` starts the watchdog with the per-check value.**
+Source-grep against `src/auditdialog.cpp`: the `timeout->start(…)`
+call inside `startCheck` must read its argument from the current
+`AuditCheck` instance (regex `timeout->start\(\s*check\.timeoutMs\)`).
+Hard-coded literals (`timeout->start(30000)`) inside `startCheck` are
+forbidden.
 
 **INV-3 — Timeout-handler warning message reflects the actual cap.**
-The lambda connected to `m_timeout->timeout()` must format the cap
+The lambda connected to the watchdog's `timeout()` must format the cap
 into the warning string rather than printing a literal `"30s"`.
 Source-grep: the previous literal `"Timed out (30s)"` must not appear
 verbatim; the warning construction must reference a numeric variable

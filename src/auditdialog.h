@@ -13,6 +13,7 @@
 #include <functional>
 #include <future>
 #include <memory>
+#include <vector>
 
 #include <QDialog>
 #include <QTextBrowser>
@@ -25,6 +26,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QHash>
+#include <QMap>
 
 class Config;
 class ToggleSwitch;
@@ -59,6 +61,15 @@ public:
     // requestAiTriage(dedupKey), as a click on a finding's triage link does.
     void requestAiTriageForTest(const QList<CheckResult> &results,
                                 const QString &dedupKey);
+    // ANTS-7313 — light checks (AuditCheck::light) running at once, at most.
+    static constexpr std::size_t kMaxLightChecks = 4;
+    // ANTS-7313 — replaces the catalogue with `checks`, each selected, and
+    // runs them as a click on Run does; the rest reads or stops that run.
+    void runChecksForTest(const QList<AuditCheck> &checks);
+    void cancelForTest() { cancelAudit(); }
+    bool runFinishedForTest() const;
+    QStringList checksInFlightForTest() const;
+    const QList<CheckResult> &resultsForTest() const { return m_completedResults; }
 
     // ANTS-5084 — the changed files, and with includeLines the changed lines,
     // of the last `commits` commits, read from git. Touches no dialog state,
@@ -83,34 +94,46 @@ private:
     void populateChecks();
     void buildUI();
     void runAudit();
-    // User-triggered abort of the in-progress audit. Kills any running
-    // QProcess, stops the watchdog timer, sets the cancellation flag so
-    // a pending in-process-runner lambda and any racy onCheckFinished
-    // callback bail out instead of appending more CheckResult entries,
-    // and renders whatever has completed so far as a partial result.
+    // User-triggered abort of the in-progress audit. Stops every check in
+    // flight without waiting (releaseCheckRun), bumps the run generation so
+    // a late lane result or process signal is dropped, and renders whatever
+    // has completed so far as a partial result.
     void cancelAudit();
+    // ANTS-7313 — one check in flight: its process (none for an in-process
+    // lane), its watchdog, and its output drained as the tool writes it.
+    struct CheckRun {
+        int check = -1;                 // index into m_checks
+        QProcess *process = nullptr;
+        QTimer *timeout = nullptr;      // a child of process
+        QByteArray currentOutput;       // capped at MAX_TOOL_OUTPUT_BYTES
+        QByteArray currentError;
+        bool outputOverflowed = false;
+    };
+    // Starts every check that may start now: up to kMaxLightChecks light
+    // checks side by side, any other check alone. Ends the run when none is
+    // left to start or running.
     void runNextCheck();
-    void onCheckFinished(int exitCode, QProcess::ExitStatus exitStatus);
-    // Drain slots — fire on each readyReadStandardOutput /
-    // readyReadStandardError. Append to the buffers, kill the process
-    // and flag m_outputOverflowed if MAX_TOOL_OUTPUT_BYTES is breached.
-    void onCheckOutputReady();
-    void onCheckErrorReady();
-    // Re-establishes the full m_process → this signal set (finished +
-    // both drains). Called from the ctor and after every disconnect /
-    // kill / reconnect cycle so a subsequent check still receives all
-    // three signals.
-    void connectProcessSignals();
-    // Stops the running check: disconnects m_process so its finished()
-    // cannot advance the run, TERMs then KILLs its whole process group
-    // (ANTS-5038), and reconnects. Shared by the timeout and cancelAudit.
-    void stopCurrentProcessGroup();
+    void startCheck(int index);
+    CheckRun *runFor(int index);
+    void onCheckFinished(CheckRun &run, int exitCode, QProcess::ExitStatus exitStatus);
+    // Drain slot — fires on each readyReadStandardOutput /
+    // readyReadStandardError. Appends `channel` to the run's buffer, kills
+    // the process and flags outputOverflowed if MAX_TOOL_OUTPUT_BYTES is
+    // breached.
+    void onCheckOutputReady(CheckRun &run, QProcess::ProcessChannel channel);
+    // Lets go of a check's watchdog and process without waiting on the GUI
+    // thread; neither signals the dialog again. A process still running has
+    // its whole group TERMed (ANTS-5038) and KILLed when the leader exits or
+    // the grace runs out, and deletes itself once reaped.
+    void releaseCheckRun(CheckRun &run);
+    // Records check `index`'s result, drops its run, and starts what may
+    // start next. Every finished check ends here.
+    void endCheck(int index, CheckResult result);
     // Downstream half of onCheckFinished — parses `output` through the
-    // filter → findings → suppress → cap pipeline, advances to the next
-    // check. Shared between the QProcess path (onCheckFinished) and the
-    // in-process-runner path (runNextCheck calls this directly after
-    // invoking AuditCheck::inProcessRunner).
-    void handleCheckOutput(const QString &output);
+    // filter → findings → suppress → cap pipeline, then ends the check.
+    // Shared between the QProcess path (onCheckFinished) and the
+    // in-process-runner path (startCheck's worker delivers here).
+    void handleCheckOutput(int index, const QString &output);
     // ANTS-1681 — static: delegates to ToolDetectionEngine, no `this` access.
     static bool toolExists(const QString &tool);
 
@@ -431,8 +454,16 @@ private:
     bool isPosixFilesystem() const;  // returns false for fuseblk/ntfs/vfat/…
 
     QList<AuditCheck> m_checks;
-    QList<CheckResult> m_completedResults;   // accumulated for renderResults()
-    int m_currentCheck = -1;
+    QList<CheckResult> m_completedResults;   // for renderResults(); filled as a run ends (finishRun)
+    // ANTS-7313 — the checks in flight, and each finished check's result by
+    // its index, so the report keeps catalogue order however they finish.
+    std::vector<std::unique_ptr<CheckRun>> m_running;
+    QMap<int, CheckResult> m_resultsByCheck;
+    int m_lastStarted = -1;   // the scan for the next check resumes after it
+    // In-process lanes a cancelled run left working: a lane cannot be
+    // stopped, so each holds a light slot until its worker finishes.
+    std::size_t m_abandonedLanes = 0;
+    static constexpr int kStopGraceMs = 500;
     int m_checksRun = 0;
     int m_totalSelected = 0;
 
@@ -727,17 +758,12 @@ private:
     // long check names would push downstream widgets off. ElidedLabel keeps
     // the dialog footer stable-width regardless of message length.
     ElidedLabel *m_statusLabel = nullptr;
-    QProcess *m_process = nullptr;
-    QTimer *m_timeout = nullptr;
-    // Incremental drain buffers — accumulated by readyReadStandardOutput /
-    // readyReadStandardError as the tool runs, capped at MAX_TOOL_OUTPUT_BYTES.
-    // onCheckFinished reads from these instead of the live process. Reset
-    // before each check; overflow kills the process and surfaces a tool-
+    // A check's drain buffers (CheckRun::currentOutput / currentError) are
+    // accumulated by readyReadStandardOutput / readyReadStandardError as the
+    // tool runs, capped at this. onCheckFinished reads from them instead of
+    // the live process; overflow kills the process and surfaces a tool-
     // health warning. See
     // tests/features/audit_incremental_output_drain/spec.md.
-    QByteArray m_currentOutput;
-    QByteArray m_currentError;
-    bool m_outputOverflowed = false;
     static constexpr qsizetype MAX_TOOL_OUTPUT_BYTES = 64LL * 1024 * 1024;
 
     QPushButton *m_reviewBtn = nullptr;

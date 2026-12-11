@@ -134,6 +134,7 @@ void AuditDialog::populateChecks() {
         c.autoSelect  = true;
         c.available   = true;
         c.inProcessRunner = runner;
+        c.light = true;
         m_checks.append(std::move(c));
         return m_checks.last();
     };

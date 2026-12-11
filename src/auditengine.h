@@ -85,6 +85,9 @@ struct AuditCheck {
     // outside the line's comments and strings (AuditHygiene::matchIsInCode).
     // Off for a check whose target is itself a literal, such as a secret.
     bool matchInCodeOnly = false;
+    // ANTS-7313 — a grep, find or in-process check: light on cores, so the
+    // dialog runs it beside other light checks. Any other check runs alone.
+    bool light = false;
 };
 
 struct Finding {

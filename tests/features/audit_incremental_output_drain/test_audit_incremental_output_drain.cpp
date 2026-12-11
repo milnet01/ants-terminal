@@ -61,12 +61,12 @@ TEST(AuditIncrementalOutputDrain, Main) {
              "Stderr drain is required so error spew also gets bounded.");
     }
 
-    // INV-2 — buffer members on the dialog. Accept either name.
-    if (hdr.find("m_currentOutput") == std::string::npos) {
-        fail("INV-2: no m_currentOutput buffer member in src/auditdialog.h.");
+    // INV-2 — per-check buffer members (AuditDialog::CheckRun).
+    if (hdr.find("QByteArray currentOutput") == std::string::npos) {
+        fail("INV-2: no currentOutput buffer member in src/auditdialog.h.");
     }
-    if (hdr.find("m_currentError") == std::string::npos) {
-        fail("INV-2: no m_currentError buffer member in src/auditdialog.h.");
+    if (hdr.find("QByteArray currentError") == std::string::npos) {
+        fail("INV-2: no currentError buffer member in src/auditdialog.h.");
     }
 
     // INV-3 — MAX_TOOL_OUTPUT_BYTES cap declared (>= 4 MiB).
@@ -95,22 +95,22 @@ TEST(AuditIncrementalOutputDrain, Main) {
              "the 4 MiB ≤ cap < 1 GiB defensible range.");
     }
 
-    // INV-4 — buffers reset at the start of each check.
-    const std::string runNextBody = extractFnBody(cpp, "AuditDialog::runNextCheck");
-    if (runNextBody.empty()) {
+    // INV-4 — each check starts with empty buffers: startCheck makes a new
+    // CheckRun before it starts the process.
+    const std::string startBody = extractFnBody(cpp, "AuditDialog::startCheck");
+    if (startBody.empty()) {
         // An empty extraction is a test defect, not a pass: the INV would
         // otherwise be silently skipped (e.g. if the signature changed and
         // the extractFnBody regex no longer matches). Fail loudly instead.
-        fail("INV-4: could not extract AuditDialog::runNextCheck body — "
+        fail("INV-4: could not extract AuditDialog::startCheck body — "
              "signature changed or extraction failed; INV-4 not verified.");
     } else {
-        bool resetOk =
-            runNextBody.find("m_currentOutput.clear") != std::string::npos &&
-            runNextBody.find("m_currentError.clear") != std::string::npos;
-        if (!resetOk) {
-            fail("INV-4: runNextCheck does not clear m_currentOutput / "
-                 "m_currentError before the next process start. Output "
-                 "from check N+1 will concatenate with check N's tail.");
+        const size_t fresh = startBody.find("std::make_unique<CheckRun>()");
+        const size_t start = startBody.find("process->start(");
+        if (fresh == std::string::npos || start == std::string::npos || fresh > start) {
+            fail("INV-4: startCheck does not make a new CheckRun before the "
+                 "process starts. Output from check N+1 will concatenate "
+                 "with check N's tail.");
         }
     }
 
@@ -121,35 +121,33 @@ TEST(AuditIncrementalOutputDrain, Main) {
         fail("INV-5: could not extract AuditDialog::onCheckFinished body — "
              "signature changed or extraction failed; INV-5 not verified.");
     } else {
-        if (finishedBody.find("m_currentOutput") == std::string::npos) {
-            fail("INV-5: onCheckFinished does not reference m_currentOutput. "
+        if (finishedBody.find("currentOutput") == std::string::npos) {
+            fail("INV-5: onCheckFinished does not reference currentOutput. "
                  "Reverted to the live-process readAll pattern, defeating "
                  "the incremental drain.");
         }
         // Direct readAllStandardOutput on the process is allowed only as a
         // tail-drain (Qt may buffer between last readyRead and finished()),
-        // but the *primary* read must come from m_currentOutput. We allow
+        // but the *primary* read must come from currentOutput. We allow
         // up to one such call.
         std::regex liveReadAll(
-            R"(m_process->readAllStandardOutput\s*\(\s*\))");
+            R"(process->readAllStandardOutput\s*\(\s*\))");
         auto begin = std::sregex_iterator(
             finishedBody.begin(), finishedBody.end(), liveReadAll);
         auto end = std::sregex_iterator();
         const auto count = std::distance(begin, end);
         if (count > 1) {
-            fail("INV-5: more than one m_process->readAllStandardOutput() "
+            fail("INV-5: more than one process->readAllStandardOutput() "
                  "call inside onCheckFinished — likely a regression to the "
                  "pre-fix one-shot read pattern.");
         }
     }
 
-    // INV-6 — overflow path kills the process. Look for kill() inside one
-    // of the drain slots (we accept either onCheckOutputReady or
-    // onCheckErrorReady carrying the kill).
+    // INV-6 — overflow path kills the process. Look for kill() inside the
+    // drain slot, which serves both channels.
     bool killInDrain = false;
     for (const char *fn : {
         "AuditDialog::onCheckOutputReady",
-        "AuditDialog::onCheckErrorReady",
     }) {
         const std::string body = extractFnBody(cpp, fn);
         if (body.empty()) continue;

@@ -1,0 +1,153 @@
+// ANTS-7313 — audit checks run side by side, and stopping one never waits.
+// Contract: spec.md beside this file.
+
+#include "auditdialog.h"
+#include "config.h"
+
+#include <gtest/gtest.h>
+#include "../../_support/xdg_guard.h"
+
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QTemporaryDir>
+
+#include <algorithm>
+#include <functional>
+
+namespace {
+
+AuditCheck shellCheck(const QString &id, const QString &command, bool light,
+                      int timeoutMs = 30000) {
+    AuditCheck c;
+    c.id = id;
+    c.name = id;
+    c.command = command;
+    c.light = light;
+    c.timeoutMs = timeoutMs;
+    return c;
+}
+
+// Runs the event loop until the run ends, calling each() between batches of
+// events. Returns the largest gap between two batches, in ms: how long one
+// slot held the GUI thread.
+qint64 runToEnd(AuditDialog &dlg, int limitMs, const std::function<void()> &each = {}) {
+    QElapsedTimer t;
+    t.start();
+    qint64 last = 0, maxGap = 0;
+    while (!dlg.runFinishedForTest() && t.elapsed() < limitMs) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        const qint64 now = t.elapsed();
+        maxGap = std::max(maxGap, now - last);
+        last = now;
+        if (each) each();
+    }
+    return maxGap;
+}
+
+void spin(int ms) {
+    QElapsedTimer t;
+    t.start();
+    while (t.elapsed() < ms) QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+}
+
+}  // namespace
+
+// INV-1
+TEST(AuditChecksConcurrent, CancelDoesNotWaitForAProcessIgnoringTerm) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    const QString stubborn = QStringLiteral("trap '' TERM; sleep 30");
+    dlg.runChecksForTest({shellCheck("a", stubborn, true), shellCheck("b", stubborn, true),
+                          shellCheck("c", stubborn, true)});
+    spin(300);   // let bash install its traps
+    ASSERT_EQ(dlg.checksInFlightForTest(), (QStringList{"a", "b", "c"}));
+
+    QElapsedTimer t;
+    t.start();
+    dlg.cancelForTest();
+    EXPECT_LT(t.elapsed(), 400) << "Cancel waited for the stopped processes";
+    EXPECT_TRUE(dlg.runFinishedForTest());
+    // Each check cut short gets its own warning row, in catalogue order.
+    ASSERT_EQ(dlg.resultsForTest().size(), 3);
+    for (int i = 0; i < 3; ++i) {
+        EXPECT_TRUE(dlg.resultsForTest().at(i).warning);
+        EXPECT_EQ(dlg.resultsForTest().at(i).checkId, QString(QChar('a' + i)));
+    }
+}
+
+// INV-2
+TEST(AuditChecksConcurrent, TimeoutDoesNotHoldTheEventLoop) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    dlg.runChecksForTest({shellCheck("stubborn", "trap '' TERM; sleep 30", false, 300)});
+    const qint64 maxGap = runToEnd(dlg, 10000);
+    ASSERT_TRUE(dlg.runFinishedForTest()) << "the timed-out check never ended";
+    EXPECT_LT(maxGap, 400) << "stopping the timed-out check held the event loop";
+    ASSERT_EQ(dlg.resultsForTest().size(), 1);
+    EXPECT_TRUE(dlg.resultsForTest().first().output.contains(QStringLiteral("Timed out")));
+}
+
+// INV-3
+TEST(AuditChecksConcurrent, LightChecksRunSideBySide) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    QList<AuditCheck> checks;
+    for (int i = 0; i < 5; ++i)
+        checks << shellCheck(QStringLiteral("light%1").arg(i), "sleep 0.6", true);
+    QElapsedTimer t;
+    t.start();
+    dlg.runChecksForTest(checks);
+    qsizetype most = 0;
+    runToEnd(dlg, 20000, [&] { most = std::max(most, dlg.checksInFlightForTest().size()); });
+    ASSERT_TRUE(dlg.runFinishedForTest());
+    EXPECT_EQ(most, qsizetype(AuditDialog::kMaxLightChecks));
+    EXPECT_LT(t.elapsed(), 2400) << "five 0.6 s checks took as long as running them in turn";
+    EXPECT_EQ(dlg.resultsForTest().size(), 5);
+}
+
+// INV-4
+TEST(AuditChecksConcurrent, AHeavyCheckRunsAlone) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    dlg.runChecksForTest({shellCheck("before", "sleep 0.3", true),
+                          shellCheck("heavy", "sleep 0.3", false),
+                          shellCheck("after", "sleep 0.3", true)});
+    bool sawHeavy = false, heavyShared = false;
+    runToEnd(dlg, 20000, [&] {
+        const QStringList ids = dlg.checksInFlightForTest();
+        if (!ids.contains(QStringLiteral("heavy"))) return;
+        sawHeavy = true;
+        if (ids.size() > 1) heavyShared = true;
+    });
+    ASSERT_TRUE(dlg.runFinishedForTest());
+    EXPECT_TRUE(sawHeavy);
+    EXPECT_FALSE(heavyShared) << "a check that is not light ran beside another";
+}
+
+// INV-5
+TEST(AuditChecksConcurrent, ResultsKeepCatalogueOrder) {
+    ants_test::XdgGuard env;
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    Config cfg;
+    AuditDialog dlg(project.path(), nullptr, &cfg);
+    dlg.runChecksForTest({shellCheck("slow", "sleep 0.5", true),
+                          shellCheck("fast", "true", true)});
+    runToEnd(dlg, 20000);
+    ASSERT_TRUE(dlg.runFinishedForTest());
+    ASSERT_EQ(dlg.resultsForTest().size(), 2);
+    EXPECT_EQ(dlg.resultsForTest().at(0).checkId, QStringLiteral("slow"));
+    EXPECT_EQ(dlg.resultsForTest().at(1).checkId, QStringLiteral("fast"));
+}

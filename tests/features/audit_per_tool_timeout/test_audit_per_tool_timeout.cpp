@@ -1,6 +1,6 @@
 // Audit per-tool timeout — source-grep regression test.
 // See spec.md. Fails non-zero if AuditCheck loses the timeoutMs field,
-// runNextCheck reverts to a literal 30000, the timeout-handler message
+// startCheck reverts to a literal 30000, the timeout-handler message
 // hard-codes "30s" again, or the calibration overrides for slow tools
 // disappear.
 
@@ -19,7 +19,7 @@
 #endif
 
 
-// Locate the body of a free function (e.g. "void AuditDialog::runNextCheck").
+// Locate the body of a free function (e.g. "void AuditDialog::startCheck").
 // Returns "" if not found.
 static std::string extractFnBody(const std::string &src, const char *qualName) {
     std::string pat = std::string("(?:void|int)\\s+") + qualName +
@@ -76,23 +76,23 @@ TEST(AuditPerToolTimeout, Main) {
              "falls back to whatever cap the runner happens to use.");
     }
 
-    // INV-2 — runNextCheck starts the timer with check.timeoutMs.
-    const std::string runNextBody = extractFnBody(cpp, "AuditDialog::runNextCheck");
-    if (runNextBody.empty()) {
-        fail("precondition: runNextCheck body not located in auditdialog.cpp.");
+    // INV-2 — startCheck starts the check's watchdog with check.timeoutMs.
+    const std::string startBody = extractFnBody(cpp, "AuditDialog::startCheck");
+    if (startBody.empty()) {
+        fail("precondition: startCheck body not located in auditdialog.cpp.");
     } else {
         std::regex perCheckStart(
-            R"(m_timeout->start\s*\(\s*check\.timeoutMs\s*\))");
-        if (!std::regex_search(runNextBody, perCheckStart)) {
-            fail("INV-2: runNextCheck does not call "
-                 "m_timeout->start(check.timeoutMs). Hard-coded literals "
+            R"(timeout->start\s*\(\s*check\.timeoutMs\s*\))");
+        if (!std::regex_search(startBody, perCheckStart)) {
+            fail("INV-2: startCheck does not call "
+                 "timeout->start(check.timeoutMs). Hard-coded literals "
                  "force every check to share one cap.");
         }
         // Belt-and-suspenders: forbid the hard-coded 30000 inside the body.
-        std::regex hardcoded(R"(m_timeout->start\s*\(\s*30000\s*\))");
-        if (std::regex_search(runNextBody, hardcoded)) {
-            fail("INV-2: literal `m_timeout->start(30000)` still inside "
-                 "runNextCheck — the per-check field exists but the use "
+        std::regex hardcoded(R"(timeout->start\s*\(\s*30000\s*\))");
+        if (std::regex_search(startBody, hardcoded)) {
+            fail("INV-2: literal `timeout->start(30000)` still inside "
+                 "startCheck — the per-check field exists but the use "
                  "site bypasses it.");
         }
     }
@@ -106,8 +106,7 @@ TEST(AuditPerToolTimeout, Main) {
              "with longer timeouts report correctly.");
     }
     // Additionally, ensure the timeout lambda references a per-check cap.
-    // We accept the canonical pattern m_checks[m_currentCheck].timeoutMs
-    // OR a precomputed local that includes the substring "timeoutMs".
+    // Any per-check read that includes the substring "timeoutMs" counts.
     if (cpp.find("timeoutMs") == std::string::npos) {
         fail("INV-3: no `timeoutMs` token anywhere in auditdialog.cpp — "
              "the field exists in the header but the .cpp never reads it.");

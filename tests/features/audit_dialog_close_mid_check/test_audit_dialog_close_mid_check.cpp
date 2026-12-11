@@ -22,9 +22,8 @@ TEST(AuditDialogCloseMidCheck, NoProcessSignalDuringDestruction) {
     Config cfg;
     auto *dlg = new AuditDialog(project.path(), nullptr, &cfg);
 
-    const auto procs = dlg->findChildren<QProcess *>(QString(), Qt::FindDirectChildrenOnly);
-    ASSERT_FALSE(procs.isEmpty()) << "the dialog owns no QProcess";
-    QPointer<QProcess> proc = procs.first();
+    // A check's process is a child of the dialog, made when the check starts.
+    QPointer<QProcess> proc = new QProcess(dlg);
     proc->start(QStringLiteral("sleep"), {QStringLiteral("30")});
     ASSERT_TRUE(proc->waitForStarted(5000));
     QSignalSpy finished(proc.data(), &QProcess::finished);

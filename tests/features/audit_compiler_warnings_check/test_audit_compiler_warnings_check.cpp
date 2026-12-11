@@ -157,7 +157,7 @@ std::string extractCommand(const std::string &block, bool &ok) {
 
 // ---- INV-4 helper: run `bash -c command` with cwd = dir, no shell
 // in between (execl takes the command string directly as argv[2], exactly
-// how src/auditdialog.cpp's m_process->start("/bin/bash", {"-c",
+// how src/auditdialog.cpp's process->start("/bin/bash", {"-c",
 // check.command}) invokes it) so no extra layer of quoting can corrupt the
 // extracted string. Bounded by a wall-clock timeout so a mis-extracted or
 // mis-guarded command can't hang the test bundle.

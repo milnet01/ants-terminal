@@ -45,12 +45,11 @@ tool's helpers behind stacks their memory onto the next check.
 
 - **INV-3 — `AuditDialog` starts every check's process in its own group,
   and every site that stops one signals the group first.**
-  `runNextCheck()` calls `ProcessGroup::startsOwnGroup(*m_process)` before
-  `m_process->start(...)`. Every `m_process->kill();` call site
-  (`stopCurrentProcessGroup()`, which the per-check timeout and
-  `cancelAudit()` share, and the two output-overflow guards)
-  is preceded, in the same statement block, by a
-  `ProcessGroup::signalGroup(*m_process, ...)` call. Test surface:
+  `startCheck()` calls `ProcessGroup::startsOwnGroup(*process)` before
+  `process->start(...)`. Every `process->kill();` call site
+  (`releaseCheckRun()`, which the per-check timeout and `cancelAudit()`
+  share, and the two output-overflow guards) is preceded, in the same
+  statement block, by a `ProcessGroup::signalGroup(...)` call. Test surface:
   `test_auditdialog_group_kill_scrape.cpp` (source-anchored — the dialog is
   a `QDialog`; no test in this tree constructs one to drive a real check
   run).
@@ -59,7 +58,7 @@ tool's helpers behind stacks their memory onto the next check.
 
 ### In scope
 - The two live call paths: `AuditRunner::runAudit` (headless) and
-  `AuditDialog::runNextCheck` / its four kill sites (GUI).
+  `AuditDialog::startCheck` / its kill sites (GUI).
 - The seam itself, `src/processgroup.h`.
 
 ### Out of scope

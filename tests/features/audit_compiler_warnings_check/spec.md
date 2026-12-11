@@ -73,7 +73,7 @@ accident. Test surface:
 `AuditCompilerWarningsCheck.NoCMakeListsGuardIsANoOp` (behavioural: the
 command field is extracted from source as a run of adjacent string
 literals and run with `bash -c` — the same invocation shape
-`m_process->start("/bin/bash", {"-c", check.command})` uses — in a fresh
+`process->start("/bin/bash", {"-c", check.command})` uses — in a fresh
 directory with no `CMakeLists.txt`; skipped, with a stated reason, if the
 extraction does not come back as a clean literal run). Current: expected
 green — this half of the command is not what ANTS-5039 changes.

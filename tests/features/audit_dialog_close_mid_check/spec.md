@@ -17,6 +17,7 @@ members are already gone.
 ## Test
 
 `test_audit_dialog_close_mid_check.cpp`, in the `test_dialogs` bundle.
-It starts `sleep` on the dialog's own `QProcess`, deletes the dialog,
+It starts `sleep` on a `QProcess` the dialog owns, as a check's process is,
+deletes the dialog,
 and asserts that `finished` did not fire during the deletion and that
 the process is deleted once events run.

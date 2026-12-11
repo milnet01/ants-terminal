@@ -276,13 +276,13 @@ TEST(AuditCorroborationShift, Inv6bRunCompletionShiftsBeforeFirstRender) {
         << "precondition: runNextCheck() body not located in "
            "auditdialog.cpp — update this scrape's anchor if the "
            "function was renamed or restructured.";
-    // Narrow to the run-completion branch specifically (m_currentCheck
-    // has walked off the end of m_checks) — the rest of runNextCheck
-    // kicks off the next check and has its own unrelated control flow.
+    // Narrow to the run-completion branch specifically (the scan has
+    // walked off the end of m_checks) — the rest of runNextCheck starts
+    // the next checks and has its own unrelated control flow.
     const std::string finishBranch = ants_test::regionBetween(
         runNextBody,
-        "if (m_currentCheck >= m_checks.size()) {",
-        "const auto &check = m_checks[m_currentCheck];");
+        "if (next >= m_checks.size()) {",
+        "m_lastStarted = next;");
     ASSERT_FALSE(finishBranch.empty())
         << "precondition: runNextCheck's run-completion branch anchors "
            "not found — update this scrape's anchors if the code moved.";

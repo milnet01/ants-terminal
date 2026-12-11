@@ -66,12 +66,12 @@ std::string between(const std::string &s, const std::string &from,
     return s.substr(a, b - a);
 }
 
-// The in-process branch of AuditDialog::runNextCheck, comments stripped. It
-// ends where the QProcess path starts resetting its accumulators.
+// The in-process branch of AuditDialog::startCheck, comments stripped. It
+// ends where the QProcess path makes the check's process.
 std::string inProcessBranch(const std::string &dialog) {
     const std::string body =
-        ants_test::slurpFunctionBody(dialog, "void AuditDialog::runNextCheck(");
-    return between(body, "if (check.inProcessRunner)", "m_currentOutput.clear();");
+        ants_test::slurpFunctionBody(dialog, "void AuditDialog::startCheck(");
+    return between(body, "if (check.inProcessRunner)", "new QProcess(this)");
 }
 
 QString laneRoot() { return QStringLiteral("/nonexistent-ants-5067"); }
@@ -83,7 +83,7 @@ QString laneRoot() { return QStringLiteral("/nonexistent-ants-5067"); }
 TEST(AuditInprocessLanesAsync, Inv1RunnerRunsOnAWorker) {
     const std::string branch =
         inProcessBranch(ants_test::stripComments(ants_test::slurpAuditDialog()));
-    ASSERT_FALSE(branch.empty()) << "setup: in-process branch of runNextCheck not found";
+    ASSERT_FALSE(branch.empty()) << "setup: in-process branch of startCheck not found";
 
     const std::size_t create = branch.find("QThread::create(");
     EXPECT_NE(create, std::string::npos)
@@ -101,7 +101,7 @@ TEST(AuditInprocessLanesAsync, Inv1RunnerRunsOnAWorker) {
 TEST(AuditInprocessLanesAsync, Inv2LateResultDroppedByGeneration) {
     const std::string dialog = ants_test::stripComments(ants_test::slurpAuditDialog());
     const std::string branch = inProcessBranch(dialog);
-    ASSERT_FALSE(branch.empty()) << "setup: in-process branch of runNextCheck not found";
+    ASSERT_FALSE(branch.empty()) << "setup: in-process branch of startCheck not found";
 
     EXPECT_TRUE(branch.find("!= m_runGeneration") != std::string::npos ||
                 branch.find("== m_runGeneration") != std::string::npos)

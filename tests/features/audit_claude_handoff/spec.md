@@ -57,5 +57,5 @@ real `AuditDialog` over a scratch project. INV-1 and INV-2 read
 `AuditEngine::applyFilter` over captured clang-tidy output. INV-8 runs the
 check's command with a stand-in `clang-tidy` first on `PATH`. INV-4 to INV-7
 and INV-9 to INV-11 run each check's own command from the project folder with `/bin/bash -c`, as
-`AuditDialog::runNextCheck` does, then its filter. Each failed against the
+`AuditDialog::startCheck` does, then its filter. Each failed against the
 code before its item.

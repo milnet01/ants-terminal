@@ -24,9 +24,9 @@ ANTS-6621. Each invariant names its row in
   `primaryLocationLineHash/v1` is `computeFingerprint(file, checkId, message)`.
 - **INV-7 — project text is escaped in rich text** (row 302). The project
   path label and the trend line's timestamp go through `toHtmlEscaped()`.
-- **INV-8 — a stuck process is replaced** (row 303). Before a check starts,
-  `runNextCheck` hands a still-running process to `releaseProcess` and runs
-  the check on a new one.
+- **INV-8 — a stuck process is replaced** (row 303). `startCheck` runs each
+  check on a new process of its own, so one that outlived SIGKILL is never
+  reused.
 - **INV-9 — a `%N` in a name is not filled in** (row 305). In the hand-off
   text, a file named `src/a%1.cpp` and a check named `rule %6` appear as
   written. The results pane's file:line takes one multi-arg `arg`.

@@ -53,7 +53,7 @@ stderr non-empty" combination distinguishes "tool failed" from
 
 **INV-1 — `onCheckFinished` parameters are named, not commented out.**
 Source-grep against `src/auditdialog.cpp`: the function signature
-must read `void AuditDialog::onCheckFinished(int exitCode,
+must read `void AuditDialog::onCheckFinished(CheckRun &run, int exitCode,
 QProcess::ExitStatus exitStatus)` (or some variant where both
 parameters are named identifiers, not `/*…*/` discards). The
 pre-fix `int /*exitCode*/` / `QProcess::ExitStatus /*status*/`
@@ -80,8 +80,8 @@ crashed would inherit Major severity and pollute the severity-sorted
 list.
 
 **INV-5 — A tool that cannot start is a tool-health row (ANTS-6192).**
-Source-grep: in `AuditDialog::runNextCheck`, the code after
-`waitForStarted(` builds its "Failed to start process" row with
+Source-grep: in `AuditDialog::startCheck`, the code after
+`QProcess::FailedToStart` builds its "Failed to start process" row with
 `makeToolHealthWarning`, and reads neither `check.severity` nor
 `check.type`. *Test:*
 `AuditToolCrashDistinct.Inv5FailedToStartIsAToolHealthRow`.

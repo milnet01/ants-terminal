@@ -57,15 +57,14 @@ two pathological accumulators can't OOM a 4 GB GUI process.
 ## Invariants
 
 **INV-1 — `readyReadStandardOutput` and `readyReadStandardError` are
-connected.** Source-grep against `src/auditdialog.cpp`: the constructor
-must connect both signals on `m_process` to dialog slots. Without
+connected.** Source-grep against `src/auditdialog.cpp`: `startCheck`
+connects both signals on each check's process to the dialog. Without
 incremental wiring, the runner reverts to one-shot read.
 
 **INV-2 — Member buffer for accumulated output.** Source-grep against
-`src/auditdialog.h`: a member of byte-buffer type
-(`QByteArray` / `std::string`) named with the prefix `m_currentOutput`
-or `m_currentError` (or both). Distinct from any per-check
-`CheckResult` struct field.
+`src/auditdialog.h`: `QByteArray currentOutput` and
+`QByteArray currentError`, members of the per-check `CheckRun`.
+Distinct from any `CheckResult` struct field.
 
 **INV-3 — `MAX_TOOL_OUTPUT_BYTES` cap declared.** Source-grep
 against `src/auditdialog.h` or `src/auditdialog.cpp`: a numeric
@@ -73,21 +72,20 @@ constant named `MAX_TOOL_OUTPUT_BYTES` with a value of at least
 4 MiB (`4 * 1024 * 1024`). Lower caps would chop legitimate cppcheck
 output; higher than 1 GiB would defeat the purpose.
 
-**INV-4 — Buffers reset before each check.** Source-grep: a `clear()`
-call (or `= {};` reassignment) on the buffer member must appear
-inside `runNextCheck` before the `m_process->start` invocation, so
-output from check N+1 doesn't concatenate with check N's tail.
+**INV-4 — Buffers start empty for each check.** Source-grep:
+`startCheck` makes a new `CheckRun` (`std::make_unique<CheckRun>()`)
+before the `process->start` invocation, so output from check N+1
+doesn't concatenate with check N's tail.
 
 **INV-5 — `onCheckFinished` reads from the buffers, not the live
 process.** Source-grep: `onCheckFinished` body must reference
-`m_currentOutput` / `m_currentError` (or whatever name was chosen
-for the accumulators). The literal `m_process->readAllStandardOutput()`
-must NOT appear in `onCheckFinished` — that's the pre-fix pattern
-this spec replaces.
+`currentOutput`. A `process->readAllStandardOutput()` call appears in
+`onCheckFinished` at most once, as the tail drain; a one-shot read of
+the live process is the pre-fix pattern this spec replaces.
 
 **INV-6 — Overflow path kills the process and records a warning.**
 Source-grep: the drain slot must contain a comparison against
-`MAX_TOOL_OUTPUT_BYTES` and call `m_process->kill()` on overflow.
+`MAX_TOOL_OUTPUT_BYTES` and kill the process on overflow.
 
 ## Scope
 

@@ -4,9 +4,9 @@
 // invariants is source-scrape (see audit_dialog_render_hardening,
 // audit_dialog_v2), not construction. Two claims:
 //
-//  (a) runNextCheck() puts m_process in its own process group before
-//      starting it.
-//  (b) every m_process->kill(); call site signals the group first, in the
+//  (a) startCheck() puts each check's process in its own process group
+//      before starting it.
+//  (b) every process->kill(); call site signals the group first, in the
 //      same statement block — so a helper the tool forked (or a grandchild
 //      a shell pipeline forked) is stopped along with the tool, not left
 //      running.
@@ -53,28 +53,28 @@ bool signalsGroupBeforeKill(const std::string &stripped, size_t killPos) {
 
 }  // namespace
 
-TEST(AuditDialogGroupKillScrape, RunNextCheckStartsOwnGroupBeforeStart) {
+TEST(AuditDialogGroupKillScrape, StartCheckStartsOwnGroupBeforeStart) {
     const std::string src = ants_test::slurpAuditDialog();
     ASSERT_FALSE(src.empty());
 
     const std::string body =
-        ants_test::slurpFunctionBody(src, "void AuditDialog::runNextCheck(");
-    ASSERT_FALSE(body.empty()) << "runNextCheck() body not found";
+        ants_test::slurpFunctionBody(src, "void AuditDialog::startCheck(");
+    ASSERT_FALSE(body.empty()) << "startCheck() body not found";
 
-    const size_t startPos = body.find("m_process->start(");
+    const size_t startPos = body.find("process->start(");
     ASSERT_NE(startPos, std::string::npos)
-        << "m_process->start( moved out of runNextCheck()";
+        << "process->start( moved out of startCheck()";
 
     const size_t groupPos = body.find("ProcessGroup::startsOwnGroup(");
     EXPECT_NE(groupPos, std::string::npos)
-        << "ANTS-5038: runNextCheck() never calls "
-           "ProcessGroup::startsOwnGroup(*m_process) — expected: a call "
-           "before m_process->start(); actual: none found in the function "
+        << "ANTS-5038: startCheck() never calls "
+           "ProcessGroup::startsOwnGroup(*process) — expected: a call "
+           "before process->start(); actual: none found in the function "
            "body";
     if (groupPos != std::string::npos) {
         EXPECT_LT(groupPos, startPos)
             << "ANTS-5038: ProcessGroup::startsOwnGroup must run BEFORE "
-               "m_process->start(), not after — expected: startsOwnGroup "
+               "process->start(), not after — expected: startsOwnGroup "
                "offset < start offset; actual: " << groupPos << " >= "
             << startPos;
     }
@@ -86,9 +86,9 @@ TEST(AuditDialogGroupKillScrape, EveryKillSiteSignalsTheGroupFirst) {
     ASSERT_FALSE(stripped.empty());
 
     const std::vector<size_t> kills =
-        findAll(stripped, "m_process->kill();");
+        findAll(stripped, "process->kill();");
     ASSERT_FALSE(kills.empty())
-        << "test setup: no m_process->kill(); call sites found at all — "
+        << "test setup: no process->kill(); call sites found at all — "
            "the source shape changed under this test";
 
     int missing = 0;
@@ -97,7 +97,7 @@ TEST(AuditDialogGroupKillScrape, EveryKillSiteSignalsTheGroupFirst) {
         ++missing;
         const size_t ctxStart = pos > 80 ? pos - 80 : 0;
         ADD_FAILURE()
-            << "ANTS-5038: m_process->kill(); at stripped-source offset "
+            << "ANTS-5038: process->kill(); at stripped-source offset "
             << pos << " has no preceding ProcessGroup::signalGroup( call "
                "in its own statement block — expected: a signalGroup call "
                "right before it; actual context: \""
@@ -105,7 +105,7 @@ TEST(AuditDialogGroupKillScrape, EveryKillSiteSignalsTheGroupFirst) {
     }
     EXPECT_EQ(missing, 0)
         << missing << " of " << kills.size()
-        << " m_process->kill(); site(s) kill the leader without first "
+        << " process->kill(); site(s) kill the leader without first "
            "signalling the process group, so a helper the tool forked "
            "survives.";
 }

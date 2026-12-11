@@ -181,26 +181,6 @@ AuditDialog::AuditDialog(const QString &projectPath,
                                         /*resizable=*/true, QStringLiteral("AuditDialog"));
     m_contentArea = chrome.contentArea;
 
-    m_process = new QProcess(this);
-    m_process->setWorkingDirectory(m_projectPath);
-    connectProcessSignals();
-
-    m_timeout = new QTimer(this);
-    m_timeout->setSingleShot(true);
-    connect(m_timeout, &QTimer::timeout, this, [this]() {
-        if (m_process->state() != QProcess::NotRunning) {
-            stopCurrentProcessGroup();
-            if (m_currentCheck >= 0 && m_currentCheck < m_checks.size()) {
-                const AuditCheck &check = m_checks[m_currentCheck];
-                m_completedResults.append(makeToolHealthWarning(check,
-                    QString("Timed out (%1s) — tool-health issue, not a finding")
-                        .arg(check.timeoutMs / 1000)));
-            }
-            ++m_checksRun;
-            runNextCheck();
-        }
-    });
-
     m_canonicalProjectPath = QFileInfo(m_projectPath).canonicalFilePath();
     detectProject();
     m_blameEnabled = m_detectedTypes.contains("Git");
@@ -448,6 +428,7 @@ void AuditDialog::addGrepCheck(const QString &id, const QString &name,
         (includeGlobs.isEmpty() ? kGrepIncludeSource : includeGlobs) + extra +
         kGrepFileExclSec + " -E " + pattern + " . 2>/dev/null";
     AuditCheck c{id, name, desc, category, cmd, type, sev, filter, autoSelect, true, nullptr};
+    c.light = true;
     // A source pattern matched inside a comment or string is noise.
     c.codeLinesOnly = true;
     c.grepRegex = grepRegexFor(pattern, extraGrepArgs.contains(QStringLiteral("-i")));
@@ -464,7 +445,9 @@ void AuditDialog::addFindCheck(const QString &id, const QString &name,
                                const QString &findArgs, CheckType type, Severity sev,
                                bool autoSelect, const OutputFilter &filter) {
     const QString cmd = "find ." + kFindExcl + " " + findArgs + " 2>/dev/null";
-    m_checks.append({id, name, desc, category, cmd, type, sev, filter, autoSelect, true, nullptr});
+    AuditCheck c{id, name, desc, category, cmd, type, sev, filter, autoSelect, true, nullptr};
+    c.light = true;
+    m_checks.append(std::move(c));
 }
 
 void AuditDialog::addToolCheck(const QString &id, const QString &name,
@@ -2666,7 +2649,8 @@ void AuditDialog::runAudit() {
     ++m_runGeneration;  // ANTS-5067 — a lane result from an earlier run is dropped
     // ANTS-5084 — reset before the git wait too: a Cancel during it must not
     // report the previous run's check or counts.
-    m_currentCheck = -1;
+    m_lastStarted = -1;
+    m_resultsByCheck.clear();
     m_checksRun = 0;
     m_totalSelected = 0;
     m_snapshotPersisted = false;  // see m_snapshotPersisted in auditdialog.h
@@ -2713,7 +2697,7 @@ void AuditDialog::startSelectedChecks() {
     m_progress->setRange(0, m_totalSelected);
     m_progress->setValue(0);
     m_checksRun = 0;
-    m_currentCheck = -1;
+    m_lastStarted = -1;
     m_runBtn->setEnabled(false);
 
     for (auto &c : m_checks)
@@ -2722,26 +2706,34 @@ void AuditDialog::startSelectedChecks() {
     runNextCheck();
 }
 
-void AuditDialog::connectProcessSignals() {
-    connect(m_process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-            this, &AuditDialog::onCheckFinished);
-    connect(m_process, &QProcess::readyReadStandardOutput,
-            this, &AuditDialog::onCheckOutputReady);
-    connect(m_process, &QProcess::readyReadStandardError,
-            this, &AuditDialog::onCheckErrorReady);
-}
-
-void AuditDialog::stopCurrentProcessGroup() {
-    disconnect(m_process, nullptr, this, nullptr);
-    // ANTS-5038 — TERM with a short grace (this is the GUI thread), then
-    // KILL the rest of the group.
-    const qint64 pgid = m_process->processId();
+void AuditDialog::releaseCheckRun(CheckRun &run) {
+    if (run.timeout) {
+        run.timeout->stop();
+        disconnect(run.timeout, nullptr, this, nullptr);
+    }
+    QProcess *process = run.process;
+    if (!process) return;
+    disconnect(process, nullptr, this, nullptr);
+    if (process->state() == QProcess::NotRunning) {
+        process->deleteLater();
+        return;
+    }
+    // ANTS-5038 — TERM the whole group now, and KILL it when the leader exits
+    // or the grace runs out. ANTS-7313 — nothing here waits: the GUI thread
+    // used to block up to 1.5 s in waitForFinished.
+    const qint64 pgid = process->processId();
     ProcessGroup::signalGroup(pgid, SIGTERM);
-    m_process->waitForFinished(500);
-    ProcessGroup::signalGroup(pgid, SIGKILL);
-    m_process->kill();
-    m_process->waitForFinished(1000);
-    connectProcessSignals();
+    auto *grace = new QTimer(process);
+    grace->setSingleShot(true);
+    connect(grace, &QTimer::timeout, process, [process, pgid]() {
+        ProcessGroup::signalGroup(pgid, SIGKILL);
+        process->kill();
+    });
+    connect(process, &QProcess::finished, process, [process, pgid]() {
+        ProcessGroup::signalGroup(pgid, SIGKILL);
+        process->deleteLater();
+    });
+    grace->start(kStopGraceMs);
 }
 
 void AuditDialog::cancelAudit() {
@@ -2751,22 +2743,20 @@ void AuditDialog::cancelAudit() {
     m_cancelled = true;
     ++m_runGeneration;  // ANTS-5067 — a lane still running delivers nothing
 
-    // Watchdog timer and QProcess both have to be quieted BEFORE we
-    // render, otherwise their queued signals would re-enter the pipeline.
-    m_timeout->stop();
-    if (m_process && m_process->state() != QProcess::NotRunning)
-        stopCurrentProcessGroup();   // its partial output is discarded
-
-    // Record a sentinel row so the report makes the truncation obvious —
-    // without this, cancelling between checks produces an empty report
-    // indistinguishable from "all checks passed", which is the opposite
-    // of what happened.
-    if (m_currentCheck >= 0 && m_currentCheck < m_checks.size()) {
-        CheckResult r = makeToolHealthWarning(m_checks[m_currentCheck],
+    // Each check in flight is quieted BEFORE we render, otherwise its queued
+    // signals would re-enter the pipeline; its partial output is discarded.
+    // It gets a sentinel row so the report makes the truncation obvious —
+    // without this, cancelling produces an empty report indistinguishable
+    // from "all checks passed", which is the opposite of what happened.
+    for (const auto &run : m_running) {
+        releaseCheckRun(*run);
+        if (!run->process) ++m_abandonedLanes;   // a lane cannot be stopped
+        CheckResult r = makeToolHealthWarning(m_checks[run->check],
                                               "Cancelled by user — partial results only");
         r.source = "audit";
-        m_completedResults.append(r);
+        m_resultsByCheck.insert(run->check, r);
     }
+    m_running.clear();
 
     // ANTS-1136 — set the snapshot-persisted flag BEFORE
     // renderResults() so the cancelled-run partial picture
@@ -2784,6 +2774,9 @@ void AuditDialog::cancelAudit() {
 // The end of every run, finished or cancelled: persist, score, render, and
 // put the buttons back to idle.
 void AuditDialog::finishRun() {
+    // ANTS-7313 — checks finish in any order; the report keeps catalogue order.
+    for (CheckResult &r : m_resultsByCheck) m_completedResults.append(std::move(r));
+    m_resultsByCheck.clear();
     // ANTS-1136 — flush rule-quality fires to disk at the end of every run,
     // cancelled ones included, so a SIGSEGV / SIGKILL / power loss before
     // clean shutdown doesn't lose the fire records. One save() per run keeps
@@ -2823,27 +2816,60 @@ void AuditDialog::finishRun() {
         if (c.toggle) c.toggle->setEnabled(c.available);
 }
 
-void AuditDialog::runNextCheck() {  // NOLINT(misc-no-recursion): re-entered once per check whose process fails to start, so at most the check count deep
-    // Cancellation short-circuit — user clicked Cancel while a check was
-    // running. `cancelAudit()` already killed the process and rendered
-    // whatever completed, so we just bail out of the chain.
+void AuditDialog::runNextCheck() {
+    // Cancellation short-circuit — cancelAudit() already stopped every
+    // check in flight and rendered whatever completed.
     if (m_cancelled) return;
 
-    while (++m_currentCheck < m_checks.size()) {
-        if (m_checks[m_currentCheck].toggle &&
-            m_checks[m_currentCheck].toggle->isChecked())
+    for (;;) {
+        // A check that is not light only ever starts alone, so the first run
+        // tells whether one holds the slot.
+        if (!m_running.empty() && !m_checks[m_running.front()->check].light)
             break;
+        int next = m_lastStarted + 1;
+        while (next < m_checks.size()
+               && !(m_checks[next].toggle && m_checks[next].toggle->isChecked()))
+            ++next;
+        if (next >= m_checks.size()) {
+            if (!m_running.empty()) break;
+            m_progress->setValue(m_totalSelected);
+            finishRun();
+            return;
+        }
+        // It waits for the running checks to finish if it is not light, or if
+        // the light slots are full. A cancelled run's lane still working
+        // holds a slot too.
+        if (!m_running.empty()
+            && (!m_checks[next].light
+                || m_running.size() + m_abandonedLanes >= kMaxLightChecks))
+            break;
+        m_lastStarted = next;
+        startCheck(next);
     }
 
-    if (m_currentCheck >= m_checks.size()) {
-        m_progress->setValue(m_totalSelected);
-        finishRun();
-        return;
-    }
-
-    const auto &check = m_checks[m_currentCheck];
-    m_statusLabel->setFullText("Running: " + check.name + "…");
+    QStringList names;
+    for (const auto &run : m_running) names << m_checks[run->check].name;
+    m_statusLabel->setFullText("Running: " + names.join(QStringLiteral(", ")) + "…");
     m_progress->setValue(m_checksRun);
+}
+
+AuditDialog::CheckRun *AuditDialog::runFor(int index) {
+    for (const auto &run : m_running)
+        if (run->check == index) return run.get();
+    return nullptr;
+}
+
+void AuditDialog::startCheck(int index) {
+    const AuditCheck &check = m_checks[index];
+    m_running.push_back(std::make_unique<CheckRun>());
+    CheckRun &run = *m_running.back();
+    run.check = index;
+    const quint64 generation = m_runGeneration;
+    // Each check runs once per run, so its index and the run's generation
+    // name it; a signal from an ended check finds no run.
+    auto runOf = [this, index, generation]() -> CheckRun * {
+        return generation == m_runGeneration ? runFor(index) : nullptr;
+    };
 
     // In-process runner path — sidesteps QProcess entirely. Used by the
     // feature-coverage lanes whose logic is awkward to express in a
@@ -2859,124 +2885,129 @@ void AuditDialog::runNextCheck() {  // NOLINT(misc-no-recursion): re-entered onc
     if (check.inProcessRunner) {
         const QString projectPath = m_projectPath;
         const auto runner = check.inProcessRunner;
-        const quint64 generation = m_runGeneration;
         auto output = std::make_shared<QString>();
         QThread *worker = QThread::create([runner, projectPath, output]() {
             *output = runner(projectPath);
         });
         connect(worker, &QThread::finished, worker, &QObject::deleteLater);
-        connect(worker, &QThread::finished, this, [this, generation, output]() {
-            if (generation != m_runGeneration) return;
-            handleCheckOutput(*output);
+        connect(worker, &QThread::finished, this, [this, generation, index, output]() {
+            if (generation != m_runGeneration) {
+                // Abandoned by cancelAudit: its slot frees now.
+                --m_abandonedLanes;
+                if (!m_running.empty()) runNextCheck();
+                return;
+            }
+            handleCheckOutput(index, *output);
         }, Qt::QueuedConnection);
         worker->start();
         return;
     }
 
-    // Reset per-check accumulators before launching. The drain slots
-    // append to these as the tool runs; onCheckFinished reads from
-    // them instead of asking the live process for everything at once.
-    m_currentOutput.clear();
-    m_currentError.clear();
-    m_outputOverflowed = false;
+    // ANTS-7313 — a fresh process per check, so a child that outlived
+    // SIGKILL (a hung mount, ANTS-6621) never blocks a later check.
+    auto *process = new QProcess(this);
+    run.process = process;
+    process->setWorkingDirectory(m_projectPath);
+    connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+            this, [this, runOf](int exitCode, QProcess::ExitStatus exitStatus) {
+        if (CheckRun *r = runOf()) onCheckFinished(*r, exitCode, exitStatus);
+    });
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, runOf]() {
+        if (CheckRun *r = runOf()) onCheckOutputReady(*r, QProcess::StandardOutput);
+    });
+    connect(process, &QProcess::readyReadStandardError, this, [this, runOf]() {
+        if (CheckRun *r = runOf()) onCheckOutputReady(*r, QProcess::StandardError);
+    });
+    // ANTS-7313 — a failed start arrives as a signal, so starting a check
+    // never waits (waitForStarted held the GUI thread up to 5 s). Queued:
+    // start() can emit it while runNextCheck is still scanning.
+    connect(process, &QProcess::errorOccurred, this, [this, runOf](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart) return;
+        if (CheckRun *r = runOf())
+            endCheck(r->check, makeToolHealthWarning(m_checks[r->check],
+                                                     "Failed to start process"));
+    }, Qt::QueuedConnection);
 
-    // ANTS-6621 — a child that outlived SIGKILL (a hung mount) keeps the last
-    // process running. start() on it fails while waitForStarted() returns
-    // true, so every later check would time out unrun. Leave the stuck one to
-    // delete itself and run this check on a fresh process.
-    if (m_process->state() != QProcess::NotRunning) {
-        disconnect(m_process, nullptr, this, nullptr);
-        m_process->setParent(nullptr);
-        auditdialogdetail::releaseProcess(m_process);
-        m_process = new QProcess(this);
-        m_process->setWorkingDirectory(m_projectPath);
-        connectProcessSignals();
-    }
-
-    m_timeout->start(check.timeoutMs);
-    ProcessGroup::startsOwnGroup(*m_process);
-    m_process->start("/bin/bash", {"-c", check.command});
-    if (!m_process->waitForStarted(5000)) {
-        m_timeout->stop();
-        m_completedResults.append(
-            makeToolHealthWarning(check, "Failed to start process"));
-        ++m_checksRun;
-        runNextCheck();
-    }
+    run.timeout = new QTimer(process);
+    run.timeout->setSingleShot(true);
+    connect(run.timeout, &QTimer::timeout, this, [this, runOf]() {
+        CheckRun *r = runOf();
+        if (!r) return;
+        const AuditCheck &timedOut = m_checks[r->check];
+        endCheck(r->check, makeToolHealthWarning(timedOut,
+            QString("Timed out (%1s) — tool-health issue, not a finding")
+                .arg(timedOut.timeoutMs / 1000)));
+    });
+    run.timeout->start(check.timeoutMs);
+    ProcessGroup::startsOwnGroup(*process);
+    process->start("/bin/bash", {"-c", check.command});
 }
 
-void AuditDialog::onCheckOutputReady() {
-    if (m_outputOverflowed || !m_process) return;
-    m_currentOutput.append(m_process->readAllStandardOutput());
-    if (m_currentOutput.size() + m_currentError.size() > MAX_TOOL_OUTPUT_BYTES) {
-        m_outputOverflowed = true;
-        if (m_process->state() != QProcess::NotRunning) {
-            ProcessGroup::signalGroup(*m_process, SIGKILL);
-            m_process->kill();
+void AuditDialog::endCheck(int index, CheckResult result) {
+    const auto it = std::find_if(m_running.begin(), m_running.end(),
+                                 [index](const auto &run) { return run->check == index; });
+    if (it == m_running.end()) return;
+    releaseCheckRun(**it);
+    m_running.erase(it);
+    m_resultsByCheck.insert(index, std::move(result));
+    ++m_checksRun;
+    runNextCheck();
+}
+
+void AuditDialog::onCheckOutputReady(CheckRun &run, QProcess::ProcessChannel channel) {
+    if (run.outputOverflowed) return;
+    if (channel == QProcess::StandardOutput)
+        run.currentOutput.append(run.process->readAllStandardOutput());
+    else
+        run.currentError.append(run.process->readAllStandardError());
+    if (run.currentOutput.size() + run.currentError.size() > MAX_TOOL_OUTPUT_BYTES) {
+        run.outputOverflowed = true;
+        if (run.process->state() != QProcess::NotRunning) {
+            ProcessGroup::signalGroup(*run.process, SIGKILL);
+            run.process->kill();
         }
     }
 }
 
-void AuditDialog::onCheckErrorReady() {
-    if (m_outputOverflowed || !m_process) return;
-    m_currentError.append(m_process->readAllStandardError());
-    if (m_currentOutput.size() + m_currentError.size() > MAX_TOOL_OUTPUT_BYTES) {
-        m_outputOverflowed = true;
-        if (m_process->state() != QProcess::NotRunning) {
-            ProcessGroup::signalGroup(*m_process, SIGKILL);
-            m_process->kill();
-        }
-    }
-}
-
-void AuditDialog::onCheckFinished(int exitCode, QProcess::ExitStatus exitStatus) {
-    m_timeout->stop();
-    // Signal may arrive after `cancelAudit()` killed the process — the
-    // finished() slot is queued, so we can race here. Bail silently
-    // rather than appending a half-baked CheckResult from partial
-    // output.
-    if (m_cancelled) return;
-    if (m_currentCheck < 0 || m_currentCheck >= m_checks.size()) return;
-
+void AuditDialog::onCheckFinished(CheckRun &run, int exitCode, QProcess::ExitStatus exitStatus) {
     // Drain any tail data the readyRead slots haven't picked up yet.
     // Qt's docs allow data to remain readable on the process even
     // after finished() fires; without these calls we'd lose the last
     // few hundred bytes from fast-exiting tools.
-    if (!m_outputOverflowed) {
-        m_currentOutput.append(m_process->readAllStandardOutput());
-        m_currentError.append(m_process->readAllStandardError());
+    if (!run.outputOverflowed) {
+        run.currentOutput.append(run.process->readAllStandardOutput());
+        run.currentError.append(run.process->readAllStandardError());
     }
 
-    const auto &check = m_checks[m_currentCheck];
+    const int index = run.check;
+    const auto &check = m_checks[index];
 
     // Tool-health branch 1: output-cap breached. Tool was killed by the
     // drain slot when its accumulated bytes exceeded MAX_TOOL_OUTPUT_BYTES.
-    if (m_outputOverflowed) {
+    if (run.outputOverflowed) {
         const qsizetype capMiB = MAX_TOOL_OUTPUT_BYTES / (1024 * 1024);
-        m_completedResults.append(makeToolHealthWarning(check,
+        endCheck(index, makeToolHealthWarning(check,
             QString("Output exceeded %1 MiB cap — tool-health issue, "
                     "not a finding").arg(capMiB)));
-        ++m_checksRun;
-        runNextCheck();
         return;
     }
 
     // Tool-health branch 2: signal exit (segfault, SIGABRT, OOM-killed).
     // Distinguishes a tool bug from "tool ran cleanly with no findings."
     if (exitStatus == QProcess::CrashExit) {
-        const QString errOut = QString::fromUtf8(m_currentError).trimmed();
+        const QString errOut = QString::fromUtf8(run.currentError).trimmed();
         QString msg = "Tool crashed (signal exit) — tool-health issue, "
                       "not a finding";
         if (!errOut.isEmpty())
             msg += "\n" + errOut;
-        m_completedResults.append(makeToolHealthWarning(check, msg));
-        ++m_checksRun;
-        runNextCheck();
+        endCheck(index, makeToolHealthWarning(check, msg));
         return;
     }
 
-    QString output = QString::fromUtf8(m_currentOutput).trimmed();
-    const QString errOutput = QString::fromUtf8(m_currentError).trimmed();
+    // ANTS-7313 — each raw buffer (up to the cap) is freed as soon as it is
+    // converted, before parsing builds its own copies.
+    QString output = QString::fromUtf8(std::exchange(run.currentOutput, {})).trimmed();
+    const QString errOutput = QString::fromUtf8(std::exchange(run.currentError, {})).trimmed();
 
     // Tool-health branch 3: non-zero exit, empty stdout, stderr text.
     // The tool errored out before producing findings (clang-tidy
@@ -2984,12 +3015,10 @@ void AuditDialog::onCheckFinished(int exitCode, QProcess::ExitStatus exitStatus)
     // etc.). Distinct from the "stderr is just diagnostic noise"
     // success case below.
     if (exitCode != 0 && output.isEmpty() && !errOutput.isEmpty()) {
-        m_completedResults.append(makeToolHealthWarning(check,
+        endCheck(index, makeToolHealthWarning(check,
             QString("Tool exited %1 with no findings on stdout — "
                     "tool-health issue, not a finding\n%2")
                 .arg(exitCode).arg(errOutput)));
-        ++m_checksRun;
-        runNextCheck();
         return;
     }
 
@@ -2998,16 +3027,34 @@ void AuditDialog::onCheckFinished(int exitCode, QProcess::ExitStatus exitStatus)
     // byte-identical input — ANTS-2118 closed the channel-merge divergence.
     output = AuditEngine::mergeToolChannels(output, errOutput);
 
-    handleCheckOutput(output);
+    handleCheckOutput(index, output);
 }
 
-void AuditDialog::handleCheckOutput(const QString &output) {
+void AuditDialog::runChecksForTest(const QList<AuditCheck> &checks) {
+    m_checks = checks;
+    for (AuditCheck &c : m_checks) {
+        c.toggle = new ToggleSwitch(this);
+        c.toggle->setChecked(true);
+    }
+    runAudit();
+}
+
+bool AuditDialog::runFinishedForTest() const {
+    return m_runBtn->isEnabled();
+}
+
+QStringList AuditDialog::checksInFlightForTest() const {
+    QStringList ids;
+    for (const auto &run : m_running) ids << m_checks[run->check].id;
+    return ids;
+}
+
+void AuditDialog::handleCheckOutput(int index, const QString &output) {
     // Drop racy callbacks arriving after the user cancelled — otherwise
     // a late-firing in-process runner could append a CheckResult behind
     // the "cancelled" sentinel.
     if (m_cancelled) return;
-    if (m_currentCheck < 0 || m_currentCheck >= m_checks.size()) return;
-    const auto &check = m_checks[m_currentCheck];
+    const auto &check = m_checks[index];
 
     // Apply declarative post-filter (noise excludes, head caps, etc).
     const FilterResult filtered =
@@ -3095,7 +3142,6 @@ void AuditDialog::handleCheckOutput(const QString &output) {
         AuditEngine::capFindings(r, kMaxFindingsPerCheck);
     if (!r.findingCountAuthored)
         r.findingCount = r.findings.size() + r.omittedCount;
-    m_completedResults.append(r);
 
     // 0.6.31 self-learning — record one fire per finding so the per-rule
     // dashboard can compute fires-vs-suppressions over time. Skipped
@@ -3108,8 +3154,7 @@ void AuditDialog::handleCheckOutput(const QString &output) {
         }
     }
 
-    ++m_checksRun;
-    runNextCheck();
+    endCheck(index, std::move(r));
 }
 
 // ---------------------------------------------------------------------------

@@ -48,7 +48,7 @@ lane worker meanwhile: it skips its in-process lanes, each listed in
 
 - New member `quint64 m_runGeneration`. `AuditDialog::runAudit` and
   `AuditDialog::cancelAudit` each increment it.
-- The in-process branch of `runNextCheck` captures the current
+- The in-process branch of `startCheck` captures the current
   generation. It runs the runner on a `QThread::create` worker and
   delivers the output through a queued connection on `QThread::finished`,
   with `this` as context. The pattern is `AuditDialog::requestDebtScan`.
@@ -110,9 +110,9 @@ QList<InProcessLaneOutcome> runInProcessLanes(const QList<InProcessLane> &lanes,
 ## 3. Invariants
 
 - **INV-1** — The dialog never calls an `inProcessRunner` on the GUI
-  thread. Broken by any call to the runner in `runNextCheck` outside the
+  thread. Broken by any call to the runner in `startCheck` outside the
   worker lambda. *Test:* `tests/features/audit_inprocess_lanes_async`,
-  source scrape of `AuditDialog::runNextCheck`.
+  source scrape of `AuditDialog::startCheck`.
 - **INV-2** — A lane result from an earlier run is discarded. Cancel,
   then Run, while a lane is still working: its late output is not added
   to the new run. Broken by a delivery that checks `m_cancelled` alone,
