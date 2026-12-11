@@ -190,6 +190,12 @@ public:
     // ANTS-6541 — Esc and the title-bar × close through here, not closeEvent.
     void done(int result) override;
 
+    // ANTS-7316 — what the renderer and the contents pane derive from the
+    // source text and the sort order alone, never from a filter or the search
+    // box: the line split and its masks, the walk-order slugs, the section
+    // index and the contents entries. Defined in the .cpp.
+    struct SourcePrep;
+
     // ANTS-1154 v2 card-renderer state, packed into one struct so the
     // new `renderCardsHtml` signature stays manageable. Default-
     // constructed values produce a "first open, no persisted state"
@@ -239,9 +245,17 @@ public:
         QHash<QString, QString> legend;
         bool legendFromStore;
 
+        // ANTS-7316 — the dialog's SourcePrep for `markdownText` and this sort
+        // order, so a filter or search render does not walk the text again.
+        // Null means "derive it yourself", as every direct caller does. One
+        // built from other text or another order renders wrong HTML, and
+        // nothing checks for it.
+        const SourcePrep *prep;
+
         CardRenderOptions() : activePreset(Preset::Full),
                               density(Density::Cozy),
-                              legendFromStore(false) {}
+                              legendFromStore(false),
+                              prep(nullptr) {}
     };
 
     // ANTS-1154 — new card-style renderer. Walks `markdownText` and
@@ -367,6 +381,8 @@ public:
     // ANTS-5088 test hooks. rebuild() runs per keystroke, so what it re-reads
     // is the whole question, and a count is the only way to observe it.
     int sourceReadsForTest() const noexcept { return m_sourceReads; }
+    int tocFillsForTest() const noexcept { return m_tocFills; }
+    int sourcePrepsForTest() const noexcept { return m_sourcePreps; }
     int shippedDateParsesForTest() const noexcept { return m_shippedDateParses; }
     bool recentCommitsInFlight() const noexcept { return !m_commitsProc.isNull(); }
     const QStringList &recentCommitSubjects() const noexcept {
@@ -588,21 +604,35 @@ private:
     // ANTS-5088 — the stamp every file the roadmap source is built from:
     // the live file, the archives when included, the project's
     // `.ants/project.json` and the store with its WAL. Stat calls only. Two
-    // equal stamps mean rebuild() may reuse m_source rather than re-read.
+    // equal stamps mean tabSource() may reuse its cached read.
     QString sourceStamp(bool includeArchive) const;
 
-    // ANTS-5088 — what rebuild() last read, kept while its stamp holds.
-    // Held for the dialog's life: the markdown (~2 bytes per character) plus
-    // its parsed records, so a few times the roadmap's size.
+    // ANTS-5088 — what tabSource() last read for one variant, kept while its
+    // stamp holds. Held for the dialog's life: the markdown (~2 bytes per
+    // character), its parsed records, and a SourcePrep, which is another
+    // split copy of the text. So several times the roadmap's size, for each
+    // variant.
     struct SourceCache {
         QString stamp;                    // empty = nothing cached
         QString markdown;
         QVector<RoadmapParse::BulletRecord> bullets;
         bool fromStore = false;
         QHash<QString, QString> legend;
+        // Built by the first render that needs it, for one sort order; a
+        // change of order rebuilds it. A shared_ptr because SourcePrep is
+        // incomplete here, and its deleter is fixed where it is made.
+        std::shared_ptr<const SourcePrep> prep;
+        SortOrder prepOrder = SortOrder::Document;
     };
-    SourceCache m_source;
+    // ANTS-7316 — [0] the live file alone, [1] with its archives. A search
+    // switches between the two, so each keeps its own read.
+    std::array<SourceCache, 2> m_sources;
     int m_sourceReads = 0;
+    int m_tocFills = 0;
+    int m_sourcePreps = 0;
+    // The source stamp and sort order the contents pane was last filled from;
+    // empty = refill on the next render that shows it.
+    QString m_tocFilledFrom;
 
     // ANTS-3793 § 2.1 — the dialog's owner wrapper. Returns this project's
     // records: from the store when it is migrated, from `markdown` when it is
@@ -616,11 +646,12 @@ private:
     QVector<BulletRecord> roadmapBullets(RoadmapSource::RoadmapText &text,
                                          bool includeArchive) const;
 
-    // The bullets the current tab reads, re-read through roadmapBullets():
-    // the live file alone, or every archive on a tab that wants history.
-    // The scroll-anchor capture and restore share it; rebuild() keeps its
-    // own cached read in m_source.
-    QVector<BulletRecord> rereadTabBullets();
+    // The source the current tab reads: the live file alone, or with every
+    // archive on a tab that wants history. Re-read only when its stamp moved.
+    // Null on a refusal,
+    // with the reason in `refusal`. rebuild() renders from it; the scroll
+    // anchor's capture and restore look ids up in its bullets.
+    SourceCache *tabSource(QString *refusal);
 
     // The project root ANTS-3756 INV-8 keys a project on:
     // projectRootFor(m_roadmapPath).

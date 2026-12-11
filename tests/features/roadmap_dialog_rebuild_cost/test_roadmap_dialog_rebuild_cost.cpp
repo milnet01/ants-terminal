@@ -10,7 +10,12 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QCheckBox>
+#include <QDir>
 #include <QFileInfo>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QSignalBlocker>
 #include <QMetaObject>
 #include <QProcess>
 #include <QString>
@@ -71,6 +76,22 @@ void settle(RoadmapDialog &dlg) {
 
 void rebuild(RoadmapDialog &dlg) {
     ASSERT_TRUE(QMetaObject::invokeMethod(&dlg, "rebuild", Qt::DirectConnection));
+}
+
+// Type into the search box and render, without the box's own debounce.
+void search(RoadmapDialog &dlg, const char *text) {
+    auto *box = dlg.findChild<QLineEdit *>(QStringLiteral("roadmap-search-box"));
+    ASSERT_NE(box, nullptr);
+    {
+        const QSignalBlocker quiet(box);
+        box->setText(QString::fromUtf8(text));
+    }
+    rebuild(dlg);
+}
+
+QString shownText(RoadmapDialog &dlg) {
+    auto *viewer = dlg.findChild<QTextBrowser *>();
+    return viewer ? viewer->toPlainText() : QString();
 }
 
 bool gitAvailable() {
@@ -162,6 +183,74 @@ TEST(RoadmapDialogRebuildCost, UndatedChangelogIsParsedOnce) {
     rebuild(dlg);
     EXPECT_EQ(dlg.shippedDateParsesForTest(), before)
         << "a CHANGELOG with no dated release was re-parsed per rebuild";
+}
+
+// INV-7
+TEST(RoadmapDialogRebuildCost, SearchAndClearReadEachVariantOnce) {
+    Harness h;
+    ASSERT_TRUE(h.write(QStringLiteral("ROADMAP.md"), kRoadmap));
+    ASSERT_TRUE(QDir(h.dir.path()).mkpath(QStringLiteral("docs/roadmap")));
+    ASSERT_TRUE(h.write(QStringLiteral("docs/roadmap/0.1.md"),
+                        "# Archive\n\n## Archived release\n\n"
+                        "- ✅ [ANTS-0009] **An archived thing.**\n  Kind: fix.\n"));
+    Config cfg;
+    RoadmapDialog dlg(h.path, QStringLiteral("light"), nullptr, &cfg);
+    settle(dlg);
+
+    const int before = dlg.sourceReadsForTest();
+    search(dlg, "thing");
+    ASSERT_TRUE(shownText(dlg).contains(QStringLiteral("Archived release")))
+        << "a search did not bring in the archives, so this test proves nothing";
+    EXPECT_EQ(dlg.sourceReadsForTest(), before + 1);
+
+    search(dlg, "");
+    EXPECT_EQ(dlg.sourceReadsForTest(), before + 1)
+        << "clearing the search re-read the live roadmap";
+    EXPECT_FALSE(shownText(dlg).contains(QStringLiteral("Archived release")))
+        << "the cleared search still shows the archives";
+
+    search(dlg, "thing");
+    EXPECT_EQ(dlg.sourceReadsForTest(), before + 1)
+        << "searching again re-read the archives";
+}
+
+// INV-8
+TEST(RoadmapDialogRebuildCost, FilterTogglesReuseTheSourceWalk) {
+    Harness h;
+    ASSERT_TRUE(h.write(QStringLiteral("ROADMAP.md"),
+                        QByteArray(kRoadmap)
+                            + "\n## Done\n\n- ✅ [ANTS-0002] **A shipped thing.**\n"
+                              "  Kind: fix.\n"));
+    Config cfg;
+    RoadmapDialog dlg(h.path, QStringLiteral("light"), nullptr, &cfg);
+    settle(dlg);
+    auto *done = dlg.findChild<QCheckBox *>(QStringLiteral("roadmap-filter-done"));
+    ASSERT_NE(done, nullptr);
+    auto *toc = dlg.findChild<QListWidget *>(QStringLiteral("roadmap-toc"));
+    ASSERT_NE(toc, nullptr);
+    ASSERT_GT(toc->count(), 0);
+
+    const int tocBefore = dlg.tocFillsForTest();
+    const int prepBefore = dlg.sourcePrepsForTest();
+    ASSERT_GE(prepBefore, 1) << "construction's render built no source walk";
+    const QString shown = shownText(dlg);
+    done->setChecked(!done->isChecked());
+    rebuild(dlg);
+    ASSERT_NE(shownText(dlg), shown) << "the toggle changed nothing on screen";
+    done->setChecked(!done->isChecked());
+    rebuild(dlg);
+    EXPECT_EQ(dlg.tocFillsForTest(), tocBefore)
+        << "a filter toggle refilled the contents pane from an unchanged source";
+    EXPECT_EQ(dlg.sourcePrepsForTest(), prepBefore)
+        << "a filter toggle walked the unchanged source again";
+    EXPECT_GT(toc->count(), 0);
+
+    // Positive control: a changed source does refill it.
+    ASSERT_TRUE(h.write(QStringLiteral("ROADMAP.md"),
+                        QByteArray(kRoadmap) + "\n## Later\n"));
+    rebuild(dlg);
+    EXPECT_EQ(dlg.tocFillsForTest(), tocBefore + 1);
+    EXPECT_EQ(dlg.sourcePrepsForTest(), prepBefore + 1);
 }
 
 // INV-5

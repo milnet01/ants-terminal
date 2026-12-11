@@ -452,34 +452,9 @@ QStringList recentCommitSubjectsFrom(const QByteArray &gitLogOut) {
 // Reorder a markdown document so its top-level (`## `) sections appear
 // in reverse order. Preamble (everything above the first `## `) and
 // per-section content stay intact; only the section sequence flips.
-// Used by renderCardsHtml and the TOC when SortOrder is
-// DescendingChronological.
-//
-// ANTS-1140 — a one-entry memo keyed on the whole input string.
-// reverseTopLevelSections is on the hot
-// path for History-mode renders (every search keystroke +
-// every filter toggle), and the input — particularly with
-// archive markdown attached (ANTS-1125) — is up to 64 MiB. Cache
-// hit rate is essentially 100% across consecutive renders of the
-// same document; cache miss invalidates on any markdown content
-// change.
-//
-// ANTS-5088 — the memo is file-scope so the dialog's destructor can release
-// it. A function-local one outlived every dialog, holding the last History
-// render's input and output for the life of the process.
-thread_local QString s_lastInput;
-thread_local QString s_lastOutput;
-
-void releaseReverseMemo() {
-    s_lastInput = QString();
-    s_lastOutput = QString();
-}
-
+// Used by prepareSource() when SortOrder is DescendingChronological; the
+// dialog keeps its result per read (ANTS-7316), so it needs no memo of its own.
 QString reverseTopLevelSections(const QString &markdownText) {
-    if (markdownText.size() == s_lastInput.size() &&
-            markdownText == s_lastInput) {
-        return s_lastOutput;
-    }
     const QStringList lines = markdownText.split('\n');
     // ANTS-7023 — a fenced or commented `## ` is not a section, so it never
     // splits one; the slug walk's reversed order rests on this.
@@ -503,13 +478,7 @@ QString reverseTopLevelSections(const QString &markdownText) {
         }
     }
 
-    if (sections.isEmpty()) {
-        // ANTS-1140 — populate cache even on the no-sections path
-        // so subsequent identical calls hit it.
-        s_lastInput = markdownText;
-        s_lastOutput = markdownText;
-        return markdownText;
-    }
+    if (sections.isEmpty()) return markdownText;
 
     QStringList out;
     out.reserve(lines.size());
@@ -517,11 +486,7 @@ QString reverseTopLevelSections(const QString &markdownText) {
     for (int i = sections.size() - 1; i >= 0; --i) {
         out += sections[i];
     }
-    QString result = out.join('\n');
-    // ANTS-1140 — cache the reversed output keyed on the input.
-    s_lastInput = markdownText;
-    s_lastOutput = result;
-    return result;
+    return out.join('\n');
 }
 
 // ANTS-5088 — the current-work row tint: the ToolUse colour at 8% alpha,
@@ -692,6 +657,41 @@ QString fillCssTokens(QString css,
 }
 }  // namespace
 
+// ANTS-7316 — see roadmapdialog.h.
+struct RoadmapDialog::SourcePrep {
+    QStringList lines;         // the sort-ordered text, split
+    // ANTS-7010, ANTS-7023 — the lines parseBullets, extractToc and the slug
+    // walk skip: quotedLineMask's two halves. A commented line is hidden; a
+    // fenced one is neither a heading nor a bullet, but still shows as text.
+    QVector<bool> fenced;
+    QVector<bool> inComment;
+    // ANTS-1239 / ANTS-5213 — every h2/h3 the card walk meets takes the next
+    // slug from this list, so bySection[slug] keys match in every sort order.
+    QStringList walkSlugs;
+    // ANTS-5213 — built from the DOCUMENT-order text, as the bullets are.
+    QVector<RoadmapIndex::Section> sectionIndex;
+    // extractToc() of the sort-ordered text, so its anchors match the cards'.
+    QVector<TocEntry> toc;
+};
+
+namespace {
+RoadmapDialog::SourcePrep prepareSource(const QString &markdownText,
+                                        RoadmapDialog::SortOrder sortOrder) {
+    const bool reversed =
+        sortOrder == RoadmapDialog::SortOrder::DescendingChronological;
+    const QString sorted =
+        reversed ? reverseTopLevelSections(markdownText) : markdownText;
+    RoadmapDialog::SourcePrep p;
+    p.lines = sorted.split('\n');
+    p.fenced = RoadmapIndex::bulletScopedFenceMask(p.lines);
+    p.inComment = RoadmapIndex::commentMask(p.lines, p.fenced);
+    p.walkSlugs = headingSlugsInWalkOrder(markdownText, reversed);
+    p.sectionIndex = RoadmapIndex::buildIndex(markdownText);
+    p.toc = RoadmapDialog::extractToc(sorted);
+    return p;
+}
+}  // namespace
+
 // ANTS-3764 — the parser moved to RoadmapParse (ants_core_lib). This
 // forwarder is what keeps every existing RoadmapDialog::parseBullets() call
 // site — the roadmap-query IPC verb, renderCardsHtml, the feature tests —
@@ -724,18 +724,39 @@ QString RoadmapDialog::projectRootFor(const QString &roadmapPath) {
     return startDir;
 }
 
-// ANTS-3793 — through the owner wrapper, like the render. INV-2 keeps
-// sectionSlug — the scroll anchor's fallback key — identical either way.
-// ANTS-3863 — includeArchive is a runtime value, so this branches rather than
-// picks. false (the common case) is the live file alone, so the dispatch reads
-// only the detector's window; true genuinely needs every archive byte
-// concatenated before anything can parse them.
-QVector<RoadmapDialog::BulletRecord> RoadmapDialog::rereadTabBullets() {
+// ANTS-5088 — the source is re-read only when a file it comes from moves, so a
+// render per debounced keystroke or toggle reuses it. ANTS-7316 — each variant
+// keeps its own read, so clearing a search does not re-read the live file, and
+// the scroll anchor looks its ids up here rather than reading again on close.
+// ANTS-3793 — the records resolve through the owner wrapper. ANTS-3863 —
+// fromMemory, NOT fromFile: renderCardsHtml() needs this same text on every
+// backend.
+RoadmapDialog::SourceCache *RoadmapDialog::tabSource(QString *refusal) {
     const bool includeArchive = wantsHistoryLoad();
-    auto text = includeArchive
-        ? RoadmapSource::RoadmapText::fromMemory(loadRoadmapMarkdown(true))
-        : RoadmapSource::RoadmapText::fromFile(m_roadmapPath);
-    return roadmapBullets(text, includeArchive);
+    SourceCache &src = m_sources[includeArchive ? 1 : 0];
+    const QString stamp = sourceStamp(includeArchive);
+    if (stamp == src.stamp) return &src;
+
+    src = SourceCache{};
+    QString liveError;
+    QString text = loadRoadmapMarkdown(includeArchive, &liveError);
+    ++m_sourceReads;
+    if (!liveError.isEmpty()) {
+        if (refusal) *refusal = liveError;
+        return nullptr;
+    }
+    auto provider = RoadmapSource::RoadmapText::fromMemory(text);
+    auto bullets = roadmapBullets(provider, includeArchive);
+    if (!m_sourceError.isEmpty()) {
+        if (refusal) *refusal = m_sourceError;
+        return nullptr;
+    }
+    src.bullets = std::move(bullets);
+    src.fromStore = m_lastReadFromStore;
+    if (src.fromStore) src.legend = storeLegend();
+    src.markdown = std::move(text);
+    src.stamp = stamp;
+    return &src;
 }
 
 // ANTS-3793 § 2.1 — the dialog's owner wrapper. Same three outcomes as
@@ -943,10 +964,11 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
                                        const QString &searchPredicate,
                                        const QSet<QString> &kindFilter,
                                        const CardRenderOptions &opts) {
-    const QString sourceText =
-        (sortOrder == SortOrder::DescendingChronological)
-            ? reverseTopLevelSections(markdownText)
-            : markdownText;
+    // ANTS-7316 — the dialog passes what it derived once per read; a direct
+    // caller derives it here.
+    const SourcePrep ownPrep =
+        opts.prep ? SourcePrep{} : prepareSource(markdownText, sortOrder);
+    const SourcePrep &prep = opts.prep ? *opts.prep : ownPrep;
     // ANTS-1660 — match `[<prefix>-NNNN]` for any prefix via the `-NNNN]`
     // suffix.
     const QString idPattern = idShorthandPattern(searchPredicate);
@@ -1073,8 +1095,7 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
     // MCP's rollup exactly. ANTS-5572 — the INV-12 suppression predicate
     // reads the rolled count too, so a parent with visible sub-sections
     // is never hidden above them.
-    const QVector<RoadmapIndex::Section> sectionIndex =
-        RoadmapIndex::buildIndex(markdownText);   // ANTS-5213, as above
+    const QVector<RoadmapIndex::Section> &sectionIndex = prep.sectionIndex;
     const QHash<QString, SectionCounts> rolledCounts =
         RoadmapIndex::rollupCounts(sectionIndex, countsBySection);
     // ANTS-6960 — each level-1 heading's per-status totals: the flat (not
@@ -1110,7 +1131,6 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
 
     // Build the HTML.
     QString html;
-    html.reserve(sourceText.size() * 2);
     // ANTS-1238 — density-tier lookup. Cozy is the default
     // (INV-1); Compact /
     // Comfortable shift the body / heading / code / meta groups
@@ -1244,12 +1264,9 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
              QString::number(t.bodyFirstMarginTop)},
         });
 
-    const QStringList lines = sourceText.split('\n');
-    // ANTS-7010, ANTS-7023 — the lines parseBullets, extractToc and the slug
-    // walk skip: quotedLineMask's two halves. A commented line is hidden; a
-    // fenced one is neither a heading nor a bullet, but still shows as text.
-    const QVector<bool> fenced = RoadmapIndex::bulletScopedFenceMask(lines);
-    const QVector<bool> inComment = RoadmapIndex::commentMask(lines, fenced);
+    const QStringList &lines = prep.lines;
+    const QVector<bool> &fenced = prep.fenced;
+    const QVector<bool> &inComment = prep.inComment;
     QString currentSlug;
     bool sectionVisible = true;   // section header emitted?
     bool sectionExpanded = false; // user has opened this section?
@@ -1259,11 +1276,8 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
     // ANTS-5597 — advances for EVERY heading, shown or hidden, so the
     // N-th heading carries extractToc's N-th anchor.
     int headingIdx = 0;
-    // ANTS-1239 / ANTS-5213 — every h2/h3 the walk meets takes the next
-    // slug from this list (the skipped "Table of Contents" h2 included),
-    // so bySection[slug] keys match in every sort order.
-    const QStringList walkSlugs = headingSlugsInWalkOrder(
-        markdownText, sortOrder == SortOrder::DescendingChronological);
+    // The skipped "Table of Contents" h2 takes a slug from this list too.
+    const QStringList &walkSlugs = prep.walkSlugs;
     int walkSlugAt = 0;
     QSet<QString> seenSlugs;   // fallback past the list's end
 
@@ -2315,8 +2329,11 @@ RoadmapDialog::RoadmapDialog(const QString &roadmapPath,
         // changes no card) the re-render would skip the very work it was
         // scheduled for and the pane would come back empty. Caught by
         // roadmap_toc_toggle's HiddenPaneCostsNothingAndRefillsOnReturn.
+        // ANTS-7316 — forgetting what the pane was filled from refills it even
+        // when the source has not moved since.
         if (on) {
             m_lastHtml.clear();
+            m_tocFilledFrom.clear();
             scheduleRebuild();
         }
     });
@@ -2533,7 +2550,6 @@ RoadmapDialog::~RoadmapDialog() {
         // the process has already been signalled and this runs on close.
         git->waitForFinished(2000);
     }
-    releaseReverseMemo();   // ANTS-5088
 }
 
 void RoadmapDialog::persistOnClose() {
@@ -2652,10 +2668,11 @@ void RoadmapDialog::captureScrollAnchor() {
         // anchor for this tab so the next open lands at the top.
         anchors.remove(key);
     } else {
-        // ID → section slug (the edit-stable fallback key) via the parsed
-        // bullets. One parse on close is cheap relative to the user action.
+        // ID → section slug (the edit-stable fallback key), from the tab's
+        // cached records; tabSource() re-reads only if a file moved since.
         QString slug;
-        const QVector<BulletRecord> recs = rereadTabBullets();
+        const SourceCache *src = tabSource(nullptr);
+        const QVector<BulletRecord> recs = src ? src->bullets : QVector<BulletRecord>{};
         for (const BulletRecord &r : recs) {
             if (r.id == topId) {
                 slug = r.sectionSlug;
@@ -2693,7 +2710,8 @@ void RoadmapDialog::restoreScrollAnchor() {
     }
     QHash<QString, QString> slugById;
     QSet<QString> presentSlugs;
-    const QVector<BulletRecord> recs = rereadTabBullets();
+    const SourceCache *src = tabSource(nullptr);
+    const QVector<BulletRecord> recs = src ? src->bullets : QVector<BulletRecord>{};
     for (const BulletRecord &r : recs) {
         if (!presentIds.contains(r.id)) continue;
         slugById.insert(r.id, r.sectionSlug);
@@ -3550,42 +3568,29 @@ void RoadmapDialog::rebuild() {
         m_lastHtml.clear();   // the next good render repaints
     };
 
-    // ANTS-5088 — rebuild() runs per debounced keystroke and per toggle, and
-    // re-reading the file, the archives and the store each time was most of
-    // its cost. The source is re-read only when a file it comes from moves.
-    // ANTS-3793 — the records resolve through the owner wrapper; § 2.3's
-    // legend follows the same backend. ANTS-3863 — fromMemory, NOT fromFile:
-    // renderCardsHtml() below needs this same text on every backend.
-    const bool includeArchive = wantsHistoryLoad();
-    const QString stamp = sourceStamp(includeArchive);
-    if (stamp != m_source.stamp) {
-        m_source = SourceCache{};
-        QString liveError;
-        QString text = loadRoadmapMarkdown(includeArchive, &liveError);
-        ++m_sourceReads;
-        if (!liveError.isEmpty()) {
-            showSourceNotice(liveError);
-            return;
-        }
-        auto provider = RoadmapSource::RoadmapText::fromMemory(text);
-        auto bullets = roadmapBullets(provider, includeArchive);
-        if (!m_sourceError.isEmpty()) {
-            showSourceNotice(m_sourceError);
-            return;
-        }
-        m_source.bullets = std::move(bullets);
-        m_source.fromStore = m_lastReadFromStore;
-        if (m_source.fromStore) m_source.legend = storeLegend();
-        m_source.markdown = std::move(text);
-        m_source.stamp = stamp;
-        // ANTS-5368 — say which backend this read came from. On a migrated
-        // project ROADMAP.md is only the store's rendered copy, and a title
-        // naming the file suggested it was the source (user request).
-        setWindowTitle(m_source.fromStore
-            ? tr("Roadmap — from the roadmap store")
-            : tr("Roadmap — from %1").arg(QFileInfo(m_roadmapPath).fileName()));
+    QString refusal;
+    SourceCache *src = tabSource(&refusal);
+    if (!src) {
+        showSourceNotice(refusal);
+        return;
     }
-    const QString &markdown = m_source.markdown;
+    const QString &markdown = src->markdown;
+    // ANTS-5368 — say which backend this read came from. On a migrated
+    // project ROADMAP.md is only the store's rendered copy, and a title
+    // naming the file suggested it was the source (user request).
+    setWindowTitle(src->fromStore
+        ? tr("Roadmap — from the roadmap store")
+        : tr("Roadmap — from %1").arg(QFileInfo(m_roadmapPath).fileName()));
+    // ANTS-7316 — built once per read and sort order: a filter toggle or a
+    // search keystroke changes neither. Held here, so the render keeps it
+    // whatever happens to the cache meanwhile.
+    if (!src->prep || src->prepOrder != m_sortOrder) {
+        src->prep = std::make_shared<const SourcePrep>(
+            prepareSource(markdown, m_sortOrder));
+        src->prepOrder = m_sortOrder;
+        ++m_sourcePreps;
+    }
+    const std::shared_ptr<const SourcePrep> prep = src->prep;
 
     const unsigned filter = statusMaskFromBoxes();
 
@@ -3602,9 +3607,10 @@ void RoadmapDialog::rebuild() {
     opts.shippedDates = m_shippedDates;
     opts.lastTouchDates = m_lastTouchDates;
     opts.density = m_density;  // ANTS-1238
-    opts.bullets = m_source.bullets;
-    opts.legendFromStore = m_source.fromStore;
-    opts.legend = m_source.legend;
+    opts.bullets = src->bullets;
+    opts.legendFromStore = src->fromStore;
+    opts.legend = src->legend;
+    opts.prep = prep.get();
     const QString html = renderCardsHtml(markdown, filter, signals_, m_themeName,
                                          m_sortOrder, predicate, m_kindFilter,
                                          opts);
@@ -3634,18 +3640,18 @@ void RoadmapDialog::rebuild() {
     // every render, not just on open: a filter toggle and each debounced search
     // keystroke both land here, and populating a widget nobody can see is work
     // with no observer. The toggle's own handler re-renders when it comes back.
-    if (m_toc && m_tocVisible) {
+    // ANTS-7316 — and refill it only when the source or the sort order moved:
+    // a filter toggle or a search keystroke changes no heading.
+    const QString tocKey = src->stamp + QString::number(int(m_sortOrder));
+    if (m_toc && m_tocVisible && tocKey != m_tocFilledFrom) {
         const QString prevAnchor =
             m_toc->currentItem()
                 ? m_toc->currentItem()->data(Qt::UserRole).toString()
                 : QString();
         m_toc->clear();
-        const QString tocSource =
-            (m_sortOrder == SortOrder::DescendingChronological)
-                ? reverseTopLevelSections(markdown)
-                : markdown;
-        const QVector<TocEntry> entries = extractToc(tocSource);
-        for (const TocEntry &e : entries) {
+        ++m_tocFills;
+        m_tocFilledFrom = tocKey;
+        for (const TocEntry &e : prep->toc) {
             // Indent by level — flat QListWidget shows hierarchy via
             // leading spaces (two per level above 1).
             QString prefix;

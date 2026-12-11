@@ -28,6 +28,18 @@ is.
 `src/roadmapdialog.cpp` carries no `rgba(229,194,74` literal, and the card
 stylesheet still renders `.rm-cur{background:rgba(229,194,74,0.08);}`.
 
+**INV-7 — searching and clearing read each variant once.** The first search
+character switches to the live roadmap plus its archives and reads them.
+Clearing the box goes back to the live roadmap without reading it again, and
+searching again reuses the archive read. Observed through
+`sourceReadsForTest()`, with an archive heading on screen as the control.
+
+**INV-8 — a filter toggle reuses the source walk.** The line split, masks,
+slugs, section index and contents entries are built once per read and sort
+order, and the contents pane is refilled only when one of those changes.
+Observed through `sourcePrepsForTest()` and `tocFillsForTest()`; changing the
+file builds and refills once each, as the control.
+
 ## Rationale
 
 The ANTS-5088 performance pass found these costs in the roadmap dialog.

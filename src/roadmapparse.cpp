@@ -2429,8 +2429,8 @@ bool releaseParseMemo() {
 
 QVector<BulletRecord>
 parseBullets(const QString &markdownText, const IdFormat &fmt) {
-    // ANTS-2119 (roadmapdialog M-1) — function-local memo, mirroring
-    // reverseTopLevelSections' (size, ==) guard. parseBullets is the dominant
+    // ANTS-2119 (roadmapdialog M-1) — function-local memo, keyed by a
+    // (size, ==) guard on the input. parseBullets is the dominant
     // uncached per-render cost (full split('\n') + per-bullet regex +
     // detectRoadmapFormat pre-scan over up to 64 MiB of History-mode archive
     // markdown) and re-runs on every debounced keystroke / filter toggle in

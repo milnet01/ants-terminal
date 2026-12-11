@@ -808,8 +808,8 @@ is ever redone: `fromFile` where the read exists *only* to feed the dispatch;
 `fromMemory` where the whole text is needed on the path anyway. By that rule
 `RoadmapDialog::rebuild()` also takes `fromMemory` rather than § 2.4's
 `includeArchive` branch — `renderCardsHtml()` needs the same text on both
-backends. The branch is right for the two scroll-anchor sites, which is where
-it now lives.
+backends. The two scroll-anchor sites take the records that render already
+holds (ANTS-7316), so no site branches.
 
 **§ 1 consequence 2 undercounts `storeMarkdown`'s consumers.** It has a second
 one this document never found: the ANTS-2043 near-duplicate advisory
