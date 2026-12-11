@@ -227,9 +227,11 @@ QString AuditDialog::exportSarif() const {
     invocation["startTimeUtc"]     = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     QJsonArray invocations; invocations.append(invocation);
     run["invocations"] = invocations;
-    // ANTS-1576 — capture VCS provenance once at SARIF emission time.
-    const QJsonArray vcpBlock =
-        AuditEngine::buildVcsProvenanceBlock(m_projectPath);
+    // ANTS-1576 — VCS provenance. ANTS-7313 — read once per run on a worker
+    // (runAudit); an export with no run behind it reads it here.
+    const QJsonArray vcpBlock = m_vcsProvenance.valid()
+        ? m_vcsProvenance.get()
+        : AuditEngine::buildVcsProvenanceBlock(m_projectPath);
     if (!vcpBlock.isEmpty()) {
         run["versionControlProvenance"] = vcpBlock;
     }

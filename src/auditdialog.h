@@ -26,6 +26,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QHash>
+#include <QJsonArray>
 #include <QMap>
 
 class Config;
@@ -377,6 +378,9 @@ private:
     // ANTS-6894 — AuditEngine::gitIgnoredDirs(). ANTS-7312 — read on a
     // worker started at construction; applyPathRules waits for it.
     std::shared_future<QStringList> m_gitIgnoredDirs;
+    // ANTS-7313 — AuditEngine::buildVcsProvenanceBlock() for the SARIF
+    // export, read on a worker as each run starts. Invalid before any run.
+    std::shared_future<QJsonArray> m_vcsProvenance;
     // Apply path rules + generated-file skip to a single finding; returns
     // false if the finding should be dropped entirely.
     bool applyPathRules(Finding &f) const;

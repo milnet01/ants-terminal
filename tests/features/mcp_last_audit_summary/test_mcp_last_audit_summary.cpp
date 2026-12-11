@@ -583,6 +583,12 @@ TEST(Ants1576, WriterAuditDialogWired) {
                std::string::npos,
            "INV-5",
            "exportSarif must call buildVcsProvenanceBlock(m_projectPath)");
+    // ANTS-7313 — each run reads it once, on a worker, for the export.
+    const std::string run = ants_test::slurpFunctionBody(ad, "void AuditDialog::runAudit(");
+    expect(run.find("buildVcsProvenanceBlock(") != std::string::npos, "INV-5",
+           "runAudit must read the provenance for the export");
+    expect(body.find("m_vcsProvenance.get()") != std::string::npos, "INV-5",
+           "exportSarif must use the provenance the run read");
     EXPECT_EQ(0, expect_failures());
 }
 

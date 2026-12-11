@@ -276,9 +276,11 @@ the actual contract.
   into the SARIF run via the shared helper. Source-grep for the
   signature change + the `buildVcsProvenanceBlock(` call inside
   `writeSarif`.
-- **INV-5** (write-side wiring, auditdialog). `auditdialog::
-  exportSarif` calls the shared helper with `m_projectPath` and
-  threads the result into the emitted SARIF. Source-grep guard.
+- **INV-5** (write-side wiring, auditdialog). `AuditDialog::runAudit`
+  reads the shared helper's result for `m_projectPath` on a worker as
+  each run starts, and `auditdialog::exportSarif` threads it into the
+  emitted SARIF; an export with no run behind it calls the helper with
+  `m_projectPath` itself. Source-grep guard.
 - **INV-6** (reader-side fallback wiring). `cmdLastAuditSummary`'s
   cache-miss branch contains the live-git fallback: when the
   parsed `AuditSummary` has empty branch+commit, the handler
@@ -352,7 +354,8 @@ Extend `tests/features/mcp_last_audit_summary/`:
     `auditrunner.cpp::writeSarif` for `buildVcsProvenanceBlock(`
     + the new `rootCanonical` parameter.
   - `Ants1576.WriterAuditDialogWired` (INV-5) — greps
-    `auditdialog_export.cpp::exportSarif` for the same helper call.
+    `auditdialog_export.cpp::exportSarif` for the same helper call and
+    the run's result, and `runAudit` for the worker read.
   - `Ants1576.ReaderFallbackWired` (INV-6) — greps
     `remotecontrol_state.cpp::cmdLastAuditSummary` for the
     `"read_time"` / `"file_provenance"` literals + the

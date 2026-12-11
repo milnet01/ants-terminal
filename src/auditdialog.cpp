@@ -146,6 +146,22 @@ void releaseProcess(QProcess *p) {
 
 } // namespace auditdialogdetail
 
+namespace {
+// Runs `work` on a worker thread that deletes itself; the future holds the
+// result. For a read the GUI thread must not wait on.
+template <typename Work>
+std::shared_future<std::invoke_result_t<Work>> runOnWorker(Work work) {
+    auto promise = std::make_shared<std::promise<std::invoke_result_t<Work>>>();
+    auto future = promise->get_future().share();
+    QThread *worker = QThread::create([promise, work = std::move(work)]() {
+        promise->set_value(work());
+    });
+    QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    worker->start();
+    return future;
+}
+}  // namespace
+
 // The tool-health warning row: a tool problem, not a finding, so it is
 // Info severity and type (it must not sort among real findings) and
 // carries the warning flag. Used by the timeout, cancel, failed-to-start,
@@ -192,15 +208,9 @@ AuditDialog::AuditDialog(const QString &projectPath,
     m_projectFsType = QString::fromUtf8(QStorageInfo(m_projectPath).fileSystemType());
     // ANTS-6894 — read once. ANTS-7312 — on a worker, like requestDebtScan;
     // applyPathRules waits for it, bounded by runGit's budget.
-    {
-        auto ignored = std::make_shared<std::promise<QStringList>>();
-        m_gitIgnoredDirs = ignored->get_future().share();
-        QThread *worker = QThread::create([ignored, root = m_projectPath]() {
-            ignored->set_value(AuditEngine::gitIgnoredDirs(root));
-        });
-        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
-        worker->start();
-    }
+    m_gitIgnoredDirs = runOnWorker([root = m_projectPath]() {
+        return AuditEngine::gitIgnoredDirs(root);
+    });
 
     loadBaseline();
     loadSuppressions();
@@ -2657,6 +2667,11 @@ void AuditDialog::runAudit() {
     // ANTS-6621 — blame is keyed by file:line, and lines move between runs.
     m_blameCache.clear();
     ++m_blameGeneration;  // ANTS-6982 — a blame job still running fills nothing
+    // ANTS-7313 — the SARIF export's git provenance (three git commands),
+    // read once per run on a worker instead of on the GUI thread per export.
+    m_vcsProvenance = runOnWorker([root = m_projectPath]() {
+        return AuditEngine::buildVcsProvenanceBlock(root);
+    });
     // Cancel becomes the primary action while a run is in-flight; Run
     // button stays visible but disabled so the button-row geometry
     // doesn't jump.
