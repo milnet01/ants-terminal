@@ -78,6 +78,14 @@ for security-relevant changes.
 
 ### Changed
 
+- **roadmap_migrate holds the store for less time and leaves unchanged sections alone.** (ANTS-7315)
+  It reads items and sections in one query each instead of one per row,
+  and no longer rewrites a section whose content has not changed: a re-run
+  of an unchanged roadmap writes no element rows, and the new
+  `elements_unchanged` count says how many it left. On this project a
+  migrate takes 3.0 s instead of 4.2 s, and an unchanged re-run 1.8 s
+  instead of 2.7 s.
+
 - **audit_run finishes sooner and uses less memory.** (ANTS-7314)
   Its four built-in drift checks now run while the external tools run,
   instead of after them, so a run on this project takes about 3.5 s

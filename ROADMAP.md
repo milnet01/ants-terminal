@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7914 -->
+<!-- ants-roadmap-id-high-water: ANTS=7915 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -104986,7 +104986,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7315] **Read items and sections once in roadmapmigrateload instead of per item, skip unchanged section rewrites, index weak-key matches.**
+- ✅ [ANTS-7315] **Read items and sections once in roadmapmigrateload instead of per item, skip unchanged section rewrites, index weak-key matches.**
   Review type: Codebase.
   Area: roadmap migrate (src/roadmapmigrateload.cpp); problem type:
   performance.
@@ -105009,6 +105009,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A counter or timer on a migrate of a large project (store
   query count / lock hold time) before and after, plus the unchanged
   re-run showing zero element rewrites; existing migrate tests stay green.
+  Shipped 15c5b6a7c (2026-12-11). Measured on a held machine (load
+  under 3), old/new alternated three times, real migrate of this project
+  into a scratch copy of the store: first run 3.99-4.29 -> 3.04-3.06 s,
+  unchanged re-run 2.56-2.85 -> 1.67-1.85 s, and the re-run writes 0
+  element rows instead of 5,633 (new elements_unchanged counts them).
+  Peak RSS 227-228 -> 230-232 MB. Store identical old vs new after both
+  runs, run stamps masked. The review lane found that a slug the plan
+  repeats would have failed UNIQUE; fixed before commit and locked by
+  Ants7315RepeatedSlugInOnePlanStillLoads.
   **Layman:** Migrating a roadmap does one database read per item while holding a lock on the shared store, and rewrites unchanged sections every time. Reading in bulk and skipping unchanged parts makes migration faster and shorter-locked.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -107278,6 +107287,20 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Closing the audit window while a check is running can leave one of its helper programs running in the background. Stopping the whole group fixes that.
   Kind: fix.
   Source: ants-7313-review-lane-2026-12-11.
+
+- 📋 [ANTS-7915] **Make roadmap_migrate's coverage_hint count only non-item elements.**
+  elements_written counts every element row the rebuild writes, item rows
+  included (src/roadmapmigrateload.cpp step 3), yet coverage_hint words it
+  as "non-item element(s)" and its trigger compares it with the item count.
+  On this project the hint reads "5549 item(s) and 5633 non-item
+  element(s)" where the store holds about 90 non-item rows. The
+  roadmap_migrate tool detail says the same ("counts the NON-ITEM
+  content"). Found while working ANTS-7315; predates it.
+  How to prove: a fixture with N items and M narration rows shows M in the
+  hint, and no hint when M <= N.
+  **Layman:** After a migration the tool can say how many non-item lines it kept, but the number it shows also counts the items, so it overstates them.
+  Kind: fix.
+  Source: ants-7315-2026-12-11.
 
 ### Tidy-up and duplicate code (2026-12-03 review)
 
