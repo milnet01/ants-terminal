@@ -6,6 +6,7 @@ Record for [`../specs/ANTS-3765-roadmap-migration-load.md`](../specs/ANTS-3765-r
 
 | Loop | Date | Lanes | C / H / M / L / I | Outcome |
 |---|---|---|---|---|
+| impl | 2026-12-11 | none — no reviewer dispatched | — | **Amendment, not a loop (ANTS-7315).** § 2.6 leaves alone a section whose stored elements already equal the plan's, and `Outcome` gains `elementsUnchanged`. Locked by `RoadmapMigrateLoad.Ants7315UnchangedSectionIsNotRewritten`, red with the equality check disabled. |
 | impl | 2026-11-17 | none — no reviewer dispatched | — | **Amendment, not a loop (ANTS-6790).** § 2.6's section resolution adopts by title a stored section whose slug the plan no longer derives, instead of adding a second one. Locked by `RoadmapMigrateLoad.Ants6790StaleSlugSectionIsReslugged`, red before the fix, and `RoadmapMigrateLoad.Ants6790AmbiguousTitleIsNotAdopted`. |
 | impl | 2026-11-10 | none — no reviewer dispatched | — | **Amendment, not a loop (ANTS-6649 row 1342).** § 2.11 now fixes `Note::sourceIndex` at `-1` on every load note, beside `line` at `0`. Locked by `RoadmapMigrateLoad.Ants6649LoadNotesIndexNoSource`, red before the fix. |
 | impl | 2026-11-10 | none — no reviewer dispatched | — | **Amendment, not a loop (ANTS-6649 row 157).** § 2.8 step 1's last fallback now names `RoadmapParse::leafIdPrefix()`, which keeps only characters the prefix grammar allows and falls back to `ROOT`. Locked by `RoadmapMigrateVerb.Ants6649FolderPrefixObeysGrammar`. |

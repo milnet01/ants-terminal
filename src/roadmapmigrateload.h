@@ -132,10 +132,14 @@ struct Outcome {
     // (`source_path` by ANTS-3782 § 2.2 — a section whose only change is its
     // provenance DID change, and a re-run reporting it unchanged would make the
     // one column that spec adds the one column this outcome cannot see),
-    // `elementsWritten` every element row re-inserted by § 2.6's rebuild (so it
-    // is non-zero even on an unchanged re-run), `historyRows` the rows § 2.9
+    // `elementsWritten` every element row re-inserted by § 2.6's rebuild (0 on
+    // an unchanged re-run since ANTS-7315), `historyRows` the rows § 2.9
     // appended. INV-13 compares all three between a dry run and the real one.
     int     sectionsWritten = 0, elementsWritten = 0, historyRows = 0;
+    // ANTS-7315 — `elementsWritten`'s partner: the planned element rows of the
+    // sections § 2.6 left as they were, because their stored rows already
+    // matched.
+    int     elementsUnchanged = 0;
     // ANTS-4490 (ANTS-3855 § 2.4) — `sectionsWritten`'s partner. `0 written`
     // alone is illegible: it is the proof of an idempotent re-run and reads as
     // a counter that never moved. Every HEADED plan section takes one branch or

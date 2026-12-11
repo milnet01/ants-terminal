@@ -190,8 +190,15 @@ struct Loader {
 
     qint64 projectId = 0;
     QHash<QString, qint64> sectionIds;          // slug -> section_id
-    QSet<qint64> clearedSections;               // the sections step 2 emptied
+    QSet<qint64> plannedSections;               // the sections the plan carries
+    // ANTS-7315 — the subset of plannedSections whose stored elements already
+    // equal the plan's, so step 2 does not empty them and step 3 does not
+    // re-insert them.
+    QSet<qint64> unchangedSections;
     QVector<RoadmapStore::ItemRef> existing;
+    // ANTS-7315 — every stored item, read in one query by updateMatched(), so
+    // applyPlanFields() does not read one row per matched item.
+    QHash<qint64, RoadmapStore::ItemWrite> storedItems;
     QVector<qint64> matchPk;                    // parallel to plan.items; 0 = new
     QVector<qint64> itemPk;                     // parallel to plan.items; set by step 3
     QSet<qint64> consumed;                      // stored items a plan item claimed
@@ -229,6 +236,7 @@ struct Loader {
     bool matchItems();
     bool updateMatched();
     bool rebuildElements();
+    bool markUnchangedSections();   // ANTS-7315
     bool writeLinks();   // ANTS-4079 § 2.5
     bool writeTail();
 
@@ -356,10 +364,14 @@ bool Loader::resolveSections() {
 
     // ANTS-6790 — a stored row whose slug the plan no longer derives, keyed by
     // title. A slug is derived from its heading, so a row retitled without a
-    // re-slug misses findSection() below; adopting it by title keeps one row
+    // re-slug misses the slug lookup below; adopting it by title keeps one row
     // where an insert would leave the old one rendering as an empty copy. Only
     // a title held by exactly one such row is adopted: two cannot say which.
-    QHash<QString, QVector<qint64>> staleByTitle;
+    //
+    // ANTS-7315 — every stored row is read here once and looked up by slug
+    // below, rather than resolved and read back one section at a time.
+    QHash<QString, RoadmapStore::SectionRow> storedBySlug;
+    QHash<QString, QVector<RoadmapStore::SectionRow>> staleByTitle;
     {
         QSet<QString> planSlugs;
         for (const PlannedSection &s : plan.sections)
@@ -368,9 +380,11 @@ bool Loader::resolveSections() {
         const auto stored = store.listSections(projectId, &err);
         if (!stored)
             return fail(err);
-        for (const auto &row : *stored)
+        for (const auto &row : *stored) {
+            storedBySlug.insert(row.slug, row);
             if (!planSlugs.contains(row.slug))
-                staleByTitle[row.title].push_back(row.sectionId);
+                staleByTitle[row.title].push_back(row);
+        }
     }
 
     for (const PlannedSection *s : ordered) {
@@ -379,29 +393,29 @@ bool Loader::resolveSections() {
             if (const auto it = sectionIds.constFind(s->parentSlug);
                 it != sectionIds.constEnd())
                 parentId = *it;
-            else {
+            else if (const auto row = storedBySlug.constFind(notNull(s->parentSlug));
+                     row != storedBySlug.constEnd())
                 // Not in this plan: it may still be in the store from an
                 // earlier run, since § 2.6 retains a section the plan stopped
                 // carrying. Unresolvable ⇒ top level, which is the shape the
-                // store can actually hold. A failed query is not "absent".
-                err.clear();
-                parentId = store.findSection(projectId, notNull(s->parentSlug), &err);
-                if (!err.isEmpty())
-                    return fail(err);
-            }
+                // store can actually hold.
+                parentId = row->sectionId;
         }
 
-        err.clear();
-        auto found = store.findSection(projectId, notNull(s->slug), &err);
-        if (!err.isEmpty())
-            return fail(err);
+        std::optional<RoadmapStore::SectionRow> cur;
+        if (const auto row = storedBySlug.constFind(notNull(s->slug));
+            row != storedBySlug.constEnd())
+            cur = *row;
         bool reslugged = false;
         if (const auto stale = staleByTitle.constFind(s->title);
-            !found && stale != staleByTitle.constEnd() && stale->size() == 1) {
-            // findSection() missed, so the plan's slug is free: no collision.
-            if (!store.setSectionSlug(stale->first(), notNull(s->slug), &err))
+            !cur && stale != staleByTitle.constEnd() && stale->size() == 1) {
+            // No stored row has the plan's slug, so it is free: no collision.
+            cur = stale->first();
+            if (!store.setSectionSlug(cur->sectionId, notNull(s->slug), &err))
                 return fail(err);
-            found = stale->first();
+            storedBySlug.remove(cur->slug);
+            cur->slug = notNull(s->slug);
+            storedBySlug.insert(cur->slug, *cur);
             reslugged = true;
             staleByTitle.remove(s->title);
         }
@@ -414,12 +428,18 @@ bool Loader::resolveSections() {
                 : std::nullopt;
         const int wantPosition = wantPositionOf.value(s->slug, 0);
 
-        if (!found) {
+        if (!cur) {
             const auto sid = store.addSection(projectId, notNull(s->slug),
                                               notNull(s->title), s->level, wantPosition,
                                               parentId, &err);
             if (!sid)
                 return fail(err);
+            // A later plan section with the same slug finds this row, as the
+            // per-slug query this lookup replaced did (an emoji-only heading
+            // slugs to "", like the root).
+            storedBySlug.insert(notNull(s->slug),
+                                {*sid, notNull(s->slug), notNull(s->title), s->intro,
+                                 s->level, parentId, wantSource, wantPosition});
             if (!s->intro.isEmpty() && !store.setSectionIntro(*sid, s->intro, &err))
                 return fail(err);
             // addSection() takes no source, so without this call the column
@@ -437,10 +457,7 @@ bool Loader::resolveSections() {
 
         // A re-run: written only if it DIFFERS, which is what makes
         // sectionsWritten a count of changes rather than of attempts.
-        const auto cur = store.readSection(*found, &err);
-        if (!cur)
-            return fail(err.isEmpty() ? QStringLiteral("section %1 vanished").arg(*found)
-                                      : err);
+        const qint64 found = cur->sectionId;
         bool changed = reslugged;
         // ANTS-3796 § 2.3.1 — position joins the comparison, or a section that
         // MOVED reads as unchanged and Outcome::sectionsWritten stops counting
@@ -450,13 +467,13 @@ bool Loader::resolveSections() {
         // count of EDITED sections.
         if (cur->title != s->title || cur->level != s->level ||
             cur->position != wantPosition || cur->parentId != parentId) {
-            if (!store.updateSection(*found, notNull(s->title), s->level, wantPosition,
+            if (!store.updateSection(found, notNull(s->title), s->level, wantPosition,
                                      parentId, &err))
                 return fail(err);
             changed = true;
         }
         if (cur->intro != s->intro) {
-            if (!store.setSectionIntro(*found, s->intro, &err))
+            if (!store.setSectionIntro(found, s->intro, &err))
                 return fail(err);
             changed = true;
         }
@@ -466,11 +483,11 @@ bool Loader::resolveSections() {
         // adds the one column this Outcome cannot see. Reachable in practice
         // when a minor is rotated between two runs.
         if (cur->sourcePath != wantSource) {
-            if (!store.setSectionSource(*found, wantSource, &err))
+            if (!store.setSectionSource(found, wantSource, &err))
                 return fail(err);
             changed = true;
         }
-        sectionIds.insert(s->slug, *found);
+        sectionIds.insert(s->slug, found);
         // ANTS-4490 — the else branch is the whole point: `sectionsWritten: 0`
         // on an idempotent re-run is indistinguishable from a counter that
         // never moved, and "0 written, 236 unchanged" says what happened.
@@ -562,6 +579,13 @@ bool Loader::matchItems() {
         byIdFold.insert(r.idFold, r.itemPk);
         foldByPk.insert(r.itemPk, r.idFold);
     }
+    // ANTS-7315 — § 2.6.1's key, indexed once, so a weak-key lookup reads one
+    // bucket instead of every stored item. Each bucket keeps `existing`'s
+    // item_pk order, which the pairing by order below relies on.
+    QHash<QPair<qint64, QString>, QVector<qint64>> byWeakKey;
+    for (const RoadmapStore::ItemRef &r : existing)
+        if (r.idFromMigration)
+            byWeakKey[{r.sectionId, r.headline}].push_back(r.itemPk);
     const auto foldsOf = [&foldByPk](const QVector<qint64> &pks) {
         QStringList out;
         for (qint64 pk : pks) out.append(foldByPk.value(pk));
@@ -614,11 +638,11 @@ bool Loader::matchItems() {
         const PlannedItem &it = plan.items.at(i);
         const qint64 sectionId = sectionIds.value(it.sectionSlug, 0);
         QVector<qint64> candidates;
-        for (const RoadmapStore::ItemRef &r : existing) {
-            if (r.sectionId == sectionId && r.idFromMigration &&
-                r.headline == it.headline && !consumed.contains(r.itemPk))
-                candidates.push_back(r.itemPk);
-        }
+        if (const auto bucket = byWeakKey.constFind({sectionId, it.headline});
+            bucket != byWeakKey.constEnd())
+            for (const qint64 pk : *bucket)
+                if (!consumed.contains(pk))
+                    candidates.push_back(pk);
         if (candidates.size() > 1) {
             note("ambiguous_rematch", it.headline);
             out.itemMatches[i].ambiguous = true;                    // ANTS-5258
@@ -762,9 +786,10 @@ bool Loader::matchItems() {
 }
 
 bool Loader::applyPlanFields(const PlannedItem &it, qint64 itemPk, FieldChanges *chg) {
-    const auto cur = store.readItem(itemPk, &err);
-    if (!cur)
-        return fail(err.isEmpty() ? QStringLiteral("no such item %1").arg(itemPk) : err);
+    const auto stored = storedItems.constFind(itemPk);
+    if (stored == storedItems.constEnd())
+        return fail(QStringLiteral("no such item %1").arg(itemPk));
+    const RoadmapStore::ItemWrite *const cur = &stored.value();
 
     int seq = 0;
     bool seqPrimed = false;
@@ -1032,6 +1057,12 @@ bool Loader::allocateId(QString *allocated) {
 }
 
 bool Loader::updateMatched() {
+    if (!consumed.isEmpty()) {   // nothing matched: no stored row is read
+        auto items = store.readItems(projectId, &err);
+        if (!items)
+            return fail(err);
+        storedItems = std::move(*items);
+    }
     for (qsizetype i = 0; i < plan.items.size(); ++i) {
         if (!matchPk.at(i))
             continue;
@@ -1062,17 +1093,62 @@ bool Loader::updateMatched() {
         else
             ++out.updatedItemsDropped;
     }
+    storedItems = {};   // the rebuild does not need it
+    return true;
+}
+
+// ANTS-7315 — a section the plan carries whose stored elements already equal
+// the plan's, row for row: kind, position, payload and the item each files.
+// Clearing and re-inserting it would write the same rows back, so
+// rebuildElements() leaves it alone. Equality also rules out every case its
+// steps 1 and 4 handle: a new item has no stored row, and an orphan or a
+// deleted item has no planned one, so a section holding either is rebuilt.
+bool Loader::markUnchangedSections() {
+    err.clear();
+    const auto storedElements = store.listProjectElements(projectId, &err);
+    if (!storedElements)
+        return fail(err);
+    QHash<qint64, QVector<RoadmapStore::ElementRow>> planned;
+    for (qsizetype i = 0; i < plan.items.size(); ++i) {
+        const PlannedItem &it = plan.items.at(i);
+        planned[sectionIds.value(it.sectionSlug, 0)].push_back(
+            {it.position, QStringLiteral("item"), std::nullopt, matchPk.at(i), {}});
+    }
+    for (const RoadmapMigrate::PlannedElement &e : plan.elements)
+        planned[sectionIds.value(e.sectionSlug, 0)].push_back(
+            {e.position, e.kind, e.payload, 0, {}});
+    const auto same = [](const RoadmapStore::ElementRow &a,
+                         const RoadmapStore::ElementRow &b) {
+        return a.position == b.position && a.kind == b.kind &&
+               a.payload == b.payload && a.itemPk == b.itemPk;
+    };
+    for (const qint64 sid : std::as_const(plannedSections)) {
+        QVector<RoadmapStore::ElementRow> want = planned.value(sid);
+        std::sort(want.begin(), want.end(),
+                  [](const RoadmapStore::ElementRow &a, const RoadmapStore::ElementRow &b) {
+                      return a.position < b.position;
+                  });
+        const QVector<RoadmapStore::ElementRow> have = storedElements->value(sid);
+        if (std::equal(want.cbegin(), want.cend(), have.cbegin(), have.cend(), same)) {
+            unchangedSections.insert(sid);
+            out.elementsUnchanged += int(want.size());
+        }
+    }
     return true;
 }
 
 bool Loader::rebuildElements() {
-    // Rebuilt, not diffed: `element` has UNIQUE (section_id, position) and
+    // Rebuilt, not diffed, apart from the sections markUnchangedSections()
+    // finds equal: `element` has UNIQUE (section_id, position) and
     // SQLite enforces it as each row is written, so an in-place shift fails at
     // the first row whose new position is still held by a row that has not
     // moved yet.
     for (const PlannedSection &s : plan.sections)
-        clearedSections.insert(sectionIds.value(s.slug, 0));
-    clearedSections.remove(0);
+        plannedSections.insert(sectionIds.value(s.slug, 0));
+    plannedSections.remove(0);
+
+    if (!markUnchangedSections())
+        return false;
 
     // Step 1, and it must precede the delete: once the element rows are gone
     // the store has no other record of where an item was filed — there is no
@@ -1093,7 +1169,7 @@ bool Loader::rebuildElements() {
     QVector<const RoadmapStore::ItemRef *> toDelete;
     for (const RoadmapStore::ItemRef &r : existing) {
         const bool matched = consumed.contains(r.itemPk);
-        const bool cleared = clearedSections.contains(r.sectionId);
+        const bool cleared = plannedSections.contains(r.sectionId);
 
         if (matched) {
             if (!cleared && r.sectionId != 0 && !store.unfileItem(r.itemPk, &err))
@@ -1150,15 +1226,17 @@ bool Loader::rebuildElements() {
     // Step 2 — per section the plan carries, never project-wide. A section
     // retained because the plan no longer mentions it also holds narration and
     // table rows the plan cannot supply, and nothing re-inserts them.
-    for (const qint64 sid : std::as_const(clearedSections)) {
+    for (const qint64 sid : std::as_const(plannedSections)) {
+        if (unchangedSections.contains(sid))
+            continue;
         if (!store.clearSectionElements(sid, &err))
             return fail(err);
     }
 
-    // Step 3 — re-insert from the plan, all three element kinds in one pass per
-    // section. New items via putItem(), which files as it inserts; matched ones
-    // via fileItem(), without which every matched item would end the
-    // transaction unfiled.
+    // Step 3 — re-insert from the plan into every section step 2 emptied, all
+    // three element kinds in one pass per section. New items via putItem(),
+    // which files as it inserts; matched ones via fileItem(), without which
+    // every matched item would end the transaction unfiled.
     QHash<qint64, int> nextPosition;
     itemPk = QVector<qint64>(plan.items.size(), 0);
     for (qsizetype i = 0; i < plan.items.size(); ++i) {
@@ -1168,6 +1246,11 @@ bool Loader::rebuildElements() {
             return fail(QStringLiteral("item %1 names an unknown section '%2'")
                             .arg(it.id.isEmpty() ? it.headline : it.id, it.sectionSlug));
 
+        nextPosition[sid] = std::max(nextPosition.value(sid, 0), it.position + 1);
+        if (unchangedSections.contains(sid)) {
+            itemPk[i] = matchPk.at(i);   // all matched: markUnchangedSections()
+            continue;
+        }
         if (const qint64 pk = matchPk.at(i)) {
             if (!store.fileItem(pk, sid, it.position, &err))
                 return fail(err);
@@ -1185,17 +1268,18 @@ bool Loader::rebuildElements() {
             ++out.itemsInserted;
         }
         ++out.elementsWritten;
-        nextPosition[sid] = std::max(nextPosition.value(sid, 0), it.position + 1);
     }
     for (const RoadmapMigrate::PlannedElement &e : plan.elements) {
         const qint64 sid = sectionIds.value(e.sectionSlug, 0);
         if (!sid)
             return fail(QStringLiteral("element names an unknown section '%1'")
                             .arg(e.sectionSlug));
+        nextPosition[sid] = std::max(nextPosition.value(sid, 0), e.position + 1);
+        if (unchangedSections.contains(sid))
+            continue;
         if (!store.addElement(sid, e.position, e.kind, e.payload, &err))
             return fail(err);
         ++out.elementsWritten;
-        nextPosition[sid] = std::max(nextPosition.value(sid, 0), e.position + 1);
     }
 
     // Step 4 — re-file every orphan whose element row step 2 deleted, at the
@@ -1433,7 +1517,7 @@ Outcome load(RoadmapStore &store, const MigrationPlan &plan, const Options &opts
     // REFUSED before anything is written. planFrom() is pure and total, so it
     // can only record the note; this is the half that can act on it. Refusing
     // matters because the store does NOT catch the collision on its own:
-    // § 2.6.1 resolves every section with findSection() and calls addSection()
+    // § 2.6.1 resolves every section by slug and calls addSection()
     // only for a genuinely-new slug, so UNIQUE (project_id, slug) never fires
     // and the archive section is silently MERGED into the live one — title and
     // intro overwritten, the archive's items filed into the live section.

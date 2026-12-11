@@ -75,10 +75,13 @@ struct Outcome {
     // section created or whose title/level/intro/parent/source_path changed
     // (`source_path` by ANTS-3782 § 2.2 — a section whose only change is its
     // provenance DID change), `elementsWritten`
-    // every element row re-inserted by § 2.6's rebuild (so it is non-zero even on
-    // an unchanged re-run), `historyRows` the rows § 2.9 appended. INV-13 compares
+    // every element row re-inserted by § 2.6's rebuild (0 on an unchanged
+    // re-run), `historyRows` the rows § 2.9 appended. INV-13 compares
     // all three between a dry run and the real one.
     int     sectionsWritten = 0, elementsWritten = 0, historyRows = 0;
+    // ANTS-7315 — the planned element rows of the sections § 2.6 left as they
+    // were, because their stored rows already matched.
+    int     elementsUnchanged = 0;
 
     // Every note the plan carried, plus the ones only the load can raise
     // (§ 2.11's codes). Never a SUBSET of the plan's notes — a plan note is
@@ -425,9 +428,11 @@ For a matched item, each field the plan carries is compared with what `readItem(
 **Ordering is rebuilt, not diffed.** The `element` table has `UNIQUE (section_id, position)`, and SQLite enforces it **per row, as each row is written** — so an in-place shift fails at the first row whose new position is still held by a row that has not moved yet. Inside the transaction, `load()` therefore:
 
 1. **captures each existing item's filing first** — `readItem()` returns `sectionId` and `position`, and once the element rows are gone the store has no other record of where an item was filed (ANTS-3756 INV-20: "there is no `item.section` column");
-2. calls `clearSectionElements()` once **per section the plan carries** — never a project-wide delete. The distinction is load-bearing: a section retained because the plan no longer mentions it (below) also holds narration and table rows the plan cannot supply, so a project-wide delete would destroy payload no later step re-inserts, silently and permanently;
+2. calls `clearSectionElements()` once **per section the plan carries**, except an unchanged one (below) — never a project-wide delete. The distinction is load-bearing: a section retained because the plan no longer mentions it (below) also holds narration and table rows the plan cannot supply, so a project-wide delete would destroy payload no later step re-inserts, silently and permanently;
 3. re-inserts from the plan, in one pass per section covering **all three** element kinds — new items via `putItem()`, which files as it inserts; already-existing items via `fileItem()`, the writer § 2.4 adds for exactly this and without which every matched item would end the transaction unfiled; and the plan's `narration` and `table` elements via `addElement()`;
 4. re-files **every orphan whose element row step 2 deleted** — that is, orphans in sections the plan still carries — before commit. Orphans in retained sections are untouched: their element row was never deleted, and `fileItem()` refuses an already-filed item (§ 2.4), which § 2.5 would turn into a rolled-back project. Both kinds count toward `itemsOrphaned`. **Since ANTS-5287 an orphan is a referenced item, or any absent item when `Options::keepAbsent` is set (§ 2.7); every other absent item is deleted in step 1, before step 2 runs, so it is never re-filed.**
+
+**A section whose stored elements already equal the plan's is left alone** (ANTS-7315): the same kind, position, payload and filed item, row for row. Steps 2 and 3 skip it, and its rows count in `elementsUnchanged` rather than `elementsWritten`. A section holding a new item, an orphan or an item to delete has a row on one side only, so it is never equal and steps 1 and 4 are unaffected.
 
 Items survive the delete — removing an element row does not touch the `item` it references — so ANTS-3756 INV-20 holds at every commit boundary even though it is transiently false inside the transaction. That is a property of the transaction, not a loophole: nothing outside it can observe the intermediate state.
 

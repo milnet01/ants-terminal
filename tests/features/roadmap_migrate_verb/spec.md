@@ -72,9 +72,9 @@ tested apart from is not a seam.
   `history` row at all.
 - **INV-6** — An invalid `export_slug` or an empty `project_name` refuses
   `bad_args` with **no store file created** at the path the test named.
-- **INV-7** — A second run over an unchanged project is idempotent.
-  `elements_written` is deliberately excluded: § 2.6 rebuilds element rows
-  wholesale, so it is non-zero even on an unchanged re-run.
+- **INV-7** — A second run over an unchanged project is idempotent, with
+  `elements_written` 0 and `elements_unchanged` equal to the first run's
+  `elements_written` (ANTS-7315).
 - **INV-8** — After a successful run the project resolves through ANTS-3793's
   consumer dispatch against the same store.
 - **INV-9** — A store this verb creates is mode 0600. The test sets `umask(022)`

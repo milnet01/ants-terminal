@@ -655,6 +655,72 @@ TEST(RoadmapMigrateLoad, Inv5OrderingIsRebuiltNotShifted) {
               std::string("0,1,2"));
 }
 
+// ANTS-7315 — a section whose stored elements already match the plan is left
+// alone: an unchanged re-run writes no element row, and an edit rewrites only
+// the section it is in.
+TEST(RoadmapMigrateLoad, Ants7315UnchangedSectionIsNotRewritten) {
+    Fixture f;
+    QString err;
+    ASSERT_TRUE(f.store.open(&err)) << err.toStdString();
+
+    const auto narration = [](const QString &slug, int position, const QString &text) {
+        PlannedElement e;
+        e.kind = QStringLiteral("narration");
+        e.payload = text;
+        e.sectionSlug = slug;
+        e.position = position;
+        return e;
+    };
+    MigrationPlan p = planOf(
+        {
+            item(QStringLiteral("A-1"), QStringLiteral("one"), QStringLiteral("s"), 0),
+            item(QStringLiteral("A-2"), QStringLiteral("two"), QStringLiteral("s"), 2),
+            item(QStringLiteral("A-3"), QStringLiteral("three"), QStringLiteral("t"), 0),
+        },
+        {section(QStringLiteral("s")), section(QStringLiteral("t"))});
+    p.elements = {narration(QStringLiteral("s"), 1, QStringLiteral("between")),
+                  narration(QStringLiteral("t"), 1, QStringLiteral("after"))};
+
+    const auto first = RoadmapMigrateLoad::load(f.store, p, f.opts());
+    ASSERT_TRUE(first.ok) << first.error.toStdString();
+    EXPECT_EQ(first.elementsWritten, 5);
+    EXPECT_EQ(first.elementsUnchanged, 0);
+
+    const auto again = RoadmapMigrateLoad::load(f.store, p, f.opts());
+    ASSERT_TRUE(again.ok) << again.error.toStdString();
+    EXPECT_EQ(again.elementsWritten, 0) << "an unchanged re-run rewrote element rows";
+    EXPECT_EQ(again.elementsUnchanged, 5);
+
+    p.elements[1].payload = QStringLiteral("after, edited");
+    const auto edited = RoadmapMigrateLoad::load(f.store, p, f.opts());
+    ASSERT_TRUE(edited.ok) << edited.error.toStdString();
+    EXPECT_EQ(edited.elementsWritten, 2) << "only section t changed";
+    EXPECT_EQ(edited.elementsUnchanged, 3);
+    EXPECT_EQ(f.scalar(QStringLiteral(
+                           "SELECT payload FROM element WHERE kind = 'narration' AND "
+                           "section_id = (SELECT section_id FROM section WHERE slug = 't')"))
+                  .toStdString(),
+              std::string("after, edited"));
+    EXPECT_EQ(f.count(QStringLiteral("element")), 5);
+}
+
+// ANTS-7315 — a plan naming one slug twice loads as it did when each section
+// was looked up by query: the second heading finds the row the first added.
+// Reachable: an emoji-only heading slugs to "", as the root section does.
+TEST(RoadmapMigrateLoad, Ants7315RepeatedSlugInOnePlanStillLoads) {
+    Fixture f;
+    QString err;
+    ASSERT_TRUE(f.store.open(&err)) << err.toStdString();
+
+    const auto r = RoadmapMigrateLoad::load(
+        f.store,
+        planOf({item(QStringLiteral("A-1"), QStringLiteral("one"), QStringLiteral("x"), 0)},
+               {section(QStringLiteral("x")), section(QStringLiteral("x"))}),
+        f.opts());
+    ASSERT_TRUE(r.ok) << r.error.toStdString();
+    EXPECT_EQ(f.count(QStringLiteral("section")), 1);
+}
+
 // INV-6 — a rolled-back load allocates no id. Two legs, and the expected value
 // is stated in both: "asserts the high-water" is satisfiable by a test that
 // asserts nothing.

@@ -224,7 +224,8 @@ QStringList countFields() {
         // illegible: it is INV-7's proof of idempotence and reads as a counter
         // that never moved.
         QStringLiteral("sections_unchanged"),
-        QStringLiteral("elements_written"), QStringLiteral("history_rows"),
+        QStringLiteral("elements_written"), QStringLiteral("elements_unchanged"),
+        QStringLiteral("history_rows"),
     };
 }
 
@@ -720,13 +721,12 @@ TEST(RoadmapMigrateVerb, Inv7ReRunIsIdempotent) {
     ASSERT_TRUE(second.value(QStringLiteral("ok")).toBool())
         << second.value(QStringLiteral("error")).toString().toStdString();
 
-    // `elements_written` is the ONE count deliberately excluded: § 2.6 rebuilds
-    // element rows wholesale, so it is non-zero even on an unchanged re-run.
     for (const QString &field : {QStringLiteral("items_inserted"),
                                  QStringLiteral("items_updated"),
                                  QStringLiteral("items_orphaned"),
                                  QStringLiteral("ids_allocated"),
                                  QStringLiteral("sections_written"),
+                                 QStringLiteral("elements_written"),   // ANTS-7315
                                  QStringLiteral("history_rows")}) {
         EXPECT_EQ(second.value(field).toInt(), 0)
             << "an unchanged re-run reported " << field.toStdString();
@@ -749,6 +749,10 @@ TEST(RoadmapMigrateVerb, Inv7ReRunIsIdempotent) {
         << "an unchanged re-run must match every section the first run wrote";
     EXPECT_GT(first.value(QStringLiteral("sections_written")).toInt(), 0)
         << "the fixture planned no sections, so this leg measures nothing";
+    // ANTS-7315 — the same partition for element rows.
+    EXPECT_EQ(second.value(QStringLiteral("elements_unchanged")).toInt(),
+              first.value(QStringLiteral("elements_written")).toInt())
+        << "an unchanged re-run must leave every element the first run wrote";
 
     const QList<int> counts = rowCounts(storePath);
     ASSERT_EQ(counts.size(), rowTables().size());

@@ -555,6 +555,8 @@ void setCounts(QJsonObject &env, const RoadmapMigrateLoad::Outcome &out,
     // so the two figures match roadmap_query mode:"section_index".
     env[QStringLiteral("preamble_written")] = out.preambleWritten;
     env[QStringLiteral("elements_written")] = out.elementsWritten;
+    // ANTS-7315 — elements_written's partner, for sections_unchanged's reason.
+    env[QStringLiteral("elements_unchanged")] = out.elementsUnchanged;
     // ANTS-4694 — what those numbers MEAN, on the one shape where they mislead.
     //
     // A large milestone roadmap is mostly prose: a phase map, exit criteria,
@@ -575,7 +577,9 @@ void setCounts(QJsonObject &env, const RoadmapMigrateLoad::Outcome &out,
     {
         const int itemRows = out.itemsInserted + out.itemsUpdated
                            + out.itemsUnchanged;
-        if (out.elementsWritten > itemRows) {
+        // ANTS-7315 — every planned element row, written or left unchanged.
+        const int elements = out.elementsWritten + out.elementsUnchanged;
+        if (elements > itemRows) {
             env[QStringLiteral("coverage_hint")] = QStringLiteral(
                 "%1 item(s) and %2 non-item element(s). The item count is NOT "
                 "a coverage figure: only bullets in this project's own item "
@@ -584,7 +588,7 @@ void setCounts(QJsonObject &env, const RoadmapMigrateLoad::Outcome &out,
                 "as a `narration` or `table` element under the section it sat "
                 "in. The line partition is total and is tested as one, so "
                 "nothing in the source is dropped by the migration.")
-                    .arg(itemRows).arg(out.elementsWritten);
+                    .arg(itemRows).arg(elements);
         }
     }
 }

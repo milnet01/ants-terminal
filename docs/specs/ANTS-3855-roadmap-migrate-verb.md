@@ -391,7 +391,7 @@ downstream re-derives it.
   "items_unchanged": 0, "items_orphaned": 0, "ids_allocated": 0,
   "items_deleted": 0, "deleted_ids": [], "deleted_ids_truncated": false,
   "sections_written": 0, "sections_unchanged": 0,
-  "elements_written": 0, "history_rows": 0,
+  "elements_written": 0, "elements_unchanged": 0, "history_rows": 0,
   "render_gate_checked": true, "render_gate_failures": [],
   "render_gate_failures_total": 0,
   "backup_taken": true, "backup_path": "/home/…/pre-migrate.sqlite",
@@ -690,6 +690,9 @@ reads as a counter that never moved. Both count sections the plan carried —
 `written` those inserted or differing, `unchanged` those matched with nothing to
 write — so their sum is the plan's section count on every run, and
 `0 written / 236 unchanged` says what happened where `0` did not.
+`elements_unchanged` is `elements_written`'s partner on the same terms
+(ANTS-7315): a section whose stored rows already match the plan is not
+rewritten.
 
 **Added 2026-08-19 (ANTS-4490).** Vestige reported `sections_written: 0` "on
 every run despite 236 section rows existing" as a bug in its own right. It was
@@ -1046,9 +1049,9 @@ ANTS-3819).
   `items_inserted == items_updated == items_orphaned == ids_allocated ==
   sections_written == history_rows == 0`, and the project still has exactly
   one row. *Test:* feature test runs `run()`
-  twice over one fixture root. (`elements_written` is the ONE count deliberately
-  excluded — `roadmapmigrateload.h` states it "is non-zero even on an unchanged
-  re-run" because § 2.6 rebuilds element rows wholesale.)
+  twice over one fixture root. `elements_written` is 0 too since ANTS-7315,
+  which stopped § 2.6 rewriting an unchanged section, and `elements_unchanged`
+  equals the first run's `elements_written`.
   <br>**`sections_unchanged` is asserted on that same second run** and equals
   the FIRST run's `sections_written` — not a literal, because the plan carries a
   synthetic section for the content above the first heading as well as each
