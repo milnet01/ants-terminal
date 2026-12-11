@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7915 -->
+<!-- ants-roadmap-id-high-water: ANTS=7916 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -105022,7 +105022,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7316] **Cache the roadmap dialog source, line splits, slug list, TOC and archive variants per stamp so a keystroke or close does not re-parse.**
+- ✅ [ANTS-7316] **Cache the roadmap dialog source, line splits, slug list, TOC and archive variants per stamp so a keystroke or close does not re-parse.**
   Review type: Codebase.
   Area: roadmap dialog (src/roadmapdialog.cpp); problem type: performance.
   Findings:
@@ -105050,6 +105050,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A counter of source reads/parses (or timer) across typing
   one search character, clearing it, and closing the dialog on a large
   roadmap with archives: many before the fix, one per stamp change after.
+  Shipped 868f1e36a (2026-12-11). Measured on this project's 10 MB
+  roadmap with a scratch timer driving the real dialog, old/new alternated
+  three times, 5 rounds each, load 2.5-4 (median ranges): clear search
+  0.86-0.93 -> 0.51-0.54 s; a further search letter 0.76-0.90 -> 0.53-0.57
+  s; filter toggle 1.11-1.26 -> 0.76-0.83 s; History tab 0.83-0.85 ->
+  0.50-0.51 s; search or clear on History 0.36 -> 0.15 s. First search
+  letter, open and close unchanged. Memory held while open 250-264 ->
+  349-354 MB, freed on close. Rendered HTML, contents entries and title
+  byte-identical old vs new over 12 steps. Locked by
+  RoadmapDialogRebuildCost INV-7 and INV-8. A-11-M6 holds only in part:
+  close now reuses the cached records, but the scroll anchor never looks
+  an id up, because Qt drops the <tr id> card anchors; filed as ANTS-7916.
   **Layman:** Typing in the roadmap search box re-reads and re-parses the whole roadmap, archives included, on every change. Caching what does not change makes it fast.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -107301,6 +107313,24 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** After a migration the tool can say how many non-item lines it kept, but the number it shows also counts the items, so it overstates them.
   Kind: fix.
   Source: ants-7315-2026-12-11.
+
+- 📋 [ANTS-7916] **Make the roadmap window remember and restore the scroll position: its card anchors never reach the page.**
+  renderCardsHtml writes each card's anchor as <tr id="rm-<id>">, and
+  Qt's HTML importer drops an id on a table row, so the rendered document
+  holds no rm- anchor (seen 2026-12-11: 80 open cards, zero rm- anchor
+  names). scanRenderedCards() therefore finds no card, captureScrollAnchor()
+  saves nothing and restoreScrollAnchor() returns early, so ANTS-1264's
+  scroll memory has not worked since the cards became table rows
+  (ANTS-3392 / ANTS-5604). roadmap_scroll_persistence tests only the pure
+  resolver and scrapes the source, so nothing caught it.
+  Fix: put an <a name="rm-<id>"></a> inside the card row's first cell (or
+  scan the table cells another way), then lock it end to end: open a
+  section, scroll, close, and check the saved anchor names the card and
+  its section, and that closing read the roadmap no more times
+  (sourceReadsForTest()).
+  **Layman:** Closing the roadmap window is meant to remember which card you were looking at and reopen there. It never does, because the markers it looks for are lost when the page is drawn.
+  Kind: fix.
+  Source: ants-7316-2026-12-11.
 
 ### Tidy-up and duplicate code (2026-12-03 review)
 

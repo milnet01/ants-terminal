@@ -78,6 +78,14 @@ for security-relevant changes.
 
 ### Changed
 
+- **The roadmap window answers faster when you search, clear the search or change a filter.** (ANTS-7316)
+  It keeps the roadmap it has read, with and without the archives, and the
+  work it derives from the text, until a file changes. On this project's
+  10 MB roadmap, clearing a search takes about 0.5 s instead of 0.9 s, a
+  filter toggle about 0.8 s instead of 1.2 s, and the History tab opens in
+  0.5 s instead of 0.8 s. The window holds about 100 MB more while open on a
+  roadmap that size, released when it closes.
+
 - **roadmap_migrate holds the store for less time and leaves unchanged sections alone.** (ANTS-7315)
   It reads items and sections in one query each instead of one per row,
   and no longer rewrites a section whose content has not changed: a re-run
