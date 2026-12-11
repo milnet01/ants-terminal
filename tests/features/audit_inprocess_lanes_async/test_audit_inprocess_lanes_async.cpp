@@ -232,15 +232,15 @@ TEST(AuditInprocessLanesAsync, Inv7ToolLessSweepGivesTheLanesABudget) {
         << "INV-7: the lanes got no budget on a tool-less sweep";
 }
 
-// INV-8 — runAudit runs the lanes through runInProcessLanes and passes each
+// INV-8 — runAudit collects the lanes through collectInProcessLanes and passes each
 // outcome's status to finish, instead of a hard-coded "ok".
 TEST(AuditInprocessLanesAsync, Inv8OutcomeStatusReachesFinish) {
     const std::string body = ants_test::stripComments(ants_test::slurpFunctionBody(
         SRC_AUDITRUNNER_CPP_PATH, "RunResult runAudit(const RunRequest &req) {"));
     ASSERT_FALSE(body.empty()) << "setup: runAudit body not found";
 
-    const std::string lanes = between(body, "runInProcessLanes(", "r.totalRaw");
-    ASSERT_FALSE(lanes.empty()) << "INV-8: runAudit does not call runInProcessLanes";
+    const std::string lanes = between(body, "collectInProcessLanes(", "r.totalRaw");
+    ASSERT_FALSE(lanes.empty()) << "INV-8: runAudit does not call collectInProcessLanes";
     EXPECT_NE(lanes.find("finish("), std::string::npos)
         << "INV-8: lane outcomes do not go through finish";
     EXPECT_NE(lanes.find(".status"), std::string::npos)

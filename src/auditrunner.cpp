@@ -1623,6 +1623,9 @@ bool validateCompileCommandsImpl(const QString &canonProject,
                 .arg(kCompileCommandsMaxEntries);
         return false;
     }
+    // ANTS-7314 — entries repeat the same include paths: each (directory,
+    // path) pair is checked once. Only passes are kept; a failure returns.
+    QSet<QString> checkedOk;
     for (const QJsonValue &v : arr) {
         if (!v.isObject()) continue;
         const QJsonObject e = v.toObject();
@@ -1640,6 +1643,8 @@ bool validateCompileCommandsImpl(const QString &canonProject,
         }
         const QStringList incl = extractIncludeArgsImpl(args);
         for (const QString &p : incl) {
+            const QString key = entryDir + QLatin1Char('\0') + p;
+            if (checkedOk.contains(key)) continue;
             QString reason;
             if (!isIncludePathAllowedImpl(p, entryDir, canonProject,
                                           &reason)) {
@@ -1652,6 +1657,7 @@ bool validateCompileCommandsImpl(const QString &canonProject,
                 }
                 return false;
             }
+            checkedOk.insert(key);
         }
     }
     return true;
@@ -1698,53 +1704,73 @@ QSet<QString> toolsRanOk(const QHash<QString, ToolResult> &byTool) {
     return ok;
 }
 
-QList<InProcessLaneOutcome> runInProcessLanes(const QList<InProcessLane> &lanes,
-                                              const QString &projectRoot,
-                                              qint64 budgetMs) {
-    // Every lane starts timed out; a lane that finishes in time takes its slot.
-    QList<InProcessLaneOutcome> out;
-    out.reserve(lanes.size());
-    for (const InProcessLane &lane : lanes)
-        out.append({lane.id, QStringLiteral("timed_out"), QString(),
-                    std::max<qint64>(budgetMs, 0)});
-    if (lanes.isEmpty() || budgetMs <= 0) return out;
+// ANTS-5067 — shared with the worker, which outlives collectInProcessLanes
+// when it is abandoned, so the worker owns everything it touches. The fields
+// above the mutex are written before the worker starts and only read after.
+struct InProcessLaneRun {
+    QStringList ids;   // every lane, in input order
+    qint64 budgetMs = 0;
+    std::chrono::steady_clock::time_point deadline;
+    bool workerStarted = false;
+    std::mutex mutex;
+    std::condition_variable cv;
+    QList<InProcessLaneOutcome> done;  // finished lanes, in input order
+    bool finished  = false;
+    bool abandoned = false;
+};
 
-    // ANTS-5067 — shared with the worker, which outlives this call when it is
-    // abandoned, so the worker owns everything it touches.
-    struct Shared {
-        std::mutex mutex;
-        std::condition_variable cv;
-        QList<InProcessLaneOutcome> done;  // finished lanes, in input order
-        bool finished  = false;
-        bool abandoned = false;
-    };
-    const auto shared = std::make_shared<Shared>();
-    std::thread([shared, lanes, projectRoot]() {
+std::shared_ptr<InProcessLaneRun> startInProcessLanes(const QList<InProcessLane> &lanes,
+                                                      const QString &projectRoot,
+                                                      qint64 budgetMs) {
+    const auto run = std::make_shared<InProcessLaneRun>();
+    for (const InProcessLane &lane : lanes) run->ids.append(lane.id);
+    run->budgetMs = budgetMs;
+    run->deadline = std::chrono::steady_clock::now()
+                    + std::chrono::milliseconds(std::max<qint64>(budgetMs, 0));
+    if (lanes.isEmpty() || budgetMs <= 0) return run;
+    run->workerStarted = true;
+    std::thread([run, lanes, projectRoot]() {
         for (const InProcessLane &lane : lanes) {
             {
-                const std::lock_guard<std::mutex> lock(shared->mutex);
-                if (shared->abandoned) break;  // checked between lanes, never inside one
+                const std::lock_guard<std::mutex> lock(run->mutex);
+                if (run->abandoned) break;  // checked between lanes, never inside one
             }
             QElapsedTimer timer;
             timer.start();
             QString output = lane.fn(projectRoot);
-            const std::lock_guard<std::mutex> lock(shared->mutex);
-            shared->done.append({lane.id, QStringLiteral("ok"), std::move(output),
-                                 timer.elapsed()});
+            const std::lock_guard<std::mutex> lock(run->mutex);
+            run->done.append({lane.id, QStringLiteral("ok"), std::move(output),
+                              timer.elapsed()});
         }
-        const std::lock_guard<std::mutex> lock(shared->mutex);
-        shared->finished = true;
-        if (shared->abandoned) --g_abandonedLaneWorkers;  // ANTS-6981
-        shared->cv.notify_all();
+        const std::lock_guard<std::mutex> lock(run->mutex);
+        run->finished = true;
+        if (run->abandoned) --g_abandonedLaneWorkers;  // ANTS-6981
+        run->cv.notify_all();
     }).detach();
+    return run;
+}
 
-    std::unique_lock<std::mutex> lock(shared->mutex);
-    shared->cv.wait_for(lock, std::chrono::milliseconds(budgetMs),
-                        [&shared] { return shared->finished; });
-    shared->abandoned = !shared->finished;
-    if (shared->abandoned) ++g_abandonedLaneWorkers;  // ANTS-6981
-    for (qsizetype i = 0; i < shared->done.size(); ++i) out[i] = shared->done.at(i);
+QList<InProcessLaneOutcome> collectInProcessLanes(const std::shared_ptr<InProcessLaneRun> &run) {
+    // Every lane starts timed out; a lane that finished in time takes its slot.
+    QList<InProcessLaneOutcome> out;
+    out.reserve(run->ids.size());
+    for (const QString &id : std::as_const(run->ids))
+        out.append({id, QStringLiteral("timed_out"), QString(),
+                    std::max<qint64>(run->budgetMs, 0)});
+    if (!run->workerStarted) return out;
+
+    std::unique_lock<std::mutex> lock(run->mutex);
+    run->cv.wait_until(lock, run->deadline, [&run] { return run->finished; });
+    run->abandoned = !run->finished;
+    if (run->abandoned) ++g_abandonedLaneWorkers;  // ANTS-6981
+    for (qsizetype i = 0; i < run->done.size(); ++i) out[i] = run->done.at(i);
     return out;
+}
+
+QList<InProcessLaneOutcome> runInProcessLanes(const QList<InProcessLane> &lanes,
+                                              const QString &projectRoot,
+                                              qint64 budgetMs) {
+    return collectInProcessLanes(startInProcessLanes(lanes, projectRoot, budgetMs));
 }
 
 // ANTS-3585 — {tool, status, elapsed_ms, truncated} per non-ok tool, sorted by
@@ -2768,7 +2794,9 @@ RunResult runAudit(const RunRequest &req) {
         // and the secret char-classes contain no quotes, so JSON string
         // values stay balanced and rawCount is unaffected.
         const QString scrubbed = SecretRedact::scrub(rawOutput).text;
-        rawByTool[tool] = scrubbed;
+        // ANTS-7314 — writeSarif reads only this much, and whether it is
+        // empty, so the rest is not kept until writeArtifacts.
+        rawByTool[tool] = scrubbed.left(kSarifNotificationMaxChars);
         const ParsedOutput parsed =
             parseToolOutput(tool, scrubbed, kSamplesPerToolDefault,
                             learnedFps, allowlist,
@@ -2929,9 +2957,11 @@ RunResult runAudit(const RunRequest &req) {
         }
         loop.quit();
     });
-    QElapsedTimer aggElapsed;  // ANTS-5067 — the in-process lanes get what is left
-    aggElapsed.start();
     aggTimer.start(aggCapMs);
+    // ANTS-7314 — the in-process lanes run on their worker while the tools
+    // run, under the same aggregate deadline; they are collected below.
+    const auto laneRun =
+        internal::startInProcessLanes(inProcess, canonProject, aggCapMs);
 
     if (pending > 0) loop.exec();
     aggTimer.stop();
@@ -2955,20 +2985,16 @@ RunResult runAudit(const RunRequest &req) {
         }
     }
 
-    // ── ANTS-3605 — the in-process lanes (inProcessLanes), outside the
-    // multiplexer above: after the external tools, before the tally so their
-    // counts fold into the totals. The lane ids are not JSON tools, so INV-17's
-    // JSON-only path is not taken. ANTS-5067 — they run on a worker under what
-    // is left of the aggregate cap; a lane still running at the deadline is
-    // recorded timed_out and abandoned. finish() runs post-loop, so its
-    // `--pending` / `loop.quit()` are harmless no-ops.
-    if (!inProcess.isEmpty()) {
-        const QList<internal::InProcessLaneOutcome> outcomes =
-            internal::runInProcessLanes(inProcess, canonProject,
-                                        aggCapMs - aggElapsed.elapsed());
-        for (const internal::InProcessLaneOutcome &o : outcomes)
-            finish(o.id, o.status, o.output, o.elapsedMs);
-    }
+    // ── ANTS-3605 — the in-process lanes (inProcessLanes) run beside the
+    // multiplexer above and are collected after it, before the tally
+    // so their counts fold into the totals. The lane ids are not JSON tools, so
+    // INV-17's JSON-only path is not taken. ANTS-5067 — a lane still running at
+    // the aggregate deadline is recorded timed_out and abandoned. finish() runs
+    // post-loop, so its `--pending` / `loop.quit()` are harmless no-ops.
+    const QList<internal::InProcessLaneOutcome> laneOutcomes =
+        internal::collectInProcessLanes(laneRun);
+    for (const internal::InProcessLaneOutcome &o : laneOutcomes)
+        finish(o.id, o.status, o.output, o.elapsedMs);
 
     // ── ANTS-1706 — the confidence floor. It changes what the reply shows
     // (counts, samples, top_findings, since_baseline.new) and nothing the

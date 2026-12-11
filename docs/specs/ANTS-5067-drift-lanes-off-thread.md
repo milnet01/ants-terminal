@@ -85,6 +85,13 @@ struct InProcessLaneOutcome {
 QList<InProcessLaneOutcome> runInProcessLanes(const QList<InProcessLane> &lanes,
                                               const QString &projectRoot,
                                               qint64 budgetMs);
+
+// Its two halves. The deadline is fixed at the start; collect once.
+struct InProcessLaneRun;
+std::shared_ptr<InProcessLaneRun> startInProcessLanes(const QList<InProcessLane> &lanes,
+                                                      const QString &projectRoot,
+                                                      qint64 budgetMs);
+QList<InProcessLaneOutcome> collectInProcessLanes(const std::shared_ptr<InProcessLaneRun> &run);
 ```
 
 - A lane unfinished at the deadline, and every lane after it, is
@@ -101,8 +108,11 @@ QList<InProcessLaneOutcome> runInProcessLanes(const QList<InProcessLane> &lanes,
 - When the in-process lanes run (empty `req.tools`, `scopeNarrowed`
   false), the aggregate cap counts them as tools:
   `aggCapMs = min((toolAbsPath.size() + laneCount) * perToolMs * 3 / 2, kAggregateCapMs)`.
-- A `QElapsedTimer` starts beside `aggTimer`. The lanes' budget is
-  `aggCapMs` minus that timer's elapsed time.
+- The lanes start on their worker just after `aggTimer` starts, while the
+  external tools run, and are collected after the tool loop.
+  `startInProcessLanes` and `collectInProcessLanes` are the two halves of
+  `runInProcessLanes`. The lanes' deadline is `aggCapMs` from their start,
+  the same as the tools'.
 - Each outcome goes through the existing `finish(id, status, output,
   elapsedMs)`. A `timed_out` lane lands in `incomplete_tools` and sets
   `partial`, like a timed-out external tool.
@@ -170,8 +180,8 @@ to one lane's run.
 - One shared blob and index across the two contract-doc lanes —
   excluded here. The ANTS-5067 item records why a path-keyed cache is
   unsafe; the idea needs its own roadmap item.
-- Running the lanes concurrently with the external tools — excluded, so
-  the tool event loop in `runAudit` stays as it is.
+- Running the lanes in parallel with each other — excluded: they share
+  one worker.
 
 ## 6. Tests
 

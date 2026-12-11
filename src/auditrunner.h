@@ -13,8 +13,9 @@
 // is no `m_auditPool` thread pool: that was an unbuilt v2 design, and
 // ANTS-3612 replaced it with an engine-side aggregate concurrency cap
 // (kMaxConcurrentRuns in the .cpp) that refuses with `server_busy`.
-// ANTS-5067 — the in-process drift lanes run on a detached worker under what
-// is left of the aggregate cap (internal::runInProcessLanes).
+// ANTS-5067 — the in-process drift lanes run on a detached worker under the
+// aggregate cap; ANTS-7314 starts it while the external tools run
+// (internal::startInProcessLanes, collectInProcessLanes).
 //
 // See docs/specs/ANTS-1351-audit-run-mcp-verb-server.md.
 
@@ -31,6 +32,7 @@
 #include <QVector>
 
 #include <functional>
+#include <memory>
 
 namespace AuditRunner {
 
@@ -306,6 +308,17 @@ struct InProcessLaneOutcome {
 QList<InProcessLaneOutcome> runInProcessLanes(const QList<InProcessLane> &lanes,
                                               const QString &projectRoot,
                                               qint64 budgetMs);
+
+// ANTS-7314 — runAudit calls these two halves; runInProcessLanes is the
+// one-call form the tests drive. They are split so runAudit can start the lanes
+// before its tool loop and collect them after it. The deadline is fixed at the
+// start: budgetMs from now. budgetMs <= 0 starts no worker. Collect each run
+// once; it waits at most until the deadline, then abandons the worker.
+struct InProcessLaneRun;
+std::shared_ptr<InProcessLaneRun> startInProcessLanes(const QList<InProcessLane> &lanes,
+                                                      const QString &projectRoot,
+                                                      qint64 budgetMs);
+QList<InProcessLaneOutcome> collectInProcessLanes(const std::shared_ptr<InProcessLaneRun> &run);
 
 // ANTS-3585 — per-tool incompleteness detail: one {tool, status, elapsed_ms,
 // truncated} object for every tool whose status is not "ok", sorted by tool
