@@ -104948,7 +104948,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7314] **Start the audit runner drift lanes during the tool run and keep only a capped copy of tool output.**
+- ✅ [ANTS-7314] **Start the audit runner drift lanes during the tool run and keep only a capped copy of tool output.**
   Review type: Codebase.
   Area: audit runner; problem type: performance.
   Findings:
@@ -104972,6 +104972,16 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a timer around runAudit with a stub slow tool showing lane
   start time and total wall time, and peak memory with a large tool
   output, before and after; the in-order lane spec test stays green.
+  Shipped e12d00c00 (2026-12-11). Measured on a held machine (load
+  under 3), old/new alternated: with one fake 4 s tool on PATH, audit_run
+  on this repo 7.5-8.0 -> 4.25 s (the lanes, about 3.5 s, now run beside
+  the tool); three tools printing 30 MB each, peak RSS 287-317 -> 200-229
+  MB. SARIF identical old vs new once timestamps are masked and runs
+  sorted by tool. compile_commands.json here: 19,482 include checks ->
+  100. A-08a-I1 closed with no change (runs only when ignored dirs exist;
+  an any_of over startsWith). Not done: a test that locks the lanes
+  starting before the tool loop; the INV-8 scrape checks only that
+  runAudit collects them.
   **Layman:** A headless audit waits for all tools to finish before starting four quick checks, and it keeps every tool full output in memory. Starting those checks earlier and keeping less output saves time and memory.
   Kind: perf.
   Source: full-review-2026-12-03.

@@ -78,6 +78,13 @@ for security-relevant changes.
 
 ### Changed
 
+- **audit_run finishes sooner and uses less memory.** (ANTS-7314)
+  Its four built-in drift checks now run while the external tools run,
+  instead of after them, so a run on this project takes about 3.5 s
+  less. It also keeps only the part of each tool's output the report
+  uses, which cut peak memory by about a quarter with three tools
+  printing 30 MB each.
+
 - **Audits run faster, and stopping a check no longer freezes the window.** (ANTS-7313)
   Quick checks (searches and built-in checks) now run up to four at a
   time, so a full audit of this project takes about half as long.
