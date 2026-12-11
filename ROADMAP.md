@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7913 -->
+<!-- ants-roadmap-id-high-water: ANTS=7914 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -104911,7 +104911,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7313] **Stop the audit dialog blocking the GUI on process stops and run independent checks concurrently.**
+- ✅ [ANTS-7313] **Stop the audit dialog blocking the GUI on process stops and run independent checks concurrently.**
   Review type: Codebase.
   Area: audit dialog; problem type: performance.
   Findings:
@@ -104933,6 +104933,17 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: timers around stopCurrentProcessGroup, check start, the
   export click and a whole run, plus a peak-memory reading after a large
   run, before and after the fix.
+  Shipped 4d05be440, 5e9a491d3, 3d6e03340 (2026-12-11). Measured with
+  a scratch harness, old/new alternated on a loaded machine (load 14-22):
+  Cancel with a check ignoring SIGTERM blocks the GUI 502 -> 19 ms; a
+  check timing out stalls the event loop 547 -> 44 ms at most; this
+  repo's 35 grep/find/in-process checks 15.1-22.0 -> 8.7-13.9 s, findings
+  and page identical; Export SARIF median 61.8-79.4 -> 33.6-33.8 ms,
+  output identical but for its start time; the line cache holds
+  140-142 -> 95 MB reading every file here; a 40 MiB check output peaks
+  128.5 -> 120.7 MB. The longest stall in a run (200-250 ms, the one
+  results render) is unchanged. Not measured: whether a 30 s check
+  timeout fires falsely with four checks sharing the cores.
   **Layman:** Cancelling or starting an audit check can freeze the window for a second or more, and checks run one after another. Waiting without freezing, and running quick checks side by side, makes audits feel faster.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -107245,6 +107256,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** One of the speed tests meant to measure drawing while scrolled back may not scroll at all, so its number could describe the normal view instead.
   Kind: fix.
   Source: ants-7311-session-2026-12-10.
+
+- 📋 [ANTS-7914] **Make closing the audit dialog mid-run stop each check's whole process group.**
+  ~AuditDialog releases each running check with releaseProcess, which
+  kills only the bash leader, so a grep or find it started can outlive
+  the dialog. releaseCheckRun already signals the whole group (TERM, then
+  KILL after a grace timer). Found by the ANTS-7313 review lane; the
+  behaviour predates it.
+  How to prove: close the dialog while a check runs a child that ignores
+  SIGTERM; the child is gone afterwards.
+  **Layman:** Closing the audit window while a check is running can leave one of its helper programs running in the background. Stopping the whole group fixes that.
+  Kind: fix.
+  Source: ants-7313-review-lane-2026-12-11.
 
 ### Tidy-up and duplicate code (2026-12-03 review)
 

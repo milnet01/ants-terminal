@@ -78,6 +78,13 @@ for security-relevant changes.
 
 ### Changed
 
+- **Audits run faster, and stopping a check no longer freezes the window.** (ANTS-7313)
+  Quick checks (searches and built-in checks) now run up to four at a
+  time, so a full audit of this project takes about half as long.
+  Cancelling, or a check timing out, no longer pauses the window while
+  the check shuts down. Export SARIF is about twice as fast, and the
+  audit holds about a third less memory for source lines.
+
 - **Audit results show faster: the page is built in one step, and "Since baseline" finds changed files by name** (ANTS-7312)
   A re-render of 3,000 findings with "Since baseline" on takes about 14 ms
   instead of about 200 ms. Opening the Audit dialog no longer waits on a
