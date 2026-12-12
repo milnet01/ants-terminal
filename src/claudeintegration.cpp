@@ -280,6 +280,23 @@ void ClaudeIntegration::processHookEvent(const QJsonObject &event) {
                  isFocused ? "yes" : "no");
     }
 
+    // ANTS-7917 — a question waits on the user in whichever tab owns its
+    // session, so this goes out ahead of the focus and cold-start gates with
+    // the event's own session id. A question asked from a script records the
+    // tool as REPL in the transcript, so these hooks are the only sure sign.
+    {
+        // Another tool's hooks end nothing: a background agent or a parallel
+        // call shares the session while the question is still up.
+        const bool question =
+            toolName.compare(QLatin1String("AskUserQuestion"), Qt::CaseInsensitive) == 0;
+        if (question && (hookName == QLatin1String("PreToolUse")
+                         || hookName == QLatin1String("PermissionRequest")))
+            emit questionPending(incomingSessionId, true);
+        else if (hookName == QLatin1String("Stop")
+                 || (question && hookName.startsWith(QLatin1String("PostToolUse"))))
+            emit questionPending(incomingSessionId, false);
+    }
+
     // Indie-review 2026-05-13: cold-start tightening. During the 1-3s
     // window between setShellPid()'s synchronous m_transcriptPath
     // clear and the next pollClaudeProcess tick, isFocusedTabSession

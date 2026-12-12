@@ -739,6 +739,11 @@ signals:
     void tokensSavedUpdated(qint64 sessionSaved);
     void tokenSessionEnding();
     void permissionRequested(const QString &tool, const QString &input);
+    // ANTS-7917 — a question (AskUserQuestion) in session `sessionId` was put
+    // to the user (pending) or ended: answered, refused, or the turn
+    // stopped. Sent for every session, whichever tab is
+    // focused, and before the cold-start gate; the receiver routes it.
+    void questionPending(const QString &sessionId, bool pending);
     // Plan mode is orthogonal to tool-use state — the user toggles it
     // with Shift+Tab in the Claude Code TUI. Detected from transcript
     // `permission-mode` metadata events (mode == "plan" / "plan_mode").

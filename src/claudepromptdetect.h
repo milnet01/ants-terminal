@@ -44,6 +44,11 @@ bool isPermissionPromptStructure(const QStringList &recentLines);
 // both use it.
 bool containsPermissionAnchor(const QString &line);
 
+// ANTS-1858 — true iff `line` holds a question prompt's footer anchor,
+// "enter to select" (AskUserQuestion's selection menu), in any case: Claude
+// Code has printed it both capitalised and all lowercase.
+bool containsQuestionAnchor(const QString &line);
+
 }  // namespace ClaudePromptDetect
 
 #endif  // ANTS_CLAUDEPROMPTDETECT_H

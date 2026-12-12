@@ -253,6 +253,53 @@ TEST(ClaudeStatusBarPerTab, QuestionIsNotAPermission) {
     EXPECT_EQ(permSpy.count(), 1) << "a real permission prompt no longer fires";
 }
 
+// I12 (ANTS-7917) — a question's start and end go out for every session,
+// with its id, ahead of the focus and cold-start gates.
+TEST(ClaudeStatusBarPerTab, Ants7917QuestionPendingFollowsItsSession) {
+    const QString sibling = QString::fromLatin1(kSiblingSession);
+    const auto hook = [&sibling](const char *name, const QString &tool) {
+        QJsonObject ev{{"hook_event_name", QString::fromLatin1(name)},
+                       {"session_id", sibling}, {"tool_input", QJsonObject{}}};
+        if (!tool.isEmpty()) ev.insert("tool_name", tool);
+        return ev;
+    };
+    const auto last = [](const QSignalSpy &spy) {
+        return std::pair{spy.last().at(0).toString(), spy.last().at(1).toBool()};
+    };
+
+    ClaudeIntegration ci;  // no Claude in the focused tab
+    QSignalSpy spy(&ci, &ClaudeIntegration::questionPending);
+    QSignalSpy permSpy(&ci, &ClaudeIntegration::permissionRequested);
+
+    ci.processHookEventForTest(hook("PreToolUse", "AskUserQuestion"));
+    ASSERT_EQ(spy.count(), 1) << "a question's PreToolUse from another tab was dropped";
+    EXPECT_EQ(last(spy), std::pair(sibling, true));
+
+    ci.processHookEventForTest(hook("PermissionRequest", "askuserquestion"));
+    ASSERT_EQ(spy.count(), 2) << "a question's PermissionRequest was dropped";
+    EXPECT_EQ(last(spy), std::pair(sibling, true));
+    EXPECT_EQ(permSpy.count(), 0) << "I7: a question is not a permission";
+
+    // A background agent or a parallel call shares the session.
+    ci.processHookEventForTest(hook("PostToolUse", "Read"));
+    ci.processHookEventForTest(hook("PreToolUse", "Bash"));
+    EXPECT_EQ(spy.count(), 2) << "another tool's hook ended the question";
+
+    for (const auto &[name, tool] : {std::pair{"PostToolUse", "AskUserQuestion"},
+                                     {"PostToolUseFailure", "AskUserQuestion"},
+                                     {"Stop", ""}}) {
+        const int before = spy.count();
+        ci.processHookEventForTest(hook(name, QString::fromLatin1(tool)));
+        ASSERT_EQ(spy.count(), before + 1) << name << " " << tool << " did not end it";
+        EXPECT_EQ(last(spy), std::pair(sibling, false)) << name << " " << tool;
+    }
+
+    ClaudeIntegration cold;  // the focused tab's Claude found, its transcript not yet
+    cold.setClaudePidForTest(4242);
+    QSignalSpy coldSpy(&cold, &ClaudeIntegration::questionPending);
+    cold.processHookEventForTest(hook("PreToolUse", "AskUserQuestion"));
+    EXPECT_EQ(coldSpy.count(), 1) << "the cold-start gate dropped a question";
+}
 
 // I8 (ANTS-6914) — each fileTouched says whether the tool edited the file.
 TEST(ClaudeStatusBarPerTab, Ants6914ReadIsNotAnEdit) {

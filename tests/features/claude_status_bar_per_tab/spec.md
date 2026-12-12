@@ -84,6 +84,15 @@ For every hook event arriving on the singleton's UDS:
   `get_session_info`'s `changed_files` holds the files Claude edited or
   wrote, in the order it first changed them. A file it only read is not
   listed. Test: `ClaudeStatusBarPerTab.Ants6935ChangedFilesOmitsReads`.
+- **I12 — A question's start and end go out for every session
+  (ANTS-7917).** Before the focus and cold-start gates,
+  `processHookEvent` emits `questionPending(session_id, true)` for a
+  `PreToolUse` or `PermissionRequest` on `AskUserQuestion` (any letter
+  case), and `questionPending(session_id, false)` for a `PostToolUse` or
+  `PostToolUseFailure` on it, or a `Stop`. Another tool starting or
+  finishing emits nothing: a background agent or a parallel call shares the
+  session while the question is still up. I7 still holds. Test:
+  `ClaudeStatusBarPerTab.Ants7917QuestionPendingFollowsItsSession`.
 
 ## Out of scope
 

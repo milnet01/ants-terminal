@@ -176,6 +176,12 @@ public:
     // ClaudeIntegration::toolFinished / sessionStopped (the same belt
     // the permission path uses). No-op unless a question is active.
     void clearClaudeQuestionPrompt();
+    // ANTS-7917 — a hook says this tab's Claude has put a question to the
+    // user. Lights the question state as the footer scan does; no-op when it
+    // is already lit.
+    void markClaudeQuestionPending();
+    bool claudeQuestionActive() const { return m_claudeQuestionActive; }
+    void scanClaudePromptForTest() { checkForClaudePermissionPrompt(); }
 
     // Get the foreground process name (what's running in the shell)
     QString foregroundProcess() const;
@@ -1006,6 +1012,10 @@ private:
     // allowlist rule.
     bool m_claudeQuestionActive = false;
     int m_claudeQuestionMissedCount = 0;
+    // ANTS-7917 — lit by a hook and not yet seen on screen: only a hook or
+    // clearClaudeQuestionPrompt ends it, so a footer the scan cannot read
+    // never switches it off.
+    bool m_claudeQuestionHookHeld = false;
     void checkForClaudePermissionPrompt();
 
     // Broadcast callback

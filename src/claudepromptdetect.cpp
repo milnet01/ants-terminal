@@ -49,4 +49,8 @@ bool containsPermissionAnchor(const QString &line) {
            line.contains(QLatin1String("always allow"));
 }
 
+bool containsQuestionAnchor(const QString &line) {
+    return line.contains(QLatin1String("enter to select"), Qt::CaseInsensitive);
+}
+
 }  // namespace ClaudePromptDetect

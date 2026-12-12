@@ -6031,18 +6031,18 @@ void TerminalWidget::checkForClaudePermissionPrompt() {
             const QString text = lineText(i);
             if (ClaudePromptDetect::containsPermissionAnchor(text))
                 permFooter = true;
-            if (text.contains(QLatin1String("Enter to select"))) {
+            if (ClaudePromptDetect::containsQuestionAnchor(text))
                 questionFooter = true;
-            }
         }
         const bool questionVisible = questionFooter && !permFooter;
         if (questionVisible) {
             m_claudeQuestionMissedCount = 0;
+            m_claudeQuestionHookHeld = false;  // ANTS-7917 — the screen shows it
             if (!m_claudeQuestionActive) {
                 m_claudeQuestionActive = true;
                 emit claudeQuestionDetected();
             }
-        } else if (m_claudeQuestionActive) {
+        } else if (m_claudeQuestionActive && !m_claudeQuestionHookHeld) {
             // Same N=3 debounce as the permission footer below.
             if (++m_claudeQuestionMissedCount >= 3) {
                 m_claudeQuestionActive = false;
@@ -6212,7 +6212,17 @@ void TerminalWidget::clearClaudeQuestionPrompt() {
         return;
     m_claudeQuestionActive = false;
     m_claudeQuestionMissedCount = 0;
+    m_claudeQuestionHookHeld = false;
     emit claudeQuestionCleared();
+}
+
+void TerminalWidget::markClaudeQuestionPending() {
+    if (m_claudeQuestionActive)
+        return;
+    m_claudeQuestionActive = true;
+    m_claudeQuestionMissedCount = 0;
+    m_claudeQuestionHookHeld = true;
+    emit claudeQuestionDetected();
 }
 
 // --- Write command to PTY ---

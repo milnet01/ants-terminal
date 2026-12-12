@@ -33,8 +33,10 @@ is not guaranteed — so (a) is what fixes the common case.
 ### INV-1 — scanner detects the selection-prompt footer
 
 `checkForClaudePermissionPrompt` recognises the AskUserQuestion /
-pure-selection footer by the ASCII-stable anchor "Enter to select" and
-emits a rule-less `claudeQuestionDetected()` signal when it appears.
+pure-selection footer by the anchor "enter to select", in any letter case
+(`ClaudePromptDetect::containsQuestionAnchor`), and emits a rule-less
+`claudeQuestionDetected()` signal when it appears. Claude Code has printed
+the footer both capitalised and all lowercase (ANTS-7917).
 
 ### INV-2 — permission prompt wins (no double-fire)
 
@@ -112,10 +114,29 @@ whether or not that tab is focused. The scanner emits only when a question
 first appears, so a dropped signal would leave the dot dark for the whole
 question, even after the user switches to the tab.
 
+### INV-10 — the hooks open and close a question for its own tab (ANTS-7917)
+
+`ClaudeIntegration::questionPending(sessionId, pending)` (spec
+`claude_status_bar_per_tab` I12) reaches every terminal. Only the one whose
+shell owns `sessionId` (`shellForSessionId`) acts:
+`markClaudeQuestionPending()` lights the question state as the scan does,
+and `clearClaudeQuestionPrompt()` ends it. A question asked from a script
+shows only the tool name REPL in the transcript, so the hooks are the sign
+that does not depend on screen wording or tab focus.
+
+A question a hook lit is not cleared by the footer-gone debounce until the
+scan has seen its footer; until then only a hook or
+`clearClaudeQuestionPrompt()` ends it. A footer the scan cannot read never
+switches it off. The tab's Claude no longer running ends it too: a question
+a hook lit gets no closing hook when Claude is killed. One cut short by an
+interrupt that sends no hook stays lit until that session's next `Stop`.
+
 ## Test plan
 
-INV-1..4 and INV-6..9 lock the scanner branch + GUI wiring +
-clear method + throttle by source-scrape (the scanner needs a PTY-backed
+INV-1 and INV-10 are also exercised behaviourally on a shell-less
+`TerminalWidget` fed through a `VtParser` (`scanClaudePromptForTest`), and
+INV-10's routing by source-scrape. INV-1..4 and INV-6..9 lock the scanner
+branch + GUI wiring + clear method + throttle by source-scrape (the scanner needs a PTY-backed
 grid; the handler needs a live QStatusBar) — same approach as
 `claude_prompt_lifecycle`. INV-5 is exercised behaviourally through the
 real `ClaudeTabTracker` API.

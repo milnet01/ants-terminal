@@ -8,14 +8,20 @@
 //
 // Exit 0 = all invariants hold.
 
+#include "claudepromptdetect.h"
 #include "claudetabtracker.h"
+#include "terminalgrid.h"
+#include "terminalwidget.h"
+#include "vtparser.h"
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
 #include <QFile>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 
+#include <cstring>
 #include <string>
 
 #ifndef ANTS_SOURCE_DIR
@@ -39,6 +45,25 @@ bool contains(const std::string &h, const std::string &n) {
     return h.find(n) != std::string::npos;
 }
 
+// A shell-less TerminalWidget fed bytes the way the PTY path feeds them, with
+// spies on the question signals. Ten rows, inside the scan's lookback.
+struct ScanHarness {
+    TerminalWidget w;
+    VtParser parser{[this](const VtAction &a) { w.grid()->processAction(a); }};
+    QSignalSpy detected{&w, &TerminalWidget::claudeQuestionDetected};
+    QSignalSpy cleared{&w, &TerminalWidget::claudeQuestionCleared};
+    ScanHarness() { w.grid()->resize(10, 80); }
+    void feed(const char *s) { parser.feed(s, int(std::strlen(s))); }
+    void scan(int times = 1) {
+        for (int i = 0; i < times; ++i) w.scanClaudePromptForTest();
+    }
+};
+
+// Today's footer, as Claude Code 2.1 prints it.
+constexpr const char *kFooter =
+    "\xe2\x86\x91/\xe2\x86\x93 to navigate \xc2\xb7 enter to select "
+    "\xc2\xb7 esc to cancel\r\n";
+
 }  // namespace
 
 // INV-1..3 — scanner branch: footer anchor, permission exclusion, signals,
@@ -50,8 +75,8 @@ TEST(ClaudeQuestionPromptDot, ScannerDetectsSelectionFooter) {
         "// Claude Code permission prompts have this structure");
     ASSERT_FALSE(scan.empty()) << "question branch region not found";
 
-    EXPECT_TRUE(contains(scan, "Enter to select"))
-        << "INV-1: anchors on the ASCII-stable selection footer";
+    EXPECT_TRUE(contains(scan, "ClaudePromptDetect::containsQuestionAnchor(text)"))
+        << "INV-1: anchors on the selection footer";
     EXPECT_TRUE(contains(scan, "emit claudeQuestionDetected()"))
         << "INV-1: emits the rule-less question-detected signal";
     EXPECT_TRUE(contains(scan, "emit claudeQuestionCleared()"))
@@ -61,6 +86,79 @@ TEST(ClaudeQuestionPromptDot, ScannerDetectsSelectionFooter) {
            "permission footer is present";
     EXPECT_TRUE(contains(scan, "m_claudeQuestionMissedCount >= 3"))
         << "INV-3: N=3 consecutive-miss debounce before clearing";
+}
+
+// INV-1 — the footer anchor matches whatever case Claude Code prints it in.
+// The 2026-12 footer is all lowercase; the scan matched only "Enter", so the
+// focused tab stayed dark through every question.
+TEST(ClaudeQuestionPromptDot, FooterAnchorIgnoresCase) {
+    EXPECT_TRUE(ClaudePromptDetect::containsQuestionAnchor(QString::fromUtf8(
+        "↑/↓ to navigate · enter to select · esc to cancel")))
+        << "INV-1: today's lowercase footer is a question";
+    EXPECT_TRUE(ClaudePromptDetect::containsQuestionAnchor(QString::fromUtf8(
+        "Enter to select · ↑/↓ to navigate · Esc to cancel")))
+        << "INV-1: the earlier capitalised footer is still a question";
+    EXPECT_FALSE(ClaudePromptDetect::containsQuestionAnchor(
+        QStringLiteral("press enter to continue")))
+        << "INV-1: a line without the anchor is not a question";
+}
+
+// INV-1 — the scan lights the tab for today's lowercase footer on screen.
+TEST(ClaudeQuestionPromptDot, Ants7917LowercaseFooterOnScreenLightsTheTab) {
+    ScanHarness h;
+    h.feed(kFooter);
+    h.scan();
+    EXPECT_EQ(h.detected.count(), 1) << "INV-1: the footer on screen lit nothing";
+}
+
+// INV-10 — a question a hook lit stays lit while the screen shows no footer
+// the scan can read, and a hook ends it.
+TEST(ClaudeQuestionPromptDot, Ants7917HookLitQuestionOutlastsTheScan) {
+    ScanHarness h;
+    h.w.markClaudeQuestionPending();
+    EXPECT_EQ(h.detected.count(), 1) << "INV-10: a hook's question lit nothing";
+    h.w.markClaudeQuestionPending();
+    EXPECT_EQ(h.detected.count(), 1) << "INV-10: a second hook lit it twice";
+    h.scan(5);
+    EXPECT_EQ(h.cleared.count(), 0)
+        << "INV-10: the scan cleared a question it never saw";
+    h.w.clearClaudeQuestionPrompt();
+    EXPECT_EQ(h.cleared.count(), 1) << "INV-10: the hook's end did not clear it";
+    EXPECT_FALSE(h.w.claudeQuestionActive());
+}
+
+// INV-10 — once the scan has seen the question, its footer leaving clears it,
+// as before.
+TEST(ClaudeQuestionPromptDot, Ants7917SeenQuestionClearsWhenItsFooterGoes) {
+    ScanHarness h;
+    h.w.markClaudeQuestionPending();
+    h.feed(kFooter);
+    h.scan();
+    h.feed("\x1b[2J");
+    h.scan(3);
+    EXPECT_EQ(h.cleared.count(), 1)
+        << "INV-10: the footer left the screen and the question stayed lit";
+}
+
+// INV-10 — each tab takes a question's start and end only from its own
+// Claude's session.
+TEST(ClaudeQuestionPromptDot, Ants7917HookRoutesByItsSession) {
+    const std::string mw = ants_test::slurpMainWindow();
+    const std::string route = between(mw,
+        "&ClaudeIntegration::questionPending", "&ClaudeTabTracker::shellStateChanged");
+    ASSERT_FALSE(route.empty()) << "INV-10: questionPending is not connected";
+    EXPECT_TRUE(contains(route, "shellForSessionId(sessionId)"))
+        << "INV-10: routed by the hook's own session id";
+    EXPECT_TRUE(contains(route, "owner <= 0 || owner != terminal->shellPid()"))
+        << "INV-10: a tab acts on another tab's session, or on none";
+    EXPECT_TRUE(contains(route, "markClaudeQuestionPending()"));
+    EXPECT_TRUE(contains(route, "clearClaudeQuestionPrompt()"));
+    const std::string gone = between(mw,
+        "&ClaudeTabTracker::shellStateChanged,\n                terminal",
+        "void MainWindow::firePluginTabEvent");
+    EXPECT_TRUE(contains(gone, "ClaudeState::NotRunning")
+                && contains(gone, "clearClaudeQuestionPrompt()"))
+        << "INV-10: a question stays lit after its tab's Claude has gone";
 }
 
 // INV-4 — mainwindow handler lights dot + label, creates NO button.

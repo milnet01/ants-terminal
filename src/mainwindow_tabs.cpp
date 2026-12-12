@@ -479,6 +479,28 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
                 terminal, [terminal, ownsHookSession](const QString &) {
             if (ownsHookSession()) terminal->clearClaudeQuestionPrompt();
         });
+        // ANTS-7917 — the hooks say when a question opens and ends, for any
+        // session and whichever tab is focused. Only the tab whose shell owns
+        // the session acts; an untracked session is left to the footer scan.
+        connect(m_claudeIntegration, &ClaudeIntegration::questionPending,
+                terminal, [this, terminal](const QString &sessionId, bool pending) {
+            if (!pending && !terminal->claudeQuestionActive()) return;
+            const pid_t owner = m_claudeTabTracker
+                ? m_claudeTabTracker->shellForSessionId(sessionId) : pid_t(0);
+            if (owner <= 0 || owner != terminal->shellPid()) return;
+            if (pending) terminal->markClaudeQuestionPending();
+            else terminal->clearClaudeQuestionPrompt();
+        });
+    }
+    // ANTS-7917 — nobody is waiting once this tab's Claude has gone, and a
+    // question a hook lit has no closing hook when Claude is killed mid-way.
+    if (m_claudeTabTracker) {
+        connect(m_claudeTabTracker, &ClaudeTabTracker::shellStateChanged,
+                terminal, [this, terminal](pid_t pid) {
+            if (pid == terminal->shellPid() && terminal->claudeQuestionActive()
+                && m_claudeTabTracker->shellState(pid).state == ClaudeState::NotRunning)
+                terminal->clearClaudeQuestionPrompt();
+        });
     }
 }
 
