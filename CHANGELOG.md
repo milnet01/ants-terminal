@@ -451,6 +451,12 @@ for security-relevant changes.
 
 ### Fixed
 
+- **A tab turns red whenever Claude asks you a question** (ANTS-7917)
+  This now happens whether Claude asks directly or from inside a script, and
+  on a tab you are not looking at. The red goes when you answer, when Claude's
+  turn ends, or when Claude exits. Claude Code's newer lowercase question
+  footer is recognised too. Takes effect after a terminal restart.
+
 - **doc_integrity no longer counts version numbers between release headings as missing sections** (ANTS-7908)
   A heading such as "## 0.7.59 — released" names a version, so
   `heading_sequence` leaves it out. Numbered outline headings are still
