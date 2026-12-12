@@ -29,4 +29,6 @@ a real `AuditDialog` through `runChecksForTest` over `/bin/bash -c`
 checks in a temporary project. Before ANTS-7313, Cancel blocked for
 500 ms on a process ignoring SIGTERM, and a timeout held the event loop
 as long; the 400 ms limits sit between that and the new code, with room
-for a loaded machine.
+for a loaded machine. INV-1 and INV-2 end by waiting for each stopped
+process to free itself after the dialog closes: one still waiting when the
+binary exits is a leak to LeakSanitizer.

@@ -9,6 +9,8 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QPointer>
+#include <QProcess>
 #include <QTemporaryDir>
 
 #include <algorithm>
@@ -50,6 +52,33 @@ void spin(int ms) {
     while (t.elapsed() < ms) QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
 }
 
+// A check process still running when the dialog closes frees itself once it
+// ends (~AuditDialog). One still waiting when the test binary exits is a
+// leak to LeakSanitizer, so the test waits for each. Declare this before the
+// dialog: it then runs after the dialog closes.
+class FreedAtEnd {
+public:
+    void add(const AuditDialog &dlg) {
+        for (QProcess *p : dlg.findChildren<QProcess *>()) m_procs << p;
+    }
+    ~FreedAtEnd() {
+        QElapsedTimer t;
+        t.start();
+        while (!allFreed() && t.elapsed() < 5000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        }
+        EXPECT_TRUE(allFreed()) << "a stopped check's process was never freed";
+    }
+
+private:
+    bool allFreed() const {
+        return std::all_of(m_procs.begin(), m_procs.end(),
+                           [](const QPointer<QProcess> &p) { return p.isNull(); });
+    }
+    QList<QPointer<QProcess>> m_procs;
+};
+
 }  // namespace
 
 // INV-1
@@ -58,6 +87,7 @@ TEST(AuditChecksConcurrent, CancelDoesNotWaitForAProcessIgnoringTerm) {
     QTemporaryDir project;
     ASSERT_TRUE(project.isValid());
     Config cfg;
+    FreedAtEnd freed;
     AuditDialog dlg(project.path(), nullptr, &cfg);
     const QString stubborn = QStringLiteral("trap '' TERM; sleep 30");
     dlg.runChecksForTest({shellCheck("a", stubborn, true), shellCheck("b", stubborn, true),
@@ -69,6 +99,7 @@ TEST(AuditChecksConcurrent, CancelDoesNotWaitForAProcessIgnoringTerm) {
     t.start();
     dlg.cancelForTest();
     EXPECT_LT(t.elapsed(), 400) << "Cancel waited for the stopped processes";
+    freed.add(dlg);
     EXPECT_TRUE(dlg.runFinishedForTest());
     // Each check cut short gets its own warning row, in catalogue order.
     ASSERT_EQ(dlg.resultsForTest().size(), 3);
@@ -84,9 +115,11 @@ TEST(AuditChecksConcurrent, TimeoutDoesNotHoldTheEventLoop) {
     QTemporaryDir project;
     ASSERT_TRUE(project.isValid());
     Config cfg;
+    FreedAtEnd freed;
     AuditDialog dlg(project.path(), nullptr, &cfg);
     dlg.runChecksForTest({shellCheck("stubborn", "trap '' TERM; sleep 30", false, 300)});
     const qint64 maxGap = runToEnd(dlg, 10000);
+    freed.add(dlg);
     ASSERT_TRUE(dlg.runFinishedForTest()) << "the timed-out check never ended";
     EXPECT_LT(maxGap, 400) << "stopping the timed-out check held the event loop";
     ASSERT_EQ(dlg.resultsForTest().size(), 1);
