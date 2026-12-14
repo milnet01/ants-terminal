@@ -107407,7 +107407,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ants-7316-2026-12-11.
 
-- 📋 [ANTS-7926] **ClaudeTranscriptTracker's rescan debounce restarts on every append, so a steady stream holds rescans off until the 2 s poll.**
+- ✅ [ANTS-7926] **ClaudeTranscriptTracker's rescan debounce restarts on every append, so a steady stream holds rescans off until the 2 s poll.**
   src/claudetranscripttracker.h, m_rescanDebounce: the single-shot timer is
   restarted on each ClaudeTranscriptWatch::changed, so appends closer than
   250 ms apart never let it fire; poll() (the status bar's 2 s tick) rescues
