@@ -88,6 +88,13 @@ for security-relevant changes.
 
 ### Changed
 
+- **Busy terminal output is parsed with fewer copies** (ANTS-7327)
+  Colour codes and inline images are no longer copied a second time on
+  their way to the screen, long image and clipboard escape sequences are
+  read in large steps rather than one byte at a time (about ten times
+  faster on large image and clipboard data), and each batch of output
+  starts at the size the last one needed.
+
 - **The checks before a push finish sooner** (ANTS-7326)
   The Qt 6.2 compile check runs beside the main build and test job
   instead of after it, the four end-to-end test lanes run as separate

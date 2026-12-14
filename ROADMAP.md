@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7934 -->
+<!-- ants-roadmap-id-high-water: ANTS=7935 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -105642,7 +105642,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7327] **Cut per-action allocations and copies in the vtparser/vtstream parse path (non-ASCII, CSI params, OSC payload, string bodies, batch growth).**
+- ✅ [ANTS-7327] **Cut per-action allocations and copies in the vtparser/vtstream parse path (non-ASCII, CSI params, OSC payload, string bodies, batch growth).**
   Review type: Codebase.
   Area: vtparser/vtstream; problem type: performance.
   Findings:
@@ -105665,6 +105665,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a bench or counter (allocation count / bytes copied per
   MiB of non-ASCII text, CSI-heavy output, 10 MiB OSC payload) measured
   before and after; vtparser and vtstream tests stay green.
+  Resolved 2026-12-14 (f95710c1b). A-01-M3, M4 fixed: the parser hands
+  each action over as an rvalue and VtBatchBuilder::add moves params and
+  payload in; VtStream::onParsedAction runs the predecoder before the move.
+  A-01-M5 fixed: a printable-ASCII run inside a string body is found with
+  scanSafeAsciiRun and appended at once, the 10 MiB cap applied as before
+  (test VtparserSimdScan.StringBodyRunHonoursPayloadCap). A-01-L1 fixed: a
+  batch reserves the last batch's size when it starts. A differential
+  harness showed every batch byte-identical to the old code on five
+  inputs; allocations halved on CSI-heavy output and string bodies, and a
+  parse of an 8 MiB and an 11 MiB payload went from about 110 ms to 9 ms.
+  A-01-M2 queued as ANTS-7935: it changes what a Print run means for the
+  grid and widget, so it gets its own item.
   **Layman:** The part of the terminal that reads program output makes extra copies of data for every character and escape code. Removing the copies makes busy output smoother and uses less memory.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -107663,6 +107675,31 @@ keeps the reviewer's remedy, which is a claim to check before building.
   time of a wake); before and after at 50k and 120k lines, plus the
   lazy_tab_restore tests.
   **Layman:** Opening a tab restored from last time pauses the window while it loads that tab's history. Loading it in the background would keep the window responsive.
+  Kind: perf.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7935] **Carry a run of decoded non-ASCII characters as one Print action, as printable-ASCII runs already are.**
+  Review type: Codebase.
+  Area: vtparser/vtstream, terminalgrid, terminalwidget; problem type:
+  performance.
+  Finding A-01-M2 (split out of ANTS-7327, 2026-12-14) — src/vtparser.cpp,
+  VtParser::processChar's Ground branch: each decoded non-ASCII codepoint
+  builds its own VtAction (about 160 bytes) and std::function call.
+  Measured 2026-12-14 with ANTS-7327's scratch harness: 1 MiB of mixed
+  Cyrillic, CJK and emoji text makes 524,300 actions, about 84 MB of
+  VtAction in the batches.
+  Not fixed with ANTS-7327 because the fix changes what a Print run means:
+  today printRun holds printable ASCII only, and TerminalGrid::processAction
+  (handleAsciiPrintRun), the TerminalWidget batch path and the
+  threaded_parse_equivalence and vtparser_simd_scan sinks all expand it
+  byte by byte. A UTF-8 run needs a flag or a second run kind, a decode in
+  the grid's print path, and the VtStream action-stream contract (vtstream.h
+  header) restated per codepoint. Only valid UTF-8 at or above U+00A0 may
+  join a run: invalid bytes become U+FFFD and C1 bytes are controls.
+  How to prove: the same differential harness (batches identical once runs
+  are expanded per codepoint), action count and bytes before and after,
+  and vt_throughput's utf8_cjk corpus.
+  **Layman:** Text in other alphabets still makes the terminal build one large record per character; grouping them would use far less memory on busy non-English output.
   Kind: perf.
   Source: full-review-2026-12-03.
 
