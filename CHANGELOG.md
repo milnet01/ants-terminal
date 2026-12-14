@@ -78,6 +78,10 @@ for security-relevant changes.
 
 ### Changed
 
+- **The cold-eyes, independent-review and test-audit windows stay responsive while they partition, corroborate and write reports** (ANTS-7320)
+  That work now runs in the background, so the window stays usable
+  throughout, even while a large test-audit round writes its reports.
+
 - **The spec and contract-doc drift audit lanes build their source index faster and with less memory** (ANTS-7319)
 
 - **workspace_search answers sooner: a full page of rows stops the scan, and last_per_file builds only the rows it returns** (ANTS-7318)

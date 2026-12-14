@@ -105288,7 +105288,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7320] **Move review-dialog partition, corroboration and synthesis work off the GUI thread (cold-eyes, indie-review, test-audit dialogs).**
+- ✅ [ANTS-7320] **Move review-dialog partition, corroboration and synthesis work off the GUI thread (cold-eyes, indie-review, test-audit dialogs).**
   Review type: Codebase.
   Area: review dialogs (coldeyesdialog, indiereviewdialog,
   testauditdialog); problem type: performance (GUI-thread stalls).
@@ -105313,6 +105313,19 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A GUI-thread stall measurement (a QElapsedTimer or an
   event-loop latency probe) around each action on a large project shows
   the stall before and none after.
+  Resolved (2026-12-14) (6d6b94d44). ReviewDialogBase gains
+  runOffGuiThread; indie-review and cold-eyes corroboration (A-22-M1),
+  test-audit's dispatch partition (A-23-H1) and its round-end writes,
+  prune and synthesis (A-23-M2) run on it. Cold-eyes briefs skip the
+  manifest parts they discarded (A-22-M2); briefs byte-identical over 16
+  lanes. A-22-M8 closed on measurement: cold-eyes derivePartition takes
+  10-25 ms here, inside the 50 ms budget. Longest GUI stall before ->
+  after (this project, 153 test chunks): round ends 90-210 ms -> 1 ms;
+  test-audit Dispatch 730-850 ms -> 26 ms; test-audit round end ~8-9 s
+  -> 18 ms. While a round's results are being applied, Dispatch,
+  Re-review and Fold-in wait. Tests: review_dialog_base INV-29/30,
+  test_audit_dialog INV-18, and each dialog's round end checks the
+  handoff.
   **Layman:** Several review windows freeze for a moment while they scan the project or write reports. Doing that work in the background keeps the window responsive.
   Kind: perf.
   Source: full-review-2026-12-03.
