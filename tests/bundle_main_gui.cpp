@@ -48,5 +48,11 @@ int main(int argc, char *argv[]) {
 
     QApplication app(argc, argv);
     ::testing::InitGoogleTest(&argc, argv);
-    return RUN_ALL_TESTS();
+    const int rc = RUN_ALL_TESTS();
+    // Run the deleteLater() calls a test left pending, as app.exec() would on
+    // its way out. Offscreen Qt has no Selection clipboard, so each Selection
+    // write hands its QMimeData to deleteLater(); without this flush ASan
+    // reports it as leaked (TripleClickSelectsTheLine, CI 2026-12-12).
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    return rc;
 }
