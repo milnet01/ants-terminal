@@ -105563,7 +105563,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7325] **Sign the four OSC 133 prompt markers in one signer call per prompt in the bash and zsh integrations.**
+- ✅ [ANTS-7325] **Sign the four OSC 133 prompt markers in one signer call per prompt in the bash and zsh integrations.**
   Review type: Codebase.
   Area: packaging/shell-integration (ants-osc133.bash/.zsh); problem type:
   performance.
@@ -105578,6 +105578,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   __ants_osc133_emit B; __ants_osc133_emit C` in an Ants tab, helper and
   python fallback, before and after; `strace -f -e trace=execve` counts
   signer execs (4 before, 1 after). A test shows the markers still verify.
+  Shipped 2026-12-14 (9bb7230dc). HP-2: ants-osc133-sign signs several
+  messages per run; bash and zsh precmd sign D, A, B, C in one run and
+  keep B/C; bash reads the uuid with read. Per prompt: helper 26 -> 6
+  ms, python3 fallback 65 -> 16 ms; signer runs 4 -> 1
+  (test_osc133_sign.sh INV-6).
   **Layman:** Every time the shell shows a prompt, the terminal helper is started four separate times to sign small messages. Signing them all at once makes the prompt appear faster.
   Kind: perf.
   Source: full-review-2026-12-03.

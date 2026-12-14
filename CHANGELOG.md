@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The shell prompt appears faster in Ants tabs: its four signed prompt markers are signed in one helper run instead of four.** (ANTS-7325)
+
 - **The unread-mail hook that runs after every tool call starts one helper program instead of ten when it has nothing to check, so each tool call finishes a few milliseconds sooner.** (ANTS-7324)
 
 - **Saving and restoring tab sessions is faster: the window pauses about a tenth as long per save and a third as long when a restored tab wakes; closing the window rewrites only tabs that changed, and a busy background save no longer holds up the next one.** (ANTS-7323)
