@@ -190,7 +190,9 @@ heading spliced into it.
 
 - `missing_field` — `caller_cwd`, `level`, or `title` missing/empty,
   or both `after_section` and `before_section` missing/empty where § 2.3a
-  derives none.
+  derives none. `headline` stands in for an absent `title` (ANTS-7851).
+  A refusal for the first three carries `missing[]`, every absent field,
+  the anchors included where § 2.3a can derive none (ANTS-7858).
 - `bad_level` — `level` is not 2 or 3.
 - `bad_intro` — any wrapped line of `intro_body` matches the
   Markdown heading (`MarkdownScan::atxHeading`). A line that starts `#` followed immediately by a
@@ -247,9 +249,11 @@ bullet allocation).
   `cmdRoadmapLog` next to `flip` / `flip_batch` / `annotate` /
   `append`. *Test:* source-grep
   `tests/features/mcp_roadmap_log_create_section/`.
-- **INV-2** — `caller_cwd`, `level` and `title` are required, and
-  `after_section` unless § 2.3a derives it; missing any →
-  `missing_field`. *Test:* same.
+- **INV-2** — `caller_cwd`, `level` and `title` (or `headline`) are
+  required, and `after_section` unless § 2.3a derives it; missing any →
+  `missing_field`, naming every absent field in `missing[]` as § 2.5
+  says. *Test:* same, and `Ants7858EveryMissingFieldNamedAtOnce`,
+  `Ants7851HeadlineIsTitle`.
 - **INV-3** — `level` accepts only `2` or `3`; anything else →
   `bad_level`. *Test:* same.
 - **INV-4** — Unknown `after_section` slug → `bad_section`; a

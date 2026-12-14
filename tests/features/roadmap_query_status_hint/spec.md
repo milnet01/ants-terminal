@@ -28,6 +28,11 @@ exactly that union, so the caller's first orienting call was wasted.
   `section`: both branches share one predicate (ANTS-3408's defect was a
   filter reaching one branch only). *Test:* `Inv6GranularFilterOnBothPaths`.
 
+- **INV-7** (ANTS-7849) — a value `roadmap_log`'s `to_status` accepts as a
+  synonym (`in_progress`, `wip`, `done`…) refuses `bad_status` with
+  `did_you_mean` naming the filter word it maps to, also in `error`.
+  *Test:* `Inv7WriteSpellingNamesTheFilterWord`.
+
 A `section_index` call takes the union of the elements' aggregates, as a
 single granular value collapses to its aggregate there.
 

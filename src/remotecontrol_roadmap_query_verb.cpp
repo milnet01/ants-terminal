@@ -1196,6 +1196,14 @@ auto RemoteControl::RoadmapQueryCall::parseStatus() -> std::optional<QJsonDocume
         out["error"] = QStringLiteral("unknown status filter: %1").arg(verbatim);
         out["code"] = QStringLiteral("bad_status");
         out["accepted"] = QJsonArray::fromStringList(kAcceptedStatusFilters);
+        // ANTS-7849 — a spelling roadmap_log's to_status takes (in_progress,
+        // wip, done…) names the filter word it means.
+        const QString meant = rcdetail::rlCanonicalToStatus(unknownStatus);
+        if (meant != unknownStatus.toLower() && kAcceptedStatusFilters.contains(meant)) {
+            out["did_you_mean"] = meant;
+            out["error"] = QStringLiteral("unknown status filter: %1 — did you mean \"%2\"?")
+                               .arg(verbatim, meant);
+        }
         // ANTS-5351 — a list ("planned,in-progress") is the natural first try,
         // and `accepted` lists the union it wanted without saying so.
         if (statusArg.contains(QRegularExpression(QStringLiteral("[,|\\s]"))))

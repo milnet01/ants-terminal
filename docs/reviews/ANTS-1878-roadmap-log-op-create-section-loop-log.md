@@ -194,3 +194,7 @@ Not a review; no reviewer was dispatched. § 2.5's `bad_title` line now says the
 ### impl (2026-12-02, ANTS-6995)
 
 Not a review; no reviewer was dispatched. INV-12 adds `before_section`, which § 5 had deferred until a real request; LottoTracker and Hearth both asked. § 2.5 gains its `bad_args` and `bad_section` cases.
+
+### impl (2026-12-14, ANTS-7851, ANTS-7858)
+
+Not a review; no reviewer was dispatched. INV-2 and § 2.5 now accept `headline` for `title` and name every absent field in `missing[]`; demoreel and Hearth asked.

@@ -17,7 +17,8 @@ Part of **ANTS-1878**. Full design + invariants live in
 
 - **INV-1** dispatch — source-grep `op == "create_section"` in
   `cmdRoadmapLog`.
-- **INV-2** required fields → `missing_field`.
+- **INV-2** required fields → `missing_field`, with `missing[]` naming
+  each (`Ants7858*`); `headline` stands in for `title` (`Ants7851*`).
 - **INV-3** `level` ∈ {2,3} → otherwise `bad_level`.
 - **INV-4** unknown `after_section` → `bad_section`; case-only mismatch
   → `bad_case` + `canonical_slug`.

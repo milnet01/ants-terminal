@@ -637,7 +637,9 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                         "## / ### heading after an existing section — "
                         "pass `after_section` (slug) or `before_section`, "
                         "`level` (2 or 3), "
-                        "`title`, optional `intro_body`. Returns the "
+                        "`title` (or `headline`), optional `intro_body`; "
+                        "a missing_field refusal lists every absent one in "
+                        "`missing[]`. Returns the "
                         "new slug so a follow-up op:\"append\" / "
                         "op:\"append_batch\" can key on it. "
                         "\"bundle_row\" (ANTS-1691) appends a row to a "
@@ -1207,9 +1209,9 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                     titleProp["type"] = "string";
                     titleProp["maxLength"] = 200;
                     titleProp["description"] = QStringLiteral(
-                        "Required under op:\"create_section\": literal "
-                        "heading text. The slug is computed from it via "
-                        "the same transform RoadmapIndex uses.");
+                        "Required under op:\"create_section\" (`headline` "
+                        "also works): literal heading text, slugified as "
+                        "RoadmapIndex does.");
                     QJsonObject introBodyProp;
                     introBodyProp["type"]      = "string";
                     introBodyProp["maxLength"] = 4000;

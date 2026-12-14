@@ -1250,23 +1250,33 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
     // ANTS-6995 — the other anchor, as move_section takes it.
     const QString beforeArg =
         req.value(QStringLiteral("before_section")).toString().trimmed();
-    const QString title =
-        req.value(QStringLiteral("title")).toString();
+    // ANTS-7851 — `headline` names the heading, as it does on op:append.
+    QString title = req.value(QStringLiteral("title")).toString();
+    if (title.isEmpty())
+        title = req.value(QStringLiteral("headline")).toString();
     // `level` is a JSON number; absence vs explicit 0 both map to 0 here,
     // so distinguish "absent" via contains().
     const bool hasLevel = req.contains(QStringLiteral("level"));
     const int level    = hasLevel
         ? req.value(QStringLiteral("level")).toInt() : 0;
 
-    if (callerRaw.isEmpty())
-        return rlErr(QStringLiteral("missing_field"),
-            QStringLiteral("roadmap_log: caller_cwd is required"));
-    if (!hasLevel)
-        return rlErr(QStringLiteral("missing_field"),
-            QStringLiteral("roadmap_log: level is required"));
-    if (title.isEmpty())
-        return rlErr(QStringLiteral("missing_field"),
-            QStringLiteral("roadmap_log: title is required"));
+    // ANTS-7858 — one refusal names every missing field, so a caller fixes
+    // them in one retry. The anchors join the list only beside another gap:
+    // alone, § 2.3a may still derive one, and the check after it refuses.
+    QStringList missing;
+    if (callerRaw.isEmpty()) missing << QStringLiteral("caller_cwd");
+    if (!hasLevel)           missing << QStringLiteral("level");
+    if (title.isEmpty())     missing << QStringLiteral("title");
+    if (!missing.isEmpty()) {
+        if (afterSection.isEmpty() && beforeArg.isEmpty() &&
+            (level != 2 || RoadmapIndex::versionOfTitle(title).isEmpty()))
+            missing << QStringLiteral("after_section or before_section");
+        QJsonObject env = rlErr(QStringLiteral("missing_field"),
+            QStringLiteral("roadmap_log: create_section needs %1")
+                .arg(missing.join(QStringLiteral(", ")))).object();
+        env[QStringLiteral("missing")] = QJsonArray::fromStringList(missing);
+        return QJsonDocument(env);
+    }
     if (!afterSection.isEmpty() && !beforeArg.isEmpty())
         return rlErr(QStringLiteral("bad_args"),
             QStringLiteral("roadmap_log: create_section takes at most one of "

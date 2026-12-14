@@ -159,3 +159,17 @@ TEST(RoadmapQueryStatusHint, Inv6GranularFilterOnBothPaths) {
     EXPECT_EQ(idsOf(whole), QStringList{QStringLiteral("ANTS-0004")});
     EXPECT_EQ(idsOf(sec), idsOf(whole));
 }
+
+// INV-7 (ANTS-7849) — a to_status spelling names the filter word it means.
+TEST(RoadmapQueryStatusHint, Inv7WriteSpellingNamesTheFilterWord) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    guard.setEnv("XDG_DATA_HOME", QDir(tmp.path()).filePath(QStringLiteral("xdg")).toUtf8());
+    const QJsonObject r = query(tmp, QStringLiteral("in_progress"));
+    EXPECT_EQ(r.value(QStringLiteral("code")).toString(), QStringLiteral("bad_status"));
+    EXPECT_EQ(r.value(QStringLiteral("did_you_mean")).toString(), QStringLiteral("in-progress"))
+        << QJsonDocument(r).toJson().toStdString();
+    EXPECT_TRUE(r.value(QStringLiteral("error")).toString().contains(QStringLiteral("in-progress")));
+    EXPECT_FALSE(query(tmp, QStringLiteral("bogus")).contains(QStringLiteral("did_you_mean")));
+}

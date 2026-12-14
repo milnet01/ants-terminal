@@ -110,6 +110,44 @@ TEST(McpRoadmapLogCreateSection, Inv2MissingFieldsRefuse) {
     }
 }
 
+// INV-2 (ANTS-7858) — one refusal names every missing field.
+TEST(McpRoadmapLogCreateSection, Ants7858EveryMissingFieldNamedAtOnce) {
+    QTemporaryDir dir;
+    writeRoadmap(dir.path(), minimalRoadmap());
+    RemoteControl rc(nullptr);
+    QJsonObject req;
+    req["caller_cwd"] = dir.path();
+    req["op"]         = QStringLiteral("create_section");
+    const QJsonObject out = rc.cmdRoadmapLogCreateSectionForTest(req).object();
+    EXPECT_EQ(out["code"].toString(), QStringLiteral("missing_field"));
+    EXPECT_EQ(out["missing"].toArray(),
+              (QJsonArray{QStringLiteral("level"), QStringLiteral("title"),
+                          QStringLiteral("after_section or before_section")}))
+        << QJsonDocument(out).toJson().toStdString();
+
+    // A lone missing anchor still reaches the § 2.3a check, which names it.
+    auto onlyAnchor = baseReq(dir.path());
+    onlyAnchor.remove("after_section");
+    const QJsonObject out2 =
+        rc.cmdRoadmapLogCreateSectionForTest(onlyAnchor).object();
+    EXPECT_EQ(out2["code"].toString(), QStringLiteral("missing_field"));
+    EXPECT_FALSE(out2.contains("missing"));
+}
+
+// INV-2 (ANTS-7851) — `headline` stands in for `title`.
+TEST(McpRoadmapLogCreateSection, Ants7851HeadlineIsTitle) {
+    QTemporaryDir dir;
+    writeRoadmap(dir.path(), minimalRoadmap());
+    RemoteControl rc(nullptr);
+    auto req = baseReq(dir.path());
+    req.remove("title");
+    req["headline"] = QStringLiteral("Phase 10.6: Multi-Threading & Concurrency");
+    const QJsonObject out = rc.cmdRoadmapLogCreateSectionForTest(req).object();
+    ASSERT_TRUE(out["ok"].toBool()) << QJsonDocument(out).toJson().toStdString();
+    EXPECT_EQ(out["slug"].toString(),
+              QStringLiteral("phase-10-6-multi-threading-concurrency"));
+}
+
 // INV-3 — bad_level.
 TEST(McpRoadmapLogCreateSection, Inv3BadLevel) {
     QTemporaryDir dir;
