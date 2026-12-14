@@ -95640,9 +95640,13 @@ measured Ants adding about 5,250 tokens to every request.
   Source: contact-list session message 2026-12-12.
   Lanes: mcp.
 
-- 📋 [ANTS-7924] **roadmap_log takes a review-type field (Test, Debt, Codebase, Document).**
+- 🚫 [ANTS-7924] **roadmap_log takes a review-type field (Test, Debt, Codebase, Document).**
   contact-list 2026-12-12: the user asked for it; it went into the body text,
   as this roadmap's own review items do ("Review type: Codebase.").
+  Closed 2026-12-14 by user decision: roadmap-format.md already records
+  the review type in Source (test-review-, debt-sweep-,
+  code-quality-review-, doc-review-YYYY-MM-DD). contact-list told
+  (message 3185).
   **Layman:** Roadmap items from a review can be labelled with what kind of review found them.
   Kind: enhancement.
   Source: contact-list session message 2026-12-12.
