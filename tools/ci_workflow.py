@@ -83,6 +83,10 @@ PREAMBLE = ('timeout() { if [[ "${1:-}" == -* ]]; then command timeout "$@"; '
 # pipefail.
 BASH_DEFAULT = ["bash", "-e", "-c"]
 BASH_EXPLICIT = ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"]
+# A step that runs `cmake --build` waits for the machine-wide build lock and
+# holds it while it runs (ANTS-4906): two builds at once can run the machine
+# out of memory. Only the build: tests and lints run unlocked.
+BUILD_LOCK_SCRIPT = os.path.join(ROOT, "tools", "build-lock.sh")
 
 # Keys understood at each level. Anything else — defaults, strategy (matrix),
 # needs, container, services, continue-on-error — changes what GitHub runs,
@@ -213,6 +217,11 @@ def plan(job_id):
     return steps
 
 
+def builds(step):
+    """A step whose script contains `cmake --build`, wherever it appears."""
+    return step.kind == "run" and "cmake --build" in step.detail
+
+
 def run(job_id):
     steps = plan(job_id)
     base = {k: v for k, v in os.environ.items() if k not in RUNNER_UNSET}
@@ -227,8 +236,11 @@ def run(job_id):
             print("   ⊘ skipped — an earlier step failed", flush=True)
             continue
         started = time.monotonic()
-        rc = subprocess.run(s.bash + [PREAMBLE + s.detail], cwd=s.cwd,
-                            env={**base, **s.env}).returncode
+        cmd, env = s.bash + [PREAMBLE + s.detail], {**base, **s.env}
+        if builds(s):
+            cmd = [BUILD_LOCK_SCRIPT] + cmd
+            env["ANTS_BUILD_LOCK_LABEL"] = f"ci.yml {job_id} / {s.name}, in {ROOT}"
+        rc = subprocess.run(cmd, cwd=s.cwd, env=env).returncode
         took = f"{time.monotonic() - started:.0f}s"
         if rc == 0:
             print(f"   ✓ {s.name} ({took})", flush=True)
@@ -300,6 +312,8 @@ def main(argv):
             print(f"[{s.kind}{' always' if s.always else ''}] {s.name}")
             if s.kind == "run":
                 print(f"  cwd: {os.path.relpath(s.cwd, ROOT)}")
+                if builds(s):
+                    print("  lock: the machine-wide build lock (tools/build-lock.sh)")
                 for k, v in s.env.items():
                     print(f"  env: {k}={v}")
                 for line in s.detail.rstrip("\n").split("\n"):

@@ -27,9 +27,12 @@
 
 set -euo pipefail
 
+# Every build waits for the machine-wide build lock (ANTS-4906).
+with_lock="$(dirname "$0")/build-lock.sh"
+
 if ! command -v systemd-run >/dev/null 2>&1; then
     echo "safe-build.sh: systemd-run not found; falling back to plain cmake --build" >&2
-    exec cmake --build "${1:-build}" "${@:2}"
+    exec "$with_lock" cmake --build "${1:-build}" "${@:2}"
 fi
 
 mem_max="${ANTS_SAFE_BUILD_MEM_MAX:-24G}"
@@ -38,7 +41,7 @@ swap_max="${ANTS_SAFE_BUILD_SWAP_MAX:-8G}"
 build_dir="${1:-build}"
 shift || true
 
-exec systemd-run --user --scope --quiet \
+exec "$with_lock" systemd-run --user --scope --quiet \
     -p "MemoryMax=${mem_max}" \
     -p "MemorySwapMax=${swap_max}" \
     -- cmake --build "${build_dir}" "$@"

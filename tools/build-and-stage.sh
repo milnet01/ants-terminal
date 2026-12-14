@@ -17,7 +17,7 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 
 [ -f build-fast/build.ninja ] || cmake --preset=fast
-cmake --build build-fast "$@"
+tools/build-lock.sh cmake --build build-fast "$@"   # one build at a time (ANTS-4906)
 
 tmp="build/.ants-terminal.staging.$$"
 cp -f build-fast/ants-terminal "$tmp"

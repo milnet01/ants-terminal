@@ -89,7 +89,10 @@ command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' 2>/dev/null \
     || { echo "SKIP: python3 + PyYAML not available"; exit 77; }
 repo="$tmp/repo"
 mkdir -p "$repo/tools" "$repo/.github/workflows"
-cp "$(dirname "$PREPUSH_HOOK")/ci_workflow.py" "$repo/tools/"
+cp "$(dirname "$PREPUSH_HOOK")/ci_workflow.py" "$(dirname "$PREPUSH_HOOK")/build-lock.sh" "$repo/tools/"
+# The runner's build steps take the build lock (ANTS-4906): a scratch one, so
+# a real build elsewhere on the machine cannot make this test wait.
+export ANTS_BUILD_LOCK="$tmp/build.lock"
 cat > "$repo/.github/workflows/ci.yml" <<'EOF'
 on:
   push:

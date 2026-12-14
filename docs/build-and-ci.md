@@ -25,6 +25,16 @@ Each: `cmake --preset=X && cmake --build --preset=X && ctest --preset=X`.
 Wraps `cmake --build` in a memory-capped systemd scope. Use it after kernel
 or Qt-major updates. **Cppcheck:** pass `--library=qt`, on Qt projects only.
 
+## One build at a time
+
+Every build the gate runs waits for one machine-wide lock, so two checkouts
+or worktrees never compile at once (ADR-0005 D6). `tools/ci_workflow.py`
+takes it for each `ci.yml` step that runs `cmake --build`, in the podman
+containers too. `tools/safe-build.sh`, `tools/build-and-stage.sh` and
+`tools/asan-nightly.sh` take it as well. Run a build by hand under it with
+`tools/build-lock.sh cmake --build build`. A build that finds the lock held
+says who holds it, and waits. Contract: `tests/features/build_lock/spec.md`.
+
 ## Local CI and the pre-push hook
 
 - **`tools/ci-parity.sh --full` is this project's local CI.** It executes

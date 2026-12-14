@@ -400,6 +400,13 @@ guard_ccache_root=$(git config --get ants.qt62CcacheDir || true)
 guard_ccache="$guard_ccache_root/$guard_prefix$guard_ccache_suffix"
 mkdir -p "$guard_ccache" || {
     echo "qt62-guard: cannot create $guard_ccache" >&2; exit 4; }
+# The job's build step takes the machine-wide build lock (ANTS-4906). The
+# container sees the host's lock through this mount, so a build in here and
+# one on the host still exclude each other.
+guard_lock=$(tools/build-lock.sh --path)
+guard_lock_dir=$(dirname "$guard_lock")
+mkdir -p "$guard_lock_dir" || {
+    echo "qt62-guard: cannot create $guard_lock_dir" >&2; exit 4; }
 # ci.yml's own steps, through the same runner the host leg uses (ANTS-5324).
 # The job env points CCACHE_DIR at the workspace's .ccache, so that path is the
 # mount; ANTS_PUSH_GATE passes through so the push gate skips the perf step
@@ -413,6 +420,7 @@ podman run --rm --security-opt label=disable --init --name "$guard_container" \
     --userns=keep-id -e HOME=/tmp \
     -v "$PWD:/src" -v "$guard_volume:/src/$guard_build_dir" \
     -v "$guard_ccache:/src/.ccache" \
+    -v "$guard_lock_dir:/ants-build-lock" -e ANTS_BUILD_LOCK="/ants-build-lock/$(basename "$guard_lock")" \
     -e ANTS_PUSH_GATE="${ANTS_PUSH_GATE:-}" \
     -w /src "$guard_image" \
     python3 tools/ci_workflow.py run "$job" &

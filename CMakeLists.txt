@@ -1880,6 +1880,16 @@ if(ANTS_TESTS)
         TIMEOUT 60
         SKIP_RETURN_CODE 77)
 
+    # ANTS-4906 — the machine-wide build lock, and the runner and the podman
+    # guard taking it; see tests/features/build_lock/spec.md. Exits 77 without
+    # flock or PyYAML.
+    add_test(NAME build_lock
+             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/build_lock/test_build_lock.sh")
+    set_tests_properties(build_lock PROPERTIES
+        LABELS "features;fast"
+        TIMEOUT 60
+        SKIP_RETURN_CODE 77)
+
     # The podman compile guard configures as ci.yml does; see
     # tests/features/ci_guard_parity/spec.md. Exits 77 without PyYAML.
     add_test(NAME ci_guard_parity

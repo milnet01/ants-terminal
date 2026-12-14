@@ -81,7 +81,10 @@ fi
 
 # shellcheck source=tools/build-marker-lib.sh
 . "$repo_root/tools/build-marker-lib.sh"
-if ! marked_build "$asan_marker" asan-nightly cmake --build "$asan_dir" "${clean[@]}"; then
+# The build waits for the machine-wide build lock (ANTS-4906), so it never
+# runs beside a session's build.
+if ! marked_build "$asan_marker" asan-nightly \
+        "$repo_root/tools/build-lock.sh" cmake --build "$asan_dir" "${clean[@]}"; then
     echo "asan-nightly: the build failed; the push gate will report it." >&2
     exit 1
 fi
