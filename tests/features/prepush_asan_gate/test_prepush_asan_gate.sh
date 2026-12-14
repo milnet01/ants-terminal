@@ -464,6 +464,37 @@ run_hook 0
 check "control: a failing job is still reported as a job failure" \
       "$([[ $rc -ne 0 ]] && grep -q 'build-test job FAILED' <<<"$out" && echo 0 || echo 1)"
 unset STUB_JOB_RC
+
+echo "INV-18 — the Qt 6.2 guard runs beside the build-test job, and the gate waits for it (ANTS-7326)"
+# The stub guard's --warm-only run marks its start, takes a second, then marks
+# its end. The job run waits up to 2 s for that start and records an overlap.
+export STUB_QT62_DIR="$tmp/qt62"
+cat > "$repo/tools/qt62-guard.sh" <<'EOF'
+#!/bin/bash
+if [[ " $* " == *" --warm-only "* ]]; then
+    touch "$STUB_QT62_DIR/started"; sleep 1; touch "$STUB_QT62_DIR/done"; exit 0
+fi
+if [[ " $* " == *" --run-job "* && " $* " != *" --check-warm "* ]]; then
+    for _ in $(seq 1 20); do
+        [[ -e "$STUB_QT62_DIR/started" ]] && { touch "$STUB_QT62_DIR/overlap"; break; }
+        sleep 0.1
+    done
+    exit "${STUB_JOB_RC:-0}"
+fi
+exit 0
+EOF
+rm -rf "$STUB_QT62_DIR"; mkdir -p "$STUB_QT62_DIR"
+run_hook 0
+check "the guard ran while the job ran" \
+      "$([[ -e "$STUB_QT62_DIR/overlap" ]] && echo 0 || echo 1)"
+check "and the push proceeds" "$([[ $rc -eq 0 ]] && echo 0 || echo 1)"
+rm -rf "$STUB_QT62_DIR"; mkdir -p "$STUB_QT62_DIR"
+export STUB_JOB_RC=1
+run_hook 0
+check "a failed job still blocks the push" "$([[ $rc -ne 0 ]] && echo 0 || echo 1)"
+check "and the gate waited for the guard to finish" \
+      "$([[ -e "$STUB_QT62_DIR/done" ]] && echo 0 || echo 1)"
+unset STUB_JOB_RC STUB_QT62_DIR
 rm -f "$repo/tools/qt62-guard.sh" "$tmp/bin/podman"
 
 if [[ $failures -gt 0 ]]; then

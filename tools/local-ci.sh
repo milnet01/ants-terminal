@@ -222,6 +222,26 @@ if [[ -n "$compilable" && -z "${ANTS_PREPUSH_NO_QT62:-}" && -x tools/qt62-guard.
     fi
 fi
 
+# ANTS-7326 — the Qt 6.2 guard shares nothing with the build-test job, so it
+# runs beside it, its output held in a file until its verdict below. The two
+# compiles cannot overlap: each takes the machine-wide build lock
+# (tools/build-lock.sh), so whichever builds second compiles while the other
+# runs its tests. Every exit waits for it, so no guard outlives the gate and
+# makes the next push's guard skip on its lock.
+qt62_pid=""
+qt62_log=""
+if [[ -z "${ANTS_PREPUSH_NO_QT62:-}" && -x tools/qt62-guard.sh && -n "$compilable" ]]; then
+    qt62_log="$(mktemp "$(git rev-parse --git-common-dir)/ants-qt62-gate.XXXXXX")"
+    tools/qt62-guard.sh --warm-only >"$qt62_log" 2>&1 </dev/null &
+    qt62_pid=$!
+fi
+qt62_finish() {
+    [[ -n "$qt62_pid" ]] && wait "$qt62_pid" 2>/dev/null
+    [[ -n "$qt62_log" ]] && rm -f "$qt62_log"
+    qt62_pid=""; qt62_log=""
+}
+trap qt62_finish EXIT
+
 if [[ "$job_in_image" == 1 ]]; then
     echo "pre-push: running ci.yml's build-test job in CI's image (tools/qt62-guard.sh --run-job)…"
     echo "          bypass with 'git push --no-verify'; every job: tools/ci-parity.sh --full"
@@ -479,7 +499,8 @@ fi
 #
 # Scope: `compilable`, computed above. --warm-only guarantees the hook never
 # pays the ~11 min cold build; a cold cache has already blocked the push above,
-# so here it can only skip when podman is missing.
+# so here it can only skip when podman is missing. The guard was started beside
+# the build-test job; here the gate waits for its verdict.
 #
 # Opt out for one push with ANTS_PREPUSH_NO_QT62=1.
 
@@ -488,11 +509,18 @@ if [[ -n "${ANTS_PREPUSH_NO_QT62:-}" ]]; then
 elif [[ ! -x tools/qt62-guard.sh ]]; then
     echo "pre-push: ⊘ tools/qt62-guard.sh missing — Qt-floor guard did NOT run."
 else
+    qt62_rc=0
+    if [[ -n "$qt62_pid" ]]; then
+        wait "$qt62_pid"
+        qt62_rc=$?
+        qt62_pid=""
+        cat "$qt62_log"
+    fi
     if [[ -z "$compilable" ]]; then
         echo "pre-push: qt62-baseline leg skipped — no compilable source or ci.yml change in this push."
-    elif tools/qt62-guard.sh --warm-only; then
+    elif (( qt62_rc == 0 )); then
         :
-    elif (( $? == 4 )); then
+    elif (( qt62_rc == 4 )); then
         echo >&2
         echo "pre-push: the Qt 6.2 floor guard could not run — push blocked." >&2
         echo "          podman, a lock, a marker or a cache directory failed (the" >&2

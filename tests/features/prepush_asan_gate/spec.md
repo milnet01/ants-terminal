@@ -146,6 +146,12 @@ with a message saying the image could not run the job, not as a build-test
 job failure; exit 1 is still reported as the job failure. The case reuses
 INV-14's stubs. Red before ANTS-6987, which reported exit 4 as a job failure.
 
+**INV-18 (ANTS-7326)** — the Qt 6.2 guard (`--warm-only`) starts beside the
+build-test job rather than after it, and every exit of the gate waits for
+it: a job failure still blocks the push, and the guard has finished by
+then. The machine-wide build lock keeps the two compiles apart. Red before
+ANTS-7326, which ran the guard only after the job and the sanitizer leg.
+
 **INV-12** — `tools/asan-nightly.sh` builds the tree incrementally; a tree
 carrying the interrupted marker is rebuilt with `--clean-first` and the
 marker cleared; a held tree is left alone and the script exits 0. Red before
