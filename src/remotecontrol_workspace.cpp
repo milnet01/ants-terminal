@@ -1057,6 +1057,21 @@ QStringList WsSearch::buildRgArgv(const QJsonObject &req) {
 // WsSearch::scanOnce returns a fresh one per scan, so the fallback's second
 // scan cannot disturb the first one's results.
 struct PendingCtx { int line = 0; QString text; };
+// ANTS-7318 — a row before it is built: last_per_file holds the current
+// file's newest ones and builds them at the file's end.
+struct RowDraft { int line = 0; QString text; QJsonArray before, after; };
+
+QJsonObject wsRow(const QString &file, const RowDraft &d, bool withContext) {
+    QJsonObject m;
+    m["file"] = file;
+    m["line"] = d.line;
+    m["text"] = d.text;
+    if (withContext) {
+        m["context_before"] = d.before;
+        m["context_after"]  = d.after;
+    }
+    return m;
+}
 struct ScanState {
     QJsonArray matches;
     int seenMatchEvents = 0;
@@ -1093,6 +1108,7 @@ struct ScanState {
     bool       fileSkipped = false;  // the row cap was full when it began
     bool       lastCapCut  = false;
     QJsonArray fileTotals;
+    QList<RowDraft> fileRows;        // the current file's newest rows
     bool parseBudgetExceeded = false;
     int  scanCounter = 0;
     // ANTS-7318 — the rows page is full and the file holding the first
@@ -1107,6 +1123,7 @@ struct ScanState {
                          const QJsonObject &data);
     void captureRows(const WsSearch &q, const QString &evType,
                      const QJsonObject &data);
+    void flushFileRows(bool withContext);
 };
 
 // One scan: how rg ended, and what its events built.
@@ -1199,9 +1216,11 @@ void ScanState::captureRows(const WsSearch &q, const QString &evType,
                 fileSkipped = maxResults <= matches.size();
                 if (fileSkipped) lastCapCut = true;
                 else rowsStart = matches.size();
-            } else if (fileTotal > 0) {
-                fileTotals.append(QJsonObject{{"file", filePath},
-                                              {"count", fileTotal}});
+            } else {
+                flushFileRows(context > 0);
+                if (fileTotal > 0)
+                    fileTotals.append(QJsonObject{{"file", filePath},
+                                                  {"count", fileTotal}});
             }
         }
         lastMatchIdx = -1;
@@ -1221,6 +1240,13 @@ void ScanState::captureRows(const WsSearch &q, const QString &evType,
         const int ctxLine = data.value("line_number").toInt();
         QString ctxText = data.value("lines").toObject().value("text").toString();
         if (ctxText.endsWith(QLatin1Char('\n'))) ctxText.chop(1);
+        if (lastPerFile > 0 && !fileRows.isEmpty()) {
+            RowDraft &last = fileRows.last();
+            if (ctxLine > last.line && ctxLine - last.line <= ctxAfter) {
+                last.after.append(QJsonObject{{"line", ctxLine}, {"text", ctxText}});
+                return;
+            }
+        }
         if (lastMatchIdx >= 0) {
             const int anchorLine =
                 matches.at(lastMatchIdx).toObject().value("line").toInt();
@@ -1255,7 +1281,6 @@ void ScanState::captureRows(const WsSearch &q, const QString &evType,
         if (matches.size() >= maxResults) { truncated = true; return; }
     }
 
-    const QString path = rcRgEventPath(data, rootCanonical);
     const int lineNo = data.value("line_number").toInt();
     QString text = data.value("lines").toObject().value("text").toString();
     // Strip a single trailing newline that rg includes in `lines.text`.
@@ -1268,34 +1293,38 @@ void ScanState::captureRows(const WsSearch &q, const QString &evType,
     // asked.
     if (matchWrapped || multiline) text = text.simplified();
 
-    QJsonObject m;
-    m["file"] = path;
-    m["line"] = lineNo;
-    m["text"] = text;
+    RowDraft row{lineNo, std::move(text), {}, {}};
     // ANTS-1304: drain pending-before context — keep entries in
     // [lineNo-N, lineNo-1]; drop older ones (they belonged to
     // nothing reachable in this file).
     if (context > 0) {
-        QJsonArray before;
         for (const auto &p : pendingBefore) {
             if (p.line >= lineNo - ctxBefore && p.line < lineNo) {
                 QJsonObject c;
                 c["line"] = p.line;
                 c["text"] = p.text;
-                before.append(c);
+                row.before.append(c);
             }
         }
         pendingBefore.clear();
-        m["context_before"] = before;
-        m["context_after"]  = QJsonArray();
     }
-    matches.append(m);
+    // ANTS-5348 — over N rows in this file: drop its oldest. ANTS-7318 — the
+    // drafts become rows at the file's end, so a dropped one is never built.
+    if (lastPerFile > 0) {
+        fileRows.append(std::move(row));
+        if (fileRows.size() > lastPerFile) fileRows.removeFirst();
+        return;
+    }
+    matches.append(wsRow(rcRgEventPath(data, rootCanonical), row, context > 0));
     lastMatchIdx = matches.size() - 1;
-    // ANTS-5348 — over N rows in this file: drop its oldest.
-    if (lastPerFile > 0 && matches.size() - rowsStart > lastPerFile) {
-        matches.removeAt(rowsStart);
-        --lastMatchIdx;
-    }
+}
+
+// ANTS-7318 — the current file's drafts, built into matches[]: at the file's
+// end, and after a scan cut short inside a file.
+void ScanState::flushFileRows(bool withContext) {
+    for (const RowDraft &d : std::as_const(fileRows))
+        matches.append(wsRow(filePath, d, withContext));
+    fileRows.clear();
 }
 
 // One rg scan into a fresh ScanState. The timeout fallback's second scan calls
@@ -1346,6 +1375,7 @@ WsScanRun WsSearch::scanOnce(const QStringList &argv, int rgBudgetMs,
                                         scan.parseBudgetExceeded, onEvent);
     out.run = rcRunRg(argv, rootCanonical, rgBudgetMs, stdoutCap, onLine,
                       &scan.pageFull);
+    if (lastPerFile > 0) scan.flushFileRows(context > 0);
     return out;
 }
 
