@@ -88,6 +88,13 @@ for security-relevant changes.
 
 ### Changed
 
+- **The checks before a push finish sooner** (ANTS-7326)
+  The Qt 6.2 compile check runs beside the main build and test job
+  instead of after it, the four end-to-end test lanes run as separate
+  tests that ctest runs side by side, the commit hook's standards checks
+  read less, and `tools/vendor-grammars.sh` downloads every grammar at
+  once (about 5 s instead of 32 s).
+
 - **The shell prompt appears faster in Ants tabs: its four signed prompt markers are signed in one helper run instead of four.** (ANTS-7325)
 
 - **The unread-mail hook that runs after every tool call starts one helper program instead of ten when it has nothing to check, so each tool call finishes a few milliseconds sooner.** (ANTS-7324)

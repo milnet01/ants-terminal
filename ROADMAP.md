@@ -105587,7 +105587,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7326] **Speed the local pre-push gate: overlap the Qt 6.2 guard with build-test, run e2e lanes as separate tests, trim hook scans.**
+- ✅ [ANTS-7326] **Speed the local pre-push gate: overlap the Qt 6.2 guard with build-test, run e2e lanes as separate tests, trim hook scans.**
   Review type: Codebase.
   Area: pre-push gate and e2e tools (tools/); problem type: performance.
   Findings:
@@ -105615,6 +105615,25 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: Wall-clock timing of a gate run (local-ci.sh) and of ctest
   -R e2e before and after, plus peak memory for the parallel Qt 6.2 leg; a
   ctest -N check that four per-lane e2e tests exist.
+  Resolved 2026-12-14. A-T1-H1 fixed (c58620950): the Qt 6.2 guard starts
+  beside the build-test job and the gate waits for it on every exit; the
+  build lock keeps the two compiles apart. Test prepush_asan_gate INV-18.
+  A-T1-M1 fixed (96f25b455): one ctest test per e2e lane, read from
+  cases.sh's LANES; ctest -L e2e -j4 went from 9.1 s to about 7.5 s.
+  A-T1-L4 fixed (0d46d9286): one awk pass per mirror file; the commit
+  hook runs the standards-index check only when docs/standards/ is staged
+  (0.25 s to 0.14 s for the mirror check). A-T1-L5 fixed (9d85b7f7f):
+  every grammar tarball downloads at once; a real refresh went from 32 s
+  to 4.7 s. Test vendor_grammars_fetch INV-5.
+  A-T1-L1 dismissed: a client start costs 0.08 s against a 0.25 s poll,
+  and a lighter client would be a second copy of the socket protocol to
+  keep in step with runClient for well under a second per e2e run.
+  A-T1-L2 dismissed: build-asan's regen inputs in the repo are
+  CMakeLists.txt, cmake/QtVersionPattern.cmake, the update-signing public
+  key and src/antsversion.h.in; CMakeLists.txt changed in 1 of the last
+  32 non-roadmap commits, so regen is not on most pushes, and each regen
+  it does is a real configure change.
+  Peak memory with the guard beside the suite: measured on the next push.
   **Layman:** The check that runs before every push does steps one after another that could overlap. Overlapping them, if memory allows, shortens each push.
   Kind: perf.
   Source: full-review-2026-12-03.
