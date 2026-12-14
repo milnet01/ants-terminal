@@ -13,7 +13,9 @@ and each body near 2,000 characters, so a whole roadmap took dozens of calls.
 roadmap, each with its whole body, plus every `##` and `###` heading, in one
 reply with no paging. Items the store renders into archive files are not
 included, as in every other mode; an id fetch names them in `archived_ids`. An MCP client still gets the dispatcher's offload for a
-large reply; `--call` turns that off, so a local caller reads the reply whole.
+large reply, whose envelope names the spill file in `spill_path` and
+`read_spill` as the ways to read it whole (ANTS-7919); `--call` turns the
+offload off, so a local caller reads the reply whole.
 
 ## Invariants
 

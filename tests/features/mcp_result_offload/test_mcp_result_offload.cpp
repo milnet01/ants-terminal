@@ -1469,3 +1469,28 @@ TEST_F(McpResultOffload, Ants5104OversizedBodyIsRefusedNotSpilled) {
     EXPECT_EQ(files, QStringList{keep + QStringLiteral(".json")})
         << "the oversized body must not be written, nor evict another spill";
 }
+
+// ANTS-7919 — an export's envelope names the routes that read it whole: the
+// spill file's path, and read_spill. Other modes keep the narrowing advice.
+TEST_F(McpResultOffload, Ants7919ExportNamesTheWholeReadRoutes) {
+    const QString body = QStringLiteral("{\"bullets\":\"%1\"}")
+                             .arg(QString(40000, QLatin1Char('x')));
+    const QJsonObject env = QJsonDocument::fromJson(
+        mcp::offloadBody(QStringLiteral("roadmap_query"), body,
+                         QJsonObject{{QStringLiteral("mode"), QStringLiteral("export")}})
+            .toUtf8()).object();
+    ASSERT_TRUE(env.value(QStringLiteral("offloaded")).toBool());
+    const QString path = env.value(QStringLiteral("spill_path")).toString();
+    EXPECT_EQ(path, spillDir() + env.value(QStringLiteral("handle")).toString()
+                        + QStringLiteral(".json"));
+    EXPECT_TRUE(QFileInfo::exists(path));
+    const QString hint = env.value(QStringLiteral("hint")).toString();
+    EXPECT_TRUE(hint.contains(QStringLiteral("spill_path"))) << hint.toStdString();
+    EXPECT_TRUE(hint.contains(QStringLiteral("read_spill"))) << hint.toStdString();
+    EXPECT_FALSE(hint.contains(QStringLiteral("LESS"))) << hint.toStdString();
+
+    const QJsonObject other = QJsonDocument::fromJson(
+        mcp::offloadBody(QStringLiteral("roadmap_query"), body, QJsonObject{})
+            .toUtf8()).object();
+    EXPECT_FALSE(other.contains(QStringLiteral("spill_path")));
+}

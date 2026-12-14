@@ -561,6 +561,16 @@ QString offloadBody(const QString &toolName, const QString &body,
     }
     o[QStringLiteral("hint")] =
         spillHint(toolName, handle, domCount > 0 ? domKey : QString(), applied);
+    // ANTS-7919 — an export is every item by design, so "ask for less"
+    // defeats it. Name the routes that read it whole.
+    if (args.value(QStringLiteral("mode")).toString() == QLatin1String("export")) {
+        o[QStringLiteral("spill_path")] = spillPath(handle);
+        o[QStringLiteral("hint")] = QStringLiteral(
+            "Large result spilled. mode:\"export\" is every item by design, "
+            "so do not narrow it: read the file at spill_path whole with a "
+            "JSON tool, or page it with read_spill {handle:\"%1\"} "
+            "(offset/max_bytes).").arg(handle);
+    }
 
     // A body with a dominant array is row-pageable, and says so here, where
     // the caller decides how to continue (ANTS-3545). `row_count` is set
