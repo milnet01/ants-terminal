@@ -911,3 +911,38 @@ TEST(workspace_search_payload_knobs, Ants7169CountOnlyCaptureBuildsNoRows) {
     EXPECT_NE(ws.find("if (countOnly) capture = captureCount;"), std::string::npos)
         << "count_only must not take captureRows";
 }
+
+// ANTS-7318 — a full rows page stops rg at the end of the file that filled
+// it. Many small files, each with a few matches, so the whole scan passes
+// the small ceiling whichever file rg reads first, while the page fills
+// inside the first file and stops well short of it.
+TEST(workspace_search_payload_knobs, Ants7318FullPageStopsBeforeOutputCap) {
+    if (!rgAvailable()) GTEST_SKIP() << "ripgrep not installed";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    for (int f = 0; f < 60; ++f) {
+        QFile out(root + QStringLiteral("/f%1.txt").arg(f));
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+        for (int i = 0; i < 3; ++i)  // distinct lines: dedup keeps every row
+            out.write(QStringLiteral("stopmarker_ants7318 file %1 line %2 filler\n")
+                          .arg(f).arg(i).toUtf8());
+    }
+
+    RemoteControl rc(nullptr);
+    rc.setRgStdoutCapOverride(qint64(8) * 1024);
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")]  = root;
+    req[QStringLiteral("pattern")]     = QStringLiteral("stopmarker_ants7318");
+    req[QStringLiteral("max_results")] = 2;
+    const QJsonObject resp = rc.cmdWorkspaceSearch(req).object();
+    const std::string env = QJsonDocument(resp).toJson(QJsonDocument::Compact).toStdString();
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << env;
+
+    EXPECT_EQ(resp.value(QStringLiteral("matches")).toArray().size(), 2) << env;
+    EXPECT_TRUE(resp.value(QStringLiteral("truncated")).toBool()) << env;
+    EXPECT_EQ(resp.value(QStringLiteral("next_offset")).toInt(), 2) << env;
+    EXPECT_EQ(resp.value(QStringLiteral("truncated_reason")).toString(),
+              QStringLiteral("max_results"))
+        << "the scan ran past a full page into the output ceiling: " << env;
+}

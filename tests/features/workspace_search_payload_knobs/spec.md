@@ -113,3 +113,16 @@ the match and file counts every mode keeps.
 |---|---|
 | `Ants7168RowlessRepliesNameHiddenDirsOnlyWhenCut` | Three matches against `max_results:1`: none of the three replies is `truncated` or carries `hidden_dirs_skipped`. |
 | `Ants7169CountOnlyCaptureBuildsNoRows` | Source scrape: `count_only` takes a capture that builds nothing, not the rows capture. |
+
+## ANTS-7318 — a full rows page stops rg
+
+In the rows mode without `last_per_file`, once a match is refused at
+`max_results`, `rcRunRg` stops rg at the end of that match's file. Context
+for the last row can follow the refused match in the same file, and
+`next_offset` needs only that one refused match, so the reply is the one a
+full scan gives. A stop is not a failure and not a cut-short scan, and
+overrides an output ceiling the rest of rg's output would have passed.
+
+| Test | What it checks |
+|---|---|
+| `Ants7318FullPageStopsBeforeOutputCap` | Sixty small files over an output ceiling the first file stays under: `max_results:2` returns two rows, `next_offset:2` and `truncated_reason:"max_results"`, not `output_cap`. |

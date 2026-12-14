@@ -243,6 +243,9 @@ struct RgRun {
     // ANTS-5052 — stopped because stdout passed the byte ceiling; the caller
     // reports its result as it reports a run cut short.
     bool outputCapped = false;
+    // ANTS-7318 — stopped because the caller set its stop flag: it has every
+    // line its reply needs, so this is neither a failure nor a cut-short run.
+    bool stoppedEarly = false;
 };
 
 // How long to wait for the fork+exec to report started. Deliberately unchanged
@@ -331,9 +334,13 @@ QJsonObject rcNotRegularFileRefusal(const char *verb, const QString &path,
 // How long one wait for rg output lasts before the caps are checked again.
 constexpr int kRgReadSliceMs = 50;
 
+// ANTS-7318 — `stopRequested`, when given, is read after each line;
+// once `onLine` has set it, the rest is dropped and rg is stopped as at the
+// budget.
 RgRun rcRunRg(const QStringList &argv, const QString &workingDir, int budgetMs,
               qint64 stdoutCapBytes,
-              const std::function<void(const QByteArray &line)> &onLine) {
+              const std::function<void(const QByteArray &line)> &onLine,
+              const bool *stopRequested = nullptr) {
     RgRun out;
     QProcess rg;
     rg.setWorkingDirectory(workingDir);
@@ -365,8 +372,9 @@ RgRun rcRunRg(const QStringList &argv, const QString &workingDir, int budgetMs,
     // arrives; only the unfinished line is held.
     QByteArray pending;
     qint64 written = 0;
-    // Takes one read of stdout. Returns true once the ceiling is passed; the
-    // bytes past it are dropped, as truncating a whole buffer dropped them.
+    // Takes one read of stdout. Returns true once the ceiling is passed, or
+    // the caller has asked to stop; the bytes past it are dropped, as
+    // truncating a whole buffer dropped them.
     const auto take = [&](const QByteArray &chunk) {
         qsizetype usable = chunk.size();
         const bool capped =
@@ -379,6 +387,13 @@ RgRun rcRunRg(const QStringList &argv, const QString &workingDir, int budgetMs,
              nl = pending.indexOf('\n', start)) {
             onLine(pending.mid(start, nl - start));
             start = nl + 1;
+            // ANTS-7318 — the caller has its answer: the rest is not read,
+            // so a ceiling passed later in this chunk was never reached.
+            if (stopRequested && *stopRequested) {
+                pending.clear();
+                out.stoppedEarly = !out.hardKilled;  // a budget kill came first
+                return true;
+            }
         }
         pending.remove(0, start);
         if (capped) out.outputCapped = true;
@@ -414,7 +429,7 @@ RgRun rcRunRg(const QStringList &argv, const QString &workingDir, int budgetMs,
             rg.waitForFinished(kWorkspaceSearchKillGraceMs);
         }
     }
-    if (!out.outputCapped)
+    if (!out.outputCapped && !out.stoppedEarly)
         take(rg.readAllStandardOutput());  // what arrived last
     // rg --json ends every line, so a remainder is a line cut at the ceiling.
     // It is handed on as the truncated buffer's last line was; the parse drops
@@ -426,7 +441,7 @@ RgRun rcRunRg(const QStringList &argv, const QString &workingDir, int budgetMs,
     takeErr(rg.readAllStandardError());
     out.exitCode    = rg.exitCode();
     out.crashed     = (rg.exitStatus() != QProcess::NormalExit)
-                      && !out.hardKilled && !out.outputCapped;
+                      && !out.hardKilled && !out.outputCapped && !out.stoppedEarly;
     return out;
 }
 
@@ -1080,6 +1095,10 @@ struct ScanState {
     QJsonArray fileTotals;
     bool parseBudgetExceeded = false;
     int  scanCounter = 0;
+    // ANTS-7318 — the rows page is full and the file holding the first
+    // match it refused has ended, so no later event can change the reply:
+    // rg is stopped.
+    bool pageFull = false;
 
     void count(const QString &evType);
     void captureFiles(const QString &rootCanonical, const QString &evType,
@@ -1187,6 +1206,11 @@ void ScanState::captureRows(const WsSearch &q, const QString &evType,
         }
         lastMatchIdx = -1;
         pendingBefore.clear();
+        // ANTS-7318 — a match refused at the cap may still be followed by
+        // context for the last row, so the stop waits for its file's end.
+        // next_offset needs only that one refused match.
+        if (evType == QLatin1String("end") && lastPerFile == 0 && truncated)
+            pageFull = true;
         return;
     }
 
@@ -1320,7 +1344,8 @@ WsScanRun WsSearch::scanOnce(const QStringList &argv, int rgBudgetMs,
     // itself stays bounded by its own wall budget.
     const auto onLine = rcRgEventReader(wall, totalBudgetMs, scan.scanCounter,
                                         scan.parseBudgetExceeded, onEvent);
-    out.run = rcRunRg(argv, rootCanonical, rgBudgetMs, stdoutCap, onLine);
+    out.run = rcRunRg(argv, rootCanonical, rgBudgetMs, stdoutCap, onLine,
+                      &scan.pageFull);
     return out;
 }
 
@@ -1390,7 +1415,9 @@ WsRescan WsSearch::timeoutFallback(const QStringList &argv, qint64 stdoutCap) co
                                 wall.elapsed() + left * 2, stdoutCap);
     const RgRun &second = rescan.run;
     if (second.startFailed || second.hardKilled || second.outputCapped
-        || second.crashed || second.exitCode >= 2 || rescan.scan.parseBudgetExceeded)
+        || second.crashed || rescan.scan.parseBudgetExceeded
+        // ANTS-7318 — a stopped rg reports its signal, not rg's exit code.
+        || (second.exitCode >= 2 && !second.stoppedEarly))
         return {QStringLiteral("scan_failed"), {}};
     return {QString(), std::move(rescan)};
 }

@@ -366,8 +366,8 @@ the envelope and an unstable order would never 304.
   `files_count` assertion is the one that fails the natural build, which derives
   it from the capped array.
 - **INV-9** — One rg call site exists in `src/remotecontrol_workspace.cpp`, in a
-  helper that runs the process to completion — start, budget, hard kill, stderr
-  cap — and **returns the raw run without classifying it**; neither
+  helper that runs the process to completion, or until its caller asks it to
+  stop (ANTS-7318) — start, budget, hard kill, stderr cap — and **returns the raw run without classifying it**; neither
   `cmdWorkspaceSearch` nor `cmdCitedBy` names `QProcess` directly, and each
   keeps its own classification. Classification cannot move into the helper: every
   branch of `cmdWorkspaceSearch`'s reads its parsed `matches`, which exist only
