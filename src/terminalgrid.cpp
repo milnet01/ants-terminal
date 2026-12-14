@@ -55,22 +55,7 @@ void TerminalGrid::initPalette() {
     s_paletteInitialized = true;
 
     // Standard 16 colors (approximate xterm defaults)
-    s_palette256[0]  = QColor(0x00, 0x00, 0x00);
-    s_palette256[1]  = QColor(0xCD, 0x00, 0x00);
-    s_palette256[2]  = QColor(0x00, 0xCD, 0x00);
-    s_palette256[3]  = QColor(0xCD, 0xCD, 0x00);
-    s_palette256[4]  = QColor(0x00, 0x00, 0xEE);
-    s_palette256[5]  = QColor(0xCD, 0x00, 0xCD);
-    s_palette256[6]  = QColor(0x00, 0xCD, 0xCD);
-    s_palette256[7]  = QColor(0xE5, 0xE5, 0xE5);
-    s_palette256[8]  = QColor(0x7F, 0x7F, 0x7F);
-    s_palette256[9]  = QColor(0xFF, 0x00, 0x00);
-    s_palette256[10] = QColor(0x00, 0xFF, 0x00);
-    s_palette256[11] = QColor(0xFF, 0xFF, 0x00);
-    s_palette256[12] = QColor(0x5C, 0x5C, 0xFF);
-    s_palette256[13] = QColor(0xFF, 0x00, 0xFF);
-    s_palette256[14] = QColor(0x00, 0xFF, 0xFF);
-    s_palette256[15] = QColor(0xFF, 0xFF, 0xFF);
+    for (int i = 0; i < 16; ++i) s_palette256[i] = QColor(inlineimage::kAnsi16[i]);
 
     // 216-color cube (6x6x6)
     for (int i = 0; i < 216; ++i) {
@@ -3541,13 +3526,8 @@ void TerminalGrid::handleDcs(const std::string &payload, bool truncated) {
     // byte-exact-consumer discipline (a legitimate DECRQSS reply is never 10 MiB).
     if (truncated) return;
 
-    // The vt-parser caps individual DCS bodies at 10 MiB. Sixel's
-    // first pass walks every byte of the payload (no per-pass cycle
-    // budget), so a 10 MiB payload of valid sixel bytes pins the
-    // parse thread for ~10 M iterations. Cap the upper end at 4 MiB
-    // — well above any realistic terminal Sixel transfer.
-    constexpr size_t kMaxSixelBytes = 4 * kMiB;
-    if (payload.size() > kMaxSixelBytes) return;
+    // Well above any realistic terminal Sixel transfer (see kMaxSixelBytes).
+    if (payload.size() > inlineimage::kMaxSixelBytes) return;
 
     // DECRQSS — Request Status String: DCS $ q Pt ST
     //
@@ -3594,14 +3574,8 @@ void TerminalGrid::handleDcs(const std::string &payload, bool truncated) {
         return;
     }
 
-    // Find the 'q' that starts Sixel data. Only `[0-9;]*q` opens Sixel; any
-    // other DCS with a `q` in it (XTGETTCAP `+q`, say) is not an image.
-    size_t qpos = payload.find('q');
-    if (qpos == std::string::npos) return;
-    if (payload.find_first_not_of("0123456789;") != qpos) return;
-
-    // Parse raster attributes if present
-    size_t dataStart = qpos + 1;
+    const size_t dataStart = inlineimage::sixelDataStart(payload);
+    if (dataStart == std::string_view::npos) return;
 
     // ANTS-1366 — Pre-budget at raster Pv;Ph. If the payload opens with
     // a raster header `"Pan;Pad;Ph;Pv`, read the declared dimensions
@@ -3659,68 +3633,10 @@ void TerminalGrid::handleDcs(const std::string &payload, bool truncated) {
         }
     }
 
-    // Sixel color palette (up to 256 entries)
-    QColor palette[256];
-    for (int i = 0; i < 16; ++i) palette[i] = s_palette256[i];
-    for (int i = 16; i < 256; ++i) palette[i] = QColor(0, 0, 0);
-    int currentColor = 0;
-
     // First pass: determine image dimensions
-    int imgWidth = 0, imgHeight = 0;
-    {
-        int x = 0, y = 0, maxX = 0;
-        for (size_t i = dataStart; i < payload.size(); ++i) {
-            char ch = payload[i];
-            if (ch >= '?' && ch <= '~') {
-                ++x;
-                if (x > maxX) maxX = x;
-            } else if (ch == '$') {
-                x = 0;
-            } else if (ch == '-') {
-                x = 0;
-                y += 6;
-            } else if (ch == '!') {
-                // Repeat: !<count><char>
-                int count = 0;
-                ++i;
-                while (i < payload.size() && payload[i] >= '0' && payload[i] <= '9') {
-                    count = std::min(count * 10 + (payload[i] - '0'), MAX_IMAGE_DIM);
-                    ++i;
-                }
-                if (i < payload.size() && payload[i] >= '?' && payload[i] <= '~') {
-                    x += count;
-                    if (x > maxX) maxX = x;
-                }
-            } else if (ch == '#') {
-                // Skip color command
-                ++i;
-                while (i < payload.size() && ((payload[i] >= '0' && payload[i] <= '9') || payload[i] == ';'))
-                    ++i;
-                --i;
-            } else if (ch == '"') {
-                // Raster attributes: "Pan;Pad;Ph;Pv
-                ++i;
-                int rasterParams[4] = {0, 0, 0, 0};
-                int rp = 0;
-                while (i < payload.size() && rp < 4) {
-                    if (payload[i] >= '0' && payload[i] <= '9') {
-                        rasterParams[rp] = std::min(rasterParams[rp] * 10 + (payload[i] - '0'), MAX_IMAGE_DIM);
-                    } else if (payload[i] == ';') {
-                        ++rp;
-                    } else {
-                        break;
-                    }
-                    ++i;
-                }
-                --i;
-                if (rasterParams[2] > 0) maxX = rasterParams[2];
-                if (rasterParams[3] > 0) { y = 0; imgHeight = rasterParams[3]; }
-            }
-        }
-        imgWidth = maxX;
-        if (imgHeight == 0) imgHeight = y + 6;
-    }
-
+    const QSize sixelDims = inlineimage::sixelSize(payload, dataStart);
+    const int imgWidth = sixelDims.width();
+    const int imgHeight = sixelDims.height();
     if (imgWidth <= 0 || imgHeight <= 0 || imgWidth > MAX_IMAGE_DIM || imgHeight > MAX_IMAGE_DIM) return;
 
     // Budget check before allocating — Sixel is ARGB32 (4 bytes/pixel).
@@ -3735,116 +3651,16 @@ void TerminalGrid::handleDcs(const std::string &payload, bool truncated) {
         return;
     }
 
-    QImage image(imgWidth, imgHeight, QImage::Format_ARGB32);
-    image.fill(Qt::transparent);
-
-    // ANTS-4456 — whole-payload work budget. The repeat introducer `!`
-    // clamps its count per group, but nothing bounds the SUM across
-    // groups, and `$` rewinds x without advancing the band. So a
-    // repeat/`$` alternation keeps every write in bounds and scales the
-    // decode with payload length rather than image area, clearing the
-    // dimension cap and the image budget on the way. Bound the decode
-    // itself: a well-formed Sixel rescans a band once per palette entry,
-    // so one full-width pass per colour is generous headroom, with an
-    // absolute backstop so a max-size image cannot spend minutes here.
-    const size_t sixelBands = (static_cast<size_t>(imgHeight) + 5) / 6;
-    constexpr size_t kSixelColumnCeiling = 128 * kMiB;
-    const size_t maxColumnSteps =
-        std::min(static_cast<size_t>(imgWidth) * sixelBands * 256,
-                 kSixelColumnCeiling);
-    size_t columnSteps = 0;
-
-    // Second pass: render pixels
-    int x = 0, y = 0;
-    for (size_t i = dataStart; i < payload.size(); ++i) {
-        char ch = payload[i];
-        if (ch >= '?' && ch <= '~') {
-            int sixel = ch - '?';
-            // ANTS-5076 — one QRgb per sixel and a direct scanLine write;
-            // setPixelColor per pixel dominated a crafted image's decode.
-            const QRgb rgb = palette[currentColor].rgba();
-            if (x < imgWidth) {
-                for (int bit = 0; bit < 6; ++bit) {
-                    int py = y + bit;
-                    if ((sixel & (1 << bit)) && py < imgHeight)
-                        reinterpret_cast<QRgb *>(image.scanLine(py))[x] = rgb;
-                }
-            }
-            ++x;
-            if (++columnSteps > maxColumnSteps) {
-                writeInlineError(QStringLiteral(
-                    "[ants: sixel decode exceeded its work budget]"));
-                return;
-            }
-        } else if (ch == '$') {
-            x = 0;
-        } else if (ch == '-') {
-            x = 0;
-            y += 6;
-        } else if (ch == '!') {
-            // Repeat
-            int count = 0;
-            ++i;
-            while (i < payload.size() && payload[i] >= '0' && payload[i] <= '9') {
-                count = std::min(count * 10 + (payload[i] - '0'), MAX_IMAGE_DIM);
-                ++i;
-            }
-            if (i < payload.size() && payload[i] >= '?' && payload[i] <= '~') {
-                int sixel = payload[i] - '?';
-                const QRgb rgb = palette[currentColor].rgba();
-                if (columnSteps + static_cast<size_t>(count) > maxColumnSteps) {
-                    writeInlineError(QStringLiteral(
-                        "[ants: sixel decode exceeded its work budget]"));
-                    return;
-                }
-                // The budget charges the whole group (ANTS-4456 INV-4);
-                // only the columns inside the image are drawn (ANTS-5076).
-                columnSteps += static_cast<size_t>(count);
-                const int drawEnd = std::min(x + count, imgWidth);
-                for (int bit = 0; bit < 6; ++bit) {
-                    int py = y + bit;
-                    if (!(sixel & (1 << bit)) || py >= imgHeight) continue;
-                    auto *line = reinterpret_cast<QRgb *>(image.scanLine(py));
-                    for (int px = x; px < drawEnd; ++px) line[px] = rgb;
-                }
-                x += count;
-            }
-        } else if (ch == '#') {
-            // Color command: #idx or #idx;2;r;g;b
-            ++i;
-            int idx = 0;
-            while (i < payload.size() && payload[i] >= '0' && payload[i] <= '9') {
-                idx = std::min(idx * 10 + (payload[i] - '0'), 255);
-                ++i;
-            }
-            if (i < payload.size() && payload[i] == ';') {
-                // Color definition
-                ++i;
-                int colorParams[5] = {0, 0, 0, 0, 0};
-                int cp = 0;
-                while (i < payload.size() && cp < 5) {
-                    if (payload[i] >= '0' && payload[i] <= '9') {
-                        colorParams[cp] = std::min(colorParams[cp] * 10 + (payload[i] - '0'), 100);
-                    } else if (payload[i] == ';') {
-                        ++cp;
-                    } else {
-                        break;
-                    }
-                    ++i;
-                }
-                --i;
-                if (colorParams[0] == 2) {
-                    // RGB (0-100 percentage)
-                    int r = colorParams[1] * 255 / 100;
-                    int g = colorParams[2] * 255 / 100;
-                    int b = colorParams[3] * 255 / 100;
-                    palette[idx] = QColor(std::clamp(r, 0, 255),
-                                          std::clamp(g, 0, 255),
-                                          std::clamp(b, 0, 255));
-                }
-            }
-            currentColor = idx;
-        }
+    // ANTS-7329 — the parse worker usually rendered it already; the size
+    // check guards an image it rendered from other dimensions.
+    bool overWorkBudget = false;
+    QImage image = m_predecoded && m_predecoded->matches(payload) &&
+                           m_predecoded->image.size() == sixelDims
+        ? m_predecoded->image
+        : inlineimage::renderSixel(payload, dataStart, sixelDims, &overWorkBudget);
+    if (overWorkBudget) {
+        writeInlineError(QStringLiteral("[ants: sixel decode exceeded its work budget]"));
+        return;
     }
 
     // Place image at cursor position

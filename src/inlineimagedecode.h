@@ -4,9 +4,10 @@
 //
 // Decoding a large PNG or JPEG takes about 100 ms. TerminalGrid applies
 // parsed actions on the GUI thread, so it used to freeze the window for that
-// long per image. VtStream's parse worker now decodes iTerm2 (OSC 1337) and
-// Kitty PNG and raw-pixel (APC, f=100, 24, 32) images as it parses, and ships each decoded image
-// beside the batch. The grid uses it when it was decoded from exactly the
+// long per image. VtStream's parse worker now decodes iTerm2 (OSC 1337),
+// Kitty PNG and raw-pixel (APC, f=100, 24, 32) and Sixel (DCS) images as it
+// parses, and ships each decoded image beside the batch. The grid uses it
+// when it was decoded from exactly the
 // text the grid would have decoded, and otherwise decodes as before. The
 // synchronous path (tests, benches, session replay) attaches nothing.
 //
@@ -38,6 +39,17 @@ namespace inlineimage {
 
 // The decoded-dimension cap; TerminalGrid::MAX_IMAGE_DIM asserts it equals this.
 constexpr int kMaxImageDim = 4096;
+// The Sixel payload cap. The first pass walks every byte, so a 10 MiB
+// payload (the parser's DCS cap) would pin the thread for about 10 M steps.
+constexpr std::size_t kMaxSixelBytes = 4ULL * 1024ULL * 1024ULL;
+// The 16 ANSI colours (approximate xterm defaults). TerminalGrid's 256-colour
+// palette and a Sixel image's starting palette both open with them.
+inline constexpr QRgb kAnsi16[16] = {
+    0xff000000, 0xffcd0000, 0xff00cd00, 0xffcdcd00,
+    0xff0000ee, 0xffcd00cd, 0xff00cdcd, 0xffe5e5e5,
+    0xff7f7f7f, 0xffff0000, 0xff00ff00, 0xffffff00,
+    0xff5c5cff, 0xffff00ff, 0xff00ffff, 0xffffffff,
+};
 // OSC 1337 base64 cap, about 9 MiB decoded (ANTS-1829).
 constexpr std::size_t kMaxInlineImageB64Bytes = 12ULL * 1024ULL * 1024ULL;
 // Kitty base64 cap, about 10 MiB decoded.
@@ -59,6 +71,18 @@ QImage decodeBytes(const QByteArray &bytes, const char *format, int maxDim);
 // "PNG", "JPEG" or "GIF" when `bytes` opens with that format's signature,
 // else null.
 const char *sniffAllowedFormat(const QByteArray &bytes);
+
+// ANTS-7329 — Sixel (DCS `[0-9;]*q` …), shared by TerminalGrid and the
+// parse worker. The offset just past the introducer's `q`, or npos when
+// `payload` is not a Sixel image.
+std::size_t sixelDataStart(std::string_view payload);
+// The first pass: the image's size, each dimension clamped to kMaxImageDim.
+QSize sixelSize(std::string_view payload, std::size_t dataStart);
+// The second pass: the pixels, on a transparent ARGB32 image of `size`.
+// Null, with *overWorkBudget set, when the payload exceeds its work budget
+// (ANTS-4456).
+QImage renderSixel(std::string_view payload, std::size_t dataStart, QSize size,
+                   bool *overWorkBudget);
 
 // ANTS-7329 — Kitty raw pixels: f=24 (RGB) or f=32 (RGBA), tightly packed,
 // `width` × `height`. Null when a dimension is not in 1..kMaxImageDim or

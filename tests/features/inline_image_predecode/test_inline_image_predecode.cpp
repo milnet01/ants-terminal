@@ -197,3 +197,41 @@ TEST(InlineImagePredecode, GridIgnoresARawImageOfAnotherSizeOrFormat) {
     EXPECT_TRUE(applyWithLast(bytes, &wrongFormat)->inlineImages().empty())
         << "a raw image whose format is not f's must be ignored";
 }
+
+// A Sixel image two columns wide, six rows tall, in default colour 0.
+std::string sixelPayload() { return "q~~"; }
+std::string sixel() { return "\x1bP" + sixelPayload() + "\x1b\\"; }
+
+// INV-8 (ANTS-7329)
+TEST(InlineImagePredecode, RendersASixelImage) {
+    const auto results = predecode(sixel());
+    ASSERT_EQ(results.size(), 1u);
+    ASSERT_TRUE(results[0]);
+    EXPECT_EQ(results[0]->image.size(), QSize(2, 6));
+    EXPECT_EQ(results[0]->image.pixel(1, 5), inlineimage::kAnsi16[0]);
+    EXPECT_TRUE(results[0]->matches(sixelPayload()));
+}
+
+// INV-9 (ANTS-7329) — a green pre-rendered image shows the grid did not
+// render the black payload itself.
+TEST(InlineImagePredecode, GridPlacesAMatchingSixelImageOfItsSize) {
+    QImage green(2, 6, QImage::Format_ARGB32);
+    green.fill(qRgb(0, 200, 0));
+    const PredecodedImage pre = keyedTo(sixelPayload(), green);
+    const auto grid = applyWithLast(sixel(), &pre);
+    ASSERT_EQ(grid->inlineImages().size(), 1u);
+    EXPECT_EQ(grid->inlineImages().back().image.pixel(0, 0), qRgb(0, 200, 0))
+        << "the grid must use the matching pre-rendered Sixel image";
+}
+
+// INV-9 (ANTS-7329)
+TEST(InlineImagePredecode, GridRendersASixelWhenThePreRenderedSizeDiffers) {
+    QImage green(3, 6, QImage::Format_ARGB32);
+    green.fill(qRgb(0, 200, 0));
+    const PredecodedImage pre = keyedTo(sixelPayload(), green);
+    const auto grid = applyWithLast(sixel(), &pre);
+    ASSERT_EQ(grid->inlineImages().size(), 1u);
+    EXPECT_EQ(grid->inlineImages().back().image.size(), QSize(2, 6));
+    EXPECT_EQ(grid->inlineImages().back().image.pixel(1, 5), inlineimage::kAnsi16[0])
+        << "a pre-rendered image of another size must be ignored";
+}

@@ -33,10 +33,17 @@ decoded from exactly the base64 text the grid would decode.
 - **INV-7.** The grid uses a matching pre-decoded raw-pixel image only when
   its size is the command's `s` × `v` and its format is `f`'s; otherwise
   it decodes the payload itself.
+- **INV-8.** The predecoder renders a Sixel image (DCS `[0-9;]*q` …) with
+  the grid's own renderer, keyed to its DCS payload (ANTS-7329).
+- **INV-9.** The grid uses a matching pre-rendered Sixel image only when its
+  size is the one the grid's first pass measured; otherwise it renders the
+  payload itself. The grid's size, budget and work-budget checks apply
+  either way.
 
 ## Tests
 
 `test_inline_image_predecode.cpp`, one case per invariant (INV-4 has one
-case per protocol; INV-7 has one that places and one that ignores). Not covered: that `VtStream` fills `VtBatch::images` and
+case per protocol; INV-7 and INV-9 each have one that places and one that
+ignores). Not covered: that `VtStream` fills `VtBatch::images` and
 that `onVtBatch` passes them on. `VtStream` starts a real PTY and has no test
 feed, so that wiring is checked by building and by reading it.

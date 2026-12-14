@@ -183,6 +183,196 @@ void mergeContinuationKeys(KittyKeys &keys, const KittyKeys &firstChunk) {
     for (const auto &[key, value] : firstChunk) keys.emplace(key, value);
 }
 
+std::size_t sixelDataStart(std::string_view payload) {
+    // Only `[0-9;]*q` opens Sixel; any other DCS with a `q` in it (XTGETTCAP
+    // `+q`, DECRQSS `$q`) is not an image.
+    const std::size_t qpos = payload.find('q');
+    if (qpos == std::string_view::npos) return std::string_view::npos;
+    if (payload.find_first_not_of("0123456789;") != qpos) return std::string_view::npos;
+    return qpos + 1;
+}
+
+QSize sixelSize(std::string_view payload, std::size_t dataStart) {
+    int imgWidth = 0, imgHeight = 0;
+    {
+        int x = 0, y = 0, maxX = 0;
+        for (size_t i = dataStart; i < payload.size(); ++i) {
+            char ch = payload[i];
+            if (ch >= '?' && ch <= '~') {
+                ++x;
+                if (x > maxX) maxX = x;
+            } else if (ch == '$') {
+                x = 0;
+            } else if (ch == '-') {
+                x = 0;
+                y += 6;
+            } else if (ch == '!') {
+                // Repeat: !<count><char>
+                int count = 0;
+                ++i;
+                while (i < payload.size() && payload[i] >= '0' && payload[i] <= '9') {
+                    count = std::min(count * 10 + (payload[i] - '0'), kMaxImageDim);
+                    ++i;
+                }
+                if (i < payload.size() && payload[i] >= '?' && payload[i] <= '~') {
+                    x += count;
+                    if (x > maxX) maxX = x;
+                }
+            } else if (ch == '#') {
+                // Skip color command
+                ++i;
+                while (i < payload.size() && ((payload[i] >= '0' && payload[i] <= '9') || payload[i] == ';'))
+                    ++i;
+                --i;
+            } else if (ch == '"') {
+                // Raster attributes: "Pan;Pad;Ph;Pv
+                ++i;
+                int rasterParams[4] = {0, 0, 0, 0};
+                int rp = 0;
+                while (i < payload.size() && rp < 4) {
+                    if (payload[i] >= '0' && payload[i] <= '9') {
+                        rasterParams[rp] = std::min(rasterParams[rp] * 10 + (payload[i] - '0'), kMaxImageDim);
+                    } else if (payload[i] == ';') {
+                        ++rp;
+                    } else {
+                        break;
+                    }
+                    ++i;
+                }
+                --i;
+                if (rasterParams[2] > 0) maxX = rasterParams[2];
+                if (rasterParams[3] > 0) { y = 0; imgHeight = rasterParams[3]; }
+            }
+        }
+        imgWidth = maxX;
+        if (imgHeight == 0) imgHeight = y + 6;
+    }
+    return QSize(imgWidth, imgHeight);
+}
+
+QImage renderSixel(std::string_view payload, std::size_t dataStart, QSize size,
+                   bool *overWorkBudget) {
+    constexpr std::size_t kMiB = 1024 * 1024;
+    const int imgWidth = size.width();
+    const int imgHeight = size.height();
+    *overWorkBudget = false;
+    // Sixel color palette (up to 256 entries)
+    QRgb palette[256];
+    for (int i = 0; i < 16; ++i) palette[i] = kAnsi16[i];
+    for (int i = 16; i < 256; ++i) palette[i] = qRgb(0, 0, 0);
+    int currentColor = 0;
+
+    QImage image(imgWidth, imgHeight, QImage::Format_ARGB32);
+    image.fill(Qt::transparent);
+
+    // ANTS-4456 — whole-payload work budget. The repeat introducer `!`
+    // clamps its count per group, but nothing bounds the SUM across
+    // groups, and `$` rewinds x without advancing the band. So a
+    // repeat/`$` alternation keeps every write in bounds and scales the
+    // decode with payload length rather than image area, clearing the
+    // dimension cap and the image budget on the way. Bound the decode
+    // itself: a well-formed Sixel rescans a band once per palette entry,
+    // so one full-width pass per colour is generous headroom, with an
+    // absolute backstop so a max-size image cannot spend minutes here.
+    const size_t sixelBands = (static_cast<size_t>(imgHeight) + 5) / 6;
+    constexpr size_t kSixelColumnCeiling = 128 * kMiB;
+    const size_t maxColumnSteps =
+        std::min(static_cast<size_t>(imgWidth) * sixelBands * 256,
+                 kSixelColumnCeiling);
+    size_t columnSteps = 0;
+
+    // Second pass: render pixels
+    int x = 0, y = 0;
+    for (size_t i = dataStart; i < payload.size(); ++i) {
+        char ch = payload[i];
+        if (ch >= '?' && ch <= '~') {
+            int sixel = ch - '?';
+            // ANTS-5076 — one QRgb per sixel and a direct scanLine write;
+            // setPixelColor per pixel dominated a crafted image's decode.
+            const QRgb rgb = palette[currentColor];
+            if (x < imgWidth) {
+                for (int bit = 0; bit < 6; ++bit) {
+                    int py = y + bit;
+                    if ((sixel & (1 << bit)) && py < imgHeight)
+                        reinterpret_cast<QRgb *>(image.scanLine(py))[x] = rgb;
+                }
+            }
+            ++x;
+            if (++columnSteps > maxColumnSteps) {
+                *overWorkBudget = true;
+                return QImage();
+            }
+        } else if (ch == '$') {
+            x = 0;
+        } else if (ch == '-') {
+            x = 0;
+            y += 6;
+        } else if (ch == '!') {
+            // Repeat
+            int count = 0;
+            ++i;
+            while (i < payload.size() && payload[i] >= '0' && payload[i] <= '9') {
+                count = std::min(count * 10 + (payload[i] - '0'), kMaxImageDim);
+                ++i;
+            }
+            if (i < payload.size() && payload[i] >= '?' && payload[i] <= '~') {
+                int sixel = payload[i] - '?';
+                const QRgb rgb = palette[currentColor];
+                if (columnSteps + static_cast<size_t>(count) > maxColumnSteps) {
+                    *overWorkBudget = true;
+                return QImage();
+                }
+                // The budget charges the whole group (ANTS-4456 INV-4);
+                // only the columns inside the image are drawn (ANTS-5076).
+                columnSteps += static_cast<size_t>(count);
+                const int drawEnd = std::min(x + count, imgWidth);
+                for (int bit = 0; bit < 6; ++bit) {
+                    int py = y + bit;
+                    if (!(sixel & (1 << bit)) || py >= imgHeight) continue;
+                    auto *line = reinterpret_cast<QRgb *>(image.scanLine(py));
+                    for (int px = x; px < drawEnd; ++px) line[px] = rgb;
+                }
+                x += count;
+            }
+        } else if (ch == '#') {
+            // Color command: #idx or #idx;2;r;g;b
+            ++i;
+            int idx = 0;
+            while (i < payload.size() && payload[i] >= '0' && payload[i] <= '9') {
+                idx = std::min(idx * 10 + (payload[i] - '0'), 255);
+                ++i;
+            }
+            if (i < payload.size() && payload[i] == ';') {
+                // Color definition
+                ++i;
+                int colorParams[5] = {0, 0, 0, 0, 0};
+                int cp = 0;
+                while (i < payload.size() && cp < 5) {
+                    if (payload[i] >= '0' && payload[i] <= '9') {
+                        colorParams[cp] = std::min(colorParams[cp] * 10 + (payload[i] - '0'), 100);
+                    } else if (payload[i] == ';') {
+                        ++cp;
+                    } else {
+                        break;
+                    }
+                    ++i;
+                }
+                --i;
+                if (colorParams[0] == 2) {
+                    // RGB (0-100 percentage)
+                    int r = colorParams[1] * 255 / 100;
+                    int g = colorParams[2] * 255 / 100;
+                    int b = colorParams[3] * 255 / 100;
+                    palette[idx] = qRgb(std::clamp(r, 0, 255), std::clamp(g, 0, 255),
+                                        std::clamp(b, 0, 255));
+                }
+            }
+            currentColor = idx;
+        }
+    }
+    return image;
+}
+
 QImage decodeKittyRaw(const QByteArray &bytes, int format, int width, int height) {
     if (width <= 0 || height <= 0 || width > kMaxImageDim || height > kMaxImageDim)
         return QImage();
@@ -211,6 +401,18 @@ std::shared_ptr<const PredecodedImage> Predecoder::onAction(const VtAction &acti
     if (action.type == VtAction::ApcEnd) {
         if (action.truncated) return nullptr;  // the grid refuses it outright
         return onApc(action.payload);
+    }
+    if (action.type == VtAction::DcsEnd) {  // ANTS-7329 — Sixel
+        if (action.truncated || action.payload.size() > kMaxSixelBytes) return nullptr;
+        const std::size_t start = sixelDataStart(action.payload);
+        if (start == std::string_view::npos) return nullptr;
+        const QSize size = sixelSize(action.payload, start);
+        if (size.width() <= 0 || size.height() <= 0 ||
+            size.width() > kMaxImageDim || size.height() > kMaxImageDim)
+            return nullptr;
+        bool overWorkBudget = false;
+        return predecoded(action.payload,
+                          renderSixel(action.payload, start, size, &overWorkBudget));
     }
     return nullptr;
 }
