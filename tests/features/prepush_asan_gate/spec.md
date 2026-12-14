@@ -166,6 +166,21 @@ had no record and ran the leg every time. Not covered: a text file under an
 uncounted folder that a compiled test parses takes the leg's skip, and only
 the Release leg reads it.
 
+**INV-16 (ANTS-7932, ANTS-7933)** — `tools/asan-nightly.sh` waits for the
+machine-wide build lock (`tools/build-lock.sh`) before it takes
+`build-asan/.ants-build.lock`. While it waits, the tree lock is free, the
+tree carries no interrupted marker, and nothing is built; once the build
+lock is free, it builds. Red before the fix, which took the tree lock and
+wrote the marker first.
+
+**INV-17 (ANTS-7932)** — the gate's sanitizer leg writes the interrupted
+marker only once no other build holds the build lock. The case has the stub
+`cmake` start a second build lock holder as the Release build ends; that
+holder records whether `build-asan` was marked while it held the lock. Red
+before the fix, which marked the tree and then waited inside the runner.
+Not covered: a build that takes the lock between that wait and the runner's
+build step still finds the tree marked.
+
 The suite exits 77 (skipped) when python3 or PyYAML is missing, because the
 hook itself refuses without them.
 

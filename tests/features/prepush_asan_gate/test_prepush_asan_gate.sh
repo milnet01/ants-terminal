@@ -40,6 +40,15 @@ EOF
 cat > "$tmp/bin/cmake" <<'EOF'
 #!/bin/bash
 echo "cmake $*" >> "$CMAKE_CALL_LOG"
+# INV-17: as the Release build ends, another build takes the build lock for
+# 1.5 s and records whether build-asan was marked meanwhile. It runs without
+# the lock descriptor this build holds, so it waits for this build to end.
+if [[ -n "${STUB_LOCK_REPORT:-}" && "$*" == "--build build --parallel" ]]; then
+    bash -c 'exec 7>>"$1"; flock 7; touch "$3.held"; sleep 1.5
+             [[ -e "$2" ]] && echo marked > "$3"; true' \
+        _ "$ANTS_BUILD_LOCK" "$STUB_MARKER" "$STUB_LOCK_REPORT" \
+        </dev/null >/dev/null 2>&1 9>&- &
+fi
 exit 0
 EOF
 cat > "$tmp/bin/ninja" <<'EOF'
@@ -319,6 +328,37 @@ run_nightly
 kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
 check "a held tree: exit 0 and nothing built" \
       "$([[ $rc -eq 0 && -z "$calls" ]] && echo 0 || echo 1)"
+
+echo "INV-16 — asan-nightly waits for the build lock before it takes the tree (ANTS-7932, ANTS-7933)"
+marker="$repo/build-asan/.ants-prepush-interrupted"
+rm -f "$marker"
+bash -c 'exec 7>>"$1"; flock 7; exec sleep 60' _ "$ANTS_BUILD_LOCK" &
+holder=$!
+for _ in $(seq 50); do flock -n "$ANTS_BUILD_LOCK" true 2>/dev/null || break; sleep 0.1; done
+: > "$tmp/cmake-calls"
+PATH="$tmp/bin:$PATH" CMAKE_CALL_LOG="$tmp/cmake-calls" ANTS_ASAN_DIR="$repo/build-asan" \
+    bash "$nightly" </dev/null > "$tmp/nightly.out" 2>&1 &
+waiter=$!
+sleep 1
+check "while it waits, the tree is free for the push gate" \
+      "$(flock -n "$repo/build-asan/.ants-build.lock" true && echo 0 || echo 1)"
+check "and the tree carries no interrupted marker" "$([[ ! -e "$marker" ]] && echo 0 || echo 1)"
+check "and nothing is built" "$([[ ! -s "$tmp/cmake-calls" ]] && echo 0 || echo 1)"
+kill "$holder"; wait "$holder" 2>/dev/null
+wait "$waiter"; rc=$?
+check "once the lock is free it builds the tree (exit $rc)" \
+      "$([[ $rc -eq 0 ]] && grep -qx "cmake --build $repo/build-asan" "$tmp/cmake-calls" && echo 0 || echo 1)"
+
+echo "INV-17 — the gate's sanitizer leg marks the tree only once no other build holds the lock (ANTS-7932)"
+rm -f "$marker" "$tmp/lock-report" "$tmp/lock-report.held"
+STUB_LOCK_REPORT="$tmp/lock-report" STUB_MARKER="$marker" run_hook 3
+for _ in $(seq 50); do flock -n "$ANTS_BUILD_LOCK" true 2>/dev/null && break; sleep 0.1; done
+check "another build held the lock while the gate went on" \
+      "$([[ -e "$tmp/lock-report.held" ]] && echo 0 || echo 1)"
+check "the tree was not marked while the gate waited for it" \
+      "$([[ ! -e "$tmp/lock-report" ]] && echo 0 || echo 1)"
+check "the leg then ran (exit $rc)" \
+      "$([[ $rc -eq 0 ]] && grep -q -- '--build build-asan' <<<"$calls" && echo 0 || echo 1)"
 
 echo "INV-13 — a tree the last green sanitized run already covers is not run again (ANTS-6839)"
 # The cases above ran with the fixture's files untracked. These need a clean

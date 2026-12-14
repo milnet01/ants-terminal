@@ -18,7 +18,8 @@
 #                                    missed run happens after the next boot)
 #   tools/asan-nightly.sh --remove   remove that timer
 #
-# Exit: 0 built, skipped or (un)installed; 1 build failed; 143 interrupted.
+# Exit: 0 built, skipped or (un)installed; 1 build failed; 4 the build lock
+# could not be opened; 143 interrupted.
 set -uo pipefail
 repo_root="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 asan_dir="${ANTS_ASAN_DIR:-$repo_root/build-asan}"
@@ -67,8 +68,16 @@ if [[ ! -f "$asan_dir/CMakeCache.txt" ]]; then
     exit 0
 fi
 
-exec 9>"$asan_dir/.ants-build.lock"
-if ! flock -n 9; then
+# Wait for the machine-wide build lock (ANTS-4906) first, holding it from
+# here on: a queued nightly then neither holds the tree from the push gate
+# (ANTS-7933) nor leaves it marked if it is stopped while it waits
+# (ANTS-7932). build-lock.sh holds the lock on fd 9, so the tree uses fd 8.
+if [[ -z "${ANTS_ASAN_NIGHTLY_LOCKED:-}" ]]; then
+    ANTS_ASAN_NIGHTLY_LOCKED=1 exec "$repo_root/tools/build-lock.sh" "$0"
+fi
+
+exec 8>"$asan_dir/.ants-build.lock"
+if ! flock -n 8; then
     echo "asan-nightly: $asan_dir is being built by something else — skipped."
     exit 0
 fi
@@ -81,10 +90,7 @@ fi
 
 # shellcheck source=tools/build-marker-lib.sh
 . "$repo_root/tools/build-marker-lib.sh"
-# The build waits for the machine-wide build lock (ANTS-4906), so it never
-# runs beside a session's build.
-if ! marked_build "$asan_marker" asan-nightly \
-        "$repo_root/tools/build-lock.sh" cmake --build "$asan_dir" "${clean[@]}"; then
+if ! marked_build "$asan_marker" asan-nightly cmake --build "$asan_dir" "${clean[@]}"; then
     echo "asan-nightly: the build failed; the push gate will report it." >&2
     exit 1
 fi

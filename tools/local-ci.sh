@@ -443,6 +443,11 @@ else
         # against a scratch repo that lacks this library.
         # shellcheck source=tools/build-marker-lib.sh
         . "$(dirname "${BASH_SOURCE[0]}")/build-marker-lib.sh"
+        # Wait out another machine's build before marking the tree, so a kill
+        # during that wait leaves no marker (ANTS-7932). The runner takes the
+        # lock again for the build step; a build that starts in between still
+        # makes it wait with the tree marked.
+        "$(dirname "${BASH_SOURCE[0]}")/build-lock.sh" true
         if ! marked_build "$asan_marker" pre-push \
                 env ANTS_PUSH_GATE=1 python3 "$runner" run build-asan; then
             echo >&2
