@@ -3,7 +3,8 @@
 ## Contract
 
 Inside `SessionManager::restore`, the cell-decoding helper
-(`readCell`) MUST return false on stream-status failure, and every
+(`readCells`, which reads a line's cells as one raw block) MUST return
+false on a short read or stream-status failure, and every
 caller MUST short-circuit the surrounding loop on that false. The
 combining-character helper MUST check status after each codepoint
 read.
@@ -35,15 +36,15 @@ treatment.
 
 ## Invariants
 
-**INV-1 — `readCell` returns bool.** Source-grep against
-`src/sessionmanager.cpp`: the lambda definition for `readCell` MUST
+**INV-1 — `readCells` returns bool.** Source-grep against
+`src/sessionmanager.cpp`: the lambda definition for `readCells` MUST
 declare a return type of `-> bool` and contain at least one
 `return false` (status check) and a final `return true`.
 
-**INV-2 — Every `readCell` call site checks the result.**
-Source-grep: every `readCell(...)` invocation in `restore` MUST be
-guarded by `if (!readCell(...))` returning false from the surrounding
-function. Bare `readCell(x);` statements (return-value discarded) are
+**INV-2 — Every `readCells` call site checks the result.**
+Source-grep: every `readCells(...)` invocation in `restore` MUST be
+guarded by `if (!readCells(...))` returning false from the surrounding
+function. Bare `readCells(x);` statements (return-value discarded) are
 not allowed — they're the pre-fix shape that led to silent corruption.
 Every saved line is read through one `readLine` lambda, and each
 `readLine(...)` call — at least one for scrollback and one for the
@@ -58,16 +59,15 @@ default-constructed `0` codepoints into the combining map.
 ## Scope
 
 ### In scope
-- `readCell` lambda return type + status check.
+- `readCells` lambda return type + status check.
 - Every saved-cell category: scrollback cells, screen cells in range,
   screen cells skipped on width shrink, and screen rows skipped on
-  height shrink. All four go through `readLine`, and so `readCell`.
+  height shrink. All four go through `readLine`, and so `readCells`.
 - Inner codepoint read in `readCombining`.
 
 ### Out of scope
-- Per-field status checks inside `readCell`. The aggregate
-  post-`flags` check catches all four-field truncation cases; finer
-  granularity adds noise without eliminating a class of bug.
+- Per-field status checks inside `readCells`. The one block read
+  either delivers every byte of the line's cells or fails.
 - The outer `cellCount` / `wrapped` / `combCount` reads. Those
   already had status checks and continue to.
 
@@ -79,3 +79,5 @@ default-constructed `0` codepoints into the combining map.
 - **0.7.30 (this fix):** `readCell` returns bool, every caller
   short-circuits, `readCombining` inner loop checks status per
   codepoint.
+- **ANTS-7323:** the per-cell `readCell` became `readCells`, one raw
+  read per line; the on-disk bytes are unchanged.

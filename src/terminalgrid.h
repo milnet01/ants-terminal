@@ -60,7 +60,10 @@ public:
         return isValid() ? QColor::fromRgba(m_rgba) : QColor();
     }
     bool isValid() const { return m_rgba != kUnset; }
-    QRgb rgba() const { return QColor(*this).rgba(); }
+    // A valid colour's QColor round trip returns m_rgba exactly (8-bit channels
+    // scale by 257 and back), so skip it: the session save calls this twice
+    // per cell (ANTS-7323).
+    QRgb rgba() const { return isValid() ? m_rgba : QColor().rgba(); }
     friend bool operator==(CellColor a, CellColor b) { return a.m_rgba == b.m_rgba; }
     friend bool operator!=(CellColor a, CellColor b) { return a.m_rgba != b.m_rgba; }
     // Exact matches for a QColor operand, so older compilers do not find

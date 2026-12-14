@@ -32,6 +32,12 @@ then the post-rename `setOwnerOnlyPerms(path)`, then `fsyncParentDir`.
 `MainWindow::saveAllSessions`: a forced save, and a tab whose async save
 overshot, go through `SessionManager::saveSession`.
 
+**INV-8 — the stream keeps the field-by-field layout.** The uncompressed
+stream inside a `SessionManager::serialize` blob equals the same grid
+written one field at a time with `QDataStream` (Qt 6.0 format). So older
+files restore, and older builds read new ones. Restoring that blob and
+serializing again gives the same blob.
+
 ## Rationale
 
 ANTS-5131. Measured on `tests/perf/bench_session_save`, compression was
@@ -49,3 +55,5 @@ on 2026-09-14.
 ## Regression history
 
 - **ANTS-5131:** the save compressed, hashed and wrote on the GUI thread.
+- **ANTS-7323:** the grid walk wrote each cell with four stream calls; a
+  line's cells now go out as one block (INV-8 holds the bytes).

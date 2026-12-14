@@ -16,6 +16,7 @@
 #include <QThreadPool>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QtEndian>
 
 #include <algorithm>
 
@@ -42,13 +43,13 @@ QString SessionManager::sessionPath(const QString &tabId) {
 }
 
 // One cell on disk: codepoint, fg, bg, then a flags byte. restore()'s
-// readCell lambda reads the same order and bits, and firstLineWithin()
+// readCells lambda reads the same order and bits, and firstLineWithin()
 // sizes the stream with kCellBytes.
 constexpr qint64 kCellBytes = sizeof(uint32_t) + 2 * sizeof(QRgb) + sizeof(uint8_t);
-static void writeCell(QDataStream &out, const Cell &c) {
-    out << c.codepoint;
-    out << c.attrs.fg.rgba();
-    out << c.attrs.bg.rgba();
+// ANTS-7323 — a line's cells go to the stream as one raw block, encoded here
+// in the big-endian layout QDataStream used per field, so the bytes on disk
+// are unchanged and the per-cell stream calls are gone.
+static uint8_t cellFlags(const Cell &c) {
     uint8_t flags = 0;
     if (c.attrs.bold) flags |= 0x01;
     if (c.attrs.italic) flags |= 0x02;
@@ -58,7 +59,22 @@ static void writeCell(QDataStream &out, const Cell &c) {
     if (c.attrs.strikethrough) flags |= 0x20;
     if (c.isWideChar) flags |= 0x40;
     if (c.isWideCont) flags |= 0x80;
-    out << flags;
+    return flags;
+}
+
+template <typename Cells>
+static void writeCells(QDataStream &out, QByteArray &scratch, int count, Cells cellAt) {
+    scratch.resize(qsizetype(count) * kCellBytes);
+    char *p = scratch.data();
+    for (int i = 0; i < count; ++i) {
+        const Cell &c = cellAt(i);
+        qToBigEndian<uint32_t>(c.codepoint, p);
+        qToBigEndian<uint32_t>(c.attrs.fg.rgba(), p + 4);
+        qToBigEndian<uint32_t>(c.attrs.bg.rgba(), p + 8);
+        p[12] = static_cast<char>(cellFlags(c));
+        p += kCellBytes;
+    }
+    out.writeRawData(scratch.constData(), int(scratch.size()));
 }
 
 // One line's combining table: entry count, then each column and its marks.
@@ -87,6 +103,8 @@ QByteArray SessionManager::serializeStream(const TerminalGrid *grid,
     out << static_cast<int32_t>(grid->cursorRow());
     out << static_cast<int32_t>(grid->cursorCol());
 
+    QByteArray scratch;  // one line's cells, reused (ANTS-7323)
+
     // Scrollback lines
     int sbSize = grid->scrollbackSize();
     out << static_cast<int32_t>(sbSize - firstLine);
@@ -97,7 +115,7 @@ QByteArray SessionManager::serializeStream(const TerminalGrid *grid,
         out << static_cast<int32_t>(cells.size());
         out << wrapped;
 
-        for (const auto &c : cells) writeCell(out, c);
+        writeCells(out, scratch, int(cells.size()), [&cells](int k) -> const Cell & { return cells[k]; });
         writeCombining(out, grid->scrollbackCombining(i));
     }
 
@@ -107,8 +125,7 @@ QByteArray SessionManager::serializeStream(const TerminalGrid *grid,
     for (int row = 0; row < screenRows; ++row) {
         int colCount = grid->cols();
         out << static_cast<int32_t>(colCount);
-        for (int col = 0; col < colCount; ++col)
-            writeCell(out, grid->cellAt(row, col));
+        writeCells(out, scratch, colCount, [grid, row](int col) -> const Cell & { return grid->cellAt(row, col); });
         writeCombining(out, grid->screenCombining(row));
     }
 
@@ -132,7 +149,7 @@ int SessionManager::firstLineWithin(const TerminalGrid *grid,
     // is exact (int32 cell count, bool wrapped, kCellBytes per cell, int32
     // combining count, 8 + 4n per combining entry), so the newest scrollback
     // lines that fit the uncompressed cap are kept and the oldest are left
-    // out first. The sizes follow serializeStream(), writeCell() and
+    // out first. The sizes follow serializeStream(), writeCells() and
     // writeCombining(); a change to any of them changes these.
     const int sbSize = grid->scrollbackSize();
     auto combiningBytes = [](const CombiningMap::Map &combining) {
@@ -367,18 +384,14 @@ bool SessionManager::restore(TerminalGrid *grid, const QByteArray &input,
     // only once the whole stream has been read. Resizing up front left a
     // refused stream's tab part-restored.
 
-    // Read a cell from the stream — writeCell()'s other half, same order and
-    // flag bits. Returns false if the stream went bad
-    // mid-cell — refusing to commit half-decoded codepoints/colors/flags
-    // to the grid. Pre-fix, a truncated stream silently wrote
-    // uninitialized fg/bg/flags into Cell.
-    auto readCell = [&in](Cell &c) -> bool {
-        QRgb fg, bg;
-        uint8_t flags;
-        in >> c.codepoint >> fg >> bg >> flags;
-        if (in.status() != QDataStream::Ok) return false;
-        c.attrs.fg = QColor::fromRgba(fg);
-        c.attrs.bg = QColor::fromRgba(bg);
+    // Decode one cell from writeCells()' block — same order and flag bits.
+    // ANTS-7323 — a line's cells arrive as one raw read, so a truncated stream
+    // fails that read and nothing half-decoded reaches the grid.
+    auto decodeCell = [](const char *p, Cell &c) {
+        c.codepoint = qFromBigEndian<uint32_t>(p);
+        c.attrs.fg = QColor::fromRgba(qFromBigEndian<uint32_t>(p + 4));
+        c.attrs.bg = QColor::fromRgba(qFromBigEndian<uint32_t>(p + 8));
+        const auto flags = static_cast<uint8_t>(p[12]);
         c.attrs.bold = flags & 0x01;
         c.attrs.italic = flags & 0x02;
         c.attrs.underline = flags & 0x04;
@@ -387,6 +400,16 @@ bool SessionManager::restore(TerminalGrid *grid, const QByteArray &input,
         c.attrs.strikethrough = flags & 0x20;
         c.isWideChar = flags & 0x40;
         c.isWideCont = flags & 0x80;
+    };
+    QByteArray cellBlock;
+    auto readCells = [&in, &cellBlock, &decodeCell](std::vector<Cell> &cells, int32_t count) -> bool {
+        const qsizetype blockBytes = qsizetype(count) * kCellBytes;
+        cellBlock.resize(blockBytes);
+        if (in.readRawData(cellBlock.data(), int(blockBytes)) != blockBytes ||
+            in.status() != QDataStream::Ok) return false;
+        cells.resize(count);
+        for (int k = 0; k < count; ++k)
+            decodeCell(cellBlock.constData() + k * kCellBytes, cells[k]);
         return true;
     };
 
@@ -422,10 +445,7 @@ bool SessionManager::restore(TerminalGrid *grid, const QByteArray &input,
         in >> cellCount;
         if (hasWrapped) in >> line.softWrapped;
         if (in.status() != QDataStream::Ok || cellCount < 0 || cellCount > kMaxRestoreLineCells) return false;
-        line.cells.resize(cellCount);
-        for (Cell &c : line.cells) {
-            if (!readCell(c)) return false;
-        }
+        if (!readCells(line.cells, cellCount)) return false;
         if (cellCount > keepCols) line.cells.resize(keepCols);
         CombiningMap::Map comb;  // ANTS-6395 — an empty table stays unallocated.
         if (!readCombining(comb)) return false;
@@ -443,6 +463,9 @@ bool SessionManager::restore(TerminalGrid *grid, const QByteArray &input,
     if (in.status() != QDataStream::Ok || sbSize < 0 || sbSize > kMaxRestoreScrollbackLines) return false;
 
     std::vector<TermLine> scrollback;
+    // ANTS-7323 — a scrollback line takes at least 9 stream bytes (cell count,
+    // wrapped flag, combining count), which bounds the reserve for a lying count.
+    scrollback.reserve(std::min<qint64>(sbSize, (raw.size() - in.device()->pos()) / 9));
     for (int i = 0; i < sbSize; ++i) {
         TermLine line;
         if (!readLine(line, /*hasWrapped=*/true, kMaxRestoreLineCells)) return false;

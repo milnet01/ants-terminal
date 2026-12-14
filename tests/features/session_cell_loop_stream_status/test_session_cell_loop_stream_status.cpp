@@ -1,5 +1,5 @@
 // Cell-decoding stream-status checks — source-grep regression test.
-// See spec.md. Fails non-zero if readCell loses its bool return,
+// See spec.md. Fails non-zero if readCells loses its bool return,
 // any call site stops short-circuiting, or the combining-codepoint
 // loop drops its status check.
 
@@ -79,18 +79,18 @@ static int runMain() {
         return 1;
     }
 
-    // INV-1 — readCell lambda returns bool.
-    // Match `auto readCell = [&in](Cell &c) -> bool {`.
+    // INV-1 — readCells lambda returns bool (ANTS-7323: one raw read per line).
+    // Match `auto readCells = [...](std::vector<Cell> &cells, int32_t count) -> bool {`.
     std::regex readCellDecl(
-        R"(auto\s+readCell\s*=\s*\[[^\]]*\]\s*\([^)]*\)\s*->\s*bool\s*\{)");
+        R"(auto\s+readCells\s*=\s*\[[^\]]*\]\s*\([^)]*\)\s*->\s*bool\s*\{)");
     if (!std::regex_search(resBody, readCellDecl))
-        fail("INV-1: readCell lambda is not declared `-> bool`. Without "
+        fail("INV-1: readCells lambda is not declared `-> bool`. Without "
              "a bool return, callers can't tell when the stream went bad "
              "mid-cell, and uninitialized fg/bg/flags flow into the grid.");
 
     // The body must include at least one `return false` (status check)
     // and a final `return true`. Locate the body via a coarse extract:
-    // find `auto readCell` then the matching closing brace.
+    // find `auto readCells` then the matching closing brace.
     std::smatch rcm;
     if (std::regex_search(resBody, rcm, readCellDecl)) {
         const size_t open = rcm.position(0) + rcm.length(0);
@@ -105,18 +105,18 @@ static int runMain() {
         }
         const std::string lambdaBody = resBody.substr(open, j - open - 1);
         if (lambdaBody.find("in.status()") == std::string::npos)
-            fail("INV-1: readCell body does not check in.status() — the "
+            fail("INV-1: readCells body does not check in.status() — the "
                  "bool return is decoration without a real failure path.");
         if (lambdaBody.find("return false") == std::string::npos)
-            fail("INV-1: readCell body has no `return false` path. The "
+            fail("INV-1: readCells body has no `return false` path. The "
                  "status check must short-circuit the lambda.");
         if (lambdaBody.find("return true") == std::string::npos)
-            fail("INV-1: readCell body has no `return true` path. Without "
+            fail("INV-1: readCells body has no `return true` path. Without "
                  "an explicit success return, the lambda relies on falling "
                  "off the end — which is undefined for non-void lambdas.");
     }
 
-    // INV-2 — every readCell call, and every readLine call (the one line
+    // INV-2 — every readCells call, and every readLine call (the one line
     // reader every saved line goes through), is `if (!name(...))`.
     // `\bname\s*\(` skips the lambda declarations (`name = [`).
     auto countMatches = [&](const char *pattern) {
@@ -127,7 +127,7 @@ static int runMain() {
     };
     struct GuardedCall { const char *name, *any, *guard; int minCalls; };
     const GuardedCall calls[] = {
-        {"readCell", R"(\breadCell\s*\()", R"(if\s*\(\s*!\s*readCell\s*\()", 1},
+        {"readCells", R"(\breadCells\s*\()", R"(if\s*\(\s*!\s*readCells\s*\()", 1},
         // Scrollback lines, then screen lines (rows past the grid included).
         {"readLine", R"(\breadLine\s*\()", R"(if\s*\(\s*!\s*readLine\s*\()", 2},
     };
@@ -187,7 +187,7 @@ static int runMain() {
             failures);
         return 1;
     }
-    std::printf("OK: readCell + readCombining short-circuit on bad status\n");
+    std::printf("OK: readCells + readCombining short-circuit on bad status\n");
     return 0;
 }
 

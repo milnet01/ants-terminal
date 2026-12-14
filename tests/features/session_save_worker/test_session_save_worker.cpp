@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <QByteArray>
+#include <QDataStream>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -209,4 +210,74 @@ TEST(SessionSaveWorker, Inv7ForcedSaveStaysSynchronous) {
     ASSERT_GE(branch, 0) << "the forced save no longer picks the synchronous path";
     EXPECT_LT(branch, sync);
     EXPECT_LT(sync, async);
+}
+
+// ANTS-7323 — serializeStream writes a line's cells as one raw block. The
+// bytes must equal the field-by-field QDataStream layout every saved file
+// already uses, so old files restore and older builds read new ones.
+namespace {
+void refCell(QDataStream &out, const Cell &c) {
+    uint8_t flags = 0;
+    if (c.attrs.bold) flags |= 0x01;
+    if (c.attrs.italic) flags |= 0x02;
+    if (c.attrs.underline) flags |= 0x04;
+    if (c.attrs.inverse) flags |= 0x08;
+    if (c.attrs.dim) flags |= 0x10;
+    if (c.attrs.strikethrough) flags |= 0x20;
+    if (c.isWideChar) flags |= 0x40;
+    if (c.isWideCont) flags |= 0x80;
+    out << c.codepoint << c.attrs.fg.rgba() << c.attrs.bg.rgba() << flags;
+}
+void refCombining(QDataStream &out, const CombiningMap::Map &m) {
+    out << static_cast<int32_t>(m.size());
+    for (const auto &[col, cps] : m) {
+        out << static_cast<int32_t>(col) << static_cast<int32_t>(cps.size());
+        for (uint32_t cp : cps) out << cp;
+    }
+}
+}  // namespace
+
+TEST(SessionSaveWorker, Inv8StreamBytesKeepTheFieldLayout) {
+    TerminalGrid grid(6, 20);
+    grid.setMaxScrollback(100);
+    feed(grid, "\x1b]0;title\x07\x1b[1;31mred\x1b[0m \x1b[3;4;7;2;9;42mall\x1b[0m "
+               "\xe4\xb8\xad wide e\xcc\x81 mark\r\n"
+               + numberedLines("line", 12)
+               + "a long line that wraps past twenty columns\r\nlast");
+    ASSERT_GT(grid.scrollbackSize(), 5);
+
+    const QByteArray blob = SessionManager::serialize(&grid, QStringLiteral("/cwd"),
+                                                      QStringLiteral("pin"));
+    constexpr int kEnvelopeHeader = 4 + 4 + 32 + 4;  // sessionmanager.h ENVELOPE_HEADER_SIZE
+    ASSERT_GT(blob.size(), kEnvelopeHeader);
+    const QByteArray stream = qUncompress(blob.mid(kEnvelopeHeader));
+
+    QByteArray ref;
+    QDataStream out(&ref, QIODevice::WriteOnly);
+    out.setVersion(QDataStream::Qt_6_0);
+    out << uint32_t(0x414E5453) << uint32_t(3);  // MAGIC, VERSION
+    out << int32_t(grid.rows()) << int32_t(grid.cols())
+        << int32_t(grid.cursorRow()) << int32_t(grid.cursorCol());
+    out << int32_t(grid.scrollbackSize());
+    for (int i = 0; i < grid.scrollbackSize(); ++i) {
+        const auto &cells = grid.scrollbackLine(i);
+        out << int32_t(cells.size()) << grid.scrollbackLineWrapped(i);
+        for (const Cell &c : cells) refCell(out, c);
+        refCombining(out, grid.scrollbackCombining(i));
+    }
+    out << int32_t(grid.rows());
+    for (int r = 0; r < grid.rows(); ++r) {
+        out << int32_t(grid.cols());
+        for (int c = 0; c < grid.cols(); ++c) refCell(out, grid.cellAt(r, c));
+        refCombining(out, grid.screenCombining(r));
+    }
+    out << grid.windowTitle() << QStringLiteral("/cwd") << QStringLiteral("pin");
+
+    EXPECT_EQ(stream.size(), ref.size());
+    EXPECT_TRUE(stream == ref) << "the stream left the field-by-field layout";
+
+    TerminalGrid back(6, 20);
+    back.setMaxScrollback(100);
+    ASSERT_TRUE(SessionManager::restore(&back, blob));
+    EXPECT_TRUE(SessionManager::serialize(&back, QStringLiteral("/cwd"), QStringLiteral("pin")) == blob);
 }
