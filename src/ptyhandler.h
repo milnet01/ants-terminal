@@ -14,6 +14,11 @@ public:
     // Cap on the EAGAIN write queue. Public so VtStream caps what queues
     // behind a stalled paste at the same size (ANTS-5415).
     static constexpr qsizetype MAX_PENDING_WRITE_BYTES = 4 * 1024 * 1024;
+    // ANTS-7328 — the most one read wake drains, plus the read that crosses
+    // it, before it returns to the event loop, so a keystroke queued behind
+    // a flood is written promptly. The read notifier is level-triggered, so
+    // the rest is read next wake. Public for its test.
+    static constexpr int kReadBudgetBytes = 64 * 1024;
 
     explicit Pty(QObject *parent = nullptr);
     ~Pty() override;

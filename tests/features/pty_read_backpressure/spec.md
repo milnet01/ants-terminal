@@ -25,6 +25,13 @@ emitting `finished`. A child that exits inside that window is reaped and
 reported with its own exit code; one still running after it gives
 `finished(-1)`, and the destructor reaps it.
 
+**INV-5 — one read wake drains at most `Pty::kReadBudgetBytes` plus the
+read that crosses it, then returns to the event loop.** An event queued on
+the `Pty`'s thread once a flood has delivered 256 KiB runs before more
+than that has been delivered after it. The case floods with `exec yes`, makes each
+`dataReceived` cost about 1 ms per 16 KiB so the child refills, and pauses
+reads past 4 MiB so a loop with no budget still ends.
+
 ## Rationale
 
 `Pty::onReadReady` reads in a loop until `EAGAIN`. `VtStream` asks the `Pty`
@@ -86,3 +93,10 @@ a real event loop pumped in between, can show any of the three.
 - **ANTS-6658** (2026-11-28): the EOF reap tried `waitpid(WNOHANG)` once,
   so a child not yet reapable lost its exit code and stayed a zombie until
   the tab closed. Fix: poll again briefly (INV-4).
+- **ANTS-7328** (2026-12-14): ANTS-5026 left out a read budget because
+  `VtStream`'s in-flight cap pauses the loop. That cap still lets one wake
+  parse up to eight batches, 16 to 32 KiB each, before a queued keystroke
+  is written. A budget bounds the wake on its own (INV-5). Measured with a
+  scratch harness reading a `yes` flood at that parse cost: a 2 s window
+  stretched to 7.5 to 8.3 s and ran 1 or 2 of about 400 queued ticks
+  before; after, it took 2.0 s and ran 153.

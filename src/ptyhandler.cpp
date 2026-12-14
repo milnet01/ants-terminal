@@ -359,12 +359,19 @@ Pty::~Pty() {
         m_masterFd = -1;
     }
     if (m_childPid > 0) {
-        // Quick non-blocking reap — most children exit on SIGHUP
-        // (closing the master fd via the close() above raises SIGHUP
-        // on the slave session, and the shell almost always honors
-        // it within microseconds).
+        // Most children exit on the SIGHUP (closing the master above hangs
+        // up the slave too), but a shell takes a few milliseconds to exit
+        // and become reapable, so one immediate WNOHANG almost always
+        // missed it and the close paid the escalation ladder below
+        // (ANTS-7328). Poll every 1 ms for up to 20 ms first.
         int status = 0;
-        if (::waitpid(m_childPid, &status, WNOHANG) == 0) {
+        pid_t reaped = 0;
+        for (int i = 0; i < 20; ++i) {
+            reaped = ::waitpid(m_childPid, &status, WNOHANG);
+            if (reaped != 0) break;
+            ::usleep(1000);
+        }
+        if (reaped == 0) {
             // Child still running — synchronous SIGTERM → 500 ms wait
             // → SIGKILL escalation on the calling thread. Never a
             // detached worker: one that outlives the destructor races
@@ -387,7 +394,7 @@ Pty::~Pty() {
                 // uninterruptible sleep can defer SIGKILL, and an
                 // unbounded wait outlasts the GUI's 2 s wait on this
                 // thread, which aborts the program. The 1 s cap keeps
-                // the destructor within 1.5 s. On timeout we leak a
+                // the destructor near 1.52 s. On timeout we leak a
                 // zombie for init to reap.
                 for (int i = 0; i < 100; ++i) {
                     if (::waitpid(m_childPid, &status, WNOHANG) != 0) break;
@@ -670,9 +677,10 @@ void Pty::onReadReady() {
         m_keysShareableSink->store(keysShareable(m_masterFd), std::memory_order_relaxed);
 
     char buf[16384];
-    while (true) {
+    for (int budget = kReadBudgetBytes; budget > 0;) {
         ssize_t n = ::read(m_masterFd, buf, sizeof(buf));
         if (n > 0) {
+            budget -= static_cast<int>(n);
             ANTS_LOG(DebugLog::Pty, "read %zd bytes", n);
             emit dataReceived(QByteArray(buf, static_cast<int>(n)));
             // ANTS-5026 — a dataReceived handler may have paused reads

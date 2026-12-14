@@ -55,7 +55,11 @@ returns when the worker finishes naturally.
 ```
 ::kill(m_childPid, SIGHUP);
 ::close(m_masterFd);
-if (waitpid(WNOHANG) == 0) {
+for (i = 0; i < 20; ++i) {             // 20 ms cap
+    if (waitpid(WNOHANG) != 0) break;
+    usleep(1000);
+}
+if (not reaped) {
     kill(SIGTERM);
     for (i = 0; i < 50; ++i) {
         if (waitpid(WNOHANG) != 0) break;
@@ -71,10 +75,10 @@ if (waitpid(WNOHANG) == 0) {
 }
 ```
 
-Total destructor budget: ≤ 1.5 s, well within `wait(2000)`. On
+Total destructor budget: about 1.52 s, well within `wait(2000)`. On
 multi-pane app exit, panes destruct sequentially on the GUI thread
 but the per-pane block lands on the parse-worker via `wait(2000)`,
-so worst-case GUI hold is `min(1500, 2000)` per pane × N panes — and
+so worst-case GUI hold is about 1520 ms per pane × N panes — and
 only when every child ignores both SIGHUP and SIGTERM (rare).
 
 ## Why bounded SIGKILL reap
@@ -116,8 +120,9 @@ still race teardown as described above. Contract:
 ### Invariant 1 — SIGHUP sent up front
 
 `Pty::~Pty` body must `::kill(m_childPid, SIGHUP)` before any
-escalation. Most shells exit on SIGHUP within microseconds; without
-it the destructor would always escalate to the slower SIGTERM loop.
+escalation. Most shells exit on SIGHUP within a few milliseconds;
+without it the destructor would always escalate to the slower SIGTERM
+loop.
 
 ### Invariant 2 — master FD closed before reap loop
 
@@ -128,10 +133,13 @@ terminal hangup.
 
 ### Invariant 3 — cheap WNOHANG reap before escalation
 
-`::waitpid(m_childPid, &status, WNOHANG)` is checked before any
-SIGTERM. If the child already exited on SIGHUP we skip the
-escalation entirely — escalation is the exception path, not the
-default.
+`::waitpid(m_childPid, &status, WNOHANG)` is polled every 1 ms for up
+to 20 ms (`for (int i = 0; i < 20; ++i)` with `usleep(1000)`) before any
+SIGTERM. A shell that exits on SIGHUP is reaped there and the escalation
+is skipped — escalation is the exception path, not the default.
+ANTS-7328: a single immediate check almost never caught the exiting
+shell, so every close paid 10 ms of the SIGTERM loop; measured 2026-12-14,
+closing a bash tab went from 10.1 ms to 1.1 ms.
 
 ### Invariant 4 — synchronous SIGTERM/SIGKILL escalation
 

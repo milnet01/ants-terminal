@@ -95,6 +95,11 @@ TEST(PtyDtorOffMainThread, Main) {
                firstSigterm != std::string::npos &&
                firstWaitpid < firstSigterm,
                "I3/WNOHANG-cheap-reap-before-SIGTERM");
+        // ANTS-7328 — polled 20 × 1 ms before escalating, not checked once.
+        std::regex hupPoll(
+            R"(for \(int i = 0; i < 20; \+\+i\)[\s\S]*?usleep\(1000\)[\s\S]*?SIGTERM)");
+        expect(std::regex_search(dtor, hupPoll),
+               "I3/WNOHANG-polled-20x1ms-before-SIGTERM");
     }
 
     // I4 — synchronous SIGTERM/SIGKILL escalation, both bounded.

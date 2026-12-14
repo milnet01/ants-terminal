@@ -61,6 +61,66 @@ void pumpFor(int budgetMs) {
     }
 }
 
+// INV-5 — one read wake drains at most Pty::kReadBudgetBytes, plus the read
+// that crossed it, before it returns to the event loop (ANTS-7328). The
+// handler stands in for the parse cost (about 1 ms per 16 KiB), which gives
+// the flooding child time to refill, so without the budget the loop keeps
+// reading. Once 256 KiB has arrived, so the flood runs at full speed, an
+// event is queued; it records how much more arrived before it ran. Past
+// 4 MiB the handler pauses reads, so a loop with no budget still ends and
+// the check fails instead of hanging.
+void checkWakeYieldsAfterBudget() {
+    QTemporaryDir dir;
+    if (!dir.isValid()) {
+        expect(false, "ANTS-7328-INV-5-setup", "could not create QTemporaryDir");
+        return;
+    }
+    const QString script =
+        writeExecutableScript(dir, "flood5.sh", "#!/bin/sh\nexec yes\n");
+    if (script.isEmpty()) {
+        expect(false, "ANTS-7328-INV-5-setup", "could not write flood5.sh");
+        return;
+    }
+
+    Pty pty;
+    qint64 received = 0;
+    qint64 queuedAt = -1;
+    qint64 receivedWhenQueuedRan = -1;
+    QObject::connect(&pty, &Pty::dataReceived, [&](const QByteArray &d) {
+        received += d.size();
+        if (queuedAt < 0 && received > 256 * 1024) {
+            queuedAt = received;
+            QMetaObject::invokeMethod(
+                &pty, [&] { receivedWhenQueuedRan = received - queuedAt; },
+                Qt::QueuedConnection);
+        }
+        QElapsedTimer cost;
+        cost.start();
+        while (cost.nsecsElapsed() < 1000000LL * d.size() / 16384) {}
+        if (received > 4 * 1024 * 1024) pty.setReadEnabled(false);
+    });
+
+    if (!pty.start(script)) {
+        expect(false, "ANTS-7328-INV-5-setup", "Pty::start(flood5.sh) failed");
+        return;
+    }
+    QElapsedTimer wait;
+    wait.start();
+    while (receivedWhenQueuedRan < 0 && wait.elapsed() < 10000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    pty.setReadEnabled(false);
+
+    const qint64 bound = Pty::kReadBudgetBytes + 16384;
+    expect(receivedWhenQueuedRan >= 0, "ANTS-7328-INV-5-setup",
+           "the event queued during the flood never ran");
+    expect(receivedWhenQueuedRan >= 0 && receivedWhenQueuedRan <= bound,
+           "ANTS-7328-INV-5",
+           "an event queued during a flood ran only after " +
+           std::to_string(receivedWhenQueuedRan) + " more bytes; one wake may read "
+           "at most " + std::to_string(bound) + " before yielding");
+}
+
 // INV-1 — a pause requested from inside the first dataReceived handler must
 // stop delivery before a second chunk arrives.
 //
@@ -336,6 +396,7 @@ int runMain() {
     checkNoDoubleFinishedAfterEof();
     checkNoZombieStealAfterEof();
     checkExitCodeKeptWhenReapLags();
+    checkWakeYieldsAfterBudget();
     return expect_finish();
 }
 
