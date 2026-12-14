@@ -558,6 +558,8 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
             m_claudeAutoModelSwitch->setChecked(autoModel.value("switch_enabled").toBool());
         if (m_claudeModelSuggestionChip)  // ANTS-5754
             m_claudeModelSuggestionChip->setChecked(defaults.claudeModelSuggestionChipEnabled());
+        if (m_claudeTokensSavedChip)  // ANTS-7174
+            m_claudeTokensSavedChip->setChecked(defaults.claudeTokensSavedChipEnabled());
         if (m_claudeAutoModelHomeTier)  // ANTS-1974
             m_claudeAutoModelHomeTier->setCurrentIndex(
                 m_claudeAutoModelHomeTier->findData(autoModel.value("home_tier").toString()));

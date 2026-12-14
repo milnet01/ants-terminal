@@ -36,7 +36,8 @@ the slot holds no copy of its own (ANTS-6297). The controls:
 
 - General: shellCombo idx 0, sessionPersistence, sessionLogging,
   autoCopy, confirmDangerousPaste, editorCmd, imagePasteDir,
-  notificationTimeout, claudeTabStatusIndicator, tabTitleFormat.
+  notificationTimeout, claudeTabStatusIndicator, tabTitleFormat,
+  claudeTokensSavedChip.
 - Appearance: fontSize, theme, opacity, backgroundBlur,
   terminalPadding, badgeText, autoColorScheme, darkTheme,
   lightTheme.

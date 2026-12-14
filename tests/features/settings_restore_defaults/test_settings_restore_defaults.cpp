@@ -92,6 +92,8 @@ static int runMain() {
                "I2/general-resets-autoCopy");
         expect(contains(body, "m_notificationTimeout->setValue(defaults.notificationTimeoutMs() / 1000)"),
                "I2/general-resets-notificationTimeout");
+        expect(contains(body, "m_claudeTokensSavedChip->setChecked(defaults.claudeTokensSavedChipEnabled())"),
+               "I2/general-resets-tokensSavedChip");  // ANTS-7174
         // I3 — no m_config-> in the reset body.
         expect(!contains(body, "m_config->"),
                "I3/general-reset-no-direct-config-write");
