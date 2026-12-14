@@ -105681,7 +105681,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7328] **Make the PTY read loop yield to the event loop and make tab-close reap the shell without the 10 ms ladder.**
+- ✅ [ANTS-7328] **Make the PTY read loop yield to the event loop and make tab-close reap the shell without the 10 ms ladder.**
   Review type: Codebase.
   Area: ptyhandler; problem type: performance.
   Findings:
@@ -105697,6 +105697,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: time a tab close with a shell that exits on SIGHUP (timer
   before/after) and the keystroke-to-write latency while a flood is read
   (instrumented counter before/after).
+  Shipped in 51aef77fe. A read wake drains at most 64 KiB
+  (Pty::kReadBudgetBytes) then yields; ~Pty polls waitpid every 1 ms for
+  up to 20 ms before SIGTERM. Measured 2026-12-14: bash tab close 10.1
+  ms → 1.1 ms; during a yes flood a 2 s tick window ran 1-2 of its ticks
+  before, 153 after. Locked by PtyReadBackpressure INV-5 and
+  PtyDtorOffMainThread I3.
   **Layman:** Typing can lag behind a flood of program output, and closing a tab waits longer than it should. These changes keep keystrokes responsive and make tab closing quicker.
   Kind: perf.
   Source: full-review-2026-12-03.

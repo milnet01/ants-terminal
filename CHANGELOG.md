@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Typing stays responsive while a program floods the terminal with output, and closing a tab is about ten times quicker.** (ANTS-7328)
+
 - **Busy terminal output is parsed with fewer copies** (ANTS-7327)
   Colour codes and inline images are no longer copied a second time on
   their way to the screen, long image and clipboard escape sequences are
