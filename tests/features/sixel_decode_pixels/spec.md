@@ -16,6 +16,10 @@ value 1) paints row 0 of column 0 opaque blue and leaves row 1 transparent.
 `#1;2;100;0;0~$#2;2;0;0;100?~` paints column 0 red and column 1 blue: `$`
 rewinds, `?` advances without painting.
 
+**INV-5 — a bare colour select keeps the character after it.**
+`#1;2;100;0;0~#1!3~` paints columns 0–3 opaque red: the select `#1` with no
+definition must not swallow the `!` that follows.
+
 ## Rationale
 
 `TerminalGrid`'s Sixel decoder wrote each pixel with `QImage::setPixelColor`.
@@ -36,3 +40,7 @@ across that change.
 - **ANTS-5076:** the Sixel decoder's per-pixel `setPixelColor` made a crafted
   image expensive on the GUI thread. Locked by this spec together with
   `sixel_repeat_work_cap`.
+- **ANTS-7936** (2026-12-14): after a bare colour select the decoder skipped
+  the next character, so ImageMagick's Sixel output (`#174m`, `#86!…`)
+  lost columns: 22% of a 1024×768 test image's pixels differed from
+  ImageMagick's own decode before the fix, 0.17% after. Locked by INV-5.

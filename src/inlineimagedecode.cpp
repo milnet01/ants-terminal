@@ -366,6 +366,8 @@ QImage renderSixel(std::string_view payload, std::size_t dataStart, QSize size,
                     palette[idx] = qRgb(std::clamp(r, 0, 255), std::clamp(g, 0, 255),
                                         std::clamp(b, 0, 255));
                 }
+            } else {
+                --i;  // ANTS-7936 — a bare select: the loop reads the next character
             }
             currentColor = idx;
         }

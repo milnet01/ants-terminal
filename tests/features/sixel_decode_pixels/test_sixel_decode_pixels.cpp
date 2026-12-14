@@ -80,3 +80,13 @@ TEST(SixelDecodePixels, ColourPassesKeepTheirColumns) {
         EXPECT_EQ(img.pixel(1, y), kBlue) << "y=" << y;
     }
 }
+
+// INV-5 (ANTS-7936)
+TEST(SixelDecodePixels, BareColourSelectKeepsTheNextCharacter) {
+    const QImage img = decode("#1;2;100;0;0~#1!3~");
+    ASSERT_FALSE(img.isNull());
+    ASSERT_GE(img.width(), 4);
+    for (int x = 0; x < 4; ++x)
+        for (int y = 0; y < 6; ++y)
+            EXPECT_EQ(img.pixel(x, y), kRed) << "x=" << x << " y=" << y;
+}
