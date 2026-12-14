@@ -284,7 +284,9 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                         // exactly what happened, costing one false finding and
                         // its retraction. Name the mode.
                         "Slug of a ## or ### heading "
-                        "(e.g. \"performance-2\"). ANTS-4556 / ANTS-4591 — an "
+                        "(e.g. \"performance-2\"). On append and append_batch "
+                        "the heading's own text works too (ANTS-7928). "
+                        "ANTS-4556 / ANTS-4591 — an "
                         "unknown slug does not just refuse: the envelope "
                         "carries `candidates[]`, the closest slugs ranked by "
                         "the shared ranker (capped at 10), plus "

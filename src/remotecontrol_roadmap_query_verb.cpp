@@ -4358,6 +4358,36 @@ void rlRestorePlan(const QString &id, const RlPlan &plan) {
 // ANTS-1428 — adapter mode adds `op:"flip"` for GFM-format
 // roadmaps. Default `op:"append"` preserves the ANTS-1424 path
 // byte-for-byte. See docs/specs/ANTS-1428-adapter-mode-non-ants-roadmap.md § Tier 2.
+// ANTS-7928 — op:append and op:append_batch take `section` as a slug, and a
+// caller copying a heading from ROADMAP.md sends its text. A slug holds no
+// whitespace, so a value with some is heading text, and its slug names the
+// one section that heading renders to: an exact answer, not the near-miss
+// guess the ANTS-4556 refusal declines to make. Anything else passes as sent,
+// so a case-only mismatch still refuses bad_case.
+static void rlSectionHeadingsAsSlugs(QJsonObject &req) {
+    const QString op = req.value(QStringLiteral("op")).toString();
+    if (!op.isEmpty() && op != QLatin1String("append") &&
+        op != QLatin1String("add") && op != QLatin1String("append_batch"))
+        return;
+    static const QRegularExpression kSpace(QStringLiteral("\\s"));
+    const auto asSlug = [](QJsonObject &o) {
+        const QString given = o.value(QStringLiteral("section")).toString().trimmed();
+        if (!given.contains(kSpace)) return;
+        const QString slug = RoadmapIndex::slugifyHeading(given);
+        if (!slug.isEmpty()) o[QStringLiteral("section")] = slug;
+    };
+    asSlug(req);
+    if (!req.value(QStringLiteral("bullets")).isArray()) return;
+    QJsonArray bullets = req.value(QStringLiteral("bullets")).toArray();
+    for (auto &&v : bullets) {
+        if (!v.isObject()) continue;
+        QJsonObject b = v.toObject();
+        asSlug(b);
+        v = b;
+    }
+    req[QStringLiteral("bullets")] = bullets;
+}
+
 QJsonDocument RemoteControl::cmdRoadmapLog(const QJsonObject &req) {
     // ANTS-5086 — the busy guard's shared hold, for the whole call and before
     // any other refusal, so a migration cannot read this project's roadmap
@@ -4398,6 +4428,7 @@ QJsonDocument RemoteControl::cmdRoadmapLog(const QJsonObject &req) {
         if (plan) rlRestorePlan(req.value(QStringLiteral("plan_id")).toString(), *plan);
         return QJsonDocument(env);
     }
+    rlSectionHeadingsAsSlugs(opReq);
     QJsonDocument doc = cmdRoadmapLogDispatch(opReq);
     // ANTS-6641 — not after write_failed: the store has committed, and a
     // second apply would write again (an append sent with force:true twice).

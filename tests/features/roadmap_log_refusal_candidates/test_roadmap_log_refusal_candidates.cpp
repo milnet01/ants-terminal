@@ -19,6 +19,9 @@
 #include <utility>
 
 #include "remotecontrol.h"
+#include "../../_support/xdg_guard.h"
+
+#include <QDir>
 
 namespace {
 
@@ -329,4 +332,52 @@ TEST(RoadmapLogRefusalCandidates, BatchOpsRefuseUnknownSectionAsAppendDoes) {
     }
     EXPECT_EQ(readRoadmap(dir.path()), before)
         << "a near miss was resolved and written instead of refused";
+}
+
+// ANTS-7928 — a section given as its heading text resolves to that heading's
+// slug, on the call and per bullet. An exact answer, unlike a near miss, which
+// still refuses. Driven through cmdRoadmapLog, where the mapping lives.
+TEST(RoadmapLogRefusalCandidates, HeadingTextNamesItsSection) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    guard.setEnv("XDG_DATA_HOME", QDir(dir.path()).filePath(QStringLiteral("xdg")).toUtf8());
+    writeRoadmap(dir.path(), roadmapWithSections());
+    RemoteControl rc(nullptr);
+
+    auto bullet = [](const QString &headline) {
+        QJsonObject b;
+        b["status"]   = QStringLiteral("planned");
+        b["headline"] = headline;
+        b["kind"]     = QStringLiteral("implement");
+        b["source"]   = QStringLiteral("test");
+        return b;
+    };
+    QJsonObject req;
+    req["caller_cwd"] = dir.path();
+    req["op"]         = QStringLiteral("append_batch");
+    req["section"]    = QStringLiteral("Performance 2");
+    req["bullets"]    = QJsonArray{bullet(QStringLiteral("Filed by heading text."))};
+    const auto env = rc.cmdRoadmapLog(req).object();
+    ASSERT_TRUE(env["ok"].toBool()) << QJsonDocument(env).toJson().toStdString();
+    const QString md = readRoadmap(dir.path());
+    EXPECT_GT(md.indexOf(QStringLiteral("Filed by heading text.")),
+              md.indexOf(QStringLiteral("## Performance 2")));
+
+    // A per-bullet section is mapped too. This file project refuses per-bullet
+    // sections (store only), and the refusal echoes the section it received.
+    QJsonObject perBullet = bullet(QStringLiteral("Filed per bullet."));
+    perBullet["section"] = QStringLiteral("Alpha Tooling");
+    req["bullets"] = QJsonArray{perBullet};
+    const auto pb = rc.cmdRoadmapLog(req).object();
+    EXPECT_TRUE(pb["error"].toString().contains(QStringLiteral("\"alpha-tooling\"")))
+        << QJsonDocument(pb).toJson().toStdString();
+
+    // Heading text naming no section still refuses, with candidates.
+    req["section"] = QStringLiteral("Nowhere At All");
+    req["bullets"] = QJsonArray{bullet(QStringLiteral("Never filed."))};
+    const auto miss = rc.cmdRoadmapLog(req).object();
+    EXPECT_FALSE(miss["ok"].toBool());
+    EXPECT_EQ(miss["code"].toString(), QStringLiteral("bad_section"));
+    EXPECT_EQ(readRoadmap(dir.path()).indexOf(QStringLiteral("Never filed.")), -1);
 }
