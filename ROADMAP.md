@@ -69491,8 +69491,11 @@ remainder, captured so they don't drop on the floor.
   Kind: fix.
   Source: user-report-2026-12-12.
 
-- 📋 [ANTS-7918] **Read Claude Code's own per-session status file as a further sign that Claude is waiting on the user.**
+- ✅ [ANTS-7918] **Read Claude Code's own per-session status file as a further sign that Claude is waiting on the user.**
   Follow-up to ANTS-7917. Claude Code writes ~/.claude/sessions/<pid>.json with a "status" field: busy, idle or waiting (version 2.1.346). Measured 2026-12-12 against RetroDB's transcript: "waiting" at 09:23:13 and 09:24:12 matched two questions asked from REPL scripts to the second, and "busy" returned at each answer (09:24:01, 09:24:27). The file is undocumented: the docs say only that sessions/ holds one small file per running session. Use it as an extra signal with a safe fallback (a missing file or field changes nothing), read on the tracker's 2 s poll by the Claude PID it already knows. It would also end a question cut short by an interrupt that sends no hook, which ANTS-7917 leaves lit until the next Stop.
+  Shipped df1b52d4f (2026-12-14): ClaudeIntegration::sessionWaiting +
+  ClaudeTabTracker::claudeWaitingChanged; tests
+  ClaudeQuestionPromptDot.Ants7918* (INV-11).
   **Layman:** The terminal also reads Claude Code's own note of whether it is waiting for you, so the red tab is right even when other signs are missed.
   Kind: fix.
   Source: user-report-2026-12-12.
@@ -124481,13 +124484,15 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: feature.
   Source: user-request-2026-12-10.
 
-- 📋 [ANTS-7925] **Ants' Intelligent UI draws a reply as it streams, redrawing the growing text, instead of leaving it blank until it ends.**
+- ✅ [ANTS-7925] **Ants' Intelligent UI draws a reply as it streams, redrawing the growing text, instead of leaving it blank until it ends.**
   User request 2026-12-14: rendering must be realtime, not applied after the
   fact. Today hooks/lib/answer.ts (pagesOf) returns blank while a block is
   live, and compiles only once it is final: at the request's next block or
   end, or after LIVE_STILL_MS (2000) still; then up to BLANK_AFTER_LIVE_MS
   (2000) of blank. User chose (2026-12-14) to redraw while streaming, a few
   times a second, keeping the last drawing up while the next compiles.
+  Shipped 55518ad2c (2026-12-14): live compiles in hooks/lib/answer.ts
+  and stream.ts; plugin 1.1.0; tests/stream.test.ts in the plugin ctest.
   **Layman:** Claude's formatted answer appears straight away and grows as Claude writes, instead of appearing only when that part is finished.
   Kind: enhancement.
   Source: user-request-2026-12-14.

@@ -78,6 +78,12 @@ for security-relevant changes.
 
 ### Changed
 
+- **Ants' Intelligent UI draws Claude's reply as it streams: the formatted page appears at once and grows as Claude writes.** (ANTS-7925)
+  The last drawing stays on screen while the next one is made, at most four
+  times a second per reply, and drawings it no longer needs are deleted after
+  five seconds. Reaches a running Claude session after `/reload-plugins` or a
+  new session; no terminal restart.
+
 - **The roadmap window answers faster when you search, clear the search or change a filter.** (ANTS-7316)
   It keeps the roadmap it has read, with and without the archives, and the
   work it derives from the text, until a file changes. On this project's
@@ -450,6 +456,12 @@ for security-relevant changes.
 - **Debt sweep's stale type-comment check, which could not report a name from any file its source index held and so never fired.** (ANTS-7231)
 
 ### Fixed
+
+- **A tab turns red while its Claude waits on you, by Claude Code's own status as well as its hooks and the screen.** (ANTS-7918)
+  The terminal reads the waiting status Claude Code keeps for each session,
+  every two seconds, and clears the red when Claude stops waiting, including
+  after an interrupt that sends no signal. Takes effect after a terminal
+  restart.
 
 - **A tab turns red whenever Claude asks you a question** (ANTS-7917)
   This now happens whether Claude asks directly or from inside a script, and
