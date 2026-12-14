@@ -78,6 +78,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The spec and contract-doc drift audit lanes build their source index faster and with less memory** (ANTS-7319)
+
 - **workspace_search answers sooner: a full page of rows stops the scan, and last_per_file builds only the rows it returns** (ANTS-7318)
 
 - **A Claude conversation opened in a tab is read once, not three times.** (ANTS-7317)

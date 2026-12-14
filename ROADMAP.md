@@ -105245,7 +105245,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7319] **Build the feature-coverage source index once per audit and without redundant copies (featurecoverage.cpp).**
+- 🚧 [ANTS-7319] **Build the feature-coverage source index once per audit and without redundant copies (featurecoverage.cpp).**
   Review type: Codebase.
   Area: feature coverage / spec drift (featurecoverage.cpp); problem type:
   performance.
@@ -105270,6 +105270,20 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A timer or counter around the drift lanes
   (buildProjectSourceBlob calls, peak bytes, git ls-files runs per audit)
   before and after; findings from the drift lanes are unchanged.
+  2026-12-14 (2d21c1f8f): M2 and M3 shipped — the index probes runs
+  through a view and copies only new ones, and the lanes move their text
+  into the builder so the UTF-16 copy is freed first. Measured with a
+  scratch driver over the real lanes: index build ~410 ms -> ~275 ms
+  (three lanes build it per audit), one lane's peak ~133 MB -> ~112 MB,
+  findings byte-identical. M1 and L1 closed without a change: the whole
+  blob walk including decode is ~90 ms warm, and an exact byte-blob
+  builder must still repair invalid UTF-8 per file
+  (QByteArray::isValidUtf8 needs Qt 6.3; the project builds on 6.2); the
+  changelog lane that L1 targets takes ~140 ms in total. H1 open,
+  waiting on the user: sharing one index between the two contract-doc
+  lanes saves ~0.37 s per audit off the GUI thread, but the dialog runs
+  each lane on its own thread, possibly at once, so both callers
+  (AuditDialog, AuditRunner) need a per-audit shared index.
   **Layman:** The check that compares specs with the code reads and rebuilds the whole project several times in one audit. Doing it once makes the audit quicker and lighter.
   Kind: perf.
   Source: full-review-2026-12-03.
