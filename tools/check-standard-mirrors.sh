@@ -62,9 +62,19 @@ owner_body() {
         -e 's/\[([^][]*)\]\((\.\.\/|skeletons\/)[A-Za-z0-9_.\/-]*\.md[^)]*\)/\1/g' "$1"
 }
 
+# Prints "<begin> <end>": the line numbers of the file's first MIRROR BEGIN
+# and first MIRROR END, 0 where there is none. One read per file (ANTS-7326).
+mirror_bounds() {
+    awk -v b="$BEGIN_RE" -v e="$END_RE" '
+        !bl && $0 ~ b { bl = NR }
+        !el && $0 ~ e { el = NR }
+        END { print bl + 0, el + 0 }' "$1"
+}
+
 status=0
 checked=0
 skipped=0
+declare -A MIRROR_BEGIN MIRROR_END
 
 # ANTS-4764 — mirrors live in subdirectories too (docs/standards/languages/),
 # so the walk cannot be a flat glob.
@@ -72,11 +82,11 @@ mapfile -t STANDARD_FILES < <(find docs/standards -type f -name '*.md' | sort)
 
 for f in "${STANDARD_FILES[@]}"; do
     [ -f "$f" ] || continue
-    grep -qE "$BEGIN_RE" "$f" || continue
-
-    begin=$(grep -nE "$BEGIN_RE" "$f" | head -1 | cut -d: -f1)
-    end=$(grep -nE "$END_RE" "$f" | head -1 | cut -d: -f1)
-    if [ -z "$end" ] || [ "$end" -le "$begin" ]; then
+    read -r begin end < <(mirror_bounds "$f")
+    [ "$begin" -gt 0 ] || continue
+    MIRROR_BEGIN[$f]=$begin
+    MIRROR_END[$f]=$end
+    if [ "$end" -le "$begin" ]; then
         echo "$f: MIRROR BEGIN at line $begin has no MIRROR END after it" >&2
         status=1; continue
     fi
@@ -128,11 +138,9 @@ dead_links=0
 unmirrorable=0
 unmirrorable_list=""
 for f in "${STANDARD_FILES[@]}"; do
-    [ -f "$f" ] || continue
-    begin=$(grep -nE "$BEGIN_RE" "$f" | head -1 | cut -d: -f1)
-    [ -n "$begin" ] || continue
-    end=$(grep -nE "$END_RE" "$f" | head -1 | cut -d: -f1)
-    { [ -n "$end" ] && [ "$end" -gt "$begin" ]; } || continue
+    begin=${MIRROR_BEGIN[$f]:-0}
+    end=${MIRROR_END[$f]:-0}
+    { [ "$begin" -gt 0 ] && [ "$end" -gt "$begin" ]; } || continue
 
     dir="${f%/*}"
     while read -r target; do

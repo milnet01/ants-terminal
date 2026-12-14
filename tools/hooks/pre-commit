@@ -12,7 +12,8 @@
 #
 # ANTS-4762 — docs/standards/README.md must still name every standard beside
 # it, or a session has no route to one and cannot tell it has breached. Needs
-# no owner tree, so it runs everywhere.
+# no owner tree, so it runs everywhere, on a commit that stages a change under
+# docs/standards/: no other commit can unindex a standard (ANTS-7326).
 #
 # ANTS-4618 — the global copy of roadmap-format.md must still carry every
 # section of this project's copy, which owns it. Reads the owner tree, so it
@@ -42,7 +43,8 @@ if [ "${ANTS_PRECOMMIT_NO_MIRRORS:-0}" != "1" ] &&
     "$repo_root/tools/check-roadmap-format-containment.sh" || rc=1
 fi
 
-if [ -x "$repo_root/tools/check-standards-index.sh" ]; then
+if [ -x "$repo_root/tools/check-standards-index.sh" ] &&
+   ! git -C "$repo_root" diff --cached --quiet -- docs/standards; then
     "$repo_root/tools/check-standards-index.sh" || rc=1
 fi
 
