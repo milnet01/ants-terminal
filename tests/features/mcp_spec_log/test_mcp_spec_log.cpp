@@ -841,6 +841,41 @@ TEST(McpSpecLog, Ants7022ParagraphRowGoesInsideTheDocExamplesRegion) {
         << b.content.toStdString();
 }
 
+// ANTS-7891 — a paragraph row's findings follow it as bullets, with no blank
+// line between, as docs/reviews/ANTS-3600-audit-lane-contract-doc-literal-loop-log.md
+// has them. Those bullets belong to the paragraph, so the log is still a
+// paragraph log; the verb read the last bullet as the row shape and wrote
+// the new row as a finding of the last loop.
+TEST(McpSpecLog, Ants7891FindingBulletsUnderAParagraphRowAreNotRows) {
+    const QString log = QStringLiteral(
+        "## Cold-eyes loop log\n"
+        "\n"
+        "**Loop 1 (2026-07-24)** — CRITICAL 1 · LOW 1.\n"
+        "- **CRITICAL** — a.\n"
+        "- **LOW** — b.\n"
+        "\n"
+        "**Loop 2 (2026-07-24, cold)** — HIGH 1.\n"
+        "- **HIGH** — c.\n");
+    const auto r = SpecLog::appendLoop(
+        log, QStringLiteral("Correction (2026-12-08)"), QStringLiteral("x."));
+    ASSERT_TRUE(r.ok) << r.error.toStdString();
+    EXPECT_EQ(r.rowShape, QStringLiteral("paragraph"));
+    EXPECT_TRUE(r.content.endsWith(QStringLiteral(
+        "- **HIGH** — c.\n\n**Correction (2026-12-08)** — x.\n")))
+        << r.content.toStdString();
+
+    // A blank line ends the paragraph: a bullet after it is a row.
+    const auto b = SpecLog::appendLoop(
+        QStringLiteral("## Cold-eyes loop log\n"
+                       "\n"
+                       "**Loop 1** — a.\n"
+                       "\n"
+                       "- **Loop 2** — b.\n"),
+        QStringLiteral("Loop 3"), QStringLiteral("c."));
+    ASSERT_TRUE(b.ok) << b.error.toStdString();
+    EXPECT_EQ(b.rowShape, QStringLiteral("bullet"));
+}
+
 // ANTS-3651 — append_loop must append to the EXISTING loop-log section,
 // wherever it sits, and must never create a second one.
 //

@@ -97,3 +97,7 @@ Invariants exercised (docs/specs/ANTS-1963-spec-log-mcp-tool-write.md §3 / §6)
 - T25 — (ANTS-7255) two plain `## Loop log` headings refuse
   `unrecognised_format`, as two Cold-eyes ones do, and open no third log.
   *Test:* `Ants7255RefusesWhenThePlainLoopLogIsDuplicated`.
+- T26 — (ANTS-7891) a bullet directly under a `**<label>** — ` paragraph row,
+  with no blank line between, is that row's finding and not a row: the log
+  still takes a paragraph row. A bullet after a blank line is a row.
+  *Test:* `Ants7891FindingBulletsUnderAParagraphRowAreNotRows`.

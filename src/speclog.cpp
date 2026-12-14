@@ -513,18 +513,24 @@ static EditResult appendBulletRow(QStringList lines, int hdr, int loopEnd,
     // heading row. A bullet there was glued to the last heading's prose, in
     // a layout no other row used. ANTS-7022 — likewise a log of
     // `**<label>** — <body>` paragraphs takes a paragraph row.
+    // ANTS-7891 — a bullet directly under a paragraph row, with no blank
+    // line between, is that row's finding, not a row.
     int firstHeading = -1, lastHeading = -1, lastBullet = -1;
     int firstPara = -1, lastPara = -1;
+    bool inPara = false;
     for (int i = hdr + 1; i < loopEnd; ++i) {
+        if (lines.at(i).trimmed().isEmpty()) inPara = false;
         if (fence.at(i)) continue;
         if (isHeadingRow(lines.at(i))) {
             if (firstHeading < 0) firstHeading = i;
             lastHeading = i;
+            inPara = false;
         } else if (isBulletRow(lines.at(i))) {
-            lastBullet = i;
+            if (!inPara) lastBullet = i;
         } else if (isParagraphRow(lines.at(i))) {
             if (firstPara < 0) firstPara = i;
             lastPara = i;
+            inPara = true;
         }
     }
     const bool headingRows = lastHeading > lastBullet;
