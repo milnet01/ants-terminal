@@ -105634,6 +105634,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   32 non-roadmap commits, so regen is not on most pushes, and each regen
   it does is a real configure change.
   Peak memory with the guard beside the suite: measured on the next push.
+  Measured on push 274123007 (2026-12-14): build-test's steps took
+  221 s and the gate 239 s; the Qt 6.2 guard's 53 s (configure 16 s,
+  build 37 s) ran inside that, not after it. MemAvailable, sampled each
+  second through the push, never fell below 20.2 GiB of 32.
   **Layman:** The check that runs before every push does steps one after another that could overlap. Overlapping them, if memory allows, shortens each push.
   Kind: perf.
   Source: full-review-2026-12-03.
