@@ -14,6 +14,8 @@ for security-relevant changes.
 
 ### Added
 
+- **`roadmap_query mode:"ledger"` lists each cited id's first and last commit date, cited ids missing from the store, and shipped items no commit names.** (ANTS-7868)
+
 - **Builds run one at a time across the whole machine** (ANTS-4906)
   Every build the push gate and `tools/ci-parity.sh` run, in their podman
   containers too, waits for one machine-wide lock
@@ -85,6 +87,16 @@ for security-relevant changes.
   Folder so you can check it and attach it yourself.
 
 ### Changed
+
+- **`roadmap_query`'s `bad_status` refusal names the word you meant: `in_progress` gets `did_you_mean: in-progress`.** (ANTS-7849)
+
+- **`roadmap_log op:create_section` accepts `headline` for the heading, as `append` does.** (ANTS-7851)
+
+- **`roadmap_log op:create_section` names every missing field in one refusal, in `missing[]`.** (ANTS-7858)
+
+- **`roadmap_log` `append` and `append_batch` accept a section given as its heading text.** (ANTS-7928)
+
+- **A spilled `roadmap_query mode:"export"` reply gives `spill_path` and says how to read the whole export.** (ANTS-7919)
 
 - **The cold-eyes, independent-review and test-audit windows stay responsive while they partition, corroborate and write reports** (ANTS-7320)
   That work now runs in the background, so the window stays usable

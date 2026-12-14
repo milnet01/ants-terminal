@@ -95435,7 +95435,9 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: hearth session message 2894, 2026-12-05.
 
-- 📋 [ANTS-7849] **roadmap_query's bad-status refusal names the accepted spelling (in-progress for in_progress).**
+- ✅ [ANTS-7849] **roadmap_query's bad-status refusal names the accepted spelling (in-progress for in_progress).**
+  Shipped a26e812c2: bad_status carries did_you_mean (in_progress →
+  in-progress), also in the error text.
   **Layman:** A typo in a status filter gets told the right word.
   Kind: enhancement.
   Source: hearth session message 2894, 2026-12-05.
@@ -95446,7 +95448,8 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: hearth session message 2894, 2026-12-05.
 
-- 📋 [ANTS-7851] **roadmap_log create_section accepts headline as an alias for title, matching append.**
+- ✅ [ANTS-7851] **roadmap_log create_section accepts headline as an alias for title, matching append.**
+  Shipped a26e812c2: create_section takes headline when title is absent.
   **Layman:** Two roadmap commands use the same word for a heading.
   Kind: enhancement.
   Source: hearth session message 2894, 2026-12-05.
@@ -95479,9 +95482,11 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: demoreel feedback file 2026-12-06 (full review).
 
-- 📋 [ANTS-7858] **roadmap_log create_section names every missing field in one refusal, and its description lists them.**
+- ✅ [ANTS-7858] **roadmap_log create_section names every missing field in one refusal, and its description lists them.**
   demoreel, 2026-12-06: it refused for level, then on retry for title;
   neither is marked required for that op in the schema.
+  Shipped a26e812c2: missing_field lists every absent field in
+  missing[]; the op description says so.
   **Layman:** Making a new roadmap section reports all missing details at once.
   Kind: enhancement.
   Source: demoreel feedback file 2026-12-06 (full review).
@@ -95519,10 +95524,13 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
 
-- 📋 [ANTS-7868] **roadmap_query mode:ledger reports ids cited in commits but absent from the store and each id's first and last commit date; changelog_query lint names the tag in tag_without_section.**
+- ✅ [ANTS-7868] **roadmap_query mode:ledger reports ids cited in commits but absent from the store and each id's first and last commit date; changelog_query lint names the tag in tag_without_section.**
   RetroDB 2026-12-07: ledger's commits_checked stops at 500 of 501 without saying so; no field lists ids cited in commits but not in the store; no per-id first/last commit date (the review made 131 git calls instead). changelog_query lint: tag_without_section:1 does not name the tag. The lint kinds filter is ANTS-7811.
   contact-list 2026-12-12 asks for the same: a shipped-id-to-commit
   cross-check, not only commits_without_id.
+  Shipped 2d4b0a910: ledger adds cited_ids (first/last date, count),
+  ids_not_in_store and shipped_without_commit. commits_truncated and the
+  lint's tag name were already there.
   **Layman:** The record-checking tools should say when they stopped early and give the dates and names a reviewer needs.
   Kind: enhancement.
   Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
@@ -95587,10 +95595,12 @@ measured Ants adding about 5,250 tokens to every request.
   Source: OneUp-feedback-2026-12-07.
   Lanes: mcp-roadmap-verbs.
 
-- 📋 [ANTS-7919] **roadmap_query mode:export says how to read the whole export, not only its handle and head.**
+- ✅ [ANTS-7919] **roadmap_query mode:export says how to read the whole export, not only its handle and head.**
   contact-list 2026-12-12: export returned a handle and a head; the ledger
   reviewer parsed ROADMAP.md instead. The reply should name read_spill
   (or return the body inline when asked).
+  Shipped 077f9d564: a spilled export carries spill_path and a hint to
+  read it whole or page it with read_spill.
   **Layman:** The roadmap export tool should tell you how to get the full list, so reviewers stop reading the file by hand.
   Kind: enhancement.
   Source: contact-list session message 2026-12-12.
@@ -95645,9 +95655,11 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: claude_config feedback 2026-12-14.
 
-- 📋 [ANTS-7928] **roadmap_log append accepts a section given as its heading text when it slugifies to one candidate.**
+- ✅ [ANTS-7928] **roadmap_log append accepts a section given as its heading text when it slugifies to one candidate.**
   ExperiRays 2026-12-14: op:append with section set to the exact heading text ('Unscheduled — the hypotheses, the dial picker and adoption') refused section_not_found, while its own candidates list held the matching slug. Fix: when section is not a known slug, slugify it and accept an exact candidate match, or name that candidate in the refusal.
   Lanes: mcp.
+  Shipped fc686bb3d: a section value holding whitespace is read as its
+  heading's slug on append and append_batch, call-level and per bullet.
   **Layman:** Copying a section heading from the roadmap into a request works, instead of being refused.
   Kind: enhancement.
   Source: ExperiRays feedback 2026-12-14.
