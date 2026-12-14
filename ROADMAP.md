@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7918 -->
+<!-- ants-roadmap-id-high-water: ANTS=7925 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -95173,6 +95173,9 @@ measured Ants adding about 5,250 tokens to every request.
   second call with only:"unresolved" was needed, and the first spilled
   85 KB without fields. Fix: return the unresolved list inline; allow an
   external-symbols allowlist.
+  contact-list 2026-12-12: env-var names read via os.environ.get came
+  back unresolved (9 of 9 false), and the field list does not say the
+  unresolved list needs only:"unresolved" + fields:["symbols"].
   **Layman:** The doc symbol checker counts names it cannot find but does not list them, and cannot be told which names belong to outside libraries.
   Kind: fix.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
@@ -95446,12 +95449,16 @@ measured Ants adding about 5,250 tokens to every request.
 
 - 📋 [ANTS-7868] **roadmap_query mode:ledger reports ids cited in commits but absent from the store and each id's first and last commit date; changelog_query lint names the tag in tag_without_section.**
   RetroDB 2026-12-07: ledger's commits_checked stops at 500 of 501 without saying so; no field lists ids cited in commits but not in the store; no per-id first/last commit date (the review made 131 git calls instead). changelog_query lint: tag_without_section:1 does not name the tag. The lint kinds filter is ANTS-7811.
+  contact-list 2026-12-12 asks for the same: a shipped-id-to-commit
+  cross-check, not only commits_without_id.
   **Layman:** The record-checking tools should say when they stopped early and give the dates and names a reviewer needs.
   Kind: enhancement.
   Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
 
 - 📋 [ANTS-7869] **duplicate_blocks and comment_claims read HTML script blocks and CSS, and take exclude globs.**
   RetroDB 2026-12-07: duplicate_blocks' top group was help.html against its 21 translations (52 of 446 groups only in translated files) with no exclude; it has no CSS support though lanes found real duplicated CSS. comment_claims skips HTML/CSS (unread_files 124), so inline <script> in templates (settings.html, about 3,200 lines) gets no shortlist.
+  contact-list 2026-12-12: comment_claims also skipped 15 template and
+  CSS files with no opt-in.
   **Layman:** Two code-checking tools should read web pages and style sheets, and let you skip translated copies.
   Kind: enhancement.
   Source: RetroDB_Ants_MCP_Feedback.md 2026-12-07.
@@ -95507,6 +95514,57 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: OneUp-feedback-2026-12-07.
   Lanes: mcp-roadmap-verbs.
+
+- 📋 [ANTS-7919] **roadmap_query mode:export says how to read the whole export, not only its handle and head.**
+  contact-list 2026-12-12: export returned a handle and a head; the ledger
+  reviewer parsed ROADMAP.md instead. The reply should name read_spill
+  (or return the body inline when asked).
+  **Layman:** The roadmap export tool should tell you how to get the full list, so reviewers stop reading the file by hand.
+  Kind: enhancement.
+  Source: contact-list session message 2026-12-12.
+  Lanes: mcp.
+
+- 📋 [ANTS-7920] **doc_lint takes several paths in one call.**
+  contact-list 2026-12-12: 9 docs took 9 calls (~46 s); a multi-check run on
+  docs/specs spilled 36 KB. Related: ANTS-7359, ANTS-7362.
+  **Layman:** Checking nine documents should take one request, not nine.
+  Kind: enhancement.
+  Source: contact-list session message 2026-12-12.
+  Lanes: mcp.
+
+- 📋 [ANTS-7921] **spec_lint can mark specs that predate the spec format, so they stop reporting missing sections.**
+  contact-list 2026-12-12: only since: excludes old specs; without it, old
+  specs gave 121 missing_section rows. Related: ANTS-7819.
+  **Layman:** Old design documents written before the current format should not flood the checker with complaints.
+  Kind: enhancement.
+  Source: contact-list session message 2026-12-12.
+  Lanes: mcp.
+
+- 📋 [ANTS-7922] **duplicate_blocks skips import lists and template table heads, and takes an ignore option.**
+  contact-list 2026-12-12: import lists and Jinja table heads came back as
+  duplicate groups. Exclude globs are ANTS-7869; this is about the kind of
+  block.
+  **Layman:** The duplicate-code finder should stop reporting lists of imports as copied code.
+  Kind: enhancement.
+  Source: contact-list session message 2026-12-12.
+  Lanes: mcp.
+
+- 📋 [ANTS-7923] **audit_dismiss accepts a rule and file without the tool's exact message.**
+  contact-list 2026-12-12: a check-code report keeps tool, rule and
+  file:line only, so its false positives could not be dismissed and went to
+  audit_falsepos_log instead.
+  **Layman:** Marking a code-check warning as wrong should not need its exact wording.
+  Kind: enhancement.
+  Source: contact-list session message 2026-12-12.
+  Lanes: mcp.
+
+- 📋 [ANTS-7924] **roadmap_log takes a review-type field (Test, Debt, Codebase, Document).**
+  contact-list 2026-12-12: the user asked for it; it went into the body text,
+  as this roadmap's own review items do ("Review type: Codebase.").
+  **Layman:** Roadmap items from a review can be labelled with what kind of review found them.
+  Kind: enhancement.
+  Source: contact-list session message 2026-12-12.
+  Lanes: mcp.
 
 ### Ants MCP verb gaps found during the 2026-11-06 codebase review
 
@@ -124423,6 +124481,18 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: feature.
   Source: user-request-2026-12-10.
 
+- 📋 [ANTS-7925] **Ants' Intelligent UI draws a reply as it streams, redrawing the growing text, instead of leaving it blank until it ends.**
+  User request 2026-12-14: rendering must be realtime, not applied after the
+  fact. Today hooks/lib/answer.ts (pagesOf) returns blank while a block is
+  live, and compiles only once it is final: at the request's next block or
+  end, or after LIVE_STILL_MS (2000) still; then up to BLANK_AFTER_LIVE_MS
+  (2000) of blank. User chose (2026-12-14) to redraw while streaming, a few
+  times a second, keeping the last drawing up while the next compiles.
+  **Layman:** Claude's formatted answer appears straight away and grows as Claude writes, instead of appearing only when that part is finished.
+  Kind: enhancement.
+  Source: user-request-2026-12-14.
+  Lanes: claude.
+
 ## Hook-pack review by claude-config (2026-12-09)
 
 ### Batch 1 — ants-* hook pack (2026-12-09)
@@ -124821,6 +124891,8 @@ volume classes, and the tooling/documentation gaps the run exposed.
   Do these separately. B is the smaller and answers a real question about
   a standards corpus (does this document point at files that are gone);
   A carries the false-ok risk and deserves its own weighing.
+  contact-list 2026-12-12: 0 citations recognised in a README while 5
+  backticked paths went unchecked.
   **Layman:** The tool that checks a document's references to code still cannot check the two ways our standards actually write them.
   Kind: enhancement.
   Source: in-session-2026-08-28, measured while shipping ANTS-4748.
