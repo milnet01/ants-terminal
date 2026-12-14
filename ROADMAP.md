@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7928 -->
+<!-- ants-roadmap-id-high-water: ANTS=7930 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -95588,6 +95588,13 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: ExperiRays feedback 2026-12-14.
 
+- 📋 [ANTS-7929] **roadmap_log flip_batch writes a top-level note to every bullet it flips, as flip does.**
+  ExperiRays 2026-12-14: op:"flip_batch" with a top-level `note` flipped every locator and returned ok, but wrote the note to no bullet; op:"flip" writes it, and annotate_batch refuses a missing per-locator note. A run recording where a fix shipped believes the record landed. Fix: write the note to each flipped bullet, or refuse `note` on flip_batch with bad_op_combo naming per-locator notes or annotate_batch.
+  **Layman:** A note added while marking several roadmap items done is saved on each of them, instead of being quietly lost.
+  Kind: fix.
+  Source: ExperiRays feedback 2026-12-14.
+  Lanes: mcp.
+
 ### Ants MCP verb gaps found during the 2026-11-06 codebase review
 
 - 📋 [ANTS-6427] **Let `duplicate_blocks`, `function_sizes` and `comment_claims` write a whole-tree result to a spill file and return only a summary.**
@@ -105190,7 +105197,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 🚧 [ANTS-7318] **Make workspace_search stop rg early and cut cited_by and fallback scanning work.**
+- ✅ [ANTS-7318] **Make workspace_search stop rg early and cut cited_by and fallback scanning work.**
   Review type: Codebase.
   Area: remotecontrol_workspace.cpp (workspace_search, cited_by); problem
   type: performance.
@@ -105222,6 +105229,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   2026-12-14 (d35443456): A-17b-H1 shipped — a full rows page stops rg
   at the end of the refused match's file. M1 (cited_by one pass), L1
   (fallback git steps at once) and L2 (last_per_file ring) remain.
+  2026-12-14 (69dfd9123): A-17b-L2 shipped — last_per_file keeps a light
+  draft of each file's newest rows and builds them at the file's end;
+  docs/ "the" with last_per_file:1 went from about 0.90 s to 0.77 s,
+  replies identical over 120 before/after fixture calls. M1 and L1
+  closed without a change, measured: L1's two ls-files steps take about
+  13 ms each beside git grep's ~600 ms, so running the three at once
+  saved ~25 ms. M1's prefilter would pass the candidate files to rg by
+  name, and rg searches named files in binary mode (measured on ripgrep
+  16.0.0: a file with a NUL byte that the walk skips is searched when
+  named), so cited_by's counts would change; spec ANTS-3716 § 2.3
+  already accepts the per-anchor walks' cost (64 anchors over docs/
+  about 0.8 s warm).
   **Layman:** A code search keeps reading after it already has enough results, and some searches run one after another that could run together. Stopping early makes searches quicker.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -106780,6 +106799,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a timer or allocation counter on a large fixture tree
   before and after; a test that a symlink or path outside the root is
   refused by function_sizes after the containRoot change.
+  2026-12-14 measurement: comment_claims on
+  src/remotecontrol_workspace.cpp alone took 18.3 s through ants-mcpd
+  (function_sizes on the same file: 46 ms); once, run beside
+  function_sizes, the pair took 807 s.
   **Layman:** These code-quality tools search long lists repeatedly or re-read files they already hold. Indexing the data once makes them faster on large trees.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -107444,6 +107467,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** While Claude writes steadily, the task list and background-task list can lag by up to two seconds, and the code comment says they do not.
   Kind: fix.
   Source: ANTS-7317-review-lane-2026-12-14.
+
+- 📋 [ANTS-7930] **Find why a cold cited_by call with 64 anchors refused at its 5 s budget while warm calls take about 1 s.**
+  2026-12-14: build/ants-mcpd --call cited_by with 64 ANTS ids over the default scope (docs/, README.md, CLAUDE.md; 585 files) refused rg_failed, hard-killed on the 6th anchor after 5.28 s. The next two identical calls took 1.05 s each. Cause unknown: a cold page cache, machine load, or rg start cost. Reproduce cold (drop caches needs the user) before choosing a fix; a fix could be one shared walk (rejected for binary-mode reasons in ANTS-7318) or a larger default budget for many anchors.
+  **Layman:** A search for where documents mention many names failed once on its first try and worked on the next; find out why.
+  Kind: investigate.
+  Source: session-442-measurement-2026-12-14.
+  Lanes: mcp.
 
 ### Tidy-up and duplicate code (2026-12-03 review)
 

@@ -78,6 +78,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **workspace_search answers sooner: a full page of rows stops the scan, and last_per_file builds only the rows it returns** (ANTS-7318)
+
 - **A Claude conversation opened in a tab is read once, not three times.** (ANTS-7317)
   The tab, the status bar's background-task count and the task list now
   share one reading of the transcript, so opening a tab with a large
