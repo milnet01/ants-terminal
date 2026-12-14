@@ -78,6 +78,11 @@ for security-relevant changes.
 
 ### Changed
 
+- **A Claude conversation opened in a tab is read once, not three times.** (ANTS-7317)
+  The tab, the status bar's background-task count and the task list now
+  share one reading of the transcript, so opening a tab with a large
+  session reads a third as much of it on the thread that draws the window.
+
 - **Ants' Intelligent UI draws Claude's reply as it streams: the formatted page appears at once and grows as Claude writes.** (ANTS-7925)
   The last drawing stays on screen while the next one is made, at most four
   times a second per reply, and drawings it no longer needs are deleted after

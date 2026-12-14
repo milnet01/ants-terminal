@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7925 -->
+<!-- ants-roadmap-id-high-water: ANTS=7926 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -105141,7 +105141,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7317] **Run the Claude transcript cold walk off the GUI thread and share one fold between tab tracker and per-shell trackers.**
+- ✅ [ANTS-7317] **Share one walk of a Claude transcript between the tab tracker and the per-shell and task-list trackers.**
   Review type: Codebase.
   Area: Claude transcript tracking (claudetranscriptwalker,
   claudetabtracker); problem type: performance.
@@ -107406,6 +107406,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Closing the roadmap window is meant to remember which card you were looking at and reopen there. It never does, because the markers it looks for are lost when the page is drawn.
   Kind: fix.
   Source: ants-7316-2026-12-11.
+
+- 📋 [ANTS-7926] **ClaudeTranscriptTracker's rescan debounce restarts on every append, so a steady stream holds rescans off until the 2 s poll.**
+  src/claudetranscripttracker.h, m_rescanDebounce: the single-shot timer is
+  restarted on each ClaudeTranscriptWatch::changed, so appends closer than
+  250 ms apart never let it fire; poll() (the status bar's 2 s tick) rescues
+  the focused trackers only. Its comment claims "a steady stream settles
+  into one walk per interval rather than starving". Fix as ANTS-7317 did
+  for the tab tracker: start the timer only when it is not running.
+  Found by the ANTS-7317 review lane, 2026-12-14.
+  **Layman:** While Claude writes steadily, the task list and background-task list can lag by up to two seconds, and the code comment says they do not.
+  Kind: fix.
+  Source: ANTS-7317-review-lane-2026-12-14.
 
 ### Tidy-up and duplicate code (2026-12-03 review)
 
