@@ -276,12 +276,21 @@ bool isMarkdown(const QString &name) {
     return n.endsWith(QLatin1String(".md")) || n.endsWith(QLatin1String(".markdown"));
 }
 
+// ANTS-7321 — every matcher here is an exact byte search, so text holding no
+// needle at all has no hit. Checked before the costlier split or parse.
+bool mayName(const QByteArray &text, bool pathMode, const QByteArray &needle,
+             const QByteArray &rel, const QByteArray &base) {
+    return pathMode ? text.contains(rel) || (!base.isEmpty() && text.contains(base))
+                    : text.contains(needle);
+}
+
 // § 2.7 docs[]: per line, a match outside a fenced block (whole word, or a
 // bounded path in path mode), or any match inside a code span. The row
 // carries the nearest heading above.
 void scanMarkdown(const QString &rel, const QByteArray &text, bool pathMode,
                   const QByteArray &needle, const QByteArray &rel2, const QByteArray &base,
                   Gathered &g) {
+    if (!mayName(text, pathMode, needle, rel2, base)) return;
     const QList<QByteArray> lines = text.split('\n');
     QStringList textLines;
     textLines.reserve(lines.size());
@@ -670,7 +679,9 @@ QVector<Row> specInvariantRows(const QString &root, const Request &req, QJsonArr
                                           {QStringLiteral("file"), specsRel + QLatin1Char('/') + fname}});
             continue;
         }
-        const QJsonObject parsed = SpecParse::parseSpecBody(QString::fromUtf8(f.readAll()));
+        const QByteArray raw = f.readAll();
+        if (!mayName(raw, pathMode, req.needle, req.relNeedle, req.baseNeedle)) continue;
+        const QJsonObject parsed = SpecParse::parseSpecBody(QString::fromUtf8(raw));
         const QString sid = specIdOf(fname);
         int n = 0;
         for (const auto invariants = parsed.value(QStringLiteral("invariants")).toArray();
@@ -886,6 +897,9 @@ QJsonObject serve(const QJsonObject &args, const QString &rootCanonical, const E
 
     // ---- per file ----
     Gathered g(qint64(req.offset) + pageRows(req.maxBytes));
+    // ANTS-7321 — each language's query loads once per call, not per file. The
+    // next call loads it again, so an edited query file still takes effect.
+    QHash<QString, Query> queries;
     for (const QFileInfo &fi : files) {
         const QString rel = fi.absoluteFilePath().mid(prefixLen);
         const bool md = isMarkdown(fi.fileName());
@@ -914,7 +928,9 @@ QJsonObject serve(const QJsonObject &args, const QString &rootCanonical, const E
 
         Query q;
         if (vendored) {
-            q = queryFor(lang);
+            auto cached = queries.constFind(lang);
+            if (cached == queries.constEnd()) cached = queries.insert(lang, queryFor(lang));
+            q = *cached;
             if (q.query) {
                 g.grammarLangs.insert(lang);
             } else {
