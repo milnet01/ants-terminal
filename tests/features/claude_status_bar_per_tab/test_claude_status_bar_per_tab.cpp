@@ -672,3 +672,35 @@ TEST(ClaudeStatusBarPerTab, Ants7317SteadyStreamStillFoldsBackground) {
     EXPECT_TRUE(foldedDuringStream)
         << "appends 100 ms apart held the background fold off for the whole stream";
 }
+
+// ANTS-7926 — the status bar's tracker rescans during a steady stream of
+// appends, each sooner than its debounce, without waiting for poll().
+TEST(ClaudeStatusBarPerTab, Ants7926SteadyStreamStillRescansStatusBarTracker) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString out = dir.filePath(QStringLiteral("bwmysc2h1.output"));
+    writeFile(out, "x\n", QIODevice::WriteOnly);
+    const QString path = dir.filePath(QStringLiteral("s.jsonl"));
+    writeFile(path, kTurnEnded, QIODevice::WriteOnly);
+
+    ClaudeBgTaskTracker bar;
+    bar.setTranscriptPath(path);
+    ASSERT_EQ(bar.runningCount(), 0);
+    writeFile(path, timedOutShell(out), QIODevice::Append);
+
+    bool rescannedDuringStream = false;
+    QElapsedTimer stream;
+    stream.start();
+    while (stream.elapsed() < 1500 && !rescannedDuringStream) {
+        QElapsedTimer gap;
+        gap.start();
+        while (gap.elapsed() < 100) {
+            QCoreApplication::processEvents();
+            QThread::msleep(2);
+        }
+        writeFile(path, kTurnEnded, QIODevice::Append);
+        rescannedDuringStream = bar.runningCount() == 1;
+    }
+    EXPECT_TRUE(rescannedDuringStream)
+        << "appends 100 ms apart held the rescan off for the whole stream";
+}

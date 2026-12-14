@@ -70,9 +70,9 @@ private:
     // ANTS-5050 — coalesce the fileChanged storm. Claude appends to the
     // transcript continuously while it works, and each append fires the
     // watch, so a burst costs one walk instead of one per append.
-    // Single-shot and restarted per signal, so a steady stream settles into
-    // one walk per interval rather than starving. setTranscriptPath still
-    // rescans at once.
+    // Single-shot and started only when idle, so a steady stream settles
+    // into one walk per interval rather than starving. setTranscriptPath
+    // still rescans at once.
     QTimer m_rescanDebounce;
     static constexpr int kRescanDebounceMs = 250;
 

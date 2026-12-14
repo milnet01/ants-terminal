@@ -54,6 +54,7 @@ handler, so the full-parse contract is unchanged by construction.
 | INV-12 | (ANTS-7317) When neither kind has read a transcript, its first cold walk folds each event into both kinds' states (`primeColdWalk`). A newly bound transcript is walked cold once, whichever trackers bind it. |
 | INV-13 | (ANTS-7317) A tracker sharing a walk sees a helper transcript that another tracker folded in, through the accumulator's `helperStamp`. |
 | INV-14 | (ANTS-7317) An append updates the tab tracker's state at once. Its background fold runs `kBgFoldDebounceMs` after the first append, at most once per interval, so a steady stream still folds. |
+| INV-15 | (ANTS-7926) An append rescans the status bar's trackers `kRescanDebounceMs` after the first append, at most once per interval, so a steady stream still rescans without waiting for `poll()`. |
 
 ## What checks this
 
@@ -73,11 +74,12 @@ handler, so the full-parse contract is unchanged by construction.
 | INV-12 | `Ants7317OneColdWalkFeedsBothKinds`; `ClaudeStatusBarPerTab.Ants7317TabAndStatusBarWalkTheTranscriptOnce` |
 | INV-13 | `ClaudeBgTasksButton.Ants7317HelperReadBySiblingReachesTracker` |
 | INV-14 | `ClaudeStatusBarPerTab.Ants7317AppendFoldsBackgroundAfterThePause`, `ClaudeStatusBarPerTab.Ants7317SteadyStreamStillFoldsBackground` |
+| INV-15 | `ClaudeStatusBarPerTab.Ants7926SteadyStreamStillRescansStatusBarTracker` |
 
 ## Scope
 
 Covers the incremental parse and the per-path cache of its state (INV-9,
-INV-10, INV-12 to INV-14). The user chose that cache on 2026-09-12 over sharing one tracker per
+INV-10, INV-12 to INV-15). The user chose that cache on 2026-09-12 over sharing one tracker per
 transcript path. It removes the cold walk a tab switch back or a second pane
 on the same transcript used to pay, and leaves tracker ownership unchanged.
 

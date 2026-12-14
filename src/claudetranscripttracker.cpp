@@ -13,7 +13,10 @@ ClaudeTranscriptTracker::ClaudeTranscriptTracker(QObject *parent) : QObject(pare
     // ANTS-1285 — one shared watch per transcript; filter on our own path.
     connect(&ClaudeTranscriptWatch::instance(), &ClaudeTranscriptWatch::changed,
             this, [this](const QString &path) {
-                if (path == m_transcriptPath) m_rescanDebounce.start();
+                // ANTS-7926 — never restart a running debounce, so a steady
+                // stream still rescans once per interval.
+                if (path == m_transcriptPath && !m_rescanDebounce.isActive())
+                    m_rescanDebounce.start();
             });
 }
 
