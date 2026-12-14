@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Saving and restoring tab sessions is faster: the window pauses about a tenth as long per save and a third as long when a restored tab wakes; closing the window rewrites only tabs that changed, and a busy background save no longer holds up the next one.** (ANTS-7323)
+
 - **Large MCP replies are parsed once on their way out instead of once per shaping step, and the hint step skips its parse once both hints are taught.** (ANTS-7322)
 
 - **`trace` answers faster: it loads each language query once per call and skips docs and specs that never name the symbol.** (ANTS-7321)

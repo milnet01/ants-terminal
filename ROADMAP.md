@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7933 -->
+<!-- ants-roadmap-id-high-water: ANTS=7934 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -105481,7 +105481,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7323] **Move session save and wake work off the GUI thread in sessionmanager.cpp: per-tab save queue, parallel forced save, worker decode.**
+- ✅ [ANTS-7323] **Move session save and wake work off the GUI thread in sessionmanager.cpp: per-tab save queue, parallel forced save, worker decode.**
   Review type: Codebase.
   Area: sessionmanager (session save and restore); problem type:
   performance.
@@ -105516,6 +105516,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   wakeRestoredTab on a tab with 100k scrollback lines: GUI-thread
   milliseconds measured before and after the change (a perf bench under
   tests/perf).
+  Shipped 2026-12-14. A-27-H1 (2fe17303f): a line's cells are written
+  and read as one block, CellColor::rgba() skips its QColor round trip;
+  GUI-thread save 325 -> 28 ms, restore 425 -> 148 ms at 50k lines
+  (bench_session_save). A-27-M3 reserve half: same commit. A-04b-L1 and
+  the unchanged-tabs half of A-27-M2 (8ece04a39): the forced save waits
+  for queued saves, then skips unchanged tabs; a failed async write is
+  reported through takeOvershoot. A-27-M1 (60a64012a): a busy worker
+  puts the timer save off with a 250 ms retry instead of blocking.
+  A-27-M2 parallel half closed: close now writes only tabs changed since
+  the last tick, and parallel saves would break INV-2 (one save at a
+  time, in call order). A-27-M3 worker half and A-04b-M1 moved to
+  ANTS-7934.
   **Layman:** Saving and restoring tabs freezes the window while it writes large scrollback. Doing that work in the background would keep the terminal responsive.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -107596,6 +107608,29 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: investigate.
   Source: session-442-measurement-2026-12-14.
   Lanes: mcp.
+
+- 📋 [ANTS-7934] **Decode a sleeping tab's session on a worker when it wakes, then commit it and start the shell on the GUI thread**
+  Review type: Codebase.
+  Area: sessionmanager / mainwindow_sessions (tab wake); problem type:
+  performance.
+  Findings:
+  - A-27-M3 (worker half) and A-04b-M1 — src/mainwindow_sessions.cpp
+    wakeRestoredTab — loadSession reads, hashes, decompresses and decodes
+    the whole scrollback on the GUI thread. ANTS-7323 cut the decode about
+    3x (bench_session_save restore, 2026-12-14: 425 -> 148 ms at 50k
+    lines, 971 -> 372 ms at 120k lines); the rest still scales with the
+    scrollback.
+  - Fix: split SessionManager::restore into a decode into locals (safe off
+    the GUI thread) and a commit; wake runs the decode on a worker, then
+    commits, clears the screen and starts the shell on the GUI thread.
+    wakeTerminalAtTab's callers expect a started shell on return, so they
+    need a completion path.
+  How to prove: bench_session_save gains a wake_gui_ms phase (GUI-thread
+  time of a wake); before and after at 50k and 120k lines, plus the
+  lazy_tab_restore tests.
+  **Layman:** Opening a tab restored from last time pauses the window while it loads that tab's history. Loading it in the background would keep the window responsive.
+  Kind: perf.
+  Source: full-review-2026-12-03.
 
 ### Tidy-up and duplicate code (2026-12-03 review)
 
