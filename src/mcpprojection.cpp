@@ -25,15 +25,36 @@ bool isRefusal(const QJsonObject &o) {
     return o.contains(QStringLiteral("ok")) && !o.value(QStringLiteral("ok")).toBool();
 }
 
+// ANTS-7322 — the last reply text a shaper wrote, with the object it came
+// from. The dispatch tail hands each shaper the text the one before wrote, so
+// matching the same string data (not equal content) skips a parse of the
+// whole body. Per thread, since tool calls also finish off the GUI thread.
+struct LastReply { QString text; QJsonObject object; };
+thread_local LastReply t_lastReply;
+std::atomic<int> g_replyParses{0};   // replyParsesForTest
+
 // The reply as a JSON object, or nothing. Every shaper below returns a
 // reply that is not an object as it came.
 std::optional<QJsonObject> replyObject(const QString &responseText) {
+    const QString &last = t_lastReply.text;
+    if (!last.isEmpty() && last.size() == responseText.size() &&
+        last.constData() == responseText.constData())
+        return t_lastReply.object;
+    g_replyParses.fetch_add(1, std::memory_order_relaxed);
     QJsonParseError err{};
     const QJsonDocument doc = QJsonDocument::fromJson(responseText.toUtf8(), &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject()) return std::nullopt;
     return doc.object();
 }
 }  // namespace
+
+int replyParsesForTest() { return g_replyParses.load(std::memory_order_relaxed); }
+
+QString rememberReply(const QJsonObject &o) {
+    t_lastReply.text = QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact));
+    t_lastReply.object = o;
+    return t_lastReply.text;
+}
 
 void setTerseDefault(bool terse) {
     g_terseDefault.store(terse, std::memory_order_relaxed);
@@ -62,6 +83,14 @@ bool claimHint(const QString &tool, const QString &field) {
     if (g_taughtHints.contains(key)) return false;
     g_taughtHints.insert(key);
     return true;
+}
+
+// ANTS-7322 — true when the latch is on and (tool, field) is already taught,
+// without marking anything.
+bool hintTaught(const QString &tool, const QString &field) {
+    if (!g_hintLatchEnabled.load(std::memory_order_relaxed)) return false;
+    QMutexLocker lock(&g_hintLatchMutex);
+    return g_taughtHints.contains(tool + QChar(u'\x1f') + field);
 }
 }  // namespace
 
@@ -285,8 +314,7 @@ QString projectFields(const QString &responseText, const QJsonArray &fields) {
                                QStringLiteral("parseable_bullets")}) {
         if (src.contains(key)) out.insert(key, src.value(key));
     }
-    return QString::fromUtf8(
-        QJsonDocument(out).toJson(QJsonDocument::Compact));
+    return rememberReply(out);
 }
 
 namespace {
@@ -370,11 +398,18 @@ QString appendReadHints(const QString &tool, const QJsonObject &args,
     // later ordinary reply from the same tool still teaches the hint.
     constexpr int kMaxHintParseBytes = 256 * 1024;
     if (utf8.size() > kMaxHintParseBytes) return responseText;
-    QJsonParseError pe{};
-    const QJsonDocument d = QJsonDocument::fromJson(utf8, &pe);
-    if (pe.error != QJsonParseError::NoError || !d.isObject())
-        return responseText;
-    QJsonObject env = d.object();
+    // ANTS-7322 — neither nudge can fire: each is taught, or cannot apply to
+    // this call (no etag key in the text; no leaner mode for this tool and
+    // arguments). Then the parse below would be thrown away.
+    const bool etagNudgeDone = hintTaught(tool, QStringLiteral("next_call_hint")) ||
+        args.contains(QStringLiteral("etag_match")) ||
+        !responseText.contains(QLatin1String("\"etag\""));
+    const bool leanNudgeDone = hintTaught(tool, QStringLiteral("leaner_call_hint")) ||
+        leanerModeHintFor(tool, args).isEmpty();
+    if (etagNudgeDone && leanNudgeDone) return responseText;
+    const std::optional<QJsonObject> parsed = replyObject(responseText);
+    if (!parsed) return responseText;
+    QJsonObject env = *parsed;
     if (!env.value(QStringLiteral("ok")).toBool()) return responseText;
     bool changed = false;
     // etag-reuse nudge — any body size (ANTS-2180). ANTS-3550 — claimHint
@@ -402,8 +437,7 @@ QString appendReadHints(const QString &tool, const QJsonObject &args,
         }
     }
     if (!changed) return responseText;
-    return QString::fromUtf8(
-        QJsonDocument(env).toJson(QJsonDocument::Compact));
+    return rememberReply(env);
 }
 
 // ANTS-2091 — keys kept at every level regardless of value. These are the
@@ -515,8 +549,7 @@ QJsonValue compactValue(const QJsonValue &v) {  // NOLINT(misc-no-recursion): JS
 QString compactEnvelope(const QString &responseText) {
     const std::optional<QJsonObject> parsed = replyObject(responseText);
     if (!parsed) return responseText;
-    return QString::fromUtf8(
-        QJsonDocument(compactObject(*parsed)).toJson(QJsonDocument::Compact));
+    return rememberReply(compactObject(*parsed));
 }
 
 QString tabularize(const QString &responseText) {
@@ -585,7 +618,7 @@ QString tabularize(const QString &responseText) {
     }
     // INV-1 — inert when nothing eligible: byte-identical passthrough.
     if (!changed) return responseText;
-    return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
+    return rememberReply(out);
 }
 
 namespace {

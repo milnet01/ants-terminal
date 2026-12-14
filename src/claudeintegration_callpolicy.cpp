@@ -1,6 +1,7 @@
 // ANTS-1677 claudeintegration piece 9/9 — reply wrapping, in-flight caps, audit jobs, ETags, the read cache and rate limits
 #include "claudeintegration.h"
 #include "claudeintegration_internal.h"
+#include "mcpprojection.h"   // ANTS-7322 — rememberReply
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -659,8 +660,7 @@ QString ClaudeIntegration::applyEtagPattern(const QString &toolName,
     }
     QJsonObject obj = doc.object();
     obj[QStringLiteral("etag")] = etag;
-    return QString::fromUtf8(
-        QJsonDocument(obj).toJson(QJsonDocument::Compact));
+    return mcp::rememberReply(obj);   // ANTS-7322 — the next shaper skips its parse
 }
 
 QString ClaudeIntegration::idempotentReadCacheKey(

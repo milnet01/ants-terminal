@@ -103,6 +103,13 @@ bool isProtectedCompactKey(const QString &key);
 // so the etag a narrowed call returns equals a full call's etag.
 QString projectFields(const QString &responseText, const QJsonArray &fields);
 
+// ANTS-7322 — the reply tail's serialiser: `o` as compact JSON text, kept
+// with `o` so the next shaper handed that same text reuses the object rather
+// than parsing it again. Per thread; it holds the one latest reply.
+QString rememberReply(const QJsonObject &o);
+// How many times a shaper has parsed a reply body, for tests.
+int replyParsesForTest();
+
 // ANTS-2081 + ANTS-2086 — for a successful read response, append
 // presentation-only nudges: `next_call_hint` (reuse the issued etag to
 // 304 a repeat read) and `leaner_call_hint` (the cheaper mode on this

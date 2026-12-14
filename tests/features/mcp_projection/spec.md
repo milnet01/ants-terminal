@@ -233,3 +233,18 @@ compacted without declaring it. The schema-count check derives its expected
 count from the test's `kCompactArgTools` list rather than a literal. *Tests:*
 `McpCompact.Ants4657EveryCompactArgToolDeclaresIt`,
 `McpCompact.Ants2091DispatchAndSchemaWiring`.
+
+## ANTS-7322 — the reply tail parses a body once
+
+The dispatcher's shapers run one after another, each formerly parsing the
+text the step before had just serialised. `mcp::rememberReply` serialises a
+shaper's object and keeps it; a shaper handed that same string data reuses the
+object. Equal text held in other data still parses. `appendReadHints` returns
+before parsing when neither nudge can fire: each is taught, or cannot apply.
+
+- **`McpProjection.Ants7322ReplyTailParsesOnce`** — `compactEnvelope` on
+  `rememberReply`'s text parses nothing and shapes it as a fresh parse does;
+  equal text from other data parses once; after the latch has taught both
+  hints for a tool, `appendReadHints` returns its input with no parse. The
+  parse count comes from `mcp::replyParsesForTest`, new with this change, so
+  the test has no pre-change run.

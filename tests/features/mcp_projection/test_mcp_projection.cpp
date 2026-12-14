@@ -1485,3 +1485,34 @@ TEST(McpCompact, Ants4657EveryCompactArgToolDeclaresIt) {
             << t << " honours `compact` but its schema does not declare it";
     }
 }
+
+// ANTS-7322 — a shaper handed the text the step before wrote reuses that
+// step's object; appendReadHints does not parse once both hints are taught.
+TEST(McpProjection, Ants7322ReplyTailParsesOnce) {
+    QJsonArray items;
+    for (int i = 0; i < 200; ++i)
+        items.append(QJsonObject{{QStringLiteral("n"), i}, {QStringLiteral("pad"), QString(20, QLatin1Char('x'))}});
+    const QJsonObject o{{QStringLiteral("ok"), true}, {QStringLiteral("etag"), QStringLiteral("abc")},
+                        {QStringLiteral("items"), items}, {QStringLiteral("empty"), QJsonArray{}}};
+    const QString text = mcp::rememberReply(o);
+    const int start = mcp::replyParsesForTest();
+    const QString compacted = mcp::compactEnvelope(text);
+    EXPECT_EQ(start, mcp::replyParsesForTest()) << "compact parsed the text the step before wrote";
+    const QString fresh(text.constData(), text.size());   // equal text, other data
+    EXPECT_EQ(compacted, mcp::compactEnvelope(fresh)) << "the reused object shaped differently";
+    EXPECT_EQ(start + 1, mcp::replyParsesForTest()) << "equal content from other data must parse";
+
+    const bool wasOn = mcp::hintLatchEnabled();
+    mcp::setHintLatchEnabled(true);
+    mcp::resetHintLatch();
+    const QJsonObject args;
+    const QString first = mcp::appendReadHints(QStringLiteral("roadmap_query"), args,
+                                               QString(text.constData(), text.size()), false);
+    ASSERT_NE(first, text) << "the first call should teach both hints";
+    const int taught = mcp::replyParsesForTest();
+    const QString again(text.constData(), text.size());
+    EXPECT_EQ(mcp::appendReadHints(QStringLiteral("roadmap_query"), args, again, false), again);
+    EXPECT_EQ(taught, mcp::replyParsesForTest()) << "hints parsed after both were taught";
+    mcp::resetHintLatch();
+    mcp::setHintLatchEnabled(wasOn);
+}
