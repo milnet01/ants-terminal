@@ -215,7 +215,9 @@ struct SourceIndex {
     QByteArray idRuns, pathRuns;        // those runs concatenated, '\n'-joined
 };
 
-SourceIndex buildSourceIndex(const QString &blob);
+// ANTS-7319 — by value: a caller that moves its blob in has it freed before
+// the runs are collected, which is the lane's peak.
+SourceIndex buildSourceIndex(QString blob);
 
 // Identical verdict to existsInSource(blob, token) for the blob the index was
 // built from. Callers asking about many tokens should build once and use this;

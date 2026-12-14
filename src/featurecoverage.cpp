@@ -650,12 +650,14 @@ void collectRuns(const QByteArray &blob, Pred ok,
         const qsizetype start = i;
         while (i < n && ok(static_cast<unsigned char>(blob[i]))) ++i;
         if (i <= start) continue;
-        QByteArray run = blob.mid(start, i - start);
+        // ANTS-7319 — probe with a view of the blob; copy only a new run.
+        const QByteArray probe =
+            QByteArray::fromRawData(blob.constData() + start, i - start);
         // Distinct only: the concatenation is a haystack, so a repeated run
         // adds scan cost and no reachable position.
-        if (!set.contains(run)) {
-            set.insert(run);
-            runs += run;
+        if (!set.contains(probe)) {
+            set.insert(QByteArray(probe.constData(), probe.size()));
+            runs += probe;
             runs += '\n';   // never in either class, so it cannot join two runs
         }
     }
@@ -712,9 +714,10 @@ bool indexContainsWord(const SourceIndex &ix, const QByteArray &needle) {
 
 }  // namespace
 
-SourceIndex buildSourceIndex(const QString &blob) {
+SourceIndex buildSourceIndex(QString blob) {
     SourceIndex ix;
     ix.blob = blob.toUtf8();
+    blob = QString();
     collectRuns(ix.blob, idChar,   ix.idSet,   ix.idRuns);
     collectRuns(ix.blob, pathChar, ix.pathSet, ix.pathRuns);
     return ix;
@@ -765,14 +768,14 @@ QString runSpecDriftCheck(const QString &projectPath) {
     // the file's existence the evidence, which is what the citation claims.
     // A symbol that exists nowhere is unaffected: it is in no path either.
     bool truncated = false;
-    const QString sourceBlob = buildProjectSourceBlob(
+    QString sourceBlob = buildProjectSourceBlob(
         projectPath,
         BlobOptions{.appendPathManifest = true, .truncatedOut = &truncated});
     if (sourceBlob.isEmpty()) return {};
 
     // ANTS-5067 — index once, then answer every token against it. Measured on
     // this project the scan-per-token form cost 12.0 s here, on the GUI thread.
-    const SourceIndex index = buildSourceIndex(sourceBlob);
+    const SourceIndex index = buildSourceIndex(std::move(sourceBlob));
     // ANTS-2122 — whole words only, so a renamed `parse` is not hidden by a
     // surviving `parseRequest`.
     auto resolves = [&index](const QString &tok) {
@@ -872,7 +875,7 @@ static QString contractDocDriftIn(const QString &projectPath,
     // manifest so quoted filenames still resolve (§ 2.3). Designated
     // initializers guard against a silent field-swap (CLAUDE.md § 5 idiom).
     bool truncated = false;
-    const QString blob = buildProjectSourceBlob(
+    QString blob = buildProjectSourceBlob(
         projectPath,
         BlobOptions{.includeMarkdownContents = false, .appendPathManifest = true,
                     .truncatedOut = &truncated});
@@ -883,14 +886,14 @@ static QString contractDocDriftIn(const QString &projectPath,
     // (specs) on the GUI thread; indexed, both are under half a second.
     //
     // The two registered lanes ask for byte-identical blobs, so building this
-    // once for both would save a further ~660 ms per audit. That is NOT done
+    // once for both would save one walk and one index build per audit. That is NOT done
     // here, deliberately: a cache keyed on the project path answers a later
     // audit from a tree that has since been edited, which turns a lane whose
     // whole job is noticing drift into one that cannot see it. Tried with a
     // 2 s TTL and ContractDocDrift.RealFilenamesResolveViaManifest caught it
     // immediately. Sharing needs a caller that owns both lanes and builds once
     // per audit — tracked separately.
-    const SourceIndex index = buildSourceIndex(blob);
+    const SourceIndex index = buildSourceIndex(std::move(blob));
 
     const QSet<QString> allow = loadAllowlist(projectPath);
 
