@@ -105410,7 +105410,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7321] **Cut trace per-file work: cache the query per language, skip markdown/spec parsing without the symbol, and bisect range lookups.**
+- ✅ [ANTS-7321] **Cut trace per-file work: cache the query per language, skip markdown/spec parsing without the symbol, and bisect range lookups.**
   Review type: Codebase.
   Area: trace (src/trace); problem type: performance.
   Findings:
@@ -105437,6 +105437,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   markdown/spec files and few hits shows N queryFor calls, N markdown
   splits and N spec parses before the fix and one query load per language
   and zero skipped-file parses after; existing trace tests stay green.
+  Shipped 2026-12-14: H1 (query cached per language per call), H2
+  (markdown skipped without the needle) and M1 (spec parse skipped
+  without the needle). Differential over 9 real trace calls: identical
+  output, ~1.5 s to ~1.2 s per call. M2 closed without a change: inAny
+  scans only the hits of one symbol in one parsed file, a few dozen at
+  most. L2 closed without a change: extract rows are cached per file by
+  mtime, so the declaration pass runs once per file edit, not per call.
   **Layman:** The trace tool does a lot of needless work on every file, even files that never mention the symbol. This makes the tool slow on big projects.
   Kind: perf.
   Source: full-review-2026-12-03.

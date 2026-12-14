@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`trace` answers faster: it loads each language query once per call and skips docs and specs that never name the symbol.** (ANTS-7321)
+
 - **`roadmap_query`'s `bad_status` refusal names the word you meant: `in_progress` gets `did_you_mean: in-progress`.** (ANTS-7849)
 
 - **`roadmap_log op:create_section` accepts `headline` for the heading, as `append` does.** (ANTS-7851)
