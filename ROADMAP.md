@@ -71180,25 +71180,31 @@ minor tag (next: pre-0.8.0).
   Source: session-445-2026-12-14.
   Lanes: mcp, roadmap-store.
 
-- 📋 [ANTS-7932] **A build killed while it waits for the build lock leaves its tree marked untrusted, so the next run rebuilds it cold.**
+- ✅ [ANTS-7932] **A build killed while it waits for the build lock leaves its tree marked untrusted, so the next run rebuilds it cold.**
   marked_build (tools/build-marker-lib.sh) writes the interrupted marker
   before its command starts. In asan-nightly.sh and the push gate's
   build-asan leg that command now waits on tools/build-lock.sh first, so a
   kill during the wait keeps the marker though no ninja ran. Then
   asan-nightly rebuilds cold and the gate skips its sanitizer leg until the
   tree is healed. Fix: write the marker once the lock is held.
+  Shipped 2026-12-14 (6b99c54ee): asan-nightly waits for the build lock
+  before marking; the gate leg waits for a free lock before marking.
+  Left: a build starting between that wait and the runner build step
+  (prepush_asan_gate spec, INV-17).
   **Layman:** Stopping a build that is only queued should not force a full rebuild next time.
   Kind: fix.
   Source: ANTS-4906 sibling review 2026-12-14.
   Lanes: build.
 
-- 📋 [ANTS-7933] **asan-nightly holds the build-asan tree lock while it waits for the build lock, so the push gate skips its sanitizer leg meanwhile.**
+- ✅ [ANTS-7933] **asan-nightly holds the build-asan tree lock while it waits for the build lock, so the push gate skips its sanitizer leg meanwhile.**
   tools/asan-nightly.sh takes build-asan/.ants-build.lock, then waits on
   the machine-wide build lock. A push in that window finds the tree held
   and skips build-asan, blaming "something else". No deadlock: the order is
   always tree lock, then build lock. Fix: wait for the build lock before
   taking the tree lock, or say in the skip message that the nightly is
   queued.
+  Shipped 2026-12-14 (6b99c54ee): asan-nightly takes the build lock
+  before the tree lock (prepush_asan_gate INV-16).
   **Layman:** A queued overnight build should not switch off the push check's memory-safety tests.
   Kind: fix.
   Source: ANTS-4906 sibling review 2026-12-14.

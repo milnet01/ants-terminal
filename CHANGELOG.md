@@ -478,6 +478,12 @@ for security-relevant changes.
 
 ### Fixed
 
+- **A queued overnight sanitizer build leaves the push check free to run its sanitizer tests** (ANTS-7933)
+  The nightly build waits for the machine-wide build lock before it takes
+  the build-asan tree, and the push gate waits for a free lock before it
+  marks that tree, so stopping a queued build no longer forces a cold
+  rebuild (ANTS-7932).
+
 - **spec_log append_loop adds a new paragraph row to a review log whose loops list their findings as bullets, instead of tucking it under the last loop.** (ANTS-7891)
 
 - **The Project Audit dialog's cppcheck and compiler-warnings checks use at most 4 processor cores, so the desktop stays responsive while they run.** (ANTS-7861)
