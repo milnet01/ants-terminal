@@ -1152,6 +1152,32 @@ STUB
         else
             fail "ANTS-7895 a --agent main session was not told: ${out:-<empty>}"
         fi
+        # ANTS-7324 — the throttled PostToolUse path starts one jq and none of
+        # cat, dirname, stat, date, touch, mkdir or git. Shims on PATH log
+        # each start, then run the real program.
+        shim="$ib_tmp/shim"
+        mkdir -p "$shim"
+        for prog in jq cat dirname stat date touch mkdir git; do
+            real="$(command -v "$prog" 2>/dev/null)" || continue
+            printf '#!/bin/sh\necho %s >> "%s/starts"\nexec %s "$@"\n' \
+                "$prog" "$shim" "$real" > "$shim/$prog"
+            chmod +x "$shim/$prog"
+        done
+        post_7324() {
+            printf '%s\n' '{"hook_event_name":"PostToolUse","session_id":"s7324","cwd":"/"}' \
+                | PATH="$shim:$PATH" ANTS_MCPD="$stub" STUB_REPLY='{"ok":true,"unacked_count":0}' \
+                  XDG_RUNTIME_DIR="$ib_tmp/run" HOME="$ib_tmp" timeout 5 bash "$INBOX" >/dev/null
+        }
+        post_7324                     # passes the throttle and stamps it
+        rm -f "$shim/starts"
+        post_7324                     # throttled
+        starts="$(sort "$shim/starts" 2>/dev/null | uniq -c | tr -s ' ' | tr '\n' ',')"
+        if [ "$(grep -c '^jq$' "$shim/starts" 2>/dev/null)" -le 1 ] \
+           && ! grep -qv '^jq$' "$shim/starts" 2>/dev/null; then
+            pass "ANTS-7324 the throttled PostToolUse path starts at most one jq"
+        else
+            fail "ANTS-7324 the throttled path started: ${starts:-<nothing>}"
+        fi
         for ev in SessionStart UserPromptSubmit PostToolUse; do
             if printf '%s\n' "$dry" | jq -e --arg ev "$ev" \
                 '[.hooks[$ev][]?.hooks[]?.command] | any(endswith("/ants-inbox-notice.sh"))' >/dev/null 2>&1; then

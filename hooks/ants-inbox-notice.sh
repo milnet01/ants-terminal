@@ -28,19 +28,23 @@ set -u
 
 # For ants_validate_session_id only; the project gate is not called.
 # shellcheck source=hooks/_common.sh disable=SC1091
-. "$(dirname "$0")/_common.sh"
+. "${0%/*}/_common.sh"
 
-input="$(cat 2>/dev/null || true)"
-
+# ANTS-7324 — PostToolUse runs this on every tool call, so the path to the
+# throttle starts as few programs as it can: one jq reads all four fields
+# (NUL-separated, so any path survives) and bash builtins do the rest.
 event=""
+agent=""
 cwd=""
 sid=""
-agent=""
 if command -v jq >/dev/null 2>&1; then
-    event="$(printf '%s' "$input" | jq -r '.hook_event_name // empty' 2>/dev/null || true)"
-    agent="$(printf '%s' "$input" | jq -r '.agent_id // empty' 2>/dev/null || true)"
-    cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null || true)"
-    sid="$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null || true)"
+    {
+        IFS= read -r -d '' event
+        IFS= read -r -d '' agent
+        IFS= read -r -d '' cwd
+        IFS= read -r -d '' sid
+    } < <(jq -j '[.hook_event_name, .agent_id, .cwd, .session_id]
+                 | map((. // "") | tostring | . + "\u0000") | add' 2>/dev/null)
 fi
 # A session id names a state file, so only a valid one is used.
 sid="$(ants_validate_session_id "$sid")"
@@ -52,7 +56,8 @@ if [ -n "$sid" ]; then
     state="$state_dir/$sid"
 fi
 
-# PostToolUse fires on every tool call: throttle before spawning anything.
+# PostToolUse fires on every tool call: throttle before spawning anything
+# else (flock is the one program this path starts after jq).
 # ANTS-7895 — a subagent's call carries its parent's session id, so it would
 # be told about the mail and record the count, and the parent never would.
 # agent_id marks a subagent; agent_type alone also marks a main session
@@ -63,19 +68,20 @@ if [ "$event" = "PostToolUse" ]; then
     # ANTS-7897 — parallel tool calls each passed the check below and each
     # announced the same mail. One checks at a time; the others skip, and the
     # lock is released when this script exits. No flock: unguarded, as before.
-    mkdir -p "$state_dir" 2>/dev/null || exit 0
+    [ -d "$state_dir" ] || mkdir -p "$state_dir" 2>/dev/null || exit 0
     if command -v flock >/dev/null 2>&1; then
         exec {lock_fd}>>"$state.lock" 2>/dev/null || exit 0
         flock -n "$lock_fd" 2>/dev/null || exit 0
-        touch "$state.lock" 2>/dev/null   # in use: SessionStart's prune keeps it
     fi
+    # ANTS-7324 — the last check's time is the file's content, read and
+    # written by builtins; an empty or old-style file counts as never.
     interval="${ANTS_INBOX_INTERVAL:-30}"
-    if [ -f "$state.checked" ]; then
-        last="$(stat -c %Y "$state.checked" 2>/dev/null || echo 0)"
-        now="$(date +%s)"
-        [ $((now - last)) -lt "$interval" ] && exit 0
-    fi
-    mkdir -p "$state_dir" 2>/dev/null && : > "$state.checked" 2>/dev/null
+    last=0
+    [ -r "$state.checked" ] && read -r last < "$state.checked"
+    case "$last" in ''|*[!0-9]*) last=0 ;; esac
+    [ $((EPOCHSECONDS - last)) -lt "$interval" ] && exit 0
+    printf '%s\n' "$EPOCHSECONDS" > "$state.checked" 2>/dev/null
+    : > "$state.lock" 2>/dev/null   # in use: SessionStart's prune keeps it
 fi
 
 # ANTS-7898 — one set of state files per session; at SessionStart, drop
@@ -97,8 +103,9 @@ fi
 # The session's own cwd from the hook payload, else ours.
 [ -n "$cwd" ] || cwd="$PWD"
 # The store keys a project by its root and refuses a subdirectory, so ask
-# about the enclosing repository's top level when there is one.
-if command -v git >/dev/null 2>&1; then
+# about the enclosing repository's top level when there is one. A cwd holding
+# its own .git is that top level already (ANTS-7324: no git per prompt).
+if [ ! -e "$cwd/.git" ] && command -v git >/dev/null 2>&1; then
     top="$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || true)"
     [ -n "$top" ] && cwd="$top"
 fi
@@ -116,10 +123,9 @@ fi
 
 reply="$(timeout 2 "$mcpd" --call session_message "$request" 2>/dev/null || true)"
 
-count="$(printf '%s' "$reply" | grep -o '"unacked_count":[0-9]*' | head -n 1 | cut -d: -f2)"
-case "$count" in
-    '') exit 0 ;;
-esac
+# ANTS-7324 — a bash regex, not grep | head | cut.
+[[ $reply =~ \"unacked_count\":([0-9]+) ]] || exit 0
+count="${BASH_REMATCH[1]}"
 
 told=0
 if [ -n "$state" ] && [ -r "$state" ]; then
@@ -128,7 +134,7 @@ if [ -n "$state" ] && [ -r "$state" ]; then
 fi
 remember() {
     [ -n "$state" ] || return 0
-    mkdir -p "$state_dir" 2>/dev/null && printf '%s\n' "$1" > "$state" 2>/dev/null
+    { [ -d "$state_dir" ] || mkdir -p "$state_dir" 2>/dev/null; } && printf '%s\n' "$1" > "$state" 2>/dev/null
 }
 
 if [ "$count" = 0 ]; then

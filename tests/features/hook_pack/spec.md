@@ -258,6 +258,9 @@ PostToolUse calls at once give one notice: one checks at a time and the
 others skip. The second test runs five rounds (ANTS-7897).
 At SessionStart it deletes state files idle over a week and keeps a recent
 session's; the pre-compact hook does the same for its snapshots (ANTS-7898).
+Inside that window a PostToolUse call starts at most one `jq`, and none of
+`cat`, `dirname`, `stat`, `date`, `touch`, `mkdir` or `git`; PATH
+shims count each start (ANTS-7324).
 
 ## ANTS-7899 — repository text in the preamble is a quoted string
 
