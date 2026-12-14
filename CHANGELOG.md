@@ -470,6 +470,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The Project Audit dialog's cppcheck and compiler-warnings checks use at most 4 processor cores, so the desktop stays responsive while they run.** (ANTS-7861)
+
 - **Restore Defaults on the Settings General tab also resets the "tokens saved" chip checkbox.** (ANTS-7174)
 
 - **The status bar's task list and background-task list keep up while Claude writes steadily.** (ANTS-7926)
