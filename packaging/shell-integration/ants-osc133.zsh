@@ -67,47 +67,62 @@ else
 fi
 
 typeset -g __ants_osc133_py='import hmac, hashlib, os, sys
-print(hmac.new(sys.stdin.buffer.read().strip(), os.fsencode(sys.argv[1]),
-               hashlib.sha256).hexdigest())'
+key = sys.stdin.buffer.read().strip()
+for m in sys.argv[1:]:
+    print(hmac.new(key, os.fsencode(m), hashlib.sha256).hexdigest())'
 
 # Audit TL-28 — kept across a re-source, or the open block's D is skipped.
 typeset -g __ants_osc133_promptid="${__ants_osc133_promptid:-}"
 
-__ants_osc133_hmac() {
+# Sign each message argument in one signer run: one hex HMAC-SHA256 per line,
+# in order (ANTS-7325).
+__ants_osc133_sign() {
     # A user's xtrace would print the key; localoptions restores it on
     # return (ANTS-7252).
     setopt localoptions noxtrace
-    local marker="$1"
-    local extra="${2:-}"
-    local msg
-    if [[ "$marker" == "D" && -n "$extra" ]]; then
-        msg="${marker}|${__ants_osc133_promptid}|${extra}"
-    else
-        msg="${marker}|${__ants_osc133_promptid}"
-    fi
     if [ "$__ants_osc133_signer" = helper ]; then
         # printf is a builtin: the key reaches no argv.
-        printf '%s' "$__ants_osc133_key" | ants-osc133-sign "$msg" 2>/dev/null
+        printf '%s' "$__ants_osc133_key" | ants-osc133-sign "$@" 2>/dev/null
         return
     fi
     # Fallback: python3 reads the key from stdin too. -I stops it importing
     # a planted hmac.py from the current directory.
-    printf '%s' "$__ants_osc133_key" | python3 -I -c "$__ants_osc133_py" "$msg" 2>/dev/null
+    printf '%s' "$__ants_osc133_key" | python3 -I -c "$__ants_osc133_py" "$@" 2>/dev/null
 }
 
+__ants_osc133_hmac() {
+    local marker="$1"
+    local extra="${2:-}"
+    if [[ "$marker" == "D" && -n "$extra" ]]; then
+        __ants_osc133_sign "${marker}|${__ants_osc133_promptid}|${extra}"
+    else
+        __ants_osc133_sign "${marker}|${__ants_osc133_promptid}"
+    fi
+}
+
+__ants_osc133_print() {  # <marker> <extra> <id> <hmac>
+    [ -z "$4" ] && return 0
+    if [[ "$1" == "D" && -n "$2" ]]; then
+        printf '\033]133;%s;%s;aid=%s;ahmac=%s\007' "$1" "$2" "$3" "$4"
+    else
+        printf '\033]133;%s;aid=%s;ahmac=%s\007' "$1" "$3" "$4"
+    fi
+}
+
+# B and C use the signatures precmd made for this prompt id, and sign on
+# demand only when it made none.
 __ants_osc133_emit() {
     local marker="$1"
     local extra="${2:-}"
-    local hmac
-    hmac="$(__ants_osc133_hmac "$marker" "$extra")"
-    [ -z "$hmac" ] && return 0
-    if [[ "$marker" == "D" && -n "$extra" ]]; then
-        printf '\033]133;%s;%s;aid=%s;ahmac=%s\007' \
-            "$marker" "$extra" "$__ants_osc133_promptid" "$hmac"
-    else
-        printf '\033]133;%s;aid=%s;ahmac=%s\007' \
-            "$marker" "$__ants_osc133_promptid" "$hmac"
+    local hmac=""
+    if [[ "${__ants_osc133_signed_id:-}" == "$__ants_osc133_promptid" ]]; then
+        case "$marker" in
+            B) hmac="${__ants_osc133_hmac_b:-}" ;;
+            C) hmac="${__ants_osc133_hmac_c:-}" ;;
+        esac
     fi
+    [ -z "$hmac" ] && hmac="$(__ants_osc133_hmac "$marker" "$extra")"
+    __ants_osc133_print "$marker" "$extra" "$__ants_osc133_promptid" "$hmac"
 }
 
 __ants_osc133_newid() {
@@ -118,13 +133,22 @@ __ants_osc133_newid() {
     fi
 }
 
+# One signer run signs D under the old id and A, B and C under the new
+# (ANTS-7325).
 __ants_osc133_precmd() {
     local last_exit=$?
-    if [ -n "$__ants_osc133_promptid" ]; then
-        __ants_osc133_emit "D" "$last_exit"
-    fi
+    local old="$__ants_osc133_promptid"
     __ants_osc133_newid
-    __ants_osc133_emit "A"
+    local new="$__ants_osc133_promptid"
+    local -a msgs macs
+    msgs=("A|$new" "B|$new" "C|$new")
+    [ -n "$old" ] && msgs+=("D|$old|$last_exit")
+    macs=("${(@f)$(__ants_osc133_sign "${msgs[@]}")}")
+    [ -n "$old" ] && __ants_osc133_print D "$last_exit" "$old" "${macs[4]:-}"
+    __ants_osc133_print A "" "$new" "${macs[1]:-}"
+    typeset -g __ants_osc133_hmac_b="${macs[2]:-}"
+    typeset -g __ants_osc133_hmac_c="${macs[3]:-}"
+    typeset -g __ants_osc133_signed_id="$new"
     return $last_exit
 }
 

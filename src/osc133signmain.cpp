@@ -8,7 +8,8 @@
 //     printf '%s' "$ANTS_OSC133_KEY" | ants-osc133-sign "$msg"
 //
 // and prints the hex HMAC-SHA256 of MESSAGE under the key's raw bytes, as
-// TerminalGrid's verifier computes it. Whitespace at either end of the key
+// TerminalGrid's verifier computes it. Given several MESSAGEs it prints one
+// HMAC per line, in order, so a prompt signs its markers in one run (ANTS-7325). Whitespace at either end of the key
 // is dropped, as the grid's key reader drops it (osc133keyfile.h). Contract: tests/features/osc133_sign_helper/spec.md.
 
 #include "osc133keyfile.h"   // kOsc133MaxKeyBytes, one cap with the grid
@@ -41,8 +42,8 @@ int refuseKeyTooLong()
 
 int main(int argc, char **argv)
 {
-    if (argc != 2)
-        return refuse("usage: printf '%s' KEY | ants-osc133-sign MESSAGE");
+    if (argc < 2)
+        return refuse("usage: printf '%s' KEY | ants-osc133-sign MESSAGE...");
 
     QByteArray key;
     char buf[1024];
@@ -63,7 +64,10 @@ int main(int argc, char **argv)
 
     QMessageAuthenticationCode mac(QCryptographicHash::Sha256, key);
     key.fill('\0');
-    mac.addData(argv[1], static_cast<qsizetype>(std::strlen(argv[1])));
-    std::puts(mac.result().toHex().constData());
+    for (int i = 1; i < argc; ++i) {
+        mac.reset();   // drops the message, keeps the key
+        mac.addData(argv[i], static_cast<qsizetype>(std::strlen(argv[i])));
+        std::puts(mac.result().toHex().constData());
+    }
     return 0;
 }

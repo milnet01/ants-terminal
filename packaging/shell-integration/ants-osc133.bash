@@ -73,70 +73,95 @@ fi
 __ants_osc133_promptid="${__ants_osc133_promptid:-}"
 
 __ants_osc133_py='import hmac, hashlib, os, sys
-print(hmac.new(sys.stdin.buffer.read().strip(), os.fsencode(sys.argv[1]),
-               hashlib.sha256).hexdigest())'
+key = sys.stdin.buffer.read().strip()
+for m in sys.argv[1:]:
+    print(hmac.new(key, os.fsencode(m), hashlib.sha256).hexdigest())'
 
-# HMAC helper. Args: <marker> [<exit-code-for-D>]
-# Echoes the canonical message's hex HMAC-SHA256.
-__ants_osc133_hmac() {
+# Sign each message argument in one signer run: one hex HMAC-SHA256 per line,
+# in order (ANTS-7325).
+__ants_osc133_sign() {
     # A user's set -x would print the key; local - restores it on return
     # (ANTS-7252).
     local -
     set +x
-    local marker="$1"
-    local extra="${2:-}"
-    local msg
-    if [ "$marker" = "D" ] && [ -n "$extra" ]; then
-        msg="${marker}|${__ants_osc133_promptid}|${extra}"
-    else
-        msg="${marker}|${__ants_osc133_promptid}"
-    fi
     if [ "$__ants_osc133_signer" = helper ]; then
         # printf is a builtin: the key reaches no argv.
-        printf '%s' "$__ants_osc133_key" | ants-osc133-sign "$msg" 2>/dev/null
+        printf '%s' "$__ants_osc133_key" | ants-osc133-sign "$@" 2>/dev/null
         return
     fi
     # Fallback: python3 reads the key from stdin too. -I stops it importing
     # a planted hmac.py from the current directory.
-    printf '%s' "$__ants_osc133_key" | python3 -I -c "$__ants_osc133_py" "$msg" 2>/dev/null
+    printf '%s' "$__ants_osc133_key" | python3 -I -c "$__ants_osc133_py" "$@" 2>/dev/null
 }
 
-# Emit OSC 133 ; <marker> [ ; <extra> ] ; aid=<id> ; ahmac=<hex>  ST(=BEL)
-__ants_osc133_emit() {
-    local marker="$1"
-    local extra="${2:-}"
-    local hmac
-    hmac="$(__ants_osc133_hmac "$marker" "$extra")"
-    [ -z "$hmac" ] && return 0
-    if [ "$marker" = "D" ] && [ -n "$extra" ]; then
-        printf '\033]133;%s;%s;aid=%s;ahmac=%s\007' \
-            "$marker" "$extra" "$__ants_osc133_promptid" "$hmac"
+# The signed message for <marker> [<exit-code-for-D>] under the current id.
+__ants_osc133_msg() {
+    if [ "$1" = "D" ] && [ -n "${2:-}" ]; then
+        printf '%s' "$1|${__ants_osc133_promptid}|$2"
     else
-        printf '\033]133;%s;aid=%s;ahmac=%s\007' \
-            "$marker" "$__ants_osc133_promptid" "$hmac"
+        printf '%s' "$1|${__ants_osc133_promptid}"
     fi
 }
 
+# HMAC helper. Args: <marker> [<exit-code-for-D>]
+# Echoes the canonical message's hex HMAC-SHA256.
+__ants_osc133_hmac() {
+    __ants_osc133_sign "$(__ants_osc133_msg "$1" "${2:-}")"
+}
+
+# Write OSC 133 ; <marker> [ ; <extra> ] ; aid=<id> ; ahmac=<hex>  ST(=BEL)
+__ants_osc133_print() {  # <marker> <extra> <id> <hmac>
+    [ -z "$4" ] && return 0
+    if [ "$1" = "D" ] && [ -n "$2" ]; then
+        printf '\033]133;%s;%s;aid=%s;ahmac=%s\007' "$1" "$2" "$3" "$4"
+    else
+        printf '\033]133;%s;aid=%s;ahmac=%s\007' "$1" "$3" "$4"
+    fi
+}
+
+# Emit a marker. B and C use the signatures precmd made for this prompt id,
+# and sign on demand only when it made none.
+__ants_osc133_emit() {
+    local marker="$1"
+    local extra="${2:-}"
+    local hmac=""
+    if [ "${__ants_osc133_signed_id:-}" = "$__ants_osc133_promptid" ]; then
+        case "$marker" in
+            B) hmac="${__ants_osc133_hmac_b:-}" ;;
+            C) hmac="${__ants_osc133_hmac_c:-}" ;;
+        esac
+    fi
+    [ -z "$hmac" ] && hmac="$(__ants_osc133_hmac "$marker" "$extra")"
+    __ants_osc133_print "$marker" "$extra" "$__ants_osc133_promptid" "$hmac"
+}
+
 # Generate a new prompt id. /proc/sys/kernel/random/uuid is fast and
-# universally available on Linux. Fallback to $RANDOM × 4 (60-bit entropy)
-# on any platform where it isn't readable.
+# universally available on Linux; read is a builtin (ANTS-7325). Fallback to
+# $RANDOM × 4 (60-bit entropy) on any platform where it isn't readable.
 __ants_osc133_newid() {
     if [ -r /proc/sys/kernel/random/uuid ]; then
-        __ants_osc133_promptid="$(cat /proc/sys/kernel/random/uuid)"
+        read -r __ants_osc133_promptid < /proc/sys/kernel/random/uuid
     else
         __ants_osc133_promptid="${RANDOM}${RANDOM}${RANDOM}${RANDOM}"
     fi
 }
 
 # precmd: fires before PS1 renders. Capture last-command's exit code, emit
-# D (closing the previous block), then A (opening the next one).
+# D (closing the previous block), then A (opening the next one). One signer
+# run signs D under the old id and A, B and C under the new (ANTS-7325).
 __ants_osc133_precmd() {
     local last_exit=$?
-    if [ -n "$__ants_osc133_promptid" ]; then
-        __ants_osc133_emit "D" "$last_exit"
-    fi
+    local old="$__ants_osc133_promptid"
     __ants_osc133_newid
-    __ants_osc133_emit "A"
+    local new="$__ants_osc133_promptid"
+    local -a msgs=("A|$new" "B|$new" "C|$new") macs=()
+    [ -n "$old" ] && msgs+=("D|$old|$last_exit")
+    mapfile -t macs < <(__ants_osc133_sign "${msgs[@]}")
+    [ -n "$old" ] && __ants_osc133_print D "$last_exit" "$old" "${macs[3]:-}"
+    __ants_osc133_print A "" "$new" "${macs[0]:-}"
+    __ants_osc133_hmac_b="${macs[1]:-}"
+    __ants_osc133_hmac_c="${macs[2]:-}"
+    __ants_osc133_signed_id="$new"
     return $last_exit
 }
 

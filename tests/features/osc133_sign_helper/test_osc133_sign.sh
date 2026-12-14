@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Contract: tests/features/osc133_sign_helper/spec.md (INV-1 to INV-4).
+# Contract: tests/features/osc133_sign_helper/spec.md (INV-1 to INV-4, INV-6).
 # Usage: test_osc133_sign.sh <path to ants-osc133-sign>
 set -uo pipefail
 
@@ -29,10 +29,18 @@ exec "$real_openssl" "\$@"
 EOF
 cat > "$tmp/stubbin/python3" <<EOF
 #!/bin/sh
+echo called >> "$tmp/python-calls"
 printf '%s\n' "\$@" >> "$tmp/python-argv"
 exec "$real_python" "\$@"
 EOF
-chmod +x "$tmp/stubbin/openssl" "$tmp/stubbin/python3"
+# ANTS-7325 — a second helper dir whose helper records each run.
+mkdir -p "$tmp/countbin"
+cat > "$tmp/countbin/ants-osc133-sign" <<EOF
+#!/bin/sh
+echo called >> "$tmp/helper-calls"
+exec "$tmp/helperbin/ants-osc133-sign" "\$@"
+EOF
+chmod +x "$tmp/stubbin/openssl" "$tmp/stubbin/python3" "$tmp/countbin/ants-osc133-sign"
 
 ok()   { echo "ok   $1"; }
 bad()  { echo "FAIL $1"; fail=1; }
@@ -64,6 +72,12 @@ refuses() {  # <label> <stdin> [args...]
 refuses "no message" "$key"
 refuses "empty key" "" "A|1"
 refuses "key over 4 KiB" "$(head -c 4097 /dev/zero | tr '\0' k)" "A|1"
+
+# INV-6 — several messages, one HMAC per line, in order.
+got="$(printf '%s' "$key" | "$helper" 'A|1' 'B|1' 'D|0|0' | tr '\n' ' ')"
+want="$(expect 'A|1') $(expect 'B|1') $(expect 'D|0|0') "
+[ "$got" = "$want" ] && ok "INV-6 helper signs several messages in order" \
+    || bad "INV-6 helper gave '$got'"
 
 # INV-3 and INV-4, per shell.
 # The shells run in a folder holding a hostile hmac.py, as a cloned
@@ -99,9 +113,42 @@ check_shell() {  # <shell> <script>
         || bad "INV-4 $sh fallback with a space-padded key gave '$got'"
 }
 
+# INV-6 — a prompt after a failed command: one signer run, and D (old id),
+# A, B and C (new id) each verify.
+prompt_in() {  # <shell> <script> <PATH>
+    rm -f "$tmp/helper-calls" "$tmp/python-calls"
+    (cd "$tmp/plant" && TERM_PROGRAM=ants-terminal ANTS_OSC133_KEY="$key" PATH="$3" \
+        XDG_CONFIG_HOME="$tmp/no-config" CNT1="$tmp/helper-calls" CNT2="$tmp/python-calls" \
+        "$(command -v "$1")" -c \
+        'source "$1"; __ants_osc133_precmd >/dev/null; : > "$CNT1"; : > "$CNT2"; false
+         __ants_osc133_precmd; __ants_osc133_emit B; __ants_osc133_emit C' _ "$2" 2>&1)
+}
+check_prompt() {  # <shell> <script> <PATH> <calls file> <label>
+    local out calls bad_marks=0 seen="" m extra id mac msg
+    out="$(prompt_in "$1" "$2" "$3")"
+    calls="$(grep -c called "$4" 2>/dev/null)"
+    while IFS=';' read -r m a b c; do
+        [ -n "$m" ] || continue
+        if [ -n "$c" ]; then extra="$a"; id="${b#aid=}"; mac="${c#ahmac=}"
+        else extra=""; id="${a#aid=}"; mac="${b#ahmac=}"; fi
+        msg="$m|$id${extra:+|$extra}"
+        [ "$mac" = "$(expect "$msg")" ] || bad_marks=$((bad_marks + 1))
+        seen="$seen$m"
+    done < <(printf '%s' "$out" | tr '\007' '\n' | sed -n 's/^.*\]133;//p')
+    if [ "$calls" = 1 ] && [ "$seen" = DABC ] && [ "$bad_marks" = 0 ]; then
+        ok "INV-6 $5: one signer run, D A B C verify"
+    else
+        bad "INV-6 $5: $calls signer run(s), markers '$seen', $bad_marks unverified"
+    fi
+}
+
 check_shell bash "$dir/ants-osc133.bash"
+check_prompt bash "$dir/ants-osc133.bash" "$tmp/countbin:$tmp/stubbin:$tmp/tools" "$tmp/helper-calls" "bash helper"
+check_prompt bash "$dir/ants-osc133.bash" "$tmp/stubbin:$tmp/tools" "$tmp/python-calls" "bash python3"
 if command -v zsh >/dev/null 2>&1; then
     check_shell zsh "$dir/ants-osc133.zsh"
+    check_prompt zsh "$dir/ants-osc133.zsh" "$tmp/countbin:$tmp/stubbin:$tmp/tools" "$tmp/helper-calls" "zsh helper"
+    check_prompt zsh "$dir/ants-osc133.zsh" "$tmp/stubbin:$tmp/tools" "$tmp/python-calls" "zsh python3"
 else
     echo "skip zsh: not installed"
 fi

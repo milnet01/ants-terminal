@@ -28,6 +28,11 @@ process's argv.
   current folder is not imported (ANTS-6445). `packaging/shell-integration/README.md` names the helper.
 - **INV-5** — `cmake --install` installs the helper beside
   `ants-terminal`, and the openSUSE spec lists it.
+- **INV-6** — Given several MESSAGE arguments, the helper prints one HMAC
+  per line, in order, and the python3 fallback does the same. Each script's
+  precmd signs D (the old prompt id) and A, B and C (the new one) in one
+  signer run; the B and C it emits later use those signatures, and all four
+  verify (ANTS-7325).
 
-INV-1 to INV-4 are checked by `test_osc133_sign.sh`; zsh is checked
+INV-1 to INV-4 and INV-6 are checked by `test_osc133_sign.sh`; zsh is checked
 where it is installed. INV-5 is a packaging line, read in review.
