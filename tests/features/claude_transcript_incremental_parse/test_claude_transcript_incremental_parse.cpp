@@ -369,10 +369,9 @@ TEST(TranscriptIncremental, PathChangeResetsCursor) {
     const std::string rebind =
         bodyFrom(h, "void rebindWalkState() override", "\n    }");
     ASSERT_FALSE(rebind.empty());
-    EXPECT_NE(rebind.find("m_cursor = {}"), std::string::npos)
-        << "rebindWalkState does not reset the parse cursor";
-    EXPECT_NE(rebind.find("m_acc = {}"), std::string::npos)
-        << "rebindWalkState does not reset the parse accumulator";
+    EXPECT_NE(rebind.find("m_walk = ClaudeTranscript::walkCache<Accum>().acquire(transcriptPath())"),
+              std::string::npos)
+        << "rebindWalkState does not replace the walk state with the new path's";
 }
 
 // --- INV-6 — kept state is never used for another path ----------------
@@ -462,25 +461,48 @@ TEST(TranscriptIncremental, SiblingTrackerResumesFromKeptState) {
 TEST(TranscriptIncremental, WalkCacheKeepsOnlyTheMostRecentPaths) {
     ClaudeTranscript::WalkCache<int> cache;
     const int max = ClaudeTranscript::WalkCache<int>::kMaxPaths;
-    for (int i = 0; i <= max; ++i) {
-        ClaudeTranscript::Cursor c;
-        c.primed = true;
-        c.offset = i + 1;
-        cache.store(QStringLiteral("/p%1").arg(i), c, i);
-    }
+    const auto path = [](int i) { return QStringLiteral("/p%1").arg(i); };
+    for (int i = 0; i <= max; ++i) cache.acquire(path(i))->acc = i + 1;
 
-    ClaudeTranscript::Cursor c;
-    int acc = -1;
-    EXPECT_FALSE(cache.restore(QStringLiteral("/p0"), c, acc))
-        << "the least recently stored path was not evicted";
-    ASSERT_TRUE(cache.restore(QStringLiteral("/p%1").arg(max), c, acc));
-    EXPECT_EQ(acc, max);
-    EXPECT_EQ(c.offset, max + 1);
+    EXPECT_EQ(cache.acquire(path(max))->acc, max + 1) << "a recent path lost its state";
+    EXPECT_EQ(cache.acquire(path(0))->acc, 0)
+        << "the least recently acquired path was not evicted";
+    EXPECT_EQ(cache.acquire(QString()), nullptr) << "an empty path got a state";
+}
 
-    ClaudeTranscript::Cursor unprimed;
-    cache.store(QStringLiteral("/fresh"), unprimed, 7);
-    EXPECT_FALSE(cache.restore(QStringLiteral("/fresh"), c, acc))
-        << "an unprimed cursor was kept";
+// ANTS-7317 — a state a tracker holds is the one every caller gets for its
+// path, however many other paths were acquired since.
+TEST(TranscriptIncremental, Ants7317HeldStateIsSharedPastEviction) {
+    ClaudeTranscript::WalkCache<int> cache;
+    const auto held = cache.acquire(QStringLiteral("/held"));
+    held->acc = 7;
+    for (int i = 0; i <= ClaudeTranscript::WalkCache<int>::kMaxPaths; ++i)
+        cache.acquire(QStringLiteral("/p%1").arg(i));
+
+    const auto again = cache.acquire(QStringLiteral("/held"));
+    EXPECT_EQ(again.get(), held.get()) << "a held path got a second state";
+    EXPECT_EQ(again->acc, 7);
+}
+
+// ANTS-7317 — the first tracker to bind a transcript walks it once for both
+// kinds; the other kind resumes from that walk with the same result.
+TEST(TranscriptIncremental, Ants7317OneColdWalkFeedsBothKinds) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString p = dir.filePath("both.jsonl");
+    writeAll(p, todoWrite("pending", "one") + bgLaunch("1"));
+
+    const int before = ClaudeTranscript::coldWalks.load();
+    ClaudeBgTaskTracker bg;
+    bg.setTranscriptPath(p);
+    ClaudeTaskListTracker tasks;
+    tasks.setTranscriptPath(p);
+    EXPECT_EQ(ClaudeTranscript::coldWalks.load() - before, 1)
+        << "the second kind of tracker walked the transcript again";
+
+    EXPECT_EQ(bg.tasks().size(), ClaudeBgTaskTracker::parseTranscript(p).size());
+    EXPECT_EQ(tasks.tasks().size(), ClaudeTaskListTracker::parseTranscript(p).size());
+    EXPECT_EQ(tasks.tasks().size(), 1);
 }
 
 // --- ANTS-5416 — a line past the walk window is skipped whole ---------

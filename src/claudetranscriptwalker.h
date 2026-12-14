@@ -3,12 +3,16 @@
 #include <QByteArray>
 #include <QDateTime>
 #include <QFile>
+#include <QHash>
 #include <QIODevice>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QList>
 #include <QString>
 
+#include <atomic>
+#include <iterator>
+#include <memory>
 #include <utility>
 
 // ANTS-1261 — shared Claude Code transcript walker.
@@ -28,6 +32,10 @@ namespace ClaudeTranscript {
 
 // The cold walk reads at most this tail of a transcript (INV-5).
 inline constexpr qint64 kMaxWalkBytes = 16LL * 1024 * 1024;
+
+// ANTS-7317 — cold walks run in this process, so a test can show that trackers
+// sharing a transcript read it once.
+inline std::atomic<int> coldWalks{0};
 
 // ANTS-1341 — parse an ISO-8601-with-ms timestamp string into epoch ms.
 // Returns 0 on empty / unparseable input — fail-soft so a missing or
@@ -139,6 +147,7 @@ void walkFrom(const QString &path, Cursor &cur, Handler &&handler,
         }
         cur.latestEventMs = 0;
         cur.offset = file.pos();
+        ++coldWalks;
     }
 
     while (!file.atEnd()) {
@@ -182,57 +191,63 @@ void walkFrom(const QString &path, Cursor &cur, Handler &&handler,
     cur.primed = true;
 }
 
-// ANTS-5050 INV-9 / INV-10 — resumable walk state kept per transcript path.
+// ANTS-5050 INV-9, ANTS-7317 — one transcript's walk state: the cursor and the
+// accumulator built from it, reset together and only together.
+template <typename Accum>
+struct WalkState {
+    Cursor cursor;
+    Accum  acc;
+};
+
+// The walk state of each transcript, by path, for one kind of accumulator.
 //
-// A tracker that re-binds a path it, or a sibling tracker of the same type,
-// has already read resumes from the kept cursor instead of cold-walking: a tab
-// switch back, or a second pane on the same transcript. Keyed by path, so no
-// path resumes against another file's offset, and `canResume` still decides
-// whether a kept cursor holds.
+// acquire() hands every caller the SAME state for a path, so trackers bound to
+// one transcript — a second pane, a tab switch back, or the tab tracker beside
+// the status bar's tracker — walk and fold each append once, and none copies
+// the accumulator. Keyed by path, so no path resumes against another file's
+// offset, and `canResume` still decides whether a state's cursor holds.
 //
-// Bounded to kMaxPaths entries, most recent first. Each entry is a cursor and
-// one tracker's accumulator, a task list and its index. GUI-thread only, like
-// the trackers that own one.
+// A state lives while a tracker holds it. Besides those, the kMaxPaths most
+// recently acquired are kept for a later re-bind. GUI-thread only, like the
+// trackers that hold one.
 template <typename Accum>
 class WalkCache {
 public:
+    using State = WalkState<Accum>;
     static constexpr int kMaxPaths = 8;
 
-    // Keep `cursor` and `acc` for `path`. An unprimed cursor is not kept.
-    void store(const QString &path, const Cursor &cursor, const Accum &acc) {
-        if (path.isEmpty() || !cursor.primed) return;
-        for (int i = 0; i < m_entries.size(); ++i) {
-            if (m_entries.at(i).path == path) {
-                m_entries.removeAt(i);
+    // The state for `path`; null for an empty path.
+    std::shared_ptr<State> acquire(const QString &path) {
+        if (path.isEmpty()) return {};
+        std::shared_ptr<State> state = m_held.value(path).lock();
+        if (!state) {
+            state = std::make_shared<State>();
+            m_held.insert(path, state);
+        }
+        for (int i = 0; i < m_recent.size(); ++i) {
+            if (m_recent.at(i).first == path) {
+                m_recent.removeAt(i);
                 break;
             }
         }
-        m_entries.prepend(Entry{path, cursor, acc});
-        while (m_entries.size() > kMaxPaths) m_entries.removeLast();
-    }
-
-    // Copy the state kept for `path` into `cursor` and `acc`. Returns false,
-    // leaving both untouched, when nothing is kept for it.
-    bool restore(const QString &path, Cursor &cursor, Accum &acc) const {
-        if (path.isEmpty()) return false;
-        for (const Entry &e : m_entries) {
-            if (e.path == path) {
-                cursor = e.cursor;
-                acc = e.acc;
-                return true;
-            }
-        }
-        return false;
+        m_recent.prepend({path, state});
+        while (m_recent.size() > kMaxPaths) m_recent.removeLast();
+        for (auto it = m_held.begin(); it != m_held.end();)
+            it = it->expired() ? m_held.erase(it) : std::next(it);
+        return state;
     }
 
 private:
-    struct Entry {
-        QString path;
-        Cursor  cursor;
-        Accum   acc;
-    };
-    QList<Entry> m_entries;  // most recent first
+    QHash<QString, std::weak_ptr<State>> m_held;                  // every live state
+    QList<std::pair<QString, std::shared_ptr<State>>> m_recent;  // most recent first
 };
+
+// The one cache for each kind of accumulator.
+template <typename Accum>
+WalkCache<Accum> &walkCache() {
+    static WalkCache<Accum> cache;
+    return cache;
+}
 
 // Walk the Claude Code JSONL transcript at `path`, invoking
 // `handler(ev, evMs)` once per surviving event in document order. `ev` is

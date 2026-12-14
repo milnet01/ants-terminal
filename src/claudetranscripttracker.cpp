@@ -1,4 +1,6 @@
 #include "claudetranscripttracker.h"
+#include "claudebgtasks.h"
+#include "claudetasklist.h"
 #include "claudetranscriptwatch.h"
 
 #include <QDateTime>
@@ -32,6 +34,21 @@ void ClaudeTranscriptTracker::setTranscriptPath(const QString &path) {
     ClaudeTranscriptWatch::instance().acquire(m_transcriptPath);
     m_rescanDebounce.stop();  // ANTS-5050 — this rescan supersedes a pending one
     rescan();
+}
+
+void ClaudeTranscriptTracker::primeColdWalk(const QString &path) {
+    const auto bg = ClaudeTranscript::walkCache<ClaudeBgTaskAccum>().acquire(path);
+    if (!bg || bg->cursor.primed) return;
+    const auto tasks = ClaudeTranscript::walkCache<ClaudeTaskAccum>().acquire(path);
+    if (tasks->cursor.primed) return;
+    ClaudeTranscript::Cursor cursor;
+    ClaudeTranscript::walkFrom(path, cursor,
+        [&](const QJsonObject &ev, qint64 evMs) {
+            ClaudeBgTaskTracker::foldEvent(bg->acc, ev);
+            ClaudeTaskListTracker::foldEvent(tasks->acc, ev, evMs);
+        });
+    bg->cursor = cursor;
+    tasks->cursor = cursor;
 }
 
 void ClaudeTranscriptTracker::rescan() {
@@ -78,9 +95,9 @@ void ClaudeTranscriptTracker::poll() {
     }
     // ANTS-1458 phase 2 — re-parse when EITHER signal moved. mtime alone
     // misses a same-millisecond append; size catches it. otherSourcesMoved()
-    // has a side effect (the bg tracker folds helper events into its
-    // accumulator) and runs only when mtime and size are unchanged; keep it
-    // last in the condition.
+    // has a side effect (the bg tracker folds helper events into the
+    // accumulator it shares) and runs only when mtime and size are unchanged;
+    // keep it last in the condition.
     const qint64 mtimeMs   = fi.lastModified().toMSecsSinceEpoch();
     const qint64 sizeBytes = fi.size();
     if (mtimeMs == m_lastRescanMtimeMs && sizeBytes == m_lastRescanSizeBytes

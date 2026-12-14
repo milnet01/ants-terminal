@@ -5,6 +5,7 @@
 #include <QString>
 #include <QTimer>
 
+#include <memory>
 #include <utility>
 
 #include "claudetranscriptwalker.h"
@@ -24,6 +25,12 @@ public:
     // Idempotent for the same path.
     void setTranscriptPath(const QString &path);
     const QString &transcriptPath() const { return m_transcriptPath; }
+
+    // ANTS-7317 — when neither kind of tracker has read `path` yet, walk it
+    // cold once and fold it into both kinds' shared walk states, so the
+    // second kind to bind it resumes instead of walking it again. It lives on
+    // the base because no single kind knows the other.
+    static void primeColdWalk(const QString &path);
 
     // ANTS-1458 — the mtime that gated the last rescan, for the chip-refresh
     // log under ANTS_DEBUG=claude.
@@ -76,9 +83,9 @@ private:
     qint64 m_lastRescanSizeBytes = 0;
 };
 
-// ANTS-6228 — the walk state for one kind of task: the resumable cursor, its
-// accumulator, the per-path cache every tracker of the kind shares, and the
-// visible task list. A tracker supplies parse() and sameRow().
+// ANTS-6228 — the walk state for one kind of task, shared per path through
+// ClaudeTranscript::walkCache, and the visible task list. A tracker supplies
+// parse() and sameRow().
 template <typename Task, typename Accum>
 class ClaudeTranscriptTrackerOf : public ClaudeTranscriptTracker {
 public:
@@ -105,14 +112,11 @@ protected:
         return !same;
     }
 
-    // ANTS-5050 INV-6 — the cursor and accumulator belong to the OLD path;
-    // resuming either against another file would fold one session's events
-    // into another's list. INV-9 — take the state kept for the NEW path, so
-    // a tab-switch re-bind resumes rather than cold-walking.
+    // ANTS-5050 INV-6 — drop the OLD path's walk state; resuming it against
+    // another file would fold one session's events into another's list.
+    // INV-9 — take the NEW path's, so a re-bind resumes rather than walking cold.
     void rebindWalkState() override {
-        m_cursor = {};
-        m_acc = {};
-        walkCache().restore(transcriptPath(), m_cursor, m_acc);
+        m_walk = ClaudeTranscript::walkCache<Accum>().acquire(transcriptPath());
     }
 
     // ANTS-5050 — parse only what was appended since the last rescan. The
@@ -120,25 +124,17 @@ protected:
     // trusted (truncated, replaced, rewritten); see ClaudeTranscript::canResume.
     bool refold() override {
         QList<Task> next;
-        const QString &path = transcriptPath();
-        if (!path.isEmpty()) {
-            ClaudeTranscript::resetIfStale(path, m_cursor, m_acc);
-            next = parse(path, m_cursor, m_acc);
-            walkCache().store(path, m_cursor, m_acc);  // INV-9
+        if (m_walk) {
+            const QString &path = transcriptPath();
+            ClaudeTranscript::resetIfStale(path, m_walk->cursor, m_walk->acc);
+            primeColdWalk(path);
+            next = parse(path, m_walk->cursor, m_walk->acc);
         }
         return replaceTasks(std::move(next));
     }
 
     QList<Task> m_tasks;
-    // Replaced together, and only together.
-    ClaudeTranscript::Cursor m_cursor;
-    Accum m_acc;
-
-private:
-    // ANTS-5050 INV-9 — one cache per kind of task, so panes sharing a
-    // transcript share its state.
-    static ClaudeTranscript::WalkCache<Accum> &walkCache() {
-        static ClaudeTranscript::WalkCache<Accum> cache;
-        return cache;
-    }
+    // ANTS-7317 — the bound transcript's walk state, shared with every tracker
+    // bound to it (ClaudeTranscript::walkCache); null while unbound.
+    std::shared_ptr<ClaudeTranscript::WalkState<Accum>> m_walk;
 };

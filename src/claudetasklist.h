@@ -86,6 +86,11 @@ public:
                                               ClaudeTranscript::Cursor &cursor,
                                               ClaudeTaskAccum &acc);
 
+    // ANTS-7317 — fold one transcript event into `acc`, as parseIncremental's
+    // walk does, so one cold walk can feed both kinds of tracker
+    // (ClaudeTranscriptTracker::primeColdWalk).
+    static void foldEvent(ClaudeTaskAccum &acc, const QJsonObject &ev, qint64 evMs);
+
 protected:
     QList<ClaudeTask> parse(const QString &path, ClaudeTranscript::Cursor &cursor,
                             ClaudeTaskAccum &acc) const override;

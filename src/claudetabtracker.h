@@ -7,6 +7,9 @@
 #include <QTimer>
 #include <QFileSystemWatcher>
 #include <QHash>
+#include <QSet>
+
+#include <memory>
 #include <sys/types.h>
 
 // Tracks Claude Code state for N shells concurrently.
@@ -141,16 +144,24 @@ private:
         int   orphanScanCountdown = 0;   // ANTS-5089 — see detectClaudeChild
         QString transcriptPath;
         ShellState state;
-        // ANTS-5773 — this shell's own background-task parse state.
-        ClaudeTranscript::Cursor bgCursor;
-        ClaudeBgTaskAccum bgAcc;
+        // ANTS-5773, ANTS-7317 — the background-task walk of this shell's
+        // transcript, shared with every tracker bound to it; see acquireBgWalk.
+        std::shared_ptr<ClaudeTranscript::WalkState<ClaudeBgTaskAccum>> bg;
         bool sessionWaiting = false;   // ANTS-7918 — the last status known
     };
 
     void detectClaudeChild(ShellEntry &entry);
     // Watch `path` as this shell's transcript and read its tail.
     void bindTranscript(ShellEntry &entry, const QString &path);
-    void reparseTranscript(pid_t shellPid);
+    // Read the transcript's tail into the shell's state, and with
+    // withBackground fold its background tasks too.
+    void reparseTranscript(pid_t shellPid, bool withBackground = true);
+    // ANTS-5773 § 2.3 — fold what the transcript appended into the shell's
+    // background walk and store the pending counts.
+    static void foldBackground(ShellEntry &entry);
+    // Take the shared walk for the shell's bound transcript into the entry.
+    static ClaudeTranscript::WalkState<ClaudeBgTaskAccum> &acquireBgWalk(ShellEntry &entry);
+    void foldPendingBackground();
     // ANTS-5773 — store the pending counts from a task list.
     static void setBackgroundCounts(ShellEntry &entry,
                                     const QList<ClaudeBackgroundTask> &tasks);
@@ -165,4 +176,10 @@ private:
     // shared QFileSystemWatcher can route fileChanged signals to the
     // right entry without a linear scan.
     QHash<QString, pid_t> m_pathToShell;
+    // ANTS-7317 — an append redraws the tab's state at once, but its
+    // background fold runs kBgFoldDebounceMs after the first append: a burst
+    // costs one fold, not one per append.
+    QTimer m_bgFoldDebounce;
+    QSet<pid_t> m_bgFoldPending;
+    static constexpr int kBgFoldDebounceMs = 250;
 };

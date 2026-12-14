@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
@@ -460,6 +461,28 @@ TEST(ClaudeStatusBarPerTab, ColdStartPermissionRequestDropped) {
 }
 
 
+namespace {
+
+// A shell that timed out and moved to the background, writing to `out`.
+QByteArray timedOutShell(const QString &out) {
+    return QByteArray(
+               R"({"type":"assistant","timestamp":"2026-10-19T10:31:21.000Z","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash","id":"toolu_017V","input":{"command":"cc-job wait build","timeout":600000}}]}})" "\n"
+               R"({"type":"user","timestamp":"2026-10-19T10:41:21.109Z","toolUseResult":{"backgroundTaskId":"bwmysc2h1","timedOutAfterMs":600000},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_017V","content":"Command did not complete within its 600s timeout and was moved to the background (ID: bwmysc2h1). Output is being written to: )")
+           + out.toUtf8()
+           + R"(. You will be notified when it completes."}]}})" "\n";
+}
+
+const QByteArray kTurnEnded =
+    R"({"type":"assistant","timestamp":"2026-10-19T10:41:30.000Z","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Done."}]}})" "\n";
+
+void writeFile(const QString &path, const QByteArray &bytes, QIODevice::OpenMode mode) {
+    QFile f(path);
+    ASSERT_TRUE(f.open(mode));
+    ASSERT_EQ(f.write(bytes), bytes.size());
+}
+
+}  // namespace
+
 // ANTS-5773 INV-9 — each tracked shell's counts come from its own
 // transcript: a tab that was never focused still shows Background.
 TEST(ClaudeStatusBarPerTab, Ants5773UnfocusedTabCountsItsOwnTasks) {
@@ -471,25 +494,10 @@ TEST(ClaudeStatusBarPerTab, Ants5773UnfocusedTabCountsItsOwnTasks) {
         ASSERT_TRUE(f.open(QIODevice::WriteOnly));
         f.write("x\n");
     }
-    // A timed-out shell moved to the background, then the turn ends.
     const QString busy = dir.filePath(QStringLiteral("busy.jsonl"));
-    {
-        QFile f(busy);
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-        f.write(
-            R"({"type":"assistant","timestamp":"2026-10-19T10:31:21.000Z","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash","id":"toolu_017V","input":{"command":"cc-job wait build","timeout":600000}}]}})" "\n"
-            R"({"type":"user","timestamp":"2026-10-19T10:41:21.109Z","toolUseResult":{"backgroundTaskId":"bwmysc2h1","timedOutAfterMs":600000},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_017V","content":"Command did not complete within its 600s timeout and was moved to the background (ID: bwmysc2h1). Output is being written to: )");
-        f.write(out.toUtf8());
-        f.write(
-            R"(. You will be notified when it completes."}]}})" "\n"
-            R"({"type":"assistant","timestamp":"2026-10-19T10:41:30.000Z","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Waiting on the build."}]}})" "\n");
-    }
+    writeFile(busy, timedOutShell(out) + kTurnEnded, QIODevice::WriteOnly);
     const QString quiet = dir.filePath(QStringLiteral("quiet.jsonl"));
-    {
-        QFile f(quiet);
-        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-        f.write(R"({"type":"assistant","timestamp":"2026-10-19T10:41:30.000Z","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Done."}]}})" "\n");
-    }
+    writeFile(quiet, kTurnEnded, QIODevice::WriteOnly);
 
     ClaudeTabTracker tracker;
     const pid_t focusedPid = 990001, otherPid = 990002;
@@ -571,4 +579,96 @@ TEST(ClaudeStatusBarPerTab, Ants6321TabPollCountsHelperShell) {
 
     proc.kill();
     proc.waitForFinished(3000);
+}
+
+// ANTS-7317 — the tab tracker and the status bar's tracker on one transcript
+// share its walk: the second reads nothing the first has read.
+TEST(ClaudeStatusBarPerTab, Ants7317TabAndStatusBarWalkTheTranscriptOnce) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString out = dir.filePath(QStringLiteral("bwmysc2h1.output"));
+    writeFile(out, "x\n", QIODevice::WriteOnly);
+    const QString busy = dir.filePath(QStringLiteral("busy.jsonl"));
+    writeFile(busy, timedOutShell(out) + kTurnEnded, QIODevice::WriteOnly);
+
+    const int before = ClaudeTranscript::coldWalks.load();
+    ClaudeTabTracker tab;
+    const pid_t pid = 990011;
+    tab.forceRefreshForTest(pid, busy);
+    ClaudeBgTaskTracker bar;
+    bar.setTranscriptPath(busy);
+
+    EXPECT_EQ(ClaudeTranscript::coldWalks.load() - before, 1)
+        << "the status bar's tracker walked a transcript the tab tracker had read";
+    EXPECT_EQ(tab.shellState(pid).backgroundShells, 1);
+    EXPECT_EQ(bar.runningCount(), 1);
+}
+
+// ANTS-7317 — an append redraws the tab at once; its background tasks are
+// folded only once appends pause.
+TEST(ClaudeStatusBarPerTab, Ants7317AppendFoldsBackgroundAfterThePause) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString out = dir.filePath(QStringLiteral("bwmysc2h1.output"));
+    writeFile(out, "x\n", QIODevice::WriteOnly);
+    const QString path = dir.filePath(QStringLiteral("s.jsonl"));
+    writeFile(path, kTurnEnded, QIODevice::WriteOnly);
+
+    ClaudeTabTracker tab;
+    const pid_t pid = 990012;
+    tab.forceRefreshForTest(pid, path);  // binds and watches the transcript
+    ASSERT_EQ(tab.shellState(pid).state, ClaudeState::Idle);
+
+    QSignalSpy spy(&tab, &ClaudeTabTracker::shellStateChanged);
+    writeFile(path,
+              timedOutShell(out)
+                  + R"({"type":"assistant","timestamp":"2026-10-19T10:41:40.000Z","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Read","id":"toolu_r","input":{"file_path":"/x"}}]}})" "\n",
+              QIODevice::Append);
+    const auto waitFor = [](const auto &done) {
+        QElapsedTimer t;
+        t.start();
+        while (!done() && t.elapsed() < 5000) {
+            QCoreApplication::processEvents();
+            QThread::msleep(2);
+        }
+        return done();
+    };
+    ASSERT_TRUE(waitFor([&] { return !spy.isEmpty(); })) << "the append was not seen";
+    EXPECT_EQ(tab.shellState(pid).state, ClaudeState::ToolUse);
+    EXPECT_EQ(tab.shellState(pid).backgroundShells, 0)
+        << "the background fold ran on the append instead of after the pause";
+    EXPECT_TRUE(waitFor([&] { return tab.shellState(pid).backgroundShells == 1; }))
+        << "the deferred background fold never ran";
+}
+
+// ANTS-7317 — a steady stream of appends, each sooner than the debounce,
+// still folds the background tasks while it runs.
+TEST(ClaudeStatusBarPerTab, Ants7317SteadyStreamStillFoldsBackground) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString out = dir.filePath(QStringLiteral("bwmysc2h1.output"));
+    writeFile(out, "x\n", QIODevice::WriteOnly);
+    const QString path = dir.filePath(QStringLiteral("s.jsonl"));
+    writeFile(path, kTurnEnded, QIODevice::WriteOnly);
+
+    ClaudeTabTracker tab;
+    const pid_t pid = 990013;
+    tab.forceRefreshForTest(pid, path);
+    writeFile(path, timedOutShell(out), QIODevice::Append);
+
+    bool foldedDuringStream = false;
+    QElapsedTimer stream;
+    stream.start();
+    while (stream.elapsed() < 1500 && !foldedDuringStream) {
+        QElapsedTimer gap;
+        gap.start();
+        while (gap.elapsed() < 100) {
+            QCoreApplication::processEvents();
+            QThread::msleep(2);
+        }
+        writeFile(path, kTurnEnded, QIODevice::Append);
+        foldedDuringStream = tab.shellState(pid).backgroundShells == 1;
+    }
+    EXPECT_TRUE(foldedDuringStream)
+        << "appends 100 ms apart held the background fold off for the whole stream";
 }

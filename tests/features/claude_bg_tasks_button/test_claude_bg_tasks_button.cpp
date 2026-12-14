@@ -1577,3 +1577,26 @@ TEST(ClaudeBgTasksButton, Ants6627ForegroundAgentResultEndsNothing) {
     ASSERT_EQ(tasks.size(), 1);
     EXPECT_TRUE(tasks[0].finished) << "a completion result naming the id still ends it";
 }
+
+// ANTS-7317 — trackers on one transcript share its walk, so a helper one of
+// them read reaches the other, whose own helper walk then finds nothing new.
+TEST(ClaudeBgTasksButton, Ants7317HelperReadBySiblingReachesTracker) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString out = dir.filePath(QStringLiteral("b.output"));
+    touchFile(out);
+    const QString tp = dir.filePath(QStringLiteral("s.jsonl"));
+    writeLines(tp, helperCompleted(dir.filePath(QStringLiteral("ahelper.output"))));
+
+    ClaudeBgTaskTracker a, b;
+    a.setTranscriptPath(tp);
+    b.setTranscriptPath(tp);
+    ASSERT_EQ(b.runningCount(), 0);
+
+    writeLines(helperFile(dir, "s", "ahelper"),
+               helperShell("2026-10-30T18:09:02.000Z", "b", out));
+    a.poll();
+    ASSERT_EQ(a.runningCount(), 1);
+    b.poll();
+    EXPECT_EQ(b.runningCount(), 1) << "a helper the sibling read never reached this tracker";
+}

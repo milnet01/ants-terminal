@@ -3,6 +3,7 @@
 #include "claudetranscriptwalker.h"  // ANTS-1261 — shared JSONL walk + gating
 
 #include <algorithm>
+#include <atomic>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -44,7 +45,9 @@ ClaudeBgTaskTracker::ClaudeBgTaskTracker(QObject *parent)
 QList<ClaudeBackgroundTask> ClaudeBgTaskTracker::parse(
         const QString &path, ClaudeTranscript::Cursor &cursor,
         ClaudeBgTaskAccum &acc) const {
-    return parseIncremental(path, cursor, acc, m_processStartMs);
+    QList<ClaudeBackgroundTask> tasks = parseIncremental(path, cursor, acc, m_processStartMs);
+    m_seenHelperStamp = acc.helperStamp;
+    return tasks;
 }
 
 bool ClaudeBgTaskTracker::sameRow(const ClaudeBackgroundTask &a,
@@ -53,7 +56,10 @@ bool ClaudeBgTaskTracker::sameRow(const ClaudeBackgroundTask &a,
 }
 
 bool ClaudeBgTaskTracker::otherSourcesMoved() {
-    return walkHelperTranscripts(transcriptPath(), m_acc);
+    if (!m_walk) return false;
+    walkHelperTranscripts(transcriptPath(), m_walk->acc);
+    // ANTS-7317 — true too when a tracker sharing the walk read a helper.
+    return m_walk->acc.helperStamp != m_seenHelperStamp;
 }
 
 int ClaudeBgTaskTracker::runningCount() const {
@@ -81,8 +87,8 @@ ClaudeBgRunningCounts ClaudeBgTaskTracker::runningCounts(
 void ClaudeBgTaskTracker::setProcessStartMs(qint64 ms) {
     if (ms == m_processStartMs) return;
     m_processStartMs = ms;
-    if (transcriptPath().isEmpty()) return;
-    if (replaceTasks(finalize(m_acc, m_processStartMs))) emit tasksChanged();
+    if (!m_walk) return;
+    if (replaceTasks(finalize(m_walk->acc, m_processStartMs))) emit tasksChanged();
 }
 
 // Liveness sweep without reparse.
@@ -466,6 +472,10 @@ QList<ClaudeBackgroundTask> ClaudeBgTaskTracker::finalize(
     return filtered;
 }
 
+void ClaudeBgTaskTracker::foldEvent(ClaudeBgTaskAccum &acc, const QJsonObject &ev) {
+    applyBgEvent(acc, ev);
+}
+
 QList<ClaudeBackgroundTask> ClaudeBgTaskTracker::parseIncremental(
         const QString &path, ClaudeTranscript::Cursor &cursor,
         ClaudeBgTaskAccum &acc, qint64 processStartMs) {
@@ -510,6 +520,10 @@ bool ClaudeBgTaskTracker::walkHelperTranscripts(const QString &path, ClaudeBgTas
             t.helperStopped = stopped;
             read = true;
         }
+    }
+    if (read) {
+        static std::atomic<quint64> stamps{0};
+        acc.helperStamp = ++stamps;
     }
     return read;
 }

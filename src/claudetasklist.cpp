@@ -307,6 +307,11 @@ QList<ClaudeTask> finalizeTasks(const ClaudeTaskAccum &acc,
 
 }  // namespace
 
+void ClaudeTaskListTracker::foldEvent(ClaudeTaskAccum &acc, const QJsonObject &ev,
+                                      qint64 evMs) {
+    applyTaskEvent(acc, ev, evMs);
+}
+
 QList<ClaudeTask> ClaudeTaskListTracker::parseIncremental(
         const QString &path, ClaudeTranscript::Cursor &cursor,
         ClaudeTaskAccum &acc) {

@@ -70,6 +70,10 @@ struct ClaudeBgTaskAccum {
     QSet<QString>               endedBeforeStart;
     // ANTS-6321 — helper transcript path → how far it has been read.
     QHash<QString, ClaudeTranscript::Cursor> helperCursors;
+    // ANTS-7317 — changes each time a helper walk folds something in, and is
+    // never reused, so a tracker sharing this accumulator can tell that
+    // another one read a helper since it last looked.
+    quint64 helperStamp = 0;
 };
 
 // Per-session tracker for Claude Code background tasks. Binding, watching
@@ -109,6 +113,10 @@ public:
     // (ANTS-6322). True if anything moved. A helper can write while the main
     // transcript is silent, so the 2 s polls call this too.
     static bool walkHelperTranscripts(const QString &path, ClaudeBgTaskAccum &acc);
+    // ANTS-7317 — fold one transcript event into `acc`, as parseIncremental's
+    // walk does, so one cold walk can feed both kinds of tracker
+    // (ClaudeTranscriptTracker::primeColdWalk).
+    static void foldEvent(ClaudeBgTaskAccum &acc, const QJsonObject &ev);
     // The end-of-parse filters over an accumulator, re-runnable without a
     // walk; applies the processStartMs rule above.
     static QList<ClaudeBackgroundTask> finalize(const ClaudeBgTaskAccum &acc,
@@ -140,4 +148,7 @@ protected:
 
 private:
     qint64 m_processStartMs = 0;  // ANTS-5773
+    // ANTS-7317 — the accumulator's helperStamp when this tracker last parsed.
+    // Set by parse(), which the base class declares const.
+    mutable quint64 m_seenHelperStamp = 0;
 };

@@ -9,6 +9,8 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 
+#include <utility>
+
 ClaudeTabTracker::ClaudeTabTracker(QObject *parent) : QObject(parent) {
     // 2 s matches ClaudeIntegration's poll cadence. We could run faster for
     // snappier claude-starts detection, but the transcript watcher is the
@@ -20,8 +22,17 @@ ClaudeTabTracker::ClaudeTabTracker(QObject *parent) : QObject(parent) {
             this, [this](const QString &path) {
         auto it = m_pathToShell.constFind(path);
         if (it == m_pathToShell.constEnd()) return;
-        reparseTranscript(it.value());
+        const pid_t shellPid = it.value();
+        reparseTranscript(shellPid, false);
+        m_bgFoldPending.insert(shellPid);
+        // Not restarted while running, so a steady stream still folds once
+        // per interval rather than never.
+        if (!m_bgFoldDebounce.isActive()) m_bgFoldDebounce.start();
     });
+    m_bgFoldDebounce.setSingleShot(true);
+    m_bgFoldDebounce.setInterval(kBgFoldDebounceMs);
+    connect(&m_bgFoldDebounce, &QTimer::timeout,
+            this, &ClaudeTabTracker::foldPendingBackground);
 }
 
 ClaudeTabTracker::~ClaudeTabTracker() = default;
@@ -154,9 +165,10 @@ void ClaudeTabTracker::pollAllShells() {
         // noticed without a transcript write. ANTS-6321 — so is a helper's
         // write, which the watcher on the main transcript cannot see.
         if (!it->transcriptPath.isEmpty()) {
-            ClaudeBgTaskTracker::walkHelperTranscripts(it->transcriptPath, it->bgAcc);
+            ClaudeBgTaskAccum &acc = acquireBgWalk(*it).acc;
+            ClaudeBgTaskTracker::walkHelperTranscripts(it->transcriptPath, acc);
             setBackgroundCounts(*it, ClaudeBgTaskTracker::finalize(
-                                         it->bgAcc, it->state.claudeStartMs));
+                                         acc, it->state.claudeStartMs));
         }
         const pid_t claudePid = it->claudePid;
         maybeEmit(pid, before);
@@ -251,9 +263,8 @@ void ClaudeTabTracker::detectClaudeChild(ShellEntry &entry) {
             entry.transcriptPath, found, ConfigPaths::claudeSessionsDir());
         if (live.isEmpty()) return;
         releaseWatch(entry.transcriptPath);
-        // The cursor and the context reading belonged to the old file.
-        entry.bgCursor = {};
-        entry.bgAcc = {};
+        // The walk and the context reading belonged to the old file.
+        entry.bg.reset();
         entry.state.contextTokens = -1;
         entry.state.contextEstimated = false;
         bindTranscript(entry, live);
@@ -302,7 +313,7 @@ void ClaudeTabTracker::bindTranscript(ShellEntry &entry, const QString &path) {
     reparseTranscript(entry.shellPid);
 }
 
-void ClaudeTabTracker::reparseTranscript(pid_t shellPid) {
+void ClaudeTabTracker::reparseTranscript(pid_t shellPid, bool withBackground) {
     auto it = m_shells.find(shellPid);
     if (it == m_shells.end()) return;
     if (it->transcriptPath.isEmpty()) return;
@@ -315,11 +326,7 @@ void ClaudeTabTracker::reparseTranscript(pid_t shellPid) {
 
     const ShellState before = it->state;
 
-    // ANTS-5773 § 2.3 — this shell's background tasks, from its own
-    // transcript, resumed where the last read stopped.
-    ClaudeTranscript::resetIfStale(it->transcriptPath, it->bgCursor, it->bgAcc);
-    setBackgroundCounts(*it, ClaudeBgTaskTracker::parseIncremental(
-        it->transcriptPath, it->bgCursor, it->bgAcc, it->state.claudeStartMs));
+    if (withBackground) foldBackground(*it);
 
     const ClaudeTranscriptSnapshot snap =
         ClaudeIntegration::parseTranscriptTail(it->transcriptPath, it->state.planMode);
@@ -352,6 +359,34 @@ void ClaudeTabTracker::reparseTranscript(pid_t shellPid) {
     maybeEmit(shellPid, before);
 }
 
+void ClaudeTabTracker::foldBackground(ShellEntry &entry) {
+    // ANTS-5773 § 2.3 — this shell's background tasks, from its own
+    // transcript, resumed where the last read stopped.
+    ClaudeTranscript::WalkState<ClaudeBgTaskAccum> &walk = acquireBgWalk(entry);
+    ClaudeTranscript::resetIfStale(entry.transcriptPath, walk.cursor, walk.acc);
+    ClaudeTranscriptTracker::primeColdWalk(entry.transcriptPath);
+    setBackgroundCounts(entry, ClaudeBgTaskTracker::parseIncremental(
+        entry.transcriptPath, walk.cursor, walk.acc, entry.state.claudeStartMs));
+}
+
+// Taken by path on every use, so the entry never holds another file's walk
+// after its transcript changes.
+ClaudeTranscript::WalkState<ClaudeBgTaskAccum> &ClaudeTabTracker::acquireBgWalk(ShellEntry &entry) {
+    entry.bg = ClaudeTranscript::walkCache<ClaudeBgTaskAccum>().acquire(entry.transcriptPath);
+    return *entry.bg;
+}
+
+void ClaudeTabTracker::foldPendingBackground() {
+    const QSet<pid_t> pids = std::exchange(m_bgFoldPending, {});
+    for (pid_t pid : pids) {
+        auto it = m_shells.find(pid);
+        if (it == m_shells.end() || it->transcriptPath.isEmpty()) continue;
+        const ShellState before = it->state;
+        foldBackground(*it);
+        maybeEmit(pid, before);
+    }
+}
+
 void ClaudeTabTracker::setBackgroundCounts(ShellEntry &entry,
                                            const QList<ClaudeBackgroundTask> &tasks) {
     const ClaudeBgRunningCounts c = ClaudeBgTaskTracker::runningCounts(tasks);
@@ -361,8 +396,7 @@ void ClaudeTabTracker::setBackgroundCounts(ShellEntry &entry,
 }
 
 void ClaudeTabTracker::resetBackground(ShellEntry &entry) {
-    entry.bgCursor = {};
-    entry.bgAcc = {};
+    entry.bg.reset();
     entry.state.backgroundShells = 0;
     entry.state.backgroundAgents = 0;
     entry.state.backgroundMonitors = 0;

@@ -45,12 +45,15 @@ handler, so the full-parse contract is unchanged by construction.
 | INV-3 | The cursor's offset is what the walk **actually consumed**, never the pre-read size sample. A write landing during the read leaves a strictly newer on-disk signal, which is what ANTS-1458 INV-4 relies on; recording the sample as the offset would skip those bytes permanently. |
 | INV-4 | `canResume` is false when the cursor is not primed, when the file is shorter than the offset (truncated or replaced by something smaller), or when the byte before the offset is not a newline (rewritten in place). A false answer obliges the caller to clear its accumulator before walking. |
 | INV-5 | The 16 MiB tail cap applies to a **cold** walk only. A resumed walk starts at the cursor and reads to EOF, so an append is never dropped for sitting below the cap. |
-| INV-6 | `setTranscriptPath` resets the cursor and the accumulator with the existing `m_lastRescan*` reset, then takes the state kept for the new path, if any (INV-9). State kept for one path is never used for another, so a path change can never resume against another file's offset. |
+| INV-6 | `setTranscriptPath` drops the old path's walk state with the existing `m_lastRescan*` reset, and takes the new path's (INV-9). State kept for one path is never used for another, so a path change can never resume against another file's offset. |
 | INV-7 | For any transcript, walking it cold and walking it in arbitrary append-sized steps yield the **same tracker result** — the parse is resumable, not merely cheaper. Holds for files under the cap; over the cap a stepped walk legitimately retains history a cold walk drops, which INV-5 permits. |
 | INV-8 | `parseTranscript(path)`'s signature and result are unchanged. |
-| INV-9 | After each parse a tracker keeps its cursor and accumulator under the transcript path, in a `ClaudeTranscript::WalkCache` shared by every tracker of its type. A tracker binding a path with kept state resumes from it: a tab switch back, or a second pane on the same transcript. `rescan`'s `canResume` check still walks cold when the kept cursor no longer holds. |
-| INV-10 | The cache keeps at most `WalkCache::kMaxPaths` paths, most recent first, and never keeps an unprimed cursor. Each entry is a cursor and one tracker's accumulator. |
+| INV-9 | Every tracker of a kind bound to one transcript path holds the same walk state, a cursor and its accumulator, from `ClaudeTranscript::walkCache`. The tab tracker's background walk is the background-task kind's (ANTS-7317). A tracker binding a path resumes from that state: a tab switch back, a second pane, or the tab tracker beside the status bar. `rescan`'s `canResume` check still walks cold when the state's cursor no longer holds. |
+| INV-10 | Besides every state a tracker holds, the cache keeps at most `WalkCache::kMaxPaths` paths, most recent first. A state is shared, never copied. |
 | INV-11 | (ANTS-5416) No walk reads one line past `kMaxWalkBytes`, the cold walk's window. A longer line, which a cold walk could never parse, is skipped whole in bounded reads; one still unterminated at end of file holds the cursor at its first byte (INV-1). |
+| INV-12 | (ANTS-7317) When neither kind has read a transcript, its first cold walk folds each event into both kinds' states (`primeColdWalk`). A newly bound transcript is walked cold once, whichever trackers bind it. |
+| INV-13 | (ANTS-7317) A tracker sharing a walk sees a helper transcript that another tracker folded in, through the accumulator's `helperStamp`. |
+| INV-14 | (ANTS-7317) An append updates the tab tracker's state at once. Its background fold runs `kBgFoldDebounceMs` after the first append, at most once per interval, so a steady stream still folds. |
 
 ## What checks this
 
@@ -65,13 +68,16 @@ handler, so the full-parse contract is unchanged by construction.
 | INV-7 | `SteppedParseEqualsColdParseTaskList`, `SteppedParseEqualsColdParseBgTasks` |
 | INV-8 | `FullParseContractUnchanged` |
 | INV-9 | `RebindResumesTaskListFromKeptState`, `RebindResumesBgTasksFromKeptState`, `SiblingTrackerResumesFromKeptState` |
-| INV-10 | `WalkCacheKeepsOnlyTheMostRecentPaths` |
+| INV-10 | `WalkCacheKeepsOnlyTheMostRecentPaths`, `Ants7317HeldStateIsSharedPastEviction` |
 | INV-11 | `Ants5416OverlongLineIsSkippedOnResume`, `Ants5416UnterminatedOverlongLineHoldsTheCursor` |
+| INV-12 | `Ants7317OneColdWalkFeedsBothKinds`; `ClaudeStatusBarPerTab.Ants7317TabAndStatusBarWalkTheTranscriptOnce` |
+| INV-13 | `ClaudeBgTasksButton.Ants7317HelperReadBySiblingReachesTracker` |
+| INV-14 | `ClaudeStatusBarPerTab.Ants7317AppendFoldsBackgroundAfterThePause`, `ClaudeStatusBarPerTab.Ants7317SteadyStreamStillFoldsBackground` |
 
 ## Scope
 
 Covers the incremental parse and the per-path cache of its state (INV-9,
-INV-10). The user chose that cache on 2026-09-12 over sharing one tracker per
+INV-10, INV-12 to INV-14). The user chose that cache on 2026-09-12 over sharing one tracker per
 transcript path. It removes the cold walk a tab switch back or a second pane
 on the same transcript used to pay, and leaves tracker ownership unchanged.
 
