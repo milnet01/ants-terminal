@@ -102804,7 +102804,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-11-30 (ANTS-6275 pass).
   Lanes: doc-engines.
 
-- 📋 [ANTS-7174] **The General tab's Restore Defaults resets the "tokens saved" chip checkbox.**
+- ✅ [ANTS-7174] **The General tab's Restore Defaults resets the "tokens saved" chip checkbox.**
   settingsdialog.cpp's General Restore Defaults handler never touches
   m_claudeTokensSavedChip, so the checkbox keeps the user's value while
   every other control resets. Its getter,
@@ -107631,6 +107631,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   General-tab widget (red now for the tokens-saved chip), a test that
   loads each plugin permission, and a source scrape showing the second
   lists are gone.
+  2026-12-14: ANTS-7174 (bc68b11f9) fixed the missing tokens-saved chip
+  reset; F530's one-table refactor still stands.
   **Layman:** Each General-tab setting is typed out in four places and they have drifted, so one setting is never reset. A single list per setting means adding one cannot miss a place.
   Kind: refactor.
   Source: full-review-2026-12-03.

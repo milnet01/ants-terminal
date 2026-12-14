@@ -462,6 +462,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Restore Defaults on the Settings General tab also resets the "tokens saved" chip checkbox.** (ANTS-7174)
+
 - **The status bar's task list and background-task list keep up while Claude writes steadily.** (ANTS-7926)
 
 - **A tab turns red while its Claude waits on you, by Claude Code's own status as well as its hooks and the screen.** (ANTS-7918)
