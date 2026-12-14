@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7935 -->
+<!-- ants-roadmap-id-high-water: ANTS=7937 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -105707,7 +105707,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7329] **Reduce terminalgrid GUI-thread cost: scrollback trim alloc, Sixel and Kitty raw decode, theme recolor, hashing, RIS key read.**
+- ✅ [ANTS-7329] **Reduce terminalgrid GUI-thread cost: scrollback trim alloc, Sixel and Kitty raw decode, theme recolor, hashing, RIS key read.**
   Review type: Codebase.
   Area: terminalgrid, inlineimagedecode, osc133signmain; problem type:
   performance.
@@ -105741,6 +105741,19 @@ keeps the reviewer's remedy, which is a claim to check before building.
   allocations, Sixel 4096x4096 decode time on the GUI thread, theme-change
   walk time on a full scrollback (bench), OSC 1337 hash count, key-file
   reads on RIS.
+  Closed 2026-12-14. M2 fixed (e461e83d3): Sixel renders on the parse
+  worker; GUI-thread placement 1600x1200 27.3 -> 2.6 ms. M3 fixed
+  (cb8079413): Kitty f=24/f=32 decode on the worker; 1600x1200 f=24 15.8
+  -> 3.5 ms. M4 fixed (8a1885b03): one-pass theme recolour, 80,562
+  scrollback lines 102.5 -> 21.8 ms. L3 fixed (5119d9bef): RIS reuses
+  its key; key-file opens over 100 resets 101 -> 1. L2 fixed by
+  ANTS-7325 (one signer run per prompt). M1 dismissed: reusing evicted
+  row buffers cut allocations per line 1.1 -> 0.1 for equal-length lines
+  but best-of-7 time did not move (135 vs 134 ms per 200k lines; varied
+  lengths 140 vs 150 ms), so the extra code buys nothing. L1 dismissed:
+  at the 12 MiB cap the copy and hash cost 0.2 + 1.5 ms, and the hash is
+  the check that the worker's image belongs to this text. Found on the
+  way: ANTS-7936 (Sixel bare colour select), ANTS-7937 (stale PCH).
   **Layman:** The terminal does some heavy work on the screen-drawing thread, such as decoding pictures and recolouring history. Moving or trimming it keeps the window from stalling.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -107708,6 +107721,32 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** Text in other alphabets still makes the terminal build one large record per character; grouping them would use far less memory on busy non-English output.
   Kind: perf.
   Source: full-review-2026-12-03.
+
+- ✅ [ANTS-7936] **Sixel draws every column after a colour select that carries no colour definition.**
+  inlineimage::renderSixel, the '#' branch: after a bare select such as
+  "#1" (no ";2;r;g;b"), the loop leaves i on the next character and the
+  for loop's ++i skips it. "q#1~~" draws one column instead of two; a
+  "#0!12~" group loses its "!" and draws one column instead of twelve.
+  The first pass (sixelSize) steps back correctly, so the image is the
+  right size with columns missing. Predates ANTS-7329's move of the code.
+  Shipped in d1a49f629. A bare select now steps back like the first
+  pass. 1024x768 ImageMagick plasma image vs ImageMagick decode: 22% of
+  pixels differed before, 0.17% after. Locked by sixel_decode_pixels
+  INV-5.
+  **Layman:** Some pictures shown in the terminal with the Sixel format had missing stripes. This fixes the drawing so every column appears.
+  Kind: fix.
+  Source: in-session-2026-12-14 (found testing ANTS-7329 M2).
+
+- 📋 [ANTS-7937] **Rebuild build/'s precompiled headers, which a GCC update left stale.**
+  Every compile in build/ warns "cmake_pch.hxx.gch: created by a
+  different GCC executable [-Winvalid-pch]" (seen 2026-12-14 for
+  ants_chrome_lib and others), so GCC ignores the PCH and each file
+  parses its headers in full. Builds pass; they are slower. Remedy: a
+  clean rebuild of the PCH targets, or a CMake check that rebuilds a .gch
+  whose compiler differs.
+  **Layman:** A compiler update made a build shortcut stale, so builds run slower than they should. Rebuilding it brings the speed back.
+  Kind: chore.
+  Source: in-session-2026-12-14.
 
 ### Tidy-up and duplicate code (2026-12-03 review)
 

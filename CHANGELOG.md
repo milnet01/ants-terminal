@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Pictures shown in the terminal (Sixel and Kitty raw images) are prepared in the background, so the window no longer stalls while they load; changing the theme with a long history is about five times quicker.** (ANTS-7329)
+
 - **Typing stays responsive while a program floods the terminal with output, and closing a tab is about ten times quicker.** (ANTS-7328)
 
 - **Busy terminal output is parsed with fewer copies** (ANTS-7327)
@@ -515,6 +517,8 @@ for security-relevant changes.
 - **Debt sweep's stale type-comment check, which could not report a name from any file its source index held and so never fired.** (ANTS-7231)
 
 ### Fixed
+
+- **Sixel pictures, such as those ImageMagick produces, draw every column.** (ANTS-7936)
 
 - **A queued overnight sanitizer build leaves the push check free to run its sanitizer tests** (ANTS-7933)
   The nightly build waits for the machine-wide build lock before it takes
