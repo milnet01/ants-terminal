@@ -44,6 +44,13 @@ serializing again gives the same blob.
 saves, then skips a tab whose save key matches and that `takeOvershoot`
 does not report (ANTS-7323).
 
+**INV-10 — a busy worker puts the timer save off.** `saveInFlight` is false
+once `waitForPendingSaves` returns. Source-scrape of
+`MainWindow::saveAllSessions`: after the synchronous branch, a tab whose
+save would queue behind a busy worker is left unsaved, and one retry is
+queued with `QTimer::singleShot`. Memory stays at two streams, and the GUI
+thread does not wait (ANTS-7323).
+
 ## Rationale
 
 ANTS-5131. Measured on `tests/perf/bench_session_save`, compression was

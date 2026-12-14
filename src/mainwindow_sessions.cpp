@@ -29,6 +29,7 @@ void MainWindow::saveAllSessions(bool force) {
     // ANTS-7323 — once queued saves have finished, a tab whose key matches is
     // on disk unless takeOvershoot reports it, so the forced save skips it too.
     if (force) SessionManager::waitForPendingSaves();
+    bool deferred = false;
 
     for (int i = 0; i < m_tabWidget->count(); ++i) {
         QWidget *w = m_tabWidget->widget(i);
@@ -78,11 +79,24 @@ void MainWindow::saveAllSessions(bool force) {
 
         // ANTS-5131 — the compress, hash and write go to a worker; the
         // forced save at close stays synchronous.
-        if (force || overshot)
+        if (force || overshot) {
             SessionManager::saveSession(tabId, g, key.cwd, pinnedTitle);
-        else
+        } else if (SessionManager::saveInFlight()) {
+            // ANTS-7323 — saveSessionAsync would block here until the worker
+            // finished the earlier tab. Leave this tab unkeyed for the retry.
+            deferred = true;
+            continue;
+        } else {
             SessionManager::saveSessionAsync(tabId, g, key.cwd, pinnedTitle);
+        }
         m_sessionSaveKeys.insert(tabId, key);
+    }
+    if (deferred && !m_sessionSaveRetryQueued) {
+        m_sessionSaveRetryQueued = true;
+        QTimer::singleShot(250, this, [this] {
+            m_sessionSaveRetryQueued = false;
+            saveAllSessions();
+        });
     }
     // Drop keys for tabs this window no longer holds, so the cache cannot
     // outgrow the tab set over a long-lived session.

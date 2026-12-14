@@ -65,6 +65,9 @@ public:
     // True once for a tab whose async save wrote nothing: it overshot its cap,
     // or its write failed (ANTS-7323).
     static bool takeOvershoot(const QString &tabId);
+    // ANTS-7323 — whether an async save is queued or running, so a caller
+    // can put off a save instead of blocking in saveSessionAsync's wait.
+    static bool saveInFlight();
     // Blocks until the async save in flight, if any, has finished.
     static void waitForPendingSaves();
     static bool loadSession(const QString &tabId, TerminalGrid *grid,

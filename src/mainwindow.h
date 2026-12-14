@@ -729,6 +729,9 @@ private:
         }
     };
     QHash<QString, SessionSaveKey> m_sessionSaveKeys;
+    // ANTS-7323 — a timer save put off a tab while the save worker was busy,
+    // and a retry is queued.
+    bool m_sessionSaveRetryQueued = false;
 
     // Per-tab manual title pins (set by rc_protocol `set-title`).
     // When a tab's QWidget* is in this map, the per-shell

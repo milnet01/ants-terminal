@@ -314,3 +314,25 @@ TEST(SessionSaveWorker, Inv8StreamBytesKeepTheFieldLayout) {
     ASSERT_TRUE(SessionManager::restore(&back, blob));
     EXPECT_TRUE(SessionManager::serialize(&back, QStringLiteral("/cwd"), QStringLiteral("pin")) == blob);
 }
+
+// INV-10 — ANTS-7323: a timer save puts a tab off instead of waiting for the
+// worker, and queues one retry.
+TEST(SessionSaveWorker, Inv10BusyWorkerDefersTheTimerSave) {
+    Session s("ants-7323-in-flight");
+    TerminalGrid grid(10, 80);
+    feed(grid, numberedLines("busy", 200));
+    SessionManager::saveSessionAsync(s.id, &grid);
+    SessionManager::waitForPendingSaves();
+    EXPECT_FALSE(SessionManager::saveInFlight()) << "a finished save still counts as in flight";
+
+    const QString b = body(QString::fromStdString(ants_test::slurpMainWindow()),
+                           QStringLiteral("void MainWindow::saveAllSessions("));
+    ASSERT_FALSE(b.isEmpty());
+    const int sync = b.indexOf(QStringLiteral("SessionManager::saveSession("));
+    const int busy = b.indexOf(QStringLiteral("SessionManager::saveInFlight()"));
+    const int async = b.indexOf(QStringLiteral("SessionManager::saveSessionAsync("));
+    ASSERT_GE(busy, 0) << "the timer save no longer checks the worker before queuing";
+    EXPECT_LT(sync, busy) << "the forced save must not be put off";
+    EXPECT_LT(busy, async);
+    EXPECT_TRUE(b.contains(QStringLiteral("QTimer::singleShot("))) << "a put-off tab has no retry";
+}

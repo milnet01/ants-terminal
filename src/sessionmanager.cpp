@@ -19,6 +19,7 @@
 #include <QtEndian>
 
 #include <algorithm>
+#include <atomic>
 
 QString SessionManager::sessionDir() {
     QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
@@ -578,6 +579,7 @@ QThreadPool &savePool() {
 
 QMutex s_overshootMutex;
 QSet<QString> s_overshot;
+std::atomic<int> s_savesInFlight{0};   // queued or running (ANTS-7323)
 
 }  // namespace
 
@@ -611,8 +613,10 @@ void SessionManager::saveSessionAsync(const QString &tabId, const TerminalGrid *
     // At most one stream waits for the worker, so memory stays at two
     // streams however many tabs changed.
     waitForPendingSaves();
+    s_savesInFlight.fetch_add(1);
     savePool().start([tabId, path, tmpPath, maxFileBytes, keptScrollback,
                       raw = std::move(raw)]() mutable {
+        struct Done { ~Done() { s_savesInFlight.fetch_sub(1); } } done;
         QByteArray compressed = qCompress(raw, 6);
         raw = QByteArray();  // release the stream before hashing and writing
         if (keptScrollback
@@ -630,6 +634,10 @@ void SessionManager::saveSessionAsync(const QString &tabId, const TerminalGrid *
             s_overshot.insert(tabId);
         }
     });
+}
+
+bool SessionManager::saveInFlight() {
+    return s_savesInFlight.load() > 0;
 }
 
 bool SessionManager::takeOvershoot(const QString &tabId) {
