@@ -447,6 +447,8 @@ public:
     // Default colors (set by theme) -- recolors existing cells
     void setDefaultFg(const QColor &c);
     void setDefaultBg(const QColor &c);
+    // ANTS-7329 — both at once, in one walk of the stored cells.
+    void setDefaultColours(const QColor &fg, const QColor &bg);
     QColor defaultFg() const { return m_defaultFg; }
     QColor defaultBg() const { return m_defaultBg; }
 
@@ -733,9 +735,10 @@ public:
     bool debugLog() const { return m_debugLog; }
 
 private:
-    // setDefaultFg/Bg: replace `from` with `to` in every stored cell and pen.
-    void swapDefaultColour(CellColor CellAttrs::*field,
-                           const QColor &from, const QColor &to);
+    // setDefaultFg/Bg/Colours: in every stored cell and pen, a foreground of
+    // fgFrom becomes fgTo and a background of bgFrom becomes bgTo.
+    void swapDefaultColours(CellColor fgFrom, CellColor fgTo,
+                            CellColor bgFrom, CellColor bgTo);
     void handlePrint(uint32_t cp);
     // Fast path for the VtParser SIMD coalesced Print run. Every byte in
     // [data, data+len) is in [0x20..0x7E] (the parser's scanSafeAsciiRun

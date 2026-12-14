@@ -828,8 +828,7 @@ void TerminalWidget::applyThemeColors(const QColor &fg, const QColor &bg,
                                        const QColor &cursorColor,
                                        const QColor &accent,
                                        const QColor &border) {
-    m_grid->setDefaultFg(fg);
-    m_grid->setDefaultBg(bg);
+    m_grid->setDefaultColours(fg, bg);
     m_cursorColor = cursorColor;
 
     // Cursor glow color (same as cursor, but only show in dark themes)

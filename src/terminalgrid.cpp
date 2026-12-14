@@ -410,13 +410,21 @@ std::pair<int, int> TerminalGrid::promptRegionOutputLines(int index) const {
 }
 
 namespace {
+// ANTS-7329 — one pass for both colours, compared as CellColor: comparing a
+// cell to a QColor converted the QColor once per cell, twice per theme change.
+struct ColourSwap {
+    CellColor fgFrom, fgTo, bgFrom, bgTo;
+    void apply(CellAttrs &a) const {
+        if (a.fg == fgFrom) a.fg = fgTo;
+        if (a.bg == bgFrom) a.bg = bgTo;
+    }
+};
+
 template <typename Lines>
-void swapLineColour(Lines &lines, CellColor CellAttrs::*field,
-                    const QColor &from, const QColor &to) {
+void swapLineColours(Lines &lines, const ColourSwap &swap) {
     for (auto &line : lines)
         for (auto &cell : line.cells)
-            if (cell.attrs.*field == from)
-                cell.attrs.*field = to;
+            swap.apply(cell.attrs);
 }
 }  // namespace
 
@@ -424,27 +432,26 @@ void swapLineColour(Lines &lines, CellColor CellAttrs::*field,
 // cell or pen holds it: the visible screen, scrollback, the main screen saved
 // while the alternate screen is up, and every saved pen. Missing one leaves
 // the old theme's colour showing once it is restored.
-void TerminalGrid::swapDefaultColour(CellColor CellAttrs::*field,
-                                     const QColor &from, const QColor &to) {
-    swapLineColour(m_screenLines, field, from, to);
-    swapLineColour(m_scrollback, field, from, to);
-    swapLineColour(m_altScreen, field, from, to);
+void TerminalGrid::swapDefaultColours(CellColor fgFrom, CellColor fgTo,
+                                      CellColor bgFrom, CellColor bgTo) {
+    const ColourSwap swap{fgFrom, fgTo, bgFrom, bgTo};
+    swapLineColours(m_screenLines, swap);
+    swapLineColours(m_scrollback, swap);
+    swapLineColours(m_altScreen, swap);
     for (CellAttrs *pen : {&m_currentAttrs, &m_savedAttrs, &m_altSavedAttrs})
-        if (pen->*field == from)
-            pen->*field = to;
+        swap.apply(*pen);
 }
 
-void TerminalGrid::setDefaultFg(const QColor &c) {
+void TerminalGrid::setDefaultColours(const QColor &fg, const QColor &bg) {
     const QColor oldFg = m_defaultFg;
-    m_defaultFg = c;
-    swapDefaultColour(&CellAttrs::fg, oldFg, c);
+    const QColor oldBg = m_defaultBg;
+    m_defaultFg = fg;
+    m_defaultBg = bg;
+    swapDefaultColours(oldFg, fg, oldBg, bg);
 }
 
-void TerminalGrid::setDefaultBg(const QColor &c) {
-    const QColor oldBg = m_defaultBg;
-    m_defaultBg = c;
-    swapDefaultColour(&CellAttrs::bg, oldBg, c);
-}
+void TerminalGrid::setDefaultFg(const QColor &c) { setDefaultColours(c, m_defaultBg); }
+void TerminalGrid::setDefaultBg(const QColor &c) { setDefaultColours(m_defaultFg, c); }
 
 // ANTS-1061 — the parse worker decodes with the shared limits; the grid's
 // own constants must not drift from them.
