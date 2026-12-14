@@ -21,6 +21,8 @@
 #include <QJsonValue>
 #include <QJsonDocument>
 
+#include <optional>
+
 #include "mcptoolsink.h"   // ANTS-4932 § 2.3
 #include "tokenusageengine.h"
 // ANTS-3611 — for AuditRunner::kAggregateCapMs. Header-only constant; no
@@ -194,6 +196,18 @@ public:
     // plain session id, or when that transcript does not exist yet.
     static QString liveSessionTranscript(const QString &boundPath, pid_t claudePid,
                                          const QString &sessionsDir);
+
+    // ANTS-7918 — whether the Claude Code process `claudePid` is waiting on
+    // the user, from the "status" Claude Code writes to
+    // `<sessionsDir>/<claudePid>.json`: true for "waiting", false for "busy"
+    // or "idle". The field is undocumented, so anything else gives nothing:
+    // no file, no field, another value, or a "procStart" that is not this
+    // process's start time (a file left behind under a reused PID).
+    static std::optional<bool> sessionWaiting(pid_t claudePid, const QString &sessionsDir);
+
+    // `pid`'s start, field 22 of /proc/<pid>/stat (clock ticks since boot);
+    // nothing when the process is gone or the line does not parse.
+    static std::optional<qulonglong> processStartTicks(pid_t pid);
 
     // Wall-clock epoch ms when `pid` started, derived from
     // /proc/<pid>/stat field 22 (starttime in clock ticks since boot)

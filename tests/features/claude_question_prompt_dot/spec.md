@@ -131,6 +131,23 @@ switches it off. The tab's Claude no longer running ends it too: a question
 a hook lit gets no closing hook when Claude is killed. One cut short by an
 interrupt that sends no hook stays lit until that session's next `Stop`.
 
+### INV-11 — Claude Code's own status opens and closes a question (ANTS-7918)
+
+Claude Code writes `"status"` (`busy`, `idle` or `waiting`) to
+`~/.claude/sessions/<pid>.json`. The field is undocumented, so
+`ClaudeIntegration::sessionWaiting(pid, dir)` gives true for `waiting`,
+false for `busy` or `idle`, and nothing for any other case: no file, no
+field, another value, or a `procStart` that is not the start time in
+`/proc/<pid>/stat` (a reused PID). A file with no `procStart` is taken on
+its PID. `ClaudeTabTracker` reads it for each
+tracked shell on its poll and emits `claudeWaitingChanged(shellPid, waiting)`
+only when the value changes; nothing changes nothing. The terminal whose
+shell it is lights the question state on `true`, unless the tab already
+awaits input (a permission prompt keeps its rule), and clears it on `false`.
+This also ends a question cut short by an interrupt that sends no hook. The
+file is read once per poll, so it can trail the hooks by one poll; the next
+poll puts the tab right.
+
 ## Test plan
 
 INV-1 and INV-10 are also exercised behaviourally on a shell-less

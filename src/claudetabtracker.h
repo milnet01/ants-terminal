@@ -105,6 +105,12 @@ public:
     // or untracked (ANTS-5773 § 2.3).
     QString transcriptPath(pid_t shellPid) const;
 
+    // ANTS-7918 — record Claude Code's own "waiting" status for this shell
+    // (ClaudeIntegration::sessionWaiting); emits claudeWaitingChanged when it
+    // changes. An unreadable status (nullopt) changes nothing. Called by the
+    // poll; public so a test can drive it.
+    void noteSessionWaiting(pid_t shellPid, std::optional<bool> waiting);
+
     // Number of currently tracked shells (for tests + introspection).
     int trackedCount() const { return m_shells.size(); }
 
@@ -121,6 +127,9 @@ signals:
     // the fields that trigger it. Callers look up shellState(pid) for the
     // new value.
     void shellStateChanged(pid_t shellPid);
+    // ANTS-7918 — this shell's Claude started (true) or stopped (false)
+    // waiting on the user, by its own status file.
+    void claudeWaitingChanged(pid_t shellPid, bool waiting);
 
 private slots:
     void pollAllShells();
@@ -135,6 +144,7 @@ private:
         // ANTS-5773 — this shell's own background-task parse state.
         ClaudeTranscript::Cursor bgCursor;
         ClaudeBgTaskAccum bgAcc;
+        bool sessionWaiting = false;   // ANTS-7918 — the last status known
     };
 
     void detectClaudeChild(ShellEntry &entry);

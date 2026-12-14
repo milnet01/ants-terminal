@@ -22,6 +22,7 @@
 #include <QTemporaryDir>
 
 #include <cstring>
+#include <unistd.h>
 #include <string>
 
 #ifndef ANTS_SOURCE_DIR
@@ -292,4 +293,85 @@ TEST(ClaudeQuestionPromptDot, AwaitingOverlayNoRule) {
     tracker.markShellAwaitingInput(kPid, false);
     EXPECT_FALSE(tracker.shellState(kPid).awaitingInput)
         << "INV-5: answering clears the overlay";
+}
+
+// INV-11 — Claude Code's status file: "waiting" is true, "busy" and "idle"
+// are false, and anything else (no file, no field, another value, a reused
+// PID) gives nothing. This test process stands in for Claude: its own PID and
+// its real start time from /proc.
+TEST(ClaudeQuestionPromptDot, Ants7918SessionStatusFileReadsWaiting) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const pid_t pid = ::getpid();
+    const auto started = ClaudeIntegration::processStartTicks(pid);
+    ASSERT_TRUE(started.has_value());
+    const QString procStart = QString::number(*started);
+    auto writeFile = [&](const QByteArray &body) {
+        QFile f(QStringLiteral("%1/%2.json").arg(dir.path()).arg(int(pid)));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(body);
+    };
+    auto session = [&](const QString &status, const QString &start) {
+        return QStringLiteral(R"({"pid":%1,"procStart":"%2","status":"%3"})")
+            .arg(int(pid)).arg(start, status).toUtf8();
+    };
+    auto read = [&] { return ClaudeIntegration::sessionWaiting(pid, dir.path()); };
+
+    EXPECT_FALSE(read().has_value()) << "INV-11: no file read as a status";
+    writeFile(session(QStringLiteral("waiting"), procStart));
+    EXPECT_EQ(read(), std::optional<bool>(true)) << "INV-11: waiting";
+    writeFile(session(QStringLiteral("busy"), procStart));
+    EXPECT_EQ(read(), std::optional<bool>(false)) << "INV-11: busy";
+    writeFile(session(QStringLiteral("idle"), procStart));
+    EXPECT_EQ(read(), std::optional<bool>(false)) << "INV-11: idle";
+    writeFile(session(QStringLiteral("thinking"), procStart));
+    EXPECT_FALSE(read().has_value()) << "INV-11: an unknown value is read as one";
+    writeFile(QStringLiteral(R"({"procStart":"%1"})").arg(procStart).toUtf8());
+    EXPECT_FALSE(read().has_value()) << "INV-11: no status field is read as one";
+    writeFile(session(QStringLiteral("waiting"), QString::number(*started + 1)));
+    EXPECT_FALSE(read().has_value())
+        << "INV-11: a file left by an earlier process with this PID is believed";
+}
+
+// INV-11 — the tracker emits claudeWaitingChanged only when the value
+// changes, and an unknown status changes nothing.
+TEST(ClaudeQuestionPromptDot, Ants7918TrackerEmitsOnlyWaitingEdges) {
+    ClaudeTabTracker tracker;
+    const pid_t kPid = 5152;
+    tracker.trackShell(kPid);
+    QSignalSpy spy(&tracker, &ClaudeTabTracker::claudeWaitingChanged);
+    tracker.noteSessionWaiting(kPid, std::nullopt);
+    tracker.noteSessionWaiting(kPid, false);
+    EXPECT_EQ(spy.count(), 0) << "INV-11: no change, yet a signal";
+    tracker.noteSessionWaiting(kPid, true);
+    tracker.noteSessionWaiting(kPid, true);
+    tracker.noteSessionWaiting(kPid, std::nullopt);
+    ASSERT_EQ(spy.count(), 1) << "INV-11: one start of waiting, one signal";
+    EXPECT_EQ(spy.at(0).at(0).value<pid_t>(), kPid);
+    EXPECT_TRUE(spy.at(0).at(1).toBool());
+    tracker.noteSessionWaiting(kPid, false);
+    ASSERT_EQ(spy.count(), 2) << "INV-11: the end of waiting sent nothing";
+    EXPECT_FALSE(spy.at(1).at(1).toBool());
+    tracker.noteSessionWaiting(4242, true);
+    EXPECT_EQ(spy.count(), 2) << "INV-11: an untracked shell sent a signal";
+}
+
+// INV-11 — each tab acts on its own shell's status, and a permission prompt
+// already lighting the tab is left alone.
+TEST(ClaudeQuestionPromptDot, Ants7918StatusRoutesToItsOwnTab) {
+    const std::string mw = ants_test::slurpMainWindow();
+    const std::string route = between(mw,
+        "&ClaudeTabTracker::claudeWaitingChanged", "});");
+    ASSERT_FALSE(route.empty()) << "INV-11: claudeWaitingChanged is not connected";
+    EXPECT_TRUE(contains(route, "pid != terminal->shellPid()"))
+        << "INV-11: a tab acts on another tab's status";
+    EXPECT_TRUE(contains(route, "shellState(pid).awaitingInput"))
+        << "INV-11: a permission prompt's rule is overwritten";
+    EXPECT_TRUE(contains(route,
+        "if (waiting && !m_claudeTabTracker->shellState(pid).awaitingInput)\n"
+        "                terminal->markClaudeQuestionPending();"))
+        << "INV-11: the start of waiting does not light the question";
+    EXPECT_TRUE(contains(route,
+        "else if (!waiting)\n                terminal->clearClaudeQuestionPrompt();"))
+        << "INV-11: the end of waiting does not clear the question";
 }

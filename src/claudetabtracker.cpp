@@ -158,8 +158,21 @@ void ClaudeTabTracker::pollAllShells() {
             setBackgroundCounts(*it, ClaudeBgTaskTracker::finalize(
                                          it->bgAcc, it->state.claudeStartMs));
         }
+        const pid_t claudePid = it->claudePid;
         maybeEmit(pid, before);
+        // ANTS-7918 — after maybeEmit, whose receivers may untrack the shell.
+        // No Claude process means nobody is waiting, which ends a lit question.
+        noteSessionWaiting(pid, claudePid > 0
+            ? ClaudeIntegration::sessionWaiting(claudePid, ConfigPaths::claudeSessionsDir())
+            : std::optional<bool>(false));
     }
+}
+
+void ClaudeTabTracker::noteSessionWaiting(pid_t shellPid, std::optional<bool> waiting) {
+    auto it = m_shells.find(shellPid);
+    if (it == m_shells.end() || !waiting || *waiting == it->sessionWaiting) return;
+    it->sessionWaiting = *waiting;
+    emit claudeWaitingChanged(shellPid, *waiting);
 }
 
 void ClaudeTabTracker::detectClaudeChild(ShellEntry &entry) {

@@ -441,6 +441,34 @@ QString ClaudeIntegration::liveSessionTranscript(const QString &boundPath,
     return QFile::exists(live) ? live : QString();
 }
 
+std::optional<bool> ClaudeIntegration::sessionWaiting(pid_t claudePid,
+                                                     const QString &sessionsDir) {
+    if (claudePid <= 0) return std::nullopt;
+    QFile f(QStringLiteral("%1/%2.json").arg(sessionsDir).arg(claudePid));
+    if (!f.open(QIODevice::ReadOnly)) return std::nullopt;
+    const QJsonObject session = QJsonDocument::fromJson(f.readAll()).object();
+    // A file without procStart cannot be checked, so it is taken on its PID:
+    // the PID is a live Claude process under this shell, and the status only
+    // adds to the hooks and the screen scan.
+    const QJsonValue procStart = session.value(QLatin1String("procStart"));
+    if (!procStart.isUndefined()) {
+        const std::optional<qulonglong> started = processStartTicks(claudePid);
+        const QString written = procStart.isString()
+            ? procStart.toString() : QString::number(procStart.toInteger());
+        if (!started || written != QString::number(*started)) return std::nullopt;
+    }
+    const QString status = session.value(QLatin1String("status")).toString();
+    if (status == QLatin1String("waiting")) return true;
+    if (status == QLatin1String("busy") || status == QLatin1String("idle")) return false;
+    return std::nullopt;
+}
+
+std::optional<qulonglong> ClaudeIntegration::processStartTicks(pid_t pid) {
+    QFile stat(QStringLiteral("/proc/%1/stat").arg(static_cast<int>(pid)));
+    if (!stat.open(QIODevice::ReadOnly)) return std::nullopt;
+    return procstat::starttime(QString::fromUtf8(stat.readAll()));
+}
+
 // ANTS-1163: read the most recent ISO 8601 `timestamp` field from the
 // JSONL tail. Walks backwards from the last 32 KB, widening only when
 // that holds no timestamped record, so we don't pay the full transcript
@@ -495,11 +523,7 @@ qint64 ClaudeIntegration::processStartTimeMs(pid_t pid) {
     // detected. It can never bind another project's transcript (scoping is
     // by cwd, and the floor only moves up), so no extra cross-check is
     // warranted.
-    QFile statF(QStringLiteral("/proc/%1/stat").arg(static_cast<int>(pid)));
-    if (!statF.open(QIODevice::ReadOnly)) return 0;
-    const std::optional<qulonglong> started =
-        procstat::starttime(QString::fromUtf8(statF.readAll()));
-    statF.close();
+    const std::optional<qulonglong> started = processStartTicks(pid);
     if (!started) return 0;
     const qulonglong starttimeTicks = *started;
     bool ok = false;

@@ -501,6 +501,17 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
                 && m_claudeTabTracker->shellState(pid).state == ClaudeState::NotRunning)
                 terminal->clearClaudeQuestionPrompt();
         });
+        // ANTS-7918 — Claude Code's own status says when it starts and stops
+        // waiting on the user, whatever the hooks and the screen showed.
+        connect(m_claudeTabTracker, &ClaudeTabTracker::claudeWaitingChanged,
+                terminal, [this, terminal](pid_t pid, bool waiting) {
+            if (pid != terminal->shellPid()) return;
+            // A permission prompt already lights the tab and keeps its rule.
+            if (waiting && !m_claudeTabTracker->shellState(pid).awaitingInput)
+                terminal->markClaudeQuestionPending();
+            else if (!waiting)
+                terminal->clearClaudeQuestionPrompt();
+        });
     }
 }
 
