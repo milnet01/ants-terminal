@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7927 -->
+<!-- ants-roadmap-id-high-water: ANTS=7928 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -73971,6 +73971,11 @@ fixes don't address. Roadmapped here as their own design tasks.
 
 - 📋 [ANTS-4917] **Decide the symbol budget a corpus-wide `doc_lint` run should use.**
   Measured by DocLint.DISABLED_CorpusCalibration over this project's docs tree on 2026-09-07: the great majority of symbol occurrences came back not_checked, because doc_lint decrements DocSymbols::Options::maxSymbolsPerRun across every document and that default is sized for a single-document call. The run is honest about it — the state is a third one, not a flavour of unresolved, and check_stats carries the truncated flag — so nothing is falsely reported. But doc_lint's primary caller is a whole-corpus pre-pass, and at that scale the highest-yield checker in the pre-pass resolves only a small share of what it harvested. Re-measure before choosing: the figure above is one run of one corpus and the calibration case reprints it on demand. Options are to raise the budget for doc_lint specifically, expose it as a request argument alongside max_findings, or leave it and document the ceiling so a caller reads a thin doc_symbols result correctly. Note the cost side before raising it: DocSymbols walks the SOURCE tree per needle and carries its own wall-clock deadline, so a larger budget buys coverage with latency, and ANTS-3663 section 4 is where the RAM and time budget for this verb is stated.
+  2026-12-14 ExperiRays feedback: in its full review, doc_lint's
+  doc_symbols over docs/ returned truncated:true, so the report could
+  only give its counts as a floor and 16 unresolved symbols were
+  dismissed by hand. Asked for paging or a higher cap, plus the total
+  and checked counts.
   **Layman:** The one-call document checker only manages to look up a small fraction of the code names in a whole-project run, because the budget it inherits was sized for one document.
   Kind: investigate.
   Source: in-session-2026-09-07, ANTS-3663 corpus calibration.
@@ -95576,6 +95581,13 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: claude_config feedback 2026-12-14.
 
+- 📋 [ANTS-7928] **roadmap_log append accepts a section given as its heading text when it slugifies to one candidate.**
+  ExperiRays 2026-12-14: op:append with section set to the exact heading text ('Unscheduled — the hypotheses, the dial picker and adoption') refused section_not_found, while its own candidates list held the matching slug. Fix: when section is not a known slug, slugify it and accept an exact candidate match, or name that candidate in the refusal.
+  Lanes: mcp.
+  **Layman:** Copying a section heading from the roadmap into a request works, instead of being refused.
+  Kind: enhancement.
+  Source: ExperiRays feedback 2026-12-14.
+
 ### Ants MCP verb gaps found during the 2026-11-06 codebase review
 
 - 📋 [ANTS-6427] **Let `duplicate_blocks`, `function_sizes` and `comment_claims` write a whole-tree result to a spill file and return only a summary.**
@@ -105178,7 +105190,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7318] **Make workspace_search stop rg early and cut cited_by and fallback scanning work.**
+- 🚧 [ANTS-7318] **Make workspace_search stop rg early and cut cited_by and fallback scanning work.**
   Review type: Codebase.
   Area: remotecontrol_workspace.cpp (workspace_search, cited_by); problem
   type: performance.
@@ -105207,6 +105219,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a timer and a count of rg lines parsed on a large repo
   with a common pattern and small max_results, before and after; lines
   parsed and elapsed time drop and the reply is unchanged.
+  2026-12-14 (d35443456): A-17b-H1 shipped — a full rows page stops rg
+  at the end of the refused match's file. M1 (cited_by one pass), L1
+  (fallback git steps at once) and L2 (last_per_file ring) remain.
   **Layman:** A code search keeps reading after it already has enough results, and some searches run one after another that could run together. Stopping early makes searches quicker.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -105874,6 +105889,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   of a roadmap_query id fetch and a header_inventory_fallback reply before
   and after; a source-scrape confirms no argument text over the cap on the
   wire.
+  2026-12-14 ExperiRays feedback: tool_info {name:'roadmap_log'}
+  returned about 59k characters, mostly ticket history in the detail.
+  Asked for an op selector ({name, op}) returning only that op's detail
+  and fields, and the history moved out of the default detail.
   **Layman:** The list of tools Claude loads carries a lot of repeated or historical text, and some replies send the same line twice. Trimming it saves tokens on every session.
   Kind: perf.
   Source: full-review-2026-12-03.
