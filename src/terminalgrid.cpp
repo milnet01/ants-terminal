@@ -185,7 +185,16 @@ TermLine TerminalGrid::trimmedForScrollback(TermLine &&line) {
     return out;
 }
 
+// Load the OSC 133 HMAC key at construction: the key file, else
+// $ANTS_OSC133_KEY (ANTS-6441). Each new tab builds a grid, so it reads the
+// file afresh. Empty key = verifier disabled (legacy behaviour: any process
+// inside the terminal can emit OSC 133 markers). Non-empty key = every OSC
+// 133 marker must carry a matching ahmac= param (see verifyOsc133Hmac and
+// packaging/shell-integration/ants-osc133.{bash,zsh}).
 TerminalGrid::TerminalGrid(int rows, int cols)
+    : TerminalGrid(rows, cols, osc133KeyFromSetup()) {}
+
+TerminalGrid::TerminalGrid(int rows, int cols, QByteArray osc133Key)
     : m_rows(rows), m_cols(cols)
 {
     initPalette();
@@ -204,14 +213,7 @@ TerminalGrid::TerminalGrid(int rows, int cols)
         line.cells = makeRow(m_cols, m_defaultFg, m_defaultBg);
     }
     initTabStops();
-
-    // Load the OSC 133 HMAC key at construction: the key file, else
-    // $ANTS_OSC133_KEY (ANTS-6441). Each new tab builds a grid, so it reads
-    // the file afresh. Empty key = verifier disabled (legacy behaviour: any
-    // process inside the terminal can emit OSC 133 markers). Non-empty key =
-    // every OSC 133 marker must carry a matching ahmac= param (see
-    // verifyOsc133Hmac and packaging/shell-integration/ants-osc133.{bash,zsh}).
-    m_osc133Key = osc133KeyFromSetup();
+    m_osc133Key = std::move(osc133Key);
 }
 
 // ---------------------------------------------------------------------------
@@ -1110,7 +1112,6 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             auto userVarCb         = std::move(m_userVarCallback);
             auto osc133ForgeryCb   = std::move(m_osc133ForgeryCallback);
             auto promptMarkerCb    = std::move(m_promptMarkerCallback);
-            QByteArray osc133Key   = m_osc133Key;
             // ANTS-5033, ANTS-5122 — the per-minute quotas survive, window
             // starts included: a zeroed start reads as an expired window and
             // would reset the count on the next write.
@@ -1137,7 +1138,7 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             auto debugFile = m_debugFile;
             const bool debugLog = m_debugLog;
             const bool guardSuspended = m_doublingGuardSuspended;
-            *this = TerminalGrid(m_rows, m_cols);
+            *this = TerminalGrid(m_rows, m_cols, std::move(m_osc133Key));
             m_debugFile = std::move(debugFile);
             m_debugLog = debugLog;
             m_doublingGuardSuspended = guardSuspended;
@@ -1151,7 +1152,6 @@ void TerminalGrid::handleEsc(const VtAction &a) {
             m_userVarCallback         = std::move(userVarCb);
             m_osc133ForgeryCallback   = std::move(osc133ForgeryCb);
             m_promptMarkerCallback    = std::move(promptMarkerCb);
-            m_osc133Key               = std::move(osc133Key);
             m_quotas                  = quotas;
             // Through the setters, not by assigning the members back: they
             // also re-point cells still carrying the constructor's default

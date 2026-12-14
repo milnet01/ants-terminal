@@ -735,6 +735,9 @@ public:
     bool debugLog() const { return m_debugLog; }
 
 private:
+    // ANTS-7329 — the constructor body with the OSC 133 key given, so RIS
+    // keeps the key it holds without reading the key file again.
+    TerminalGrid(int rows, int cols, QByteArray osc133Key);
     // setDefaultFg/Bg/Colours: in every stored cell and pen, a foreground of
     // fgFrom becomes fgTo and a background of bgFrom becomes bgTo.
     void swapDefaultColours(CellColor fgFrom, CellColor fgTo,

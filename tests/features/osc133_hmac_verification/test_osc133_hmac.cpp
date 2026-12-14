@@ -241,7 +241,8 @@ TEST(Osc133HmacVerification, KeyFromSetupIsTheOnlySource) {
         << "cannot open " << qUtf8Printable(f.fileName());
     const QString src = QString::fromUtf8(f.readAll());
 
-    CHECK(src.contains(QStringLiteral("m_osc133Key = osc133KeyFromSetup();")),
+    // ANTS-7329 — the public constructor hands the key to the one RIS uses.
+    CHECK(src.contains(QStringLiteral(": TerminalGrid(rows, cols, osc133KeyFromSetup()) {}")),
           "TerminalGrid's constructor no longer takes its key from "
           "osc133KeyFromSetup() — the HMAC verifier won't activate in "
           "production, or reads a second source");
