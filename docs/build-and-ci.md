@@ -60,7 +60,7 @@ says who holds it, and waits. Contract: `tests/features/build_lock/spec.md`.
   `build-asan` when `build-asan/` is warm, unless the last green sanitized
   run already covers the tree (`tests/features/prepush_asan_gate/spec.md`,
   INV-13); `rm build-asan/.ants-asan-passed` forces it. It runs the Qt 6.2 compile guard
-  `tools/qt62-guard.sh --warm-only`. On a push with compilable source or a changed
+  `tools/qt62-guard.sh --warm-only` beside the build-test job. On a push with compilable source or a changed
   `ci.yml`, a cold Qt 6.2 cache blocks the push: run `tools/qt62-guard.sh` (about
   11 min, through `cc-job`), then push again.
 - `tools/asan-nightly.sh` builds `build-asan/` each night, so its push leg
