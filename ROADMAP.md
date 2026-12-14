@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7926 -->
+<!-- ants-roadmap-id-high-water: ANTS=7927 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -95568,6 +95568,13 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: enhancement.
   Source: contact-list session message 2026-12-12.
   Lanes: mcp.
+
+- 📋 [ANTS-7927] **audit_falsepos_log removes or replaces a stale false-positive record, atomically like its append.**
+  audit_falsepos_log only appends, and says not to hand-write .ants_review_falsepos.jsonl. A record whose cited code was deleted stays stale and review-code still feeds it to lanes. doom-ants: DOOM-0364 removed code behind three records; they were hand-corrected in DOOM-0690 (2026-12-12). close-findings now tells sessions to hand-delete such records (CFG-0993), against the verb's own advice. Add an op that removes or replaces a record by its claim or line.
+  Lanes: mcp.
+  **Layman:** When a fix deletes the code a dismissed warning pointed at, the old dismissal can be removed without hand-editing the file.
+  Kind: enhancement.
+  Source: claude_config feedback 2026-12-14.
 
 ### Ants MCP verb gaps found during the 2026-11-06 codebase review
 
