@@ -108,6 +108,11 @@ export type Job = {
   // does not hold the commit); undefined: not known.
   onScreen?: boolean
   order?: number
+  // Ants: a picture of a block's text so far, drawn while it streams. It
+  // keeps no design, and its folder is deleted once a newer picture shows.
+  isLive?: boolean
+  // A live job whose text turned out final while it ran: it keeps its design.
+  isFinal?: boolean
 }
 // The active theme: its name, folder, and the mtimes of its files and the
 // base theme's, which are part of every key.
@@ -289,6 +294,13 @@ export const results = new Map<string, Result | 'failed'>()
 export const lastText = new Map<string, string>()
 export const live = new Map<string, { job: Job; still: { cancel: () => void } }>()
 export const finalized = new Set<string>()
+// Ants: live drawing. Per block, the picture it shows now (kept while the
+// next one compiles), the live keys it compiled that may be deleted, and its
+// live compile: queued or running (`busy`), started under LIVE_REDRAW_MS ago
+// (`cool`), and a change seen meanwhile that still needs a redraw (`dirty`).
+export const liveShown = new Map<string, { key: string; result: Result }>()
+export const liveKeys = new Map<string, Set<string>>()
+export const liveRuns = new Map<string, { busy: boolean; cool: boolean; dirty: boolean }>()
 // A final block not drawn yet: blank until `showText` (its deadline passed).
 export const pending = new Map<string, { textHash: string; showText: boolean; timer: { cancel: () => void } }>()
 // Called once when the next compile ends, cancelled or not (the plan waits on it).

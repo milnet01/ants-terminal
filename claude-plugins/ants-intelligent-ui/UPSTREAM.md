@@ -36,6 +36,12 @@ above, and keep the changes listed here.
   - `hooks/lib/copy.ts`, `targets.ts`, `hooks/register.tsx` — the click.
   - `tests/resume.test.ts` (new), `tests/code-sh-test.sh` and
     `tests/fixtures/upstream-0.3.5-md.typ` (new) — its tests.
+- **Live drawing** (ANTS-7925): a reply is drawn from its text so far while
+  it streams, where upstream leaves it blank until the block ends.
+  - `hooks/lib/answer.ts`, `stream.ts`, `state.ts`, `settings.ts` — the live
+    compiles (`LIVE_REDRAW_MS`) and the deletion of old live pictures
+    (`LIVE_SWEEP_MS`).
+  - `tests/stream.test.ts` — the streaming tests now expect live pictures.
 
 ## The copied suite on Linux
 

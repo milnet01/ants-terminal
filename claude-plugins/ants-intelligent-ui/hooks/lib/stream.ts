@@ -1,12 +1,13 @@
-// Streaming and the compile queue: a block is blank while its text streams,
-// final when its request moves on (or its text is still), then compiled, at
+// Streaming and the compile queue: while its text streams, a block compiles
+// live pictures of it (answer.ts); it is final when its request moves on (or
+// its text is still), then compiled, at
 // most MAX_RUNNING at once: rows on screen first, then the newest. No job
 // starts during a burst (S.resizing); a job that ends calls jobDone (no
 // redraw while an epoch is open: the epoch commits).
 import type { EngineInterface } from 'claude-code'
 
 import { BLANK_AFTER_LIVE_MS, MAX_RUNNING, RESULTS_KEPT } from './settings'
-import { finalized, jobEnds, keep, keepIn, live, pending, queue, refresh, results, running, S, type Job } from './state'
+import { finalized, jobEnds, keep, keepIn, live, liveRuns, liveShown, pending, queue, refresh, results, running, S, type Job } from './state'
 import { hashOf } from './draw'
 import { noteDesign, recordDesign } from './designs'
 import { compile, logDebug } from './typst'
@@ -48,10 +49,16 @@ export function pump($: EngineInterface) {
           // only once its text is final). Any job of the text saves it: the
           // first job may have been replaced in the queue by a later one with
           // the same design (recordDesign does nothing once it is saved).
-          if (result !== 'failed' && job.room) {
+          if (result !== 'failed' && job.room && (!job.isLive || job.isFinal)) {
             await recordDesign($, job.env.designs, job.room.designKey, job.room.design).catch(() => undefined)
           }
           keep(results, job.key, result, RESULTS_KEPT)
+          // A live picture shows at once while its block still streams.
+          if (job.isLive && result !== 'failed' && live.has(job.requestId)) keep(liveShown, job.requestId, { key: job.key, result }, RESULTS_KEPT)
+        }
+        if (job.isLive) {
+          const run = liveRuns.get(job.requestId)
+          if (run) run.busy = false
         }
         // A new run of the same key may have taken the entry.
         if (running.get(job.key) === entry) running.delete(job.key)
@@ -67,17 +74,32 @@ export function pump($: EngineInterface) {
 }
 
 // A newer text of the same message replaces its job still waiting; the same
-// job again takes its new place (on screen or not, and newest).
-export function enqueue($: EngineInterface, job: Job) {
+// job again takes its new place (on screen or not, and newest). True when the
+// job was queued; false when its key has a result or compiles now.
+export function enqueue($: EngineInterface, job: Job): boolean {
   // A first compile's design is in memory at once, so a render of the same
   // text while it compiles (a resize) uses it too.
-  if (job.room?.isNew) noteDesign(job.room.designKey, job.room.design)
-  if (results.has(job.key)) return
+  if (job.room?.isNew && !job.isLive) noteDesign(job.room.designKey, job.room.design)
+  if (results.has(job.key)) {
+    // Ants: its final text was compiled while live, which keeps no design.
+    const got = results.get(job.key)
+    if (!job.isLive && job.room && got !== 'failed') void recordDesign($, job.env.designs, job.room.designKey, job.room.design).catch(() => undefined)
+    return false
+  }
   // A run cancelled (by beginEpoch) still ends; its key compiles again.
   const runs = running.get(job.key)
-  if (runs && !runs.signal.aborted) return
+  if (runs && !runs.signal.aborted) {
+    // Ants: a live run of this final text keeps its design when it ends.
+    if (runs.job.isLive && !job.isLive) runs.job.isFinal = true
+    return false
+  }
   const stale = queue.findIndex(j => j.requestId === job.requestId || j.key === job.key)
-  if (stale >= 0) queue.splice(stale, 1)
+  if (stale >= 0) {
+    const [old] = queue.splice(stale, 1)
+    // A live job replaced before it ran frees its block's live slot.
+    const run = old?.isLive ? liveRuns.get(old.requestId) : undefined
+    if (run) run.busy = false
+  }
   job.epoch = S.epoch
   job.order = ++enqueued
   queue.push(job)
@@ -85,6 +107,7 @@ export function enqueue($: EngineInterface, job: Job) {
   // A job of the open epoch: its rows still come, the commit waits for them.
   extendEpoch($)
   pump($)
+  return true
 }
 
 // Marks a live block final: it compiles at once, and stays blank for at most

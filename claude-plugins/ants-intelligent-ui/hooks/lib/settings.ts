@@ -38,6 +38,13 @@ export const LIVE_STILL_MS = 2000
 // shows: after it streamed, and when it was never live (a resumed transcript).
 export const BLANK_AFTER_LIVE_MS = 2000
 export const BLANK_RESUMED_MS = 1000
+// Ants: while a block streams, its text so far is compiled and drawn. The
+// next live compile starts once the last one ended, and at least this long
+// after it began.
+export const LIVE_REDRAW_MS = 250
+// A live picture's folder is deleted this long after a newer picture of its
+// block shows (the terminal may still be reading the old PNGs).
+export const LIVE_SWEEP_MS = 5000
 export const MAX_RUNNING = 2
 // A segment is cut to be about this many rows; an Image is 255 rows at most.
 export const SEGMENT_ROWS = 160

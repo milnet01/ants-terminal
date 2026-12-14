@@ -1,12 +1,12 @@
 // One Markdown text through the answer pipeline: its key, the compiled
-// pages, and the states before they are ready (blank while it streams or
-// compiles, then the engine's text). The AssistantMessage hook, the plan
+// pages, and the states before they are ready (while it streams, its last
+// live picture; blank while it compiles, then the engine's text). The AssistantMessage hook, the plan
 // (its ExitPlanMode rows) and the Markdown files Claude sends all draw
 // through it.
 import type { EngineInterface } from 'claude-code'
 
-import { BLANK_AFTER_LIVE_MS, BLANK_RESUMED_MS, DEFAULT_THEME, LIVE_STILL_MS, RESULTS_KEPT, SETTLE_MS } from './settings'
-import { epochOpen, fauxBoldOf, finalized, keep, lastKey, lastText, live, pending, results, S, type Env, type Frame, type Job, type Result, type Room } from './state'
+import { BLANK_AFTER_LIVE_MS, BLANK_RESUMED_MS, DEFAULT_THEME, LIVE_REDRAW_MS, LIVE_STILL_MS, LIVE_SWEEP_MS, RESULTS_KEPT, SETTLE_MS } from './settings'
+import { epochOpen, fauxBoldOf, finalized, keep, lastKey, lastText, live, liveKeys, liveRuns, liveShown, pending, queue, refresh, results, running, S, type Env, type Frame, type Job, type Result, type Room } from './state'
 import { fontFit, hashOf, inlineOf, renderKey, sizing } from './draw'
 import { needsRoom } from './markdown'
 import { pictureColumns } from './frame'
@@ -16,7 +16,7 @@ import { designInMemory, designKey, loadDesign } from './designs'
 import { resultOf, touchLater } from './typst'
 import { enqueue, finalize, forget, waitBlank } from './stream'
 import { extendEpoch } from './epoch'
-import { delay, cat } from './api'
+import { delay, cat, exec } from './api'
 
 // `pages`: draw these (with `bytes` over ssh); `blank`: draw an empty box;
 // `text`: draw the engine's own row.
@@ -127,8 +127,14 @@ export async function pagesOf($: EngineInterface, o: PagesInput): Promise<Drawin
   // (or is read from disk); a result for it, even 'failed', waits.
   if (epochOpen() && old && old !== 'failed') {
     if (!results.has(key) && !(await fromDisk($, env, key))) {
-      forget(id)
-      enqueue($, job)
+      // Ants: a block still streaming stays live, and compiles as a live picture.
+      if (live.has(id)) {
+        addLiveKey(id, key)
+        enqueue($, { ...job, isLive: true })
+      } else {
+        forget(id)
+        enqueue($, job)
+      }
     }
     const drawing = await withBytes($, env, old)
     if (drawing.kind === 'pages') return drawing
@@ -136,6 +142,9 @@ export async function pagesOf($: EngineInterface, o: PagesInput): Promise<Drawin
   const inMemory = results.get(key)
   const got = inMemory ?? (await fromDisk($, env, key))
   if (got === 'failed') {
+    // Ants: a live compile that failed (a drawing half written) leaves the
+    // block live, on its last live picture.
+    if (isLiveKey(id, key)) return (await liveDrawing($, env, id)) ?? { kind: 'blank' }
     forget(id)
     return { kind: 'text' }
   }
@@ -147,15 +156,19 @@ export async function pagesOf($: EngineInterface, o: PagesInput): Promise<Drawin
       touched.add(key)
       touchLater($, `${env.cache}/${key}`)
     }
-    forget(id)
+    // Ants: a live picture of the text now leaves the block live, so it is
+    // still made final (and its design kept) when the request moves on.
+    if (!isLiveKey(id, key)) forget(id)
+    if (o.canStream) noteShown($, env, id, key, got)
     // Its Job as it draws, for the probe of a copy: no text (the probe reads
     // doc.json), and its env as now (a font read later changes the env).
     keep(lastKey, id, { key, textHash, job: { ...job, text: '', env: { ...env } } }, RESULTS_KEPT)
     return withBytes($, env, got)
   }
   // Live: its text streams (inside a request we saw, or changing since we
-  // last drew it). Drawn blank; final at the request's next block or end,
-  // or once still for LIVE_STILL_MS (SETTLE_MS when no request was seen).
+  // last drew it). Drawn as its last live picture, else blank; final at the
+  // request's next block or end, or once still for LIVE_STILL_MS (SETTLE_MS
+  // when no request was seen).
   const isLive = o.canStream && (live.has(id) || (changed && !finalized.has(id) && (S.stepsLive > 0 || seen !== undefined)))
   if (isLive) {
     const was = live.get(id)
@@ -166,7 +179,8 @@ export async function pagesOf($: EngineInterface, o: PagesInput): Promise<Drawin
     } else live.set(id, { job, still: was.still })
     pending.get(id)?.timer.cancel()
     pending.delete(id)
-    return { kind: 'blank' }
+    redrawLive($, id, job)
+    return (await liveDrawing($, env, id)) ?? { kind: 'blank' }
   }
   // Final and not drawn yet: compile at once. Same text at another size:
   // the old picture (at its own box) until the new one is ready; else blank
@@ -176,6 +190,9 @@ export async function pagesOf($: EngineInterface, o: PagesInput): Promise<Drawin
     const drawing = await withBytes($, env, old)
     if (drawing.kind === 'pages') return drawing
   }
+  // A block that streamed: its last live picture, until the final one is ready.
+  const shown = liveKeys.has(id) ? await liveDrawing($, env, id) : null
+  if (shown) return shown
   waitBlank($, id, textHash, finalized.has(id) ? BLANK_AFTER_LIVE_MS : BLANK_RESUMED_MS)
   return pending.get(id)?.showText ? { kind: 'text' } : { kind: 'blank' }
 }
@@ -185,4 +202,71 @@ async function withBytes($: EngineInterface, env: Env, result: Result): Promise<
   if (!env.inline) return { kind: 'pages', result }
   const bytes = await inlineOf($, result)
   return bytes ? { kind: 'pages', result, bytes } : { kind: 'text' }
+}
+
+// Ants: live drawing. Compiles a streaming block's text so far: one compile
+// per block at a time, and none within LIVE_REDRAW_MS of the last one's
+// start. A change in that time is drawn when the wait or the compile ends.
+function redrawLive($: EngineInterface, id: string, job: Job) {
+  if (results.has(job.key)) return
+  const run = liveRuns.get(id) ?? { busy: false, cool: false, dirty: false }
+  keep(liveRuns, id, run, RESULTS_KEPT)
+  if (run.busy || run.cool) {
+    run.dirty = true
+    return
+  }
+  run.cool = true
+  run.dirty = false
+  delay($, LIVE_REDRAW_MS, () => {
+    run.cool = false
+    if (run.dirty && !run.busy) {
+      run.dirty = false
+      refresh($)
+    }
+  })
+  addLiveKey(id, job.key)
+  // Not queued (another block of the same text compiles that key): its end
+  // redraws this block too.
+  run.busy = enqueue($, { ...job, isLive: true })
+}
+
+// `key` is a live picture of block `id`: deleted once a newer one shows.
+function addLiveKey(id: string, key: string) {
+  const keys = liveKeys.get(id) ?? new Set<string>()
+  keys.add(key)
+  keep(liveKeys, id, keys, RESULTS_KEPT)
+}
+
+const isLiveKey = (id: string, key: string) => live.has(id) && !!liveKeys.get(id)?.has(key)
+
+// The live picture a block shows now, if it has one that can be drawn.
+async function liveDrawing($: EngineInterface, env: Env, id: string): Promise<Drawing | null> {
+  const shown = liveShown.get(id)
+  if (!shown) return null
+  const drawing = await withBytes($, env, shown.result)
+  return drawing.kind === 'pages' ? drawing : null
+}
+
+// A block that can stream draws `key`: it stays on screen while the block's
+// next live picture compiles, and the block's older live pictures are deleted
+// after LIVE_SWEEP_MS.
+function noteShown($: EngineInterface, env: Env, id: string, key: string, result: Result) {
+  keep(liveShown, id, { key, result }, RESULTS_KEPT)
+  const keys = liveKeys.get(id)
+  if (!keys || !env.cache) return
+  const gone = [...keys].filter(k => k !== key)
+  if (!gone.length) return
+  for (const k of gone) keys.delete(k)
+  delay($, LIVE_SWEEP_MS, () => {
+    const inUse = new Set([...liveShown.values(), ...lastKey.values()].map(s => s.key))
+    for (const k of gone) {
+      // Still compiling or shown again: it waits for the next sweep.
+      if (running.has(k) || queue.some(j => j.key === k) || inUse.has(k)) {
+        addLiveKey(id, k)
+        continue
+      }
+      results.delete(k)
+      void Promise.resolve(exec($, ['rm', '-rf', `${env.cache}/${k}`], { timeoutMs: 10000 })).catch(() => undefined)
+    }
+  })
 }

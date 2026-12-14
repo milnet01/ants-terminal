@@ -12,8 +12,11 @@ in [`claude-plugins/ants-intelligent-ui/`](../../../claude-plugins/ants-intellig
   code-block header renders byte for byte as upstream 0.3.5's; with it on,
   each block has a resume mark left of its Copy mark.
 - **INV-8** — `claude plugin test` on a copy of the plugin holding only
-  `tests/resume.test.ts`: one click on a block starts one request until it
-  ends.
+  `tests/resume.test.ts` and `tests/stream.test.ts`: one click on a block
+  starts one request until it ends.
+- **ANTS-7925** — the same run's `tests/stream.test.ts`: a reply is drawn
+  from its text so far while it streams, and an old live picture's folder is
+  deleted once a newer one shows.
 
-INV-7 and INV-8 need `typst` and `claude`. Without either, the test exits
+INV-7, INV-8 and ANTS-7925 need `typst` and `claude`. Without either, the test exits
 77, which ctest reports as skipped.

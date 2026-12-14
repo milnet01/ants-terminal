@@ -12,7 +12,7 @@ import { pagesOf } from '../hooks/lib/answer'
 import { beginEpoch } from '../hooks/lib/epoch'
 import { forgetTouches } from '../hooks/lib/typst'
 import { INLINE_MAX_BYTES } from '../hooks/lib/terminal'
-import { COMMIT_MIN_MS, RESULTS_KEPT, TOUCH_FLUSH_MS } from '../hooks/lib/settings'
+import { COMMIT_MIN_MS, LIVE_REDRAW_MS, LIVE_SWEEP_MS, RESULTS_KEPT, TOUCH_FLUSH_MS } from '../hooks/lib/settings'
 
 // The world beneath the mod for one compile: a cache folder, a typst whose
 // compile the test lets finish (or fail), and the PNG it "wrote".
@@ -31,6 +31,8 @@ function world(on: any, o: { fail?: boolean; slow?: Promise<void>; tall?: boolea
   // The segments of each compile.
   const counts: number[] = []
   const files = new Map<string, string>()
+  // The folders deleted (a live picture's, once a newer one shows).
+  const removed: string[] = []
   on('process.run', async ($: any, e: any, next: any) => {
     const argv: string[] = e.argv
     const cmd = argv.join(' ')
@@ -38,6 +40,10 @@ function world(on: any, o: { fail?: boolean; slow?: Promise<void>; tall?: boolea
     if (cmd.includes('command -v typst')) return ok('/usr/bin/typst\n')
     if (argv[0] === '/usr/bin/typst' && argv[1] === 'eval') return ok('{}')
     if (argv[0] === 'kill') return ok('')
+    if (argv[0] === 'rm') {
+      removed.push(argv[2]!)
+      return ok('')
+    }
     if (cmd.includes('od -An')) {
       const pngs = argv.filter(a => a.endsWith('.png'))
       return ok(pngs.map(f => `${o.tall && /\/a-\d+\.png$/.test(f) ? TALL : HEAD}\n@\n`).join(''))
@@ -72,7 +78,7 @@ function world(on: any, o: { fail?: boolean; slow?: Promise<void>; tall?: boolea
   on('fs.exists', async ($: any, e: any, next: any) => (e.path.includes('/designs/') ? { value: files.has(e.path) } : next(e)))
   on('ui.toast', async () => ({ value: undefined }))
   const designs = () => [...files.keys()].filter(path => path.includes('/designs/'))
-  return { clock, compiled, counts, files, designs }
+  return { clock, compiled, counts, files, designs, removed }
 }
 
 const message = (requestId: string, text: string) =>
@@ -100,7 +106,7 @@ function request(on: any, more: unknown[] = []) {
   return () => release()
 }
 
-test('a block draws nothing while it streams, and its picture once the request ends, with no 400 ms wait', async ($, on) => {
+test('a block draws its text so far while it streams, keeps that picture while the next compiles, and its final text once the request ends', async ($, on) => {
   const { clock, compiled } = world(on)
   on('ui.render', () => ENGINE as any)
   const end = request(on)
@@ -109,18 +115,24 @@ test('a block draws nothing while it streams, and its picture once the request e
   const stream = ($ as any).turn.step({ turnId: 't', index: 0, model: 'm', messageCount: 1 })
   await stream.next()
   const ui = await $.ui.mount(message('live-1', '# Ti'))
-  expect(isBlank(await ui.drawn())).toBe(true)
+  await clock.advance(50)
+  expect(compiled).toEqual(['# Ti'])
+  // Under LIVE_REDRAW_MS since that compile began: its picture stays, and the
+  // new text waits.
   await ui.redraw(props('# Title\n\nSome'))
-  expect(isBlank(await ui.drawn())).toBe(true)
-  await clock.advance(1500)
-  expect(compiled).toEqual([])
+  expect(kinds(await ui.drawn())).toContain('Image')
+  expect(compiled).toEqual(['# Ti'])
+  await clock.advance(LIVE_REDRAW_MS)
+  await ui.redraw(props('# Title\n\nSome'))
+  await clock.advance(50)
+  expect(compiled).toEqual(['# Ti', '# Title\n\nSome'])
   await ui.redraw(props('# Title\n\nSome text.'))
-  expect(isBlank(await ui.drawn())).toBe(true)
+  expect(kinds(await ui.drawn())).toContain('Image')
   end()
   const done = stream.next()
   await clock.settle()
   await done
-  expect(compiled).toEqual(['# Title\n\nSome text.'])
+  expect(compiled.at(-1)).toBe('# Title\n\nSome text.')
   await ui.redraw(props('# Title\n\nSome text.'))
   expect(kinds(await ui.drawn())).toContain('Image')
 })
@@ -135,21 +147,97 @@ test('a block whose compile fails draws as text', async ($, on) => {
   expect(await ui.drawn()).toMatchObject(ENGINE)
 })
 
-test('with no request seen, a changing block is final after 400 ms still', async ($, on) => {
+test('a live compile that fails (a drawing half written) keeps the block blank while it streams, and its text once final', async ($, on) => {
+  const { clock, compiled } = world(on, { fail: true })
+  on('ui.render', () => ENGINE as any)
+  const end = request(on)
+  await $.command.run({ command: 'iui', args: '' } as any)
+  const stream = ($ as any).turn.step({ turnId: 't', index: 0, model: 'm', messageCount: 1 })
+  await stream.next()
+  const ui = await $.ui.mount(message('half-1', 'Some text'))
+  await clock.advance(50)
+  // Compiled live (with its safe retry), and failed.
+  expect(new Set(compiled)).toEqual(new Set(['Some text']))
+  await ui.redraw(props('Some text'))
+  expect(isBlank(await ui.drawn())).toBe(true)
+  end()
+  const done = stream.next()
+  await clock.settle()
+  await done
+  await ui.redraw(props('Some text'))
+  expect(await ui.drawn()).toMatchObject(ENGINE)
+})
+
+test('two blocks streaming the same text both draw live: the second is not held by the first one\'s compile', async ($, on) => {
+  let finish!: () => void
+  const slow = new Promise<void>(r => (finish = r))
+  const { clock, compiled } = world(on, { slow })
+  on('ui.render', () => ENGINE as any)
+  const end = request(on)
+  await $.command.run({ command: 'iui', args: '' } as any)
+  const stream = ($ as any).turn.step({ turnId: 't', index: 0, model: 'm', messageCount: 1 })
+  await stream.next()
+  await $.ui.mount(message('same-a', 'Done.'))
+  const b = await $.ui.mount(message('same-b', 'Done.'))
+  await clock.advance(50)
+  expect(compiled).toEqual(['Done.'])
+  finish()
+  await clock.advance(LIVE_REDRAW_MS)
+  await b.redraw(props('Done. More.'))
+  await clock.advance(50)
+  expect(compiled).toEqual(['Done.', 'Done. More.'])
+  end()
+  const done = stream.next()
+  await clock.settle()
+  await done
+})
+
+test('a live picture folder is deleted LIVE_SWEEP_MS after a newer picture of its block shows; the one shown stays', async ($, on) => {
+  const { clock, compiled, removed } = world(on)
+  on('ui.render', () => ENGINE as any)
+  const end = request(on)
+  await $.command.run({ command: 'iui', args: '' } as any)
+  const stream = ($ as any).turn.step({ turnId: 't', index: 0, model: 'm', messageCount: 1 })
+  await stream.next()
+  const ui = await $.ui.mount(message('sweep-1', 'One'))
+  await clock.advance(LIVE_REDRAW_MS)
+  await ui.redraw(props('One two'))
+  await clock.advance(50)
+  expect(compiled).toEqual(['One', 'One two'])
+  await ui.redraw(props('One two'))
+  expect(kinds(await ui.drawn())).toContain('Image')
+  await clock.advance(LIVE_SWEEP_MS - 100)
+  expect(removed).toEqual([])
+  await clock.advance(100)
+  expect(removed.length).toBe(1)
+  // The picture shown ("One two") is not the one removed: it still draws.
+  await ui.redraw(props('One two'))
+  expect(kinds(await ui.drawn())).toContain('Image')
+  expect(compiled).toEqual(['One', 'One two'])
+  end()
+  const done = stream.next()
+  await clock.settle()
+  await done
+  expect(removed.length).toBe(1)
+})
+
+test('with no request seen, a changing block draws as it changes, and is final after 400 ms still', async ($, on) => {
   const { clock, compiled } = world(on)
   on('ui.render', () => ENGINE as any)
   await $.command.run({ command: 'iui', args: '' } as any)
   const ui = await $.ui.mount(message('reload-1', 'One'))
   await clock.settle()
-  // Seen once (resumed, so final at once); a change outside a request is live.
+  // Seen once (resumed, so final at once); a change outside a request is live:
+  // its last picture stays while the new text compiles.
   await ui.redraw(props('One two'))
-  expect(isBlank(await ui.drawn())).toBe(true)
+  expect(kinds(await ui.drawn())).toContain('Image')
   await clock.advance(300)
   await ui.redraw(props('One two three'))
   await clock.advance(300)
-  expect(compiled).toEqual(['One'])
+  expect(compiled).toEqual(['One', 'One two', 'One two three'])
+  // Final once still: its live picture is that text's, so nothing compiles again.
   await clock.advance(150)
-  expect(compiled).toEqual(['One', 'One two three'])
+  expect(compiled).toEqual(['One', 'One two', 'One two three'])
   await ui.redraw(props('One two three'))
   expect(kinds(await ui.drawn())).toContain('Image')
 })
@@ -173,7 +261,7 @@ test('a resumed block compiles at once, blank for at most 1 s, then its text unt
   expect(kinds(await ui.drawn())).toContain('Image')
 })
 
-test('a text block is final when its request moves on to a tool call, before the request ends', async ($, on) => {
+test('a text block is final when its request moves on to a tool call; its live picture of that text is not compiled again', async ($, on) => {
   const { clock, compiled } = world(on)
   on('ui.render', () => ENGINE as any)
   const end = request(on, [{ kind: 'tool', index: 1, id: 'toolu_1', name: 'Write' }])
@@ -181,7 +269,8 @@ test('a text block is final when its request moves on to a tool call, before the
   const stream = ($ as any).turn.step({ turnId: 't', index: 0, model: 'm', messageCount: 1 })
   await stream.next()
   const ui = await $.ui.mount(message('tool-1', 'Let me write the file.'))
-  expect(isBlank(await ui.drawn())).toBe(true)
+  await clock.advance(50)
+  expect(compiled).toEqual(['Let me write the file.'])
   // The tool chunk: the text block is done though the request goes on.
   await stream.next()
   await clock.settle()
@@ -192,7 +281,7 @@ test('a text block is final when its request moves on to a tool call, before the
   await stream.next()
 })
 
-test('a diagram keeps its design only after its final text compiled, never while it streams', async ($, on) => {
+test('a diagram keeps its design only once its text is final, never while it streams', async ($, on) => {
   const { clock, compiled, designs } = world(on)
   on('ui.render', () => ENGINE as any)
   const end = request(on)
@@ -201,12 +290,38 @@ test('a diagram keeps its design only after its final text compiled, never while
   await stream.next()
   const text = '# Title\n\n```typst\n#rect(width: theme.width)\n```'
   const ui = await $.ui.mount(message('design-1', '# Title\n\n```typst\n#rect('))
+  await clock.advance(LIVE_REDRAW_MS)
   await ui.redraw(props(text))
   await clock.advance(1500)
-  expect(compiled).toEqual([])
+  expect(compiled).toEqual(['# Title\n\n```typst\n#rect(', text])
   expect(designs()).toEqual([])
   end()
   const done = stream.next()
+  await clock.settle()
+  await done
+  // The final text was compiled while live: kept, not compiled again.
+  expect(compiled).toEqual(['# Title\n\n```typst\n#rect(', text])
+  expect(designs().length).toBe(1)
+})
+
+test('a diagram whose live compile of its final text still runs when the request ends keeps its design once that compile ends', async ($, on) => {
+  let finish!: () => void
+  const slow = new Promise<void>(r => (finish = r))
+  const { clock, compiled, designs } = world(on, { slow })
+  on('ui.render', () => ENGINE as any)
+  const end = request(on)
+  await $.command.run({ command: 'iui', args: '' } as any)
+  const stream = ($ as any).turn.step({ turnId: 't', index: 0, model: 'm', messageCount: 1 })
+  await stream.next()
+  const text = '# Title\n\n```typst\n#rect(width: theme.width)\n```'
+  await $.ui.mount(message('design-2', text))
+  await clock.advance(50)
+  expect(compiled).toEqual([text])
+  end()
+  const done = stream.next()
+  await clock.advance(50)
+  expect(designs()).toEqual([])
+  finish()
   await clock.settle()
   await done
   expect(compiled).toEqual([text])

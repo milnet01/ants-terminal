@@ -142,7 +142,7 @@ If step 1 or 2 fails, nothing after it runs and the switch returns to off. The o
 ## 7. Tests
 
 - **Feature test:** `tests/features/claude_session_request/`. Covers INV-1 to INV-6 and INV-9. Label `features;fast`. Each test is first run red against source without the behaviour.
-- **Plugin tests** (INV-7, INV-8, INV-10): a ctest entry, `plugin_ants_intelligent_ui` (label `plugin`), runs `sh tests/code-sh-test.sh` (INV-7) and `claude plugin test` on a copy of the plugin holding only `tests/resume.test.ts` (INV-8). It skips them when `claude` or `typst` is missing. Its INV-10 hash check needs neither and always runs. The rest of the copied suite in `claude-plugins/ants-intelligent-ui/tests/` is a manual check after an upstream merge: on Linux some of upstream's own tests fail, so `UPSTREAM.md` records the baseline to compare against.
+- **Plugin tests** (INV-7, INV-8, INV-10): a ctest entry, `plugin_ants_intelligent_ui` (label `plugin`), runs `sh tests/code-sh-test.sh` (INV-7) and `claude plugin test` on a copy of the plugin holding only `tests/resume.test.ts` (INV-8) and `tests/stream.test.ts` (ANTS-7925's live drawing). It skips them when `claude` or `typst` is missing. Its INV-10 hash check needs neither and always runs. The rest of the copied suite in `claude-plugins/ants-intelligent-ui/tests/` is a manual check after an upstream merge: on Linux some of upstream's own tests fail, so `UPSTREAM.md` records the baseline to compare against.
 - **Manual check:**
   1. Turn the switch on and start Claude in an Ants tab in fullscreen.
   2. Ask for an answer with a code block and click "Resume in new session".
