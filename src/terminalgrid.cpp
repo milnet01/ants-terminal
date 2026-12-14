@@ -4174,9 +4174,18 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
     QImage image;
     if (!fullData.empty() && fullData.size() <= inlineimage::kMaxKittyB64Bytes) {
         // ANTS-1061 — a PNG the parse worker already decoded from exactly
-        // this text needs no base64 or PNG decode here.
-        const bool predecodedPng = format == 100 && m_predecoded &&
-                                   m_predecoded->matches(fullData);
+        // this text needs no base64 or PNG decode here. ANTS-7329 — nor do raw
+        // pixels whose decoded size and format match this command's s, v, f.
+        const int pixelW = params.count('s') ? safeStoi(params['s']) : 0;
+        const int pixelH = params.count('v') ? safeStoi(params['v']) : 0;
+        const bool raw = format == 32 || format == 24;
+        const QImage::Format rawFormat =
+            format == 32 ? QImage::Format_RGBA8888 : QImage::Format_RGB888;
+        const bool predecodedHit = m_predecoded && m_predecoded->matches(fullData) &&
+            (format == 100 ||
+             (raw && !m_predecoded->image.isNull() &&
+              m_predecoded->image.size() == QSize(pixelW, pixelH) &&
+              m_predecoded->image.format() == rawFormat));
         // ANTS-2119 M2 — strict decode, matching the OSC 52 and OSC 1337
         // image paths: decodeBase64Strict rejects a corrupt payload outright
         // instead of silently skipping invalid bytes and feeding a
@@ -4184,13 +4193,13 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
         // A failed decode leaves `decoded` empty, so the image stays null and
         // falls through to the ENODATA protocol response below — the right
         // Kitty-protocol signal, which an early return would skip.
-        const QByteArray decoded = predecodedPng ? QByteArray()
+        const QByteArray decoded = predecodedHit ? QByteArray()
             : fromFile ? inlineimage::readKittyFile(fullData, params)
                        : inlineimage::decodeBase64Strict(fullData);
         if (medium == 't') inlineimage::removeKittyTempFile(fullData);
         // One reply for every unreadable file, so a reply does not say which
         // paths exist.
-        if (fromFile && !predecodedPng && decoded.isEmpty()) {
+        if (fromFile && !predecodedHit && decoded.isEmpty()) {
             reply("EBADF:Failed to read image file");
             return;
         }
@@ -4199,7 +4208,7 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
             // PNG format. decodeBytes peeks the declared size before a full
             // decode, so a declared-huge / actually-tiny compression bomb
             // can't force a multi-GB allocation before the size check fires.
-            image = predecodedPng
+            image = predecodedHit
                 ? m_predecoded->image
                 : inlineimage::decodeBytes(decoded, "PNG", MAX_IMAGE_DIM);
             // Image-bomb defense: PNGs can decode to far more bytes than
@@ -4207,38 +4216,19 @@ void TerminalGrid::handleApc(const std::string &payload, bool truncated) {
             // it would push us past the 256 MB per-terminal cap.
             if (!image.isNull() && !m_imageBudget.canFit(imageByteCost(image)))
                 image = QImage();
-        } else if (format == 32 || format == 24) {
-            // Raw pixel data
-            int pixelW = 0, pixelH = 0;
-            if (params.count('s')) pixelW = safeStoi(params['s']);
-            if (params.count('v')) pixelH = safeStoi(params['v']);
-            if (pixelW > 0 && pixelH > 0 && pixelW <= MAX_IMAGE_DIM && pixelH <= MAX_IMAGE_DIM) {
-                int bytesPerPixel = (format == 32) ? 4 : 3;
-                // Use int64 intermediates — multiplication stays safe even if
-                // MAX_IMAGE_DIM is raised later (4096*4096*4 = 67MB fits int32
-                // today, but this is a defense against future changes).
-                int64_t required = static_cast<int64_t>(pixelW) * pixelH * bytesPerPixel;
-                // Image-bomb defense: refuse to allocate the .copy() buffer
-                // if it wouldn't fit in budget. Checked against the projected
-                // QImage::sizeInBytes() (Format_RGBA8888 = 4 bytes/pixel,
-                // Format_RGB888 = 3, both with the same row stride QImage
-                // would compute internally — close enough for budgeting).
-                size_t projected = static_cast<size_t>(pixelW) * pixelH * bytesPerPixel;
-                if (static_cast<int64_t>(decoded.size()) >= required
-                    && m_imageBudget.canFit(projected)) {
-                    QImage::Format fmt = (format == 32)
-                        ? QImage::Format_RGBA8888 : QImage::Format_RGB888;
-                    // ANTS-1740 — pass an explicit tightly-packed stride so
-                    // QImage reads exactly w*h*bpp bytes. The default-stride
-                    // ctor rounds bytesPerLine up to a 32-bit boundary, so an
-                    // odd-width Format_RGB888 image (3-byte rows) would read
-                    // past `decoded` on the last row before .copy().
-                    const qsizetype srcStride =
-                        static_cast<qsizetype>(pixelW) * bytesPerPixel;
-                    image = QImage(reinterpret_cast<const uchar *>(decoded.constData()),
-                                   pixelW, pixelH, srcStride, fmt).copy(); // .copy() to own the data
-                }
-            }
+        } else if (raw) {
+            // Image-bomb defense: refuse before allocating when the image would
+            // not fit the budget (Format_RGBA8888 is 4 bytes a pixel,
+            // Format_RGB888 3). decodeKittyRaw refuses out-of-range dimensions
+            // and data too short for them.
+            const bool inRange = pixelW > 0 && pixelH > 0 &&
+                                 pixelW <= MAX_IMAGE_DIM && pixelH <= MAX_IMAGE_DIM;
+            const size_t projected =
+                inRange ? static_cast<size_t>(pixelW) * pixelH * (format == 32 ? 4 : 3) : 0;
+            if (inRange && m_imageBudget.canFit(projected))
+                image = predecodedHit
+                    ? m_predecoded->image
+                    : inlineimage::decodeKittyRaw(decoded, format, pixelW, pixelH);
         }
     }
 

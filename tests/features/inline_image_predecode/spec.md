@@ -21,17 +21,22 @@ decoded from exactly the base64 text the grid would decode.
   the `m=1` frames and the decoded image for the final one, keyed to the
   whole base64 text.
 - **INV-3.** The predecoder decodes nothing for a Kitty frame that carries
-  no PNG to transmit: a placement (`a=p`), a raw-pixel image (`f=24`) or a
-  query (`a=q`).
+  no image to transmit: a placement (`a=p`) or a query (`a=q`).
 - **INV-4.** Given a matching pre-decoded image, the grid places it without
   decoding the payload itself: an iTerm2 or Kitty payload that is valid
   base64 but not an image still places the pre-decoded image.
 - **INV-5.** The grid ignores a pre-decoded image that does not match the
   payload and decodes the payload itself.
+- **INV-6.** The predecoder decodes a Kitty raw-pixel transmission (`f=24`
+  RGB, `f=32` RGBA) to an image of `s` × `v` pixels in that format, keyed
+  to its base64 text (ANTS-7329).
+- **INV-7.** The grid uses a matching pre-decoded raw-pixel image only when
+  its size is the command's `s` × `v` and its format is `f`'s; otherwise
+  it decodes the payload itself.
 
 ## Tests
 
 `test_inline_image_predecode.cpp`, one case per invariant (INV-4 has one
-case per protocol). Not covered: that `VtStream` fills `VtBatch::images` and
+case per protocol; INV-7 has one that places and one that ignores). Not covered: that `VtStream` fills `VtBatch::images` and
 that `onVtBatch` passes them on. `VtStream` starts a real PTY and has no test
 feed, so that wiring is checked by building and by reading it.

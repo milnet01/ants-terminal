@@ -111,12 +111,10 @@ TEST(InlineImagePredecode, FollowsKittyChunking) {
 }
 
 // INV-3
-TEST(InlineImagePredecode, SkipsFramesWithNoPngToTransmit) {
-    const std::string raw = QByteArray("\x01\x02\x03", 3).toBase64().toStdString();
+TEST(InlineImagePredecode, SkipsFramesWithNoImageToTransmit) {
     const auto results = predecode(apc("a=p,i=4", "") +
-                                   apc("a=T,f=24,s=1,v=1", raw) +
                                    apc("a=q,i=31,f=100", pngBase64(2, 2)));
-    ASSERT_EQ(results.size(), 3u);
+    ASSERT_EQ(results.size(), 2u);
     for (size_t i = 0; i < results.size(); ++i)
         EXPECT_FALSE(results[i]) << "frame " << i;
 }
@@ -155,4 +153,47 @@ TEST(InlineImagePredecode, GridIgnoresAMismatchedImage) {
     ASSERT_EQ(grid->inlineImages().size(), 1u);
     EXPECT_EQ(grid->inlineImages().back().image.size(), QSize(5, 5))
         << "a pre-decoded image keyed to other text must be ignored";
+}
+
+// INV-6 (ANTS-7329)
+TEST(InlineImagePredecode, DecodesKittyRawPixels) {
+    const std::string rgb = QByteArray("\x01\x02\x03\x04\x05\x06", 6).toBase64().toStdString();
+    const std::string rgba = QByteArray("\x01\x02\x03\x04\x05\x06\x07\x08", 8).toBase64().toStdString();
+    const auto results = predecode(apc("a=T,f=24,s=2,v=1", rgb) + apc("a=T,f=32,s=1,v=2", rgba));
+    ASSERT_EQ(results.size(), 2u);
+    ASSERT_TRUE(results[0] && results[1]);
+    EXPECT_EQ(results[0]->image.size(), QSize(2, 1));
+    EXPECT_EQ(results[0]->image.format(), QImage::Format_RGB888);
+    EXPECT_EQ(results[0]->image.pixel(1, 0), qRgb(4, 5, 6));
+    EXPECT_TRUE(results[0]->matches(rgb));
+    EXPECT_EQ(results[1]->image.size(), QSize(1, 2));
+    EXPECT_EQ(results[1]->image.format(), QImage::Format_RGBA8888);
+    EXPECT_TRUE(results[1]->matches(rgba));
+}
+
+// INV-7 (ANTS-7329) — data too short for s × v, so the grid alone places nothing.
+TEST(InlineImagePredecode, GridPlacesAMatchingKittyRawImage) {
+    const std::string b64 = QByteArray("\x01\x02\x03", 3).toBase64().toStdString();
+    const std::string bytes = apc("a=T,f=24,s=2,v=1,i=7", b64);
+    ASSERT_TRUE(applyWithLast(bytes, nullptr)->inlineImages().empty())
+        << "precondition: the grid alone cannot decode this payload";
+    QImage rgb(2, 1, QImage::Format_RGB888);
+    rgb.fill(qRgb(9, 8, 7));
+    const PredecodedImage pre = keyedTo(b64, rgb);
+    const auto grid = applyWithLast(bytes, &pre);
+    ASSERT_EQ(grid->inlineImages().size(), 1u)
+        << "the grid must use the matching pre-decoded raw image";
+    EXPECT_EQ(grid->inlineImages().back().image.size(), QSize(2, 1));
+}
+
+// INV-7 (ANTS-7329)
+TEST(InlineImagePredecode, GridIgnoresARawImageOfAnotherSizeOrFormat) {
+    const std::string b64 = QByteArray("\x01\x02\x03", 3).toBase64().toStdString();
+    const std::string bytes = apc("a=T,f=24,s=2,v=1,i=7", b64);
+    const PredecodedImage wrongSize = keyedTo(b64, QImage(3, 1, QImage::Format_RGB888));
+    EXPECT_TRUE(applyWithLast(bytes, &wrongSize)->inlineImages().empty())
+        << "a raw image whose size is not s × v must be ignored";
+    const PredecodedImage wrongFormat = keyedTo(b64, QImage(2, 1, QImage::Format_RGBA8888));
+    EXPECT_TRUE(applyWithLast(bytes, &wrongFormat)->inlineImages().empty())
+        << "a raw image whose format is not f's must be ignored";
 }

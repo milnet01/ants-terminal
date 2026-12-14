@@ -5,7 +5,7 @@
 // Decoding a large PNG or JPEG takes about 100 ms. TerminalGrid applies
 // parsed actions on the GUI thread, so it used to freeze the window for that
 // long per image. VtStream's parse worker now decodes iTerm2 (OSC 1337) and
-// Kitty PNG (APC, f=100) images as it parses, and ships each decoded image
+// Kitty PNG and raw-pixel (APC, f=100, 24, 32) images as it parses, and ships each decoded image
 // beside the batch. The grid uses it when it was decoded from exactly the
 // text the grid would have decoded, and otherwise decodes as before. The
 // synchronous path (tests, benches, session replay) attaches nothing.
@@ -59,6 +59,11 @@ QImage decodeBytes(const QByteArray &bytes, const char *format, int maxDim);
 // "PNG", "JPEG" or "GIF" when `bytes` opens with that format's signature,
 // else null.
 const char *sniffAllowedFormat(const QByteArray &bytes);
+
+// ANTS-7329 — Kitty raw pixels: f=24 (RGB) or f=32 (RGBA), tightly packed,
+// `width` × `height`. Null when a dimension is not in 1..kMaxImageDim or
+// `bytes` holds fewer than width × height × bytes-per-pixel.
+QImage decodeKittyRaw(const QByteArray &bytes, int format, int width, int height);
 
 // Split an OSC 1337 `File=` payload into its key block and base64 text.
 // False when it is not an inline (`inline=1`) image.

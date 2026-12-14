@@ -9,6 +9,7 @@
 #include <cerrno>
 #include <charconv>
 #include <climits>
+#include <cstdint>
 #include <cstdlib>
 #include <fcntl.h>
 #include <functional>
@@ -182,6 +183,23 @@ void mergeContinuationKeys(KittyKeys &keys, const KittyKeys &firstChunk) {
     for (const auto &[key, value] : firstChunk) keys.emplace(key, value);
 }
 
+QImage decodeKittyRaw(const QByteArray &bytes, int format, int width, int height) {
+    if (width <= 0 || height <= 0 || width > kMaxImageDim || height > kMaxImageDim)
+        return QImage();
+    const int bytesPerPixel = format == 32 ? 4 : 3;
+    // int64 so the product stays exact if kMaxImageDim is ever raised.
+    const std::int64_t required = static_cast<std::int64_t>(width) * height * bytesPerPixel;
+    if (static_cast<std::int64_t>(bytes.size()) < required) return QImage();
+    // ANTS-1740 — an explicit tightly-packed stride, so QImage reads exactly
+    // w*h*bpp bytes. The default-stride ctor rounds bytesPerLine up to a
+    // 32-bit boundary, so an odd-width Format_RGB888 image (3-byte rows) would
+    // read past `bytes` on the last row before .copy().
+    const qsizetype stride = static_cast<qsizetype>(width) * bytesPerPixel;
+    const QImage::Format fmt = format == 32 ? QImage::Format_RGBA8888 : QImage::Format_RGB888;
+    return QImage(reinterpret_cast<const uchar *>(bytes.constData()), width, height, stride, fmt)
+        .copy();  // own the pixels
+}
+
 std::shared_ptr<const PredecodedImage> Predecoder::onAction(const VtAction &action) {
     if (action.type == VtAction::OscEnd) {
         if (action.truncated) return nullptr;
@@ -227,17 +245,25 @@ std::shared_ptr<const PredecodedImage> Predecoder::onApc(const std::string &payl
     std::string full = std::move(m_kittyBuffer);
     full.append(data);
     resetKitty();
-    // Only a transmission of a PNG is worth decoding here; every other
-    // action and format is cheap, or carries no image.
+    // Only a transmission carries an image: a PNG (f=100), or raw pixels
+    // (f=24, f=32, ANTS-7329). Every other action is cheap.
     const std::string action = value('a');
-    if (value('f') != "100") return nullptr;
+    const std::string format = value('f');
+    if (format != "100" && format != "24" && format != "32") return nullptr;
     if (!action.empty() && action != "T" && action != "t") return nullptr;
     if (full.empty() || full.size() > kMaxKittyB64Bytes) return nullptr;
     // ANTS-7203 — t=f and t=t name a file; the grid deletes a t=t one.
     const std::string medium = value('t');
     const QByteArray bytes = medium == "f" || medium == "t"
         ? readKittyFile(full, keys) : decodeBase64Strict(full);
-    return predecoded(full, decodeBytes(bytes, "PNG", kMaxImageDim));
+    if (format == "100") return predecoded(full, decodeBytes(bytes, "PNG", kMaxImageDim));
+    const auto dim = [&value](char k) {
+        const std::string v = value(k);
+        int n = 0;
+        const auto [end, ec] = std::from_chars(v.data(), v.data() + v.size(), n);
+        return ec == std::errc() && end == v.data() + v.size() ? n : 0;
+    };
+    return predecoded(full, decodeKittyRaw(bytes, format == "32" ? 32 : 24, dim('s'), dim('v')));
 }
 
 void Predecoder::resetKitty() {
