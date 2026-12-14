@@ -14,6 +14,14 @@ for security-relevant changes.
 
 ### Added
 
+- **Builds run one at a time across the whole machine** (ANTS-4906)
+  Every build the push gate and `tools/ci-parity.sh` run, in their podman
+  containers too, waits for one machine-wide lock
+  (`tools/build-lock.sh`), so two checkouts or worktrees never compile at
+  once and run the machine out of memory. A waiting build names the one it
+  waits for. `tools/safe-build.sh`, `tools/build-and-stage.sh` and the
+  nightly sanitizer build take it too.
+
 - **Claude's answers as pages, with a Resume in new session button.** (ANTS-7912)
   A new switch in Settings → General, *Draw Claude's answers as pages*,
   installs Ants' copy of the Intelligent UI add-on by razorback16 from this

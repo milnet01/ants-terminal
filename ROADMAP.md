@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7930 -->
+<!-- ants-roadmap-id-high-water: ANTS=7933 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -71161,6 +71161,49 @@ minor tag (next: pre-0.8.0).
   Kind: feature.
   Source: claude-code-templates prompt-cache-control mod (MIT, davila7) review, user 2026-12-02.
 
+- 📋 [ANTS-7931] **roadmap_query reports a section slug that roadmap_log then refuses as not in the store.**
+  Seen 2026-12-14: roadmap_query section_slug for ANTS-4906 and its
+  siblings is colony-multi-session-orchestration-user-request-2026-09-06
+  (the section filter accepts it too). roadmap_log append_batch with that
+  slug refused section_not_found; its candidates named the stored slug
+  multi-session-orchestration-one-orchestrator-n-workers-user-request-2026-09-06.
+  The rename in 8d08661df reached the rendered heading, not the store row.
+  Either the write path resolves the rendered slug too, or the store slug
+  is updated.
+  Both slugs refuse, by different checks. The rendered slug
+  (colony-...) passes the file-level slug check, then the store lookup
+  refuses section_not_found. The stored slug (multi-session-...) fails the
+  file-level check: bad_section. So the section takes no append at all;
+  the ANTS-4906 follow-ups were filed in tier-3-structural-2 instead.
+  **Layman:** The roadmap tool should accept the section name it just showed you.
+  Kind: fix.
+  Source: session-445-2026-12-14.
+  Lanes: mcp, roadmap-store.
+
+- 📋 [ANTS-7932] **A build killed while it waits for the build lock leaves its tree marked untrusted, so the next run rebuilds it cold.**
+  marked_build (tools/build-marker-lib.sh) writes the interrupted marker
+  before its command starts. In asan-nightly.sh and the push gate's
+  build-asan leg that command now waits on tools/build-lock.sh first, so a
+  kill during the wait keeps the marker though no ninja ran. Then
+  asan-nightly rebuilds cold and the gate skips its sanitizer leg until the
+  tree is healed. Fix: write the marker once the lock is held.
+  **Layman:** Stopping a build that is only queued should not force a full rebuild next time.
+  Kind: fix.
+  Source: ANTS-4906 sibling review 2026-12-14.
+  Lanes: build.
+
+- 📋 [ANTS-7933] **asan-nightly holds the build-asan tree lock while it waits for the build lock, so the push gate skips its sanitizer leg meanwhile.**
+  tools/asan-nightly.sh takes build-asan/.ants-build.lock, then waits on
+  the machine-wide build lock. A push in that window finds the tree held
+  and skips build-asan, blaming "something else". No deadlock: the order is
+  always tree lock, then build lock. Fix: wait for the build lock before
+  taking the tree lock, or say in the skip message that the nightly is
+  queued.
+  **Layman:** A queued overnight build should not switch off the push check's memory-safety tests.
+  Kind: fix.
+  Source: ANTS-4906 sibling review 2026-12-14.
+  Lanes: build.
+
 ### 🐛 Regressions + UX gaps reported post-0.7.55 (user, 2026-04-28)
 
 - ✅ [ANTS-1885] **Status-bar + tab-dot both stuck on "Claude: idle" while Claude is actively working.**
@@ -127612,7 +127655,7 @@ Build order is phase 0 first. Phase 0 is not preparation for the feature -- it
 is the part that makes the rest safe, and each of its items stands on its own
 merit whether or not the rest is built.
 
-- 📋 [ANTS-4906] **Phase 0a: a machine-wide build lease, so two worktrees cannot build at once.**
+- ✅ [ANTS-4906] **Phase 0a: a machine-wide build lease, so two worktrees cannot build at once.**
   The one constraint that scales with RAM rather than tokens, on a 32 GiB
   host with an earlyoom history. JOB_POOLS caps parallelism WITHIN a build
   and nothing caps builds ACROSS worktrees; two concurrent pre-push hooks
@@ -127651,6 +127694,10 @@ merit whether or not the rest is built.
   failing, and that deadlock has no timeout. tools/hooks/pre-push and
   tools/ci-parity.sh take the same lock and WAIT rather than fail,
   because a hook that aborts trains people to reach for --no-verify.
+  Shipped 2026-12-14 (71e4d02e3): tools/build-lock.sh; ci_workflow.py
+  locks each cmake --build step; qt62-guard.sh mounts the lock into its
+  container; safe-build.sh, build-and-stage.sh and asan-nightly.sh take
+  it. Contract: tests/features/build_lock/spec.md.
   **Layman:** Stop two parallel sessions from compiling at the same time and running the machine out of memory.
   Kind: implement.
   Source: user-request-2026-09-06, ADR-0005 D6.
