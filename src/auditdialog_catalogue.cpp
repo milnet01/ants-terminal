@@ -850,7 +850,8 @@ void AuditDialog::populateChecks() {
             // so cppcheck scanned build-fast/_deps/googletest-src/ (~53
             // vendored FPs). New presets now self-exclude.
             + AuditEngine::cppcheckIgnoreShellExpr() +
-            " -j$(nproc) . 2>&1 | head -100",
+            // coding.md § 6: at most 4 workers, so the desktop stays usable.
+            " -j$(( $(nproc) < 4 ? $(nproc) : 4 )) . 2>&1 | head -100",
             CheckType::Bug, Severity::Major, { .maxLines = 100 },
             toolExists("cppcheck"), toolExists("cppcheck"), nullptr
         });
@@ -952,7 +953,8 @@ void AuditDialog::populateChecks() {
             " rm -rf \"$d\"; trap 'rm -rf \"$d\"' EXIT; trap 'exit 143' TERM INT;"
             " mkdir -p \"$d\""
             " && cmake -S . -B \"$d\" -DCMAKE_CXX_FLAGS='-Wall -Wextra -Wno-unused-parameter' >/dev/null 2>&1"
-            " && cmake --build \"$d\" -j$(( ($(nproc)+3)/4 )) 2>&1 | grep -E '(warning:|error:)' | head -60;"
+            // A quarter of the cores, capped at 4 workers (coding.md § 6).
+            " && cmake --build \"$d\" -j$(( ($(nproc)+3)/4 < 4 ? ($(nproc)+3)/4 : 4 )) 2>&1 | grep -E '(warning:|error:)' | head -60;"
             " fi",
             CheckType::Bug, Severity::Major, { .maxLines = 60 },
             false, true, nullptr
