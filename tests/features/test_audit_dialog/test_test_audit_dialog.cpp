@@ -11,6 +11,8 @@
 
 #include <gtest/gtest.h>
 
+#include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -27,6 +29,17 @@
 
 namespace {
 
+// ANTS-5624 — a brief is built on a worker, so a round's jobs start once the
+// event loop delivers it. Pump until `pred()` holds or `budgetMs` elapses.
+template <typename Pred>
+bool pumpUntil(Pred pred, int budgetMs = 5000) {
+    QElapsedTimer t;
+    t.start();
+    while (!pred() && t.elapsed() < budgetMs)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    return pred();
+}
+
 class Dlg : public TestAuditDialog {
 public:
     using TestAuditDialog::TestAuditDialog;
@@ -37,6 +50,25 @@ public:
     using TestAuditDialog::performFoldIn;
     using TestAuditDialog::prepareDispatch;
     using ReviewDialogBase::statusLabel;   // ANTS-2114 — observe resume hint
+    using ReviewDialogBase::backgroundWorkPending;
+
+    // ANTS-7320 — round-end work runs on a worker: check it was handed off,
+    // then wait for its GUI-thread step.
+    void collect(const QHash<QString, QString> &reports) {
+        onAllReportsCollected(reports);
+        EXPECT_EQ(backgroundWorkPending(), 1) << "round-end work must run on a worker";
+        settle();
+    }
+    void settle() {
+        EXPECT_TRUE(pumpUntil([this] { return backgroundWorkPending() == 0; }));
+    }
+
+    // ANTS-7320 — the dispatch partition runs on a worker too.
+    void prepare() {
+        prepareDispatch([] {});
+        EXPECT_EQ(backgroundWorkPending(), 1) << "the dispatch partition must run on a worker";
+        settle();
+    }
 };
 
 bool writeFile(const QString &path, const QString &body) {
@@ -128,7 +160,7 @@ TEST(TestAuditDialog, INV3_ReportsWrittenAndSynthesized) {
     for (const auto &c : dlg.chunks())
         reports.insert(c.id,
                        QStringLiteral("## flakiness\n- [HIGH] tests/test_a.py:1 — x\n"));
-    dlg.onAllReportsCollected(reports);
+    dlg.collect(reports);
 
     const QString relDir = QStringLiteral(".audit_cache/test_audit_")
                            + dlg.partitionToken();
@@ -259,7 +291,7 @@ TEST(TestAuditDialog, INV6_StaleTokenRepartitions) {
 
     QHash<QString, QString> reports;
     reports.insert(dlg.chunks().first().id, QStringLiteral("## finding\n"));
-    dlg.onAllReportsCollected(reports);
+    dlg.collect(reports);
     ASSERT_FALSE(dlg.collectedReports().isEmpty());
 
     dlg.setPartitionTokenForTest(QStringLiteral("garbage-token-xyz"));
@@ -340,7 +372,7 @@ TEST(TestAuditDialog, INV12_ChangedTreeDropsStaleReports) {
 
     QHash<QString, QString> reports;
     reports.insert(firstChunk, QStringLiteral("## finding\n"));
-    dlg.onAllReportsCollected(reports);
+    dlg.collect(reports);
     ASSERT_FALSE(dlg.collectedReports().isEmpty());
 
     // The tree changes under the same chunk id.
@@ -405,7 +437,7 @@ TEST(TestAuditDialog, INV9_PrepareDispatchRefreshesStaleToken) {
     ASSERT_FALSE(freshToken.isEmpty());
 
     dlg.setPartitionTokenForTest(QStringLiteral("garbage-token-xyz"));
-    dlg.prepareDispatch();
+    dlg.prepare();
 
     EXPECT_NE(dlg.partitionToken(), QStringLiteral("garbage-token-xyz"))
         << "prepareDispatch must re-derive a valid token before dispatch";
@@ -413,6 +445,26 @@ TEST(TestAuditDialog, INV9_PrepareDispatchRefreshesStaleToken) {
         << "deterministic partition → same token for the same file set";
     EXPECT_FALSE(dlg.chunks().isEmpty())
         << "chunks/lanes refreshed consistently with the token";
+}
+
+// INV-18 (ANTS-7320) — a dimensions edit while the dispatch partition runs
+// on its worker wins: the dialog partitions again for the new dimensions
+// before the round goes ahead.
+TEST(TestAuditDialog, Inv18DimensionEditDuringPreparationWins) {
+    QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+    QTemporaryDir mem; ASSERT_TRUE(mem.isValid());
+    buildSuite(tmp.path());
+
+    Dlg dlg(tmp.path(), nullptr, nullptr);
+    dlg.setSessionMemBaseDir(mem.path());
+    int proceeded = 0;
+    dlg.prepareDispatch([&proceeded] { ++proceeded; });
+    dlg.setDimensionsCsv(QStringLiteral("flakiness"));
+    dlg.settle();
+
+    EXPECT_EQ(proceeded, 1) << "the round goes ahead once, after the edit";
+    EXPECT_EQ(dlg.dimensionsActive(), QStringList{QStringLiteral("flakiness")})
+        << "the partition the round uses is the edited one";
 }
 
 // INV-8 — smoke: unset endpoint → dispatch disabled; constructs cleanly.
@@ -455,7 +507,7 @@ TEST(TestAuditDialog, INV10_PrepareDispatchResumesOnTokenMatch) {
     seedResume(tmp.path(), mem.path(), dlg.partitionToken(),
                {dlg.chunks().first().id});
 
-    dlg.prepareDispatch();   // no explicit loadResume() — the wiring must
+    dlg.prepare();   // no explicit loadResume() — the wiring must
     EXPECT_TRUE(dlg.statusLabel()->text().contains(QStringLiteral("resuming")))
         << "token-matched resume must surface a hint via prepareDispatch; got: "
         << dlg.statusLabel()->text().toStdString();
@@ -476,7 +528,7 @@ TEST(TestAuditDialog, INV11_StaleTokenIgnoresPersistedCollection) {
     seedResume(tmp.path(), mem.path(), QStringLiteral("stale-token-from-old-tree"),
                {dlg.chunks().first().id});
 
-    dlg.prepareDispatch();
+    dlg.prepare();
     EXPECT_FALSE(dlg.statusLabel()->text().contains(QStringLiteral("resuming")))
         << "a token mismatch must NOT resume; got: "
         << dlg.statusLabel()->text().toStdString();

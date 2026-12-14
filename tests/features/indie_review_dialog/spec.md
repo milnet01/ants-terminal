@@ -23,7 +23,8 @@ construction smoke assertion.
 - **INV-4** — `onAllReportsCollected` corroborates via
   `corroboratedFindings(minLanes=2)`; a `file:line` cited by two lanes
   lands in `results().corroborated`, a single-lane cite in
-  `results().uncorroborated` (not dropped).
+  `results().uncorroborated` (not dropped). The corroboration runs on a
+  worker thread; `results()` changes when it finishes (ANTS-7320).
 - **INV-4b** — each results row shows every citing lane's context next
   to `file:line` (ANTS-6646; ANTS-1258 §2.3).
 - **INV-5** — `dispatchSynthesis()` runs the synthesis job through the

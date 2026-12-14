@@ -85,7 +85,15 @@ ReviewDialogBase::ReviewDialogBase(QString projectCwd, QWidget *parent,
 
     m_foldInBtn = new QPushButton(tr("Fold into ROADMAP"), this);
     connect(m_foldInBtn, &QPushButton::clicked, this,
-            [this]() { performFoldIn(); });
+            [this]() {
+                // ANTS-7320 — the round's results are not all applied yet.
+                if (m_backgroundWork > 0) {
+                    if (m_statusLabel)
+                        m_statusLabel->setText(tr("The round's results are still being prepared."));
+                    return;
+                }
+                performFoldIn();
+            });
     m_contentLayout->addWidget(m_foldInBtn);
 
     const int concurrency = m_config ? m_config->aiReviewConcurrency() : 2;
@@ -128,27 +136,24 @@ ReviewDialogBase::ReviewDialogBase(QString projectCwd, QWidget *parent,
             return;
         }
         // ANTS-5624 — a brief reads and hashes the lane's files, over a
-        // second on a large lane, so it is built on a worker. The thread
-        // deletes itself; a dialog closed first drops the connection below,
-        // so the brief is discarded and its job never sent.
-        auto brief = std::make_shared<ComposedBrief>();
-        QThread *worker = QThread::create(
-            [work = briefWork(*lane), brief]() { *brief = work(); });
-        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
-        connect(worker, &QThread::finished, this,
-                [this, job, brief, done = std::move(done)]() mutable {
-                    if (brief->apply) brief->apply();
-                    if (!brief->failure.isEmpty()) {
-                        LlmResult failed;
-                        failed.error = brief->failure;
-                        done(failed);
-                        return;
-                    }
-                    LlmJob composed = job;
-                    composed.request = std::move(brief->request);
-                    m_runner(composed, std::move(done));
-                }, Qt::QueuedConnection);
-        worker->start();
+        // second on a large lane, so it is built on a worker. A dialog closed
+        // first discards the brief, and its job is never sent.
+        runOffGuiThread([this, work = briefWork(*lane), job,
+                         done = std::move(done)]() -> std::function<void()> {
+            auto brief = std::make_shared<ComposedBrief>(work());
+            return [this, job, brief, done]() {
+                if (brief->apply) brief->apply();
+                if (!brief->failure.isEmpty()) {
+                    LlmResult failed;
+                    failed.error = brief->failure;
+                    done(failed);
+                    return;
+                }
+                LlmJob composed = job;
+                composed.request = std::move(brief->request);
+                m_runner(composed, done);
+            };
+        });
     });
 
     updateDispatchEnabled();
@@ -203,14 +208,37 @@ LlmRequest ReviewDialogBase::composeBrief(const ReviewLane &lane) {
     return brief.request;
 }
 
+void ReviewDialogBase::runOffGuiThread(
+    std::function<std::function<void()>()> work) {
+    // The thread deletes itself. The step's connection is bound to this
+    // dialog, so a dialog closed first drops it.
+    auto step = std::make_shared<std::function<void()>>();
+    QThread *worker = QThread::create(
+        [work = std::move(work), step]() { *step = work(); });
+    ++m_backgroundWork;
+    refreshDispatchButton();
+    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    connect(worker, &QThread::finished, this, [this, step]() {
+        --m_backgroundWork;
+        if (*step) (*step)();
+        refreshDispatchButton();
+    }, Qt::QueuedConnection);
+    worker->start();
+}
+
 void ReviewDialogBase::setJobRunner(LlmDispatcher::JobRunner runner) {
     m_runner = std::move(runner);
 }
 
-void ReviewDialogBase::updateDispatchEnabled() {
+void ReviewDialogBase::refreshDispatchButton() {
     const bool ok = m_config && endpointDispatchable(m_config->aiEndpoint());
     // ANTS-5004 — a second click mid-round wiped the reports and paid again.
-    if (m_dispatchBtn) m_dispatchBtn->setEnabled(ok && !m_roundInFlight);
+    if (m_dispatchBtn) m_dispatchBtn->setEnabled(ok && !roundBusy());
+}
+
+void ReviewDialogBase::updateDispatchEnabled() {
+    const bool ok = m_config && endpointDispatchable(m_config->aiEndpoint());
+    refreshDispatchButton();
     if (m_statusLabel) {
         const QString disabledMsg =
             tr("Dispatch disabled — set ai_endpoint (http/https) in "
@@ -305,26 +333,32 @@ void ReviewDialogBase::startDispatch() {
     // this, TestAuditDialog::briefFor re-partitioned lazily mid-loop on a
     // stale_partition (post-restart cache miss), diverging the token/lanes
     // from jobs already enqueued.
-    prepareDispatch();
-    // ANTS-5006 — no lanes, no round. An empty batch used to "finish" at once
-    // and report an empty review.
-    if (m_lanes.isEmpty()) {
-        if (m_statusLabel) m_statusLabel->setText(tr("No lanes to dispatch."));
-        return;
-    }
-    m_reports.clear();
-    QList<LlmJob> jobs;
-    jobs.reserve(m_lanes.size());
-    for (const ReviewLane &lane : std::as_const(m_lanes))
-        jobs << LlmJob{ lane.id, LlmRequest{} };   // composed when the job starts
-    beginRound();
-    m_dispatcher->enqueue(jobs);
+    // ANTS-7320 — the button stays off until the preparation finishes.
+    m_preparing = true;
+    updateDispatchEnabled();
+    prepareDispatch([this]() {
+        m_preparing = false;
+        updateDispatchEnabled();
+        // ANTS-5006 — no lanes, no round. An empty batch used to "finish" at
+        // once and report an empty review.
+        if (m_lanes.isEmpty()) {
+            if (m_statusLabel) m_statusLabel->setText(tr("No lanes to dispatch."));
+            return;
+        }
+        m_reports.clear();
+        QList<LlmJob> jobs;
+        jobs.reserve(m_lanes.size());
+        for (const ReviewLane &lane : std::as_const(m_lanes))
+            jobs << LlmJob{ lane.id, LlmRequest{} };   // composed when the job starts
+        beginRound();
+        m_dispatcher->enqueue(jobs);
+    });
 }
 
 void ReviewDialogBase::redispatch(const QStringList &laneIds) {
     // ANTS-5082 — beginRound() clears the round's failures, so a Re-review
     // click mid-round made its failed lanes read as clean (ANTS-5003).
-    if (m_roundInFlight) {
+    if (roundBusy()) {
         if (m_statusLabel) m_statusLabel->setText(tr("A review round is still running."));
         return;
     }

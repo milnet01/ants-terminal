@@ -72,17 +72,16 @@ protected:
     void performFoldIn() override;
     // ANTS-1843 — refresh the partition (token + chunks + lanes) once before
     // the base dispatch loop, so briefFor() never re-partitions mid-loop.
-    void prepareDispatch() override;
+    void prepareDispatch(const std::function<void()> &proceed) override;
 
 private:
     void    buildControls();
-    // ANTS-5126 — withPrePass=false skips the grep pre-pass and the
-    // partition cache. The panel refresh needs only the chunk set and the
-    // token; the dispatch path needs the cache, because the briefs that
-    // follow read each chunk's pre-pass findings out of it.
-    void    runEnginePartition(bool withPrePass = true);
-    // runEnginePartition's two halves: the request, which reads dialog
-    // state, and the result's write into it (ANTS-5624).
+    // A partition's two halves: the request, which reads dialog state, and
+    // the result's write into it (ANTS-5624). ANTS-5126 — withPrePass=false
+    // skips the grep pre-pass and the partition cache. The panel refresh
+    // needs only the chunk set and the token; the dispatch path needs the
+    // cache, because the briefs that follow read each chunk's pre-pass
+    // findings out of it.
     TestAuditEngine::PartitionRequest partitionRequest(bool withPrePass) const;
     void    applyPartition(const TestAuditEngine::PartitionResult &pr);
     // A brief, re-partitioned and retried once on stale_partition. Reads no
@@ -107,9 +106,24 @@ private:
     // ANTS-5102 — drop each collected report whose chunk now covers other
     // files. Called after every successful partition.
     void    dropReportsForChangedChunks();
+    // prepareDispatch's second half: the lanes for this partition's chunks,
+    // only the unreviewed ones on a resume.
+    void    setChunkLanes();
+    // The single synthesis follow-up to the model, after a round's reports.
+    void    maybeDispatchSynthesis();
     void    rebuildPanel();
     void    renderResults();
-    void    persistResumeState();
+    // Saves the collected chunks under `token`, the partition they were
+    // reviewed against.
+    void    persistResumeState(const QString &token);
+    // A round's report writes, folder prune and synthesis. Reads no dialog
+    // state, so it runs on a worker (ANTS-7320).
+    struct RoundEnd {
+        QStringList                  failedReports;
+        TestAuditEngine::SynthResult synth;
+    };
+    static RoundEnd writeReportsAndSynthesize(const TestAuditEngine::SynthRequest &sreq,
+                                              const QHash<QString, QString> &reportsById);
     QString reportsRelDir() const;
     // Static: the brief work calls it on a worker thread (ANTS-5624).
     static QString assembleCappedPrompt(const QString &root,

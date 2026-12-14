@@ -17,7 +17,8 @@ smoke assertion.
   chunk's `sourcePaths` fenced via `BriefDispatch::inlineBodies`.
 - **INV-3** — `onAllReportsCollected` writes each verbatim chunk report
   under `.audit_cache/test_audit_<token>/` and calls `synthesize` with
-  that reports dir; `lastSynth().reportsRead` equals the chunk count.
+  that reports dir; `lastSynth().reportsRead` equals the chunk count. The
+  writes, prune and synthesis run on a worker thread (ANTS-7320).
 - **INV-4** — the composed user prompt is capped at `kPromptCapBytes`
   (200 KiB) with a truncation marker when a chunk's inlined bodies
   exceed it.
@@ -32,10 +33,11 @@ smoke assertion.
   returns only the chunks not already collected.
 - **INV-8** — constructing the dialog with an unset/invalid `ai_endpoint`
   leaves dispatch disabled; the dialog constructs without crashing.
-- **INV-9** (ANTS-1843) — `prepareDispatch()` re-derives the partition
-  once up-front, so a stale in-process token is refreshed to the
-  deterministic file-set token before the dispatch loop enqueues jobs.
-- **INV-10** (ANTS-2114) — `prepareDispatch()` is the live caller that
+- **INV-9** (ANTS-1843) — `prepareDispatch` re-derives the partition
+  once up-front, on a worker thread (ANTS-7320), so a stale in-process token
+  is refreshed to the deterministic file-set token before the dispatch loop
+  enqueues jobs.
+- **INV-10** (ANTS-2114) — `prepareDispatch` is the live caller that
   wires resume into the dispatch path: with a persisted collection whose
   `partition_token` matches the freshly-derived token, it re-reads progress
   (no explicit `loadResume()`), enqueues only `unreviewedChunkIds()`, and
@@ -69,6 +71,9 @@ smoke assertion.
 - **INV-17** (ANTS-7259) — jobs that start on the same stale token
   re-partition once: the first re-partitions, and the rest retry with its
   token and carry no partition of their own to apply.
+- **INV-18** (ANTS-7320) — a dimensions edit while the dispatch partition
+  runs on its worker wins: the dialog partitions again for the new
+  dimensions, then the round goes ahead once.
 
 Note: the spec names the cache-miss code `stale_token`; the engine
 actually returns `stale_partition` — the dialog (and this test) use the

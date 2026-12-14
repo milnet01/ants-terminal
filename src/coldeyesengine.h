@@ -210,9 +210,18 @@ struct BriefManifest {
 PartitionResult derivePartition(const QString &projectPath,
                                 Scope scope = Scope::Default);
 
+// ANTS-7320 — the manifest parts a caller can skip; a skipped part stays
+// empty in the manifest. ColdEyesDialog skips the parts its prompt never uses.
+struct ManifestParts {
+    bool docIntegrity = true;
+    bool sectionIndex = true;
+    bool briefAndHash = true;   // brief and inputHash, which hashes the brief
+};
+
 BriefManifest   assembleBriefManifest(const QString &projectPath,
                                       const Lane &lane,
-                                      const QList<PriorLoopFix> &priorLoopFixes = {});
+                                      const QList<PriorLoopFix> &priorLoopFixes = {},
+                                      const ManifestParts &parts = {});
 
 QStringList     extractCitedCodePaths(const QString &projectPath,
                                       const QStringList &docPaths,

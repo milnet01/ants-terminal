@@ -67,7 +67,7 @@ protected:
     BriefWork         briefWork(const ReviewLane &lane) override;
     void onAllReportsCollected(const QHash<QString, QString> &reportsById) override;
     void performFoldIn() override;
-    void prepareDispatch() override;
+    void prepareDispatch(const std::function<void()> &proceed) override;
     void prepareReReview(const QStringList &lanes) override;
 
 private:

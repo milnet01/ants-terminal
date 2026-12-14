@@ -112,15 +112,20 @@ ReviewDialogBase::BriefWork IndieReviewDialog::briefWork(const ReviewLane &laneR
 void IndieReviewDialog::onAllReportsCollected(
     const QHash<QString, QString> &reportsById) {
     m_lastReports = reportsById;
-    m_results = Results{};
-    // ANTS-5125 — one walk, split by lane count.
-    auto split = IndieReviewEngine::splitByLaneCount(
-        IndieReviewEngine::corroboratedFindings(projectCwd(), reportsById, 1));
-    m_results.corroborated = std::move(split.corroborated);
-    m_results.uncorroborated = std::move(split.singleLane);
-
-    renderResultsWidget();
-    maybeDispatchSynthesis();
+    // ANTS-5125 — one walk, split by lane count. ANTS-7320 — the walk takes
+    // 0.1-0.2 s on a large project, so it runs on a worker.
+    runOffGuiThread([this, root = projectCwd(),
+                     reportsById]() -> std::function<void()> {
+        auto split = IndieReviewEngine::splitByLaneCount(
+            IndieReviewEngine::corroboratedFindings(root, reportsById, 1));
+        return [this, split = std::move(split)]() mutable {
+            m_results = Results{};
+            m_results.corroborated = std::move(split.corroborated);
+            m_results.uncorroborated = std::move(split.singleLane);
+            renderResultsWidget();
+            maybeDispatchSynthesis();
+        };
+    });
 }
 
 void IndieReviewDialog::maybeDispatchSynthesis() {

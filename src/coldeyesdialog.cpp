@@ -218,7 +218,9 @@ ReviewDialogBase::BriefWork ColdEyesDialog::briefWork(const ReviewLane &laneRef)
         // bodies endpoint. Use it only for its structured fields and compose
         // our own prompt; pass no prior fixes — a re-review runs cold
         // (ANTS-2011).
-        const auto m = ColdEyesEngine::assembleBriefManifest(root, lane);
+        const auto m = ColdEyesEngine::assembleBriefManifest(
+            root, lane, {},
+            {.docIntegrity = false, .sectionIndex = false, .briefAndHash = false});
         const QStringList kw = laneKeywords(lane, m.summary);
 
         QStringList stale;
@@ -246,38 +248,46 @@ ReviewDialogBase::BriefWork ColdEyesDialog::briefWork(const ReviewLane &laneRef)
 
 void ColdEyesDialog::onAllReportsCollected(
     const QHash<QString, QString> &reportsById) {
-    m_results = Results{};
-    // ANTS-5125 — one walk, split by lane count.
-    auto split = IndieReviewEngine::splitByLaneCount(
-        ColdEyesEngine::crossDocDiffFromReports(projectCwd(), reportsById, 1));
-    m_results.corroborated = std::move(split.corroborated);
-    m_results.uncorroborated = std::move(split.singleLane);
-
+    QStringList stale;
     for (auto it = m_staleByLane.constBegin(); it != m_staleByLane.constEnd();
          ++it)
-        m_results.staleFindings << it.value();
+        stale << it.value();
+    // ANTS-2011 — the round's lanes are taken now, while they are still
+    // this round's.
+    QStringList roundLanes = std::exchange(m_roundLanes, {});
 
-    // ANTS-2011 — one entry per dispatched round. A call with no round
-    // pending logs nothing.
-    if (!m_roundLanes.isEmpty()) {
-        LoopEntry entry;
-        entry.loop = static_cast<int>(m_loopLog.size()) + 1;
-        entry.lanes = m_roundLanes;
-        entry.lanes.sort();
-        entry.corroborated = static_cast<int>(m_results.corroborated.size());
-        entry.uncorroborated = static_cast<int>(m_results.uncorroborated.size());
-        m_loopLog << entry;
-        m_roundLanes.clear();
-    }
-
-    renderResultsWidget();
+    // ANTS-5125 — one walk, split by lane count. ANTS-7320 — the walk takes
+    // 0.1-0.2 s on a large project, so it runs on a worker.
+    runOffGuiThread([this, root = projectCwd(), reportsById, stale,
+                     roundLanes]() -> std::function<void()> {
+        auto split = IndieReviewEngine::splitByLaneCount(
+            ColdEyesEngine::crossDocDiffFromReports(root, reportsById, 1));
+        return [this, split = std::move(split), stale, roundLanes]() mutable {
+            m_results = Results{};
+            m_results.corroborated = std::move(split.corroborated);
+            m_results.uncorroborated = std::move(split.singleLane);
+            m_results.staleFindings = stale;
+            // ANTS-2011 — one entry per dispatched round. A call with no
+            // round pending logs nothing.
+            if (!roundLanes.isEmpty()) {
+                LoopEntry entry;
+                entry.loop = static_cast<int>(m_loopLog.size()) + 1;
+                entry.lanes = roundLanes;
+                entry.lanes.sort();
+                entry.corroborated = static_cast<int>(m_results.corroborated.size());
+                entry.uncorroborated = static_cast<int>(m_results.uncorroborated.size());
+                m_loopLog << entry;
+            }
+            renderResultsWidget();
+        };
+    });
 }
 
 QStringList ColdEyesDialog::lanesToReReview() const {
     return lanesCiting(m_results.corroborated, m_results.uncorroborated);
 }
 
-void ColdEyesDialog::prepareDispatch() {
+void ColdEyesDialog::prepareDispatch(const std::function<void()> &proceed) {
     // A full dispatch sends every selected lane (ANTS-2011 loop log).
     // ANTS-6646 — and starts its reports afresh (startDispatch clears them),
     // so a lane deselected since the last round keeps no stale citations.
@@ -286,6 +296,7 @@ void ColdEyesDialog::prepareDispatch() {
     m_staleByLane.clear();
     m_roundLanes.clear();
     for (const ReviewLane &lane : selectedReviewLanes()) m_roundLanes << lane.id;
+    proceed();
 }
 
 void ColdEyesDialog::prepareReReview(const QStringList &lanes) {

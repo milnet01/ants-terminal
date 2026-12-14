@@ -12,8 +12,10 @@
 
 #include <gtest/gtest.h>
 
+#include <QCoreApplication>
 #include <QDate>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -26,6 +28,17 @@
 #include <functional>
 
 namespace {
+
+// ANTS-5624 — a brief is built on a worker, so a round's jobs start once the
+// event loop delivers it. Pump until `pred()` holds or `budgetMs` elapses.
+template <typename Pred>
+bool pumpUntil(Pred pred, int budgetMs = 5000) {
+    QElapsedTimer t;
+    t.start();
+    while (!pred() && t.elapsed() < budgetMs)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    return pred();
+}
 
 // Subclass exposing the protected ReviewDialogBase hooks the tests drive,
 // plus a counter that proves the synthesis follow-up never re-enters
@@ -46,6 +59,18 @@ public:
     void onAllReportsCollected(const QHash<QString, QString> &r) override {
         ++onAllCalls;
         IndieReviewDialog::onAllReportsCollected(r);
+    }
+    using IndieReviewDialog::backgroundWorkPending;
+
+    // ANTS-7320 — round-end work runs on a worker: check it was handed off,
+    // then wait for its GUI-thread step.
+    void collect(const QHash<QString, QString> &reports) {
+        onAllReportsCollected(reports);
+        EXPECT_EQ(backgroundWorkPending(), 1) << "round-end work must run on a worker";
+        settle();
+    }
+    void settle() {
+        EXPECT_TRUE(pumpUntil([this] { return backgroundWorkPending() == 0; }));
     }
 };
 
@@ -200,7 +225,7 @@ TEST(IndieReviewDialog, INV4_CorroborationAndUncorroborated) {
     reports.insert(QStringLiteral("bar"),
                    QStringLiteral("- [HIGH] src/foo.cpp:42 — same drift\n"
                                   "- [LOW] src/bar.cpp:7 — only here\n"));
-    dlg.onAllReportsCollected(reports);
+    dlg.collect(reports);
 
     bool corrFoo = false;
     for (const auto &f : dlg.results().corroborated)
@@ -226,7 +251,7 @@ TEST(IndieReviewDialog, INV4b_ResultsRowsShowPerLaneContext) {
                    QStringLiteral("- [HIGH] src/foo.cpp:42 — FOOCONTEXTMARK\n"));
     reports.insert(QStringLiteral("bar"),
                    QStringLiteral("- [HIGH] src/foo.cpp:42 — BARCONTEXTMARK\n"));
-    dlg.onAllReportsCollected(reports);
+    dlg.collect(reports);
     ASSERT_EQ(dlg.results().corroborated.size(), 1);
 
     QString shown;
@@ -257,7 +282,7 @@ TEST(IndieReviewDialog, INV5_SynthesisViaDispatchOneNoReentry) {
                    QStringLiteral("- [HIGH] src/foo.cpp:1 — x\n"));
     reports.insert(QStringLiteral("bar"),
                    QStringLiteral("- [HIGH] src/foo.cpp:1 — x\n"));
-    dlg.onAllReportsCollected(reports);   // null config → no auto synthesis
+    dlg.collect(reports);   // null config → no auto synthesis
     ASSERT_EQ(dlg.onAllCalls, 1);
 
     dlg.dispatchSynthesis();              // explicit, with stub runner
@@ -277,7 +302,7 @@ TEST(IndieReviewDialog, INV6_ReReviewSubset) {
     reports.insert(QStringLiteral("foo"),
                    QStringLiteral("- [HIGH] src/foo.cpp:42 — issue\n"));
     reports.insert(QStringLiteral("bar"), QString());  // clean
-    dlg.onAllReportsCollected(reports);
+    dlg.collect(reports);
 
     const QStringList toRe = dlg.lanesToReReview();
     EXPECT_TRUE(toRe.contains("foo")) << "lane with findings re-reviewed";
@@ -302,7 +327,7 @@ TEST(IndieReviewDialog, INV7_FoldInIdAllocation) {
     reports.insert(QStringLiteral("bar"),
                    QStringLiteral("- [HIGH] src/foo.cpp:1 — a\n"
                                   "- [MED] src/bar.cpp:2 — b\n"));
-    dlg.onAllReportsCollected(reports);
+    dlg.collect(reports);
     ASSERT_EQ(dlg.results().corroborated.size(), 2);
 
     // Narrative mode → counter untouched.
@@ -336,7 +361,7 @@ TEST(IndieReviewDialog, Ants6823BothModesShareTheEngineHeading) {
                    QStringLiteral("- [HIGH] src/foo.cpp:1 — a\n"));
     reports.insert(QStringLiteral("bar"),
                    QStringLiteral("- [HIGH] src/foo.cpp:1 — a\n"));
-    dlg.onAllReportsCollected(reports);
+    dlg.collect(reports);
     ASSERT_EQ(dlg.results().corroborated.size(), 1);
 
     dlg.setFoldInMode(IndieReviewDialog::FoldInMode::Narrative);

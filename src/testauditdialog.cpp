@@ -102,10 +102,6 @@ void TestAuditDialog::setDimensionsCsv(const QString &csv) {
     runPartition();
 }
 
-void TestAuditDialog::runEnginePartition(bool withPrePass) {
-    applyPartition(TestAuditEngine::partition(partitionRequest(withPrePass)));
-}
-
 TestAuditEngine::PartitionRequest
 TestAuditDialog::partitionRequest(bool withPrePass) const {
     TestAuditEngine::PartitionRequest preq;
@@ -167,7 +163,7 @@ QList<ReviewLane> TestAuditDialog::derivePartition() {
     // ANTS-5126 — the panel refresh runs on the GUI thread, on dialog open
     // and on every editingFinished. It needs the chunk set and the token,
     // not the pre-pass findings, which is where partition's cost is.
-    runEnginePartition(/*withPrePass=*/false);
+    applyPartition(TestAuditEngine::partition(partitionRequest(/*withPrePass=*/false)));
     QList<ReviewLane> out;
     out.reserve(m_chunks.size());
     for (const TestAuditEngine::Chunk &c : std::as_const(m_chunks))
@@ -175,15 +171,33 @@ QList<ReviewLane> TestAuditDialog::derivePartition() {
     return out;
 }
 
-void TestAuditDialog::prepareDispatch() {
+void TestAuditDialog::prepareDispatch(const std::function<void()> &proceed) {
     // ANTS-1843 — reload the resume state and refresh the partition once, so
     // m_token and m_chunks are one snapshot before the dispatch loop enqueues.
     // briefFor() keeps its own stale_partition recovery for direct callers
     // (INV-6). ANTS-2114 — the resume read waits until dispatch time, because
     // the session-mem dir is set after construction.
     loadResume();
-    runEnginePartition();   // refresh m_token + m_chunks (no lane rebuild yet)
+    // ANTS-7320 — with its grep pre-pass the partition takes most of a second
+    // on a large project, so it runs on a worker.
+    runOffGuiThread([this, preq = partitionRequest(true),
+                     proceed]() -> std::function<void()> {
+        auto pr = TestAuditEngine::partition(preq);
+        return [this, pr = std::move(pr), dims = preq.dimensions, proceed]() {
+            // The dimensions were edited while this partition ran: it is for
+            // the old ones, so partition again.
+            if (dims != partitionRequest(true).dimensions) {
+                prepareDispatch(proceed);
+                return;
+            }
+            applyPartition(pr);   // refresh m_token + m_chunks
+            setChunkLanes();
+            proceed();
+        };
+    });
+}
 
+void TestAuditDialog::setChunkLanes() {
     // When the persisted collection belongs to THIS partition (token match),
     // enqueue only the chunks not yet reviewed, so a reopened mid-audit
     // dialog doesn't re-spend AI tokens on chunks whose verbatim reports
@@ -346,39 +360,56 @@ void TestAuditDialog::onAllReportsCollected(
         }
     }
 
-    // Write each verbatim report under .audit_cache/test_audit_<token>/.
-    const QString absDir = projectCwd() + QChar('/') + reportsRelDir();
-    QDir().mkpath(absDir);
-    // ANTS-5102 — keep the newest rounds' folders; this round's always stays.
-    TestAuditEngine::pruneReportDirs(projectCwd(), QFileInfo(absDir).fileName());
-    // ANTS-1990 — a failed report write (disk full, permission) must not be
-    // discarded silently: the synthesis below reads these files back, so a lost
-    // write would corrupt the summary with no warning. Collect failures.
-    QStringList failedReports;
-    for (auto it = reportsById.constBegin(); it != reportsById.constEnd(); ++it) {
-        if (!writeReport(absDir + QChar('/') + it.key() + QStringLiteral(".md"),
-                         it.value()))
-            failedReports << it.key();
-    }
-    if (!failedReports.isEmpty()) {
-        QMessageBox::warning(
-            this, tr("Test Audit"),
-            tr("Could not write %1 of %2 report file(s) to %3:\n  %4\n"
-               "The synthesis below may be incomplete.")
-                .arg(failedReports.size())
-                .arg(reportsById.size())
-                .arg(reportsRelDir(), failedReports.join(QStringLiteral(", "))));
-    }
-
     TestAuditEngine::SynthRequest sreq;
     sreq.callerCwd      = projectCwd();
     sreq.partitionToken = m_token;
     sreq.reportsDir     = reportsRelDir();   // project-relative, inside root
     sreq.mode           = QStringLiteral("summary");
-    m_lastSynth = TestAuditEngine::synthesize(sreq);
-    renderResults();
-    persistResumeState();
+    // ANTS-7320 — each report write is flushed to disk, about 60 ms apiece,
+    // so a round's writes, prune and synthesis run on a worker.
+    runOffGuiThread([this, sreq, reportsById]() -> std::function<void()> {
+        RoundEnd end = writeReportsAndSynthesize(sreq, reportsById);
+        return [this, sreq, total = reportsById.size(), end = std::move(end)]() {
+            if (!end.failedReports.isEmpty()) {
+                QMessageBox::warning(
+                    this, tr("Test Audit"),
+                    tr("Could not write %1 of %2 report file(s) to %3:\n  %4\n"
+                       "The synthesis below may be incomplete.")
+                        .arg(end.failedReports.size())
+                        .arg(total)
+                        .arg(sreq.reportsDir,
+                             end.failedReports.join(QStringLiteral(", "))));
+            }
+            m_lastSynth = end.synth;
+            renderResults();
+            persistResumeState(sreq.partitionToken);
+            maybeDispatchSynthesis();
+        };
+    });
+}
 
+TestAuditDialog::RoundEnd TestAuditDialog::writeReportsAndSynthesize(
+    const TestAuditEngine::SynthRequest &sreq,
+    const QHash<QString, QString> &reportsById) {
+    // Write each verbatim report under .audit_cache/test_audit_<token>/.
+    const QString absDir = sreq.callerCwd + QChar('/') + sreq.reportsDir;
+    QDir().mkpath(absDir);
+    // ANTS-5102 — keep the newest rounds' folders; this round's always stays.
+    TestAuditEngine::pruneReportDirs(sreq.callerCwd, QFileInfo(absDir).fileName());
+    // ANTS-1990 — a failed report write (disk full, permission) must not be
+    // discarded silently: the synthesis reads these files back, so a lost
+    // write would corrupt the summary with no warning.
+    RoundEnd end;
+    for (auto it = reportsById.constBegin(); it != reportsById.constEnd(); ++it) {
+        if (!writeReport(absDir + QChar('/') + it.key() + QStringLiteral(".md"),
+                         it.value()))
+            end.failedReports << it.key();
+    }
+    end.synth = TestAuditEngine::synthesize(sreq);
+    return end;
+}
+
+void TestAuditDialog::maybeDispatchSynthesis() {
     // Single synthesis follow-up to the model (does NOT re-enter this hook).
     if (m_lastSynth.ok && config()
         && endpointDispatchable(config()->aiEndpoint())) {
@@ -459,8 +490,8 @@ void TestAuditDialog::performFoldIn() {
             : tr("Fold-in failed (%1): %2").arg(res.code, res.error));
 }
 
-void TestAuditDialog::persistResumeState() {
-    if (m_token.isEmpty()) return;
+void TestAuditDialog::persistResumeState(const QString &token) {
+    if (token.isEmpty()) return;
     // ANTS-2114 — the collected set is the union of chunks reviewed this run
     // (m_collectedReports) with any carried over from a resumed session of the
     // SAME partition (m_persistedCollected, token-gated). Without the union a
@@ -469,11 +500,11 @@ void TestAuditDialog::persistResumeState() {
     // changed tree (new token) from inheriting a stale superset.
     QSet<QString> collected(m_collectedReports.keyBegin(),
                             m_collectedReports.keyEnd());
-    if (m_persistedToken == m_token)
+    if (m_persistedToken == token)
         collected.unite(m_persistedCollected);
 
     QJsonObject o;
-    o[QStringLiteral("partition_token")] = m_token;
+    o[QStringLiteral("partition_token")] = token;
     o[QStringLiteral("dimensions")] =
         QJsonArray::fromStringList(m_dimensionsActive);
     o[QStringLiteral("collected_chunk_ids")] = QJsonArray::fromStringList(

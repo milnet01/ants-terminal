@@ -55,6 +55,7 @@ public:
     using ReviewDialogBase::reports;
     using ReviewDialogBase::setJobRunner;
     using ReviewDialogBase::setLanes;
+    using ReviewDialogBase::runOffGuiThread;
     using ReviewDialogBase::startDispatch;
     using ReviewDialogBase::statusLabel;
 
@@ -62,8 +63,16 @@ public:
     int composeCalls = 0;   // INV-25
     // INV-26/INV-27 — when set, the brief work every lane gets.
     BriefWork work;
+    // INV-29 — when set, prepareDispatch keeps its proceed step here.
+    bool holdPrepare = false;
+    std::function<void()> heldProceed;
+    int foldInCalls = 0;   // INV-30
 
 protected:
+    void prepareDispatch(const std::function<void()> &proceed) override {
+        if (holdPrepare) heldProceed = proceed;
+        else proceed();
+    }
     QList<ReviewLane> derivePartition() override { return {}; }
     BriefWork briefWork(const ReviewLane &) override {
         ++composeCalls;
@@ -73,7 +82,7 @@ protected:
     void onAllReportsCollected(const QHash<QString, QString> &) override {
         ++allCollectedCalls;
     }
-    void performFoldIn() override {}
+    void performFoldIn() override { ++foldInCalls; }
 };
 
 // INV-21/INV-22 — the "Dispatch to AI" button has no dedicated accessor;
@@ -227,7 +236,7 @@ TEST(ReviewDialogBase, INV17_StartDispatchCallsPrepareDispatch) {
     ASSERT_GE(s, 0);
     const int e = src.indexOf(QStringLiteral("m_dispatcher->enqueue"), s);
     ASSERT_GT(e, s);
-    EXPECT_TRUE(src.mid(s, e - s).contains(QStringLiteral("prepareDispatch()")))
+    EXPECT_TRUE(src.mid(s, e - s).contains(QStringLiteral("prepareDispatch(")))
         << "startDispatch must call prepareDispatch() before enqueuing jobs";
 }
 
@@ -333,6 +342,69 @@ TEST(ReviewDialogBase, INV20_FailedJobNotStoredStatusNamesFailure) {
     ASSERT_TRUE(pumpUntil([&] { return dlg.allCollectedCalls == 3; }));
     EXPECT_FALSE(dlg.reports().contains(QStringLiteral("lane-bravo")))
         << "a stale report from a prior success must be dropped on failure";
+}
+
+// INV-29 (ANTS-7320) — a dispatch whose preparation is still running keeps
+// the Dispatch button off and starts no job until the preparation proceeds.
+TEST(ReviewDialogBase, INV29_DispatchWaitsForPreparation) {
+    Config cfg;
+    cfg.setAiEndpoint(QStringLiteral("http://127.0.0.1:9/v1/chat/completions"));
+    TestReviewDialog dlg(QString(), nullptr, &cfg);
+    int started = 0;
+    dlg.setJobRunner([&](const LlmJob &, std::function<void(const LlmResult &)>) {
+        ++started;
+    });
+    dlg.setLanes({ ReviewLane{"a", "a", ""} });
+    QPushButton *dispatchBtn = findDispatchButton(&dlg);
+    ASSERT_NE(dispatchBtn, nullptr) << "Dispatch to AI button not found";
+
+    dlg.holdPrepare = true;
+    dlg.startDispatch();
+    ASSERT_TRUE(dlg.heldProceed);
+    EXPECT_FALSE(dispatchBtn->isEnabled())
+        << "Dispatch must stay off while the preparation runs";
+    QCoreApplication::processEvents();
+    EXPECT_EQ(dlg.composeCalls, 0) << "no job may start before the preparation proceeds";
+
+    dlg.heldProceed();
+    EXPECT_TRUE(pumpUntil([&] { return started == 1; }))
+        << "the preparation's proceed step must start the round";
+}
+
+// INV-30 (ANTS-7320) — while a round's results are still being prepared,
+// Dispatch is off, Re-review is refused and Fold-in does nothing; all three
+// come back once the results are in.
+TEST(ReviewDialogBase, INV30_BusyUntilResultsApplied) {
+    Config cfg;
+    cfg.setAiEndpoint(QStringLiteral("http://127.0.0.1:9/v1/chat/completions"));
+    TestReviewDialog dlg(QString(), nullptr, &cfg);
+    int started = 0;
+    dlg.setJobRunner([&](const LlmJob &, std::function<void(const LlmResult &)>) {
+        ++started;
+    });
+    dlg.setLanes({ ReviewLane{"a", "a", ""} });
+    QPushButton *dispatchBtn = findDispatchButton(&dlg);
+    ASSERT_NE(dispatchBtn, nullptr) << "Dispatch to AI button not found";
+    QPushButton *foldBtn = nullptr;
+    for (QPushButton *b : dlg.findChildren<QPushButton *>())
+        if (b->text() == QStringLiteral("Fold into ROADMAP")) foldBtn = b;
+    ASSERT_NE(foldBtn, nullptr) << "Fold into ROADMAP button not found";
+
+    bool applied = false;
+    dlg.runOffGuiThread([&applied]() -> std::function<void()> {
+        return [&applied] { applied = true; };
+    });
+    EXPECT_FALSE(dispatchBtn->isEnabled()) << "Dispatch must be off while results are applied";
+    dlg.redispatch({ QStringLiteral("a") });
+    foldBtn->click();
+    EXPECT_EQ(dlg.foldInCalls, 0) << "Fold-in must wait for the results";
+
+    ASSERT_TRUE(pumpUntil([&] { return applied; }));
+    QCoreApplication::processEvents();
+    EXPECT_EQ(started, 0) << "Re-review must be refused while results are applied";
+    EXPECT_TRUE(dispatchBtn->isEnabled());
+    foldBtn->click();
+    EXPECT_EQ(dlg.foldInCalls, 1);
 }
 
 // INV-21 (regression) — starting a dispatch round disables the "Dispatch

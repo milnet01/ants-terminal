@@ -92,7 +92,9 @@ protected:
     // is composed. A subclass whose composeBrief() depends on a partition
     // token (TestAuditDialog) refreshes it here, so the per-lane loop never
     // re-partitions mid-dispatch and the enqueued set stays consistent.
-    virtual void prepareDispatch() {}
+    // ANTS-7320 — startDispatch carries on when `proceed` runs, on the GUI
+    // thread, so a subclass may finish preparing on a worker first.
+    virtual void prepareDispatch(const std::function<void()> &proceed) { proceed(); }
 
     // ANTS-1843 — re-evaluate the Dispatch button when the window regains
     // activation (the user may have set ai_endpoint in config.json while
@@ -108,6 +110,14 @@ protected:
     LlmRequest aiRequest() const;
     // briefWork() run to completion on the calling thread, `apply` included.
     LlmRequest composeBrief(const ReviewLane &lane);
+    // ANTS-7320 — runs `work` on a worker thread, then the step it returns
+    // on the GUI thread. `work` reads no member or widget and uses `this`
+    // only inside that step. A dialog closed first drops the step.
+    void runOffGuiThread(std::function<std::function<void()>()> work);
+    // runOffGuiThread work whose GUI-thread step has not run yet. While any
+    // is pending, no round starts and nothing is folded in, so a round's
+    // results are applied before the next round or a fold-in reads them.
+    int  backgroundWorkPending() const { return m_backgroundWork; }
     void    setResultsWidget(QWidget *w);
     void    runPartition();                                    // derivePartition() → setLanes()
     void    setLanes(const QList<ReviewLane> &lanes);          // (re)partition; keeps reports of surviving lanes, drops the rest
@@ -214,7 +224,13 @@ protected:
     }
 
 private:
+    // A round is running, being prepared, or its results are still being
+    // applied (ANTS-5004, ANTS-7320).
+    bool roundBusy() const { return m_roundInFlight || m_preparing || m_backgroundWork > 0; }
     void updateDispatchEnabled();
+    // The Dispatch button's half of updateDispatchEnabled; the status line is
+    // left alone.
+    void refreshDispatchButton();
     void beginRound();
     void onJobFinished(const QString &id, const LlmResult &result);
     void onAllFinished();
@@ -236,6 +252,8 @@ private:
     QString                  m_failureStatus; // failure text last shown (ANTS-5003)
     QString                  m_plaintextStatus; // plain-http warning last shown (ANTS-5010)
     bool                     m_roundInFlight = false;  // ANTS-5004
+    bool                     m_preparing = false;      // ANTS-7320 — prepareDispatch not done
+    int                      m_backgroundWork = 0;
     QString                  m_lastFoldInError;
     FoldInMode               m_foldInMode = FoldInMode::PerFinding;
     QString                  m_narrative;

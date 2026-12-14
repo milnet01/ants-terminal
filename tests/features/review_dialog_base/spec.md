@@ -71,6 +71,12 @@ subclasses fill four hooks and use the base services.
 - **INV-28** (ANTS-6655) — a brief whose `failure` is set fails its lane
   with that text, as a failed request does (INV-20), and the job runner is
   not called for it.
+- **INV-29** (ANTS-7320) — `startDispatch` enqueues its jobs only when
+  `prepareDispatch` calls its `proceed` step, and the Dispatch button stays
+  off until then.
+- **INV-30** (ANTS-7320) — while `runOffGuiThread` work is pending, the
+  Dispatch button is off, `redispatch` starts nothing and the Fold-in button
+  does nothing; all three work again once the work's step has run.
 
 ## Test notes
 

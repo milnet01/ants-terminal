@@ -33,6 +33,17 @@
 
 namespace {
 
+// ANTS-5624 — a brief is built on a worker, so a round's jobs start once the
+// event loop delivers it. Pump until `pred()` holds or `budgetMs` elapses.
+template <typename Pred>
+bool pumpUntil(Pred pred, int budgetMs = 5000) {
+    QElapsedTimer t;
+    t.start();
+    while (!pred() && t.elapsed() < budgetMs)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    return pred();
+}
+
 // Subclass exposing the protected ReviewDialogBase hooks the tests drive.
 // The ColdEyesDialog control/accessor surface is already public.
 class Dlg : public ColdEyesDialog {
@@ -48,18 +59,19 @@ public:
     // ReviewDialogBase::redispatch's merge-into-m_reports path.
     using ColdEyesDialog::setJobRunner;
     using ColdEyesDialog::startDispatch;
-};
+    using ColdEyesDialog::backgroundWorkPending;
 
-// ANTS-5624 — a brief is built on a worker, so a round's jobs start once the
-// event loop delivers it. Pump until `pred()` holds or `budgetMs` elapses.
-template <typename Pred>
-bool pumpUntil(Pred pred, int budgetMs = 5000) {
-    QElapsedTimer t;
-    t.start();
-    while (!pred() && t.elapsed() < budgetMs)
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-    return pred();
-}
+    // ANTS-7320 — round-end work runs on a worker: check it was handed off,
+    // then wait for its GUI-thread step.
+    void collect(const QHash<QString, QString> &reports) {
+        onAllReportsCollected(reports);
+        EXPECT_EQ(backgroundWorkPending(), 1) << "round-end work must run on a worker";
+        settle();
+    }
+    void settle() {
+        EXPECT_TRUE(pumpUntil([this] { return backgroundWorkPending() == 0; }));
+    }
+};
 
 bool writeFile(const QString &path, const QString &body) {
     QFileInfo fi(path);
@@ -174,7 +186,7 @@ TEST(ColdEyesDialog, INV3_StaleCitationSurfacesWithEmptyReport) {
     (void)dlg.composeBrief(std);                  // populates stale citations
     QHash<QString, QString> reports;
     reports.insert(QStringLiteral("standards"), QString());  // empty report
-    dlg.onAllReportsCollected(reports);
+    dlg.collect(reports);
 
     bool found = false;
     for (const QString &s : dlg.results().staleFindings)
@@ -230,7 +242,7 @@ TEST(ColdEyesDialog, INV5_CorroborationAndUncorroborated) {
     reports.insert(QStringLiteral("standards"),
                    QStringLiteral("- [HIGH] src/foo.cpp:42 — same drift\n"
                                   "- [LOW] src/bar.cpp:7 — only here\n"));
-    dlg.onAllReportsCollected(reports);
+    dlg.collect(reports);
 
     bool corrFoo = false;
     for (const auto &f : dlg.results().corroborated)
@@ -256,7 +268,7 @@ TEST(ColdEyesDialog, INV6_ReReviewSubsetRunsCold) {
     reports.insert(QStringLiteral("standards"),
                    QStringLiteral("- [HIGH] src/foo.cpp:42 — issue\n"));
     reports.insert(QStringLiteral("contracts"), QString());  // clean
-    dlg.onAllReportsCollected(reports);
+    dlg.collect(reports);
 
     const QStringList toRe = dlg.lanesToReReview();
     EXPECT_TRUE(toRe.contains("standards")) << "lane with findings re-reviewed";
@@ -292,7 +304,7 @@ TEST(ColdEyesDialog, INV7_FoldInIdAllocation) {
     reports.insert(QStringLiteral("standards"),
                    QStringLiteral("- [HIGH] src/foo.cpp:1 — a\n"
                                   "- [MED] src/bar.cpp:2 — b\n"));
-    dlg.onAllReportsCollected(reports);
+    dlg.collect(reports);
     ASSERT_EQ(dlg.results().corroborated.size(), 2);
 
     // Narrative mode → counter untouched.
@@ -414,7 +426,7 @@ TEST(ColdEyesDialog, INV9_LoopLogTracksDispatchedRoundsNotMergedReports) {
         << "loop log must be rendered into a results view: round 2 missing";
 
     // No round pending: a further collection logs nothing.
-    dlg.onAllReportsCollected(QHash<QString, QString>{});
+    dlg.collect(QHash<QString, QString>{});
     EXPECT_EQ(dlg.loopLog().size(), 2)
         << "a collection with no dispatched round pending must not log";
 }
@@ -438,7 +450,7 @@ TEST(ColdEyesDialog, Ants5101StaleCitationsDoNotSurviveRepartition) {
     (void)dlg.derivePartition();
     QHash<QString, QString> reports;
     reports.insert(QStringLiteral("contracts"), QString());
-    dlg.onAllReportsCollected(reports);
+    dlg.collect(reports);
 
     for (const QString &s : dlg.results().staleFindings)
         EXPECT_FALSE(s.contains(QStringLiteral("missing_xyz.cpp")))
@@ -535,7 +547,7 @@ TEST(ColdEyesDialog, INV12_ResultsRowsShowPerLaneContext) {
                    QStringLiteral("- [HIGH] src/foo.cpp:42 — CONTRACTSCTXMARK\n"));
     reports.insert(QStringLiteral("standards"),
                    QStringLiteral("- [HIGH] src/foo.cpp:42 — STANDARDSCTXMARK\n"));
-    dlg.onAllReportsCollected(reports);
+    dlg.collect(reports);
     ASSERT_EQ(dlg.results().corroborated.size(), 1);
 
     QString shown;

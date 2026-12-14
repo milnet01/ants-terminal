@@ -62,7 +62,7 @@ walked the tree internally, so a call-count grep is the only way to hold
 - Moving the walk off the GUI thread. The roadmap item's fix is "corroborate
   once at minimum 1 and split the result by lane count" — it does not ask
   for the call to move to a worker thread, and this spec does not invent
-  that requirement.
+  that requirement. ANTS-7320 moved it.
 - `ColdEyesDialog`'s loop-log bookkeeping (`m_loopLog`) that reads
   `m_results.corroborated` / `.uncorroborated` sizes after the corroboration
   call — those fields are unchanged in shape by this fix (still

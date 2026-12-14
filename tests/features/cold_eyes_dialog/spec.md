@@ -27,7 +27,8 @@ loop. INV-8 is a construction smoke assertion.
 - **INV-5** — `onAllReportsCollected` corroborates via
   `crossDocDiffFromReports(minLanes=2)`; a `file:line` cited by two
   lanes lands in `results().corroborated`, a single-lane cite in
-  `results().uncorroborated` (not dropped).
+  `results().uncorroborated` (not dropped). The corroboration runs on a
+  worker thread; `results()` changes when it finishes (ANTS-7320).
 - **INV-6** — after results, `lanesToReReview()` is the set of lanes
   that produced findings. The re-review brief for one of those lanes runs
   **cold** (ANTS-2011): `composeBrief` carries no "Previously fixed in a
