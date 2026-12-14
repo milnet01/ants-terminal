@@ -2408,12 +2408,24 @@ if(ANTS_TESTS)
     # "e2e" label + offscreen wiring as e2e_smoke; the manual / pending-hook
     # cases in cases.md are not part of this automated target.
     # ----------------------------------------------------------------------
-    add_test(NAME e2e_cases
-             COMMAND bash ${CMAKE_SOURCE_DIR}/tools/e2e/cases.sh)
-    set_tests_properties(e2e_cases PROPERTIES
-        LABELS "e2e"
-        ENVIRONMENT "ANTS_E2E_BIN=$<TARGET_FILE:ants-terminal>;QT_QPA_PLATFORM=offscreen"
-        TIMEOUT 180)
+    # ANTS-7326 — one test per lane, so ctest -j runs the lanes side by side.
+    # The lanes are cases.sh's own LANES line; editing it re-runs CMake.
+    file(STRINGS ${CMAKE_SOURCE_DIR}/tools/e2e/cases.sh _e2e_lanes REGEX "^LANES=\\(")
+    string(REGEX REPLACE "^LANES=\\(([^)]*)\\).*" "\\1" _e2e_lanes "${_e2e_lanes}")
+    separate_arguments(_e2e_lanes)
+    if(NOT _e2e_lanes)
+        message(FATAL_ERROR "tools/e2e/cases.sh: no LANES=(...) line to register e2e lanes from")
+    endif()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        ${CMAKE_SOURCE_DIR}/tools/e2e/cases.sh)
+    foreach(_lane IN LISTS _e2e_lanes)
+        add_test(NAME e2e_cases_${_lane}
+                 COMMAND bash ${CMAKE_SOURCE_DIR}/tools/e2e/cases.sh ${_lane})
+        set_tests_properties(e2e_cases_${_lane} PROPERTIES
+            LABELS "e2e"
+            ENVIRONMENT "ANTS_E2E_BIN=$<TARGET_FILE:ants-terminal>;QT_QPA_PLATFORM=offscreen"
+            TIMEOUT 120)
+    endforeach()
 
     # ----------------------------------------------------------------------
     # ANTS-1217 Phase 2 — test_vt bundle.
