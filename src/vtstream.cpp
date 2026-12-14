@@ -30,7 +30,7 @@ bool VtStream::start(const QString &shell, const QString &workDir, int rows, int
     m_pty = new Pty(this);
     m_pty->setKeysShareableSink(&m_keysShareable);
     m_parser = std::make_unique<VtParser>(
-        [this](const VtAction &a) { onParsedAction(a); });
+        [this](VtAction &&a) { onParsedAction(std::move(a)); });
     connect(m_pty, &Pty::dataReceived, this, &VtStream::onPtyData);
     connect(m_pty, &Pty::finished, this, &VtStream::onPtyFinished);
     // Same thread as dataReceived, so this runs before the wake's data.
@@ -57,7 +57,7 @@ bool VtStream::start(const QString &shell, const QString &workDir, int rows, int
     return m_pty->start(shell, workDir, rows, cols);
 }
 
-void VtStream::onParsedAction(const VtAction &a) {
+void VtStream::onParsedAction(VtAction &&a) {
     // ANTS-5075 — the selection-clear hint comes from parsed actions, so a
     // clear split across two reads still counts: ED 2, ED 3, or form feed.
     // `CSI ? J` (DECSED) counts too (ANTS-5784): the grid has no protected
@@ -69,11 +69,13 @@ void VtStream::onParsedAction(const VtAction &a) {
         (a.type == VtAction::Execute && a.controlChar == '\x0C')) {
         m_pendingClearSelection = true;
     }
+    // ANTS-1061 — decode an inline image here, off the GUI thread. It reads
+    // the payload before the action moves into the batch (ANTS-7327).
+    auto image = m_predecoder.onAction(a);
     // A coalesced Print run stays one action: the builder keeps it as an
     // offset into the batch's raw bytes (VtBatchBuilder).
-    m_pending.add(a);
-    // ANTS-1061 — decode an inline image here, off the GUI thread.
-    if (auto image = m_predecoder.onAction(a))
+    m_pending.add(std::move(a));
+    if (image)
         m_pendingImages.emplace_back(m_pending.actionCount() - 1, std::move(image));
 }
 

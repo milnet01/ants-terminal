@@ -1,6 +1,8 @@
 #include "vtparser.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <utility>
 
 #if defined(__SSE2__)
 #  include <emmintrin.h>
@@ -11,6 +13,15 @@
 #endif
 
 namespace {
+
+// No real parameter comes near this, and the clamp keeps `* 10 + digit` from
+// ever overflowing an int.
+constexpr int kMaxParamValue = 16384;
+// ANTS-1827 — more parameters than this is a DoS shape, not a sequence.
+constexpr size_t kMaxParams = 32;
+// Room for a large inline image; caps what a hostile stream can make the
+// parser hold.
+constexpr size_t kMaxStringBytes = size_t{10} * 1024 * 1024;
 
 // Scan for the first byte in [data, data+len) that the state machine would
 // need to treat as special when consumed in Ground state with no pending
@@ -118,7 +129,28 @@ void VtParser::feed(const char *data, int length) {
                 a.type = VtAction::Print;
                 a.printRun = data + i;
                 a.printRunLen = static_cast<int>(run);
-                m_callback(a);
+                m_callback(std::move(a));
+                i += static_cast<int>(run);
+                if (i >= length) break;
+            }
+        } else if (m_utf8Remaining == 0 &&
+                   (m_state == IgnoreString || stringBuffer(m_state) != nullptr)) {
+            // ANTS-7327 — the same scan inside an OSC/DCS/APC/SOS/PM body. A
+            // printable-ASCII byte there is only appended to the payload (or
+            // dropped, for SOS and PM), so the run is appended at once rather
+            // than decoded, switched on and re-encoded byte by byte. The cap
+            // applies as appendUtf8 applies it, one byte at a time.
+            std::size_t run = scanSafeAsciiRun(
+                reinterpret_cast<const std::uint8_t *>(data + i),
+                static_cast<std::size_t>(length - i));
+            if (run > 0) {
+                if (std::string *buf = stringBuffer(m_state)) {
+                    const std::size_t room =
+                        buf->size() < kMaxStringBytes ? kMaxStringBytes - buf->size() : 0;
+                    const std::size_t take = std::min(run, room);
+                    buf->append(data + i, take);
+                    if (take < run) m_stringTruncated = true;
+                }
                 i += static_cast<int>(run);
                 if (i >= length) break;
             }
@@ -176,17 +208,6 @@ void VtParser::feedByte(uint8_t byte) {
         processChar(0xFFFD);
     }
 }
-
-namespace {
-// No real parameter comes near this, and the clamp keeps `* 10 + digit` from
-// ever overflowing an int.
-constexpr int kMaxParamValue = 16384;
-// ANTS-1827 — more parameters than this is a DoS shape, not a sequence.
-constexpr size_t kMaxParams = 32;
-// Room for a large inline image; caps what a hostile stream can make the
-// parser hold.
-constexpr size_t kMaxStringBytes = size_t{10} * 1024 * 1024;
-} // namespace
 
 // Called on an accumulator just moved into an End action. The standard does
 // not promise a moved-from string gives up its buffer, so this makes sure a
@@ -277,7 +298,7 @@ void VtParser::processChar(uint32_t ch) {
             VtAction a;
             a.type = VtAction::Print;
             a.codepoint = ch;
-            m_callback(a);
+            m_callback(std::move(a));
         }
         break;
 
@@ -497,7 +518,7 @@ void VtParser::emitExecute(uint32_t ch) {
     VtAction a;
     a.type = VtAction::Execute;
     a.controlChar = static_cast<char>(ch);
-    m_callback(a);
+    m_callback(std::move(a));
 }
 
 void VtParser::dispatchEsc(uint32_t ch) {
@@ -505,7 +526,7 @@ void VtParser::dispatchEsc(uint32_t ch) {
     a.type = VtAction::EscDispatch;
     a.finalChar = static_cast<char>(ch);
     a.intermediate = m_intermediate;
-    m_callback(a);
+    m_callback(std::move(a));
     transition(Ground);
 }
 
@@ -517,7 +538,7 @@ void VtParser::dispatchCsi(uint32_t ch) {
     a.colonSep = m_colonSep;
     a.intermediate = m_intermediate;
     a.paramsTruncated = m_paramsTruncated;
-    m_callback(a);
+    m_callback(std::move(a));
     transition(Ground);
 }
 
@@ -535,7 +556,7 @@ void VtParser::endString(VtAction::Type type, std::string &buf, State next) {
     a.type = type;
     a.payload = std::move(buf);
     a.truncated = m_stringTruncated;
-    m_callback(a);
+    m_callback(std::move(a));
     releaseIfLarge(buf);
     transition(next);
 }

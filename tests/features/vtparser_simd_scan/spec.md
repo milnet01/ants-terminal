@@ -46,6 +46,14 @@ DEL, CSI sequences with parameters, OSC sequences with BEL and ST
 terminators, and boundary-aligned interesting bytes at every offset
 0..31), all three feed strategies produce byte-identical action streams.
 
+**String bodies (ANTS-7327).** Inside an OSC, DCS, APC, SOS or PM body the
+same scan appends a printable-ASCII run in one step. The 10 MiB payload
+cap still applies as the per-byte append applied it: a payload at the cap
+is not truncated; past it the payload stops at the cap and is flagged
+truncated; a multi-byte character that does not fit is dropped whole and a
+later ASCII byte that fits is kept. `StringBodyRunHonoursPayloadCap` feeds
+each case whole and in 4 KiB chunks.
+
 ## Scope
 
 ### In scope

@@ -133,8 +133,14 @@ public:
         m_feedLen = 0;
     }
 
-    // Queues one parsed action.
-    void add(const VtAction &a) {
+    // Queues one parsed action, moving its params and payload in.
+    void add(const VtAction &a) { add(VtAction(a)); }
+    void add(VtAction &&a) {
+        // ANTS-7327 — a batch starts at the size the last one reached rather
+        // than growing from empty; reserved here, not in takeInto, so an
+        // idle stream holds no spare capacity.
+        if (m_actions.capacity() == 0 && m_lastBatchSize > 0)
+            m_actions.reserve(m_lastBatchSize);
         if (a.type == VtAction::Print && a.printRun != nullptr) {
             // Compared as integers: the run may lie outside the feed buffer.
             const auto run0 = reinterpret_cast<std::uintptr_t>(a.printRun);
@@ -158,7 +164,7 @@ public:
             }
             return;
         }
-        m_actions.push_back(a);
+        m_actions.push_back(std::move(a));
     }
 
     std::size_t actionCount() const { return m_actions.size(); }
@@ -169,6 +175,7 @@ public:
     // `b.rawBytes`. Call it on the batch that will ship (the heap object
     // behind the VtBatchPtr), not on a temporary that is copied later.
     void takeInto(VtBatch &b) {
+        m_lastBatchSize = m_actions.size();
         b.actions = std::move(m_actions);
         b.rawBytes = std::move(m_raw);
         const char *base = b.rawBytes.constData();
@@ -187,6 +194,7 @@ private:
     QByteArray m_raw;
     // (index in m_actions, offset in m_raw) of each coalesced run.
     std::vector<std::pair<std::size_t, qsizetype>> m_runs;
+    std::size_t m_lastBatchSize = 0;   // actions in the last batch taken
     const char *m_feedBase = nullptr;  // the buffer being fed, or null
     qsizetype m_feedLen = 0;
     qsizetype m_feedOffset = 0;        // where that buffer starts in m_raw
@@ -278,7 +286,7 @@ private:
     void scheduleFlush();
     void flushBatch();
     // The parser's action callback: queues each action for the next batch.
-    void onParsedAction(const VtAction &a);
+    void onParsedAction(VtAction &&a);
     bool hasPending() const { return !m_pending.empty(); }
     // Moves everything pending into a new batch and resets the pending state.
     VtBatchPtr takeBatch();

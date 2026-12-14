@@ -60,7 +60,10 @@ struct VtAction {
 // Paul Williams' DEC-compatible parser model.
 class VtParser {
 public:
-    using ActionCallback = std::function<void(const VtAction &)>;
+    // The action is handed over as an rvalue: a consumer that keeps it (the
+    // worker's VtBatchBuilder) moves its params and payload instead of
+    // copying them (ANTS-7327). A callback taking `const VtAction &` binds too.
+    using ActionCallback = std::function<void(VtAction &&)>;
 
     explicit VtParser(ActionCallback callback);
 

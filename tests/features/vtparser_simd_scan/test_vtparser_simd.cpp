@@ -313,3 +313,34 @@ TEST(VtparserSimdScan, Main) {
 
 }
 
+
+// ANTS-7327 — a string body's printable-ASCII run is appended in one step, and
+// the 10 MiB payload cap must still apply as the per-byte append applied it:
+// a multi-byte character that does not fit is dropped whole, a later ASCII
+// byte that fits is kept, and the payload is flagged truncated. Fed whole and
+// in 4 KiB chunks, so the cap falls inside a run and across a feed boundary.
+TEST(VtparserSimdScan, StringBodyRunHonoursPayloadCap) {
+    const std::size_t cap = std::size_t{10} * 1024 * 1024;
+    struct Case { std::string name, body, payload; bool truncated; };
+    const std::vector<Case> cases = {
+        {"exactly the cap", std::string(cap, 'A'), std::string(cap, 'A'), false},
+        {"over the cap", std::string(cap + 5000, 'B'), std::string(cap, 'B'), true},
+        {"a two-byte char that does not fit, then ASCII that does",
+         std::string(cap - 1, 'C') + "\xC3\xA9" + "abc",
+         std::string(cap - 1, 'C') + "a", true},
+    };
+    for (const auto &c : cases) {
+        const std::string seq = "\x1b]" + c.body + "\x07";
+        const std::vector<std::uint8_t> input(seq.begin(), seq.end());
+        for (std::size_t chunk : {input.size(), std::size_t{4096}}) {
+            const auto out = parse(input, std::vector<std::size_t>(
+                (input.size() + chunk - 1) / chunk, chunk));
+            ASSERT_EQ(out.size(), 1u) << c.name << " / chunk " << chunk;
+            EXPECT_EQ(out[0].type, VtAction::OscEnd) << c.name;
+            EXPECT_EQ(out[0].payload.size(), c.payload.size())
+                << c.name << " / chunk " << chunk;
+            EXPECT_TRUE(out[0].payload == c.payload) << c.name << " / chunk " << chunk;
+            EXPECT_EQ(out[0].truncated, c.truncated) << c.name << " / chunk " << chunk;
+        }
+    }
+}
