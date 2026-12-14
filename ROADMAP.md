@@ -71161,7 +71161,7 @@ minor tag (next: pre-0.8.0).
   Kind: feature.
   Source: claude-code-templates prompt-cache-control mod (MIT, davila7) review, user 2026-12-02.
 
-- 📋 [ANTS-7931] **roadmap_query reports a section slug that roadmap_log then refuses as not in the store.**
+- ✅ [ANTS-7931] **roadmap_query reports a section slug that roadmap_log then refuses as not in the store.**
   Seen 2026-12-14: roadmap_query section_slug for ANTS-4906 and its
   siblings is colony-multi-session-orchestration-user-request-2026-09-06
   (the section filter accepts it too). roadmap_log append_batch with that
@@ -71175,6 +71175,12 @@ minor tag (next: pre-0.8.0).
   refuses section_not_found. The stored slug (multi-session-...) fails the
   file-level check: bad_section. So the section takes no append at all;
   the ANTS-4906 follow-ups were filed in tier-3-structural-2 instead.
+  Fixed 2026-12-14 with no code change. Cause: 8d08661df (2026-09-06)
+  renamed the section by a raw UPDATE of section.title, before
+  retitle_section existed, so the stored slug kept the old title's.
+  roadmap_log op:retitle_section with the same title recomputed it; an
+  append dry run into the section now succeeds. A title-to-slug comparison
+  over this project's sections found no other drifted row.
   **Layman:** The roadmap tool should accept the section name it just showed you.
   Kind: fix.
   Source: session-445-2026-12-14.
