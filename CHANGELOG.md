@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Large MCP replies are parsed once on their way out instead of once per shaping step, and the hint step skips its parse once both hints are taught.** (ANTS-7322)
+
 - **`trace` answers faster: it loads each language query once per call and skips docs and specs that never name the symbol.** (ANTS-7321)
 
 - **`roadmap_query`'s `bad_status` refusal names the word you meant: `in_progress` gets `did_you_mean: in-progress`.** (ANTS-7849)

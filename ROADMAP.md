@@ -105448,7 +105448,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7322] **Parse an MCP reply body once through the projection stages and skip the hint parse once taught.**
+- ✅ [ANTS-7322] **Parse an MCP reply body once through the projection stages and skip the hint parse once taught.**
   Review type: Codebase.
   Area: mcpprojection.cpp; problem type: performance.
   Findings:
@@ -105471,6 +105471,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a counter of QJsonDocument::fromJson calls per 200 KiB
   reply and a timing before and after; one parse and a lower time, same
   output bytes.
+  Shipped 2026-12-14 (f6f5c13d1): A-25-H1 and A-12a-M1 by a per-thread
+  reply memo (mcp::rememberReply): each shaper after the etag step
+  reuses the object the step before serialised, so a body parses once;
+  serialisations stay. A-25-M1: appendReadHints returns before parsing
+  when neither nudge can fire. Test
+  McpProjection.Ants7322ReplyTailParsesOnce counts parses.
   **Layman:** Every large reply is turned from text to data and back several times before it is sent. Doing it once makes replies faster.
   Kind: perf.
   Source: full-review-2026-12-03.
