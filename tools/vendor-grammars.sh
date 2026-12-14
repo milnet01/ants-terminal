@@ -9,7 +9,8 @@
 #           Without it an empty or mismatched hash refuses.
 #
 # Each pinned commit's tarball is fetched into a fresh temporary directory,
-# its sha256 checked, and only the files the build needs are copied:
+# all of them at once, then each in turn has its sha256 checked and only the
+# files the build needs copied:
 #   runtime  lib/src, lib/include, LICENSE  -> third_party/tree-sitter/
 #   grammar  [subdir/]src/parser.c, src/scanner.c where present, any other
 #            src/*.h, src/tree_sitter/*.h, LICENSE (or "license_file")
@@ -52,18 +53,27 @@ wanted() {
     return 1
 }
 
+# download <jq path of the entry> <name>: fetches the entry's tarball into
+# $work, and records curl's exit status beside it for fetch to read. Run in
+# the background, every entry at once (ANTS-7326).
+download() {
+    local repo commit rc=0
+    repo=$(jq -r "$1.repo" "$manifest")
+    commit=$(jq -r "$1.commit" "$manifest")
+    curl -fsSL "https://codeload.github.com/${repo#https://github.com/}/tar.gz/$commit" \
+        -o "$work/$2.tar.gz" || rc=$?
+    echo "$rc" > "$work/$2.rc"
+}
+
 # fetch <jq path of the entry> <name>: prints the extracted tree's top directory.
 # Under --pin, an entry with no sha256 gets the tarball's hash written into the
 # manifest. It runs inside $(...), where set -e is off, so each step that can
 # fail returns failure itself.
 fetch() {
-    local path=$1 name=$2 repo commit want got slug tarball dest
-    repo=$(jq -r "$path.repo" "$manifest")
-    commit=$(jq -r "$path.commit" "$manifest")
+    local path=$1 name=$2 want got tarball dest
     want=$(jq -r "$path.sha256 // empty" "$manifest")   # a missing key is no hash, not "null"
-    slug=${repo#https://github.com/}
     tarball="$work/$name.tar.gz"
-    curl -fsSL "https://codeload.github.com/$slug/tar.gz/$commit" -o "$tarball" \
+    [ "$(cat "$work/$name.rc" 2>/dev/null)" = 0 ] \
         || { echo "vendor-grammars: $name download failed" >&2; return 1; }
     got=$(sha256sum "$tarball" | cut -d' ' -f1) && [ -n "$got" ] || return 1
     if [ -z "$want" ]; then
@@ -85,6 +95,14 @@ fetch() {
     printf '%s\n' "$dest"
 }
 
+count=$(jq '.grammars | length' "$manifest")
+if wanted tree-sitter; then download '.runtime' tree-sitter & fi
+for ((i = 0; i < count; i++)); do
+    lang=$(jq -r ".grammars[$i].lang" "$manifest")
+    if wanted "$lang"; then download ".grammars[$i]" "$lang" & fi
+done
+wait
+
 if wanted tree-sitter; then
     src=$(fetch '.runtime' tree-sitter)
     if [ ! -d "$src/lib/src" ]; then
@@ -98,7 +116,6 @@ if wanted tree-sitter; then
     echo "vendor-grammars: tree-sitter -> third_party/tree-sitter"
 fi
 
-count=$(jq '.grammars | length' "$manifest")
 for ((i = 0; i < count; i++)); do
     lang=$(jq -r ".grammars[$i].lang" "$manifest")
     wanted "$lang" || continue

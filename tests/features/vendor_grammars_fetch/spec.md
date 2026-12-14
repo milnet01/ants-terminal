@@ -21,6 +21,11 @@ Test contract for ANTS-6631. `tools/vendor-grammars.sh` runs `fetch` inside
   `--pin`, exits non-zero with "has no sha256; rerun with --pin" and leaves
   `third_party/tree-sitter/` as it was. Red before ANTS-7051, which read the
   missing key as the text `null` and reported a mismatch.
+- **INV-5 (ANTS-7326)** — the runtime's and the grammars' tarballs download
+  at the same time, before any is checked or copied; the run still pins
+  each hash and copies each grammar. The stub `curl` takes half a second
+  per download and records an overlap. Red before ANTS-7326, which
+  downloaded each in turn.
 
 ## Test plan
 
@@ -31,8 +36,8 @@ or copies a tarball the test built. Nothing is fetched and the repo's own
 runtime-kept check. The no-hash check does not tell old from new code: the
 old script pinned an empty hash over an empty one.
 
-Not covered: the grammar loop, whose `parser.c` check already stops before
-it deletes anything.
+Not covered: a failure in the grammar loop, whose `parser.c` check already
+stops before it deletes anything.
 
 The suite exits 77 (skipped) when jq, sha256sum or tar is missing.
 

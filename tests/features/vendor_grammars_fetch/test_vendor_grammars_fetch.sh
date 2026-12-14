@@ -30,6 +30,14 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/curl" <<'EOF'
 #!/bin/bash
+# INV-5: with STUB_CURL_DIR set, each download takes half a second and
+# records whether another was running at the same time.
+if [[ -n "${STUB_CURL_DIR:-}" ]]; then
+    touch "$STUB_CURL_DIR/run.$$"
+    sleep 0.5
+    (( $(find "$STUB_CURL_DIR" -name 'run.*' | wc -l) > 1 )) && touch "$STUB_CURL_DIR/overlap"
+    rm -f "$STUB_CURL_DIR/run.$$"
+fi
 [[ -n "${STUB_TARBALL:-}" ]] || exit 22
 while [[ $# -gt 0 ]]; do
     [[ "$1" == -o ]] && { cp "$STUB_TARBALL" "$2"; exit 0; }
@@ -108,6 +116,27 @@ check "it says the entry has no sha256" \
       "$(grep -q 'has no sha256; rerun with --pin' <<<"$out" && echo 0 || echo 1)"
 check "the old runtime is still there" \
       "$([[ -f "$tree/third_party/tree-sitter/kept.txt" ]] && echo 0 || echo 1)"
+
+echo "the runtime and a grammar download at the same time (ANTS-7326)"
+mkdir -p "$tmp/src/ts-abc/src/tree_sitter"
+echo 'int x;' > "$tmp/src/ts-abc/src/parser.c"
+echo '/* h */' > "$tmp/src/ts-abc/src/tree_sitter/parser.h"
+tar -czf "$tmp/both.tar.gz" -C "$tmp/src" ts-abc
+setup
+jq '.grammars = [{"lang": "g", "repo": "https://github.com/x/g", "commit": "def", "sha256": ""}]' \
+    "$manifest" > "$tmp/m.json" && cp "$tmp/m.json" "$manifest"
+mkdir -p "$tmp/curl-runs"
+out=$(PATH="$tmp/bin:$PATH" TMPDIR="$tmp" STUB_TARBALL="$tmp/both.tar.gz" \
+      STUB_CURL_DIR="$tmp/curl-runs" bash "$tree/tools/vendor-grammars.sh" --pin 2>&1)
+rc=$?
+check "exit 0 (got $rc)" "$([[ $rc -eq 0 ]] && echo 0 || echo 1)"
+check "the two downloads overlapped" \
+      "$([[ -e "$tmp/curl-runs/overlap" ]] && echo 0 || echo 1)"
+check "the grammar was copied" \
+      "$([[ -f "$tree/third_party/tree-sitter-grammars/g/src/parser.c" ]] && echo 0 || echo 1)"
+check "both hashes are pinned" \
+      "$([[ -n "$(jq -r .runtime.sha256 "$manifest")" && -n "$(jq -r '.grammars[0].sha256' "$manifest")" ]] \
+         && echo 0 || echo 1)"
 
 if [[ $failures -gt 0 ]]; then
     echo "FAILED: $failures assertion(s)"
