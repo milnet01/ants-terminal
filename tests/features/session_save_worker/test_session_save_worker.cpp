@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QDataStream>
 #include <QDir>
 #include <QFile>
@@ -155,6 +156,22 @@ TEST(SessionSaveWorker, Inv4OvershootWritesNothingAndIsReportedOnce) {
     EXPECT_FALSE(SessionManager::takeOvershoot(s.id)) << "reported twice";
 }
 
+// INV-4 — ANTS-7323: a failed write is reported the same way.
+TEST(SessionSaveWorker, Inv4FailedWriteIsReportedOnce) {
+    Session s("ants-7323-failed-write");
+    // A directory where the temp file goes makes the write fail.
+    const QString tmp = s.path + QStringLiteral(".%1.tmp").arg(QCoreApplication::applicationPid());
+    ASSERT_TRUE(QDir().mkpath(tmp));
+    TerminalGrid grid(10, 80);
+    feed(grid, numberedLines("fail", 20));
+    SessionManager::saveSessionAsync(s.id, &grid);
+    SessionManager::waitForPendingSaves();
+    EXPECT_FALSE(QFile::exists(s.path));
+    EXPECT_TRUE(SessionManager::takeOvershoot(s.id)) << "a failed write went unreported";
+    EXPECT_FALSE(SessionManager::takeOvershoot(s.id)) << "reported twice";
+    QDir().rmdir(tmp);
+}
+
 // INV-5
 TEST(SessionSaveWorker, Inv5BlobIsPrivateAndUmaskUntouched) {
     Session s("ants-5131-perms");
@@ -210,6 +227,22 @@ TEST(SessionSaveWorker, Inv7ForcedSaveStaysSynchronous) {
     ASSERT_GE(branch, 0) << "the forced save no longer picks the synchronous path";
     EXPECT_LT(branch, sync);
     EXPECT_LT(sync, async);
+}
+
+// INV-9 — ANTS-7323: the forced save skips an unchanged tab only after the
+// queued saves have finished and reported anything they did not write.
+TEST(SessionSaveWorker, Inv9ForcedSaveSkipsUnchangedTabsAfterTheQueue) {
+    const QString b = body(QString::fromStdString(ants_test::slurpMainWindow()),
+                           QStringLiteral("void MainWindow::saveAllSessions("));
+    ASSERT_FALSE(b.isEmpty());
+    const int wait = b.indexOf(QStringLiteral("if (force) SessionManager::waitForPendingSaves();"));
+    const int loop = b.indexOf(QStringLiteral("for (int i = 0;"));
+    const int taken = b.indexOf(QStringLiteral("SessionManager::takeOvershoot(tabId)"));
+    const int skip = b.indexOf(QStringLiteral("if (!overshot && seen != m_sessionSaveKeys.cend() && *seen == key)"));
+    ASSERT_GE(wait, 0) << "the forced save no longer waits for queued saves first";
+    EXPECT_LT(wait, loop);
+    ASSERT_GE(skip, 0) << "the unchanged-tab skip no longer applies to the forced save";
+    EXPECT_LT(taken, skip);
 }
 
 // ANTS-7323 — serializeStream writes a line's cells as one raw block. The

@@ -623,7 +623,12 @@ void SessionManager::saveSessionAsync(const QString &tabId, const TerminalGrid *
             s_overshot.insert(tabId);
             return;
         }
-        writeBlob(path, tmpPath, seal(compressed));
+        // ANTS-7323 — a failed write is reported like an overshoot, so the
+        // caller redoes it rather than trusting its unchanged-tab key.
+        if (!writeBlob(path, tmpPath, seal(compressed))) {
+            QMutexLocker lock(&s_overshootMutex);
+            s_overshot.insert(tabId);
+        }
     });
 }
 

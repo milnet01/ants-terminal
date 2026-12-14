@@ -26,6 +26,9 @@ void MainWindow::saveAllSessions(bool force) {
     QStringList tabOrder;
     int activeIndex = 0;
     int currentIdx = m_tabWidget->currentIndex();
+    // ANTS-7323 — once queued saves have finished, a tab whose key matches is
+    // on disk unless takeOvershoot reports it, so the forced save skips it too.
+    if (force) SessionManager::waitForPendingSaves();
 
     for (int i = 0; i < m_tabWidget->count(); ++i) {
         QWidget *w = m_tabWidget->widget(i);
@@ -70,7 +73,7 @@ void MainWindow::saveAllSessions(bool force) {
         // wrote nothing; redo it here, where the grid can be re-read.
         const bool overshot = SessionManager::takeOvershoot(tabId);
         const auto seen = m_sessionSaveKeys.constFind(tabId);
-        if (!force && !overshot && seen != m_sessionSaveKeys.cend() && *seen == key)
+        if (!overshot && seen != m_sessionSaveKeys.cend() && *seen == key)
             continue;
 
         // ANTS-5131 — the compress, hash and write go to a worker; the

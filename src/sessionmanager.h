@@ -56,13 +56,14 @@ public:
     // ANTS-5131 — saveSession with the compress, hash and write on a worker
     // thread; only the grid walk stays on the caller's thread. One save runs
     // at a time, in call order. A blob that compresses past `maxFileBytes`
-    // is not written; takeOvershoot() then reports the tab so the caller can
-    // redo it with saveSession, which re-reads the grid.
+    // is not written, and a write can fail; takeOvershoot() then reports the
+    // tab so the caller can redo it with saveSession, which re-reads the grid.
     static void saveSessionAsync(const QString &tabId, const TerminalGrid *grid,
                                  const QString &cwd = {},
                                  const QString &pinnedTitle = {},
                                  qint64 maxFileBytes = MAX_RESTORE_FILE_BYTES);
-    // True once for a tab whose async save overshot its cap.
+    // True once for a tab whose async save wrote nothing: it overshot its cap,
+    // or its write failed (ANTS-7323).
     static bool takeOvershoot(const QString &tabId);
     // Blocks until the async save in flight, if any, has finished.
     static void waitForPendingSaves();

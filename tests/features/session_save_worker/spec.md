@@ -16,7 +16,8 @@ async save in flight, so that save cannot put the file back.
 **INV-4 — an overshoot writes nothing and is reported once.** When the
 compressed blob is over its file cap and scrollback was kept, the async
 save leaves the prior blob in place. `takeOvershoot` returns true for that
-tab once, then false.
+tab once, then false. An async save whose write fails is reported the same
+way (ANTS-7323).
 
 **INV-5 — the blob is private without touching the umask.** The written
 blob is mode 0600, and the process umask is unchanged by a save.
@@ -37,6 +38,11 @@ stream inside a `SessionManager::serialize` blob equals the same grid
 written one field at a time with `QDataStream` (Qt 6.0 format). So older
 files restore, and older builds read new ones. Restoring that blob and
 serializing again gives the same blob.
+
+**INV-9 — the forced save skips an unchanged tab.** Source-scrape of
+`MainWindow::saveAllSessions`: a forced save first waits for the queued
+saves, then skips a tab whose save key matches and that `takeOvershoot`
+does not report (ANTS-7323).
 
 ## Rationale
 
