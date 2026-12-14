@@ -105532,7 +105532,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7324] **Cut the process spawns in hooks/ants-inbox-notice.sh: one jq read before the throttle, no git call per prompt.**
+- ✅ [ANTS-7324] **Cut the process spawns in hooks/ants-inbox-notice.sh: one jq read before the throttle, no git call per prompt.**
   Review type: Codebase.
   Area: hooks/ (inbox notice); problem type: performance.
   Findings:
@@ -105553,6 +105553,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   and an unregistered cwd, before and after; `strace -f -c -e
   trace=process` counts processes (counts only, strace inflates time). A
   test asserts the throttled path starts at most one jq.
+  Shipped 2026-12-14 (50bd9f564). HB-9 + HP-1: one jq, builtin throttle
+  stamp; throttled PostToolUse 20 -> 11 execs, 24 -> 7 ms (45 -> 9 ms on
+  a 200 KB payload). HP-7: git skipped when the cwd holds .git; count
+  parsed by bash regex; prompt path 30 -> 16 ms. UserPromptSubmit stays
+  unthrottled (ANTS-5716). The installed copy updates on the next
+  tools/install-hooks.sh.
   **Layman:** A helper script that runs after every tool call starts many small programs each time, even when it has nothing to say. Doing the same work with fewer programs makes every tool call a little quicker.
   Kind: perf.
   Source: full-review-2026-12-03.
