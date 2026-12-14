@@ -74706,7 +74706,7 @@ fixes don't address. Roadmapped here as their own design tasks.
   Kind: feature.
   Source: retrodb-request-2026-12-07.
 
-- 📋 [ANTS-7891] **spec_log append_loop writes a heading-shaped row as its own paragraph, not as a bullet under the last loop.**
+- ✅ [ANTS-7891] **spec_log append_loop writes a heading-shaped row as its own paragraph, not as a bullet under the last loop.**
   Seen 2026-12-08 on docs/reviews/ANTS-3600-audit-lane-contract-doc-literal-loop-log.md.
   Its rows are bold-labelled paragraphs ("**Loop 7 (...)** — ...") followed
   by "- **HIGH** — ..." finding bullets. append_loop replied
@@ -74716,6 +74716,12 @@ fixes don't address. Roadmapped here as their own design tasks.
   shape from the rows' own labels, not from the last line's bullet; add a
   test with a log whose last row ends in finding bullets.
   Hot reload: ants-mcpd rebuild; clients see it on reconnect.
+  Resolved (2026-12-14) (80f519dea). A bullet directly under a paragraph
+  row, with no blank line between, is that row's finding, so the log
+  takes a paragraph row. Test: McpSpecLog
+  Ants7891FindingBulletsUnderAParagraphRowAreNotRows (T26). The
+  ANTS-3601 loop log's three misplaced amendment rows were moved out
+  (they were the only other case found).
   **Layman:** The tool that adds a line to a design note's review log sometimes tucks the new line under the previous entry instead of starting its own.
   Kind: fix.
   Source: self: session 416 (ANTS-7236) 2026-12-08.
@@ -106833,6 +106839,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   src/remotecontrol_workspace.cpp alone took 18.3 s through ants-mcpd
   (function_sizes on the same file: 46 ms); once, run beside
   function_sizes, the pair took 807 s.
+  2026-12-14 (session 444): comment_claims over the one file
+  src/speclog.cpp took ~207 s (ok, 64 comments, 1 candidate).
   **Layman:** These code-quality tools search long lists repeatedly or re-read files they already hold. Indexing the data once makes them faster on large trees.
   Kind: perf.
   Source: full-review-2026-12-03.
