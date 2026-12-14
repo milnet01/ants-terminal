@@ -3,11 +3,44 @@
 
 #include <QRegularExpression>
 
+#include <QMap>
+#include <QSet>
+
 #include <algorithm>
 #include <climits>
 #include <tuple>
 
 namespace RoadmapLedger {
+
+const char *const kLogFormat = "--format=%h%x09%cs%x09%s%x09%b";
+
+namespace {
+
+struct Record { QString sha, date, subject, text; };   // text: subject + body
+
+QVector<Record> records(const QByteArray &gitLog) {
+    QVector<Record> out;
+    for (const QByteArray &raw : gitLog.split('\0')) {
+        const QString r = QString::fromUtf8(raw).trimmed();
+        const int shaEnd = r.indexOf(QLatin1Char('\t'));
+        const int dateEnd = shaEnd <= 0 ? -1 : r.indexOf(QLatin1Char('\t'), shaEnd + 1);
+        if (dateEnd < 0) continue;
+        const int subjectEnd = r.indexOf(QLatin1Char('\t'), dateEnd + 1);
+        out.push_back({r.left(shaEnd), r.mid(shaEnd + 1, dateEnd - shaEnd - 1),
+                       r.mid(dateEnd + 1, subjectEnd < 0 ? -1 : subjectEnd - dateEnd - 1),
+                       r.mid(dateEnd + 1)});
+    }
+    return out;
+}
+
+// Not idTokenPattern(): it matches THIS project's prefix only, and no
+// synthesised (`-S`) id.
+QRegularExpression idPattern(const QString &idPrefix) {
+    return QRegularExpression(QStringLiteral("\\b") + QRegularExpression::escape(idPrefix) +
+                              QStringLiteral("-(\\d+)\\b"));
+}
+
+}  // namespace
 
 QVector<StaleItem> staleInProgress(const QVector<InProgressItem> &items,
                                    const QDate &today, int staleDays) {
@@ -28,22 +61,45 @@ QVector<StaleItem> staleInProgress(const QVector<InProgressItem> &items,
 }
 
 QVector<Commit> commitsWithoutId(const QByteArray &gitLog, const QString &idPrefix) {
-    // Not idTokenPattern(): it matches THIS project's prefix only, and no
-    // synthesised (`-S`) id.
-    const QRegularExpression rx(QStringLiteral("\\b") + QRegularExpression::escape(idPrefix) +
-                                QStringLiteral("-\\d+\\b"));
+    const QRegularExpression rx = idPattern(idPrefix);
     QVector<Commit> out;
-    for (const QByteArray &raw : gitLog.split('\0')) {
-        const QString record = QString::fromUtf8(raw).trimmed();
-        const int tab = record.indexOf(QLatin1Char('\t'));
-        if (tab <= 0) continue;
-        const int bodyTab = record.indexOf(QLatin1Char('\t'), tab + 1);
-        const QString subject = record.mid(tab + 1, bodyTab < 0 ? -1 : bodyTab - tab - 1);
+    for (const Record &r : records(gitLog)) {
         // ANTS-7184 — the body counts: "Part of ANTS-123." names the item.
-        if (!idPrefix.isEmpty() && rx.match(record.mid(tab + 1)).hasMatch()) continue;
-        out.push_back({record.left(tab), subject});
+        if (!idPrefix.isEmpty() && rx.match(r.text).hasMatch()) continue;
+        out.push_back({r.sha, r.subject});
     }
     return out;
+}
+
+QVector<CitedId> citedIds(const QByteArray &gitLog, const QString &idPrefix) {
+    if (idPrefix.isEmpty()) return {};
+    const QRegularExpression rx = idPattern(idPrefix);
+    QMap<qint64, CitedId> byNumber;
+    for (const Record &r : records(gitLog)) {
+        QSet<qint64> seen;   // a commit counts once per id it names
+        for (auto it = rx.globalMatch(r.text); it.hasNext();) {
+            const auto m = it.next();
+            const qint64 n = m.captured(1).toLongLong();
+            if (seen.contains(n)) continue;
+            seen.insert(n);
+            CitedId &c = byNumber[n];
+            if (c.commits++ == 0) {
+                c.id = m.captured(0);
+                c.first = c.last = r.date;
+            } else {
+                c.first = std::min(c.first, r.date);   // ISO dates order as text
+                c.last  = std::max(c.last, r.date);
+            }
+        }
+    }
+    return QVector<CitedId>(byNumber.cbegin(), byNumber.cend());
+}
+
+QString oldestDate(const QByteArray &gitLog) {
+    QString oldest;
+    for (const Record &r : records(gitLog))
+        if (oldest.isEmpty() || r.date < oldest) oldest = r.date;
+    return oldest;
 }
 
 QString newestStableTag(const QByteArray &forEachRef) {

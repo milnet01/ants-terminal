@@ -2665,7 +2665,10 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         "writes nothing. \"sources\" lists the `Source:` "
                         "values with their counts (see source_group). "
                         "\"ledger\" lists stale in-progress items and commits "
-                        "naming no roadmap id (see stale_days and range).");
+                        "naming no roadmap id (see stale_days and range), "
+                        "plus each cited id's first and last commit date, "
+                        "cited ids the store lacks, and items shipped since "
+                        "the oldest commit's day that no commit names.");
                     props["mode"] = modeProp;
                     // ANTS-1436 — offset/limit pagination args.
                     QJsonObject offsetProp;

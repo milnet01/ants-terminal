@@ -32,15 +32,15 @@ TEST(RoadmapLedger, StaleIsAtLeastStaleDaysUntouchedOldestFirstUndatedFirst) {
 }
 
 TEST(RoadmapLedger, CommitsWithoutIdMatchTheWholeIdOnly) {
-    // `git log -z --format=%h%x09%s%x09%b`: one NUL-ended record a commit.
+    // RoadmapLedger::kLogFormat: one NUL-ended record a commit.
     // ANTS-7184 — an id in the body counts as well as one in the subject.
     QByteArray log;
-    for (const char *record : {"a1\tANTS-5507: changelog_query lint\t\n",
-                               "b2\tRoadmap: close ANTS-4945 (resolved by ANTS-5098)\t\n",
-                               "c3\tCLAUDE.md: other sessions' requests move up\tNo id here.\n",
-                               "d4\tXANTS-12 is another project's id\t\n",
-                               "e5\tFix ANTS-12a typo\t\n",
-                               "f6\tTidy the release notes\tPart of ANTS-7184.\n"})
+    for (const char *record : {"a1\t2026-10-01\tANTS-5507: changelog_query lint\t\n",
+                               "b2\t2026-10-01\tRoadmap: close ANTS-4945 (resolved by ANTS-5098)\t\n",
+                               "c3\t2026-10-01\tCLAUDE.md: other sessions' requests move up\tNo id here.\n",
+                               "d4\t2026-10-01\tXANTS-12 is another project's id\t\n",
+                               "e5\t2026-10-01\tFix ANTS-12a typo\t\n",
+                               "f6\t2026-10-01\tTidy the release notes\tPart of ANTS-7184.\n"})
         log.append(record).append('\0');
     const auto rows = RoadmapLedger::commitsWithoutId(log, QStringLiteral("ANTS"));
     ASSERT_EQ(3, rows.size());
@@ -48,6 +48,28 @@ TEST(RoadmapLedger, CommitsWithoutIdMatchTheWholeIdOnly) {
     EXPECT_EQ(QStringLiteral("CLAUDE.md: other sessions' requests move up"), rows.at(0).subject);
     EXPECT_EQ(QStringLiteral("d4"), rows.at(1).sha);
     EXPECT_EQ(QStringLiteral("e5"), rows.at(2).sha);
+}
+
+// ANTS-7868 — each cited id with its first and last commit date and count;
+// one commit naming an id twice counts once.
+TEST(RoadmapLedger, Ants7868CitedIdsCarryFirstLastAndCount) {
+    QByteArray log;
+    for (const char *record : {"a1\t2026-12-03\tANTS-12: later\tSee ANTS-12 again.\n",
+                               "b2\t2026-11-20\tANTS-7 and ANTS-12\t\n",
+                               "c3\t2026-12-01\tNo id\t\n",
+                               "d4\t2026-11-25\tXANTS-9 is not ours\t\n"})
+        log.append(record).append('\0');
+    const auto ids = RoadmapLedger::citedIds(log, QStringLiteral("ANTS"));
+    ASSERT_EQ(2, ids.size());
+    EXPECT_EQ(QStringLiteral("ANTS-7"), ids.at(0).id);
+    EXPECT_EQ(1, ids.at(0).commits);
+    EXPECT_EQ(QStringLiteral("ANTS-12"), ids.at(1).id);
+    EXPECT_EQ(2, ids.at(1).commits);
+    EXPECT_EQ(QStringLiteral("2026-11-20"), ids.at(1).first);
+    EXPECT_EQ(QStringLiteral("2026-12-03"), ids.at(1).last);
+    EXPECT_TRUE(RoadmapLedger::citedIds(log, QString()).isEmpty());
+    EXPECT_EQ(QStringLiteral("2026-11-20"), RoadmapLedger::oldestDate(log));
+    EXPECT_TRUE(RoadmapLedger::oldestDate(QByteArray()).isEmpty());
 }
 
 TEST(RoadmapLedger, NewestStableTagComparesNumbersAndSkipsSuffixes) {

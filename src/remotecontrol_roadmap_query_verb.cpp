@@ -661,7 +661,7 @@ QJsonObject rcLedgerEnvelope(const QJsonObject &req, RoadmapStore *store,
     const GitWrap::Result log = GitWrap::run(
         root, {QStringLiteral("log"), QStringLiteral("--no-merges"),
                QStringLiteral("-n"), QString::number(kCommitCap + 1),
-               QStringLiteral("-z"), QStringLiteral("--format=%h%x09%s%x09%b"), range,
+               QStringLiteral("-z"), QString::fromLatin1(RoadmapLedger::kLogFormat), range,
                QStringLiteral("--")});
     out[QStringLiteral("range")] = range;
     if (!log.started || log.exitCode != 0) {
@@ -689,6 +689,40 @@ QJsonObject rcLedgerEnvelope(const QJsonObject &req, RoadmapStore *store,
         out[QStringLiteral("commits_checked")]    = checked;
         out[QStringLiteral("commits_without_id")] = rows;
         if (truncated) out[QStringLiteral("commits_truncated")] = true;
+
+        // ANTS-7868 — the ids those commits name, each with its first and last
+        // commit date; the ones the store does not hold; and the items the
+        // store shipped after the oldest commit's day that no commit names.
+        // That day is left out: the commit cap or the range start can cut it
+        // part-way, and an item shipped by a commit not read is not unnamed.
+        QSet<QString> storeIds;
+        for (const RoadmapStore::DateTarget &t : *all) storeIds.insert(t.id);
+        QSet<QString> named;
+        QJsonArray cited, notInStore;
+        for (const RoadmapLedger::CitedId &c : RoadmapLedger::citedIds(body, prefix)) {
+            named.insert(c.id);
+            QJsonObject o;
+            o[QStringLiteral("id")]      = c.id;
+            o[QStringLiteral("first")]   = c.first;
+            o[QStringLiteral("last")]    = c.last;
+            o[QStringLiteral("commits")] = c.commits;
+            cited.append(o);
+            if (!storeIds.contains(c.id)) notInStore.append(c.id);
+        }
+        out[QStringLiteral("cited_ids")]        = cited;
+        out[QStringLiteral("ids_not_in_store")] = notInStore;
+        const QDate since =
+            QDate::fromString(RoadmapLedger::oldestDate(body), Qt::ISODate).addDays(1);
+        if (since.isValid()) {
+            if (const auto shipped = store->idsShippedInWindow(
+                    row->projectId, since, today.addDays(1), &err)) {
+                QJsonArray unnamed;
+                for (const QString &id : *shipped)
+                    if (!named.contains(id)) unnamed.append(id);
+                out[QStringLiteral("shipped_since")] = since.toString(Qt::ISODate);
+                out[QStringLiteral("shipped_without_commit")] = unnamed;
+            }
+        }
     }
     out[QStringLiteral("ok")]   = true;
     out[QStringLiteral("mode")] = QStringLiteral("ledger");

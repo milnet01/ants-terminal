@@ -28,11 +28,22 @@ QVector<StaleItem> staleInProgress(const QVector<InProgressItem> &items,
 
 struct Commit { QString sha, subject; };
 
-// `git log -z --format=%h%x09%s%x09%b` output in (one NUL-ended record a
-// commit), the commits whose subject and body name no `<idPrefix>-NNNN` id
-// out, in log order. An empty prefix matches nothing, so every commit is
-// returned.
+// The log every function below reads: `git log -z --format=%h%x09%cs%x09%s%x09%b`,
+// one NUL-ended record a commit (short sha, commit date, subject, body).
+extern const char *const kLogFormat;
+
+// The commits whose subject and body name no `<idPrefix>-NNNN` id, in log
+// order. An empty prefix matches nothing, so every commit is returned.
 QVector<Commit> commitsWithoutId(const QByteArray &gitLog, const QString &idPrefix);
+
+// ANTS-7868 — each id the log's commits name, with the dates of the oldest and
+// newest commit naming it and how many do, in id-number order. An empty prefix
+// names no id.
+struct CitedId { QString id, first, last; int commits = 0; };
+QVector<CitedId> citedIds(const QByteArray &gitLog, const QString &idPrefix);
+
+// The oldest commit date in the log (YYYY-MM-DD), or "" for an empty log.
+QString oldestDate(const QByteArray &gitLog);
 
 // `git for-each-ref --format=%(refname:short) refs/tags` output in, the newest
 // stable tag's name out ("v0.7.114"), or "" when there is none. A suffixed tag
