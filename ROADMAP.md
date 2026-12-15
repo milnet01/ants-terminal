@@ -106075,7 +106075,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7340] **Run the roadmap fold-in insert and id allocation off the GUI thread.**
+- ✅ [ANTS-7340] **Run the roadmap fold-in insert and id allocation off the GUI thread.**
   Review type: Codebase.
   Area: roadmap fold-in (src/roadmapfoldin.cpp, src/auditdialog.cpp,
   src/reviewdialogbase.cpp); problem type: performance.
@@ -106093,6 +106093,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A test or timer showing the GUI event loop is blocked for
   the duration of a fold-in before the fix (a heartbeat timer misses
   ticks) and keeps ticking after.
+  52748d531: review, test-audit and audit dialogs fold in on a worker;
+  A-10b-M4 and A-06-L3 fixed
   **Layman:** Adding review findings to the roadmap freezes the window while the roadmap is rewritten. Doing the work in the background keeps the window responsive.
   Kind: perf.
   Source: full-review-2026-12-03.

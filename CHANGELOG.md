@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Folding review or audit findings into the roadmap no longer freezes the window: the roadmap is written in the background, and a second fold asked for meanwhile says the roadmap is busy.** (ANTS-7340)
+
 - **Reading a roadmap file is about 15% faster: each item is scanned for code spans once instead of twice.** (ANTS-7339)
 
 - **Restoring a project into the roadmap database from an export is faster: each kind of record is prepared once rather than once per record.** (ANTS-7338)
