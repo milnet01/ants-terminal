@@ -448,6 +448,7 @@ MainWindow::MainWindow(bool quakeMode, bool e2eMode, QWidget *parent)
     // scoped install for the intra-action mouse-move suppression
     // happens later.
     qApp->installEventFilter(this);
+    m_shownDialogs = dialogfocus::ShownDialogs();   // ANTS-7331 — dialogs shown before the install
 
     // Dropdown-flicker kill-switch: when any QMenu owned by the
     // menubar is about to show, install a global event filter on
@@ -896,6 +897,10 @@ MainWindow::MainWindow(bool quakeMode, bool e2eMode, QWidget *parent)
 }
 
 MainWindow::~MainWindow() {
+    // ANTS-7331 — eventFilter reads members (m_shownDialogs, m_menuBar); the
+    // app-wide install would otherwise outlive them during teardown.
+    qApp->removeEventFilter(this);
+
 #ifdef ANTS_LUA_PLUGINS
     // ANTS-6535 — unload plugins while m_config still lives. As a child it
     // died after the members, and a plugin's unload settings.set wrote into
@@ -1824,10 +1829,17 @@ void MainWindow::setupStatusBarChrome() {
         // umask's mode until the chmod landed (ANTS-5311 spec: "mode 0700").
         if (ensurePrivateDir(peerDir)) {
             m_peerUsageWatcher = new QFileSystemWatcher({peerDir}, this);
-            connect(m_peerUsageWatcher, &QFileSystemWatcher::directoryChanged, this, [this] {
+            // ANTS-7331 — busy helpers rename their snapshots often; fold and
+            // refresh at most four times a second, not once per rename.
+            m_peerFoldThrottle.setSingleShot(true);
+            m_peerFoldThrottle.setInterval(250);
+            connect(&m_peerFoldThrottle, &QTimer::timeout, this, [this] {
                 foldDeadPeers();
                 if (m_claudeStatusBarController)
                     m_claudeStatusBarController->refreshTokensSavedChip();
+            });
+            connect(m_peerUsageWatcher, &QFileSystemWatcher::directoryChanged, this, [this] {
+                if (!m_peerFoldThrottle.isActive()) m_peerFoldThrottle.start();
             });
         }
         foldDeadPeers();   // snapshots left while no terminal was running
@@ -2076,6 +2088,9 @@ bool MainWindow::event(QEvent *event) {
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
+    // ANTS-7331 — first, so no return below can skip a dialog's Show.
+    m_shownDialogs.note(watched, event);
+
     // Route event-filter-observable events into DebugLog when the
     // relevant categories are active. The `enabled()` check is a
     // single bit-test on the hot path.
@@ -2206,7 +2221,10 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
     // helper's mutual-exclusivity on event type with
     // shouldRefocusOnDialogClose (one fires on Close, the other
     // on mouse/key) means dispatch order here is immaterial.
-    if (dialogfocus::shouldSuppressEventForDialog(watched, event)) {
+    // ANTS-7331 — the helper walks every top-level widget, so it runs only
+    // while a dialog may be visible.
+    if (m_shownDialogs.mayHaveDialog() &&
+        dialogfocus::shouldSuppressEventForDialog(watched, event)) {
         return true;  // swallow — Qt convention: true = consumed.
     }
 

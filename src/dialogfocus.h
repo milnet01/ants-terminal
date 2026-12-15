@@ -11,6 +11,7 @@
 #include <QDialog>
 #include <QEvent>
 #include <QObject>
+#include <QPointer>
 #include <QWidget>
 
 namespace dialogfocus {
@@ -114,5 +115,36 @@ inline bool shouldSuppressEventForDialog(QObject *watched, QEvent *event) {
     }
     return anyDialogVisible;
 }
+
+// ANTS-7331 — the dialogs shown and not yet hidden, so the pseudo-modal
+// check walks every top-level widget only while one may be visible. Unlike
+// the helpers above it keeps state; MainWindow holds one.
+class ShownDialogs {
+public:
+    // A dialog already on screen when the tracker is made counts too.
+    ShownDialogs() {
+        for (QWidget *w : QApplication::topLevelWidgets())
+            if (auto *d = qobject_cast<QDialog *>(w); d && d->isVisible()) m_dialogs.append(d);
+    }
+    // Call from an application-wide event filter, which sees every Show.
+    void note(QObject *watched, const QEvent *event) {
+        if (event->type() != QEvent::Show) return;
+        auto *d = qobject_cast<QDialog *>(watched);
+        if (d && d->isWindow() && !m_dialogs.contains(d)) m_dialogs.append(d);
+    }
+    // False only when no dialog is visible: Qt marks a dialog visible before
+    // it sends Show, so every visible one is listed; hidden or deleted ones
+    // drop out. A minimised dialog stays listed; the helpers above decide it.
+    bool mayHaveDialog() {
+        m_dialogs.removeIf([](const QPointer<QDialog> &d) {
+            const QDialog *dialog = d.data();   // read once: the guard can clear
+            return !dialog || !dialog->isVisible();
+        });
+        return !m_dialogs.isEmpty();
+    }
+
+private:
+    QList<QPointer<QDialog>> m_dialogs;
+};
 
 }  // namespace dialogfocus

@@ -375,6 +375,21 @@ TEST(McpdUsageSnapshots, Ants7015ReleaseWaitsForTheSave) {
         << "a fold whose save failed is not undone";
 }
 
+// ANTS-7331 — a burst of snapshot renames folds and refreshes the
+// chip at most four times a second: the watcher starts a throttle timer when
+// it is idle, and only the timer's timeout folds.
+TEST(McpdUsageSnapshots, Ants7331RenameBurstIsThrottled) {
+    const std::string mw = ants_test::slurpMainWindow();
+    const std::string watch = ants_test::regionBetween(
+        mw, "m_peerUsageWatcher = new QFileSystemWatcher", "foldDeadPeers();   // snapshots left");
+    ASSERT_FALSE(watch.empty()) << "the peer watcher's set-up was not found";
+    EXPECT_NE(watch.find("if (!m_peerFoldThrottle.isActive()) m_peerFoldThrottle.start();"),
+              std::string::npos)
+        << "each rename still folds at once";
+    EXPECT_NE(watch.find("connect(&m_peerFoldThrottle, &QTimer::timeout"), std::string::npos)
+        << "nothing folds when the throttle fires";
+}
+
 // INV-10
 TEST(McpdUsageSnapshots, ConcurrentClaimOnce) {
     QTemporaryDir tmp;

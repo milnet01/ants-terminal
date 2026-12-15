@@ -36,6 +36,7 @@ class ClaudeIntegration;
 #include "rootprovider.h"   // ANTS-4932 — complete type for m_rootProvider
 #include "tokenusageengine.h"   // ANTS-5311 — PeerUsage in tokenSavingsSummary()
 #include "updatedialog.h"       // ANTS-5560 — UpdateDialog::Release member
+#include "dialogfocus.h"        // ANTS-7331 — ShownDialogs member
 class ClaudeTabTracker;
 class ClaudeSessionRequests;
 class ClaudeBgTaskTracker;
@@ -778,6 +779,10 @@ private:
     QFileSystemWatcher *m_configWatcher = nullptr;
     // ANTS-5311 — the ants-mcpd usage snapshot directory.
     QFileSystemWatcher *m_peerUsageWatcher = nullptr;
+    QTimer m_peerFoldThrottle;  // ANTS-7331 — one fold per burst of snapshot renames
+
+    // ANTS-7331 — eventFilter's pseudo-modal walk runs only while a dialog may show.
+    dialogfocus::ShownDialogs m_shownDialogs;
     // ANTS-7887 — ConfigMove::requestDir().
     QFileSystemWatcher *m_configMoveWatcher = nullptr;
     // ANTS-5311 — fold claimed dead snapshots into m_config's three values

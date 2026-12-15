@@ -210,6 +210,13 @@ Source-grep + pure-helper drive (no MainWindow instantiation).
   another dialog still refocuses the terminal. *Test:*
   `DialogPseudoModal.Ants6536MinimisedDialogDoesNotBlockTheTerminal`.
 
+- **INV-7 (ANTS-7331)** `MainWindow::eventFilter` calls
+  `shouldSuppressEventForDialog` only while
+  `dialogfocus::ShownDialogs::mayHaveDialog()` is true. That is false only
+  when no dialog is on screen: a dialog joins its list on its Show event,
+  or when the tracker is made, and leaves once hidden or deleted. *Test:*
+  `DialogPseudoModal.Ants7331ShownDialogsFollowsShowHideAndDelete`.
+
 ## How to verify pre-fix code fails
 
 ```bash

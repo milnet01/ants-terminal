@@ -292,3 +292,49 @@ TEST(DialogPseudoModal, Ants6536MinimisedDialogDoesNotBlockTheTerminal) {
     QEvent close(QEvent::Close);
     EXPECT_TRUE(dialogfocus::shouldRefocusOnDialogClose(&closing, &close));
 }
+
+// ANTS-7331 — ShownDialogs says whether a dialog may be on screen, so the
+// event filter walks the top-level widgets only then. It must never say no
+// while a dialog is shown.
+TEST(DialogPseudoModal, Ants7331ShownDialogsFollowsShowHideAndDelete) {
+    for (QWidget *w : QApplication::topLevelWidgets())
+        ASSERT_FALSE(qobject_cast<QDialog *>(w) && w->isVisible())
+            << "premise: an earlier test left a dialog on screen";
+
+    struct Forward : QObject {
+        dialogfocus::ShownDialogs *shown = nullptr;
+        bool eventFilter(QObject *o, QEvent *e) override {
+            shown->note(o, e);
+            return false;
+        }
+    };
+    dialogfocus::ShownDialogs shown;
+    Forward forward;
+    forward.shown = &shown;
+    qApp->installEventFilter(&forward);
+
+    EXPECT_FALSE(shown.mayHaveDialog()) << "no dialog has been shown";
+    auto *dlg = new QDialog;
+    dlg->show();
+    QApplication::processEvents();
+    EXPECT_TRUE(shown.mayHaveDialog()) << "a shown dialog was missed";
+    dlg->hide();
+    EXPECT_FALSE(shown.mayHaveDialog()) << "a hidden dialog still counts";
+    dlg->show();
+    QApplication::processEvents();
+    EXPECT_TRUE(shown.mayHaveDialog());
+    delete dlg;
+    EXPECT_FALSE(shown.mayHaveDialog()) << "a deleted dialog still counts";
+    qApp->removeEventFilter(&forward);
+
+    QDialog early;
+    early.show();
+    QApplication::processEvents();
+    dialogfocus::ShownDialogs late;   // made while a dialog is already up
+    EXPECT_TRUE(late.mayHaveDialog()) << "a dialog shown before the tracker was missed";
+
+    const std::string source = ants_test::slurpMainWindow();
+    EXPECT_TRUE(contains(source,
+        "m_shownDialogs.mayHaveDialog() &&\n        dialogfocus::shouldSuppressEventForDialog("))
+        << "eventFilter does not skip the dialog walk when no dialog is shown";
+}
