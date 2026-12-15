@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7940 -->
+<!-- ants-roadmap-id-high-water: ANTS=7941 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -107814,6 +107814,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: in-session-2026-12-15.
   Lanes: roadmap.
+
+- 📋 [ANTS-7941] **A tab whose shell has cd-ed into a folder is not found as that folder by the caller-cwd gate.**
+  Seen 2026-12-15 (ANTS-6633 trust-prompt check): the user opened a new tab and ran cd into a scratch git repo; /proc/<shell>/cwd showed the folder, yet caller_cwd_info for that folder returned source "NoMatch", and verify_changes refused cwd_mismatch for over two minutes while that tab was focused, naming the first project's tab as focused. So the gate's tab cwd is not the shell's live cwd after a plain cd. Find where the focused tab's cwd comes from (OSC 7, startup cwd or a cache) and make a cd reach it, or say in the refusal how to make it match.
+  **Layman:** When you change folder in a new Ants tab, Ants still thinks the tab is in its old folder, so Claude's tools refuse to run there.
+  Kind: fix.
+  Source: in-session-2026-12-15.
 
 ### Tidy-up and duplicate code (2026-12-03 review)
 
