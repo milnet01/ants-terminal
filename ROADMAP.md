@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7937 -->
+<!-- ants-roadmap-id-high-water: ANTS=7938 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -123763,6 +123763,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: self-found-2026-12-03 (ANTS-7052 baseline).
   Lanes: perf.
+
+- 💭 [ANTS-7938] **RoadmapReadSeam.Inv3Latency failed all three of its tries on a GitHub runner.**
+  CI run 49366617812 (3fab9cdcf, Release job, serial perf step), 2026-12-14: p95 65.2, 59.8 and 53.8 ms over 20 warm reads of 3700 items, against the 50 ms budget. The pushed range (ANTS-7326 to 7329, 7936) touches no roadmap read path, and the scheduled run of the same commit (49450728763) passed. First CI failure since ANTS-6715's three-try retry (2026-12-01). The ants-projects-hub-website stats server reported it by inbox mail. Options for the user: leave it while misses stay rare; or keep the 50 ms budget for local runs and move the wall-clock check off shared runners (compare ANTS-5375). The test's own message rules out a relaxed budget or a cache.
+  **Layman:** A speed test for reading the roadmap failed on GitHub's shared machines even with three tries. The code is fine; the machine was busy.
+  Kind: test.
+  Source: in-session-2026-12-15.
+  Lanes: roadmap, tests.
 
 ### Batch 1 — display, roadmap edit, spec log and shell bugs (2026-12-09)
 
