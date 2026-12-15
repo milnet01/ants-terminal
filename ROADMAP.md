@@ -106048,7 +106048,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7339] **Mask each bullet body once, store ants-v1 prose once, build the link adjacency once per call.**
+- ✅ [ANTS-7339] **Mask each bullet body once, store ants-v1 prose once, build the link adjacency once per call.**
   Review type: Codebase.
   Area: roadmap parse and links (src/roadmapparse.cpp,
   src/roadmaplinks.cpp); problem type: performance.
@@ -106068,6 +106068,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
     call and reuse for every target
   How to prove: A counter/timer on parsing a large roadmap and on linking
   many targets before and after; parse and link tests stay green.
+  127186429. A-10a-M3 shipped (205 to 175 ms per parse of this roadmap).
+  L1 and L2 left as they are: the prose copy is per call, and the link
+  graph has 561 rows.
   **Layman:** The roadmap reader repeats some text work for every item. Doing it once makes reading big roadmaps faster.
   Kind: perf.
   Source: full-review-2026-12-03.

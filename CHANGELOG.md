@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Reading a roadmap file is about 15% faster: each item is scanned for code spans once instead of twice.** (ANTS-7339)
+
 - **Restoring a project into the roadmap database from an export is faster: each kind of record is prepared once rather than once per record.** (ANTS-7338)
 
 - **Roadmap writes no longer add up the whole history table while the roadmap database is well under its history limit.** (ANTS-7337)
