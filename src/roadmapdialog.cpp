@@ -377,20 +377,52 @@ QString normaliseForMatch(const QString &in) {
 // before the substring match for current-work signals so a bullet that
 // starts with `✅ **State-dot palette**` matches a CHANGELOG line that
 // reads "State-dot palette".
-QString bulletPayload(QString body) {
+// ANTS-7341 — trims a view and copies only what it keeps.
+QString bulletPayload(QStringView body) {
     auto stripPrefix = [&](const char *needle) {
-        if (body.startsWith(QString::fromUtf8(needle))) {
-            body.remove(0, QString::fromUtf8(needle).size());
-            while (!body.isEmpty() && body.front().isSpace()) body.remove(0, 1);
+        const QString glyph = QString::fromUtf8(needle);
+        if (body.startsWith(glyph)) {
+            body = body.mid(glyph.size());
+            while (!body.isEmpty() && body.front().isSpace()) body = body.mid(1);
         }
     };
     for (size_t i = 0; i < kStatusRows; ++i) stripPrefix(kFilterRows[i].glyph);
-    if (body.startsWith(QStringLiteral("**"))) body.remove(0, 2);
-    int closeBold = body.indexOf(QStringLiteral("**"));
+    if (body.startsWith(u"**")) body = body.mid(2);
+    // Only a closing `**` starting before column 80 cuts, and one starting at
+    // column 79 ends at 80, so the first 81 characters hold every one.
+    const qsizetype closeBold = body.left(81).indexOf(u"**");
     if (closeBold > 0 && closeBold < 80) body.truncate(closeBold);
     if (body.size() > 80) body.truncate(80);
-    return body;
+    return body.toString();
 }
+
+// The current-work match. It is substring either way round, so a short
+// string ("fix", "tests") would sit inside almost every bullet or signal and
+// mark them all current. Both sides must be at least this long.
+constexpr qsizetype kMinCurrentMatchChars = 6;
+
+class CurrentMatcher {
+public:
+    explicit CurrentMatcher(const QStringList &currentWorkSignals) {
+        m_signals.reserve(currentWorkSignals.size());
+        for (const QString &s : currentWorkSignals) {
+            const QString f = normaliseForMatch(s);
+            if (f.size() >= kMinCurrentMatchChars) m_signals.append(f);
+        }
+    }
+    bool operator()(const QString &bulletBody) const {
+        if (m_signals.isEmpty()) return false;
+        const QString fHay = normaliseForMatch(bulletPayload(bulletBody));
+        if (fHay.size() < kMinCurrentMatchChars) return false;
+        for (const QString &s : m_signals) {
+            if (fHay.contains(s) || s.contains(fHay)) return true;
+        }
+        return false;
+    }
+
+private:
+    QStringList m_signals;
+};
 
 // Read CHANGELOG.md `[Unreleased]` block bullets — first 80 characters
 // of each `^- ` or `^  - ` line, no leading whitespace, no leading
@@ -692,6 +724,15 @@ RoadmapDialog::SourcePrep prepareSource(const QString &markdownText,
 }
 }  // namespace
 
+QVector<bool> RoadmapDialog::currentFlags(const QVector<BulletRecord> &bullets,
+                                          const QStringList &currentWorkSignals) {
+    const CurrentMatcher matches(currentWorkSignals);
+    QVector<bool> flags;
+    flags.reserve(bullets.size());
+    for (const BulletRecord &rec : bullets) flags.append(matches(rec.body));
+    return flags;
+}
+
 // ANTS-3764 — the parser moved to RoadmapParse (ants_core_lib). This
 // forwarder is what keeps every existing RoadmapDialog::parseBullets() call
 // site — the roadmap-query IPC verb, renderCardsHtml, the feature tests —
@@ -976,31 +1017,12 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
     const QRegularExpression idMarker(idPattern);
     const QString plainSearch =
         idSearch ? QString() : searchPredicate.trimmed();
+    const bool plainSearchHasSpace = plainSearch.contains(QLatin1Char(' '));
 
     const Theme &th = Themes::byName(themeName);
     const QString currentColor =
         ClaudeTabIndicator::color(ClaudeTabIndicator::Glyph::ToolUse).name();
     const bool wantCurrent = (filter & ShowCurrent) != 0;
-
-    // The match below is substring either way round, so a short string
-    // ("fix", "tests") would sit inside almost every bullet or signal and
-    // mark them all current. Both sides must be at least this long.
-    constexpr qsizetype kMinCurrentMatchChars = 6;
-    QStringList signalsFuzzy;
-    signalsFuzzy.reserve(currentWorkSignals.size());
-    for (const QString &s : currentWorkSignals) {
-        const QString f = normaliseForMatch(s);
-        if (f.size() >= kMinCurrentMatchChars) signalsFuzzy.append(f);
-    }
-    auto isCurrent = [&](const QString &bulletBody) {
-        if (signalsFuzzy.isEmpty()) return false;
-        const QString fHay = normaliseForMatch(bulletPayload(bulletBody));
-        if (fHay.size() < kMinCurrentMatchChars) return false;
-        for (const QString &s : signalsFuzzy) {
-            if (fHay.contains(s) || s.contains(fHay)) return true;
-        }
-        return false;
-    };
 
     // Kind emoji map — mirrors the kKinds table in the file-scope
     // anonymous namespace, but indexed by Kind value for O(1) lookup
@@ -1025,6 +1047,20 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
     const QVector<BulletRecord> allBullets =
         opts.bullets ? *opts.bullets : parseBullets(markdownText);
 
+    // ANTS-7341 — the dialog's per-record matches when they fit these records;
+    // otherwise each record is matched here. Every record a render asks about
+    // is an element of allBullets.
+    const QVector<bool> *currentOf =
+        opts.current && opts.current->size() == allBullets.size() ? opts.current : nullptr;
+    std::optional<CurrentMatcher> matcher;
+    if (!currentOf) matcher.emplace(currentWorkSignals);
+    auto isCurrent = [&](const BulletRecord &rec) {
+        if (!currentOf) return (*matcher)(rec.body);
+        const qsizetype i = &rec - allBullets.constData();
+        Q_ASSERT(i >= 0 && i < allBullets.size());
+        return currentOf->at(i);
+    };
+
     auto passesFilter = [&](const BulletRecord &rec) -> bool {
         // Status filter
         const int row = statusRowOf(rec.status);
@@ -1037,7 +1073,7 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         // bullets slip through the Current preset, which excludes ShowDone.
         const RoadmapParse::LifecycleStatus *ls = RoadmapParse::statusByGlyph(rec.status);
         const bool closedAndOff = row >= 0 && !statusOk && ls && !ls->open;
-        const bool isCur = wantCurrent && isCurrent(rec.body) && !closedAndOff;
+        const bool isCur = wantCurrent && isCurrent(rec) && !closedAndOff;
         if (!statusOk && !isCur) return false;
 
         // Kind filter
@@ -1051,10 +1087,17 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
             if (!rec.body.contains(idMarker)) return false;
         }
         if (!plainSearch.isEmpty()) {
-            QString hay = rec.id + QStringLiteral(" ") + rec.headline
-                        + QStringLiteral(" ") + rec.layman
-                        + QStringLiteral(" ") + rec.body;
-            if (!hay.contains(plainSearch, Qt::CaseInsensitive)) return false;
+            // ANTS-7341 — a match across two fields holds the space joining
+            // them, so a search with no space is looked for field by field.
+            const bool found = plainSearchHasSpace
+                ? (rec.id + QLatin1Char(' ') + rec.headline + QLatin1Char(' ')
+                   + rec.layman + QLatin1Char(' ') + rec.body)
+                      .contains(plainSearch, Qt::CaseInsensitive)
+                : rec.id.contains(plainSearch, Qt::CaseInsensitive)
+                      || rec.headline.contains(plainSearch, Qt::CaseInsensitive)
+                      || rec.layman.contains(plainSearch, Qt::CaseInsensitive)
+                      || rec.body.contains(plainSearch, Qt::CaseInsensitive);
+            if (!found) return false;
         }
         return true;
     };
@@ -1392,7 +1435,7 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         // (ANTS-1428 INV-10 — GFM bullets with a content-hash ID) go on
         // the <tr> for semantics + the INV-1 grep, AND on the cells for
         // the accent/tint Qt paints reliably (cell-level, not row-level).
-        const bool current = isCurrent(rec.body);
+        const bool current = isCurrent(rec);
         QString rowClasses;
         if (current)       rowClasses += QStringLiteral(" rm-current");
         if (rec.synthetic) rowClasses += QStringLiteral(" rm-card-synthetic");
@@ -3595,6 +3638,14 @@ void RoadmapDialog::rebuild() {
     const unsigned filter = statusMaskFromBoxes();
 
     const QStringList signals_ = collectCurrentWorkSignals();
+    // ANTS-7341 — per read and signal set, as prep is per read and order. A
+    // copy, held for the render as prep is.
+    if (!src->current || src->currentSignals != signals_) {
+        src->current = currentFlags(src->bullets, signals_);
+        src->currentSignals = signals_;
+        ++m_currentFlagBuilds;
+    }
+    const QVector<bool> current = *src->current;
     const QString predicate = m_searchBox ? m_searchBox->text() : QString();
     // ANTS-1154: refresh the shipped-date cache if CHANGELOG.md has
     // changed since the last render. Cheap stat-only check.
@@ -3611,6 +3662,7 @@ void RoadmapDialog::rebuild() {
     opts.legendFromStore = src->fromStore;
     opts.legend = src->legend;
     opts.prep = prep.get();
+    opts.current = &current;
     const QString html = renderCardsHtml(markdown, filter, signals_, m_themeName,
                                          m_sortOrder, predicate, m_kindFilter,
                                          opts);

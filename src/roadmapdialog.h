@@ -252,6 +252,12 @@ public:
         // nothing checks for it.
         const SourcePrep *prep;
 
+        // ANTS-7341 — currentFlags() over these same `bullets` and the signals
+        // the render is given, so a render looks each match up instead of
+        // working it out. Null, or a size other than the records', means
+        // "work it out"; flags from other records render wrong tints.
+        const QVector<bool> *current = nullptr;
+
         CardRenderOptions() : activePreset(Preset::Full),
                               density(Density::Cozy),
                               legendFromStore(false),
@@ -384,6 +390,7 @@ public:
     int tocFillsForTest() const noexcept { return m_tocFills; }
     int sourcePrepsForTest() const noexcept { return m_sourcePreps; }
     int shippedDateParsesForTest() const noexcept { return m_shippedDateParses; }
+    int currentFlagBuildsForTest() const noexcept { return m_currentFlagBuilds; }   // ANTS-7341
     bool recentCommitsInFlight() const noexcept { return !m_commitsProc.isNull(); }
     const QStringList &recentCommitSubjects() const noexcept {
         return m_recentCommits;
@@ -417,6 +424,13 @@ public:
     // `RoadmapDialog::BulletRecord` call site compiling unchanged; the field
     // documentation lives with the struct in roadmapparse.h.
     using BulletRecord = RoadmapParse::BulletRecord;
+
+    // ANTS-7341 — for each record, whether it matches a current-work signal,
+    // as a card's current tint does. Matching every record against every
+    // signal is most of a render's cost, so the dialog works it out once per
+    // read and signal set.
+    static QVector<bool> currentFlags(const QVector<BulletRecord> &bullets,
+                                      const QStringList &currentWorkSignals);
 
     // Pure helper: parse `markdownText` into top-level status-emoji
     // bullets. renderCardsHtml groups these by section. Result is
@@ -623,6 +637,9 @@ private:
         // incomplete here, and its deleter is fixed where it is made.
         std::shared_ptr<const SourcePrep> prep;
         SortOrder prepOrder = SortOrder::Document;
+        // ANTS-7341 — currentFlags() over `bullets` and these signals.
+        std::optional<QVector<bool>> current;
+        QStringList currentSignals;
     };
     // ANTS-7316 — [0] the live file alone, [1] with its archives. A search
     // switches between the two, so each keeps its own read.
@@ -630,6 +647,7 @@ private:
     int m_sourceReads = 0;
     int m_tocFills = 0;
     int m_sourcePreps = 0;
+    int m_currentFlagBuilds = 0;   // ANTS-7341 — currentFlags() runs
     // The source stamp and sort order the contents pane was last filled from;
     // empty = refill on the next render that shows it.
     QString m_tocFilledFrom;

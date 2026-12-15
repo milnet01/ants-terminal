@@ -18,6 +18,7 @@
 #include <QSignalBlocker>
 #include <QMetaObject>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QString>
 #include <QTemporaryDir>
 #include <QTextBrowser>
@@ -297,4 +298,88 @@ TEST(RoadmapDialogRebuildCost, CurrentWorkTintFollowsToolUse) {
         QStringLiteral("light"));
     EXPECT_TRUE(html.contains(QStringLiteral(".rm-cur{background:rgba(229,194,74,0.08);}")))
         << "the rendered tint changed";
+}
+
+// INV-9 (ANTS-7341)
+TEST(RoadmapDialogRebuildCost, CurrentMatchesWorkedOutOncePerSignalSet) {
+    Harness h;
+    ASSERT_TRUE(h.write(QStringLiteral("ROADMAP.md"), kRoadmap));
+    ASSERT_TRUE(h.write(QStringLiteral("CHANGELOG.md"),
+                        "# Changelog\n\n## [Unreleased]\n\n- Something else shipped.\n"));
+    Config cfg;
+    RoadmapDialog dlg(h.path, QStringLiteral("light"), nullptr, &cfg);
+    settle(dlg);
+    const int before = dlg.currentFlagBuildsForTest();
+    ASSERT_GE(before, 1) << "the first render matched nothing";
+    rebuild(dlg);
+    rebuild(dlg);
+    EXPECT_EQ(dlg.currentFlagBuildsForTest(), before)
+        << "a rebuild with the same read and signals matched every record again";
+
+    // A new [Unreleased] line is a new signal set: matched once more.
+    ASSERT_TRUE(h.write(QStringLiteral("CHANGELOG.md"),
+                        "# Changelog\n\n## [Unreleased]\n\n- Something else shipped.\n"
+                        "- A planned thing is in progress.\n"));
+    rebuild(dlg);
+    EXPECT_EQ(dlg.currentFlagBuildsForTest(), before + 1);
+}
+
+namespace {
+const QRegularExpression kCardRow(QStringLiteral("<tr class=\"rm-card[ \"]"));
+const QString kTinted = QStringLiteral("class=\"rm-card rm-current");
+}  // namespace
+
+// INV-10 (ANTS-7341)
+TEST(RoadmapDialogRebuildCost, RenderLooksUpTheCurrentMatches) {
+    // A prose headline: the match reads the start of a body, past any bold.
+    const QString md = QStringLiteral(
+        "# ROADMAP\n\n## Now\n\n- 📋 [ANTS-0001] Teach the dialog to wrap long headlines.\n");
+    RoadmapDialog::CardRenderOptions opts;
+    opts.bullets = RoadmapDialog::parseBullets(md);
+    ASSERT_EQ(opts.bullets->size(), 1);
+    for (const auto &rec : *opts.bullets) opts.expandedSections.insert(rec.sectionSlug);
+    const QStringList signalList{opts.bullets->first().body};
+    const unsigned filter = RoadmapDialog::ShowPlanned | RoadmapDialog::ShowCurrent;
+    const auto render = [&](const RoadmapDialog::CardRenderOptions &o) {
+        return RoadmapDialog::renderCardsHtml(md, filter, signalList, QStringLiteral("light"),
+                                              RoadmapDialog::SortOrder::Document, {}, {}, o);
+    };
+    RoadmapDialog::CardRenderOptions unaided = opts;
+    unaided.bullets.reset();
+    const QString worked = render(unaided);
+    ASSERT_TRUE(worked.contains(kTinted)) << "the fixture's card must match its signal";
+
+    const QVector<bool> flags = RoadmapDialog::currentFlags(*opts.bullets, signalList);
+    opts.current = &flags;
+    EXPECT_EQ(render(opts), worked) << "the looked-up matches render differently";
+
+    const QVector<bool> none(flags.size(), false);
+    opts.current = &none;
+    EXPECT_FALSE(render(opts).contains(kTinted)) << "the render did not use the matches given";
+
+    const QVector<bool> wrongSize(flags.size() + 1, false);
+    opts.current = &wrongSize;
+    EXPECT_EQ(render(opts), worked) << "matches for other records were used";
+}
+
+// INV-11 (ANTS-7341)
+TEST(RoadmapDialogRebuildCost, PlainSearchMatchesFieldsAndAcrossThem) {
+    const QString md = QStringLiteral(
+        "# ROADMAP\n\n## Now\n\n- 📋 [ANTS-0001] **A planned thing.**\n"
+        "  **Layman:** Plain words here.\n  Kind: fix.\n");
+    RoadmapDialog::CardRenderOptions opts;
+    opts.bullets = RoadmapDialog::parseBullets(md);
+    ASSERT_EQ(opts.bullets->size(), 1);
+    ASSERT_EQ(opts.bullets->first().layman, QStringLiteral("Plain words here"));
+    for (const auto &rec : *opts.bullets) opts.expandedSections.insert(rec.sectionSlug);
+    const auto shown = [&](const char *predicate) {
+        return RoadmapDialog::renderCardsHtml(md, RoadmapDialog::ShowPlanned, {},
+                                              QStringLiteral("light"),
+                                              RoadmapDialog::SortOrder::Document,
+                                              QString::fromUtf8(predicate), {}, opts)
+            .count(kCardRow);
+    };
+    EXPECT_EQ(shown("WORDS"), 1) << "a word in one field, any case";
+    EXPECT_EQ(shown("thing. plain"), 1) << "a match across the headline and the layman";
+    EXPECT_EQ(shown("absent"), 0);
 }

@@ -40,6 +40,20 @@ order, and the contents pane is refilled only when one of those changes.
 Observed through `sourcePrepsForTest()` and `tocFillsForTest()`; changing the
 file builds and refills once each, as the control.
 
+**INV-9 — current-work matches are worked out once per read and signal set.**
+Rebuilds with the same read and signals do not match the records again; a
+new `[Unreleased]` line does, once. Observed through
+`currentFlagBuildsForTest()`.
+
+**INV-10 — a render looks the matches up.** `renderCardsHtml` given
+`currentFlags()` renders what it renders without them; given flags saying
+"not current", it tints no card; given flags for another number of records,
+it ignores them.
+
+**INV-11 — the plain search finds a word in one field and a match across
+two.** A search without a space matches any one field, in any case; a search
+spanning the headline and the layman line still matches.
+
 ## Rationale
 
 The ANTS-5088 performance pass found these costs in the roadmap dialog.
@@ -55,3 +69,5 @@ repository and skips when git is absent.
 ## Regression history
 
 - **ANTS-5088:** the defects above. Locked by this spec.
+- **ANTS-7341:** every render matched each record against every current-work
+  signal, and the search joined four fields per record. INV-9 to INV-11.
