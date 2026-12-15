@@ -105829,7 +105829,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7332] **Read the redaction setting from m_config and move get_scrollback redaction off the GUI thread.**
+- ✅ [ANTS-7332] **Read the redaction setting from m_config and move get_scrollback redaction off the GUI thread.**
   Review type: Codebase.
   Area: mainwindow MCP providers; problem type: performance.
   Findings:
@@ -105844,6 +105844,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a test counting config.json reads per get_scrollback call
   (one before the fix, zero after) and a timer showing the GUI-thread span
   before and after.
+  2026-12-15 (session 449, 50258cea9): both shipped. get_scrollback
+  and get_last_command read the switch from m_config, which
+  onConfigFileChanged reloads after an edit. get_scrollback replies later:
+  the tab is copied on the GUI thread and scrollbackreply::build redacts,
+  trims and builds the reply, on the dispatch worker for a read of 32 Ki
+  chars or more. Measured in scratch: redaction cost about 22 ms at the
+  line cap and 0.1 ms for a 50-line read, so small reads stay inline. A
+  config.json read counter was not added; the scrape and the code show no
+  Config() in either provider.
   **Layman:** Each time Claude asks for the terminal text, the app re-reads its settings file from disk and does the heavy cleaning on the screen thread. Using the settings already in memory and moving the cleaning off that thread removes a stall.
   Kind: perf.
   Source: full-review-2026-12-03.
