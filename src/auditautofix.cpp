@@ -35,22 +35,22 @@ std::optional<Repair> planRepair(const Finding &f,
                                  const QString &absPath,
                                  const QString &fileContents,
                                  const QString &currentVersion) {
+    AuditHygiene::CodeLines lines(fileContents, absPath);
+    return planRepair(f, absPath, lines, currentVersion);
+}
+
+std::optional<Repair> planRepair(const Finding &f,
+                                 const QString &absPath,
+                                 AuditHygiene::CodeLines &lines,
+                                 const QString &currentVersion) {
     if (f.line < 1 || absPath.isEmpty()) return std::nullopt;
-    const QStringList lines = fileContents.split('\n');
-    if (f.line > lines.size()) return std::nullopt;
-    const QString &line = lines.at(f.line - 1);
+    if (f.line > lines.lineCount()) return std::nullopt;
+    const QString line = lines.lineText(f.line);
 
     // ANTS-6622 — a line that starts inside a string (a multi-line raw
     // string) or a block comment is program data, not a standalone
-    // statement or comment: editing it is not behaviour-neutral. Lex the
-    // file with that line replaced by a bare token; the token is code only
-    // when the line starts in code.
-    {
-        QStringList probe = lines;
-        probe[f.line - 1] = QStringLiteral("x");
-        if (!AuditHygiene::lineHasCode(probe.join(QLatin1Char('\n')), absPath, f.line))
-            return std::nullopt;
-    }
+    // statement or comment: editing it is not behaviour-neutral.
+    if (!lines.startsInCode(f.line)) return std::nullopt;
 
     auto make = [&](const QString &rule, const QString &fixed,
                     bool remove) -> std::optional<Repair> {
@@ -113,12 +113,21 @@ std::optional<Repair> planRepair(const Finding &f,
 }
 
 bool applyRepair(const Repair &r) {
-    if (r.file.isEmpty() || r.line < 1) return false;
+    return applyRepairs({r}).value(0, false);
+}
+
+QList<bool> applyRepairs(const QList<Repair> &repairs) {
+    QList<bool> applied(repairs.size(), false);
+    if (repairs.isEmpty()) return applied;
+    const QString file = repairs.first().file;
+    if (file.isEmpty()) return applied;
+    for (const Repair &r : repairs)
+        if (r.file != file) return applied;
 
     // ANTS-5085 — binary, as runAutoFix read the file planRepair saw. Text
     // mode dropped each \r, so every plan for a CRLF file looked stale.
-    QFile in(r.file);
-    if (!in.open(QIODevice::ReadOnly)) return false;
+    QFile in(file);
+    if (!in.open(QIODevice::ReadOnly)) return applied;
     const QString contents = QString::fromUtf8(in.readAll());
     in.close();
 
@@ -129,38 +138,46 @@ bool applyRepair(const Repair &r) {
     if (trailingNewline && !lines.isEmpty() && lines.last().isEmpty())
         lines.removeLast();
 
-    if (r.line > lines.size()) return false;
-    if (lines.at(r.line - 1) != r.original) return false;  // stale plan
+    bool changed = false;
+    for (qsizetype k = 0; k < repairs.size(); ++k) {
+        const Repair &r = repairs.at(k);
+        if (r.line < 1 || r.line > lines.size()) continue;
+        if (lines.at(r.line - 1) != r.original) continue;  // stale plan
 
-    // ANTS-1744 — refuse an ambiguous removal. The exact-text guard above
-    // can pass on a *different* line than the finding meant if an edit
-    // moved a textually-identical line into r.line's slot (e.g. a dead
-    // `#include <X>` and a still-used `#include <X>` elsewhere). When the
-    // line text isn't unique we can't tell which occurrence the finding
-    // referred to, so deleting it could drop a needed line — bail.
-    if (r.removeLine && lines.count(r.original) > 1) return false;
+        // ANTS-1744 — refuse an ambiguous removal. The exact-text guard above
+        // can pass on a *different* line than the finding meant if an edit
+        // moved a textually-identical line into r.line's slot (e.g. a dead
+        // `#include <X>` and a still-used `#include <X>` elsewhere). When the
+        // line text isn't unique we can't tell which occurrence the finding
+        // referred to, so deleting it could drop a needed line — bail.
+        if (r.removeLine && lines.count(r.original) > 1) continue;
 
-    if (r.removeLine)
-        lines.removeAt(r.line - 1);
-    else
-        lines[r.line - 1] = r.fixed;
+        if (r.removeLine)
+            lines.removeAt(r.line - 1);
+        else
+            lines[r.line - 1] = r.fixed;
+        applied[k] = true;
+        changed = true;
+    }
+    if (!changed) return applied;
 
     QString out = lines.join('\n');
     if (trailingNewline) out.append('\n');
 
-    QSaveFile sf(r.file);
-    if (!sf.open(QIODevice::WriteOnly)) return false;
+    const QList<bool> none(repairs.size(), false);
+    QSaveFile sf(file);
+    if (!sf.open(QIODevice::WriteOnly)) return none;
     // Refuse a short write rather than commit a truncated source file
     // (disk-full corruption guard). indie-review-2026-05-21.
     const QByteArray outBytes = out.toUtf8();
-    if (sf.write(outBytes) != outBytes.size()) return false;
-    if (!sf.commit()) return false;
+    if (sf.write(outBytes) != outBytes.size()) return none;
+    if (!sf.commit()) return none;
     // ANTS-2006 — QSaveFile commits via rename(2), but the new directory entry
     // isn't durable until the parent dir is fsync'd (the ANTS-1141 pattern,
     // same as auditcache/auditrunner). A crash mid-commit could otherwise lose
     // the edit while reporting success.
-    fsyncParentDir(r.file);
-    return true;
+    fsyncParentDir(file);
+    return applied;
 }
 
 bool logRepair(const QString &cacheDir, const Repair &r) {

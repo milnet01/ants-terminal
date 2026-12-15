@@ -50,3 +50,9 @@ comment/string. Safe default is true (preserve findings).
 - **AL-11 match position** (ANTS-7162) — `matchIsInCode` is true for a `new`
   in code, and false for one only in a trailing comment, in a string, or on
   a comment-only line.
+- **AL-12 one lexer pass** (ANTS-7336) — `CodeLines` answers `hasCode`,
+  `codeText` and `matchIsInCode` as the one-line functions do, for lines
+  asked in any order, and `startsInCode` matches whether the line read as
+  code with its text replaced by a bare token.
+- **AL-13 escaped newline** (ANTS-7336) — a backslash ending a line inside a
+  string leaves each line's code text the length of that line.

@@ -68,3 +68,6 @@ contract. These findings are surfaced for manual review only.
 - **INV-7 — a CRLF file is repaired and keeps its line endings.** A plan made
   from the file's bytes applies, and every other line keeps its `\r\n`
   (ANTS-5085).
+- **INV-8 — applyRepairs applies one file's repairs in one save** (ANTS-7336),
+  each checked as applyRepair would check it after the ones before it. A
+  stale one is skipped; a list naming two files applies nothing.

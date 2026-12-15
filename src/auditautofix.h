@@ -11,8 +11,11 @@
 
 #include "auditengine.h"  // Finding
 
+#include <QList>
 #include <QString>
 #include <optional>
+
+namespace AuditHygiene { class CodeLines; }
 
 namespace ants {
 namespace autofix {
@@ -48,11 +51,22 @@ std::optional<Repair> planRepair(const Finding &f,
                                  const QString &absPath,
                                  const QString &fileContents,
                                  const QString &currentVersion);
+// ANTS-7336 — the same, from `lines` built once over the file's text with
+// `absPath`, so a file's findings planned in line order lex it once.
+std::optional<Repair> planRepair(const Finding &f,
+                                 const QString &absPath,
+                                 AuditHygiene::CodeLines &lines,
+                                 const QString &currentVersion);
 
 // Apply a planned repair atomically (QSaveFile). Re-reads the file and
 // refuses (returns false) if the target line no longer equals
 // `r.original` — a plan stale against on-disk content is never applied.
 bool applyRepair(const Repair &r);
+// ANTS-7336 — applyRepair for repairs to one file, in order, with one read
+// and one save: each is checked against the lines as the ones before it
+// left them, as applyRepair would find them on disk. Returns which applied;
+// none did when the save fails or the repairs name more than one file.
+QList<bool> applyRepairs(const QList<Repair> &repairs);
 
 // Append one repair record to <cacheDir>/autofix-YYYY-MM-DD.jsonl
 // ({file,line,rule,original,fixed,timestamp}). 0600 + a header comment on

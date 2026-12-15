@@ -7,6 +7,8 @@
 #include "codewalk.h"        // ANTS-4120 — the generated-file predicate
 #include "auditfpledger.h"
 #include "audithygiene.h"
+
+#include <optional>
 #include "roadmapfoldin.h"
 #include "dialogchrome.h"
 #include "featurecoverage.h"
@@ -511,7 +513,10 @@ void AuditDialog::dropFindingsInCommentsOrStrings(CheckResult &r,
     // per hit. Only the current file is held, since findings arrive grouped
     // by file and holding every file read let memory grow with the hit count.
     // Same 2 MB cap and "treat as code" fallback as lineIsCode().
-    QString curPath, curSource;
+    // ANTS-7336 — and lexes it once while its findings come in line order:
+    // CodeLines resumes where the last one left it.
+    QString curPath;
+    std::optional<AuditHygiene::CodeLines> curLines;
     bool curReadable = false;
     QList<Finding> kept;
     for (const Finding &f : std::as_const(r.findings)) {
@@ -527,16 +532,16 @@ void AuditDialog::dropFindingsInCommentsOrStrings(CheckResult &r,
             QFile file(abs);
             curReadable = file.open(QIODevice::ReadOnly)
                        && file.size() <= 2LL * 1024 * 1024;
-            curSource = curReadable ? QString::fromUtf8(file.readAll()) : QString();
+            if (curReadable) curLines.emplace(QString::fromUtf8(file.readAll()), abs);
+            else curLines.reset();
         }
         // ANTS-7162 — a code-construct check also asks where on the line
         // the match sits, so one in a trailing comment or a string drops.
         const bool inCode = !curReadable
             || (check.matchInCodeOnly && check.grepRegex.isValid()
                 && !check.grepRegex.pattern().isEmpty()
-                    ? AuditHygiene::matchIsInCode(curSource, abs, f.line,
-                                                  check.grepRegex)
-                    : AuditHygiene::lineHasCode(curSource, abs, f.line));
+                    ? curLines->matchIsInCode(f.line, check.grepRegex)
+                    : curLines->hasCode(f.line));
         if (inCode) kept.append(f);
     }
     r.findings = std::move(kept);
@@ -1871,10 +1876,8 @@ void AuditDialog::saveBaseline() {
 void AuditDialog::runAutoFix() {
     if (m_completedResults.isEmpty()) return;
 
-    QHash<QString, QString> contents;   // absPath -> original file text
-    QList<ants::autofix::Repair> repairs;
-    // ANTS-5083 — planRepair needs a real line; no repairable file is this big.
-    constexpr qint64 kMaxAutoFixFileBytes = 4 * 1024 * 1024;
+    struct Candidate { QString abs; Finding f; };
+    QList<Candidate> candidates;
     for (const CheckResult &r : std::as_const(m_completedResults)) {
         for (const Finding &f : r.findings) {
             // ANTS-5083 — ask now, not the flag cached when the run parsed the
@@ -1882,22 +1885,34 @@ void AuditDialog::runAutoFix() {
             if (isSuppressed(f)) continue;
             if (f.line < 1) continue;  // planRepair rejects it; don't read the file
             const QString abs = resolveProjectPath(f.file);
-            if (abs.isEmpty()) continue;
-            if (!contents.contains(abs)) {
-                if (QFileInfo(abs).size() > kMaxAutoFixFileBytes) {
-                    contents.insert(abs, QString());
-                    continue;
-                }
-                QFile in(abs);
-                contents.insert(abs, in.open(QIODevice::ReadOnly)
-                    ? QString::fromUtf8(in.readAll()) : QString());
-            }
-            const QString &body = contents.value(abs);
-            if (body.isEmpty()) continue;
-            auto rep = ants::autofix::planRepair(
-                f, abs, body, QStringLiteral(ANTS_VERSION));
-            if (rep) repairs.append(*rep);
+            if (!abs.isEmpty()) candidates.append({abs, f});
         }
+    }
+    // ANTS-7336 — by file, then line, so one CodeLines lexes each file once.
+    std::stable_sort(candidates.begin(), candidates.end(),
+                     [](const Candidate &a, const Candidate &b) {
+                         return a.abs != b.abs ? a.abs < b.abs : a.f.line < b.f.line;
+                     });
+
+    QList<ants::autofix::Repair> repairs;
+    // ANTS-5083 — planRepair needs a real line; no repairable file is this big.
+    constexpr qint64 kMaxAutoFixFileBytes = 4 * 1024 * 1024;
+    QString curAbs;
+    std::optional<AuditHygiene::CodeLines> lines;
+    for (const Candidate &c : std::as_const(candidates)) {
+        if (c.abs != curAbs) {
+            curAbs = c.abs;
+            lines.reset();
+            QFile in(c.abs);
+            if (QFileInfo(c.abs).size() <= kMaxAutoFixFileBytes && in.open(QIODevice::ReadOnly)) {
+                const QString body = QString::fromUtf8(in.readAll());
+                if (!body.isEmpty()) lines.emplace(body, c.abs);
+            }
+        }
+        if (!lines) continue;
+        if (auto rep = ants::autofix::planRepair(c.f, c.abs, *lines,
+                                                 QStringLiteral(ANTS_VERSION)))
+            repairs.append(*rep);
     }
 
     // High-line-first within a file so a removal doesn't invalidate the
@@ -1911,11 +1926,18 @@ void AuditDialog::runAutoFix() {
     const QString cacheDir = AuditCache::cacheDir(
         QFileInfo(m_projectPath).canonicalFilePath());
     int applied = 0;
-    for (const ants::autofix::Repair &rep : std::as_const(repairs)) {
-        if (ants::autofix::applyRepair(rep)) {
-            ants::autofix::logRepair(cacheDir, rep);
+    // ANTS-7336 — each file's repairs in one read and one save.
+    for (qsizetype a = 0; a < repairs.size();) {
+        qsizetype b = a;
+        while (b < repairs.size() && repairs.at(b).file == repairs.at(a).file) ++b;
+        const QList<ants::autofix::Repair> forFile = repairs.mid(a, b - a);
+        const QList<bool> done = ants::autofix::applyRepairs(forFile);
+        for (qsizetype k = 0; k < forFile.size(); ++k) {
+            if (!done.value(k)) continue;
+            ants::autofix::logRepair(cacheDir, forFile.at(k));
             ++applied;
         }
+        a = b;
     }
 
     if (m_statusLabel) {

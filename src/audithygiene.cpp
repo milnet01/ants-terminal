@@ -248,21 +248,15 @@ enum class Lex {
 // its IP/secret/TODO finding survived. Pick the lexer by file extension.
 enum class Syntax { CStyle, Hash, Lua };
 
-// ANTS-7162 — the lexer lineHasCode and codeTextOfLine share. It walks
-// `source` to the end of `line` and calls visit(i, c, n, inCode, staysCode,
-// syntax) for each character it steps on in that line: `inCode` is the
-// state before the character, `staysCode` the state once it is consumed. A
-// token of several characters (`//`, a triple quote) is reported once, at
-// its first character.
-template <typename Visit>
-void walkLine(const QString &source, const QString &path, int line, Visit visit) {
-    Lex state = Lex::Code;
-    int curLine = 1;
-    QChar stringQuote;
-    QString rawTerminator;  // ")" + d-char-seq + "\"" for Lex::RawString
-    Syntax syntax = Syntax::CStyle;
-    bool pyTriple = false;
-    {
+// ANTS-7162 — the lexer CodeLines asks. advance(line, visit) walks on from
+// where it stopped to the end of `line` and calls visit(i, c, n, inCode,
+// staysCode, syntax) for each character it steps on in that line: `inCode`
+// is the state before the character, `staysCode` the state once it is
+// consumed. A token of several characters (`//`, a triple quote) is
+// reported once, at its first character. ANTS-7336 — it keeps its place, so
+// lines asked in order cost one pass over the file in all.
+struct Walker {
+    Walker(const QString &source, const QString &path) : source(source) {
         const QString p = path.toLower();
         auto ext = [&p](const char *e) { return p.endsWith(QLatin1String(e)); };
         if (ext(".py") || ext(".pyw")) { syntax = Syntax::Hash; pyTriple = true; }
@@ -277,177 +271,241 @@ void walkLine(const QString &source, const QString &path, int line, Visit visit)
             syntax = Syntax::Lua;
     }
 
-    for (int i = 0; i < source.size(); ++i) {
-        const QChar c = source[i];
-        const QChar n = (i + 1 < source.size()) ? source[i + 1] : QChar();
-        if (curLine > line) break;
+    template <typename Visit>
+    void advance(int line, Visit visit) {
+        for (; i < source.size(); ++i) {
+            const QChar c = source[i];
+            const QChar n = (i + 1 < source.size()) ? source[i + 1] : QChar();
+            if (curLine > line) break;
 
-        if (c == '\n') {
-            if (state == Lex::LineComment) state = Lex::Code;
-            ++curLine;
-            continue;
-        }
+            if (c == '\n') {
+                if (state == Lex::LineComment) state = Lex::Code;
+                ++curLine;
+                continue;
+            }
 
-        const int at = i;
-        const bool inCode = state == Lex::Code;
-        switch (state) {
-        case Lex::Code:
-            if (syntax == Syntax::Hash) {
-                if (c == '#') { state = Lex::LineComment; }
-                else if (pyTriple && (c == '"' || c == '\'') &&
-                         i + 2 < source.size() &&
-                         source[i + 1] == c && source[i + 2] == c) {
-                    stringQuote = c; state = Lex::TripleString; i += 2;  // consume the triple
+            const int at = i;
+            const bool inCode = state == Lex::Code;
+            switch (state) {
+            case Lex::Code:
+                if (syntax == Syntax::Hash) {
+                    if (c == '#') { state = Lex::LineComment; }
+                    else if (pyTriple && (c == '"' || c == '\'') &&
+                             i + 2 < source.size() &&
+                             source[i + 1] == c && source[i + 2] == c) {
+                        stringQuote = c; state = Lex::TripleString; i += 2;  // consume the triple
+                    }
+                    else if (c == '"' || c == '\'') { state = Lex::String; stringQuote = c; }
+                    break;
+                }
+                if (syntax == Syntax::Lua) {
+                    // -- line comment, --[[ ]] block comment, [[ ]] long string.
+                    // Level-0 brackets only; leveled [==[ ]==] forms are rare and
+                    // fall through as code (conservative — preserves findings).
+                    if (c == '-' && n == '-') {
+                        if (i + 3 < source.size() && source[i + 2] == QLatin1Char('[') &&
+                            source[i + 3] == QLatin1Char('[')) {
+                            rawTerminator = QStringLiteral("]]"); state = Lex::LongBracket; i += 3;
+                        } else { state = Lex::LineComment; ++i; }
+                    }
+                    else if (c == '[' && n == '[') {
+                        rawTerminator = QStringLiteral("]]"); state = Lex::LongBracket; ++i;
+                    }
+                    else if (c == '"' || c == '\'') { state = Lex::String; stringQuote = c; }
+                    break;
+                }
+                if (c == '/' && n == '/') { state = Lex::LineComment; ++i; }
+                else if (c == '/' && n == '*') { state = Lex::BlockComment; ++i; }
+                else if (c == '"' && i > 0 && source[i - 1] == QLatin1Char('R') &&
+                         isRawStringPrefix(source, i - 1)) {
+                    // ANTS-1759 — C++ raw string R"delim( ... )delim". Capture
+                    // the d-char-seq (up to '(', ≤16 chars, no ()\"/ws) so an
+                    // embedded //, " or \ inside the literal can't desync the
+                    // scanner for the rest of the file. Fall back to a normal
+                    // string if no valid delimiter terminates in '(' — covers
+                    // e.g. Python's R"foo" (no paren-delimited form).
+                    QString delim;
+                    int j = i + 1;
+                    bool isRaw = false;
+                    for (; j < source.size() && delim.size() <= 16; ++j) {
+                        const QChar d = source[j];
+                        if (d == QLatin1Char('(')) { isRaw = true; break; }
+                        if (d == QLatin1Char(')') || d == QLatin1Char('\\') ||
+                            d == QLatin1Char('"') || d.isSpace()) break;
+                        delim += d;
+                    }
+                    if (isRaw) {
+                        rawTerminator = QLatin1Char(')') + delim + QLatin1Char('"');
+                        state = Lex::RawString;
+                        i = j;  // resume after '(' (loop does ++i)
+                    } else {
+                        state = Lex::String; stringQuote = c;
+                    }
                 }
                 else if (c == '"' || c == '\'') { state = Lex::String; stringQuote = c; }
                 break;
-            }
-            if (syntax == Syntax::Lua) {
-                // -- line comment, --[[ ]] block comment, [[ ]] long string.
-                // Level-0 brackets only; leveled [==[ ]==] forms are rare and
-                // fall through as code (conservative — preserves findings).
-                if (c == '-' && n == '-') {
-                    if (i + 3 < source.size() && source[i + 2] == QLatin1Char('[') &&
-                        source[i + 3] == QLatin1Char('[')) {
-                        rawTerminator = QStringLiteral("]]"); state = Lex::LongBracket; i += 3;
-                    } else { state = Lex::LineComment; ++i; }
-                }
-                else if (c == '[' && n == '[') {
-                    rawTerminator = QStringLiteral("]]"); state = Lex::LongBracket; ++i;
-                }
-                else if (c == '"' || c == '\'') { state = Lex::String; stringQuote = c; }
+            case Lex::LineComment:  // line comment — terminated only by newline (handled above)
                 break;
-            }
-            if (c == '/' && n == '/') { state = Lex::LineComment; ++i; }
-            else if (c == '/' && n == '*') { state = Lex::BlockComment; ++i; }
-            else if (c == '"' && i > 0 && source[i - 1] == QLatin1Char('R') &&
-                     isRawStringPrefix(source, i - 1)) {
-                // ANTS-1759 — C++ raw string R"delim( ... )delim". Capture
-                // the d-char-seq (up to '(', ≤16 chars, no ()\"/ws) so an
-                // embedded //, " or \ inside the literal can't desync the
-                // scanner for the rest of the file. Fall back to a normal
-                // string if no valid delimiter terminates in '(' — covers
-                // e.g. Python's R"foo" (no paren-delimited form).
-                QString delim;
-                int j = i + 1;
-                bool isRaw = false;
-                for (; j < source.size() && delim.size() <= 16; ++j) {
-                    const QChar d = source[j];
-                    if (d == QLatin1Char('(')) { isRaw = true; break; }
-                    if (d == QLatin1Char(')') || d == QLatin1Char('\\') ||
-                        d == QLatin1Char('"') || d.isSpace()) break;
-                    delim += d;
+            case Lex::BlockComment:
+                if (c == '*' && n == '/') { state = Lex::Code; ++i; }
+                break;
+            case Lex::String:
+                if (c == '\\') { ++i; }  // skip escape
+                else if (c == stringQuote) state = Lex::Code;
+                break;
+            case Lex::RawString:  // C++ raw string — ends only at )delim" (no escapes)
+                if (c == QLatin1Char(')') &&
+                    source.mid(i, rawTerminator.size()) == rawTerminator) {
+                    i += rawTerminator.size() - 1;  // loop does ++i
+                    state = Lex::Code;
                 }
-                if (isRaw) {
-                    rawTerminator = QLatin1Char(')') + delim + QLatin1Char('"');
-                    state = Lex::RawString;
-                    i = j;  // resume after '(' (loop does ++i)
-                } else {
-                    state = Lex::String; stringQuote = c;
+                break;
+            case Lex::TripleString:  // ANTS-1270 — Python triple-quoted string (""" or ''')
+                if (c == stringQuote && i + 2 < source.size() &&
+                    source[i + 1] == stringQuote && source[i + 2] == stringQuote) {
+                    i += 2;  // consume the closing triple (loop does ++i)
+                    state = Lex::Code;
                 }
+                break;
+            case Lex::LongBracket:  // ANTS-1270 — Lua long bracket (string / --[[ comment ]]), L0
+                if (c == QLatin1Char(']') && n == QLatin1Char(']')) {
+                    ++i;  // consume the second ']' (loop does ++i)
+                    state = Lex::Code;
+                }
+                break;
+            default: break;  // every state set above has its case
             }
-            else if (c == '"' || c == '\'') { state = Lex::String; stringQuote = c; }
-            break;
-        case Lex::LineComment:  // line comment — terminated only by newline (handled above)
-            break;
-        case Lex::BlockComment:
-            if (c == '*' && n == '/') { state = Lex::Code; ++i; }
-            break;
-        case Lex::String:
-            if (c == '\\') { ++i; }  // skip escape
-            else if (c == stringQuote) state = Lex::Code;
-            break;
-        case Lex::RawString:  // C++ raw string — ends only at )delim" (no escapes)
-            if (c == QLatin1Char(')') &&
-                source.mid(i, rawTerminator.size()) == rawTerminator) {
-                i += rawTerminator.size() - 1;  // loop does ++i
-                state = Lex::Code;
-            }
-            break;
-        case Lex::TripleString:  // ANTS-1270 — Python triple-quoted string (""" or ''')
-            if (c == stringQuote && i + 2 < source.size() &&
-                source[i + 1] == stringQuote && source[i + 2] == stringQuote) {
-                i += 2;  // consume the closing triple (loop does ++i)
-                state = Lex::Code;
-            }
-            break;
-        case Lex::LongBracket:  // ANTS-1270 — Lua long bracket (string / --[[ comment ]]), L0
-            if (c == QLatin1Char(']') && n == QLatin1Char(']')) {
-                ++i;  // consume the second ']' (loop does ++i)
-                state = Lex::Code;
-            }
-            break;
-        default: break;  // every state set above has its case
+            if (curLine == line) visit(at, c, n, inCode, state == Lex::Code, syntax);
         }
-        if (curLine == line) visit(at, c, n, inCode, state == Lex::Code, syntax);
     }
+
+    const QString source;   // implicitly shared with the caller's copy
+    Lex state = Lex::Code;
+    int curLine = 1;
+    int i = 0;
+    QChar stringQuote;
+    QString rawTerminator;  // ")" + d-char-seq + "\"" for Lex::RawString
+    Syntax syntax = Syntax::CStyle;
+    bool pyTriple = false;
+};
+
+// A line counts as "code" only if there's a real identifier/operator
+// character outside strings and comments. Structural punctuation alone
+// (whitespace, argument-list glue like `,;(){}[]`, and the string-delimiter
+// characters themselves) doesn't count — that catches continuation lines
+// like
+//   "system(), popen()…", "Security",
+// which are pure string-literal data inside a multi-line call, and
+// shouldn't trigger security regex matches. Escape chars (`\`) also don't
+// count as code on their own. `inCode` is the state BEFORE the lexer moves
+// it, so an opening quote is still seen as code; that is why the quote
+// characters are excluded here.
+bool countsAsCode(QChar c, QChar n, bool inCode, Syntax syntax) {
+    return inCode && !c.isSpace() &&
+        c != ',' && c != ';' &&
+        c != '(' && c != ')' &&
+        c != '{' && c != '}' &&
+        c != '[' && c != ']' &&
+        c != '"' && c != '\'' && c != '\\' &&
+        // ANTS-1270 / ANTS-2230 — a bare comment-introducer must not
+        // read as code, else an otherwise-comment-only line is kept as
+        // code (a finding inside it survives dropFindingsInComments...).
+        // '#' for Hash, '-' for Lua's '--', and the C-style '/' when it
+        // opens '//' or '/*' (a division '/ ' keeps reading as code).
+        !(syntax == Syntax::Hash && c == '#') &&
+        !(syntax == Syntax::Lua && c == '-') &&
+        !(syntax == Syntax::CStyle && c == '/' &&
+          (n == QLatin1Char('/') || n == QLatin1Char('*')));
 }
 
 }  // namespace
+
+struct CodeLines::Lexer : Walker {
+    using Walker::Walker;
+};
+
+CodeLines::CodeLines(const QString &source, const QString &path)
+    : m_source(source), m_path(path) {
+    m_lineStarts.append(0);
+    for (qsizetype k = m_source.indexOf(QLatin1Char('\n')); k >= 0;
+         k = m_source.indexOf(QLatin1Char('\n'), k + 1))
+        m_lineStarts.append(k + 1);
+}
+
+CodeLines::~CodeLines() = default;
+
+int CodeLines::lineCount() const { return int(m_lineStarts.size()); }
+
+QString CodeLines::lineText(int line) const {
+    if (line < 1 || line > lineCount()) return {};
+    const qsizetype start = m_lineStarts.at(line - 1);
+    const qsizetype end = line < lineCount() ? m_lineStarts.at(line) - 1 : m_source.size();
+    return m_source.mid(start, end - start);
+}
+
+void CodeLines::lex(int line) {
+    if (line == m_line) return;
+    if (!m_lexer || line <= m_walkedThrough) {
+        m_lexer = std::make_unique<Lexer>(m_source, m_path);
+        m_walkedThrough = 0;
+    }
+    if (m_walkedThrough < line - 1)
+        m_lexer->advance(line - 1, [](int, QChar, QChar, bool, bool, Syntax) {});
+    // The walker counts a newline it steps on, so one an escape swallows
+    // leaves it a line behind; such a line does not start in code.
+    m_startsInCode = m_lexer->curLine == line && m_lexer->state == Lex::Code;
+    const qsizetype start = m_lineStarts.at(line - 1);
+    m_codeText = QString(lineText(line).size(), QLatin1Char(' '));
+    m_hasCode = false;
+    m_lexer->advance(line, [&](int i, QChar c, QChar n, bool inCode, bool staysCode,
+                               Syntax syntax) {
+        if (countsAsCode(c, n, inCode, syntax)) m_hasCode = true;
+        // A line behind, the walker steps on the next line's characters.
+        const qsizetype at = i - start;
+        if (inCode && staysCode && at >= 0 && at < m_codeText.size()) m_codeText[at] = c;
+    });
+    m_walkedThrough = line;
+    m_line = line;
+}
+
+bool CodeLines::hasCode(int line) {
+    // ANTS-2210 — line <= 0 is treated as code, preserving the finding.
+    if (line <= 0) return true;
+    if (line > lineCount()) return false;
+    lex(line);
+    return m_hasCode;
+}
+
+QString CodeLines::codeText(int line) {
+    if (line <= 0 || line > lineCount()) return {};
+    lex(line);
+    return m_codeText;
+}
+
+bool CodeLines::matchIsInCode(int line, const QRegularExpression &re) {
+    return hasCode(line) && re.match(codeText(line)).hasMatch();
+}
+
+bool CodeLines::startsInCode(int line) {
+    if (line < 1 || line > lineCount()) return false;
+    lex(line);
+    return m_startsInCode;
+}
 
 bool lineHasCode(const QString &source, const QString &path, int line) {
     // ANTS-2210 — moved verbatim from AuditDialog::lineIsCode (ANTS-1270 /
     // ANTS-1759) so the lexer is a pure, test-linkable surface. The GUI
     // method now reads + size-caps the file and forwards `source` here.
-    if (line <= 0) return true;
-    bool hasCodeOnLine = false;
-    walkLine(source, path, line, [&](int, QChar c, QChar n, bool inCode, bool,
-                                     Syntax syntax) {
-        // A line counts as "code" only if there's a real identifier/
-        // operator character outside strings and comments. Structural
-        // punctuation alone (whitespace, argument-list glue like
-        // `,;(){}[]`, and the string-delimiter characters themselves)
-        // doesn't count — that catches continuation lines like
-        //   "system(), popen()…", "Security",
-        // which are pure string-literal data inside a multi-line call,
-        // and shouldn't trigger security regex matches. Escape chars
-        // (`\`) also don't count as code on their own.
-        // `inCode` is the state BEFORE the lexer moves it, so an
-        // opening quote is still seen as code; that is why the quote
-        // characters are excluded here.
-        if (inCode && !c.isSpace() &&
-            c != ',' && c != ';' &&
-            c != '(' && c != ')' &&
-            c != '{' && c != '}' &&
-            c != '[' && c != ']' &&
-            c != '"' && c != '\'' && c != '\\' &&
-            // ANTS-1270 / ANTS-2230 — a bare comment-introducer must not
-            // read as code, else an otherwise-comment-only line is kept as
-            // code (a finding inside it survives dropFindingsInComments...).
-            // '#' for Hash, '-' for Lua's '--', and the C-style '/' when it
-            // opens '//' or '/*' (a division '/ ' keeps reading as code).
-            !(syntax == Syntax::Hash && c == '#') &&
-            !(syntax == Syntax::Lua && c == '-') &&
-            !(syntax == Syntax::CStyle && c == '/' &&
-              (n == QLatin1Char('/') || n == QLatin1Char('*')))) {
-            hasCodeOnLine = true;
-        }
-    });
-    return hasCodeOnLine;
+    return CodeLines(source, path).hasCode(line);
 }
 
 QString codeTextOfLine(const QString &source, const QString &path, int line) {
-    if (line <= 0) return {};
-    qsizetype start = 0;
-    for (int l = 1; l < line; ++l) {
-        start = source.indexOf(QLatin1Char('\n'), start);
-        if (start < 0) return {};
-        ++start;
-    }
-    qsizetype end = source.indexOf(QLatin1Char('\n'), start);
-    if (end < 0) end = source.size();
-    QString out(end - start, QLatin1Char(' '));
-    walkLine(source, path, line, [&](int i, QChar c, QChar, bool inCode,
-                                     bool staysCode, Syntax) {
-        if (inCode && staysCode) out[i - start] = c;
-    });
-    return out;
+    return CodeLines(source, path).codeText(line);
 }
 
 bool matchIsInCode(const QString &source, const QString &path, int line,
                    const QRegularExpression &re) {
-    return lineHasCode(source, path, line)
-        && re.match(codeTextOfLine(source, path, line)).hasMatch();
+    return CodeLines(source, path).matchIsInCode(line, re);
 }
 
 } // namespace AuditHygiene

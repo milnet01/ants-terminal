@@ -9,8 +9,11 @@
 
 #include <QRegularExpression>
 #include <QString>
+#include <QStringList>
 
 #include <gtest/gtest.h>
+
+#include <string>
 
 using AuditHygiene::lineHasCode;
 
@@ -137,4 +140,56 @@ TEST(AuditLineLexer, MatchIsInCodeJudgesThePosition) {
     EXPECT_FALSE(matchIsInCode(cpp, "a.cpp", 2, re));
     EXPECT_FALSE(matchIsInCode(cpp, "a.cpp", 3, re));
     EXPECT_FALSE(matchIsInCode(cpp, "a.cpp", 4, re));
+}
+
+// ANTS-7336 — CodeLines answers as the one-line functions do, whatever order
+// the lines are asked in, and says whether a line starts in code as
+// planRepair's old probe did (the line replaced by a bare token).
+TEST(AuditLineLexer, Ants7336CodeLinesMatchesTheFunctionsInAnyOrder) {
+    struct Case { const char *path; QString src; };
+    const Case cases[] = {
+        {"a.cpp", QStringLiteral("int a; // note\n/* block\n still */ int b;\n"
+                                 "const char *p = R\"x(a//b\"c\n)x\"; int c;\n"
+                                 "auto s = \"q // not\"; x = a / b;\n\n// tail")},
+        {"b.py", QStringLiteral("x = 1  # c\n\"\"\"doc\nstill doc\n\"\"\"\ny = '#'\n")},
+        {"c.lua", QStringLiteral("local a = 1 -- c\n--[[ block\nin ]] b = [[ long\nstr ]]\n")},
+        {"d.sh", QStringLiteral("echo hi # c\n# only\nx=\"#\"")},
+    };
+    for (const Case &c : cases) {
+        const QString path = QString::fromLatin1(c.path);
+        const QStringList lines = c.src.split(QLatin1Char('\n'));
+        const int n = int(lines.size());
+        auto probe = [&](int l) {
+            QStringList p = lines;
+            p[l - 1] = QStringLiteral("x");
+            return AuditHygiene::lineHasCode(p.join(QLatin1Char('\n')), path, l);
+        };
+        for (bool backwards : {false, true}) {
+            AuditHygiene::CodeLines cl(c.src, path);
+            EXPECT_EQ(cl.lineCount(), n) << c.path;
+            for (int k = 0; k <= n + 1; ++k) {
+                const int l = backwards ? n + 1 - k : k;
+                const std::string at = std::string(c.path) + ":" + std::to_string(l)
+                                     + (backwards ? " backwards" : "");
+                EXPECT_EQ(cl.hasCode(l), AuditHygiene::lineHasCode(c.src, path, l)) << at;
+                EXPECT_EQ(cl.codeText(l), AuditHygiene::codeTextOfLine(c.src, path, l)) << at;
+                if (l >= 1 && l <= n) {
+                    EXPECT_EQ(cl.startsInCode(l), probe(l)) << at;
+                    EXPECT_EQ(cl.lineText(l), lines.at(l - 1)) << at;
+                }
+            }
+        }
+    }
+}
+
+// ANTS-7336 — a backslash before a newline inside a string leaves the lexer
+// a line behind; the code text of a short line then stays its own length
+// rather than taking the next, longer line's characters past its end.
+TEST(AuditLineLexer, Ants7336EscapedNewlineKeepsTheCodeTextInsideItsLine) {
+    const QString src = QStringLiteral(
+        "s = \"a\\\nb\";\nint y = 1; int z = 2; int w = 3; int v = 4;\n");
+    const QStringList lines = src.split(QLatin1Char('\n'));
+    for (int l = 1; l <= int(lines.size()); ++l)
+        EXPECT_EQ(AuditHygiene::codeTextOfLine(src, QStringLiteral("e.cpp"), l).size(),
+                  lines.at(l - 1).size()) << "line " << l;
 }

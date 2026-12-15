@@ -10,6 +10,7 @@
 #include <QByteArray>
 #include <QDir>
 #include <QFile>
+#include <QList>
 #include <QString>
 #include <QTemporaryDir>
 
@@ -232,4 +233,30 @@ TEST(AuditAutofix, Inv7CrlfFileRepairedKeepsEndings) {
         << "the plan made from the file's bytes was refused as stale";
     EXPECT_EQ(readFile(p),
               QStringLiteral("void f(int a) {\r\n    return;\r\n}\r\n"));
+}
+
+// ANTS-7336 — applyRepairs applies one file's repairs as applyRepair would
+// one after another, with one save: high line first, a stale one skipped,
+// and a list naming two files refused whole.
+TEST(AuditAutofix, Ants7336OneFileRepairsInOneSave) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString body = QStringLiteral(
+        "int a;\n//word\nint b;\nint c;\n    Q_UNUSED(x);\nint d;\n");
+    const QString p = writeTmp(dir, QStringLiteral("x.cpp"), body);
+    auto plan = [&](const QString &id, const QString &msg, int line) {
+        return ants::autofix::planRepair(mk(id, msg, line), p, body, kVer);
+    };
+    const auto unused = plan(QStringLiteral("x"), QStringLiteral("dead Q_UNUSED"), 5);
+    const auto comment = plan(QStringLiteral("x"), QStringLiteral("comment style"), 2);
+    ASSERT_TRUE(unused && comment);
+    ants::autofix::Repair stale = *comment;
+    stale.line = 3;   // "int b;" is not what was planned
+    const QList<bool> done = ants::autofix::applyRepairs({*unused, stale, *comment});
+    EXPECT_EQ(done, (QList<bool>{true, false, true}));
+    EXPECT_EQ(readFile(p), QStringLiteral("int a;\n// word\nint b;\nint c;\nint d;\n"));
+
+    ants::autofix::Repair other = *comment;
+    other.file = writeTmp(dir, QStringLiteral("y.cpp"), body);
+    EXPECT_EQ(ants::autofix::applyRepairs({*comment, other}), (QList<bool>{false, false}));
 }

@@ -14,9 +14,12 @@
 
 #pragma once
 
+#include <QList>
 #include <QRegularExpression>
 #include <QString>
 #include <QStringList>
+
+#include <memory>
 
 namespace AuditHygiene {
 
@@ -74,5 +77,40 @@ QString codeTextOfLine(const QString &source, const QString &path, int line);
 // in a trailing comment or a string literal does not count.
 bool matchIsInCode(const QString &source, const QString &path, int line,
                    const QRegularExpression &re);
+
+// ANTS-7336 — the three questions above for many lines of one file, lexing
+// it once: the lexer resumes where the last line asked left it, so lines
+// asked in order cost one pass in all, and an earlier line restarts it. The
+// functions above each build one for a single line.
+class CodeLines {
+public:
+    CodeLines(const QString &source, const QString &path);
+    ~CodeLines();
+    CodeLines(const CodeLines &) = delete;
+    CodeLines &operator=(const CodeLines &) = delete;
+
+    int lineCount() const;
+    QString lineText(int line) const;   // without its newline; empty past the end
+    bool hasCode(int line);             // lineHasCode
+    QString codeText(int line);         // codeTextOfLine
+    bool matchIsInCode(int line, const QRegularExpression &re);
+    // ANTS-6622 — whether the lexer is in code where `line` begins, rather
+    // than inside a string or block comment that an earlier line opened.
+    bool startsInCode(int line);
+
+private:
+    struct Lexer;
+    void lex(int line);
+
+    QString m_source;
+    QString m_path;
+    QList<qsizetype> m_lineStarts;
+    std::unique_ptr<Lexer> m_lexer;
+    int m_walkedThrough = 0;   // the last line the lexer has stepped past
+    int m_line = 0;            // the line the fields below describe
+    bool m_hasCode = false;
+    bool m_startsInCode = false;
+    QString m_codeText;
+};
 
 } // namespace AuditHygiene
