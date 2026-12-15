@@ -105857,7 +105857,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7333] **Make session restore read only a small header at launch and save once per tab-colour batch.**
+- ✅ [ANTS-7333] **Make session restore read only a small header at launch and save once per tab-colour batch.**
   Review type: Codebase.
   Area: mainwindow sessions/tab colours; problem type: performance.
   Findings:
@@ -105871,6 +105871,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a timer around restore with N saved tabs and a count of
   config.json writes for the colour command: before the fix N full unpacks
   and up to 2N writes, after the fix header reads only and one write.
+  2026-12-15: A-04b-L2 shipped in a3994ef05. Give Each Tab a Different Colour now writes config.json once (Config::setTabColors); a single manual pick writes once instead of twice.
+  A-04b-M2 left as it is: a header or sidecar is a session file-format change, and the ANTS-5225 spec, section 3, records the user's 2026-11-26 choice of no format change (about 35 ms per 50000-line tab). The user's session files are small today (27 files, 220 KB in all). Reopen only if the user changes that choice.
   **Layman:** Restoring tabs after a relaunch reads and unpacks every saved scrollback file, even for tabs you never open. Reading just a small header, and saving the colour settings once, makes startup and shutdown quicker.
   Kind: perf.
   Source: full-review-2026-12-03.
