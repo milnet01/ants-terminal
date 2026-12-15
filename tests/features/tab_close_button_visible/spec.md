@@ -58,7 +58,8 @@ assert the glyph *renders*, which a grep cannot.
 
 - **INV-1** — every tab carries our themed close button: `tabButton(i,
   closeSide)` is a `QToolButton` with objectName `antsTabClose` and a
-  non-empty accessible name.
+  non-empty accessible name. Every button shares one icon, and
+  re-applying the same colours restyles none of them (ANTS-7334).
 - **INV-2** — the × renders. Rendering the bar with the glyph coloured to
   match the dark fill (invisible) vs. white yields strictly more white
   pixels when white — i.e. the glyph contributes visible pixels. (Diff

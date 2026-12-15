@@ -43,6 +43,12 @@ TEST(GlobalShortcutsPortal, Main) {
         fail("MainWindow creates GlobalShortcutsPortal without "
              "GlobalShortcutsPortal::isAvailable() gate");
     }
+    // ANTS-7334 — and bindShortcut does not ask it again: it blocks on D-Bus.
+    const std::string bind = ants_test::stripComments(
+        ants_test::slurpFunctionBody(impl, "void GlobalShortcutsPortal::bindShortcut("));
+    if (bind.empty()) fail("bindShortcut body not found");
+    if (bind.find("isAvailable(") != std::string::npos)
+        fail("bindShortcut repeats the blocking isAvailable() check");
 
     // (2) Canonical D-Bus identifiers must appear verbatim in the impl
     //     (typoed service name = silent no-op; portal spec is load-bearing).

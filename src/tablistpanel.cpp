@@ -120,9 +120,8 @@ private:
 // ANTS-5656 — A–Z order: case ignored, digit runs compared as numbers.
 // QCollator's numeric mode needs ICU, which Qt builds such as CI's lack, so
 // the digit runs are compared here and only text runs go to the collator.
-int compareTitles(const QString &a, const QString &b) {
-    QCollator collator;
-    collator.setCaseSensitivity(Qt::CaseInsensitive);
+// ANTS-7334 — the caller builds one collator per sort, not one per comparison.
+int compareTitles(const QString &a, const QString &b, const QCollator &collator) {
     auto runEnd = [](const QString &s, int i) {
         const bool digit = s.at(i).isDigit();
         while (i < s.size() && s.at(i).isDigit() == digit) ++i;
@@ -416,9 +415,11 @@ void TabListPanel::rebuild() {
     // in number order, tab order kept between equal names.
     QVector<TabListEntry> ordered = m_entries;
     if (m_sort == SortMode::AZ || m_sort == SortMode::ByColourAZ) {
+        QCollator collator;
+        collator.setCaseSensitivity(Qt::CaseInsensitive);
         std::stable_sort(ordered.begin(), ordered.end(),
-                         [](const TabListEntry &a, const TabListEntry &b) {
-                             return compareTitles(a.title, b.title) < 0;
+                         [&collator](const TabListEntry &a, const TabListEntry &b) {
+                             return compareTitles(a.title, b.title, collator) < 0;
                          });
     }
 

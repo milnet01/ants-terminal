@@ -38,7 +38,8 @@ room.
    differs from the full text (elision happened), the tooltip MUST
    be the full text. When displayed matches full (no elision), the
    tooltip MUST be empty — no stale tooltip from a prior over-cap
-   string.
+   string. A re-elide that leaves the tooltip as it was does not set
+   it again (ANTS-7334).
 
 6. **An uncapped message slot never raises the window's minimum
    width.** With the status-message slot built as `MainWindow` builds

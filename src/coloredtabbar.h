@@ -1,10 +1,14 @@
 #pragma once
 
 #include <QColor>
+#include <QIcon>
+#include <QList>
 #include <QTabBar>
 #include <QTabWidget>
 
+#include <array>
 #include <functional>
+#include <utility>
 
 class QPaintEvent;
 
@@ -184,7 +188,16 @@ private:
     // needs its own members, or it changes every wash's strength.
     QColor m_textResting;
     QColor m_textSelected;
-    QColor m_closeHoverBg;  // hover background (theme ansi-red), will-click cue
+    // ANTS-7334 — the × icon (the two colours above) and the button style
+    // (its hover background, theme ansi-red, the will-click cue), built once
+    // per setCloseGlyphColors and shared by every tab's button.
+    QIcon m_closeIcon;
+    QString m_closeSheet;
+    // ANTS-7334 — the name-wash alpha per (tab, surface, resting, selected,
+    // hover) colour, so paintEvent bisects once per colour, not per paint.
+    int nameWashAlpha(const QColor &tab, const QColor &surface, const QColor &resting,
+                      const QColor &selected, const QColor &hover);
+    QVector<std::pair<std::array<QRgb, 5>, int>> m_nameWashAlpha;
 };
 
 // Trivial QTabWidget subclass that installs a ColoredTabBar at

@@ -334,6 +334,30 @@ TEST(StatusBarElision, UncappedMessageDoesNotWidenWindow) {
 
 // Invariant 7 (ANTS-6625): markup in the text is shown, never rendered —
 // a program in the terminal sets the title bar's text through OSC 0/2.
+// ANTS-7334 — a resize that leaves the tooltip as it was sends no
+// ToolTipChange event (setToolTip sends one even for an equal string).
+TEST(StatusBarElision, Ants7334UnchangedTooltipIsNotReset) {
+    ElidedLabel lbl;
+    lbl.setFullText(QStringLiteral("short"));
+    lbl.resize(400, 20);
+    struct TipChanges : QObject {
+        int n = 0;
+        bool eventFilter(QObject *, QEvent *e) override {
+            if (e->type() == QEvent::ToolTipChange) ++n;
+            return false;
+        }
+    } spy;
+    lbl.installEventFilter(&spy);
+    for (int w : {410, 420, 430}) {
+        lbl.resize(w, 20);
+        QResizeEvent ev(QSize(w, 20), QSize(w - 10, 20));
+        QCoreApplication::sendEvent(&lbl, &ev);
+    }
+    EXPECT_EQ(spy.n, 0) << "an unelided label reset its empty tooltip on resize";
+    lbl.setFullText(QString(200, QLatin1Char('x')));
+    EXPECT_GT(spy.n, 0) << "an elided label got no tooltip";
+}
+
 TEST(StatusBarElision, MarkupIsShownNotRendered) {
     ElidedLabel lbl;
     EXPECT_EQ(lbl.textFormat(), Qt::PlainText)

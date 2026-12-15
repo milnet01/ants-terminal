@@ -17,6 +17,8 @@ namespace {
 // Object name tagging our custom close buttons so installCloseButton can
 // tell its own button (re-tint path) from Qt's built-in one / nothing.
 constexpr QLatin1String kCloseBtnName("antsTabClose");
+// The colour wash's alpha at the tab's bottom edge (paintEvent).
+constexpr int kWashAlpha = 140;
 
 // Build a two-line × close glyph as a QIcon with a Normal (resting) and
 // Active (hover) tint. Rendered at the widget's device-pixel-ratio so the
@@ -277,12 +279,32 @@ int ColoredTabBar::labelWashAlpha(const QColor &tab, const QColor &background,
     return lo;
 }
 
+int ColoredTabBar::nameWashAlpha(const QColor &tab, const QColor &surface,
+                                 const QColor &resting, const QColor &selected,
+                                 const QColor &hover) {
+    const std::array<QRgb, 5> key{tab.rgba(), surface.rgba(), resting.rgba(),
+                                  selected.rgba(), hover.rgba()};
+    for (const auto &[k, alpha] : std::as_const(m_nameWashAlpha))
+        if (k == key) return alpha;
+    const int alpha = std::min({labelWashAlpha(tab, surface, resting, kWashAlpha),
+                                labelWashAlpha(tab, surface, selected, kWashAlpha),
+                                labelWashAlpha(tab, hover, selected, kWashAlpha)});
+    // A handful of tab colours per theme; a theme switch strands old keys.
+    if (m_nameWashAlpha.size() >= 64) m_nameWashAlpha.clear();
+    m_nameWashAlpha.append({key, alpha});
+    return alpha;
+}
+
 void ColoredTabBar::setCloseGlyphColors(const QColor &normal,
                                         const QColor &hover,
                                         const QColor &hoverBg) {
     m_textResting = normal;
     m_textSelected = hover;
-    m_closeHoverBg = hoverBg;
+    m_closeIcon = makeCloseIcon(normal, hover);
+    m_closeSheet = QStringLiteral(
+        "QToolButton { border: none; background: transparent; padding: 0; }"
+        "QToolButton:hover { background: %1; border-radius: 3px; }")
+        .arg(hoverBg.name());
     for (int i = 0; i < count(); ++i) installCloseButton(i);
 }
 
@@ -336,11 +358,9 @@ void ColoredTabBar::installCloseButton(int index) {
     // startup, so a tab added before the first theme apply is briefly
     // icon-less, then picked up by setCloseGlyphColors).
     if (m_textResting.isValid()) {
-        btn->setIcon(makeCloseIcon(m_textResting, m_textSelected));
-        btn->setStyleSheet(QStringLiteral(
-            "QToolButton { border: none; background: transparent; padding: 0; }"
-            "QToolButton:hover { background: %1; border-radius: 3px; }")
-            .arg(m_closeHoverBg.name()));
+        btn->setIcon(m_closeIcon);
+        // Restyling repolishes the button, so skip it when nothing changed.
+        if (btn->styleSheet() != m_closeSheet) btn->setStyleSheet(m_closeSheet);
     }
 }
 
@@ -392,7 +412,6 @@ void ColoredTabBar::paintEvent(QPaintEvent *event) {
         // that keeps the name readable in both its resting and its selected
         // colour, and reaches full strength only in the band below the name.
         constexpr int kActiveUnderlineReserve = 2;
-        constexpr int kWashAlpha = 140;
         constexpr int kNameMargin = 2;  // px below the name the cap still holds
         const QRect gradRect(r.left(), r.top(),
                              r.width(), r.height() - kActiveUnderlineReserve);
@@ -406,10 +425,8 @@ void ColoredTabBar::paintEvent(QPaintEvent *event) {
         const double nameEnd = qBound(0.0, nameBottom / gradRect.height(), 1.0);
         // A hovered tab shows the selected text colour on the hover fill.
         const QColor hover = m_hoverFill.isValid() ? m_hoverFill : surface;
-        const int nameAlpha = std::min({qRound(kWashAlpha * nameEnd),
-                                        labelWashAlpha(c, surface, resting, kWashAlpha),
-                                        labelWashAlpha(c, surface, selected, kWashAlpha),
-                                        labelWashAlpha(c, hover, selected, kWashAlpha)});
+        const int nameAlpha = std::min(qRound(kWashAlpha * nameEnd),
+                                       nameWashAlpha(c, surface, resting, selected, hover));
 
         QLinearGradient g(gradRect.topLeft(), gradRect.bottomLeft());
         QColor topStop = c; topStop.setAlpha(0);

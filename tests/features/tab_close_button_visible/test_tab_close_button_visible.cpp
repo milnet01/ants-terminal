@@ -18,6 +18,7 @@
 #include <QColor>
 #include <QCoreApplication>
 #include <QEvent>
+#include <QList>
 #include <QImage>
 #include <QStyle>
 #include <QTabBar>
@@ -128,6 +129,39 @@ TEST(TabCloseButtonVisible, Main) {
     }
     std::fprintf(stderr, "tab_close_button_visible: %d failure(s)\n", failures);
     FAIL();
+}
+
+// ANTS-7334 — one × icon for every tab, and re-applying the same colours
+// restyles no button (each restyle repolishes it).
+TEST(TabCloseButtonVisible, Ants7334OneIconAndNoRestyleForSameColours) {
+    ColoredTabBar bar;
+    bar.setTabsClosable(true);
+    for (const char *t : {"one", "two", "three"}) bar.addTab(QString::fromLatin1(t));
+    bar.setCloseGlyphColors(QColor("#a6adc8"), QColor("#cdd6f4"), QColor("#f38ba8"));
+    const auto side = static_cast<QTabBar::ButtonPosition>(bar.style()->styleHint(
+        QStyle::SH_TabBar_CloseButtonPosition, nullptr, &bar));
+    QVector<QToolButton *> buttons;
+    for (int i = 0; i < bar.count(); ++i)
+        buttons << qobject_cast<QToolButton *>(bar.tabButton(i, side));
+    ASSERT_EQ(buttons.size(), 3);
+    for (QToolButton *b : buttons) {
+        ASSERT_NE(b, nullptr);
+        EXPECT_EQ(b->icon().cacheKey(), buttons.first()->icon().cacheKey())
+            << "each tab drew its own copy of the × icon";
+    }
+
+    struct StyleChanges : QObject {
+        int n = 0;
+        bool eventFilter(QObject *, QEvent *e) override {
+            if (e->type() == QEvent::StyleChange) ++n;
+            return false;
+        }
+    } spy;
+    for (QToolButton *b : buttons) b->installEventFilter(&spy);
+    bar.setCloseGlyphColors(QColor("#a6adc8"), QColor("#cdd6f4"), QColor("#f38ba8"));
+    EXPECT_EQ(spy.n, 0) << "the same colours restyled the close buttons";
+    bar.setCloseGlyphColors(QColor("#a6adc8"), QColor("#cdd6f4"), QColor("#e74856"));
+    EXPECT_GT(spy.n, 0) << "a new hover colour did not reach the buttons";
 }
 
 // INV-5 (ANTS-5775) — the bar keeps no displaced close button.

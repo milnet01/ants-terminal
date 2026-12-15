@@ -10,7 +10,8 @@ portal-based global hotkey path (the 0.6.38 Wayland-Quake follow-up).
    unconditionally would fail silently on systems where xdg-desktop-portal
    is not running (Flatpak-less minimal desktops, headless CI, some
    sandbox configurations) — the binding call would time out on the bus
-   and leak a `QDBusPendingCallWatcher`.
+   and leak a `QDBusPendingCallWatcher`. `bindShortcut` does not ask it
+   again: the check blocks on D-Bus (ANTS-7334).
 
 2. The portal object uses the canonical service / path / interface
    triple exactly as defined by the upstream spec:

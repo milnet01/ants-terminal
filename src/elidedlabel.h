@@ -118,13 +118,14 @@ private:
         if (w > 0 && !m_fullText.isEmpty()) {
             displayed = fontMetrics().elidedText(m_fullText, m_elideMode, w);
         }
-        QLabel::setText(displayed);
+        if (text() != displayed) QLabel::setText(displayed);
         // QToolTip renders whatever looks like markup, so escape such text.
         QString tip;
         if (displayed != m_fullText)
             tip = Qt::mightBeRichText(m_fullText) ? Qt::convertFromPlainText(m_fullText)
                                                   : m_fullText;
-        setToolTip(tip);
+        // ANTS-7334 — setToolTip sends a ToolTipChange event even when equal.
+        if (toolTip() != tip) setToolTip(tip);
     }
 
     QString m_fullText;

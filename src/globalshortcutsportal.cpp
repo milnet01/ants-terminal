@@ -124,11 +124,9 @@ void GlobalShortcutsPortal::bindShortcut(const QString &id,
     }
     m_pending.append({id, description, preferredTrigger});
 
-    if (!isAvailable()) {
-        failPermanently(QStringLiteral(
-            "xdg-desktop-portal service is not registered on the session bus"));
-        return;
-    }
+    // ANTS-7334 — no isAvailable() here: it blocks on D-Bus, and the caller
+    // already asked it before constructing the portal. A service gone since
+    // then fails CreateSession's async call, which fails permanently too.
     if (!m_sessionHandle.isEmpty()) {
         flushPending();
     } else if (!m_sessionPending) {
