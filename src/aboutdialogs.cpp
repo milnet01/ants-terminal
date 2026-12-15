@@ -32,7 +32,10 @@ namespace {
 // xdg-shell protocol has no equivalent for (QTBUG-79126, QTBUG-90005).
 // The "modal" status on Wayland results in click-event grabs that route
 // the OK click into the modal-grab handler instead of the button —
-// silently dropping it. Removing setModal() and using a plain
+// silently dropping it. Not every modal dialog loses clicks: a modal
+// QMessageBox::exec() over the same parent took them on KWin 6.8 Wayland with
+// Qt 6.12 (ANTS-6633), so this pattern is what the About dialogs need, not a
+// rule for every dialog. Removing setModal() and using a plain
 // QPushButton (no QDialogButtonBox role-dispatch) restores normal click
 // delivery. The dialog is still parented to the MainWindow so the WM
 // keeps it on top via xdg_toplevel transient_for, which is enough for

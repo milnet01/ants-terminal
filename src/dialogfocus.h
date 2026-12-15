@@ -53,7 +53,9 @@ inline bool shouldRefocusOnDialogClose(QObject *watched, QEvent *event) {
 // should be SUPPRESSED — i.e. it's a mouse/key/wheel event landing
 // outside any visible QDialog's tree. The 0.7.50 commit made all
 // dialogs non-modal to dodge QTBUG-79126 (frameless+translucent
-// parent + setModal(true) drops button clicks on Wayland); this
+// parent + setModal(true) dropped the About dialog's clicks on
+// Wayland; a modal QMessageBox over the same parent takes them on
+// KWin 6.8 with Qt 6.12, ANTS-6633); this
 // helper restores the click-blocking-on-the-parent semantics
 // manually.
 //

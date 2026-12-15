@@ -100947,7 +100947,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: review-code + review-readability 2026-11-06 (bug).
   Lanes: diagnostics-logging.
 
-- 🚧 [ANTS-6633] **Fix the smaller bugs the 2026-11-06 reviews found in dialog-chrome-theme.**
+- ✅ [ANTS-6633] **Fix the smaller bugs the 2026-11-06 reviews found in dialog-chrome-theme.**
   8 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 230 `verifytrustmodal.cpp:176` (Medium)
   - row 232 `updatedialog.cpp:80-82` (Low)
@@ -100973,6 +100973,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   2026-12-04: ANTS-7259 added the why-exec comment at showPrompt. Rows
   230 and 1320 still wait on the user's sighting of the trust prompt on
   the real KWin Wayland desktop.
+  Rows 230 and 1320 closed 2026-12-15: the user saw the trust prompt
+  (modal QMessageBox::exec over the frameless MainWindow) take a Deny
+  once click on KWin 6.8 Wayland, Qt 6.12. No change to the prompt; the
+  Wayland warnings in aboutdialogs.cpp and dialogfocus.h narrowed to
+  what was seen.
   **Layman:** Small things in this part of Ants behave wrongly; each is listed in the item.
   Kind: review-fix.
   Source: review-code + review-readability 2026-11-06 (bug).
@@ -107815,9 +107820,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: in-session-2026-12-15.
   Lanes: roadmap.
 
-- 📋 [ANTS-7941] **A tab whose shell has cd-ed into a folder is not found as that folder by the caller-cwd gate.**
-  Seen 2026-12-15 (ANTS-6633 trust-prompt check): the user opened a new tab and ran cd into a scratch git repo; /proc/<shell>/cwd showed the folder, yet caller_cwd_info for that folder returned source "NoMatch", and verify_changes refused cwd_mismatch for over two minutes while that tab was focused, naming the first project's tab as focused. So the gate's tab cwd is not the shell's live cwd after a plain cd. Find where the focused tab's cwd comes from (OSC 7, startup cwd or a cache) and make a cd reach it, or say in the refusal how to make it match.
-  **Layman:** When you change folder in a new Ants tab, Ants still thinks the tab is in its old folder, so Claude's tools refuse to run there.
+- 📋 [ANTS-7941] **Under ants-mcpd, the caller-cwd refusal names a "focused tab" that is really the session's start folder.**
+  Seen 2026-12-15 (ANTS-6633 trust-prompt check). Each Claude session's ants-mcpd answers with ServerCwdRootProvider, whose fallbackRoot() is its own process cwd (the folder the session started in). So verify_changes from any other caller_cwd refuses cwd_mismatch with 'does not match focused tab cwd "<session start folder>"', and caller_cwd_info answers NoMatch for every folder, since that provider has no tabs. The wording sent a session and the user chasing tab focus. Fix: word the RcGate refusal by host (focused tab in the terminal, this session's folder under ants-mcpd), and say in caller_cwd_info that NoMatch under ants-mcpd means it has no tab list. Also fix the example in docs/specs/ANTS-1337-first-run-trust-gate-ants.md: it shows a "gates" array, but parseVerifyJson reads top-level build/tests/lint objects, so a config copied from it configures nothing.
+  **Layman:** When a Claude tool refuses to run in a folder, its message blames the tab you are on, when tabs never mattered.
   Kind: fix.
   Source: in-session-2026-12-15.
 
