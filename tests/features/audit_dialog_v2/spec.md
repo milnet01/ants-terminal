@@ -56,6 +56,11 @@ Testable seams on `AuditDialog` (protected; driven via a test subclass):
   allowlist file over the 16 MiB state-file cap is refused, not rewritten.
   *Tests:* `Ants7260SpotbugsWaitsForClassFiles`,
   `Ants7260ClazyFindsSourcesWithoutSrc`, `Ants7260OversizedAllowlistIsRefused`.
+- **INV-16** (ANTS-7340) — the dialog's fold runs on a worker:
+  `startRoadmapFold` returns within 300 ms while the counter lock is held
+  elsewhere, and reports busy once the lock wait ends. A second fold asked
+  for while one is writing fails at once as busy. With the lock free, the
+  fold writes as INV-14 says. *Test:* `Ants7340FoldRunsOffTheGuiThread`.
 
 ## Test notes
 

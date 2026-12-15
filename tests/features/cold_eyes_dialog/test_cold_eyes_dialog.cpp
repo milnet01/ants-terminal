@@ -27,6 +27,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSet>
+#include <QSignalSpy>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -111,6 +112,14 @@ ReviewLane laneById(const QList<ReviewLane> &lanes, const QString &id) {
     for (const ReviewLane &l : lanes)
         if (l.id == id) return l;
     return {};
+}
+
+// ANTS-7340 — a fold-in writes on a worker; this waits for its result.
+template <class Dialog>
+void foldInAndWait(Dialog &dlg) {
+    QSignalSpy done(&dlg, &ReviewDialogBase::foldInFinished);
+    dlg.performFoldIn();
+    ASSERT_TRUE(done.wait(5000)) << "the fold-in never finished";
 }
 
 }  // namespace
@@ -310,14 +319,14 @@ TEST(ColdEyesDialog, INV7_FoldInIdAllocation) {
     // Narrative mode → counter untouched.
     dlg.setFoldInMode(ColdEyesDialog::FoldInMode::Narrative);
     dlg.setNarrativeText(QStringLiteral("## Closed inline\n- fixed during review\n"));
-    dlg.performFoldIn();
+    foldInAndWait(dlg);
     EXPECT_EQ(readFile(tmp.path() + "/.roadmap-counter").trimmed(),
               QStringLiteral("100"))
         << "narrative fold-in must not allocate IDs";
 
     // Per-finding mode → counter advances by N (2).
     dlg.setFoldInMode(ColdEyesDialog::FoldInMode::PerFinding);
-    dlg.performFoldIn();
+    foldInAndWait(dlg);
     EXPECT_EQ(readFile(tmp.path() + "/.roadmap-counter").trimmed(),
               QStringLiteral("102"))
         << "per-finding fold-in allocates one ID per finding";

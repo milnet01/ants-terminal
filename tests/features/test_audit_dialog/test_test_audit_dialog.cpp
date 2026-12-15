@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QSet>
+#include <QSignalSpy>
 #include <QLabel>
 #include <QString>
 #include <QStringList>
@@ -95,6 +96,14 @@ void buildSuite(const QString &root) {
               "def test_a():\n    assert True  # UNIQUEBODYMARKER\n");
     writeFile(root + "/tests/test_b.py",
               "def test_b():\n    assert 1 == 1\n");
+}
+
+// ANTS-7340 — a fold-in writes on a worker; this waits for its result.
+template <class Dialog>
+void foldInAndWait(Dialog &dlg) {
+    QSignalSpy done(&dlg, &ReviewDialogBase::foldInFinished);
+    dlg.performFoldIn();
+    ASSERT_TRUE(done.wait(5000)) << "the fold-in never finished";
 }
 
 }  // namespace
@@ -212,7 +221,7 @@ TEST(TestAuditDialog, INV5_FoldInIdAllocation) {
     // Narrative → counter untouched.
     dlg.setFoldInMode(TestAuditDialog::FoldInMode::Narrative);
     dlg.setNarrativeText(QStringLiteral("## Closed inline\n- fixed flake\n"));
-    dlg.performFoldIn();
+    foldInAndWait(dlg);
     EXPECT_EQ(readFile(tmp.path() + "/.roadmap-counter").trimmed(),
               QStringLiteral("100"));
 
@@ -230,7 +239,7 @@ TEST(TestAuditDialog, INV5_FoldInIdAllocation) {
     }
     dlg.setActionable(actionable);
     dlg.setFoldInMode(TestAuditDialog::FoldInMode::PerFinding);
-    dlg.performFoldIn();
+    foldInAndWait(dlg);
     EXPECT_EQ(readFile(tmp.path() + "/.roadmap-counter").trimmed(),
               QStringLiteral("102"));
 }
@@ -257,7 +266,7 @@ TEST(TestAuditDialog, Inv15ResumedFoldInReadsReportsOnDisk) {
     ASSERT_TRUE(dlg.collectedReports().isEmpty());
 
     dlg.setFoldInMode(TestAuditDialog::FoldInMode::PerFinding);
-    dlg.performFoldIn();
+    foldInAndWait(dlg);
     EXPECT_EQ(readFile(tmp.path() + "/.roadmap-counter").trimmed(),
               QStringLiteral("101"))
         << "the report from the earlier session must be folded in";

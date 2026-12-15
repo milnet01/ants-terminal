@@ -304,13 +304,14 @@ void ColdEyesDialog::prepareReReview(const QStringList &lanes) {
 }
 
 void ColdEyesDialog::performFoldIn() {
-    const auto &actionable = m_results.corroborated;
+    // ANTS-7340 — a copy: the block is built on the fold-in's worker.
+    const auto actionable = m_results.corroborated;
     foldInFindings(
         int(actionable.size()),
         // Narrative: free-text prose, no ID allocation (INV-7), under the
         // cold-eyes heading.
         [](const QString &date) { return QStringLiteral("### 📝 Cold-eyes %1\n\n").arg(date); },
-        [&actionable](const QList<int> &ids, const QString &date) {
+        [actionable](const QList<int> &ids, const QString &date) {
             return ColdEyesEngine::templateColdEyesFoldInBlock(actionable, ids, date);
         });
 }

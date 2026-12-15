@@ -31,6 +31,8 @@
 #include <QTemporaryDir>
 #include <QThread>
 
+#include <fcntl.h>
+#include <sys/file.h>
 #include <unistd.h>
 
 #include <atomic>
@@ -50,6 +52,7 @@ public:
     using ReviewDialogBase::ComposedBrief;
     using ReviewDialogBase::allocateFoldInIds;
     using ReviewDialogBase::dispatchOne;
+    using ReviewDialogBase::foldInFindings;
     using ReviewDialogBase::lastFoldInError;
     using ReviewDialogBase::redispatch;
     using ReviewDialogBase::reports;
@@ -138,10 +141,10 @@ TEST(ReviewDialogBase, INV13_AllocateFoldInIdsCounterFailure) {
     const QString counter = tmp.path() + QStringLiteral("/.roadmap-counter");
     ASSERT_TRUE(writeFile(counter, QStringLiteral("not-a-number\n")));
 
-    TestReviewDialog dlg(tmp.path(), nullptr, nullptr);
-    const QList<int> ids = dlg.allocateFoldInIds(2);
+    QString reason;
+    const QList<int> ids = TestReviewDialog::allocateFoldInIds(tmp.path(), 2, &reason);
     EXPECT_TRUE(ids.isEmpty());
-    EXPECT_FALSE(dlg.lastFoldInError().isEmpty()) << "reason not surfaced";
+    EXPECT_FALSE(reason.isEmpty()) << "reason not surfaced";
     // No write: corrupt counter is left intact.
     EXPECT_EQ(readFile(counter), QStringLiteral("not-a-number\n"));
 }
@@ -160,14 +163,44 @@ TEST(ReviewDialogBase, INV29_UnwritableCounterIsNotContention) {
     ASSERT_TRUE(QFile::setPermissions(
         tmp.path(), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
 
-    TestReviewDialog dlg(tmp.path(), nullptr, nullptr);
-    const QList<int> ids = dlg.allocateFoldInIds(2);
+    QString reason;
+    const QList<int> ids = TestReviewDialog::allocateFoldInIds(tmp.path(), 2, &reason);
     QFile::setPermissions(tmp.path(), dirPerms);
 
     EXPECT_TRUE(ids.isEmpty());
-    EXPECT_FALSE(dlg.lastFoldInError().isEmpty()) << "reason not surfaced";
-    EXPECT_FALSE(dlg.lastFoldInError().contains(QStringLiteral("contention")))
+    EXPECT_FALSE(reason.isEmpty()) << "reason not surfaced";
+    EXPECT_FALSE(reason.contains(QStringLiteral("contention"))) << reason.toStdString();
+    EXPECT_EQ(readFile(counter), QStringLiteral("5\n"));
+}
+
+// INV-31 (ANTS-7340) — a fold-in's id allocation and roadmap write run on a
+// worker. With the counter lock held elsewhere, foldInFindings returns at
+// once, and the busy reason arrives when the worker's ~1 s wait ends.
+TEST(ReviewDialogBase, INV31_FoldInDoesNotWaitOnTheGuiThread) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString counter = tmp.path() + QStringLiteral("/.roadmap-counter");
+    ASSERT_TRUE(writeFile(counter, QStringLiteral("5\n")));
+    ASSERT_TRUE(writeFile(tmp.path() + QStringLiteral("/ROADMAP.md"),
+                          QStringLiteral("# Roadmap\n\n## 0.1.0\n\n- item\n")));
+    const int held = ::open(counter.toUtf8().constData(), O_RDWR);
+    ASSERT_GE(held, 0);
+    ASSERT_EQ(::flock(held, LOCK_EX | LOCK_NB), 0);
+
+    TestReviewDialog dlg(tmp.path(), nullptr, nullptr);
+    QElapsedTimer t;
+    t.start();
+    dlg.foldInFindings(
+        1, [](const QString &) { return QString(); },
+        [](const QList<int> &, const QString &) { return QStringLiteral("- x\n"); });
+    const qint64 waited = t.elapsed();
+    EXPECT_LT(waited, 300) << "the fold-in held the GUI thread for " << waited << " ms";
+    EXPECT_TRUE(pumpUntil([&] { return !dlg.lastFoldInError().isEmpty(); }))
+        << "no reason after the lock wait";
+    EXPECT_TRUE(dlg.lastFoldInError().contains(QStringLiteral("busy")))
         << dlg.lastFoldInError().toStdString();
+    ::flock(held, LOCK_UN);
+    ::close(held);
     EXPECT_EQ(readFile(counter), QStringLiteral("5\n"));
 }
 

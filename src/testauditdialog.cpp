@@ -482,12 +482,17 @@ void TestAuditDialog::performFoldIn() {
     // The engine owns ID allocation + insert (INV-3 in testauditengine.h) — do
     // NOT call the base allocateFoldInIds / insertFoldInBlock helpers here
     // or the IDs would be double-allocated.
-    fr.interactive = true;   // ANTS-5102 — ~1 s lock wait on the GUI thread
-    const auto res = TestAuditEngine::foldIn(fr);
-    if (!res.ok && statusLabel())
-        statusLabel()->setText(res.busy
-            ? tr("Roadmap busy — another fold-in is writing it. Try again.")
-            : tr("Fold-in failed (%1): %2").arg(res.code, res.error));
+    fr.interactive = true;   // ANTS-5102 — ~1 s lock wait
+    // ANTS-7340 — on a worker; this dialog never disabled its button after a
+    // fold-in, and still does not.
+    runFoldIn([fr]() -> FoldInOutcome {
+        const auto res = TestAuditEngine::foldIn(fr);
+        if (res.ok) return {true, {}, {}};
+        return {false,
+                res.busy ? tr("Roadmap busy — another fold-in is writing it. Try again.")
+                         : tr("Fold-in failed (%1): %2").arg(res.code, res.error),
+                {}};
+    }, /*disableAfterSuccess=*/false);
 }
 
 void TestAuditDialog::persistResumeState(const QString &token) {

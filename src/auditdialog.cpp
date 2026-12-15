@@ -1304,34 +1304,70 @@ int AuditDialog::actionableCount() const {
 }
 
 // ANTS-1257 v2 — fold orchestration. INV-14: allocateIds once, template
-// once, insertBlock once. Returns false (no write) on empty set, id-alloc
-// failure, or heading-not-found.
-bool AuditDialog::foldFindingsIntoRoadmap(const QList<Finding> &actionable,
-                                          const QString &releaseHeading) {
-    m_foldBusy = false;
-    if (actionable.isEmpty() || releaseHeading.isEmpty()) return false;
+// once, insertBlock once. Returns false (no write) on a zero count, id-alloc
+// failure, or heading-not-found; *busy says the lock was held throughout.
+bool AuditDialog::foldIntoRoadmap(const QString &projectPath, int count,
+                                  const QString &releaseHeading, const FoldBlock &block,
+                                  bool *busy) {
+    *busy = false;
+    if (count <= 0 || releaseHeading.isEmpty()) return false;
 
     // Pre-flight: confirm the heading exists before allocating IDs.
     // allocateIds bumps .roadmap-counter atomically (crash-safety), so a
     // doomed insert against a wrong heading would otherwise leak the
     // reserved IDs on every misclick.
     const QString needle = trimmedHeading(releaseHeading);
-    if (!roadmapHeadingExists(needle)) return false;
+    if (!roadmapHeadingExists(projectPath, needle)) return false;
 
-    // ANTS-5102 — ~1 s lock wait on the GUI thread.
+    // ANTS-5102 — ~1 s lock wait.
     const QList<int> ids = RoadmapFoldIn::allocateIds(
-        m_projectPath, actionable.size(), RoadmapFoldIn::LockWait::Interactive,
-        &m_foldBusy);
-    if (ids.size() != actionable.size()) return false;   // alloc failed
+        projectPath, count, RoadmapFoldIn::LockWait::Interactive, busy);
+    if (ids.size() != count) return false;   // alloc failed
 
-    const QString block = AuditEngine::templateRoadmapFoldInBlock(
-        actionable, ids,
-        QDate::currentDate().toString(Qt::ISODate),
-        RoadmapFoldIn::sniffIdPrefix(m_projectPath));
+    // ANTS-3497 — the project's own sniffed prefix, not ANTS.
+    return RoadmapFoldIn::insertBlock(projectPath, needle,
+                                      block(ids, RoadmapFoldIn::sniffIdPrefix(projectPath)),
+                                      RoadmapFoldIn::LockWait::Interactive, busy);
+}
 
-    return RoadmapFoldIn::insertBlock(m_projectPath, needle, block,
-                                      RoadmapFoldIn::LockWait::Interactive,
-                                      &m_foldBusy);
+AuditDialog::FoldBlock AuditDialog::auditFoldBlock(QList<Finding> actionable) {
+    return [actionable = std::move(actionable),
+            date = QDate::currentDate().toString(Qt::ISODate)](
+               const QList<int> &ids, const QString &prefix) {
+        return AuditEngine::templateRoadmapFoldInBlock(actionable, ids, date, prefix);
+    };
+}
+
+bool AuditDialog::foldFindingsIntoRoadmap(const QList<Finding> &actionable,
+                                          const QString &releaseHeading) {
+    return foldIntoRoadmap(m_projectPath, int(actionable.size()), releaseHeading,
+                           auditFoldBlock(actionable), &m_foldBusy);
+}
+
+void AuditDialog::startRoadmapFold(int count, const QString &releaseHeading,
+                                   FoldBlock block, std::function<void(bool ok)> done) {
+    if (m_roadmapFoldInFlight) {
+        // This dialog's own fold holds the roadmap: a retry once it ends works.
+        m_foldBusy = true;
+        done(false);
+        emit roadmapFoldFinished(false);
+        return;
+    }
+    m_roadmapFoldInFlight = true;
+    struct Result { bool ok = false; bool busy = false; };
+    auto result = std::make_shared<Result>();
+    QThread *worker = QThread::create(
+        [result, path = m_projectPath, count, releaseHeading, block = std::move(block)]() {
+            result->ok = foldIntoRoadmap(path, count, releaseHeading, block, &result->busy);
+        });
+    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    connect(worker, &QThread::finished, this, [this, result, done = std::move(done)]() {
+        m_roadmapFoldInFlight = false;
+        m_foldBusy = result->busy;
+        done(result->ok);
+        emit roadmapFoldFinished(result->ok);
+    }, Qt::QueuedConnection);
+    worker->start();
 }
 
 QString AuditDialog::foldBusyText() {
@@ -1372,19 +1408,24 @@ void AuditDialog::onFoldRoadmapClicked() {
         QLineEdit::Normal, heading, &ok);
     if (!ok || heading.trimmed().isEmpty()) return;
 
-    if (foldFindingsIntoRoadmap(actionable, heading.trimmed())) {
-        if (m_statusLabel)
-            m_statusLabel->setFullText(
-                QString("Folded %1 finding%2 into ROADMAP.md")
-                    .arg(actionable.size())
-                    .arg(actionable.size() == 1 ? "" : "s"));
-    } else {
+    // ANTS-7340 — the write runs on a worker; the result arrives below.
+    const QString trimmed = heading.trimmed();
+    const qsizetype n = actionable.size();
+    startRoadmapFold(int(n), trimmed, auditFoldBlock(actionable),
+                     [this, n, trimmed](bool written) {
+        if (written) {
+            if (m_statusLabel)
+                m_statusLabel->setFullText(QString("Folded %1 finding%2 into ROADMAP.md")
+                                               .arg(n)
+                                               .arg(n == 1 ? "" : "s"));
+            return;
+        }
         QMessageBox::warning(this, "Fold into ROADMAP", m_foldBusy
             ? foldBusyText()
             : QString("Could not insert the fold-in block.\n\n"
                       "Check that the heading exists verbatim in ROADMAP.md:\n  %1")
-                  .arg(heading.trimmed()));
-    }
+                  .arg(trimmed));
+    });
 }
 
 void AuditDialog::onSinceBaselineToggled(bool on) {
@@ -1409,9 +1450,10 @@ void AuditDialog::onSinceBaselineToggled(bool on) {
 // ANTS-1259 — Debt Sweep tab
 // ---------------------------------------------------------------------------
 
-bool AuditDialog::roadmapHeadingExists(const QString &heading) const {
+bool AuditDialog::roadmapHeadingExists(const QString &projectPath,
+                                       const QString &heading) {
     const QString needle = trimmedHeading(heading);
-    QFile rf(m_projectPath + "/ROADMAP.md");
+    QFile rf(projectPath + "/ROADMAP.md");
     if (!rf.open(QIODevice::ReadOnly | QIODevice::Text)) return false;
     const QStringList lines = QString::fromUtf8(rf.readAll()).split(QChar('\n'));
     rf.close();

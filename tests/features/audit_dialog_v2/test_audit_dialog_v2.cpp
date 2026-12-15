@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -21,8 +22,15 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QSet>
+#include <QSignalSpy>
 #include <QString>
 #include <QTemporaryDir>
+
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+
+#include <vector>
 
 namespace {
 
@@ -35,6 +43,9 @@ public:
     using AuditDialog::loadAllowlist;
     using AuditDialog::actionableFindings;
     using AuditDialog::foldFindingsIntoRoadmap;
+    using AuditDialog::startRoadmapFold;
+    using AuditDialog::auditFoldBlock;
+    using AuditDialog::m_foldBusy;
     using AuditDialog::visibleSinceBaseline;
     using AuditDialog::appendSnapshot;
     using AuditDialog::trendPath;
@@ -242,6 +253,65 @@ TEST(AuditDialogV2, INV14_FoldFindingsIntoRoadmap) {
     EXPECT_FALSE(dlg.foldFindingsIntoRoadmap(
         findings, QStringLiteral("## no-such-heading")));
     EXPECT_EQ(readFile(root + "/.roadmap-counter").trimmed().toStdString(), "2002");
+}
+
+// ANTS-7340 — the dialog's fold runs on a worker. With the counter lock held
+// elsewhere, startRoadmapFold returns at once and reports busy when the
+// worker's ~1 s wait ends; a second fold asked for meanwhile is refused at
+// once as busy. With the lock free, the fold writes.
+TEST(AuditDialogV2, Ants7340FoldRunsOffTheGuiThread) {
+    QTemporaryDir tmp; ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    const QString heading = QStringLiteral("## 0.7.92 — current (target: 2026-05)");
+    ASSERT_TRUE(writeFile(root + "/ROADMAP.md",
+        "# Roadmap\n\n" + heading + "\n\n### Existing\n- prior item\n"));
+    const QString counter = root + "/.roadmap-counter";
+    ASSERT_TRUE(writeFile(counter, "2000\n"));
+    const int held = ::open(counter.toUtf8().constData(), O_RDWR);
+    ASSERT_GE(held, 0);
+    ASSERT_EQ(::flock(held, LOCK_EX | LOCK_NB), 0);
+
+    Config cfg;
+    Dlg dlg(root, nullptr, &cfg);
+    const QList<Finding> findings{
+        mkFinding("clazy-x", "src/foo.cpp", 10, "redundant arg in foo", "k1", 85),
+        mkFinding("cppcheck-y", "src/bar.cpp", 20, "null deref in bar", "k2", 90),
+    };
+    QSignalSpy finished(&dlg, &AuditDialog::roadmapFoldFinished);
+    std::vector<bool> results;
+    const auto fold = [&] {
+        dlg.startRoadmapFold(int(findings.size()), heading, Dlg::auditFoldBlock(findings),
+                             [&results](bool ok) { results.push_back(ok); });
+    };
+    const auto waitFor = [&](qsizetype n) {
+        QElapsedTimer t;
+        t.start();
+        while (finished.count() < n && t.elapsed() < 5000) finished.wait(100);
+        return finished.count() >= n;
+    };
+
+    QElapsedTimer t;
+    t.start();
+    fold();
+    const qint64 waited = t.elapsed();
+    EXPECT_LT(waited, 300) << "the fold held the GUI thread for " << waited << " ms";
+    fold();
+    ASSERT_EQ(results.size(), 1u) << "a second fold must be refused at once";
+    EXPECT_FALSE(results[0]);
+    ASSERT_TRUE(waitFor(2)) << "the held fold never finished";
+    ASSERT_EQ(results.size(), 2u);
+    EXPECT_FALSE(results[1]);
+    EXPECT_TRUE(dlg.m_foldBusy) << "a held lock must read as busy";
+    ::flock(held, LOCK_UN);
+    ::close(held);
+    EXPECT_EQ(readFile(counter).trimmed().toStdString(), "2000");
+
+    fold();
+    ASSERT_TRUE(waitFor(3)) << "the fold never finished";
+    ASSERT_EQ(results.size(), 3u);
+    EXPECT_TRUE(results[2]);
+    EXPECT_EQ(readFile(counter).trimmed().toStdString(), "2002");
+    EXPECT_TRUE(readFile(root + "/ROADMAP.md").contains(QStringLiteral("[ANTS-2002]")));
 }
 
 // Smoke — a fresh dialog (no completed run) has no actionable findings.

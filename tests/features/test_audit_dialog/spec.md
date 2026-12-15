@@ -3,7 +3,8 @@
 Tracks `docs/specs/ANTS-1722-testauditdialog-native-app-test-suite.md` (`TestAuditDialog : ReviewDialogBase`).
 Exercises the non-GUI partition / brief / synthesis / fold-in / resume
 paths — `TestAuditEngine`, `BriefDispatch`, `SessionMemoryEngine`, the
-ROADMAP fold-in — not the live Qt event loop. INV-8 is a construction
+ROADMAP fold-in — not the live Qt event loop, beyond waiting for a
+fold-in's write, which runs on a worker. INV-8 is a construction
 smoke assertion.
 
 ## Asserts

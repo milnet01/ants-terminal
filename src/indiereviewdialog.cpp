@@ -154,10 +154,11 @@ QStringList IndieReviewDialog::lanesToReReview() const {
 }
 
 void IndieReviewDialog::performFoldIn() {
-    const auto &actionable = m_results.corroborated;
+    // ANTS-7340 — a copy: the block is built on the fold-in's worker.
+    const auto actionable = m_results.corroborated;
     foldInFindings(
         int(actionable.size()), &IndieReviewEngine::foldInHeading,
-        [&actionable](const QList<int> &ids, const QString &date) {
+        [actionable](const QList<int> &ids, const QString &date) {
             return IndieReviewEngine::templateIndieReviewFoldInBlock(actionable, ids, date);
         });
 }

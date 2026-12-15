@@ -4,7 +4,7 @@ Tracks `docs/specs/ANTS-1721-coldeyesdialog-native-app-documentation.md` (`ColdE
 Exercises the non-GUI composition / corroboration / fold-in paths — the
 engine calls (`ColdEyesEngine`), `BriefDispatch` inlining, the
 false-positive ledger, and the ROADMAP fold-in — not the live Qt event
-loop. INV-8 is a construction smoke assertion.
+loop, beyond waiting for a fold-in's write, which runs on a worker. INV-8 is a construction smoke assertion.
 
 ## Asserts
 

@@ -12,8 +12,8 @@ subclasses fill four hooks and use the base services.
 
 - **INV-12** — `endpointDispatchable` is true iff the endpoint is non-empty
   AND http/https; Dispatch is disabled when false.
-- **INV-13** — `allocateFoldInIds(n)` returns `[]` and surfaces a counter
-  reason on a counter failure, writing nothing.
+- **INV-13** — `allocateFoldInIds(cwd, n, &reason)` returns `[]` and sets a
+  counter reason on a counter failure, writing nothing.
 - **INV-29** (ANTS-7259) — a counter that reads fine but cannot be written
   fails the same way, and its reason does not claim lock contention.
 - **INV-15** — `dispatchOne` runs a single follow-up job and invokes its
@@ -77,6 +77,10 @@ subclasses fill four hooks and use the base services.
 - **INV-30** (ANTS-7320) — while `runOffGuiThread` work is pending, the
   Dispatch button is off, `redispatch` starts nothing and the Fold-in button
   does nothing; all three work again once the work's step has run.
+- **INV-31** (ANTS-7340) — a fold-in's id allocation and roadmap write run
+  on a worker: with the counter lock held elsewhere, `foldInFindings`
+  returns within 300 ms and the busy reason arrives once the lock wait
+  ends. *Test:* `INV31_FoldInDoesNotWaitOnTheGuiThread`.
 
 ## Test notes
 

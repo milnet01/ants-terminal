@@ -86,10 +86,11 @@ ReviewDialogBase::ReviewDialogBase(QString projectCwd, QWidget *parent,
     m_foldInBtn = new QPushButton(tr("Fold into ROADMAP"), this);
     connect(m_foldInBtn, &QPushButton::clicked, this,
             [this]() {
-                // ANTS-7320 — the round's results are not all applied yet.
+                // ANTS-7320 — the round's results are not all applied yet;
+                // ANTS-7340 — or the last fold-in is still writing.
                 if (m_backgroundWork > 0) {
                     if (m_statusLabel)
-                        m_statusLabel->setText(tr("The round's results are still being prepared."));
+                        m_statusLabel->setText(tr("Still working on the last step. Try again in a moment."));
                     return;
                 }
                 performFoldIn();
@@ -447,82 +448,85 @@ void ReviewDialogBase::onAllFinished() {
     onAllReportsCollected(m_reports);
 }
 
-QString ReviewDialogBase::activeReleaseHeading() {
-    return RoadmapFoldIn::findActiveReleaseHeading(m_projectCwd);
-}
-
-QList<int> ReviewDialogBase::allocateFoldInIds(int n) {
-    m_lastFoldInError.clear();
-    // ANTS-5102 — ~1 s lock wait on the GUI thread, then say so.
+QList<int> ReviewDialogBase::allocateFoldInIds(const QString &cwd, int n,
+                                               QString *reason) {
+    // ANTS-5102 — ~1 s lock wait, then say so.
     bool busy = false;
     QList<int> ids = RoadmapFoldIn::allocateIds(
-        m_projectCwd, n, RoadmapFoldIn::LockWait::Interactive, &busy);
+        cwd, n, RoadmapFoldIn::LockWait::Interactive, &busy);
     if (!ids.isEmpty()) return ids;
     if (busy) {
-        m_lastFoldInError = tr("Roadmap busy — another fold-in is writing "
-                               "it. Try again.");
-        if (m_statusLabel) m_statusLabel->setText(m_lastFoldInError);
+        *reason = tr("Roadmap busy — another fold-in is writing "
+                     "it. Try again.");
         return {};
     }
 
     // Surface a state-specific reason; write nothing.
-    const auto insp = RoadmapFoldIn::inspectCounter(m_projectCwd, n);
-    QString reason;
+    const auto insp = RoadmapFoldIn::inspectCounter(cwd, n);
     switch (insp.state) {
         case RoadmapFoldIn::CounterState::IdsExhausted:
-            reason = tr("No ids left: the next would pass 2147483647, the "
-                        "largest id a fold-in can write.");
+            *reason = tr("No ids left: the next would pass 2147483647, the "
+                         "largest id a fold-in can write.");
             break;
         case RoadmapFoldIn::CounterState::Corrupt:
-            reason = tr("ROADMAP counter is corrupt (\"%1…\") — fix "
-                        ".roadmap-counter before folding in.")
-                         .arg(insp.preview);
+            *reason = tr("ROADMAP counter is corrupt (\"%1…\") — fix "
+                         ".roadmap-counter before folding in.")
+                          .arg(insp.preview);
             break;
         case RoadmapFoldIn::CounterState::PermissionDenied:
-            reason = tr("ROADMAP counter unreadable (permission denied).");
+            *reason = tr("ROADMAP counter unreadable (permission denied).");
             break;
         case RoadmapFoldIn::CounterState::PathRefused:
-            reason = tr("ROADMAP counter path refused (outside project root).");
+            *reason = tr("ROADMAP counter path refused (outside project root).");
             break;
         case RoadmapFoldIn::CounterState::EmptyOrAbsent:
-            reason = tr("ROADMAP counter missing — could not allocate IDs.");
+            *reason = tr("ROADMAP counter missing — could not allocate IDs.");
             break;
         case RoadmapFoldIn::CounterState::Ok:
             // Not busy (handled above), so the counter could not be locked
             // or rewritten: an unwritable folder, a full disk.
-            reason = tr("ROADMAP counter could not be locked or written — "
-                        "could not allocate IDs.");
+            *reason = tr("ROADMAP counter could not be locked or written — "
+                         "could not allocate IDs.");
             break;
     }
-    m_lastFoldInError = reason;
-    if (m_statusLabel) m_statusLabel->setText(reason);
     return {};
 }
 
-bool ReviewDialogBase::insertFoldInBlock(const QString &heading,
-                                         const QString &block) {
+ReviewDialogBase::FoldInOutcome ReviewDialogBase::insertFoldInBlock(
+        const QString &cwd, const QString &heading, const QString &block) {
     bool busy = false;
-    const bool ok = RoadmapFoldIn::insertBlock(
-        m_projectCwd, heading, block, RoadmapFoldIn::LockWait::Interactive,
-        &busy);
+    if (RoadmapFoldIn::insertBlock(cwd, heading, block,
+                                   RoadmapFoldIn::LockWait::Interactive, &busy))
+        return {true, {}, {}};
     // ANTS-1990 — a failed write (heading not found verbatim, disk full, lock
-    // contention) must not silently look like success. Surface it here, at the
-    // single choke point every performFoldIn goes through.
-    if (!ok) {
-        QMessageBox::warning(
-            this, tr("Fold into ROADMAP"),
+    // contention) must not silently look like success.
+    return {false, {},
             busy ? tr("Roadmap busy — another fold-in is writing it. "
                       "Try again.")
                  : tr("Could not write the fold-in block to ROADMAP.md.\n"
                       "Check that the release heading exists verbatim:\n  %1")
-                       .arg(heading));
-    } else if (m_foldInBtn) {
-        // ANTS-2011 — disable after a successful fold-in so a double-click
-        // can't insert the same block twice (wasting roadmap IDs). Re-enabled
-        // when a fresh partition renders (see the lane-tab rebuild).
-        m_foldInBtn->setEnabled(false);
-    }
-    return ok;
+                       .arg(heading)};
+}
+
+void ReviewDialogBase::runFoldIn(std::function<FoldInOutcome()> work,
+                                 bool disableAfterSuccess) {
+    runOffGuiThread([work = std::move(work), this, disableAfterSuccess]()
+                        -> std::function<void()> {
+        const FoldInOutcome outcome = work();
+        return [this, outcome, disableAfterSuccess]() {
+            m_lastFoldInError = outcome.status;
+            if (!outcome.status.isEmpty() && m_statusLabel)
+                m_statusLabel->setText(outcome.status);
+            if (!outcome.warning.isEmpty())
+                QMessageBox::warning(this, tr("Fold into ROADMAP"), outcome.warning);
+            // ANTS-2011 — disable after a successful fold-in so a double-click
+            // can't insert the same block twice (wasting roadmap IDs). Re-enabled
+            // when a fresh partition renders (see the lane-tab rebuild).
+            if (outcome.ok && disableAfterSuccess && m_foldInBtn)
+                m_foldInBtn->setEnabled(false);
+            emit foldInFinished(outcome.ok);
+        };
+    });
 }
 
 void ReviewDialogBase::addFoldInModeBox(QVBoxLayout *lay, QWidget *panel,
@@ -576,11 +580,13 @@ void ReviewDialogBase::addReReviewButton(QVBoxLayout *lay, QWidget *panel) {
 }
 
 void ReviewDialogBase::foldInNarrative(QString blockHeading) {
-    const QString heading = activeReleaseHeading();
     const QString body = m_narrative.trimmed();
     blockHeading += body.isEmpty() ? QStringLiteral("- (no narrative provided)") : body;
     if (!blockHeading.endsWith(QChar('\n'))) blockHeading += QChar('\n');
-    insertFoldInBlock(heading, blockHeading);
+    runFoldIn([cwd = m_projectCwd, blockHeading]() {
+        return insertFoldInBlock(cwd, RoadmapFoldIn::findActiveReleaseHeading(cwd),
+                                 blockHeading);
+    });
 }
 
 QPlainTextEdit *ReviewDialogBase::addResultsView(QVBoxLayout *lay, QWidget *panel) {
@@ -599,14 +605,17 @@ void ReviewDialogBase::foldInFindings(
         foldInNarrative(narrativeHeading(date));
         return;
     }
-    const QString heading = activeReleaseHeading();
     if (count == 0) {
         if (statusLabel()) statusLabel()->setText(tr("No corroborated findings to fold in."));
         return;
     }
-    const QList<int> ids = allocateFoldInIds(count);
-    if (ids.isEmpty()) return;   // allocateFoldInIds surfaced the reason
-    insertFoldInBlock(heading, block(ids, date));
+    runFoldIn([cwd = m_projectCwd, count, date, block]() -> FoldInOutcome {
+        const QString heading = RoadmapFoldIn::findActiveReleaseHeading(cwd);
+        QString reason;
+        const QList<int> ids = allocateFoldInIds(cwd, count, &reason);
+        if (ids.isEmpty()) return {false, reason, {}};
+        return insertFoldInBlock(cwd, heading, block(ids, date));
+    });
 }
 
 void ReviewDialogBase::addLaneChecklist(QVBoxLayout *lay, QWidget *panel) {

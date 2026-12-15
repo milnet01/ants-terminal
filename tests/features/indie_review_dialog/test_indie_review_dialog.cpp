@@ -21,6 +21,7 @@
 #include <QHash>
 #include <QPlainTextEdit>
 #include <QSet>
+#include <QSignalSpy>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -116,6 +117,14 @@ const IndieReviewEngine::Lane *engLane(const QList<IndieReviewEngine::Lane> &v,
     for (const auto &l : v)
         if (l.name == name) return &l;
     return nullptr;
+}
+
+// ANTS-7340 — a fold-in writes on a worker; this waits for its result.
+template <class Dialog>
+void foldInAndWait(Dialog &dlg) {
+    QSignalSpy done(&dlg, &ReviewDialogBase::foldInFinished);
+    dlg.performFoldIn();
+    ASSERT_TRUE(done.wait(5000)) << "the fold-in never finished";
 }
 
 }  // namespace
@@ -333,14 +342,14 @@ TEST(IndieReviewDialog, INV7_FoldInIdAllocation) {
     // Narrative mode → counter untouched.
     dlg.setFoldInMode(IndieReviewDialog::FoldInMode::Narrative);
     dlg.setNarrativeText(QStringLiteral("## Closed inline\n- fixed in review\n"));
-    dlg.performFoldIn();
+    foldInAndWait(dlg);
     EXPECT_EQ(readFile(tmp.path() + "/.roadmap-counter").trimmed(),
               QStringLiteral("100"))
         << "narrative fold-in must not allocate IDs";
 
     // Per-finding mode → counter advances by N (2).
     dlg.setFoldInMode(IndieReviewDialog::FoldInMode::PerFinding);
-    dlg.performFoldIn();
+    foldInAndWait(dlg);
     EXPECT_EQ(readFile(tmp.path() + "/.roadmap-counter").trimmed(),
               QStringLiteral("102"))
         << "per-finding fold-in allocates one ID per finding";
@@ -366,9 +375,9 @@ TEST(IndieReviewDialog, Ants6823BothModesShareTheEngineHeading) {
 
     dlg.setFoldInMode(IndieReviewDialog::FoldInMode::Narrative);
     dlg.setNarrativeText(QStringLiteral("- fixed in review\n"));
-    dlg.performFoldIn();
+    foldInAndWait(dlg);
     dlg.setFoldInMode(IndieReviewDialog::FoldInMode::PerFinding);
-    dlg.performFoldIn();
+    foldInAndWait(dlg);
 
     const QString date = QDate::currentDate().toString(Qt::ISODate);
     const QString heading = IndieReviewEngine::foldInHeading(date);

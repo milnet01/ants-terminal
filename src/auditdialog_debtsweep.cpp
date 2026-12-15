@@ -100,24 +100,16 @@ bool AuditDialog::debtFixInline(const DebtSweepEngine::Finding &f) {
 bool AuditDialog::debtDeferToRoadmap(
     const QList<DebtSweepEngine::Finding> &deferred,
     const QString &releaseHeading) {
-    m_foldBusy = false;
-    if (deferred.isEmpty() || releaseHeading.isEmpty()) return false;
-    const QString needle = trimmedHeading(releaseHeading);
-    if (!roadmapHeadingExists(needle)) return false;   // don't burn IDs
+    return foldIntoRoadmap(m_projectPath, int(deferred.size()), releaseHeading,
+                           debtFoldBlock(deferred), &m_foldBusy);
+}
 
-    // ANTS-5102 — ~1 s lock wait on the GUI thread.
-    const QList<int> ids = RoadmapFoldIn::allocateIds(
-        m_projectPath, deferred.size(), RoadmapFoldIn::LockWait::Interactive,
-        &m_foldBusy);
-    if (ids.size() != deferred.size()) return false;
-
-    // ANTS-3497 — stamp the project's own sniffed prefix (padded), not ANTS.
-    const QString block = DebtSweepEngine::templateDebtSweepFoldInBlock(
-        deferred, ids, QDate::currentDate().toString(Qt::ISODate),
-        RoadmapFoldIn::sniffIdPrefix(m_projectPath));
-    return RoadmapFoldIn::insertBlock(m_projectPath, needle, block,
-                                      RoadmapFoldIn::LockWait::Interactive,
-                                      &m_foldBusy);
+AuditDialog::FoldBlock AuditDialog::debtFoldBlock(QList<DebtSweepEngine::Finding> deferred) {
+    return [deferred = std::move(deferred),
+            date = QDate::currentDate().toString(Qt::ISODate)](
+               const QList<int> &ids, const QString &prefix) {
+        return DebtSweepEngine::templateDebtSweepFoldInBlock(deferred, ids, date, prefix);
+    };
 }
 
 bool AuditDialog::debtAllow(const DebtSweepEngine::Finding &f,
@@ -193,18 +185,22 @@ void AuditDialog::buildDebtSweepTab() {
                 .arg(deferred.size() == 1 ? "" : "s"),
             QLineEdit::Normal, heading, &ok);
         if (!ok || heading.trimmed().isEmpty()) return;
-        if (debtDeferToRoadmap(deferred, heading.trimmed())) {
+        // ANTS-7340 — the write runs on a worker; the result arrives below.
+        startRoadmapFold(int(deferred.size()), heading.trimmed(), debtFoldBlock(deferred),
+                         [this, deferred](bool written) {
+            if (!written) {
+                QMessageBox::warning(this, "Defer to ROADMAP", m_foldBusy
+                    ? foldBusyText()
+                    : QStringLiteral("Could not insert the fold-in block — check "
+                                     "the heading exists verbatim in ROADMAP.md."));
+                return;
+            }
             if (m_debtStatus)
                 m_debtStatus->setFullText("Deferred all findings into ROADMAP.md");
             for (const DebtSweepEngine::Finding &d : deferred)
                 dropDebtFinding(m_debtFindings, d);
             renderDebtResults();
-        } else {
-            QMessageBox::warning(this, "Defer to ROADMAP", m_foldBusy
-                ? foldBusyText()
-                : QStringLiteral("Could not insert the fold-in block — check "
-                                 "the heading exists verbatim in ROADMAP.md."));
-        }
+        });
     });
     btnRow->addWidget(m_debtDeferAllBtn);
 
@@ -361,16 +357,19 @@ void AuditDialog::onDebtAnchorClicked(const QUrl &url) {
             "Fold this finding into ROADMAP.md after this heading (edit if wrong):",
             QLineEdit::Normal, heading, &ok);
         if (!ok || heading.trimmed().isEmpty()) return;
-        if (debtDeferToRoadmap({f}, heading.trimmed())) {
+        // ANTS-7340 — the write runs on a worker; the result arrives below.
+        startRoadmapFold(1, heading.trimmed(), debtFoldBlock({f}), [this, f](bool written) {
+            if (!written) {
+                QMessageBox::warning(this, "Defer to ROADMAP", m_foldBusy
+                    ? foldBusyText()
+                    : QStringLiteral("Could not insert — check the heading exists "
+                                     "verbatim in ROADMAP.md."));
+                return;
+            }
             dropDebtFinding(m_debtFindings, f);
             if (m_debtStatus) m_debtStatus->setFullText("Deferred into ROADMAP.md");
             renderDebtResults();
-        } else {
-            QMessageBox::warning(this, "Defer to ROADMAP", m_foldBusy
-                ? foldBusyText()
-                : QStringLiteral("Could not insert — check the heading exists "
-                                 "verbatim in ROADMAP.md."));
-        }
+        });
         return;
     }
 }

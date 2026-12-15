@@ -67,6 +67,10 @@ public:
     // each click.
     virtual QStringList lanesToReReview() const { return {}; }
 
+signals:
+    // ANTS-7340 — a fold-in started by runFoldIn() has written, or failed to.
+    void foldInFinished(bool ok);
+
 protected:
     // ANTS-5624 — a lane's brief, built on a worker thread. `apply`, when
     // set, writes what the build found into dialog state; the base runs it on
@@ -129,9 +133,25 @@ protected:
     void    dispatchOne(const LlmJob &job, std::function<void(const LlmResult &)> cb);
 
     // Fold-in helpers the subclass composes inside its performFoldIn():
-    QString    activeReleaseHeading();                         // RoadmapFoldIn::findActiveReleaseHeading
-    QList<int> allocateFoldInIds(int n);                       // RoadmapFoldIn::allocateIds; [] + reason on fail
-    bool       insertFoldInBlock(const QString &heading, const QString &block);
+    // ANTS-7340 — what a fold-in's roadmap write reports back to the dialog.
+    // A failure fills one message, as the dialogs always reported it: an id
+    // allocation failure goes to the status line, a failed write to a box.
+    struct FoldInOutcome {
+        bool    ok = false;
+        QString status;    // shown in the status label and kept as lastFoldInError()
+        QString warning;   // shown in a warning box
+    };
+    // ANTS-7340 — runs `work`, the fold-in's id allocation and roadmap write,
+    // on a worker thread, as runOffGuiThread does. Then, on the GUI thread, it
+    // shows the outcome, disables the fold-in button after a success when
+    // `disableAfterSuccess`, and emits foldInFinished(). `work` reads no
+    // member or widget.
+    void runFoldIn(std::function<FoldInOutcome()> work, bool disableAfterSuccess = true);
+    // Steps `work` runs; they read no member or widget. allocateFoldInIds
+    // returns the ids, or none with the reason in `reason`.
+    static QList<int> allocateFoldInIds(const QString &cwd, int n, QString *reason);
+    static FoldInOutcome insertFoldInBlock(const QString &cwd, const QString &heading,
+                                           const QString &block);
     const QString &lastFoldInError() const { return m_lastFoldInError; }
 
     // Test seam: replace the runner used by both batch dispatch and
@@ -167,7 +187,7 @@ protected:
         return out;
     }
     // Inserts `blockHeading` (its heading line and the blank line after it)
-    // and the narrative under the active release heading.
+    // and the narrative under the active release heading, through runFoldIn().
     void foldInNarrative(QString blockHeading);
 
     // ---- results pane and per-finding fold-in (cold-eyes and indie-review) ----
@@ -177,7 +197,9 @@ protected:
     // performFoldIn()'s body. Narrative mode folds the narrative in under
     // narrativeHeading(date). Otherwise `count` corroborated findings get ids
     // and block(ids, date) goes under the active release heading; with none,
-    // the status line says so. `date` is today, ISO.
+    // the status line says so. `date` is today, ISO. ANTS-7340 — `block`
+    // runs on runFoldIn()'s worker, so it holds copies, never references to
+    // dialog members.
     void foldInFindings(int count,
                         const std::function<QString(const QString &date)> &narrativeHeading,
                         const std::function<QString(const QList<int> &ids,

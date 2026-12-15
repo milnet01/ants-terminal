@@ -88,6 +88,8 @@ public:
 signals:
     // Emitted when user clicks "Review with Claude" — carries path to temp results file
     void reviewRequested(const QString &resultsFile);
+    // ANTS-7340 — a fold started by startRoadmapFold() has written, or failed to.
+    void roadmapFoldFinished(bool ok);
 
 private:
     // Lifecycle
@@ -225,6 +227,24 @@ protected:
     //   set, id-alloc failure, or heading-not-found. INV-14.
     bool foldFindingsIntoRoadmap(const QList<Finding> &actionable,
                                  const QString &releaseHeading);
+    // ANTS-7340 — the block a fold writes, from its ids and the project's id
+    //   prefix. Holds copies: it runs on a worker.
+    using FoldBlock = std::function<QString(const QList<int> &ids, const QString &prefix)>;
+    static FoldBlock auditFoldBlock(QList<Finding> actionable);
+    static FoldBlock debtFoldBlock(QList<DebtSweepEngine::Finding> deferred);
+    // ANTS-7340 — both folds' sequence, reading no member so a worker can run
+    //   it: pre-flight the heading, allocate `count` ids, insert block(ids).
+    //   Sets *busy as m_foldBusy is set.
+    static bool foldIntoRoadmap(const QString &projectPath, int count,
+                                const QString &releaseHeading, const FoldBlock &block,
+                                bool *busy);
+    // ANTS-7340 — foldIntoRoadmap() on a worker. On the GUI thread it then sets
+    //   m_foldBusy, calls done(ok) and emits roadmapFoldFinished(). A dialog
+    //   closed first drops that step. A fold asked for while one is writing
+    //   fails at once as busy.
+    void startRoadmapFold(int count, const QString &releaseHeading, FoldBlock block,
+                          std::function<void(bool ok)> done);
+    bool m_roadmapFoldInFlight = false;
     // ANTS-5102 — the last fold failed because another writer held the
     //   roadmap counter lock for the ~1 s GUI wait; set by both fold paths.
     bool m_foldBusy = false;
@@ -277,7 +297,8 @@ protected:
     bool debtFixInline(const DebtSweepEngine::Finding &f);
     // debtDeferToRoadmap — fold `deferred` into ROADMAP.md as a
     //   ### 🧹 Debt-sweep fold-in block (allocateIds + template + insert),
-    //   pre-flighting the heading so a misclick doesn't burn IDs.
+    //   pre-flighting the heading so a misclick doesn't burn IDs. Runs on the
+    //   calling thread; the dialog's buttons use startRoadmapFold().
     bool debtDeferToRoadmap(const QList<DebtSweepEngine::Finding> &deferred,
                             const QString &releaseHeading);
     // debtAllow — allowlist one finding (reuses the audit allowlist, keyed
@@ -290,7 +311,7 @@ protected:
     //   allowlist match/write machinery (rule = detectorId).
     static Finding debtToAuditFinding(const DebtSweepEngine::Finding &d);
     // True iff a line exactly equal to `heading` exists in ROADMAP.md.
-    bool roadmapHeadingExists(const QString &heading) const;
+    static bool roadmapHeadingExists(const QString &projectPath, const QString &heading);
 private:
 
     // Regex-DoS watchdog. User patterns reach two sinks: `dropIfMatches`
