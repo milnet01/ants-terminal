@@ -105332,7 +105332,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 🚧 [ANTS-7319] **Build the feature-coverage source index once per audit and without redundant copies (featurecoverage.cpp).**
+- ✅ [ANTS-7319] **Build the feature-coverage source index once per audit and without redundant copies (featurecoverage.cpp).**
   Review type: Codebase.
   Area: feature coverage / spec drift (featurecoverage.cpp); problem type:
   performance.
@@ -105371,6 +105371,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   lanes saves ~0.37 s per audit off the GUI thread, but the dialog runs
   each lane on its own thread, possibly at once, so both callers
   (AuditDialog, AuditRunner) need a per-audit shared index.
+  H1 closed unbuilt, user decision 2026-12-15: a shared per-audit index
+  would save ~0.37 s off the GUI thread, not worth cross-thread sharing
+  in AuditDialog and AuditRunner. M2/L2 shipped earlier; M1, L1 closed
+  measured.
   **Layman:** The check that compares specs with the code reads and rebuilds the whole project several times in one audit. Doing it once makes the audit quicker and lighter.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -123827,8 +123831,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-12-03 (ANTS-7052 baseline).
   Lanes: perf.
 
-- 💭 [ANTS-7938] **RoadmapReadSeam.Inv3Latency failed all three of its tries on a GitHub runner.**
+- 🚫 [ANTS-7938] **RoadmapReadSeam.Inv3Latency failed all three of its tries on a GitHub runner.**
   CI run 49366617812 (3fab9cdcf, Release job, serial perf step), 2026-12-14: p95 65.2, 59.8 and 53.8 ms over 20 warm reads of 3700 items, against the 50 ms budget. The pushed range (ANTS-7326 to 7329, 7936) touches no roadmap read path, and the scheduled run of the same commit (49450728763) passed. First CI failure since ANTS-6715's three-try retry (2026-12-01). The ants-projects-hub-website stats server reported it by inbox mail. Options for the user: leave it while misses stay rare; or keep the 50 ms budget for local runs and move the wall-clock check off shared runners (compare ANTS-5375). The test's own message rules out a relaxed budget or a cache.
+  User decision 2026-12-15: leave the test as it is; misses are rare and
+  it already retries three times. Reopen if CI misses become common.
   **Layman:** A speed test for reading the roadmap failed on GitHub's shared machines even with three tries. The code is fine; the machine was busy.
   Kind: test.
   Source: in-session-2026-12-15.
