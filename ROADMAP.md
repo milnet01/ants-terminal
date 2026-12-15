@@ -107820,7 +107820,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: in-session-2026-12-15.
   Lanes: roadmap.
 
-- 📋 [ANTS-7941] **Under ants-mcpd, the caller-cwd refusal names a "focused tab" that is really the session's start folder.**
+- ✅ [ANTS-7941] **Under ants-mcpd, the caller-cwd refusal names a "focused tab" that is really the session's start folder.**
   Seen 2026-12-15 (ANTS-6633 trust-prompt check). Each Claude session's ants-mcpd answers with ServerCwdRootProvider, whose fallbackRoot() is its own process cwd (the folder the session started in). So verify_changes from any other caller_cwd refuses cwd_mismatch with 'does not match focused tab cwd "<session start folder>"', and caller_cwd_info answers NoMatch for every folder, since that provider has no tabs. The wording sent a session and the user chasing tab focus. Fix: word the RcGate refusal by host (focused tab in the terminal, this session's folder under ants-mcpd), and say in caller_cwd_info that NoMatch under ants-mcpd means it has no tab list. Also fix the example in docs/specs/ANTS-1337-first-run-trust-gate-ants.md: it shows a "gates" array, but parseVerifyJson reads top-level build/tests/lint objects, so a config copied from it configures nothing.
   **Layman:** When a Claude tool refuses to run in a folder, its message blames the tab you are on, when tabs never mattered.
   Kind: fix.

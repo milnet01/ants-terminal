@@ -1157,7 +1157,7 @@ QJsonDocument RemoteControl::cmdVerifyChanges(const QJsonObject &req) {
     // gets to the build-spawn path).
     const auto gate = RcGate::checkCallerCwd(
         resolveRootCanonical(m_roots), req,
-        QStringLiteral("verify_changes"));
+        QStringLiteral("verify_changes"), RcGate::anchorFor(m_roots));
     if (!gate.ok) return QJsonDocument(RcGate::gateErrorEnvelope(gate));
     return cmdVerifyChangesImpl(gate.focused, req);
 }

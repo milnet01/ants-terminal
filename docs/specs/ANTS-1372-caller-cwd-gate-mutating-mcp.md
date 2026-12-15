@@ -139,6 +139,11 @@ CallerCwdGate checkCallerCwd(const QString &focusedRaw,
 }
 ```
 
+Under `ants-mcpd`, `resolveRootCanonical(m_roots)` is the folder the
+session started in, not a tab. So each caller passes
+`RcGate::anchorFor(m_roots)`, and the `cwd_missing`, `no_project` and
+`cwd_mismatch` messages name that folder instead (ANTS-7941).
+
 Each gated verb replaces its current `resolveRootCanonical` + `no_project`
 preamble with (`cmdVerifyChanges`, `src/remotecontrol_review.cpp`):
 

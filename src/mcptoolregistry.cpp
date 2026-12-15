@@ -12,6 +12,7 @@
 #include "guithread.h"
 #include "pathvalidation.h"
 #include "remotecontrol.h"
+#include "remotecontrolgate.h"
 #include "rootprovider.h"
 #include "testauditengine.h"  // ANTS-1397 — test_audit_* trio engine
 #ifdef ANTS_LUA_PLUGINS
@@ -1029,6 +1030,14 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
             env["source"]       = sourceToString(rr.source);
             env["resolved_cwd"] = rr.cwd;
             if (rr.tabIndex) env["tab_index"] = *rr.tabIndex;
+            // ANTS-7941 — ants-mcpd has no tabs, so NoMatch says nothing
+            // about the user's tabs there.
+            if (rr.source == ants::ResolvedRoot::Source::NoMatch
+                && RcGate::anchorFor(host.roots) == RcGate::Anchor::StartFolder)
+                env["note"] = QStringLiteral(
+                    "ants-mcpd has no tab list, so any caller_cwd you pass "
+                    "reads NoMatch; its mutating verbs anchor on the folder "
+                    "this session started in, not on a tab");
             return QString::fromUtf8(
                 QJsonDocument(env).toJson(QJsonDocument::Compact));
         }});

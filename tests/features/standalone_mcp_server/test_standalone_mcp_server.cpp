@@ -272,6 +272,34 @@ TEST(StandaloneMcpServer, Inv6FallbackIsTheServerCwd) {
               QFileInfo(fixture).canonicalFilePath());
 }
 
+// ANTS-7941 — ants-mcpd has no tabs: its gate refusal names the folder the
+// session started in, and caller_cwd_info says why every folder is NoMatch.
+TEST(StandaloneMcpServer, Ants7941RefusalNamesTheStartFolder) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString fixture = tmp.filePath(QStringLiteral("fixture"));
+    const QString other = tmp.filePath(QStringLiteral("other"));
+    ASSERT_TRUE(QDir().mkpath(fixture));
+    ASSERT_TRUE(QDir().mkpath(other));
+    McpdSession mcpd(fixture, deadSocket(tmp));
+    ASSERT_TRUE(mcpd.started());
+
+    const QJsonObject r = mcpd.call(QStringLiteral("workflow_state"),
+        QJsonObject{{"op", "clear"}, {"skill", "t"}, {"caller_cwd", other}});
+    EXPECT_EQ(r.value(QStringLiteral("code")).toString(), QStringLiteral("cwd_mismatch"));
+    const QString err = r.value(QStringLiteral("error")).toString();
+    EXPECT_FALSE(err.contains(QStringLiteral("focused tab"))) << err.toStdString();
+    EXPECT_TRUE(err.contains(QStringLiteral("started in"))) << err.toStdString();
+    EXPECT_TRUE(err.contains(QFileInfo(fixture).canonicalFilePath())) << err.toStdString();
+
+    const QJsonObject info = mcpd.call(QStringLiteral("caller_cwd_info"),
+                                       QJsonObject{{"caller_cwd", other}});
+    EXPECT_EQ(info.value(QStringLiteral("source")).toString(), QStringLiteral("NoMatch"));
+    EXPECT_TRUE(info.value(QStringLiteral("note")).toString()
+                    .contains(QStringLiteral("no tab list")))
+        << QJsonDocument(info).toJson().toStdString();
+}
+
 // INV-8 — the forwarded request keeps caller_cwd byte-identical, and adds none.
 TEST(StandaloneMcpServer, Inv8ForwardNeverSynthesisesCallerCwd) {
     QTemporaryDir tmp;

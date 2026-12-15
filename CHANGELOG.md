@@ -542,6 +542,14 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Under ants-mcpd, a refused write names the folder the Claude session started in, not a "focused tab"** (ANTS-7941)
+  The caller-cwd refusal (verify_changes, session_memory, workflow_state)
+  now says which anchor it compared against: the focused tab in the
+  terminal, or the session's start folder under ants-mcpd, which has no
+  tabs. caller_cwd_info adds a note on a NoMatch under ants-mcpd saying it
+  has no tab list. The .ants/verify.json example in the ANTS-1337 spec now
+  uses the shape the verify engine reads.
+
 - **Sixel pictures, such as those ImageMagick produces, draw every column.** (ANTS-7936)
 
 - **A queued overnight sanitizer build leaves the push check free to run its sanitizer tests** (ANTS-7933)

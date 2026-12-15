@@ -513,7 +513,7 @@ QJsonDocument RemoteControl::cmdSessionMemory(const QJsonObject &req) {
     } else {
         const auto gate = RcGate::checkCallerCwd(
             resolveRootCanonical(m_roots), req,
-            QStringLiteral("session_memory"));
+            QStringLiteral("session_memory"), RcGate::anchorFor(m_roots));
         if (!gate.ok) {
             QJsonObject env = smErr(gate.errorCode, gate.error,
                                     opRaw, QString());
@@ -679,7 +679,7 @@ QJsonDocument RemoteControl::cmdWorkflowState(const QJsonObject &req)
     // ----------------------------------------------------------------
     const auto gate = RcGate::checkCallerCwd(
         resolveRootCanonical(m_roots), req,
-        QStringLiteral("workflow_state"));
+        QStringLiteral("workflow_state"), RcGate::anchorFor(m_roots));
     if (!gate.ok) return QJsonDocument(RcGate::gateErrorEnvelope(gate));
     const QString cwd = gate.focused;
 

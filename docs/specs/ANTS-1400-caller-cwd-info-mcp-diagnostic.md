@@ -44,6 +44,9 @@ file IO beyond the canonicalisations the helper already performs).
 }
 ```
 
+Under `ants-mcpd`, which has no tabs, a `NoMatch` reply also carries
+`note`, saying that host has no tab list (ANTS-7941).
+
 No `ok:false` path — every input maps to one of the four `Source`
 values. The MCP-level refusal codes (`caller_cwd_required`,
 `tab_or_cwd_required`) do not apply: this tool's whole job is to inspect

@@ -15,11 +15,22 @@
 #include <QJsonObject>
 #include <QString>
 
+namespace ants { class RootProvider; }
+
 namespace RcGate {
+
+// ANTS-7941 — what `focusedRaw` is, so a refusal names it truly: the
+// terminal's focused tab, or the folder an ants-mcpd session started in
+// (that host has no tabs).
+enum class Anchor { FocusedTab, StartFolder };
+
+// The anchor `roots` answers with; FocusedTab for a null provider.
+Anchor anchorFor(const ants::RootProvider *roots);
 
 struct CallerCwdGate {
     bool    ok        = false;
-    QString focused;   // canonical project root from focused tab (or "")
+    QString focused;   // canonical anchor: the focused tab's root, or
+                       // ants-mcpd's start folder (or "")
     QString caller;    // canonical caller cwd (or "" on missing/bad)
     QString errorCode; // "cwd_missing" / "cwd_bad" / "no_project" / "cwd_mismatch"
     QString error;     // human-readable
@@ -41,7 +52,8 @@ struct CallerCwdGate {
 // ANTS-5093 — [[nodiscard]]: a verdict nobody reads is a gate that never ran.
 [[nodiscard]] CallerCwdGate checkCallerCwd(const QString &focusedRaw,
                                            const QJsonObject &req,
-                                           const QString &verb);
+                                           const QString &verb,
+                                           Anchor anchor = Anchor::FocusedTab);
 
 // Materialise the standard JSON-RPC error envelope from a gate
 // verdict: {ok, error, code}.
