@@ -1944,6 +1944,15 @@ std::optional<qint64> RoadmapStore::historyBytes() const {
     return std::nullopt;
 }
 
+std::optional<qint64> RoadmapStore::storeBytes() const {
+    QSqlQuery q(const_cast<QSqlDatabase &>(m_db));
+    if (q.exec(QStringLiteral(
+            "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()")) &&
+        q.next())
+        return q.value(0).toLongLong();
+    return std::nullopt;
+}
+
 bool RoadmapStore::appendHistory(qint64 itemPk, const QString &changedAt, int seq,
                                  const QString &field, const QString &oldValue,
                                  const QString &newValue, QString *error) {

@@ -513,10 +513,17 @@ public:
     // old_value be refused while a shorter later row for the same item still
     // fits — leaving a revision holding some of its fields and claiming all.
     bool historyWouldExceedCap(qint64 bytes) const {
+        // ANTS-7337 — the history text is stored in the database, so the
+        // database's size bounds it: while that bound fits, no sum is needed.
+        if (const auto bound = storeBytes(); bound && *bound + bytes <= m_historyCap)
+            return false;
         // ANTS-5046 — fails closed: an unmeasured history is not an empty one.
         const auto stored = historyBytes();
         return !stored || *stored + bytes > m_historyCap;
     }
+    // ANTS-7337 — the database's size as this connection sees it, own
+    // uncommitted pages included (page_count × page_size); nullopt on failure.
+    std::optional<qint64> storeBytes() const;
 
     // --- ANTS-3765 § 2.4 — what the migration load half needs -----------------
     // Every method here is traceable to the section that needs it, and that

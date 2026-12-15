@@ -118,7 +118,7 @@ constraint violation the caller must now parse — so the error text is where th
 invariant is observable.
 
 **INV-26 (ANTS-5046) — history measurement is a running total inside one
-transaction, and a failed measurement fails CLOSED.** Four legs.
+transaction, and a failed measurement fails CLOSED.** Five legs.
 First: inside one `begin()`…`commit()`, N `appendHistory()` calls raise
 `historyMeasureCount()` by **at most 1** — ANTS-3756 § 4's running-total rule,
 restated as a call-count observable rather than as a wall-clock cost argument,
@@ -134,7 +134,11 @@ Fourth: `historyBytes()` returns `std::nullopt` on a real failed measurement
 (forced by dropping the `history` table out from under the connection through
 a second one on the same file), never an engaged `0`, and
 `historyWouldExceedCap()` reads that `nullopt` as "refuse" — never as "nothing
-to compare against, so admit the write".
+to compare against, so admit the write". Fifth (ANTS-7337): while the
+database's own size plus the incoming bytes fits under the cap,
+`historyWouldExceedCap()` admits the write without summing, since the history
+text is stored inside that size; outside a transaction such writes leave
+`historyMeasureCount()` unchanged.
 
 ## Must fail first
 
@@ -175,6 +179,9 @@ Verified by mutating the implementation per each *Breaks when* clause:
   `rollback()` or not adjusted by `deregisterProject()`'s delete → INV-26 leg
   three's write is refused even after the blocking project's history rows are
   gone, because the cache still reports the pre-delete total.
+- `historyWouldExceedCap()` summing before it asks the database's size — the
+  shape before ANTS-7337 — → INV-26 leg five finds `historyMeasureCount()`
+  rising by one for each write made outside a transaction.
 - `historyBytes()` returning an engaged `0` when its SUM query fails — the
   shipped shape — → INV-26 leg four reads a real measurement failure (the
   `history` table dropped out from under the connection) as `0`, not

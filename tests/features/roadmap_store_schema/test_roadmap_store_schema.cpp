@@ -1387,9 +1387,38 @@ TEST(RoadmapStoreSchema, Ants5046FailedMeasurementIsNotEmpty) {
            "not an empty history; got "
         << (measured ? *measured : -1) << " instead of nullopt";
 
-    EXPECT_TRUE(f.store.historyWouldExceedCap(1))
+    // ANTS-7337 — enough bytes that the database's size cannot settle it,
+    // so the answer rests on the failed sum.
+    const auto bound = f.store.storeBytes();
+    ASSERT_TRUE(bound.has_value());
+    EXPECT_TRUE(f.store.historyWouldExceedCap(f.store.historyCapBytes() - *bound + 1))
         << "ANTS-5046: a failed measurement must fail CLOSED (refuse), not "
            "read as an empty history that turns the cap off";
+}
+
+// ANTS-7337 — a store far below its cap admits history without summing the
+// table: the database's size bounds the history it holds. A write the bound
+// cannot settle is still summed and refused. Contract: spec.md INV-26 leg five.
+TEST(RoadmapStoreSchema, Ants7337UnderTheCapNeedsNoSum) {
+    Fixture f(64 * 1024 * 1024);
+    QString err;
+    ASSERT_TRUE(f.store.open(&err)) << err.toStdString();
+    const qint64 p  = f.project(QStringLiteral("alpha"));
+    const qint64 s  = f.section(p);
+    const qint64 pk = f.item(p, s, QStringLiteral("A-1"), 0);
+
+    const int before = f.store.historyMeasureCount();
+    for (int i = 0; i < 5; ++i)
+        ASSERT_TRUE(f.store.appendHistory(pk, QStringLiteral("2026-12-15T00:00:00Z"), i,
+                                          QStringLiteral("status"), QStringLiteral("planned"),
+                                          QStringLiteral("shipped"), &err))
+            << "revision " << i << ": " << err.toStdString();
+    EXPECT_EQ(f.store.historyMeasureCount(), before)
+        << "five writes far below the cap summed the history table";
+
+    EXPECT_TRUE(f.store.historyWouldExceedCap(f.store.historyCapBytes()))
+        << "a write the size bound cannot settle must still be measured and refused";
+    EXPECT_GT(f.store.historyMeasureCount(), before);
 }
 
 // ANTS-7416 — deleteElement() reads the row's kind, then deletes outside a
