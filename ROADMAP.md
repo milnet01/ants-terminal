@@ -105758,7 +105758,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7330] **Trim terminalwidget per-batch work: sync-update capture, trigger decode, log flush, bracket scan, autocomplete, font setters.**
+- ✅ [ANTS-7330] **Trim terminalwidget per-batch work: sync-update capture, trigger decode, log flush, bracket scan, autocomplete, font setters.**
   Review type: Codebase.
   Area: terminalwidget; problem type: performance.
   Findings:
@@ -105788,6 +105788,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   same-batch BSU/ESU, fromUtf8 calls with no instant rule, flush calls per
   second with logging, history scans per keystroke, recalcGridSize calls
   during a font-size drag.
+  2026-12-15 (session 448, a411e818a): M1, M4, M5 and M7 shipped, each
+  with a test seen red then green. M8 not changed: ANTS-3456 INV-3
+  requires the font-size, font-family and padding setters to apply at
+  once (resize_reflow_coalesced Inv3 pins it), and a zoom is one change
+  per key. M6 not changed: the bracket scan runs only while the cursor
+  sits on a bracket as output streams, and ANTS-1815 already caps it at
+  max(64, rows*8) lines; not measured.
   **Layman:** Each burst of output makes the window do a few unneeded jobs, such as redrawing everything or flushing a log file each time. Skipping them keeps the terminal lighter.
   Kind: perf.
   Source: full-review-2026-12-03.
