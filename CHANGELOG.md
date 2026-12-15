@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Roadmap writes no longer add up the whole history table while the roadmap database is well under its history limit.** (ANTS-7337)
+
 - **The Project Audit reads each file once to tell code from comments and strings, and auto-fix saves each file once, so audits with many findings finish much faster.** (ANTS-7336)
 
 - **Help > About opens at once and fills in the Ants MCP version when it arrives; installing an update saves the new version in the background; and the welcome dialog reads the Claude Code settings file once.** (ANTS-7335)

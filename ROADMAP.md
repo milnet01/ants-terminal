@@ -105976,7 +105976,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7337] **Cut repeated full-table work in roadmapstore: running history-size total, relationship index, SQL prefix DISTINCT, one-tx element shifts.**
+- ✅ [ANTS-7337] **Cut repeated full-table work in roadmapstore: running history-size total, relationship index, SQL prefix DISTINCT, one-tx element shifts.**
   Review type: Codebase.
   Area: roadmap store (src/roadmapstore.cpp); problem type: performance.
   Findings:
@@ -106001,6 +106001,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   a large history/relationship table shows the SUM, relationship scan and
   per-prefix queries before the fix and the reduced work after; EXPLAIN
   QUERY PLAN shows the new index used.
+  23c40c84f. A-09a-M1 shipped (size bound before the sum). L1, L2 and L3
+  left as they are, measured reasons in the commit: 561-row relationship
+  table, ~25 ms of a 1.5 s render, and every shiftElements caller
+  already in one transaction.
   **Layman:** The roadmap database re-adds up its whole history and scans whole tables on common operations. Keeping a running total and adding an index makes those steps faster.
   Kind: perf.
   Source: full-review-2026-12-03.
