@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7938 -->
+<!-- ants-roadmap-id-high-water: ANTS=7939 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -95330,6 +95330,13 @@ measured Ants adding about 5,250 tokens to every request.
   updates when tools/install-hooks.sh runs.
   Kind: optimize.
   Source: claude_config_Ants_MCP_Feedback.md 2026-12-09.
+
+- 📋 [ANTS-7939] **roadmap_log replace_text refuses id, anchor and headline with bad_op_combo.**
+  replace_text acts on every stored body in scope (section and status only), yet accepts id, anchor and headline without complaint, because other ops declare them. In Vestige a dry run with id 3D_E-1229 amended both 3D_E-1229 and 3D_E-0795. Refuse them under replace_text, as flip_batch refuses to_status under annotate_batch, and name section/status scoping and the one-item amend op in the message.
+  **Layman:** A roadmap text fix aimed at one item could also change other items without warning; it will refuse instead.
+  Kind: fix.
+  Source: Vestige_Ants_MCP_Feedback.md 2026-12-15.
+  Lanes: mcp.
 
 ### Ants MCP feedback from CC sessions — 2026-11-28 triage
 
