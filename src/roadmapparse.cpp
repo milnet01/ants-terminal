@@ -1344,6 +1344,7 @@ struct HeadlineResolution {
 // The headline a bullet's text gives, or nothing when no rule finds one.
 std::optional<HeadlineResolution> resolveHeadline(const QString &head,
                                                   const QString &body,
+                                                  const QString &maskedBody,
                                                   bool gfmHere,
                                                   const IdResolution &ids) {
     const QString &boldId       = ids.boldId;
@@ -1375,13 +1376,12 @@ std::optional<HeadlineResolution> resolveHeadline(const QString &head,
     // correct in all 12 — rewriting the markdown would mean corrupting a C
     // signature to suit a regex, so the fix is here.
     //
-    // ANTS-6962 — the mask is maskQuotedRegions(), the trailers' own, so code
+    // ANTS-6962 — `maskedBody` is maskQuotedRegions(body), the trailers' own, so code
     // spans pair by one rule (CommonMark's, via MarkdownScan::codeSpans()) and
     // fenced lines are masked too. It is LENGTH-PRESERVING, which is what lets
     // every match offset index the original string. Captures are sliced from
     // `body`, never taken from the mask, so the stored headline is the
     // author's bytes.
-    const QString maskedBody = maskQuotedRegions(body);
     // ANTS-6710 — rxBold's match, with its close moved past any bold span
     // nested inside it. As in Markdown, a `**` run with whitespace (or nothing)
     // before it and a non-space after it opens a span and cannot close one, so
@@ -1579,12 +1579,16 @@ std::optional<HeadlineResolution> resolveHeadline(const QString &head,
     return std::nullopt;
 }
 
+TrailerValues trailerValuesMasked(const QString &body, const QString &masked);
+
 void fillBulletRecord(BulletRecord &rec, const QString &head, const QString &body,
                       bool gfmHere, const CompiledIdFormat &decl) {
     IdResolution ids = resolveId(head, body, gfmHere, decl);
     rec.format = gfmHere ? QStringLiteral("github-task-list")
                          : QStringLiteral("ants-v1");
-    if (const auto h = resolveHeadline(head, body, gfmHere, ids))
+    // ANTS-7339 — the headline and the trailers read one mask.
+    const QString masked = maskQuotedRegions(body);
+    if (const auto h = resolveHeadline(head, body, masked, gfmHere, ids))
         assignHeadline(rec, h->text, h->end);  // ANTS-2075 / ANTS-1811
     rec.id      = std::move(ids.id);
     rec.idToken = std::move(ids.idToken);
@@ -1605,7 +1609,7 @@ void fillBulletRecord(BulletRecord &rec, const QString &head, const QString &bod
     // two implementations happening to agree; an absent key yields an
     // empty value / empty list, which is what the per-key `hasMatch()`
     // guards used to leave behind.
-    const TrailerValues tv = trailerValuesIn(body);
+    const TrailerValues tv = trailerValuesMasked(body, masked);
     rec.kind     = tv.kind.value;       // ANTS-3407
     rec.lanes    = tv.lanesList;        // ANTS-2058 / ANTS-3722
     rec.layman   = tv.layman.value;     // ANTS-1154-INV-4
@@ -2113,17 +2117,16 @@ void stopAtKeyAndChopPeriod(TrailerMatch &m, const QRegularExpression &keyStop) 
 // and raw captures would never compare equal — the suppression would never
 // fire and this verb would be documented as working while the duplication
 // stayed live.
-TrailerValues trailerValuesIn(const QString &body) {
+namespace {
+TrailerValues trailerValuesMasked(const QString &body, const QString &masked) {
     TrailerValues out;
 
-    // ANTS-4504 — every matcher below runs against this length-preserving
-    // MASKED view, in which an inline code span is blanked. A bullet that
+    // ANTS-4504 — every matcher below runs against `masked`, the
+    // length-preserving view maskQuotedRegions(body) gives, in which an inline code span is blanked. A bullet that
     // QUOTES a trailer key is documenting the format, not declaring a value,
     // and the three fixed-length lookbehinds the patterns carry can only see a
     // span that opened one to three characters earlier. Captures are sliced
     // from `body`, never from the mask.
-    const QString masked = maskQuotedRegions(body);
-
     // ANTS-4065 INV-11 — LAST match, not first. ANTS-4086 — and only among
     // captures the kind vocabulary recognises. See matchLastIn().
     out.kind   = matchLastIn(rxKind(), u"Kind:", Qt::CaseSensitive,
@@ -2213,6 +2216,11 @@ TrailerValues trailerValuesIn(const QString &body) {
     stopAtKeyAndChopPeriod(out.source, rxTrailerKeyAfterSource());
 
     return out;
+}
+}  // namespace
+
+TrailerValues trailerValuesIn(const QString &body) {
+    return trailerValuesMasked(body, maskQuotedRegions(body));
 }
 
 // ANTS-4079 § 2.5 — see roadmapparse.h.
