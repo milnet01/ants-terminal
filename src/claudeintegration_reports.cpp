@@ -1213,7 +1213,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "catalog — every registered tool grouped by "
                         "category with its one-line selection_hint, in "
                         "one call. name + op returns only that op's "
-                        "arguments and prose (ANTS-6829). "
+                        "arguments and prose (ANTS-6829); name + arg "
+                        "returns one argument's full schema. "
                         "See docs/specs/ANTS-1399-tool-info-name-mcp-verb.md + "
                         "ANTS-1985-tool-info-catalog-true-one.md.");
                     t["selection_hint"] = QStringLiteral(
@@ -1250,6 +1251,12 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "op_detail prose, the arguments it uses, and "
                         "other_arguments naming the rest.");
                     props["op"] = opProp;
+                    QJsonObject argProp;   // ANTS-7342
+                    argProp["type"] = "string";
+                    argProp["description"] = QStringLiteral(
+                        "With `name`: one argument; returns its full schema. "
+                        "Not with `op`.");
+                    props["arg"] = argProp;
                     schema["properties"] = props;
                     // ANTS-1985 — neither arg is unconditionally
                     // required: name-mode needs `name`, catalog-mode
@@ -1338,20 +1345,23 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     QJsonObject t;
                     t["name"] = "session_memory";
                     t["description"] = QStringLiteral(
-                        "Per-cwd key-value store the MCP server backs "
-                        "to ~/.cache/ants-terminal/mcp-state/"
-                        "<cwd-hash>.json. Use for cross-session "
+                        "Per-cwd key-value store for cross-session "
                         "caches: last audit timestamp, partition "
-                        "snapshots, tool-detection results. 100 KiB "
-                        "cap per cwd; 16 KiB cap per value. Required: "
-                        "op (\"get\"/\"set\"/\"delete\"/\"list\"), "
-                        "caller_cwd (your $PWD). ANTS-1435: read ops "
-                        "(get, list) anchor to your caller_cwd "
-                        "directly — cross-tab reads work. Write ops "
-                        "(set, delete) require caller_cwd to match "
-                        "the focused Ants tab's cwd (prevents "
-                        "confused-deputy writes). key required for "
-                        "get/set/delete; value required for set. See "
+                        "snapshots, tool-detection results. Required: "
+                        "op (get/set/delete/list), caller_cwd; key for "
+                        "get/set/delete; value (up to 16 KiB) for set. "
+                        "Reads anchor on "
+                        "caller_cwd. Writes need caller_cwd to match the "
+                        "focused tab, or under ants-mcpd the folder the "
+                        "session started in.");
+                    // ANTS-7342 — storage, caps and reasoning, served by tool_info.
+                    t["detail"] = QStringLiteral(
+                        "Backed by ~/.cache/ants-terminal/mcp-state/"
+                        "<cwd-hash>.json. 100 KiB cap per cwd; 16 KiB cap "
+                        "per value. ANTS-1435: read ops (get, list) "
+                        "anchor to your caller_cwd directly, so cross-tab "
+                        "reads work. The write gate prevents "
+                        "confused-deputy writes. See "
                         "docs/specs/ANTS-1283-session-memory-mcp-key-value.md + "
                         "docs/specs/ANTS-1336-session-memory-cwd-arg-cross.md + "
                         "docs/specs/ANTS-1435-session-memory-project-layout-reads.md.");

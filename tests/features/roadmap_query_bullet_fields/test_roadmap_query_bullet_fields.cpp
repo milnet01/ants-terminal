@@ -235,3 +235,32 @@ TEST(RoadmapQueryBulletFields, Inv7PlainListIsLeanByDefault) {
     EXPECT_EQ(wb.first().toObject().value(QStringLiteral("kind")).toString()
                   .toStdString(), std::string("review-fix"));
 }
+
+// ANTS-7342 — a wide row sends headline_oneline only where it differs from
+// headline, on the id path and the include_body list; bullet_fields can still
+// ask for it, and the lean list keeps it.
+TEST(RoadmapQueryBulletFields, Ants7342WideRowSendsOneHeadline) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = seedRoot(tmp);
+    ASSERT_FALSE(root.isEmpty());
+
+    const auto first = [](const QJsonObject &resp) {
+        return resp.value(QStringLiteral("bullets")).toArray().first().toObject();
+    };
+    const QJsonObject byId = first(queryWith(root,
+        QJsonObject{{QStringLiteral("id"), QStringLiteral("ANTS-9101")}}));
+    EXPECT_TRUE(byId.contains(QStringLiteral("headline")));
+    EXPECT_FALSE(byId.contains(QStringLiteral("headline_oneline")))
+        << "the id path repeats a single-line headline";
+    const QJsonObject withBody = first(queryWith(root,
+        QJsonObject{{QStringLiteral("include_body"), true}}));
+    EXPECT_FALSE(withBody.contains(QStringLiteral("headline_oneline")))
+        << "the include_body list repeats a single-line headline";
+    const QJsonObject asked = first(queryWith(root, QJsonObject{
+        {QStringLiteral("id"), QStringLiteral("ANTS-9101")},
+        {QStringLiteral("bullet_fields"), QJsonArray{QStringLiteral("headline_oneline")}}}));
+    EXPECT_TRUE(asked.contains(QStringLiteral("headline_oneline")));
+    EXPECT_TRUE(first(queryWith(root, QJsonObject{})).contains(QStringLiteral("headline_oneline")))
+        << "the lean list row keeps its only headline";
+}

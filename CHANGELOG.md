@@ -88,6 +88,15 @@ for security-relevant changes.
 
 ### Changed
 
+- **The MCP tool list Claude loads is about 9% smaller, and tool_info can return one argument** (ANTS-7342)
+  Long argument descriptions now go on the wire as one-line summaries
+  (none is over 140 characters); tool_info keeps the full text, and
+  tool_info {name, arg} returns one argument's full schema. The Etag tip is
+  one line, and four long tool descriptions keep their reasoning in
+  tool_info's detail. A roadmap_query id fetch or include_body row now
+  leaves out headline_oneline where it equals headline; ask for it with
+  bullet_fields.
+
 - **Typing in the roadmap window's search box is several times faster on a large roadmap: which cards match current work is worked out once, not on every keystroke.** (ANTS-7341)
 
 - **Folding review or audit findings into the roadmap no longer freezes the window: the roadmap is written in the background, and a second fold asked for meanwhile says the roadmap is busy.** (ANTS-7340)

@@ -3171,8 +3171,11 @@ QJsonDocument RemoteControl::cmdTaskPriors(const QJsonObject &req) {
             hays.reserve(bullets.size());
             for (const QJsonValue &v : bullets) {
                 const QJsonObject b = v.toObject();
+                // ANTS-7342 — a wide row leaves headline_oneline out where it
+                // equals headline.
                 hays.append((b.value(QStringLiteral("id")).toString() + QLatin1Char(' ') +
-                             b.value(QStringLiteral("headline_oneline")).toString() +
+                             b.value(QStringLiteral("headline_oneline"))
+                                 .toString(b.value(QStringLiteral("headline")).toString()) +
                              QLatin1Char(' ') + b.value(QStringLiteral("body")).toString())
                                 .toLower());
             }
@@ -3182,7 +3185,8 @@ QJsonDocument RemoteControl::cmdTaskPriors(const QJsonObject &req) {
                 const QJsonObject b = v.toObject();
                 const QString id = b.value(QStringLiteral("id")).toString();
                 const QString headline =
-                    b.value(QStringLiteral("headline_oneline")).toString();
+                    b.value(QStringLiteral("headline_oneline"))
+                        .toString(b.value(QStringLiteral("headline")).toString());
                 int score = tpWeightedScore(hays.at(order), weights);
                 if (!id.isEmpty() && terms.ids.contains(id.toUpper()))
                     score += 5;

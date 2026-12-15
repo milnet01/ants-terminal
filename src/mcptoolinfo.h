@@ -25,4 +25,9 @@ namespace mcp {
 
 QJsonObject toolInfoForOp(const QJsonObject &descriptor, const QString &op);
 
+// ANTS-7342 — tool_info {name, arg}: one argument's full schema, as
+// {ok, name, arg, schema}. An argument the verb does not take refuses
+// `unknown_arg` with `args[]`.
+QJsonObject toolInfoForArg(const QJsonObject &descriptor, const QString &arg);
+
 }  // namespace mcp

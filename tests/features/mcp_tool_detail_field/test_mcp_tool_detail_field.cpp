@@ -39,20 +39,17 @@ const std::array<const char *, 7> kInScope = {
     "test_audit_partition", "changelog_log", "workspace_search",
     "verify_changes"};
 
-// Etag-supported in-scope tools carry the ~221 B "Etag tip:" memo on the
+// Etag-supported in-scope tools carry the one-line "Etag tip:" memo on the
 // wire (appended by the tools/list prefix loop before the snapshot).
 bool isEtagTool(const std::string &name) {
     return name == "roadmap_query" || name == "model_switch_stats";
 }
 
-// Byte length of the decoded "Etag tip:" memo the prefix loop appends
-// (claudeintegration.cpp ~8087). The em-dash is the 3-byte UTF-8 U+2014.
+// Byte length of the "Etag tip:" memo the prefix loop appends
+// (claudeintegration.cpp, ANTS-1568).
 std::size_t etagTipBytes() {
     static const std::string memo =
-        " Etag tip: cache the returned `etag` field and pass it back via "
-        "`etag_match` on subsequent calls in the same session "
-        "\xe2\x80\x94 saves a full re-emit when the underlying file "
-        "hasn't changed (ANTS-1499 \"304 Not Modified\" pattern).";
+        " Etag tip: pass a returned etag back as etag_match.";
     return memo.size();
 }
 

@@ -1962,8 +1962,21 @@ auto RemoteControl::RoadmapQueryCall::parseMode() -> std::optional<QJsonDocument
 // exists to catch. It also writes bullet_fields and its _unmatched and
 // _available echoes into `out`, so call it only on an array the reply carries.
 void RemoteControl::RoadmapQueryCall::projectAndReportBulletFields(QJsonArray &arr) {
-    if (bulletFields.isEmpty())
+    if (bulletFields.isEmpty()) {
+        // ANTS-7342 — a full row sends headline_oneline only where it
+        // differs from headline (a multi-line headline). The lean rows
+        // carry no headline, so they keep theirs.
+        for (int i = 0; i < arr.size(); ++i) {
+            QJsonObject o = arr.at(i).toObject();
+            const auto h = o.constFind(QStringLiteral("headline"));
+            if (h != o.constEnd()
+                && o.value(QStringLiteral("headline_oneline")) == h.value()) {
+                o.remove(QStringLiteral("headline_oneline"));
+                arr.replace(i, o);
+            }
+        }
         return;
+    }
     rcProjectBulletFields(arr, bulletFields, &bulletFieldsAvailable);
     out[QStringLiteral("bullet_fields")] =
         QJsonArray::fromStringList(bulletFields);

@@ -115,4 +115,22 @@ QJsonObject toolInfoForOp(const QJsonObject &descriptor, const QString &op) {
     };
 }
 
+QJsonObject toolInfoForArg(const QJsonObject &descriptor, const QString &arg) {
+    const QString name = descriptor.value(QStringLiteral("name")).toString();
+    const QJsonObject props = descriptor.value(QStringLiteral("inputSchema")).toObject()
+                                  .value(QStringLiteral("properties")).toObject();
+    if (!props.contains(arg)) {
+        QJsonObject env = refusal(QStringLiteral("unknown_arg"),
+            QStringLiteral("tool_info: %1 takes no argument \"%2\"").arg(name, arg.left(64)));
+        env[QStringLiteral("args")] = QJsonArray::fromStringList(props.keys());
+        return env;
+    }
+    return QJsonObject{
+        {QStringLiteral("ok"), true},
+        {QStringLiteral("name"), name},
+        {QStringLiteral("arg"), arg},
+        {QStringLiteral("schema"), props.value(arg)},
+    };
+}
+
 }  // namespace mcp

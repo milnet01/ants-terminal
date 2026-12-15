@@ -74,3 +74,9 @@ drops `amendments`, and is under half the whole descriptor's size.
 
 **Would break this:** the handler ignoring `op`, or `op` left out of the
 `tool_info` schema, which refuses it as an unknown argument.
+
+## ANTS-7342 — one argument
+
+`tool_info {name, arg}` returns `mcp::toolInfoForArg` (`src/mcptoolinfo.h`):
+that argument's full schema as `schema`. Its cases are in
+`McpEagerLoad.Ants7342EveryArgumentIsShortOnTheWire`.

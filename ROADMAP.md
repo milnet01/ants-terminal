@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7941 -->
+<!-- ants-roadmap-id-high-water: ANTS=7943 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -106139,7 +106139,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7342] **Trim the tools/list wire text: drop the duplicate Etag tip, add tool_info arg selector, shorten long argument text, send each headline once.**
+- ✅ [ANTS-7342] **Trim the tools/list wire text: drop the duplicate Etag tip, add tool_info arg selector, shorten long argument text, send each headline once.**
   Review type: Codebase.
   Area: MCP wire descriptors (claudeintegration*, remotecontrol); problem
   type: performance.
@@ -106174,6 +106174,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   returned about 59k characters, mostly ticket history in the detail.
   Asked for an op selector ({name, op}) returning only that op's detail
   and fields, and the history moved out of the default detail.
+  2026-12-15 shipped. Measured with build/ants-mcpd tools/list: 216,732 -> 196,321 bytes; argument texts over 140 characters 74 -> 0.
+  - A-12a-L1: the Etag tip is kept but cut to one line (" Etag tip: pass a returned etag back as etag_match."), not dropped: ANTS-1568 added it at a peer's request to say when to use etag_match.
+  - A-12a-L2: tool_info {name, arg} returns one argument's full schema. The op selector ExperiRays asked for already existed (ANTS-6829). The history in the detail is filed separately.
+  - A-12c-M1: kDeferredArgSummary gives the deferred verbs' long arguments a one-line wire summary; tool_info keeps the full text, and a verb whose own arguments are shortened names tool_info in its description.
+  - A-12c-L1: indie_review_dispatch, test_audit_brief, caller_cwd_info and session_memory moved their reasoning into detail.
+  - A-12b-L3: a wide roadmap_query row leaves headline_oneline out where it equals headline (bullet_fields can still ask for it).
+  - A-14-L3: left as it is. Dropping either field makes the caller rebuild it (the slug is needed for section=, the heading for reading), and the reply only appears for a roadmap with no parseable bullets.
   **Layman:** The list of tools Claude loads carries a lot of repeated or historical text, and some replies send the same line twice. Trimming it saves tokens on every session.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -107824,6 +107831,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Seen 2026-12-15 (ANTS-6633 trust-prompt check). Each Claude session's ants-mcpd answers with ServerCwdRootProvider, whose fallbackRoot() is its own process cwd (the folder the session started in). So verify_changes from any other caller_cwd refuses cwd_mismatch with 'does not match focused tab cwd "<session start folder>"', and caller_cwd_info answers NoMatch for every folder, since that provider has no tabs. The wording sent a session and the user chasing tab focus. Fix: word the RcGate refusal by host (focused tab in the terminal, this session's folder under ants-mcpd), and say in caller_cwd_info that NoMatch under ants-mcpd means it has no tab list. Also fix the example in docs/specs/ANTS-1337-first-run-trust-gate-ants.md: it shows a "gates" array, but parseVerifyJson reads top-level build/tests/lint objects, so a config copied from it configures nothing.
   **Layman:** When a Claude tool refuses to run in a folder, its message blames the tab you are on, when tabs never mattered.
   Kind: fix.
+  Source: in-session-2026-12-15.
+
+- 📋 [ANTS-7942] **roadmap_log's full argument text in tool_info is 49.6K characters; move its ticket history out.**
+  Measured 2026-12-15 (after ANTS-7342): tool_info {name:"roadmap_log"} is 58,611 characters, of which the inputSchema is 49,608 and detail 9,200. ExperiRays (2026-12-14) asked for the history to move out of the default reply. Check how much of each argument's full text is ticket history before cutting, and keep every fact a caller needs.
+  **Layman:** Asking for the full help on the roadmap tool still returns a very long text, much of it old history. Trimming it saves tokens whenever a session looks it up.
+  Kind: perf.
+  Source: in-session-2026-12-15.
+
+- 📋 [ANTS-7943] **Move the wire-summary tables out of leanAlwaysLoadedSchemas (461 lines, mostly data).**
+  function_sizes 2026-12-15: leanAlwaysLoadedSchemas in src/claudeintegration.cpp is 461 lines, nesting depth 7. Most of it is the kArgSummary, kEagerDescription, kLeanSummary, kDeferredArgSummary and kWireHidden tables. Move them into their own file (or a data file the server re-reads), leaving the function as the logic that applies them.
+  **Layman:** One function in the tool-list code has grown long because it holds big text tables. Moving the tables out makes it easier to read and change.
+  Kind: refactor.
   Source: in-session-2026-12-15.
 
 ### Tidy-up and duplicate code (2026-12-03 review)

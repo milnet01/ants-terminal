@@ -42,6 +42,11 @@ within each bullet.
   carries `kind`, `lanes`, `source` or `headline`, or `include_body` loses
   them.
 
+- **ANTS-7342** — with no `bullet_fields`, a wide row (the `id`/`ids`
+  path, or `include_body`) leaves out `headline_oneline` where it equals
+  `headline`. `bullet_fields` can still ask for it, and the lean list row
+  keeps it. *Test:* `Ants7342WideRowSendsOneHeadline`.
+
 ## Notes
 
 The projection runs before pagination on the list paths, on ANTS-3577's

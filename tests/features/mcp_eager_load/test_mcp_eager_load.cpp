@@ -167,6 +167,89 @@ TEST(McpEagerLoad, Ants5271LeanVerbArgumentsAreShort) {
         << "tool_info no longer carries audit_run scope's full description";
 }
 
+// ANTS-7342 — every verb's argument text is short on the wire, not only the
+// always-loaded and lean ones: a deferred schema, once loaded, stays in the
+// session. Where the wire text differs from tool_info's, the description
+// says where the full text is.
+TEST(McpEagerLoad, Ants7342EveryArgumentIsShortOnTheWire) {
+    ClaudeIntegration ci;
+    const QJsonArray tools =
+        mcpCall(ci, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})")
+            .value(QStringLiteral("tools")).toArray();
+    ASSERT_FALSE(tools.isEmpty());
+
+    constexpr int kMaxArgDescription = 140;
+    const auto info = [&ci](const QString &verb) {
+        return QJsonDocument::fromJson(mcpCall(ci, QStringLiteral(
+            R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"tool_info","arguments":{"name":"%1"}}})")
+                .arg(verb).toUtf8())
+            .value(QStringLiteral("content")).toArray()
+            .at(0).toObject().value(QStringLiteral("text")).toString().toUtf8())
+            .object();
+    };
+    for (const auto &v : tools) {
+        const QJsonObject t = v.toObject();
+        const QString name = t.value(QStringLiteral("name")).toString();
+        const QJsonObject schema = t.value(QStringLiteral("inputSchema")).toObject();
+        const QJsonObject props = schema.value(QStringLiteral("properties")).toObject();
+        for (auto it = props.constBegin(); it != props.constEnd(); ++it) {
+            const QJsonObject p = it.value().toObject();
+            EXPECT_LE(p.value(QStringLiteral("description")).toString().size(),
+                      kMaxArgDescription)
+                << name.toStdString() << "/" << it.key().toStdString();
+            const QJsonObject inner = p.value(QStringLiteral("items"))
+                .toObject().value(QStringLiteral("properties")).toObject();
+            for (auto jt = inner.constBegin(); jt != inner.constEnd(); ++jt)
+                EXPECT_LE(jt.value().toObject().value(QStringLiteral("description"))
+                              .toString().size(), kMaxArgDescription)
+                    << name.toStdString() << "/" << it.key().toStdString()
+                    << "." << jt.key().toStdString();
+        }
+        // The shared arguments (caller_cwd, fields, ...) are summarised on
+        // every verb; only a verb's own arguments need the pointer.
+        QJsonObject full = info(name).value(QStringLiteral("inputSchema")).toObject()
+                               .value(QStringLiteral("properties")).toObject();
+        QJsonObject wire = props;
+        for (const char *shared : {"caller_cwd", "fields", "compact", "encoding", "etag_match"}) {
+            full.remove(QLatin1String(shared));
+            wire.remove(QLatin1String(shared));
+        }
+        if (full != wire)
+            EXPECT_TRUE(t.value(QStringLiteral("description")).toString().contains(
+                QStringLiteral("tool_info {name:\"%1\"}").arg(name)))
+                << name.toStdString() << " shortens its arguments without a tool_info pointer";
+    }
+    EXPECT_TRUE(info(QStringLiteral("feedback_query")).value(QStringLiteral("inputSchema"))
+                    .toObject().value(QStringLiteral("properties")).toObject()
+                    .value(QStringLiteral("path")).toObject()
+                    .value(QStringLiteral("description")).toString()
+                    .contains(QStringLiteral("PREFER DERIVATION")))
+        << "tool_info no longer carries feedback_query path's full description";
+
+    // tool_info {name, arg}: one argument's full schema, not the whole tool.
+    const auto call = [&ci](const QString &args) {
+        return QJsonDocument::fromJson(mcpCall(ci, QStringLiteral(
+            R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tool_info","arguments":%1}})")
+                .arg(args).toUtf8())
+            .value(QStringLiteral("content")).toArray()
+            .at(0).toObject().value(QStringLiteral("text")).toString().toUtf8())
+            .object();
+    };
+    const QJsonObject one = call(QStringLiteral(R"({"name":"feedback_query","arg":"path"})"));
+    EXPECT_EQ(one.value(QStringLiteral("arg")).toString(), QStringLiteral("path"))
+        << QJsonDocument(one).toJson().toStdString();
+    EXPECT_TRUE(one.value(QStringLiteral("schema")).toObject()
+                    .value(QStringLiteral("description")).toString()
+                    .contains(QStringLiteral("PREFER DERIVATION")));
+    EXPECT_FALSE(one.contains(QStringLiteral("inputSchema"))) << "one argument, not the tool";
+    const QJsonObject bad = call(QStringLiteral(R"({"name":"feedback_query","arg":"nope"})"));
+    EXPECT_EQ(bad.value(QStringLiteral("code")).toString(), QStringLiteral("unknown_arg"));
+    EXPECT_TRUE(bad.value(QStringLiteral("args")).toArray().contains(QStringLiteral("path")));
+    EXPECT_EQ(call(QStringLiteral(R"({"name":"roadmap_log","arg":"note","op":"flip"})"))
+                  .value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_op_combo"));
+}
+
 // ANTS-5694 — the four always-loaded verbs keep a short description on the
 // wire: purpose, the one usage trap, and the tool_info pointer. The two
 // etag verbs keep a one-line "Etag tip:" (mcp_etag_tip_memo INV-1), and

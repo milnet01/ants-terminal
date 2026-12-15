@@ -1795,14 +1795,15 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     t["name"] = "indie_review_dispatch";
                     // The tools/list pass (claudeintegration.cpp) appends a sentence to this description.
                     t["description"] = QStringLiteral(
-                        "Server-side multi-agent independent code "
-                        "review: dispatches N parallel HTTP POSTs to "
-                        "the project's configured AI endpoint "
-                        "(Settings → AI), one per lane from "
-                        "indie_review_partition, saves each response "
-                        "as <reports_dir>/<lane>.md, returns a "
-                        "manifest. Required: caller_cwd, "
-                        "reports_dir. Optional: lanes (subset of "
+                        "Server-side code review on the project's "
+                        "configured AI endpoint (Settings → AI): one "
+                        "HTTP POST per lane from indie_review_partition, "
+                        "each reply saved as <reports_dir>/<lane>.md; "
+                        "returns a manifest. Required: caller_cwd, "
+                        "reports_dir.");
+                    // ANTS-7342 — the optional arguments, served by tool_info.
+                    t["detail"] = QStringLiteral(
+                        "Optional: lanes (subset of "
                         "partition; default all), concurrency [1-8] "
                         "default 4, max_tokens [4096-128000] default "
                         "64000, model (default = Config::aiModel(), "
@@ -2511,6 +2512,10 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "(caller composes the subagent prompt from "
                         "structured siblings). Requires "
                         "partition_token from a prior partition call. "
+                        "Rate limit: 30 calls / 60 s per (tool, "
+                        "caller_cwd).");
+                    // ANTS-7342 — why the limit fits, served by tool_info.
+                    t["detail"] = QStringLiteral(
                         "**Rate limit (ANTS-1643):** BriefAssembly "
                         "tier — 30 calls / 60 s per (tool, "
                         "caller_cwd). A canonical `/test-audit` "
@@ -2858,14 +2863,9 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     t["name"] = "caller_cwd_info";
                     t["description"] = QStringLiteral(
                         "Diagnose how Ants would resolve your "
-                        "caller_cwd. Returns "
-                        "{ok:true, source:'ExplicitMatch'|"
-                        "'EmptyFallback'|'NoMatch'|'Unresolvable', "
-                        "resolved_cwd:'...', tab_index:N?}. No side "
-                        "effects — does not read scrollback, run "
-                        "git, or write any state. Pass caller_cwd "
-                        "to test resolution; omit it to see the "
-                        "empty-fallback behaviour (focused tab). "
+                        "caller_cwd. Returns {ok:true, source, "
+                        "resolved_cwd, tab_index?}. No side effects. "
+                        "Omit caller_cwd to see the fallback. "
                         // ANTS-1578 — discoverability hint mirrored
                         // into the description so callers that only
                         // see the description text (not the separate
@@ -2873,10 +2873,17 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         // when chasing no_roadmap_loaded / cwd_mismatch.
                         "Use this FIRST when a project-scoped read "
                         "returns `no_roadmap_loaded` or any tool "
-                        "returns `cwd_mismatch` — confirms which "
-                        "project's data the tool would have been "
-                        "operating on. "
-                        "See docs/specs/ANTS-1400-caller-cwd-info-mcp-diagnostic.md.");
+                        "returns `cwd_mismatch`.");
+                    // ANTS-7342 — the value set and the reasoning, served by tool_info.
+                    t["detail"] = QStringLiteral(
+                        "source is 'ExplicitMatch', 'EmptyFallback', "
+                        "'NoMatch' or 'Unresolvable'; ants-mcpd answers "
+                        "'ServerCwd' for the fallback, and a NoMatch "
+                        "there carries a note (it has no tab list). It "
+                        "does not read scrollback, run git, or write any "
+                        "state. It confirms which project's data a tool "
+                        "would have been operating on. See "
+                        "docs/specs/ANTS-1400-caller-cwd-info-mcp-diagnostic.md.");
                     t["selection_hint"] = QStringLiteral(
                         "Use FIRST when a read tool returns "
                         "no_roadmap_loaded, cwd_mismatch, or any "

@@ -55,6 +55,15 @@ deferred: most sessions call them rarely.
   on the wire, or if the shortening reaches `tool_info`. *Test:*
   `Ants5271LeanVerbArgumentsAreShort`.
 
+- **ANTS-7342** — on every verb, every argument description on the wire,
+  nested item fields included, is at most 140 characters. A verb whose own
+  arguments are shorter on the wire than in `tool_info` names
+  `tool_info {name:"…"}` in its description, and `tool_info {name}` still
+  returns the full text. `tool_info {name, arg}` returns one argument's full
+  schema; an unknown argument refuses `unknown_arg` with `args[]`, and
+  `arg` with `op` refuses `bad_op_combo`. *Test:*
+  `Ants7342EveryArgumentIsShortOnTheWire`.
+
 - **ANTS-6325** — Claude Code sends an argument the wire schema leaves out as
   text. The dispatcher converts each string to the type the verb's full schema
   declares (integer, number, boolean, array, object), and leaves text that does
