@@ -47,7 +47,8 @@ the invariants are source-scrape assertions against
   `event->rect()` and starts its row loop at the first damaged row.
 
 - **INV-6 / the suggestion scan does not detach history** (ANTS-4780).
-  `updateSuggestion` iterates `std::as_const(m_historyEntries)`.
+  `updateSuggestion` scans through `historyMatch(m_historyEntries, …)`, which
+  takes the history by const reference, and never range-fors the member.
 
 - **INV-7 / no highlight cache without rules** (ANTS-5077). In
   `highlightSpansForLine` the `if (!m_highlightRules.empty())` guard precedes `m_hlSpanCache.find(`,
@@ -103,8 +104,20 @@ the invariants are source-scrape assertions against
   `kMaxSpanCacheLines` entries. The cap sits outside the dirty check because
   scrolling alone does not mark the caches dirty.
 
+- **INV-18 / trigger decode only for instant rules** (ANTS-7330).
+  `checkTriggers` returns on `!m_hasInstantDispatchRule` before it decodes
+  the batch with `QString::fromUtf8`. Only an instant dispatch rule reads the
+  decoded batch; every other rule runs per completed line.
+
+- **INV-19 / typing along a suggestion does not rescan** (ANTS-7330).
+  `TerminalWidget::historyMatch` returns what a full scan of the history
+  returns for every input. When the input extends the previous one, it reuses
+  the previous match while that match still extends the input, and keeps an
+  empty answer empty, without scanning.
+
 ## Test scope
 
-Source-scrape against `src/terminalwidget.cpp` via `SRC_TERMINALWIDGET_CPP_PATH`.
+Source-scrape against `src/terminalwidget.cpp` via `SRC_TERMINALWIDGET_CPP_PATH`,
+except INV-19, which calls the static `historyMatch`.
 No GUI / event-loop / paint instantiation. Each invariant fails fast if a
 future edit reverts the corresponding fix.

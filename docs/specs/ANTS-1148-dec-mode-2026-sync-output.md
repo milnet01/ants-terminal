@@ -101,21 +101,22 @@ Pre-scan helper:
 // terminalwidget.cpp file scope (anonymous namespace)
 namespace {
 bool batchEntersSyncOutput(const VtBatch &batch) {
+    bool inSync = false;   // ANTS-7330 — the batch's last ?2026 decides
     for (const auto &a : batch.actions) {
-        if (a.type == VtAction::CsiDispatch &&
-            a.intermediate == "?" && a.finalChar == 'h') {
+        if (a.type == VtAction::CsiDispatch && a.intermediate == "?" &&
+            (a.finalChar == 'h' || a.finalChar == 'l')) {
             for (int p : a.params) {
-                if (p == 2026) return true;
+                if (p == 2026) inSync = (a.finalChar == 'h');
             }
         }
     }
-    return false;
+    return inSync;
 }
 }  // namespace
 ```
 
 `onVtBatch` invokes the helper at the top of the function (before
-the action loop). If `!m_syncOutputActive && batchEntersSyncOutput(*batch)`
+the action loop). If `(m_syncOutputActive || batchEntersSyncOutput(*batch))`
 and `m_frozenScreenRows.empty()`, call `captureScreenSnapshot()`.
 
 ### Cursor snapshot — extension to existing snapshot machinery
@@ -241,8 +242,8 @@ m_syncOutputActive = m_grid->synchronizedOutput();
 if (!m_syncOutputActive) {
     // Sync is NOT active now. Three sub-cases:
     //   (i)   wasSync=true (ESU just arrived this batch)
-    //   (ii)  wasSync=false but pre-scan captured (BSU + ESU
-    //         both in this batch — same-batch round-trip)
+    //   (ii)  wasSync=false but pre-scan captured (a BSU the
+    //         grid left by another path, such as RIS)
     //   (iii) wasSync=false and no pre-scan capture (sync was
     //         never relevant to this batch)
     // Sub-cases (i) and (ii) need the snapshot cleared if we
@@ -263,8 +264,8 @@ if (!m_syncOutputActive) {
 ```
 
 The simplification (drop the `wasSync &&` guard on the clear)
-is what closes cold-eyes C2 — same-batch BSU+ESU now correctly
-clears the snapshot the pre-scan captured. The clear is no-op
+is what closes cold-eyes C2: a snapshot the pre-scan captured is
+cleared even when sync was not active before the batch. The clear is no-op
 on transitions where there was nothing to clear.
 
 ### Behavioural parity (explicit)
@@ -310,7 +311,7 @@ behaviour for the four corner cases that cross the two predicates):
 | 6 | bottom, sync | user scrolls up | scrolled, sync | snapshot retained (now also held by `scrollOffset > 0`) |
 | 7 | scrolled, sync | user scrolls back | bottom, sync | snapshot retained (still held by sync) |
 | 8 | bottom, sync | resize / RIS / alt-screen | bottom, sync (snapshot evicted) | next batch's pre-scan re-captures via the H1 disjunction |
-| 9 | bottom, no sync | BSU + ESU same batch | bottom, no sync | capture during pre-scan, clear at end-of-batch (C2) |
+| 9 | bottom, no sync | BSU + ESU same batch | bottom, no sync | no capture: the pre-scan matches only a batch that ends in sync, and nothing paints mid-batch (ANTS-7330) |
 | 10 | bottom, sync | safety-timer fires (truncated ESU) | bottom, no sync | clear (post-1148 safety-timer slot) |
 
 This table is the load-bearing reference for the cleanup logic.
@@ -358,9 +359,10 @@ instantiating TerminalWidget).
 
 - **INV-1** `src/terminalwidget.cpp` declares the file-scope
   helper `bool batchEntersSyncOutput(const VtBatch &batch)`
-  inside an anonymous namespace, returning true iff the batch
-  contains a `CsiDispatch` action with `intermediate == "?"`,
-  `finalChar == 'h'`, and `2026` in `params`. (Substring greps,
+  inside an anonymous namespace, returning true iff the batch's
+  last `CsiDispatch` action with `intermediate == "?"` and `2026`
+  in `params` has `finalChar == 'h'`: a batch that also closes the
+  block returns false (ANTS-7330). (Substring greps,
   each anchored to disambiguate from the spec ID `ANTS-1148`
   or the unrelated DEC mode 2031 etc.: `bool batchEntersSyncOutput(const VtBatch &batch)`,
   `intermediate == "?"`, `finalChar == 'h'`, `p == 2026` —
@@ -373,16 +375,15 @@ instantiating TerminalWidget).
   body: `batchEntersSyncOutput(*batch)` appears at a position
   ABOVE the substring `for (const auto &action : batch->actions)`.
 - **INV-3** `onVtBatch`'s pre-loop block calls
-  `captureScreenSnapshot()` when `!m_syncOutputActive` AND the
-  helper returns true AND `m_frozenScreenRows.empty()`. Substring
-  grep for the regex
-  `if\s*\(\s*!m_syncOutputActive\s*&&\s*batchEntersSyncOutput.*captureScreenSnapshot`
-  (with newlines/whitespace permitted).
+  `captureScreenSnapshot()` when `m_syncOutputActive` OR the
+  helper returns true, AND `m_frozenScreenRows.empty()`. Regex grep
+  for the disjunction followed by `captureScreenSnapshot(`
+  (`tests/features/sync_output_snapshot/`).
 - **INV-4** `onVtBatch`'s post-loop block clears the snapshot
-  when `wasSync && !m_syncOutputActive && m_scrollOffset == 0 &&
-  !m_frozenScreenRows.empty()`. Substring grep for
-  `wasSync && m_scrollOffset == 0 && !m_frozenScreenRows.empty()`
-  followed within ~50 chars by `clearScreenSnapshot()`.
+  when `!m_syncOutputActive && m_scrollOffset == 0 &&
+  !m_frozenScreenRows.empty()`, with no `wasSync` gate (C2). Substring
+  grep for `m_scrollOffset == 0 && !m_frozenScreenRows.empty()` and
+  `clearScreenSnapshot()`.
 - **INV-5** The `m_syncTimer` slot also calls
   `clearScreenSnapshot()` on force-end. Substring grep of the
   lambda body for both `m_syncOutputActive = false` and

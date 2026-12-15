@@ -19,7 +19,8 @@ manually.
   helper `bool batchEntersSyncOutput(const VtBatch &batch)`
   inside an anonymous namespace; body checks each
   `CsiDispatch` action for `intermediate == "?"`,
-  `finalChar == 'h'`, and `p == 2026` in `params`.
+  `finalChar == 'h'`, and `p == 2026` in `params`. It returns true only
+  when the batch's last `?2026` is a set (ANTS-7330).
 - **INV-2** `terminalwidget.cpp::onVtBatch` invokes
   `batchEntersSyncOutput(*batch)` BEFORE the
   `m_grid->processAction` loop.

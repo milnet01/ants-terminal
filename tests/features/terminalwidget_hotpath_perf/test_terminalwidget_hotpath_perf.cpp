@@ -8,8 +8,11 @@
 
 #include <QFile>
 #include <QString>
+#include <QStringList>
 
 #include <gtest/gtest.h>
+
+#include "terminalwidget.h"
 
 namespace {
 
@@ -133,11 +136,14 @@ TEST(TerminalWidgetHotPathPerf, Inv6SuggestionScanDoesNotDetachHistory) {
     const QString body = functionBody(
         tw(), QStringLiteral("void TerminalWidget::updateSuggestion()"));
     ASSERT_FALSE(body.isEmpty()) << "updateSuggestion not found";
-    EXPECT_TRUE(body.contains(QStringLiteral("std::as_const(m_historyEntries)")))
-        << "updateSuggestion must iterate m_historyEntries through "
-           "std::as_const — a bare range-for takes the detaching begin()";
+    EXPECT_TRUE(body.contains(QStringLiteral("historyMatch(m_historyEntries,")))
+        << "updateSuggestion must scan through historyMatch, which takes the "
+           "history by const reference, so its range-for cannot detach";
     EXPECT_FALSE(body.contains(QStringLiteral(": m_historyEntries)")))
         << "updateSuggestion still range-fors the member directly";
+    EXPECT_FALSE(functionBody(tw(), QStringLiteral(
+        "QString TerminalWidget::historyMatch(const QStringList &history,")).isEmpty())
+        << "historyMatch no longer takes the history by const reference";
 }
 
 // INV-7 (ANTS-5077) — painting touches the highlight span cache only when
@@ -288,4 +294,53 @@ TEST(TerminalWidgetHotPathPerf, Inv17SpanCachesAreCapped) {
     EXPECT_GT(cap, dirtyCheck)
         << "the cap must run after the invalidation, outside the dirty check: "
            "scrolling alone does not mark the caches dirty";
+}
+
+// INV-18 (ANTS-7330) — checkTriggers decodes a batch only when an instant
+// dispatch rule exists. Every other rule runs per completed line, so with none
+// the decode was work no rule read.
+TEST(TerminalWidgetHotPathPerf, Inv18TriggerDecodeOnlyForInstantRules) {
+    const QString body = functionBody(
+        tw(), QStringLiteral("void TerminalWidget::checkTriggers("));
+    ASSERT_FALSE(body.isEmpty()) << "checkTriggers not found";
+    const int guard = body.indexOf(QStringLiteral("if (!m_hasInstantDispatchRule) return;"));
+    const int decode = body.indexOf(QStringLiteral("QString::fromUtf8("));
+    ASSERT_GE(decode, 0) << "checkTriggers no longer decodes the batch";
+    ASSERT_GE(guard, 0) << "checkTriggers decodes even when no rule is instant";
+    EXPECT_LT(guard, decode) << "the instant-rule guard must come before the decode";
+}
+
+// INV-19 (ANTS-7330) — typing along a suggestion keeps it without rescanning
+// the history, and every answer equals a full scan's.
+TEST(TerminalWidgetHotPathPerf, Inv19SuggestionFollowsTypingWithoutRescan) {
+    const QStringList history = {QStringLiteral("git status"), QStringLiteral("git stash pop"),
+                                 QStringLiteral("gcc -O2 main.c"), QStringLiteral("git"),
+                                 QStringLiteral("ls -la")};
+    const auto fullScan = [&history](const QString &input) {
+        for (const QString &e : history)
+            if (e.startsWith(input) && e != input) return e;
+        return QString();
+    };
+    // Typed one key at a time, then a jump to unrelated input. The scans:
+    // "gi" (first), "git stas" (leaves "git status"), "git stash pop" (now
+    // equal to its match) and "gx" (does not extend "git stash popx").
+    const QStringList typed = {
+        QStringLiteral("gi"), QStringLiteral("git"), QStringLiteral("git "),
+        QStringLiteral("git s"), QStringLiteral("git st"), QStringLiteral("git sta"),
+        QStringLiteral("git stas"), QStringLiteral("git stash"),
+        QStringLiteral("git stash pop"), QStringLiteral("git stash popx"),
+        QStringLiteral("gx"), QStringLiteral("gxy")};
+    QString previousInput;
+    QString previousMatch;
+    int scans = 0;
+    for (const QString &input : typed) {
+        bool scanned = false;
+        const QString match = TerminalWidget::historyMatch(history, input, previousInput,
+                                                           previousMatch, &scanned);
+        EXPECT_EQ(match, fullScan(input)) << "input: " << input.toStdString();
+        if (scanned) ++scans;
+        previousInput = input;
+        previousMatch = match;
+    }
+    EXPECT_EQ(scans, 4) << "the history was rescanned on keys that extend the input";
 }

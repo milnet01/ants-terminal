@@ -36,9 +36,13 @@ newline), so its chunkEndsLine gate is gone.
   action_value; a `run_script` rule emits `triggerRunScript` with the matched
   text instead.
 - **INV-3** — a non-matching line emits nothing.
+- **INV-4** — an instant dispatch rule fires on a batch before its line
+  ends; after `setTriggerRules` replaces it with a non-instant rule, the
+  same unfinished line fires nothing (ANTS-7330).
 
 ## Test
 
 Construct a `TerminalWidget`, install a non-instant `notify` trigger, feed
 completed lines through `grid()->processAction` (which fires the widget's
-line-completion callback), and count `triggerFired` via `QSignalSpy`.
+line-completion callback), and count `triggerFired` via `QSignalSpy`. INV-4 feeds parsed batches
+through `onVtBatch`, where instant rules run.

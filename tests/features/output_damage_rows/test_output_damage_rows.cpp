@@ -216,3 +216,17 @@ TEST(OutputDamageRows, Inv4PendingDamageSurvivesABlinkPaint) {
     EXPECT_TRUE(pending.intersects(QRect(0, cell * 4, h.w.width(), cell)))
         << "row 5's damage was lost to the paint in between";
 }
+
+// INV-5 (ANTS-7330) — a sync block that opens and closes inside one batch was
+// never on screen, so it repaints only the rows it changed.
+TEST(OutputDamageRows, Inv5SameBatchSyncBlockDamagesItsRowsOnly) {
+    Harness h;
+    h.feed("$ ");
+    h.repaintCanvas();
+    h.feed("\x1b[?2026hx\x1b[?2026l");
+    const QRegion damage = h.repaintCanvas();
+    ASSERT_FALSE(damage.isEmpty());
+    EXPECT_FALSE(h.isFull(damage)) << "a same-batch sync block repainted the whole widget";
+    EXPECT_EQ(firstDifferentRow(h.canvas, h.fullPaint()), -1)
+        << "the partial repaint differs from a full paint";
+}

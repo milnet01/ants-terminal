@@ -60,33 +60,34 @@
 #include <cstdio>    // ANTS-5134 — the first-paint marker on stderr
 #include <memory>
 #include <optional>  // lazily built LineColumns maps
-#include <utility>   // std::as_const — see updateSuggestion()
+#include <utility>   // std::move
 
 namespace {
 
 // ANTS-1148 — pre-scan a VtBatch for `CSI ?2026h` (BSU). Returns
-// true iff the batch contains a CsiDispatch with intermediate "?",
-// finalChar 'h', and 2026 in params. ESU (`?2026l`, finalChar 'l')
-// is intentionally not matched — we only care about BSU as the
-// snapshot trigger. Other DEC modes set in the same sequence
-// (e.g. `\e[?1004;2026;2031h`) match correctly because we scan
-// every value in the params list.
+// true iff the batch's last `?2026` is a set (finalChar 'h'): it enters
+// sync output and is still in it when the batch ends. ANTS-7330 — a block
+// whose ESU (`?2026l`) is in the same batch was never on screen, since
+// nothing paints mid-batch, so it needs no snapshot and no full repaint.
+// Other DEC modes set in the same sequence (e.g. `\e[?1004;2026;2031h`)
+// match correctly because we scan every value in the params list.
 //
 // Parameter named `b` (not the conventional `batch`) so the
 // reference-style dot access here doesn't trip the
 // vtbatch_zero_copy I4 sentinel (which substring-greps for the
 // stale smart-pointer dot-access pattern).
 bool batchEntersSyncOutput(const VtBatch &b) {
+    bool inSync = false;
     for (const auto &a : b.actions) {
         if (a.type == VtAction::CsiDispatch &&
             a.intermediate == "?" &&
-            a.finalChar == 'h') {
+            (a.finalChar == 'h' || a.finalChar == 'l')) {
             for (int p : a.params) {
-                if (p == 2026) return true;
+                if (p == 2026) inSync = (a.finalChar == 'h');
             }
         }
     }
-    return false;
+    return inSync;
 }
 
 // Shift plus one of these scrolls the view (keyPressEvent), so it must not
@@ -472,6 +473,12 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent) {
 
     searchLayout->addStretch();
     m_searchBar->hide();
+
+    m_logFlushTimer.setSingleShot(true);
+    m_logFlushTimer.setInterval(1000);
+    connect(&m_logFlushTimer, &QTimer::timeout, this, [this]() {
+        if (m_logFile) m_logFile->flush();
+    });
 
     // ANTS-3456 — the trailing edge of resizeEvent's settle window.
     m_resizeSettle.setSingleShot(true);
@@ -2657,7 +2664,8 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
 
     // ANTS-1148 — DEC mode 2026 (sync output) snapshot capture.
     // Two trigger sources, one disjunction:
-    //   (a) BSU action is in this batch (transition !sync -> sync).
+    //   (a) The batch ends inside a sync block it opened (its last
+    //       ?2026 is a BSU; ANTS-7330).
     //   (b) Sync was already active but the snapshot got evicted
     //       (resize / RIS / alt-screen toggle clears the snapshot
     //       via the existing 0.6.33 paths). Without (b), a sync
@@ -2742,15 +2750,15 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
     // Synchronized output (DEC 2026): unified snapshot path post-1148.
     // The pre-scan above captured the snapshot before processAction;
     // this end-of-loop block drops it on the back edge (sync ended OR
-    // never started but pre-scan captured for a same-batch BSU+ESU).
+    // never started but pre-scan captured, as for a BSU then a RIS).
     // It follows scroll anchoring, which sets the m_scrollOffset it reads.
     const bool wasSync = m_syncOutputActive;
     m_syncOutputActive = m_grid->synchronizedOutput();
     if (!m_syncOutputActive) {
         // Sync is NOT active post-batch. Three sub-cases:
         //   (i)   wasSync=true (ESU just arrived this batch),
-        //   (ii)  wasSync=false but pre-scan captured (same-batch
-        //         BSU+ESU round-trip),
+        //   (ii)  wasSync=false but pre-scan captured (a BSU the grid
+        //         left by another path, such as RIS),
         //   (iii) wasSync=false and no capture (sync never relevant).
         // Sub-cases (i) and (ii) both leave a snapshot we must clear,
         // unless scroll-up is independently holding it. The simplest
@@ -2806,7 +2814,8 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
         const qint64 room = sessionLogRoom(m_logBytes, incoming);
         if (room > 0) {
             m_logFile->write(batch->rawBytes.constData(), room);
-            m_logFile->flush();
+            // ANTS-7330 — flush within a second, not once per batch.
+            if (!m_logFlushTimer.isActive()) m_logFlushTimer.start();
             m_logBytes += room;
         }
         if (room < incoming) {
@@ -6520,6 +6529,9 @@ void TerminalWidget::setTriggerRules(const QJsonArray &rules) {
         rule.instant = obj["instant"].toBool(false);
         m_triggerRules.push_back(rule);
     }
+    m_hasInstantDispatchRule = std::any_of(
+        m_triggerRules.cbegin(), m_triggerRules.cend(),
+        [](const TriggerRule &r) { return r.instant && !r.mutatesGrid(); });
 }
 
 bool TerminalWidget::takeEventBudget(EventBudget &budget, int cap) {
@@ -6551,7 +6563,8 @@ void TerminalWidget::onGridPromptMarker(char marker, int exitCode) {
 }
 
 void TerminalWidget::checkTriggers(const QByteArray &data) {
-    if (m_triggerRules.empty()) return;
+    // ANTS-7330 — only an instant dispatch rule reads the decoded batch.
+    if (!m_hasInstantDispatchRule) return;
     QString text = QString::fromUtf8(data);
     // ANTS-2119 M1 — this per-chunk path now runs ONLY instant rules (e.g.
     // password-prompt watchers that must fire mid-line, before a newline).
@@ -6777,27 +6790,38 @@ void TerminalWidget::updateSuggestion() {
     // every VT batch, so this skips the scan on the output batches that
     // don't touch the input line (keeping the current suggestion intact).
     if (currentLine == m_lastSuggestionInput) return;
+    const QString previousInput = m_lastSuggestionInput;
     m_lastSuggestionInput = currentLine;
-
     m_currentSuggestion.clear();
 
     if (currentLine.length() < 2) return;
 
-    // Find first matching history entry.
-    // ANTS-4780 — iterate through std::as_const: m_historyEntries is a MEMBER,
-    // and a range-for over a non-const Qt container calls the mutable begin(),
-    // which detaches when the container is shared. It is unshared today, so
-    // this costs nothing now; what it buys is that a future copy of the list
-    // cannot silently turn this into a deep copy of the whole shell history —
-    // up to ~50k entries — on a path that runs per VT batch as the user types.
-    // Measured as the one member-container detach site in the paint and VT hot
-    // paths; the others there iterate locals, where a detach is a no-op.
-    for (const QString &entry : std::as_const(m_historyEntries)) {
-        if (entry.startsWith(currentLine) && entry != currentLine) {
-            m_currentSuggestion = entry.mid(currentLine.length());
-            break;
-        }
+    // A previous input under two characters was never matched, so it has no
+    // answer to build on.
+    m_suggestionMatch = historyMatch(m_historyEntries, currentLine,
+                                     previousInput.length() < 2 ? QString() : previousInput,
+                                     m_suggestionMatch);
+    if (!m_suggestionMatch.isEmpty())
+        m_currentSuggestion = m_suggestionMatch.mid(currentLine.length());
+}
+
+QString TerminalWidget::historyMatch(const QStringList &history, const QString &input,
+                                     const QString &previousInput, const QString &previousMatch,
+                                     bool *scanned) {
+    if (scanned) *scanned = false;
+    // No entry before previousMatch starts with previousInput, so none starts
+    // with an input that extends it: previousMatch is still the first match
+    // while it extends the input, and no match stays no match.
+    if (!previousInput.isEmpty() && input.startsWith(previousInput)) {
+        if (previousMatch.isEmpty()) return {};
+        if (previousMatch.startsWith(input) && previousMatch != input) return previousMatch;
     }
+    if (scanned) *scanned = true;
+    // ANTS-4780 — `history` is a const reference, so this range-for takes the
+    // const begin() and cannot detach (deep-copy) a shared shell history.
+    for (const QString &entry : history)
+        if (entry.startsWith(input) && entry != input) return entry;
+    return {};
 }
 
 // --- Font family ---

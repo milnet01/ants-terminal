@@ -19,7 +19,11 @@ both.
 3. **INV-3.** Each named fallback issues a full repaint.
 4. **INV-4.** Damage pending behind the pacer survives a small paint that
    clears the grid's dirty bits.
+5. **INV-5.** A sync block that opens and closes in one batch issues damage
+   for its changed rows only, and the partial repaint matches a full paint
+   (ANTS-7330).
 
 INV-2 and INV-4 fail against the pre-change output path, which issued a
-full repaint for every batch. INV-1 and INV-3 pass before the change and
+full repaint for every batch. INV-5 fails against an `onVtBatch` that takes
+a sync snapshot for a block the batch also closes. INV-1 and INV-3 pass before the change and
 guard it.

@@ -28,9 +28,12 @@ already saved stays. No rotation.
 - **INV-4** `TerminalWidget::setSessionLogging` resets the byte count
   when it opens a new log, so turning logging back on starts a fresh
   1 GB log.
+- **INV-5** `TerminalWidget::onVtBatch` does not flush the log after a
+  write. It starts `m_logFlushTimer`, which flushes the log a second
+  later, so a busy tab flushes at most once a second (ANTS-7330).
 
 ## Tests
 
-`test_session_log_cap.cpp`: INV-1 and INV-2 call the helper; INV-3 and
-INV-4 read the function bodies, since a 1 GB write cannot run in a
-test.
+`test_session_log_cap.cpp`: INV-1 and INV-2 call the helper; INV-3,
+INV-4 and INV-5 read the function bodies, since a 1 GB write cannot run
+in a test.

@@ -253,6 +253,14 @@ public:
         return std::clamp<qint64>(cap - written, 0, incoming);
     }
 
+    // ANTS-7330 — the first history entry that extends `input` and is not
+    // `input` itself, or an empty string. `previousInput` and
+    // `previousMatch` are the last answer's input and result, or empty when
+    // there is none. *scanned says whether the history was scanned.
+    static QString historyMatch(const QStringList &history, const QString &input,
+                                const QString &previousInput, const QString &previousMatch,
+                                bool *scanned = nullptr);
+
     // Font family
     void setFontFamily(const QString &family);
     QString fontFamily() const { return m_font.family(); }
@@ -954,6 +962,7 @@ private:
     bool m_loggingEnabled = false;
     std::unique_ptr<QFile> m_logFile;
     qint64 m_logBytes = 0;   // ANTS-6493 — bytes in m_logFile, for the 1 GB cap
+    QTimer m_logFlushTimer;  // ANTS-7330 — flushes the log a second after a write
 
     // Idle notification (detect when long-running command finishes)
     QTimer m_idleTimer;
@@ -1188,6 +1197,7 @@ private:
 
     // Trigger rules
     std::vector<TriggerRule> m_triggerRules;
+    bool m_hasInstantDispatchRule = false;  // ANTS-7330 — set by setTriggerRules
     void checkTriggers(const QByteArray &data);
     // A dispatch rule's matched hit, under the dispatch budget (ANTS-5079):
     // run_script → triggerRunScript with the matched text, else triggerFired.
@@ -1233,6 +1243,9 @@ private:
     // Autocomplete / history suggestions
     QStringList m_historyEntries;
     QString m_currentSuggestion;
+    // ANTS-7330 — the whole entry m_lastSuggestionInput matched. Stale while
+    // that input is under two characters, so updateSuggestion ignores it then.
+    QString m_suggestionMatch;
     bool m_historyRequested = false;  // loadHistory's worker has started
     // ANTS-3455 — last input line updateSuggestion() computed against.
     // The suggestion is a pure function of the trimmed input line, so
