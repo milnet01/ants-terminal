@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Re-theming the tab bar, sorting the side tab list by name, and painting coloured tabs now do less repeated work, and setting up the global hotkey asks the desktop bus one question fewer.** (ANTS-7334)
+
 - **Giving every tab a different colour now saves the settings file once, instead of once or twice for every tab.** (ANTS-7333)
 
 - **When Claude reads a long stretch of terminal history, hiding secrets in it no longer stalls the window, and reading the terminal no longer re-reads the settings file each time.** (ANTS-7332)

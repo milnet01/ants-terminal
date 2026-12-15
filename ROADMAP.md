@@ -105877,7 +105877,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7334] **Stop rebuilding tab list and command palette on every change; cache tab-bar wash alpha, collator and close-icon styling.**
+- ✅ [ANTS-7334] **Stop rebuilding tab list and command palette on every change; cache tab-bar wash alpha, collator and close-icon styling.**
   Review type: Codebase.
   Area: tablistpanel, commandpalette, coloredtabbar, elidedlabel,
   globalshortcutsportal; problem type: performance.
@@ -105909,6 +105909,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   rebuild, QListWidgetItem creations per palette keystroke, labelWashAlpha
   calls per paint, D-Bus calls per bind; existing tab-list and palette
   tests stay green.
+  2026-12-15: shipped in e5f5e1826: A-05-M2 (one collator per sort), A-05-L1 (wash alpha kept per colour), A-05-L2 (bindShortcut drops the repeated isAvailable check), A-05-L3 (one close icon, restyle only on change), A-05-L4 (setText/setToolTip only on change).
+  A-05-M1 and A-05-M3 left as they are: measured offscreen at about 0.5 ms per tab-list rebuild with 300 tabs and about 0.5 ms per palette keystroke with 400 actions, against a 16 ms frame; both fixes are rewrites of the list code.
   **Layman:** Lists like the tab panel and command palette get completely rebuilt on every small change. Updating them in place makes them quicker and smoother.
   Kind: perf.
   Source: full-review-2026-12-03.
