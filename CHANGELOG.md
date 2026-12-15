@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Restoring a project into the roadmap database from an export is faster: each kind of record is prepared once rather than once per record.** (ANTS-7338)
+
 - **Roadmap writes no longer add up the whole history table while the roadmap database is well under its history limit.** (ANTS-7337)
 
 - **The Project Audit reads each file once to tell code from comments and strings, and auto-fix saves each file once, so audits with many findings finish much faster.** (ANTS-7336)

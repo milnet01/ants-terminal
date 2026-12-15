@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7939 -->
+<!-- ants-roadmap-id-high-water: ANTS=7940 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -106009,7 +106009,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7338] **Stop re-scanning whole text in roadmap write and render.**
+- ✅ [ANTS-7338] **Stop re-scanning whole text in roadmap write and render.**
   Review type: Codebase.
   Area: roadmap write/render/export/fold-in (src/roadmapwrite.cpp,
   src/roadmaprender.cpp, src/roadmapexport.cpp, src/roadmapfoldin.cpp);
@@ -106040,6 +106040,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A timer on commitAndRender and a roadmap import of a large
   store before and after; clang-tidy no longer reports B060/B061; roadmap
   write and export tests stay green.
+  a3cec4b2a. A-10b-L3, B060 and B061 shipped (import 2.1 s to 1.73 s for
+  26,390 records). M1, M2 and L2 left as they are, measured with
+  callgrind: under 1% of a write, or skipped on writes. The profile's
+  real cost, contentDigest, is ANTS-7940.
   **Layman:** Writing and rendering the roadmap re-reads and re-splits whole files for checks that need only a few lines. Trimming this speeds up every roadmap write.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -107791,6 +107795,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** A compiler update made a build shortcut stale, so builds run slower than they should. Rebuilding it brings the speed back.
   Kind: chore.
   Source: in-session-2026-12-14.
+
+- 📋 [ANTS-7940] **RoadmapStore::contentDigest hashes a project with a forward-only query and reads the column count once.**
+  Callgrind of one roadmap_log annotate on a .backup copy of the live store (2026-12-15, ANTS-7338): contentDigest is 37% of the call's instructions, run twice per write (filesUnchangedSincePublish before the mutate, writePublishStamp after), about 0.3 s of a 1.5 s call. Leads: the queries cache every row (QSqlCachedResult, no setForwardOnly), q.record() builds a QSqlRecord for every row, and each value goes QVariant to QString to UTF-8. The serialisation must stay byte-identical, since publish stamps on disk hold the digest. Prove with the same callgrind run and an equal digest before and after.
+  **Layman:** Every roadmap change spends about a third of its time fingerprinting the roadmap twice; a leaner fingerprint makes each change faster.
+  Kind: perf.
+  Source: in-session-2026-12-15.
+  Lanes: roadmap.
 
 ### Tidy-up and duplicate code (2026-12-03 review)
 
