@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Typing in the roadmap window's search box is several times faster on a large roadmap: which cards match current work is worked out once, not on every keystroke.** (ANTS-7341)
+
 - **Folding review or audit findings into the roadmap no longer freezes the window: the roadmap is written in the background, and a second fold asked for meanwhile says the roadmap is busy.** (ANTS-7340)
 
 - **Reading a roadmap file is about 15% faster: each item is scanned for code spans once instead of twice.** (ANTS-7339)

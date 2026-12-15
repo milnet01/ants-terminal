@@ -106099,7 +106099,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7341] **Trim per-keystroke and per-render GUI-thread work in the roadmap dialog.**
+- ✅ [ANTS-7341] **Trim per-keystroke and per-render GUI-thread work in the roadmap dialog.**
   Review type: Codebase.
   Area: roadmap dialog (src/roadmapdialog.cpp); problem type: performance.
   Findings:
@@ -106123,6 +106123,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A timer around one search keystroke rebuild and the dialog
   open on a large roadmap and CHANGELOG, before and after; file-system
   call counter shows the per-rebuild calls gone.
+  5e466e56d: current-work matches once per read and signal set, payload
+  on a view, field-wise search (M1, M2 fixed); M4 0.7%, M5 <0.02%, L2
+  19-21 ms left as they are, measured
   **Layman:** The roadmap window does extra copying, measuring and file checks every time you type or it redraws. Removing them makes it feel smoother.
   Kind: perf.
   Source: full-review-2026-12-03.
