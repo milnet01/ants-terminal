@@ -88,6 +88,10 @@ for security-relevant changes.
 
 ### Changed
 
+- **The Project Audit reads each file once to tell code from comments and strings, and auto-fix saves each file once, so audits with many findings finish much faster.** (ANTS-7336)
+
+- **Help > About opens at once and fills in the Ants MCP version when it arrives; installing an update saves the new version in the background; and the welcome dialog reads the Claude Code settings file once.** (ANTS-7335)
+
 - **Re-theming the tab bar, sorting the side tab list by name, and painting coloured tabs now do less repeated work, and setting up the global hotkey asks the desktop bus one question fewer.** (ANTS-7334)
 
 - **Giving every tab a different colour now saves the settings file once, instead of once or twice for every tab.** (ANTS-7333)

@@ -105922,7 +105922,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7335] **Move blocking work off the GUI thread in About, Welcome, self-update and review fold-in; skip the dialog-focus walk when no dialog shows.**
+- ✅ [ANTS-7335] **Move blocking work off the GUI thread in About, Welcome, self-update and review fold-in; skip the dialog-focus walk when no dialog shows.**
   Review type: Codebase.
   Area: dialogfocus, aboutdialogs, welcomedialog, selfupdate,
   reviewdialogbase; problem type: performance.
@@ -105943,11 +105943,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a GUI-thread stall timer (QElapsedTimer around each call,
   or event-loop latency probe) before and after for About open, event
   filter cost with no dialog, fsync of a large file.
+  81b511e72. A-06-M2, L1 and L2 shipped. A-06-M1 was already fixed by
+  ANTS-7331 (eventFilter skips when no dialog is shown).
   **Layman:** Some windows freeze for a moment while they gather information or save files. Doing that work in the background keeps the app responsive.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7336] **Lex each source file once for audit comment filtering and auto-fix planning instead of per finding.**
+- ✅ [ANTS-7336] **Lex each source file once for audit comment filtering and auto-fix planning instead of per finding.**
   Review type: Codebase.
   Area: audit hygiene/autofix; problem type: performance.
   Findings:
@@ -105966,6 +105968,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a bench over a large file with many findings counting
   walkLine bytes lexed and fsyncs before and after the fix; existing audit
   hygiene and autofix tests stay green.
+  5afa39943. All four findings shipped; 2000 findings in a 10000-line
+  file filter in ms instead of seconds. The bounds-checked code text
+  also ends an abort the old lexer hit on 14 repo files
+  (backslash-newline inside a string).
   **Layman:** To decide whether a finding sits in real code or a comment, the audit re-reads the file from the top for every single finding. Reading each file once makes big audits and auto-fixes much faster.
   Kind: perf.
   Source: full-review-2026-12-03.
