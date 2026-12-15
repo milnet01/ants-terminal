@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Typing and clicking skip the open-dialog check when no dialog is open, and the token-savings chip refreshes at most four times a second while helper sessions are busy.** (ANTS-7331)
+
 - **Busy terminal output does less needless work: a flicker-free screen update that arrives in one piece redraws only what changed, the session log is written to disk once a second, and typing along a history suggestion no longer rescans the whole history.** (ANTS-7330)
 
 - **Pictures shown in the terminal (Sixel and Kitty raw images) are prepared in the background, so the window no longer stalls while they load; changing the theme with a long history is about five times quicker.** (ANTS-7329)

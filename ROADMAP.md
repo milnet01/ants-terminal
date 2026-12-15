@@ -105799,7 +105799,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7331] **Make the main-window event filter, peer watcher and repo-root lookup skip work when nothing changed.**
+- ✅ [ANTS-7331] **Make the main-window event filter, peer watcher and repo-root lookup skip work when nothing changed.**
   Review type: Codebase.
   Area: mainwindow; problem type: performance.
   Findings:
@@ -105818,6 +105818,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   peer-watcher slot shows topLevelWidgets() calls and fold work per event
   before the fix and zero when no dialog is open / no owner exited after;
   a feature test asserts the early return and the per-cwd cache hit.
+  2026-12-15 (session 448, 0063ab942): A-04a-M1 and A-04a-L3 shipped
+  with tests seen red then green; the peer fold is throttled (250 ms)
+  rather than gated on an owner exit, which cannot be known without the
+  read the fold does. A-04b-L3 not changed: rootOf and the .git/config
+  read are a few stat calls and one small read per 2 s tick, and a
+  per-cwd cache would hide a later git init or remote change. Not
+  measured.
   **Layman:** The main window does extra checking on every key press and every file change even when nothing has changed. Skipping that work makes typing a little lighter.
   Kind: perf.
   Source: full-review-2026-12-03.
