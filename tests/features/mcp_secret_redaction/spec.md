@@ -17,9 +17,11 @@ marks it as a secrets file.
   `[REDACTED:<kind>]` marker, and the number replaced. With `enabled`
   false it returns the text unchanged and zero.
 - **INV-2** — The switch is the config key `claude.mcp_redact_secrets`,
-  default **on**. Each verb reads it per call through a fresh `Config()`,
-  so editing `config.json` takes effect on the next call with no
-  relaunch.
+  default **on**. `get_text`, `recent_errors` and `last_selection` read
+  it per call through a fresh `Config()`. `get_scrollback` and
+  `get_last_command` read the window's config, which reloads when
+  `config.json` changes on disk (ANTS-7332). Either way an edit takes effect
+  on the next call with no relaunch.
 - **INV-3** — Each of the five verbs calls `redactForClaude` with that
   switch. `get_last_command` does so before building either of its modes. `get_text` and `get_scrollback` redact **before**
   `trimScrollbackForGetText`, so the byte cap still bounds what is sent

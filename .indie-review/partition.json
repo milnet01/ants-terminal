@@ -60,6 +60,7 @@
         "src/mainwindow_tabs.cpp",
         "src/mainwindow_sessions.cpp",
         "src/mainwindow_mcp.cpp",
+        "src/scrollbackreply.h",
         "src/mainwindow_quake.cpp",
         "src/mainwindow_tabcolors.cpp",
         "src/mainwindow_tablist.cpp",

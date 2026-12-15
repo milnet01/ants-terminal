@@ -644,7 +644,9 @@ private:
     // because it's not status-bar chrome.
     void setupClaudeMcpProviders();
     // ANTS-6185 / ANTS-7070 — the tab-reading MCP providers, registered there.
-    QString mcpGetScrollback(const QJsonObject &args);
+    // ANTS-7332 — replies through `reply`, maybe after a worker job.
+    void mcpGetScrollback(const QJsonObject &args,
+                          const std::function<void(QString)> &reply);
     QString mcpGetCwd(const QJsonObject &args);
     QString mcpGetLastCommand(const QJsonObject &args);
     QString mcpGetEnvironment(const QJsonObject &args);

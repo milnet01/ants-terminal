@@ -9,19 +9,24 @@ its invariants; the numbering below is that spec's.
   `[1, kGetTextMaxLines]`, returns the fallback unclamped for a value <= 0,
   and reports `max(0, min(requested, available) - lines)` as `linesCapped`.
   A table of requested, available and fallback values.
-- **INV-2** — the plain reply's `<capped at L of R requested lines>` marker is
-  guarded by `linesCapped > 0`. Source scrape of the `get_scrollback` provider.
-- **INV-3** — every `recentOutput` result in the provider passes through
-  `trimScrollbackForGetText` with `kGetTextDefaultBytesCap`, after
-  `redactForClaude` (ANTS-5169). Source scrape.
+INV-2 to INV-4 drive `scrollbackreply::build`, which builds the reply from
+the text the provider read (ANTS-7332).
+
+- **INV-2** — the plain reply starts with `<capped at L of R requested lines>`
+  when `linesCapped > 0`, and carries no marker otherwise.
+- **INV-3** — the provider reads the tab once, and both its reply paths go
+  through `scrollbackreply::build` (source scrape). That reply is trimmed to
+  `kGetTextDefaultBytesCap`, keeping the tail, after `redactForClaude`
+  (ANTS-5169): a text 10 bytes over the cap whose one token redacts shorter is
+  not trimmed.
 - **INV-4** — the `since_cursor` envelope sets `truncated`, `lines_dropped` and
-  `bytes_dropped`, and the cap marker appears only in the plain reply. Source
-  scrape.
+  `bytes_dropped` for a capped read, and its `content` carries no cap marker.
 - **INV-5** — `RemoteControl::cmdGetText` reads its line cap from
   `kGetTextMaxLines`, with no literal of its own. Source scrape.
 
 ## Red proof
 
 Against the unfixed tree, INV-1 fails on a test-first stub of
-`capScrollbackRequest` that applies no cap, and INV-2 to INV-5 fail on the
-scrapes.
+`capScrollbackRequest` that applies no cap, and INV-2 to INV-5 failed on the
+scrapes. INV-3's order check fails when `build` trims before it redacts
+(ANTS-7332).

@@ -11,6 +11,7 @@
 #include "terminalwidget.h"
 #include "guithread.h"       // ANTS-4682 — ants::onGuiThread in inline verbs
 #include "remotecontrol.h"
+#include "scrollbackreply.h"   // ANTS-7332
 #include "rootprovider.h"      // ANTS-4932 § 2.4
 #include "claudeintegration.h"
 #include "mcporientation.h"  // ANTS-1897 — SessionStart hook installer.
@@ -135,7 +136,9 @@ void MainWindow::setupClaudeMcpProviders() {
 
     m_claudeIntegration->registerToolProvider("get_scrollback",
         ClaudeIntegration::CallerCwdContract::TabSpecific,
-        [this](const QJsonObject &args) { return mcpGetScrollback(args); });
+        [this](const QJsonObject &args, const std::function<void(QString)> &reply) {
+            mcpGetScrollback(args, reply);   // ANTS-7332 — replies later
+        });
     m_claudeIntegration->registerToolProvider("get_cwd",
         ClaudeIntegration::CallerCwdContract::TabSpecific,
         [this](const QJsonObject &args) { return mcpGetCwd(args); });
@@ -208,113 +211,77 @@ void MainWindow::setupClaudeMcpProviders() {
         qunsetenv("ANTS_CLAUDE_HOOK_SOCKET");
 }
 
+// ANTS-1500 — get_scrollback's since_cursor mode. The cursor encodes the
+// grid's monotonic scrollbackPushed counter at the time of issue. Sets the
+// envelope's cursor fields and returns the lines to read: the delta plus the
+// screen, or the caller's `lines` when the cursor is stale (terminal restart,
+// ring wrap), so the caller gets the current window instead.
+static int sinceCursorLines(const TerminalGrid &grid, const QString &sinceStr,
+                            int lines, QJsonObject &env) {
+    const uint64_t currentPushed = grid.scrollbackPushed();
+    env[QStringLiteral("ok")]     = true;
+    env[QStringLiteral("cursor")] = QString::number(currentPushed);
+    bool parsedOk = false;
+    const uint64_t since = sinceStr.toULongLong(&parsedOk);
+    QString staleReason;
+    if (!parsedOk)
+        staleReason = QStringLiteral("malformed_cursor");
+    else if (since > currentPushed)
+        // Counter went backwards — terminal restart or unrelated session.
+        staleReason = QStringLiteral("counter_regressed");
+    else if (currentPushed - since > static_cast<uint64_t>(grid.maxScrollback()))
+        // Lines lost beyond what the ring can replay.
+        staleReason = QStringLiteral("ring_wrapped");
+    env[QStringLiteral("cursor_stale")] = !staleReason.isEmpty();
+    if (!staleReason.isEmpty()) {
+        env[QStringLiteral("stale_reason")] = staleReason;
+        return lines;
+    }
+    // content == "" only when nothing happened AND the screen is empty.
+    return static_cast<int>(currentPushed - since) + grid.rows();
+}
+
 // ANTS-6185 — get_scrollback's provider: the plain reply, or the
 // since_cursor envelope (ANTS-1500). Registered in setupClaudeMcpProviders.
-QString MainWindow::mcpGetScrollback(const QJsonObject &args) {
+// ANTS-7332 — the tab is read here, on the GUI thread; scrollbackreply::build
+// redacts, trims and writes the reply, on the dispatch worker for a large read.
+void MainWindow::mcpGetScrollback(const QJsonObject &args,
+                                  const std::function<void(QString)> &reply) {
     const int lines = args.value("lines").toInt(50);
     // ANTS-1392 — caller_cwd routes to the caller's tab when
     // present; falls back to focusedTerminal() otherwise.
     const QString callerCwd =
         args.value("caller_cwd").toString();
     auto *t = terminalForCaller(callerCwd);
-    if (!t) return {};
+    if (!t) { reply(QString()); return; }
     // ANTS-5219 — at most RemoteControl::kGetTextMaxLines lines,
     // trimmed to get_text's byte cap. docs/specs/ANTS-5219-scrollback-line-cap.md.
     const int available = t->grid()->scrollbackSize() + t->grid()->rows();
-    // ANTS-1500 — since_cursor incremental-fetch mode. Cursor
-    // encodes the grid's monotonic scrollbackPushed counter at
-    // the time of issue. On a follow-up call the server
-    // computes the delta and only emits new content, or flips
-    // cursor_stale:true when the gap exceeds ring capacity
-    // (terminal restart, ring wrap). Absent since_cursor →
-    // legacy raw-text response (current contract).
+    scrollbackreply::Read read;
+    read.requested = lines;
+    // ANTS-7332 — m_config, which onConfigFileChanged reloads after an
+    // edit; a fresh Config() re-read config.json on every call.
+    read.redact = m_config.claudeMcpRedactSecrets();
     const QString sinceStr =
         args.value(QStringLiteral("since_cursor")).toString();
-    // ANTS-5169 — secrets are redacted before the trim, so the
-    // byte cap bounds what is sent.
-    const bool redact = Config().claudeMcpRedactSecrets();
-    if (sinceStr.isEmpty()) {
-        const auto req = RemoteControl::capScrollbackRequest(lines, available, 0);
-        const auto clean = RemoteControl::redactForClaude(
-            t->recentOutput(req.lines), redact);
-        const auto trim = RemoteControl::trimScrollbackForGetText(
-            clean.text, RemoteControl::kGetTextDefaultBytesCap);
-        QString head;
-        if (clean.redacted > 0)
-            head = QStringLiteral("<redacted %1 secrets>\n").arg(clean.redacted);
-        // ANTS-5184 — instruction-like text in what was read.
-        if (!clean.injection.isEmpty())
-            head += QStringLiteral("<possible prompt injection: %1>\n")
-                        .arg(clean.injection.join(QStringLiteral(", ")));
-        if (req.linesCapped > 0)
-            head += QStringLiteral("<capped at %1 of %2 requested lines>\n")
-                        .arg(req.lines).arg(lines);
-        return head + trim.text;
-    }
-    const uint64_t currentPushed =
-        t->grid()->scrollbackPushed();
-    const int  ringCap = t->grid()->maxScrollback();
-    const int  screenRows = t->grid()->rows();
-    QJsonObject env;
-    env[QStringLiteral("ok")]     = true;
-    env[QStringLiteral("cursor")] =
-        QString::number(currentPushed);
-    // The since_cursor reply reports a cut through truncated /
-    // lines_dropped / bytes_dropped, never with the cap line: its
-    // requested count is one the caller never sent.
-    auto setContent = [&](int requestedLines) {
-        const auto req =
-            RemoteControl::capScrollbackRequest(requestedLines, available, 0);
-        const auto clean = RemoteControl::redactForClaude(
-            t->recentOutput(req.lines), redact);
-        const auto trim = RemoteControl::trimScrollbackForGetText(
-            clean.text, RemoteControl::kGetTextDefaultBytesCap);
-        env[QStringLiteral("content")] = trim.text;
-        if (clean.redacted > 0)
-            env[QStringLiteral("redacted")] = clean.redacted;
-        RemoteControl::addInjectionWarning(env, clean.injection);
-        const bool truncated = req.linesCapped > 0 || trim.truncated;
-        env[QStringLiteral("truncated")] = truncated;
-        if (truncated) {
-            env[QStringLiteral("lines_dropped")] =
-                static_cast<qint64>(req.linesCapped) + trim.linesDropped;
-            env[QStringLiteral("bytes_dropped")] = trim.bytesDropped;
-        }
-    };
-    bool parsedOk = false;
-    const uint64_t since =
-        sinceStr.toULongLong(&parsedOk);
-    auto emitFullWindow = [&](const QString &reason) {
-        env[QStringLiteral("cursor_stale")] = true;
-        env[QStringLiteral("stale_reason")] = reason;
-        setContent(lines);
-        return QString::fromUtf8(QJsonDocument(env)
-            .toJson(QJsonDocument::Compact));
-    };
-    if (!parsedOk) {
-        return emitFullWindow(QStringLiteral("malformed_cursor"));
-    }
-    if (since > currentPushed) {
-        // Counter went backwards — terminal restart or unrelated
-        // session. Stale fallback returns the current window.
-        return emitFullWindow(
-            QStringLiteral("counter_regressed"));
-    }
-    const uint64_t added = currentPushed - since;
-    if (added > static_cast<uint64_t>(ringCap)) {
-        // Lines lost beyond what the ring can replay.
-        return emitFullWindow(QStringLiteral("ring_wrapped"));
-    }
-    // Up-to-date case: emit the delta lines + current screen so
-    // the caller sees both newly-scrolled content and the live
-    // viewport. content == "" only when nothing happened AND
-    // the screen is empty.
-    const int deltaPlusScreen =
-        static_cast<int>(added) + screenRows;
-    env[QStringLiteral("cursor_stale")] = false;
-    setContent(deltaPlusScreen);
-    return QString::fromUtf8(QJsonDocument(env)
-        .toJson(QJsonDocument::Compact));
+    read.envelope = !sinceStr.isEmpty();
+    const int readLines = read.envelope
+        ? sinceCursorLines(*t->grid(), sinceStr, lines, read.env) : lines;
+    read.req = RemoteControl::capScrollbackRequest(readLines, available, 0);
+    read.text = t->recentOutput(read.req.lines);
+    // ANTS-7332 — redacting a read at the line cap took about 22 ms, and the
+    // default read about 0.1 ms (that item's measurement, 2026-12-15), so only
+    // a large read waits in the worker's queue.
+    // A refused job (queue full, shutting down) is built here instead.
+    constexpr qsizetype kWorkerMinChars = 32 * 1024;
+    ClaudeIntegration *ci = m_claudeIntegration;
+    const bool posted = read.text.size() >= kWorkerMinChars
+        && ci->postWorkerJob([read, reply, ci]() {
+               const QString body = scrollbackreply::buildOnWorker(read);
+               QMetaObject::invokeMethod(ci, [reply, body]() { reply(body); },
+                                         Qt::QueuedConnection);
+           });
+    if (!posted) reply(scrollbackreply::build(read));
 }
 
 // ANTS-7070 — get_cwd's provider. Registered in setupClaudeMcpProviders.
@@ -351,7 +318,7 @@ QString MainWindow::mcpGetLastCommand(const QJsonObject &args) {
     // before either mode is built from it.
     const auto clean = RemoteControl::redactForClaude(
         t ? t->lastCommandOutput() : QString(),
-        Config().claudeMcpRedactSecrets());
+        m_config.claudeMcpRedactSecrets());   // ANTS-7332 — no re-read
     const QString &output = clean.text;
     // ANTS-1503 — mode:"summary" envelope cuts the typical
     // 2-4 KiB body to a few hundred bytes when the caller

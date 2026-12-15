@@ -2,12 +2,14 @@
 
 #include "remotecontrol.h"
 #include "claudeintegration.h"
+#include "scrollbackreply.h"
 #include "selectiontail.h"
 #include "../../_support/srcgrep.h"
 
 #include <gtest/gtest.h>
 
 #include <QFile>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -60,6 +62,8 @@ std::string verbBody(const std::string &name) {
 }
 
 constexpr const char *kSwitch = "Config().claudeMcpRedactSecrets()";
+// ANTS-7332 — the two MainWindow providers read the window's config.
+constexpr const char *kWindowSwitch = "m_config.claudeMcpRedactSecrets()";
 
 }  // namespace
 
@@ -98,19 +102,31 @@ TEST(McpSecretRedaction, Inv3EveryVerbRedacts) {
         EXPECT_TRUE(has(body, "\"redacted\"")) << verb;
     }
 
+    // ANTS-7332 — get_scrollback reads the switch from the window's config,
+    // which reloads when config.json changes, and scrollbackreply::build
+    // redacts; mcp_get_scrollback_cap INV-3 holds the order against the trim.
     const std::string sb = ants_test::scrollbackProviderBody();
     ASSERT_FALSE(sb.empty());
-    EXPECT_TRUE(has(sb, kSwitch));
-    EXPECT_TRUE(before(sb, "redactForClaude(", "trimScrollbackForGetText("));
-    EXPECT_TRUE(has(sb, "<redacted %1 secrets>"));
-    EXPECT_TRUE(has(sb, "env[QStringLiteral(\"redacted\")]"));
+    EXPECT_TRUE(has(sb, "read.redact = " + std::string(kWindowSwitch)));
+    const QString raw = QStringLiteral("export GH=") + token() + QStringLiteral("\n");
+    scrollbackreply::Read r;
+    r.text = raw;
+    EXPECT_EQ(scrollbackreply::build(r),
+              QStringLiteral("<redacted 1 secrets>\nexport GH=[REDACTED:github_pat]\n"));
+    r.redact = false;
+    EXPECT_EQ(scrollbackreply::build(r), raw);
+    r.redact = true;
+    r.envelope = true;
+    const QJsonObject env =
+        QJsonDocument::fromJson(scrollbackreply::build(r).toUtf8()).object();
+    EXPECT_EQ(env.value(QStringLiteral("redacted")).toInt(), 1);
 
     // ANTS-6375 — get_last_command redacts before building either mode,
     // and reads the output nowhere else.
     const std::string lc =
         ants_test::providerMethodBody("get_last_command", "mcpGetLastCommand");
     ASSERT_FALSE(lc.empty());
-    EXPECT_TRUE(has(lc, kSwitch));
+    EXPECT_TRUE(has(lc, kWindowSwitch));
     EXPECT_TRUE(before(lc, "redactForClaude(", "output.split("));
     EXPECT_TRUE(before(lc, "redactForClaude(", "info[\"output\"]"));
     EXPECT_TRUE(has(lc, "info[\"redacted\"]"));

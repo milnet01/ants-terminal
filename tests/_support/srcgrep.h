@@ -394,9 +394,11 @@ inline std::string providerMethodBody(const std::string &verb,
     const std::size_t reg = mw.find(kReg);
     if (reg == std::string::npos) return {};
     const std::size_t next = mw.find("registerToolProvider(", reg + kReg.size());
-    if (mw.substr(reg, next - reg).find(method + "(args)") == std::string::npos)
+    // "(args" so a provider that replies later, method(args, reply), counts.
+    if (mw.substr(reg, next - reg).find(method + "(args") == std::string::npos)
         return {};
-    return slurpFunctionBody(mw, "QString MainWindow::" + method + "(");
+    const std::string body = slurpFunctionBody(mw, "QString MainWindow::" + method + "(");
+    return body.empty() ? slurpFunctionBody(mw, "void MainWindow::" + method + "(") : body;
 }
 
 inline std::string scrollbackProviderBody() {

@@ -1,9 +1,13 @@
 // get_scrollback's line cap and truncation marker — see spec.md. ANTS-5219.
 
 #include "remotecontrol.h"
+#include "scrollbackreply.h"
 #include "../../_support/srcgrep.h"
 
 #include <gtest/gtest.h>
+
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include <string>
 
@@ -59,45 +63,83 @@ TEST(McpGetScrollbackCap, Inv1RequestIsCapped) {
     }
 }
 
+// ANTS-7332 — the reply is built by scrollbackreply::build from the text the
+// provider read; INV-2 to INV-4 drive it directly.
 // INV-2
 TEST(McpGetScrollbackCap, Inv2PlainReplyMarksACap) {
-    const std::string p = provider();
-    ASSERT_FALSE(p.empty()) << "setup: the get_scrollback provider was not found";
-    const std::size_t marker = p.find("<capped at");
-    ASSERT_NE(marker, std::string::npos)
-        << "INV-2: the plain reply has no cap marker";
-    const std::size_t guard = p.rfind("linesCapped > 0", marker);
-    EXPECT_TRUE(guard != std::string::npos && marker - guard < 200)
-        << "INV-2: the cap marker is not guarded by linesCapped > 0";
+    scrollbackreply::Read r;
+    r.text = QStringLiteral("ls\n");
+    r.requested = 10500;
+    r.req = RemoteControl::capScrollbackRequest(10500, 20000, 0);
+    ASSERT_EQ(r.req.linesCapped, 500) << "setup";
+    EXPECT_TRUE(scrollbackreply::build(r).startsWith(
+        QStringLiteral("<capped at 10000 of 10500 requested lines>\n")))
+        << "INV-2: a capped plain reply has no cap marker";
+    r.req = RemoteControl::capScrollbackRequest(50, 20000, 0);
+    EXPECT_EQ(scrollbackreply::build(r), QStringLiteral("ls\n"))
+        << "INV-2: an uncapped plain reply carries a marker";
 }
 
 // INV-3
 TEST(McpGetScrollbackCap, Inv3EveryReadIsByteTrimmed) {
     const std::string p = squash(provider());
     ASSERT_FALSE(p.empty()) << "setup: the get_scrollback provider was not found";
-    const std::size_t reads = count(p, "recentOutput(");
-    EXPECT_GT(reads, 0u) << "setup: the provider reads no output";
-    // ANTS-5169 — each read is redacted first, then trimmed.
-    EXPECT_EQ(count(p, "redactForClaude(t->recentOutput("), reads)
-        << "INV-3: some recentOutput result skips redactForClaude";
-    EXPECT_EQ(count(p, "trimScrollbackForGetText(clean.text,"), reads)
-        << "INV-3: some recentOutput result skips trimScrollbackForGetText";
-    EXPECT_NE(p.find("RemoteControl::kGetTextDefaultBytesCap"), std::string::npos)
-        << "INV-3: the trim does not use kGetTextDefaultBytesCap";
+    EXPECT_EQ(count(p, "recentOutput("), 1u)
+        << "INV-3: the provider reads the tab other than through its one read";
+    EXPECT_NE(p.find("read.text=t->recentOutput(read.req.lines)"), std::string::npos)
+        << "INV-3: the provider's read does not reach scrollbackreply::build";
+    EXPECT_EQ(count(p, "scrollbackreply::build(read)"), 1u)
+        << "INV-3: the inline reply path skips scrollbackreply::build";
+    EXPECT_EQ(count(p, "scrollbackreply::buildOnWorker(read)"), 1u)
+        << "INV-3: the worker reply path skips scrollbackreply::buildOnWorker";
+
+    const int cap = RemoteControl::kGetTextDefaultBytesCap;
+    scrollbackreply::Read r;
+    r.req.lines = 1;
+    r.text = QString(cap, QLatin1Char('x')) + QStringLiteral("\nkept\n");
+    const QString out = scrollbackreply::build(r);
+    EXPECT_TRUE(out.startsWith(QStringLiteral("<truncated "))) << "INV-3: not trimmed";
+    EXPECT_TRUE(out.endsWith(QStringLiteral("\nkept\n"))) << "INV-3: the tail was lost";
+    EXPECT_EQ(scrollbackreply::buildOnWorker(r), out)
+        << "INV-3: the worker path builds a different reply";
+
+    // ANTS-5169 — redaction runs first: a token's marker is shorter than the
+    // token, so a text 10 bytes over the cap fits once redacted.
+    const QString token = QStringLiteral("ghp_") + QString(36, QLatin1Char('a'));
+    const QString line = QStringLiteral("export GH=") + token + QStringLiteral("\n");
+    r.text = QString(cap + 10 - line.size() - 1, QLatin1Char('x'))
+             + QStringLiteral("\n") + line;
+    ASSERT_EQ(r.text.toUtf8().size(), cap + 10) << "setup";
+    const QString redacted = scrollbackreply::build(r);
+    EXPECT_TRUE(redacted.startsWith(QStringLiteral("<redacted 1 secrets>\n")));
+    EXPECT_FALSE(redacted.contains(QStringLiteral("<truncated ")))
+        << "INV-3: trimmed before redacting";
 }
 
 // INV-4
 TEST(McpGetScrollbackCap, Inv4EnvelopeReportsTheCut) {
-    const std::string p = squash(provider());
-    ASSERT_FALSE(p.empty()) << "setup: the get_scrollback provider was not found";
-    EXPECT_NE(p.find("env[QStringLiteral(\"truncated\")]="), std::string::npos)
+    scrollbackreply::Read r;
+    r.envelope = true;
+    r.text = QStringLiteral("ls\n");
+    r.requested = 10500;
+    r.req.lines = 10000;
+    r.req.linesCapped = 3;
+    const QJsonObject env =
+        QJsonDocument::fromJson(scrollbackreply::build(r).toUtf8()).object();
+    EXPECT_TRUE(env.value(QStringLiteral("truncated")).toBool())
         << "INV-4: the envelope never sets truncated";
-    EXPECT_NE(p.find("\"lines_dropped\""), std::string::npos)
-        << "INV-4: the envelope never sets lines_dropped";
-    EXPECT_NE(p.find("\"bytes_dropped\""), std::string::npos)
-        << "INV-4: the envelope never sets bytes_dropped";
-    EXPECT_EQ(count(p, "<cappedat"), 1u)
+    EXPECT_EQ(env.value(QStringLiteral("lines_dropped")).toInteger(), 3)
+        << "INV-4: lines_dropped";
+    EXPECT_EQ(env.value(QStringLiteral("bytes_dropped")).toInteger(), 0)
+        << "INV-4: bytes_dropped";
+    EXPECT_EQ(env.value(QStringLiteral("content")).toString(), QStringLiteral("ls\n"))
         << "INV-4: the cap line appears outside the plain reply";
+
+    r.req.linesCapped = 0;
+    const QJsonObject whole =
+        QJsonDocument::fromJson(scrollbackreply::build(r).toUtf8()).object();
+    EXPECT_FALSE(whole.value(QStringLiteral("truncated")).toBool(true));
+    EXPECT_FALSE(whole.contains(QStringLiteral("lines_dropped")));
 }
 
 // INV-5
