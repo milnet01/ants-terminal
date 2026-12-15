@@ -1619,6 +1619,13 @@ void Config::setTabColorSequence(const QJsonArray &seq) {
     save();
 }
 
+void Config::setTabColors(const QJsonObject &groups, const QJsonArray &seq) {
+    // `|`, not `||`, so both stores run (see setWindowGeometry).
+    const bool dirty = int(storeIfChanged("tab_groups", groups))
+                     | int(storeIfChanged("tab_color_sequence", seq));
+    if (dirty) save();
+}
+
 int Config::terminalPadding() const {
     return m_data.value("terminal_padding").toInt(4);
 }

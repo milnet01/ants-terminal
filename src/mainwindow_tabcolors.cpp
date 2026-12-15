@@ -239,12 +239,11 @@ void MainWindow::showTabColorMenu(int tabIndex, bool fromPanel) {
     menu.exec(QCursor::pos());
 }
 
-void MainWindow::persistTabColor(QWidget *tabRoot, const QColor &color) {
+void MainWindow::putTabColor(QJsonObject &groups, QWidget *tabRoot,
+                             const QColor &color) const {
     // Resolve this tab's UUID (m_tabSessionIds is keyed on the tab root).
     const QString tabId = m_tabSessionIds.value(tabRoot);
     if (tabId.isEmpty()) return;
-
-    QJsonObject groups = m_config.tabGroups();
     if (color.isValid()) {
         // Store as "#rrggbbaa" so alpha round-trips losslessly. The
         // presets are all alpha=255, but a custom pick can carry alpha.
@@ -254,28 +253,33 @@ void MainWindow::persistTabColor(QWidget *tabRoot, const QColor &color) {
         // accumulate empty strings for every tab the user ever touched.
         groups.remove(tabId);
     }
-    m_config.setTabGroups(groups);
+}
 
-    // Mirror the change into the ordered fallback list so colors
-    // survive restart even with session persistence disabled. The UUID
-    // map above still wins when UUIDs match (session persistence on,
-    // drag-reorder within a session); the ordered list is only
-    // consulted as a fallback at startup.
-    saveTabColorSequence();
+void MainWindow::persistTabColor(QWidget *tabRoot, const QColor &color) {
+    if (m_tabSessionIds.value(tabRoot).isEmpty()) return;
+    QJsonObject groups = m_config.tabGroups();
+    putTabColor(groups, tabRoot, color);
+    // The ordered fallback list is saved too, so colors survive restart
+    // even with session persistence disabled. The UUID map still wins when
+    // UUIDs match (session persistence on, drag-reorder within a session);
+    // the ordered list is only consulted as a fallback at startup.
+    m_config.setTabColors(groups, tabColorSequenceShown());
 }
 
 void MainWindow::colorTabsDistinctly() {
     if (!m_coloredTabBar) return;
     const QList<QColor> colours =
         ColoredTabBar::distinctColors(m_tabWidget->count());
+    QJsonObject groups = m_config.tabGroups();
     for (int i = 0; i < colours.size(); ++i) {
         m_coloredTabBar->setTabColor(i, colours.at(i));
-        persistTabColor(m_tabWidget->widget(i), colours.at(i));
+        putTabColor(groups, m_tabWidget->widget(i), colours.at(i));
     }
+    // ANTS-7333 — one config.json write for every tab, not two per tab.
+    m_config.setTabColors(groups, tabColorSequenceShown());
 }
 
-void MainWindow::saveTabColorSequence() {
-    if (!m_coloredTabBar) return;
+QJsonArray MainWindow::tabColorSequenceShown() const {
     QJsonArray seq;
     for (int i = 0; i < m_tabWidget->count(); ++i) {
         const QColor c = m_coloredTabBar->tabColor(i);
@@ -283,7 +287,12 @@ void MainWindow::saveTabColorSequence() {
         // tabs' colors still land in the correct position on restore.
         seq.append(c.isValid() ? c.name(QColor::HexArgb) : QString());
     }
-    m_config.setTabColorSequence(seq);
+    return seq;
+}
+
+void MainWindow::saveTabColorSequence() {
+    if (!m_coloredTabBar) return;
+    m_config.setTabColorSequence(tabColorSequenceShown());
 }
 
 void MainWindow::applyTabColorSequence() {

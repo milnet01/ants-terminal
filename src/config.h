@@ -565,6 +565,8 @@ public:
     // Tab groups (color labels)
     QJsonObject tabGroups() const;
     void setTabGroups(const QJsonObject &groups);
+    // ANTS-7333 — tab_groups and tab_color_sequence behind one save.
+    void setTabColors(const QJsonObject &groups, const QJsonArray &seq);
 
     // Tab color sequence — an ordered list of "#rrggbb" strings (empty
     // string for "no color") matching the tab order at save time. This

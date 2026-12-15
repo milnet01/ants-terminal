@@ -20,6 +20,7 @@
 #include <QApplication>
 #include <QColor>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QSet>
 #include <QStandardPaths>
@@ -285,11 +286,45 @@ int runDistinctColours() {
     const std::string src = ants_test::slurpMainWindow();
     CHECK(src.find("Give Each Tab a &Different Colour") != std::string::npos,
           "View menu offers the action");
-    const std::string body =
-        ants_test::slurpFunctionBody(src, "void MainWindow::colorTabsDistinctly(");
+    const std::string body = ants_test::stripComments(
+        ants_test::slurpFunctionBody(src, "void MainWindow::colorTabsDistinctly("));
     CHECK(body.find("ColoredTabBar::distinctColors") != std::string::npos
-              && body.find("persistTabColor") != std::string::npos,
-          "the action colours every tab and persists it like a manual pick");
+              && body.find("putTabColor(") != std::string::npos,
+          "the action colours every tab and stores it like a manual pick");
+    // ANTS-7333 — one config save for the whole batch, after the loop.
+    auto count = [](const std::string &s, const char *needle) {
+        int n = 0;
+        for (size_t at = s.find(needle); at != std::string::npos; at = s.find(needle, at + 1)) ++n;
+        return n;
+    };
+    CHECK(count(body, "m_config.setTabColors(") == 1
+              && body.find("m_config.setTabColors(") > body.rfind("putTabColor(")
+              && count(body, "persistTabColor(") == 0
+              && count(body, "setTabGroups(") == 0
+              && count(body, "saveTabColorSequence(") == 0,
+          "the action saves config.json once, not once or twice per tab");
+    const std::string setter = ants_test::stripComments(ants_test::slurpFunctionBody(
+        SRC_CONFIG_CPP_PATH, "void Config::setTabColors("));
+    CHECK(count(setter, "save()") == 1, "setTabColors saves once");
+
+    // Both keys land behind that save, and a fresh Config reads them back.
+    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QJsonArray seq{kRed.name(QColor::HexArgb), QString()};
+    {
+        Config cfg;
+        QJsonObject groups = cfg.tabGroups();
+        groups[id] = kBlue.name(QColor::HexArgb);
+        cfg.setTabColors(groups, seq);
+    }
+    {
+        Config cfg;
+        CHECK(QColor(cfg.tabGroups().value(id).toString()) == kBlue,
+              "setTabColors stores tab_groups");
+        CHECK(cfg.tabColorSequence() == seq, "setTabColors stores tab_color_sequence");
+        QJsonObject groups = cfg.tabGroups();
+        groups.remove(id);
+        cfg.setTabColors(groups, QJsonArray());
+    }
     return failures;
 }
 

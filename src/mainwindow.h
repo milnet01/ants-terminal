@@ -494,6 +494,10 @@ private:
     // and on app close. Independent of session persistence — the
     // ordered list survives restart regardless.
     void saveTabColorSequence();
+    // ANTS-7333 — the list saveTabColorSequence stores, and one tab's entry in
+    // a tab_groups object (an invalid colour removes it).
+    QJsonArray tabColorSequenceShown() const;
+    void putTabColor(QJsonObject &groups, QWidget *tabRoot, const QColor &color) const;
     // Apply the ordered color list from config.tab_color_sequence to
     // tabs by index. Called after the initial tab set is created
     // (either via restoreSessions or the single default newTab), as a

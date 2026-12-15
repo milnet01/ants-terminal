@@ -55,8 +55,9 @@ produce a visible, persistent colour tag on the tab that:
 
 7. **Colours every tab apart in one action (ANTS-5238).**
    View > Give Each Tab a Different Colour gives the open tabs
-   `ColoredTabBar::distinctColors(count)`, persisted through
-   `MainWindow::persistTabColor` like a manual pick. The first
+   `ColoredTabBar::distinctColors(count)`, stored in the same `tab_groups`
+   and `tab_color_sequence` keys as a manual pick, behind one config.json
+   save for the whole batch (ANTS-7333). The first
    palette-size tabs each get a different colour, and neighbouring tabs are
    never in the same colour family, across the wrap too.
 
