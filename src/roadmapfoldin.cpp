@@ -1022,7 +1022,7 @@ private:
         QString prefixErr;
         const auto stored = m_store.idPrefixFor(m_projectId, &prefixErr);
         if (!stored && !prefixErr.isEmpty()) {
-            if (err) *err = prefixErr;
+            if (err) *err = std::move(prefixErr);
             return false;
         }
         QString prefix = stored.value_or(QString());
@@ -1035,7 +1035,7 @@ private:
         if (testing::forceStoreFloorFail)
             floorErr = QStringLiteral("forced allocation-floor failure (test)");
         if (!floorErr.isEmpty()) {
-            if (err) *err = floorErr;
+            if (err) *err = std::move(floorErr);
             return false;
         }
         for (const auto &it : m_plan.items) {

@@ -826,6 +826,18 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
     QHash<QString, qint64> sectionIdOf;   // slug   -> section_id
     QHash<QString, qint64> itemPkOf;      // id_fold -> item_pk
 
+    // ANTS-7338 — one prepared statement per record type, reused for every
+    // record of that type rather than prepared again per record.
+    QHash<QString, QSqlQuery> statements;
+    const auto prepared = [&](const QString &sql) -> QSqlQuery & {
+        auto it = statements.find(sql);
+        if (it == statements.end()) {
+            it = statements.insert(sql, QSqlQuery(db));
+            it->prepare(sql);
+        }
+        return *it;
+    };
+
     int lineNo = 0;
     while (!in->atEnd()) {
         // Line by line, for the same reason the writer streams (§ 4).
@@ -852,7 +864,6 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
                              .arg(lineNo)
                              .arg(t));
 
-        QSqlQuery q(db);
         if (t == QLatin1String("meta")) {
             if (o.value(QStringLiteral("schema")).toInt() != RoadmapExport::kExportSchemaVersion)
                 return abort(QStringLiteral("line %1: export schema %2, this binary knows %3")
@@ -868,7 +879,7 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
                 // ANTS-5366 § 2.6 — the same project returning to its own
                 // deregistered row. Keyed on all three so a row that is not
                 // that one, or is live, revives nothing and aborts.
-                q.prepare(QStringLiteral(
+                QSqlQuery &q = prepared(QStringLiteral(
                     "UPDATE project SET name = ?, legend = '{}', deregistered_at = NULL "
                     "WHERE project_id = ? AND root = ? AND export_slug = ? "
                     "AND deregistered_at IS NOT NULL"));
@@ -894,7 +905,7 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
                     return abort(QStringLiteral("project \"%1\" is an earlier name of "
                                                 "\"%2\" in this store")
                                      .arg(slug, held->exportSlug));
-                q.prepare(QStringLiteral(
+                QSqlQuery &q = prepared(QStringLiteral(
                     "INSERT INTO project (root, name, export_slug, legend) VALUES (?, ?, ?, '{}')"));
                 q.addBindValue(root.isEmpty() ? QVariant(QMetaType(QMetaType::QString))
                                               : QVariant(root));
@@ -905,7 +916,7 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
                 projectId = q.lastInsertId().toLongLong();
             }
         } else if (t == QLatin1String("id_prefix")) {
-            q.prepare(QStringLiteral(
+            QSqlQuery &q = prepared(QStringLiteral(
                 "INSERT INTO id_prefix (project_id, prefix, high_water) VALUES (?, ?, ?)"));
             q.addBindValue(projectId);
             q.addBindValue(o.value(QStringLiteral("prefix")).toString());
@@ -934,7 +945,7 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
             if (!o.contains(QStringLiteral("source")))
                 return abort(QStringLiteral("line %1: section record is missing source")
                                  .arg(lineNo));
-            q.prepare(QStringLiteral("INSERT INTO section (project_id, slug, title, level, intro, "
+            QSqlQuery &q = prepared(QStringLiteral("INSERT INTO section (project_id, slug, title, level, intro, "
                                      "parent_id, position, source_path) "
                                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"));
             q.addBindValue(projectId);
@@ -969,7 +980,7 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
                 !RoadmapParse::isAsciiId(id))
                 return abort(QStringLiteral("line %1: %2")
                                  .arg(lineNo).arg(RoadmapParse::nonAsciiIdError(id)));
-            q.prepare(QStringLiteral(
+            QSqlQuery &q = prepared(QStringLiteral(
                 "INSERT INTO item (project_id, id, id_origin, status, headline, layman, kind, "
                 "source, priority, visibility, milestone, resolution, body, created, "
                 "last_modified, shipped, lanes, evidence, extras, provenance) "
@@ -1012,7 +1023,7 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
                 payload = text;
             } else if (kind != QLatin1String("item"))
                 payload = o.value(QStringLiteral("payload")).toString();
-            q.prepare(QStringLiteral("INSERT INTO element (section_id, position, kind, item_pk, "
+            QSqlQuery &q = prepared(QStringLiteral("INSERT INTO element (section_id, position, kind, item_pk, "
                                      "payload) VALUES (?, ?, ?, ?, ?)"));
             q.addBindValue(sectionIdOf.value(o.value(QStringLiteral("section")).toString()));
             q.addBindValue(o.value(QStringLiteral("position")).toInt());
@@ -1024,7 +1035,7 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
             if (!q.exec())
                 return abort(q.lastError().text());
         } else if (t == QLatin1String("rel")) {
-            q.prepare(QStringLiteral(
+            QSqlQuery &q = prepared(QStringLiteral(
                 "INSERT INTO relationship (type, src_pk, dst_pk, dst_project, dst_id_fold, "
                 "dst_path) VALUES (?, ?, ?, ?, ?, ?)"));
             q.addBindValue(o.value(QStringLiteral("type")).toString());
@@ -1048,7 +1059,7 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
                 return abort(q.lastError().text());
         } else if (t == QLatin1String("citation")) {
             const bool byItem = o.contains(QStringLiteral("src"));
-            q.prepare(QStringLiteral("INSERT INTO citation (project_id, item_pk, doc_path, "
+            QSqlQuery &q = prepared(QStringLiteral("INSERT INTO citation (project_id, item_pk, doc_path, "
                                      "target_file, symbol) VALUES (?, ?, ?, ?, ?)"));
             q.addBindValue(projectId);
             q.addBindValue(byItem ? QVariant(itemPkOf.value(o.value(QStringLiteral("src")).toString()))
@@ -1059,7 +1070,7 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
             if (!q.exec())
                 return abort(q.lastError().text());
         } else if (t == QLatin1String("feedback_ref")) {
-            q.prepare(QStringLiteral("INSERT INTO feedback_ref (item_pk, file) VALUES (?, ?)"));
+            QSqlQuery &q = prepared(QStringLiteral("INSERT INTO feedback_ref (item_pk, file) VALUES (?, ?)"));
             q.addBindValue(itemPkOf.value(o.value(QStringLiteral("item")).toString()));
             q.addBindValue(o.value(QStringLiteral("file")).toString());
             if (!q.exec())
@@ -1070,7 +1081,7 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
             // rebuild restores rows that were already inside the cap when they
             // were written. Refusing them would make a store at its bound
             // unrebuildable from its own backup.
-            q.prepare(QStringLiteral("INSERT INTO history (item_pk, changed_at, seq, field, "
+            QSqlQuery &q = prepared(QStringLiteral("INSERT INTO history (item_pk, changed_at, seq, field, "
                                      "old_value, new_value) VALUES (?, ?, ?, ?, ?, ?)"));
             q.addBindValue(itemPkOf.value(o.value(QStringLiteral("item")).toString()));
             q.addBindValue(o.value(QStringLiteral("at")).toString());
