@@ -19,7 +19,12 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QStackedWidget>
+#include <QThread>
 #include <QVBoxLayout>
+
+#include <cerrno>
+#include <memory>
+#include <unistd.h>
 
 namespace {
 
@@ -263,13 +268,35 @@ void UpdateDialog::fetchAppImage() {
             fail(tr("Download failed: %1").arg(reply->errorString()));
             return;
         }
-        if (!m_session->write(reply->readAll()) || !m_session->finish()) {
+        if (!m_session->write(reply->readAll()) || !m_session->verify()) {
             fail(tr("The download was refused: %1").arg(m_session->error()));
             return;
         }
-        const QString version = m_release.version();
-        emit updateInstalled(version);
-        showRestartPage(version);
+        // ANTS-7335 — the fsync of the whole AppImage runs on a worker, on its
+        // own copy of the descriptor, so a dialog closed meanwhile (which
+        // closes the file) leaves it nothing stale to sync.
+        m_progressLabel->setText(tr("Saving version %1…").arg(m_release.version()));
+        struct Sync { int rc = -1; int err = EBADF; };
+        auto sync = std::make_shared<Sync>();
+        const int fd = ::dup(m_session->handle());
+        QThread *worker = QThread::create([fd, sync] {
+            if (fd < 0) return;
+            sync->rc = SelfUpdate::Session::syncFile(fd);
+            sync->err = errno;
+            ::close(fd);
+        });
+        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+        connect(worker, &QThread::finished, this, [this, sync] {
+            if (m_failed) return;
+            if (!m_session->install(sync->rc, sync->err)) {
+                fail(tr("The download was refused: %1").arg(m_session->error()));
+                return;
+            }
+            const QString version = m_release.version();
+            emit updateInstalled(version);
+            showRestartPage(version);
+        }, Qt::QueuedConnection);
+        worker->start();
     });
 }
 

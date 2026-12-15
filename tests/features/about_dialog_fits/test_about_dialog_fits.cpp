@@ -4,10 +4,15 @@
 
 #include <QApplication>
 #include <QDialog>
+#include <QElapsedTimer>
+#include <QFile>
 #include <QLabel>
 #include <QPointer>
+#include <QTemporaryDir>
 
 #include <gtest/gtest.h>
+
+#include <string>
 
 namespace {
 
@@ -39,5 +44,49 @@ TEST(AboutDialogFits, BodyIsNeverClipped) {
         << label->width();
 
     dlg->close();
+    QApplication::processEvents();
+}
+
+// ANTS-7335 — the dialog opens before ants-mcpd answers; the Ants MCP line
+// follows. The fake ants-mcpd, registered in a temporary HOME, outlasts
+// queryVersion's 2 s limit, so the line always ends as "no version from".
+TEST(AboutDialogFits, Ants7335OpensBeforeTheMcpdAnswers) {
+    QTemporaryDir home;
+    ASSERT_TRUE(home.isValid());
+    const QString mcpd = home.path() + QStringLiteral("/ants-mcpd");
+    {
+        QFile f(mcpd);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("#!/bin/sh\nsleep 5\necho 9.9.9-ants7335\n");
+        f.close();
+        ASSERT_TRUE(f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                     | QFileDevice::ExeOwner));
+        QFile j(home.path() + QStringLiteral("/.claude.json"));
+        ASSERT_TRUE(j.open(QIODevice::WriteOnly));
+        j.write(QStringLiteral("{\"mcpServers\":{\"ants\":{\"command\":\"%1\"}}}")
+                    .arg(mcpd).toUtf8());
+    }
+    const QByteArray realHome = qgetenv("HOME");
+    qputenv("HOME", home.path().toUtf8());   // until the worker has read it
+
+    QElapsedTimer t;
+    t.start();
+    AboutDialogs::showAboutAnts(nullptr, {});
+    const qint64 openedMs = t.elapsed();
+    QPointer<QDialog> dlg = findAboutDialog();
+    QPointer<QLabel> label =
+        dlg ? dlg->findChild<QLabel *>(QStringLiteral("aboutAntsBody")) : nullptr;
+    bool answered = false;
+    while (label && !answered && t.elapsed() < 15000) {
+        QApplication::processEvents(QEventLoop::AllEvents, 50);
+        answered = label->text().contains(QStringLiteral("no version from ") + mcpd);
+    }
+    qputenv("HOME", realHome);
+
+    ASSERT_TRUE(dlg) << "showAboutAnts opened no dialog";
+    EXPECT_LT(openedMs, 1500) << "showAboutAnts waited for ants-mcpd before showing";
+    EXPECT_TRUE(answered) << "the Ants MCP line never arrived: "
+                          << (label ? label->text().toStdString() : std::string());
+    if (dlg) dlg->close();
     QApplication::processEvents();
 }

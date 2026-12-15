@@ -777,8 +777,9 @@ Status mcpStatus() {
     if (launch.isEmpty())
         return {State::Unavailable,
                 QStringLiteral("no ants-mcpd was found beside Ants Terminal or on PATH")};
-    const mcpd::Launch reg = mcpd::registeredLaunch(claudeJsonPath());
-    const int perProject = mcpd::projectRegistrationCount(claudeJsonPath());
+    const QJsonObject claudeJson = mcpd::readClaudeJson(claudeJsonPath());   // ANTS-7335 — once
+    const mcpd::Launch reg = mcpd::registeredLaunch(claudeJson);
+    const int perProject = mcpd::projectRegistrationCount(claudeJson);
     const QString projectNote = perProject > 0
         ? QStringLiteral(" %1 per-project registration(s) named ants still win "
                          "in their own projects.").arg(perProject)

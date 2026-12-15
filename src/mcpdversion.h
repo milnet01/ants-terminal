@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <QJsonObject>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -32,6 +33,12 @@ struct Launch {
 // The user-level `mcpServers.ants` registration in `claudeJsonPath`: its
 // command and args, empty when there is none.
 Launch registeredLaunch(const QString &claudeJsonPath);
+// ANTS-7335 — the same, and projectRegistrationCount below, from a
+// ~/.claude.json already parsed by readClaudeJson, so a caller asking both
+// parses the file once. readClaudeJson is empty for a missing file.
+QJsonObject readClaudeJson(const QString &claudeJsonPath);
+Launch registeredLaunch(const QJsonObject &claudeJson);
+int projectRegistrationCount(const QJsonObject &claudeJson);
 
 // What to run to reach ants-mcpd: the registered command and ITS args when
 // that command is executable, else locateBinary's fallbacks with no args.

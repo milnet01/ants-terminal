@@ -119,6 +119,13 @@ public:
     bool begin();                           // needs an accepted manifest
     bool write(const QByteArray &chunk);
     bool finish();                          // size + sha256, 0755, rename
+    // ANTS-7335 — finish() in three steps, so a caller can run the fsync on
+    // a worker: verify() (size, sha256, flush), syncFile() on a dup of
+    // handle(), then install() with its result (close, 0755, rename).
+    bool verify();
+    int handle() const;
+    static int syncFile(int fd);            // fsync, or the test's stand-in
+    bool install(int syncRc, int syncErrno);
     void abort();
 
     QString temporaryPath() const;          // where begin() wrote

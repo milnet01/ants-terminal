@@ -14,8 +14,11 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QString>
+#include <QThread>
 #include <QVBoxLayout>
 #include <QtCore/qglobal.h>
+
+#include <memory>
 
 namespace {
 
@@ -35,6 +38,18 @@ namespace {
 // keeps it on top via xdg_toplevel transient_for, which is enough for
 // the About-dialog use case (the user has no business modifying the
 // parent while reading version info).
+// ANTS-5390 — never smaller than the text. A word-wrapped label reports no
+// useful minimum height, so a saved or dragged size below the text clipped
+// it; the MCP reload notice makes the body longest. The minimum height is
+// what the whole layout needs at the minimum width; setMinimumHeight grows a
+// dialog already shorter, and a restored size smaller is clamped by resize().
+void fitToText(QDialog *dlg) {
+    constexpr int kMinWidth = 560;
+    dlg->setMinimumWidth(kMinWidth);
+    if (QLayout *top = dlg->layout(); top && top->hasHeightForWidth())
+        dlg->setMinimumHeight(top->totalHeightForWidth(kMinWidth));
+}
+
 QDialog *makeAboutDialog(QWidget *parent,
                          const QString &windowTitle,
                          const QString &objectNameStem,
@@ -78,15 +93,7 @@ QDialog *makeAboutDialog(QWidget *parent,
     layout->addWidget(label);
     layout->addLayout(btnRow);
 
-    // ANTS-5390 — never smaller than the text. A word-wrapped label reports
-    // no useful minimum height, so a saved or dragged size below the text
-    // clipped it; the MCP reload notice makes the body longest. The minimum
-    // height is what the whole layout needs at the minimum width, and a
-    // restored size smaller than that is clamped up by resize().
-    constexpr int kMinWidth = 560;
-    dlg->setMinimumWidth(kMinWidth);
-    if (QLayout *top = dlg->layout(); top && top->hasHeightForWidth())
-        dlg->setMinimumHeight(top->totalHeightForWidth(kMinWidth));
+    fitToText(dlg);
     dlg->resize(dlg->minimumSize());
     return dlg;
 }
@@ -140,6 +147,25 @@ QString staleMcpdLine(const QString &mcpdVersion,
     return line;
 }
 
+// The About body's Ants MCP lines. ANTS-5340 — ants-mcpd is rebuilt on its
+// own, so ask the binary Claude Code launches, fresh on every open: a rebuild
+// shows with no relaunch. ANTS-5558 — with the registration's args, so an
+// AppImage registered as `$APPIMAGE --mcpd` is asked through AppRun's
+// `--mcpd` route. ANTS-7335 — it starts that binary and every running copy,
+// so showAboutAnts runs it on a worker thread.
+QString mcpdLines(const QString &appDir, const QList<AboutDialogs::TabShells> &tabs) {
+    const mcpd::Launch mcpdLaunch = mcpd::locateLaunch(
+        QDir::homePath() + QStringLiteral("/.claude.json"), appDir);
+    const QString mcpdPath = mcpdLaunch.program;
+    const QString mcpdVersion = mcpd::queryVersion(mcpdLaunch, 2000);
+    const QString mcpdLine = QStringLiteral("<br/><b>Ants MCP:</b> %1").arg(
+        mcpdPath.isEmpty()      ? QStringLiteral("ants-mcpd not found")
+        : mcpdVersion.isEmpty() ? QStringLiteral("no version from %1")
+                                      .arg(mcpdPath.toHtmlEscaped())
+                                : mcpdVersion.toHtmlEscaped());
+    return mcpdVersion.isEmpty() ? mcpdLine : mcpdLine + staleMcpdLine(mcpdVersion, tabs);
+}
+
 }  // namespace
 
 namespace AboutDialogs {
@@ -167,23 +193,7 @@ void showAboutAnts(QWidget *parent, const QList<TabShells> &tabs) {
              QString::fromLatin1(ANTS_BUILD_TYPE),
              QString::fromLatin1(ANTS_BUILD_COMMIT),
              compilerInfo());
-    // ANTS-5340 — ants-mcpd is rebuilt on its own, so ask the binary Claude
-    // Code launches, fresh on every open: a rebuild shows with no relaunch.
-    // ANTS-5558 — with the registration's args, so an AppImage registered as
-    // `$APPIMAGE --mcpd` is asked through AppRun's `--mcpd` route.
-    const mcpd::Launch mcpdLaunch = mcpd::locateLaunch(
-        QDir::homePath() + QStringLiteral("/.claude.json"),
-        QCoreApplication::applicationDirPath());
-    const QString mcpdPath = mcpdLaunch.program;
-    const QString mcpdVersion = mcpd::queryVersion(mcpdLaunch, 2000);
-    const QString mcpdLine = QStringLiteral("<br/><b>Ants MCP:</b> %1").arg(
-        mcpdPath.isEmpty()      ? QStringLiteral("ants-mcpd not found")
-        : mcpdVersion.isEmpty() ? QStringLiteral("no version from %1")
-                                      .arg(mcpdPath.toHtmlEscaped())
-                                : mcpdVersion.toHtmlEscaped());
-    const QString staleLine =
-        mcpdVersion.isEmpty() ? QString() : staleMcpdLine(mcpdVersion, tabs);
-    const QString body = QStringLiteral(
+    const auto body = [=](const QString &mcpLines) { return QStringLiteral(
         "<h3>Ants Terminal</h3>"
         "<p><b>Version:</b> %1<br/>"
         "<b>Qt runtime:</b> %2%3%4%5</p>"
@@ -194,16 +204,30 @@ void showAboutAnts(QWidget *parent, const QList<TabShells> &tabs) {
         "Code.</p>"
         "<p><a href=\"https://github.com/milnet01/ants-terminal\">"
         "https://github.com/milnet01/ants-terminal</a></p>")
-        .arg(QString::fromLatin1(ANTS_VERSION), qtVer, luaLine, buildLine,
-             mcpdLine + staleLine);
+        .arg(QString::fromLatin1(ANTS_VERSION), qtVer, luaLine, buildLine, mcpLines); };
 
     auto *dlg = makeAboutDialog(parent,
                                 QStringLiteral("About Ants Terminal"),
                                 QStringLiteral("aboutAnts"),
-                                body);
+                                body(QStringLiteral("<br/><b>Ants MCP:</b> checking…")));
     dlg->show();
     dlg->raise();
     dlg->activateWindow();
+
+    // ANTS-7335 — the dialog shows first; the Ants MCP lines follow from a
+    // worker. A dialog closed before then drops the update with its slot.
+    auto lines = std::make_shared<QString>();
+    QThread *worker = QThread::create(
+        [lines, appDir = QCoreApplication::applicationDirPath(), tabs] {
+            *lines = mcpdLines(appDir, tabs);
+        });
+    QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    QObject::connect(worker, &QThread::finished, dlg, [dlg, lines, body] {
+        if (auto *label = dlg->findChild<QLabel *>(QStringLiteral("aboutAntsBody")))
+            label->setText(body(*lines));
+        fitToText(dlg);
+    }, Qt::QueuedConnection);
+    worker->start();
 }
 
 void showAboutQt(QWidget *parent) {

@@ -309,6 +309,18 @@ bool Session::write(const QByteArray &chunk) {
 }
 
 bool Session::finish() {
+    if (!verify()) return false;
+    const int rc = syncFile(m_file->handle());
+    return install(rc, errno);
+}
+
+int Session::handle() const { return m_file ? m_file->handle() : -1; }
+
+int Session::syncFile(int fd) {
+    return g_fsyncTempForTest ? g_fsyncTempForTest(fd) : ::fsync(fd);
+}
+
+bool Session::verify() {
     if (!m_file) {
         if (m_error.isEmpty()) m_error = QStringLiteral("no download in progress");
         return false;
@@ -329,13 +341,19 @@ bool Session::finish() {
         abort();
         return false;
     }
+    return true;
+}
+
+bool Session::install(int syncRc, int syncErrno) {
+    if (!m_file) {
+        if (m_error.isEmpty()) m_error = QStringLiteral("no download in progress");
+        return false;
+    }
     // ANTS-6474 — the target is the user's only copy of the program: the
     // bytes reach the disk before the rename, and the rename itself is made
     // durable after it.
-    const int syncRc = g_fsyncTempForTest ? g_fsyncTempForTest(m_file->handle())
-                                          : ::fsync(m_file->handle());
     if (syncRc != 0) {
-        m_error = QStringLiteral("fsync failed: %1").arg(QString::fromLocal8Bit(std::strerror(errno)));
+        m_error = QStringLiteral("fsync failed: %1").arg(QString::fromLocal8Bit(std::strerror(syncErrno)));
         abort();
         return false;
     }

@@ -44,6 +44,7 @@
 #include <unistd.h>
 
 #include <cstdio>
+#include <thread>
 
 ANTS_TEST_SCOPE();
 
@@ -539,6 +540,40 @@ TEST(SelfUpdate, Ants6474FailedSyncKeepsTheOriginal) {
     EXPECT_FALSE(finished);
     EXPECT_EQ(readAll(f.target), f.oldBytes) << "the program file is unchanged";
     EXPECT_FALSE(QFileInfo::exists(tempPath)) << tempPath.toStdString();
+}
+
+// ANTS-7335 — the update dialog's three steps install as finish() does, with
+// the sync on another thread over a duplicate descriptor, and the dialog
+// takes that path rather than syncing on the GUI thread.
+TEST(SelfUpdate, Ants7335SyncOnAWorkerInstalls) {
+    REQUIRE_VERIFIER();
+    Fixture f;
+    std::string skip;
+    if (!makeFixture(f, &skip)) GTEST_SKIP() << skip;
+    {
+        SelfUpdate::Session s(f.kp.pubPem, f.target);
+        ASSERT_TRUE(accept(s, f, f.newBytes).ok());
+        ASSERT_TRUE(s.begin());
+        s.write(f.newBytes);
+        ASSERT_TRUE(s.verify()) << s.error().toStdString();
+        const int fd = ::dup(s.handle());
+        ASSERT_GE(fd, 0);
+        int rc = -1, err = 0;
+        std::thread([&] { rc = SelfUpdate::Session::syncFile(fd); err = errno; ::close(fd); }).join();
+        EXPECT_TRUE(s.install(rc, err)) << s.error().toStdString();
+    }
+    EXPECT_EQ(readAll(f.target), f.newBytes);
+    EXPECT_EQ(modeOf(f.target), 0755);
+
+    const QString dlg = QString::fromUtf8(readAll(QString::fromUtf8(SRC_UPDATEDIALOG_CPP_PATH)));
+    const qsizetype at = dlg.indexOf(QStringLiteral("void UpdateDialog::fetchAppImage("));
+    const qsizetype end = dlg.indexOf(QStringLiteral("\nvoid UpdateDialog::"), at + 1);
+    ASSERT_GE(at, 0);
+    const QString body = dlg.mid(at, end - at);
+    EXPECT_FALSE(body.contains(QStringLiteral("->finish()")))
+        << "fetchAppImage syncs the download on the GUI thread";
+    EXPECT_TRUE(body.contains(QStringLiteral("QThread::create"))
+                && body.contains(QStringLiteral("syncFile(")));
 }
 
 TEST(SelfUpdate, InstallKind) {

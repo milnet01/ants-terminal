@@ -131,10 +131,18 @@ bool isStale(const RunningCopy &copy, const QString &diskVersion) {
     return copy.replaced || copy.version.isEmpty() || copy.version != diskVersion;
 }
 
-Launch registeredLaunch(const QString &claudeJsonPath) {
+QJsonObject readClaudeJson(const QString &claudeJsonPath) {
     QFile f(claudeJsonPath);
     if (!f.open(QIODevice::ReadOnly)) return {};
-    const QJsonObject ants = QJsonDocument::fromJson(f.readAll()).object()
+    return QJsonDocument::fromJson(f.readAll()).object();
+}
+
+Launch registeredLaunch(const QString &claudeJsonPath) {
+    return registeredLaunch(readClaudeJson(claudeJsonPath));
+}
+
+Launch registeredLaunch(const QJsonObject &claudeJson) {
+    const QJsonObject ants = claudeJson
         .value(QStringLiteral("mcpServers")).toObject()
         .value(QStringLiteral("ants")).toObject();
     Launch l;
@@ -152,10 +160,11 @@ Launch locateLaunch(const QString &claudeJsonPath, const QString &appDir) {
 }
 
 int projectRegistrationCount(const QString &claudeJsonPath) {
-    QFile f(claudeJsonPath);
-    if (!f.open(QIODevice::ReadOnly)) return 0;
-    const QJsonObject projects = QJsonDocument::fromJson(f.readAll()).object()
-        .value(QStringLiteral("projects")).toObject();
+    return projectRegistrationCount(readClaudeJson(claudeJsonPath));
+}
+
+int projectRegistrationCount(const QJsonObject &claudeJson) {
+    const QJsonObject projects = claudeJson.value(QStringLiteral("projects")).toObject();
     int n = 0;
     for (auto it = projects.constBegin(); it != projects.constEnd(); ++it)
         if (it.value().toObject().value(QStringLiteral("mcpServers"))
