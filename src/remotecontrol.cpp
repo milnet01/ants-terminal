@@ -223,7 +223,7 @@ QString rcLinkedMainCheckout(const QString &dir) {
 }
 
 static QString rcMainCheckoutOf(const QString &dir) {
-    const QString canonical = rcLinkedMainCheckout(dir);
+    QString canonical = rcLinkedMainCheckout(dir);   // not const: returned by move
     // Only when the main checkout is really the project: without this a
     // worktree of a repository that holds no roadmap would be redirected to a
     // root that answers nothing.

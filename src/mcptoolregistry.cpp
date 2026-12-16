@@ -56,7 +56,7 @@ bool resolveInflightCallerCwd(const QString &callerCwd, const char *tool,
             QJsonDocument(env).toJson(QJsonDocument::Compact));
         return false;
     }
-    *canonOut = canon;
+    *canonOut = std::move(canon);
     return true;
 }
 

@@ -107875,7 +107875,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7384] **Move clang-tidy move/padding perf warnings in remotecontrol and mcptoolregistry to clean.**
+- ✅ [ANTS-7384] **Move clang-tidy move/padding perf warnings in remotecontrol and mcptoolregistry to clean.**
   Review type: Codebase.
   Area: remotecontrol and mcptoolregistry (clang-tidy); problem type:
   performance.
@@ -107889,6 +107889,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
     fix: std::move — holds in part: the copy is a shared QString
   How to prove: clang-tidy on the three files reports none of the three
   warnings after; existing tests stay green.
+  Shipped 2026-12-16 (session 458).
+  - B056 done: rcMainCheckoutOf's canonical is no longer const, so its return moves.
+  - B059 done: mcptoolregistry moves canon into *canonOut at its last use.
+  - clang-tidy (performance-no-automatic-move, performance-use-std-move) reports neither line after.
+  - B038 declined: RlFlipReplyArgs is built once per flip reply, and three call sites build it with designated initializers that must follow field order, so a reorder for 34 bytes of stack padding rewrites all three.
   **Layman:** The code checker flags a few places that copy data or waste memory when they could move it. Fixing them removes the warnings at little risk.
   Kind: perf.
   Source: full-review-2026-12-03.
