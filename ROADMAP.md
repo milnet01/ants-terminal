@@ -71378,7 +71378,7 @@ minor tag (next: pre-0.8.0).
 
 ### 🎨 Claude Code template integration (user request 2026-04-28)
 
-- 💭 [ANTS-1057] **Claude Code project-template offload.**
+- 📋 [ANTS-1057] **Claude Code project-template offload.**
   User ask: "I am
   busy with a Claude Code template for any new project. Once I
   have fully laid it out, I want Ants Terminal to do as much of
@@ -71404,6 +71404,10 @@ minor tag (next: pre-0.8.0).
   needs to settle (the user is still iterating); revisit once
   they've shared the laid-out template. Lanes: MainWindow,
   SettingsDialog, new `ProjectTemplateWizard` class, docs.
+  User agreed 2026-12-16 (considered review): the template now exists
+  (~/.claude/skeleton). Ants copies it with no model involved; the
+  start-project skill keeps the judgement steps. Read the skeleton and
+  start-project before building.
   **Layman:** Let the terminal do more of the setup work when starting a new project, so Claude spends fewer tokens doing it.
   Kind: implement.
   Source: user-2026-04-28.
@@ -78945,7 +78949,7 @@ against current source before filing.
   Kind: doc.
   Source: user-question-2026-07-30 (why is ROADMAP.md 30k lines).
 
-- 💭 [ANTS-3753] **Shared SQLite roadmap index across every project the terminal opens — one table per project, re-indexable and maintainable from any of them.**
+- 🚫 [ANTS-3753] **Shared SQLite roadmap index across every project the terminal opens — one table per project, re-indexable and maintainable from any of them.**
   User's proposal, verbatim intent: a SQLite DB available to every project
   run from this terminal, one table per project to keep them separate, so
   the DB can be maintained (re-indexed, and whatever else) from any
@@ -79109,6 +79113,9 @@ against current source before filing.
   standard had it. That draft leaked — ants-terminal is a public repo, so every
   `visibility: internal` item, including open security findings, would have been
   published in full technical detail beside the render that carefully excluded it.
+  User agreed 2026-12-16 (considered review): closed as superseded. The
+  machine-global roadmap store (roadmap.sqlite) is the shared database
+  this asked for, maintained from any project.
 
 - ✅ [ANTS-3755] **Documentation-layout standard — folder + filename declare a doc's genre, so /cold-eyes and friends stop guessing.**
   User's intent: standards live in docs/standards/ under a naming
@@ -85764,7 +85771,7 @@ filed below.
   Source: Snatch_Ants_MCP_Feedback.md 2026-08-20.
   Lanes: remotecontrol.
 
-- 💭 [ANTS-4589] **Point the website's Download button at the permanent AppImage URL.**
+- 📋 [ANTS-4589] **Point the website's Download button at the permanent AppImage URL.**
   💭 because it is a change to a DIFFERENT repository
   (Ants_Projects_Hub_Website) and the user has not decided. Recorded so
   the recommendation does not die with the session that made it.
@@ -85793,6 +85800,9 @@ filed below.
 
   Not a defect and not urgent; the site works. This is the difference
   between working and good.
+  User agreed 2026-12-16 (considered review): point the Download button
+  at the permanent AppImage URL. The ants-projects-hub-website session
+  makes the change; sent to its inbox.
   **Layman:** The website's Download button could download the app directly instead of sending people to a page to hunt for it.
   Kind: marketing.
   Source: in-session-2026-08-20, raised with the user and left as their decision.
@@ -142644,7 +142654,7 @@ contributors don't duplicate research.
   Source: user-request-2026-09-19.
   Lanes: chrome, network.
 
-- 💭 [ANTS-5570] **Offer the Claude Code workflow (skills, standards, project skeleton) as an opt-in Ants Terminal add-on.**
+- 📋 [ANTS-5570] **Offer the Claude Code workflow (skills, standards, project skeleton) as an opt-in Ants Terminal add-on.**
   Asked by the user 2026-09-29; waiting on their decision. The user's
   condition: it ships with warnings and a disclaimer that we are not
   responsible for token usage.
@@ -142655,6 +142665,10 @@ contributors don't duplicate research.
   on each heavy skill (review skills dispatch several agents). The
   ~/.claude (claude-config) session owns that material, so it should do
   the packaging once the user says yes.
+  User agreed 2026-12-16 (considered review): offer it as an opt-in
+  pack, off by default, with the token-cost warning and disclaimer
+  before install. The claude-config session packages the material; Ants
+  ships the install switch.
   **Layman:** People who use Ants Terminal could choose to install the same way of working with Claude Code that this machine uses, with a clear warning about token costs.
   Kind: package.
   Source: user-question-2026-09-29.
@@ -142890,7 +142904,7 @@ reports are asked for separately, each time.
 
 ### 🧹 Code quality & maintenance (rolling)
 
-- 💭 [ANTS-1227] **Performance scan.**
+- 🚫 [ANTS-1227] **Performance scan.**
   Survey `src/` for hot paths
   with measurable wins: paint-cycle cost in `terminalwidget`,
   scrollback reflow on resize in `terminalgrid`, VT-parser state
@@ -142904,10 +142918,13 @@ reports are asked for separately, each time.
   **Layman:** spend a focused session looking for code that
   could be made faster, list the wins by size, then implement
   them one by one as separate roadmap items.
+  User agreed 2026-12-16 (considered review): closed as done elsewhere.
+  The full review of 2026-12-03 ran this scan; its findings are the
+  2026-12-03 review sections.
   Kind: research.
   Source: user-2026-05-11.
 
-- 💭 [ANTS-1228] **Refactoring scan.**
+- 🚫 [ANTS-1228] **Refactoring scan.**
   Survey `src/` for places
   where structure is fighting the code: oversized files
   (`terminalgrid.cpp`, `terminalwidget.cpp`, `mainwindow.cpp`),
@@ -142920,10 +142937,13 @@ reports are asked for separately, each time.
   **Layman:** look at the code organization, find spots where
   splitting/merging modules would make the project easier to
   read and change, list them — then decide which to do.
+  User agreed 2026-12-16 (considered review): closed as done elsewhere.
+  The full review of 2026-12-03 ran this scan; its findings are the
+  2026-12-03 review sections.
   Kind: research.
   Source: user-2026-05-11.
 
-- 💭 [ANTS-1229] **Optimisation scan.**
+- 🚫 [ANTS-1229] **Optimisation scan.**
   Distinct from ANTS-1227
   (which finds hot paths). This one looks for *wasted work*
   independent of profiler hotness: per-frame allocations that
@@ -142934,10 +142954,13 @@ reports are asked for separately, each time.
   **Layman:** look for places where the code does extra work
   that nobody asked for — copies it doesn't need, re-parses of
   things it already knows, that kind of thing.
+  User agreed 2026-12-16 (considered review): closed as done elsewhere.
+  The full review of 2026-12-03 ran this scan; its findings are the
+  2026-12-03 review sections.
   Kind: research.
   Source: user-2026-05-11.
 
-- 💭 [ANTS-1230] **Code cleanup scan.**
+- 🚫 [ANTS-1230] **Code cleanup scan.**
   Dead helpers, unused
   includes, stale `// TODO` / `// FIXME` markers older than 6
   months, unused config keys, retired feature flags still
@@ -142948,6 +142971,9 @@ reports are asked for separately, each time.
   **Layman:** find code that was once useful but no longer is
   — old TODOs, helpers nobody calls, options that don't do
   anything — and delete it.
+  User agreed 2026-12-16 (considered review): closed as done elsewhere.
+  The full review of 2026-12-03 ran this scan; its findings are the
+  2026-12-03 review sections.
   Kind: chore.
   Source: user-2026-05-11.
 
@@ -142970,7 +142996,7 @@ reports are asked for separately, each time.
   Kind: research.
   Source: user-2026-05-11.
 
-- 💭 [ANTS-1232] **Test coverage gap analysis.**
+- 🚫 [ANTS-1232] **Test coverage gap analysis.**
   List every
   user-visible invariant (cross-reference `tests/features/*/spec.md`
   + the audit-rule fixtures + the `INV-N` anchors across all
@@ -142983,6 +143009,9 @@ reports are asked for separately, each time.
   check which ones have a test that catches regressions, and
   write the missing tests for the most important uncovered
   ones first.
+  User agreed 2026-12-16 (considered review): closed as done elsewhere.
+  The full review of 2026-12-03 ran this scan; its findings are the
+  2026-12-03 review sections.
   Kind: research.
   Source: user-2026-05-11.
 
