@@ -658,8 +658,9 @@ QJsonDocument RemoteControl::cmdLastAuditSummary(const QJsonObject &req) {
             }
             f.close();
             return QJsonDocument(mcp::refusal(QStringLiteral("parse_failed"),
-                QStringLiteral("last_audit_summary: report malformed or "
-                               "missing findings (%1)").arg(sourceFormat)));
+                QStringLiteral("last_audit_summary: report malformed, "
+                               "missing findings, or over the size cap "
+                               "(%1)").arg(sourceFormat)));
         }
 
         // ANTS-1576 — read-time provenance fallback. When the parser

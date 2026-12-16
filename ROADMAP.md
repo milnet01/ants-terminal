@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7957 -->
+<!-- ants-roadmap-id-high-water: ANTS=7958 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -107825,7 +107825,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7382] **Cap the audit SARIF/sidecar reads and bound the line-context and rule-fire caches in the audit engine.**
+- ✅ [ANTS-7382] **Cap the audit SARIF/sidecar reads and bound the line-context and rule-fire caches in the audit engine.**
   Review type: Codebase.
   Area: audit engine/cache; problem type: performance.
   Findings:
@@ -107843,6 +107843,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a test feeding an oversized SARIF/sidecar shows unbounded
   read before and a refusal after; a counter shows the linear scan steps
   drop.
+  Shipped 2026-12-16 (session 458).
+  - A-08b-L4 done: summariseSarif and readFindingsSidecar read at most AuditCache::kMaxReportBytes (32 MiB) + 1 and refuse a file over it; the largest real report here is 2.3 MB. last_audit_summary's parse_failed text now names the size cap. AuditEngineLows.Ants7382ReportsOverTheCapAreRefused (INV-7), red with both reads uncapped. The Semgrep reader has the same shape: filed as ANTS-7958.
+  - A-08b-L2 declined: the largest real audit here references 227 files, 5.1 MiB, about 12 MB as line lists for one call; each file is capped at 4 MiB, and holding only the current file thrashes when a tool's output is not grouped by file.
+  - A-08b-L3 declined: the real rule-quality file's busiest day has 26 rules, so a fire scans at most 26 entries.
   **Layman:** Some audit files are read into memory with no size limit, and a few caches keep more than they need. Adding limits keeps a huge or corrupt file from using all memory.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -108491,6 +108495,19 @@ keeps the reviewer's remedy, which is a claim to check before building.
   the new scenarios; a count of full repaints per batch with an image on
   screen, before and after.
   **Layman:** While a picture is shown in the terminal, every update redraws the whole window; redrawing only the changed lines needs a careful check first.
+  Kind: perf.
+  Source: session-458-2026-12-16.
+
+- 📋 [ANTS-7958] **Cap the Semgrep JSON report read in last_audit_summary, as SARIF and the findings sidecar are.**
+  Found while fixing ANTS-7382 (2026-12-16): summariseSemgrepJson
+  (src/auditengine.cpp) reads a semgrep-*.json report whole with
+  QFile::readAll, with no size cap; the SARIF reader and the findings
+  sidecar now refuse a file over AuditCache::kMaxReportBytes (32 MiB).
+  A Semgrep report is another tool's output that the user places in
+  .audit_cache, so check a large real one before choosing its cap.
+  How to prove: a test like AuditEngineLows.Ants7382ReportsOverTheCapAreRefused
+  for a Semgrep report.
+  **Layman:** One more kind of audit report is read with no size limit; it should get one too.
   Kind: perf.
   Source: session-458-2026-12-16.
 

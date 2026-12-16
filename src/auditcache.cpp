@@ -422,8 +422,10 @@ AuditCache::SidecarLoad readFindingsSidecar(const QString &canonProject,
         || !canonAbs.startsWith(canonDir + QLatin1Char('/')))
         return s;
     if (!f.open(QIODevice::ReadOnly)) return s;
-    const QByteArray bytes = f.readAll();
+    // ANTS-7382 — one byte past the cap is enough to refuse it.
+    const QByteArray bytes = f.read(kMaxReportBytes + 1);
     f.close();
+    if (bytes.size() > kMaxReportBytes) return s;
     QJsonParseError err{};
     const QJsonDocument doc = QJsonDocument::fromJson(bytes, &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject()) return s;

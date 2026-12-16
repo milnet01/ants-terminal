@@ -2,6 +2,7 @@
 // ANTS-5085. Source-scrape of src/auditengine.cpp and src/falseposledger.cpp.
 // ANTS-6622 adds behavioural checks (INV-3..5) against the engine itself.
 
+#include "auditcache.h"
 #include "auditengine.h"
 
 #include <QDir>
@@ -121,4 +122,32 @@ TEST(AuditEngineLows, HtmlSiblingNeedsSarifSuffix) {
     const auto s = AuditEngine::summariseSarif(sarif, 10, QStringLiteral("note"));
     ASSERT_TRUE(s.has_value());
     EXPECT_TRUE(s->htmlPath.isEmpty()) << s->htmlPath.toStdString();
+}
+
+// INV-7 (ANTS-7382) — a SARIF report or findings sidecar over
+// AuditCache::kMaxReportBytes is refused, not read whole; the same file
+// under the cap is read. Padding is JSON whitespace, so only size differs.
+TEST(AuditEngineLows, Ants7382ReportsOverTheCapAreRefused) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QByteArray pad(int(AuditCache::kMaxReportBytes), ' ');
+    const QByteArray sarifBody = R"({"version":"2.1.0","runs":[{"results":[{"ruleId":"r","level":"warning","message":{"text":"m"}}]}]})";
+    const QString sarif = dir.filePath(QStringLiteral("audit-x.sarif"));
+    ASSERT_TRUE(writeText(sarif, sarifBody));
+    ASSERT_TRUE(AuditEngine::summariseSarif(sarif, 10, QStringLiteral("note")).has_value());
+    ASSERT_TRUE(writeText(sarif, sarifBody + pad));
+    EXPECT_FALSE(AuditEngine::summariseSarif(sarif, 10, QStringLiteral("note")).has_value())
+        << "a SARIF report over the cap was read and summarised";
+
+    ASSERT_TRUE(QDir(dir.path()).mkpath(QStringLiteral(".audit_cache")));
+    const QString canon = QFileInfo(dir.path()).canonicalFilePath();
+    const QString side = canon + QStringLiteral("/.audit_cache/findings-x.json");
+    const QByteArray sideBody = R"({"version":1,"findings":[{"id":"a"}]})";
+    ASSERT_TRUE(writeText(side, sideBody));
+    ASSERT_TRUE(AuditCache::readFindingsSidecar(canon, QStringLiteral("findings-x.json")).valid);
+    ASSERT_TRUE(writeText(side, sideBody + pad));
+    const AuditCache::SidecarLoad big =
+        AuditCache::readFindingsSidecar(canon, QStringLiteral("findings-x.json"));
+    EXPECT_TRUE(big.present);
+    EXPECT_FALSE(big.valid) << "a findings sidecar over the cap was read and loaded";
 }

@@ -69,6 +69,11 @@ struct Manifest {
 // manifests are a few KB.
 inline constexpr qint64 kMaxManifestBytes = qint64{1} * 1024 * 1024;
 
+// ANTS-7382 — the read cap for an audit SARIF report and a findings
+// sidecar. The largest real report on the author's machine was 2.3 MB
+// (2026-12-16).
+inline constexpr qint64 kMaxReportBytes = qint64{32} * 1024 * 1024;
+
 // Read `<root>/.audit_cache/index.json`. Missing / oversized /
 // unparseable / wrong-version files all yield an empty Manifest{} with the
 // `raw` object empty. A wrong-version file's `version` is kept, so

@@ -1,4 +1,5 @@
 #include "auditengine.h"
+#include "auditcache.h"
 #include "auditcachedir.h"
 #include "pathvalidation.h"
 #include "roadmapfoldin.h"
@@ -1066,8 +1067,10 @@ std::optional<AuditSummary> summariseSarif(
     if (emptyRuns) *emptyRuns = false;
     QFile f(sarifPath);
     if (!f.open(QIODevice::ReadOnly)) return std::nullopt;
-    const QByteArray bytes = f.readAll();
+    // ANTS-7382 — one byte past the cap is enough to refuse it.
+    const QByteArray bytes = f.read(AuditCache::kMaxReportBytes + 1);
     f.close();
+    if (bytes.size() > AuditCache::kMaxReportBytes) return std::nullopt;
 
     QJsonParseError pe{};
     const QJsonDocument doc = QJsonDocument::fromJson(bytes, &pe);

@@ -26,6 +26,11 @@ never matches the finding pattern.
 `computeConfidence` takes the test-path penalty for `tests/x.cpp` and
 `test/x.cpp`, as it does for `src/tests/x.cpp`.
 
+**INV-7 — an audit report or findings sidecar over the read cap is refused.**
+`summariseSarif` returns nothing, and `readFindingsSidecar` marks the
+sidecar present but not valid, for a file over
+`AuditCache::kMaxReportBytes`; the same content under the cap is read.
+
 ## Rationale
 
 The ANTS-5085 performance pass found both. `lineIsCode` already caps its read;
@@ -35,7 +40,7 @@ since ANTS-2132 verbs run on the MCP worker.
 ## Test surface
 
 `test_audit_engine_lows.cpp` reads both sources (located from the test's own
-path) and checks the two function bodies for INV-1 and INV-2. INV-3 to INV-6
+path) and checks the two function bodies for INV-1 and INV-2. INV-3 to INV-7
 call the engine functions on temporary files.
 
 ## Regression history
@@ -43,3 +48,4 @@ call the engine functions on temporary files.
 - **ANTS-5085:** the two defects above. Locked by this spec.
 - **ANTS-6622:** INV-3 to INV-5, from the 2026-11-06 reviews.
 - **ANTS-6982:** INV-6, `/tests/` matched only with a leading slash.
+- **ANTS-7382:** INV-7, both files were read whole with no size cap.
