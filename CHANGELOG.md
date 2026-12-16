@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Roadmap batch writes and release placement run faster: an 81-item append_batch takes 1.3 s instead of 4.5 s, and place_by_release reads git history in one pass.** (ANTS-7352)
+
 - **Roadmap writes on a store project read less: append about 12% faster, amend_body about 5%, on a 5,584-item roadmap** (ANTS-7351)
   Append checks for duplicates against stored headlines instead of
   rendering every item; amend_body reads the roadmap file only when the

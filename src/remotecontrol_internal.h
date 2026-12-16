@@ -327,7 +327,12 @@ bool rlStampShipped(RoadmapStore &store, qint64 itemPk, const QString &oldStatus
 struct RlFlipLinks {
     QJsonArray openParts;
     QStringList openBlockers;
+    QSet<qint64> pendingRead;   // far ends whose status came from `pending`
 };
+// ANTS-7351 — each live item's id and stored headline, for the duplicate
+// checks; archive sections left out. nullopt on a store error.
+std::optional<QVector<RoadmapParse::BulletRecord>>
+rlStoreHeadlineRecords(const RoadmapStore &store, qint64 projectId);
 std::optional<RlFlipLinks> rlFlipLinks(RoadmapStore &store, qint64 itemPk,
                                        const QString &toWord,
                                        const QHash<qint64, QString> &pending,
@@ -819,11 +824,22 @@ QJsonObject buildHeaderInventoryEnvelope(const QVector<RoadmapIndex::Section> &i
 QString rcStructuralStem(const QString &headline);
 bool rcIsNonconformingIdToken(const QString &tok);
 double rcHeadlineJaccard(const QSet<QString> &tokA, const QSet<QString> &tokB, int minShared = 2);
+// ANTS-7352 — existing headlines normalised, hashed and tokenised once, so a
+// call testing many new headlines against them does that work once.
+struct RcHeadlineIndex {
+    struct Entry { QString id, headline; quint64 hash = 0; QSet<QString> tokens; };
+    QVector<Entry> entries;                // records with a non-empty normal form
+    QHash<quint64, int> firstByHash;       // normalised hash → first entry
+    QHash<QString, int> firstByTokens;     // sorted token set → first entry
+};
+RcHeadlineIndex rcHeadlineIndex(const QVector<RoadmapParse::BulletRecord> &existing);
 QJsonArray rcComputePossibleDuplicates(const QVector<RoadmapParse::BulletRecord> &existing, const QString &newHeadline);
+QJsonArray rcComputePossibleDuplicates(const RcHeadlineIndex &ix, const QString &newHeadline);
 // ANTS-4487 § 4.5 — the id of an existing item whose headline is an EXACT
 // normalised match (the advisory's score 100), or empty. op:append and
 // op:append_batch refuse such an append with `duplicate_item` unless forced.
 QString rcExactDuplicateId(const QVector<RoadmapParse::BulletRecord> &existing, const QString &newHeadline);
+QString rcExactDuplicateId(const RcHeadlineIndex &ix, const QString &newHeadline);
 QString rcGfmCanonicalHeadline(const QString &rawHead);
 QSet<quint64> rcGfmHeadlineMatchHashes(const QString &rawHead, const QString &boldId);
 // ANTS-3771 — `fmt` is the project's DECLARED id format. The WRITE path has

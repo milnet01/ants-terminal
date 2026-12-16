@@ -1934,16 +1934,67 @@ double rcHeadlineJaccard(const QSet<QString> &tokA,
     return static_cast<double>(inter) / uni;
 }
 
+namespace {
+QSet<QString> rcTokenSet(const QString &norm) {
+    const QStringList list = norm.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    return QSet<QString>(list.begin(), list.end());
+}
+// A token set as one hashable key: equal sets give equal keys.
+QString rcTokenKey(const QSet<QString> &tokens) {
+    QStringList sorted(tokens.begin(), tokens.end());
+    sorted.sort();
+    return sorted.join(QLatin1Char(' '));
+}
+}  // namespace
+
+RcHeadlineIndex rcHeadlineIndex(const QVector<RoadmapParse::BulletRecord> &existing) {
+    RcHeadlineIndex ix;
+    ix.entries.reserve(existing.size());
+    for (const auto &rec : existing) {
+        if (rec.headline.isEmpty()) continue;
+        const QString norm = RoadmapParse::normaliseHeadline(rec.headline);
+        if (norm.isEmpty()) continue;
+        RcHeadlineIndex::Entry e{rec.id, rec.headline, RoadmapParse::fnv1a64(norm),
+                                 rcTokenSet(norm)};
+        const int at = int(ix.entries.size());
+        if (!ix.firstByHash.contains(e.hash))   // the first holder answers
+            ix.firstByHash.insert(e.hash, at);
+        const QString key = rcTokenKey(e.tokens);
+        if (!ix.firstByTokens.contains(key))
+            ix.firstByTokens.insert(key, at);
+        ix.entries.append(std::move(e));
+    }
+    return ix;
+}
+
 // ANTS-4487 § 4.5 — the exact-match refusal (contract in
-// remotecontrol_internal.h), unlike the advisory list below.
+// remotecontrol_internal.h), unlike the advisory list below. The advisory
+// scores 100 on an equal normalised hash, or on a token Jaccard that rounds
+// to 1.00; below 199 distinct tokens only equal token sets round that high
+// (198/199 rounds to 99), so two lookups answer it. ANTS-7352.
+QString rcExactDuplicateId(const RcHeadlineIndex &ix, const QString &newHeadline) {
+    const QString norm = RoadmapParse::normaliseHeadline(newHeadline);
+    if (norm.isEmpty()) return {};
+    const QSet<QString> tokens = rcTokenSet(norm);
+    if (tokens.isEmpty()) return {};
+    if (tokens.size() >= 199) {
+        for (const QJsonValue &v : rcComputePossibleDuplicates(ix, newHeadline)) {
+            const QJsonObject o = v.toObject();
+            if (o.value(QStringLiteral("score")).toInt() == 100)
+                return o.value(QStringLiteral("id")).toString();
+        }
+        return {};
+    }
+    const int byHash   = ix.firstByHash.value(RoadmapParse::fnv1a64(norm), -1);
+    const int byTokens = ix.firstByTokens.value(rcTokenKey(tokens), -1);
+    const int hit = byHash < 0 ? byTokens
+                  : byTokens < 0 ? byHash : std::min(byHash, byTokens);
+    return hit < 0 ? QString() : ix.entries.at(hit).id;
+}
+
 QString rcExactDuplicateId(const QVector<RoadmapParse::BulletRecord> &existing,
                            const QString &newHeadline) {
-    for (const QJsonValue &v : rcComputePossibleDuplicates(existing, newHeadline)) {
-        const QJsonObject o = v.toObject();
-        if (o.value(QStringLiteral("score")).toInt() == 100)
-            return o.value(QStringLiteral("id")).toString();
-    }
-    return {};
+    return rcExactDuplicateId(rcHeadlineIndex(existing), newHeadline);
 }
 
 // ANTS-2043 — soft near-duplicate CONTENT detector for op:append /
@@ -1959,27 +2010,25 @@ QString rcExactDuplicateId(const QVector<RoadmapParse::BulletRecord> &existing,
 QJsonArray rcComputePossibleDuplicates(
         const QVector<RoadmapParse::BulletRecord> &existing,
         const QString &newHeadline) {
+    return rcComputePossibleDuplicates(rcHeadlineIndex(existing), newHeadline);
+}
+
+QJsonArray rcComputePossibleDuplicates(const RcHeadlineIndex &ix,
+                                       const QString &newHeadline) {
     const QString normNew = RoadmapParse::normaliseHeadline(newHeadline);
     if (normNew.isEmpty()) return {};
     const quint64 hashNew = RoadmapParse::fnv1a64(normNew);
-    const QStringList tokNewList =
-        normNew.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    const QSet<QString> tokNew(tokNewList.begin(), tokNewList.end());
+    const QSet<QString> tokNew = rcTokenSet(normNew);
     if (tokNew.isEmpty()) return {};
 
     struct Cand { QString id; QString headline; int score = 0; };
     QVector<Cand> cands;
-    for (const auto &rec : existing) {
-        if (rec.headline.isEmpty()) continue;
-        const QString normEx = RoadmapParse::normaliseHeadline(rec.headline);
-        if (normEx.isEmpty()) continue;
+    for (const RcHeadlineIndex::Entry &rec : ix.entries) {
         int score = 0;
-        if (RoadmapParse::fnv1a64(normEx) == hashNew) {
+        if (rec.hash == hashNew) {
             score = 100;  // exact normalised match
         } else {
-            const QStringList exList =
-                normEx.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-            const QSet<QString> tokEx(exList.begin(), exList.end());
+            const QSet<QString> &tokEx = rec.tokens;
             // ANTS-1922 — extracted scoring (was an inline inter/uni loop
             // + ≥2-token floor + 0.60 gate here). rcHeadlineJaccard returns
             // -1.0 below the floor, so the >= 0.60 test subsumes the old

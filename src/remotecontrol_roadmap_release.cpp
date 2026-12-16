@@ -242,67 +242,83 @@ RlTagEvidence rlReadTags(const QString &root, const RlCiter &citer, int budgetMs
         ev.error  = g.error;
         return ev;
     };
+    // %(*objectname) is an annotated tag's commit; a lightweight tag leaves it empty.
     const RlGitOut refs = rlRunGit(root,
         {QStringLiteral("for-each-ref"),
-         QStringLiteral("--format=%(refname:short)%09%(creatordate:short)"),
+         QStringLiteral("--format=%(refname:short)%09%(creatordate:short)"
+                        "%09%(objectname)%09%(*objectname)"),
          QStringLiteral("refs/tags")}, clock, budgetMs);
     if (refs.failed) return fail(refs);
 
     // A tag with any suffix (`v1.0.0-rc1`) is not a release (INV-11).
     static const QRegularExpression stable(QStringLiteral("^v?(\\d+\\.\\d+\\.\\d+)$"));
-    struct Tag { QString name, version, date; };
+    struct Tag { QString version, date; QByteArray commit; };
     QVector<Tag> tags;
     QSet<QString> seen;
     for (const QByteArray &raw : refs.out.split('\n')) {
-        const QStringList cols = QString::fromUtf8(raw).split(QLatin1Char('\t'));
-        const auto m = stable.match(cols.value(0));
+        const QList<QByteArray> cols = raw.split('\t');
+        const auto m = stable.match(QString::fromUtf8(cols.value(0)));
         if (!m.hasMatch() || seen.contains(m.captured(1))) continue;
         seen.insert(m.captured(1));
-        tags.push_back({cols.value(0), m.captured(1), cols.value(1).trimmed()});
+        const QByteArray peeled = cols.value(3).trimmed();
+        tags.push_back({m.captured(1), QString::fromUtf8(cols.value(1)).trimmed(),
+                        peeled.isEmpty() ? cols.value(2).trimmed() : peeled});
     }
     std::sort(tags.begin(), tags.end(), [](const Tag &a, const Tag &b) {
         return rlVersionLess(a.version, b.version);
     });
     ev.stableTags = int(tags.size());
 
-    // onId(id, leads): once for a subject's leading id, once per id it cites.
-    const auto subjectsInto = [&](const QByteArray &out, const auto &onId) {
-        for (const QByteArray &line : out.split('\n')) {
-            const QString subject = QString::fromUtf8(line);
-            const QString id = rlSubjectId(subject);
-            if (!id.isEmpty()) onId(id, true);
-            for (const QString &cited : citer.cite(subject)) onId(cited, false);
-        }
-    };
-    // Lowest first: the commits a tag holds that no lower tag holds.
-    QStringList lower;
-    for (const Tag &t : std::as_const(tags)) {
-        QStringList args{QStringLiteral("log"), QStringLiteral("--format=%s"),
-                         QStringLiteral("refs/tags/") + t.name};
-        if (!lower.isEmpty()) args << QStringLiteral("--not") << lower;
-        args << QStringLiteral("--");
-        const RlGitOut g = rlRunGit(root, args, clock, budgetMs);
-        if (g.failed) return fail(g);
-        subjectsInto(g.out, [&](const QString &id, bool leads) {
-            QHash<QString, QString> &into = leads ? ev.versionOf : ev.mentionOf;
-            if (!into.contains(id)) into.insert(id, t.version);
-        });
-        ev.tagDate.insert(t.version, t.date);
-        lower << QStringLiteral("refs/tags/") + t.name;
+    // ANTS-7352 — one `git log --all` with parents, where a `git log <tag>
+    // --not <every lower tag>` per tag spawned T processes over T² arguments.
+    // Each tag, lowest first, claims the commits it reaches that no lower tag
+    // claimed; a claimed commit's ancestors are all claimed, so the walk stops
+    // there. That is the per-tag set, and what no tag claims is the old
+    // `--all --not <tags>`: every ref, since a release candidate's tag
+    // usually sits on a branch of its own.
+    const RlGitOut log = rlRunGit(root,
+        {QStringLiteral("log"), QStringLiteral("--all"),
+         QStringLiteral("--format=%H%x09%P%x09%s"), QStringLiteral("--")},
+        clock, budgetMs);
+    if (log.failed) return fail(log);
+    struct Commit { QList<QByteArray> parents; QString subject; int tag = -1; };
+    QVector<Commit> commits;
+    QHash<QByteArray, int> at;
+    for (const QByteArray &line : log.out.split('\n')) {
+        const int t1 = line.indexOf('\t'), t2 = line.indexOf('\t', t1 + 1);
+        if (t1 < 0 || t2 < 0) continue;
+        at.insert(line.left(t1), int(commits.size()));
+        commits.push_back({line.mid(t1 + 1, t2 - t1 - 1).split(' '),
+                           QString::fromUtf8(line.mid(t2 + 1)), -1});
     }
 
-    // Commits on any ref that no stable tag contains yet: `unreleased`
-    // evidence. Every ref and not HEAD, because a release candidate's tag
-    // usually sits on a branch of its own.
-    {
-        QStringList args{QStringLiteral("log"), QStringLiteral("--format=%s"),
-                         QStringLiteral("--all")};
-        if (!lower.isEmpty()) args << QStringLiteral("--not") << lower;
-        args << QStringLiteral("--");
-        const RlGitOut g = rlRunGit(root, args, clock, budgetMs);
-        if (g.failed) return fail(g);
-        subjectsInto(g.out, [&](const QString &id, bool) { ev.untagged.insert(id); });
+    // onId(id, leads): once for a subject's leading id, once per id it cites.
+    const auto subjectInto = [&](const QString &subject, const auto &onId) {
+        const QString id = rlSubjectId(subject);
+        if (!id.isEmpty()) onId(id, true);
+        for (const QString &cited : citer.cite(subject)) onId(cited, false);
+    };
+    for (int ti = 0; ti < tags.size(); ++ti) {
+        const Tag &t = tags.at(ti);
+        QVector<int> stack;
+        if (const int c = at.value(t.commit, -1); c >= 0) stack.push_back(c);
+        while (!stack.isEmpty()) {
+            Commit &c = commits[stack.takeLast()];
+            if (c.tag >= 0) continue;
+            c.tag = ti;
+            subjectInto(c.subject, [&](const QString &id, bool leads) {
+                QHash<QString, QString> &into = leads ? ev.versionOf : ev.mentionOf;
+                if (!into.contains(id)) into.insert(id, t.version);
+            });
+            for (const QByteArray &p : std::as_const(c.parents))
+                if (const int pi = at.value(p, -1); pi >= 0 && commits.at(pi).tag < 0)
+                    stack.push_back(pi);
+        }
+        ev.tagDate.insert(t.version, t.date);
     }
+    for (const Commit &c : std::as_const(commits))
+        if (c.tag < 0)
+            subjectInto(c.subject, [&](const QString &id, bool) { ev.untagged.insert(id); });
     return ev;
 }
 

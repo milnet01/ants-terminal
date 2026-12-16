@@ -369,6 +369,54 @@ namespace rcdetail {
 QJsonArray rcComputePossibleDuplicates(
     const QVector<RoadmapParse::BulletRecord> &existing,
     const QString &newHeadline);
+QString rcExactDuplicateId(const QVector<RoadmapParse::BulletRecord> &existing,
+                           const QString &newHeadline);
+}
+
+// ANTS-7352 — the exact-duplicate refusal answers from two hash lookups; it
+// must still name an item exactly when the advisory scores one 100: an equal
+// normalised headline, or the same words in another order.
+TEST(roadmap_log_possible_duplicates, Ants7352ExactLookupAgreesWithTheAdvisory) {
+    const auto rec = [](const char *id, const QString &h) {
+        RoadmapParse::BulletRecord r;
+        r.id = QString::fromLatin1(id);
+        r.headline = h;
+        return r;
+    };
+    QString longWords;   // 200 distinct tokens: the scan's case, not the lookups'
+    for (int i = 0; i < 200; ++i) longWords += QStringLiteral(" w%1").arg(i);
+    const QVector<RoadmapParse::BulletRecord> existing{
+        rec("DEMO-0001", QStringLiteral("Cache the parsed roadmap per call.")),
+        rec("DEMO-0002", QStringLiteral("Hash headlines once for the batch.")),
+        rec("DEMO-0003", QStringLiteral("Hash headlines once for the batch.")),
+        rec("DEMO-0004", longWords.trimmed() + QStringLiteral(" extra")),
+    };
+    const QStringList probes{
+        QStringLiteral("cache the PARSED roadmap per call"),   // same normal form
+        QStringLiteral("Per call cache the parsed roadmap."),    // same words, reordered
+        QStringLiteral("Hash headlines once for the batch."),    // two holders
+        QStringLiteral("Cache the parsed roadmap per section."), // near, not exact
+        longWords.trimmed(),                                     // 200/201 rounds to 100
+        QStringLiteral("Something else entirely."),
+    };
+    for (const QString &p : probes) {
+        QString viaAdvisory;
+        for (const QJsonValue &v : rcdetail::rcComputePossibleDuplicates(existing, p))
+            if (v.toObject().value(QStringLiteral("score")).toInt() == 100) {
+                viaAdvisory = v.toObject().value(QStringLiteral("id")).toString();
+                break;
+            }
+        const QString viaLookup = rcdetail::rcExactDuplicateId(existing, p);
+        EXPECT_EQ(viaLookup.isEmpty(), viaAdvisory.isEmpty()) << p.toStdString();
+    }
+    EXPECT_EQ(rcdetail::rcExactDuplicateId(existing,
+                  QStringLiteral("Per call cache the parsed roadmap.")),
+              QStringLiteral("DEMO-0001"));
+    EXPECT_EQ(rcdetail::rcExactDuplicateId(existing,
+                  QStringLiteral("Hash headlines once for the batch.")),
+              QStringLiteral("DEMO-0002")) << "the first holder answers";
+    EXPECT_EQ(rcdetail::rcExactDuplicateId(existing, longWords.trimmed()),
+              QStringLiteral("DEMO-0004")) << "a near-equal long headline still refuses";
 }
 
 // INV-8 (ANTS-7271) — the echoed headline is cut on a character boundary.

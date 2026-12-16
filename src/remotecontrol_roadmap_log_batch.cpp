@@ -193,6 +193,7 @@ QJsonDocument rlFlipBatchToStore(RoadmapStore &store, qint64 projectId,
         QString newBody;
         bool    noteAlreadyPresent = false;
         QStringList blockedByOpen;   // ANTS-4079 § 2.3
+        QSet<qint64> pendingRead;    // ANTS-7352 — RlFlipLinks::pendingRead
     };
     QVector<StoreTarget> resolved;
     for (const FlipBatchTarget &t : targets) {
@@ -245,21 +246,31 @@ QJsonDocument rlFlipBatchToStore(RoadmapStore &store, qint64 projectId,
     // batch would leave; a parent refused here keeps its status, which can
     // leave a grandparent with an open part, so it repeats until stable.
     // ANTS-6640 — each pass drops every parent it refuses, then repeats.
+    // ANTS-7352 — a later pass re-checks only the targets whose last check
+    // read the status of a parent dropped since; the rest would answer the same.
     if (!annotateMode) {
-        for (bool changed = true; changed;) {
+        QSet<qint64> dropped;
+        bool firstPass = true;
+        for (bool changed = true; changed; firstPass = false) {
             changed = false;
             QHash<qint64, QString> pending;
             for (const StoreTarget &st : std::as_const(resolved))
                 pending.insert(st.itemPk, st.t->toWord);
+            QSet<qint64> droppedNow;
             QVector<StoreTarget> kept;
             kept.reserve(resolved.size());
             for (StoreTarget &st : resolved) {
+                if (!firstPass && !st.pendingRead.intersects(dropped)) {
+                    kept.append(st);
+                    continue;
+                }
                 QString linkErr;
                 const auto linkCheck =
                     rlFlipLinks(store, st.itemPk, st.t->toWord, pending, &linkErr);
                 if (!linkCheck)
                     return rlErr(QStringLiteral("store_failed"), linkErr);
                 if (!linkCheck->openParts.isEmpty()) {
+                    droppedNow.insert(st.itemPk);
                     QStringList open;
                     for (const auto &v : linkCheck->openParts)
                         open << v.toObject().value(QStringLiteral("id")).toString();
@@ -272,9 +283,11 @@ QJsonDocument rlFlipBatchToStore(RoadmapStore &store, qint64 projectId,
                     continue;
                 }
                 st.blockedByOpen = linkCheck->openBlockers;
+                st.pendingRead   = linkCheck->pendingRead;
                 kept.append(st);
             }
             resolved = std::move(kept);
+            dropped  = std::move(droppedNow);
         }
     }
 
@@ -579,7 +592,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
                                           annotateMode);
     }
     const RoadmapParse::IdFormat batchFlipIdFormat = rlDecl(callerCanonical);
-    const bool isGfm = !walkGfmBullets(lines, batchFlipIdFormat).isEmpty();
+    // ANTS-7352 — each format is walked once: these walks detect the format,
+    // resolve every locator, and find each target again at apply time, since
+    // `lines` does not change before the descending apply below.
+    const QVector<GfmBullet> gbs = walkGfmBullets(lines, batchFlipIdFormat);
+    const bool isGfm = !gbs.isEmpty();
     // ANTS-3565 — a mixed GFM+ants-v1 roadmap (GFM-majority with appended
     // `- 📋 [ID]` emoji bullets) must resolve locators against EITHER set, so
     // walk ants-v1 whenever the file is big enough — not only when there are
@@ -587,9 +604,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     // ants-v1 signal (no GFM bullets) used for the top-level `format` label
     // and the unrecognised-format refusal.
     const bool hasV1walk = markdownBytes > kRoadmapMinParseableSize;
-    bool isV1 = false;
-    if (!isGfm && hasV1walk)
-        isV1 = !walkAntsV1Bullets(lines).isEmpty();
+    const QVector<AntsV1Bullet> vbs = hasV1walk ? walkAntsV1Bullets(lines)
+                                                : QVector<AntsV1Bullet>();
+    const bool isV1 = !isGfm && !vbs.isEmpty();
     if (!isGfm && !isV1) {
         return rlErr(QStringLiteral("unrecognised_format"),
             QStringLiteral("roadmap_log: \"%1\" parsed zero bullets (neither "
@@ -619,10 +636,15 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     auto headlineHash = [](const QString &h) {
         return RoadmapParse::fnv1a64(RoadmapParse::normaliseHeadline(h));
     };
+    // ANTS-7352 — each walk's headline hashes → firstLines in walk order,
+    // filled by the first headline locator that reads that walk.
+    using HeadlineLines = QHash<quint64, QVector<int>>;
+    HeadlineLines gfmByHeadline, v1ByHeadline;
     // The firstLines a locator picks from either bullet shape: by id (the
     // field `idField` names), else by headline, else by a 1-based inclusive
     // line range. The GFM-only anchor is matched at its call.
     const auto matchLocator = [&headlineHash](const auto &bullets, auto idField,
+                                              HeadlineLines &byHeadline,
                                               const QString &id,
                                               const QString &headline,
                                               const QJsonArray &range) {
@@ -631,9 +653,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
             for (const auto &b : bullets)
                 if (b.*idField == id) picked.append(b.firstLine);
         } else if (!headline.isEmpty()) {
-            const quint64 need = headlineHash(headline);
-            for (const auto &b : bullets)
-                if (headlineHash(b.headline) == need) picked.append(b.firstLine);
+            if (byHeadline.isEmpty())
+                for (const auto &b : bullets)
+                    byHeadline[headlineHash(b.headline)].append(b.firstLine);
+            picked = byHeadline.value(headlineHash(headline));
         } else {
             const int a = range.at(0).toInt(), z = range.at(1).toInt();
             for (const auto &b : bullets)
@@ -651,13 +674,6 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     QSet<int> claimedKeys;  // FlipBatchTarget::claimKey: a bullet flips at most once
     QHash<int, int> claimedBy;    // claimed key -> the locator index that claimed it
 
-    // ANTS-3565 — walk ants-v1 whenever the file is big enough (not only for a
-    // pure-v1 file) so a GFM-majority roadmap's appended emoji bullets are a
-    // per-locator fallback below.
-    const QVector<GfmBullet>    gbs = isGfm    ? walkGfmBullets(lines, batchFlipIdFormat)
-                                               : QVector<GfmBullet>();
-    const QVector<AntsV1Bullet> vbs = hasV1walk ? walkAntsV1Bullets(lines)
-                                                : QVector<AntsV1Bullet>();
 
     // The file's ids and headlines for rlLocateTarget's in-file-only check,
     // built once rather than once per locator.
@@ -826,8 +842,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
                 for (const auto &b : gbs)
                     if (b.anchor == locAnchor) candFirstLines.append(b.firstLine);
             } else {
-                candFirstLines = matchLocator(gbs, &GfmBullet::boldId, locId,
-                                              locHeadline, locRange);
+                candFirstLines = matchLocator(gbs, &GfmBullet::boldId, gfmByHeadline,
+                                              locId, locHeadline, locRange);
             }
             // ANTS-3565 — mixed-format fallback: no GFM candidate for an
             // id/headline locator → try the appended ants-v1 emoji bullets
@@ -836,8 +852,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
             // sits on a line no GFM row occupies, so a range that matched zero
             // GFM rows must still walk the ants-v1 set for a line in-range.
             if (candFirstLines.isEmpty() && locAnchor.isEmpty()) {
-                candFirstLines = matchLocator(vbs, &AntsV1Bullet::id, locId,
-                                              locHeadline, locRange);
+                candFirstLines = matchLocator(vbs, &AntsV1Bullet::id, v1ByHeadline,
+                                              locId, locHeadline, locRange);
                 if (!candFirstLines.isEmpty()) locViaV1 = true;
             }
         } else {  // ants-v1
@@ -854,8 +870,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
                 continue;
             }
             isRange = locId.isEmpty() && locHeadline.isEmpty();
-            candFirstLines = matchLocator(vbs, &AntsV1Bullet::id, locId,
-                                          locHeadline, locRange);
+            candFirstLines = matchLocator(vbs, &AntsV1Bullet::id, v1ByHeadline,
+                                          locId, locHeadline, locRange);
         }
 
         if (candFirstLines.isEmpty()) {
@@ -1013,11 +1029,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
         });
     QHash<int, QJsonObject> resultByFirstLine;
     QHash<int, QString> headlineByFirstLine;  // ANTS-2089 — post_bullets echo
-    // ANTS-5095 — walked once, not per target (with project.json re-read each
-    // time). Safe because targets apply bottom-up: an edit to a lower bullet
-    // never moves or changes the lines of a bullet above it.
-    const QVector<GfmBullet> liveGfm = walkGfmBullets(lines, batchFlipIdFormat);
-    const QVector<AntsV1Bullet> liveV1 = walkAntsV1Bullets(lines);
+    // ANTS-5095 / ANTS-7352 — the phase-1 walks, not one per target. Safe
+    // because targets apply bottom-up: an edit to a lower bullet never moves
+    // or changes the lines of a bullet above it.
+    const QVector<GfmBullet> &liveGfm = gbs;
+    const QVector<AntsV1Bullet> &liveV1 = vbs;
     for (const FlipBatchTarget &t : applyOrder) {
         // Locate the live bullet at t.firstLine and apply.
         QString hlText;  // ANTS-2089 — for the post_bullets compact echo
@@ -2184,7 +2200,7 @@ struct AppendBatchPlan {
     QJsonObject  storeRebuilt;
     QString      markdown;        // the file write splices into this text
     int          insertAt = 0;    // the section's last line, for that splice
-    QVector<RoadmapParse::BulletRecord> preflightBullets;   // read before the write
+    RcHeadlineIndex preflightIndex;   // the bullets read before the write (ANTS-7352)
     QString      counterPfx;
     bool         counterPfxGuessed = false;
     qint64       counter = 0;
@@ -2277,7 +2293,7 @@ void rlAppendBatchAdvisories(QJsonObject &out, const AppendBatchPlan &p) {
     QJsonArray possibleDuplicates;
     for (const Accepted &a : p.accepted) {
         const QJsonArray cands = rcComputePossibleDuplicates(
-            p.preflightBullets,
+            p.preflightIndex,
             a.bulletReq.value(QStringLiteral("headline")).toString());
         if (cands.isEmpty()) continue;
         QJsonObject o;
@@ -2439,15 +2455,12 @@ QJsonDocument rlAppendBatchToStore(AppendBatchPlan &p) {
                 rlResolveCitations(p.bullets, p.accepted);   // resolved once already: cannot fail
             }
         }
-        if (!force) {
-            RoadmapSource::ReadError why = RoadmapSource::ReadError::None;
-            const auto now = RoadmapSource::bulletsFromStore(
-                store, projectId, /*includeArchive=*/false, &why);
+        if (const auto now = force ? std::nullopt
+                                   : rlStoreHeadlineRecords(store, projectId)) {
+            const RcHeadlineIndex nowIndex = rcHeadlineIndex(*now);   // ANTS-7352
             for (const Accepted &a : std::as_const(p.accepted)) {
-                if (!now)
-                    break;
                 const QString dupId = rcExactDuplicateId(
-                    *now, a.bulletReq.value(QStringLiteral("headline")).toString());
+                    nowIndex, a.bulletReq.value(QStringLiteral("headline")).toString());
                 if (!dupId.isEmpty()) {
                     lateCode    = QStringLiteral("duplicate_item");
                     duplicateOf = dupId;
@@ -2921,6 +2934,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         }
     }
 
+    // ANTS-7352 — normalised once for every bullet's duplicate checks.
+    RcHeadlineIndex preflightIndex = rcHeadlineIndex(preflightBullets);
     for (int i = 0; i < bullets.size(); ++i) {
         QJsonObject b = bullets.at(i).toObject();
         // ANTS-4982 — the call-level `status` is the fallback for a bullet that
@@ -3031,7 +3046,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         // ANTS-4487 § 4.5 — an exact duplicate of an existing item is skipped
         // before an id is allocated, unless the call passes force:true.
         if (!req.value(QStringLiteral("force")).toBool()) {
-            const QString dupId = rcExactDuplicateId(preflightBullets, headline);
+            const QString dupId = rcExactDuplicateId(preflightIndex, headline);
             if (!dupId.isEmpty()) {
                 skip(QStringLiteral("duplicate_item"),
                      QStringLiteral("headline exactly matches %1; pass "
@@ -3165,7 +3180,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         .callerCanonical = callerCanonical, .roadmapPath = roadmapPath,
         .counterPath = counterPath, .storeRebuilt = storeRebuilt,
         .markdown = markdown, .insertAt = sec->lineEnd,
-        .preflightBullets = preflightBullets, .counterPfx = counterPfx,
+        .preflightIndex = std::move(preflightIndex), .counterPfx = counterPfx,
         .counterPfxGuessed = counterPfxGuessed, .counter = counter,
         .occupiedHighWater = occupiedHighWater, .counterReconciled = counterReconciled,
         .nextId = nextId, .hintUsed = hintUsed, .hasBefore = hasBefore,
@@ -4577,25 +4592,37 @@ QJsonDocument RemoteControl::cmdRoadmapLogElement(const QJsonObject &req) {
     if (listing) {
         // ANTS-7350 — every position op refuses an item, so a run of items is
         // one row: {position (the first's), kind:"items", count, first, last}.
+        // ANTS-7352 — only a run's first and last item are read.
         QJsonArray out;
+        const auto idOf = [&](qint64 itemPk) {
+            const auto item = store.readItem(itemPk, &err);
+            return item ? item->id : QString();   // the fold is lower-cased
+        };
+        qint64 runLastPk = 0;   // the open run's last item, read when it closes
+        const auto closeRun = [&] {
+            if (!runLastPk) return;
+            QJsonObject run = out.last().toObject();
+            run[QStringLiteral("last")] = run.value(QStringLiteral("count")).toInt() == 1
+                ? run.value(QStringLiteral("first")).toString() : idOf(runLastPk);
+            out.replace(out.size() - 1, run);
+            runLastPk = 0;
+        };
         for (const RoadmapStore::ElementRow &e : *elems) {
             if (e.kind == QLatin1String("item")) {
-                const auto item = store.readItem(e.itemPk, &err);
-                const QString id = item ? item->id : QString();   // the fold is lower-cased
-                QJsonObject run = out.isEmpty() ? QJsonObject() : out.last().toObject();
-                if (run.value(QStringLiteral("kind")).toString() == QLatin1String("items")) {
+                if (runLastPk) {
+                    QJsonObject run = out.last().toObject();
                     run[QStringLiteral("count")] = run.value(QStringLiteral("count")).toInt() + 1;
-                    run[QStringLiteral("last")]  = id;
                     out.replace(out.size() - 1, run);
                 } else {
                     out.append(QJsonObject{{QStringLiteral("position"), e.position},
                                            {QStringLiteral("kind"), QStringLiteral("items")},
                                            {QStringLiteral("count"), 1},
-                                           {QStringLiteral("first"), id},
-                                           {QStringLiteral("last"), id}});
+                                           {QStringLiteral("first"), idOf(e.itemPk)}});
                 }
+                runLastPk = e.itemPk;
                 continue;
             }
+            closeRun();
             QJsonObject o;
             o[QStringLiteral("position")] = e.position;
             o[QStringLiteral("kind")]     = e.kind;
@@ -4608,6 +4635,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogElement(const QJsonObject &req) {
             }
             out.append(o);
         }
+        closeRun();
         QJsonObject env;
         env[QStringLiteral("ok")] = true;
         env[QStringLiteral("op")] = op;

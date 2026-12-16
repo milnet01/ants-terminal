@@ -184,8 +184,10 @@ rcdetail::rlFlipLinks(RoadmapStore &store, qint64 itemPk, const QString &toWord,
     for (const auto &r : *rows) {
         // An unfiled far end has no status and is not closed.
         QString status = r.status;
-        if (r.farPk && pending.contains(*r.farPk))
+        if (r.farPk && pending.contains(*r.farPk)) {
             status = pending.value(*r.farPk);
+            out.pendingRead.insert(*r.farPk);
+        }
         const bool closed = status == QLatin1String("shipped") ||
                             status == QLatin1String("dropped");
         if (closed)
@@ -204,6 +206,7 @@ namespace {
 // Defined with the store-write helpers below; append refuses with it too.
 QJsonObject rlSectionNotFound(const RoadmapStore &store, qint64 projectId,
                               const QString &slug);
+}  // namespace
 
 // ANTS-7351 — what append's duplicate checks read: each live item's id and
 // stored headline, in one query. Those checks compare normalised headlines,
@@ -211,7 +214,7 @@ QJsonObject rlSectionNotFound(const RoadmapStore &store, qint64 projectId,
 // sections stay out and unfiled items stay in, as bulletsFromStore(
 // includeArchive=false) had them.
 std::optional<QVector<RoadmapParse::BulletRecord>>
-rlStoreHeadlineRecords(const RoadmapStore &store, qint64 projectId) {
+rcdetail::rlStoreHeadlineRecords(const RoadmapStore &store, qint64 projectId) {
     const auto refs = store.listItems(projectId);
     const auto sections = store.listSectionsOrdered(projectId);
     if (!refs || !sections)
@@ -232,7 +235,6 @@ rlStoreHeadlineRecords(const RoadmapStore &store, qint64 projectId) {
     }
     return out;
 }
-}  // namespace
 
 namespace {
 

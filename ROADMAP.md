@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7949 -->
+<!-- ants-roadmap-id-high-water: ANTS=7950 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -106653,7 +106653,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7352] **Cut roadmap batch-op cost: hash headlines once, reuse parse walks, parallelise per-tag git logs, drop per-item re-reads.**
+- ✅ [ANTS-7352] **Cut roadmap batch-op cost: hash headlines once, reuse parse walks, parallelise per-tag git logs, drop per-item re-reads.**
   Review type: Codebase.
   Area: roadmap batch, release, backfill and publish verbs
   (remotecontrol_roadmap_log_batch.cpp, _release.cpp, _backfill.cpp,
@@ -106690,6 +106690,28 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a counter or timer (headline normalisations, parse walks,
   git processes, store reads) over a large batch before and after; results
   identical in existing batch feature tests.
+  Shipped 2026-12-16 (session 458). Timed on a store copy, before → after,
+  replies identical but for the random plan_id:
+  - append_batch, 81 bullets, dry run: 4.5 s → 1.3 s.
+  - place_by_release dry run: 2.4 s → 1.2 s (113 git processes → 2).
+  - list_elements on this review section: 16 ms → 7 ms.
+  Per finding:
+  - A-16-M1 done: RcHeadlineIndex normalises, hashes and tokenises the
+    existing headlines once per call; the exact check is two lookups. The
+    late in-transaction check reads rlStoreHeadlineRecords, not
+    bulletsFromStore.
+  - A-16-M2 done: flip_batch's markdown path walks each format once.
+  - A-16-M3 done: one git log --all with parents, walked in process.
+  - A-16-L1 done for the markdown path (headline hashes per walk, built
+    once); the store half shipped in ANTS-7349.
+  - A-16-L2 done: a later pass re-checks only targets that read a
+    dropped parent's status (RlFlipLinks::pendingRead).
+  - A-16-L3 done: list_elements reads a run's first and last item only.
+  - A-16-L4 moved to ANTS-7950: the git log walk before it takes 59 s here
+    and refuses at the 50 s budget, so the git show pass never runs.
+  - A-16-L5 declined: a convert runs once per project, and the real run
+    must render inside its own transaction after the snapshot, so a write
+    landing after the rehearsal is caught.
   **Layman:** Big roadmap batch operations re-do the same work for every entry, such as re-reading or re-parsing the whole roadmap. This does that work once.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -108083,6 +108105,23 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: ANTS-7349-followup-2026-12-16.
   Lanes: roadmap.
+
+- 📋 [ANTS-7950] **Make roadmap_log op:backfill_dates finish on a long roadmap history: its one git log walk outruns the 50 s budget.**
+  Measured 2026-12-16 on Ants Terminal (7127 commits): a dry run refuses
+  git_failed "git log exceeded the 50 s walk budget". The walk's own
+  command, git log --reverse -p -U0 --diff-merges=first-parent over
+  ROADMAP.md and docs/roadmap, takes 59 s of git CPU and prints 31 MB
+  alone; the design note in remotecontrol_roadmap_backfill.cpp measured
+  3.8 s and 8.5 MB on 2026-08-20. Every store write re-renders the whole
+  file, so each commit's diff is large.
+  Also covers ANTS-7352's A-16-L4 (one serial git show per queued pass
+  lookup): that pass runs only after the walk, so it cannot matter until
+  the walk finishes.
+  How to prove: time the dry run on a store copy before and after; it
+  completes, and the dates it reports match a run with a raised budget.
+  **Layman:** Filling in old dates from git history now takes longer than the tool allows on this project, so it gives up. This makes it fast enough to finish.
+  Kind: perf.
+  Source: session-458-2026-12-16.
 
 ### Tidy-up and duplicate code (2026-12-03 review)
 

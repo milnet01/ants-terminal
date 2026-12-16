@@ -412,6 +412,40 @@ TEST(RoadmapItemLinks, FlipBatchRefusesPerLocator) {
     EXPECT_EQ(statusOf(rc, fx.root, "DEMO-0004"), QStringLiteral("shipped"));
 }
 
+// ANTS-6640 / ANTS-7352 — a part refused in one pass reopens its parent, which
+// the next pass refuses too; a target that never read the refused part's
+// status keeps its first answer.
+TEST(RoadmapItemLinks, FlipBatchRefusalReachesTheGrandparent) {
+    Fx fx; ASSERT_TRUE(fx.ok());
+    RemoteControl rc(nullptr);
+    ASSERT_TRUE(link(rc, fx.root, "link", "DEMO-0002", "splits-from", {"DEMO-0001"})
+                    .value(QStringLiteral("ok")).toBool());
+    ASSERT_TRUE(link(rc, fx.root, "link", "DEMO-0003", "splits-from", {"DEMO-0002"})
+                    .value(QStringLiteral("ok")).toBool());
+
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = fx.root;
+    req[QStringLiteral("op")]         = QStringLiteral("flip_batch");
+    req[QStringLiteral("to_status")]  = QStringLiteral("shipped");
+    req[QStringLiteral("locators")]   = QJsonArray{
+        QJsonObject{{"id", "DEMO-0001"}},   // its part 0002 is refused below
+        QJsonObject{{"id", "DEMO-0002"}},   // its part 0003 stays open
+        QJsonObject{{"id", "DEMO-0004"}}};  // unlinked
+    const QJsonObject r = rc.cmdRoadmapLog(req).object();
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r);
+    QStringList refused;
+    for (const auto &v : r.value(QStringLiteral("skipped")).toArray()) {
+        EXPECT_EQ(v.toObject().value(QStringLiteral("code")).toString(),
+                  QStringLiteral("open_parts")) << dump(r);
+        refused << QString::number(v.toObject().value(QStringLiteral("locator_index")).toInt());
+    }
+    refused.sort();
+    EXPECT_EQ(refused, (QStringList{QStringLiteral("0"), QStringLiteral("1")})) << dump(r);
+    EXPECT_EQ(statusOf(rc, fx.root, "DEMO-0001"), QStringLiteral("planned"));
+    EXPECT_EQ(statusOf(rc, fx.root, "DEMO-0002"), QStringLiteral("planned"));
+    EXPECT_EQ(statusOf(rc, fx.root, "DEMO-0004"), QStringLiteral("shipped"));
+}
+
 // INV-5 — an open blocker warns and never refuses.
 TEST(RoadmapItemLinks, OpenBlockerWarnsButDoesNotRefuse) {
     Fx fx; ASSERT_TRUE(fx.ok());
