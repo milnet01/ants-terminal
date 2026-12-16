@@ -1614,3 +1614,88 @@ TEST(RoadmapReadSeam, Ants7166AppendBatchReadsRoadmapOnce) {
            "time(s) after rlLocateRoadmap() already read it. Take "
            "located.markdown through RoadmapText::fromMemory() (ANTS-7166).";
 }
+
+// ANTS-7392 — a repeat read of an unchanged store reuses the records; a write
+// through this connection, a commit through another, a rolled-back write and a
+// slug-filtered read each build afresh.
+TEST(RoadmapReadSeam, Ants7392RepeatReadReusesRecordsUntilTheStoreChanges) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("store.sqlite"));
+    auto store = openStore(path, RoadmapStore::Access::Bulk);
+    ASSERT_NE(store, nullptr);
+    const qint64 projectId = makeSizedProject(*store, dir.path(), 20);
+    ASSERT_NE(projectId, 0);
+    QString err;
+    ReadError why = ReadError::TooLarge;
+    auto read = [&] {
+        return RoadmapSource::bulletsFromStore(*store, projectId, false, &why, &err);
+    };
+    auto headlineOf0 = [](const std::optional<QVector<BulletRecord>> &r) {
+        return r && !r->isEmpty() ? r->first().headline : QStringLiteral("<none>");
+    };
+
+    const auto first = read();
+    ASSERT_TRUE(first.has_value()) << err.toStdString();
+    int builds = RoadmapSource::recordBuildsForTest();
+    const auto again = read();
+    ASSERT_TRUE(again.has_value());
+    EXPECT_EQ(RoadmapSource::recordBuildsForTest(), builds) << "an unchanged store rebuilt";
+    EXPECT_EQ(why, ReadError::None);
+    ASSERT_EQ(again->size(), first->size());
+    for (int i = 0; i < first->size(); ++i)
+        EXPECT_EQ(describe(again->at(i)), describe(first->at(i))) << "record " << i;
+
+    // A write through this connection.
+    const auto pk0 = store->findItem(projectId, QStringLiteral("BIG-00000"), &err);
+    ASSERT_TRUE(pk0.has_value()) << err.toStdString();
+    ASSERT_TRUE(store->setItemField(*pk0, QStringLiteral("headline"),
+                                    QStringLiteral("Changed here."), &err)) << err.toStdString();
+    const auto afterOwn = read();
+    EXPECT_EQ(RoadmapSource::recordBuildsForTest(), builds + 1);
+    EXPECT_EQ(headlineOf0(afterOwn), QStringLiteral("Changed here."));
+    builds = RoadmapSource::recordBuildsForTest();
+
+    // A commit through another connection to the same file.
+    {
+        auto other = openStore(path, RoadmapStore::Access::Bulk);
+        ASSERT_NE(other, nullptr);
+        ASSERT_TRUE(other->setItemField(*pk0, QStringLiteral("headline"),
+                                        QStringLiteral("Changed there."), &err))
+            << err.toStdString();
+    }
+    const auto afterOther = read();
+    EXPECT_EQ(RoadmapSource::recordBuildsForTest(), builds + 1);
+    EXPECT_EQ(headlineOf0(afterOther), QStringLiteral("Changed there."));
+    builds = RoadmapSource::recordBuildsForTest();
+
+    // A write read back inside a transaction, then rolled back.
+    ASSERT_TRUE(store->begin(&err)) << err.toStdString();
+    ASSERT_TRUE(store->setItemField(*pk0, QStringLiteral("headline"),
+                                    QStringLiteral("Rolled back."), &err));
+    EXPECT_EQ(headlineOf0(read()), QStringLiteral("Rolled back."));
+    store->rollback();
+    EXPECT_EQ(headlineOf0(read()), QStringLiteral("Changed there."))
+        << "a rolled-back write was served from the memo";
+    builds = RoadmapSource::recordBuildsForTest();
+
+    // A slug-filtered read is never served from the memo, nor kept in it.
+    const QSet<QString> slugs{QStringLiteral("no-such-slug")};
+    const auto filtered = RoadmapSource::bulletsFromStore(*store, projectId, false, &why,
+                                                          &err, {}, &slugs);
+    ASSERT_TRUE(filtered.has_value()) << err.toStdString();
+    EXPECT_TRUE(filtered->isEmpty());
+    EXPECT_EQ(RoadmapSource::recordBuildsForTest(), builds + 1);
+    const auto whole = read();
+    ASSERT_TRUE(whole.has_value());
+    EXPECT_EQ(whole->size(), 20) << "the filtered read was served as the whole one";
+    builds = RoadmapSource::recordBuildsForTest();
+
+    // Each key part keeps reads apart: the archive flag and the id format.
+    (void)RoadmapSource::bulletsFromStore(*store, projectId, true, &why, &err);
+    EXPECT_EQ(RoadmapSource::recordBuildsForTest(), builds + 1) << "includeArchive shared an entry";
+    RoadmapParse::IdFormat fmt;
+    fmt.prefix = QStringLiteral("BIG");
+    (void)RoadmapSource::bulletsFromStore(*store, projectId, false, &why, &err, fmt);
+    EXPECT_EQ(RoadmapSource::recordBuildsForTest(), builds + 2) << "the id format shared an entry";
+}

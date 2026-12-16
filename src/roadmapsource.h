@@ -215,6 +215,11 @@ bulletsFromStore(RoadmapStore &store, qint64 projectId,
                  const RoadmapParse::IdFormat &fmt = {},   // ANTS-3771 — see bulletsFor()
                  const QSet<QString> *onlySlugs = nullptr);  // ANTS-7349 — see bulletsFor()
 
+// ANTS-7392 — bulletsFromStore() keeps its last few results and returns one
+// again while the store's ChangeWitness is unchanged. This counts the reads
+// that built records instead.
+int recordBuildsForTest();
+
 // § 2.2's dispatch. Three outcomes, not two:
 //   engaged               → migrated; read the store at this projectId
 //   nullopt, *error empty → not migrated; parse markdown as today

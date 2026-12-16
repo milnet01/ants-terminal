@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Repeat roadmap queries on an unchanged roadmap answer about three times faster (192 ms to 67 ms on a 5,600-item project).** (ANTS-7392)
+
 - **Roadmap writes check the store for changes about 10 ms faster each time.** (ANTS-7390)
 
 - **tools/split-motion-check.py --scrapes reads every test file through one git process, so a run takes 1.5 s instead of 3.9 s on a claudeintegration split.** (ANTS-7388)

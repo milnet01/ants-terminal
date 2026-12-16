@@ -10,8 +10,11 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMutex>
 
 #include <algorithm>
+#include <atomic>
+#include <deque>
 #include <system_error>
 #include <thread>
 #include <vector>
@@ -514,11 +517,88 @@ bool isStoreServedDialect(const QString &format) {
     return storeServedDialects().contains(format);
 }
 
+namespace {
+// ANTS-7392 — the last few store reads, reused while the store is unchanged.
+// A read builds every record (117 ms for 5,564 items, 2026-12-16), and a
+// verb session reads the same project again and again.
+struct RecordMemo {
+    QString                       connection;
+    qint64                        projectId = 0;
+    bool                          includeArchive = false;
+    QString                       prefix, pattern;
+    RoadmapStore::ChangeWitness   witness;
+    QVector<BulletRecord>         records;
+};
+constexpr size_t kRecordMemos = 4;
+QMutex g_memoLock;
+std::deque<RecordMemo> g_memos;   // newest first
+std::atomic<int> g_recordBuilds{0};
+
+bool sameRead(const RecordMemo &m, const QString &connection, qint64 projectId,
+              bool includeArchive, const RoadmapParse::IdFormat &fmt) {
+    return m.connection == connection && m.projectId == projectId &&
+           m.includeArchive == includeArchive && m.prefix == fmt.prefix &&
+           m.pattern == fmt.pattern;
+}
+
+std::optional<QVector<BulletRecord>>
+buildFromStore(RoadmapStore &store, qint64 projectId, bool includeArchive,
+               ReadError *why, QString *error,
+               const RoadmapParse::IdFormat &fmt,
+               const QSet<QString> *onlySlugs);
+}  // namespace
+
+int recordBuildsForTest() { return g_recordBuilds.load(); }
+
 std::optional<QVector<BulletRecord>>
 bulletsFromStore(RoadmapStore &store, qint64 projectId, bool includeArchive,
                  ReadError *why, QString *error,
                  const RoadmapParse::IdFormat &fmt,
                  const QSet<QString> *onlySlugs) {
+    // A slug-filtered read is a subset, so it is neither served nor kept. Nor
+    // is a read inside a transaction: a rollback leaves total_changes() raised,
+    // so records holding the undone writes would match the witness after it.
+    // inTransaction() sees begin() only; no caller reads inside a raw BEGIN.
+    if (onlySlugs || store.inTransaction())
+        return buildFromStore(store, projectId, includeArchive, why, error, fmt, onlySlugs);
+    // Taken BEFORE the build: a commit landing during it moves the witness, so
+    // records it may have half-seen are never reused.
+    const auto witness = store.changeWitness();
+    const QString connection = store.connectionName();
+    if (witness) {
+        const QMutexLocker lock(&g_memoLock);
+        for (const RecordMemo &m : g_memos) {
+            if (sameRead(m, connection, projectId, includeArchive, fmt) &&
+                m.witness == *witness) {
+                if (why)
+                    *why = ReadError::None;
+                if (error)
+                    error->clear();
+                return m.records;
+            }
+        }
+    }
+    auto out = buildFromStore(store, projectId, includeArchive, why, error, fmt, nullptr);
+    if (out && witness) {
+        const QMutexLocker lock(&g_memoLock);
+        std::erase_if(g_memos, [&](const RecordMemo &m) {
+            return sameRead(m, connection, projectId, includeArchive, fmt);
+        });
+        g_memos.push_front({connection, projectId, includeArchive, fmt.prefix,
+                            fmt.pattern, *witness, *out});
+        if (g_memos.size() > kRecordMemos)
+            g_memos.pop_back();
+    }
+    return out;
+}
+
+namespace {
+std::optional<QVector<BulletRecord>>
+buildFromStore(RoadmapStore &store, qint64 projectId, bool includeArchive,
+               ReadError *why, QString *error,
+               const RoadmapParse::IdFormat &fmt,
+               const QSet<QString> *onlySlugs) {
+    ++g_recordBuilds;
     if (why)
         *why = ReadError::None;
     if (error)
@@ -668,6 +748,7 @@ bulletsFromStore(RoadmapStore &store, qint64 projectId, bool includeArchive,
 
     return buildRecords(pending, fmt, dialect);
 }
+}  // namespace
 
 std::optional<QVector<BulletRecord>>
 bulletsFor(RoadmapStore &store, const QString &projectRoot,

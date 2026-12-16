@@ -802,7 +802,10 @@ exactly this N+1 on every roadmap write, against the same store. It is
 nonetheless the term most likely to break the budget, so the remedy is named
 here rather than invented under pressure: **if `Inv3Latency` reds,
 the fix is a batched `readItems(projectId)` on `RoadmapStore`, not a cache and
-not a relaxed budget.** § 7 records it as conditionally owed.
+not a relaxed budget.** § 7 records it as conditionally owed. A repeat read
+may reuse the previous records while the store's change witness is unchanged
+(ANTS-7392); that serves no stale record and leaves the first read's budget
+as it is.
 
 **Re-measured 2026-10-22 (ANTS-6048), with the batched reader in place.**
 On a Release build, `Inv3Latency` passed at the corpus's largest size and

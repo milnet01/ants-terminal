@@ -33,10 +33,10 @@ namespace RoadmapWrite {
 // showed that currency can be derived by COMPARING rather than by remembering.
 // Three things settled it once both were on the table.
 //
-// Measured: one render of this project's store (2,267 items, 4.5 MB over three
-// files) costs ~204 ms warm. That is far too much PER QUERY — roadmap_query is
+// Measured 2026-12-16: one dry-run render of this project's store (5,584 items,
+// about 10 MB) costs ~235 ms warm. That is far too much PER QUERY — roadmap_query is
 // the most-called verb in a session and its bullet cache runs a 100 ms TTL — so
-// the notes were right to reject an always-on check. They are the same 204 ms
+// the notes were right to reject an always-on check. They are the same ~235 ms
 // for a check a caller ASKS for, which a session does once at orientation, and
 // that is the shape this serves.
 //

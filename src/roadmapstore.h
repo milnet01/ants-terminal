@@ -124,6 +124,20 @@ public:
     bool open(QString *error = nullptr);
     bool isOpen() const { return m_db.isOpen(); }
 
+    // ANTS-7392 — a cheap, exact sign that the store changed: SQLite's
+    // data_version moves when ANOTHER connection commits, total_changes() when
+    // this one writes. Both restart with a connection, so openSerial tells two
+    // opens apart. Equal witnesses mean the same store content.
+    struct ChangeWitness {
+        quint64 openSerial   = 0;
+        qint64  dataVersion  = 0;
+        qint64  totalChanges = 0;
+        bool operator==(const ChangeWitness &) const = default;
+    };
+    std::optional<ChangeWitness> changeWitness() const;
+    // ANTS-7392 — unique per instance; never reused within a process.
+    QString connectionName() const { return m_connName; }
+
     // ANTS-4499 — a consistent snapshot of the store, safe to take while a live
     // Ants holds a connection.
     //
@@ -1450,6 +1464,7 @@ private:
 
     QString m_path;
     QString m_connName;
+    quint64 m_openSerial = 0;   // ANTS-7392 — changeWitness()
     QSqlDatabase m_db;
     qint64 m_historyCap;
     Access m_access;

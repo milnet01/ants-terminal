@@ -553,6 +553,8 @@ bool RoadmapStore::snapshotTo(const QString &destPath, QString *error) {
 }
 
 bool RoadmapStore::open(QString *error) {
+    static std::atomic<quint64> openSerials{0};
+    m_openSerial = ++openSerials;   // ANTS-7392 — a reopen is a new witness
     const QFileInfo fi(m_path);
     if (!QDir().mkpath(fi.absolutePath())) {
         if (error)
@@ -1911,6 +1913,22 @@ std::optional<QByteArray> RoadmapStore::contentDigest(qint64 projectId,
         }
     }
     return h.result();
+}
+
+std::optional<RoadmapStore::ChangeWitness> RoadmapStore::changeWitness() const {
+    if (!m_db.isOpen())
+        return std::nullopt;
+    QSqlQuery q(const_cast<QSqlDatabase &>(m_db));
+    q.setForwardOnly(true);
+    ChangeWitness w;
+    w.openSerial = m_openSerial;
+    if (!q.exec(QStringLiteral("PRAGMA data_version")) || !q.next())
+        return std::nullopt;
+    w.dataVersion = q.value(0).toLongLong();
+    if (!q.exec(QStringLiteral("SELECT total_changes()")) || !q.next())
+        return std::nullopt;
+    w.totalChanges = q.value(0).toLongLong();
+    return w;
 }
 
 std::optional<qint64> RoadmapStore::historyBytes() const {

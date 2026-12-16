@@ -108114,7 +108114,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7392] **Measure then cache the store-served roadmap record vector and per-path resolve in render.**
+- ✅ [ANTS-7392] **Measure then cache the store-served roadmap record vector and per-path resolve in render.**
   Review type: Codebase.
   Area: roadmap source and render (src/roadmapsource.cpp,
   src/roadmaprender.cpp, src/roadmapwrite.h); problem type: performance.
@@ -108136,6 +108136,17 @@ keeps the reviewer's remedy, which is a claim to check before building.
   before and after proves any kept change.
   Considered review 2026-12-16 (user asked): moved to planned — a timer
   and hit counter on a large project settle it; no blocker.
+  Shipped 2026-12-16 (session 458). A-10a-M1: bulletsFromStore keeps its
+  last 4 results, valid while RoadmapStore::changeWitness() (open
+  serial, PRAGMA data_version, total_changes()) is unchanged; reads in a
+  begin() transaction and slug-filtered reads bypass it. Records 117 ms
+  per build on this 5,564-item project; roadmap_query by id 192 -> 67
+  ms, status:active 200 -> 74 ms, search 281 -> 157 ms; replies
+  identical; peak RSS 152.8 -> 153.3 MB. Test
+  RoadmapReadSeam.Ants7392RepeatReadReusesRecordsUntilTheStoreChanges,
+  red by four mutations. A-10b-L1 declined: 358 sections over 3 paths,
+  caching the resolve saved 3-6 ms of a 236 ms dry-run render. A-10b-I1:
+  roadmapwrite.h figure re-measured (~235 ms for 5,584 items).
   **Layman:** Reading a migrated roadmap rebuilds everything each time, and rendering re-checks the same file path many times. This item measures whether caching is worth it.
   Kind: perf.
   Source: full-review-2026-12-03.
