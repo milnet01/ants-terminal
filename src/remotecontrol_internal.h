@@ -429,6 +429,7 @@ struct LocateOutcome {
 struct HeadlineLocatorIndex {
     bool built = false;
     QHash<quint64, QVector<qint64>> storePks;   // headline hash → item pks
+    bool fileHashed = false;   // ANTS-7351 — filled on the first miss only
     QSet<quint64> fileHashes;
 };
 LocateOutcome rlLocateTarget(RoadmapStore &store, qint64 projectId,

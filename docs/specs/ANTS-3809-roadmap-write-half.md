@@ -240,8 +240,10 @@ write it; the 26 call sites ANTS-3793 § 1 counted are reads.
 
 **Two response fields ride the read seam and are not restated here.**
 `possible_duplicates` (`rcComputePossibleDuplicates`) and `return:
-"headline_only"`'s `post_bullets` are both computed from `BulletRecord`s, so on
-a migrated project they are served by ANTS-3793's wrapper like every other read.
+"headline_only"`'s `post_bullets` are both computed from `BulletRecord`s. On a
+migrated project `post_bullets` is served by ANTS-3793's wrapper like every
+other read; append's duplicate checks build theirs from `listItems()`'s ids and
+stored headlines, without rendering a body (ANTS-7351).
 
 ### 2.2 The eight ops
 

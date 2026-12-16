@@ -204,6 +204,34 @@ namespace {
 // Defined with the store-write helpers below; append refuses with it too.
 QJsonObject rlSectionNotFound(const RoadmapStore &store, qint64 projectId,
                               const QString &slug);
+
+// ANTS-7351 — what append's duplicate checks read: each live item's id and
+// stored headline, in one query. Those checks compare normalised headlines,
+// so rendering every body (bulletsFromStore) bought them nothing. Archive
+// sections stay out and unfiled items stay in, as bulletsFromStore(
+// includeArchive=false) had them.
+std::optional<QVector<RoadmapParse::BulletRecord>>
+rlStoreHeadlineRecords(const RoadmapStore &store, qint64 projectId) {
+    const auto refs = store.listItems(projectId);
+    const auto sections = store.listSectionsOrdered(projectId);
+    if (!refs || !sections)
+        return std::nullopt;
+    QSet<qint64> archived;
+    for (const RoadmapStore::SectionRow &s : *sections)
+        if (s.sourcePath)
+            archived.insert(s.sectionId);
+    QVector<RoadmapParse::BulletRecord> out;
+    out.reserve(refs->size());
+    for (const RoadmapStore::ItemRef &r : *refs) {
+        if (archived.contains(r.sectionId))
+            continue;
+        RoadmapParse::BulletRecord b;
+        b.id       = r.id;
+        b.headline = r.headline;
+        out.append(b);
+    }
+    return out;
+}
 }  // namespace
 
 namespace {
@@ -453,9 +481,7 @@ QJsonDocument rlAppendToStore(const RlAppendInput &in, RoadmapStore &store,
                 w.id = idStr;
             }
         }
-        RoadmapSource::ReadError dupWhy = RoadmapSource::ReadError::None;
-        preWriteBullets = RoadmapSource::bulletsFromStore(
-            store, projectId, /*includeArchive=*/false, &dupWhy);
+        preWriteBullets = rlStoreHeadlineRecords(store, projectId);   // ANTS-7351
         // ANTS-4487 § 4.5 — an exact duplicate refuses before the write.
         if (preWriteBullets && !force) {
             const QString dupId =
@@ -1529,10 +1555,9 @@ QJsonDocument rlStoreFlipOrAnnotate(const RlStoreFlipCall &c) {
         // ANTS-5404 — write the word this roadmap already uses for the new
         // status (RetroDB's `shipped`), not the canonical keyword, so the
         // render finds a word meaning the same status and keeps the line.
-        QStringList bodies;
-        if (const auto items = store.readItems(projectId, &seamErr))
-            for (const auto &it : *items)
-                bodies.append(it.body);
+        // ANTS-7351 — the bodies alone, not whole item rows.
+        const QStringList bodies =
+            store.listItemBodies(projectId, &seamErr).value_or(QStringList());
         const QString canonical = PassHeadingWrite::passStatusKeyword(targetStatusWord);
         newBody = PassHeadingWrite::setPassStatusWord(
             newBody, PassHeadingWrite::passStatusWordFor(canonical, bodies),
@@ -3180,7 +3205,6 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
     const QString &callerCanonical = located.callerCanonical;
     const QString &roadmapPath = located.roadmapPath;
     const QString &markdown = located.markdown;
-    const qint64 markdownBytes = markdown.toUtf8().size();
 
     // Pass-headings roadmaps store bodies under #### Pass headings, not
     // indented bullet continuation lines — refuse clearly rather than
@@ -3252,14 +3276,19 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
         if (target) {
             if (lineRangeOnly)
                 return rlRefuseStoreLocator();
-            QStringList fileIds, fileHeads;
-            for (const AntsV1Bullet &b : walkAntsV1Bullets(lines)) {
-                fileIds << b.id;
-                fileHeads << b.headline;
+            // ANTS-7351 — the file's bullets only diagnose a miss, so the
+            // file is walked only then.
+            LocateOutcome at = rlLocateTarget(
+                *target->store, target->projectId, locId, locHeadline, {}, {});
+            if (!at.itemPk && at.code == QLatin1String("bullet_not_found")) {
+                QStringList fileIds, fileHeads;
+                for (const AntsV1Bullet &b : walkAntsV1Bullets(lines)) {
+                    fileIds << b.id;
+                    fileHeads << b.headline;
+                }
+                at = rlLocateTarget(*target->store, target->projectId, locId,
+                                    locHeadline, fileIds, fileHeads);
             }
-            const LocateOutcome at = rlLocateTarget(
-                *target->store, target->projectId, locId, locHeadline,
-                fileIds, fileHeads);
             if (!at.itemPk) {
                 if (at.code == QLatin1String("store_failed"))
                     return rlErr(at.code, at.error);
@@ -3277,7 +3306,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
 
     if (!storeLocated) {   // ANTS-6239
         RlFileLocate found;
-        if (auto refusal = rlLocateInFile(lines, markdownBytes > kRoadmapMinParseableSize,
+        if (auto refusal = rlLocateInFile(lines, markdown.toUtf8().size() > kRoadmapMinParseableSize,
                                           roadmapPath, callerCanonical, locId,
                                           locAnchor, locHeadline, found))
             return *refusal;

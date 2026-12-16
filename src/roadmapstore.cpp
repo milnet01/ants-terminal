@@ -3974,7 +3974,7 @@ RoadmapStore::listItems(qint64 projectId, QString *error) const {
     QSqlQuery q(const_cast<QSqlDatabase &>(m_db));
     q.setForwardOnly(true);   // ANTS-6049, see readItems()
     q.prepare(QStringLiteral(
-        "SELECT i.item_pk, i.id_fold, i.headline, e.section_id, i.provenance "
+        "SELECT i.item_pk, i.id_fold, i.headline, e.section_id, i.provenance, i.id "
         "FROM item i LEFT JOIN element e "
         "  ON e.item_pk = i.item_pk AND e.kind = 'item' "
         "WHERE i.project_id = ? ORDER BY i.item_pk"));
@@ -3999,8 +3999,28 @@ RoadmapStore::listItems(qint64 projectId, QString *error) const {
             QJsonDocument::fromJson(q.value(4).toString().toUtf8())
                 .object()
                 .value(QStringLiteral("id")).toString() == QLatin1String("migrated");
+        r.id = q.value(5).toString();
         out.push_back(r);
     }
+    return out;
+}
+
+std::optional<QStringList> RoadmapStore::listItemBodies(qint64 projectId,
+                                                         QString *error) const {
+    QSqlQuery q(const_cast<QSqlDatabase &>(m_db));
+    q.setForwardOnly(true);
+    q.prepare(QStringLiteral(
+        "SELECT body FROM item WHERE project_id = ? AND body IS NOT NULL "
+        "ORDER BY item_pk"));
+    q.addBindValue(projectId);
+    if (!q.exec()) {
+        if (error)
+            *error = lastErr(q);
+        return std::nullopt;
+    }
+    QStringList out;
+    while (q.next())
+        out.append(q.value(0).toString());
     return out;
 }
 

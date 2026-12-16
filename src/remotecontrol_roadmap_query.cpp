@@ -2333,7 +2333,6 @@ rcdetail::LocateOutcome rcdetail::rlLocateTarget(RoadmapStore &store, qint64 pro
             }
             for (const auto &ref : *refs)
                 ix.storePks[headlineHash(ref.headline)].append(ref.itemPk);
-            for (const QString &h : fileHeadlines) ix.fileHashes.insert(headlineHash(h));
             ix.built = true;
         }
         const QVector<qint64> hits = ix.storePks.value(need);
@@ -2365,6 +2364,10 @@ rcdetail::LocateOutcome rcdetail::rlLocateTarget(RoadmapStore &store, qint64 pro
     if (!locId.isEmpty()) {
         out.inFileOnly = fileIds.contains(locId);
     } else if (ix.built) {
+        if (!ix.fileHashed) {
+            for (const QString &h : fileHeadlines) ix.fileHashes.insert(headlineHash(h));
+            ix.fileHashed = true;
+        }
         out.inFileOnly = ix.fileHashes.contains(need);
     } else {   // an empty headline locator, which built no index
         for (const QString &h : fileHeadlines)

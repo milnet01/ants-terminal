@@ -887,8 +887,14 @@ public:
         QString idFold, headline;
         qint64  sectionId = 0;   // 0 when unfiled (transiently, mid-rebuild)
         bool    idFromMigration = false;
+        QString id;              // ANTS-7351 — as written, for a reply that echoes it
     };
     std::optional<QVector<ItemRef>> listItems(qint64 projectId,
+                                              QString *error = nullptr) const;
+
+    // ANTS-7351 — every item's body and nothing else, in item_pk order: a
+    // caller that scans bodies need not materialise whole rows (readItems()).
+    std::optional<QStringList> listItemBodies(qint64 projectId,
                                               QString *error = nullptr) const;
 
     // Section resolution on a re-run. addSection() is a bare INSERT and

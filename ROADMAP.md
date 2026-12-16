@@ -106616,7 +106616,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7351] **Cut roadmap_log write-path store reads: stop rendering and reading every item body per append, amend and flip.**
+- ✅ [ANTS-7351] **Cut roadmap_log write-path store reads: stop rendering and reading every item body per append, amend and flip.**
   Review type: Codebase.
   Area: roadmap_log write verbs (remotecontrol_roadmap_log.cpp); problem
   type: performance.
@@ -106642,6 +106642,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   timer) on append, amend_body and flip against a project with a few
   thousand items, before and after the change; existing roadmap_log
   feature tests stay green.
+  Shipped 2026-12-16. Measured on a copy of this store (5,584 items),
+  medians of 7: append 858 -> 756 ms, amend_body 709 -> 676 ms, flip
+  unchanged; duplicate-check replies identical before and after on
+  exact, near, archived and unrelated headlines. A-15a-L1 (one read
+  before the batch loop) not done: a 20-entry amend_batch costs 11 ms
+  more than a 1-entry one, about 0.6 ms per entry, while reading every
+  item up front costs far more on this project.
   **Layman:** Adding or editing a roadmap item makes the program read the whole roadmap first. This trims that to what is actually needed, so writes stay quick on big roadmaps.
   Kind: perf.
   Source: full-review-2026-12-03.

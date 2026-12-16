@@ -331,6 +331,7 @@ struct ItemRef {
     QString idFold, headline;
     qint64  sectionId;
     bool    idFromMigration;
+    QString id;   // as written; ANTS-7351's append records echo it
 };
 std::optional<QVector<ItemRef>> listItems(qint64 projectId,
                                           QString *error = nullptr) const;

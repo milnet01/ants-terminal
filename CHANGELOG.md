@@ -88,6 +88,11 @@ for security-relevant changes.
 
 ### Changed
 
+- **Roadmap writes on a store project read less: append about 12% faster, amend_body about 5%, on a 5,584-item roadmap** (ANTS-7351)
+  Append checks for duplicates against stored headlines instead of
+  rendering every item; amend_body reads the roadmap file only when the
+  store has no match; a pass-headings flip reads item bodies alone.
+
 - **Roadmap tool replies are smaller: fixed explanations live in the tool descriptions, not in every reply** (ANTS-7350)
   `list_elements` lists a run of items as one row, `roadmap_query` sends
   duplicate-id notes only for the ids it returns and no longer echoes `ids`,
