@@ -129,6 +129,11 @@ ParsedTests parsePytest(const QString &output) {
     qsizetype shortSummary = 0;
     for (qsizetype i = 0; i < summary; ++i)
         if (lines[i].contains(QLatin1String(" short test summary info "))) shortSummary = i;
+    // ANTS-7367 — each header name's first line, from one pass, instead of a
+    // rescan of the lines above for every failing id.
+    QHash<QString, qsizetype> firstHeader;
+    for (qsizetype h = summary - 1; h >= 0; --h)   // walked upwards: the first wins
+        firstHeader.insert(pytestHeaderName(lines[h]), h);
     for (qsizetype i = shortSummary; i < summary; ++i) {
         const auto f = failedRe.match(lines[i]);
         if (!f.hasMatch()) continue;
@@ -138,14 +143,14 @@ ParsedTests parsePytest(const QString &output) {
         const QString key = sep < 0 ? id : id.mid(sep + 2).replace(QStringLiteral("::"),
                                                                    QStringLiteral("."));
         QString block = lines[i];
-        for (qsizetype h = 0; h < i; ++h) {
-            if (pytestHeaderName(lines[h]) != key) continue;
+        if (const auto hit = firstHeader.constFind(key);
+            hit != firstHeader.constEnd() && *hit < i) {
+            const qsizetype h = *hit;
             qsizetype end = h + 1;
             while (end < i && pytestHeaderName(lines[end]).isEmpty() &&
                    !ruleRe.match(lines[end]).hasMatch())
                 ++end;
             block = joinLines(lines, h, end);
-            break;
         }
         if (!TestResCache::appendFailure(t, id, block)) break;
     }
@@ -346,6 +351,7 @@ ParsedTests parseGo(const QString &output) {
     qint64 durationMs = 0;
     qsizetype pkgStart = 0;
     int failuresInPkg = 0;
+    bool failuresFull = false;   // appendFailure refused one: the list is at its cap
     for (qsizetype i = 0; i < lines.size(); ++i) {
         const auto r = resultRe.match(lines[i]);
         if (r.hasMatch()) {
@@ -358,13 +364,19 @@ ParsedTests parseGo(const QString &output) {
                 ++t.failed;
                 ++failuresInPkg;
                 const QString name = r.captured(2);
+                // ANTS-7367 — past the cap appendFailure only marks the list
+                // truncated, so the block is not built.
+                if (failuresFull) {
+                    TestResCache::appendFailure(t, name, {});
+                    continue;
+                }
                 qsizetype start = i;
                 for (qsizetype j = pkgStart; j < i; ++j) {
                     const auto run = goRunRe().match(lines[j]);
                     if (run.hasMatch() && run.captured(1) == name) { start = j; break; }
                 }
-                TestResCache::appendFailure(t, name,
-                                            joinLines(lines, start, blockEnd(start, name)));
+                failuresFull = !TestResCache::appendFailure(
+                    t, name, joinLines(lines, start, blockEnd(start, name)));
             }
             continue;
         }
@@ -375,7 +387,8 @@ ParsedTests parseGo(const QString &output) {
         // panic outside a test, a build failure) still failed.
         if (p.captured(1) == u"FAIL" && failuresInPkg == 0) {
             ++t.failed;
-            TestResCache::appendFailure(t, p.captured(2), joinLines(lines, pkgStart, i + 1));
+            failuresFull = !TestResCache::appendFailure(
+                t, p.captured(2), failuresFull ? QString() : joinLines(lines, pkgStart, i + 1));
         }
         pkgStart = i + 1;
         failuresInPkg = 0;

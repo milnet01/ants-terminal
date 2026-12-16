@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **test_audit_partition reuses its cached pre-pass for later pages and repeat calls (about 0.7 s down to 0.04 s each), and focused_test reads very long pytest and Go failure logs quickly.** (ANTS-7367)
+
 - **The debt sweep runs several git blames at once and reads each source file once per scan, so a full sweep of this repository takes about 2 s instead of 4 s, with the same findings.** (ANTS-7366)
 
 - **cold_eyes_brief treats ROADMAP.md and CHANGELOG.md as logs to search in the contracts lane too, so that brief is a few KB instead of hundreds, and indie-review lane briefs pick their ROADMAP lines faster.** (ANTS-7365)

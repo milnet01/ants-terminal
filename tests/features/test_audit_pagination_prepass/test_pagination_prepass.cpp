@@ -187,6 +187,39 @@ TEST(TestAuditPaginationPrePass, Inv4NoPrePassDoesNotPoisonTheBriefCache) {
         << chunkId.toStdString() << " lost its pre_pass_findings";
 }
 
+// ANTS-7367 — a full partition reuses a cached pre-pass for the same token,
+// but never a lean one: the dialog's panel refresh seeds the cache without a
+// pre-pass, and a dispatch after it still needs every chunk's findings.
+TEST(TestAuditPaginationPrePass, Ants7367LeanCacheIsNotReusedForAPrePass) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = scaffoldPytestSuite(tmp.path());
+
+    TestAuditEngine::PartitionRequest base;
+    base.callerCwd  = root;
+    base.scope      = QStringLiteral("auto");
+    base.dimensions = QStringLiteral("auto");
+    base.chunkSize  = 4;
+
+    TestAuditEngine::PartitionRequest lean = base;
+    lean.prePass = false;
+    const TestAuditEngine::PartitionResult noPre = TestAuditEngine::partition(lean);
+    ASSERT_TRUE(noPre.ok) << noPre.error.toStdString();
+
+    const TestAuditEngine::PartitionResult withPre = TestAuditEngine::partition(base);
+    ASSERT_TRUE(withPre.ok) << withPre.error.toStdString();
+    EXPECT_EQ(withPre.partitionToken, noPre.partitionToken);
+    EXPECT_FALSE(withPre.prePassFindingsByChunk.isEmpty())
+        << "the full partition reused the lean cache entry and lost its findings";
+
+    // A second full call, served from the cache, returns the same findings.
+    const TestAuditEngine::PartitionResult again = TestAuditEngine::partition(base);
+    EXPECT_EQ(again.prePassFindingsByChunk, withPre.prePassFindingsByChunk);
+    ASSERT_EQ(again.chunks.size(), withPre.chunks.size());
+    for (int i = 0; i < again.chunks.size(); ++i)
+        EXPECT_EQ(again.chunks[i].prePassDimensions, withPre.chunks[i].prePassDimensions);
+}
+
 // ANTS-5102 — the pre-pass reads each test file up to a cap (about 1 MiB),
 // not whole: a hit inside the cap is still reported, one past it is not.
 TEST(TestAuditPaginationPrePass, Ants5102PrePassReadIsCapped) {

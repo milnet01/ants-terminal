@@ -155,6 +155,9 @@ struct PartitionResult {
     QHash<QString, QString>           skipReasonPerDimension;
     QHash<QString, QJsonArray>        prePassFindingsByChunk;
     bool                              prePassCached = false;
+    // ANTS-7367 — the pre-pass ran for this result, so a cached copy can
+    // serve a later page; a lean (prePass:false) result cannot.
+    bool                              prePassRan = false;
     QString                           partitionToken;   // INV-4
     int                               offset = 0;
     int                               limit = -1;

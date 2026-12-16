@@ -107316,7 +107316,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7367] **Cut repeated walks, pre-passes and oversized replies in test_audit and the test runner parsers.**
+- ✅ [ANTS-7367] **Cut repeated walks, pre-passes and oversized replies in test_audit and the test runner parsers.**
   Review type: Codebase.
   Area: test audit and runners (testauditengine, testrunners); problem
   type: performance.
@@ -107346,6 +107346,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A counter of walks and pre-pass runs per paged call, and
   reply bytes, before and after; a parsePytest micro-timing on a log with
   many failures before and after.
+  Shipped 2026-12-16 (session 458).
+  - A-23-M3 done: a partition whose token is cached with a pre-pass (new prePassRan flag) and the same chunk paths reuses it. test_audit_partition on this repo: every call after the first 720 → 38 ms; replies byte-identical to the 7365 binary on the same tree (full, page 0, page 5). Test Ants7367LeanCacheIsNotReusedForAPrePass, red with the flag check removed.
+  - A-23-M4 done: parsePytest finds each header from a one-pass index; 80 failures over 200k lines 375 → 100 ms, same result.
+  - A-23-L1 done: parseGo stops building blocks past the 50 cap; 20,000 failures in one package 70 s → 21 ms, same result. The === RUN index is declined: under the cap it is at most 50 scans of one package.
+  - A-23-L2 done: mode:"summary" keeps no report text.
+  - A-23-M1 declined: the whole walk is 32 ms here, and folding a nested root must re-check symlinks and pruned names between the roots to stay exact.
+  - A-23-M5 declined: root-relative paths and dropping the inline map change the reply the review-tests skill reads (claude-config's); with paging a caller already asks for 10 chunks at about 25 KB.
+  - A-23-L3 declined, as the finding says: LedgerEntry has no path to filter on.
   **Layman:** The test-audit tool repeats the same scan for every page and sends bigger replies than needed. Removing the repeats makes it faster.
   Kind: perf.
   Source: full-review-2026-12-03.

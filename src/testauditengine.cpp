@@ -1507,8 +1507,24 @@ PartitionResult partition(const PartitionRequest &req) {
         for (const auto &p : g_kPrePatterns()) v.append(QRegularExpression(p.regex));
         return v;
     }();
+    // ANTS-7367 — a later page, or a repeat call, finds this partition cached
+    // with its pre-pass: reuse that instead of re-reading every file. The
+    // token covers the file set and its mtimes; chunk_size is not in it, so
+    // the chunk paths are compared too.
+    const std::optional<PartitionResult> cached =
+        req.prePass ? internal::lookupPartition(r.partitionToken) : std::nullopt;
+    const bool reuse = cached && cached->prePassRan
+        && std::equal(chunks.cbegin(), chunks.cend(), cached->chunks.cbegin(),
+                      cached->chunks.cend(), [](const Chunk &a, const Chunk &b) {
+                          return a.paths == b.paths;
+                      });
+    if (reuse) {
+        r.chunks = cached->chunks;
+        r.prePassFindingsByChunk = cached->prePassFindingsByChunk;
+    }
+    r.prePassRan = req.prePass;
     // Pre-pass per chunk; cap at kPrePassPerChunkCap per chunk.
-    for (const Chunk &c : chunks) {
+    for (const Chunk &c : reuse ? QVector<Chunk>() : chunks) {
         // ANTS-5126 — the chunk set is built in this loop, so a skipped
         // pre-pass still appends; only the per-file scan is dropped. The
         // chunk then carries no prePassDimensions hints, which are read by
@@ -1810,7 +1826,10 @@ struct ChunkScan {
     SeverityHistogram   sevHist;
 };
 
-ChunkScan scanChunkReports(const QDir &dir, const QStringList &reportFiles) {
+// ANTS-7367 — `keepContents` false (mode:"summary", which renders no
+// report text) leaves `contents` empty.
+ChunkScan scanChunkReports(const QDir &dir, const QStringList &reportFiles,
+                           bool keepContents) {
     static const QRegularExpression fileRefRx(QStringLiteral(
         "([\\w./-]+\\.(?:py|cpp|h|hpp|cc|js|ts|tsx|go|rs|rb|java)):"
         "(\\d+)"));
@@ -1819,17 +1838,17 @@ ChunkScan scanChunkReports(const QDir &dir, const QStringList &reportFiles) {
         for (const QString &sev : severityKeys()) scan.sevHist[d][sev] = 0;
     }
     scan.findingCount.reserve(reportFiles.size());
-    scan.contents.reserve(reportFiles.size());
+    if (keepContents) scan.contents.reserve(reportFiles.size());
     for (const QString &m : reportFiles) {
         QFile f(dir.absoluteFilePath(m));
         if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            scan.contents.append(QString());
+            if (keepContents) scan.contents.append(QString());
             scan.findingCount.append(0);
             continue;
         }
         const QByteArray raw = f.read(64 * 1024);   // ANTS-5102 — bounded read
         const QString contents = escapeChunkReportMarkers(QString::fromUtf8(raw));
-        scan.contents.append(contents);
+        if (keepContents) scan.contents.append(contents);
         // ANTS-7044 — words name a dimension here as in a header.
         const QString snake = snakeWords(contents);
         for (const QString &d : g_kDimensions()) {
@@ -2041,7 +2060,8 @@ SynthResult synthesize(const SynthRequest &req) {
 
     // Pass 1 reads every chunk for the counts every mode reports; pass 2,
     // below, writes the prompt for the mode.
-    const ChunkScan scan = scanChunkReports(dir, reportFiles);
+    const ChunkScan scan = scanChunkReports(dir, reportFiles,
+                                            r.mode != QStringLiteral("summary"));
     QJsonObject summaries;
     for (auto it = scan.perDimensionCount.constBegin();
          it != scan.perDimensionCount.constEnd(); ++it) {
