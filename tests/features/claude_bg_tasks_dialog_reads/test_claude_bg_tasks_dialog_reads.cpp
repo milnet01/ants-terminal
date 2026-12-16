@@ -40,7 +40,7 @@ TEST(ClaudeBgTasksDialogReads, FinishedOutputReadOnce) {
     const QString src = dialogSource();
     const QString rebuild = functionBody(src, QStringLiteral("void ClaudeBgTasksDialog::rebuild()"));
     ASSERT_FALSE(rebuild.isEmpty());
-    EXPECT_TRUE(rebuild.contains(QStringLiteral("m_finishedOutput")))
+    EXPECT_TRUE(rebuild.contains(QStringLiteral("m_outputTails")))
         << "every rebuild re-reads finished tasks' output";
     const QString rewatch = functionBody(src, QStringLiteral("void ClaudeBgTasksDialog::rewatch()"));
     ASSERT_FALSE(rewatch.isEmpty());
@@ -53,7 +53,7 @@ TEST(ClaudeBgTasksDialogReads, KeepsOneCopyOfOutput) {
     const QString rebuild = functionBody(dialogSource(),
                                          QStringLiteral("void ClaudeBgTasksDialog::rebuild()"));
     ASSERT_FALSE(rebuild.isEmpty());
-    EXPECT_TRUE(rebuild.contains(QStringLiteral("m_finishedOutput.removeIf(")))
+    EXPECT_TRUE(rebuild.contains(QStringLiteral("m_outputTails.removeIf(")))
         << "output of tasks the tracker no longer lists is never dropped";
     QFile h(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
             + QStringLiteral("/../../../src/claudebgtasksdialog.h"));
@@ -62,4 +62,20 @@ TEST(ClaudeBgTasksDialogReads, KeepsOneCopyOfOutput) {
     EXPECT_FALSE(header.contains(QStringLiteral("QString m_lastHtml")))
         << "the change check keeps a whole copy of the page HTML";
     EXPECT_TRUE(header.contains(QStringLiteral("m_lastHtmlHash")));
+}
+
+// INV-4
+TEST(ClaudeBgTasksDialogReads, RereadsOnlyChangedOutput) {
+    const QString rebuild = functionBody(dialogSource(),
+                                         QStringLiteral("void ClaudeBgTasksDialog::rebuild()"));
+    ASSERT_FALSE(rebuild.isEmpty());
+    const int read = rebuild.indexOf(QStringLiteral("tailFile("));
+    ASSERT_GE(read, 0) << "rebuild no longer reads output through tailFile";
+    const QString beforeRead = rebuild.left(read);
+    EXPECT_TRUE(beforeRead.contains(QStringLiteral("size != tail.size")))
+        << "a running task's output is read without checking its size changed";
+    EXPECT_TRUE(beforeRead.contains(QStringLiteral("mtimeMs != tail.mtimeMs")))
+        << "a running task's output is read without checking its time changed";
+    EXPECT_TRUE(rebuild.contains(QStringLiteral("!t.finished || !tail.settled")))
+        << "a task resumed after it finished keeps showing its old output";
 }

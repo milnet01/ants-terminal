@@ -106263,7 +106263,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7345] **Make background-task parsing and the background tasks dialog cheaper.**
+- ✅ [ANTS-7345] **Make background-task parsing and the background tasks dialog cheaper.**
   Review type: Codebase.
   Area: Claude background tasks (claudebgtasks, claudebgtasksdialog);
   problem type: performance.
@@ -106285,6 +106285,24 @@ keeps the reviewer's remedy, which is a claim to check before building.
   setHtml calls and bytes scanned over 10 s with one running task before
   and after; a unit test feeds a 100 KB Agent prompt to squashOneLine and
   counts passes.
+  Shipped 2026-12-16.
+  - M6: the dialog stats each task's output file and re-reads, strips
+    and escapes it only when its size or time changed (spec
+    claude_bg_tasks_dialog_reads INV-4). The page is still set whole
+    with setHtml once per change: with one running task the changed
+    section is the whole page, and the same-page hash already skips
+    unchanged refreshes.
+  - L2: a completion's text is split into words once and each word
+    looked up (finishIdsNamedIn).
+  - L5: squashOneLine is one pass that stops at the cut; a
+    90,000-character prompt reads about 400 characters.
+  - L4: closed by ANTS-7317. The tab and status-bar trackers share one
+    accumulator per transcript, and each tracker's list shares its
+    strings with it. The 8 cached entries are other transcripts.
+    Finished launches stay because the dialog lists finished tasks.
+  - Proof: scratch differential harness, old against new squashOneLine
+    and id matching, 300,001 random inputs, 0 differences; a mutated
+    copy showed 106,796.
   **Layman:** The background-tasks list does repeated text scanning and redraws everything every fraction of a second while open. Updating only what changed saves effort.
   Kind: perf.
   Source: full-review-2026-12-03.

@@ -217,7 +217,7 @@ void ClaudeBgTasksDialog::rebuild() {
         liveIds.insert(t.id);
     }
     // ANTS-5203 — forget the output of tasks the tracker no longer lists.
-    m_finishedOutput.removeIf([&liveIds](QHash<QString, QString>::iterator it) {
+    m_outputTails.removeIf([&liveIds](QHash<QString, OutputTail>::iterator it) {
         return !liveIds.contains(it.key());
     });
 
@@ -270,22 +270,28 @@ void ClaudeBgTasksDialog::rebuild() {
                         .arg(th.textSecondary.name(),
                              t.outputPath.toHtmlEscaped());
 
-            // ANTS-5092 — a finished task's output is read once and kept;
-            // every rebuild re-read and re-rendered it.
-            QString output;
-            const auto cached = m_finishedOutput.constFind(t.id);
-            if (t.finished && cached != m_finishedOutput.constEnd()) {
-                output = *cached;
-            } else {
-                output = tailFile(t.outputPath);
-                if (t.finished)
-                    m_finishedOutput.insert(t.id, output);
+            // ANTS-7345 — stat the output file and read it only when its size
+            // or time moved. A missing file stats as -1, the never-read value,
+            // so it is not read: tailFile would return nothing anyway.
+            // ANTS-5092 — once a finished task has had that check, its output
+            // is kept as it is. A resumed task runs again and is checked again.
+            OutputTail &tail = m_outputTails[t.id];
+            if (!t.finished || !tail.settled) {
+                const QFileInfo fi(t.outputPath);
+                const qint64 size = fi.exists() ? fi.size() : -1;
+                const qint64 mtimeMs = fi.exists() ? fi.lastModified().toMSecsSinceEpoch() : -1;
+                if (size != tail.size || mtimeMs != tail.mtimeMs) {
+                    tail.html = tailFile(t.outputPath).toHtmlEscaped();
+                    tail.size = size;
+                    tail.mtimeMs = mtimeMs;
+                }
+                tail.settled = t.finished;
             }
-            if (output.isEmpty()) {
+            if (tail.html.isEmpty()) {
                 html += QStringLiteral("<span style='color: %1;'>(no output yet)</span>\n")
                             .arg(th.textSecondary.name());
             } else {
-                html += output.toHtmlEscaped();
+                html += tail.html;
                 if (!html.endsWith('\n')) html += '\n';
             }
             html += '\n';

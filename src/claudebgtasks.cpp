@@ -18,14 +18,28 @@
 
 namespace {
 
-// Truncate a command/prompt to a single short line for status display.
-QString squashOneLine(QString s, int maxLen = 200) {
-    s.replace('\n', ' ');
-    s.replace('\t', ' ');
-    while (s.contains(QStringLiteral("  "))) s.replace(QStringLiteral("  "), QStringLiteral(" "));
-    s = s.trimmed();
-    if (s.size() > maxLen) s = s.left(maxLen - 1) + QChar(0x2026); // …
-    return s;
+// Truncate a command/prompt to a single short line for status display:
+// newlines and tabs become spaces, runs of spaces become one, the ends are
+// trimmed, and a result over maxLen is cut to maxLen - 1 characters plus "…".
+// ANTS-7345 — one pass that stops once the cut is certain, so a 100 KB
+// prompt costs maxLen characters, not a whole-string pass per space run.
+QString squashOneLine(const QString &s, int maxLen = 200) {
+    QString out;
+    out.reserve(qMin<qsizetype>(s.size(), maxLen + 1));
+    qsizetype i = 0;
+    while (i < s.size() && s.at(i).isSpace()) ++i;  // the leading trim
+    for (; i < s.size(); ++i) {
+        QChar c = s.at(i);
+        if (c == u'\n' || c == u'\t') c = u' ';
+        if (c == u' ' && out.endsWith(u' ')) continue;
+        out.append(c);
+        // A non-space past maxLen survives the trailing trim, so the cut
+        // is certain and the rest of the input cannot change the result.
+        if (out.size() > maxLen && !c.isSpace())
+            return out.left(maxLen - 1) + QChar(0x2026);  // …
+    }
+    while (!out.isEmpty() && out.back().isSpace()) out.chop(1);  // the trailing trim
+    return out;  // at most maxLen: a longer result returned in the loop
 }
 
 // ANTS-3516 — the one liveness rule both passes apply, so the parse-time
@@ -253,12 +267,32 @@ void resumeAgent(ClaudeBgTaskAccum &acc, const QString &tuId, const ClaudeBgPend
     t.startedAt = QDateTime::fromString(ts, Qt::ISODateWithMs);
 }
 
+// Fallback for a completion with no id hint: end every tracked task whose id
+// the result text names. ANTS-1669 — on a word boundary, so a short id ("abc")
+// is not ended by a text naming a longer one ("abc123").
+// ANTS-7345 — the text is split into its words once and each word looked up,
+// rather than the text searched once per tracked id. An id made of word
+// characters matches on a boundary exactly when it is one of those words; an
+// empty id, or one with any other character, keeps the per-id search.
+void finishIdsNamedIn(ClaudeBgTaskAccum &acc, const QString &text) {
+    static const QRegularExpression wordRx(QStringLiteral("\\w+"));
+    static const QRegularExpression wholeWordRx(QStringLiteral("\\A\\w+\\z"));
+    for (auto m = wordRx.globalMatch(text); m.hasNext();) {
+        const auto it = acc.idxByBgId.constFind(m.next().captured(0));
+        if (it != acc.idxByBgId.constEnd()) acc.raw[it.value()].finished = true;
+    }
+    for (auto it = acc.idxByBgId.cbegin(); it != acc.idxByBgId.cend(); ++it) {
+        if (wholeWordRx.match(it.key()).hasMatch() || !text.contains(it.key()))
+            continue;
+        const QRegularExpression rx(QStringLiteral("\\b")
+            + QRegularExpression::escape(it.key()) + QStringLiteral("\\b"));
+        if (rx.match(text).hasMatch()) acc.raw[it.value()].finished = true;
+    }
+}
+
 // ANTS-5050 — fold one event into the accumulator. The full and incremental
 // paths share this one implementation.
 void applyBgEvent(ClaudeBgTaskAccum &acc, const QJsonObject &ev) {
-    QList<ClaudeBackgroundTask> &out = acc.raw;
-    QHash<QString, int> &idxByBgId = acc.idxByBgId;
-
     const QString type = ev.value(QStringLiteral("type")).toString();
     const QString ts = ev.value(QStringLiteral("timestamp")).toString();
 
@@ -386,29 +420,8 @@ void applyBgEvent(ClaudeBgTaskAccum &acc, const QJsonObject &ev) {
                                        || call.name == QLatin1String("Task");
                 if (!idHint.isEmpty()) {
                     finishById(acc, idHint);
-                } else if (!helperResult) {
-                    // Fallback: scan result text for any tracked id.
-                    // ANTS-1669 — match on a word boundary so a short id
-                    // ("abc") isn't falsely flipped finished by a result
-                    // that merely contains a longer id ("abc123") as a
-                    // substring. Ids are escaped so regex metacharacters in
-                    // an id are matched literally.
-                    const QString resultText = ClaudeContent::toText(c.value(QStringLiteral("content")));
-                    for (auto it = idxByBgId.begin(); it != idxByBgId.end(); ++it) {
-                        // ANTS-1817 — cheap substring pre-filter before the
-                        // word-boundary regex. Avoids compiling a fresh
-                        // QRegularExpression per tracked id per completion
-                        // event on every transcript-append rescan (the
-                        // id isn't even present in the 99% no-match case).
-                        if (!resultText.contains(it.key())) continue;
-                        const QRegularExpression rx(
-                            QStringLiteral("\\b") +
-                            QRegularExpression::escape(it.key()) +
-                            QStringLiteral("\\b"));
-                        if (rx.match(resultText).hasMatch()) {
-                            out[it.value()].finished = true;
-                        }
-                    }
+                } else if (!helperResult && !acc.idxByBgId.isEmpty()) {
+                    finishIdsNamedIn(acc, ClaudeContent::toText(c.value(QStringLiteral("content"))));
                 }
             }
         }

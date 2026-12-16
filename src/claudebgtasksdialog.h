@@ -47,6 +47,15 @@ private:
     QPointer<QLabel> m_liveStatus;
     size_t m_lastHtmlHash = 0;   // ANTS-5203 — hash of the last page shown
     bool m_rendered = false;
-    // ANTS-5092 — task id → output tail, filled once a task has finished.
-    QHash<QString, QString> m_finishedOutput;
+    // ANTS-7345 — a task's output tail, HTML-escaped, and the file size and
+    // modification time it was read at (-1: never read, or no file). A file is
+    // read again only when one of them changes. A finished task's tail is
+    // checked once after it finishes, then kept (ANTS-5092).
+    struct OutputTail {
+        QString html;
+        qint64 size = -1;
+        qint64 mtimeMs = -1;
+        bool settled = false;   // the finished task's last read is in
+    };
+    QHash<QString, OutputTail> m_outputTails;   // task id → its tail
 };

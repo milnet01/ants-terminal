@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The background tasks dialog re-reads a task's output only when the file has changed, and long prompts and completion results are parsed with less work.** (ANTS-7345)
+
 - **Claude's file reads run side by side, and hook messages are decoded off the window's thread** (ANTS-7344)
   `workspace_search`, `cited_by`, `file_outline`, `read_log`, `read_region`
   and `read_regions` now run up to three at once, so a long search no longer
