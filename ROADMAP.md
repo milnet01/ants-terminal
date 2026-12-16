@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7956 -->
+<!-- ants-roadmap-id-high-water: ANTS=7957 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -107802,7 +107802,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7381] **Avoid per-frame Kitty image rescaling and whole-widget repaints while inline images exist.**
+- ✅ [ANTS-7381] **Avoid per-frame Kitty image rescaling and whole-widget repaints while inline images exist.**
   Review type: Codebase.
   Area: terminalwidget; problem type: performance.
   Findings:
@@ -107817,6 +107817,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a counter of scaled() calls and full-damage repaints with
   9+ visible images before and after; for L4 the paste stall timer is the
   measurement.
+  Shipped 2026-12-16 (session 458).
+  - A-03-L2 done: scaledKittyImage evicts the copy drawn longest ago, never one the current paint drew (a paint counter stamps each use), bounded at 64 MiB of copies. TerminalWidgetReviewFixes.Ants7381NineKittyImagesScaleOnce: 18 scales over two paints of nine images with the old FIFO, 9 after; INV-19 in its spec.md. Paint perf benches green.
+  - A-03-L3 moved to ANTS-7957: narrowing F6 needs every image move or replacement to set a dirty bit or generation first, and an ANTS-3464 amendment.
+  - A-03-L4 declined: the paste reads the clipboard through Qt's synchronous QClipboard API on a user's paste; the finding names no fix, and measuring the stall needs a real display.
   **Layman:** Pictures shown in the terminal can make the whole window redraw and rescale on every update. Redrawing only what changed keeps it smooth.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -108469,6 +108473,24 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a timer on the GUI-thread time of one refresh after a
   roadmap write and after a 2 MiB diff change, before and after.
   **Layman:** The Review Changes window can still freeze for about a fifth of a second after a roadmap change or on a very large diff; moving that work into the background fixes it.
+  Kind: perf.
+  Source: session-458-2026-12-16.
+
+- 📋 [ANTS-7957] **Repaint only changed rows while inline images are on screen, once F6 is narrowed safely.**
+  Split from ANTS-7381 (A-03-L3). harvestOutputDamage's F6 (ANTS-3464
+  § 2.1) forces a full repaint for every output batch while any inline
+  image exists. paintInlineImages draws each image whole through the
+  painter's clip, so a row band would repaint an image's overlap
+  correctly; the open question is what moves or replaces an image without
+  a dirty bit, a count change or a kittyGeneration change: a Sixel or
+  iTerm2 image replacing another at the cap, and a scroll-region scroll
+  that moves img.row. Narrow F6 to "the image list changed" only once
+  those set a dirty bit or a generation, then amend ANTS-3464 and add an
+  INV-1 scenario that changes a row beside a still image.
+  How to prove: OutputDamageRows.Inv1PartialPaintsMatchAFullPaint with
+  the new scenarios; a count of full repaints per batch with an image on
+  screen, before and after.
+  **Layman:** While a picture is shown in the terminal, every update redraws the whole window; redrawing only the changed lines needs a careful check first.
   Kind: perf.
   Source: session-458-2026-12-16.
 

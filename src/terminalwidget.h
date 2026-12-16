@@ -646,6 +646,7 @@ public:
     // as rect(). Issues what is pending first, as the pacer's tick would.
     QRegion takeOutputDamageForTest();
     int cellHeightForTest() const { return m_cellHeight; }
+    int kittyScaleCountForTest() const { return m_kittyScaleCount; }
     // ANTS-6654 — the mouse-report encoding, pure so it is testable without a
     // PTY. `button` is xterm's base code (0-2, 35 for bare motion, 64-67 for
     // the wheel); sgr picks mode 1006 over the normal CSI M form.
@@ -1152,8 +1153,11 @@ private:
         qint64 cacheKey = 0;
         QSize size;
         QImage image;
+        quint64 lastFrame = 0;   // ANTS-7381 — the paint that last drew it
     };
     std::vector<ScaledKittyImage> m_scaledKittyImages;
+    quint64 m_paintFrame = 0;     // ANTS-7381 — counts paintEvent calls
+    int m_kittyScaleCount = 0;    // scaled copies made (kittyScaleCountForTest)
     void paintPlaceholderRuns(QPainter &p, int px_y);
     const QImage &scaledKittyImage(uint32_t id, const QImage &source, QSize size);
 

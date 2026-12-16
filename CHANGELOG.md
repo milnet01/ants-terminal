@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **More than eight Kitty images shown at once are scaled once, not again on every frame.** (ANTS-7381)
+
 - **The hook pack's guard scripts start fewer programs per command (about 5 ms instead of 11-15 ms each), and the pre-compaction snapshot reads only the transcript's last 1 MiB.** (ANTS-7380)
 
 - **With debug logging on, threads writing to the debug log wait on each other about half as long.** (ANTS-7378)

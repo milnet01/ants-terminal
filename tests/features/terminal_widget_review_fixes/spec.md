@@ -2,7 +2,7 @@
 
 ANTS-6654. Small fixes to `TerminalWidget` (and one in `MainWindow`), each
 too small for a feature folder of its own. INV-1 to INV-3 and INV-10
-to INV-18 build a real widget; the rest read the source, because the code they lock
+to INV-19 build a real widget; the rest read the source, because the code they lock
 needs a live PTY, a launched process or a modal dialog.
 
 ## Invariants
@@ -59,6 +59,9 @@ needs a live PTY, a launched process or a modal dialog.
   (Qt's second press), then a press select the whole line.
 - **INV-18 — folded output is not drawn.** After `toggleFoldAt` folds a
   block, its output rows paint as blank background under the fold bar.
+- **INV-19 — Kitty images on screen are scaled once.** Nine images shown
+  through placeholder cells are scaled for the first paint, and a second
+  paint of the same screen scales none of them again.
 
 ## Regression history
 
@@ -78,3 +81,5 @@ needs a live PTY, a launched process or a modal dialog.
 - **ANTS-7253:** INV-16 to INV-18. The search bar was styled in two places
   that disagreed; the double-click press was not counted as a click; paint
   never checked `folded`.
+- **ANTS-7381:** INV-19. The scaled-copy cache kept eight copies and
+  evicted the oldest, so nine images on screen were rescaled every frame.

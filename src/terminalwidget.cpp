@@ -961,6 +961,7 @@ QString formatCommandDuration(qint64 startMs, qint64 endMs) {
 }  // namespace
 
 void TerminalWidget::paintEvent(QPaintEvent *event) {
+    ++m_paintFrame;   // ANTS-7381 — scaledKittyImage keeps what this paint draws
     // ANTS-3461 — catch multi-second paint stalls (debug-gated, zero-cost off).
     StallGuard stallGuard("paintEvent");
     if (stallGuard.armed())
@@ -1418,12 +1419,31 @@ void TerminalWidget::paintPlaceholderRuns(QPainter &p, int px_y) {
 
 const QImage &TerminalWidget::scaledKittyImage(uint32_t id, const QImage &source, QSize size) {
     const qint64 key = source.cacheKey();
-    for (const ScaledKittyImage &s : m_scaledKittyImages)
-        if (s.id == id && s.cacheKey == key && s.size == size) return s.image;
+    for (ScaledKittyImage &s : m_scaledKittyImages)
+        if (s.id == id && s.cacheKey == key && s.size == size) {
+            s.lastFrame = m_paintFrame;
+            return s.image;
+        }
+    // ANTS-7381 — past kKept copies the one drawn longest ago goes, but not
+    // one this paint drew, so more images on screen than kKept are each
+    // scaled once rather than every frame. kMaxBytes bounds that growth.
     constexpr size_t kKept = 8;
-    if (m_scaledKittyImages.size() >= kKept) m_scaledKittyImages.erase(m_scaledKittyImages.begin());
+    constexpr qint64 kMaxBytes = qint64{64} << 20;
+    if (m_scaledKittyImages.size() >= kKept) {
+        qint64 bytes = 0;
+        for (const ScaledKittyImage &s : m_scaledKittyImages) bytes += s.image.sizeInBytes();
+        const auto oldest = std::min_element(
+            m_scaledKittyImages.begin(), m_scaledKittyImages.end(),
+            [](const ScaledKittyImage &a, const ScaledKittyImage &b) {
+                return a.lastFrame < b.lastFrame;
+            });
+        if (oldest->lastFrame != m_paintFrame || bytes > kMaxBytes)
+            m_scaledKittyImages.erase(oldest);
+    }
+    ++m_kittyScaleCount;
     m_scaledKittyImages.push_back(
-        {id, key, size, source.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)});
+        {id, key, size, source.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation),
+         m_paintFrame});
     return m_scaledKittyImages.back().image;
 }
 

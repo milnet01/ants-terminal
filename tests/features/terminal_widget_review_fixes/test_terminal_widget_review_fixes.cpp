@@ -401,3 +401,28 @@ TEST(TerminalWidgetReviewFixes, FoldedOutputIsNotPainted) {
     EXPECT_EQ(inked(after, 2), 0) << "a folded output line is still drawn";
     EXPECT_EQ(inked(after, 3), 0) << "a folded output line is still drawn";
 }
+
+// ANTS-7381 — nine Kitty images shown through placeholders are each scaled
+// once: a second paint of the same screen scales none of them again.
+TEST(TerminalWidgetReviewFixes, Ants7381NineKittyImagesScaleOnce) {
+    TerminalWidget w;
+    w.resize(480, 400);
+    std::string out;
+    for (int id = 1; id <= 9; ++id) {
+        // A 2x2 RGB image with a virtual placement two cells wide.
+        out += "\x1b_Ga=T,f=24,s=2,v=2,U=1,q=2,c=2,r=1,i=" + std::to_string(id)
+             + ";AAAAAAAAAAAAAAAA\x1b\\";
+        // Two placeholder cells in the image's colour; the first carries
+        // row 0 and column 0, the second inherits column 1.
+        out += "\x1b[38;2;0;0;" + std::to_string(id) + "m"
+             + "\xf4\x8e\xbb\xae\xcc\x85\xcc\x85\xf4\x8e\xbb\xae\x1b[0m\r\n";
+    }
+    feedBatch(w, out);
+    QImage canvas(w.size(), QImage::Format_ARGB32_Premultiplied);
+    w.render(&canvas);
+    const int first = w.kittyScaleCountForTest();
+    ASSERT_EQ(first, 9) << "each of the nine images should be scaled for the first paint";
+    w.render(&canvas);
+    EXPECT_EQ(w.kittyScaleCountForTest(), first)
+        << "a repaint of the same nine images scaled them again";
+}
