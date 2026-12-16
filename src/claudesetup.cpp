@@ -24,8 +24,11 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QTimer>
 
+#include <memory>
 #include <optional>
+#include <utility>
 
 namespace ants::claude_setup {
 
@@ -796,27 +799,65 @@ Status mcpStatus() {
                            "to use this build.").arg(reg.program) + projectNote};
 }
 
-Outcome registerMcp() {
+namespace {
+using McpDone = std::function<void(const Outcome &)>;
+
+// Runs commands[i], then the rest in turn; the first failure ends the chain.
+void runMcpCommand(QObject *owner, const QString &claude,
+                   const QList<QStringList> &commands, int i, const McpDone &done) {
+    if (i >= commands.size()) {
+        done({true, QStringLiteral("Connected. Claude Code sessions started from now "
+                                   "on have the Ants toolkit; running ones get it "
+                                   "after /mcp reconnects.")});
+        return;
+    }
+    const QStringList &argv = commands.at(i);
+    auto *p = new QProcess(owner);   // argv form, never a shell string
+    auto *limit = new QTimer(p);
+    limit->setSingleShot(true);
+    // FailedToStart emits errorOccurred and no finished; a timeout kills the
+    // process, which then emits finished. `ended` keeps it to one report.
+    auto ended = std::make_shared<bool>(false);
+    // A null `why` is success: the chain goes on and `done` waits.
+    auto report = [p, argv, done, ended](const QString &why) {
+        if (std::exchange(*ended, true)) return;
+        p->deleteLater();
+        if (!why.isNull()) {
+            const QString err = QString::fromUtf8(p->readAllStandardError()).trimmed();
+            done(fail(QStringLiteral("`claude %1` failed: %2")
+                          .arg(argv.join(QLatin1Char(' ')), err.isEmpty() ? why : err)));
+        }
+    };
+    QObject::connect(limit, &QTimer::timeout, p, [p, report] {
+        report(QStringLiteral("no answer within 30 s"));
+        p->kill();
+    });
+    QObject::connect(p, &QProcess::errorOccurred, p, [p, report](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) report(p->errorString());
+    });
+    QObject::connect(p, &QProcess::finished, p,
+                     [=](int code, QProcess::ExitStatus status) {
+        if (*ended) return;
+        if (status != QProcess::NormalExit || code != 0) {
+            report(p->errorString());
+            return;
+        }
+        report(QString());
+        runMcpCommand(owner, claude, commands, i + 1, done);
+    });
+    p->start(claude, argv);
+    limit->start(30000);
+}
+}  // namespace
+
+void registerMcp(QObject *owner, const std::function<void(const Outcome &)> &done) {
     const QString claude = claudeProgram();
-    if (claude.isEmpty()) return fail(QStringLiteral("the claude program was not found"));
+    if (claude.isEmpty()) return done(fail(QStringLiteral("the claude program was not found")));
     const QStringList launch = thisBuildLaunch();
     if (launch.isEmpty())
-        return fail(QStringLiteral("no ants-mcpd was found beside Ants Terminal or on PATH"));
+        return done(fail(QStringLiteral("no ants-mcpd was found beside Ants Terminal or on PATH")));
     const bool registered = !mcpd::registeredLaunch(claudeJsonPath()).program.isEmpty();
-    for (const QStringList &argv : mcpRegistrationCommands(launch, registered)) {
-        QProcess p;   // argv form, never a shell string
-        p.start(claude, argv);
-        if (!p.waitForFinished(30000) || p.exitStatus() != QProcess::NormalExit ||
-            p.exitCode() != 0) {
-            const QString err = QString::fromUtf8(p.readAllStandardError()).trimmed();
-            return fail(QStringLiteral("`claude %1` failed: %2")
-                            .arg(argv.join(QLatin1Char(' ')),
-                                 err.isEmpty() ? p.errorString() : err));
-        }
-    }
-    return {true, QStringLiteral("Connected. Claude Code sessions started from now "
-                                 "on have the Ants toolkit; running ones get it "
-                                 "after /mcp reconnects.")};
+    runMcpCommand(owner, claude, mcpRegistrationCommands(launch, registered), 0, done);
 }
 
 // --- the CLAUDE.md note ---------------------------------------------------

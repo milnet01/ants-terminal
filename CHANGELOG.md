@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The welcome dialog connects the Ants MCP toolkit to Claude Code in the background, so the window stays usable while it works.** (ANTS-7387)
+
 - **Audit SARIF reports and saved findings over 32 MiB are refused instead of being read whole into memory.** (ANTS-7382)
 
 - **More than eight Kitty images shown at once are scaled once, not again on every frame.** (ANTS-7381)

@@ -11,6 +11,9 @@
 #include <QStringList>
 
 #include <cstdint>
+#include <functional>
+
+class QObject;
 
 namespace ants::claude_setup {
 
@@ -68,7 +71,10 @@ QStringList mcpLaunchCommand(const QString &appImage, const QString &appDir);
 QList<QStringList> mcpRegistrationCommands(const QStringList &launch,
                                            bool alreadyRegistered);
 Status  mcpStatus();
-Outcome registerMcp();
+// ANTS-7387 — runs those commands in turn without blocking: each is a
+// QProcess owned by `owner`, allowed 30 s. `done` gets the outcome once, on
+// the owner's thread; it is never called if `owner` is destroyed first.
+void registerMcp(QObject *owner, const std::function<void(const Outcome &)> &done);
 
 // The optional note in ~/.claude/CLAUDE.md, between its begin/end markers.
 QString defaultClaudeMdPath();

@@ -110,7 +110,7 @@ WelcomeDialog::WelcomeDialog(const QString &themeName, const Options &opts,
                           runNow(&cs::installStatusHooks)));
     rows.push_back(addRow(cv, claude, tr("Connect the Ants MCP toolkit to Claude Code"),
                           QStringLiteral("welcomeMcpButton"), &cs::mcpStatus,
-                          runNow(&cs::registerMcp)));
+                          runInBackground(&cs::registerMcp)));
     rows.push_back(addRow(cv, claude, tr("Git context on every prompt"),
                           QStringLiteral("welcomeGitContextButton"), &cs::gitContextStatus,
                           runNow(&cs::installGitContextHook)));
@@ -247,6 +247,18 @@ WelcomeDialog::RowAction WelcomeDialog::runNow(std::function<cs::Outcome()> acti
         const cs::Outcome o = action();
         row.refresh();
         if (!o.message.isEmpty()) row.state->setText(o.message);
+    };
+}
+
+WelcomeDialog::RowAction WelcomeDialog::runInBackground(
+    std::function<void(QObject *, const std::function<void(const cs::Outcome &)> &)> action) {
+    return [this, action = std::move(action)](const Row &row) {
+        row.button->setEnabled(false);
+        row.state->setText(tr("Working…"));
+        action(this, [row](const cs::Outcome &o) {
+            row.refresh();
+            if (!o.message.isEmpty()) row.state->setText(o.message);
+        });
     };
 }
 

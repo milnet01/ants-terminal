@@ -16,6 +16,7 @@
 //          preview is accepted, and equals the spec § 2.8 line.
 // INV-13 — window activation re-reads detection.
 // INV-14 — MainWindow::showWelcome binds openInstallTab to newTabForRemote.
+// INV-18 — the MCP row runs claude without blocking the dialog.
 //
 // Why this exists: a first-run dialog that shows on every launch (or never),
 // a modal one that drops clicks on KWin/Wayland, or a setup button that
@@ -41,11 +42,13 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QDialog>
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QLabel>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QScrollArea>
+#include <QThread>
 #include <QSizeGrip>
 
 ANTS_TEST_SCOPE();
@@ -666,6 +669,105 @@ TEST(WelcomeDialog, MainWindowOpensInstallTab) {
            QStringLiteral("showWelcome must set openInstallTab to call "
                           "newTabForRemote(QString(), command + \"\\n\"); no "
                           "such binding found"));
+
+    ASSERT_EQ(0, expect_finish());
+}
+
+// ---------------------------------------------------------------- INV-18 ----
+
+// ANTS-7387 — the MCP row runs claude without blocking the dialog: the click
+// returns at once, the button stays disabled until the commands finish, and
+// the remove-then-add pair still runs in order.
+TEST(WelcomeDialog, Ants7387McpRegistrationDoesNotBlock) {
+    expect_reset();
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    const QString bin = sb.path(QStringLiteral("bin"));
+    const QString log = sb.path(QStringLiteral("claude.log"));
+    const QString claude = bin + QStringLiteral("/claude");
+    ASSERT_TRUE(writeFile(claude, QStringLiteral("#!/bin/sh\necho \"$*\" >> '%1'\n"
+                                                 "sleep 1\nexit 0\n").arg(log).toUtf8()));
+    ASSERT_TRUE(QFile::setPermissions(claude, QFileDevice::ReadOwner |
+                                                  QFileDevice::WriteOwner |
+                                                  QFileDevice::ExeOwner));
+    ASSERT_TRUE(makeExecutable(bin + QStringLiteral("/ants-mcpd")));
+    sb.env.setEnv("PATH", (bin + QStringLiteral(":/usr/bin:/bin")).toUtf8());
+    // A registration of another command: the row runs remove, then add.
+    ASSERT_TRUE(writeFile(sb.home + QStringLiteral("/.claude.json"),
+                          R"({"mcpServers":{"ants":{"command":"/gone/ants-mcpd"}}})"));
+
+    WelcomeDialog::Options opts;
+    opts.detectClaude = [] { return true; };
+    opts.claudeMdPath = sb.home + QStringLiteral("/.claude/CLAUDE.md");
+    auto *dlg = new WelcomeDialog(QStringLiteral("Dark"), opts);
+    auto *button = dlg->findChild<QAbstractButton *>(QStringLiteral("welcomeMcpButton"));
+    ASSERT_NE(button, nullptr);
+    ASSERT_TRUE(button->isEnabled());
+
+    QElapsedTimer clickTime;
+    clickTime.start();
+    button->click();
+    const qint64 clickMs = clickTime.elapsed();
+    expect(clickMs < 1000, "INV18a/click-returns-at-once",
+           QStringLiteral("the click must return while claude runs (two runs of "
+                          "1 s each); it took %1 ms").arg(clickMs));
+    expect(!button->isEnabled(), "INV18b/button-disabled-while-running",
+           QStringLiteral("the button must be disabled until claude finishes"));
+
+    auto connectedLabel = [dlg] {
+        const auto labels = dlg->findChildren<QLabel *>();
+        for (QLabel *l : labels)
+            if (l->text().startsWith(QLatin1String("Connected."))) return true;
+        return false;
+    };
+    QElapsedTimer wait;
+    wait.start();
+    while (!connectedLabel() && wait.elapsed() < 15000) {
+        QApplication::processEvents();
+        QThread::msleep(20);
+    }
+    expect(connectedLabel(), "INV18c/result-shown",
+           QStringLiteral("no row label reads \"Connected.\" within 15 s"));
+    expect(button->isEnabled(), "INV18d/button-enabled-after",
+           QStringLiteral("the button must be enabled again once claude finishes"));
+    const QList<QByteArray> runs = readFile(log).trimmed().split('\n');
+    expect(runs.size() == 2 && runs.value(0).startsWith("mcp remove") &&
+               runs.value(1).startsWith("mcp add"),
+           "INV18e/remove-then-add",
+           QStringLiteral("expected claude run as \"mcp remove ...\" then "
+                          "\"mcp add ...\"; the log holds [%1]")
+               .arg(QString::fromUtf8(readFile(log)).trimmed()));
+    delete dlg;
+
+    // A failing claude: its stderr reaches the row, and the add never runs.
+    QFile::remove(log);
+    ASSERT_TRUE(writeFile(claude, QStringLiteral("#!/bin/sh\necho \"$*\" >> '%1'\n"
+                                                 "echo boom >&2\nexit 2\n").arg(log).toUtf8()));
+    dlg = new WelcomeDialog(QStringLiteral("Dark"), opts);
+    button = dlg->findChild<QAbstractButton *>(QStringLiteral("welcomeMcpButton"));
+    ASSERT_NE(button, nullptr);
+    button->click();
+    auto failedLabel = [dlg] {
+        const auto labels = dlg->findChildren<QLabel *>();
+        for (QLabel *l : labels)
+            if (l->text() == QLatin1String("`claude mcp remove --scope user ants` failed: boom"))
+                return true;
+        return false;
+    };
+    wait.restart();
+    while (!failedLabel() && wait.elapsed() < 15000) {
+        QApplication::processEvents();
+        QThread::msleep(20);
+    }
+    expect(failedLabel(), "INV18f/failure-shows-stderr",
+           QStringLiteral("a failing remove must show \"`claude mcp remove --scope "
+                          "user ants` failed: boom\" on the row"));
+    const QList<QByteArray> failedRuns = readFile(log).trimmed().split('\n');
+    expect(failedRuns.size() == 1 && failedRuns.first().startsWith("mcp remove"),
+           "INV18g/failure-stops-chain",
+           QStringLiteral("after a failed remove, add must not run; the log holds [%1]")
+               .arg(QString::fromUtf8(readFile(log)).trimmed()));
+    delete dlg;
 
     ASSERT_EQ(0, expect_finish());
 }

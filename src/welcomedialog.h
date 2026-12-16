@@ -70,6 +70,11 @@ private:
                                  RowAction onClick);
     // Runs `action` at once and shows its result in the row.
     static RowAction runNow(std::function<ants::claude_setup::Outcome()> action);
+    // ANTS-7387 — starts `action`, owned by this dialog, with the button
+    // disabled until it reports; the row shows the result then.
+    RowAction runInBackground(
+        std::function<void(QObject *, const std::function<void(const ants::claude_setup::Outcome &)> &)>
+            action);
     // Shows the exact change first; `action` runs only on accept (INV-9).
     RowAction runAfterPreview(std::function<QString()> preview,
                               std::function<ants::claude_setup::Outcome()> action);

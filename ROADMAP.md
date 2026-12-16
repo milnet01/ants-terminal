@@ -107944,7 +107944,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7387] **Run the claude mcp registration in claudesetup asynchronously instead of waiting up to 30 s each.**
+- ✅ [ANTS-7387] **Run the claude mcp registration in claudesetup asynchronously instead of waiting up to 30 s each.**
   Review type: Codebase.
   Area: claudesetup/welcome dialog; problem type: performance.
   Findings:
@@ -107953,6 +107953,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
     — fix: drive both runs with asynchronous QProcess signals
   How to prove: a test with a stub claude that sleeps shows the GUI event
   loop blocked for the sleep before the fix and running after.
+  Shipped 2026-12-16 (session 458): registerMcp chains the claude runs
+  through QProcess signals with a 30 s timer each; the welcome row
+  disables its button and shows "Working…" until they report. Test
+  WelcomeDialog.Ants7387McpRegistrationDoesNotBlock (INV-18): the click
+  took 2008 ms before, returns at once after.
   **Layman:** Clicking the register button in the welcome dialog can freeze the window for up to a minute while it waits on the claude command. Running it in the background keeps the window usable.
   Kind: perf.
   Source: full-review-2026-12-03.
