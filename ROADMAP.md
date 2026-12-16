@@ -106856,7 +106856,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7356] **Cut review and cold-eyes verb cost: walk each lane once, send gate log tails only on failure, trim hint prose.**
+- ✅ [ANTS-7356] **Cut review and cold-eyes verb cost: walk each lane once, send gate log tails only on failure, trim hint prose.**
   Review type: Codebase.
   Area: review and cold-eyes verbs (remotecontrol_review.cpp,
   remotecontrol_coldeyes.cpp); problem type: performance.
@@ -106878,6 +106878,21 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: timers/counters (directory walks per lane, reply bytes,
   manifest time) before and after; verify_changes still reports log_tail
   for failing gates.
+  Shipped 2026-12-16 (session 458).
+  - A-18-M1 done: indie_review_partition walks each lane once
+    (IndieReviewEngine::laneStats) for file_count, uncounted_files and
+    total_lines. This repo: 79 ms → 51 ms median, reply identical on the
+    same tree.
+  - A-18-M3 declined: write-code tells callers to read a passing gate's
+    output (did the runner finish, how many tests ran); log_tail is that
+    output, so a green gate keeps it.
+  - A-18-L2 declined on measurement: a derived partition's hint prose is
+    0.8 KB (sparse_partition_hint 536 B, outside_roots_hint 148 B,
+    derived_from 140 B), not 2-3 KB, and it is the fix instructions.
+  - A-18-I1 measured, not cached: cold_eyes_brief is 12-41 ms per lane here
+    and 0.53 s for the largest (contracts, 7 docs, 347 KB brief); it runs
+    once per lane per review, and a content-keyed cache would read the same
+    files to build its key.
   **Layman:** The review tools walk each folder several times and send long logs and hints even when everything passed. This makes them do less and say less.
   Kind: perf.
   Source: full-review-2026-12-03.

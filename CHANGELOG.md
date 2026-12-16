@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **indie_review_partition walks each lane once to count its files and lines.** (ANTS-7356)
+
 - **File and terminal reads over MCP re-read config.json only when it changes, and a workspace_search reply cut at max_results says to raise the cap instead of paging.** (ANTS-7355)
 
 - **spec_query mode:"gate_drift" answers in about 1.6 s instead of 10 s on a project with 180 gated specs, and session_orient starts one git process fewer.** (ANTS-7353)

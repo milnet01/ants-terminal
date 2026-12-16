@@ -386,8 +386,11 @@ bool underIgnoredDir(const QString &rel, const QSet<QString> &ignored) {
 // meaningful. `cap` bounds a pathological directory entry.
 // `anySuffix` drops the index's suffix gate: the question is then "which files
 // does this lane name", not "which can it count" (ANTS-5640).
+// ANTS-7356 — `indexable` (optional, with anySuffix) also receives the files
+// the suffix gate admits, so one walk answers both questions.
 void collectLaneFiles(const QString &projectPath, const Lane &lane,
-                      QSet<QString> *out, int cap, bool anySuffix = false) {
+                      QSet<QString> *out, int cap, bool anySuffix = false,
+                      QSet<QString> *indexable = nullptr) {
     const QString rootCanon = QFileInfo(projectPath).canonicalFilePath();
     if (rootCanon.isEmpty() || !out) return;
 
@@ -397,22 +400,27 @@ void collectLaneFiles(const QString &projectPath, const Lane &lane,
         if (!PathValidation::isInsideProject(projectPath, canon)) continue;
         const QFileInfo fi(canon);
         if (fi.isFile()) {
-            if ((anySuffix || CodebaseIndex::isIndexableFile(fi))
-                && !isGeneratedSource(fi.fileName()))
+            const bool admitted = CodebaseIndex::isIndexableFile(fi);
+            if ((anySuffix || admitted) && !isGeneratedSource(fi.fileName())) {
                 out->insert(canon);
+                if (indexable && admitted) indexable->insert(canon);
+            }
             continue;
         }
         if (!fi.isDir()) continue;
         PrunedWalk::walkFiles(canon, isPartitionNoiseDir, [&](const QString &f) {
             if (out->size() >= cap) return false;
             const QFileInfo ffi(f);
-            if (!anySuffix && !CodebaseIndex::isIndexableFile(ffi)) return true;
+            const bool admitted = CodebaseIndex::isIndexableFile(ffi);
+            if (!anySuffix && !admitted) return true;
             if (isGeneratedSource(ffi.fileName())) return true;
             const QString rel = f.startsWith(rootCanon + QLatin1Char('/'))
                                     ? f.mid(rootCanon.size() + 1) : QString();
             if (inNoiseDir(rel)) return true;
             const QString fcanon = QFileInfo(f).canonicalFilePath();
-            out->insert(fcanon.isEmpty() ? f : fcanon);
+            const QString key = fcanon.isEmpty() ? f : fcanon;
+            out->insert(key);
+            if (indexable && admitted) indexable->insert(key);
             return true;
         }, kMaxWalkEntries);
     }
@@ -580,14 +588,11 @@ int laneUncountedFiles(const QString &projectPath, const Lane &lane) {
     return qMax(0, all.size() - admitted.size());
 }
 
-// ANTS-4804 — see header.
-qint64 laneLineCount(const QString &projectPath, const Lane &lane,
-                     bool *capped) {
+namespace {
+
+// Newlines across `files`, read in sorted order up to kLaneLineScanCap bytes.
+qint64 lineCountOf(const QSet<QString> &files, bool *capped) {
     if (capped) *capped = false;
-
-    QSet<QString> files;
-    collectLaneFiles(projectPath, lane, &files, 5000);
-
     QStringList sorted(files.constBegin(), files.constEnd());
     sorted.sort();   // deterministic budget spend, so two runs agree
 
@@ -614,6 +619,29 @@ qint64 laneLineCount(const QString &projectPath, const Lane &lane,
         f.close();
     }
     return lines;
+}
+
+}  // namespace
+
+// ANTS-4804 — see header.
+qint64 laneLineCount(const QString &projectPath, const Lane &lane,
+                     bool *capped) {
+    QSet<QString> files;
+    collectLaneFiles(projectPath, lane, &files, 5000);
+    return lineCountOf(files, capped);
+}
+
+// ANTS-7356 — see header.
+LaneStats laneStats(const QString &projectPath, const Lane &lane) {
+    constexpr int kCountCap = 5000;
+    QSet<QString> all, admitted;
+    collectLaneFiles(projectPath, lane, &all, kCountCap, /*anySuffix=*/true,
+                     &admitted);
+    LaneStats s;
+    s.files     = int(admitted.size());
+    s.uncounted = int(all.size() - admitted.size());
+    s.lines     = lineCountOf(admitted, &s.linesCapped);
+    return s;
 }
 
 // ANTS-4786 — see header.

@@ -328,6 +328,22 @@ TEST(IndieReviewComputedPartition, Ants4816UncountedFilesAreReported) {
     hollow.sourcePaths = QStringList{QStringLiteral("hollow")};
     EXPECT_EQ(IndieReviewEngine::laneFileCount(root, hollow), 0);
     EXPECT_EQ(IndieReviewEngine::laneUncountedFiles(root, hollow), 0);
+
+    // ANTS-7356 — the partition verb's one walk gives the same three numbers,
+    // a lane naming a single file included.
+    IndieReviewEngine::Lane mixed;
+    mixed.sourcePaths = QStringList{QStringLiteral("packaging"),
+                                    QStringLiteral("src/a.py")};
+    for (const auto &l : {pkg, src, hollow, mixed}) {
+        const auto st = IndieReviewEngine::laneStats(root, l);
+        bool capped = true;
+        EXPECT_EQ(st.files, IndieReviewEngine::laneFileCount(root, l));
+        EXPECT_EQ(st.uncounted, IndieReviewEngine::laneUncountedFiles(root, l));
+        EXPECT_EQ(st.lines, IndieReviewEngine::laneLineCount(root, l, &capped));
+        EXPECT_EQ(st.linesCapped, capped);
+    }
+    EXPECT_EQ(IndieReviewEngine::laneStats(root, mixed).files, 1);
+    EXPECT_EQ(IndieReviewEngine::laneStats(root, mixed).uncounted, 3);
 }
 
 // ANTS-4811 — a project whose sources all sit under ONE directory gets a

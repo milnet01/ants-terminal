@@ -170,14 +170,17 @@ QJsonDocument RemoteControl::cmdIndieReviewPartition(const QJsonObject &req) {
         QJsonArray sps;
         for (const QString &sp : l.sourcePaths) sps.append(sp);
         o["sourcePaths"] = sps;
-        const int files = IndieReviewEngine::laneFileCount(root, l);
+        // ANTS-7356 — one walk gives all three numbers.
+        const IndieReviewEngine::LaneStats st =
+            IndieReviewEngine::laneStats(root, l);
+        const int files = st.files;
         o["file_count"] = files;
         // ANTS-4816 — a lane of packaging, YAML or an RPM spec counts 0,
         // because file_count admits only what the codebase index can outline.
         // 0 then reads exactly like an empty directory while being the input
         // too_coarse and total_lines both key on. Say how many files were
         // there and not counted, so the two are distinguishable.
-        const int uncounted = IndieReviewEngine::laneUncountedFiles(root, l);
+        const int uncounted = st.uncounted;
         if (uncounted > 0) {
             o["uncounted_files"] = uncounted;
             if (files == 0) {
@@ -185,10 +188,9 @@ QJsonDocument RemoteControl::cmdIndieReviewPartition(const QJsonObject &req) {
                 anyCountedNothing = true;
             }
         }
-        bool capped = false;
-        const qint64 lines = IndieReviewEngine::laneLineCount(root, l, &capped);
+        const qint64 lines = st.lines;
         o["total_lines"] = static_cast<double>(lines);
-        if (capped) {
+        if (st.linesCapped) {
             o["total_lines_capped"] = true;
             anyLineScanCapped = true;
         }

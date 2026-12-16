@@ -301,6 +301,17 @@ qint64 laneLineCount(const QString &projectPath, const Lane &lane,
 // ANTS-4805 and is a different gap.
 int laneUncountedFiles(const QString &projectPath, const Lane &lane);
 
+// ANTS-7356 — laneFileCount, laneUncountedFiles and laneLineCount from one
+// walk. Past 5000 files of any suffix the walk stops, so a lane that large
+// counts at most that many.
+struct LaneStats {
+    int    files       = 0;
+    int    uncounted   = 0;
+    qint64 lines       = 0;
+    bool   linesCapped = false;
+};
+LaneStats laneStats(const QString &projectPath, const Lane &lane);
+
 // A lane above this holds more than a briefed reviewer reads carefully, at any
 // file count. Set against measured practice rather than taste: this project's
 // own declared lanes are far below it, and the whole-application lanes that
