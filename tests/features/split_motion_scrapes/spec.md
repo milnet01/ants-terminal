@@ -15,6 +15,9 @@ although the commit cut nothing the test reads (ANTS-6423, ANTS-6424).
 - **INV-4 — an unclosed window is still named.** A window inside a callable
   whose bracket never closes is listed unevaluated by its head
   (`t.substr(`), not as an empty site (ANTS-6657).
+- **INV-5 — the test files are read in one git process.** The number of git
+  processes a run starts does not grow with the number of test files
+  (ANTS-7388).
 
 Test: `test_split_motion_scrapes.py` builds a throwaway git repository per
 case, commits a parent and a child, and runs the tool on the pair.

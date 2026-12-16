@@ -39,8 +39,19 @@ static std::string cut(const std::string &t) {
 '''
 
 
-def run_case(test_src: str, pre: str, post: str) -> subprocess.CompletedProcess:
+def run_case(test_src: str, pre: str, post: str, extra_tests: int = 0,
+             git_log: str | None = None) -> subprocess.CompletedProcess:
     repo = tempfile.mkdtemp(prefix="split-motion-")
+    tool_env = dict(os.environ)
+    if git_log:
+        # A git that logs each start, ahead of the real one on PATH.
+        shim = os.path.join(repo, ".shim")
+        os.makedirs(shim)
+        with open(os.path.join(shim, "git"), "w") as f:
+            f.write('#!/bin/sh\necho "$1" >> "%s"\nexec "%s" "$@"\n'
+                    % (git_log, shutil.which("git")))
+        os.chmod(os.path.join(shim, "git"), 0o755)
+        tool_env["PATH"] = shim + os.pathsep + os.environ.get("PATH", "")
     try:
         def git(*args):
             subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True,
@@ -51,6 +62,9 @@ def run_case(test_src: str, pre: str, post: str) -> subprocess.CompletedProcess:
         os.makedirs(os.path.join(repo, "tests"))
         with open(os.path.join(repo, "tests", "a_test.cpp"), "w") as f:
             f.write(test_src)
+        for i in range(extra_tests):
+            with open(os.path.join(repo, "tests", "other_%d_test.cpp" % i), "w") as f:
+                f.write("TEST(Other, N%d) {}\n" % i)
         for text in (pre, post):
             with open(os.path.join(repo, "src", "claudeintegration.cpp"), "w") as f:
                 f.write(text)
@@ -59,7 +73,7 @@ def run_case(test_src: str, pre: str, post: str) -> subprocess.CompletedProcess:
                 "commit", "-q", "-m", "c")
         proc = subprocess.run([sys.executable, TOOL, "--scrapes", "--pre", "HEAD~1",
                                "--post", "HEAD", "--stem", "claudeintegration"],
-                              cwd=repo, capture_output=True, text=True)
+                              cwd=repo, capture_output=True, text=True, env=tool_env)
         if proc.returncode not in (0, 1):
             print(proc.stdout, proc.stderr)
         return proc
@@ -94,6 +108,17 @@ def main() -> int:
     if "`t.substr(`" not in out:
         failures += 1
         print("FAIL INV-4 unclosed window: no `t.substr(` site in:\n" + out)
+    # INV-5: the git processes started do not grow with the test files read.
+    starts = []
+    for extra in (1, 21):
+        log = tempfile.mktemp(prefix="split-motion-git-")
+        run_case(OPEN_TEST, "a ANCHOR b\n", "a ANCHOR c\n", extra_tests=extra, git_log=log)
+        with open(log) as f:
+            starts.append(len(f.read().splitlines()))
+        os.remove(log)
+    if starts[0] != starts[1]:
+        failures += 1
+        print("FAIL INV-5 git starts: %d with 2 test files, %d with 22" % tuple(starts))
     return 1 if failures else 0
 
 

@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **tools/split-motion-check.py --scrapes reads every test file through one git process, so a run takes 1.5 s instead of 3.9 s on a claudeintegration split.** (ANTS-7388)
+
 - **The welcome dialog connects the Ants MCP toolkit to Claude Code in the background, so the window stays usable while it works.** (ANTS-7387)
 
 - **Audit SARIF reports and saved findings over 32 MiB are refused instead of being read whole into memory.** (ANTS-7382)

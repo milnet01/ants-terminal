@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7958 -->
+<!-- ants-roadmap-id-high-water: ANTS=7959 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -107962,7 +107962,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7388] **Speed up split-motion-check.py: patience-style line anchors, one git cat-file batch, bisect for skip ranges.**
+- ✅ [ANTS-7388] **Speed up split-motion-check.py: patience-style line anchors, one git cat-file batch, bisect for skip ranges.**
   Review type: Codebase.
   Area: tools/split-motion-check.py; problem type: performance.
   Findings:
@@ -107977,6 +107977,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: Time the script on a past large split commit before and
   after, with identical verdicts; a subprocess-count check for the git
   show calls.
+  Shipped 2026-12-16 (session 458): A-T2-L2 fixed. check_scrapes reads
+  every tests/*.cpp through one git cat-file --batch (show_all);
+  identical output on five past split commits; --scrapes 3.9 -> 1.5 s
+  (claudeintegration), 8.0 -> 5.7 s (mainwindow). Test INV-5 in
+  split_motion_scrapes: git starts 12 vs 32 before, equal after. L1
+  declined: motion mode takes 0.16-0.27 s, SequenceMatcher 0.06 s of it.
+  L3 declined: inside_skip does not appear in the profile. Filed
+  ANTS-7959 (pre-existing ruff B023).
   **Layman:** A helper script that checks code moves between files is slow on big commits. Smarter matching and fewer git calls make it finish sooner.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -108546,6 +108554,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** One more kind of audit report is read with no size limit; it should get one too.
   Kind: perf.
   Source: session-458-2026-12-16.
+
+- 📋 [ANTS-7959] **Bind holders into touches_class in split-motion-check.py so ruff B023 passes.**
+  ruff check tools/split-motion-check.py reports B023: touches_class, defined inside the loop in check_scrapes, reads the loop variable holders without binding it. Seen 2026-12-16 while working ANTS-7388; it predates that change. Fix: pass holders as a default argument or a parameter, then confirm the --scrapes output is unchanged on past split commits.
+  **Layman:** A lint check flags one helper in a developer script. Making the helper take its value explicitly clears the warning.
+  Kind: refactor.
+  Source: session-458.
 
 ### Tidy-up and duplicate code (2026-12-03 review)
 

@@ -92,6 +92,27 @@ def show(rev: str, path: str) -> bytes | None:
     return proc.stdout if proc.returncode == 0 else None
 
 
+def show_all(rev: str, paths: list[str]) -> dict[str, bytes]:
+    """Each path's bytes at rev, from one `git cat-file --batch`; a path absent
+    at rev is left out, as show() returns None for it."""
+    query = "".join("%s:%s\n" % (rev, p) for p in paths).encode()
+    proc = subprocess.run(["git", "cat-file", "--batch"], input=query, capture_output=True)
+    if proc.returncode != 0:
+        raise GitError("git cat-file --batch: %s"
+                       % proc.stderr.decode(errors="replace").strip())
+    out, at, blobs = proc.stdout, 0, {}
+    for path in paths:
+        end = out.index(b"\n", at)
+        header = out[at:end].split()   # "<oid> <type> <size>" or "<name> missing"
+        at = end + 1
+        if header[-1] == b"missing":
+            continue
+        size = int(header[2])
+        blobs[path] = out[at:at + size]
+        at += size + 1                 # the blob, then its newline
+    return blobs
+
+
 def as_text(data: bytes) -> str:
     return data.decode("utf-8", errors="surrogateescape")
 
@@ -1069,8 +1090,9 @@ def check_scrapes(pre: str, post: str, stem: str) -> int:
     changed_unedited: list[Site] = []
     unevaluated: list[tuple[Site, str]] = []
 
+    blobs = show_all(pre, paths)
     for path in paths:
-        src = as_text(show(pre, path) or b"")
+        src = as_text(blobs.get(path, b""))
         if not reader.search(src):
             continue
         readers += 1
