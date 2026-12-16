@@ -15,6 +15,7 @@ Contract: [`docs/specs/ANTS-5236-sockets-in-runtime-dir.md`](../../../docs/specs
 - **INV-8** — checked elsewhere: the existing `McpMasterToggle.INV2_StartupGate` and `McpOrientation_Inv14.MainWindowExportsSocket`, unmodified.
 - **INV-9** — `mainwindow.cpp` exports `ANTS_CLAUDE_HOOK_SOCKET` once, after `startHookServer(`. Case `Inv9HookSocketExported`.
 - **ANTS-6643** — among several candidates, `pickTerminalSocket` skips a socket nobody listens on, even one whose pid is live and whose file is newest. Case `Ants6643PickerSkipsASocketNobodyListensOn`.
+- **ANTS-7347** — when the picker's probe connected to the socket it picks, `mcpd::Forwarder` sends on that connection, so the terminal accepts one connection per forwarded call, not two. Case `Ants7347ForwarderConnectsOnce`.
 
 ## How it runs
 

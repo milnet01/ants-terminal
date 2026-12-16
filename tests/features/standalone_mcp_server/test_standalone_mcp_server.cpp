@@ -38,13 +38,17 @@
 #include <QSqlQuery>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <memory>
 #include <thread>
 #include <stdexcept>
 
+#include <cstring>
+
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #ifndef ANTS_TERMINAL_BIN
@@ -653,4 +657,61 @@ TEST(StandaloneMcpServer, Ants4845SlowTerminalIsATimeoutNotNoTerminal) {
     EXPECT_FALSE(env.value(QStringLiteral("hint")).toString()
                      .contains(QStringLiteral("start Ants Terminal")))
         << "a running terminal was told to be started: " << failure.toStdString();
+}
+
+// ANTS-7347 — a long reply reaches the forwarder over many reads, and each
+// read searched everything received so far for the newline. A server thread
+// writes an 8 MiB reply in 4 KiB pieces; it must arrive whole.
+TEST(StandaloneMcpServer, Ants7347LongReplyInPiecesIsRelayedWhole) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QByteArray path = QFile::encodeName(tmp.filePath(QStringLiteral("long.sock")));
+    sockaddr_un addr{};
+    ASSERT_LT(path.size(), static_cast<qsizetype>(sizeof(addr.sun_path)));
+    addr.sun_family = AF_UNIX;
+    std::memcpy(addr.sun_path, path.constData(), static_cast<size_t>(path.size()));
+    const int listener = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    ASSERT_GE(listener, 0);
+    ASSERT_EQ(::bind(listener, reinterpret_cast<const sockaddr *>(&addr), sizeof(addr)), 0);
+    ASSERT_EQ(::listen(listener, 1), 0);
+
+    const QByteArray expected = "{\"r\":\"" + QByteArray(8 * 1024 * 1024, 'x') + "\"}\n";
+    std::thread server([listener, &expected] {
+        const int c = ::accept(listener, nullptr, nullptr);
+        if (c < 0) return;
+        char ch = 0;
+        while (::read(c, &ch, 1) == 1 && ch != '\n') {}
+        for (qsizetype at = 0; at < expected.size();) {
+            const ssize_t n = ::write(c, expected.constData() + at,
+                                      static_cast<size_t>(std::min<qsizetype>(4096, expected.size() - at)));
+            if (n <= 0) break;
+            at += n;
+        }
+        ::close(c);
+    });
+
+    const QByteArray oldSocket = qgetenv("ANTS_MCP_SOCKET");
+    qputenv("ANTS_MCP_SOCKET", path);
+    mcpd::Forwarder forwarder;
+    forwarder.setTimeoutMs(30000);
+    QByteArray reply;
+    QString failure;
+    QEventLoop loop;
+    QElapsedTimer clock;
+    clock.start();
+    forwarder.forward(
+        R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tab_list"}})",
+        [&](const QByteArray &r) { reply = r; loop.quit(); },
+        [&](const QString &env) { failure = env; loop.quit(); });
+    if (reply.isEmpty() && failure.isEmpty()) loop.exec();
+    const qint64 ms = clock.elapsed();
+    if (oldSocket.isNull()) qunsetenv("ANTS_MCP_SOCKET");
+    else qputenv("ANTS_MCP_SOCKET", oldSocket);
+    server.join();
+    ::close(listener);
+
+    ASSERT_TRUE(failure.isEmpty()) << failure.toStdString();
+    EXPECT_EQ(reply.size(), expected.size());
+    EXPECT_TRUE(reply == expected) << "the relayed reply differs from what was sent";
+    RecordProperty("relay_ms", static_cast<int>(ms));
 }

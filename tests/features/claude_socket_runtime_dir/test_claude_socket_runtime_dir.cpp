@@ -46,6 +46,7 @@
 #include "claudeintegration.h"
 #include "claudesetup.h"
 #include "configpaths.h"
+#include "mcpdforwarder.h"
 #include "mcpdsocket.h"
 #include "secureio.h"
 
@@ -135,6 +136,34 @@ public:
 private:
     QLocalServer m_server;
     QByteArray   m_data;
+};
+
+// Listens on `path`, counts the connections it accepts, and answers each
+// request line with {"ok":true}.
+class Answerer {
+public:
+    bool listen(const QString &path) {
+        QLocalServer::removeServer(path);
+        QObject::connect(&m_server, &QLocalServer::newConnection, [this] {
+            while (QLocalSocket *c = m_server.nextPendingConnection()) {
+                ++connections;
+                QObject::connect(c, &QLocalSocket::readyRead, c, [this, c] {
+                    while (c->canReadLine()) {
+                        c->readLine();
+                        ++lines;
+                        c->write("{\"ok\":true}\n");
+                    }
+                });
+                QObject::connect(c, &QLocalSocket::disconnected, c,
+                                 &QObject::deleteLater);
+            }
+        });
+        return m_server.listen(path);
+    }
+    int connections = 0;
+    int lines = 0;
+private:
+    QLocalServer m_server;
 };
 
 bool haveTool(const char *name) {
@@ -251,6 +280,40 @@ TEST(ClaudeSocketRuntimeDir, Ants6643PickerSkipsASocketNobodyListensOn) {
     srv.close();
     QFile::remove(real);
     QFile::remove(stale);
+}
+
+// ANTS-7347 — with several candidates the picker connects to each to see
+// who listens, and the forwarder then connected to the winner again, so the
+// terminal accepted two connections per forwarded call. It now uses the one
+// the probe opened.
+TEST(ClaudeSocketRuntimeDir, Ants7347ForwarderConnectsOnce) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.ok());
+    sb.makeAntsDir(0700);
+    const QString older = sb.antsDir() + QStringLiteral("/mcp-") + QString::number(::getpid());
+    const QString newer = sb.antsDir() + QStringLiteral("/mcp-") + QString::number(::getppid());
+    Answerer olderSrv, newerSrv;
+    ASSERT_TRUE(olderSrv.listen(older));
+    ASSERT_TRUE(newerSrv.listen(newer));
+    const std::time_t hourAgo = std::time(nullptr) - 3600;
+    const struct timespec times[2] = {{hourAgo, 0}, {hourAgo, 0}};
+    ASSERT_EQ(::utimensat(AT_FDCWD, QFile::encodeName(older).constData(), times, 0), 0);
+
+    mcpd::Forwarder forwarder;
+    forwarder.setTimeoutMs(5000);
+    QByteArray reply;
+    QString failure;
+    forwarder.forward(
+        R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tab_list"}})",
+        [&](const QByteArray &r) { reply = r; },
+        [&](const QString &env) { failure = env; });
+    ASSERT_TRUE(waitUntil([&] { return !reply.isEmpty() || !failure.isEmpty(); }, 5000));
+    waitUntil([] { return false; }, 100);  // let a stray second connection land
+
+    EXPECT_EQ(reply, QByteArray("{\"ok\":true}\n")) << failure.toStdString();
+    EXPECT_EQ(newerSrv.connections, 1) << "the picked terminal accepted more than one connection";
+    EXPECT_EQ(newerSrv.lines, 1);
+    EXPECT_EQ(olderSrv.connections, 0);
 }
 
 // INV-5

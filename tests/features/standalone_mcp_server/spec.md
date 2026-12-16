@@ -23,6 +23,7 @@ invariant.
 | `OversizedStdinRefusalCarriesTheLeadingId` | — | An over-ceiling line opening with its `id` is refused under that id as soon as the ceiling trips, before its newline. The tail is skipped and the next request is answered. |
 | `RepliesInFlightAtStdinEofAreStillSent` | — | ANTS-5320: a forwarded `get_text` (to a stub terminal that answers only when the test pumps events) and a `tools/list` are sent, then stdin is closed. `ants-mcpd` exits, and both ids have a reply. |
 | `Ants7941RefusalNamesTheStartFolder` | — | ANTS-7941: started in a fixture directory, a `workflow_state` clear from another folder refuses `cwd_mismatch` naming the fixture as the folder the session started in, never a "focused tab"; `caller_cwd_info` for that folder answers `NoMatch` with a `note` saying `ants-mcpd` has no tab list. |
+| `Ants7347LongReplyInPiecesIsRelayedWhole` | — | ANTS-7347: a server thread writes an 8 MiB reply in 4 KiB pieces; `mcpd::Forwarder` relays it byte for byte. |
 | `Ants4845SlowTerminalIsATimeoutNotNoTerminal` | — | ANTS-4845: a `mcpd::Forwarder` with a 300 ms deadline, pointed at a socket that takes the request and never answers, refuses `code:"terminal_timeout"`, and its `hint` does not tell the caller to start Ants Terminal. |
 
 INV-4 lives in `tests/features/mcp_dispatch_forward_completeness/` and INV-7

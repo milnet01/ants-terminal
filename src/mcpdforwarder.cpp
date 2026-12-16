@@ -45,7 +45,8 @@ void Forwarder::forward(const QByteArray &requestLine, ReplyFn onReply,
                         FailFn onFail) {
     const uid_t me = ::getuid();
     QString why;
-    const QString path = pickTerminalSocket(me, &why);
+    const PickedSocket picked = pickTerminalSocketConnected(me, &why);
+    const QString &path = picked.path;
     if (path.isEmpty()) {
         onFail(noTerminalEnvelope(why));
         return;
@@ -62,7 +63,19 @@ void Forwarder::forward(const QByteArray &requestLine, ReplyFn onReply,
     st->onReply = std::move(onReply);
     st->onFail  = std::move(onFail);
 
-    auto *sock  = new QLocalSocket(this);
+    // ANTS-7347 — the picker's probe already connected: adopt that connection
+    // rather than make the terminal accept a second one. The socket owns the
+    // fd from here. A failed adopt leaves the socket unusable, and the fd is not
+    // closed here: one of Qt's failure paths has already closed it.
+    auto *sock = new QLocalSocket(this);
+    bool adopted = false;
+    if (picked.connectedFd >= 0) {
+        adopted = sock->setSocketDescriptor(picked.connectedFd);
+        if (!adopted) {
+            delete sock;
+            sock = new QLocalSocket(this);
+        }
+    }
     auto *timer = new QTimer(sock);
     timer->setSingleShot(true);
 
@@ -86,8 +99,7 @@ void Forwarder::forward(const QByteArray &requestLine, ReplyFn onReply,
         finish(false, st->sent ? terminalTimeoutEnvelope(detail)
                                : noTerminalEnvelope(detail));
     });
-    connect(sock, &QLocalSocket::connected, sock,
-            [sock, st, me, finish, path, requestLine] {
+    const auto onConnected = [sock, st, me, finish, path, requestLine] {
         // INV-11 — the second check, on the connected peer.
         if (!peerUidIs(static_cast<int>(sock->socketDescriptor()), me)) {
             finish(false, noTerminalEnvelope(
@@ -100,15 +112,18 @@ void Forwarder::forward(const QByteArray &requestLine, ReplyFn onReply,
         sock->write(out);
         sock->flush();
         st->sent = true;
-    });
+    };
+    connect(sock, &QLocalSocket::connected, sock, onConnected);
     connect(sock, &QLocalSocket::readyRead, sock, [sock, st, finish] {
+        // ANTS-7347 — the first '\n' ends the call, so bytes already held have none.
+        const qsizetype scanned = st->buf.size();
         st->buf += sock->readAll();
         if (st->buf.size() > kMaxReplyBytes) {
             finish(false, noTerminalEnvelope(QStringLiteral("reply exceeded %1 MiB").arg(kMaxReplyBytes / (1024 * 1024))));
             return;
         }
         // ANTS-1769 — '\n' ends a reply; compact JSON carries no raw newline.
-        const qsizetype nl = st->buf.indexOf('\n');
+        const qsizetype nl = st->buf.indexOf('\n', scanned);
         if (nl >= 0) {
             st->buf.truncate(nl + 1);
             finish(true, {});
@@ -133,7 +148,8 @@ void Forwarder::forward(const QByteArray &requestLine, ReplyFn onReply,
     });
 
     timer->start(m_timeoutMs);
-    sock->connectToServer(path);
+    if (adopted) onConnected();  // Qt emits no connected for an adopted fd
+    else sock->connectToServer(path);
 }
 
 }  // namespace mcpd

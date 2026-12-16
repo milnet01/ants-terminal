@@ -44,3 +44,4 @@ no terminal relaunch. Code: `src/mcpdversion.h`.
 | `Inv6ListsARunningCopy` | INV-6 | Start the built `ants-mcpd` as a child; find its pid, its version, and this test's pid among its parents. |
 | `Inv7ReplacedCopyKeepsItsVersion` | INV-7 | Start a temp copy, then overwrite that file; the copy is `replaced` and still reports `versionLine()`. |
 | `Inv8IsStale` | INV-8 | The four shapes, built by hand. |
+| `Ants7347VersionQueriesRunSideBySide` | — | ANTS-7347: `queryVersions` on four launches that each take 1 s answers all four, in order, in under 3 s; an empty launch keeps its place. |

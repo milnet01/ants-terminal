@@ -45,7 +45,9 @@ long socketPid(const QString &path) {
 // terminal's socket look live, so the picker asks the socket itself.
 // Non-blocking: a full backlog (EAGAIN) still means a listener is there. A
 // path that cannot be probed counts as listening, as it did before the probe.
-bool listenerAt(const QString &path) {
+// A probe that connected hands its fd to `*connectedFd` (ANTS-7347), over
+// whatever it held: the picker stops at the first probe that answers.
+bool listenerAt(const QString &path, int *connectedFd) {
     const QByteArray p = QFile::encodeName(path);
     sockaddr_un addr{};
     if (p.size() >= static_cast<qsizetype>(sizeof(addr.sun_path))) return true;
@@ -53,8 +55,11 @@ bool listenerAt(const QString &path) {
     if (fd < 0) return true;
     addr.sun_family = AF_UNIX;
     std::memcpy(addr.sun_path, p.constData(), static_cast<size_t>(p.size()));
-    const bool up = ::connect(fd, reinterpret_cast<const sockaddr *>(&addr), sizeof(addr)) == 0
-                    || errno == EAGAIN || errno == EINPROGRESS;
+    if (::connect(fd, reinterpret_cast<const sockaddr *>(&addr), sizeof(addr)) == 0) {
+        *connectedFd = fd;
+        return true;
+    }
+    const bool up = errno == EAGAIN || errno == EINPROGRESS;
     ::close(fd);
     return up;
 }
@@ -91,6 +96,12 @@ bool peerUidIs(int fd, uid_t expectedUid, QString *whyNot) {
 }
 
 QString pickTerminalSocket(uid_t expectedUid, QString *whyNot) {
+    const PickedSocket picked = pickTerminalSocketConnected(expectedUid, whyNot);
+    if (picked.connectedFd >= 0) ::close(picked.connectedFd);
+    return picked.path;
+}
+
+PickedSocket pickTerminalSocketConnected(uid_t expectedUid, QString *whyNot) {
     const QByteArray override = qgetenv("ANTS_MCP_SOCKET");
     if (!override.isEmpty()) {
         QString path = QString::fromLocal8Bit(override);
@@ -102,7 +113,7 @@ QString pickTerminalSocket(uid_t expectedUid, QString *whyNot) {
             if (whyNot) *whyNot = QStringLiteral("ANTS_MCP_SOCKET names %1, which is not a socket owned by uid %2 (uid check)").arg(path).arg(expectedUid);
             return {};
         }
-        return path;
+        return {path};
     }
     struct Candidate { QString path; int live; qint64 mtime; };
     std::vector<Candidate> ranked;
@@ -121,13 +132,15 @@ QString pickTerminalSocket(uid_t expectedUid, QString *whyNot) {
     std::stable_sort(ranked.begin(), ranked.end(), [](const Candidate &x, const Candidate &y) {
         return x.live != y.live ? x.live > y.live : x.mtime > y.mtime;
     });
-    QString best = ranked.empty() ? QString() : ranked.front().path;
+    PickedSocket best;
+    if (!ranked.empty()) best.path = ranked.front().path;
     if (ranked.size() > 1) {
-        const auto up = std::find_if(ranked.begin(), ranked.end(),
-                                     [](const Candidate &c) { return listenerAt(c.path); });
-        if (up != ranked.end()) best = up->path;
+        const auto up = std::find_if(ranked.begin(), ranked.end(), [&best](const Candidate &c) {
+            return listenerAt(c.path, &best.connectedFd);
+        });
+        if (up != ranked.end()) best.path = up->path;
     }
-    if (best.isEmpty() && whyNot) {
+    if (best.path.isEmpty() && whyNot) {
         *whyNot = foreign > 0
             ? QStringLiteral("no terminal socket owned by uid %1; %2 owned by another uid skipped (uid check)").arg(expectedUid).arg(foreign)
             : QStringLiteral("no mcp-* socket in %1").arg(ConfigPaths::antsRuntimeDir());

@@ -14,7 +14,11 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QDeadlineTimer>
 #include <QStandardPaths>
+
+#include <memory>
+#include <vector>
 
 #include <unistd.h>
 
@@ -77,18 +81,34 @@ QString queryVersion(const QString &binary, int timeoutMs) {
 // ANTS-5558 — the args go before `--version`, so an AppImage registration is
 // asked `$APPIMAGE --mcpd --version` rather than starting the terminal.
 QString queryVersion(const Launch &launch, int timeoutMs) {
-    if (launch.program.isEmpty()) return {};
-    QProcess p;
-    p.setStandardInputFile(QProcess::nullDevice());
-    p.start(launch.program, launch.args + QStringList{QStringLiteral("--version")});
-    if (!p.waitForFinished(timeoutMs)) {
-        p.kill();
-        p.waitForFinished(1000);
-        return {};
+    return queryVersions({launch}, timeoutMs).value(0);
+}
+
+QStringList queryVersions(const QList<Launch> &launches, int timeoutMs) {
+    std::vector<std::unique_ptr<QProcess>> procs;
+    for (const Launch &launch : launches) {
+        auto p = std::make_unique<QProcess>();
+        if (!launch.program.isEmpty()) {
+            p->setStandardInputFile(QProcess::nullDevice());
+            p->start(launch.program, launch.args + QStringList{QStringLiteral("--version")});
+        }
+        procs.push_back(std::move(p));
     }
-    if (p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) return {};
-    const QString out = QString::fromUtf8(p.readAllStandardOutput());
-    return out.section(QLatin1Char('\n'), 0, 0).trimmed();
+    const QDeadlineTimer deadline(timeoutMs);
+    QStringList out;
+    for (const auto &p : procs) {
+        if (!p->waitForFinished(static_cast<int>(deadline.remainingTime()))) {
+            p->kill();
+            p->waitForFinished(1000);
+            out.append(QString());
+            continue;
+        }
+        const bool ok = p->exitStatus() == QProcess::NormalExit && p->exitCode() == 0;
+        out.append(ok ? QString::fromUtf8(p->readAllStandardOutput())
+                            .section(QLatin1Char('\n'), 0, 0).trimmed()
+                      : QString());
+    }
+    return out;
 }
 
 QList<RunningCopy> runningCopies(int timeoutMs) {
@@ -96,6 +116,7 @@ QList<RunningCopy> runningCopies(int timeoutMs) {
     // processes are ever read.
     static const QString kDeleted = QStringLiteral(" (deleted)");
     QList<RunningCopy> out;
+    QList<Launch> exes;
     const QDir proc(QStringLiteral("/proc"));
     for (const QString &entry : proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         bool ok = false;
@@ -120,10 +141,12 @@ QList<RunningCopy> runningCopies(int timeoutMs) {
         if (base != QLatin1String("ants-mcpd")
             && !base.startsWith(QLatin1String(".ants-mcpd.")))
             continue;
-        copy.version = queryVersion(exePath, timeoutMs);
+        exes.append(Launch{exePath, {}});
         copy.ancestors = ancestorsOf(pid);
         out.append(copy);
     }
+    const QStringList versions = queryVersions(exes, timeoutMs);
+    for (qsizetype i = 0; i < out.size(); ++i) out[i].version = versions.at(i);
     return out;
 }
 

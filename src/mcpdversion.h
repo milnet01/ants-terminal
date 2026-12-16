@@ -47,6 +47,10 @@ Launch locateLaunch(const QString &claudeJsonPath, const QString &appDir);
 // `<program> <args...> --version`, first stdout line, as the overload below.
 QString queryVersion(const Launch &launch, int timeoutMs);
 
+// ANTS-7347 — queryVersion for each launch, in the same order, all started at
+// once: N slow binaries take about `timeoutMs` together, not N times it.
+QStringList queryVersions(const QList<Launch> &launches, int timeoutMs);
+
 // How many per-project `projects.<dir>.mcpServers.ants` registrations
 // `claudeJsonPath` holds; each wins over the user one in its project.
 int projectRegistrationCount(const QString &claudeJsonPath);

@@ -106353,7 +106353,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7347] **Cut ants-mcpd startup and forwarding cost: transcript hint reads, socket probing, reply rescans and serial version queries.**
+- ✅ [ANTS-7347] **Cut ants-mcpd startup and forwarding cost: transcript hint reads, socket probing, reply rescans and serial version queries.**
   Review type: Codebase.
   Area: ants-mcpd (mcploadhint, mcpdsocket, mcpdforwarder, mcpdversion);
   problem type: performance.
@@ -106376,6 +106376,22 @@ keeps the reviewer's remedy, which is a claim to check before building.
   and after; a counter of lstat/kill calls per forwarded call; a 10 MiB
   reply fed in small chunks counts indexOf bytes scanned; N fake mcpds
   time the version sweep.
+  Shipped 2026-12-16.
+  - A-14-M3: the forwarder searches only the newly read bytes for the
+    reply's newline. An 8 MiB reply sent in 4 KiB writes: median 31 ms
+    before, 10 ms after (5 runs each).
+  - A-14-M1: the forwarder adopts the connection the picker's probe
+    opened, so with several sockets the terminal accepts one connection
+    per call, not two (Ants7347ForwarderConnectsOnce: 2 before, 1 after).
+    The listing, lstat and kill(0) per candidate are unchanged.
+    mcpdtrustclient still probes and then connects again; it runs only
+    on a verify_changes trust prompt.
+  - A-14-M4: queryVersions starts every --version at once. Four 1 s
+    queries: 4.0 s before, about 1 s after.
+  - A-12a-L3: no change, by measurement. 91 of 190 local transcripts
+    hold select: queries, and loads run all session long: a 1 MiB cap
+    keeps 580 of 859 names, the 4 MiB cap keeps 852. The whole scan
+    costs about 6 ms with a warm cache.
   **Layman:** The small helper process that connects Claude to the terminal does extra file reading and process launching before it answers. Doing less per call makes startup and each request quicker.
   Kind: perf.
   Source: full-review-2026-12-03.

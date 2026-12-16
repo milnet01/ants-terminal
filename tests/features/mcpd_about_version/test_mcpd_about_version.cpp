@@ -8,6 +8,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
@@ -226,6 +227,22 @@ TEST(McpdAboutVersion, Inv5QueryVersion) {
     ASSERT_TRUE(tmp.isValid());
     EXPECT_TRUE(mcpd::queryVersion(tmp.filePath(QStringLiteral("absent")), 2000)
                     .isEmpty());
+}
+
+// ANTS-7347 — About asks every running copy for its version. Asked one after
+// another, N slow copies cost N times the wait.
+TEST(McpdAboutVersion, Ants7347VersionQueriesRunSideBySide) {
+    const mcpd::Launch slow{QStringLiteral("/bin/sh"),
+                            {QStringLiteral("-c"), QStringLiteral("sleep 1; echo v"), QStringLiteral("sh")}};
+    QElapsedTimer clock;
+    clock.start();
+    const QStringList got = mcpd::queryVersions({slow, slow, slow, slow}, 10000);
+    const qint64 ms = clock.elapsed();
+    EXPECT_EQ(got, QStringList(4, QStringLiteral("v")));
+    EXPECT_LT(ms, 3000) << "four 1 s queries took " << ms << " ms: they ran one after another";
+    EXPECT_EQ(mcpd::queryVersions({mcpd::Launch{}, slow}, 10000),
+              (QStringList{QString(), QStringLiteral("v")}))
+        << "an empty launch keeps its place in the order";
 }
 
 // ANTS-6329 — a compile definition would change every compile command, so a

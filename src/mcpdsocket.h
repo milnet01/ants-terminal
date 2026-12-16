@@ -19,6 +19,15 @@ namespace mcpd {
 // `whyNot` (optional) receives the reason when empty.
 QString pickTerminalSocket(uid_t expectedUid, QString *whyNot = nullptr);
 
+// ANTS-7347 — the pick above, plus the connection its listener probe opened
+// to that socket (-1 when none did), so a caller adopts it rather than
+// connecting a second time. The caller owns `connectedFd`.
+struct PickedSocket {
+    QString path;
+    int connectedFd = -1;
+};
+PickedSocket pickTerminalSocketConnected(uid_t expectedUid, QString *whyNot = nullptr);
+
 // INV-11 — the socket file at `path` is a socket owned by `expectedUid`.
 bool socketOwnedBy(const QString &path, uid_t expectedUid);
 

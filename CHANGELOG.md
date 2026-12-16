@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **ants-mcpd reaches the terminal over one connection per call, relays long replies faster, and Help → About asks every running ants-mcpd for its version at once** (ANTS-7347)
+
 - **The status bar no longer re-applies unchanged styles, and the tokens-saved pill reads other sessions' token files when they change, or at most every 5 seconds, instead of on every update.** (ANTS-7346)
 
 - **The background tasks dialog re-reads a task's output only when the file has changed, and long prompts and completion results are parsed with less work.** (ANTS-7345)
