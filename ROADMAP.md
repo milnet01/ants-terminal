@@ -108008,6 +108008,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   its own before/after timing.
   Considered review 2026-12-16 (user asked): moved to planned — each
   finding says measure first; a timer per slot needs nothing else.
+  2026-12-16 (session 458) measured with a scratch harness: a real
+  MainWindow, offscreen, isolated HOME/XDG dirs, a tab in this repo,
+  QApplication::notify timing the status timer's event. Whole tick (all
+  ~14 slots plus the git status spawn): median 2.65 ms, max 2.92 ms over
+  12 ticks, with no Claude session. So M2 and L1 show nothing to fix in
+  that case. A faked session (a binary named claude plus a copied 75 MB
+  transcript) was not detected (every Claude chip hidden), so the
+  Claude-session cost, where the chips read transcripts, and A-05-I1
+  (setTabLabel rate) are still unmeasured; they need a live session. L2:
+  the restyle runs only when an auto-profile rule switches theme, not
+  per tick. Per-slot invokeMethod timing failed: the slots are plain
+  methods. Deferred behind ANTS-7396.
   **Layman:** A timer on the main window runs about a dozen small jobs every two seconds. We first need to measure which of them ever make typing feel slow, then fix only those.
   Kind: perf.
   Source: full-review-2026-12-03.
