@@ -107851,7 +107851,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7383] **Split only the head of each source for format detection and avoid copying the whole plan in roadmapmigrate.**
+- 🚫 [ANTS-7383] **Split only the head of each source for format detection and avoid copying the whole plan in roadmapmigrate.**
   Review type: Codebase.
   Area: roadmap migrate (src/roadmapmigrate.cpp,
   src/roadmapmigrateload.cpp); problem type: performance.
@@ -107868,6 +107868,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
     lifetime of disc not checked
   How to prove: A timer/allocation count on migrating a large roadmap
   before and after; migrate tests stay green.
+  Dropped 2026-12-16 (session 458) on measurement. roadmap_migrate runs once per project.
+  - A-09b-L1: splitting this repo's 10 MB ROADMAP.md (146,253 lines) takes 5-15 ms; the extra split for format detection costs that once per migration.
+  - A-09b-L2: the finding itself notes Qt's implicitly shared strings keep the source text from being duplicated; the copy is of item records for one transaction of a one-time verb.
   **Layman:** Migration reads and copies more text than it needs. Trimming that cuts time and memory a little.
   Kind: perf.
   Source: full-review-2026-12-03.
