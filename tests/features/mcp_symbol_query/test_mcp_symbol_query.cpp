@@ -1964,6 +1964,52 @@ TEST(McpSymbolQuery, Ants7016IncludeBodyBlanksSecrets) {
     EXPECT_TRUE(cbody.contains(QStringLiteral("[REDACTED:"))) << cbody.toStdString();
 }
 
+// ANTS-7368 — a local row is left out, and counted, when a definition names
+// the symbol; include_locals keeps it; a name that is only ever a local still
+// reports its locals.
+TEST(McpSymbolQuery, Ants7368LocalsOmittedWhenADefinitionExists) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    writeFile(root, QStringLiteral("src/home.cpp"),
+              "int widgetCount() { return 3; }\n"
+              "void useIt() {\n"
+              "    int onlyLocal = widgetCount();\n"
+              "    (void)onlyLocal;\n"
+              "}\n");
+    writeFile(root, QStringLiteral("src/user.cpp"),
+              "void other() {\n"
+              "    int widgetCount = 4;\n"
+              "    (void)widgetCount;\n"
+              "}\n");
+    RemoteControl rc(nullptr);
+    const auto kinds = [](const QJsonObject &o) {
+        QStringList k;
+        for (const QJsonValue &v : o.value("definitions").toArray())
+            k << v.toObject().value("kind").toString();
+        return k;
+    };
+
+    QJsonObject req{{"caller_cwd", root}, {"symbol", QStringLiteral("widgetCount")}};
+    const QJsonObject lean = rc.cmdFindDefinition(req).object();
+    ASSERT_TRUE(lean.value("ok").toBool());
+    EXPECT_EQ(kinds(lean), QStringList{QStringLiteral("definition")})
+        << QJsonDocument(lean).toJson().toStdString();
+    EXPECT_EQ(lean.value("locals_omitted").toInt(), 1);
+    EXPECT_EQ(lean.value("definitions_count").toInt(), 2) << "the total still counts the local";
+
+    req["include_locals"] = true;
+    const QJsonObject all = rc.cmdFindDefinition(req).object();
+    EXPECT_EQ(kinds(all), (QStringList{QStringLiteral("definition"), QStringLiteral("local")}));
+    EXPECT_FALSE(all.contains("locals_omitted"));
+
+    const QJsonObject local = rc.cmdFindDefinition(
+        QJsonObject{{"caller_cwd", root}, {"symbol", QStringLiteral("onlyLocal")}}).object();
+    EXPECT_EQ(kinds(local), QStringList{QStringLiteral("local")})
+        << "a name that is only a local keeps its rows";
+    EXPECT_FALSE(local.contains("locals_omitted"));
+}
+
 // ANTS-7156 — find_definition's and find_caller's descriptions name every
 // language family their `lang` enum offers, on the wire and in tool_info.
 // The families are read from the wire schema, so a family added to the enum

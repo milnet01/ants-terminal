@@ -31,7 +31,7 @@ What is missing today:
 | `symbol` | string | The name to trace. Either a bare name matching `^[A-Za-z_][A-Za-z0-9_]{0,127}$` (the `SymbolQuery` boundary), or up to four such segments joined by `::` or `.`. The last segment is the name. The others must equal the definition's innermost enclosing scopes, in order, so `Foo::bar` matches `ns::Foo::bar` and `ns::bar` does not. The scopes narrow `definitions` only; every other section matches the last segment. |
 | `path` | string | A project-relative or absolute path to any file. Selects path mode (§ 2.7). |
 | `lang` | string, optional | Restrict parsing to one language id from § 2.3. |
-| `include` | array, optional | A subset of `definitions`, `callers`, `callees`, `references`, `tests`, `docs`, `spec_invariants`, `roadmap_items`. Default: all that the current ship supports. |
+| `include` | array, optional | A subset of `definitions`, `callers`, `callees`, `references`, `tests`, `docs`, `spec_invariants`, `roadmap_items`. Default for a `symbol`: `definitions`, `callers`, `references` and `tests` (ANTS-7368). Default for a `path`: all that the current ship supports. |
 | `depth` | integer 1–3, optional | Caller and callee depth. Default 1. |
 | `max_bytes` | integer, optional | The standard response cap, default 512 KiB, clamped to the read family's 4 MiB ceiling. |
 | `offset` | integer, optional | Row cursor from a previous reply's `next_offset`. |
@@ -94,6 +94,7 @@ The values in that example are illustrative, not measured. Rules on the shape:
 
   Markdown files are not `references`; they go to `docs[]` (§ 2.7).
 - **`counts`** carries `{total, returned}` for every section, so a capped reply says how much it left out.
+- **`not_included[]`** names the sections a `symbol` call without `include` left out: `docs`, `spec_invariants` and `roadmap_items`. It is absent when `include` is given, and on a `path` call.
 - **`not_covered[]`** names what the answer could not see: `no_grammar` (a language with files present but no grammar), `file_too_large` (two or more under one top-level directory fold to one `{dir, files}` row, ANTS-5799), `parse_timeout`, `parse_error` (a file holding a match whose parse has errors: callers may be missing, and a `name(` there that reads as a string is marked `possible_call`, ANTS-6342), `ambiguous_basename` (§ 2.7), `source_unreadable` (§ 4), and `limits` (a fixed sentence per language from its query file, such as "calls through function pointers and Qt signal connections are not followed", given only for a language with a file naming the symbol, ANTS-5799).
 - **`scanned`** is the "a zero says what it looked at" block (`docs/standards/mcp-tools.md` step 5a).
 
@@ -228,6 +229,7 @@ Fixtures live in `tests/features/trace/fixture/`, a small project with one file 
 - **INV-27** — One compiled query is kept per language. An edited query file's text replaces it, and the replaced query is freed once no caller still holds it (ANTS-6504).. *Test:* `tests/features/trace/` writes a user `python.scm`, holds the compiled query `trace::queryFor` returns, writes a different text, and expects the held query to stay alive while held and to be freed once released, observed through a `std::weak_ptr`. *Breaks when:* compiled queries are kept per text for the process's life, or a replaced query is freed while a caller holds it..
 - **INV-28** — A walked file is read at most one byte past the 2 MiB limit, so a file that grew after the walk measured it is reported `file_too_large`, never read whole (ANTS-6505).. *Test:* `tests/features/trace/` reads `serve`'s body from `src/trace/trace.cpp` and expects no `f.readAll()` and a `f.read(kMaxFileBytes + 1` call. Structural, since no test can grow a file between the walk and the read. *Breaks when:* the read is unbounded..
 - **INV-29** — A `max_bytes` above 4 MiB is clamped to 4 MiB (ANTS-6628). *Test:* `tests/features/trace/` writes `many.txt` naming `zq` on 70,000 lines, more than 4 MiB of rows, calls with a 64 MiB `max_bytes`, and expects a truncated reply of at most 4 MiB. *Breaks when:* `max_bytes` has no ceiling.
+- **INV-30** — A `symbol` call without `include` returns `definitions`, `callers`, `references` and `tests`, leaves out `docs`, `spec_invariants` and `roadmap_items`, and names them in `not_included`; a `path` call returns every section (ANTS-7368). *Test:* `tests/features/trace/` traces `docProbe` with no `include`, expecting the four sections, none of the three and `not_included` naming them, then traces the path `docs/guide.md`, expecting `docs` and no `not_included`. *Breaks when:* the default goes back to every section, or a path call loses its docs.
 
 ## 4. Failure modes
 
@@ -264,6 +266,7 @@ Feature test: `tests/features/trace/`, label `features`, its bundle taken from `
 - INV-27: one case, calling `trace::queryFor` directly.
 - INV-28: a source read of `serve`, as the case says.
 - INV-29: one case, calling `trace::serve` directly.
+- INV-30: one case, calling `trace::serve` directly.
 - INV-13: builds two `ClaudeIntegration` pipelines and compares their `tools/list` replies.
 - INV-14: the query re-read case, with `XDG_DATA_HOME` set for the test process.
 - INV-17: the `nm` and `ldd` commands, run by the bundle against the built `ants-mcpd`.
@@ -305,7 +308,7 @@ The fixture's `.dart` file is never parsed; it exists to be reported.
 | INV-1 to INV-16, INV-18 | `tests/features/trace/` |
 | INV-17 | **Partial:** `tests/features/trace/` (the `nm` and `ldd` checks) catches a shared link; nothing catches a `dlopen` of a system grammar |
 | INV-21 | `tests/features/trace/` |
-| INV-22, INV-23, INV-24, INV-25, INV-26, INV-27, INV-28, INV-29 | `tests/features/trace/` |
+| INV-22, INV-23, INV-24, INV-25, INV-26, INV-27, INV-28, INV-29, INV-30 | `tests/features/trace/` |
 | INV-19, INV-20 | `tests/features/trace/`, from ship 2 |
 | § 2.3 grammar pins match the vendored files | **nothing** — `tools/vendor-grammars.sh` checks hashes only when it runs; deferred; not yet queued |
 | § 2.8 preamble stays within 500 bytes | ANTS-1252 INV-3's test |

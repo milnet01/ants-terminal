@@ -107358,7 +107358,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7368] **Shrink default reply payloads of find_definition, trace, comment_claims, source_scrapes and function_sizes.**
+- ✅ [ANTS-7368] **Shrink default reply payloads of find_definition, trace, comment_claims, source_scrapes and function_sizes.**
   Review type: Codebase.
   Area: analysis verbs reply shapes (symbolquery, trace, commentclaims,
   sourcescrapes, functionsizes, fileoutline); problem type: performance
@@ -107387,6 +107387,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   fixture (e.g. a common symbol with many locals) shows the reply shrinks;
   a feature test asserts the dropped fields are absent by default and
   present when asked.
+  Shipped 2026-12-16 (session 458).
+  - A-24b-M6 done: a symbol trace without include returns definitions, callers, references and tests; docs, spec_invariants and roadmap_items are opt-in and named in not_included. references stays in the default: the write-code skill relies on trace for definition, callers and references in one call. A path trace keeps every section (the docs naming a file are its point). trace partition: 180 KB → 86 KB, code sections identical. Spec ANTS-5734 § 2.1, § 2.2, INV-30.
+  - A-24a-M5 done: find_definition leaves local rows out, counted in locals_omitted, when a definition or declaration names the symbol; include_locals keeps them. Locals were 35 of 50 rows for lines and 41 of 50 for root.
+  - A-24a-L6 done: file_outline signatures drop the line's indentation (154 of 200 in remotecontrol.h were indented).
+  - A-24b-M7 declined: the write-code skill reads comment_claims candidates; a per-file call is about 2.7 KB, and a whole-repo call already spills.
+  - A-24b-L3 and A-24b-L4 declined: reply-shape changes worth under 2 KB per call (depth and caller.file are about 2 KB of 16.5 KB of callers; source_scrapes' not_covered is about 600 B).
   **Layman:** Several tools send back far more text than the caller asked for, such as repeated sentences and every local variable. Trimming it saves tokens and time on every call.
   Kind: perf.
   Source: full-review-2026-12-03.

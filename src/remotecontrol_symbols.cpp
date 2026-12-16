@@ -10,6 +10,8 @@
 #include <QHash>
 #include <QRegularExpression>
 
+#include <algorithm>
+
 using namespace rcdetail;  // ANTS-3833
 
 // ----- ANTS-1303 — find_definition / find_caller symbol queries -----
@@ -134,8 +136,22 @@ QJsonDocument RemoteControl::cmdFindDefinition(const QJsonObject &req) {
     const bool includeBody =
         req.value(QStringLiteral("include_body")).toBool();
     const bool redact = includeBody && rcRedactSecrets();  // ANTS-7016
+    // ANTS-7368 — a local is a name inside a function, never the symbol's
+    // home; for a common name locals filled most of the rows. They are left
+    // out, and counted, when anything else names the symbol, unless asked for.
+    const auto isLocal = [](const SymbolQuery::DefMatch &d) {
+        return d.kind == QLatin1String("local");
+    };
+    const bool dropLocals =
+        !req.value(QStringLiteral("include_locals")).toBool()
+        && !std::all_of(res.definitions.cbegin(), res.definitions.cend(), isLocal);
+    int localsOmitted = 0;
     QJsonArray defs;
     for (const SymbolQuery::DefMatch &d : res.definitions) {
+        if (dropLocals && isLocal(d)) {
+            ++localsOmitted;
+            continue;
+        }
         QJsonObject dj = defMatchToJson(d);
         if (includeBody) sqAttachBody(dj, root, symbol, redact);
         defs.append(dj);
@@ -147,6 +163,7 @@ QJsonDocument RemoteControl::cmdFindDefinition(const QJsonObject &req) {
     out["lang"]              = sqLangEcho(req);
     out["definitions"]       = defs;
     out["definitions_count"] = res.definitionsTotal;
+    if (localsOmitted > 0) out["locals_omitted"] = localsOmitted;
     const QString lane = req.value(QStringLiteral("lane")).toString().trimmed();
     if (!lane.isEmpty()) out["lane"] = lane;   // ANTS-5712
     out["files_scanned"]     = res.filesScanned;

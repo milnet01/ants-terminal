@@ -1227,7 +1227,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "line, signature, lang, kind}], definitions_count, "
                         "files_scanned, truncated, walk_capped (+ walk_unreached)}; `kind` is definition, "
                         "declaration or local (inside a function body or parameter "
-                        "list; ranked last). Refusals: bad_args (symbol missing or not a "
+                        "list; ranked last, and left out as locals_omitted when anything "
+                        "else names the symbol, unless include_locals). Refusals: bad_args (symbol missing or not a "
                         "valid identifier), no_project (caller_cwd unresolved).");
                     t["detail"] = QStringLiteral(
                         "Find where a symbol is defined across the "
@@ -1239,9 +1240,11 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "is \"definition\" or \"declaration\" (C++ "
                         "header decls end in `;`), or \"local\" (ANTS-5313) "
                         "for a C++/GLSL name declared inside a function "
-                        "body or a parameter list — still reported, never "
-                        "claimed as the symbol's home, ranked after every "
-                        "definition and declaration. When there are zero "
+                        "body or a parameter list — never claimed as the "
+                        "symbol's home, ranked after every definition and "
+                        "declaration, and reported only when nothing else "
+                        "names the symbol or include_locals is true; "
+                        "otherwise counted in locals_omitted (ANTS-7368). When there are zero "
                         "definitions but the query exactly matches a "
                         "source file's base name, adds `file_stem_hint` "
                         "(the rel path) + a ready-to-read `hint` string "
@@ -1307,6 +1310,17 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                             "(declaration-only, overload ambiguity) is "
                             "returned without a body (ANTS-2087).");
                         props["include_body"] = p;
+                    }
+                    {
+                        // ANTS-7368 — local rows are opt-in once anything
+                        // else names the symbol.
+                        QJsonObject p;
+                        p["type"]        = "boolean";
+                        p["default"]     = false;
+                        p["description"] = QStringLiteral(
+                            "Keep local-variable rows even when a definition or "
+                            "declaration exists; otherwise only locals_omitted counts them.");
+                        props["include_locals"] = p;
                     }
                     props["compact"]    = makeCompactProp();     // ANTS-6871
                     props["caller_cwd"] = makeCallerCwdReadProp();

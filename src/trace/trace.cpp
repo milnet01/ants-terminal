@@ -354,6 +354,7 @@ struct Request {
     QString name;          // its last part
     QStringList scopes;    // the parts before it
     QSet<QString> include;
+    QStringList notIncluded;   // ANTS-7368 — sections left out by default, named in the reply
     QString langFilter;
     int maxBytes = kDefaultMaxBytes;
     int offset = 0;
@@ -398,8 +399,18 @@ std::optional<QJsonObject> parseRequest(const QJsonObject &args, const QString &
             req.include.insert(s);
         }
     } else {
-        for (const QString &s : allSections())
-            if (s != QLatin1String("callees")) req.include.insert(s);
+        // ANTS-7368 — a symbol gets the code sections by default. Doc, spec
+        // and roadmap rows are opt-in: on a common symbol they were most of a
+        // reply of a few hundred KB. The reply names what it left out. A path
+        // keeps every section: the docs naming a file are what it asks for.
+        static const QStringList kDefault = {
+            QStringLiteral("definitions"), QStringLiteral("callers"),
+            QStringLiteral("references"), QStringLiteral("tests")};
+        for (const QString &s : allSections()) {
+            if (s == QLatin1String("callees")) continue;
+            if (!req.hasSymbol || kDefault.contains(s)) req.include.insert(s);
+            else req.notIncluded << s;
+        }
     }
 
     if (args.contains(QStringLiteral("lang"))) {
@@ -1045,6 +1056,8 @@ QJsonObject serve(const QJsonObject &args, const QString &rootCanonical, const E
                                    {QStringLiteral("walk_capped"), walkCapped}}}};
     if (req.hasSymbol) reply.insert(QStringLiteral("symbol"), req.symbolArg);
     else reply.insert(QStringLiteral("path"), req.pathRel);
+    if (!req.notIncluded.isEmpty())
+        reply.insert(QStringLiteral("not_included"), QJsonArray::fromStringList(req.notIncluded));
 
     pageInto(reply, sections, req.offset, req.maxBytes, tests);
     return reply;

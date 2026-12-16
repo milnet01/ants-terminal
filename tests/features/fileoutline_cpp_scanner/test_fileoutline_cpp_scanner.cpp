@@ -630,3 +630,19 @@ TEST(FileOutlineCppScanner, Ants6628OldStyleDefinitionWithTrailingComments) {
     EXPECT_TRUE(fns.contains(QStringLiteral("CountThings"))) << fns.join(", ").toStdString();
     EXPECT_TRUE(fns.contains(QStringLiteral("OtherThing"))) << fns.join(", ").toStdString();
 }
+
+// ANTS-7368 — a member's signature comes without the line's indentation.
+TEST(FileOutlineCppScanner, Ants7368SignatureHasNoLeadingIndent) {
+    QTemporaryDir dir;
+    const QString path = writeCpp(dir, QStringLiteral(
+        "class Box {\n"
+        "public:\n"
+        "    int width() const;\n"
+        "};\n"));
+    const QJsonObject out = FileOutline::compute(path, FileOutline::Mode::Cpp, false, 1000);
+    QString sig;
+    for (const QJsonValue &v : out.value(QStringLiteral("symbols")).toArray())
+        if (v.toObject().value(QStringLiteral("name")).toString().endsWith(QLatin1String("width")))
+            sig = v.toObject().value(QStringLiteral("signature")).toString();
+    EXPECT_EQ(sig, QStringLiteral("int width() const;"));
+}

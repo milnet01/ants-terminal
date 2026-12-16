@@ -2440,6 +2440,7 @@ void leanAlwaysLoadedSchemas(QJsonArray &tools,
             {QStringLiteral("read_region/max_line_bytes"), QStringLiteral("Clip each line to N bytes.")},
             {QStringLiteral("read_region/section"), QStringLiteral("Markdown heading text or slug; returns that section.")},
             {QStringLiteral("find_definition/include_body"), QStringLiteral("Return each definition's body inline.")},
+            {QStringLiteral("find_definition/include_locals"), QStringLiteral("Keep local-variable rows when a definition exists.")},
             {QStringLiteral("file_outline/path"), QStringLiteral("File path, repo-relative or absolute, under the project.")},
             {QStringLiteral("read_region/start_line"), QStringLiteral("1-based first line.")},
             {QStringLiteral("read_region/end_line"), QStringLiteral("1-based last line, inclusive (default start_line).")},
@@ -2458,7 +2459,7 @@ void leanAlwaysLoadedSchemas(QJsonArray &tools,
         // tool_info pointer are added below, as on every verb.
         static const QHash<QString, QString> kEagerDescription = {
             {QStringLiteral("workspace_search"), QStringLiteral("Search a project for a literal string, or a regex with regex:true; use instead of Bash grep -r. ONE pattern, not AND-ed words. caller_cwd picks the tree (any directory). Returns matches[{file, line, text}]. Holding a symbol name? find_caller or trace is cheaper.")},
-            {QStringLiteral("find_definition"), QStringLiteral("Find where a symbol is defined (C++, Python, Lua, Shell, GLSL, CMake, NASM, YAML) instead of grep + Read. Returns definitions[{file, line, signature, kind}]; kind is definition, declaration or local.")},
+            {QStringLiteral("find_definition"), QStringLiteral("Find where a symbol is defined (C++, Python, Lua, Shell, GLSL, CMake, NASM, YAML) instead of grep + Read. Returns definitions[{file, line, signature, kind}]; kind is definition, declaration or local (locals only when nothing else names it, or include_locals).")},
             {QStringLiteral("file_outline"), QStringLiteral("Outline a file (header comment + symbols {line, kind, name, signature}) instead of a full Read; paths:[...] outlines several. caller_cwd required, or \"~global\". Does NOT satisfy Edit's read-precondition. Etag tip: pass a returned etag back as etag_match.")},
             {QStringLiteral("read_region"), QStringLiteral("Return an exact slice of a file instead of a Read: a line range, a symbol's body, or a markdown section; exactly one. Several: read_regions. caller_cwd required, or \"~global\" for ~/.claude/. Does NOT satisfy Edit's read-precondition. Etag tip: pass a returned etag back as etag_match.")},
         };

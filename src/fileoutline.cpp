@@ -690,7 +690,11 @@ void appendSymbol(QJsonArray &arr,
     s["line"]      = line;
     s["kind"]      = QString::fromLatin1(kind);
     s["name"]      = name;
-    s["signature"] = signature;
+    // ANTS-7368 — without the line's indentation: a class member's
+    // signature carried its four or eight leading spaces into every reply.
+    qsizetype lead = 0;
+    while (lead < signature.size() && signature.at(lead).isSpace()) ++lead;
+    s["signature"] = signature.mid(lead);
     arr.append(s);
 }
 

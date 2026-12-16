@@ -62,8 +62,11 @@ protected:
     }
 
     QJsonObject call(const QJsonObject &args) const { return trace::serve(args, m_root); }
-    QJsonObject traceSymbol(const QString &symbol) const {
-        return call({{QStringLiteral("symbol"), symbol}});
+    QJsonObject traceSymbol(const QString &symbol, const QStringList &include = {}) const {
+        QJsonObject args{{QStringLiteral("symbol"), symbol}};
+        if (!include.isEmpty())
+            args.insert(QStringLiteral("include"), QJsonArray::fromStringList(include));
+        return call(args);
     }
     bool write(const QString &rel, const QByteArray &text) const {
         const QString p = m_root + QLatin1Char('/') + rel;
@@ -342,7 +345,7 @@ TEST_F(TraceServe, Inv5EachOccurrenceGetsOneReferenceKind) {
 
 // INV-6 — a document row carries its nearest heading; a fenced match is not one.
 TEST_F(TraceServe, Inv6DocRowCarriesNearestHeading) {
-    const QJsonObject r = traceSymbol(QStringLiteral("docProbe"));
+    const QJsonObject r = traceSymbol(QStringLiteral("docProbe"), {QStringLiteral("docs")});
     const QJsonArray docs = arr(r, "docs");
     ASSERT_EQ(docs.size(), 1) << dump(docs);
     const QJsonObject d = docs.at(0).toObject();
@@ -355,7 +358,8 @@ TEST_F(TraceServe, Inv6DocRowCarriesNearestHeading) {
 // ANTS-6002 — docs[] follows MarkdownScan's fence rule: a ```` fence hides the
 // ``` line inside it, and a line opening with a ````span```` opens no fence.
 TEST_F(TraceServe, Ants6002DocsUseTheSharedFenceRule) {
-    const QJsonArray docs = arr(traceSymbol(QStringLiteral("fenceProbe")), "docs");
+    const QJsonArray docs =
+        arr(traceSymbol(QStringLiteral("fenceProbe"), {QStringLiteral("docs")}), "docs");
     ASSERT_EQ(docs.size(), 1) << dump(docs);
     const QJsonObject d = docs.at(0).toObject();
     EXPECT_EQ(d.value(QStringLiteral("heading")).toString(), QStringLiteral("Inline span"));
@@ -364,7 +368,9 @@ TEST_F(TraceServe, Ants6002DocsUseTheSharedFenceRule) {
 
 // INV-7 — a spec invariant and a roadmap bullet naming the symbol, by id.
 TEST_F(TraceServe, Inv7SpecInvariantAndRoadmapItemById) {
-    const QJsonObject r = traceSymbol(QStringLiteral("specProbe"));
+    const QJsonObject r = traceSymbol(
+        QStringLiteral("specProbe"),
+        {QStringLiteral("spec_invariants"), QStringLiteral("roadmap_items")});
     const QJsonArray specs = arr(r, "spec_invariants");
     ASSERT_EQ(specs.size(), 1) << dump(r);
     EXPECT_EQ(specs.at(0).toObject().value(QStringLiteral("spec")).toString(),
@@ -375,6 +381,24 @@ TEST_F(TraceServe, Inv7SpecInvariantAndRoadmapItemById) {
     ASSERT_EQ(items.size(), 1) << dump(r);
     EXPECT_EQ(items.at(0).toObject().value(QStringLiteral("id")).toString(),
               QStringLiteral("FIX-0002"));
+}
+
+// INV-30 (ANTS-7368) — a symbol call with no include returns the code
+// sections and names the three it left out; a path call keeps every section.
+TEST_F(TraceServe, Inv30DefaultSymbolCallLeavesDocSectionsOut) {
+    const QJsonObject r = traceSymbol(QStringLiteral("docProbe"));
+    for (const char *key : {"definitions", "callers", "references", "tests"})
+        EXPECT_TRUE(r.contains(QLatin1String(key))) << key << " missing: " << dump(r);
+    for (const char *key : {"docs", "spec_invariants", "roadmap_items"})
+        EXPECT_FALSE(r.contains(QLatin1String(key))) << key << " sent by default: " << dump(r);
+    const QJsonArray left = arr(r, "not_included");
+    EXPECT_EQ(left, (QJsonArray{QStringLiteral("docs"), QStringLiteral("spec_invariants"),
+                                QStringLiteral("roadmap_items")}))
+        << dump(r);
+
+    const QJsonObject p = call({{QStringLiteral("path"), QStringLiteral("docs/guide.md")}});
+    EXPECT_TRUE(p.contains(QStringLiteral("docs"))) << dump(p);
+    EXPECT_FALSE(p.contains(QStringLiteral("not_included"))) << dump(p);
 }
 
 // INV-8 — a capped reply is never trimmed silently; the pages rebuild it.

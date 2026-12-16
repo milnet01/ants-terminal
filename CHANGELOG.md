@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Leaner replies: trace on a symbol sends code sections by default and names the doc, spec and roadmap sections it left out (include asks for them); find_definition counts local variables instead of listing them when a real definition exists (include_locals lists them); file_outline signatures drop leading indentation.** (ANTS-7368)
+
 - **test_audit_partition reuses its cached pre-pass for later pages and repeat calls (about 0.7 s down to 0.04 s each), and focused_test reads very long pytest and Go failure logs quickly.** (ANTS-7367)
 
 - **The debt sweep runs several git blames at once and reads each source file once per scan, so a full sweep of this repository takes about 2 s instead of 4 s, with the same findings.** (ANTS-7366)

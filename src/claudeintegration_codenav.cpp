@@ -2255,8 +2255,8 @@ void appendToolSchemasTrace(QJsonArray &tools) {
                         "name it.");
                     t["description"] = QStringLiteral(
                         "One call for a symbol: definitions with end_line, depth-1 "
-                        "callers, references by kind, tests, doc lines, spec "
-                        "invariants and roadmap items. path= traces a file instead. "
+                        "callers, references by kind and tests; doc lines, spec "
+                        "invariants and roadmap items via include. path= traces a file instead. "
                         "Syntactic; not_covered says what it missed. Refusals: "
                         "bad_args, bad_path, no_project. caller_cwd Required.");
                     t["detail"] = QStringLiteral(
@@ -2264,9 +2264,11 @@ void appendToolSchemasTrace(QJsonArray &tools) {
                         "signature, kind, scope, is_declaration), depth-1 callers "
                         "with the calling line, every other reference by kind "
                         "(import, code, comment, string_or_config, test, unparsed), "
-                        "the test files that hit it with ctest patterns, doc lines "
-                        "with their nearest heading, spec invariants and roadmap "
-                        "items naming it. With path instead of symbol: the tests, "
+                        "the test files that hit it with ctest patterns; with "
+                        "include, doc lines with their nearest heading, spec "
+                        "invariants and roadmap items naming it (not_included names "
+                        "the sections a default symbol call left out). With path "
+                        "instead of symbol, every section: the tests, "
                         "docs and config that name that file. Matching is syntactic "
                         "(tree-sitter queries, no type resolution), so precision is "
                         "\"syntactic\". not_covered lists languages with no "
@@ -2303,7 +2305,7 @@ void appendToolSchemasTrace(QJsonArray &tools) {
                             {"type", "array"},
                             {"items", QJsonObject{{"type", "string"}, {"enum", members}}},
                             {"description", QStringLiteral(
-                                 "Only these sections; default all.")}};
+                                 "Only these sections. Default: definitions, callers, references, tests for a symbol; all for a path.")}};
                     }
                     props["depth"] = QJsonObject{
                         {"type", "integer"}, {"minimum", 1}, {"maximum", 3},
