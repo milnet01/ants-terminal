@@ -1964,6 +1964,40 @@ TEST(McpSymbolQuery, Ants7016IncludeBodyBlanksSecrets) {
     EXPECT_TRUE(cbody.contains(QStringLiteral("[REDACTED:"))) << cbody.toStdString();
 }
 
+// ANTS-7369 — the per-file byte pre-check reads in 256 KiB blocks; a name
+// that straddles two blocks is still found.
+TEST(McpSymbolQuery, Ants7369NameAcrossReadBlocksIsFound) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    const QByteArray def = "int straddleSym() { return 1; }\n";
+    const qsizetype nameAt = 256 * 1024 - 5;   // "straddleSym" crosses the block edge
+    QByteArray body;
+    while (body.size() + 5 <= nameAt - 4) body += "//x\n";
+    body += QByteArray(nameAt - 4 - body.size(), ' ');   // pad on the last filler line
+    body.chop(1);
+    body += '\n';
+    ASSERT_EQ(body.size() + 4, nameAt);
+    body += def;
+    QDir().mkpath(root + "/src");
+    QFile f(root + "/src/big.cpp");
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(body);
+    f.close();
+
+    const auto d = SymbolQuery::findDefinition(root, QStringLiteral("straddleSym"),
+                                               SymbolQuery::Options{});
+    ASSERT_EQ(d.definitions.size(), 1);
+    EXPECT_EQ(d.definitions.first().file, QStringLiteral("src/big.cpp"));
+
+    // The batch walk's word pre-check reads in the same blocks.
+    const auto batch = SymbolQuery::findDefinitions(
+        root, {QStringLiteral("straddleSym"), QStringLiteral("absentSym")},
+        SymbolQuery::Options{});
+    ASSERT_EQ(batch.value(QStringLiteral("straddleSym")).definitions.size(), 1);
+    EXPECT_TRUE(batch.value(QStringLiteral("absentSym")).definitions.isEmpty());
+}
+
 // ANTS-7368 — a local row is left out, and counted, when a definition names
 // the symbol; include_locals keeps it; a name that is only ever a local still
 // reports its locals.

@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QSet>
 #include <QVarLengthArray>
 
 namespace SymbolQuery {
@@ -459,8 +460,12 @@ struct ScanState {
     bool walkCapped = false;
     QString stoppedAt;   // ANTS-5478 — root-relative file the cap stopped at
 
-    // Anchors keyed by language ordinal; built once per call.
+    // Anchors keyed by language ordinal. ANTS-7369 — anchorsFor() builds a
+    // language's set the first time a file of it needs one, so a batch
+    // needle, and the walk state, pay nothing for a language never matched.
     Anchors anchors[kLangCount];
+    bool    anchorsBuilt[kLangCount] = {};
+    QString escapedSymbol;   // the symbol as a regex literal
 
     // Definition buckets (definitions first, then declarations).
     bool collectDefs = false;
@@ -487,6 +492,7 @@ struct ScanState {
     // nudge instead of a bare zero result.
     QString symbol;       // the queried symbol, for stem comparison
     QString fileStemHit;  // first rel path whose base name == symbol ("" = none)
+    QByteArray symbolBytes;   // ANTS-7369 — `symbol` as UTF-8, for fileHolds()
 
     // ANTS-3680 — batch mode. When `batch` is non-null this state owns the
     // WALK only (file count, cap, stem hints) and carries no symbol of its
@@ -494,6 +500,7 @@ struct ScanState {
     // `bySymbol` keys on views into the caller's stable needle list.
     QVector<ScanState> *batch = nullptr;
     const QHash<QStringView, int> *bySymbol = nullptr;
+    const QSet<QByteArray> *needleBytes = nullptr;   // ANTS-7369 — the needles as UTF-8
     const QMultiHash<QString, int> *byStem = nullptr;   // lowercased needle -> slots
 };
 
@@ -887,13 +894,79 @@ void matchLine(ScanState &st, const Anchors &an, const QString &rel,
     }
 }
 
+// ANTS-7369 — whether the file's bytes hold `needle`, read in blocks that
+// overlap by the needle's length less one, so a match across two blocks is
+// still seen. Leaves the file at its start.
+bool fileHolds(QFile &f, const QByteArray &needle) {
+    constexpr qint64 kBlock = 256 * 1024;
+    QByteArray buf;
+    bool found = false;
+    while (!found && !f.atEnd()) {
+        const QByteArray block = f.read(kBlock);
+        if (block.isEmpty()) break;
+        buf.append(block);
+        found = buf.contains(needle);
+        buf = buf.right(needle.size() - 1);
+    }
+    f.seek(0);
+    return found;
+}
+
+// ANTS-7369 — whether any word of the file is one of `words`. A word is what
+// needleSlots() reads as one: an ASCII letter or `_`, then letters, digits
+// and `_`. A word cut by a block's end waits for the next block.
+bool fileHoldsAnyWord(QFile &f, const QSet<QByteArray> &words) {
+    constexpr qint64 kBlock = 256 * 1024;
+    const auto starts = [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+    };
+    const auto continues = [&](char c) { return starts(c) || (c >= '0' && c <= '9'); };
+    QByteArray buf;
+    bool found = false;
+    while (!found && !f.atEnd()) {
+        const QByteArray block = f.read(kBlock);
+        if (block.isEmpty()) break;
+        buf.append(block);
+        const bool last = f.atEnd();
+        qsizetype i = 0;
+        qsizetype keep = buf.size();
+        while (i < buf.size()) {
+            if (!starts(buf.at(i))) { ++i; continue; }
+            qsizetype j = i + 1;
+            while (j < buf.size() && continues(buf.at(j))) ++j;
+            if (j == buf.size() && !last) { keep = i; break; }
+            if (words.contains(QByteArray::fromRawData(buf.constData() + i, j - i))) {
+                found = true;
+                break;
+            }
+            i = j;
+        }
+        buf = buf.mid(keep);
+    }
+    f.seek(0);
+    return found;
+}
+
+const Anchors &anchorsFor(ScanState &st, int langOrd) {
+    if (!st.anchorsBuilt[langOrd]) {
+        st.anchors[langOrd] = buildAnchors(static_cast<Lang>(langOrd), st.escapedSymbol);
+        st.anchorsBuilt[langOrd] = true;
+    }
+    return st.anchors[langOrd];
+}
+
 void scanFile(ScanState &st, const QFileInfo &fi, Lang lang) {
     const int langOrd = static_cast<int>(lang);
-    const Anchors &an = st.anchors[langOrd];
     QVarLengthArray<int, 8> hits;
     QFile f(fi.absoluteFilePath());
     if (!f.open(QIODevice::ReadOnly)) return;  // unopenable → not counted
     ++st.filesScanned;
+    // ANTS-7369 — every anchor needs the symbol on its own line, so a file
+    // whose bytes never hold it can match nothing: skip its line loop, and
+    // the decoding and scope tracking that come with it. The batch walk tests
+    // each line against all its needles below instead.
+    if (!st.batch && !st.symbol.isEmpty() && !fileHolds(f, st.symbolBytes)) return;
+    if (st.needleBytes && !fileHoldsAnyWord(f, *st.needleBytes)) return;
 
     const QString rel = fi.absoluteFilePath().mid(st.rootPrefixLen);
     int lineNo = 0;
@@ -913,7 +986,7 @@ void scanFile(ScanState &st, const QFileInfo &fi, Lang lang) {
     const auto recordPending = [&](const Pending &p) {
         ScanState &target = p.slot < 0 ? st : (*st.batch)[p.slot];
         if (target.collectDefs)
-            recordDef(target, target.anchors[langOrd], rel, p.sig, p.line,
+            recordDef(target, anchorsFor(target, langOrd), rel, p.sig, p.line,
                       p.local, false, p.kindText);
     };
     const auto flushDeferred = [&] {
@@ -1006,7 +1079,7 @@ void scanFile(ScanState &st, const QFileInfo &fi, Lang lang) {
                 bool split = false;
                 QString openSig;
                 const int defsBefore = sl.defsTotal;
-                matchLine(sl, sl.anchors[langOrd], rel, line, thisLine,
+                matchLine(sl, anchorsFor(sl, langOrd), rel, line, thisLine,
                           prevLine, lineNo, &split, local, inEnum, nullptr, &openSig);
                 if (!openSig.isEmpty())
                     pending.append(openPending(idx, lineNo, openSig, local, thisLine));
@@ -1026,7 +1099,7 @@ void scanFile(ScanState &st, const QFileInfo &fi, Lang lang) {
             if (st.symbol.isEmpty() || line.contains(st.symbol)) {
                 bool split = false;
                 QString openSig;
-                matchLine(st, an, rel, line, thisLine, prevLine, lineNo, &split, local,
+                matchLine(st, anchorsFor(st, langOrd), rel, line, thisLine, prevLine, lineNo, &split, local,
                           inEnum, st.collectCalls ? &callText : nullptr, &openSig);
                 if (!openSig.isEmpty())
                     pending.append(openPending(-1, lineNo, openSig, local, thisLine));
@@ -1140,17 +1213,11 @@ void prepare(ScanState &st, const QString &rootCanonical,
     const QString root = QDir::cleanPath(rootCanonical);
     st.rootPrefixLen = root.length() + 1;  // strip "<root>/"
     st.symbol = symbol;                     // ANTS-1950 — stem-hint comparison
+    st.symbolBytes = symbol.toUtf8();
     st.langFilter = opts.lang;
     st.maxFiles = (opts.maxFiles > 0) ? opts.maxFiles : kDefaultMaxFiles;
 
-    const QString s = QRegularExpression::escape(symbol);
-    // ANTS-7443 (F457) — every family after Auto, so a new Lang needs no
-    // line here.
-    for (int i = static_cast<int>(Lang::Auto) + 1; i < kLangCount; ++i) {
-        const Lang l = static_cast<Lang>(i);
-        if (opts.lang == Lang::Auto || opts.lang == l)
-            st.anchors[i] = buildAnchors(l, s);
-    }
+    st.escapedSymbol = QRegularExpression::escape(symbol);
 }
 
 // Assemble one needle's result: definitions first, then declarations, each
@@ -1315,6 +1382,9 @@ QHash<QString, DefResult> findDefinitions(const QString &rootCanonical,
     prepare(walkSt, rootCanonical, QString(), opts);
     walkSt.batch = &batchSlots;
     walkSt.bySymbol = &bySymbol;
+    QSet<QByteArray> needleBytes;
+    for (const QString &n : std::as_const(needles)) needleBytes.insert(n.toUtf8());
+    walkSt.needleBytes = &needleBytes;
     walkSt.byStem = &byStem;
     walkSt.recordUse = opts.recordFirstUse;
     walk(walkSt, QDir::cleanPath(rootCanonical));

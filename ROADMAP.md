@@ -107397,7 +107397,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7369] **Cut repeated file scans in find_definition, find_caller and read_region by pre-checking bytes and sharing one outline.**
+- ✅ [ANTS-7369] **Cut repeated file scans in find_definition, find_caller and read_region by pre-checking bytes and sharing one outline.**
   Review type: Codebase.
   Area: symbolquery, readregion, fileoutline; problem type: performance.
   Findings:
@@ -107424,6 +107424,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: add the missing bench first (A-24a-I1), then record time
   and file-open/outline-call counters before and after each fix on a fixed
   fixture tree.
+  Shipped 2026-12-16 (session 458). Measured on this repo (1,902 files), same results by digest before and after.
+  - A-24a-M1 done: a single-symbol find_definition / find_caller skips the line loop of any file whose bytes do not hold the symbol (filesScanned unchanged). The batch walk does the same with a whole-word test against its needles. find_definition 3.5-3.9 s → 0.23-0.59 s and find_caller 7.0-7.3 s → 0.23-0.82 s for names in few files; a name in most files (parse) is unchanged at ~3.9 / 7.2 s. doc_symbols on the trace spec 15.5 s → 10.2 s, identical reply.
+  - A-24a-L2 done: anchor sets are built on a language's first use; batch setup for 200 needles 295 ms → 1 ms.
+  - A-24a-M2 and A-24a-M3 declined: read_regions with five symbols on one file takes 12 ms and one read_region 3 ms through ants-mcpd; sharing the outline saves a few ms.
+  - A-24a-L5 declined: BoundedReadLine now runs only on files holding the symbol, so its per-line buffer is off the common path.
+  - A-24a-I1 declined: a scratch harness timed and digested both verbs over the real tree; a standing tests/perf bench is a separate piece of work.
   **Layman:** Looking up one symbol re-reads and re-scans the same files several times. Reading each file once makes lookups faster.
   Kind: perf.
   Source: full-review-2026-12-03.

@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Faster symbol lookups: find_definition, find_caller and doc_symbols read the line-by-line scan only for files that contain the name, and build each language's patterns only when needed (a lookup for a rare name drops from about 4 s to under 0.3 s on this repository).** (ANTS-7369)
+
 - **Leaner replies: trace on a symbol sends code sections by default and names the doc, spec and roadmap sections it left out (include asks for them); find_definition counts local variables instead of listing them when a real definition exists (include_locals lists them); file_outline signatures drop leading indentation.** (ANTS-7368)
 
 - **test_audit_partition reuses its cached pre-pass for later pages and repeat calls (about 0.7 s down to 0.04 s each), and focused_test reads very long pytest and Go failure logs quickly.** (ANTS-7367)
