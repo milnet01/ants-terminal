@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7945 -->
+<!-- ants-roadmap-id-high-water: ANTS=7947 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -77845,13 +77845,15 @@ template / mutate this state atomically" → movable. If it's
   Source: in-session-2026-07-19 (ANTS-3543 follow-on; user asked to design the caching trio jointly).
   Shelved 2026-07-19 (user decision) after cold-eyes loops 1-2 (docs/specs/ANTS-3578-delta-envelope-foundation-content-hash.md §10). The uniform content-hash delta model is sound in the abstract but fights each verb's real response shape: codebase_index's session_orient summary emits no files[] array; feedback_query returns a text delta not a keyed findings[] (and already only the un-triaged tail); deltas silently drop non-array envelope fields (paging/counts); volatile generated_at_ms defeats both the 304 and the auto-304. Net: heavy invasive cross-cutting change for a payoff the EXISTING caching (ETag-304 + idempotent-read cache + headline_only + fields= + offload + ANTS-3547 offset) largely already captures. Spec retained as the durable rationale. Un-shelve only with a focused single-verb scope + a measured payoff.
 
-- 💭 [ANTS-7820] **Stop read_regions repeating its 980-byte item schema under each of its three aliases (paths, regions, requests).**
+- 📋 [ANTS-7820] **Stop read_regions repeating its 980-byte item schema under each of its three aliases (paths, regions, requests).**
   paths, regions and requests each copy the full items shape (980
   bytes x3, ~2.9 KB of tools/list, measured 2026-12-03 on 15e22339). A
   short "Alias for items" entry with no item shape would cut it with no
   $ref. Open question before building: does a client that validates
   arguments against the schema then reject or loosen alias calls? Found
   re-checking ANTS-2092.
+  Considered review 2026-12-16 (user asked): moved to planned — a test
+  against Claude Code answers its one open question.
   **Layman:** One tool spells out the same option list four times; spell it once and point the other three names at it.
   Kind: optimize.
   Source: in-session-2026-12-03 (ANTS-2092 re-check).
@@ -80257,7 +80259,7 @@ against current source before filing.
   Kind: doc-fix.
   Source: in-session-2026-08-08 (surfaced by the first real roadmap_migrate run).
 
-- 💭 [ANTS-4073] **A pre-1.0 project using phase blocks can never rotate its roadmap.**
+- 📋 [ANTS-4073] **A pre-1.0 project using phase blocks can never rotate its roadmap.**
   Filed from the same loop-3 tail. `roadmap-format.md` § 3.2 tells a pre-1.0
   project to head its blocks `## P01 — Bootstrap` "since there's no real
   version to anchor to yet", but § 3.9 rotates only what sits under a
@@ -80527,6 +80529,8 @@ against current source before filing.
   (2026-11-20). The work left is a code op, so its doc-fix kind is
   stale.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  Considered review 2026-12-16 (user asked): moved to planned — its
+  trigger has fired: claude-config phase P02 has no open items.
 
 - ✅ [ANTS-4074] **`archiveNameRx()`'s "deliberately tighter" comment is stale — the standard now matches it exactly.**
   `src/roadmapmigrate.cpp:755` reads "The directory and the descending sort are
@@ -83918,7 +83922,7 @@ are closed inline in the feedback files rather than filed here.
   Source: user-request-2026-08-19.
   Lanes: roadmap-store, mcp.
 
-- 💭 [ANTS-4514] **Consider centralising the per-project audit suppression and false-positive ledgers into the store.**
+- 📋 [ANTS-4514] **Consider centralising the per-project audit suppression and false-positive ledgers into the store.**
   CONSIDERED, not planned -- the win is real but modest, and it is filed so
   the reasoning is on record rather than re-derived.
 
@@ -83943,6 +83947,9 @@ are closed inline in the feedback files rather than filed here.
   registered projects share a (rule, message) pair. If the overlap is
   small the whole idea is not worth a table, and that count is cheap to
   get.
+  Considered review 2026-12-16 (user asked): moved to planned — its
+  first step, counting shared (rule, message) dismissals, is cheap and
+  runs now.
   **Layman:** Each project separately remembers which code warnings it has dismissed; one shared memory would let all of them benefit.
   Kind: feature.
   Source: user-request-2026-08-19.
@@ -86224,7 +86231,7 @@ than filed. No intro count here on purpose — a section intro cannot be amended
 (ANTS-4539), so a number written here would go stale with no route to correct
 it.
 
-- 💭 [ANTS-4670] **doc_citations cannot check a quotation attributed to a SOURCE file, which is the citation style the documentation standard prefers.**
+- 📋 [ANTS-4670] **doc_citations cannot check a quotation attributed to a SOURCE file, which is the citation style the documentation standard prefers.**
   Filed as CONSIDERED because the reporter offered it as a scope
   observation rather than a defect, and the current boundary was chosen
   deliberately.
@@ -86254,6 +86261,8 @@ it.
   nothing. Worth measuring against the corpus before building: the question
   is how many NEW false targets that rule admits, not whether it admits the
   one good case.
+  Considered review 2026-12-16 (user asked): moved to planned — its
+  first step, measuring new false targets against the corpus, runs now.
   **Layman:** Quotes that point at code comments instead of documents are skipped, and those are the ones most likely to go stale.
   Kind: enhancement.
   Source: OneUp-feedback-2026-08-25.
@@ -87497,7 +87506,7 @@ rather than refiled.
   Source: Pressless-feedback-2026-09-06.
   Lanes: mcp, specs.
 
-- 💭 [ANTS-4891] **read_region and read_regions have no text encoding, so a routine multi-region read spills and costs more calls than the raw tool.**
+- 📋 [ANTS-4891] **read_region and read_regions have no text encoding, so a routine multi-region read spills and costs more calls than the raw tool.**
   Both verbs return content as `lines`, a JSON array of one string per
   line. For source that roughly doubles the payload against the same bytes
   as text — every line pays two quotes, a comma, a space and escaping — and
@@ -87566,6 +87575,9 @@ rather than refiled.
   New evidence (2026-09-28, pressless-a5): read_region lines 200-473 of
   ~/.claude/skills/cut-release/SKILL.md (274 rows, 16.9 KB) spilled with no
   row preview, and the session fell back to sed.
+  Considered review 2026-12-16 (user asked): moved to planned — repeat
+  measured cost (2026-09-06 and 2026-09-28); file_outline already has
+  encoding.
   **Layman:** Reading several slices of a file returns them in a bulky format that trips the size limit, so a plain shell command wins.
   Kind: enhancement.
   Source: Pressless-feedback-2026-09-06.
@@ -95026,7 +95038,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: self-found-2026-11-30 (ANTS-6835 fix).
   Lanes: git_state.
 
-- 💭 [ANTS-7804] **doc_symbols matches a .ants_doc_drift_allow.txt name against the needle as well as the span as written.**
+- 📋 [ANTS-7804] **doc_symbols matches a .ants_doc_drift_allow.txt name against the needle as well as the span as written.**
   docSymbolsExcludedNames (src/remotecontrol_docs.cpp) joins the allowlist into
   excludedNames, which DocSymbols::scan compares to the whole span. Since
   ANTS-7158 a bare span never raises a finding, so a bare allowlist entry
@@ -95035,6 +95047,8 @@ measured Ants adding about 5,250 tokens to every request.
   call on whether verb names and refusal codes, which share excludedNames,
   should also match by needle.
   Lanes: docengines.
+  Considered review 2026-12-16 (user asked): moved to planned — the
+  needle-match call is ours to make; a fixture test pins it.
   **Layman:** A name listed as allowed in the doc checker would also be allowed when a doc writes it as a call, such as Foo().
   Kind: fix.
   Source: self-found-2026-12-03 (ANTS-7158).
@@ -95337,6 +95351,30 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-15.
   Lanes: mcp.
+
+- 📋 [ANTS-7946] **roadmap_log's per-op schema from tool_info lists compact, which the verb does not declare.**
+  tool_info {name:"roadmap_log", op:"flip_batch"} returns an inputSchema
+  with `compact`, but tools/list does not declare it, so a client that
+  checks arguments refuses the call (seen 2026-12-16). Either declare
+  compact on roadmap_log or drop it from the per-op projection.
+  How to prove: a test that every per-op tool_info property is a
+  declared property of the verb.
+  **Layman:** The help for one roadmap tool lists an option the tool itself rejects; make the two agree.
+  Kind: fix.
+  Source: self-found-2026-12-16 (considered review).
+  Lanes: mcp.
+
+- 📋 [ANTS-7947] **A flip_batch dry run with a note reports note_appended, though nothing was written.**
+  A store-backed op:"flip_batch" with dry_run:true and a per-locator
+  note returned flipped[].note_appended:true (seen 2026-12-16). ANTS-4463
+  says a dry run carries note_would_append and never the past-tense
+  note_appended, so a caller cannot read a preview as a write.
+  How to prove: a dry-run flip_batch with a note shows note_would_append
+  and no note_appended.
+  **Layman:** A trial run of a roadmap change says it added a note when it only previewed it; make it say 'would add'.
+  Kind: fix.
+  Source: self-found-2026-12-16 (considered review).
+  Lanes: mcp, roadmap.
 
 ### Ants MCP feedback from CC sessions — 2026-11-28 triage
 
@@ -103081,7 +103119,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: user request 2026-12-02 (cc-intelligent-ui support).
   Lanes: terminal-grid.
 
-- 💭 [ANTS-7204] **A Kitty placeholder cell coloured with a 256-colour index (38;5;N) names image N.**
+- 📋 [ANTS-7204] **A Kitty placeholder cell coloured with a 256-colour index (38;5;N) names image N.**
   Cells store a resolved RGB colour (CellColor), so a 38;5;N foreground
   reaches kittyph::resolve as the palette entry's RGB, not N. The spec
   allows 8-bit ids in 256-colour mode. Claude Code's ids are 24-bit, so
@@ -103092,6 +103130,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   placeholders draw with a 24-bit image-id colour (38;2) but not the
   256-colour form (38;5;42) that Kitty's own example uses (still holds at
   6e46ef65).
+  Considered review 2026-12-16 (user asked): moved to planned — the
+  2026-12-03 review confirmed it still holds; the fix shape is named.
   **Layman:** Some programs may name a picture by a palette colour; Ants reads only full colours, so such a picture would not show.
   Kind: enhancement.
   Source: ANTS-7203 build 2026-12-02.
@@ -103196,8 +103236,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: self-found-2026-12-02 (ANTS-7231 doc check).
   Lanes: review-engines.
 
-- 💭 [ANTS-7240] **Let tests capture what TerminalWidget writes to its PTY.**
+- 📋 [ANTS-7240] **Let tests capture what TerminalWidget writes to its PTY.**
   Every write path stops at hasPty() when no PTY is attached, so a test cannot see the bytes a mouse report, a paste or a menu action sends. A capture hook would let mouse_report_double_click check the report a double-click sends (ANTS-7041) and catch a regression like ANTS-7039. It touches every hasPty() gate, so it is an idea until picked.
+  Considered review 2026-12-16 (user asked): moved to planned — the
+  capture hook has a clear shape and two named tests want it.
   **Layman:** Tests could check the exact bytes a click or a menu action sends to the program, which they cannot today.
   Kind: test.
   Source: ANTS-7041 premise check 2026-12-02.
@@ -104859,7 +104901,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 💭 [ANTS-7310] **Settle two shell-integration questions: zsh precmd ordering and bash PS1 rebuilds.**
+- 📋 [ANTS-7310] **Settle two shell-integration questions: zsh precmd ordering and bash PS1 rebuilds.**
   Review type: Codebase.
   Area: packaging/shell-integration (zsh, bash); problem type: behaviour
   bug (unconfirmed).
@@ -104879,6 +104921,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a zsh test with an earlier precmd that clobbers $? shows
   the D exit code; a bash test with a PS1-rebuilding PROMPT_COMMAND shows
   whether B is emitted.
+  Considered review 2026-12-16 (user asked): moved to planned — both
+  questions settle with a zsh and a bash test run.
   **Layman:** Two possible glitches in how the shell tells the terminal about commands are unconfirmed: a wrong exit code in zsh and a missing marker with prompt themes in bash. Each needs checking before any fix.
   Kind: fix.
   Source: full-review-2026-12-03.
@@ -107548,7 +107592,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 💭 [ANTS-7389] **Measure the mainwindow 2 s status tick (slot cost, git status spawn, auto-profile restyle) and fix only what shows up.**
+- 📋 [ANTS-7389] **Measure the mainwindow 2 s status tick (slot cost, git status spawn, auto-profile restyle) and fix only what shows up.**
   Review type: Codebase.
   Area: mainwindow; problem type: performance.
   Findings:
@@ -107573,11 +107617,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: Settle first: a timer per slot of updateStatusBar and a
   counter on setTabLabel during a live Claude session; each fix then needs
   its own before/after timing.
+  Considered review 2026-12-16 (user asked): moved to planned — each
+  finding says measure first; a timer per slot needs nothing else.
   **Layman:** A timer on the main window runs about a dozen small jobs every two seconds. We first need to measure which of them ever make typing feel slow, then fix only those.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 💭 [ANTS-7390] **Measure roadmapstore open/close, id_fold lookup and contentDigest cost, then trim what shows.**
+- 📋 [ANTS-7390] **Measure roadmapstore open/close, id_fold lookup and contentDigest cost, then trim what shows.**
   Review type: Codebase.
   Area: roadmap store and write (src/roadmapstore.cpp,
   src/roadmapwrite.cpp); problem type: performance.
@@ -107609,11 +107655,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   and without statistics), time open/close and a write with and without
   contentDigest, and check which thread opens stores. A timer before and
   after then proves each kept fix.
+  Considered review 2026-12-16 (user asked): moved to planned — the
+  EXPLAIN and timing runs it names can run on a store copy now.
   **Layman:** Some roadmap database costs may or may not matter. This item measures first, then fixes only what is slow.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 💭 [ANTS-7391] **Measure the VACUUM INTO backup before every migrate and the migrate busy-timeout risk, then decide on a project-scoped undo.**
+- 📋 [ANTS-7391] **Measure the VACUUM INTO backup before every migrate and the migrate busy-timeout risk, then decide on a project-scoped undo.**
   Review type: Codebase.
   Area: roadmap migrate (src/roadmapmigrateverb.cpp, src/roadmapstore.h);
   problem type: performance.
@@ -107628,11 +107676,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: Settle first: a timed migrate of a large store with backup
   on and off. User decides: whether a project-scoped undo replaces the
   whole-store snapshot. Timer before and after proves any change.
+  Considered review 2026-12-16 (user asked): moved to planned — the
+  timed migrate runs now; the project-scoped undo stays the user's call
+  after it.
   **Layman:** Every real migration first copies the whole shared roadmap database as a backup. This item measures how much time that costs before deciding whether to change it.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 💭 [ANTS-7392] **Measure then cache the store-served roadmap record vector and per-path resolve in render.**
+- 📋 [ANTS-7392] **Measure then cache the store-served roadmap record vector and per-path resolve in render.**
   Review type: Codebase.
   Area: roadmap source and render (src/roadmapsource.cpp,
   src/roadmaprender.cpp, src/roadmapwrite.h); problem type: performance.
@@ -107652,6 +107703,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: Settle first: time a store-served read and a render on a
   large project and count cache hits / path resolves. Timer or counter
   before and after proves any kept change.
+  Considered review 2026-12-16 (user asked): moved to planned — a timer
+  and hit counter on a large project settle it; no blocker.
   **Layman:** Reading a migrated roadmap rebuilds everything each time, and rendering re-checks the same file path many times. This item measures whether caching is worth it.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -107675,7 +107728,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 💭 [ANTS-7394] **Shorten release.yml and ci.yml runs: skip tests in release build, pool of 4, ccache save after tests, measure apt cache.**
+- 📋 [ANTS-7394] **Shorten release.yml and ci.yml runs: skip tests in release build, pool of 4, ccache save after tests, measure apt cache.**
   Review type: Codebase.
   Area: CI workflows (release.yml, ci.yml); problem type: performance.
   Findings:
@@ -107704,11 +107757,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Settle first: Actions run timings for build-test, qt62-baseline and
   cppcheck (A-33-I1) to rank which change matters; the other findings can
   proceed.
+  Considered review 2026-12-16 (user asked): moved to planned — the
+  release.yml switches are known; the item says the other findings can
+  proceed.
   **Layman:** The release and test pipelines do extra work, such as building tests nobody runs and saving a cache before tests start. Trimming that saves waiting time on every push and release.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 💭 [ANTS-7395] **Measure whether tools/list cost fields and a rate-limit back-off matter, then act.**
+- 📋 [ANTS-7395] **Measure whether tools/list cost fields and a rate-limit back-off matter, then act.**
   Review type: Codebase.
   Area: MCP tools/list and LLM dispatcher (claudeintegration,
   llmdispatcher); problem type: performance.
@@ -107727,11 +107783,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   and run a dispatcher test against a fake 429 server (a feature test
   showing pump() keeps launching jobs before the fix and stops after).
   User decides: whether the saving is worth removing fields.
+  Considered review 2026-12-16 (user asked): moved to planned — the
+  capture and the fake-429 dispatcher test need nothing outside the
+  repo.
   **Layman:** Two possible savings cannot be judged without a measurement: whether extra tool labels cost tokens, and whether the model queue should back off on provider limits. Measure first.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 💭 [ANTS-7396] **Establish whether any GitWrap::run caller runs on the GUI thread and, if so, move it off.**
+- 📋 [ANTS-7396] **Establish whether any GitWrap::run caller runs on the GUI thread and, if so, move it off.**
   Review type: Codebase.
   Area: gitwrap; problem type: performance.
   Findings:
@@ -107741,6 +107800,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: Settle first: trace every GitWrap::run caller
   (find_caller) and record which thread each runs on; then a GUI-thread
   stall timer on the offending caller before and after.
+  Considered review 2026-12-16 (user asked): moved to planned —
+  find_caller traces every GitWrap::run caller today.
   **Layman:** A git helper waits for output in a blocking way. If anything calls it from the window thread, the window could freeze, so this needs checking first.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -109685,17 +109746,19 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 💭 [ANTS-7862] **task_priors' spec and ADR walks reuse invariant_check's scanSpecDir.**
+- 📋 [ANTS-7862] **task_priors' spec and ADR walks reuse invariant_check's scanSpecDir.**
   cmdTaskPriors (src/remotecontrol_state.cpp) walks the specs folder and
   docs/decisions with its own copy of the open-read-skip loop that
   invariant_check's scanSpecDir now holds (duplicate_blocks dup:caf226fc9b19,
   seen while working ANTS-7433, 2026-12-07). The copies differ in scoring and
   the ADR-index skip, so a shared walker would take a per-file callback.
+  Considered review 2026-12-16 (user asked): moved to planned — both
+  walkers exist; the shared walker takes a per-file callback.
   **Layman:** Two features read the spec files with near-identical code; share one reader.
   Kind: refactor.
   Source: claude-config-share-the-machine-2026-12-07.
 
-- 💭 [ANTS-7863] **workspace_search and cited_by resolve caller_cwd the way the other verbs do.**
+- 📋 [ANTS-7863] **workspace_search and cited_by resolve caller_cwd the way the other verbs do.**
   rcSearchRoot (src/remotecontrol_workspace.cpp, ANTS-7468) takes the raw
   caller_cwd as the root and canonicalises it. Every other project verb goes
   through ants::resolveCallerCwdRoot (resolveRootOrGlobal), which can map a
@@ -109703,6 +109766,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   different root from workspace_search than from read_region. Seen while
   folding the root copies, 2026-12-07. Decide together with LD668 (whether
   co_change_family and find_sources accept ~global).
+  Considered review 2026-12-16 (user asked): moved to planned — the
+  decision is internal: one caller_cwd resolver for every project verb.
   **Layman:** Two search tools work out which project you are in slightly differently from the rest; make them agree.
   Kind: fix.
   Source: batch-25-fold-2026-12-07.
@@ -123880,7 +123945,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: review-fix.
   Source: full-review-2026-12-03.
 
-- 💭 [ANTS-7798] **Settle five unsettled test findings by running the check each one names, then fix those that hold.**
+- 📋 [ANTS-7798] **Settle five unsettled test findings by running the check each one names, then fix those that hold.**
   Review type: Test.
   Settle first: each finding names the run that settles it (from
   review-tests verify/verdicts.tsv).
@@ -123931,6 +123996,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
     often it misses needs repeated runs against a buffering-writer mutation.
   How to prove: run the named check; for each that holds, show the test
   red against the mutation, then fix.
+  Considered review 2026-12-16 (user asked): moved to planned — each
+  finding names the run that settles it.
   **Layman:** Five possible weak spots in the tests could not be confirmed by reading alone. Each needs one run to decide; the real ones then get fixed.
   Kind: review-fix.
   Source: full-review-2026-12-03.
@@ -127041,7 +127108,7 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Kind: implement.
   Source: user request 2026-12-05.
 
-- 💭 [ANTS-7876] **The claude update wrapper runs one update when several sessions start together, and skips one that ran minutes ago.**
+- 📋 [ANTS-7876] **The claude update wrapper runs one update when several sessions start together, and skips one that ran minutes ago.**
   From Hearth's ANTS-7844 port (HRTH-0152, 2026-12-07). Ants's wrapper
   (packaging/claude-wrapper/claude) runs `claude update` in every tab
   that starts a session, with no lock and no cooldown, so N tabs starting
@@ -127054,6 +127121,8 @@ Project's own grep-rule corpus + fixture coverage: **55 pass,
   Idea: a flock on a file under the wrapper's folder (others wait or
   skip) plus a stamp file read as "checked < N minutes ago".
   Hot reload: the wrapper re-reads itself each launch; no restart.
+  Considered review 2026-12-16 (user asked): moved to planned — a flock
+  plus a stamp file in the wrapper; no blocker.
   **Layman:** Opening several Claude Code tabs at once should check for an update once, not once per tab.
   Kind: enhancement.
   Source: Hearth-peer-2026-12-07.
@@ -128561,44 +128630,52 @@ command ledger is the foundation several others read from.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 💭 [ANTS-5174] **Break the context gauge down by source and warn at a chosen fill level.**
+- 📋 [ANTS-5174] **Break the context gauge down by source and warn at a chosen fill level.**
   Research rank 13 of 24; memory management. Extend the status-bar
   context gauge with a click-through splitting usage into tool
   results, file reads, instructions and conversation, read from the
   transcript, plus a warning at a configurable percentage.
   token_usage counts MCP calls only.
   Research links — https://towardsdatascience.com/governed-context-managing-context-rot-in-claude-code/
+  Considered review 2026-12-16 (user asked): moved to planned — the
+  transcript reader and the context gauge it extends exist.
   **Layman:** See what is filling Claude's memory (file reads, tool results, instructions) and get a warning before it gets too full.
   Kind: enhancement.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 💭 [ANTS-5175] **Keep per-test pass and fail history per commit, and tag tests that flip on one commit as likely flaky.**
+- 📋 [ANTS-5175] **Keep per-test pass and fail history per commit, and tag tests that flip on one commit as likely flaky.**
   Research rank 14 of 24; memory management. test_results op=record
   already stores runs; add per-test history per commit and a flaky
   score. A test that both passed and failed on one commit is tagged
   likely_flaky in its results.
   Research links — https://bug0.com/blog/true-cost-of-flaky-tests-2026
+  Considered review 2026-12-16 (user asked): moved to planned —
+  test_results op=record already stores runs.
   **Layman:** Ants learns which tests fail at random, so nobody wastes time fixing code that is not broken.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 💭 [ANTS-5176] **Add a ranked, size-capped mode to codebase_index weighted toward the files in the current diff.**
+- 📋 [ANTS-5176] **Add a ranked, size-capped mode to codebase_index weighted toward the files in the current diff.**
   Research rank 15 of 24; memory management. codebase_index
   mode:ranked budget_bytes:N ranks symbols over the call graph
   find_caller already builds, weighted toward files in the working
   diff, in the manner of Aider's repo map.
   Research links — https://aider.chat/docs/repomap.html
+  Considered review 2026-12-16 (user asked): moved to planned —
+  find_caller's call graph and the working diff are both available.
   **Layman:** Give Claude a short map of the most important code for the current change, within a fixed size.
   Kind: enhancement.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 💭 [ANTS-5177] **Full-text search over a project's past Claude Code transcripts.**
+- 📋 [ANTS-5177] **Full-text search over a project's past Claude Code transcripts.**
   Research rank 16 of 24; memory management. A full-text index over
   the project's transcripts and a transcript_search {q} verb returning
   up to five snippets with session ids. The session browser browses
   and resumes sessions but does not search them; ANTS-4746 covers
   subagent returns only. The index needs a size cap.
   Research links — https://mem0.ai/blog/how-memory-works-in-claude-code
+  Considered review 2026-12-16 (user asked): moved to planned — the
+  transcript reader exists; the index needs a size cap.
   **Layman:** Find what an earlier session said or decided, such as why an approach was dropped.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
@@ -128614,35 +128691,42 @@ command ledger is the foundation several others read from.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 💭 [ANTS-5179] **Mark risky hunks in Review Changes: spec-guarded files, deleted tests, and code changed with no test change.**
+- 📋 [ANTS-5179] **Mark risky hunks in Review Changes: spec-guarded files, deleted tests, and code changed with no test change.**
   Research rank 18 of 24. invariant_check already maps files to the
   specs guarding them; connect it to Review Changes and add markers
   for deleted tests, source changes with no test change, and large
   deletions. Research links — https://survey.stackoverflow.co/2025/ai
+  Considered review 2026-12-16 (user asked): moved to planned —
+  invariant_check already maps files to the specs that guard them.
   **Layman:** Review Changes highlights the parts of Claude's work most worth a careful look.
   Kind: enhancement.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 💭 [ANTS-5180] **Send a command block to Claude as a short handle instead of pasted output.**
+- 📋 [ANTS-5180] **Send a command block to Claude as a short handle instead of pasted output.**
   Research rank 19 of 24. Command blocks (ANTS-4146) exist; a Send to
   Claude action inserts a handle such as @block:42, which a verb reads
   back in summary or full form.
   Research links — https://dev.to/shrsv/state-of-linux-terminal-emulators-in-2026-1gh5
+  Considered review 2026-12-16 (user asked): moved to planned — command
+  blocks (ANTS-4146) exist.
   **Layman:** Right-click a command's output and hand it to Claude by reference, so long output is not pasted into the chat.
   Kind: enhancement.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 💭 [ANTS-5181] **Notify when a background tab's Claude session is waiting for input, and show a waiting count in the title.**
+- 📋 [ANTS-5181] **Notify when a background tab's Claude session is waiting for input, and show a waiting count in the title.**
   Research rank 20 of 24. The per-tab state dot and the
   command-complete notification (ANTS-1214) exist; add a rate-limited
   desktop notification when a background tab turns awaiting-input or
   finishes, and a waiting count in the window title.
   Research links — https://code.claude.com/docs/en/agent-view
+  Considered review 2026-12-16 (user asked): moved to planned — the
+  per-tab state and the command-complete notification it builds on
+  exist.
   **Layman:** When several Claude sessions run at once, you are told which one needs you.
   Kind: enhancement.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 💭 [ANTS-5182] **Show Claude plan usage against the five-hour and weekly limits in the status bar.**
+- 📋 [ANTS-5182] **Show Claude plan usage against the five-hour and weekly limits in the status bar.**
   Research rank 21 of 24. Read the local Claude Code session logs, as
   the ccusage tool does, and show the current window, weekly use and a
   per-project estimate. token_usage counts MCP calls only.
@@ -128651,6 +128735,9 @@ command ledger is the foundation several others read from.
   rate_limits.five_hour and seven_day (used_percentage, resets_at) for
   Pro/Max/Ultra, so this needs no log scanning. See the effortless-ideas
   section (ANTS-7206 to ANTS-7212).
+  Considered review 2026-12-16 (user asked): moved to planned — Claude
+  Code's statusline JSON now carries rate_limits, so no log scanning is
+  needed.
   **Layman:** See how close you are to your Claude plan's usage limits without leaving the terminal.
   Kind: feature.
   Source: user-request-2026-09-14 (coder-helper research).
@@ -128679,10 +128766,12 @@ command ledger is the foundation several others read from.
   Kind: security.
   Source: user-request-2026-09-14 (coder-helper research).
 
-- 💭 [ANTS-5185] **A per-project notes pane the user types into and Claude reads through session_memory.**
+- 📋 [ANTS-5185] **A per-project notes pane the user types into and Claude reads through session_memory.**
   Research rank 24 of 24. session_memory and session_message exist;
   only the pane is new.
   Research links — https://cline.bot/blog/memory-bank-how-to-make-cline-an-ai-agent-that-never-forgets
+  Considered review 2026-12-16 (user asked): moved to planned —
+  session_memory exists; only the pane is new.
   **Layman:** A shared notepad where you leave Claude standing instructions for this project.
   Kind: enhancement.
   Source: user-request-2026-09-14 (coder-helper research).
@@ -141917,10 +142006,12 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
 
 ### 🖥 Accessibility
 
-- 💭 [ANTS-1079] **Screen-magnifier-friendly rendering.**
+- 📋 [ANTS-1079] **Screen-magnifier-friendly rendering.**
   Honor
   `QGuiApplication::styleHints()->mousePressAndHoldInterval()` and
   provide high-contrast theme variants.
+  Considered review 2026-12-16 (user asked): moved to planned — small
+  and clear: press-and-hold interval and high-contrast theme variants.
   **Layman:** Make the display work properly with screen magnifiers and high-contrast colour schemes.
   Kind: implement.
 
@@ -141985,7 +142076,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
 
 ### 📦 Distribution readiness (H11)
 
-- 💭 [ANTS-1082] **H11 — reproducible builds + SBOM.**
+- 📋 [ANTS-1082] **H11 — reproducible builds + SBOM.**
   Build under
   `SOURCE_DATE_EPOCH` so binary hashes are deterministic; generate
   an SPDX SBOM (`spdx-tools` or `syft`) alongside release
@@ -141993,6 +142084,8 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   signal; the SBOM gives downstream security teams (Debian,
   NixOS) a machine-readable dep inventory without having to scrape
   our build system.
+  Considered review 2026-12-16 (user asked): moved to planned —
+  SOURCE_DATE_EPOCH and an SPDX SBOM need no decision.
   **Layman:** Make builds byte-for-byte repeatable and publish a parts list, so anyone can verify what they installed.
   Kind: chore.
 
@@ -142850,7 +142943,7 @@ reports are asked for separately, each time.
   Kind: chore.
   Source: user-2026-05-11.
 
-- 💭 [ANTS-1231] **Accessibility audit.**
+- 📋 [ANTS-1231] **Accessibility audit.**
   Cross-cuts ANTS-1227–1230
   but warrants its own scan. Survey the UI for: font-size
   scaling (some chrome already uses 11–13px; under high DPI or
@@ -142863,6 +142956,9 @@ reports are asked for separately, each time.
   **Layman:** check every panel and dialog can be used
   comfortably with large fonts, by keyboard alone, and by a
   screen reader.
+  Considered review 2026-12-16 (user asked): moved to planned — an audit
+  that can run now; app design stays normal-vision by default, with
+  accessibility as an option.
   Kind: research.
   Source: user-2026-05-11.
 
