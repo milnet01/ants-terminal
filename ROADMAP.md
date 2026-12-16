@@ -107074,7 +107074,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7361] **Cut quotation_check's intermediate copies and repeated subject scans.**
+- ✅ [ANTS-7361] **Cut quotation_check's intermediate copies and repeated subject scans.**
   Review type: Codebase.
   Area: quotationcheckverb.cpp; problem type: performance and memory.
   Findings:
@@ -107094,6 +107094,17 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: the 16 MiB perf bench (ANTS-7052) or a peak-memory and
   indexOf counter before and after a normalise and a miss; peak and scan
   count drop.
+  Shipped 2026-12-16 (session 458).
+  - A-19a-M1 done: normalise() runs one step at a time, so each step's input
+    is freed before the next; dropMarks split into dropBold and dropTicks;
+    every step reserves its output. bench_quotation_walk (16 MiB subject):
+    peak RSS 848 MB → 373 MB, read and normalise 813 ms → 415 ms.
+  - A-19a-M2 in part: a miss reuses the offset its search found, and a hit
+    passes its first offset to nearestOccurrence, one full scan fewer each.
+    The longest-prefix search on a miss still probes log2(chars) times; a
+    walk-and-extend rewrite was not made, as a miss on a large subject is
+    rare.
+  16 quotation_check tests and the quotation_walk perf test green.
   **Layman:** Checking a long quotation makes several big copies of the text and scans it many times. Doing it in one pass saves memory and time.
   Kind: perf.
   Source: full-review-2026-12-03.

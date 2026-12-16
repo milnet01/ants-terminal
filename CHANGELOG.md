@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **quotation_check holds less than half the memory on a large file and normalises it in half the time.** (ANTS-7361)
+
 - **doc_symbols checks a name's plain text before matching it as a word, and stops scanning once every name is found.** (ANTS-7359)
 
 - **version_check skips files that do not hold the version before reading them line by line.** (ANTS-7358)

@@ -97,6 +97,8 @@ Normalised flatten(const Normalised &in)
 Normalised renderLinks(const Normalised &in)
 {
     Normalised out;
+    out.text.reserve(in.text.size());
+    out.source.reserve(in.text.size());
     const QByteArray &t = in.text;
     const qsizetype n = t.size();
     qsizetype i = 0;
@@ -119,22 +121,32 @@ Normalised renderLinks(const Normalised &in)
     return out;
 }
 
-// Step 5, MARK: delete every `**`, then every backquote.
-Normalised dropMarks(const Normalised &in)
+// Step 5, MARK: delete every `**` (dropBold), then every backquote
+// (dropTicks).
+Normalised dropBold(const Normalised &in)
 {
-    Normalised bold;
+    Normalised out;
+    out.text.reserve(in.text.size());
+    out.source.reserve(in.text.size());
     const QByteArray &t = in.text;
     for (qsizetype i = 0; i < t.size(); ++i) {
         if (t[i] == '*' && i + 1 < t.size() && t[i + 1] == '*') {
             ++i;
             continue;
         }
-        keep(bold, in, i);
+        keep(out, in, i);
     }
+    return out;
+}
+
+Normalised dropTicks(const Normalised &in)
+{
     Normalised out;
-    for (qsizetype i = 0; i < bold.text.size(); ++i) {
-        if (bold.text[i] != '`')
-            keep(out, bold, i);
+    out.text.reserve(in.text.size());
+    out.source.reserve(in.text.size());
+    for (qsizetype i = 0; i < in.text.size(); ++i) {
+        if (in.text[i] != '`')
+            keep(out, in, i);
     }
     return out;
 }
@@ -184,7 +196,13 @@ bool globMatchAt(const QString &g, qsizetype gi, const QString &p, qsizetype pi,
 
 Normalised normalise(const QByteArray &raw)
 {
-    return dropMarks(renderLinks(flatten(strip(raw))));
+    // ANTS-7361 — one step at a time: each assignment frees the step's input,
+    // so two copies are held at most, where one expression held them all.
+    Normalised n = strip(raw);
+    n = flatten(n);
+    n = renderLinks(n);
+    n = dropBold(n);
+    return dropTicks(n);
 }
 
 QByteArray normaliseQuotation(const QByteArray &raw)
@@ -328,17 +346,19 @@ void describeMiss(QJsonObject &f, const QByteArray &needle, const Subject &s)
     const std::vector<qsizetype> b = charBoundaries(needle);
     qsizetype lo = 0;                      // chars known to occur
     qsizetype hi = qsizetype(b.size()) - 1; // the whole needle does not
+    qsizetype at = -1;                     // where the lo-char prefix first occurs
     while (lo + 1 < hi) {
         const qsizetype mid = (lo + hi) / 2;
-        if (s.norm.text.indexOf(needle.left(b[mid])) >= 0)
+        if (const qsizetype found = s.norm.text.indexOf(needle.left(b[mid])); found >= 0) {
             lo = mid;
-        else
+            at = found;
+        } else {
             hi = mid;
+        }
     }
     f[QStringLiteral("matched_prefix_chars")] = int(lo);
     if (lo == 0)
         return;
-    const qsizetype at = s.norm.text.indexOf(needle.left(b[lo]));
     const qsizetype src = s.norm.source[size_t(at)];
     // lastIndexOf(c, -1) searches from the end, so offset 0 is its own case.
     const qsizetype lineStart = src == 0 ? 0 : s.raw.lastIndexOf('\n', src - 1) + 1;
@@ -353,12 +373,13 @@ void describeMiss(QJsonObject &f, const QByteArray &needle, const Subject &s)
 // on a tie, and whether it starts within `tolerance` of it. A quotation can
 // sit in the file more than once. Occurrences come in line order, so the
 // walk stops at the first one on or past `cited`: later ones are farther.
-std::pair<int, bool> nearestOccurrence(const QByteArray &needle, const Subject &s,
-                                       int cited, int tolerance)
+// `first` is the needle's first offset, which the caller already found.
+std::pair<int, bool> nearestOccurrence(const QByteArray &needle, qsizetype first,
+                                       const Subject &s, int cited, int tolerance)
 {
     int best = 0;
     int bestDistance = INT_MAX;
-    for (qsizetype at = s.norm.text.indexOf(needle); at >= 0;
+    for (qsizetype at = first; at >= 0;
          at = s.norm.text.indexOf(needle, at + 1)) {
         const int line = lineOf(s, s.norm.source[size_t(at)]);
         const int distance = std::abs(line - cited);
@@ -488,7 +509,8 @@ ItemOutcome evaluateItem(const QJsonObject &o, qsizetype i, const CallScope &sco
     if (!s.reason.isEmpty())
         return notRun(s.reason);
     ItemOutcome out;
-    if (s.norm.text.indexOf(needle) < 0) {
+    const qsizetype first = s.norm.text.indexOf(needle);
+    if (first < 0) {
         out.result = QStringLiteral("miss");
         describeMiss(out.finding, needle, s);
         return out;
@@ -499,7 +521,7 @@ ItemOutcome evaluateItem(const QJsonObject &o, qsizetype i, const CallScope &sco
                                   ? o.value(QStringLiteral("tolerance")).toInt()
                                   : scope.tolerance;
         const auto [line, near] = nearestOccurrence(
-            needle, s, o.value(QStringLiteral("line")).toInt(), tolerance);
+            needle, first, s, o.value(QStringLiteral("line")).toInt(), tolerance);
         if (!near) {
             out.result = QStringLiteral("hit_displaced");
             out.finding[QStringLiteral("line")] = line;
