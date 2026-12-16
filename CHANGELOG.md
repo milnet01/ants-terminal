@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The Review Changes window no longer rebuilds its whole view on every refresh when there are new untracked files; it rebuilds only when one of them changed.** (ANTS-7377)
+
 - **The changelog release check runs about 25 times faster on a long [Unreleased] section.** (ANTS-7376)
 
 - **A plugin whose event handlers fall behind holds at most 1,024 waiting events; later ones are dropped and the terminal logs how many, so a slow plugin cannot use up memory.** (ANTS-7375)

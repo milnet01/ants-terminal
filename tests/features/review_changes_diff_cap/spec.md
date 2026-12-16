@@ -163,6 +163,11 @@ itself (RED when authored; fixed 2026-09-12).
   every file link in the render has an anchor to land on. With 200
   untracked files, New files shows 50, and the other 150 are listed
   under Status as plain text, not as links.
+- **INV-9** (ANTS-7377, behavioural — `Ants7377UnchangedUntrackedFileIsNotReRead`):
+  a refresh rebuilds the view only when a probe's output or an
+  untracked file's size or mtime changed. An untracked file rewritten
+  with its size and mtime kept still shows its old content; moving its
+  mtime shows the new.
 
 ## Rationale
 

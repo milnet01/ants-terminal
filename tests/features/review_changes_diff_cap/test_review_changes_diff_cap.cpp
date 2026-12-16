@@ -29,12 +29,14 @@
 #include "../../_support/xdg_guard.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDialog>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QPointer>
 #include <QProcess>
+#include <QPushButton>
 #include <QRegularExpression>
 #include <QSet>
 #include <QStandardPaths>
@@ -636,4 +638,65 @@ TEST(ReviewChangesDiffCap, Ants6925NoLinkWithoutATarget) {
     EXPECT_TRUE(dead.isEmpty())
         << dead.size() << " of " << links.size()
         << " file links have no anchor to land on";
+}
+
+// ---------------------------------------------------------------------
+// INV-9 (ANTS-7377) — an untracked file no longer forces a rebuild on
+// every refresh: one whose size and mtime are unchanged is not re-read,
+// and one that changed is.
+// ---------------------------------------------------------------------
+namespace {
+// Click Refresh and wait until every probe of the round has finished.
+bool refreshAndSettle(QDialog *dialog) {
+    auto *btn = dialog->findChild<QPushButton *>(QStringLiteral("reviewRefreshBtn"));
+    if (!btn) return false;
+    btn->click();
+    const bool done = pumpUntil([dialog] {
+        return dialog->findChildren<QProcess *>().isEmpty();
+    }, 60000);
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+    return done;
+}
+}  // namespace
+
+TEST(ReviewChangesDiffCap, Ants7377UnchangedUntrackedFileIsNotReRead) {
+    if (!gitOnPath()) GTEST_SKIP() << "git not in PATH";
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(makeRepoAndCommit(tmp.path(), QStringLiteral("f.txt"), QStringLiteral("v1\n")));
+    const QString u = tmp.filePath(QStringLiteral("u.txt"));
+    ASSERT_TRUE(writeTextFile(u, QStringLiteral("first\n")));
+    QWidget host;
+    QDialog *dialog = diffviewer::show(&host, tmp.path(), QStringLiteral("Dark"));
+    ASSERT_NE(dialog, nullptr);
+    auto *viewer = dialog->findChild<QTextBrowser *>();
+    ASSERT_NE(viewer, nullptr);
+    ASSERT_TRUE(waitForRealRender(viewer, 120000));
+    ASSERT_TRUE(pumpUntil([viewer] {
+        return viewer->toPlainText().contains(QStringLiteral("+first"));
+    }, 30000));
+
+    // Same size, same mtime: the round finds nothing changed and keeps the
+    // render it has, so the new bytes do not show.
+    QFile uf(u);
+    ASSERT_TRUE(uf.open(QIODevice::ReadWrite));
+    const QDateTime mtime = uf.fileTime(QFileDevice::FileModificationTime);
+    uf.close();
+    ASSERT_TRUE(writeTextFile(u, QStringLiteral("other\n")));
+    ASSERT_TRUE(uf.open(QIODevice::ReadWrite));
+    ASSERT_TRUE(uf.setFileTime(mtime, QFileDevice::FileModificationTime));
+    uf.close();
+    ASSERT_TRUE(refreshAndSettle(dialog));
+    EXPECT_TRUE(viewer->toPlainText().contains(QStringLiteral("+first")))
+        << "a refresh re-read an untracked file whose size and mtime had not changed";
+
+    // A real edit moves the mtime, so it shows.
+    ASSERT_TRUE(uf.open(QIODevice::ReadWrite));
+    ASSERT_TRUE(uf.setFileTime(mtime.addSecs(5), QFileDevice::FileModificationTime));
+    uf.close();
+    ASSERT_TRUE(refreshAndSettle(dialog));
+    EXPECT_TRUE(viewer->toPlainText().contains(QStringLiteral("+other")))
+        << "an edited untracked file was not shown after a refresh";
+    dialog->close();
+    QCoreApplication::processEvents();
 }

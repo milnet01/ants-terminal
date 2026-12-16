@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7955 -->
+<!-- ants-roadmap-id-high-water: ANTS=7956 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -107657,7 +107657,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7377] **Make the Review Changes dialog skip full rebuilds and move heavy parsing off the GUI thread.**
+- ✅ [ANTS-7377] **Make the Review Changes dialog skip full rebuilds and move heavy parsing off the GUI thread.**
   Review type: Codebase.
   Area: diffviewer/reviewwip; problem type: performance.
   Findings:
@@ -107686,6 +107686,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a timer and counter (renderHtml calls, bytes read) over a
   refresh with one untracked file and a large diff before and after; a
   feature test shows the second refresh is skipped.
+  Shipped 2026-12-16 (session 458).
+  - A-30-M1 done: each untracked file's size and mtime join the refresh key, so a refresh with untracked files but nothing changed skips the rebuild (ReviewChangesDiffCap.Ants7377UnchangedUntrackedFileIsNotReRead, red with the old always-rebuild guard).
+  - A-30-L2 declined: kill() then waitForFinished on a running git probe takes 0.5 ms; 200 ms is only the bound.
+  - A-30-M3 declined: counting a 64 MiB file from the page cache takes 16 ms, and it runs only when that file's size or mtime changes.
+  - A-30-M2, M4, M5 and A-32-M2 moved to ANTS-7956 with their numbers (176 ms roadmap parse, ~190 ms 2 MiB setHtml).
   **Layman:** The Review Changes window redoes all its work on every refresh whenever there is a new untracked file, and does the heavy parts on the screen thread. Skipping unchanged work and moving the rest off-thread keeps it responsive while Claude edits.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -108424,6 +108429,24 @@ keeps the reviewer's remedy, which is a claim to check before building.
   hook change; unloadAll and load timed on a wedged plugin and a large
   plugin directory; posts per handler counted.
   **Layman:** A few smaller plugin costs need timing before deciding whether to change them.
+  Kind: perf.
+  Source: session-458-2026-12-16.
+
+- 📋 [ANTS-7956] **Move the Review Changes roadmap parse, large view rebuild and watch reseed off the GUI thread.**
+  Split from ANTS-7377 (A-30-M2, M4, M5, A-32-M2). Measured 2026-12-16 on this repo:
+  - M4: reviewwip::headlines re-parses ROADMAP.md (10 MB, 5,570 ids) in
+    176 ms on the GUI thread each time its size or mtime changes, which
+    is every roadmap_log write during a session.
+  - M2: setHtml of a 2 MiB render takes 180-210 ms on the GUI thread
+    whenever the HTML changes.
+  - M5 / A-32-M2: directoriesContaining parses git ls-files for the whole
+    tree on the GUI thread per reseed, and any .git/index rewrite
+    reseeds (not measured).
+  Each needs a worker that posts its result back and a re-render when it
+  lands, so the dialog shows the previous headlines or view meanwhile.
+  How to prove: a timer on the GUI-thread time of one refresh after a
+  roadmap write and after a 2 MiB diff change, before and after.
+  **Layman:** The Review Changes window can still freeze for about a fifth of a second after a roadmap change or on a very large diff; moving that work into the background fixes it.
   Kind: perf.
   Source: session-458-2026-12-16.
 

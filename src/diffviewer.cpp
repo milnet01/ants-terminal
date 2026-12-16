@@ -882,15 +882,20 @@ QDialog *show(QWidget *parent,
                         .arg(Themes::byName(themeName).ansi[2].name()));
             }
 
-            // ANTS-5059 — skip the build when no probe's output changed. Not when
-            // untracked files are listed: their content is read from disk below,
-            // and an edit to one changes nothing a probe reports.
+            // ANTS-5059 — skip the build when no probe's output changed.
+            // ANTS-7377 — an untracked file's content is read from disk, not
+            // from a probe, so each one's size and mtime join the key.
             const QStringList untracked = untrackedFiles(state->status);
-            const bool listsUntracked = !untracked.isEmpty();
-            const QString rawKey = state->status + QChar(0x1f) + state->diff
+            QString rawKey = state->status + QChar(0x1f) + state->diff
                 + QChar(0x1f) + state->unpushed + QChar(0x1f) + state->branches
                 + QChar(0x1f) + state->crossUnpushed + QChar(0x1f) + state->topLevel;
-            if (!listsUntracked && !lastHtml->isEmpty() && *lastRaw == rawKey)
+            const QString baseDir = state->topLevel.isEmpty() ? state->cwd : state->topLevel;
+            for (const QString &rel : untracked) {
+                const QFileInfo fi(baseDir + QLatin1Char('/') + rel);
+                rawKey += QChar(0x1f) + QString::number(fi.size()) + QChar(0x1e)
+                    + QString::number(fi.lastModified().toMSecsSinceEpoch());
+            }
+            if (!lastHtml->isEmpty() && *lastRaw == rawKey)
                 return;
             *lastRaw = rawKey;
 
