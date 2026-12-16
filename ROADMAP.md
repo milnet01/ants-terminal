@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7959 -->
+<!-- ants-roadmap-id-high-water: ANTS=7960 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -108032,7 +108032,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7390] **Measure roadmapstore open/close, id_fold lookup and contentDigest cost, then trim what shows.**
+- ✅ [ANTS-7390] **Measure roadmapstore open/close, id_fold lookup and contentDigest cost, then trim what shows.**
   Review type: Codebase.
   Area: roadmap store and write (src/roadmapstore.cpp,
   src/roadmapwrite.cpp); problem type: performance.
@@ -108066,6 +108066,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   after then proves each kept fix.
   Considered review 2026-12-16 (user asked): moved to planned — the
   EXPLAIN and timing runs it names can run on a store copy now.
+  2026-12-16 (session 458) measured on a .backup copy of the store (17,735 items; ants-terminal 5,584 items, about 10 MB of text):
+  - M2: the cross-project prefix lookup (substr(id_fold) with no project_id) scans the covering index; EXPLAIN shows SCAN USING INDEX, 1.5-1.8 ms. Nothing to fix.
+  - M4: RoadmapStore open 0.33 ms median, close with PRAGMA optimize 0.09-0.21 ms. Nothing to fix.
+  - M3: contentDigest(ants-terminal) 86 ms median, run twice per write, about 170 ms. A forward-only query with the record read once gives the same digest in 71 ms.
+  Shipped 2026-12-16 (session 458). M3 trimmed: contentDigest reads
+  forward-only with the record read once per query; same digest on a
+  store copy, 86 -> 75 ms. The cheaper store-changed witness needs a
+  schema change and so the user's yes: filed as ANTS-7960. M2 (1.5-1.8
+  ms index scan) and M4 (open 0.33 ms, close 0.1-0.2 ms) declined on
+  measurement. I-1: the GUI thread opens a store in the roadmap dialog
+  and the mail chip, each cached once opened, and a WAL store does not
+  block readers on a writer; nothing to fix.
   **Layman:** Some roadmap database costs may or may not matter. This item measures first, then fixes only what is slow.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -108559,6 +108571,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   ruff check tools/split-motion-check.py reports B023: touches_class, defined inside the loop in check_scrapes, reads the loop variable holders without binding it. Seen 2026-12-16 while working ANTS-7388; it predates that change. Fix: pass holders as a default argument or a parameter, then confirm the --scrapes output is unchanged on past split commits.
   **Layman:** A lint check flags one helper in a developer script. Making the helper take its value explicitly clears the warning.
   Kind: refactor.
+  Source: session-458.
+
+- 💭 [ANTS-7960] **Replace the per-write store content digest with a cheaper store-changed witness.**
+  Measured 2026-12-16 (ANTS-7390) on a copy of the store: contentDigest hashes about 10 MB for this project and takes 75 ms (after the forward-only change). A roadmap_log write runs it twice (step 0 and the publish stamp), about 150 ms of a 700 ms annotate. A per-project revision counter bumped by every write would make the check near-free. But it needs a new column or table, and a kSchemaVersion bump locks every older build out of every project, so this needs the user's yes first. Ask first whether the value can be derived instead.
+  **Layman:** Each roadmap change spends about a fifth of its time checking whether the database changed. A cheaper check needs a database format change, which older versions could not read, so it waits for a decision.
+  Kind: perf.
   Source: session-458.
 
 ### Tidy-up and duplicate code (2026-12-03 review)

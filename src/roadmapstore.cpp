@@ -1886,6 +1886,7 @@ std::optional<QByteArray> RoadmapStore::contentDigest(qint64 projectId,
     QCryptographicHash h(QCryptographicHash::Sha256);
     for (const char *sql : kQueries) {
         QSqlQuery q(const_cast<QSqlDatabase &>(m_db));
+        q.setForwardOnly(true);   // ANTS-7390 — one pass; no row cache to fill
         q.prepare(QString::fromLatin1(sql));
         q.addBindValue(projectId);
         if (!q.exec()) {
@@ -1894,8 +1895,8 @@ std::optional<QByteArray> RoadmapStore::contentDigest(qint64 projectId,
             return std::nullopt;
         }
         h.addData(QByteArrayLiteral("T"));
+        const int n = q.record().count();
         while (q.next()) {
-            const int n = q.record().count();
             h.addData(QByteArrayLiteral("R"));
             for (int i = 0; i < n; ++i) {
                 const QVariant v = q.value(i);
