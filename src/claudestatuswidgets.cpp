@@ -2848,6 +2848,9 @@ void ClaudeStatusBarController::fillPendingLedgerOutcomes(
     if (!hasPending) return;
 
     QList<ModelSwitchLedger::Record> changed;
+    // ANTS-7373 — each transcript's turns are read once per pass, however
+    // many pending records point at it.
+    QHash<QString, QList<ModelSwitchLedger::TranscriptTurn>> turnsByPath;
     for (int i = 0; i < recs.size(); ++i) {
         ModelSwitchLedger::Record &r = recs[i];
         if (!r.outcome.pending) continue;
@@ -2876,8 +2879,11 @@ void ClaudeStatusBarController::fillPendingLedgerOutcomes(
             }
         }
 
-        const QList<ModelSwitchLedger::TranscriptTurn> turns =
-            ModelSwitchLedger::readTranscriptTurns(transcriptPath);
+        auto cached = turnsByPath.constFind(transcriptPath);
+        if (cached == turnsByPath.constEnd())
+            cached = turnsByPath.insert(transcriptPath,
+                ModelSwitchLedger::readTranscriptTurns(transcriptPath));
+        const QList<ModelSwitchLedger::TranscriptTurn> &turns = cached.value();
         const qint64 switchMs = ModelSwitchLedger::parseIso8601Ms(r.ts);
 
         // Subsequent auto-switches for the same project — used by

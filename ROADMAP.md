@@ -107539,7 +107539,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7373] **Cut transcript tail re-reads and rewrites in the model switch ledger, recommender and near-miss log.**
+- ✅ [ANTS-7373] **Cut transcript tail re-reads and rewrites in the model switch ledger, recommender and near-miss log.**
   Review type: Codebase.
   Area: model switching (modelrecommender, modelswitchledger,
   modelnearmissledger); problem type: performance.
@@ -107561,6 +107561,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   decision tick and per fillPendingLedgerOutcomes pass with 20 pending
   records (many before, one per transcript after); a ledger append timing
   at the cap.
+  Shipped 2026-12-16 (session 458). Measured on a real 512 KB transcript tail: readTranscriptTail 0.5 ms, readTranscriptTurns 3.8 ms, effortFromLatestAssistantTurn 0.5 ms.
+  - A-26-L1 done: fillPendingLedgerOutcomes reads each transcript's turns once per pass (it parsed 3.8 ms per pending record on the GUI thread, ~76 ms for 20 records on one transcript, once per 30 s).
+  - A-26-M1 declined: the effort read is 0.5 ms and runs only when the transcript's mtime changes (the tick short-circuits); score() is already memoised by (path, mtime, size).
+  - A-26-M2 declined: the UTF-16 round trip is part of the 0.5 ms tail read.
+  - A-26-M3 declined: at most one near-miss append per 5 s per project, rewriting at most 256 KiB, and the atomic rewrite is deliberate (the finding notes it).
   **Layman:** The automatic model switcher re-reads the same conversation file several times and rewrites its whole log for each entry. Reading and writing once is cheaper.
   Kind: perf.
   Source: full-review-2026-12-03.

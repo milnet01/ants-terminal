@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The model-switch outcome check reads each conversation file once per pass instead of once per pending switch.** (ANTS-7373)
+
 - **Smaller spilled replies: when whole rows are shown, the text preview is a short sample; the long advice on narrowing and paging comes once per tool, then only the read_spill pointer (about 20-35% fewer bytes per spilled reply).** (ANTS-7372)
 
 - **find_sources answers about twice as fast by reading candidate files on four threads; codebase_index lane queries, apply_edits range replacements and paged lists with an offset do less repeated work on large projects.** (ANTS-7370)
