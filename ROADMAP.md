@@ -98206,13 +98206,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: found-while-fixing-ANTS-6530.
   Lanes: terminal-grid.
 
-- 💭 [ANTS-6813] **A setting turns off the menu access keys so Alt+F, Alt+E, Alt+V, Alt+S and Alt+T reach the shell.**
+- 📋 [ANTS-6813] **A setting turns off the menu access keys so Alt+F, Alt+E, Alt+V, Alt+S and Alt+T reach the shell.**
   The menu bar's mnemonics (&File, &Edit, &View, &Split, &Tools in
   mainwindow_menus.cpp) take Alt+F/E/V/S/T as shortcuts before the
   terminal widget sees the key, so readline's forward-word (Alt+F) and
   transpose-words (Alt+T) never arrive. GNOME Terminal offers "Enable
   menu access keys" for the same conflict. Needs the user's decision:
   default on or off, and where the setting lives.
+  User decided 2026-12-16: add the setting; menus keep the Alt keys by
+  default.
   **Layman:** Some Alt shortcuts open menus instead of reaching the shell; a setting could hand them to the shell.
   Kind: ux.
   Source: found-while-fixing-ANTS-6531.
@@ -104862,7 +104864,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 💭 [ANTS-7308] **Decide whether Ctrl-C (SIGINT) should save sessions in the GUI like ants-mcpd, and document the signal differences.**
+- 📋 [ANTS-7308] **Decide whether Ctrl-C (SIGINT) should save sessions in the GUI like ants-mcpd, and document the signal differences.**
   Review type: Codebase.
   Area: main/mcpdmain signals; problem type: behaviour bug or unstated
   special case.
@@ -104875,11 +104877,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: User decides: if SIGINT should save, a test sending SIGINT
   to a GUI under offscreen shows no session file before the fix and one
   after; otherwise a comment-only change checked by a source scrape.
+  User decided 2026-12-16: trap SIGINT in the GUI so Ctrl+C saves the
+  session, as ants-mcpd does.
   **Layman:** The terminal saves your tabs when it gets a stop signal, but not when you press Ctrl-C in the terminal that launched it, while the background server handles both. We need your call on whether that is intended.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 💭 [ANTS-7309] **Wire up or delete the audit-pending marker and the tests-summary line in the session hooks.**
+- 📋 [ANTS-7309] **Wire up or delete the audit-pending marker and the tests-summary line in the session hooks.**
   Review type: Codebase.
   Area: hooks/ (drift-check, session-preamble); problem type: dead /
   unconnected feature.
@@ -104897,6 +104901,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a source-scrape test fails while the marker has no reader
   / the summary has no writer; after the decision it asserts either the
   reader and writer exist or the code and docs are gone.
+  User decided 2026-12-16: remove the audit-pending marker, the
+  tests-summary branch and their doc claims.
   **Layman:** Two features described in the design never actually show anything: one file is written but never read, the other is read but never written. Either connect them or remove the dead code and the claims.
   Kind: fix.
   Source: full-review-2026-12-03.
@@ -107709,7 +107715,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 💭 [ANTS-7393] **Default doc_symbols to unresolved rows only, with resolved rows opt-in.**
+- 📋 [ANTS-7393] **Default doc_symbols to unresolved rows only, with resolved rows opt-in.**
   Review type: Codebase.
   Area: MCP doc_symbols verb (claudeintegration_docs, remotecontrol_docs);
   problem type: performance.
@@ -107724,6 +107730,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   returns no resolved rows and only:"all" restores them. User decides:
   accept the contract change and its version bump. Settle first: measure
   real reply sizes.
+  User decided 2026-12-16: measure real reply sizes first; change the
+  default only if the saving is worth the contract change.
   **Layman:** The doc_symbols tool sends rows nobody reads by default, which can make replies too big. Changing the default makes it lighter but changes what callers get, so the owner must decide.
   Kind: perf.
   Source: full-review-2026-12-03.
