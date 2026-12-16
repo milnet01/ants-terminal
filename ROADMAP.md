@@ -106995,7 +106995,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7359] **Make spec_lint, doc_lint, doc_citations and the docs hints do work only when needed.**
+- ✅ [ANTS-7359] **Make spec_lint, doc_lint, doc_citations and the docs hints do work only when needed.**
   Review type: Codebase.
   Area: remotecontrol_docs.cpp; problem type: performance and reply size.
   Findings:
@@ -107021,6 +107021,20 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a counter of files read per spec_lint path call and
   doc_citations call, plus reply bytes on a project with no
   tests/features, before and after; the counts drop.
+  Shipped 2026-12-16 (session 458).
+  - A-19a-L6 done: the literal-use scan tests a name's plain text before its
+    word regex and stops once every name is found.
+  - A-19a-M5 declined on measurement: spec_lint on one spec takes 15 ms
+    here, sibling INV read included.
+  - A-19a-M6 declined on measurement: doc_citations on one spec takes 20 ms
+    here, index parse included; a lazy provider would change the engine for
+    under 20 ms.
+  - A-19a-L3 declined: the skip hints are the ANTS-4373/4679 answer to a
+    silent skip reading as a pass.
+  Measured on the way: doc_lint on one small doc takes 7.7 s, all of it the
+  doc_symbols check, which resolved one name (mcp::spillSweep) in 7.6 s;
+  find_definition for the bare name takes 3.7 s per call (a full-tree scan).
+  ANTS-7362 and ANTS-7369 own that cost.
   **Layman:** Document checks read every spec and index even when one file is checked, and attach long fixed hints. Doing the work lazily speeds them up.
   Kind: perf.
   Source: full-review-2026-12-03.

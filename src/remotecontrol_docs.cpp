@@ -426,9 +426,11 @@ docSymbolsLiteralUses(const QString &rootCanonical) {
                 QStringLiteral("\\b%1\\b").arg(QRegularExpression::escape(n)));
         QHash<QString, SymbolQuery::CallMatch> out;
         for (const GitWrap::GrepHit &h : GitWrap::parseGrepZ(bytes, QString())) {
+            if (out.size() == names.size()) break;   // ANTS-7359: every name found
             if (SymbolQuery::isWalkedFile(h.path)) continue;
             for (qsizetype i = 0; i < names.size(); ++i)
-                if (!out.contains(names.at(i)) && h.text.contains(words.at(i)))
+                if (!out.contains(names.at(i)) && h.text.contains(names.at(i))
+                    && h.text.contains(words.at(i)))
                     out.insert(names.at(i), {h.path, h.line, h.text.trimmed(), QString()});
         }
         return out;

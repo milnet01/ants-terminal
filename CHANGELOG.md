@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **doc_symbols checks a name's plain text before matching it as a word, and stops scanning once every name is found.** (ANTS-7359)
+
 - **version_check skips files that do not hold the version before reading them line by line.** (ANTS-7358)
 
 - **ci_report keeps finished CI jobs on disk instead of fetching them again, fetches annotations and logs four at a time, and parses each workflow file version once.** (ANTS-7357)
