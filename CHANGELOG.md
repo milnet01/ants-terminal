@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **AI review dialogs stop sending the rest of a round once the provider answers "too many requests"; each unsent lane says why.** (ANTS-7395)
+
 - **Release builds compile only the programs they ship, four at a time, about a quarter of the compile jobs they ran before.** (ANTS-7394)
 
 - **doc_symbols lists only unresolved names by default, so its replies fit inline; only:"all" still returns every row.** (ANTS-7393)

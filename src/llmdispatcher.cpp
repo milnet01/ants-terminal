@@ -4,6 +4,7 @@
 #include "llmdispatcher.h"
 
 #include <algorithm>
+#include <utility>
 
 LlmDispatcher::LlmDispatcher(int maxConcurrent, QObject *parent)
     : QObject(parent), m_max(std::clamp(maxConcurrent, 1, 4)) {}
@@ -47,6 +48,12 @@ void LlmDispatcher::pump() {
             // ANTS-5105 — a later enqueue() clears m_cancelled, so the batch
             // generation is what keeps a cancelled job's late result out of
             // the next round.
+            // ANTS-7395 — the provider would refuse the rest of the batch
+            // too, so report them unsent rather than send them. Done before
+            // the 429 is reported, so a slot enqueueing new work cannot
+            // start one of them.
+            if (r.httpStatus == 429 && !m_cancelled && gen == m_generation)
+                refuseQueued(gen);
             if (!m_cancelled && gen == m_generation)
                 emit jobFinished(id, r);   // result forwarded, not stored
             pump();
@@ -62,5 +69,20 @@ void LlmDispatcher::pump() {
     if (m_batchOpen && m_inFlight == 0 && m_queue.isEmpty()) {
         m_batchOpen = false;
         emit allFinished();
+    }
+}
+
+void LlmDispatcher::refuseQueued(quint64 gen) {
+    LlmResult notSent;
+    notSent.httpStatus = 429;
+    notSent.error = QStringLiteral(
+        "not sent: the provider answered HTTP 429 (too many requests) to an "
+        "earlier job in this batch");
+    // Only the jobs queued now: one a slot enqueues meanwhile is new work and
+    // runs. A slot may cancel the batch; stop as soon as it does.
+    const QList<LlmJob> queued = std::exchange(m_queue, {});
+    for (const LlmJob &job : queued) {
+        if (m_cancelled || gen != m_generation) break;
+        emit jobFinished(job.id, notSent);
     }
 }

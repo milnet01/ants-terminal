@@ -51,6 +51,8 @@ signals:
 
 private:
     void pump();
+    // ANTS-7395 — reports every queued job of batch `gen` as not sent.
+    void refuseQueued(quint64 gen);
 
     int            m_max = 2;
     int            m_inFlight = 0;

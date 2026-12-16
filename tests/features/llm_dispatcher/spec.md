@@ -33,6 +33,13 @@ testable without a network.
   the dispatcher. Tests: `Ants5105SynchronousRunnerIsNeverReentered`,
   `Ants5105AllFinishedSlotMayDeleteTheDispatcher` (the second fails only
   under ASan).
+- **INV-17** (ANTS-7395) — once a job's result carries HTTP 429, no job
+  queued at that moment starts. Each is reported through `jobFinished` as
+  not sent, with `httpStatus` 429 and an error naming it, before the 429
+  result itself; jobs in flight finish as usual and `allFinished` fires
+  once. A job enqueued afterwards, even from a `jobFinished` slot, runs.
+  Tests: `Ants7395RateLimitStopsStartingJobs`,
+  `Ants7395SlotEnqueueAfter429StartsOnlyNewWork`.
 
 ## Test notes
 

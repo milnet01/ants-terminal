@@ -108233,7 +108233,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7395] **Measure whether tools/list cost fields and a rate-limit back-off matter, then act.**
+- ✅ [ANTS-7395] **Measure whether tools/list cost fields and a rate-limit back-off matter, then act.**
   Review type: Codebase.
   Area: MCP tools/list and LLM dispatcher (claudeintegration,
   llmdispatcher); problem type: performance.
@@ -108255,6 +108255,21 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Considered review 2026-12-16 (user asked): moved to planned — the
   capture and the fake-429 dispatcher test need nothing outside the
   repo.
+  Shipped 2026-12-17 (session 458). A-12a-I1 declined on measurement:
+  Claude Code's own copy of an ants tool (describeTool) holds only name,
+  description and inputSchema, so version, typical_token_cost,
+  worst_case_tokens and selection_hint never reach the model. On the
+  wire they are 21.7 KB of a 196.7 KB tools/list (87 tools), sent once
+  per connection over a local pipe; tools/list answers in 8.8 ms median.
+  No token cost to save; ants verbs still read selection_hint. A-26-I1
+  fixed without needing provider quotas: once a job returns HTTP 429,
+  LlmDispatcher starts no job queued at that moment and reports each as
+  not sent (httpStatus 429, error names it) before the 429 result;
+  in-flight jobs finish, allFinished fires once, later work runs. Tests
+  Ants7395RateLimitStopsStartingJobs and
+  Ants7395SlotEnqueueAfter429StartsOnlyNewWork (both red before);
+  llm_dispatcher spec INV-17. Review lane: 2 findings, F1 fixed (refuse
+  before reporting), F2 fixed (snapshot the queue).
   **Layman:** Two possible savings cannot be judged without a measurement: whether extra tool labels cost tokens, and whether the model queue should back off on provider limits. Measure first.
   Kind: perf.
   Source: full-review-2026-12-03.

@@ -18,6 +18,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <algorithm>
 #include <functional>
@@ -310,4 +311,84 @@ TEST(LlmDispatcher, Ants5105AllFinishedSlotMayDeleteTheDispatcher) {
     disp->enqueue(nJobs(5));
 
     EXPECT_EQ(allFinished, 1);
+}
+
+// INV-17 (ANTS-7395) — a 429 starts nothing more from the batch. The queued
+// jobs are reported as not sent, with the status, the in-flight one still
+// finishes, and allFinished fires once.
+TEST(LlmDispatcher, Ants7395RateLimitStopsStartingJobs) {
+    LlmDispatcher disp(2);
+    int started = 0;
+    std::vector<std::function<void(const LlmResult &)>> pending;
+    disp.setRunner([&](const LlmJob &, std::function<void(const LlmResult &)> done) {
+        ++started;
+        pending.push_back(std::move(done));
+    });
+    QStringList finishedIds;
+    QList<LlmResult> refused;
+    int allFinished = 0;
+    QObject::connect(&disp, &LlmDispatcher::jobFinished,
+                     [&](const QString &id, const LlmResult &r) {
+                         finishedIds << id;
+                         if (id != QLatin1String("0") && id != QLatin1String("1"))
+                             refused << r;
+                     });
+    QObject::connect(&disp, &LlmDispatcher::allFinished, [&]() { ++allFinished; });
+
+    disp.enqueue(nJobs(6));
+    ASSERT_EQ(started, 2);
+    LlmResult limited;
+    limited.httpStatus = 429;
+    limited.error = QStringLiteral("rate limit");
+    pending.at(0)(limited);
+    EXPECT_EQ(started, 2) << "a job was started after the provider answered 429";
+    EXPECT_EQ(disp.pending(), 0);
+    ASSERT_EQ(refused.size(), 4) << "every queued job is reported, not dropped";
+    for (const LlmResult &r : std::as_const(refused)) {
+        EXPECT_FALSE(r.ok);
+        EXPECT_EQ(r.httpStatus, 429);
+        EXPECT_TRUE(r.error.contains(QStringLiteral("429")))
+            << r.error.toStdString();
+    }
+    EXPECT_EQ(allFinished, 0) << "job 1 is still in flight";
+
+    LlmResult ok;
+    ok.ok = true;
+    pending.at(1)(ok);
+    EXPECT_EQ(started, 2);
+    EXPECT_EQ(finishedIds.size(), 6);
+    EXPECT_EQ(allFinished, 1);
+
+    // The next batch runs normally.
+    disp.enqueue(nJobs(1));
+    EXPECT_EQ(started, 3);
+}
+
+// INV-17 (ANTS-7395) — the refusal happens before the 429 result is
+// reported, so a jobFinished slot that enqueues new work cannot start a job
+// of the refused batch, and the job it enqueued runs.
+TEST(LlmDispatcher, Ants7395SlotEnqueueAfter429StartsOnlyNewWork) {
+    LlmDispatcher disp(2);
+    QStringList startedIds;
+    std::vector<std::function<void(const LlmResult &)>> pending;
+    disp.setRunner([&](const LlmJob &j, std::function<void(const LlmResult &)> done) {
+        startedIds << j.id;
+        pending.push_back(std::move(done));
+    });
+    QStringList refusedIds;
+    QObject::connect(&disp, &LlmDispatcher::jobFinished,
+                     [&](const QString &id, const LlmResult &r) {
+                         if (id == QLatin1String("0"))
+                             disp.enqueue({job(QStringLiteral("x"))});
+                         else if (r.httpStatus == 429)
+                             refusedIds << id;
+                     });
+    disp.enqueue(nJobs(6));
+    LlmResult limited;
+    limited.httpStatus = 429;
+    pending.at(0)(limited);
+    EXPECT_EQ(startedIds, (QStringList{QStringLiteral("0"), QStringLiteral("1"),
+                                       QStringLiteral("x")}));
+    EXPECT_EQ(refusedIds, (QStringList{QStringLiteral("2"), QStringLiteral("3"),
+                                       QStringLiteral("4"), QStringLiteral("5")}));
 }
