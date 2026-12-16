@@ -142,13 +142,16 @@ bool bindWithoutListening(const QString &path) {
 }
 
 // One hook event, delivered the way Claude Code does: write, then disconnect.
-bool sendHook(const QString &sockPath, const QString &sessionId) {
+// `padBytes` adds a tool_response of that many characters, as a PostToolUse
+// carrying a large output does.
+bool sendHook(const QString &sockPath, const QString &sessionId, int padBytes = 0) {
     QLocalSocket client;
     client.connectToServer(sockPath);
     if (!client.waitForConnected(2000)) return false;
     QJsonObject event;
     event["hook_event_name"] = QStringLiteral("Notification");
     event["session_id"]      = sessionId;
+    if (padBytes > 0) event["tool_response"] = QString(padBytes, QLatin1Char('x'));
     client.write(QJsonDocument(event).toJson(QJsonDocument::Compact));
     client.flush();
     if (!waitUntil([&] { return client.bytesToWrite() == 0; }, 2000)) return false;
@@ -308,6 +311,36 @@ TEST(SharedSocketListener, Inv5HookEventReachesOneOwner) {
     EXPECT_EQ(a.hookEventsProcessedForTest(), 1)
         << "an unclaimed session did not go to the last activated owner";
     EXPECT_EQ(b.hookEventsProcessedForTest(), 1) << "a second owner processed S2";
+}
+
+// ANTS-7344 — a hook event is decoded off the GUI thread, and events still
+// reach their owner in the order their connections closed: a large event
+// sent first is processed before a small one sent after it.
+TEST(SharedSocketListener, Ants7344HookEventsDecodeOffTheGuiThreadInOrder) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString path = dir.path() + QStringLiteral("/hooks.sock");
+
+    QStringList order;
+    ClaudeIntegration a;
+    a.setSessionOwnerProbe([&](const QString &s) { order << s; return true; });
+    ASSERT_TRUE(a.startHookServer(path));
+    ants::LocalSocketHub &hub = ants::LocalSocketHub::instance();
+    hub.noteActivated(&a);
+    ants::LocalSocketHub::resetHookDecodeThreadForTest();
+
+    // SMALL is sent once BIG's decode has started, so BIG's connection has
+    // closed first and SMALL's decode would finish first on a second thread.
+    ASSERT_TRUE(sendHook(path, QStringLiteral("BIG"), 200 * 1024));
+    ASSERT_TRUE(waitUntil([] {
+        return ants::LocalSocketHub::lastHookDecodeThreadForTest() != nullptr;
+    }, 3000)) << "BIG never reached the decode thread";
+    ASSERT_TRUE(sendHook(path, QStringLiteral("SMALL")));
+    ASSERT_TRUE(waitUntil([&] { return a.hookEventsProcessedForTest() >= 2; }, 3000))
+        << "the events were not processed";
+    EXPECT_EQ(order, (QStringList{QStringLiteral("BIG"), QStringLiteral("SMALL")}));
+    EXPECT_NE(ants::LocalSocketHub::lastHookDecodeThreadForTest(), QThread::currentThread())
+        << "the GUI thread decoded the event";
 }
 
 // INV-6 — destroying an owner closes and deletes the connections it served.

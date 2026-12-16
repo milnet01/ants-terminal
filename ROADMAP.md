@@ -106223,7 +106223,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7344] **Give independent read verbs a worker pool, parse hook events off the GUI thread and move heavy verbs to the Bulk lane.**
+- ✅ [ANTS-7344] **Give independent read verbs a worker pool, parse hook events off the GUI thread and move heavy verbs to the Bulk lane.**
   Review type: Codebase.
   Area: MCP dispatch workers (claudeintegration, mcptoolregistry,
   mcpdtrustclient); problem type: performance.
@@ -106255,6 +106255,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   hook payload with a 256 KiB tool_response is timed on the GUI thread
   before and after; a trust prompt left unanswered no longer delays a Bulk
   verb.
+  Shipped 2026-12-16: read pool (3 threads) for the six file readers, a
+  Verify lane for verify_changes and the terminal trust prompt,
+  indie_review_partition on Bulk, hook decode on one process-wide thread
+  in LocalSocketHub. Spec ANTS-2132 § 2.11, INV-23 to INV-25.
   **Layman:** Several of Claude's reads wait in line behind each other, and big hook messages are decoded on the thread that draws the window. Spreading the work out keeps the terminal responsive.
   Kind: perf.
   Source: full-review-2026-12-03.

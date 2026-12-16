@@ -18,6 +18,9 @@ its cap (loops 7 and 8). Built 2026-09-17 (`DispatchLane`,
 **Amendment (2026-11-13, ANTS-5420):** § 2.10 gives each `roadmap_log` call a
 turn on its root, and INV-22 is added. Built 2026-11-13
 (`RemoteControl::RoadmapWriterTurn`).
+**Amendment (2026-12-16, ANTS-7344):** § 2.11 adds a verify lane and a read
+pool; INV-2 and INV-20 change with it, and INV-23 to INV-25 are added. Built
+2026-12-16 (`ClaudeIntegration::workerFor`).
 **Kind:** perf.
 **Source:** ROADMAP.md ANTS-2132 (user report of intermittent whole-window
 freeze; diagnosed in-session 2026-08-25). Amended for ANTS-5051, ANTS-5073,
@@ -586,7 +589,8 @@ own `Access::Bulk` store connection (ANTS-3855 § 2.2) and reads no
 `RemoteControl` cache, so it shares no in-process state with the shared worker.
 Its one `MainWindow` read, `ants::resolveCallerCwdRoot`, marshals through
 `onGuiThread` as it does on the shared lane (§ 2.5). `verify_changes` joined it
-with ANTS-5464, because its trust prompt can wait minutes for the user. Its
+with ANTS-5464, because its trust prompt can wait minutes for the user, and
+moved to its own lane with ANTS-7344 (§ 2.11). Its
 cache, in-flight gate and trust client are read by no other verb or socket
 route.
 
@@ -637,6 +641,36 @@ still run one at a time, in arrival order.
 **Cap and shutdown.** Jobs on both lanes count against the one 64-job cap.
 § 2.6 owns the shutdown order across both workers.
 
+### 2.11 The verify lane and the read pool
+
+*Amendment, 2026-12-16 — ANTS-7344.*
+
+**Why.** `verify_changes` can wait up to two minutes on its trust prompt,
+and every other bulk verb queued behind it. And reads ran one at a time: a
+long `workspace_search` held up every `read_region` from every session.
+
+**The lanes.** `DispatchLane` gains `Verify` and `Read`. `ClaudeIntegration`
+keeps its workers in one table, `m_workers`: the shared worker, the bulk
+worker, `ants-mcp-verify`, then `kReadLaneThreads` (3) read threads,
+`ants-mcp-read-1` to `-3`. Each starts lazily, as § 2.3's does.
+`workerFor(lane)` picks one. A read job goes to the read thread with the
+fewest jobs outstanding.
+
+**Which verbs.** `verify_changes` alone runs on the verify lane, with the
+terminal's half of its trust prompt (ANTS-5464 § 2.2). Its cache, in-flight
+gate and trust client are read by no other verb (§ 2.10).
+`indie_review_partition` moves to the bulk lane: counting each lane's lines
+can read a whole large tree. The read lane holds `workspace_search`,
+`cited_by`, `file_outline`, `read_log`, `read_region` and `read_regions`.
+Their bodies read no `RemoteControl` member but `m_roots` and two test-only
+overrides, so two of them can run at once. The shared lane's caches stay
+behind INV-2. A verb joins the read lane only once its body is checked the
+same way.
+
+**Cap and shutdown.** Every lane counts against the one 64-job cap. § 2.6's
+order holds for the whole table: every worker is refused before any is
+joined.
+
 ## 3. Invariants
 
 - **INV-1** — For a verb registered off-thread, the GUI thread processes at
@@ -644,7 +678,7 @@ still run one at a time, in arrival order.
   *Test:* `tests/features/mcp_async_dispatch/` — register a test verb that
   sleeps, assert a GUI-thread timer fires during it.
 - **INV-2** — Off-thread verbs on the same lane (§ 2.10) execute one at a
-  time, in arrival order.
+  time, in arrival order. The read lane (§ 2.11) is the exception.
   *Test:* `tests/features/mcp_async_dispatch/` — dispatch three verbs that
   record entry and exit timestamps; assert no two intervals overlap and the
   order matches arrival.
@@ -776,13 +810,15 @@ still run one at a time, in arrival order.
   Breaks if `postToolDispatch` ignores the entry's lane: the shared call queues
   behind the blocked one and gets no reply.
 - **INV-20** *(amendment, 2026-09-17 — ANTS-5086; widened by ANTS-5464,
-  ANTS-5096 and ANTS-6399)* — `roadmap_migrate`, `verify_changes`,
-  `focused_test`, `mutation_probe` and `ci_report` are registered on
-  `DispatchLane::Bulk`, and no other verb is. *Test:*
-  `tests/features/mcp_verb_offthread_guard/` — scrape the registration table
-  for `DispatchLane::Bulk` and assert exactly five occurrences, one inside
-  each of those registrations. Breaks if either keeps plain `rcDelegate(`: the
-  scrape finds too few.
+  ANTS-5096, ANTS-6399 and ANTS-7344)* — in the registration table
+  (`mcptoolregistry.cpp`), the bulk lane holds `roadmap_migrate`,
+  `focused_test`, `mutation_probe`, `ci_report` and
+  `indie_review_partition`; the verify lane `verify_changes`; the read lane
+  the six verbs § 2.11 names. `trace`, registered by
+  `registerMcpdOnlyVerbs`, is on the bulk lane too. *Test:*
+  `tests/features/mcp_verb_offthread_guard/` — scrape each registration's
+  lane argument and compare the verbs per lane with those sets. Breaks if a
+  registration names the wrong lane or none.
 - **INV-21** *(amendment, 2026-09-17 — ANTS-5086)* — A root held exclusively
   refuses every writer `roadmap_busy` and writes nothing; a root with a live
   shared hold refuses a migration `roadmap_busy` once the wait expires. *Test:*
@@ -813,6 +849,20 @@ still run one at a time, in arrival order.
   second turn with a short wait is not held while the first is. Breaks if
   `cmdRoadmapLog` takes no turn or the lock is shared, each of which fails
   both tests.
+- **INV-23** *(amendment, 2026-12-16 — ANTS-7344)* — Read-lane verbs run side
+  by side, up to three at once. *Test:* `tests/features/mcp_async_dispatch/`,
+  `Ants7344Inv23ReadLaneCallsRunSideBySide`: three calls, each waiting until
+  all three have started; assert three ran at once. Breaks if the read lane is
+  one thread.
+- **INV-24** *(amendment, 2026-12-16 — ANTS-7344)* — A read-lane verb's body
+  reads no `RemoteControl` member but `m_roots`, `m_rgStdoutCapOverride`
+  and `m_searchTimeoutForced`. *Test:*
+  `tests/features/mcp_verb_offthread_guard/` scrapes each body. It does not
+  see the helpers a body calls.
+- **INV-25** *(amendment, 2026-12-16 — ANTS-7344)* — A bulk-lane verb replies
+  while a verify-lane verb is still running. *Test:*
+  `tests/features/mcp_async_dispatch/`,
+  `Ants7344Inv25BulkLaneRepliesWhileVerifyLaneWaits`, shaped like INV-19.
 
 ## 4. RAM / build cost
 
@@ -841,6 +891,9 @@ holds its `RunResult` until the reply, as the `async:true` branch does.
 *Amendment (ANTS-5086):* one more `QThread`, the bulk lane's, started lazily
 on the first `roadmap_migrate` call. The queue cap is unchanged, because both
 lanes share it.
+
+*Amendment (ANTS-7344):* up to four more, the verify thread and three read
+threads, each started lazily. The cap is unchanged.
 
 ## 5. Out of scope
 
@@ -967,6 +1020,10 @@ argument, or `cmdRoadmapMigrate` silently leaves INV-6's off-thread set.
 `mcp_call_site_contract` and `mcp_dispatch_forward_completeness` match on
 `rcDelegate(` and need no change. INV-21 joins `mcp_async_dispatch`.
 INV-22 (a) joins it too; (b) joins `standalone_mcp_server`.
+
+**Amendment (2026-12-16, ANTS-7344).** `mcp_async_dispatch` gains INV-23 and
+INV-25. `mcp_verb_offthread_guard` gains INV-24; its INV-7 scrape reads the
+one loop that joins every worker, and its INV-20 scrape checks every lane.
 
 Per the project test convention, add each source to the owning bundle's
 `SOURCES` (ask `build_target_for`, do not guess), verify the ctest count moved

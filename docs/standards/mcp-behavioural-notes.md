@@ -254,9 +254,11 @@ server-controllable beyond this per-tool hint.
 `tool_info {catalog:true}` carries a `concurrency` note, because it is the
 call made before dispatching verbs in parallel.
 
-- **Within one server, calls to one verb run one at a time.** Each verb is
-  registered on one lane, and each lane runs on one thread
-  (`ClaudeIntegration::postWorkerJob`). Parallel calls queue.
+- **Within one server, calls to one verb run one at a time**, except the
+  read lane's file readers (`workspace_search`, `cited_by`, `file_outline`,
+  `read_log`, `read_region`, `read_regions`), which run up to three at once.
+  Every other lane runs on one thread (`ClaudeIntegration::postWorkerJob`),
+  so parallel calls to it queue.
 - **`audit_run` replies later**, and a second call for a project it is
   sweeping refuses `already_running`.
 - **Each client session runs its own `ants-mcpd`**, so two sessions' calls

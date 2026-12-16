@@ -29,6 +29,17 @@ connect over those sockets. INV-7 is a source scrape.
   (comments stripped; it calls `mcpd::peerUidIs`) and the 5 s idle timer precede `readyRead` in each handler; the `attach` calls serve through those
   handlers; the hub pulls a connection only to close it.
 
+## ANTS-7344 — hook events are decoded off the GUI thread
+
+`LocalSocketHub::decodeAndDeliverHookEvent` decodes each hook event on one
+thread for the whole process, then delivers it on the GUI thread, so a
+256 KiB event does not hold up drawing. One thread keeps the order the
+connections closed in, whichever window served each one. *Test:*
+`SharedSocketListener.Ants7344HookEventsDecodeOffTheGuiThreadInOrder` sends a
+200 KiB event, then, once its decode has started, a small one. It asserts
+both reach the owner in that order and that the decode ran off the GUI
+thread.
+
 ## ANTS-5138 — the client waits for a slow first byte
 
 `RemoteControl::runClient` waits for the first byte of a reply for up to its

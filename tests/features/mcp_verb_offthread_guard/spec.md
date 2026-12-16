@@ -79,6 +79,13 @@ for a queued connection passes against code that still joins.
   only fails here. The socket runs those routes on the dispatch worker
   (ANTS-2132 § 2.7), so the list must never name a route whose twin stays on
   the GUI thread.
+- **INV-20** *(ANTS-7344)* — each lane but the shared one holds exactly the
+  verbs ANTS-2132 § 2.10 and § 2.11 name. Red when `read_log` was moved off
+  the read lane.
+- **INV-24** *(ANTS-7344)* — a read-lane verb's body reads no
+  `RemoteControl` member but `m_roots` and two test-only overrides. Red
+  when `cmdReadRegion` read a roadmap cache member. It does not see the
+  helpers a body calls.
 
 ## Out of scope
 

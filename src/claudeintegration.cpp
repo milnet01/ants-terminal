@@ -218,12 +218,11 @@ void ClaudeIntegration::onHookConnection() {
             }
         });
         connect(socket, &QLocalSocket::disconnected, this, [this, socket, buf]() {
-            QJsonDocument doc = QJsonDocument::fromJson(*buf);
-            // ANTS-5144 § 2.4 — one window processes the event: the one whose
-            // tabs track its session, else this connection's target.
-            if (doc.isObject())
-                ants::LocalSocketHub::instance().deliverHookEvent(
-                    m_hookSocketPath, doc.object());
+            // ANTS-5144 § 2.4 — one window processes the event: the one
+            // whose tabs track its session, else this connection's target.
+            // ANTS-7344 — the hub decodes it off the GUI thread first.
+            ants::LocalSocketHub::instance().decodeAndDeliverHookEvent(
+                m_hookSocketPath, std::move(*buf));
             socket->deleteLater();
         });
     }
@@ -902,33 +901,52 @@ bool ClaudeIntegration::postWorkerJob(std::function<void()> job,
     // lanes count against it (§ 2.10).
     if (m_dispatchInFlight.loadAcquire() >= kMaxDispatchQueue) return false;
 
-    const bool bulk = (lane == DispatchLane::Bulk);
-    QThread *&worker = bulk ? m_bulkWorker : m_dispatchWorker;
-    QObject *&sink   = bulk ? m_bulkSink : m_dispatchSink;
-    if (!worker) {
-        worker = new QThread(this);
-        worker->setObjectName(bulk ? QStringLiteral("ants-mcp-bulk")
-                                   : QStringLiteral("ants-mcp-dispatch"));
+    DispatchWorker &w = workerFor(lane);
+    if (!w.thread) {
+        const auto index = &w - m_workers.data();
+        w.thread = new QThread(this);
+        w.thread->setObjectName(
+            index == 0 ? QStringLiteral("ants-mcp-dispatch")
+          : index == 1 ? QStringLiteral("ants-mcp-bulk")
+          : index == 2 ? QStringLiteral("ants-mcp-verify")
+          : QStringLiteral("ants-mcp-read-%1").arg(index - kFirstReadWorker + 1));
         // No parent: a QObject cannot be parented across threads. Deleted in
         // shutdownDispatchWorker() once the thread has been joined.
-        sink = new QObject();
-        sink->moveToThread(worker);
-        worker->start();
+        w.sink = new QObject();
+        w.sink->moveToThread(w.thread);
+        w.thread->start();
     }
 
+    const bool shared = (lane == DispatchLane::Shared);
     m_dispatchInFlight.fetchAndAddOrdered(1);
-    if (!bulk) m_sharedLaneInFlight.fetchAndAddOrdered(1);
-    QMetaObject::invokeMethod(sink, [this, bulk, job = std::move(job)]() {
+    w.outstanding.fetchAndAddOrdered(1);
+    QMetaObject::invokeMethod(w.sink, [this, &w, shared, job = std::move(job)]() {
         job();
         // ANTS-5208 — the last queued shared-lane job lets that thread drop
         // its caches. A job posted meanwhile runs after this one on the same
         // thread, so the hook never overlaps a job.
-        if (!bulk && m_sharedLaneInFlight.fetchAndSubOrdered(1) == 1
+        if (w.outstanding.fetchAndSubOrdered(1) == 1 && shared
             && m_sharedLaneIdleHook)
             m_sharedLaneIdleHook();
         m_dispatchInFlight.fetchAndSubOrdered(1);
     }, Qt::QueuedConnection);
     return true;
+}
+
+// ANTS-7344 — a read-lane job goes to the read thread with the fewest jobs
+// outstanding; a tie takes the first.
+ClaudeIntegration::DispatchWorker &ClaudeIntegration::workerFor(DispatchLane lane) {
+    switch (lane) {
+    case DispatchLane::Shared: return m_workers[0];
+    case DispatchLane::Bulk:   return m_workers[1];
+    case DispatchLane::Verify: return m_workers[2];
+    case DispatchLane::Read:   break;
+    }
+    DispatchWorker *least = &m_workers[kFirstReadWorker];
+    for (auto i = kFirstReadWorker + 1; i < int(m_workers.size()); ++i)
+        if (m_workers[i].outstanding.loadAcquire() < least->outstanding.loadAcquire())
+            least = &m_workers[i];
+    return *least;
 }
 
 // ANTS-2132 — teardown, in the one order that cannot deadlock.
@@ -945,27 +963,23 @@ bool ClaudeIntegration::postWorkerJob(std::function<void()> job,
 // must still be served after the second closes (ANTS-5142, spec INV-17).
 void ClaudeIntegration::shutdownDispatchWorker() {
     m_dispatchShuttingDown = true;
-    // ANTS-5086 — BOTH lanes are refused before EITHER is joined (spec § 2.6):
-    // joinRefusingMarshals serves a marshal from any thread not refused, so a
-    // bulk-lane marshal delivered during the shared join would otherwise run.
-    if (m_dispatchWorker) ants::setGuiMarshalRefused(m_dispatchWorker, true);
-    if (m_bulkWorker) ants::setGuiMarshalRefused(m_bulkWorker, true);
-    if (m_dispatchWorker) m_dispatchWorker->quit();
-    if (m_bulkWorker) m_bulkWorker->quit();
+    // ANTS-5086 — EVERY worker is refused before ANY is joined (spec § 2.6):
+    // joinRefusingMarshals serves a marshal from any thread not refused, so
+    // another worker's marshal delivered during one join would otherwise run.
+    for (DispatchWorker &w : m_workers) {
+        if (!w.thread) continue;
+        ants::setGuiMarshalRefused(w.thread, true);
+        w.thread->quit();
+    }
     // Joined, so drop each entry: a later thread reusing the address must not
     // inherit the refusal.
-    if (m_dispatchWorker) {
-        ants::joinRefusingMarshals(m_dispatchWorker);
-        ants::setGuiMarshalRefused(m_dispatchWorker, false);
+    for (DispatchWorker &w : m_workers) {
+        if (!w.thread) continue;
+        ants::joinRefusingMarshals(w.thread);
+        ants::setGuiMarshalRefused(w.thread, false);
+        delete w.sink;
+        w.sink = nullptr;
     }
-    if (m_bulkWorker) {
-        ants::joinRefusingMarshals(m_bulkWorker);
-        ants::setGuiMarshalRefused(m_bulkWorker, false);
-    }
-    delete m_dispatchSink;
-    m_dispatchSink = nullptr;
-    delete m_bulkSink;
-    m_bulkSink = nullptr;
     // ~QObject removes events still posted to `this`, so a result that
     // finished after the join never reaches a half-destroyed object.
 }
@@ -3490,11 +3504,15 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
                     env["category_count"] = catalog.size();
                     // ANTS-5807 — said once, on the call a caller
                     // makes before dispatching verbs in parallel.
-                    // Each verb is registered on one lane and
-                    // each lane is one thread (postWorkerJob).
+                    // Each verb is registered on one lane, and every
+                    // lane but the read pool is one thread
+                    // (postWorkerJob, ANTS-2132 § 2.11).
                     env["concurrency"] = QStringLiteral(
                         "Within one server, calls to the same verb run "
-                        "one at a time, so parallel calls queue; "
+                        "one at a time, so parallel calls queue, except "
+                        "the file readers (workspace_search, cited_by, "
+                        "file_outline, read_log, read_region, "
+                        "read_regions), which run up to three at once; "
                         "audit_run refuses already_running for a project "
                         "it is sweeping. Each session runs its own "
                         "server, so two sessions' calls can overlap: a "
@@ -3646,8 +3664,8 @@ void ClaudeIntegration::mcpVerifyTrustPrompt(const QJsonObject &request,
                                              const QJsonValue &reqId,
                                              const QPointer<McpReplyChannel> &guard) {
     // ANTS-5464 § 2.2 — not a tool. The handler may hold a prompt
-    // open, so it runs on the Bulk worker: the GUI thread and the
-    // Shared worker keep serving (INV-9). The reply is written
+    // open, so it runs on the Verify worker (ANTS-7344): the GUI thread
+    // and every other worker keep serving (INV-9). The reply is written
     // from the GUI thread, like every other.
     const QJsonObject params = request.value("params").toObject();
     if (postWorkerJob([this, guard, reqId, params,
@@ -3672,7 +3690,7 @@ void ClaudeIntegration::mcpVerifyTrustPrompt(const QJsonObject &request,
                 if (error.isEmpty()) sendMcpResponse(guard, reqId, &r, nullptr);
                 else                 sendMcpResponse(guard, reqId, nullptr, &error);
             }, Qt::QueuedConnection);
-        }, DispatchLane::Bulk))
+        }, DispatchLane::Verify))
         return;
     QJsonObject error;
     error["code"] = -32000;

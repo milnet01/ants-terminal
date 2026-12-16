@@ -158,9 +158,11 @@ That is the per-call resolution ANTS-5121 decided.
 
 ### 2.4 A hook event reaches one window
 
-A hook connection carries one event, parsed on disconnect. The owner § 2.3
-chose accepts the connection, and `onHookConnection` hands the parsed event to
-`LocalSocketHub::deliverHookEvent(path, event)`. That calls `processHookEvent`
+A hook connection carries one event. The owner § 2.3 chose accepts the
+connection, and on disconnect `onHookConnection` hands the raw bytes to
+`LocalSocketHub::decodeAndDeliverHookEvent`. The hub decodes them on its one
+decode thread (ANTS-7344), then calls `deliverHookEvent(path, event)` on the
+GUI thread, in the order the connections closed. That calls `processHookEvent`
 on exactly one `ClaudeIntegration`: the one whose window tracks the event's
 `session_id`, else § 2.3's target. A tracker learns a session only when its
 poll notices the new Claude child, so every `SessionStart`, and any event before

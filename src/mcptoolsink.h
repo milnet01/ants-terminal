@@ -40,7 +40,10 @@ enum class CallerCwdContract {
 // ANTS-5086 — which worker an off-thread handler runs on (ANTS-2132
 // § 2.10). Bulk is a second worker for a verb that holds its thread for
 // seconds, so the shared worker's other verbs do not queue behind it.
-enum class DispatchLane { Shared, Bulk };
+// ANTS-7344 (§ 2.11) — Verify is verify_changes' own worker, whose trust
+// prompt can wait minutes for the user. Read is a small pool for verbs that
+// read files and share no cache, so their calls run side by side.
+enum class DispatchLane { Shared, Bulk, Verify, Read };
 
 // ANTS-2132 — a handler whose body is vetted to touch no widget, so the
 // dispatcher may run it off the GUI thread. Most come from rcDelegate, a

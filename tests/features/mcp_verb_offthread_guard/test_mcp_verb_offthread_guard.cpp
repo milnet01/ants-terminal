@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -209,38 +210,27 @@ TEST(McpVerbOffthreadGuard, Main) {
     // reached only from the destructor.
     // ANTS-5113 — the join goes through ants::joinRefusingMarshals, which
     // serves marshals the refused flag arrived too late to stop.
-    const std::string join = "joinRefusingMarshals(m_dispatchWorker)";
+    // ANTS-5086, ANTS-7344 — every lane's worker is joined there, by one loop
+    // over m_workers, and every worker is refused before any is joined (§ 2.6).
+    const std::string join = "joinRefusingMarshals(w.thread)";
     expect(!teardown.empty(), "INV-7/shutdownDispatchWorker-found");
     expect(teardown.find(join) != std::string::npos, "INV-7/teardown-joins");
     {
         size_t joins = 0;
-        for (size_t at = ci.find(join); at != std::string::npos;
-             at = ci.find(join, at + 1))
+        for (size_t at = ci.find("joinRefusingMarshals("); at != std::string::npos;
+             at = ci.find("joinRefusingMarshals(", at + 1))
             ++joins;
         expect(joins == 1, "INV-7/exactly-one-join-in-the-file");
+        const size_t refuse    = teardown.find("setGuiMarshalRefused(w.thread, true)");
+        const size_t firstJoin = teardown.find("joinRefusingMarshals(");
+        const size_t refuseLoop = teardown.rfind("for (DispatchWorker &w : m_workers)", refuse);
+        const size_t joinLoop   = teardown.rfind("for (DispatchWorker &w : m_workers)", firstJoin);
+        expect(refuse != std::string::npos && firstJoin != std::string::npos &&
+                   refuseLoop != std::string::npos && joinLoop != std::string::npos &&
+                   refuse < joinLoop,
+               "INV-7/every-worker-refused-before-any-join");
     }
-    // ANTS-5086 — the bulk lane's worker is joined the same way, in the same
-    // teardown, and both lanes are refused before either is joined (§ 2.6).
-    {
-        const std::string bulkJoin = "joinRefusingMarshals(m_bulkWorker)";
-        expect(teardown.find(bulkJoin) != std::string::npos,
-               "INV-7/teardown-joins-the-bulk-worker");
-        size_t joins = 0;
-        for (size_t at = ci.find(bulkJoin); at != std::string::npos;
-             at = ci.find(bulkJoin, at + 1))
-            ++joins;
-        expect(joins == 1, "INV-7/exactly-one-bulk-join-in-the-file");
-        const size_t refuseShared = teardown.find("setGuiMarshalRefused(m_dispatchWorker, true)");
-        const size_t refuseBulk   = teardown.find("setGuiMarshalRefused(m_bulkWorker, true)");
-        const size_t firstJoin    = teardown.find("joinRefusingMarshals(");
-        expect(refuseShared != std::string::npos && refuseBulk != std::string::npos &&
-                   firstJoin != std::string::npos && refuseShared < firstJoin &&
-                   refuseBulk < firstJoin,
-               "INV-7/both-lanes-refused-before-either-join");
-        expect(ci.find("m_bulkWorker->wait(") == std::string::npos,
-               "INV-7/no-bare-bulk-join");
-    }
-    expect(ci.find("m_dispatchWorker->wait(") == std::string::npos,
+    expect(ci.find("w.thread->wait(") == std::string::npos,
            "INV-7/no-bare-join-that-cannot-serve-marshals");
     expect(!post.empty() && post.find("->wait()") == std::string::npos &&
                post.find("joinRefusingMarshals(") == std::string::npos,
@@ -330,28 +320,48 @@ TEST(McpVerbOffthreadGuard, Main) {
                "INV-6/lane-argument-still-parsed");
     }
 
-    // INV-20 (ANTS-5086, widened by ANTS-5464, ANTS-5096 and ANTS-6399) —
-    // roadmap_migrate, verify_changes, focused_test, mutation_probe and
-    // ci_report are the verbs on the bulk lane, and no other is.
+    // INV-20 (ANTS-5086, widened by ANTS-5464, ANTS-5096, ANTS-6399 and
+    // ANTS-7344) — among the registration table's lane-naming registrations,
+    // each lane holds exactly these verbs. `trace`, on Bulk, is registered
+    // elsewhere (registerMcpdOnlyVerbs). The read lane's list is INV-24's too.
+    const std::map<std::string, std::set<std::string>> laneVerbs = {
+        {"Bulk", {"roadmap_migrate", "focused_test", "mutation_probe", "ci_report",
+                  "indie_review_partition"}},
+        {"Verify", {"verify_changes"}},
+        {"Read", {"workspace_search", "cited_by", "file_outline", "read_log",
+                  "read_region", "read_regions"}},
+    };
+    for (const auto &[lane, verbs] : laneVerbs) {
+        std::set<std::string> found;
+        for (const auto &m : ants_test::srcMatches(mw,
+                 R"RX(registerToolProvider\("([^"]+)",[^;]*?DispatchLane::(\w+)\)\);)RX"))
+            if (m.groups[2] == lane) found.insert(m.groups[1]);
+        expect(found == verbs, "INV-20/each-lane-holds-exactly-its-verbs", lane);
+    }
+
+    // INV-24 (ANTS-7344) — a read-lane verb runs beside others of its kind, so
+    // its body reads no RemoteControl member but m_roots and the test-only
+    // overrides (§ 2.11). The scrape sees the body, not the helpers it calls.
     {
-        const std::string bulk = "DispatchLane::Bulk";
-        std::vector<size_t> hits;
-        for (size_t at = mw.find(bulk); at != std::string::npos; at = mw.find(bulk, at + 1))
-            hits.push_back(at);
-        expect(hits.size() == 5, "INV-20/exactly-five-bulk-registrations");
-        const auto insideRegistration = [&](const char *verb) {
-            const size_t reg = mw.find(std::string("registerToolProvider(\"") + verb + "\"");
-            if (reg == std::string::npos) return false;
-            const size_t end = callEnd(mw, mw.find('(', reg));
-            for (size_t at : hits)
-                if (at > reg && at < end) return true;
-            return false;
-        };
-        expect(insideRegistration("roadmap_migrate"), "INV-20/bulk-lane-has-roadmap_migrate");
-        expect(insideRegistration("verify_changes"), "INV-20/bulk-lane-has-verify_changes");
-        expect(insideRegistration("focused_test"), "INV-20/bulk-lane-has-focused_test");
-        expect(insideRegistration("mutation_probe"), "INV-20/bulk-lane-has-mutation_probe");
-        expect(insideRegistration("ci_report"), "INV-20/bulk-lane-has-ci_report");
+        const std::string rcAll = ants_test::slurpSourceList(ANTS_RC_SOURCES);
+        const std::set<std::string> allowed = {"m_roots", "m_rgStdoutCapOverride",
+                                               "m_searchTimeoutForced"};
+        const std::map<std::string, std::string> readCmds = {
+            {"workspace_search", "cmdWorkspaceSearch"}, {"cited_by", "cmdCitedBy"},
+            {"file_outline", "cmdFileOutline"}, {"read_log", "cmdReadLog"},
+            {"read_region", "cmdReadRegion"}, {"read_regions", "cmdReadRegions"}};
+        std::set<std::string> scanned;
+        for (const auto &entry : readCmds) scanned.insert(entry.first);
+        expect(scanned == laneVerbs.at("Read"), "INV-24/every-read-verb-has-a-body-to-scan");
+        for (const auto &[verb, cmd] : readCmds) {
+            const std::string body =
+                bodyAfter(rcAll, "QJsonDocument RemoteControl::" + cmd + "(");
+            expect(!body.empty(), "INV-24/read-verb-body-found", cmd);
+            for (const auto &m : ants_test::srcMatches(body, R"RX(\b(m_\w+))RX"))
+                expect(allowed.count(m.groups[1]) == 1,
+                       "INV-24/read-verb-reads-only-allowed-members",
+                       cmd + " reads " + m.groups[1]);
+        }
     }
 
     // INV-21 (ANTS-5086) — each writer takes its shared hold before its first

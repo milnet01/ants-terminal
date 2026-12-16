@@ -756,6 +756,96 @@ TEST(McpAsyncDispatch, Ants5086Inv19SharedLaneRepliesWhileBulkLaneRuns) {
     EXPECT_TRUE(bulkReply.contains("\"result\"")) << bulkReply.constData();
 }
 
+// INV-23 (ANTS-7344) — read-lane verbs run side by side. Each of three calls
+// waits until all three have started; on one thread the first waits alone,
+// so no two ever run at once.
+TEST(McpAsyncDispatch, Ants7344Inv23ReadLaneCallsRunSideBySide) {
+    // Declared before the harness, so a job still running at teardown never
+    // reads them after they are gone.
+    std::atomic<int> entered{0}, concurrent{0}, maxConcurrent{0};
+    Harness h;
+    ASSERT_TRUE(h.dir.isValid());
+    ASSERT_TRUE(h.start());
+
+    h.ci.registerToolProvider(
+        QStringLiteral("ants_read_probe"),
+        ClaudeIntegration::CallerCwdContract::Required,
+        ClaudeIntegration::RcHandler{[&](const QJsonObject &) -> QString {
+            ++entered;
+            const int now = ++concurrent;
+            int seen = maxConcurrent.load();
+            while (now > seen && !maxConcurrent.compare_exchange_weak(seen, now)) {}
+            QElapsedTimer t;
+            t.start();
+            while (entered.load() < 3 && t.elapsed() < 1500) QThread::msleep(5);
+            --concurrent;
+            return QStringLiteral("{\"ok\":true}");
+        }, true, Lane::Read});
+
+    QLocalSocket a, b, c;
+    QLocalSocket *socks[] = {&a, &b, &c};
+    for (QLocalSocket *s : socks)
+        sendCall(*s, h.sockPath, QStringLiteral("ants_read_probe"), h.dir.path());
+    QByteArray replies[3];
+    pumpUntil([&] {
+        bool all = true;
+        for (int i = 0; i < 3; ++i) {
+            replies[i] += socks[i]->readAll();
+            all = all && replies[i].endsWith('\n');
+        }
+        return all;
+    }, 8000);
+    for (const QByteArray &r : replies)
+        EXPECT_TRUE(r.contains("\"result\"")) << r.constData();
+    EXPECT_EQ(maxConcurrent.load(), 3)
+        << "the read lane ran its calls one at a time";
+}
+
+// INV-25 (ANTS-7344) — a bulk-lane verb replies while a verify-lane verb is
+// still running, as a trust prompt left unanswered would keep it.
+TEST(McpAsyncDispatch, Ants7344Inv25BulkLaneRepliesWhileVerifyLaneWaits) {
+    // Declared before the harness, as in INV-23.
+    std::atomic<bool> release{false}, verifyEntered{false}, verifyDone{false};
+    Harness h;
+    ASSERT_TRUE(h.dir.isValid());
+    ASSERT_TRUE(h.start());
+
+    h.ci.registerToolProvider(
+        QStringLiteral("ants_verify_probe"),
+        ClaudeIntegration::CallerCwdContract::Required,
+        ClaudeIntegration::RcHandler{[&](const QJsonObject &) -> QString {
+            verifyEntered = true;
+            QElapsedTimer t;
+            t.start();
+            while (!release && t.elapsed() < 5000) QThread::msleep(5);
+            verifyDone = true;
+            return QStringLiteral("{\"ok\":true}");
+        }, true, Lane::Verify});
+    h.ci.registerToolProvider(
+        QStringLiteral("ants_bulk_probe"),
+        ClaudeIntegration::CallerCwdContract::Required,
+        ClaudeIntegration::RcHandler{[](const QJsonObject &) -> QString {
+            return QStringLiteral("{\"ok\":true}");
+        }, true, Lane::Bulk});
+
+    QLocalSocket verifyClient;
+    sendCall(verifyClient, h.sockPath, QStringLiteral("ants_verify_probe"), h.dir.path());
+    ASSERT_TRUE(pumpUntil([&] { return verifyEntered.load(); }, 3000))
+        << "the verify verb never started";
+
+    const QByteArray bulk = callVerb(h.sockPath, QStringLiteral("ants_bulk_probe"),
+                                     h.dir.path(), 2000);
+    EXPECT_TRUE(bulk.contains("\"result\""))
+        << "the bulk-lane verb got no reply while the verify verb waited";
+    EXPECT_FALSE(verifyDone.load()) << "setup: the verify verb finished early";
+
+    release = true;
+    QByteArray verifyReply;
+    pumpUntil([&] { verifyReply += verifyClient.readAll(); return verifyReply.endsWith('\n'); },
+              3000);
+    EXPECT_TRUE(verifyReply.contains("\"result\"")) << verifyReply.constData();
+}
+
 // INV-8(b) (ANTS-5086) — destroying ClaudeIntegration with a job parked in
 // onGuiThread on EACH lane returns promptly and runs neither marshal's
 // callable. Both are parked so a teardown that refuses either lane late is

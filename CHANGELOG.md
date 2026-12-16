@@ -88,6 +88,15 @@ for security-relevant changes.
 
 ### Changed
 
+- **Claude's file reads run side by side, and hook messages are decoded off the window's thread** (ANTS-7344)
+  `workspace_search`, `cited_by`, `file_outline`, `read_log`, `read_region`
+  and `read_regions` now run up to three at once, so a long search no longer
+  holds up a read. `verify_changes` and its trust prompt run on their own
+  worker, so an unanswered prompt no longer delays other long-running verbs,
+  and `indie_review_partition` moves to the bulk worker. Hook events are
+  decoded on one background thread for the whole process, in the order they
+  arrived.
+
 - **The Claude status tracker reads less of each transcript, and the Projects dialog loads in the background.** (ANTS-7343)
   A status update reads each tail window once instead of twice, the
   /proc scan for a Claude process runs once per poll for all tabs, and a

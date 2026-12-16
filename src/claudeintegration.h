@@ -29,6 +29,7 @@
 // link dependency on ants_audit_lib is implied.
 #include "auditrunner.h"
 
+#include <array>
 #include <functional>
 #include <map>
 
@@ -365,7 +366,7 @@ public:
     // MCP job. Counts against the § 2.6 cap until `job` returns. Returns false,
     // and `job` never runs, when the queue is full or shutdown has begun. The
     // remote-control socket's worker routes post here. ANTS-5086 — `lane`
-    // picks the worker; both lanes share the one cap (§ 2.10).
+    // picks the worker; every lane shares the one cap (§ 2.10).
     bool postWorkerJob(std::function<void()> job,
                        DispatchLane lane = DispatchLane::Shared);
     // ANTS-5208 — runs on the shared-lane worker each time that lane has no
@@ -940,19 +941,22 @@ private:
     };
     std::map<QString, RegisteredTool> m_toolProviders;
 
-    // ANTS-2132 — one long-lived worker, started lazily on the first
-    // off-thread dispatch. ONE, not one per call: verbs then run one at a
-    // time in arrival order, exactly today's serialisation, so no pair of
-    // off-thread verbs begins to overlap. m_dispatchSink lives on the worker
-    // and is what queued invocations target.
-    QThread *m_dispatchWorker = nullptr;
-    QObject *m_dispatchSink   = nullptr;
-    // ANTS-5086 — the bulk lane's worker and sink (spec § 2.10), started
-    // lazily like the dispatch worker and joined in the same teardown.
-    QThread *m_bulkWorker = nullptr;
-    QObject *m_bulkSink   = nullptr;
+    // ANTS-2132 — the dispatch workers, each started lazily on its first job
+    // and joined in shutdownDispatchWorker(). The shared lane is ONE thread,
+    // so its verbs run one at a time in arrival order. The bulk and verify
+    // lanes have one thread each (§ 2.10, § 2.11); the read lane is a pool of
+    // kReadLaneThreads. The sink lives on its thread and is what queued jobs
+    // target.
+    struct DispatchWorker {
+        QThread *thread = nullptr;
+        QObject *sink   = nullptr;
+        QAtomicInt outstanding{0};   // queued plus running
+    };
+    static constexpr int kReadLaneThreads = 3;
+    static constexpr int kFirstReadWorker = 3;   // after shared, bulk, verify
+    std::array<DispatchWorker, kFirstReadWorker + kReadLaneThreads> m_workers;
+    DispatchWorker &workerFor(DispatchLane lane);
     QAtomicInt m_dispatchInFlight{0};
-    QAtomicInt m_sharedLaneInFlight{0};             // ANTS-5208
     std::function<void()> m_sharedLaneIdleHook;     // ANTS-5208
     bool m_dispatchShuttingDown = false;
     // Counts the executing job too, so the 65th outstanding call is the first

@@ -6,11 +6,14 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QThread>
 
 #include <algorithm>
+#include <atomic>
 
 #include <sys/un.h>
 #include <unistd.h>
@@ -62,6 +65,48 @@ bool admitLiveConnection(QObject *context, QLocalSocket *socket, int &live) {
 }
 
 LocalSocketHub::LocalSocketHub(QObject *parent) : QObject(parent) {}
+
+// Joined before ~QObject, which then drops any delivery the thread posted.
+LocalSocketHub::~LocalSocketHub() {
+    if (!m_decodeThread) return;
+    m_decodeThread->quit();
+    m_decodeThread->wait();
+    delete m_decodeSink;
+}
+
+namespace {
+std::atomic<QThread *> s_lastHookDecodeThread{nullptr};
+}  // namespace
+
+QThread *LocalSocketHub::lastHookDecodeThreadForTest() {
+    return s_lastHookDecodeThread.load();
+}
+
+void LocalSocketHub::resetHookDecodeThreadForTest() {
+    s_lastHookDecodeThread.store(nullptr);
+}
+
+// A hook event can be 256 KiB (a PostToolUse carries the whole
+// tool_response), and decoding 200 KB took 1.6 ms (measured 2026-12-16), so
+// the GUI thread does not decode it.
+void LocalSocketHub::decodeAndDeliverHookEvent(const QString &path, QByteArray raw) {
+    if (!m_decodeThread) {
+        m_decodeThread = new QThread(this);
+        m_decodeThread->setObjectName(QStringLiteral("ants-hook-decode"));
+        // No parent: a QObject cannot be parented across threads.
+        m_decodeSink = new QObject();
+        m_decodeSink->moveToThread(m_decodeThread);
+        m_decodeThread->start();
+    }
+    QMetaObject::invokeMethod(m_decodeSink, [this, path, raw = std::move(raw)]() {
+        s_lastHookDecodeThread.store(QThread::currentThread());
+        const QJsonDocument doc = QJsonDocument::fromJson(raw);
+        if (!doc.isObject()) return;
+        QMetaObject::invokeMethod(this, [this, path, event = doc.object()]() {
+            deliverHookEvent(path, event);
+        }, Qt::QueuedConnection);
+    }, Qt::QueuedConnection);
+}
 
 LocalSocketHub &LocalSocketHub::instance() {
     QPointer<LocalSocketHub> &hub = hubSlot();

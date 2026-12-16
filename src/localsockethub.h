@@ -6,6 +6,7 @@
 // window holds the listener and closing one never takes it from the others.
 // See docs/specs/ANTS-5144-shared-socket-listener.md.
 
+#include <QByteArray>
 #include <QHash>
 #include <QList>
 #include <QObject>
@@ -13,6 +14,8 @@
 #include <QString>
 
 #include <functional>
+
+class QThread;
 
 class QJsonObject;
 class QLocalServer;
@@ -41,6 +44,7 @@ QString socketPathTooLong(const QString &path);
 
 class LocalSocketHub : public QObject {
 public:
+    ~LocalSocketHub() override;
     // The process's hub, created on first use as a child of QCoreApplication.
     static LocalSocketHub &instance();
     // The hub if one exists, else nullptr — for teardown paths that must not
@@ -72,6 +76,14 @@ public:
 
     // Run `onHookEvent` for exactly one owner on `path` (§ 2.4).
     void deliverHookEvent(const QString &path, const QJsonObject &event);
+    // ANTS-7344 — decode `raw` off the GUI thread, then deliverHookEvent it
+    // on the hub's thread. One decode thread for the process, so events on a
+    // path are delivered in the order their connections closed, whichever
+    // window served each one. Raw that is not a JSON object is dropped.
+    void decodeAndDeliverHookEvent(const QString &path, QByteArray raw);
+    // The thread the last hook event was decoded on; null after a reset.
+    static QThread *lastHookDecodeThreadForTest();
+    static void resetHookDecodeThreadForTest();
 
     // `owner`'s window became active (§ 2.3).
     void noteActivated(QObject *owner);
@@ -105,6 +117,9 @@ private:
 
     QHash<QString, Path> m_paths;
     quint64 m_activations = 0;
+    // ANTS-7344 — started on the first hook event, joined in the destructor.
+    QThread *m_decodeThread = nullptr;
+    QObject *m_decodeSink   = nullptr;
 };
 
 }  // namespace ants

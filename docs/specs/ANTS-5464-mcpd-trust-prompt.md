@@ -70,10 +70,10 @@ The reply maps `Trusted` → `trusted`, `UntrustedFellBack` → `denied`,
 **Everything that decides trust comes from the terminal's own read.** The
 handler reads `params.root` and ignores every other key.
 
-The request loop posts the handler to the Bulk worker with
+The request loop posts the handler to the Verify worker with
 `postWorkerJob`, and writes the reply when it returns. An open prompt
-holds only that worker. The GUI thread and the Shared worker keep
-serving. Other Bulk verbs in the terminal wait until the user answers.
+holds only that worker (ANTS-2132 § 2.11). The GUI thread and every other
+worker keep serving.
 
 ### 2.3 The ants-mcpd side
 
@@ -96,9 +96,10 @@ serving. Other Bulk verbs in the terminal wait until the user answers.
      `no_config`, a different `sha`, an error, a timeout and a dropped
      connection.
 
-This item moves `verify_changes` to `DispatchLane::Bulk` in
-`mcp::registerProjectScopedVerbs`. So in both hosts a pending prompt holds
-only the Bulk worker. The main thread and the Shared worker keep answering.
+`verify_changes` runs on `DispatchLane::Verify` in
+`mcp::registerProjectScopedVerbs` (ANTS-2132 § 2.11). So in both hosts a
+pending prompt holds only the Verify worker. The main thread and every other
+worker keep answering.
 
 `verify_changes` loads the config twice in one call: once to decide, and
 again inside `runVerify`. A first load that did not trust the config is

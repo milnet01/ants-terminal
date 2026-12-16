@@ -639,6 +639,10 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
             env["byte_count"]        = r.byteCount;
             return QString::fromUtf8(QJsonDocument(env).toJson(QJsonDocument::Compact));
         }});
+    // ANTS-7344 — the six file readers below run on the Read lane's pool, so
+    // one long search does not hold up a read. Each body reads no
+    // RemoteControl state but the root provider and two test-only
+    // overrides (ANTS-2132 § 2.11, INV-24).
     // ANTS-2144 — off the socket thread: cmdWorkspaceSearch blocks on
     // rg.waitForFinished(), which starved the QLocalSocket notifier and
     // tripped concurrent verbs into a -32000 transport timeout. caller_cwd
@@ -646,17 +650,17 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
     // focused-tab fallback.
     sink.registerToolProvider("workspace_search",
         ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdWorkspaceSearch));
+        rcDelegate(rc, &RemoteControl::cmdWorkspaceSearch, ClaudeIntegration::DispatchLane::Read));
     // ANTS-3716 — cited_by. Off the socket thread for the same reason
     // workspace_search is, and more so: it runs ONE rg per anchor, up to 64 of
     // them, each blocking on waitForFinished(). caller_cwd is Required, so the
     // off-thread path never reaches the focused-tab fallback.
     sink.registerToolProvider("cited_by",
         ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdCitedBy));
+        rcDelegate(rc, &RemoteControl::cmdCitedBy, ClaudeIntegration::DispatchLane::Read));
     sink.registerToolProvider("file_outline",
         ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdFileOutline));
+        rcDelegate(rc, &RemoteControl::cmdFileOutline, ClaudeIntegration::DispatchLane::Read));
     // ANTS-4398 — mutation_probe. Each mutation runs a full test command, so
     // a batch is seconds-to-minutes; ANTS-2132 dispatches it off the GUI
     // thread, so the window keeps painting for the duration. ANTS-5096 — on
@@ -668,16 +672,16 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
     // ANTS-1855 — read_log: filter a log file (debug log or caller_cwd path).
     sink.registerToolProvider("read_log",
         ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdReadLog));
+        rcDelegate(rc, &RemoteControl::cmdReadLog, ClaudeIntegration::DispatchLane::Read));
     // ANTS-2021 — read_region: line-range / symbol-body slice of a project file.
     sink.registerToolProvider("read_region",
         ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdReadRegion));
+        rcDelegate(rc, &RemoteControl::cmdReadRegion, ClaudeIntegration::DispatchLane::Read));
     // ANTS-2219 — read_regions: batched multi-selector read (read-side mirror
     // of apply_edits). Per-item etag → individual 304; shared max_bytes budget.
     sink.registerToolProvider("read_regions",
         ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdReadRegions));
+        rcDelegate(rc, &RemoteControl::cmdReadRegions, ClaudeIntegration::DispatchLane::Read));
     // ANTS-2094 — read_spill: re-read an offloaded result by its handle.
     // caller_cwd Optional — the spill store is global/content-addressed,
     // not project-scoped.
@@ -883,9 +887,11 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
     // the project from caller_cwd (CallerCwdContract::Required). Each
     // delegates to RemoteControl's
     // cmdIndieReview* methods, mirroring the ANTS-1253 registry shape.
+    // ANTS-7344 — on the Bulk lane: counting every lane's lines can read a
+    // whole large tree.
     sink.registerToolProvider("indie_review_partition",
         ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdIndieReviewPartition));
+        rcDelegate(rc, &RemoteControl::cmdIndieReviewPartition, ClaudeIntegration::DispatchLane::Bulk));
     sink.registerToolProvider("indie_review_corroborate",
         ClaudeIntegration::CallerCwdContract::Required,
         rcDelegate(rc, &RemoteControl::cmdIndieReviewCorroborate));
@@ -959,11 +965,11 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
     // ANTS-1289 — verify_changes. It shells out to per-gate build/test
     // commands (verifyengine.cpp waitForFinished), which would freeze the GUI
     // for the gate timeout; ANTS-2132 dispatches it off the GUI thread.
-    // ANTS-5464 — on the Bulk lane: its trust prompt may wait minutes for
-    // the user, and only the Bulk worker should wait with it.
+    // ANTS-7344 — on its own lane: its trust prompt may wait minutes for the
+    // user (ANTS-5464), and no other verb should wait with it.
     sink.registerToolProvider("verify_changes",
         ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdVerifyChanges, ClaudeIntegration::DispatchLane::Bulk));
+        rcDelegate(rc, &RemoteControl::cmdVerifyChanges, ClaudeIntegration::DispatchLane::Verify));
 
     // ANTS-1360 — mcp_trace: read a slice of ClaudeIntegration's
     // ring buffer of last tool/call dispatches. Does NOT delegate

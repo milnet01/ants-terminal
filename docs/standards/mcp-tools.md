@@ -143,12 +143,13 @@ place when it saves a Claude session real tokens or round-trips
    answers with a silently wrong project instead of an error the caller sees.
 
    Two consequences worth knowing. Off-thread verbs on the same lane execute
-   one at a time, in arrival order, so no two of them overlap. A verb runs on
-   the shared lane unless its registration names
-   `ClaudeIntegration::DispatchLane::Bulk` — today `roadmap_migrate`,
-   `verify_changes`, `focused_test` and `mutation_probe` do — and a verb on the other lane, or on the GUI thread, can run while
-   yours is running, so state both can reach needs its own guard (ANTS-2132
-   § 2.1, § 2.10, § 5). A verb that writes a project's roadmap takes
+   one at a time, in arrival order, so no two of them overlap; the read lane
+   is the exception. A verb runs on the shared lane unless its registration
+   names another `ClaudeIntegration::DispatchLane` (`Bulk`, `Verify` or
+   `Read`; ANTS-2132 § 2.10 and § 2.11 list their verbs). A verb on another
+   lane, or on the GUI thread, can run while yours is running, so state both
+   can reach needs its own guard (§ 2.1, § 5). A read-lane verb reads no
+   `RemoteControl` member but `m_roots` (INV-24). A verb that writes a project's roadmap takes
    `RemoteControl::RoadmapWriteHold` as its first statement and refuses
    `roadmap_busy` when it is not held. And an over-cap call is
    refused with `dispatch_queue_full` before the handler runs — nothing for

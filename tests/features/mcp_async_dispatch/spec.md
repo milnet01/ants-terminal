@@ -88,6 +88,14 @@ explicit socket path and the GUI bundle's `main` already builds a
 Numbering follows the parent spec's, so a reader can move between them without
 a mapping table.
 
+*Amendment, 2026-12-16 (ANTS-7344):*
+
+- **INV-23** — read-lane verbs run side by side: three calls that each wait
+  for all three to start all ran at once. Red with the read lane on one
+  thread.
+- **INV-25** — a bulk-lane verb replies while a verify-lane verb is still
+  running. Red with the two lanes on one thread.
+
 ## The red run, and what it measured
 
 Verified by forcing `offThread = false` in
