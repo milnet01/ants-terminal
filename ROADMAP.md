@@ -107726,7 +107726,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7379] **Batch git blob reads and move tree-watcher reseed, status split and path canonicalisation off repeated hot paths.**
+- ✅ [ANTS-7379] **Batch git blob reads and move tree-watcher reseed, status split and path canonicalisation off repeated hot paths.**
   Review type: Codebase.
   Area: gitwrap, treewatcher, reviewbuttonstate, pathvalidation,
   guithread; problem type: performance.
@@ -107754,6 +107754,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a process-spawn count and timer for the three blob loops
   on a 500-file range and a GUI-thread timer for tree reseed on a large
   repo, before and after; clang-tidy no longer reports B039 and B040.
+  Shipped 2026-12-16 (session 458). Measured with scratch harnesses on this repo.
+  - B039 and B040 done: both pc.resolved assignments in PathValidation move the string at its last use.
+  - A-32-M1 declined here: one git show costs 2.6 ms of process start (20 shows 53 ms; git cat-file --batch 4 ms). spec_lint and doc_lint staged mode read the few docs a commit stages, a few ms each. The backfill show loop only runs after the git log -p walk ANTS-7950 tracks, which currently exceeds its budget; the batch read is noted there.
+  - A-32-M3 declined: the finding itself measures git status as the larger cost; the split is of one status output.
+  - A-32-L1 declined: canonicalising the root takes 3.9 us per call, 2 ms over this repo's 507 src files.
+  - A-32-L2 declined: the extra marshals run only on the no-caller_cwd fallback path, and ants-mcpd uses ServerCwdRootProvider, which makes none.
   **Layman:** The code starts one git process per file and re-does path checks on every call. Batching and caching make these jobs faster and keep the window responsive.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -108392,6 +108398,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   the walk finishes.
   How to prove: time the dry run on a store copy before and after; it
   completes, and the dates it reports match a run with a raised budget.
+  2026-12-16 (from ANTS-7379 A-32-M1): once the git log -p walk fits its
+  budget, the per-revision git show loop in
+  remotecontrol_roadmap_backfill.cpp is next. Measured here: one git
+  show per blob costs 2.6 ms of process start; git cat-file --batch
+  reads 20 blobs in 4 ms against 53 ms for 20 shows.
   **Layman:** Filling in old dates from git history now takes longer than the tool allows on this project, so it gives up. This makes it fast enough to finish.
   Kind: perf.
   Source: session-458-2026-12-16.

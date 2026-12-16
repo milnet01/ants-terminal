@@ -281,7 +281,7 @@ Check validatePath(const QString &rawPath,
                     QDir::isAbsolutePath(nfc));   // ANTS-4899
                 return pc;
             }
-            pc.resolved = resolved;
+            pc.resolved = std::move(resolved);
         } else {
             const QString cleaned = QDir::cleanPath(joined);
             const QString landing = landingPath(cleaned);
@@ -301,7 +301,7 @@ Check validatePath(const QString &rawPath,
     } else {
         // allowOutsideRoot=true: caller accepts paths anywhere
         // readable. Still surface the canonical form when available.
-        if (!resolved.isEmpty()) pc.resolved = resolved;
+        if (!resolved.isEmpty()) pc.resolved = std::move(resolved);
     }
 
     // ANTS-1250-INV-5: prefix `./` when leading char is `-` so the
