@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7960 -->
+<!-- ants-roadmap-id-high-water: ANTS=7962 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -107992,7 +107992,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7389] **Measure the mainwindow 2 s status tick (slot cost, git status spawn, auto-profile restyle) and fix only what shows up.**
+- 🚫 [ANTS-7389] **Measure the mainwindow 2 s status tick (slot cost, git status spawn, auto-profile restyle) and fix only what shows up.**
   Review type: Codebase.
   Area: mainwindow; problem type: performance.
   Findings:
@@ -108031,6 +108031,22 @@ keeps the reviewer's remedy, which is a claim to check before building.
   the restyle runs only when an auto-profile rule switches theme, not
   per tick. Per-slot invokeMethod timing failed: the slots are plain
   methods. Deferred behind ANTS-7396.
+  Settled 2026-12-17 (session 458) by measurement; nothing in this item
+  needs a code change. Harness: a real MainWindow offscreen, isolated
+  HOME on a spinning disk, a tab running a process named claude (the
+  earlier fake was missed because newTabForRemote needs the trailing
+  newline), a 63 MB transcript copy with a record appended each second,
+  every GUI-thread event timed for 60 s, and a stack sampler for events
+  over 60 ms. M2/L1: the 2 s timers with a live session cost about 0.3
+  ms each in steady state (120 events); without a session the tick was
+  2.65 ms median earlier. A-05-I1: 0 tab-label changes in 60 s;
+  setTabLabel returns early on an unchanged label and the tab-list
+  refresh it schedules runs only while that panel is open. L2: the
+  restyle runs only when an auto-profile rule switches theme. I1:
+  coverage note, no change. The two real stalls the run found are filed:
+  ANTS-7961 (first bind reads the whole transcript on the GUI thread,
+  1,354 ms) and ANTS-7962 (tab_order.txt rewritten with an fsync every
+  30 s while unchanged).
   **Layman:** A timer on the main window runs about a dozen small jobs every two seconds. We first need to measure which of them ever make typing feel slow, then fix only those.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -108656,6 +108672,20 @@ keeps the reviewer's remedy, which is a claim to check before building.
   User decision 2026-12-16 (session 458): leave this as an idea; bundle
   it with the next schema change made for another reason.
   **Layman:** Each roadmap change spends about a fifth of its time checking whether the database changed. A cheaper check needs a database format change, which older versions could not read, so it waits for a decision.
+  Kind: perf.
+  Source: session-458.
+
+- 📋 [ANTS-7961] **Read a bound transcript's history off the GUI thread when a tab first finds a Claude session.**
+  Measured 2026-12-17 (session 458, ANTS-7389 harness: a real MainWindow offscreen, isolated HOME, a tab running a process named claude, a copy of a 63 MB / 29k-record transcript with records appended each second). The first bind froze the GUI thread for 1,354 ms in one ClaudeTabTracker poll. Stack samples: pollAllShells -> detectClaudeChild -> reparseTranscript -> foldBackground -> ClaudeTranscriptTracker::primeColdWalk, reading the file line by line (QIODevice::readLine). It recurs whenever a tab binds a long transcript: claude --continue or --resume, a restart picked up between polls (ANTS-6627), a relaunch with several such tabs.
+  How to prove: the same harness before and after; no single GUI-thread event over 50 ms on first bind, and the background-task state it primes still matches (a feature test comparing the primed state).
+  **Layman:** When a tab first spots a Claude session with a long history, the window freezes for about a second while it reads that history. Reading it in the background removes the freeze.
+  Kind: perf.
+  Source: session-458.
+
+- 📋 [ANTS-7962] **Skip rewriting tab_order.txt when its content has not changed.**
+  Measured 2026-12-17 (session 458, ANTS-7389 harness): the 30 s session autosave (MainWindow::saveAllSessions) calls SessionManager::saveTabOrder every time, which writes tab_order.txt through writeFileAtomicOwnerOnly with an fsync on the GUI thread even when the tab list is unchanged. 79 and 119 ms per autosave with the test home on a spinning disk; less on the SSD home. The session blobs already skip unchanged tabs (ANTS-5030); the tab order does not.
+  How to prove: a feature test saving the same order twice leaves the file untouched (same inode); a changed order or a missing file still writes.
+  **Layman:** Every 30 seconds the terminal rewrites its list of open tabs to disk even when nothing changed, which can briefly stall the window. Skipping the write when nothing changed removes that.
   Kind: perf.
   Source: session-458.
 
