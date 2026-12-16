@@ -159,6 +159,7 @@ void scanUnlisted(const QString &root, const QStringList &tracked, const QString
                   const QString &recipeText, QJsonArray *findings, QJsonObject *out) {
     const QRegularExpression re(QStringLiteral(R"((?<![0-9.])%1(?![0-9]|\.[0-9]))")
                                     .arg(QRegularExpression::escape(version)));
+    const QByteArray versionUtf8 = version.toUtf8();
     int scanned = 0;
     int reported = 0;
     bool capped = false;
@@ -169,6 +170,9 @@ void scanUnlisted(const QString &root, const QStringList &tracked, const QString
         const QByteArray bytes = f.readAll();
         if (bytes.contains('\0')) continue;
         ++scanned;
+        // ANTS-7358 — the pattern needs the version's own text, so a file
+        // without it has no hit; most files are skipped before decoding.
+        if (!bytes.contains(versionUtf8)) continue;
         const QStringList lines = QString::fromUtf8(bytes).split(QLatin1Char('\n'));
         for (int i = 0; i < lines.size(); ++i) {
             if (isCommentLine(lines[i]) || !re.match(lines[i]).hasMatch()) continue;

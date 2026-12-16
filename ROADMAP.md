@@ -106947,7 +106947,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7358] **Trim version_check, session_cost, session_message projects and dependency inventory work and repeated output.**
+- ✅ [ANTS-7358] **Trim version_check, session_cost, session_message projects and dependency inventory work and repeated output.**
   Review type: Codebase.
   Area: versioncheck.cpp, sessioncostverb.cpp,
   remotecontrol_session_message.cpp, dependencyinventory.cpp; problem
@@ -106976,6 +106976,21 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a timer on version_check over a 1 MiB tracked file and a
   byte count of the projects and inventory replies before and after; time
   and bytes drop.
+  Shipped 2026-12-16 (session 458).
+  - A-19b-M3 done: version_check skips a file that does not hold the
+    version's bytes before decoding it. This repo: 139 ms → 39 ms median,
+    reply identical.
+  - A-19b-L4 declined on measurement: the most api-request-shape lines in
+    any of 1,693 transcripts here is 12, so reusing a Shape saves nothing
+    measurable.
+  - A-19b-L5 declined: session_cost with include_agents took 102 ms on an
+    11 MB transcript; threads for an opt-in helper sum are not worth it.
+  - A-19b-L6 declined: github_repo is read by the stats-server caller
+    ANTS-6720 named; the repeat is 1.2 KB over 35 projects and the verb
+    takes 3 ms.
+  - A-19b-L7 declined: grouping dependency_inventory rows by pin (61 rows,
+    37 pins, 11.8 KB here) changes the row shape check-dependencies reads;
+    it would need that skill changed first.
   **Layman:** A few smaller commands do extra work or repeat data in their replies. Cutting both makes them quicker and lighter.
   Kind: perf.
   Source: full-review-2026-12-03.
