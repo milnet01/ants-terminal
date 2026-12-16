@@ -665,6 +665,11 @@ void LuaEngine::dispatchEvent(int event, const QString &data) {
     m_inUnload = false;
 }
 
+void LuaEngine::dispatchQueuedEvent(int event, const QString &data) {
+    m_queuedEvents.fetch_sub(1, std::memory_order_relaxed);
+    dispatchEvent(event, data);
+}
+
 void LuaEngine::setRecentOutput(const QString &output) {
     m_recentOutput = output;
 }

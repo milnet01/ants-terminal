@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7954 -->
+<!-- ants-roadmap-id-high-water: ANTS=7955 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -107592,7 +107592,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7375] **Bound plugin event queues and cut Lua hook and load-time overhead on the GUI thread.**
+- ✅ [ANTS-7375] **Bound plugin event queues and cut Lua hook and load-time overhead on the GUI thread.**
   Review type: Codebase.
   Area: pluginmanager, luaengine; problem type: performance.
   Findings:
@@ -107618,6 +107618,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   queue depth growing without limit before the fix and capped with a drop
   count after; timers on unloadAll and load for a large plugin dir before
   and after.
+  Shipped 2026-12-16 (session 458).
+  - A-28-M1 done: each plugin engine admits at most LuaEngine::kMaxQueuedEvents (1,024) events the worker has not run; past it fireEvent drops and counts them, and the health tick logs "Plugin X fell behind: dropped N events" (LuaThreading.Ants7375EventQueueIsBounded, red without the cap). PLUGINS.md says so.
+  - A-28-L4 declined: project.list's C++ list is bounded by the 200,000-entry cap and freed when the call ends; the Lua table is charged against the plugin's memory cap.
+  - A-28-M2, L1, L2 and L3 moved to ANTS-7955 to be measured first.
   **Layman:** A slow plugin can pile up unlimited events, and loading or unloading plugins can freeze the window for a moment. Capping and trimming this keeps the terminal responsive.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -108401,6 +108405,21 @@ keeps the reviewer's remedy, which is a claim to check before building.
   clean on the spec.
   **Layman:** The design document for saving large replies to disk points at old line numbers and lacks two standard parts.
   Kind: doc-fix.
+  Source: session-458-2026-12-16.
+
+- 📋 [ANTS-7955] **Measure, then cut, the plugin worker posts, Lua line hook, unload wait and load-time directory walk.**
+  Split from ANTS-7375 (A-28-M2, L1, L2, L3), unmeasured on 2026-12-16:
+  - M2: two GUI-thread posts per handler run (eventStarted /
+    eventCompleted); the per-terminal event rate caps bound how often.
+  - L1: unloadAll can block the GUI thread up to 2 s for a wedged plugin
+    (related ANTS-6024).
+  - L2: every load walks the whole plugin directory on the GUI thread.
+  - L3: the line hook does a registry lookup and a clock read per Lua line.
+  How to prove: a plugin with a tight Lua loop timed with and without the
+  hook change; unloadAll and load timed on a wedged plugin and a large
+  plugin directory; posts per handler counted.
+  **Layman:** A few smaller plugin costs need timing before deciding whether to change them.
+  Kind: perf.
   Source: session-458-2026-12-16.
 
 ### Tidy-up and duplicate code (2026-12-03 review)

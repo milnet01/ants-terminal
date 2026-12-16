@@ -429,7 +429,9 @@ Each terminal also sends at most 10 `"output"`, 200 `"line"`,
 the cap within one second, further events are dropped, not queued.
 `command_finished` has its own budget; `run_script` shares one with every
 other trigger action. Do not rely on seeing every marker from a program
-that floods them.
+that floods them. A plugin whose handlers fall behind holds at most 1,024
+events waiting to run; later ones are dropped, and the terminal logs how
+many.
 
 **Return-value contract:** no event acts on the return value. A
 `"keypress"` handler runs after the key has been sent, so it can watch

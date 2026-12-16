@@ -331,6 +331,11 @@ void PluginManager::reportDroppedMessages() {
             emit logMessage(QString("Plugin %1 sent text too fast: dropped %2 ants.send calls")
                                 .arg(engine->pluginName())
                                 .arg(d.sends));
+        // ANTS-7375
+        if (d.events != 0)
+            emit logMessage(QString("Plugin %1 fell behind: dropped %2 events")
+                                .arg(engine->pluginName())
+                                .arg(d.events));
     }
 }
 
@@ -681,9 +686,11 @@ bool PluginManager::fireEvent(PluginEvent event, const QString &data) {
     // ANTS-1750 § 2.6 is not planned (ANTS-6770). ANTS-5107 — a plugin with no handler
     // for the event is not sent it. ANTS-4272 — nor one lacking the
     // permission the event needs.
+    // ANTS-7375 — and not past its queue cap: the drop is counted and
+    // reported by reportDroppedMessages.
     for (auto *engine : std::as_const(m_engines)) {
-        if (!mayReceive(engine, event)) continue;
-        QMetaObject::invokeMethod(engine, "dispatchEvent", Qt::QueuedConnection,
+        if (!mayReceive(engine, event) || !engine->tryQueueEvent()) continue;
+        QMetaObject::invokeMethod(engine, "dispatchQueuedEvent", Qt::QueuedConnection,
                                   Q_ARG(int, int(event)), Q_ARG(QString, data));
     }
     return true;

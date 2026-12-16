@@ -30,6 +30,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QSemaphore>
 #include <QFile>
 #include <QSet>
 #include <QStandardPaths>
@@ -961,4 +962,38 @@ TEST(LuaThreading, Ants6645WorkerStackHoldsTwiceTheDeepestRecursion) {
     EXPECT_LE(used * 2, static_cast<size_t>(LuaEngine::kWorkerStackBytes))
         << "recursion to the C-call limit used " << used / 1024
         << " KiB of a " << LuaEngine::kWorkerStackBytes / 1024 << " KiB stack";
+}
+
+// ANTS-7375 — a plugin's queue holds at most LuaEngine::kMaxQueuedEvents
+// events the worker has not run; past it they are dropped and reported.
+TEST(LuaThreading, Ants7375EventQueueIsBounded) {
+    const QString dir = makeTeardownDir();
+    addPlugin(dir, QStringLiteral("slow"), "ants.on('theme_changed', function(t) end)\n");
+    QStringList reports;
+    {
+        PluginManager pm;
+        QObject::connect(&pm, &PluginManager::logMessage, [&reports](const QString &m) {
+            if (m.contains(QStringLiteral("dropped"))) reports << m;
+        });
+        pm.setPluginDir(dir + QStringLiteral("/plugins"));
+        pm.scanAndLoad({QStringLiteral("slow")});
+        pump(300);
+        LuaEngine *slow = pm.engineFor(QStringLiteral("slow"));
+        ASSERT_NE(slow, nullptr);
+        QSemaphore held, hold;   // keep the worker busy while events pile up
+        QMetaObject::invokeMethod(slow, [&held, &hold] {
+            held.release();
+            hold.acquire();
+        }, Qt::QueuedConnection);
+        held.acquire();
+        for (int i = 0; i < LuaEngine::kMaxQueuedEvents + 100; ++i)
+            pm.fireEvent(PluginEvent::ThemeChanged, QStringLiteral("x"));
+        hold.release();
+        pump(500);
+        runHealthTick(pm);
+    }
+    QDir(dir).removeRecursively();
+    ASSERT_EQ(reports.size(), 1) << "expected one report of the dropped events";
+    EXPECT_TRUE(reports.first().contains(QStringLiteral("dropped 100 events")))
+        << qPrintable(reports.first());
 }

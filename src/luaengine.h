@@ -108,10 +108,24 @@ public:
     // error; past kMaxSendBytesPerSecond sends are dropped and counted.
     static constexpr int kMaxSendBytes = 64 * 1024;
     static constexpr int kMaxSendBytesPerSecond = 256 * 1024;
-    struct DroppedMessages { int logs = 0; int notifications = 0; int sends = 0; };
+    // ANTS-7375 — events PluginManager::fireEvent has posted that the worker
+    // has not run yet. Past kMaxQueuedEvents an event is dropped and counted,
+    // so a slow handler cannot grow the queue without bound.
+    static constexpr int kMaxQueuedEvents = 1024;
+    bool tryQueueEvent() {
+        if (m_queuedEvents.fetch_add(1, std::memory_order_relaxed) >= kMaxQueuedEvents) {
+            m_queuedEvents.fetch_sub(1, std::memory_order_relaxed);
+            m_droppedEvents.fetch_add(1, std::memory_order_relaxed);
+            return false;
+        }
+        return true;
+    }
+    struct DroppedMessages {
+        int logs = 0; int notifications = 0; int sends = 0; int events = 0;
+    };
     DroppedMessages takeDroppedMessages() {
         return {m_droppedLogs.exchange(0), m_droppedNotifications.exchange(0),
-                m_droppedSends.exchange(0)};
+                m_droppedSends.exchange(0), m_droppedEvents.exchange(0)};
     }
 
     // ANTS-5107 — status text and palette entries wait here until the GUI
@@ -219,6 +233,8 @@ public slots:
     // queued-call metatype) on the worker. Async — any veto return is
     // ignored (§ 2.6).
     void dispatchEvent(int event, const QString &data);
+    // ANTS-7375 — dispatchEvent for an event tryQueueEvent() admitted.
+    void dispatchQueuedEvent(int event, const QString &data);
     // Context setters — queued so m_recentOutput / m_cwd are mutated on the
     // worker thread only (no GUI-write / worker-read race). INV-6.
     void setRecentOutput(const QString &output);
@@ -371,6 +387,8 @@ private:
     QSet<QString> m_paletteKeys;
     std::atomic<int> m_droppedNotifications{0};
     std::atomic<int> m_droppedSends{0};
+    std::atomic<int> m_queuedEvents{0};    // ANTS-7375
+    std::atomic<int> m_droppedEvents{0};   // ANTS-7375
     std::shared_ptr<UiUpdates> m_ui = std::make_shared<UiUpdates>();
     // ANTS-5107 — one bit per PluginEvent with a handler; all set until
     // loadScript has run init.lua. Written on the worker, read by the GUI.

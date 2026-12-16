@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **A plugin whose event handlers fall behind holds at most 1,024 waiting events; later ones are dropped and the terminal logs how many, so a slow plugin cannot use up memory.** (ANTS-7375)
+
 - **The model-switch outcome check reads each conversation file once per pass instead of once per pending switch.** (ANTS-7373)
 
 - **Smaller spilled replies: when whole rows are shown, the text preview is a short sample; the long advice on narrowing and paging comes once per tool, then only the read_spill pointer (about 20-35% fewer bytes per spilled reply).** (ANTS-7372)
