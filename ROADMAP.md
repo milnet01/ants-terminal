@@ -107932,6 +107932,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: Time one setter call on the GUI thread with a 100 KB
   config.json before and after; the after run must return before the write
   completes.
+  2026-12-16 (session 458) measured: setFontSize on a copy of the real
+  73 KB config.json takes 11-27 ms on the system SSD (Crucial MX500) and
+  67 ms on a spinning data disk, all on the GUI thread, mostly the two
+  fsyncs. Deferred to after ANTS-7396 because a worker write must: keep
+  the cross-process write lock held from merge to rename, report a
+  failed write (save() returns false today), and keep m_lastWrittenBytes
+  right for the config watcher's own-echo check (ANTS-1981), with
+  ANTS-7143 in view.
   **Layman:** Every settings change reads, rewrites and syncs the config file while the window waits. Doing the file work in the background avoids small stalls.
   Kind: perf.
   Source: full-review-2026-12-03.
