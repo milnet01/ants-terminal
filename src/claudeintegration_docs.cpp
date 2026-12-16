@@ -352,10 +352,9 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "ANTS-3689: `only` narrows symbols[] to one resolution class "
                     "(\"unresolved\" | \"not_checked\"); `counts` stays "
                     "whole-document and `symbols_filtered_out` reports what was "
-                    "withheld. Reach for it on a single dense document — every "
-                    "`resolved` row ships by default, which is the class nobody "
-                    "reads and the reason an unfiltered single-doc run can spill "
-                    "past the response cap. "
+                    "withheld. ANTS-7393: the default is \"unresolved\"; only:\"all\" "
+                    "adds the `resolved` rows, which made a single-doc reply "
+                    "57 KB to 400 KB and spill past the response cap. "
                     "ANTS-5313: mode:\"locator\" answers WHERE rather than WHETHER — "
                     "one file:line per distinct symbol, ambiguous counts where more "
                     "than one place matches, and no per-occurrence rows. Measured "
@@ -390,7 +389,8 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                             "the difference between a reply you can read inline and one "
                             "that spills to a file. counts stay whole-document and "
                             "symbols_filtered_out reports what was withheld, so a short "
-                            "list is not mistaken for a clean document. Default all.");
+                            "list is not mistaken for a clean document. Default unresolved; "
+                            "\"all\" adds the resolved rows.");
                     props["path"] = dsPath;
                     props["caller_cwd"] = dsCwd;
                     props["etag_match"] = dsEtag;

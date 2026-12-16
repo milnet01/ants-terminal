@@ -16,6 +16,10 @@
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QTemporaryDir>
 
 ANTS_TEST_SCOPE();
 
@@ -102,4 +106,50 @@ TEST(DocSymbolsCountOnly, Inv5ConflictsRefused) {
     expect(rc.find("ANTS-5265-INV-5") != std::string::npos,
            "INV-5: the refusal site carries its anchor");
     EXPECT_EQ(0, expect_finish());
+}
+
+// ANTS-7393 — the verb's default lists only unresolved rows; only:"all"
+// brings the resolved ones back, and counts stay whole either way.
+TEST(DocSymbolsCountOnly, Ants7393DefaultListsUnresolvedRowsOnly) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(QDir(tmp.path()).mkpath(QStringLiteral("docs")));
+    ASSERT_TRUE(QDir(tmp.path()).mkpath(QStringLiteral("src")));
+    auto put = [&](const QString &rel, const QByteArray &text) {
+        QFile f(tmp.path() + QLatin1Char('/') + rel);
+        return f.open(QIODevice::WriteOnly) && f.write(text) == text.size();
+    };
+    ASSERT_TRUE(put(QStringLiteral("src/a.cpp"), "void realFunction() {}\n"));
+    ASSERT_TRUE(put(QStringLiteral("docs/x.md"),
+                    "# X\n\nCalls `realFunction()` and `missingFunction()`.\n"));
+    RemoteControl rc(nullptr);
+    auto call = [&](const QString &only) {
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")] = tmp.path();
+        req[QStringLiteral("path")] = QStringLiteral("docs/x.md");
+        if (!only.isEmpty()) req[QStringLiteral("only")] = only;
+        return rc.cmdDocSymbols(req).object();
+    };
+    auto resolutions = [](const QJsonObject &o) {
+        QStringList out;
+        for (const QJsonValue v : o.value(QStringLiteral("symbols")).toArray())
+            out << v.toObject().value(QStringLiteral("resolution")).toString();
+        return out;
+    };
+    const QJsonObject def = call(QString());
+    ASSERT_TRUE(def.value(QStringLiteral("ok")).toBool(true)) << QJsonDocument(def).toJson().toStdString();
+    const QJsonObject all = call(QStringLiteral("all"));
+    const QStringList allRes = resolutions(all);
+    ASSERT_TRUE(allRes.contains(QStringLiteral("resolved")))
+        << "fixture: realFunction() must resolve; got " << allRes.join(',').toStdString();
+    ASSERT_TRUE(allRes.contains(QStringLiteral("unresolved")))
+        << "fixture: missingFunction() must not resolve";
+    const QStringList defRes = resolutions(def);
+    EXPECT_FALSE(defRes.contains(QStringLiteral("resolved")))
+        << "the default reply lists resolved rows: " << defRes.join(',').toStdString();
+    EXPECT_TRUE(defRes.contains(QStringLiteral("unresolved")));
+    EXPECT_EQ(def.value(QStringLiteral("only")).toString(), QStringLiteral("unresolved"));
+    EXPECT_GT(def.value(QStringLiteral("symbols_filtered_out")).toInt(), 0);
+    EXPECT_EQ(def.value(QStringLiteral("counts")).toObject(),
+              all.value(QStringLiteral("counts")).toObject()) << "counts must stay whole";
 }

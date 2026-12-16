@@ -108151,7 +108151,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7393] **Default doc_symbols to unresolved rows only, with resolved rows opt-in.**
+- ✅ [ANTS-7393] **Default doc_symbols to unresolved rows only, with resolved rows opt-in.**
   Review type: Codebase.
   Area: MCP doc_symbols verb (claudeintegration_docs, remotecontrol_docs);
   problem type: performance.
@@ -108168,6 +108168,16 @@ keeps the reviewer's remedy, which is a claim to check before building.
   real reply sizes.
   User decided 2026-12-16: measure real reply sizes first; change the
   default only if the saving is worth the contract change.
+  Shipped 2026-12-16 (session 458) under the user's 2026-12-16 condition
+  (change the default only if worth it). Measured on this repo: default
+  replies 13 KB (CLAUDE.md), 57 KB, 147 KB, 164 KB, 401 KB and 5.4 MB
+  (docs/) against 0.4-32 KB with only:"unresolved". The verb now
+  defaults to "unresolved"; only:"all" returns the old reply byte for
+  byte (checked on three documents). No skill, hook or tool outside this
+  repo calls doc_symbols. Test
+  DocSymbolsCountOnly.Ants7393DefaultListsUnresolvedRowsOnly (red
+  before); doc_symbols_only_filter spec INV-1 now names the builder,
+  INV-7 the verb.
   **Layman:** The doc_symbols tool sends rows nobody reads by default, which can make replies too big. Changing the default makes it lighter but changes what callers get, so the owner must decide.
   Kind: perf.
   Source: full-review-2026-12-03.

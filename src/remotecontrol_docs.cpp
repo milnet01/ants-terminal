@@ -544,7 +544,10 @@ QJsonDocument RemoteControl::cmdDocSymbols(const QJsonObject &req) {
                              : QStringList();
               }),
               truncated, checked)
-        : docSymbolsBuildResponse(symbols, findings, truncated, checked, only,
+        // ANTS-7393 — unresolved rows by default; only:"all" adds the
+        // resolved ones, which made a single-doc reply 57 KB to 400 KB.
+        : docSymbolsBuildResponse(symbols, findings, truncated, checked,
+                                  only.isEmpty() ? QStringLiteral("unresolved") : only,
                                   countOnly);
     out[QStringLiteral("docs_digest")] = docSetDigest(rootCanonical, checked);
     // ANTS-5623 — a cut walk may have missed a document; say so.
