@@ -107898,7 +107898,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7385] **Make changelog_log add_batch and its shipped-id lookups work in one pass.**
+- 🚫 [ANTS-7385] **Make changelog_log add_batch and its shipped-id lookups work in one pass.**
   Review type: Codebase.
   Area: remotecontrol_changelog.cpp; problem type: performance.
   Findings:
@@ -107912,6 +107912,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a counter of routeOrInsertUnreleased calls and store reads
   on a 50-entry add_batch before and after; the counts drop and the file
   text is identical.
+  Dropped 2026-12-16 (session 458) on measurement, through ants-mcpd on this repo's real CHANGELOG and a copy of the store.
+  - A-19a-L4: changelog_log add_batch (dry_run) takes 7 ms for one entry and 245 ms for 50, about 5 ms per entry; a batch is usually a few entries.
+  - A-19a-L5: changelog_query mode:lint release:true over 1,710 shipped ids takes 280-350 ms. Reading each id by the key the enumeration already holds (one read instead of two) gave identical replies and no measurable change (235 vs 243 ms default window), so the lookups are not where the time goes; the change was not kept.
   **Layman:** Adding many changelog entries re-reads the file and the store once per entry. One pass makes batches faster.
   Kind: perf.
   Source: full-review-2026-12-03.
