@@ -15,6 +15,9 @@
 #include <QInputDialog>
 #include <QFont>
 #include <QMessageBox>
+#include <QThread>
+
+#include <memory>
 
 ClaudeProjectsDialog::ClaudeProjectsDialog(ClaudeIntegration *integration,
                                              Config *config,
@@ -181,8 +184,28 @@ ClaudeProjectsDialog::ClaudeProjectsDialog(ClaudeIntegration *integration,
 }
 
 void ClaudeProjectsDialog::refresh() {
-    m_projects = m_integration->discoverProjects();
-    populateProjects();
+    // ANTS-7343 — discoverProjects reads every project folder and up to five
+    // transcripts in each, so it runs on a worker and the list fills when it
+    // lands.
+    const int generation = ++m_loadGeneration;
+    m_summaryLoads.clear();
+    m_projects.clear();
+    m_projectTree->clear();
+    auto *loading = new QTreeWidgetItem(m_projectTree, {QStringLiteral("Loading…")});
+    loading->setFlags(Qt::NoItemFlags);
+    auto projects = std::make_shared<QList<ClaudeProject>>();
+    QThread *worker = QThread::create([projects]() {
+        *projects = ClaudeIntegration::discoverProjects();
+    });
+    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    // `this` as the delivery context drops the result if the dialog closes.
+    connect(worker, &QThread::finished, this, [this, projects, generation]() {
+        if (generation != m_loadGeneration) return;
+        m_projects = std::move(*projects);
+        populateProjects();
+    }, Qt::QueuedConnection);
+    worker->start();
+
     m_sessionTree->clear();
     m_previewPane->clear();
     m_memoryLabel->hide();
@@ -238,20 +261,7 @@ void ClaudeProjectsDialog::populateSessions(int projectIndex) {
         auto &session = proj.sessions[i];
         auto *item = new QTreeWidgetItem(m_sessionTree);
 
-        // Summary (first user message). ANTS-5092 — a lazily loaded one is
-        // kept, so selecting the project again reads no transcript.
-        if (session.firstMessage.isEmpty() && !session.summaryLoaded) {
-            session.firstMessage =
-                m_integration->sessionSummary(session.transcriptPath);
-            session.summaryLoaded = true;
-        }
-        QString summary = session.firstMessage;
-        if (summary.isEmpty()) summary = "(empty session)";
-        if (summary.length() > 80)
-            summary = summary.left(80) + "...";
-        item->setText(0, summary);
-        item->setToolTip(0, session.firstMessage.isEmpty()
-            ? session.sessionId : session.firstMessage);
+        showSummary(item, session);
 
         item->setText(1, session.name.isEmpty() ? "-" : session.name);
         item->setText(2, session.lastModified.toString("yyyy-MM-dd hh:mm"));
@@ -267,6 +277,62 @@ void ClaudeProjectsDialog::populateSessions(int projectIndex) {
 
         item->setData(0, Qt::UserRole, i);
     }
+    loadSummaries(projectIndex);
+}
+
+void ClaudeProjectsDialog::showSummary(QTreeWidgetItem *item,
+                                       const ClaudeSession &session) {
+    QString summary = session.firstMessage;
+    if (summary.isEmpty())
+        summary = session.summaryLoaded ? QStringLiteral("(empty session)")
+                                        : QStringLiteral("…");
+    if (summary.length() > 80)
+        summary = summary.left(80) + "...";
+    item->setText(0, summary);
+    item->setToolTip(0, session.firstMessage.isEmpty()
+        ? session.sessionId : session.firstMessage);
+}
+
+// ANTS-5092 — a loaded summary is kept, so selecting the project again reads
+// no transcript.
+void ClaudeProjectsDialog::loadSummaries(int projectIndex) {
+    QList<int> rows;
+    QStringList paths;
+    const QList<ClaudeSession> &sessions = m_projects[projectIndex].sessions;
+    for (int i = 0; i < sessions.size(); ++i) {
+        if (sessions[i].summaryLoaded) continue;
+        rows.append(i);
+        paths.append(sessions[i].transcriptPath);
+    }
+    if (rows.isEmpty() || m_summaryLoads.contains(projectIndex)) return;
+    m_summaryLoads.insert(projectIndex);
+
+    auto summaries = std::make_shared<QStringList>();
+    QThread *worker = QThread::create([paths, summaries]() {
+        for (const QString &path : paths)
+            summaries->append(ClaudeIntegration::sessionSummary(path));
+    });
+    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    connect(worker, &QThread::finished, this,
+            [this, rows, summaries, projectIndex, generation = m_loadGeneration]() {
+        if (generation != m_loadGeneration) return;
+        m_summaryLoads.remove(projectIndex);
+        QList<ClaudeSession> &loaded = m_projects[projectIndex].sessions;
+        for (int k = 0; k < rows.size(); ++k) {
+            loaded[rows[k]].firstMessage = summaries->at(k);
+            loaded[rows[k]].summaryLoaded = true;
+        }
+        if (selectedProjectIndex() != projectIndex) return;
+        for (const int row : rows)
+            if (QTreeWidgetItem *item = m_sessionTree->topLevelItem(row))
+                showSummary(item, loaded[row]);
+        // The preview shows the first message, so redraw it only when the
+        // selected session's has just landed.
+        const auto selected = m_sessionTree->selectedItems();
+        const int row = selected.isEmpty() ? -1 : selected.first()->data(0, Qt::UserRole).toInt();
+        if (rows.contains(row)) showSessionPreview(loaded[row]);
+    }, Qt::QueuedConnection);
+    worker->start();
 }
 
 int ClaudeProjectsDialog::selectedProjectIndex() const {

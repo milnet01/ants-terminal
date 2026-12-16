@@ -21,7 +21,13 @@
 #include <QSet>
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <optional>
+#include <dirent.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 // ANTS-5089 — one JSONL transcript record. Tool results routinely exceed
@@ -40,24 +46,36 @@ static constexpr qint64 kMaxTranscriptBytes = 100LL * 1024 * 1024;
 // whole cap on every call, which made each record cost a 16 MiB
 // allocation. A record is kept when it and its newline fit in cap - 1
 // bytes, the bound readLine(cap) had.
-static QByteArray readJsonlRecord(QFile &file, qint64 cap) {
-    QByteArray line;
+//
+// Reads to the end of the record and says whether it is one: it fits in
+// cap - 1 bytes and holds a byte trimmed() keeps. With `record` set, the
+// trimmed record is copied there (empty when it is not one); without it,
+// nothing is copied (ANTS-7343).
+static bool scanJsonlRecord(QFile &file, qint64 cap, QByteArray *record) {
     char chunk[16 * 1024];
-    bool overCap = false;
+    qint64 length = 0;
+    bool content = false;
+    if (record) record->clear();
     for (;;) {
         const qint64 n = file.readLine(chunk, sizeof chunk);
         if (n <= 0) break;
-        if (!overCap) {
-            if (line.size() + n > cap - 1) {
-                overCap = true;  // drain to the newline; return nothing
-                line = QByteArray();
-            } else {
-                line.append(chunk, n);
-            }
-        }
+        length += n;
+        if (record && length <= cap - 1) record->append(chunk, n);
+        if (!record && !content)
+            content = std::any_of(chunk, chunk + n, [](char c) {
+                return c == '\0' || !std::strchr(" \t\n\v\f\r", c);
+            });
         if (chunk[n - 1] == '\n') break;
     }
-    return line.trimmed();
+    if (!record) return content && length <= cap - 1;
+    *record = length <= cap - 1 ? record->trimmed() : QByteArray();
+    return !record->isEmpty();
+}
+
+static QByteArray readJsonlRecord(QFile &file, qint64 cap) {
+    QByteArray record;
+    scanJsonlRecord(file, cap, &record);
+    return record;
 }
 
 // The last `window` bytes of a `size`-byte file. A window that starts
@@ -154,7 +172,8 @@ void ClaudeIntegration::setShellPid(pid_t pid) {
 
 // Shared with ClaudeTabTracker. /proc-walking moved here in 0.7.57
 // (ANTS-1048) — see header for context.
-pid_t ClaudeIntegration::findClaudeChildPid(pid_t shellPid, bool scanOrphans) {
+pid_t ClaudeIntegration::findClaudeChildPid(pid_t shellPid, bool scanOrphans,
+                                            std::optional<ProcChildren> *procCache) {
     if (shellPid <= 0) return 0;
 
     // Match the executable, not any substring. "grep claude file" or a
@@ -233,24 +252,39 @@ pid_t ClaudeIntegration::findClaudeChildPid(pid_t shellPid, bool scanOrphans) {
     // ANTS-5089 — the caller asked for the fast path only.
     if (!scanOrphans) return 0;
 
-    // Authoritative fallback: scan /proc, checking each ppid match's binary
-    // inline. Catches orphaned children (forking thread gone) and kernels /
+    // Authoritative fallback: every process whose ppid is the shell.
+    // Catches orphaned children (forking thread gone) and kernels /
     // containers that don't expose /proc/<pid>/task/<tid>/children at all.
-    QDir procDir("/proc");
-    for (const QString &entry : procDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        bool ok;
-        pid_t pid = entry.toInt(&ok);
-        if (!ok || pid <= 0) continue;
-
-        QFile statFile(QString("/proc/%1/stat").arg(pid));
-        if (!statFile.open(QIODevice::ReadOnly)) continue;
-        const QString stat = QString::fromUtf8(statFile.readAll());
-        statFile.close();
-
-        if (procstat::ppid(stat) != shellPid) continue;
+    std::optional<ProcChildren> own;
+    std::optional<ProcChildren> &children = procCache ? *procCache : own;
+    if (!children) children = procChildren();
+    for (const pid_t pid : children->value(shellPid))
         if (isClaudePid(pid)) return pid;
-    }
     return 0;
+}
+
+ClaudeIntegration::ProcChildren ClaudeIntegration::procChildren() {
+    ProcChildren children;
+    DIR *proc = ::opendir("/proc");
+    if (!proc) return children;
+    while (const dirent *entry = ::readdir(proc)) {
+        char *end = nullptr;
+        const long pid = std::strtol(entry->d_name, &end, 10);
+        if (pid <= 0 || *end != '\0') continue;
+        char path[32];
+        std::snprintf(path, sizeof path, "/proc/%ld/stat", pid);
+        const int fd = ::open(path, O_RDONLY | O_CLOEXEC);
+        if (fd < 0) continue;
+        // The ppid sits just past the comm, well inside the first 512 bytes.
+        char line[512];
+        const ssize_t n = ::read(fd, line, sizeof line);
+        ::close(fd);
+        if (n <= 0) continue;
+        const qint64 ppid = procstat::ppid(QString::fromUtf8(line, n));
+        if (ppid > 0) children[pid_t(ppid)].append(pid_t(pid));
+    }
+    ::closedir(proc);
+    return children;
 }
 
 void ClaudeIntegration::pollClaudeProcess() {
@@ -359,10 +393,13 @@ void ClaudeIntegration::pollClaudeProcess() {
         if (projectCwd.isEmpty())
             projectCwd =
                 QFile::symLinkTarget(QString("/proc/%1/cwd").arg(m_shellPid));
-        const qint64 procStartMs = processStartTimeMs(m_claudePid);
-        const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-        const QString scoped =
-            sessionPathForCwd(projectCwd, procStartMs, nowMs);
+        // ANTS-7343 — a new PID is looked up at once; a retry waits for the
+        // gate.
+        if (pidChanged) m_lookupGate = {};
+        const QString scoped = m_lookupGate.shouldLookUp(projectCwd, m_claudePid)
+            ? sessionPathForCwd(projectCwd, processStartTimeMs(m_claudePid),
+                                QDateTime::currentMSecsSinceEpoch())
+            : QString();
 
         if (!scoped.isEmpty()) {
             // ANTS-1225-INV-2: rebind sequence — watcher swap, then
@@ -425,16 +462,23 @@ void ClaudeIntegration::pollClaudeProcess() {
 
 // --- Session Transcripts ---
 
-QString ClaudeIntegration::liveSessionTranscript(const QString &boundPath,
-                                                pid_t claudePid,
-                                                const QString &sessionsDir) {
+// The session id Claude Code `claudePid` records in <sessionsDir>/<pid>.json.
+// The id becomes a file name, so anything but a plain session id is empty.
+static QString recordedSessionId(pid_t claudePid, const QString &sessionsDir) {
+    if (claudePid <= 0) return {};
     QFile f(QStringLiteral("%1/%2.json").arg(sessionsDir).arg(claudePid));
     if (!f.open(QIODevice::ReadOnly)) return {};
     const QString id = QJsonDocument::fromJson(f.readAll())
                            .object().value(QLatin1String("sessionId")).toString();
-    // The id becomes a file name: accept a plain session id and nothing else.
     static const QRegularExpression plainId(QStringLiteral("^[0-9a-fA-F-]{1,64}$"));
-    if (!plainId.match(id).hasMatch()) return {};
+    return plainId.match(id).hasMatch() ? id : QString();
+}
+
+QString ClaudeIntegration::liveSessionTranscript(const QString &boundPath,
+                                                pid_t claudePid,
+                                                const QString &sessionsDir) {
+    const QString id = recordedSessionId(claudePid, sessionsDir);
+    if (id.isEmpty()) return {};
     const QFileInfo bound(boundPath);
     if (bound.completeBaseName() == id) return {};
     const QString live = bound.path() + QLatin1Char('/') + id + QStringLiteral(".jsonl");
@@ -657,6 +701,45 @@ QString ClaudeIntegration::sessionPathForCwd(const QString &projectCwd,
     return {};
 }
 
+// ANTS-7343 — what a lookup for `projectCwd` depends on, each with its change
+// time: the projects folder, the first project folder found walking up from
+// the cwd, and in it the transcript Claude Code records for `claudePid`. The
+// walk matches sessionPathForCwd's, which stops at that folder whenever it is
+// given a `nowMs`, as both pollers give it.
+static QString lookupInputs(const QString &projectCwd, pid_t claudePid) {
+    const auto changed = [](const QString &path) {
+        struct stat st {};
+        if (::stat(QFile::encodeName(path).constData(), &st) != 0)
+            return QStringLiteral("-");
+        return QStringLiteral("%1.%2").arg(st.st_mtim.tv_sec).arg(st.st_mtim.tv_nsec);
+    };
+    const QString root = ConfigPaths::claudeProjectsDir();
+    const QString rootStamp = root + QLatin1Char('@') + changed(root);
+    if (projectCwd.isEmpty()) return rootStamp;
+    QDir cur(projectCwd);
+    do {
+        const QString proj = root + QLatin1Char('/') +
+            ClaudeIntegration::encodeProjectPath(cur.absolutePath());
+        if (!QFileInfo(proj).isDir()) continue;
+        QString inputs = rootStamp + QLatin1Char(' ') + proj + QLatin1Char('@') + changed(proj);
+        const QString id = recordedSessionId(claudePid, ConfigPaths::claudeSessionsDir());
+        if (!id.isEmpty())
+            inputs += QLatin1Char(' ') + id + QLatin1Char('@') +
+                      changed(proj + QLatin1Char('/') + id + QStringLiteral(".jsonl"));
+        return inputs;
+    } while (cur.cdUp());
+    return rootStamp;
+}
+
+bool ClaudeIntegration::TranscriptLookupGate::shouldLookUp(const QString &projectCwd,
+                                                           pid_t claudePid) {
+    const QString inputs = lookupInputs(projectCwd, claudePid);
+    if (inputs == m_inputs && --m_countdown > 0) return false;
+    m_inputs = inputs;
+    m_countdown = kBackstopPolls;
+    return true;
+}
+
 QString ClaudeIntegration::activeSessionPath(const QString &projectCwd) const {
     // ANTS-5092 — no cwd, no transcript. The unscoped newest `.jsonl` on the
     // machine is usually another tab's live session.
@@ -719,11 +802,11 @@ QJsonArray ClaudeIntegration::loadTranscriptTail(const QString &path,
     if (file.size() > kMaxTranscriptBytes) return finish();
 
     // Pass 1: walk record boundaries, keeping only the offsets of the last
-    // maxEntries non-empty records. Nothing is parsed here.
+    // maxEntries non-empty records. Nothing is copied or parsed here.
     QList<qint64> starts;
     while (!file.atEnd()) {
         const qint64 pos = file.pos();
-        if (readJsonlRecord(file, kMaxTranscriptRecordBytes).isEmpty()) continue;
+        if (!scanJsonlRecord(file, kMaxTranscriptRecordBytes, nullptr)) continue;
         ++total;
         starts.append(pos);
         if (starts.size() > maxEntries) starts.removeFirst();
@@ -934,23 +1017,6 @@ static bool readContextTokens(const QList<QJsonObject> &evs,
     return false;
 }
 
-// ANTS-5731 — the first window stops at two newlines, and a session can end
-// with more metadata than that (attachments, last-prompt, mode records).
-// Keep doubling, for the context reading only, until a usage record or
-// compact boundary is in the window.
-static void readContext(QFile &file, qint64 size, qint64 window,
-                        const QList<QJsonObject> &events,
-                        ClaudeTranscriptSnapshot &snap) {
-    if (readContextTokens(events, snap)) return;
-    while (window < kMaxTailWindow && window < size) {
-        window = std::min(window * 2, kMaxTailWindow);
-        const std::optional<QByteArray> wider =
-            readTailWindow(file, size, window);
-        if (!wider) break;
-        if (readContextTokens(parseTailEvents(*wider), snap)) break;
-    }
-}
-
 static bool isLocalCommandOutput(const QJsonObject &ev) {
     return ev.value("message").toObject().value("content").toString()
                .startsWith(QLatin1String("<local-command-"));
@@ -1004,22 +1070,31 @@ static QJsonObject findStateEvent(const QList<QJsonObject> &evs,
     return QJsonObject();
 }
 
-// Bookkeeping can outgrow the window (an api-request-blob runs to hundreds
-// of KiB). Widen it, as readContext does, until a state record is inside.
+// The first window can hold neither reading: a session can end with more
+// metadata than two newlines (ANTS-5731), and an api-request-blob runs to
+// hundreds of KiB. Keep doubling the window until the context and a state
+// record are both inside; each reading takes the first window it is found
+// in. ANTS-7343 — one widening serves both, so each window is read once.
 // `events` becomes the window the state was found in, so the /compact,
 // /audit and plan-mode walks read that window (ANTS-6626).
-static QJsonObject findStateEventWidening(QFile &file, qint64 size,
-                                          qint64 window,
-                                          QList<QJsonObject> &events,
-                                          bool &localCommandSkipped) {
+static QJsonObject readContextAndState(QFile &file, qint64 size, qint64 window,
+                                       QList<QJsonObject> &events,
+                                       bool &localCommandSkipped,
+                                       ClaudeTranscriptSnapshot &snap) {
+    bool haveContext = readContextTokens(events, snap);
     QJsonObject stateEvent = findStateEvent(events, localCommandSkipped);
-    while (stateEvent.isEmpty() && window < kMaxTailWindow && window < size) {
+    while ((!haveContext || stateEvent.isEmpty()) &&
+           window < kMaxTailWindow && window < size) {
         window = std::min(window * 2, kMaxTailWindow);
         const std::optional<QByteArray> wider =
             readTailWindow(file, size, window);
         if (!wider) break;
-        events = parseTailEvents(*wider);
-        stateEvent = findStateEvent(events, localCommandSkipped);
+        QList<QJsonObject> widerEvents = parseTailEvents(*wider);
+        if (!haveContext) haveContext = readContextTokens(widerEvents, snap);
+        if (stateEvent.isEmpty()) {
+            stateEvent = findStateEvent(widerEvents, localCommandSkipped);
+            events = std::move(widerEvents);
+        }
     }
     return stateEvent;
 }
@@ -1237,11 +1312,9 @@ ClaudeTranscriptSnapshot ClaudeIntegration::parseTranscriptTail(
     if (events.isEmpty()) return snap;
     snap.hasEvents = true;
 
-    // Each reading widens the window for itself, from the first one's size.
-    readContext(file, size, window, events, snap);
     bool localCommandSkipped = false;
-    const QJsonObject stateEvent = findStateEventWidening(
-        file, size, window, events, localCommandSkipped);
+    const QJsonObject stateEvent = readContextAndState(
+        file, size, window, events, localCommandSkipped, snap);
     readState(stateEvent, localCommandSkipped, snap);
     readCodeModeQuestion(events, snap);
     readCompactAndAudit(events, snap);
@@ -1457,7 +1530,7 @@ static QString extractCwdFromTranscript(const QString &transcriptPath) {
     return {};
 }
 
-QList<ClaudeProject> ClaudeIntegration::discoverProjects() const {
+QList<ClaudeProject> ClaudeIntegration::discoverProjects() {
     QList<ClaudeProject> projects;
     QDir projectsDir(ConfigPaths::claudeProjectsDir());
     if (!projectsDir.exists()) return projects;
@@ -1547,8 +1620,10 @@ QList<ClaudeProject> ClaudeIntegration::discoverProjects() const {
 
             // Summaries load here for the first 5 sessions per project;
             // the dialog loads the rest on demand.
-            if (project.sessions.size() < 5)
+            if (project.sessions.size() < 5) {
                 session.firstMessage = sessionSummary(fi.absoluteFilePath());
+                session.summaryLoaded = true;   // ANTS-5887
+            }
 
             project.sessions.append(session);
         }
@@ -1567,7 +1642,7 @@ QList<ClaudeProject> ClaudeIntegration::discoverProjects() const {
     return projects;
 }
 
-QString ClaudeIntegration::sessionSummary(const QString &transcriptPath) const {
+QString ClaudeIntegration::sessionSummary(const QString &transcriptPath) {
     QFile file(transcriptPath);
     if (!file.open(QIODevice::ReadOnly)) return {};
 
@@ -1613,7 +1688,7 @@ QString ClaudeIntegration::sessionSummary(const QString &transcriptPath) const {
     return {};
 }
 
-QString ClaudeIntegration::projectMemory(const QString &projectEncoded) const {
+QString ClaudeIntegration::projectMemory(const QString &projectEncoded) {
     QFile file(ConfigPaths::claudeProjectMemory(projectEncoded));
     if (!file.open(QIODevice::ReadOnly)) return {};
 

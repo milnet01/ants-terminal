@@ -724,3 +724,51 @@ TEST(ClaudeSessionFreshness, LongLastRecordStillHasATimestamp) {
     }
     EXPECT_EQ(ClaudeIntegration::lastEventTimestampMs(p2), want);
 }
+
+// INV-26 (ANTS-7343) — the poll's retry waits for the folder to change.
+TEST(ClaudeSessionFreshness, LookupGateWaitsForAFolderChange) {
+    QTemporaryDir home;
+    ASSERT_TRUE(home.isValid());
+    ants_test::XdgGuard envGuard;
+    envGuard.setEnv("HOME", home.path().toLocal8Bit());
+    envGuard.unsetEnv("CLAUDE_CONFIG_DIR");
+    const QString cwd = home.path() + "/proj";
+    const QString dir = encodedDir(home.path() + "/.claude/projects", cwd);
+    ASSERT_TRUE(QDir().mkpath(cwd));
+    ASSERT_TRUE(QDir().mkpath(dir));
+
+    // The session file Claude Code writes names an old transcript, as a
+    // resumed session's does. No live process is needed: only the file is read.
+    const pid_t claudePid = 999999;
+    const QString sessions = home.path() + "/.claude/sessions";
+    ASSERT_TRUE(QDir().mkpath(sessions));
+    {
+        QFile f(sessions + QString("/%1.json").arg(claudePid));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(R"({"sessionId":"abc-123"})");
+    }
+    QFile resumed(dir + "/abc-123.jsonl");
+    ASSERT_TRUE(resumed.open(QIODevice::WriteOnly));
+    resumed.close();
+
+    ClaudeIntegration::TranscriptLookupGate gate;
+    EXPECT_TRUE(gate.shouldLookUp(cwd, claudePid)) << "INV-26: a new gate was not due";
+    for (int i = 1; i < ClaudeIntegration::TranscriptLookupGate::kBackstopPolls; ++i)
+        EXPECT_FALSE(gate.shouldLookUp(cwd, claudePid)) << "INV-26: due on unchanged call " << i;
+    EXPECT_TRUE(gate.shouldLookUp(cwd, claudePid))
+        << "INV-26: not due after kBackstopPolls calls";
+    EXPECT_FALSE(gate.shouldLookUp(cwd, claudePid));
+
+    QFile transcript(dir + "/s.jsonl");
+    ASSERT_TRUE(transcript.open(QIODevice::WriteOnly));
+    transcript.close();
+    EXPECT_TRUE(gate.shouldLookUp(cwd, claudePid)) << "INV-26: a new transcript did not make it due";
+    EXPECT_FALSE(gate.shouldLookUp(cwd, claudePid));
+
+    ASSERT_TRUE(resumed.open(QIODevice::Append));
+    resumed.write("{}\n");
+    resumed.close();
+    EXPECT_TRUE(gate.shouldLookUp(cwd, claudePid))
+        << "INV-26: a write to the session's own transcript did not make it due";
+    EXPECT_FALSE(gate.shouldLookUp(cwd, claudePid));
+}

@@ -7,6 +7,7 @@
 #include <QPushButton>
 #include <QLabel>
 #include <QComboBox>
+#include <QSet>
 
 class ClaudeIntegration;
 class Config;
@@ -48,6 +49,11 @@ private slots:
 private:
     void populateProjects();
     void populateSessions(int projectIndex);
+    // ANTS-7343 — reads the project's unread summaries on a worker and shows
+    // them when they land.
+    void loadSummaries(int projectIndex);
+    // Column 0 of a session row: its first message, or what stands in for it.
+    void showSummary(QTreeWidgetItem *item, const ClaudeSession &session);
     void showSessionPreview(const ClaudeSession &session);
     // What the two trees have selected; -1 / nullptr when nothing valid is.
     int selectedProjectIndex() const;
@@ -60,6 +66,11 @@ private:
     ClaudeIntegration *m_integration;
     Config *m_config;
     QList<ClaudeProject> m_projects;
+    // ANTS-7343 — refresh() bumps it, so a worker's result from an earlier
+    // load is dropped when it lands.
+    int m_loadGeneration = 0;
+    // Projects whose summary load is in flight, so a second select waits for it.
+    QSet<int> m_summaryLoads;
 
     // UI
     QTreeWidget *m_projectTree = nullptr;

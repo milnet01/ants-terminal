@@ -435,7 +435,7 @@ int checkOrphanScanCadence() {
     const QByteArray tracker = trackerFile.readAll();
     const QByteArray ci = QByteArray::fromStdString(ants_test::slurpClaudeIntegration());
     const bool trackerOk =
-        tracker.contains("ClaudeIntegration::findClaudeChildPid(entry.shellPid, scanOrphans)") &&
+        tracker.contains("ClaudeIntegration::findClaudeChildPid(entry.shellPid, scanOrphans") &&
         tracker.contains("entry.claudePid != 0 || entry.orphanScanCountdown <= 0") &&
         tracker.contains("ClaudeIntegration::kOrphanScanEveryPolls - 1");
     // The function's own skip is pinned here too: whether an orphaned child

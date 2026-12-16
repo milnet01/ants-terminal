@@ -51,7 +51,8 @@ void ClaudeTabTracker::trackShell(pid_t shellPid) {
 
     // Immediate probe so a tab that opens mid-Claude-session picks up state
     // without waiting for the first 2 s tick.
-    detectClaudeChild(entry);
+    std::optional<ClaudeIntegration::ProcChildren> procCache;
+    detectClaudeChild(entry, procCache);
     if (!entry.transcriptPath.isEmpty())
         reparseTranscript(shellPid);
     maybeEmit(shellPid, before);
@@ -156,11 +157,12 @@ void ClaudeTabTracker::forceRefreshForTest(pid_t shellPid,
 
 void ClaudeTabTracker::pollAllShells() {
     const QList<pid_t> pids = m_shells.keys();
+    std::optional<ClaudeIntegration::ProcChildren> procCache;   // ANTS-7343
     for (pid_t pid : pids) {
         auto it = m_shells.find(pid);
         if (it == m_shells.end()) continue;
         const ShellState before = it->state;
-        detectClaudeChild(*it);
+        detectClaudeChild(*it, procCache);
         // ANTS-5773 — re-run the filters so a deleted output file is
         // noticed without a transcript write. ANTS-6321 — so is a helper's
         // write, which the watcher on the main transcript cannot see.
@@ -187,7 +189,8 @@ void ClaudeTabTracker::noteSessionWaiting(pid_t shellPid, std::optional<bool> wa
     emit claudeWaitingChanged(shellPid, *waiting);
 }
 
-void ClaudeTabTracker::detectClaudeChild(ShellEntry &entry) {
+void ClaudeTabTracker::detectClaudeChild(
+        ShellEntry &entry, std::optional<ClaudeIntegration::ProcChildren> &procCache) {
     if (entry.shellPid <= 0) return;
 
     // /proc-walking + Claude-binary matching consolidated in
@@ -204,7 +207,7 @@ void ClaudeTabTracker::detectClaudeChild(ShellEntry &entry) {
         ? ClaudeIntegration::kOrphanScanEveryPolls - 1
         : entry.orphanScanCountdown - 1;
     const pid_t found =
-        ClaudeIntegration::findClaudeChildPid(entry.shellPid, scanOrphans);
+        ClaudeIntegration::findClaudeChildPid(entry.shellPid, scanOrphans, &procCache);
 
     if (found == 0) {
         if (entry.claudePid != 0) {
@@ -243,6 +246,7 @@ void ClaudeTabTracker::detectClaudeChild(ShellEntry &entry) {
             entry.state.planMode = false;
         }
         entry.claudePid = found;
+        entry.lookupGate = {};   // ANTS-7343 — a new PID is looked up at once
         // ANTS-5773 § 2.3 — a new Claude PID starts a new count, and its
         // start time retires tasks an earlier process left behind.
         resetBackground(entry);
@@ -296,6 +300,8 @@ void ClaudeTabTracker::detectClaudeChild(ShellEntry &entry) {
     // (process-anchored identity) and the current epoch
     // (24h liveness floor) so we don't bind a tab to a
     // stale transcript from a prior `claude` invocation.
+    // ANTS-7343 — a retry waits until it can find something new.
+    if (!entry.lookupGate.shouldLookUp(cwd, found)) return;
     const qint64 procStartMs = ClaudeIntegration::processStartTimeMs(found);
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     const QString tx =

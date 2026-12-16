@@ -244,8 +244,31 @@ public:
     // every process's stat file; the per-thread children fast path still
     // runs. The periodic callers ask for the scan only while a Claude child
     // is tracked or once every kOrphanScanEveryPolls polls.
-    static pid_t findClaudeChildPid(pid_t shellPid, bool scanOrphans = true);
+    // ANTS-7343 — the scan reads a parent-to-children map of /proc. A poll
+    // over several tabs passes `procCache`: the first scan that needs the map
+    // builds it there, and the rest of that poll reuse it.
+    using ProcChildren = QHash<pid_t, QList<pid_t>>;
+    static ProcChildren procChildren();
+    static pid_t findClaudeChildPid(pid_t shellPid, bool scanOrphans = true,
+                                    std::optional<ProcChildren> *procCache = nullptr);
     static constexpr int kOrphanScanEveryPolls = 5;
+
+    // ANTS-7343 — whether a transcript lookup for `projectCwd` can find
+    // anything the last one did not. sessionPathForCwd lists and stats every
+    // transcript in the project folder, and the polls retry it while none is
+    // bound. A retry is due when the folders the lookup reads changed (a new
+    // transcript), or the transcript ~/.claude/sessions/<claudePid>.json names
+    // changed (a resumed session writing to an old one), and every
+    // kBackstopPolls polls whatever changed. Each yes restarts that count;
+    // a new gate's first answer is yes.
+    class TranscriptLookupGate {
+    public:
+        static constexpr int kBackstopPolls = 5;
+        bool shouldLookUp(const QString &projectCwd, pid_t claudePid);
+    private:
+        QString m_inputs;
+        int m_countdown = 0;
+    };
 
     QJsonArray loadTranscript(const QString &path) const;
     // ANTS-5089 — the last `maxEntries` records only, for the transcript
@@ -680,9 +703,10 @@ public:
     }
 
     // Project/session discovery
-    QList<ClaudeProject> discoverProjects() const;
-    QString sessionSummary(const QString &transcriptPath) const;
-    QString projectMemory(const QString &projectEncoded) const;
+    // ANTS-7343 — static, so the Projects dialog can run them on a worker.
+    static QList<ClaudeProject> discoverProjects();
+    static QString sessionSummary(const QString &transcriptPath);
+    static QString projectMemory(const QString &projectEncoded);
     static QString decodeProjectPath(const QString &encoded);
     static QString encodeProjectPath(const QString &path);
 
@@ -835,6 +859,7 @@ private:
 
     pid_t m_shellPid = 0;
     int   m_orphanScanCountdown = 0;   // ANTS-5089 — see pollClaudeProcess
+    TranscriptLookupGate m_lookupGate;  // ANTS-7343 — see pollClaudeProcess
     ClaudeState m_state = ClaudeState::NotRunning;
     QString m_currentTool;
     int m_contextPercent = 0;

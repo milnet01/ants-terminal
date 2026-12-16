@@ -106185,7 +106185,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7343] **Cut transcript polling and parsing cost in the Claude session tracker and Projects dialog.**
+- ✅ [ANTS-7343] **Cut transcript polling and parsing cost in the Claude session tracker and Projects dialog.**
   Review type: Codebase.
   Area: Claude sessions (claudeintegration_sessions, claudeprojects);
   problem type: performance.
@@ -106213,6 +106213,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: Counters (bytes parsed, stat calls, /proc reads) on a
   large fixture transcript and a 50-session project show the before and
   after; a timer around populateSessions on the GUI thread.
+  Shipped 2026-12-16 (session 451). On copies of 59 real transcripts in
+  680 variants: tail-parse bytes read 9.07 GB -> 4.65 GB, time 17.4 s ->
+  9.0 s, output byte-identical; history-load output identical; orphan
+  /proc scan 6.0 -> 3.9 ms, once per poll for every tab; an unbound
+  retry costs 5.7 us instead of 649 us on four polls in five; the
+  Projects dialog list and summaries load on worker threads.
   **Layman:** The terminal repeatedly re-reads and re-lists Claude conversation files on the thread that draws the window. Reading less, and in the background, avoids stutter.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -137997,13 +138003,18 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: claude-integration-a.
 
-- 📋 [ANTS-5887] **src/claudeintegration.cpp:18604-18617: discoverProjects loads firstMessage for five sessions but never sets summaryLoaded.**
+- ✅ [ANTS-5887] **src/claudeintegration.cpp:18604-18617: discoverProjects loads firstMessage for five sessions but never sets summaryLoaded.**
   Lead L14-C2 from the readability review of 2026-10-22, lane claude-integration-a.
   Location: src/claudeintegration.cpp:18604-18617
   `discoverProjects` loads `firstMessage` for five sessions but never sets `summaryLoaded`. `claudeprojects.cpp:243` then reads the transcript again when that summary is empty, which is what the ANTS-5092 flag at `h:46-48` exists to prevent. — Searched: `summaryLoaded` in `src`.
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  Confirmed and fixed 2026-12-16 with ANTS-7343: discoverProjects marks
+  the five summaries it loads as loaded, so an empty one is not read
+  again. Test:
+  ClaudeProjectsSummaryCache.Inv2PreloadedEmptySummaryIsKept (seen red
+  without the fix).
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.

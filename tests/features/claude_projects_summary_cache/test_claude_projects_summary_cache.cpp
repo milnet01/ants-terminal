@@ -6,8 +6,11 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QCoreApplication>
+#include <QDeadlineTimer>
 #include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QTreeWidget>
 
 #include <cstdlib>
@@ -38,6 +41,37 @@ void selectOnly(QTreeWidget *tree, QTreeWidgetItem *item) {
     item->setSelected(true);
 }
 
+// ANTS-7343 — the dialog loads on workers; deliver their results.
+template <typename Done>
+bool waitFor(Done done) {
+    const QDeadlineTimer deadline(5000);
+    while (!done() && !deadline.hasExpired()) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QThread::msleep(5);
+    }
+    return done();
+}
+
+struct Trees {
+    QTreeWidget *projects = nullptr;
+    QTreeWidget *sessions = nullptr;
+};
+
+// The trees are told apart by their first header label. Waits for the
+// project list to load.
+Trees treesOf(ClaudeProjectsDialog &dlg) {
+    Trees t;
+    for (QTreeWidget *w : dlg.findChildren<QTreeWidget *>()) {
+        const QString head = w->headerItem()->text(0);
+        if (head == QStringLiteral("Project")) t.projects = w;
+        if (head == QStringLiteral("Summary")) t.sessions = w;
+    }
+    if (t.projects)
+        waitFor([&] { return t.projects->topLevelItemCount() > 0 &&
+                             t.projects->topLevelItem(0)->flags() != Qt::NoItemFlags; });
+    return t;
+}
+
 }  // namespace
 
 // INV-1
@@ -66,20 +100,15 @@ TEST(ClaudeProjectsSummaryCache, Inv1LazySummaryIsKept) {
     ClaudeIntegration ci;
     Config cfg;
     ClaudeProjectsDialog dlg(&ci, &cfg);
-    // The trees are told apart by their first header label.
-    QTreeWidget *projects = nullptr;
-    QTreeWidget *sessions = nullptr;
-    for (QTreeWidget *t : dlg.findChildren<QTreeWidget *>()) {
-        const QString head = t->headerItem()->text(0);
-        if (head == QStringLiteral("Project")) projects = t;
-        if (head == QStringLiteral("Summary")) sessions = t;
-    }
+    const auto [projects, sessions] = treesOf(dlg);
     ASSERT_TRUE(projects && sessions);
     ASSERT_EQ(projects->topLevelItemCount(), 1);
 
     selectOnly(projects, projects->topLevelItem(0));
     ASSERT_EQ(sessions->topLevelItemCount(), 6);
-    ASSERT_EQ(sessions->topLevelItem(5)->text(0), QStringLiteral("hello 6"));
+    ASSERT_TRUE(waitFor([&] {
+        return sessions->topLevelItem(5)->text(0) == QStringLiteral("hello 6");
+    })) << sessions->topLevelItem(5)->text(0).toStdString();
 
     ASSERT_TRUE(QFile::remove(sixth));
     projects->clearSelection();
@@ -87,4 +116,39 @@ TEST(ClaudeProjectsSummaryCache, Inv1LazySummaryIsKept) {
     ASSERT_EQ(sessions->topLevelItemCount(), 6);
     EXPECT_EQ(sessions->topLevelItem(5)->text(0), QStringLiteral("hello 6"))
         << "INV-1: the summary was re-read from disk";
+}
+
+// INV-2 (ANTS-5887)
+TEST(ClaudeProjectsSummaryCache, Inv2PreloadedEmptySummaryIsKept) {
+    QTemporaryDir home;
+    ASSERT_TRUE(home.isValid());
+    ants_test::XdgGuard envGuard;
+    envGuard.setEnv("HOME", home.path().toLocal8Bit());
+
+    const QString cwd = home.path() + QStringLiteral("/proj");
+    ASSERT_TRUE(QDir().mkpath(cwd));
+    const QString dir = home.path() + QStringLiteral("/.claude/projects/") +
+                        ClaudeIntegration::encodeProjectPath(cwd);
+    ASSERT_TRUE(QDir().mkpath(dir));
+    const QString path = dir + QStringLiteral("/s1.jsonl");
+    {
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(QStringLiteral(R"({"type":"summary","cwd":"%1"})" "\n").arg(cwd).toUtf8());
+    }
+
+    ClaudeIntegration ci;
+    Config cfg;
+    ClaudeProjectsDialog dlg(&ci, &cfg);
+    const auto [projects, sessions] = treesOf(dlg);
+    ASSERT_TRUE(projects && sessions);
+    ASSERT_EQ(projects->topLevelItemCount(), 1);
+
+    ASSERT_TRUE(writeSession(path, cwd, QStringLiteral("late"),
+                             QDateTime::currentSecsSinceEpoch()));
+    selectOnly(projects, projects->topLevelItem(0));
+    ASSERT_EQ(sessions->topLevelItemCount(), 1);
+    waitFor([] { return false; });   // let any summary load land
+    EXPECT_EQ(sessions->topLevelItem(0)->text(0), QStringLiteral("(empty session)"))
+        << "INV-2: the preloaded empty summary was read again";
 }

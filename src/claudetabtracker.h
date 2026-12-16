@@ -142,6 +142,7 @@ private:
         pid_t shellPid = 0;
         pid_t claudePid = 0;
         int   orphanScanCountdown = 0;   // ANTS-5089 — see detectClaudeChild
+        ClaudeIntegration::TranscriptLookupGate lookupGate;   // ANTS-7343
         QString transcriptPath;
         ShellState state;
         // ANTS-5773, ANTS-7317 — the background-task walk of this shell's
@@ -150,7 +151,9 @@ private:
         bool sessionWaiting = false;   // ANTS-7918 — the last status known
     };
 
-    void detectClaudeChild(ShellEntry &entry);
+    // `procCache` is the poll's /proc map; see findClaudeChildPid.
+    void detectClaudeChild(ShellEntry &entry,
+                           std::optional<ClaudeIntegration::ProcChildren> &procCache);
     // Watch `path` as this shell's transcript and read its tail.
     void bindTranscript(ShellEntry &entry, const QString &path);
     // Read the transcript's tail into the shell's state, and with

@@ -236,3 +236,17 @@ stayed hidden until a short record landed last.
 - **INV-25** — when a long newest record has no timestamp,
   `lastEventTimestampMs` returns the timestamp of the record before
   it. *Test:* `ClaudeSessionFreshness.LongLastRecordStillHasATimestamp`.
+
+## 10. ANTS-7343 — a retry lists the whole project folder every poll
+
+While no transcript is bound, both pollers retried `sessionPathForCwd`
+every 2 s, and each try lists and stats every transcript in the project
+folder. `ClaudeIntegration::TranscriptLookupGate` lets a retry run only
+when it can find something new.
+
+- **INV-26** — a new gate is due at once. While nothing it reads changed,
+  it is due once every `TranscriptLookupGate::kBackstopPolls` calls. A new file in the
+  project folder makes it due on the next call. So does a write to the
+  transcript that `~/.claude/sessions/<pid>.json` names, as a resumed
+  session makes. *Test:*
+  `ClaudeSessionFreshness.LookupGateWaitsForAFolderChange`.

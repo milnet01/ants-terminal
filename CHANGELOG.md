@@ -88,6 +88,13 @@ for security-relevant changes.
 
 ### Changed
 
+- **The Claude status tracker reads less of each transcript, and the Projects dialog loads in the background.** (ANTS-7343)
+  A status update reads each tail window once instead of twice, the
+  /proc scan for a Claude process runs once per poll for all tabs, and a
+  tab still waiting for its transcript looks again only when something
+  changed. The Projects & Sessions dialog no longer stalls the window
+  while it lists projects or session summaries.
+
 - **The MCP tool list Claude loads is about 9% smaller, and tool_info can return one argument** (ANTS-7342)
   Long argument descriptions now go on the wire as one-line summaries
   (none is over 140 characters); tool_info keeps the full text, and
