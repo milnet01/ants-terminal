@@ -33,8 +33,10 @@ struct Unmeasured {
     int line = 0;
     QString why;
 };
+// `containRoot`, when set, is passed to FileOutline::compute (ANTS-6454).
 QList<Function> measure(const QString &absPath, const QStringList &lines,
-                        QList<Unmeasured> *unmeasured, QString *language = nullptr);
+                        QList<Unmeasured> *unmeasured, QString *language = nullptr,
+                        const QString &containRoot = QString());
 
 // ANTS-5800 — a script's code outside every function: the lines that are
 // neither blank nor `#` comments, and the first and last of them (1-based).

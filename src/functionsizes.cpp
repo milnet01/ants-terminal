@@ -74,11 +74,13 @@ TopLevel topLevelCode(const QStringList &lines, const QList<Function> &measured)
 }
 
 QList<Function> measure(const QString &absPath, const QStringList &lines,
-                        QList<Unmeasured> *unmeasured, QString *languageOut) {
+                        QList<Unmeasured> *unmeasured, QString *languageOut,
+                        const QString &containRoot) {
     QList<Function> out;
     const QJsonObject outline = FileOutline::compute(
         absPath, FileOutline::Mode::Auto, /*includeDocComment=*/false,
-        FileOutline::kMaxSymbolsCap);
+        FileOutline::kMaxSymbolsCap, /*withSizes=*/false, /*maxHeadingLevel=*/0,
+        containRoot);
     const QString language = outline.value(QStringLiteral("language")).toString();
     if (languageOut) *languageOut = language;
     const FileOutline::BodyEnd bodyEnd = FileOutline::bodyEndFor(language);
@@ -206,7 +208,9 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
         const QString rel = root.relativeFilePath(abs);
         QList<Unmeasured> skipped;
         QString language;
-        const QList<Function> measured = measure(abs, lines, &skipped, &language);
+        // ANTS-7371 — the outline re-opens the file, so it re-checks too.
+        const QList<Function> measured = measure(abs, lines, &skipped, &language,
+                                                 rootCanonical);
         for (const Function &f : measured)
             rows.append({rel, f});
         // Only where a file's top level runs as a program. A C++ file's is

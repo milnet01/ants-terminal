@@ -27,3 +27,4 @@ matches.
 | 7 | Tests and generated files are left out unless asked for. `scanned` holds the files read, the lines compared, `groups_total`, and `rows_truncated`, true when `top` cut groups. | `DuplicateBlocks.Inv7ScopeAndCounts` |
 | 8 | `min_lines` that is not an integer from 2 to 200, `similarity` outside 0.5 to 1, `top` that is not an integer from 1 to 500, or a non-string `paths` entry refuses `bad_args`. A path outside the root or missing refuses `bad_path`. | `DuplicateBlocks.Inv8Refusals` |
 | 9 | The verb is registered in `registerProjectScopedVerbs` with `CallerCwdContract::Required`, matches `callerCwdContractFor`, and its schema is a closed object. | `DuplicateBlocks.Inv9Wiring` |
+| 10 | The same tree gives the same groups in every process, whatever its hash seed (ANTS-7371). | `DuplicateBlocks.Ants7371GroupsDoNotDependOnTheHashSeed` |

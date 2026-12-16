@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QHashSeed>
 #include <QJsonDocument>
 #include <QMap>
 #include <QRegularExpression>
@@ -300,4 +301,25 @@ TEST(DuplicateBlocks, Ants7285CharLiteralQuoteDoesNotHideTheComment) {
     ASSERT_EQ(groups(r).size(), 1) << QJsonDocument(r).toJson().constData();
     EXPECT_FALSE(groups(r).first().toObject().value(QStringLiteral("diverged")).toBool())
         << QJsonDocument(r).toJson().constData();
+}
+
+// ANTS-7371 — the answer does not depend on the process's hash seed: the
+// seed buckets are visited in position order, not QHash order. The source
+// tree is the fixture because its overlapping copies are what exposed it.
+TEST(DuplicateBlocks, Ants7371GroupsDoNotDependOnTheHashSeed) {
+    const QString root = QFileInfo(QStringLiteral(ANTS_SRC_DIR)).canonicalFilePath();
+    ASSERT_FALSE(root.isEmpty());
+    const auto groupsOnce = [&] {
+        return QJsonDocument(DuplicateBlocks::run(root, {})
+                                 .value(QStringLiteral("groups")).toArray())
+            .toJson(QJsonDocument::Compact);
+    };
+    QHashSeed::resetRandomGlobalSeed();
+    const QByteArray first = groupsOnce();
+    ASSERT_FALSE(first.isEmpty());
+    for (int i = 0; i < 2; ++i) {
+        QHashSeed::resetRandomGlobalSeed();
+        EXPECT_EQ(groupsOnce(), first) << "run " << i + 2;
+    }
+    QHashSeed::setDeterministicGlobalSeed();
 }

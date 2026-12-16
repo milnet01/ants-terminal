@@ -352,6 +352,10 @@ private:
         }
     }
 
+    static QString lastSegment(const QString &path) {
+        return path.mid(path.lastIndexOf(QLatin1Char('/')) + 1);
+    }
+
     // `p` ends some project path on a segment boundary. Several matches still
     // count: this check reports references that name nothing, and it does not
     // guess which of several was meant.
@@ -359,11 +363,16 @@ private:
         if (!m_pathsWalked) {
             m_pathsWalked = true;
             walkPaths(m_root);
+            for (qsizetype i = 0; i < m_paths.size(); ++i)
+                m_byLastSegment[lastSegment(m_paths.at(i))].append(i);
         }
         while (p.endsWith(QLatin1Char('/'))) p.chop(1);
         const QString needle = QLatin1Char('/') + p;
-        return std::any_of(m_paths.cbegin(), m_paths.cend(), [&needle](const QString &path) {
-            return path.endsWith(needle);
+        // ANTS-7371 — a path ending in "/<needle>" shares the needle's last
+        // segment, so only that bucket is tested.
+        const QList<qsizetype> bucket = m_byLastSegment.value(lastSegment(needle));
+        return std::any_of(bucket.cbegin(), bucket.cend(), [&](qsizetype i) {
+            return m_paths.at(i).endsWith(needle);
         });
     }
 
@@ -544,6 +553,7 @@ private:
 
     QString m_root;
     QStringList m_paths;        // endsAProjectPath's index, built on first use
+    QHash<QString, QList<qsizetype>> m_byLastSegment;   // last segment -> m_paths rows
     bool m_pathsWalked = false;
     bool m_pathsCapped = false;  // walkPaths stopped at g_maxPaths
     QSet<QString> m_ids;

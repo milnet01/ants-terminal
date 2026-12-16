@@ -164,16 +164,23 @@ public:
                 seeds[key].append({f, p});
             }
         }
+        // ANTS-7371 — the buckets extended, in order of their first position:
+        // QHash order changes with the process's hash seed, and the order of
+        // the matches decides how Grouper widens overlapping sites.
+        QList<const QList<QPair<int, int>> *> buckets;
+        for (auto it = seeds.cbegin(); it != seeds.cend(); ++it)
+            if (it.value().size() >= 2 && it.value().size() <= kMaxBucket)
+                buckets.append(&it.value());
+        std::sort(buckets.begin(), buckets.end(),
+                  [](const auto *a, const auto *b) { return a->first() < b->first(); });
         // Which seeds the loop below extends, for extend()'s first-seed test.
         m_extended.clear();
         for (const File &f : m_files) m_extended.append(QList<bool>(f.ids.size(), false));
-        for (auto it = seeds.cbegin(); it != seeds.cend(); ++it)
-            if (it.value().size() >= 2 && it.value().size() <= kMaxBucket)
-                for (const QPair<int, int> &at : it.value()) m_extended[at.first][at.second] = true;
+        for (const auto *b : std::as_const(buckets))
+            for (const QPair<int, int> &at : *b) m_extended[at.first][at.second] = true;
         QList<Match> out;
-        for (auto it = seeds.cbegin(); it != seeds.cend(); ++it) {
-            const QList<QPair<int, int>> &b = it.value();
-            if (b.size() < 2 || b.size() > kMaxBucket) continue;
+        for (const auto *bucket : std::as_const(buckets)) {
+            const QList<QPair<int, int>> &b = *bucket;
             for (int x = 0; x < b.size(); ++x)
                 for (int y = x + 1; y < b.size(); ++y) {
                     Match m;
@@ -273,9 +280,10 @@ public:
     // The node for a range: an existing site in the same file overlapping at
     // least half of the shorter range, widened to cover both, else a new one.
     int node(int file, int start, int end) {
-        for (int i = 0; i < m_sites.size(); ++i) {
+        // ANTS-7371 — only this file's sites, still in creation order.
+        QList<int> &sameFile = m_byFile[file];
+        for (const int i : std::as_const(sameFile)) {
             Site &s = m_sites[i];
-            if (s.file != file) continue;
             const int overlap = qMin(s.end, end) - qMax(s.start, start);
             if (overlap * 2 >= qMin(s.end - s.start, end - start)) {
                 s.start = qMin(s.start, start);
@@ -285,6 +293,7 @@ public:
         }
         m_sites.append({file, start, end});
         m_parent.append(int(m_parent.size()));
+        sameFile.append(int(m_sites.size()) - 1);
         return int(m_sites.size()) - 1;
     }
     // A loop, not recursion: with no union by rank a parent chain can be as
@@ -304,6 +313,7 @@ public:
 
 private:
     QList<Site> m_sites;
+    QHash<int, QList<int>> m_byFile;   // file -> its m_sites rows, oldest first
     QList<int> m_parent;
 };
 

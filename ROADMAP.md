@@ -107466,7 +107466,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7371] **Speed up duplicate_blocks, comment_claims and function_sizes inner loops.**
+- ✅ [ANTS-7371] **Speed up duplicate_blocks, comment_claims and function_sizes inner loops.**
   Review type: Codebase.
   Area: duplicateblocks, commentclaims, functionsizes; problem type:
   performance.
@@ -107494,6 +107494,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   function_sizes, the pair took 807 s.
   2026-12-14 (session 444): comment_claims over the one file
   src/speclog.cpp took ~207 s (ok, 64 comments, 1 candidate).
+  Shipped 2026-12-16 (session 458).
+  - The 2026-12-14 slow cases no longer reproduce: comment_claims on remotecontrol_workspace.cpp 18.3 s → 0.47 s and on speclog.cpp ~207 s → 19 ms before this change; whole-tree comment_claims 1.1 s, duplicate_blocks 0.38 s, function_sizes on src 0.36 s.
+  - A-24b-M4 done: comment_claims indexes project paths by last segment, testing only that bucket (472 → 442 ms on remotecontrol_workspace.cpp; the path walk itself is the rest).
+  - A-24b-M3 done: Grouper::node scans only the file's own sites, in creation order.
+  - A-24b-M5 + LD703 done: measure() passes containRoot, so the outline's re-open refuses a link out of the project (FunctionSizes.Ants7371OutlineOpenStaysInsideTheRoot, red without it). Reading the file once was declined: the outline API takes a path, and the re-read is a small part of 0.36 s.
+  - Found and fixed: duplicate_blocks answered differently from run to run, because seed buckets were extended in QHash order (per-process seed). Buckets now go in position order (DuplicateBlocks.Ants7371GroupsDoNotDependOnTheHashSeed, red before; spec row 10). With QT_HASH_SEED=0 the old and new replies are identical.
+  - A-24b-L1 declined: whole-tree duplicate_blocks takes 0.38 s.
   **Layman:** These code-quality tools search long lists repeatedly or re-read files they already hold. Indexing the data once makes them faster on large trees.
   Kind: perf.
   Source: full-review-2026-12-03.

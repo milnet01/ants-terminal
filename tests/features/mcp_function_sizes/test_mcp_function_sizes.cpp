@@ -383,3 +383,20 @@ TEST(FunctionSizes, Inv11OversizedFileIsSkippedAndCounted) {
     EXPECT_EQ(scanned.value(QStringLiteral("files")).toInt(), 1);
     EXPECT_EQ(scanned.value(QStringLiteral("skipped_too_large")).toInt(), 1);
 }
+
+// ANTS-7371 — measure() re-opens the file for its outline, and with a
+// containRoot that open refuses a link out of the project, as run()'s does.
+TEST(FunctionSizes, Ants7371OutlineOpenStaysInsideTheRoot) {
+    QTemporaryDir outside, project;
+    ASSERT_TRUE(outside.isValid() && project.isValid());
+    const QString target = outside.path() + QStringLiteral("/far.cpp");
+    writeFile(target, kCpp);
+    const QString root = QFileInfo(project.path()).canonicalFilePath();
+    const QString link = root + QStringLiteral("/near.cpp");
+    ASSERT_TRUE(QFile::link(target, link));
+
+    QList<FunctionSizes::Unmeasured> skipped;
+    const QStringList lines = QString::fromUtf8(kCpp).split(QLatin1Char('\n'));
+    EXPECT_FALSE(FunctionSizes::measure(link, lines, &skipped).isEmpty());   // no root: followed
+    EXPECT_TRUE(FunctionSizes::measure(link, lines, &skipped, nullptr, root).isEmpty());
+}
