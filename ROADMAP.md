@@ -107570,7 +107570,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7374] **Cut repeated directory listings and .ants/project.json parses in projectlayoutengine.cpp isStale and scanLayout.**
+- 🚫 [ANTS-7374] **Cut repeated directory listings and .ants/project.json parses in projectlayoutengine.cpp isStale and scanLayout.**
   Review type: Codebase.
   Area: projectlayoutengine (project_layout); problem type: performance.
   Findings:
@@ -107585,6 +107585,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   ProjectSettings::load calls (A-27-L2) during one project_layout cache
   hit and one scan: counts before the fix are tens and 3, after are 1 per
   parent and 1.
+  Dropped 2026-12-16 (session 458) on measurement: project_layout through ants-mcpd on this repo takes 40 ms on the first call (the whole scan) and 1.6-1.9 ms on every cached call.
+  - A-27-M4: the cache-hit probe listings are inside the 1.8 ms hit; one listing per parent could save a fraction of it.
+  - A-27-L2: two extra .ants/project.json parses inside a 40 ms cold scan.
   **Layman:** Asking for a project layout re-reads the same folders and settings file many times. Reading each once makes the answer arrive faster.
   Kind: perf.
   Source: full-review-2026-12-03.
