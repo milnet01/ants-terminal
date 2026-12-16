@@ -31,6 +31,8 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QSaveFile>
 #include <QStringDecoder>
 #include <QCryptographicHash>
@@ -98,6 +100,25 @@ QJsonObject wsErr(const char *code, const QString &message) {
 static QJsonDocument noFocusedProject(const char *verb) {
     return rlErr(QStringLiteral("bad_path"),
         QString::fromLatin1(verb) + QStringLiteral(": no focused project"));
+}
+
+// ANTS-7355 — claude.mcp_redact_secrets, parsed from config.json only when
+// the file's size or modification time changes, so a change still applies to
+// the next call without each read paying for a whole config parse.
+bool rcRedactSecrets() {
+    static QMutex mu;
+    static qint64 seenSize = -2, seenMtime = -2;
+    static bool value = true;
+    const QFileInfo fi(Config::configPath());
+    const qint64 size  = fi.exists() ? fi.size() : -1;
+    const qint64 mtime = fi.exists() ? fi.lastModified().toMSecsSinceEpoch() : -1;
+    QMutexLocker lock(&mu);
+    if (size != seenSize || mtime != seenMtime) {
+        value = Config().claudeMcpRedactSecrets();
+        seenSize  = size;
+        seenMtime = mtime;
+    }
+    return value;
 }
 
 }  // namespace rcdetail
@@ -546,6 +567,11 @@ void rcStampTruncatedReason(QJsonObject &out, const QString &reason,
         out["hint"] = QStringLiteral(
             "the match stream passed the output ceiling, so the results are "
             "partial; narrow with lane= / glob= or a more specific pattern");
+    } else if (reason == QLatin1String("max_results")) {   // ANTS-7355
+        out["hint"] = QStringLiteral(
+            "more matches than max_results: raise it (up to %1) for more in one "
+            "call; each offset page runs the whole scan again")
+                .arg(kWorkspaceSearchMaxResultsCap);
     }
 }
 
@@ -3650,7 +3676,7 @@ QJsonDocument RemoteControl::cmdReadLog(const QJsonObject &req) {
         opts.sinceCursor = QString::number(cursorVal.toInteger());
     }
     // ANTS-5707 — read per call, so a config change applies to the next one.
-    opts.redactSecrets = Config().claudeMcpRedactSecrets();
+    opts.redactSecrets = rcRedactSecrets();
     // ANTS-6632 — the debug log's input and pty lines can hold typed
     // passwords, so they are left out unless the caller asks for them.
     const QString debugLog = DebugLog::logFilePath();
@@ -3711,7 +3737,7 @@ QJsonDocument RemoteControl::cmdReadRegion(const QJsonObject &req) {
     }
     // ANTS-6642 — as read_log: read per call, so a config change applies to
     // the next one.
-    opts.redactSecrets = Config().claudeMcpRedactSecrets();
+    opts.redactSecrets = rcRedactSecrets();
     return QJsonDocument(ReadRegion::extract(check.resolved, opts));
 }
 
@@ -3770,7 +3796,7 @@ QJsonDocument RemoteControl::cmdReadRegions(const QJsonObject &req) {
         rootCanonical, itemsVal,
         req.value(QStringLiteral("max_bytes")).toInt(0),
         req.value(QStringLiteral("path")).toString(),
-        Config().claudeMcpRedactSecrets());   // ANTS-6642
+        rcRedactSecrets());   // ANTS-6642
     // ANTS-4512 — say which key the batch was read from. Without it a
     // per-item shape error cannot be attributed to an array at all, which is
     // what made the refusal above worth having.

@@ -4,10 +4,12 @@
 #include "claudeintegration.h"
 #include "scrollbackreply.h"
 #include "selectiontail.h"
+#include "config.h"
 #include "../../_support/srcgrep.h"
 
 #include <gtest/gtest.h>
 
+#include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -61,7 +63,9 @@ std::string verbBody(const std::string &name) {
                    "\nQJsonDocument RemoteControl::");
 }
 
-constexpr const char *kSwitch = "Config().claudeMcpRedactSecrets()";
+// ANTS-7355 — the verbs read the switch through rcRedactSecrets(), which
+// re-reads config.json when it changes (Ants7355SwitchFollowsConfigEdits).
+constexpr const char *kSwitch = "rcRedactSecrets()";
 // ANTS-7332 — the two MainWindow providers read the window's config.
 constexpr const char *kWindowSwitch = "m_config.claudeMcpRedactSecrets()";
 
@@ -84,6 +88,27 @@ TEST(McpSecretRedaction, Inv1RedactsWhenEnabled) {
 TEST(McpSecretRedaction, Inv2SwitchDefaultsOn) {
     const std::string cfg = ants_test::slurpFile(ANTS_SOURCE_DIR "/src/config.cpp");
     EXPECT_TRUE(has(cfg, "value(\"claude.mcp_redact_secrets\").toBool(true)"));
+}
+
+// ANTS-7355 — the verbs' switch is parsed once per config.json version: an
+// edit reaches the next read, and an unchanged file is not parsed again.
+namespace rcdetail { bool rcRedactSecrets(); }
+TEST(McpSecretRedaction, Ants7355SwitchFollowsConfigEdits) {
+    const QString path = Config::configPath();
+    ASSERT_FALSE(path.startsWith(QDir::homePath() + QStringLiteral("/.config/")))
+        << "the bundle must sandbox XDG_CONFIG_HOME: " << path.toStdString();
+    const auto writeSwitch = [&](const char *json) {
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(json);
+    };
+    writeSwitch(R"({"claude.mcp_redact_secrets":false})");
+    EXPECT_FALSE(rcdetail::rcRedactSecrets());
+    EXPECT_FALSE(rcdetail::rcRedactSecrets()) << "unchanged file, same answer";
+    writeSwitch(R"({"claude.mcp_redact_secrets":true})");
+    EXPECT_TRUE(rcdetail::rcRedactSecrets()) << "an edit reaches the next read";
+    QFile::remove(path);
+    EXPECT_TRUE(rcdetail::rcRedactSecrets()) << "no config file: the default, on";
 }
 
 // INV-3 + INV-4

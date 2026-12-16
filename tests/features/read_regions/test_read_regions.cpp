@@ -401,6 +401,6 @@ TEST(ReadRegions, Ants6642RedactsSecretsWhenAsked) {
     const std::string hbody =
         ants_test::slurpFunctionBody(rc, "RemoteControl::cmdReadRegions");
     ASSERT_FALSE(hbody.empty()) << "cmdReadRegions body not found";
-    EXPECT_NE(hbody.find("Config().claudeMcpRedactSecrets()"), std::string::npos)
+    EXPECT_NE(hbody.find("rcRedactSecrets()"), std::string::npos)
         << "read_regions must take the switch from claude.mcp_redact_secrets";
 }

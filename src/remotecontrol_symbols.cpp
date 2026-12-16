@@ -133,7 +133,7 @@ QJsonDocument RemoteControl::cmdFindDefinition(const QJsonObject &req) {
 
     const bool includeBody =
         req.value(QStringLiteral("include_body")).toBool();
-    const bool redact = includeBody && Config().claudeMcpRedactSecrets();  // ANTS-7016
+    const bool redact = includeBody && rcRedactSecrets();  // ANTS-7016
     QJsonArray defs;
     for (const SymbolQuery::DefMatch &d : res.definitions) {
         QJsonObject dj = defMatchToJson(d);
@@ -210,7 +210,7 @@ QJsonDocument RemoteControl::cmdFindCaller(const QJsonObject &req) {
         QJsonObject dj = defMatchToJson(res.definition.value());
         if (req.value(QStringLiteral("include_body")).toBool())
             sqAttachBody(dj, root, symbol,
-                         Config().claudeMcpRedactSecrets());   // ANTS-7016
+                         rcRedactSecrets());   // ANTS-7016
         out["definition"] = dj;
         addTypeNoCallersHint(out, symbol, res.definition.value(),
                              res.callersTotal);
@@ -378,7 +378,7 @@ QJsonDocument RemoteControl::cmdSimilarCode(const QJsonObject &req) {
     const bool includeBodies =
         req.value(QStringLiteral("include_bodies")).toBool(false);
     // ANTS-7016 — blank secrets in each body as read_region does.
-    const bool redact = includeBodies && Config().claudeMcpRedactSecrets();
+    const bool redact = includeBodies && rcRedactSecrets();
 
     QJsonArray matches;
     for (const SimilarCode::Match &m : res.matches) {

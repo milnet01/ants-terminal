@@ -106819,7 +106819,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7355] **Send workspace and read verbs' settings only when not default, and cache the redaction setting by file time.**
+- ✅ [ANTS-7355] **Send workspace and read verbs' settings only when not default, and cache the redaction setting by file time.**
   Review type: Codebase.
   Area: remotecontrol_workspace.cpp (workspace_search, read_region,
   read_log); problem type: performance and reply size.
@@ -106841,6 +106841,17 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: count Config() constructions across 100 read_region calls
   and the default reply byte size before and after; one load, fewer bytes,
   and a config.json change still applies on the next call.
+  Shipped 2026-12-16 (session 458).
+  - A-17b-M2 done: a max_results cut now carries a hint to raise max_results
+    (up to 500), saying each offset page runs the whole scan again.
+  - A-17b-M3 already held: ANTS-7907 echoes an argument only when it is not
+    the default, the reply is cut off, or verbose is set.
+  - A-17b-M4 done: rcRedactSecrets() parses config.json only when its size
+    or modification time changes; every MCP read of file or terminal text
+    uses it (read_region, read_regions, read_log, symbol bodies, get_text,
+    recent_errors, last_selection). read_region on a store copy: 0.5 ms →
+    0.2 ms median over 41 calls, replies identical. Test
+    McpSecretRedaction.Ants7355SwitchFollowsConfigEdits.
   **Layman:** Search and read replies repeat settings nobody asked about, and every file read re-reads the config file. Sending less and caching makes them lighter.
   Kind: perf.
   Source: full-review-2026-12-03.

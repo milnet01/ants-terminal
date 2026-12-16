@@ -645,7 +645,7 @@ TEST(McpReadRegion, Ants6642RedactsSecretsWhenAsked) {
     const std::string body =
         ants_test::slurpFunctionBody(rc, "RemoteControl::cmdReadRegion(const QJsonObject");
     ASSERT_FALSE(body.empty()) << "cmdReadRegion body not found";
-    EXPECT_NE(body.find("opts.redactSecrets = Config().claudeMcpRedactSecrets()"),
+    EXPECT_NE(body.find("opts.redactSecrets = rcRedactSecrets()"),
               std::string::npos)
         << "read_region must take the switch from claude.mcp_redact_secrets";
 }

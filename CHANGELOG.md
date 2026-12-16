@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **File and terminal reads over MCP re-read config.json only when it changes, and a workspace_search reply cut at max_results says to raise the cap instead of paging.** (ANTS-7355)
+
 - **spec_query mode:"gate_drift" answers in about 1.6 s instead of 10 s on a project with 180 gated specs, and session_orient starts one git process fewer.** (ANTS-7353)
 
 - **Roadmap batch writes and release placement run faster: an 81-item append_batch takes 1.3 s instead of 4.5 s, and place_by_release reads git history in one pass.** (ANTS-7352)

@@ -614,7 +614,7 @@ QJsonDocument RemoteControl::cmdGetText(const QJsonObject &req) {
     // ANTS-5169 — redact before the trim, so the byte cap bounds what is
     // sent and the trim never cuts a secret in half.
     const auto clean = RemoteControl::redactForClaude(
-        target->recentOutput(lines), Config().claudeMcpRedactSecrets());
+        target->recentOutput(lines), rcRedactSecrets());
     const auto trim =
         RemoteControl::trimScrollbackForGetText(clean.text, maxBytes);
 
@@ -664,7 +664,7 @@ QJsonDocument RemoteControl::cmdRecentErrors(const QJsonObject &req) {
     // ANTS-5169 — redact the scanned text, so every message and text field
     // built from it is clean.
     const auto clean = RemoteControl::redactForClaude(
-        target->recentLogicalOutput(lines), Config().claudeMcpRedactSecrets());
+        target->recentLogicalOutput(lines), rcRedactSecrets());
     const ScrollbackErrors::Result res = ScrollbackErrors::parse(clean.text, opts);
 
     QJsonArray errors;
@@ -720,7 +720,7 @@ QJsonDocument RemoteControl::cmdLastSelection(const QJsonObject &req) {
     const int cap = std::min(maxBytes, RemoteControl::kGetTextMaxBytesCeiling);
     int selLinesSkipped = 0;
     QString raw = target->selectedText(cap, &selLinesSkipped);
-    const bool redact = Config().claudeMcpRedactSecrets();
+    const bool redact = rcRedactSecrets();
     // A cut head can start inside a private-key block, whose BEGIN line was
     // never built and which redactForClaude therefore cannot match.
     const int cutKeys = (redact && selLinesSkipped > 0)

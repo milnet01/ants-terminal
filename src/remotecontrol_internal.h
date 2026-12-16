@@ -130,6 +130,9 @@ extern const int kWorkspaceSearchMinBudgetMs;
 extern const int kWorkspaceSearchMaxBudgetMs;
 extern const int kWorkspaceSearchKillGraceMs;
 extern const int kWorkspaceSearchMaxResultsCap;
+// ANTS-7355 — Config().claudeMcpRedactSecrets(), re-read only when config.json
+// changes.
+bool rcRedactSecrets();
 extern const int kCoChangeMaxMatchColumns;
 extern const int kWorkspaceSearchThreads;
 extern const int kWorkspaceSearchStderrCapBytes;

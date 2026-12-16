@@ -465,7 +465,7 @@ TEST(McpReadLog, Inv14ReturnedLinesAreScrubbed) {
 
     // cmdReadLog takes the option from the config key on each call.
     const std::string rcCpp = ants_test::slurpRemoteControl();
-    EXPECT_TRUE(has(rcCpp, "opts.redactSecrets = Config().claudeMcpRedactSecrets()"));
+    EXPECT_TRUE(has(rcCpp, "opts.redactSecrets = rcRedactSecrets()"));
 }
 
 // B-INV-11 — only a line LONGER than max_bytes is oversized: one of exactly
