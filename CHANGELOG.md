@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The changelog release check runs about 25 times faster on a long [Unreleased] section.** (ANTS-7376)
+
 - **A plugin whose event handlers fall behind holds at most 1,024 waiting events; later ones are dropped and the terminal logs how many, so a slow plugin cannot use up memory.** (ANTS-7375)
 
 - **The model-switch outcome check reads each conversation file once per pass instead of once per pending switch.** (ANTS-7373)

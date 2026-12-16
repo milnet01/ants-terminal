@@ -85,6 +85,9 @@ QStringList extractIds(const QString &text, const QString &idPrefix) {
 // 0f reads that as naming the open epic a bullet belongs to, not a claim that
 // it shipped. One plain mention on the line keeps the id claimed.
 bool onlyPartOf(const QString &line, const QString &id) {
+    // ANTS-7376 — no "part of" on the line, no cross-reference: skip
+    // compiling two patterns per cited id.
+    if (!line.contains(QLatin1String("part of"), Qt::CaseInsensitive)) return false;
     const QString esc = QRegularExpression::escape(id);
     const QRegularExpression any(QStringLiteral("\\b%1\\b").arg(esc));
     const QRegularExpression partOf(QStringLiteral("\\bpart of\\s+[`\\[]?%1\\b").arg(esc),

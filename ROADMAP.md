@@ -107626,7 +107626,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7376] **Remove redundant work in feedbackstore load, feedbackfile findingRecord and changelogquery dedupe and onlyPartOf.**
+- ✅ [ANTS-7376] **Remove redundant work in feedbackstore load, feedbackfile findingRecord and changelogquery dedupe and onlyPartOf.**
   Review type: Codebase.
   Area: feedback and changelog engines; problem type: performance.
   Findings:
@@ -107648,6 +107648,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   compilations for A-29-L3, boundary steps for A-29-L1, contains calls for
   A-29-L2) on a large fixture before and after; or a bench in the perf
   preset.
+  Shipped 2026-12-16 (session 458).
+  - A-29-L3 done: onlyPartOf returns early when the line has no "part of", before compiling its two patterns. On the real CHANGELOG, [Unreleased]'s 588 cited ids take 0.8 ms instead of 23 ms, and the whole file's 4,348 take 7 ms instead of 173 ms. An old-vs-new differential over all 4,348 found no difference.
+  - A-29-M1 declined: buildFeedbackPendingBlock, drift hash included, takes 6.7 ms across all 35 feedback files (1.9 MB).
+  - A-29-L1 declined: the largest feedback file (163 KB) has 196 headings, so the findings x headings walk is at most ~38,000 string-prefix checks, well under a millisecond.
+  - A-29-L2 declined: citationsByVersion has no runtime caller (the finding says so).
   **Layman:** Some feedback and changelog lookups redo the same work again and again, such as hashing a whole file nobody reads. Removing it keeps them quick on large files.
   Kind: perf.
   Source: full-review-2026-12-03.
