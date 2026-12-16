@@ -108274,7 +108274,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7396] **Establish whether any GitWrap::run caller runs on the GUI thread and, if so, move it off.**
+- 🚫 [ANTS-7396] **Establish whether any GitWrap::run caller runs on the GUI thread and, if so, move it off.**
   Review type: Codebase.
   Area: gitwrap; problem type: performance.
   Findings:
@@ -108286,6 +108286,23 @@ keeps the reviewer's remedy, which is a claim to check before building.
   stall timer on the offending caller before and after.
   Considered review 2026-12-16 (user asked): moved to planned —
   find_caller traces every GitWrap::run caller today.
+  Dropped 2026-12-17 (session 458): traced, and no GitWrap::run or
+  runWithin caller runs on the GUI thread, so nothing moves. The 26
+  direct calls in src reach it through: (1) MCP verbs git_state,
+  roadmap_query, roadmap_log, spec_lint, doc_lint, doc_symbols,
+  changelog_log, quotation_check, workspace_search, spec_query,
+  version_check and dependency_inventory, each registered via rcDelegate
+  with contract Required (offThreadEligible defaults true; not
+  TabSpecific), so ANTS-2132 runs them on the dispatch worker, and
+  ants-mcpd has no GUI thread; (2) audit_run, whose sweep runs on
+  QThread::create (startAuditWorker, src/mcptoolregistry.cpp); (3) the
+  audit dialog's FeatureCoverage drift checks, run as inProcessRunner on
+  QThread::create (ANTS-5067, src/auditdialog.cpp); (4) the
+  remote-control socket, where git-state, roadmap-query and
+  workspace-search are kWorkerRoutes and the GUI-thread commands
+  (send-text, new-tab, get-text and the like) reach no git. trace
+  include:callers matched every .run( call (scope unresolved), so the
+  census came from a grep for GitWrap::run(Within)?( .
   **Layman:** A git helper waits for output in a blocking way. If anything calls it from the window thread, the window could freeze, so this needs checking first.
   Kind: perf.
   Source: full-review-2026-12-03.
