@@ -525,9 +525,15 @@ QJsonObject query(const Index &idx, const QueryParams &params,
             env[QStringLiteral("lane")]  = params.lane;
             QJsonArray files;
             int emitted = 0;
+            // ANTS-7370 — one path index per query, not a scan of every
+            // file for each of the lane's files.
+            QHash<QString, const FileEntry *> byPath;
+            byPath.reserve(idx.files.size());
+            for (const FileEntry &e : idx.files)
+                if (!byPath.contains(e.path)) byPath.insert(e.path, &e);   // first wins, as findFile
             for (const auto elems = idx.laneToFiles.value(params.lane);
                  const QString &rel : elems) {
-                const FileEntry *fe = findFile(idx, rel);
+                const FileEntry *fe = byPath.value(rel);
                 if (!fe) continue;
                 QJsonArray syms;
                 for (const Symbol &s : fe->symbols) {

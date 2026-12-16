@@ -12,6 +12,11 @@
 
 #include <algorithm>
 
+#include <atomic>
+#include <system_error>
+#include <thread>
+#include <vector>
+
 namespace FindSources {
 
 namespace {
@@ -341,14 +346,50 @@ Result findSources(const QString &topic,
     }
     r.filesScanned = candidates.size();
 
+    // ANTS-7370 — score the candidates on up to kScoreThreads threads, each
+    // taking the next one; every candidate keeps its own counts, merged below
+    // in candidate order.
+    struct Scored {
+        int nameMatches = 0;
+        int bodyHits = 0;
+        QStringList nameEvidence, bodyEvidence;
+        QVector<int> tokenHits;
+    };
+    std::vector<Scored> scored(static_cast<size_t>(candidates.size()));
+    std::atomic<qsizetype> next{0};
+    const auto scoreRest = [&] {
+        for (qsizetype i; (i = next++) < candidates.size();) {
+            Scored &s = scored[static_cast<size_t>(i)];
+            const QString &rel = candidates.at(i);
+            s.tokenHits.fill(0, tokens.size());
+            s.nameMatches = scoreName(rel, needles, &s.tokenHits, &s.nameEvidence);
+            s.bodyHits = scoreBody(rootCanonical + QLatin1Char('/') + rel, needles,
+                                   opts.contentByteCap, &s.tokenHits, &s.bodyEvidence);
+        }
+    };
+    constexpr unsigned kScoreThreads = 4;
+    std::vector<std::thread> workers;
+    for (unsigned t = 1; t < kScoreThreads && qsizetype(t) < candidates.size(); ++t) {
+        try {
+            workers.emplace_back(scoreRest);
+        } catch (const std::system_error &) {
+            break;   // no thread to be had: this thread scores the rest
+        }
+    }
+    scoreRest();
+    for (std::thread &w : workers) w.join();
+
     // Hits per token, by file name or body. Only zero is read: it makes the
     // token an unmatched term.
     QVector<int> tokenHitCount(tokens.size(), 0);
-    for (const QString &rel : candidates) {
-        QStringList nameEvidence, bodyEvidence;
-        const int nameMatches = scoreName(rel, needles, &tokenHitCount, &nameEvidence);
-        const int bodyHits = scoreBody(rootCanonical + QLatin1Char('/') + rel, needles,
-                                       opts.contentByteCap, &tokenHitCount, &bodyEvidence);
+    for (qsizetype c = 0; c < candidates.size(); ++c) {
+        const Scored &s = scored[static_cast<size_t>(c)];
+        for (int t = 0; t < tokens.size(); ++t) tokenHitCount[t] += s.tokenHits.at(t);
+        const QString &rel = candidates.at(c);
+        const int nameMatches = s.nameMatches;
+        const int bodyHits = s.bodyHits;
+        const QStringList &nameEvidence = s.nameEvidence;
+        const QStringList &bodyEvidence = s.bodyEvidence;
         if (nameMatches == 0 && bodyHits == 0) continue;
 
         FileHit hit;

@@ -262,10 +262,9 @@ EditOutcome applyRangeToContent(const QString &contents, int startLine,
     const QStringList repl = newStr.isEmpty()
                                  ? QStringList()
                                  : newStr.split(QLatin1Char('\n'));
-    auto first = lines.begin() + (startLine - 1);
-    lines.erase(first, first + count);
-    for (int i = 0; i < repl.size(); ++i)
-        lines.insert(startLine - 1 + i, repl.at(i));
+    // ANTS-7370 — assembled in one pass; inserting line by line shifted the
+    // tail once per replacement line.
+    lines = lines.mid(0, startLine - 1) + repl + lines.mid(startLine - 1 + count);
 
     r.applied      = true;
     r.replacements = 1;

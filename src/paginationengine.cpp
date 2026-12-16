@@ -116,9 +116,10 @@ PageResult pageBullets(const QJsonArray &filtered,
     // `limit <= 0` still identifies the auto path. `filtered` is never mutated —
     // the projector runs on a copy.
     if (downshift && limit <= 0 && r.truncated) {
-        QJsonArray leanFull = filtered;   // deep-on-write copy
-        downshift(leanFull);
-        const QJsonArray leanTail = tailFrom(leanFull);
+        // ANTS-7370 — the projectors are per-row, so only the rows from the
+        // offset on need projecting.
+        QJsonArray leanTail = tail;   // deep-on-write copy
+        downshift(leanTail);
         r.slice = fitToBudget(leanTail);
         r.limit = r.slice.size();
         r.downshifted = true;

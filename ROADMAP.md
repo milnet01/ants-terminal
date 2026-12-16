@@ -107434,7 +107434,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7370] **Speed up find_sources, codebase_index lane lookup, apply_edits and pagination downshift.**
+- ✅ [ANTS-7370] **Speed up find_sources, codebase_index lane lookup, apply_edits and pagination downshift.**
   Review type: Codebase.
   Area: findsources, codebaseindex, applyedits, paginationengine; problem
   type: performance.
@@ -107456,6 +107456,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a timer on each path with a large fixture (20k files, big
   lane, big replacement) before and after; existing tests prove identical
   output.
+  Shipped 2026-12-16 (session 458). Replies identical old vs new ants-mcpd for 4 find_sources topics, 6 codebase_index lanes, a paged roadmap_query and a downshifted changelog_query.
+  - A-24a-M4 done: find_sources scores candidates on 4 threads, each candidate keeping its own counts, merged in candidate order. 51-68 ms → 26-37 ms on this repo (1,437 files scanned).
+  - A-24a-L1 done: a lane query builds a path index once (first entry wins, as findFile did). No change at this repo's lane sizes (~44 ms, index load dominates); it removes the lane × files scan on large projects.
+  - A-24a-L3 done: apply_edits assembles the replaced range in one pass.
+  - A-24a-L4 done: the auto-downshift projects only the rows from the offset on (both projectors are per-row).
+  - A-24a-L7 declined: the finding itself notes deduping needles would change scores.
   **Layman:** Several small tools do slow loops over large lists, such as searching a list for every file. Using lookups instead makes them faster on big projects.
   Kind: perf.
   Source: full-review-2026-12-03.
