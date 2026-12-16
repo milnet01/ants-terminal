@@ -107039,7 +107039,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7360] **Cut feedback_query's filesystem scan, duplicate id lists and per-id store queries.**
+- 🚫 [ANTS-7360] **Cut feedback_query's filesystem scan, duplicate id lists and per-id store queries.**
   Review type: Codebase.
   Area: remotecontrol_feedback.cpp (feedback_query); problem type:
   performance and reply size.
@@ -107060,6 +107060,16 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a counter of directories opened and store queries per
   feedback_query call, plus reply bytes, before and after; they drop and
   results are the same.
+  Dropped 2026-12-16 (session 458) on measurement. feedback_query over all
+  35 feedback files here takes 135-187 ms whatever the mapped-id count (1 id:
+  135-162 ms; 110 ids: 148 ms), and the same from a caller folder with no
+  roadmap (142 ms). The cost is one whole-roadmap read from the store, which
+  ANTS-7392 (memoise store-served reads) owns.
+  - A-19a-M3: the sibling-folder scan runs only for foreign ids and does not
+    move the time.
+  - A-19a-L1: per-id store queries add under 10 ms at 110 ids.
+  - A-19a-M4: mapped_ids is in the ANTS-1961 reply contract and its tests;
+    dropping it saves 1.3 KB of 9.2 KB on the largest file.
   **Layman:** Reading feedback files scans folders and asks the store one id at a time, and the reply lists ids twice. Batching and trimming makes it faster and smaller.
   Kind: perf.
   Source: full-review-2026-12-03.
