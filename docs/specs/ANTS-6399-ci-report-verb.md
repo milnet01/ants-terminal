@@ -266,11 +266,17 @@ the host's `gh`.
   (runs older than the window are dropped);
   `gh api repos/{repo}/actions/runs/{id}/attempts/{n}/jobs` per run and per
   attempt, newest run first, every page or none of that attempt, with up
-  to four attempts' first pages in flight at once; `gh api repos/{repo}/actions/cache/usage`;
+  to four attempts' first pages in flight at once, skipping an attempt
+  kept from an earlier run (below); `gh api repos/{repo}/actions/cache/usage`;
   `gh api repos/{repo}/check-runs/{job}/annotations?per_page=100` for the jobs of each
   workflow's newest run; `gh api repos/{repo}/actions/jobs/{job}/logs` for
   logs (§ 4.3), at most 10 logs, keeping the first and last MiB of each:
   the cache line is near a log's start and ctest's failure list at its end.
+  The annotations and logs calls also run four at a time.
+- **Kept jobs.** A completed attempt's jobs never change, so each one read
+  is kept in `<cwdHash>.jobs.json` beside the saved report, mode 0600, and
+  not fetched again. The file holds the attempts of the runs `gh run list`
+  last returned, and is written by any live run that reached GitHub.
 - **Limits.** Each call times out at 20 s. The whole fetch stops at 120 s
   or 300 calls, whichever comes first. Stopping sets `truncated:true`,
   `truncated_reason` (`"deadline"` or `"call_cap"`), and the analysis runs

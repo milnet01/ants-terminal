@@ -532,6 +532,57 @@ TEST(McpCiReport, Ants6399LiveRunSavesTheReport) {
     EXPECT_EQ(p.call({{"days", 0}}).value("code").toString(), QStringLiteral("bad_args"));
 }
 
+// ANTS-7357 — a completed attempt's jobs are fetched once: later live runs
+// read them from the file kept beside the saved report and report the same.
+// An attempt whose call failed is not kept, so the next run asks again.
+TEST(McpCiReport, Ants7357CompletedJobsAreFetchedOnce) {
+    Env env;
+    FakeGh gh;
+    gh.install(env);
+    Project p;
+    env.set("XDG_CACHE_HOME", p.cache.path().toUtf8());
+    const QJsonObject fx = fixture("flaky_attempts.json");
+    const qint64 shift = QDateTime::fromString(fx.value("_now").toString(), Qt::ISODate)
+                             .secsTo(QDateTime::currentDateTimeUtc());
+    gh.put(QStringLiteral("runs.json"),
+           QJsonDocument(shifted(fx.value("runs"), shift).toArray()).toJson());
+    const QJsonObject jobs = shifted(fx.value("jobs"), shift).toObject();
+    QString failing;
+    for (auto it = jobs.constBegin(); it != jobs.constEnd(); ++it) {
+        const QStringList ra = it.key().split(QLatin1Char('/'));
+        const QString name =
+            QStringLiteral("repos_o_r_actions_runs_%1_attempts_%2_jobs_per_page_100").arg(ra[0], ra[1]);
+        gh.put(name, QJsonDocument(it.value().toObject()).toJson());
+        if (failing.isEmpty()) failing = name + QStringLiteral(".fail");
+    }
+    gh.put(QStringLiteral("repos_o_r_actions_jobs_1011_logs"),
+           fx.value("logs").toObject().value("1011").toString().toUtf8());
+    const auto jobsCalls = [&] {
+        QFile f(gh.log());
+        if (!f.open(QIODevice::ReadOnly)) return -1;
+        return int(f.readAll().count("/jobs?per_page="));
+    };
+
+    gh.put(failing, QByteArray());
+    ASSERT_TRUE(p.call().value("ok").toBool());
+    const int first = jobsCalls();
+    ASSERT_GT(first, 1) << "the fixture must hold several attempts";
+
+    QFile::remove(gh.dir.filePath(failing));
+    const QJsonObject second = p.call();
+    EXPECT_EQ(jobsCalls() - first, 1) << "only the attempt that failed is asked again";
+
+    const QJsonObject third = p.call();
+    EXPECT_EQ(jobsCalls() - first, 1) << "every attempt was kept, so none is asked";
+    EXPECT_EQ(third.value("findings"), second.value("findings")) << dump(third);
+    EXPECT_EQ(third.value("counts"), second.value("counts"));
+
+    QString kept = p.savedPath();
+    kept.replace(QStringLiteral(".json"), QStringLiteral(".jobs.json"));
+    ASSERT_TRUE(QFileInfo::exists(kept));
+    EXPECT_EQ(QFile(kept).permissions().toInt() & 0x0077, 0) << "the kept jobs are owner-only";
+}
+
 TEST(McpCiReport, Ants6399ServedByMcpdWithoutMainWindow) {
     const std::string reg = ants_test::slurpFile(ANTS_MCP_REGISTRY_SOURCE);
     const std::size_t scoped = reg.find("void registerProjectScopedVerbs(");

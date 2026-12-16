@@ -60,6 +60,11 @@ QString savedReportPath(const QString &root) {
          + SessionMemoryEngine::cwdHash(root) + QStringLiteral(".json");
 }
 
+// ANTS-7357 — the completed attempts' jobs file beside a saved report.
+QString keptJobsPath(const QString &savedPath) {
+    return savedPath.chopped(int(sizeof(".json")) - 1) + QStringLiteral(".jobs.json");
+}
+
 QJsonObject readSaved(const QString &path) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) return {};
@@ -310,6 +315,9 @@ QJsonDocument RemoteControl::cmdCiReport(const QJsonObject &req) {
     opts.days = days;
     opts.workflow = workflow;
     opts.now = now;
+    // ANTS-7357 — completed attempts' jobs, kept beside the saved report.
+    const QString jobsPath = keptJobsPath(savedPath);
+    opts.keptJobs = readSaved(jobsPath);
     // Each run's budgets come from its own commit's workflow files, read
     // once from the local clone (ANTS-6417).
     CiWorkflows::BySha atCommit;
@@ -335,6 +343,7 @@ QJsonDocument RemoteControl::cmdCiReport(const QJsonObject &req) {
         return refuse("github_unavailable",
                       QStringLiteral("gh could not reach GitHub; see stderr_tail (gh auth status)"),
                       {{QStringLiteral("stderr_tail"), fetched.stderrTail}});
+    if (fetched.jobsToKeep != opts.keptJobs) writeSaved(jobsPath, fetched.jobsToKeep);
 
     QJsonObject history = fetched.history;
     if (ambiguous && branchSlug.isEmpty()) {

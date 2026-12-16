@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **ci_report keeps finished CI jobs on disk instead of fetching them again, fetches annotations and logs four at a time, and parses each workflow file version once.** (ANTS-7357)
+
 - **indie_review_partition walks each lane once to count its files and lines.** (ANTS-7356)
 
 - **File and terminal reads over MCP re-read config.json only when it changes, and a workspace_search reply cut at max_results says to raise the cap instead of paging.** (ANTS-7355)

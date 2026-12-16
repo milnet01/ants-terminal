@@ -32,6 +32,9 @@ struct Options {
     int runLimit = 200;
     int maxLogs = 10;
     qint64 maxLogBytes = qint64(2) * 1024 * 1024;
+    // ANTS-7357 — completed attempts' jobs from earlier fetches, by jobsKey.
+    // A completed attempt's jobs never change, so these are not fetched again.
+    QJsonObject keptJobs;
 };
 
 struct Result {
@@ -45,6 +48,9 @@ struct Result {
     // stopped the jobs calls before every attempt was read: the
     // findings that need jobs may be wrong, so the report must not save.
     bool jobsComplete = true;
+    // ANTS-7357 — the completed attempts' jobs to keep for the next fetch:
+    // this fetch's and keptJobs' whose runs gh run list still returned.
+    QJsonObject jobsToKeep;
 };
 
 // A `gh run list` row's run id, and its attempt (1 when absent).

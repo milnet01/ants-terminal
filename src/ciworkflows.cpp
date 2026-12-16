@@ -465,7 +465,9 @@ void parseInto(Result &out, const QString &rel, const QString &body) {
         j.runsOn = text(runsOn.typeId() == QMetaType::QVariantMap
                             ? runsOn.toMap().value(QStringLiteral("labels")) : runsOn);
         j.matrixRunsOn = matrixValues(j.runsOn, jm.value(QStringLiteral("strategy")));
-        j.matrixNames = matrixNamePattern(j.name, jm.value(QStringLiteral("strategy")));
+        if (const QString names = matrixNamePattern(j.name, jm.value(QStringLiteral("strategy")));
+            !names.isEmpty())
+            j.matrixNames.setPattern(names);
         j.budgetMin = budgetOf(jm, out, rel, j.id, QStringLiteral("timeout-minutes"));
         j.envKeys = keysOf(jm.value(QStringLiteral("env")));
         for (const auto elems = jm.value(QStringLiteral("steps")).toList();
@@ -543,6 +545,9 @@ BySha readAtCommits(const QString &root, const QStringList &shas) {
     // Each answer is "<oid> <type> <size>\n<bytes>\n", or "<name> missing\n"
     // (or "ambiguous") with no bytes.
     const QByteArray reply = p.readAllStandardOutput();
+    // ANTS-7357 — commits share most workflow blobs, so each blob is parsed
+    // once and its result copied to every commit holding it.
+    QHash<QByteArray, Result> parsed;   // "<blob id> <file>" → that file alone
     qsizetype at = 0;
     for (const auto &[sha, file] : asked) {
         const qsizetype nl = reply.indexOf('\n', at);
@@ -551,9 +556,18 @@ BySha readAtCommits(const QString &root, const QStringList &shas) {
         at = nl + 1;
         if (head.size() != 3) continue;
         const qsizetype size = head[2].toLongLong();
-        if (head[1] == "blob")
-            parseInto(out[sha], kDirRel + QLatin1Char('/') + file,
-                      QString::fromUtf8(reply.mid(at, size)));
+        if (head[1] == "blob") {
+            const QByteArray key = head[0] + ' ' + file.toUtf8();
+            auto one = parsed.constFind(key);
+            if (one == parsed.cend()) {
+                Result r;
+                parseInto(r, kDirRel + QLatin1Char('/') + file, QString::fromUtf8(reply.mid(at, size)));
+                one = parsed.insert(key, r);
+            }
+            Result &into = out[sha];
+            into.workflows += one->workflows;
+            for (const QJsonValue &u : one->unread) into.unread.append(u);
+        }
         at += size + 1;
     }
     return out;
@@ -574,7 +588,7 @@ const Job *matchJob(const Workflow &w, const QString &apiJobName) {
     // exactly one job's does.
     const Job *expanded = nullptr;
     for (const Job &j : w.jobs) {
-        if (j.matrixNames.isEmpty() || !QRegularExpression(j.matrixNames).match(apiJobName).hasMatch())
+        if (j.matrixNames.pattern().isEmpty() || !j.matrixNames.match(apiJobName).hasMatch())
             continue;
         if (expanded) return nullptr;
         expanded = &j;

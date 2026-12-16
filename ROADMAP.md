@@ -106897,7 +106897,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7357] **Reuse completed CI jobs, run annotation and log fetches together, and parse each workflow blob once.**
+- ✅ [ANTS-7357] **Reuse completed CI jobs, run annotation and log fetches together, and parse each workflow blob once.**
   Review type: Codebase.
   Area: cihistory.cpp, ciworkflows.cpp (ci_report); problem type:
   performance.
@@ -106926,6 +106926,23 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a fake-API test counting requests and timing a ci_report
   run twice; the second run makes fewer jobs requests, and regex compiles
   and parses per blob drop.
+  Shipped 2026-12-16 (session 458).
+  - A-19b-M1 done: a completed attempt's jobs are kept in
+    ~/.cache/ants-terminal/ci-report/<hash>.jobs.json (0600) and not fetched
+    again; the file keeps the runs gh run list last returned. On the test
+    fixture a repeat live run makes 0 jobs calls instead of 8. Spec § 4.5
+    and the mcp-caches.md inventory updated; loop-log row impl-7357.
+  - A-19b-M2 done: annotations and logs calls run kJobsWidth at a time
+    through the same batching as jobs, each call still counted against its
+    reserve.
+  - A-19b-L1 declined: logs are held only during one live call (at most 10),
+    and pulling out the cache line and failure list at fetch time would move
+    CiReport's two log readers into the fetch layer.
+  - A-19b-L2 done: readAtCommits parses each blob once and copies it to
+    every commit holding it.
+  - A-19b-L3 done: Job::matrixNames is a QRegularExpression compiled at parse.
+  Test Ants7357CompletedJobsAreFetchedOnce: red with the kept branch off
+  (8, 16 calls), green after; 69 McpCiReport tests green.
   **Layman:** CI reports re-download data that never changes and fetch pieces one at a time. Saving and parallelising makes them faster and kinder to the rate limit.
   Kind: perf.
   Source: full-review-2026-12-03.

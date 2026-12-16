@@ -13,6 +13,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -64,12 +65,12 @@ public:
         return finish(r);
     }
 
-    // Several `gh args` calls at once, each with its own time limit; the
-    // calls come back in the order given.
-    QList<Call> runAll(const QList<QStringList> &argsList) {
+    // Several `gh args` calls at once, each with its own time limit and
+    // run()'s `maxBytes`; the calls come back in the order given.
+    QList<Call> runAll(const QList<QStringList> &argsList, qint64 maxBytes = -1) {
         std::vector<std::unique_ptr<Running>> rs;
         for (const QStringList &args : argsList) {
-            rs.push_back(std::make_unique<Running>(-1));
+            rs.push_back(std::make_unique<Running>(maxBytes));
             start(*rs.back(), args);
         }
         for (bool done = false; !done;) {
@@ -211,41 +212,42 @@ public:
 
     // Jobs, per run and per attempt, newest run first, kJobsWidth first
     // pages at a time. Stops with the reserve left, so the calls after it
-    // still run (spec § 4.5).
-    QJsonObject jobs(const QJsonArray &runs) {
+    // still run (spec § 4.5). An attempt in keptJobs is not fetched.
+    // `listed`: the run ids gh run list returned, which bound jobsToKeep.
+    QJsonObject jobs(const QJsonArray &runs, const QSet<qint64> &listed) {
+        QJsonObject jobs;
         QList<QPair<qint64, int>> todo;   // run id, attempt
         for (const QJsonValue &v : runs) {
             const QJsonObject r = v.toObject();
             if (!completed(r)) continue;
-            for (int a = 1; a <= attemptOf(r); ++a) todo.append({runIdOf(r), a});
-        }
-        QJsonObject jobs;
-        bool stopped = false;
-        for (qsizetype i = 0; i < todo.size() && !stopped; i += kJobsWidth) {
-            QList<QStringList> batch;
-            for (qsizetype j = i; j < todo.size() && j < i + kJobsWidth; ++j) {
-                // Each call in the batch is counted against the reserve.
-                if (m_s.spent(&m_res.truncatedReason, m_opts.reserveCalls + int(batch.size()),
-                              m_opts.reserveMs)) {
-                    stopped = true;
-                    break;
-                }
-                batch.append(apiArgs(jobsPath(todo[j].first, todo[j].second)));
-            }
-            const QList<Call> firsts = m_s.runAll(batch);
-            for (qsizetype k = 0; k < firsts.size(); ++k) {
-                const auto [runId, a] = todo[i + k];
-                QJsonObject reply;
-                switch (attempt(runId, a, batch[k], firsts[k], &reply)) {
-                case Attempt::Stopped: stopped = true; break;
-                case Attempt::Unknown: m_res.jobsComplete = false; break;
-                case Attempt::Read: jobs[jobsKey(runId, a)] = reply; break;
-                }
+            for (int a = 1; a <= attemptOf(r); ++a) {
+                const QString key = jobsKey(runIdOf(r), a);
+                if (const QJsonValue kept = m_opts.keptJobs.value(key); kept.isObject())
+                    jobs[key] = kept;
+                else
+                    todo.append({runIdOf(r), a});
             }
         }
+        QList<QStringList> firstPages;
+        for (const auto &[runId, a] : std::as_const(todo)) firstPages.append(apiArgs(jobsPath(runId, a)));
+        const bool whole = runBatched(firstPages, m_opts.reserveCalls, m_opts.reserveMs, -1,
+                                      [&](qsizetype i, const Call &first) {
+            const auto [runId, a] = todo[i];
+            QJsonObject reply;
+            switch (attempt(runId, a, firstPages[i], first, &reply)) {
+            case Attempt::Stopped: return false;
+            case Attempt::Unknown: m_res.jobsComplete = false; break;
+            case Attempt::Read: jobs[jobsKey(runId, a)] = reply; break;
+            }
+            return true;
+        });
         // ANTS-6637 — a limit left attempts unread, so the jobs are not whole
         // and the report must not save over a real warning.
-        if (stopped) m_res.jobsComplete = false;
+        if (!whole) m_res.jobsComplete = false;
+        m_res.jobsToKeep = jobs;
+        for (auto it = m_opts.keptJobs.constBegin(); it != m_opts.keptJobs.constEnd(); ++it)
+            if (listed.contains(it.key().section(QLatin1Char('/'), 0, 0).toLongLong()))
+                m_res.jobsToKeep.insert(it.key(), it.value());
         return jobs;
     }
 
@@ -259,6 +261,7 @@ public:
     QJsonObject annotations(const QJsonArray &runs, const QJsonObject &jobs) {
         QJsonObject out;
         QSet<QString> seen;
+        QList<qint64> ids;
         for (const QJsonValue &v : runs) {
             const QJsonObject r = v.toObject();
             const QString wf = r.value(QStringLiteral("workflowName")).toString();
@@ -266,32 +269,63 @@ public:
             seen.insert(wf);
             const QJsonArray list = jobs.value(jobsKey(runIdOf(r), attemptOf(r))).toObject()
                                         .value(QStringLiteral("jobs")).toArray();
-            for (const QJsonValue &j : list) {
-                // Leave the logs their calls and half the time reserve (spec § 4.5).
-                if (m_s.spent(&m_res.truncatedReason, m_opts.maxLogs, m_opts.reserveMs / 2))
-                    return out;
-                const qint64 jobId = qint64(j.toObject().value(QStringLiteral("id")).toDouble());
-                if (const auto body =
-                        get(m_api + QStringLiteral("/check-runs/%1/annotations?per_page=100").arg(jobId)))
-                    out[QString::number(jobId)] = QJsonDocument::fromJson(*body).array();
-            }
+            for (const QJsonValue &j : list)
+                ids.append(qint64(j.toObject().value(QStringLiteral("id")).toDouble()));
         }
+        QList<QStringList> calls;
+        for (const qint64 id : std::as_const(ids))
+            calls.append(apiArgs(m_api + QStringLiteral("/check-runs/%1/annotations?per_page=100").arg(id)));
+        // Leave the logs their calls and half the time reserve (spec § 4.5).
+        runBatched(calls, m_opts.maxLogs, m_opts.reserveMs / 2, -1, [&](qsizetype i, const Call &c) {
+            if (const auto body = output(calls[i], c))
+                out[QString::number(ids[i])] = QJsonDocument::fromJson(*body).array();
+            return true;
+        });
         return out;
     }
 
     QJsonObject logs(const QList<qint64> &want) {
         QJsonObject out;
-        for (int i = 0; i < want.size() && i < m_opts.maxLogs; ++i) {
-            if (m_s.spent(&m_res.truncatedReason)) break;
-            if (const auto body = get(m_api + QStringLiteral("/actions/jobs/%1/logs").arg(want[i]),
-                                      m_opts.maxLogBytes))
+        QList<QStringList> calls;
+        for (int i = 0; i < want.size() && i < m_opts.maxLogs; ++i)
+            calls.append(apiArgs(m_api + QStringLiteral("/actions/jobs/%1/logs").arg(want[i])));
+        runBatched(calls, 0, 0, m_opts.maxLogBytes, [&](qsizetype i, const Call &c) {
+            if (const auto body = output(calls[i], c))
                 out[QString::number(want[i])] = QString::fromUtf8(*body);
-        }
+            return true;
+        });
         return out;
     }
 
 private:
     enum class Attempt { Read, Unknown, Stopped };
+
+    // `argsList`'s calls, kJobsWidth at a time and in order (ANTS-7357). A
+    // call is not started once the limits, less `reserveCalls` and
+    // `reserveMs`, are spent, each call already in its batch counting
+    // against the reserve; that names the limit in truncated_reason. Each
+    // finished call goes to `take` with its index; `take` returning false
+    // stops the calls after its batch. False when the calls stopped early.
+    bool runBatched(const QList<QStringList> &argsList, int reserveCalls, int reserveMs,
+                    qint64 maxBytes, const std::function<bool(qsizetype, const Call &)> &take) {
+        for (qsizetype i = 0; i < argsList.size(); i += kJobsWidth) {
+            QList<QStringList> batch;
+            bool spent = false;
+            for (qsizetype j = i; j < argsList.size() && j < i + kJobsWidth; ++j) {
+                if (m_s.spent(&m_res.truncatedReason, reserveCalls + int(batch.size()), reserveMs)) {
+                    spent = true;
+                    break;
+                }
+                batch.append(argsList[j]);
+            }
+            const QList<Call> calls = m_s.runAll(batch, maxBytes);
+            bool goOn = !spent;
+            for (qsizetype k = 0; k < calls.size(); ++k)
+                goOn = take(i + k, calls[k]) && goOn;
+            if (!goOn) return false;
+        }
+        return true;
+    }
 
     static bool completed(const QJsonObject &run) {
         return run.value(QStringLiteral("status")).toString() == QLatin1String("completed");
@@ -386,11 +420,14 @@ Result fetch(const QString &root, const Options &opts, const LogPicker &pickLogs
     const Call list = s.run(listArgs);
     if (refuseOn(list, res)) return res;
     bool runLimitHit = false;
-    const QJsonArray runs = keepRuns(QJsonDocument::fromJson(list.out).array(), opts, &runLimitHit);
+    const QJsonArray listed = QJsonDocument::fromJson(list.out).array();
+    const QJsonArray runs = keepRuns(listed, opts, &runLimitHit);
+    QSet<qint64> listedIds;
+    for (const QJsonValue &v : listed) listedIds.insert(runIdOf(v.toObject()));
 
     Fetcher f(s, res, opts);
     res.history[QStringLiteral("runs")] = runs;
-    const QJsonObject jobs = f.jobs(runs);
+    const QJsonObject jobs = f.jobs(runs, listedIds);
     res.history[QStringLiteral("jobs")] = jobs;
     if (const QJsonObject usage = f.cacheUsage(); !usage.isEmpty())
         res.history[QStringLiteral("cache_usage")] = usage;

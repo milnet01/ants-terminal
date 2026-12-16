@@ -10,6 +10,7 @@
 #include <QJsonArray>
 #include <QJsonValue>
 #include <QList>
+#include <QRegularExpression>
 #include <QString>
 #include <QStringList>
 
@@ -39,7 +40,8 @@ struct Job {
     QStringList matrixRunsOn;
     // An anchored pattern for the API names a `name:` holding
     // `${{ matrix.<key> }}` expands to (ANTS-6700). Empty otherwise.
-    QString matrixNames;
+    // Compiled once per parse, not per match (ANTS-7357).
+    QRegularExpression matrixNames;
     double budgetMin = -1;  // timeout-minutes; -1 absent or unreadable
     QStringList envKeys;
     QList<Step> steps;
