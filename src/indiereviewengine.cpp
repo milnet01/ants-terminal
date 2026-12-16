@@ -865,6 +865,49 @@ QList<MergeSuggestion> suggestedMerges(const QList<Lane> &lanes) {
     return out;
 }
 
+namespace {
+
+// ANTS-7365 — the ROADMAP lines that mention a lane: a `Lanes:` line naming
+// it, or a line quoting it in backticks. Both need the name on the line, so
+// only lines the name occurs on are tested, not every line of a large file.
+QString roadmapSliceFor(const QString &roadmap, const QStringList &laneNames) {
+    const auto hit = [&](QStringView line) {
+        return std::any_of(laneNames.cbegin(), laneNames.cend(), [&](const QString &needle) {
+            return (line.contains(u"Lanes:", Qt::CaseInsensitive)
+                    && line.contains(needle, Qt::CaseInsensitive))
+                   || line.contains(QString(QLatin1Char('`') + needle + QLatin1Char('`')));
+        });
+    };
+    QList<qsizetype> starts;   // the start of each line a name occurs on
+    for (const QString &needle : laneNames) {
+        if (needle.isEmpty()) {   // an empty name is on every line
+            starts = {0};
+            for (qsizetype at = roadmap.indexOf(QLatin1Char('\n')); at >= 0;
+                 at = roadmap.indexOf(QLatin1Char('\n'), at + 1))
+                starts << at + 1;
+            break;
+        }
+        for (qsizetype at = roadmap.indexOf(needle, 0, Qt::CaseInsensitive); at >= 0;
+             at = roadmap.indexOf(needle, at + 1, Qt::CaseInsensitive))
+            starts << roadmap.lastIndexOf(QLatin1Char('\n'), at) + 1;
+    }
+    std::sort(starts.begin(), starts.end());
+    starts.erase(std::unique(starts.begin(), starts.end()), starts.end());
+    QString slice;
+    for (const qsizetype s : std::as_const(starts)) {
+        qsizetype e = roadmap.indexOf(QLatin1Char('\n'), s);
+        if (e < 0) e = roadmap.size();
+        const QStringView line = QStringView(roadmap).mid(s, e - s);
+        if (hit(line)) {
+            slice += line;
+            slice += QLatin1Char('\n');
+        }
+    }
+    return slice;
+}
+
+}  // namespace
+
 // ANTS-1352 — dispatch-shaped brief assembler. See header for the
 // contract; cold-eyes loops 1 (H-3) + 2 (M-new-2) fold-ins.
 QString assembleBriefForDispatch(const QString &projectPath,
@@ -920,25 +963,10 @@ QString assembleBriefForDispatch(const QString &projectPath,
     const QString roadmap = slurpUtf8(projectPath
                                       + QStringLiteral("/ROADMAP.md"));
     const QStringList laneNames = lane.name.split(QStringLiteral(", "));
-    if (!roadmap.isEmpty()) {
-        QString slice;
-        const QStringList lines = roadmap.split(QChar('\n'));
-        for (const QString &line : lines) {
-            const bool hit = std::any_of(
-                laneNames.cbegin(), laneNames.cend(), [&](const QString &needle) {
-                    return (line.contains(QStringLiteral("Lanes:"), Qt::CaseInsensitive)
-                            && line.contains(needle, Qt::CaseInsensitive))
-                           || line.contains(QStringLiteral("`") + needle
-                                            + QStringLiteral("`"));
-                });
-            if (hit) {
-                slice += line;
-                slice += QChar('\n');
-            }
-        }
-        out += BriefDispatch::fenceBody(QStringLiteral("ROADMAP.md"), slice,
+    if (!roadmap.isEmpty())
+        out += BriefDispatch::fenceBody(QStringLiteral("ROADMAP.md"),
+                                        roadmapSliceFor(roadmap, laneNames),
                                         QStringLiteral("ROADMAP slice"));
-    }
 
     // ANTS-1457 — previously-rejected findings block, inserted
     // before the inlined standards docs so the dispatched reviewer

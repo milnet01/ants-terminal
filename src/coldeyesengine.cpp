@@ -911,18 +911,30 @@ BriefManifest assembleBriefManifest(const QString &projectPath,
     // these logs were the dominant /cold-eyes token sink, so they are
     // routed to a search-not-read brief section instead.
     constexpr qint64 kLargeCrossRefBytes = 100 * 1024;
+    const auto isLargeLog = [&](const QString &d) {
+        return kCrossRefs.contains(d)
+               && QFileInfo(projectPath + QChar('/') + d).size() > kLargeCrossRefBytes;
+    };
     const QSet<QString> laneDocSet(lane.docPaths.begin(), lane.docPaths.end());
     for (const QString &x : kCrossRefs) {
         if (laneDocSet.contains(x) || !fileExists(projectPath, x)) continue;
         m.crossReferenceDocs << x;
-        if (QFileInfo(projectPath + QChar('/') + x).size() > kLargeCrossRefBytes)
-            m.largeCrossReferenceDocs << x;
+        if (isLargeLog(x)) m.largeCrossReferenceDocs << x;
+    }
+    // ANTS-7365 — the contracts lane lists those logs among its own docs, and
+    // over the size rule they are logs there too. readDocs is what the
+    // reviewer reads in full: the brief's read list, the citations, the
+    // section index, doc-integrity and input_hash all take it.
+    QStringList readDocs;
+    for (const QString &d : lane.docPaths) {
+        if (isLargeLog(d)) m.largeCrossReferenceDocs << d;
+        else readDocs << d;
     }
 
     // ANTS-1633 — collect stale citations (cited-but-missing) so
     // the brief envelope can surface them as `stale_citations[]`.
     m.citedCodePaths = extractCitedCodePaths(projectPath,
-                                             lane.docPaths,
+                                             readDocs,
                                              &m.staleCitations,
                                              &m.citedCodeRegions);
 
@@ -932,15 +944,8 @@ BriefManifest assembleBriefManifest(const QString &projectPath,
     // ANTS-5101 — the contracts lane carries those logs AS docPaths, so they
     // are dropped here by the same size rule (user decision 2026-09-14).
     if (parts.docIntegrity) {
-        QStringList checkDocs;
-        for (const QString &d : lane.docPaths) {
-            if (kCrossRefs.contains(d) &&
-                QFileInfo(projectPath + QChar('/') + d).size() > kLargeCrossRefBytes)
-                continue;
-            checkDocs << d;
-        }
         for (const DocIntegrity::Finding &f :
-             DocIntegrity::check(projectPath, checkDocs)) {
+             DocIntegrity::check(projectPath, readDocs)) {
             const QString kind = f.kind == DocIntegrity::Kind::DeadAnchor
                                      ? QStringLiteral("dead_anchor")
                                  : f.kind == DocIntegrity::Kind::BrokenLink
@@ -955,7 +960,7 @@ BriefManifest assembleBriefManifest(const QString &projectPath,
     // ATX heading with the slug `read_region section=` resolves, so a reviewer
     // can cite and fetch a section without deriving the map. Capped per doc.
     if (parts.sectionIndex) {
-        for (const QString &rel : lane.docPaths) {
+        for (const QString &rel : std::as_const(readDocs)) {
             QStringList lines = slurpUtf8(projectPath + QChar('/') + rel)
                                     .split(QChar('\n'));
             // A trailing newline splits into a phantom empty last element. It
@@ -1007,7 +1012,7 @@ BriefManifest assembleBriefManifest(const QString &projectPath,
     b += QStringLiteral("# Cold-eyes brief — lane: ") + lane.name + QChar('\n');
     b += QStringLiteral("\n## Summary\n\n") + m.summary + QChar('\n');
     b += QStringLiteral("\n## Doc files (this lane)\n\n");
-    for (const QString &p : lane.docPaths) {
+    for (const QString &p : std::as_const(readDocs)) {
         b += QStringLiteral("- ") + p + QChar('\n');
     }
     // ANTS-3526 — split cross-refs: small contracts get a full read; large
@@ -1149,7 +1154,7 @@ BriefManifest assembleBriefManifest(const QString &projectPath,
             QFile f(abs);
             if (f.open(QIODevice::ReadOnly)) h.addData(&f);
         };
-        for (const QString &p : std::as_const(m.docPaths))       addFile(p);
+        for (const QString &p : std::as_const(readDocs))         addFile(p);
         for (const QString &p : smallCrossRefs)   addFile(p);
         for (const QString &p : std::as_const(m.citedCodePaths)) addFile(p);
         m.inputHash = QString::fromLatin1(h.result().toHex());

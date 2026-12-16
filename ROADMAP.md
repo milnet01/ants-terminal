@@ -107240,7 +107240,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7365] **Cap and stream lane-brief assembly (indiereviewengine, coldeyesengine, briefdispatch) and shrink the cold_eyes_brief reply.**
+- ✅ [ANTS-7365] **Cap and stream lane-brief assembly (indiereviewengine, coldeyesengine, briefdispatch) and shrink the cold_eyes_brief reply.**
   Review type: Codebase.
   Area: review briefs (indiereviewengine, coldeyesengine, briefdispatch);
   problem type: performance.
@@ -107265,6 +107265,24 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: Time and peak size of assembleBriefForDispatch on a lane
   naming a large directory, before and after; a lane brief for the same
   lane keeps its content under the cap.
+  Shipped 2026-12-16 (session 458).
+  - A-22-M3 done: in the contracts lane, ROADMAP.md and CHANGELOG.md over the
+    size rule are logs as they are on every other lane: listed under "search,
+    do NOT full-read", and left out of the read list, cited code, section
+    index, doc-integrity and input_hash. doc_paths still names them.
+    cold_eyes_brief contracts: 347 KB / 530 ms → 9.4 KB / 13 ms; the
+    standards lane's reply is byte-identical. The cold-eyes dialog no longer
+    reports stale citations found only in that history.
+  - A-22-M4 done for the lane brief: the ROADMAP slice tests only lines the
+    lane name occurs on, 78 ms → 12 ms per lane on the 10 MB ROADMAP, same
+    slice for all 34 lanes, a merged lane, an empty name and edge texts.
+    briefdispatch's inlineRelevantSections is left: the cold-eyes dialog
+    alone calls it, once per doc lane, ahead of an LLM call.
+  - A-22-M5 declined: the largest lane here carries 1.36 MB of source, and the
+    two callers cap differently (the dispatcher, the dialog's
+    assembleCappedPrompt), so an early stop would have to copy both rules.
+  - A-22-L1 and A-18-L1 declined: after M3 the duplicated arrays are under
+    1 KB in both lanes measured; section_index is ANTS-3740's map by design.
   **Layman:** Preparing review briefs builds far more text than is ever used and then cuts it. Stopping early saves time and memory.
   Kind: perf.
   Source: full-review-2026-12-03.

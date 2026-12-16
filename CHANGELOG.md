@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **cold_eyes_brief treats ROADMAP.md and CHANGELOG.md as logs to search in the contracts lane too, so that brief is a few KB instead of hundreds, and indie-review lane briefs pick their ROADMAP lines faster.** (ANTS-7365)
+
 - **docs_index topic searches no longer repeat each match's title and path in its evidence, so replies are up to about half the size.** (ANTS-7363)
 
 - **doc_lint and doc_symbols look up each code name once per run, so a sweep over many documents checks far more names in the same time. doc_dedup lists tied duplicate groups in a stable order.** (ANTS-7362)

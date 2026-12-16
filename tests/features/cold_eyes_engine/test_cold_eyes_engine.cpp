@@ -347,6 +347,41 @@ TEST(ColdEyesEngine, CrossReferenceDocsAreContractTrio) {
         << "INV-4 de-dup: contract trio already in laneDocs → no echo";
 }
 
+// ANTS-7365 — the contracts lane lists ROADMAP.md and CHANGELOG.md as its own
+// docs. Over the size rule they are logs there too: searched, not read, so
+// their history yields no cited code, no section index and no input_hash
+// bytes. doc_paths still names them.
+TEST(ColdEyesEngine, Ants7365LargeLogInLaneIsSearchedNotRead) {
+    Workspace ws;
+    ASSERT_TRUE(ws.valid());
+    ASSERT_TRUE(ws.writeRel("CLAUDE.md", "# Contract\n"));
+    ASSERT_TRUE(ws.writeRel("src/old.cpp", "int a;\nint b;\nint c;\n"));
+    QString log = QStringLiteral("# Roadmap\n\n## Done\n\nFixed in `src/old.cpp:2`.\n");
+    while (log.size() < 150 * 1024) log += QStringLiteral("- history line\n");
+    ASSERT_TRUE(ws.writeRel("ROADMAP.md", log));
+
+    ColdEyesEngine::Lane lane;
+    lane.name = QStringLiteral("contracts");
+    lane.docPaths << QStringLiteral("CLAUDE.md") << QStringLiteral("ROADMAP.md");
+
+    const auto m = ColdEyesEngine::assembleBriefManifest(ws.root(), lane);
+    EXPECT_TRUE(m.docPaths.contains(QStringLiteral("ROADMAP.md")));
+    EXPECT_TRUE(m.largeCrossReferenceDocs.contains(QStringLiteral("ROADMAP.md")));
+    const qsizetype readList = m.brief.indexOf(QStringLiteral("## Doc files (this lane)"));
+    const qsizetype logList  = m.brief.indexOf(QStringLiteral("## Cross-reference logs"));
+    ASSERT_GE(readList, 0);
+    ASSERT_GT(logList, readList);
+    EXPECT_FALSE(m.brief.mid(readList, logList - readList).contains(QStringLiteral("ROADMAP.md")))
+        << "a 150 KB log must not be on the read-in-full list";
+    EXPECT_FALSE(m.citedCodePaths.contains(QStringLiteral("src/old.cpp")));
+    for (const auto &si : m.sectionIndex)
+        EXPECT_NE(si.path, QStringLiteral("ROADMAP.md"));
+
+    ASSERT_TRUE(ws.writeRel("ROADMAP.md", log + QStringLiteral("- one more\n")));
+    const auto m2 = ColdEyesEngine::assembleBriefManifest(ws.root(), lane);
+    EXPECT_EQ(m.inputHash, m2.inputHash) << "a log's growth must not bust the lane";
+}
+
 // ENG-6
 TEST(ColdEyesEngine, ExtractCitedCodePathsResolvesRealPaths) {
     Workspace ws;
