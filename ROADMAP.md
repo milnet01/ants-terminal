@@ -107172,7 +107172,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7363] **Trim doc_citations, docs_index and doc_lint replies of repeated or constant fields.**
+- ✅ [ANTS-7363] **Trim doc_citations, docs_index and doc_lint replies of repeated or constant fields.**
   Review type: Codebase.
   Area: docs MCP replies (docsindex, doccitations, remotecontrol_docs);
   problem type: performance (reply size).
@@ -107187,6 +107187,19 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A reply-size measurement (bytes of a default docs_index
   summary and doc_citations reply) before and after; callers and the tool
   schema text stay consistent.
+  Shipped 2026-12-16 (session 458).
+  - A-20-M3 evidence part done: a topic= hit whose text the row already shows
+    (title, path, a heading equal to the title) is evidenced by its kind
+    alone. docs_index topic "roadmap store schema": 22.9 KB → 12.7 KB, so it
+    now returns whole instead of spilling; every other field unchanged.
+  - A-20-M3 id part declined: ANTS-2139 § 2.5 states by design that summary
+    and topic rows carry id, and other sessions read the verb; it is 16% of
+    a summary body that spills anyway (165 KB, 591 docs). Empty strings: none
+    in the reply today (measured).
+  - A-20-L4 declined: counts_overlay_keys is a user decision (ANTS-3636) and
+    the verb description promises forms_recognised on every reply; the two
+    cost about 220 bytes. doc_lint's pairs[] and clusters[] beside findings[]
+    are ANTS-3663 § 2.1's hoisting by design (pairs are 38% of a dedup reply).
   **Layman:** The replies from the document checks repeat the same information several times. Sending it once makes replies smaller and cheaper for Claude to read.
   Kind: perf.
   Source: full-review-2026-12-03.

@@ -262,6 +262,42 @@ TEST(DocsIndex, TopicScoreCapMiss) {
     EXPECT_EQ(mo.value("matches").toArray().size(), 0);
 }
 
+// ANTS-7363 — a hit whose text the row already carries (its title, its path,
+// a heading equal to the title) is evidenced by its kind alone; a heading the
+// row does not show keeps its text.
+TEST(DocsIndex, Ants7363EvidenceDoesNotRepeatTheRow) {
+    QTemporaryDir dir;
+    writeFile(dir.path() + "/docs/specs/gamma.md",
+              QStringLiteral("# Gamma store\n## Store layout\n"));
+    writeFile(dir.path() + "/docs/specs/delta.md",
+              QStringLiteral("# Delta notes\n## Delta notes\n"));
+    Index idx = build(dir.path(), 1000);
+
+    QueryParams q; q.topic = "store specs";
+    QJsonObject env = query(idx, q, 0, QStringLiteral("/c"));
+    const QJsonArray m = env.value("matches").toArray();
+    ASSERT_EQ(m.size(), 2);
+    const QJsonObject gamma = m[0].toObject();
+    ASSERT_EQ(gamma.value("path").toString(), QStringLiteral("docs/specs/gamma.md"));
+    // "store" hits the title and the H1 (which is the title); "specs" the path.
+    EXPECT_EQ(gamma.value("evidence").toArray(),
+              QJsonArray({QStringLiteral("title"), QStringLiteral("heading"),
+                          QStringLiteral("path")}));
+
+    QueryParams d; d.topic = "delta";
+    const QJsonArray dm = query(idx, d, 0, QStringLiteral("/c")).value("matches").toArray();
+    ASSERT_EQ(dm.size(), 1);
+    EXPECT_EQ(dm[0].toObject().value("evidence").toArray(),
+              QJsonArray({QStringLiteral("title"), QStringLiteral("path"),
+                          QStringLiteral("heading")}));
+
+    QueryParams l; l.topic = "layout";
+    const QJsonArray lm = query(idx, l, 0, QStringLiteral("/c")).value("matches").toArray();
+    ASSERT_EQ(lm.size(), 1);
+    EXPECT_EQ(lm[0].toObject().value("evidence").toArray(),
+              QJsonArray({QStringLiteral("heading: Store layout")}));
+}
+
 // INV-7 — doc_path found / miss / linked_from.
 TEST(DocsIndex, DocPathFoundMissLinkedFrom) {
     QTemporaryDir dir;

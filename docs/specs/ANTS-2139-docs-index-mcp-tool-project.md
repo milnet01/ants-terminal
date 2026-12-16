@@ -342,7 +342,9 @@ Caveats:
   score = Σ over tokens of (title hit ×3 + path hit ×2 + heading-text hit ×1),
   where **each token contributes its weight at most once** (a binary per-token
   presence test, not an occurrence count). `evidence` holds ≤3 human-readable
-  hit strings (reusing `find_sources`' `score` + `evidence[]≤3` idea — not its
+  hit strings: the hit's kind (`title`, `path`, `heading`) where the row
+  already shows its text, else `heading: <text>` (ANTS-7363)
+  (reusing `find_sources`' `score` + `evidence[]≤3` idea — not its
   exact `FileHit` shape, which also carries `role`). Ties break by `path`
   ascending (deterministic). After ranking, the list is truncated to
   `maxTopicHits` and `topic_truncated` (meta) is set. Scoring sees only the

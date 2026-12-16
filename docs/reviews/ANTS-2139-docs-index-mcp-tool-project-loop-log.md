@@ -115,3 +115,4 @@ Record for [`../specs/ANTS-2139-docs-index-mcp-tool-project.md`](../specs/ANTS-2
   `pathvalidation.cpp:71`+`:96-100`, the six wiring sites). Design unchanged
   since loop 1 — converged → **accepted**.
 - **impl ANTS-6275 (2026-12-01)** — Amendment, not a review; no reviewer was dispatched. § 2.2's heading line and INV-3 now cites MarkdownScan::atxHeading, the CommonMark ATX rule every doc checker shares (ANTS-6275): up to three leading spaces, a space or tab after the '#' run, the closing '#' run dropped. Tests written in the same commit, seen red then green.
+- **impl ANTS-7363 (2026-12-16)** — Amendment, not a review; no reviewer was dispatched. § 2.5's topic= evidence writes a hit's kind alone (title, path, heading) where the row already shows its text, and heading: <text> otherwise. Test DocsIndex.Ants7363EvidenceDoesNotRepeatTheRow, written in the same commit, seen red then green.

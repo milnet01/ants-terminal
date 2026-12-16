@@ -449,19 +449,23 @@ QJsonObject query(const Index &idx, const QueryParams &params,
             const QString pathLower  = de.path.toLower();
             int score = 0;
             QStringList evidence;
+            // ANTS-7363 — a hit whose text the row already carries (its title,
+            // its path, a heading equal to the title) is evidenced by its kind.
             for (const QString &tok : tokens) {
                 if (titleLower.contains(tok)) {
                     score += 3;
-                    evidence << QStringLiteral("title: ") + de.title;
+                    evidence << QStringLiteral("title");
                 }
                 if (pathLower.contains(tok)) {
                     score += 2;
-                    evidence << QStringLiteral("path: ") + de.path;
+                    evidence << QStringLiteral("path");
                 }
                 for (const Heading &h : de.headings) {
                     if (h.text.toLower().contains(tok)) {
                         score += 1;
-                        evidence << QStringLiteral("heading: ") + h.text;
+                        evidence << (h.text == de.title
+                                         ? QStringLiteral("heading")
+                                         : QStringLiteral("heading: ") + h.text);
                         break;  // heading weight counts at most once per token
                     }
                 }
