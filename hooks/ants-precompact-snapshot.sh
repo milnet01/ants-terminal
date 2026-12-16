@@ -13,7 +13,7 @@
 set -u
 
 # shellcheck source=hooks/_common.sh disable=SC1091
-. "$(dirname "$0")/_common.sh"
+case "$0" in */*) . "${0%/*}/_common.sh" ;; *) . ./_common.sh ;; esac   # ANTS-7380 — no fork
 
 ants_in_project_or_exit
 
@@ -46,12 +46,18 @@ tmp="$out.tmp"
 # each content element is read on its own, so a message holding a TodoWrite
 # block AND another block no longer emits a trailing `null` that `tail -n 1`
 # then wrote over a good snapshot.
-# Bounded by `tail -n 5000` so a runaway transcript can't make this
-# hook block compaction (caller's perceptible latency budget: 30 ms).
-last_todos="$(tail -n 5000 "$transcript" 2>/dev/null \
-    | jq -c '.message.content[]? | objects | .input.todos? // empty' \
-        2>/dev/null \
-    | tail -n 1)"
+# ANTS-7380 — bounded by bytes, so a transcript of long lines can't make
+# this hook block compaction (budget: 30 ms; 1 MiB measured 13 ms). Past
+# the bound the first line is cut, so it is dropped.
+max_bytes=1048576
+todos_of='.message.content[]? | objects | .input.todos? // empty'
+size="$(stat -c %s "$transcript" 2>/dev/null || echo 0)"
+if [ "${size:-0}" -gt "$max_bytes" ]; then
+    last_todos="$(tail -c "$max_bytes" "$transcript" 2>/dev/null | sed 1d \
+        | jq -c "$todos_of" 2>/dev/null | tail -n 1)"
+else
+    last_todos="$(jq -c "$todos_of" "$transcript" 2>/dev/null | tail -n 1)"
+fi
 
 [ -z "$last_todos" ] && exit 0
 

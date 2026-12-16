@@ -107764,7 +107764,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7380] **Skip per-call work in the hook gate and vetoes: no dirname forks, guard the awk and tr scans, one jq in the roadmap read veto, bound the snapshot read.**
+- ✅ [ANTS-7380] **Skip per-call work in the hook gate and vetoes: no dirname forks, guard the awk and tr scans, one jq in the roadmap read veto, bound the snapshot read.**
   Review type: Codebase.
   Area: hooks/ (_common.sh, bash-veto, read-roadmap-veto,
   precompact-snapshot); problem type: performance.
@@ -107792,6 +107792,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   large recorded transcript, before and after; strace -c fork counts. A
   test asserts a command without "git" starts no awk and a huge-line
   transcript finishes inside the budget.
+  Shipped 2026-12-16 (session 458). Timed over 50 runs each from src/ of this repo: the bash veto on a plain command 11.0 -> 6.1 ms, the read veto on another file 15.0 -> 5.4 ms.
+  - HP-3 done: _common.sh's directory walk uses ${dir%/*}; the five hooks that source it find their folder from ${0%/*} (./ for a bare name); the drift line uses ${f##*/} and ${drifted:0:100}.
+  - HP-4 and HP-5 done: the bash veto's segment scan (now one awk; the tr pipeline was already gone) runs only when the command names git or ROADMAP.md, which every check it feeds needs.
+  - HP-6 done: the read veto reads stdin with one jq, which returns no target for a read with an offset or limit.
+  - HB-10 + HP-8 done: the PreCompact snapshot reads the transcript's last 1 MiB (dropping the cut first line), or the whole file under that. On this session's 46 MB transcript the old 5,000-line tail was 10.9 MB and 93 ms; 1 MiB is 13 ms.
+  - Tests: four hook_pack assertions, three red before the change. The installed copies change only when tools/install-hooks.sh runs.
   **Layman:** Small guard scripts run before every command Claude issues and spend time on checks that rarely matter. Running those checks only when they can apply keeps each command snappy.
   Kind: perf.
   Source: full-review-2026-12-03.

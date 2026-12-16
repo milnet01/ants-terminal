@@ -273,6 +273,15 @@ ANTS-6156: the `session_id` passes `ants_validate_session_id` (INV-2), the
 same check the other hooks use. An id with an underscore is announced and
 keeps its state file; a 65-character id is treated as no id.
 
+## ANTS-7380 — the vetoes start one jq; the snapshot read is bounded by bytes
+
+With PATH shims logging each start, the bash veto on `make -j4` run from
+a project subfolder starts one `jq` and nothing else, and the read veto
+on a Read of `/etc/hosts` does the same. The PreCompact snapshot reads
+the transcript's last 1 MiB: a line jq cannot parse further back than
+that leaves the later todos in the snapshot, and a transcript under
+1 MiB keeps todos on its first line.
+
 ## Why shell, not C++
 
 The hooks are bash scripts; the install path is bash + jq; no

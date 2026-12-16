@@ -8,26 +8,19 @@
 set -u
 
 # shellcheck source=hooks/_common.sh disable=SC1091
-. "$(dirname "$0")/_common.sh"
+case "$0" in */*) . "${0%/*}/_common.sh" ;; *) . ./_common.sh ;; esac   # ANTS-7380 — no fork
 
 ants_in_project_or_exit
 
 command -v jq >/dev/null 2>&1 || exit 0
 
-# INV-7 — jq -r per field, never raw-regex. Buffer stdin once: each
-# `jq` consumes its FD, so three sequential reads would race.
-payload="$(cat 2>/dev/null || true)"
-[ -z "$payload" ] && exit 0
-target="$(printf '%s' "$payload" | jq -r '.tool_input.file_path // empty' 2>/dev/null)"
-offset="$(printf '%s' "$payload" | jq -r '.tool_input.offset // empty' 2>/dev/null)"
-limit="$(printf '%s' "$payload" | jq -r '.tool_input.limit // empty' 2>/dev/null)"
+# INV-7 — jq -r, never raw-regex. ANTS-7380 — one jq reads stdin: a read
+# with an offset or limit (spec § 1.3 escape path) yields no target, so
+# partial-slice reads are always allowed.
+target="$(jq -r 'if (.tool_input.offset // .tool_input.limit) != null then empty
+                 else .tool_input.file_path // empty end' 2>/dev/null)"
 
 [ -z "$target" ] && exit 0
-
-# Partial-slice reads always allowed (per spec § 1.3 escape path).
-if [ -n "$offset" ] || [ -n "$limit" ]; then
-    exit 0
-fi
 
 # Resolve target relative to project root. The Read tool is documented
 # to receive absolute paths, but we treat the bare filename as a hit

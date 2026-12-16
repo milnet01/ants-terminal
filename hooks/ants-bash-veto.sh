@@ -15,7 +15,7 @@
 set -u
 
 # shellcheck source=hooks/_common.sh disable=SC1091
-. "$(dirname "$0")/_common.sh"
+case "$0" in */*) . "${0%/*}/_common.sh" ;; *) . ./_common.sh ;; esac   # ANTS-7380 — no fork
 
 ants_in_project_or_exit
 
@@ -118,6 +118,10 @@ roadmap_cat=0
 # that is a plain word counts, so `$((1<<2))` opens no heredoc.
 git_diff_stat=0
 git_status_log=0
+# ANTS-7380 — every check below needs "git" or "ROADMAP.md" in a segment,
+# so a command naming neither skips the scan.
+_scan=""
+case "$cmd" in *git*|*ROADMAP.md*)
 _scan=$(printf '%s\n' "$cmd" | LC_ALL=C awk -v sq="'" '
 function heredoc(s,   strip, w) {
     strip = 0
@@ -152,7 +156,8 @@ function heredoc(s,   strip, w) {
     }
     if (esc || q != "") printf " "; else printf "\n"
     esc = 0
-}')
+}') ;;
+esac
 while IFS= read -r _seg; do
     _seg=${_seg#"${_seg%%[![:space:]]*}"}
     read -r -a _words <<<"$_seg" || :

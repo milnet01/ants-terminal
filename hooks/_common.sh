@@ -24,7 +24,7 @@ ants_in_project_or_exit() {
         # Cap ascent; prevents pathological symlink loops.
         hops=$((hops + 1))
         if [ "$hops" -gt 32 ]; then exit 0; fi
-        dir="$(dirname "$dir")"
+        dir="${dir%/*}"   # ANTS-7380 — no dirname fork per hop
     done
     exit 0
 }
@@ -344,7 +344,7 @@ ants_hook_drift_line() {
     local drifted="" f base
     for f in "$src"/*.sh; do
         [ -f "$f" ] || continue
-        base="$(basename "$f")"
+        base="${f##*/}"
         # cmp against a missing file is a difference, which is right: a hook
         # added to the pack and never installed is drift of the same kind.
         cmp -s "$f" "$dst/$base" && continue
@@ -355,5 +355,5 @@ ants_hook_drift_line() {
     # Trimmed: this shares the preamble's 500 B envelope (ANTS-1252 INV-3),
     # and the names matter less than the fact and the remedy.
     printf '[ants:hooks] stale vs repo: %s — run tools/install-hooks.sh\n' \
-        "$(printf '%s' "$drifted" | head -c 100)"
+        "${drifted:0:100}"
 }

@@ -10,7 +10,7 @@
 set -u
 
 # shellcheck source=hooks/_common.sh disable=SC1091
-. "$(dirname "$0")/_common.sh"
+case "$0" in */*) . "${0%/*}/_common.sh" ;; *) . ./_common.sh ;; esac   # ANTS-7380 — no fork
 
 ants_in_project_or_exit
 cd "$ANTS_PROJECT_ROOT" 2>/dev/null || exit 0

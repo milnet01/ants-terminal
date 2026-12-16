@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The hook pack's guard scripts start fewer programs per command (about 5 ms instead of 11-15 ms each), and the pre-compaction snapshot reads only the transcript's last 1 MiB.** (ANTS-7380)
+
 - **With debug logging on, threads writing to the debug log wait on each other about half as long.** (ANTS-7378)
 
 - **The Review Changes window no longer rebuilds its whole view on every refresh when there are new untracked files; it rebuilds only when one of them changed.** (ANTS-7377)

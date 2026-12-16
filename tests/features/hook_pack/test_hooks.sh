@@ -1501,6 +1501,65 @@ else
     skip "ANTS-7302 flock not installed"
 fi
 
+# ---------- ANTS-7380: per-call starts in the vetoes, bounded snapshot read ----------
+# Shims on PATH log each start of these programs, then run the real one.
+if command -v jq >/dev/null 2>&1; then
+    pf="$(mktemp -d -t ants-hook-7380.XXXXXX)"
+    mkdir -p "$pf/shim"
+    for prog in jq cat dirname basename awk tr head; do
+        real="$(command -v "$prog" 2>/dev/null)" || continue
+        printf '#!/bin/sh\necho %s >> "%s/starts"\nexec %s "$@"\n' \
+            "$prog" "$pf" "$real" > "$pf/shim/$prog"
+        chmod +x "$pf/shim/$prog"
+    done
+    starts_of() { sort "$pf/starts" 2>/dev/null | uniq -c | tr -s ' ' | tr '\n' ','; }
+    # A plain command run from a subfolder: one jq, and no dirname or awk.
+    rm -f "$pf/starts"
+    (cd "$REPO_ROOT/src" && printf '%s' '{"tool_input":{"command":"make -j4"}}' \
+        | PATH="$pf/shim:$PATH" HOME="$pf" timeout 5 bash "$HOOKS_DIR/ants-bash-veto.sh" >/dev/null 2>&1)
+    if [ "$(cat "$pf/starts" 2>/dev/null)" = "jq" ]; then
+        pass "ANTS-7380 a plain command starts one jq in the bash veto"
+    else
+        fail "ANTS-7380 the bash veto on a plain command started: $(starts_of)"
+    fi
+    # A Read of another file: one jq, and no cat or dirname.
+    rm -f "$pf/starts"
+    (cd "$REPO_ROOT/src" && printf '%s' '{"tool_input":{"file_path":"/etc/hosts"}}' \
+        | PATH="$pf/shim:$PATH" HOME="$pf" timeout 5 bash "$HOOKS_DIR/ants-read-roadmap-veto.sh" >/dev/null 2>&1)
+    if [ "$(cat "$pf/starts" 2>/dev/null)" = "jq" ]; then
+        pass "ANTS-7380 a Read of another file starts one jq in the read veto"
+    else
+        fail "ANTS-7380 the read veto on another file started: $(starts_of)"
+    fi
+    # The snapshot reads the transcript's last 1 MiB, not its last 5000
+    # lines: a line jq cannot parse further back is never read, so the
+    # todos after it are kept. A small transcript is read whole.
+    big="$(head -c 600000 /dev/zero | tr '\0' a)"
+    { printf '{\n'
+      for _ in 1 2 3; do printf '{"x":"%s"}\n' "$big"; done
+      printf '%s\n' '{"message":{"content":[{"type":"tool_use","name":"TodoWrite","input":{"todos":[{"content":"late"}]}}]}}'
+    } > "$pf/big.jsonl"
+    printf '%s\n%s\n' '{"message":{"content":[{"type":"tool_use","name":"TodoWrite","input":{"todos":[{"content":"first"}]}}]}}' \
+        '{"x":1}' > "$pf/small.jsonl"
+    for t in big small; do
+        (cd "$REPO_ROOT" && printf '{"session_id":"s7380%s","transcript_path":"%s"}' "$t" "$pf/$t.jsonl" \
+            | HOME="$pf" timeout 5 bash "$HOOKS_DIR/ants-precompact-snapshot.sh" >/dev/null 2>&1)
+    done
+    if jq -e '.todos[0].content == "late"' "$pf/.cache/ants-terminal/precompact_s7380big.json" >/dev/null 2>&1; then
+        pass "ANTS-7380 the snapshot reads only the transcript's last 1 MiB"
+    else
+        fail "ANTS-7380 a transcript with an unreadable old line gave no snapshot"
+    fi
+    if jq -e '.todos[0].content == "first"' "$pf/.cache/ants-terminal/precompact_s7380small.json" >/dev/null 2>&1; then
+        pass "ANTS-7380 a transcript under 1 MiB is read from its first line"
+    else
+        fail "ANTS-7380 a small transcript's first-line todos were lost"
+    fi
+    rm -rf "$pf"
+else
+    skip "ANTS-7380 (jq not available)"
+fi
+
 if [ "$failures" -gt 0 ]; then
     printf '\n%d assertion(s) failed.\n' "$failures" >&2
     exit "$failures"
