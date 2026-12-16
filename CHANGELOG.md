@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **With debug logging on, threads writing to the debug log wait on each other about half as long.** (ANTS-7378)
+
 - **The Review Changes window no longer rebuilds its whole view on every refresh when there are new untracked files; it rebuilds only when one of them changed.** (ANTS-7377)
 
 - **The changelog release check runs about 25 times faster on a long [Unreleased] section.** (ANTS-7376)

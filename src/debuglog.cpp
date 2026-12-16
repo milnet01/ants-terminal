@@ -209,12 +209,14 @@ void DebugLog::write(Category c, const QString &message) {
     // Still, guard against stray calls with no active bits.
     if (c != None && (active() & c) == 0) return;
 
-    std::lock_guard<std::mutex> lk(s_mutex);
+    // ANTS-7378 — the line is built and scrubbed before the lock, which
+    // then covers only the file work.
     const QByteArray line = QStringLiteral("[%1] %2  %3\n")
         .arg(QDateTime::currentDateTime().toString("yyyy-MM-ddTHH:mm:ss.zzz"))
         .arg(QString::asprintf("%-8s", nameFor(c)))
         .arg(escapeForLog(SecretRedact::scrub(message).text))
         .toUtf8();
+    std::lock_guard<std::mutex> lk(s_mutex);
 
     if (s_file.isOpen() && !fdStillAtPath(s_file.handle(), g_openPath)) {
         s_file.close();

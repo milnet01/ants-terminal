@@ -107695,7 +107695,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7378] **Take scrub and path checks out of the debug-log lock, and move recent_errors parsing off the GUI thread.**
+- ✅ [ANTS-7378] **Take scrub and path checks out of the debug-log lock, and move recent_errors parsing off the GUI thread.**
   Review type: Codebase.
   Area: debuglog, scrollbackerrors, buildcache, readlog; problem type:
   performance.
@@ -107717,6 +107717,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a timer on debug-log write latency under multi-thread
   load, GUI-thread time for recent_errors on a large scrollback, and peak
   RSS for read_log at the 4 MiB ceiling, each before and after.
+  Shipped 2026-12-16 (session 458). Measured with scratch harnesses on this machine.
+  - A-31-M1 done in part: DebugLog::write builds, scrubs and escapes the line before taking s_mutex. Per line, scrub is 3.6 us and the timestamp 2.8 us of a 12.5 us write, so the lock covers about half as long. Declined: checking the path every N writes; the fstat/stat pair is part of the remaining ~6 us, and it is what notices a moved or rotated log at once. Debug logging is off unless a category is turned on.
+  - A-31-M2 declined: ScrollbackErrors::parse takes 0.4 ms on the default 500 lines and 8 ms at the 10,000-line cap.
+  - A-31-L1 declined: build_status read takes 27 ms warm; the finding's own condition (seconds on a cold cache) was not shown, and dropping the page cache needs root.
+  - A-31-L2 declined: read_log's peak is about 5x max_bytes, about 20 MiB at the 4 MiB ceiling, held only for one call.
   **Layman:** Writing a log line or asking for recent errors can make the window wait. Moving the heavy work out of the way keeps the terminal smooth.
   Kind: perf.
   Source: full-review-2026-12-03.
