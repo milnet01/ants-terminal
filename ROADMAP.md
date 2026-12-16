@@ -71408,6 +71408,13 @@ minor tag (next: pre-0.8.0).
   (~/.claude/skeleton). Ants copies it with no model involved; the
   start-project skill keeps the judgement steps. Read the skeleton and
   start-project before building.
+  claude-config, 2026-12-16: the skeleton's entry point is
+  skeleton/files/ (in the plugin, <plugin>/skeleton/files/). Copy it,
+  then substitute {{PROJECT_NAME}}, {{ID_PREFIX}}, {{YEAR}} and, in the
+  plugin's LICENSE, {{COPYRIGHT_HOLDER}} (ask the user).
+  skeleton/README.md's table is the authority for the list. Then run
+  scripts/setup-hooks.sh inside a git repo and write .ants/project.json
+  with project_settings.
   **Layman:** Let the terminal do more of the setup work when starting a new project, so Claude spends fewer tokens doing it.
   Kind: implement.
   Source: user-2026-04-28.
@@ -142718,6 +142725,17 @@ contributors don't duplicate research.
   pack, off by default, with the token-cost warning and disclaimer
   before install. The claude-config session packages the material; Ants
   ships the install switch.
+  claude-config, 2026-12-16 (CFG-1001): built as a Claude Code plugin
+  "ants-workflow" in a local marketplace "ants-workflow", at
+  ~/.claude/dist/ants-workflow (rebuild: ~/.claude/tools/build-pack).
+  v1: six skills, standards and skeleton; no hooks, agents or push gate.
+  Switch on: claude plugin marketplace add <path>; claude plugin install
+  ants-workflow@ants-workflow --scope user. Off: claude plugin uninstall
+  ants-workflow@ants-workflow --scope user; claude plugin marketplace
+  remove ants-workflow; then delete
+  ~/.claude/plugins/cache/ants-workflow/ (left behind, about 2 MB). Cost
+  warning text: claude plugin details ants-workflow@ants-workflow.
+  Publishing waits for Ants' test, a licence and the user's OK.
   **Layman:** People who use Ants Terminal could choose to install the same way of working with Claude Code that this machine uses, with a clear warning about token costs.
   Kind: package.
   Source: user-question-2026-09-29.
