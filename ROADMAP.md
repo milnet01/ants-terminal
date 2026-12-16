@@ -107287,7 +107287,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7366] **Run debt-sweep detectors on one shared file listing and read, with parallel blame and one-pass log scans.**
+- ✅ [ANTS-7366] **Run debt-sweep detectors on one shared file listing and read, with parallel blame and one-pass log scans.**
   Review type: Codebase.
   Area: debt sweep engine (debtsweepengine.cpp); problem type:
   performance.
@@ -107306,6 +107306,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A timer or counter (git ls-files runs, file reads, blame
   wall time) around scanAll on this repo before and after; the findings
   list is unchanged.
+  Shipped 2026-12-16 (session 458). Measured with a scratch harness calling scanAll on this repo; the 648 findings hash the same before and after.
+  - A-22-M6 done: blames run four files at a time; the stale-TODO pass went from about 1.3 s to 1.0 s.
+  - A-22-M7 done for the reads: one scanAll now reads each file once. The 25 MB of tracked C++ is about 50 MB as text, over FileContentCache's 32 MiB budget, so every detector had re-read every file from disk. Bodies are held for the scan only, up to 128 MiB. The shared listing is declined: git ls-files takes 3 ms, 8 runs per scan.
+  - A-22-L3 done: one pass collects the log's whole IDs into a set; ANTS-6646's whole-id test still passes.
+  - A-22-L2 declined: about 255 markers; the per-marker regexes cost about 20 ms over a plain read.
+  Whole scanAll: 3.8 s → 2.1 s; peak RSS 148 → 150 MB.
   **Layman:** The tidy-up scanner lists and reads every file five times and runs its slow checks one after another. Sharing the work makes scans faster.
   Kind: perf.
   Source: full-review-2026-12-03.

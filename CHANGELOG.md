@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The debt sweep runs several git blames at once and reads each source file once per scan, so a full sweep of this repository takes about 2 s instead of 4 s, with the same findings.** (ANTS-7366)
+
 - **cold_eyes_brief treats ROADMAP.md and CHANGELOG.md as logs to search in the contracts lane too, so that brief is a few KB instead of hundreds, and indie-review lane briefs pick their ROADMAP lines faster.** (ANTS-7365)
 
 - **docs_index topic searches no longer repeat each match's title and path in its evidence, so replies are up to about half the size.** (ANTS-7363)

@@ -661,11 +661,11 @@ Format: markdown. ≤ 500 words.
 | `detectAddedTodos` | One `git diff` invocation (~1 MiB cap), linear parse. | Sub-second on Ants-shape repos. |
 | `detectOrphanQUnused` | `git ls-files` + per-file regex pass. | O(N · M) where N = file count, M = avg markers/file (~0-3). For Ants Terminal: ~150 files × <1 marker each = ms-scale. |
 | `detectMissingInvariantTests` | Walks `tests/features/*/spec.md` (~150 specs); per-spec test-file concat + grep. | Sub-second on the whole Ants Terminal corpus. |
-| `detectRoadmapShippedWithoutCommit` | One `git diff --unified=0 ROADMAP.md` over the window + one `git log` invocation (~4 MiB cap); per-ID substring search. | O(I · L) where I = in-window ✅ flips (usually ≤10), L = log size (~30 KiB). Sub-second. |
+| `detectRoadmapShippedWithoutCommit` | One `git diff --unified=0 ROADMAP.md` over the window + one `git log` invocation (~4 MiB cap); one pass collects the log's whole IDs. | O(I + L) where I = in-window ✅ flips (usually ≤10), L = log size (~30 KiB). Sub-second. |
 | `detectChangelogStaleBullets` | One CHANGELOG read (~50 KiB) + one `git diff` invocation. | Sub-second. |
 | `runPackagingDrift` | One shell invocation (~30 s timeout, but actual ~ms). | Bounded by the script's runtime. |
-| `detectStaleTodos` | One `git blame --line-porcelain` per TODO marker found. | The priciest detector, and the only one whose cost is per-FINDING rather than per-file: a tree with many markers pays one process launch each. `staleTodoMaxAgeDays <= 0` disables it. |
-| Other ANTS-1358 detectors (duplicate includes, obsolete QString idioms, dead branch after return, dead suppressions) | Per-file regex pass over the source blob already built. | No new process launches; same order as `detectOrphanQUnused`. |
+| `detectStaleTodos` | One `git blame --line-porcelain` per file holding a TODO marker, four files at a time. | The priciest detector, and the only one that launches a process per file: a tree with many marked files pays one launch each. `staleTodoMaxAgeDays <= 0` disables it. |
+| Other ANTS-1358 detectors (duplicate includes, obsolete QString idioms, dead branch after return, dead suppressions) | Per-file regex pass. Within one `scanAll` each file is read once, not once per detector. | No new process launches; same order as `detectOrphanQUnused`. |
 | `detectDepPinMismatch` | Manifest reads, no network. | Sub-second. |
 | `applyMechanicalFix` | One file read + write per call. | Atomic via QSaveFile. |
 | `templateDebtSweepFoldInBlock` / `triagePrompt` | Pure string concatenation. | Sub-ms. |

@@ -24,6 +24,11 @@
 #include <QSet>
 #include <QStringList>
 
+#include <atomic>
+#include <system_error>
+#include <thread>
+#include <vector>
+
 namespace DebtSweepEngine {
 
 namespace {
@@ -60,9 +65,31 @@ const QRegularExpression &todoMarkerRe() {
 // diff that wants a different tool.
 constexpr int kMaxDiffPaths = 500;
 
+// ANTS-7366 — the bodies one scanAll has read. Five detectors read the same
+// tracked sources, which outgrow FileContentCache's budget, so through the
+// cache alone each detector read every file from disk again. Set by scanAll
+// for its run; null outside it (a detector called directly). Past
+// kScanBodiesBudget a body is served but not held.
+struct ScanBodies {
+    QHash<QString, QString> byPath;
+    qint64                  bytes = 0;   // UTF-16 bytes held
+};
+thread_local ScanBodies *tScanBodies = nullptr;
+constexpr qint64 kScanBodiesBudget = qint64(128) * 1024 * 1024;
+
 // ANTS-5056 — the review engines' shared cache, locked and byte-bounded.
 QString slurpUtf8(const QString &absPath) {
-    return FileContentCache::slurpUtf8(absPath);
+    if (!tScanBodies) return FileContentCache::slurpUtf8(absPath);
+    if (const auto it = tScanBodies->byPath.constFind(absPath);
+        it != tScanBodies->byPath.constEnd())
+        return *it;
+    QString body = FileContentCache::slurpUtf8(absPath);
+    const qint64 bytes = body.size() * qint64(sizeof(QChar));
+    if (tScanBodies->bytes + bytes <= kScanBodiesBudget) {
+        tScanBodies->byPath.insert(absPath, body);   // shares the cache's copy
+        tScanBodies->bytes += bytes;
+    }
+    return body;
 }
 
 // ANTS-5101 — where runGit records a git that did not finish, so scanAll can
@@ -388,6 +415,45 @@ QHash<int, qint64> blameCommitterTimes(const QString &projectPath,
     return times;
 }
 
+// A file holding TODO markers, and their blame times once blamed.
+struct MarkedFile {
+    QString             rel;
+    QStringList         lines;
+    QList<int>          hitLines;
+    QHash<int, qint64>  times;
+};
+
+// ANTS-7366 — blames kBlameThreads files at once: each blame is a git process
+// that mostly waits, and serial blames were most of the scan. tGitFailures is
+// per thread, so each file's failures are kept apart and then added to the
+// caller's list in file order, as a serial run would have added them.
+void blameEach(const QString &projectPath, std::vector<MarkedFile> &files) {
+    constexpr unsigned kBlameThreads = 4;
+    std::vector<QStringList> failures(files.size());
+    std::atomic<size_t> next{0};
+    const auto blameRest = [&]() {
+        for (size_t i; (i = next++) < files.size();) {
+            tGitFailures = &failures[i];
+            files[i].times = blameCommitterTimes(projectPath, files[i].rel,
+                                                 files[i].hitLines);
+        }
+    };
+    QStringList *const callerFailures = tGitFailures;
+    std::vector<std::thread> workers;
+    for (unsigned t = 1; t < kBlameThreads && t < files.size(); ++t) {
+        try {
+            workers.emplace_back(blameRest);
+        } catch (const std::system_error &) {
+            break;   // no thread to be had: this thread blames the rest
+        }
+    }
+    blameRest();
+    for (std::thread &w : workers) w.join();
+    tGitFailures = callerFailures;
+    if (callerFailures)
+        for (const QStringList &f : failures) *callerFailures << f;
+}
+
 }  // anonymous
 
 QList<Finding> detectStaleTodos(
@@ -400,24 +466,28 @@ QList<Finding> detectStaleTodos(
     const qint64 thresholdSec =
         static_cast<qint64>(opt.staleTodoMaxAgeDays) * 86400;
 
-    QList<Finding> out;
+    std::vector<MarkedFile> marked;
     for (const QString &rel : files) {
         const QString body = slurpUtf8(projectPath + QChar('/') + rel);
         if (body.isEmpty()) continue;
-        const QStringList lines = body.split('\n');
-        QList<int> hitLines;
-        for (int i = 0; i < lines.size(); ++i) {
-            if (todoMarkerRe().match(lines.at(i)).hasMatch())
-                hitLines << (i + 1);
+        MarkedFile m{rel, body.split('\n'), {}, {}};
+        for (int i = 0; i < m.lines.size(); ++i) {
+            if (todoMarkerRe().match(m.lines.at(i)).hasMatch())
+                m.hitLines << (i + 1);
         }
-        if (hitLines.isEmpty()) continue;
+        if (!m.hitLines.isEmpty()) marked.push_back(std::move(m));
+    }
 
-        const QHash<int, qint64> times =
-            blameCommitterTimes(projectPath, rel, hitLines);
-        if (times.isEmpty()) continue;  // non-git / blame failure → skip file
-        for (int ln : std::as_const(hitLines)) {
-            const auto it = times.constFind(ln);
-            if (it == times.constEnd()) continue;
+    blameEach(projectPath, marked);
+
+    QList<Finding> out;
+    for (const MarkedFile &m : marked) {
+        if (m.times.isEmpty()) continue;  // non-git / blame failure → skip file
+        const QString &rel = m.rel;
+        const QStringList &lines = m.lines;
+        for (int ln : std::as_const(m.hitLines)) {
+            const auto it = m.times.constFind(ln);
+            if (it == m.times.constEnd()) continue;
             const qint64 ageSec = nowSec - it.value();
             if (ageSec < thresholdSec) continue;
             Finding fnd;
@@ -847,13 +917,17 @@ QList<Finding> detectRoadmapShippedWithoutCommit(
         kGitLogCap);
     if (log.isEmpty()) return {};  // not a git checkout
 
+    // ANTS-6646 — whole id only: a substring test let an ANTS-1250 subject
+    // count as mentioning ANTS-125. ANTS-7366 — one pass over the log
+    // collects every whole id, instead of one regex pass per in-window id.
+    static const QRegularExpression kLogIdRe(QStringLiteral("\\bANTS-\\d+\\b"));
+    QSet<QString> logIds;
+    for (auto it = kLogIdRe.globalMatch(log); it.hasNext();)
+        logIds.insert(it.next().captured(0));
+
     QList<Finding> out;
     for (const auto &p : std::as_const(ids)) {
-        // ANTS-6646 — whole id only: a substring test let an ANTS-1250
-        // subject count as mentioning ANTS-125.
-        const QRegularExpression idRe(QStringLiteral("\\b%1\\b")
-                                          .arg(QRegularExpression::escape(p.first)));
-        if (idRe.match(log).hasMatch()) continue;
+        if (logIds.contains(p.first)) continue;
         Finding fnd;
         fnd.category    = QStringLiteral("doc_drift");
         fnd.detectorId  = QStringLiteral("shipped_without_commit");
@@ -1255,6 +1329,8 @@ QList<Finding> scanAll(
     using Detector = QList<Finding> (*)(const QString &, const ScanOptions &);
     QStringList failedCategories;
     QHash<QString, QStringList> failuresByCategory;
+    ScanBodies bodies;
+    tScanBodies = &bodies;
     const auto run = [&](const char *category, Detector fn) {
         QStringList failures;
         tGitFailures = &failures;
@@ -1288,6 +1364,7 @@ QList<Finding> scanAll(
         run("packaging_drift", runPackagingDrift);
         run("packaging_drift", detectDepPinMismatch);
     }
+    tScanBodies = nullptr;
     for (const QString &cat : std::as_const(failedCategories)) {
         QStringList why = failuresByCategory.value(cat);
         why.removeDuplicates();
