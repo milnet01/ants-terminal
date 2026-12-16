@@ -106781,7 +106781,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 🚫 [ANTS-7354] **Stop session_orient re-parsing feedback files and resending fixed prose and lane digests every call.**
+- 📋 [ANTS-7354] **Stop session_orient re-parsing feedback files and resending fixed prose and lane digests every call.**
   Review type: Codebase.
   Area: remotecontrol_state.cpp (session_orient, invariant_check reply);
   problem type: performance and reply size.
@@ -106827,6 +106827,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
     every reply by design (spec INV-16, ANTS-4645): a confident non-zero
     answer read as the whole contract is the harm they prevent.
   Reopen if the user wants lane_files opt-in for the token saving.
+  User decision 2026-12-16 (session 458): make lane_files opt-in on
+  session_orient; it is left out unless a caller asks for it. The fixed
+  stale_check_hint goes only with server_build_stale.
   **Layman:** Each session start repeats work and sends text the caller already knows. Trimming it makes the call quicker and cheaper in tokens.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -108082,7 +108085,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7391] **Measure the VACUUM INTO backup before every migrate and the migrate busy-timeout risk, then decide on a project-scoped undo.**
+- 🚫 [ANTS-7391] **Measure the VACUUM INTO backup before every migrate and the migrate busy-timeout risk, then decide on a project-scoped undo.**
   Review type: Codebase.
   Area: roadmap migrate (src/roadmapmigrateverb.cpp, src/roadmapstore.h);
   problem type: performance.
@@ -108100,6 +108103,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Considered review 2026-12-16 (user asked): moved to planned — the
   timed migrate runs now; the project-scoped undo stays the user's call
   after it.
+  Dropped 2026-12-16 (session 458) on measurement and user decision. A
+  migrate of this repo (5,595 items) into a .backup copy of the 182 MB
+  store takes 1.52-1.57 s without the backup and 2.97-2.98 s with it;
+  first import 2.33 s. User decision 2026-12-16: keep the whole-store
+  snapshot (simplest, safest undo; imports are rare). I-1: a whole
+  migrate is under 3 s, inside the 5 s busy timeout another writer
+  waits; no bench added.
   **Layman:** Every real migration first copies the whole shared roadmap database as a backup. This item measures how much time that costs before deciding whether to change it.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -108575,6 +108585,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
 
 - 💭 [ANTS-7960] **Replace the per-write store content digest with a cheaper store-changed witness.**
   Measured 2026-12-16 (ANTS-7390) on a copy of the store: contentDigest hashes about 10 MB for this project and takes 75 ms (after the forward-only change). A roadmap_log write runs it twice (step 0 and the publish stamp), about 150 ms of a 700 ms annotate. A per-project revision counter bumped by every write would make the check near-free. But it needs a new column or table, and a kSchemaVersion bump locks every older build out of every project, so this needs the user's yes first. Ask first whether the value can be derived instead.
+  User decision 2026-12-16 (session 458): leave this as an idea; bundle
+  it with the next schema change made for another reason.
   **Layman:** Each roadmap change spends about a fifth of its time checking whether the database changed. A cheaper check needs a database format change, which older versions could not read, so it waits for a decision.
   Kind: perf.
   Source: session-458.
