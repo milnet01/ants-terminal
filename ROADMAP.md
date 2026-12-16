@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7953 -->
+<!-- ants-roadmap-id-high-water: ANTS=7954 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -107505,7 +107505,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7372] **Make spill previews decode only the needed bytes and send the long advice once per tool.**
+- ✅ [ANTS-7372] **Make spill previews decode only the needed bytes and send the long advice once per tool.**
   Review type: Codebase.
   Area: mcpspill.cpp; problem type: performance and reply size.
   Findings:
@@ -107530,6 +107530,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a timer and spill reply byte size on a many-row reply
   before and after; time and bytes drop. M4 changes a spec (ANTS-2094) so
   update it with the code.
+  Shipped 2026-12-16 (session 458). Spec ANTS-2094 § 2.3, § 2.3.1, INV-16, INV-17.
+  - A-25-M4 done: beside at least one head_rows row, head is a 256-byte prefix. duplicate_blocks spill 9,121 → 7,208 B, workspace_search 6,150 → 4,029 B (first call).
+  - A-25-M5 done: under the hint latch (default on) the long spill hint and rows_preview_hint go once per tool, marked taught only after the spill is written; repeats: duplicate_blocks 6,346 B.
+  - A-25-M3 done: rows are serialised on first use and a preview decodes at most 4 × its character budget; identical envelope, 64 → 58 ms on a 900 KB, 2,000-row body (parse and write dominate).
+  - A-25-L1 declined: no measurement of pages per handle; a cache is its own design.
   **Layman:** Large replies saved to a spill file decode whole rows just to show a few characters, and repeat long advice. Trimming both saves time and tokens.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -108376,6 +108381,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   replies are unchanged before and after.
   **Layman:** Three places run work on several threads with nearly the same code; one shared piece would make them easier to read and fix.
   Kind: refactor.
+  Source: session-458-2026-12-16.
+
+- 📋 [ANTS-7954] **Bring spec ANTS-2094 up to the spec standard: stale line citations, a Reload section, a Layman line.**
+  check-doc.py on 2026-12-16 reports four line citations past the end of
+  their files (claudeintegration.cpp:8884-8886 twice, mainwindow.cpp:4719
+  and 4886-4888); spec_lint reports no "## Reload" section and no Layman
+  line in the header. Replace the line citations with symbol names, add
+  the two missing parts.
+  How to prove: check-doc.py reports no lineref finding and spec_lint is
+  clean on the spec.
+  **Layman:** The design document for saving large replies to disk points at old line numbers and lacks two standard parts.
+  Kind: doc-fix.
   Source: session-458-2026-12-16.
 
 ### Tidy-up and duplicate code (2026-12-03 review)

@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Smaller spilled replies: when whole rows are shown, the text preview is a short sample; the long advice on narrowing and paging comes once per tool, then only the read_spill pointer (about 20-35% fewer bytes per spilled reply).** (ANTS-7372)
+
 - **find_sources answers about twice as fast by reading candidate files on four threads; codebase_index lane queries, apply_edits range replacements and paged lists with an offset do less repeated work on large projects.** (ANTS-7370)
 
 - **Faster symbol lookups: find_definition, find_caller and doc_symbols read the line-by-line scan only for files that contain the name, and build each language's patterns only when needed (a lookup for a rare name drops from about 4 s to under 0.3 s on this repository).** (ANTS-7369)

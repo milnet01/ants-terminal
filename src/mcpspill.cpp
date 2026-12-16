@@ -345,6 +345,17 @@ QString spillHint(const QString &toolName, const QString &handle,
         .arg(handle, domKey, toolName);
 }
 
+// ANTS-7372 — spillHint's default advice once the tool has had it: the read
+// path alone, which still names read_spill (INV-2).
+QString shortSpillHint(const QString &handle, const QString &domKey) {
+    if (domKey.isEmpty())
+        return QStringLiteral("Spilled: read_spill {handle:\"%1\"} pages it "
+                              "(offset/max_bytes).").arg(handle);
+    return QStringLiteral("Spilled: read_spill {handle:\"%1\"} pages it by rows "
+                          "over \"%2\" (row_offset/row_count) or by bytes "
+                          "(offset/max_bytes).").arg(handle, domKey);
+}
+
 // ANTS-3538 — `head_rows`: the first complete rows of the dominant array that
 // fit. S0 is the envelope with the preview fields at their WIDEST
 // (head_rows_truncated:false, 5 B) and an empty head_rows, so the finished
@@ -389,8 +400,10 @@ int addHeadRows(QJsonObject &o, const QJsonArray &fullArr, const QString &domKey
 // characters), and a shape that covers every row only with no heads at all is
 // omitted, with a hint, because a list of row lengths says no more than
 // `row_count` + `bytes` (ANTS-4519).
+// `previewHintTaught`: this tool was already sent rows_preview_hint
+// (ANTS-7372), so it is left out.
 void addRowsPreview(QJsonObject &o, const QJsonArray &fullArr, const QString &domKey,
-                    qint64 total) {
+                    qint64 total, bool previewHintTaught) {
     const qint64 usedSoFar = QJsonDocument(o).toJson(QJsonDocument::Compact).size();
     const qint64 shapeBudget =
         qMin<qint64>(offloadHeadBytes() * 2, total - usedSoFar - 1);
@@ -401,34 +414,39 @@ void addRowsPreview(QJsonObject &o, const QJsonArray &fullArr, const QString &do
     // bytes long. Each entry is the row's own compact JSON: QJsonDocument
     // serialises only an object or array, so the row is wrapped as {"v":row}
     // and the wrapper's 5 leading and 1 trailing bytes are cut off here.
+    // ANTS-7372 — serialised on first use: a rung stops at the budget, so
+    // the rows past the furthest rung's last are never serialised.
     QList<QByteArray> elBytesByRow;
-    if (shapeBudget > 0) {
+    const auto rowBytes = [&](int i) -> const QByteArray & {
         constexpr int kWrapHead = 5;   // {"v":
         constexpr int kWrapTail = 1;   // }
-        elBytesByRow.reserve(fullArr.size());
-        for (int i = 0; i < fullArr.size(); ++i) {
+        while (elBytesByRow.size() <= i) {
             const QByteArray wrapped = QJsonDocument(QJsonObject{
-                {QStringLiteral("v"), fullArr.at(i)}})
+                {QStringLiteral("v"), fullArr.at(elBytesByRow.size())}})
                 .toJson(QJsonDocument::Compact);
             elBytesByRow.append(wrapped.mid(
                 kWrapHead, wrapped.size() - kWrapHead - kWrapTail));
         }
-    }
+        return elBytesByRow.at(i);
+    };
     // `headChars` 0 means no head; that rung only decides the omission.
     const auto buildShape = [&](int headChars) {
         QJsonArray acc;
         if (shapeBudget <= 0) return acc;
         qint64 contentLen = 0;   // the array's length minus "[]"
         for (int i = 0; i < fullArr.size(); ++i) {
-            const QByteArray &elBytes = elBytesByRow.at(i);
+            const QByteArray &elBytes = rowBytes(i);
             QJsonObject r;
             r[QStringLiteral("index")] = i;
             r[QStringLiteral("bytes")] = static_cast<int>(elBytes.size());
             if (headChars > 0) {
+                // ANTS-7372 — a UTF-8 character is at most 4 bytes, so the
+                // first 4 * headChars bytes hold more than headChars UTF-16
+                // units whenever the row is longer than that.
                 QString firstChars =
                     fullArr.at(i).isString()
                         ? fullArr.at(i).toString()
-                        : QString::fromUtf8(elBytes);
+                        : QString::fromUtf8(Utf8Cut::prefix(elBytes, 4 * headChars));
                 if (firstChars.size() > headChars) {
                     firstChars.truncate(headChars);
                     firstChars += QChar(0x2026);
@@ -469,7 +487,8 @@ void addRowsPreview(QJsonObject &o, const QJsonArray &fullArr, const QString &do
     }
     if (headsDropped) {
         o[QStringLiteral("rows_preview_omitted")] = true;
-        o[QStringLiteral("rows_preview_hint")] = QStringLiteral(
+        if (!previewHintTaught)
+            o[QStringLiteral("rows_preview_hint")] = QStringLiteral(
             "no per-row preview: the row bodies do not fit and "
             "neither do per-row text samples, and a bare list "
             "of row LENGTHS says no more than `row_count` + "
@@ -483,7 +502,8 @@ void addRowsPreview(QJsonObject &o, const QJsonArray &fullArr, const QString &do
         // is shorter than usual.
         if (headChars < kHeadLadder[0])
             o[QStringLiteral("rows_preview_head_chars")] = headChars;
-        o[QStringLiteral("rows_preview_hint")] = QStringLiteral(
+        if (!previewHintTaught)
+            o[QStringLiteral("rows_preview_hint")] = QStringLiteral(
             "one SHAPE row per row — {index, bytes, head} — "
             "because the row BODIES do not all fit. Use "
             "`bytes` to pick which rows to fetch with "
@@ -559,12 +579,23 @@ QString offloadBody(const QString &toolName, const QString &body,
             preserveTopLevelFields(o, root, domKey);
         }
     }
-    o[QStringLiteral("hint")] =
-        spillHint(toolName, handle, domCount > 0 ? domKey : QString(), applied);
+    // ANTS-7372 — with the hint latch on (claude.mcp_hint_latch), a tool that
+    // has had the long default advice gets the read path only. It is marked
+    // taught once the spill is written, below, so a declined spill teaches
+    // nothing.
+    const QString hintKey = domCount > 0 ? domKey : QString();
+    const bool spillHintTaught =
+        applied.isEmpty() && hintTaught(toolName, QStringLiteral("spill_hint"));
+    bool longHintSent = applied.isEmpty() && !spillHintTaught;
+    const bool previewHintTaught = hintTaught(toolName, QStringLiteral("rows_preview_hint"));
+    o[QStringLiteral("hint")] = spillHintTaught
+        ? shortSpillHint(handle, hintKey)
+        : spillHint(toolName, handle, hintKey, applied);
     // ANTS-7919 — an export is every item by design, so "ask for less"
     // defeats it. Name the routes that read it whole.
     if (args.value(QStringLiteral("mode")).toString() == QLatin1String("export")) {
         o[QStringLiteral("spill_path")] = spillPath(handle);
+        longHintSent = false;
         o[QStringLiteral("hint")] = QStringLiteral(
             "Large result spilled. mode:\"export\" is every item by design, "
             "so do not narrow it: read the file at spill_path whole with a "
@@ -578,8 +609,15 @@ QString offloadBody(const QString &toolName, const QString &body,
     if (domCount > 0) {
         o[QStringLiteral("row_count")] = domCount;
         const QJsonArray fullArr = root.value(domKey).toArray();
-        if (addHeadRows(o, fullArr, domKey, total) < domCount)
-            addRowsPreview(o, fullArr, domKey, total);
+        const int shown = addHeadRows(o, fullArr, domKey, total);
+        // ANTS-7372 — whole rows are shown, so the byte head need only show
+        // how the body starts; at full length it repeats them, escaped.
+        constexpr int kHeadBesideRowsBytes = 256;
+        if (shown > 0)
+            o[QStringLiteral("head")] = QString::fromUtf8(Utf8Cut::prefix(
+                utf8, qMin(kHeadBesideRowsBytes, offloadHeadBytes())));
+        if (shown < domCount)
+            addRowsPreview(o, fullArr, domKey, total, previewHintTaught);
     }
     // INV-9 (ANTS-3540) — the offload must be a strict net saving. The base
     // head+pointer envelope's fixed overhead (handle + hint + keys: a few hundred bytes)
@@ -609,6 +647,9 @@ QString offloadBody(const QString &toolName, const QString &body,
     // the call fails open (INV-11) rather than leaving it readable.
     if (!setOwnerOnlyPerms(path)) { QFile::remove(path); return body; }
     evict(handle);
+    if (longHintSent) claimHint(toolName, QStringLiteral("spill_hint"));
+    if (o.contains(QStringLiteral("rows_preview_hint")))
+        claimHint(toolName, QStringLiteral("rows_preview_hint"));
     return QString::fromUtf8(envelope);
 }
 

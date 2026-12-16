@@ -170,6 +170,17 @@ envelope:
   in it), e.g. for an offloaded `workspace_search`:
   `"head": "{\"matches\":[{\"file\":\"src/claudeintegration.cpp\",\"line\":8872,\"text\":\"…"` —
   a truncated, still-valid-UTF-8 fragment, not parseable JSON on its own.
+- When `head_rows` (§ 2.3.1) carries at least one row, `head` is the first
+  256 bytes instead (ANTS-7372). The rows are already there whole, and a
+  full-length `head` repeats them as an escaped string. It is still a
+  strict prefix, cut on a character boundary.
+- `hint` names `read_spill`. Its default advice (re-ask with `fields`,
+  then narrow, then page) is long. While the hint latch is on
+  (`claude.mcp_hint_latch`, ANTS-3550), a tool's first spill carries it and
+  later spills of that tool carry only the read path. `rows_preview_hint`
+  (§ 2.3.1) is sent once per tool the same way. A tool is marked taught only
+  once its spill is written, so a body returned whole teaches nothing
+  (ANTS-7372).
 - No `line_count`: eligible bodies are compact JSON envelopes
   (`wrapMcpData` / `responseText` emit single-line compact JSON, so a
   line count is ~always 1 and misleading). The re-read pages by **byte
@@ -196,12 +207,13 @@ JSON**, so a caller that needed only the first few rows or the total count
 still pays a full `read_spill` round-trip. To let those callers answer
 from the envelope, `offloadBody` **additionally** emits a structured
 preview when the raw body is a JSON object carrying a dominant array
-field. This is **purely additive** — the pre-3538 fields (`head`,
+field. This is **additive** apart from `head` — the pre-3538 fields (`head`,
 `head_truncated`, `ok`, `offloaded`, `handle`, `bytes`, `hint`) are emitted
-unchanged (INV-2 holds) and the four structured fields are appended beside
-them; a caller that ignores the new fields reads the pre-3538 fields
-exactly as before. (When the preview *is* present the whole envelope is
-larger than pre-3538 — each pre-3538 field's key/value bytes are unchanged,
+(INV-2 holds; `head` is shortened beside `head_rows`, § 2.3) and the four
+structured fields are appended beside them; a caller that ignores the new
+fields reads the pre-3538 fields as before. (When the preview *is* present
+the whole envelope is larger than pre-3538 — each other pre-3538 field's
+key/value bytes are unchanged,
 though their *positions* in the serialized string may shift as the new keys
 interleave under `QJsonObject` key-sorting; the whole envelope is
 byte-identical to pre-3538 only in the omission cases below.)
@@ -931,6 +943,18 @@ provides.
   the envelope. Assert a body member named `handle` does not overwrite the
   spill handle. Assert a body over `kStructuredParseMaxBytes` preserves
   nothing and emits no `preserved_omitted` (no parse, § 2.3.2).
+- **INV-16** (ANTS-7372) — When `head_rows` carries at least one row, `head`
+  is a strict character-boundary prefix of at most 256 bytes.
+  *Test:* `Ants7372HeadIsShortBesideHeadRows` spills 2,000 rows and checks
+  `head` against the body's start and the 256-byte bound.
+  *Breaks when:* `head` stays `offloadHeadBytes()` long beside rows.
+- **INV-17** (ANTS-7372) — While the hint latch is on, a tool's second
+  written spill carries a `hint` naming `read_spill` and its handle,
+  under half the length of the first, and no `rows_preview_hint`; another
+  tool's first spill still carries the long forms.
+  *Test:* `Ants7372LongSpillAdviceOncePerTool`.
+  *Breaks when:* the long advice repeats, or the latch is claimed for a tool
+  that was never sent it.
 
 ## 4. RAM / build cost
 
@@ -988,7 +1012,7 @@ provides.
 ## 6. Tests
 
 Feature test: `tests/features/mcp_result_offload/`. One `test_*.cpp` in
-the bundle carries a dedicated case per invariant (INV-1..INV-15) — the
+the bundle carries a dedicated case per invariant (INV-1..INV-17) — the
 spill/offload INVs (1–4, 7–9, 11–13, 15) assert against `mcp::offloadBody` /
 `mcpspill` directly; the `read_spill` INVs 5–6 call `mcp::readSpill`
 directly, INV-14 (ANTS-3545) calls `mcp::readSpillRows` directly (row

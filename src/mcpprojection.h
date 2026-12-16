@@ -142,6 +142,11 @@ QString appendReadHints(const QString &toolName, const QJsonObject &args,
 void setHintLatchEnabled(bool enabled);
 bool hintLatchEnabled();
 void resetHintLatch();
+// Test-and-set: true the first time (tool, field) is seen while the latch is
+// on, marking it taught; false on every repeat. Latch off: always true.
+bool claimHint(const QString &tool, const QString &field);
+// True when the latch is on and (tool, field) is already taught; marks nothing.
+bool hintTaught(const QString &tool, const QString &field);
 
 // ANTS-2091 — compact-envelope transform. Recursively drops dead-weight
 // fields the model never reads (JSON null, false, empty string, empty

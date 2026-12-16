@@ -521,8 +521,11 @@ TEST_F(McpResultOffload, Ants5104PreviewLadderIsLinearPerRung) {
     ASSERT_FALSE(src.isEmpty());
     EXPECT_FALSE(src.contains(QStringLiteral("QJsonArray probeShape = acc;")))
         << "the ladder copies and re-serialises the whole preview for each row";
-    EXPECT_TRUE(src.contains(QStringLiteral("const QByteArray &elBytes = elBytesByRow.at(i);")))
+    // ANTS-7372 — built on first use into elBytesByRow, and read back from it.
+    EXPECT_TRUE(src.contains(QStringLiteral("const QByteArray &elBytes = rowBytes(i);")))
         << "each row's JSON must be built once, not once per rung";
+    EXPECT_TRUE(src.contains(QStringLiteral("return elBytesByRow.at(i);")))
+        << "rowBytes must return the cached row";
 }
 
 // INV-11 — fail-open, behavioural: when the spill dir can't be created (its
@@ -1493,4 +1496,64 @@ TEST_F(McpResultOffload, Ants7919ExportNamesTheWholeReadRoutes) {
         mcp::offloadBody(QStringLiteral("roadmap_query"), body, QJsonObject{})
             .toUtf8()).object();
     EXPECT_FALSE(other.contains(QStringLiteral("spill_path")));
+}
+
+namespace {
+// 2,000 rows of ~420 bytes: head_rows shows the first few, rows_preview the rest.
+QString manyRowBody(QChar fill) {
+    QJsonArray rows;
+    for (int i = 0; i < 2000; ++i) {
+        QJsonObject r;
+        r[QStringLiteral("file")] = QStringLiteral("src/f_%1.cpp").arg(i);
+        r[QStringLiteral("text")] = QString(400, fill);
+        rows.append(r);
+    }
+    QJsonObject body;
+    body[QStringLiteral("matches")] = rows;
+    return QString::fromUtf8(QJsonDocument(body).toJson(QJsonDocument::Compact));
+}
+}  // namespace
+
+// ANTS-7372 — beside complete head_rows, `head` is a short prefix: at full
+// length it repeats the same rows as an escaped string.
+TEST_F(McpResultOffload, Ants7372HeadIsShortBesideHeadRows) {
+    const QString body = manyRowBody(QLatin1Char('a'));
+    const QJsonObject o = QJsonDocument::fromJson(
+        mcp::offloadBody(QStringLiteral("workspace_search"), body).toUtf8()).object();
+    ASSERT_TRUE(o.value(QStringLiteral("offloaded")).toBool());
+    ASSERT_FALSE(o.value(QStringLiteral("head_rows")).toArray().isEmpty());
+    const QByteArray head = o.value(QStringLiteral("head")).toString().toUtf8();
+    EXPECT_LE(head.size(), 256);
+    EXPECT_FALSE(head.isEmpty());
+    EXPECT_TRUE(body.toUtf8().startsWith(head));
+    EXPECT_TRUE(o.value(QStringLiteral("head_truncated")).toBool());
+}
+
+// ANTS-7372 — with the hint latch on, a tool's second spill carries the short
+// read path in `hint` and no rows_preview_hint (here the omitted arm: 2,000
+// rows fit no shape); another tool still gets the long advice.
+TEST_F(McpResultOffload, Ants7372LongSpillAdviceOncePerTool) {
+    mcp::setHintLatchEnabled(true);
+    mcp::resetHintLatch();
+    const auto spill = [](const QString &tool, QChar fill) {
+        return QJsonDocument::fromJson(
+            mcp::offloadBody(tool, manyRowBody(fill)).toUtf8()).object();
+    };
+    const QJsonObject first  = spill(QStringLiteral("workspace_search"), QLatin1Char('a'));
+    const QJsonObject second = spill(QStringLiteral("workspace_search"), QLatin1Char('b'));
+    const QJsonObject other  = spill(QStringLiteral("find_caller"), QLatin1Char('c'));
+    mcp::setHintLatchEnabled(false);
+    mcp::resetHintLatch();
+
+    const QString longHint = first.value(QStringLiteral("hint")).toString();
+    const QString shortHint = second.value(QStringLiteral("hint")).toString();
+    EXPECT_TRUE(longHint.contains(QStringLiteral("fields:[")));
+    EXPECT_TRUE(first.contains(QStringLiteral("rows_preview_hint")));
+    EXPECT_LT(shortHint.size(), longHint.size() / 2) << shortHint.toStdString();
+    EXPECT_TRUE(shortHint.contains(QStringLiteral("read_spill")));
+    EXPECT_TRUE(shortHint.contains(second.value(QStringLiteral("handle")).toString()));
+    EXPECT_TRUE(second.value(QStringLiteral("rows_preview_omitted")).toBool());
+    EXPECT_FALSE(second.contains(QStringLiteral("rows_preview_hint")));
+    EXPECT_TRUE(other.contains(QStringLiteral("rows_preview_hint")));
+    EXPECT_TRUE(other.value(QStringLiteral("hint")).toString().contains(QStringLiteral("fields:[")));
 }

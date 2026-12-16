@@ -72,6 +72,7 @@ namespace {
 std::atomic<bool> g_hintLatchEnabled{false};  // module default OFF (mirror terse)
 QMutex g_hintLatchMutex;
 QSet<QString> g_taughtHints;
+}  // namespace
 
 // Test-and-set: true the FIRST time (tool, field) is seen while the latch is
 // enabled, marking it taught; false on every repeat. Latch disabled → always
@@ -92,7 +93,6 @@ bool hintTaught(const QString &tool, const QString &field) {
     QMutexLocker lock(&g_hintLatchMutex);
     return g_taughtHints.contains(tool + QChar(u'\x1f') + field);
 }
-}  // namespace
 
 void setHintLatchEnabled(bool enabled) {
     g_hintLatchEnabled.store(enabled, std::memory_order_relaxed);

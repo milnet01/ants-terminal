@@ -171,7 +171,8 @@ Decode recipe + invariants in
 
 - `claude.mcp_hint_latch` (bool, default **true**) — the "already-taught"
   latch on the two dispatch-wide read nudges (`next_call_hint` /
-  `leaner_call_hint`). While true each nudge is emitted at most once per
+  `leaner_call_hint`), and on a spill's long `hint` and
+  `rows_preview_hint` (ANTS-2094 § 2.3). While true each nudge is emitted at most once per
   process per tool, then suppressed — token-saving out of the box, and the
   reason a hint a caller saw once never reappears. **Config-file-only, with
   no Settings toggle** (an advanced escape hatch): set it false to have the

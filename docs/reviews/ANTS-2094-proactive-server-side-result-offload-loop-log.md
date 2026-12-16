@@ -464,3 +464,7 @@ envelope, and § 2.3.2 lists it as offload-owned.
 `Inv1ReadRegionsUsesTheCeiling` extended and
 `Inv2EnvelopeNamesItsThreshold` added. An amendment, so no gate
 (CLAUDE.md rule 14).
+
+### impl ANTS-7372 (2026-12-16)
+
+Amended: head is a 256-byte prefix beside head_rows; the long hint and rows_preview_hint go once per tool under the hint latch (§ 2.3, § 2.3.1, INV-16, INV-17).
