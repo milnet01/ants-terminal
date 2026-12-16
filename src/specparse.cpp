@@ -164,7 +164,7 @@ static QString takeTestClause(QString &invBody) {
         if (!head.isEmpty()) head += QStringLiteral("\n\n");
         head += tail;
     }
-    invBody = head;
+    invBody = std::move(head);
     return testSurface;
 }
 

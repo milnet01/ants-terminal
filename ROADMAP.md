@@ -107204,7 +107204,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7364] **Reduce repeated parsing and oversized rows in speclint, specparse and spec_conformance.**
+- ✅ [ANTS-7364] **Reduce repeated parsing and oversized rows in speclint, specparse and spec_conformance.**
   Review type: Codebase.
   Area: spec engines (speclint, specparse, specconformance); problem type:
   performance.
@@ -107227,6 +107227,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A count of splitFence/fenceMask calls per speclint check
   and the byte size of a default spec_conformance reply before and after;
   reported lint findings are unchanged.
+  Shipped 2026-12-16 (session 458).
+  - B050 done: specparse.cpp moves head into invBody on its last use.
+  - A-21-M4 and A-21-L4 declined: every spec_conformance reply on this tree
+    is under 800 bytes (largest 763 B, ANTS-4108; 4 specs carry executable
+    fences), and max_cases already bounds the rows. Dropping or folding
+    timing and pattern fields would change the reply for no measured gain.
+  - A-21-L2 and A-21-L3 declined: spec_lint takes 18.7 ms on the largest spec
+    (ANTS-3636) and 312 ms over all 291 specs.
+  164 spec tests green.
   **Layman:** The spec checkers re-read and re-split the same text many times, and one reply sends a timing row for every case. Trimming this makes spec checks faster and replies shorter.
   Kind: perf.
   Source: full-review-2026-12-03.
