@@ -106396,7 +106396,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7348] **Cut repeated whole-body JSON passes in the MCP reply path and release RemoteControl caches when idle.**
+- ✅ [ANTS-7348] **Cut repeated whole-body JSON passes in the MCP reply path and release RemoteControl caches when idle.**
   Review type: Codebase.
   Area: MCP reply pipeline (claudeintegration_callpolicy, remotecontrol);
   problem type: performance.
@@ -106417,6 +106417,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   calls per tools/call, and bytes allocated) shows N passes before and 1
   after on a file_outline reply; a feature test checks cache release after
   idle.
+  Shipped 2026-12-16.
+  - A-14-L1: releaseIdleCaches also drops the review-lane partition
+    cache (Ants7348ReleaseDropsTheLanePartition: kept before, freed
+    after).
+  - A-14-I1: src/remotecontrol_terminal.cpp moved from the
+    mcp-content-verbs lane to mcp-transport in
+    .indie-review/partition.json; it holds the socket start, line
+    handler and dispatch.
+  - A-14-M2: no change, by measurement. One extra compact toJson of a
+    28 KB file_outline reply (src/terminalwidget.cpp) costs 0.3 ms; at
+    the 512 KiB default cap it would be about 5 ms. The reply tail
+    already skips its own re-parses (ANTS-7322).
   **Layman:** Every answer the terminal sends to Claude is turned into text and read back several times. Doing it once makes replies faster and uses less memory.
   Kind: perf.
   Source: full-review-2026-12-03.

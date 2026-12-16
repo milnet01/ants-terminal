@@ -1275,6 +1275,7 @@ public:
     // ANTS-5208 — test-only: whether the bullets cache holds a parse.
     bool roadmapCacheHeldForTest() const { return !m_roadmapCachePath.isEmpty(); }
     bool changelogCacheHeldForTest() const { return !m_changelogCachePath.isEmpty(); }
+    bool coldEyesCacheHeldForTest() const { return !m_coldEyesCachePath.isEmpty(); }
 
     // ANTS-1346 test-only inspectors for the section-cache LRU.
     int sectionCacheSizeForTest() const {

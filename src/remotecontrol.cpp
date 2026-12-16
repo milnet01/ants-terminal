@@ -2433,6 +2433,9 @@ void RemoteControl::releaseIdleCaches() {
     m_changelogCacheStampMs = 0;
     m_changelogCache = {};
     m_changelogCachePrefix.clear();
+    m_coldEyesCachePath.clear();   // ANTS-7348
+    m_coldEyesCacheStampMs = 0;
+    m_coldEyesCache = {};
     RoadmapParse::releaseParseMemo();
 }
 

@@ -18,6 +18,7 @@
 #include "../../_support/srcgrep.h"
 #include "claudeintegration.h"
 #include "remotecontrol.h"
+#include "rootprovider.h"
 
 namespace {
 
@@ -92,6 +93,24 @@ TEST(McpIdleCacheRelease, Inv1ReleaseDropsEveryCache) {
 
     const QJsonObject after = rc.cmdRoadmapQuery(all).object();
     EXPECT_EQ(idsOf(after), idsOf(before)) << "a query after the release answered differently";
+}
+
+// ANTS-7348 — the review-lane partition cache was never released, so an idle
+// worker kept the last project's partition.
+TEST(McpIdleCacheRelease, Ants7348ReleaseDropsTheLanePartition) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ants::ServerCwdRootProvider roots;
+    RemoteControl rc(nullptr, nullptr, &roots);
+    const QJsonObject reply = rc.cmdColdEyesPartition(
+        QJsonObject{{QStringLiteral("caller_cwd"), root}}).object();
+    ASSERT_TRUE(reply.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(reply).toJson().toStdString();
+    ASSERT_TRUE(rc.coldEyesCacheHeldForTest()) << "the partition query cached nothing";
+
+    rc.releaseIdleCaches();
+    EXPECT_FALSE(rc.coldEyesCacheHeldForTest()) << "the partition cache was kept";
 }
 
 // INV-2 — a burst of queued shared-lane jobs runs the hook once, after the

@@ -8,8 +8,8 @@ the section slices) and of the changelog, each for at most
 frees them when it runs dry.
 
 1. **`RemoteControl::releaseIdleCaches()`** drops the roadmap bullets cache,
-   the section cache and the changelog cache, and the calling thread's
-   roadmap parse memo. A query after it answers as it did before it.
+   the section cache, the changelog cache and the review-lane partition
+   cache, and the calling thread's roadmap parse memo. A query after it answers as it did before it.
 2. **`ClaudeIntegration::setSharedLaneIdleHook(hook)`** — the hook runs on
    the shared-lane worker after a shared-lane job, when no other shared-lane
    job is queued. A burst of queued jobs runs it once, after the last. A

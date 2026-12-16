@@ -295,11 +295,12 @@
     },
     {
       "name": "mcp-transport",
-      "summary": "Socket transport, request routing, the shared internal header and the master enable gate.",
+      "summary": "Socket transport, request routing and dispatch, the terminal verbs that share their file, the shared internal header and the master enable gate.",
       "sourcePaths": [
         "src/remotecontrol.cpp",
         "src/remotecontrol.h",
         "src/remotecontrol_internal.h",
+        "src/remotecontrol_terminal.cpp",
         "src/remotecontrolgate.cpp",
         "src/remotecontrolgate.h",
         "src/localsockethub.cpp",
@@ -359,7 +360,7 @@
     },
     {
       "name": "mcp-content-verbs",
-      "summary": "Feedback, changelog, docs, terminal, cross-session message, run-trace, session-cost and readability verbs.",
+      "summary": "Feedback, changelog, docs, cross-session message, run-trace, session-cost and readability verbs.",
       "sourcePaths": [
         "src/remotecontrol_changelog.cpp",
         "src/remotecontrol_know_how.cpp",
@@ -375,7 +376,6 @@
         "src/gitorigin.h",
         "src/gitrepo.h",
         "src/utf8cut.h",
-        "src/remotecontrol_terminal.cpp",
         "src/runtraceverb.cpp",
         "src/runtraceverb.h",
         "src/fileturn.h",
