@@ -4575,8 +4575,27 @@ QJsonDocument RemoteControl::cmdRoadmapLogElement(const QJsonObject &req) {
         return rlErr(QStringLiteral("store_failed"), err);
 
     if (listing) {
+        // ANTS-7350 — every position op refuses an item, so a run of items is
+        // one row: {position (the first's), kind:"items", count, first, last}.
         QJsonArray out;
         for (const RoadmapStore::ElementRow &e : *elems) {
+            if (e.kind == QLatin1String("item")) {
+                const auto item = store.readItem(e.itemPk, &err);
+                const QString id = item ? item->id : QString();   // the fold is lower-cased
+                QJsonObject run = out.isEmpty() ? QJsonObject() : out.last().toObject();
+                if (run.value(QStringLiteral("kind")).toString() == QLatin1String("items")) {
+                    run[QStringLiteral("count")] = run.value(QStringLiteral("count")).toInt() + 1;
+                    run[QStringLiteral("last")]  = id;
+                    out.replace(out.size() - 1, run);
+                } else {
+                    out.append(QJsonObject{{QStringLiteral("position"), e.position},
+                                           {QStringLiteral("kind"), QStringLiteral("items")},
+                                           {QStringLiteral("count"), 1},
+                                           {QStringLiteral("first"), id},
+                                           {QStringLiteral("last"), id}});
+                }
+                continue;
+            }
             QJsonObject o;
             o[QStringLiteral("position")] = e.position;
             o[QStringLiteral("kind")]     = e.kind;
@@ -4586,8 +4605,6 @@ QJsonDocument RemoteControl::cmdRoadmapLogElement(const QJsonObject &req) {
                 const QJsonObject t = QJsonDocument::fromJson(
                     e.payload.value_or(QString()).toUtf8()).object();
                 o[QStringLiteral("rows")] = int(t.value(QStringLiteral("rows")).toArray().size());
-            } else if (const auto item = store.readItem(e.itemPk, &err)) {
-                o[QStringLiteral("id")] = item->id;   // the fold is lower-cased
             }
             out.append(o);
         }

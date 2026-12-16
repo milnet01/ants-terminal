@@ -12,7 +12,7 @@ unrelated cross-section edits.
 | INV-1 | `Inv1FilterContract`                         | Pure-function: `rcFilterDuplicateIdsForSection` returns only entries whose `occurrences[]` includes the section slug. |
 | INV-2 | `Inv2SectionPathFilters`                     | `cmdRoadmapQuery`'s section branch calls the filter (not the bare cache field). |
 | INV-3 | `Inv3SectionResponseInvariantUnderUnrelatedEdit` | Source-grep guard on the filter call site + non-empty gate. |
-| INV-4 | `Inv4FullFilePathUnchanged`                  | The full-file path and id-branch still emit the full `m_roadmapCacheDuplicateIds` (cross-section view preserved). |
+| INV-4 | `Inv4FullFilePathUnchanged`                  | `section_index` and `export` still emit the full `m_roadmapCacheDuplicateIds` (cross-section view preserved); the list and id/ids replies carry only the entries for ids they return (ANTS-7350). |
 
 ## Pre-fix verification
 

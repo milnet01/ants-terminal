@@ -182,8 +182,10 @@ int positionOf(const QJsonArray &elems, const QString &kind, const QString &need
     for (const QJsonValue &v : elems) {
         const QJsonObject e = v.toObject();
         if (e.value(QStringLiteral("kind")).toString() != kind) continue;
+        // ANTS-7350 — a run of items is one row naming its first and last id.
         const QString hay = e.value(QStringLiteral("text")).toString() +
-                            e.value(QStringLiteral("id")).toString();
+                            e.value(QStringLiteral("first")).toString() +
+                            e.value(QStringLiteral("last")).toString();
         if (hay.contains(needle)) return e.value(QStringLiteral("position")).toInt();
     }
     return -1;
@@ -195,7 +197,7 @@ TEST(RoadmapLogElements, ListsInPositionOrder) {
     Fx fx; ASSERT_TRUE(fx.ok());
     RemoteControl rc(nullptr);
     const QJsonArray work = listSection(rc, fx.root, QStringLiteral("work"));
-    const int item = positionOf(work, QStringLiteral("item"), QStringLiteral("DEMO-0007"));
+    const int item = positionOf(work, QStringLiteral("items"), QStringLiteral("DEMO-0007"));
     const int note = positionOf(work, QStringLiteral("narration"),
                                 QStringLiteral("A loose note about the work."));
     ASSERT_GE(item, 0) << QJsonDocument(work).toJson().toStdString();
@@ -206,6 +208,8 @@ TEST(RoadmapLogElements, ListsInPositionOrder) {
         const int p = v.toObject().value(QStringLiteral("position")).toInt();
         EXPECT_GT(p, prev) << "elements not in position order";
         prev = p;
+        EXPECT_NE(v.toObject().value(QStringLiteral("kind")).toString(), QStringLiteral("item"))
+            << "ANTS-7350: items are listed as runs";
     }
     const QJsonArray later = listSection(rc, fx.root, QStringLiteral("later"));
     bool sawTable = false;
@@ -239,7 +243,7 @@ TEST(RoadmapLogElements, AmendRefusals) {
     Fx fx; ASSERT_TRUE(fx.ok());
     RemoteControl rc(nullptr);
     const QJsonArray work = listSection(rc, fx.root, QStringLiteral("work"));
-    const int item = positionOf(work, QStringLiteral("item"), QStringLiteral("DEMO-0007"));
+    const int item = positionOf(work, QStringLiteral("items"), QStringLiteral("DEMO-0007"));
     const int note = positionOf(work, QStringLiteral("narration"), QStringLiteral("loose note"));
     ASSERT_GE(item, 0);
     ASSERT_GE(note, 0);
@@ -265,7 +269,7 @@ TEST(RoadmapLogElements, DeleteRemovesNarrationNotItems) {
     Fx fx; ASSERT_TRUE(fx.ok());
     RemoteControl rc(nullptr);
     const QJsonArray work = listSection(rc, fx.root, QStringLiteral("work"));
-    const int item = positionOf(work, QStringLiteral("item"), QStringLiteral("DEMO-0007"));
+    const int item = positionOf(work, QStringLiteral("items"), QStringLiteral("DEMO-0007"));
     const int note = positionOf(work, QStringLiteral("narration"), QStringLiteral("loose note"));
     ASSERT_GE(item, 0);
     ASSERT_GE(note, 0);
@@ -331,9 +335,15 @@ TEST(RoadmapLogElements, PromoteFilesItemInPlace) {
     const QString id = resp.value(QStringLiteral("id")).toString();
     EXPECT_TRUE(id.startsWith(QStringLiteral("DEMO-"))) << dump(resp);
 
+    // ANTS-7350 — the new item joins DEMO-0008's run, as its last member:
+    // filed where the narration stood, after DEMO-0008.
     const QJsonArray after = listSection(rc, fx.root, QStringLiteral("later"));
-    EXPECT_EQ(positionOf(after, QStringLiteral("item"), id), note)
+    QJsonObject run;
+    for (const QJsonValue &v : after)
+        if (v.toObject().value(QStringLiteral("last")).toString() == id) run = v.toObject();
+    EXPECT_EQ(run.value(QStringLiteral("first")).toString(), QStringLiteral("DEMO-0008"))
         << QJsonDocument(after).toJson().toStdString();
+    EXPECT_EQ(run.value(QStringLiteral("count")).toInt(), 2);
     EXPECT_EQ(positionOf(after, QStringLiteral("narration"), QStringLiteral("Promote me")), -1);
     const std::string md = readAll(roadmapPath(fx.root)).toStdString();
     EXPECT_TRUE(has(md, "**Promote me to an item")) << md;

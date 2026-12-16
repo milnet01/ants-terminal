@@ -10,8 +10,8 @@ already-shipped singular `id` selector (ANTS-1856).
 ## Surface
 
 `roadmap_query(caller_cwd, ids:["ANTS-1719","ANTS-1721","ANTS-1853"])` →
-`{ok, bullets:[matching items, document order], count, path, ids,
-matched_ids, missing_ids}`. Body included by default. Bypasses the
+`{ok, bullets:[matching items, document order], count, path,
+matched_ids, missing_ids}` (the request's `ids` is not echoed). Body included by default. Bypasses the
 `status` filter and pagination (same as `id`). Mutually exclusive with
 `id`, `section`, and `mode:section_index`.
 

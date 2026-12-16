@@ -3565,16 +3565,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
                         b.size() > kTailChars ? b.right(kTailChars) : b;
                     if (b.size() > kTailChars)
                         env[QStringLiteral("body_tail_truncated")] = true;
+                    // ANTS-7350 — one line; the old_text schema says the rest.
                     env[QStringLiteral("body_tail_hint")] = QStringLiteral(
-                        "`body_tail` is the END of the text this op matched "
-                        "against, verbatim — the STORED body, which is not the "
-                        "`body` roadmap_query include_body:true returns (that "
-                        "one is rendered and re-parsed, so it carries composed "
-                        "trailer lines the stored body has never held). Compare "
-                        "your `old_text` against these characters rather than "
-                        "bisecting it: a backslash here is a literal backslash "
-                        "in the stored text, and JSON escaping in your request "
-                        "has to produce one to match it.");
+                        "the end of the STORED body, verbatim; match old_text "
+                        "against it, not against include_body's rendered body");
                 }
                 return QJsonDocument(env);
             }

@@ -475,7 +475,8 @@ call made before dispatching verbs in parallel.
   **ANTS-5703: a plain list is lean by default.** With neither
   `bullet_fields` nor `include_body`, list rows take the four-key shape
   before pagination, on both list paths. The wide row is one argument away,
-  and an `id`/`ids` fetch keeps it. `bodies_omitted_reason` says so.
+  and an `id`/`ids` fetch keeps it. `bodies_omitted:true` marks the
+  withheld case.
   Contract: `tests/features/roadmap_query_bullet_fields/spec.md`.
 - **`read_log`** — filters a log file (the Ants debug log or a
   `caller_cwd` path) to matching lines via the pure `ReadLog::filter`

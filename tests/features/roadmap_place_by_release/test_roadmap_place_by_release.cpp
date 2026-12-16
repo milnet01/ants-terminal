@@ -427,6 +427,26 @@ TEST(RoadmapPlaceByRelease, Inv2TheApplyWritesWhatTheDryRunReported) {
     EXPECT_NE(readFile(fx.root + QStringLiteral("/ROADMAP.md")), before);
 }
 
+// ANTS-7350 — sample_limit caps the sections_* arrays too, and a cut one
+// says how many there were.
+TEST(RoadmapPlaceByRelease, SampleLimitCapsSectionArrays) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const Fixture fx = seed(guard, tmp);
+    ASSERT_FALSE(fx.root.isEmpty());
+
+    const QJsonObject dry = dryRun(fx, 1);
+    ASSERT_VERB_OK(dry);
+    for (const char *key : {"sections_created", "sections_reused", "sections_retitled",
+                            "sections_emptied"}) {
+        SCOPED_TRACE(key);
+        EXPECT_LE(dry.value(QLatin1String(key)).toArray().size(), 1) << dump(dry);
+    }
+    EXPECT_TRUE(dry.value(QStringLiteral("sections_retitled_truncated")).toBool()) << dump(dry);
+    EXPECT_GE(dry.value(QStringLiteral("sections_retitled_count")).toInt(), 2) << dump(dry);
+}
+
 // ------------------------------------------------------------------ INV-3 ---
 TEST(RoadmapPlaceByRelease, Inv3LowestChangelogCitationWinsThenTags) {
     ants_test::XdgGuard guard;

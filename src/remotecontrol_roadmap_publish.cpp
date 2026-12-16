@@ -338,9 +338,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogConvert(const QJsonObject &req) {
     // rows a human must check: no id in the file (the load issues or matches
     // one), an inferred id, or an order-only pairing. `max_planned:0` drops
     // the table and keeps the counts.
+    // ANTS-7350 — a real convert defaults to counts only: its dry run already
+    // showed the rows.
     constexpr int kMaxPlannedCeiling = 5000;
     const int maxPlanned = std::clamp(
-        req.value(QStringLiteral("max_planned")).toInt(kMaxEchoedIds),
+        req.value(QStringLiteral("max_planned")).toInt(dryRun ? kMaxEchoedIds : 0),
         0, kMaxPlannedCeiling);
     const QString plannedFilter =
         req.value(QStringLiteral("planned_filter")).toString(QStringLiteral("all"));

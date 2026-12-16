@@ -213,7 +213,7 @@ TEST(RoadmapQuerySlugsOnly, Ants4986DirectCountsExcludeSubsections) {
     EXPECT_EQ(parent.value(QStringLiteral("direct_active_count")).toInt(), 1);
     EXPECT_EQ(child.value(QStringLiteral("direct_active_count")).toInt(), 1);
     EXPECT_EQ(child.value(QStringLiteral("direct_shipped_count")).toInt(), 1);
-    EXPECT_TRUE(resp.value(QStringLiteral("counts_hint")).toString()
-                    .contains(QStringLiteral("direct_")))
-        << "the double-count must be visible, not merely avoidable";
+    // ANTS-7350 — which counts to sum is said once, in the mode schema.
+    EXPECT_FALSE(resp.contains(QStringLiteral("counts_hint")))
+        << "fixed hint prose belongs in the schema, not every reply";
 }

@@ -199,7 +199,8 @@ the commit to be one transaction.
   order-only pairing writes without the opt-in, or a refused one changes the
   file or the stored format.
 
-- **INV-19** — `max_planned` caps `ids.planned[]` (default 200, clamped to
+- **INV-19** — `max_planned` caps `ids.planned[]` (default 200 on a dry
+  run and 0 on a real convert, whose dry run showed the rows; clamped to
   0..5000; 0 omits the rows) and `planned_filter:"needs_decision"` keeps only
   rows with origin `absent`, `id_inferred` or `ambiguous_rematch`. The
   envelope echoes `planned_filter`, `planned_max` and `planned_total`, the

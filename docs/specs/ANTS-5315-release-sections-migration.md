@@ -141,7 +141,7 @@ Git is read through `HostExec`, as `rlWalkGitForDates` reads it, under the 50 s 
 
 `placed_by_source` counts every placed item by the source that won, moved or already placed. A move to the unknown section has `version` `null` and `source` `none`; it is not in `unplaced`. In `disagreements`, `tag` holds the tag source's version from either form. `both_count` counts items two or more sources place, and `differ_count` those whose sources do not all agree. Each `by_pair` count is the items where that pair both speak and differ. A sample row carries only the sources that spoke.
 
-Each array is capped at `sample_limit` and carries a `*_truncated` flag when capped. Counts are never capped. The four `sections_*` arrays are complete, never sampled. Each holds at most one row per release, per existing section, or for the unknown section. `sections_emptied` names the sections the moves leave with no items. The op does not delete them.
+Each array is capped at `sample_limit` and carries a `*_truncated` flag when capped. Counts are never capped. The four `sections_*` arrays obey `sample_limit` too, and a cut one also carries `*_count`. Each holds at most one row per release, per existing section, or for the unknown section. `sections_emptied` names the sections the moves leave with no items. The op does not delete them.
 
 ## 3. Invariants
 

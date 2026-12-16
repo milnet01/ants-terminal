@@ -106568,7 +106568,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7350] **Shrink roadmap verb replies: move fixed hint prose to schemas, drop echoed ids and duplicate fields, collapse list_elements items.**
+- ✅ [ANTS-7350] **Shrink roadmap verb replies: move fixed hint prose to schemas, drop echoed ids and duplicate fields, collapse list_elements items.**
   Review type: Codebase.
   Area: roadmap verb reply shapes (remotecontrol_roadmap_*.cpp); problem
   type: performance (reply size).

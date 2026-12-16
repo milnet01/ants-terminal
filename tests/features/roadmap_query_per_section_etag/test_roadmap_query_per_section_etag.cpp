@@ -74,14 +74,14 @@ TEST(roadmap_query_per_section_etag, Inv3SectionResponseInvariantUnderUnrelatedE
     EXPECT_EQ(0, expect_failures());
 }
 
-// INV-4 — full-file + id-branch still emit unscoped duplicate_ids.
+// INV-4 — the roadmap-wide shapes (section_index, export) still emit the
+// unscoped duplicate_ids; ANTS-7350 scoped the list and id/ids replies.
 TEST(roadmap_query_per_section_etag, Inv4FullFilePathUnchanged) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
     // Count the bare-cache assignments:
     //   out["duplicate_ids"] = m_roadmapCacheDuplicateIds;
-    // Should be at least 3 (full-file, id-branch, section_index
-    // path — section path has been replaced with the filter call).
+    // At least 2: section_index and export.
     int hits = 0;
     size_t pos = 0;
     const std::string needle = "out[\"duplicate_ids\"] = rc.m_roadmapCacheDuplicateIds";
@@ -91,6 +91,6 @@ TEST(roadmap_query_per_section_etag, Inv4FullFilePathUnchanged) {
     }
     expect(hits >= 2,
            "INV-4: at least two unscoped emit sites remain "
-           "(full-file path + id-branch)");
+           "(section_index + export)");
     EXPECT_EQ(0, expect_failures());
 }

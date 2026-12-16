@@ -1004,6 +1004,17 @@ QJsonDocument RemoteControl::cmdRoadmapLogPlaceByRelease(const QJsonObject &req)
     capped(env, QStringLiteral("unplaced"), unplacedRows, int(unplaced.size()));
     env[QStringLiteral("unplaced_by_reason")] = byReason;
 
+    // ANTS-7350 — the sections_* arrays obey sample_limit too. Uncut, an
+    // array's length is its count, so *_count is sent only beside a cut one.
+    const auto cappedSections = [&](const QString &key, const QJsonArray &rows) {
+        QJsonArray kept;
+        for (const QJsonValue &v : rows) {
+            if (kept.size() >= sampleLimit) break;
+            kept.append(v);
+        }
+        capped(env, key, kept, int(rows.size()));
+        if (rows.size() > sampleLimit) env[key + QStringLiteral("_count")] = int(rows.size());
+    };
     QJsonArray createdRows;
     for (const Created &c : std::as_const(created)) {
         QJsonObject o;
@@ -1013,7 +1024,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogPlaceByRelease(const QJsonObject &req)
         if (!c.beforeSlug.isEmpty()) o[QStringLiteral("before_section")] = c.beforeSlug;
         createdRows.append(o);
     }
-    env[QStringLiteral("sections_created")] = createdRows;
+    cappedSections(QStringLiteral("sections_created"), createdRows);
     QJsonArray reusedRows;
     for (const QString &v : std::as_const(wantedOrder)) {
         if (!releaseIdx.contains(v)) continue;
@@ -1023,7 +1034,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogPlaceByRelease(const QJsonObject &req)
         o[QStringLiteral("rule")]    = reuseRule.value(v);
         reusedRows.append(o);
     }
-    env[QStringLiteral("sections_reused")] = reusedRows;
+    cappedSections(QStringLiteral("sections_reused"), reusedRows);
     QJsonArray retitledRows;
     for (const Retitle &r : std::as_const(retitles)) {
         QJsonObject o;
@@ -1033,13 +1044,13 @@ QJsonDocument RemoteControl::cmdRoadmapLogPlaceByRelease(const QJsonObject &req)
         o[QStringLiteral("to")]        = r.title;
         retitledRows.append(o);
     }
-    env[QStringLiteral("sections_retitled")] = retitledRows;
+    cappedSections(QStringLiteral("sections_retitled"), retitledRows);
     QJsonArray emptied;
     for (int i = 0; i < secs.size(); ++i) {
         const int own = ownItems.value(secs.at(i).sectionId);
         if (own > 0 && leaving.value(secs.at(i).sectionId) == own) emptied.append(slugNow(i));
     }
-    env[QStringLiteral("sections_emptied")] = emptied;
+    cappedSections(QStringLiteral("sections_emptied"), emptied);
 
     QJsonObject dis;
     dis[QStringLiteral("both_count")]   = bothCount;

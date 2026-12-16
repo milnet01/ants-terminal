@@ -88,6 +88,12 @@ for security-relevant changes.
 
 ### Changed
 
+- **Roadmap tool replies are smaller: fixed explanations live in the tool descriptions, not in every reply** (ANTS-7350)
+  `list_elements` lists a run of items as one row, `roadmap_query` sends
+  duplicate-id notes only for the ids it returns and no longer echoes `ids`,
+  a real `convert` sends counts rather than the dry run's table, and
+  `place_by_release` caps its section lists at `sample_limit`.
+
 - **Roadmap lookups through the MCP server are faster on a large roadmap** (ANTS-7349)
   Work bundles return in about 1 s instead of 2.5 s, and the section
   list with etags in 0.65 s instead of 1.9 s, on a 5,600-item roadmap.

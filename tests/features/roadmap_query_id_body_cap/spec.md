@@ -126,8 +126,10 @@ to the middle of a long body. *Tests:* the three `Ants5477*` cases in
 `test_roadmap_query_id_body_cap.cpp`.
 
 ANTS-6918 — the size measured is the whole reply: on both the id and the ids
-path, `duplicate_ids` is added before the bodies are shortened. *Test:*
-`roadmap_query_id_body_cap.Ants6918IdFetchShrinksWithDuplicateIdsCounted`.
+path, `duplicate_ids` is added before the bodies are shortened. It carries
+only the fetched ids' entries (ANTS-7350), so it cannot outweigh a body.
+*Test:* `roadmap_query_id_body_cap.Ants6918IdFetchCarriesOnlyItsOwnDuplicates`
+(the scoping; the order has no test of its own).
 
 ANTS-6825 — a shortened reply also carries `shrink_reason`, naming the
 inline limit, and `ids_per_call`: how many of the ids, largest rows first,

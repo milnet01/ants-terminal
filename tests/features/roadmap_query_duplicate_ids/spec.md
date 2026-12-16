@@ -56,11 +56,12 @@ for callers that didn't ask for the field.
 
 The field is emitted from all three envelope-assembly points:
 
-- `mode:"section_index"` response.
+- `mode:"section_index"` response, with every descriptor.
 - Section-mode response (when the bullets cache is populated by a
   prior full-file / section_index call; pure section-only first hits
   may stay quiet because the cache was never populated).
-- Full-file bullets response.
+- Full-file bullets response, and the id/ids fetches, with only the
+  descriptors for ids the reply returns (ANTS-7350).
 
 ### INV-6 — MCP descriptor documents the field
 

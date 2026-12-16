@@ -1492,4 +1492,12 @@ TEST(RoadmapConvert, plannedTableIsFilteredAndCapped) {
     const QJsonObject bad = dryWith({{QStringLiteral("planned_filter"),
                                       QStringLiteral("everything")}});
     EXPECT_EQ(bad.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
+
+    // ANTS-7350 — a real convert defaults to counts only; its dry run showed
+    // the rows.
+    const QJsonObject real = convertWith(root, {});
+    ASSERT_TRUE(real.value(QStringLiteral("ok")).toBool())
+        << QJsonDocument(real).toJson().toStdString();
+    EXPECT_TRUE(idsOf(real).value(QStringLiteral("planned")).toArray().isEmpty());
+    EXPECT_EQ(idsOf(real).value(QStringLiteral("planned_total")).toInt(), 4);
 }

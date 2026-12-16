@@ -1128,6 +1128,13 @@ struct RemoteControl::RoadmapQueryCall {
     void emitBulletPage(QJsonArray &filtered, const ListCounts &n, bool inSection);
     void attachLinks(QJsonArray &arr);
     void shapeTargetedRows(QJsonArray &matches);
+    // ANTS-7350 — the ids a list or id/ids reply returns, read before a
+    // projection can drop `id`; emitScopedDuplicateIds() scopes
+    // duplicate_ids to them. The section path fills it too but scopes by
+    // section (rcFilterDuplicateIdsForSection), so it never reads it.
+    QSet<QString> emittedIds;
+    void noteEmittedIds(const QJsonArray &rows);
+    void emitScopedDuplicateIds();
 };
 
 // ANTS-6241 — the modes that answer with something other than item rows. A
@@ -3198,11 +3205,6 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
         const auto secPage =
             PaginationEngine::pageBullets(sections, offsetArg, limitArg);
         out["sections"] = secPage.slice;
-        // ANTS-4986 — make the double-count visible rather than merely avoidable.
-        out["counts_hint"] = QStringLiteral(
-            "active_count, shipped_count and total_count include every "
-            "subsection, so summing rows double-counts. To total sections, sum "
-            "direct_active_count / direct_shipped_count / direct_total_count.");
         if (PaginationEngine::shouldEmitPaginationFields(
                 callerPassedOffset, callerPassedLimit, secPage.truncated)) {
             out["offset"]    = secPage.offset;
@@ -3329,6 +3331,10 @@ void RemoteControl::RoadmapQueryCall::emitBulletPage(QJsonArray &filtered, const
         rcCapBodyFields(filtered, listBodyCap);
         announceListCap(out);
     }
+    QStringList filteredIds;   // ANTS-7350 — before bullet_fields drops `id`
+    filteredIds.reserve(filtered.size());
+    for (const auto &v : std::as_const(filtered))
+        filteredIds.append(v.toObject().value(QStringLiteral("id")).toString());
     // ANTS-4837 — bullet_fields before pagination as well, after the body
     // cap so a kept `body` is still capped.
     projectAndReportBulletFields(filtered);
@@ -3346,22 +3352,18 @@ void RemoteControl::RoadmapQueryCall::emitBulletPage(QJsonArray &filtered, const
     // ANTS-1517 — strip bodies when include_body is false (a no-op when
     // the headline_only projection already dropped them).
     if (!includeBody) rcStripBodyFields(page.slice);
+    for (const QString &id : filteredIds.mid(page.offset, page.slice.size()))
+        emittedIds.insert(id);
     out["ok"] = true;
     out["bullets"] = page.slice;
     // ANTS-4362 — say when the bodies were withheld. A status- or
     // section-filtered list strips them unless include_body is passed,
     // since it can match the whole roadmap; an id/ids fetch returns them.
     // Silent, the reply read as though those bullets had no bodies.
+    // ANTS-7350 — the why lives in the include_body schema text.
     if (!includeBody && mode != QLatin1String("headline_only")
-        && !page.slice.isEmpty()) {
+        && !page.slice.isEmpty())
         out["bodies_omitted"] = true;
-        out["bodies_omitted_reason"] = QStringLiteral(
-            "a filtered bullets query withholds bodies by default because the "
-            "filter can match the whole roadmap; pass include_body:true to get "
-            "them (an id/ids fetch returns them without asking). Rows carry "
-            "id, status, headline_oneline and section_slug unless "
-            "bullet_fields names others (kind, lanes, source)");
-    }
     out["path"] = path;
     // ANTS-1247-INV-10: count is post-filter post-pagination size.
     out["count"] = page.slice.size();
@@ -3955,6 +3957,7 @@ auto RemoteControl::RoadmapQueryCall::byId() -> QJsonDocument {
             return QJsonDocument(out);
         }
     }
+    noteEmittedIds(matches);   // ANTS-7350
     shapeTargetedRows(matches);
     out["ok"]      = true;
     out["bullets"] = matches;
@@ -3966,9 +3969,7 @@ auto RemoteControl::RoadmapQueryCall::byId() -> QJsonDocument {
     // full-file array, so they are current) when the same id was
     // seen on more than one bullet — exactly the case an id fetch
     // most needs to flag (matches.size() > 1).
-    if (!rc.m_roadmapCacheDuplicateIds.isEmpty()) {
-        out["duplicate_ids"] = rc.m_roadmapCacheDuplicateIds;
-    }
+    emitScopedDuplicateIds();
     // ANTS-6918 — last, as on the ids path, so it measures the whole reply.
     shrinkToFit(out);   // ANTS-5477
     return QJsonDocument(out);
@@ -4024,6 +4025,7 @@ auto RemoteControl::RoadmapQueryCall::byIds() -> QJsonDocument {
     // order and a caller zipping them against its own array mis-pairs
     // without it. A lean shape is where that bug is most likely, so this is
     // the last place to drop it.
+    noteEmittedIds(matches);   // ANTS-7350
     shapeTargetedRows(matches);
     // INV-3 — accounting arrays. Preserve INPUT order so a caller
     // diffing against the request gets a positional read.
@@ -4049,9 +4051,7 @@ auto RemoteControl::RoadmapQueryCall::byIds() -> QJsonDocument {
     }
     QJsonArray matchedIds;
     QJsonArray missingIds;
-    QJsonArray idsEcho;
     for (const QString &id : std::as_const(idsArgInputOrder)) {
-        idsEcho.append(id);
         if (seen.contains(id)) matchedIds.append(id);
         else                    missingIds.append(id);
     }
@@ -4098,7 +4098,7 @@ auto RemoteControl::RoadmapQueryCall::byIds() -> QJsonDocument {
     out["bullets"]     = matches;
     out["path"]        = path;
     out["count"]       = matches.size();
-    out["ids"]         = idsEcho;
+    // ANTS-7350 — the request's `ids` is not echoed: the caller holds it.
     out["matched_ids"] = matchedIds;
     out["missing_ids"] = missingIds;
     if (!archivedIdsArr.isEmpty()) {
@@ -4114,9 +4114,7 @@ auto RemoteControl::RoadmapQueryCall::byIds() -> QJsonDocument {
         out["all_ids_resolved"] =
             missingIds.isEmpty() && archivedIdsArr.isEmpty();
     }
-    if (!rc.m_roadmapCacheDuplicateIds.isEmpty()) {
-        out["duplicate_ids"] = rc.m_roadmapCacheDuplicateIds;
-    }
+    emitScopedDuplicateIds();
     shrinkToFit(out);   // ANTS-5477
     return QJsonDocument(out);
 }
@@ -4318,12 +4316,26 @@ auto RemoteControl::RoadmapQueryCall::list() -> QJsonDocument {
         }
     }
     // ANTS-1646 — full-file emission always sees the just-computed
-    // duplicate descriptors (cache fill happened above). Emit when
-    // non-empty so a clean roadmap envelope stays back-compat.
-    if (!rc.m_roadmapCacheDuplicateIds.isEmpty()) {
-        out["duplicate_ids"] = rc.m_roadmapCacheDuplicateIds;
-    }
+    // duplicate descriptors (cache fill happened above).
+    emitScopedDuplicateIds();
     return QJsonDocument(out);
+}
+
+// ANTS-7350 — a list or id/ids reply carries only the duplicate descriptors
+// for ids it returns; section_index and export keep the roadmap-wide array.
+// Absent when none apply, so a clean reply keeps its shape (ANTS-1646 INV-4).
+void RemoteControl::RoadmapQueryCall::noteEmittedIds(const QJsonArray &rows) {
+    for (const auto &v : rows)
+        emittedIds.insert(v.toObject().value(QStringLiteral("id")).toString());
+}
+
+void RemoteControl::RoadmapQueryCall::emitScopedDuplicateIds() {
+    if (rc.m_roadmapCacheDuplicateIds.isEmpty() || emittedIds.isEmpty()) return;
+    QJsonArray scoped;
+    for (const auto &v : std::as_const(rc.m_roadmapCacheDuplicateIds))
+        if (emittedIds.contains(v.toObject().value(QStringLiteral("id")).toString()))
+            scoped.append(v);
+    if (!scoped.isEmpty()) out["duplicate_ids"] = scoped;
 }
 
 namespace {

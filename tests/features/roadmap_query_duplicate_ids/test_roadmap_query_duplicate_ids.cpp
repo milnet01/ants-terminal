@@ -114,16 +114,18 @@ TEST(roadmap_query_duplicate_ids, Inv3CacheWipeClearsDescriptors) {
 TEST(roadmap_query_duplicate_ids, Inv45EmissionGatedAndThreePaths) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
-    // The emission idiom appears once per response shape (section_
-    // index, section, full-file). Each writes the cached array under
-    // the `duplicate_ids` key when non-empty.
+    // The whole cached array goes out on the roadmap-wide shapes
+    // (section_index, export); ANTS-7350 scopes the list and id/ids
+    // replies to the ids they return, through one method.
     // Avoid the Qt `emit` macro (defined to nothing) — it would
     // strip the identifier.
     const int emitCount = count(cpp,
         "out[\"duplicate_ids\"] = rc.m_roadmapCacheDuplicateIds;");
-    expect(emitCount >= 3,
-           ("INV-4/5: expected three emission sites; found " +
+    expect(emitCount >= 2,
+           ("INV-4/5: expected two whole-array emission sites; found " +
             std::to_string(emitCount)).c_str());
+    expect(count(cpp, "emitScopedDuplicateIds();") >= 3,
+           "INV-5: list, id and ids replies emit the scoped array");
     expect(contains(cpp, "!rc.m_roadmapCacheDuplicateIds.isEmpty()"),
            "INV-4: emission gated on non-empty descriptor (keeps "
            "back-compat envelope shape on a clean roadmap)");
@@ -306,6 +308,15 @@ TEST(roadmap_query_duplicate_ids, Inv9AuthoredNonCanonicalIdCollides) {
     const QJsonObject resp = rc.cmdRoadmapQuery(r).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << QJsonDocument(resp).toJson().toStdString();
+
+    // ANTS-7350 — a list that returns neither duplicate does not carry it.
+    QJsonObject narrow = r;
+    narrow[QStringLiteral("query")] = QStringLiteral("Terrain");
+    const QJsonObject narrowResp = rc.cmdRoadmapQuery(narrow).object();
+    expect(narrowResp.value(QStringLiteral("count")).toInt() == 1,
+           "ANTS-7350: the narrowed list returns the one Terrain row");
+    expect(!narrowResp.contains(QStringLiteral("duplicate_ids")),
+           "ANTS-7350: duplicate_ids scoped to the ids the reply returns");
 
     const QJsonArray dupes =
         resp.value(QStringLiteral("duplicate_ids")).toArray();

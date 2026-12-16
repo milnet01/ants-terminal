@@ -8,7 +8,10 @@ Store-backed projects only, like the other section ops.
 
 - `op:"list_elements"` — `section`, or `preamble:true` for the root. Returns
   `elements[]` in position order: `{position, kind}` plus `text` for
-  narration, `id` for an item, `rows` for a table.
+  narration and `rows` for a table. A run of consecutive items is one row,
+  `{position, kind:"items", count, first, last}`, `position` being the
+  first item's and `first`/`last` its ids. The reply's `count` is the
+  number of rows.
 - `op:"amend_element"` — `section` / `preamble`, `element_position`, `new_text`.
   Replaces a narration element's text.
 - `op:"delete_element"` — `section` / `preamble`, `element_position`. Removes a

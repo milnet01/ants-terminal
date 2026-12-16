@@ -214,9 +214,8 @@ TEST(RoadmapQueryBulletFields, Inv7PlainListIsLeanByDefault) {
     ASSERT_EQ(full.value(QStringLiteral("bullets")).toArray().size(), 2);
     EXPECT_EQ(keysOfFirstBullet(full).join(QStringLiteral(",")).toStdString(),
               lean);
-    EXPECT_TRUE(full.value(QStringLiteral("bodies_omitted_reason")).toString()
-                    .contains(QStringLiteral("bullet_fields")))
-        << "the reply must say how to get kind, lanes or source";
+    EXPECT_FALSE(full.contains(QStringLiteral("bodies_omitted_reason")))
+        << "ANTS-7350: the include_body schema names bullet_fields instead";
 
     QJsonObject sec;
     sec[QStringLiteral("section")] = QStringLiteral("work");

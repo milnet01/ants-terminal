@@ -51,8 +51,7 @@ order as `slugs`, which stays. Without it the reply has no `slug_titles`.
 **INV-6 (ANTS-4986) — each section row carries its own counts.** The
 plain counts include every subsection; `direct_active_count`,
 `direct_shipped_count` and `direct_total_count` count only the section's
-own items, and the object-form reply carries a `counts_hint` saying which
-to sum. *Test:* `Ants4986DirectCountsExcludeSubsections`.
+own items, and the `mode` schema says which to sum. *Test:* `Ants4986DirectCountsExcludeSubsections`.
 
 ## Scope
 

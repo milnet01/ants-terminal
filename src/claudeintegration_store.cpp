@@ -901,7 +901,11 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                         "body. Must occur exactly once (0 → "
                         "body_match_not_found, >1 → body_match_ambiguous, so "
                         "it can't silently clobber unrelated prose). "
-                        "Case-sensitive. ANTS-4550 — a phrase straddling the "
+                        "Case-sensitive. ANTS-7350 — a miss returns "
+                        "`body_tail`, the end of the STORED body verbatim: it "
+                        "lacks the composed trailers include_body shows, and "
+                        "a backslash in it is a literal one. "
+                        "ANTS-4550 — a phrase straddling the "
                         "~70-col hard wrap DOES match and is amended in one "
                         "call: a run of whitespace here matches a run of "
                         "whitespace in the body, so paste the sentence as it "
@@ -1499,7 +1503,8 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                             "\"promote_element\" — the element's `position` "
                             "as op:\"list_elements\" reports it. list_elements "
                             "returns a section's items, tables and narration in "
-                            "order; amend_element replaces a narration's text "
+                            "order, a run of items as one {kind:\"items\", count, "
+                            "first, last} row; amend_element replaces a narration's text "
                             "(`new_text`); delete_element removes a narration or "
                             "table; promote_element files a narration as an item "
                             "at the same place, taking op:\"append\"'s fields "
@@ -1615,7 +1620,8 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                         sampleLimitProp["type"] = QStringLiteral("integer");
                         sampleLimitProp["description"] = QStringLiteral(
                             "place_by_release: cap on each sample array in the "
-                            "reply, 1-200, default 50. Counts are never capped.");
+                            "reply (sections_* too), 1-200, default 50. Counts "
+                            "are never capped.");
                         props["sample_limit"] = sampleLimitProp;
                     }
                     {   // ANTS-6725
@@ -1703,7 +1709,8 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                     maxPlannedProp["minimum"] = 0;
                     maxPlannedProp["description"] = QStringLiteral(
                         "op:\"convert\" — cap on `ids.planned[]` rows "
-                        "(default 200, clamped to 5000). 0 omits the rows and "
+                        "(default 200 on a dry run, 0 on a real convert; "
+                        "clamped to 5000). 0 omits the rows and "
                         "keeps the counts. `planned_total` is the uncapped "
                         "count after `planned_filter`.");
                     props["max_planned"] = maxPlannedProp;       // ANTS-5328
@@ -1931,7 +1938,9 @@ void appendToolSchemasStore(QJsonArray &tools) {
                     "a top-level `duplicate_ids[]` field when the parser "
                     "saw the same id on more "
                     "than one bullet (each entry: `{id, occurrences:"
-                    "[{section_slug, status}], truncated_count?}`). "
+                    "[{section_slug, status}], truncated_count?}`); a "
+                    "list or id/ids reply carries only the entries for "
+                    "ids it returns (ANTS-7350). "
                     "ANTS-4546 — an AUTHORED id counts whatever its "
                     "shape: on a GFM roadmap two bullets leading with "
                     "the same bold span (`**Photo mode**`) BOTH carry "
@@ -2111,7 +2120,7 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         "pagination (same as singular `id`), keeps body "
                         "by default. Result is in DOCUMENT order, not "
                         "input order. Envelope: {ok, bullets, count, "
-                        "ids, matched_ids, missing_ids, found}. "
+                        "matched_ids, missing_ids, found}. "
                         "ANTS-4400: each bullet carries `input_index` — its "
                         "position in the `ids` array you sent — so a caller "
                         "can restore its own ordering. Results stay in "
@@ -2179,9 +2188,11 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         "WITHOUT this flag; a status- or section-filtered "
                         "query withholds them unless it is set, because a "
                         "filter can match the whole roadmap. A filtered reply "
-                        "that withheld them carries `bodies_omitted:true` + "
-                        "`bodies_omitted_reason`, so a missing body is never "
-                        "mistaken for a bullet that has none. "
+                        "that withheld them carries `bodies_omitted:true`, so "
+                        "a missing body is never mistaken for a bullet that "
+                        "has none; its rows carry id, status, "
+                        "headline_oneline and section_slug unless "
+                        "bullet_fields names others. "
                         "If true, each bullet carries a `body` field "
                         "(continuation prose, truncated to ~2000 chars "
                         "with `body_truncated:true` on truncation). "

@@ -375,9 +375,8 @@ TEST(roadmap_query_id_body_cap, Ants4362FilteredQuerySaysBodiesWereWithheld) {
     ASSERT_FALSE(fr.value(QStringLiteral("bullets")).toArray().isEmpty());
     EXPECT_TRUE(fr.value(QStringLiteral("bodies_omitted")).toBool())
         << "a filtered query that withheld bodies must say so";
-    EXPECT_TRUE(fr.value(QStringLiteral("bodies_omitted_reason"))
-                    .toString().contains(QStringLiteral("include_body")))
-        << "and name the argument that returns them";
+    EXPECT_FALSE(fr.contains(QStringLiteral("bodies_omitted_reason")))
+        << "ANTS-7350: the include_body schema says why, not every reply";
 
     // (b) the same filter WITH include_body → no marker, bodies present.
     filtered[QStringLiteral("include_body")] = true;
@@ -882,15 +881,16 @@ TEST(roadmap_query_id_body_cap, Ants5477SingleIdExplicitCapStillReachesTheMiddle
 
 // ANTS-6918 — the id path measured its reply before adding duplicate_ids, so
 // a roadmap with many duplicate ids pushed a reply that "fit" past the limit.
-// A ~13 K body fits alone; 60 duplicated ids add ~6 K of descriptors.
-TEST(roadmap_query_id_body_cap, Ants6918IdFetchShrinksWithDuplicateIdsCounted) {
+// ANTS-7350 — a fetch now carries only its own ids' descriptors, so sixty
+// duplicated ids elsewhere add nothing, and the long body alone is shrunk.
+TEST(roadmap_query_id_body_cap, Ants6918IdFetchCarriesOnlyItsOwnDuplicates) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     QByteArray md =
         "# Roadmap\n\n"
         "## Work\n\n"
         "- \xF0\x9F\x93\x8B [ANTS-7777] **Long-body epic.**\n";
-    for (int i = 0; i < 250; ++i)
+    for (int i = 0; i < 400; ++i)
         md += "  Lorem ipsum dolor sit amet consectetur adipiscing.\n";
     md += "  Kind: feature.\n";
     for (int d = 0; d < 60; ++d) {
@@ -911,16 +911,15 @@ TEST(roadmap_query_id_body_cap, Ants6918IdFetchShrinksWithDuplicateIdsCounted) {
     const QJsonObject resp = rc.cmdRoadmapQuery(req).object();
     ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
         << resp.value(QStringLiteral("error")).toString().toStdString();
-    ASSERT_EQ(resp.value(QStringLiteral("duplicate_ids")).toArray().size(), 60)
-        << "the fixture must carry 60 duplicated ids";
+    EXPECT_FALSE(resp.contains(QStringLiteral("duplicate_ids")))
+        << "the fetched id has no duplicate, so no descriptor belongs here";
 
     const qint64 bytes =
         QJsonDocument(resp).toJson(QJsonDocument::Compact).size();
     EXPECT_LT(bytes, mcp::offloadThresholdBytes())
         << "the reply is " << bytes << " bytes; the spill fires at "
         << mcp::offloadThresholdBytes();
-    EXPECT_TRUE(resp.value(QStringLiteral("bodies_shrunk_to_fit")).toBool())
-        << "duplicate_ids must count toward the size the body is shrunk to";
+    EXPECT_TRUE(resp.value(QStringLiteral("bodies_shrunk_to_fit")).toBool());
 }
 
 // ---------------------------------------------------------------------------
