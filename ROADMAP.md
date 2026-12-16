@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7952 -->
+<!-- ants-roadmap-id-high-water: ANTS=7953 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -108355,6 +108355,20 @@ keeps the reviewer's remedy, which is a claim to check before building.
   completes, and the dates it reports match a run with a raised budget.
   **Layman:** Filling in old dates from git history now takes longer than the tool allows on this project, so it gives up. This makes it fast enough to finish.
   Kind: perf.
+  Source: session-458-2026-12-16.
+
+- 📋 [ANTS-7953] **Fold the three worker-thread loops into one shared helper.**
+  src/debtsweepengine.cpp blameEach, src/findsources.cpp findSources
+  (ANTS-7370) and src/roadmapsource.cpp buildRecords each start up to N
+  std::threads, fall back to the calling thread on std::system_error,
+  and join. findsources and debtsweep share the atomic next-index form;
+  roadmapsource splits contiguous slices. One helper, such as
+  parallelEach(count, maxThreads, fn), would hold the fallback and join
+  once.
+  How to prove: the three callers' existing tests stay green and their
+  replies are unchanged before and after.
+  **Layman:** Three places run work on several threads with nearly the same code; one shared piece would make them easier to read and fix.
+  Kind: refactor.
   Source: session-458-2026-12-16.
 
 ### Tidy-up and duplicate code (2026-12-03 review)
