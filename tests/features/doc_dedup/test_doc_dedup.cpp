@@ -371,6 +371,22 @@ TEST(DocDedup, Inv7StopShinglePrune) {
     EXPECT_LT(rp.candidatePairsConsidered, ro.candidatePairsConsidered);
 }
 
+// ANTS-7362 — clusters tied on similarity, size and first file are ordered
+// by their first passage's line. The sort stopped at the file, so six tied
+// clusters came out in hash order, a different one on each run.
+TEST(DocDedup, Ants7362TiedClustersAreOrderedByLine) {
+    QStringList paras;
+    for (int k = 0; k < 6; ++k) paras << para(tokens(QStringLiteral("t%1w").arg(k), 40));
+    const QString doc = (paras + paras).join(QStringLiteral("\n\n"));
+
+    const DocDedup::Result r = run({{QStringLiteral("a.md"), doc}}, {});
+
+    ASSERT_EQ(r.clusters.size(), 6);
+    for (int k = 1; k < r.clusters.size(); ++k)
+        EXPECT_LT(r.clusters.at(k - 1).passages.first().line,
+                  r.clusters.at(k).passages.first().line);
+}
+
 // INV-9 — clusters are the CONNECTED components of pairs[], not the pairs
 // themselves. A pairs with B and B with C, but A and C score 0.101 and never
 // pair: one cluster of three, not two of two.

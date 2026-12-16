@@ -66,6 +66,8 @@ struct Symbol {
     std::optional<SymbolQuery::CallMatch> usedAt; // only when Referenced
 };
 
+struct Resolutions;
+
 struct Options {
     // Verb names, schema argument names and refusal codes — the corpus's
     // largest backtick population. They are registered by STRING and declared
@@ -76,9 +78,9 @@ struct Options {
     // (spec § 2.4); a test supplies its own.
     QSet<QString> excludedNames;
 
-    // Distinct needles this call may resolve. The caller decrements a run-wide
-    // budget by ScanResult::needlesLookedUp between documents, which is what
-    // keeps the bound run-wide while the engine stays per-document.
+    // Distinct needles this call may resolve. resolveRun() spends it once for
+    // a whole run; a caller scanning documents one by one decrements it by
+    // ScanResult::needlesLookedUp between them, which keeps the bound run-wide.
     int maxSymbolsPerRun = 500;
 
     // A single lowercase word shorter than this is emphasis far more often
@@ -106,19 +108,26 @@ struct Options {
     // the name is then Referenced. This engine opens no file itself (ANTS-3664
     // INV-5), so the caller fills it. Unset → no such lookup.
     std::function<QHash<QString, SymbolQuery::CallMatch>(const QStringList &)> literalUses;
+
+    // ANTS-7362 — set by a caller scanning many documents: scan() walks
+    // nothing and takes each needle's state from here, where a needle it
+    // lacks is NotChecked. resolveRun() fills it.
+    const Resolutions *resolved = nullptr;
 };
 
-// ANTS-5099 — resolveDeadlineMs is per scan(), so a caller scanning many
-// documents spends it as a RUN budget, the way it already spends
-// maxSymbolsPerRun: pass the run's deadline and the time the run has used.
-// A spent deadline zeroes the needle budget rather than passing 0 ms, which
-// would mean "no deadline" here.
-inline void applyRunDeadline(Options &o, int runDeadlineMs, qint64 elapsedMs) {
-    if (runDeadlineMs <= 0) return;
-    const qint64 left = runDeadlineMs - elapsedMs;
-    if (left <= 0) o.maxSymbolsPerRun = 0;
-    else           o.resolveDeadlineMs = static_cast<int>(left);
-}
+// What one set of walks found for each needle.
+struct Resolutions {
+    QHash<QString, Resolution>                      state;
+    QHash<QString, QVector<SymbolQuery::DefMatch>>  defs;
+    QHash<QString, SymbolQuery::CallMatch>          uses;
+    int needlesLookedUp = 0;
+};
+
+// ANTS-7362 — the distinct needles of every text, unambiguous ones first
+// across the run, resolved in shared walks within opts' needle budget and
+// deadline. A needle several documents name is walked once, and a run walks
+// once per chunk of needles rather than once per document.
+Resolutions resolveRun(const QStringList &texts, const Options &opts);
 
 struct ScanResult {
     QVector<Symbol>            symbols;   // ascending by docLine, then docCol
@@ -145,7 +154,7 @@ struct ScanResult {
     // nowhere is dropped from `symbols` rather than reported, so deriving this
     // from the emitted occurrences would call an incomplete run complete.
     bool truncated = false;
-    int  needlesLookedUp = 0;  // needles attempted; the caller's budget debit
+    int  needlesLookedUp = 0;  // needles attempted; the caller's budget debit (0 with Options::resolved)
 };
 
 // `text` is the document's content; `relPath` is only carried onto findings.

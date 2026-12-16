@@ -24,7 +24,6 @@
 #include <QSaveFile>
 #include <QCryptographicHash>
 #include <QDirIterator>
-#include <QElapsedTimer>
 
 #include <optional>
 
@@ -513,26 +512,20 @@ QJsonDocument RemoteControl::cmdDocSymbols(const QJsonObject &req) {
     QVector<DocSymbols::Symbol> symbols;
     QList<DocFinding::Finding> findings;
     QStringList checked;
+    QStringList texts;
     bool truncated = false;
-    // maxSymbolsPerRun is a RUN budget, so it is decremented across documents:
-    // the engine is per-document, and a per-document cap would let a 100-doc
-    // sweep spend 100× the walks § 4 costs.
-    int budget = opts.maxSymbolsPerRun;
-    // ANTS-5099 — the resolve deadline is a run budget too; scan() restarts
-    // its own clock on every call.
-    const int runDeadlineMs = opts.resolveDeadlineMs;
-    QElapsedTimer runClock;
-    runClock.start();
     for (const QString &rel : std::as_const(relDocs)) {
         const std::optional<QString> doc = docVerbRead(rootCanonical, rel, walk.maxDocBytes);
         if (!doc) continue;
-        const QString &text = *doc;
         checked << rel;
-
-        opts.maxSymbolsPerRun = budget;
-        DocSymbols::applyRunDeadline(opts, runDeadlineMs, runClock.elapsed());
-        const DocSymbols::ScanResult r = DocSymbols::scan(text, rel, opts);
-        budget -= r.needlesLookedUp;
+        texts << *doc;
+    }
+    // ANTS-7362 — one resolution for the run: the budget, the deadline and
+    // each walk are spent once, however many documents name a needle.
+    const DocSymbols::Resolutions run = DocSymbols::resolveRun(texts, opts);
+    opts.resolved = &run;
+    for (qsizetype i = 0; i < checked.size(); ++i) {
+        const DocSymbols::ScanResult r = DocSymbols::scan(texts.at(i), checked.at(i), opts);
         symbols += r.symbols;
         for (DocFinding::Finding fnd : r.findings) {
             fnd.emissionIndex = findings.size();  // run-wide, not per-document

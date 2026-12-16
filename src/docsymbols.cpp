@@ -103,21 +103,8 @@ struct Candidate {
     bool    ambiguous = false;  // one word, lowercase or capitalised — see the emission rule
 };
 
-}  // namespace
-
-QString resolutionStr(Resolution r) {
-    switch (r) {
-    case Resolution::Resolved:   return QStringLiteral("resolved");
-    case Resolution::Unresolved: return QStringLiteral("unresolved");
-    case Resolution::NotChecked: return QStringLiteral("not_checked");
-    case Resolution::Referenced: return QStringLiteral("referenced");
-    }
-    return QString();
-}
-
-ScanResult scan(const QString &text, const QString &relPath, const Options &opts) {
-    ScanResult res;
-
+// The candidates in one document, in document order.
+QVector<Candidate> candidatesOf(const QString &text, const Options &opts) {
     QStringList lines = text.split(QLatin1Char('\n'));
     for (QString &l : lines)
         if (l.endsWith(QLatin1Char('\r'))) l.chop(1);
@@ -173,30 +160,37 @@ ScanResult scan(const QString &text, const QString &relPath, const Options &opts
     std::stable_sort(cands.begin(), cands.end(), [](const Candidate &a, const Candidate &b) {
         return a.line != b.line ? a.line < b.line : a.col < b.col;
     });
+    return cands;
+}
 
-    // Distinct needles in first-appearance order — the set that costs a walk —
-    // but UNAMBIGUOUS ones first (ANTS-3692). Bare lowercase spans outnumber
-    // `()`/`::`/mixed-case ones about 17:1 across docs/*.md, and most are
-    // dropped unreported by the emission rule below, so in document order the
-    // budget is spent on names nobody will be told about while the symbols the
-    // check exists for come back not_checked. A needle reachable by both shapes
-    // is claimed by the first pass, which is the stronger of its two claims.
+// Distinct needles in first-appearance order across `docs` — the set that
+// costs a walk — but UNAMBIGUOUS ones first (ANTS-3692). Bare lowercase spans
+// outnumber `()`/`::`/mixed-case ones about 17:1 across docs/*.md, and most
+// are dropped unreported by the emission rule in scan(), so in document order
+// the budget is spent on names nobody will be told about while the symbols the
+// check exists for come back not_checked. A needle reachable by both shapes is
+// claimed by the first pass, which is the stronger of its two claims.
+QStringList needleOrder(const QList<QVector<Candidate>> &docs) {
     QStringList order;
     QSet<QString> seen;
     for (const bool ambiguousPass : {false, true})
-        for (const Candidate &c : cands)
-            if (c.ambiguous == ambiguousPass && !seen.contains(c.needle)) {
-                seen.insert(c.needle);
-                order << c.needle;
-            }
+        for (const QVector<Candidate> &cands : docs)
+            for (const Candidate &c : cands)
+                if (c.ambiguous == ambiguousPass && !seen.contains(c.needle)) {
+                    seen.insert(c.needle);
+                    order << c.needle;
+                }
+    return order;
+}
 
-    QHash<QString, Resolution> state;
-    QHash<QString, QVector<SymbolQuery::DefMatch>> defs;
-    QHash<QString, SymbolQuery::CallMatch> uses;   // ANTS-5357
-    // Tracked over NEEDLES, not over emitted occurrences: an elided ambiguous
-    // needle never reaches symbols[] (ANTS-3692), so deriving `truncated` from
-    // notChecked > 0 would report a complete run over an incomplete one.
-    bool anyNeedleElided = false;
+// Resolves `order` in chunked walks of the project, then of each dependency,
+// within opts' needle budget and deadline. A needle either stops short of is
+// NotChecked (INV-7).
+Resolutions resolveNeedles(const QStringList &order, const Options &opts) {
+    Resolutions out;
+    auto &state = out.state;
+    auto &defs  = out.defs;
+    auto &uses  = out.uses;   // ANTS-5357
     QElapsedTimer clock;
     clock.start();
     // ANTS-3680 — resolve a CHUNK of needles per tree walk instead of one, the
@@ -220,7 +214,7 @@ ScanResult scan(const QString &text, const QString &relPath, const Options &opts
             SymbolQuery::findDefinitions(opts.rootCanonical, pending, so);
         for (const QString &needle : std::as_const(pending)) {
             const SymbolQuery::DefResult r = batch.value(needle);
-            ++res.needlesLookedUp;
+            ++out.needlesLookedUp;
             if (r.ok && !r.definitions.isEmpty()) {
                 state[needle] = Resolution::Resolved;
                 defs[needle]  = r.definitions;
@@ -237,12 +231,11 @@ ScanResult scan(const QString &text, const QString &relPath, const Options &opts
 
     for (const QString &needle : std::as_const(order)) {
         const bool outOfBudget =
-            res.needlesLookedUp + pending.size() >= opts.maxSymbolsPerRun
+            out.needlesLookedUp + pending.size() >= opts.maxSymbolsPerRun
             || opts.rootCanonical.isEmpty()
             || (opts.resolveDeadlineMs > 0 && clock.elapsed() >= opts.resolveDeadlineMs);
         if (outOfBudget) {
             state[needle] = Resolution::NotChecked;
-            anyNeedleElided = true;
             continue;
         }
         pending << needle;
@@ -265,10 +258,8 @@ ScanResult scan(const QString &text, const QString &relPath, const Options &opts
         if (depCandidates.isEmpty()) break;
         if (opts.resolveDeadlineMs > 0 && clock.elapsed() >= opts.resolveDeadlineMs) {
             for (const QString &needle : std::as_const(depCandidates))
-                if (state.value(needle) == Resolution::Unresolved) {
+                if (state.value(needle) == Resolution::Unresolved)
                     state[needle] = Resolution::NotChecked;
-                    anyNeedleElided = true;
-                }
             break;
         }
         const QString prefix = dep.mid(opts.rootCanonical.size() + 1) + QLatin1Char('/');
@@ -293,6 +284,51 @@ ScanResult scan(const QString &text, const QString &relPath, const Options &opts
             depCandidates.removeAt(i);
         }
     }
+    return out;
+}
+
+}  // namespace
+
+QString resolutionStr(Resolution r) {
+    switch (r) {
+    case Resolution::Resolved:   return QStringLiteral("resolved");
+    case Resolution::Unresolved: return QStringLiteral("unresolved");
+    case Resolution::NotChecked: return QStringLiteral("not_checked");
+    case Resolution::Referenced: return QStringLiteral("referenced");
+    }
+    return QString();
+}
+
+Resolutions resolveRun(const QStringList &texts, const Options &opts) {
+    QList<QVector<Candidate>> docs;
+    docs.reserve(texts.size());
+    for (const QString &text : texts) docs << candidatesOf(text, opts);
+    return resolveNeedles(needleOrder(docs), opts);
+}
+
+ScanResult scan(const QString &text, const QString &relPath, const Options &opts) {
+    ScanResult res;
+    const QVector<Candidate> cands = candidatesOf(text, opts);
+    const QStringList order = needleOrder({cands});
+
+    // ANTS-7362 — a run's shared walks where the caller made them, else this
+    // document's own.
+    Resolutions own;
+    if (!opts.resolved) {
+        own = resolveNeedles(order, opts);
+        res.needlesLookedUp = own.needlesLookedUp;
+    }
+    const Resolutions &found = opts.resolved ? *opts.resolved : own;
+    QHash<QString, Resolution> state = found.state;
+    const QHash<QString, QVector<SymbolQuery::DefMatch>> &defs = found.defs;
+    QHash<QString, SymbolQuery::CallMatch> uses = found.uses;
+    // Tracked over NEEDLES, not over emitted occurrences: an elided ambiguous
+    // needle never reaches symbols[] (ANTS-3692), so deriving `truncated` from
+    // notChecked > 0 would report a complete run over an incomplete one.
+    bool anyNeedleElided = false;
+    for (const QString &needle : order)
+        if (state.value(needle, Resolution::NotChecked) == Resolution::NotChecked)
+            anyNeedleElided = true;
 
     // ANTS-6834 — last, one lookup for the names both walks left unresolved.
     // An ambiguous span is dropped unless it resolved, so it is not asked about.

@@ -127,10 +127,18 @@ static QVector<QPair<QString, QString>> figuresOf(const QString &paragraph) {
 
     QStringList words;
     QVector<bool> isFigure;
+    // ANTS-7362 — each regex runs only where it can change the answer: edges
+    // strips nothing from a word that starts and ends with a letter or digit,
+    // and a figure starts with an ASCII digit.
+    const auto isLetterOrNumber = [](QChar c) { return c.isLetterOrNumber(); };
     for (const QString &chunk : paragraph.split(ws, Qt::SkipEmptyParts)) {
-        const QString w = chunk.contains(section) ? section : QString(chunk).remove(edges);
+        const QString w = chunk.contains(section) ? section
+                          : isLetterOrNumber(chunk.front()) && isLetterOrNumber(chunk.back())
+                              ? chunk
+                              : QString(chunk).remove(edges);
         if (w.isEmpty()) continue;
-        const bool fig = figure.match(w).hasMatch()
+        const bool fig = w.front() >= QLatin1Char('0') && w.front() <= QLatin1Char('9')
+                         && figure.match(w).hasMatch()
                          && (words.isEmpty() || words.last() != section);
         isFigure << fig;
         words << (fig ? w : w.toLower());   // a figure keeps its case: 1.5M
@@ -274,6 +282,7 @@ Result Accumulator::finish() {
     r.passagesCompared = int(m_passages.size());
     r.sectionsExcluded = m_sectionsExcluded;
     r.truncated        = m_total > r.passagesCompared;
+    m_vocab.clear();   // ANTS-7362 — add() is done with it; scoring reads ids
 
     // shingle -> passage ids. This plus the per-passage sets is the whole
     // run-scoped footprint (spec § 4); both are needed, because candidate
@@ -310,6 +319,12 @@ Result Accumulator::finish() {
         for (int b : cand) {
             ++r.candidatePairsConsidered;
             const QVector<int> &B = m_passages.at(b).shingles;
+            // ANTS-7362 — Jaccard is at most the smaller set's size over the
+            // larger's, so a pair whose sizes differ that much cannot reach
+            // minSimilarity. Exact: it skips only pairs the merge would drop.
+            if (double(qMin(A.size(), B.size())) / qMax(A.size(), B.size())
+                < m_opts.minSimilarity)
+                continue;
 
             // Exact Jaccard over the FULL sets: a pruned shingle is counted in
             // both the intersection and the union. Scoring never sees the
@@ -464,7 +479,11 @@ Result Accumulator::finish() {
                       return x.maxSimilarity > y.maxSimilarity;
                   if (x.passages.size() != y.passages.size())
                       return x.passages.size() > y.passages.size();
-                  return x.passages.first().file < y.passages.first().file;
+                  // Clusters share no passage, so (file, line) of the first
+                  // one is a total order; the file alone left ties in hash
+                  // order (ANTS-7362).
+                  const auto &px = x.passages.first(), &py = y.passages.first();
+                  return px.file != py.file ? px.file < py.file : px.line < py.line;
               });
     return r;
 }

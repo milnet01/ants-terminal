@@ -145,7 +145,8 @@ struct Result {
 //
 // `opts` is taken per add() to match the family's calling convention; the
 // caller fills it once and passes the same value to every call, and finish()
-// uses the last one it saw.
+// uses the last one it saw. finish() ends the run: it frees the vocabulary
+// add() interns into, so an add() after it would reuse shingle ids.
 class Accumulator {
 public:
     void   add(const QString &text, const QString &relPath, const Options &opts = {});

@@ -5,7 +5,6 @@
 #include "markdownscan.h"
 
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -369,12 +368,9 @@ Result run(const QStringList &relDocs, const Options &opts) {
     factsOpts.projectVersion = opts.projectVersion;
     factsOpts.verbArgs       = opts.verbArgs;
 
-    // The run-wide needle budget doc_symbols' per-document Options cannot hold:
-    // the engine is per document, the bound is per run, so the caller debits it.
-    int symbolBudget = opts.symbols.maxSymbolsPerRun;
-    // ANTS-5099 — and the resolve deadline, which scan() restarts per call.
-    QElapsedTimer symbolClock;
-    symbolClock.start();
+    // ANTS-7362 — doc_symbols' documents, scanned after the walk against one
+    // shared resolution, so a run walks per chunk of needles, not per document.
+    QList<std::pair<QString, QString>> symbolDocs;
 
     // ANTS-5293 — Phase 2's adapter needs each document's genre set again.
     QHash<QString, const QSet<QString> *> genreSetByRel;
@@ -455,19 +451,7 @@ Result run(const QStringList &relDocs, const Options &opts) {
 
         if (wantSymbols && eligible(kSymbols, rel, opts, genreSet)) {
             symbolsRan = true;
-            DocSymbols::Options so = opts.symbols;
-            so.maxSymbolsPerRun = qMax(0, symbolBudget);
-            DocSymbols::applyRunDeadline(so, opts.symbols.resolveDeadlineMs,
-                                         symbolClock.elapsed());
-            const DocSymbols::ScanResult sr = DocSymbols::scan(text, rel, so);
-            symbolBudget -= sr.needlesLookedUp;
-            r.findings.append(sr.findings);
-            r.stats.symbolsTotal      += sr.total;
-            r.stats.symbolsResolved   += sr.resolved;
-            r.stats.symbolsUnresolved += sr.unresolved;
-            r.stats.symbolsNotChecked += sr.notChecked;
-            r.stats.symbolsReferenced += sr.referenced;
-            r.stats.symbolsTruncated   = r.stats.symbolsTruncated || sr.truncated;
+            symbolDocs.append({rel, text});
         }
 
         if (wantSpecLint && eligible(kSpecLint, rel, opts, genreSet)) {
@@ -490,6 +474,24 @@ Result run(const QStringList &relDocs, const Options &opts) {
             r.findings.append(fr.findings);
             r.stats.versionClaimsChecked += fr.versionClaimsChecked;
             r.stats.verbCallsChecked     += fr.verbCallsChecked;
+        }
+    }
+
+    if (!symbolDocs.isEmpty()) {
+        QStringList texts;
+        for (const auto &doc : std::as_const(symbolDocs)) texts << doc.second;
+        const DocSymbols::Resolutions run = DocSymbols::resolveRun(texts, opts.symbols);
+        DocSymbols::Options so = opts.symbols;
+        so.resolved = &run;
+        for (const auto &[rel, text] : std::as_const(symbolDocs)) {
+            const DocSymbols::ScanResult sr = DocSymbols::scan(text, rel, so);
+            r.findings.append(sr.findings);
+            r.stats.symbolsTotal      += sr.total;
+            r.stats.symbolsResolved   += sr.resolved;
+            r.stats.symbolsUnresolved += sr.unresolved;
+            r.stats.symbolsNotChecked += sr.notChecked;
+            r.stats.symbolsReferenced += sr.referenced;
+            r.stats.symbolsTruncated   = r.stats.symbolsTruncated || sr.truncated;
         }
     }
 

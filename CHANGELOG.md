@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **doc_lint and doc_symbols look up each code name once per run, so a sweep over many documents checks far more names in the same time. doc_dedup lists tied duplicate groups in a stable order.** (ANTS-7362)
+
 - **quotation_check holds less than half the memory on a large file and normalises it in half the time.** (ANTS-7361)
 
 - **doc_symbols checks a name's plain text before matching it as a word, and stops scanning once every name is found.** (ANTS-7359)

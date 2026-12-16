@@ -14,8 +14,7 @@ exclusion, and INV-11. No reviewer was dispatched.
 **Amended 2026-11-09 by ANTS-5357**: § 2.2's fourth state, `referenced`, and
 INV-12. No reviewer was dispatched.
 **Amended 2026-11-09 by ANTS-5669**: § 2.1's `std::` exclusion, § 2.2's
-dependency pass, and INV-13. No reviewer was dispatched.
-**Kind:** implement.
+dependency pass, and INV-13. No reviewer was dispatched.**Kind:** implement.
 **Source:** ROADMAP.md ANTS-3661 (user-request-2026-07-27).
 **Blocked by:** ANTS-3664 — the finding shape this emits.
 **Composes with:** ANTS-3601 (`doc_integrity`, whose verb-layer walk this
@@ -583,10 +582,12 @@ candidate, each a tree walk. Two bounds, both stated because neither is
 optional: candidates are **de-duplicated by resolved needle before resolving**,
 so a doc naming `parse` forty times pays one walk; and
 **The budget is RUN-WIDE, not per-document, and that belongs here rather than
-only in the header** (ANTS-3721). A caller sweeping a corpus debits
-`maxSymbolsPerRun` by each scan's `ScanResult::needlesLookedUp` and passes the
-remainder to the next document, so the whole sweep walks at most
-`maxSymbolsPerRun` needles however many documents it reads. That is why the
+only in the header** (ANTS-3721). A caller sweeping a corpus resolves every
+document's needles together first (`DocSymbols::resolveRun`, ANTS-7362), the
+unambiguous ones across the run before the ambiguous, then scans each
+document against that one result. The whole sweep walks at most
+`maxSymbolsPerRun` needles however many documents it reads, and a needle
+several documents name is walked once. That is why the
 measured 267-document run above spent exactly 500 walks, and why an occurrence
 count can never stand in for a needle count on a sweep.
 

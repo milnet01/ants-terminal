@@ -121,8 +121,8 @@ TEST(DocLint, Inv1SharedReadForNativeCheckers) {
 // ANTS-5099 — the resolve deadline is RUN-wide, like the needle budget.
 // DocSymbols restarted it on every scan(), so a run over many documents had
 // no wall-clock bound at all (ANTS-3661 § 4). With a 1 ms run deadline, the
-// first document's tree walk over a few hundred source files uses it up, and
-// every later document's needles must come back NotChecked.
+// first walk over a few hundred source files uses it up, and the needles
+// after it must come back NotChecked.
 TEST(DocLint, Ants5099SymbolDeadlineIsRunWide) {
     Fixture fx;
     for (int i = 0; i < 400; ++i)
@@ -135,7 +135,12 @@ TEST(DocLint, Ants5099SymbolDeadlineIsRunWide) {
                            QStringLiteral("docs/c.md")};
     fx.write(docs.at(0), "# A\n\nSee `AlphaThing::run()` for it.\n");
     fx.write(docs.at(1), "# B\n\nSee `BetaThing::run()` for it.\n");
-    fx.write(docs.at(2), "# C\n\nSee `GammaThing::run()` for it.\n");
+    // ANTS-7362 — the run resolves its needles together, 128 to a walk, so
+    // more than one walk's worth is needed for the deadline to stop it.
+    QByteArray many = "# C\n\n";
+    for (int i = 0; i < 130; ++i)
+        many += QStringLiteral("See `Gamma::step%1()`.\n").arg(i).toUtf8();
+    fx.write(docs.at(2), many);
 
     DocLint::Options o = baseOpts(fx);
     o.checks = {kSymbols};
@@ -144,6 +149,26 @@ TEST(DocLint, Ants5099SymbolDeadlineIsRunWide) {
     const DocLint::Result r = DocLint::run(docs, o);
     EXPECT_GE(r.stats.symbolsNotChecked, 2) << render(r);
     EXPECT_TRUE(r.stats.symbolsTruncated) << render(r);
+}
+
+// ANTS-7362 — a needle two documents name is walked once for the run, so a
+// one-needle budget resolves it in both. Per-document walks spent the budget
+// on the first document and left the second's copy not_checked.
+TEST(DocLint, Ants7362NeedleSharedAcrossDocumentsIsWalkedOnce) {
+    Fixture fx;
+    fx.write(QStringLiteral("src/alpha.cpp"), "void AlphaThing::run() {}\n");
+    const QStringList docs{QStringLiteral("docs/a.md"), QStringLiteral("docs/b.md")};
+    fx.write(docs.at(0), "# A\n\nSee `AlphaThing::run()` for it.\n");
+    fx.write(docs.at(1), "# B\n\nAgain `AlphaThing::run()` here.\n");
+
+    DocLint::Options o = baseOpts(fx);
+    o.checks = {kSymbols};
+    o.symbols.maxSymbolsPerRun = 1;
+
+    const DocLint::Result r = DocLint::run(docs, o);
+    EXPECT_EQ(2, r.stats.symbolsResolved) << render(r);
+    EXPECT_EQ(0, r.stats.symbolsNotChecked) << render(r);
+    EXPECT_FALSE(r.stats.symbolsTruncated) << render(r);
 }
 
 // INV-3 — an ok citation is never a finding, INCLUDING one whose anchor moved.

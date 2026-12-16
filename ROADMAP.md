@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7950 -->
+<!-- ants-roadmap-id-high-water: ANTS=7952 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -75932,6 +75932,18 @@ indie-review finding.
   Source: user-request-2026-11-21.
   Lanes: terminalwidget.
 
+- 📋 [ANTS-7952] **Rebuild the stale precompiled headers in build/ so compiles use them again.**
+  Every build of test_core and test_claude (2026-12-16) warns
+  "cmake_pch.hxx.gch: created by a different GCC executable
+  [-Winvalid-pch]": the compiler was upgraded, ninja does not track that, so
+  each file now compiles without its precompiled header. Removing the stale
+  .gch files makes ninja rebuild them, at the cost of one rebuild of every
+  object that uses them; do it when a full rebuild is due anyway, and check
+  whether tools/safe-build.sh or the push gate should detect it.
+  **Layman:** Builds have been slower since the compiler update, because a saved shortcut file no longer matches it.
+  Kind: chore.
+  Source: session-458-2026-12-16.
+
 ### 🎨 Review Changes dialog UX (user request 2026-06-03)
 
 Navigation + scroll affordances for the Review Changes dialog, requested
@@ -107109,7 +107121,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7362] **Cut repeated tree walks and re-parsing in doc_lint and the doc engines (doclint, docdedup, doccitations, docfacts).**
+- ✅ [ANTS-7362] **Cut repeated tree walks and re-parsing in doc_lint and the doc engines (doclint, docdedup, doccitations, docfacts).**
   Review type: Codebase.
   Area: doc engines (doclint, docdedup, doccitations, docfacts); problem
   type: performance.
@@ -107134,6 +107146,28 @@ keeps the reviewer's remedy, which is a claim to check before building.
   walks, parses and allocations (counter in SymbolQuery::findDefinitions
   and fenceMask) before the fix and fewer after; reported dedup pairs are
   unchanged.
+  Shipped 2026-12-16 (session 458).
+  - A-20-M1 done: DocSymbols::resolveRun resolves every document's needles
+    together (unambiguous first across the run), and doc_lint and doc_symbols
+    scan each document against that one result. A needle several documents
+    name is walked once. doc_lint doc_symbols over docs/standards: same
+    15 s (the 10 s deadline bounds it), resolved 46 → 345, not_checked
+    647 → 263. One document's reply is byte-identical. The per-walk cost is
+    ANTS-7369's (one doc takes 7.8 s, all of it SymbolQuery walks).
+  - A-20-M2 done: a pair whose size ratio is below minSimilarity is skipped
+    before the merge (exact). With figuresOf's two regexes skipped where they
+    cannot match, doc_lint doc_dedup over docs/ 2.10 s → 1.94 s; pairs,
+    findings and clusters identical. Profile: figuresOf 40%, normalise 27%,
+    finish 13%.
+  - A-20-L3 in part: m_vocab is freed when finish() starts; the 64-bit hash
+    key was not made (memory only, no measured cost).
+  - A-20-L1 and L2 declined: doc_citations over docs/specs takes 0.20 s and
+    doc_facts over docs/ 0.17 s, so a shared reader or one parse would save
+    little.
+  - Found and fixed on the way: doc_dedup's clusters tied on similarity, size
+    and first file came out in hash order, different on each run. They now
+    sort by the first passage's line (DocDedup.Ants7362TiedClustersAreOrderedByLine,
+    red under three hash seeds, then green).
   **Layman:** Checking many documents at once repeats the same slow work for every document. Doing it once per run makes the check faster and lighter on memory.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -112210,6 +112244,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: doc-fix.
   Source: ANTS-7533 follow-up, 2026-12-04.
   Lanes: roadmap-store.
+
+- 📋 [ANTS-7951] **Fix the stale cmdDocIntegrity citation in the doc_symbols spec.**
+  check-doc.py on docs/specs/ANTS-3661-doc-symbols-resolve-identifiers-doc.md
+  (2026-12-16) reports: "symbol: cmdDocIntegrity not found in
+  src/remotecontrol.cpp". The verb's handler has moved; point the citation at
+  its current file.
+  **Layman:** One reference in a design document points to code that has since moved.
+  Kind: doc-fix.
+  Source: session-458-2026-12-16.
 
 ### Test quality (2026-12-03 review)
 
