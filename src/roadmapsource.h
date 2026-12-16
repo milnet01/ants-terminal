@@ -212,7 +212,8 @@ std::optional<QVector<BulletRecord>>
 bulletsFromStore(RoadmapStore &store, qint64 projectId,
                  bool includeArchive, ReadError *why,
                  QString *error = nullptr,
-                 const RoadmapParse::IdFormat &fmt = {});   // ANTS-3771 — see bulletsFor()
+                 const RoadmapParse::IdFormat &fmt = {},   // ANTS-3771 — see bulletsFor()
+                 const QSet<QString> *onlySlugs = nullptr);  // ANTS-7349 — see bulletsFor()
 
 // § 2.2's dispatch. Three outcomes, not two:
 //   engaged               → migrated; read the store at this projectId
@@ -300,11 +301,17 @@ QStringList storeServedDialects();
 // comes from parsePassHeadingBlock() and ignores `fmt` too. A caller passes the same
 // value it would pass to parseBullets() on the unmigrated path, so one call
 // site holds one declaration for both outcomes (INV-13).
+//
+// ANTS-7349 — `onlySlugs`, when given, returns only the records whose section
+// slug it holds, and builds no other: each record depends on its own item and
+// section alone, so they equal the whole read's filtered by slug. Unfiled
+// items have no slug and are left out.
 std::optional<QVector<BulletRecord>>
 bulletsFor(RoadmapStore &store, const QString &projectRoot,
            RoadmapText &text, bool includeArchive, ReadError *why,
            QString *error = nullptr,
-           const RoadmapParse::IdFormat &fmt = {});
+           const RoadmapParse::IdFormat &fmt = {},
+           const QSet<QString> *onlySlugs = nullptr);
 
 // § 2.3 — a project's stored legend, re-keyed from the lifecycle WORDS the
 // store holds ("planned", "shipped", …) to the status EMOJI every consumer of

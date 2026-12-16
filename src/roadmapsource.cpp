@@ -517,7 +517,8 @@ bool isStoreServedDialect(const QString &format) {
 std::optional<QVector<BulletRecord>>
 bulletsFromStore(RoadmapStore &store, qint64 projectId, bool includeArchive,
                  ReadError *why, QString *error,
-                 const RoadmapParse::IdFormat &fmt) {
+                 const RoadmapParse::IdFormat &fmt,
+                 const QSet<QString> *onlySlugs) {
     if (why)
         *why = ReadError::None;
     if (error)
@@ -635,6 +636,8 @@ bulletsFromStore(RoadmapStore &store, qint64 projectId, bool includeArchive,
         const auto elements = elementsOf->constFind(s.sectionId);
         if (elements == elementsOf->constEnd())
             continue;
+        if (onlySlugs && !onlySlugs->contains(slug))   // ANTS-7349 — after uniqueSlug()
+            continue;
 
         // Step 5 — position order, which listElements() supplies as its own
         // contract (UNIQUE (section_id, position) makes it total). `narration`
@@ -658,6 +661,8 @@ bulletsFromStore(RoadmapStore &store, qint64 projectId, bool includeArchive,
     // likely to surface the fault ANTS-3758's INV-4 refuses the render over.
     // By the store's id_fold (foldId() reproduces it), then item_pk.
     std::sort(unfiled.begin(), unfiled.end());
+    if (onlySlugs)
+        unfiled.clear();
     for (const auto &[fold, pk] : std::as_const(unfiled))
         pending.append({&*itemOf->constFind(pk), QString(), 0, QString()});
 
@@ -667,7 +672,8 @@ bulletsFromStore(RoadmapStore &store, qint64 projectId, bool includeArchive,
 std::optional<QVector<BulletRecord>>
 bulletsFor(RoadmapStore &store, const QString &projectRoot,
            RoadmapText &text, bool includeArchive, ReadError *why,
-           QString *error, const RoadmapParse::IdFormat &fmt) {
+           QString *error, const RoadmapParse::IdFormat &fmt,
+           const QSet<QString> *onlySlugs) {
     if (why)
         *why = ReadError::None;
     if (error)
@@ -684,7 +690,7 @@ bulletsFor(RoadmapStore &store, const QString &projectRoot,
             *why = markerWhy;
         return std::nullopt;
     }
-    return bulletsFromStore(store, *projectId, includeArchive, why, error, fmt);
+    return bulletsFromStore(store, *projectId, includeArchive, why, error, fmt, onlySlugs);
 }
 
 QHash<QString, QString> legendByEmoji(const QString &legendText) {

@@ -662,6 +662,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     // The file's ids and headlines for rlLocateTarget's in-file-only check,
     // built once rather than once per locator.
     QStringList fileIds, fileHeads;
+    HeadlineLocatorIndex headlineIndex;   // ANTS-7349 — filled once, by the first headline locator
     if (writeTarget && !isGfm) {
         for (const AntsV1Bullet &b : vbs) {
             fileIds << b.id;
@@ -782,7 +783,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
             (!locId.isEmpty() || !locHeadline.isEmpty())) {
             const LocateOutcome at = rlLocateTarget(
                 *writeTarget->store, writeTarget->projectId, locId, locHeadline,
-                fileIds, fileHeads);
+                fileIds, fileHeads, &headlineIndex);
             if (!at.itemPk) {
                 if (at.code == QLatin1String("store_failed"))
                     return rlErr(at.code, at.error);

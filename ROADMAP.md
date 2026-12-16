@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7947 -->
+<!-- ants-roadmap-id-high-water: ANTS=7949 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -106493,7 +106493,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7349] **Cut roadmap_query read-verb work: index once per call for section_index, bundles, headline locators, section= and cache refill.**
+- ✅ [ANTS-7349] **Cut roadmap_query read-verb work: index once per call for section_index, bundles, headline locators, section= and cache refill.**
   Review type: Codebase.
   Area: roadmap read verbs (remotecontrol_roadmap_query_verb.cpp,
   roadmapindex.cpp, remotecontrol_roadmap_query.cpp); problem type:
@@ -106544,6 +106544,26 @@ keeps the reviewer's remedy, which is a claim to check before building.
   tests, store queries, bytes serialised) with a few hundred
   sections/items, before and after; reply bytes and ids unchanged in
   existing roadmap_query tests.
+  Shipped 2026-12-16. Each finding, measured on this project (5,582
+  items, 10 MB ROADMAP.md); eleven roadmap_query replies byte-identical
+  before and after:
+  - A-10a-M4: section_index walks line offsets once per call. Section
+    list with etags 1.9 s to 0.65 s per process (0.55 s is start-up).
+  - A-15b-M1, M2: bundles test only pairs sharing a stem or 2 tokens, and
+    score only shipped items sharing 2 tokens. 2.5 s to 1.0 s.
+  - A-15b-M3: flip_batch builds the headline index once per batch.
+  - A-15b-M4: the file id scan is reused while path, mtime, size and
+    prefix are unchanged. The cache is freed after nearly every call
+    (releaseIdleCaches), so every call refilled; 575M instructions and
+    the 10 MB read saved per later call.
+  - A-15b-M5: section= on the store builds only its subtree's records
+    (31M against about 2,000M). The item read stays whole: ANTS-7948.
+  - A-15b-M6: no change. releaseIdleCaches runs after each call whose
+    queue is empty, so bodies are already freed after the reply.
+  - A-15b-L2, I1: the shrink loop sizes each row once and re-serialises
+    only shortened rows.
+  - A-15b-L3: no change. attachLinks is 1.5% of a 100-id fetch.
+  - A-15b-L4: not built; filed as ANTS-7949 (considered).
   **Layman:** Some roadmap lookups redo the same scan for every item or section, so they slow down as the roadmap grows. This does each scan once.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -108020,6 +108040,35 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** If saving settings fails at the wrong moment, one finished helper's token savings stop showing until the terminal restarts.
   Kind: fix.
   Source: ANTS-7346 review lane 2026-12-16.
+
+- 📋 [ANTS-7948] **A `section=` read on a store project reads only its own subtree's items from the store.**
+  ANTS-7349 made bulletsFromStore build records only for the subtree
+  (onlySlugs), but RoadmapStore::readItems still reads every item of the
+  project (bodies, authored links, extras) before the filter. Measured
+  2026-12-16 with callgrind on this project (5,582 items): readItems is
+  415M of 1,949M instructions for one section= include_body call.
+  Fix: a section-scoped readItems (items whose element row sits in the
+  subtree's sections), keeping the authored-link and extras reads.
+  How to prove: callgrind before and after on the same call; the reply
+  bytes unchanged.
+  **Layman:** Looking up one roadmap section still loads every item's text first. This loads only that section's items.
+  Kind: perf.
+  Source: ANTS-7349-followup-2026-12-16.
+  Lanes: roadmapsource, roadmapstore.
+
+- 💭 [ANTS-7949] **`roadmap_log op:flip_batch` on a pass-headings roadmap locates every pass first, then splices the file once.**
+  Finding A-15b-L4 from ANTS-7349, not built there. The pass-headings
+  batch path (rcFlipBatchPassHeadings) calls
+  PassHeadingWrite::flipPassStatus and annotatePass once per locator, and
+  each returns a whole new copy of the file. The cost is linear in
+  locators times file size, in memory, with no disk write per locator.
+  No pass-headings project on this machine was measured slow. Doing it
+  needs a locate-then-splice API in PassHeadingWrite, so the effort is
+  large for a small gain.
+  **Layman:** Closing many items at once on a pass-style roadmap rewrites the file once per item. This rewrites it once.
+  Kind: perf.
+  Source: ANTS-7349-followup-2026-12-16.
+  Lanes: roadmap.
 
 ### Tidy-up and duplicate code (2026-12-03 review)
 

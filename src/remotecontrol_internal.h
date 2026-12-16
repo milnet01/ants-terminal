@@ -423,10 +423,19 @@ struct LocateOutcome {
     QString error;
     bool    inFileOnly = false;
 };
+// ANTS-7349 — the headline hashes a batch resolves its locators against:
+// every stored item's and every file bullet's. Pass one per batch and the
+// first headline locator fills it; with none, each call builds its own.
+struct HeadlineLocatorIndex {
+    bool built = false;
+    QHash<quint64, QVector<qint64>> storePks;   // headline hash → item pks
+    QSet<quint64> fileHashes;
+};
 LocateOutcome rlLocateTarget(RoadmapStore &store, qint64 projectId,
                              const QString &locId, const QString &locHeadline,
                              const QStringList &fileIds,
-                             const QStringList &fileHeadlines);
+                             const QStringList &fileHeadlines,
+                             HeadlineLocatorIndex *index = nullptr);
 qint64 rlStoreIdHighWater(RoadmapStore &store, qint64 projectId, const QString &prefix);
 // ANTS-6640 — how far above the high-water an id_hint may sit. A hint near
 // INT64_MAX overflows the next allocation and raises the high-water for good,

@@ -88,6 +88,12 @@ for security-relevant changes.
 
 ### Changed
 
+- **Roadmap lookups through the MCP server are faster on a large roadmap** (ANTS-7349)
+  Work bundles return in about 1 s instead of 2.5 s, and the section
+  list with etags in 0.65 s instead of 1.9 s, on a 5,600-item roadmap.
+  A section read builds only that section's items, and a batch close
+  matches headlines against one index. Replies are unchanged.
+
 - **An idle MCP worker also frees its cached review-lane partition** (ANTS-7348)
 
 - **ants-mcpd reaches the terminal over one connection per call, relays long replies faster, and Help → About asks every running ants-mcpd for its version at once** (ANTS-7347)

@@ -1609,7 +1609,8 @@ private:
     QVector<RoadmapParse::BulletRecord>
     roadmapBullets(const QString &projectRoot, RoadmapSource::RoadmapText &text,
                    bool includeArchive, RoadmapSource::ReadError *why,
-                   QString *error) const;
+                   QString *error,
+                   const QSet<QString> *onlySlugs = nullptr) const;  // ANTS-7349 — store only
 
     // ANTS-6164 — one roadmap_query call; defined beside cmdRoadmapQuery.
     struct RoadmapQueryCall;
@@ -1784,6 +1785,16 @@ private:
     mutable QString m_roadmapCacheSource;
     mutable qint64 m_roadmapCacheFileMaxId = 0;
     mutable qint64 m_roadmapCacheStoreHighWater = 0;
+    // ANTS-7349 — the last id scan's answer and what it read. The scan reads
+    // every byte of ROADMAP.md, and releaseIdleCaches() empties the cache
+    // above after nearly every call, so a refill of an unchanged file reuses
+    // this instead. A few bytes, so the idle release keeps it; path-keyed, so
+    // it never shadows (mcp-caches.md).
+    struct FileMaxIdScan {
+        QString path, prefix;
+        qint64 mtimeMs = 0, size = -1, maxId = 0;
+    };
+    mutable FileMaxIdScan m_lastFileMaxIdScan;
     // ANTS-3533 — changelog_query parse cache (mtime+TTL, same shape as
     // the roadmap cache; single-slot + path-keyed so it never shadows
     // across projects — docs/standards/mcp-caches.md). Holds the parsed

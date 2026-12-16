@@ -254,34 +254,30 @@ QStringList descendantSlugs(const QVector<Section> &index,
 // tree-walk with its own count shape. See roadmapindex.h.
 
 QString sliceSection(const QString &markdown, const Section &section) {
+    return sliceSection(markdown, lineStarts(markdown, section.lineEnd), section);
+}
+
+QVector<int> lineStarts(const QString &markdown, int lastLine) {
+    QVector<int> starts{0};
+    const int n = markdown.size();
+    for (int i = 0; i < n && starts.size() <= lastLine; ++i)
+        if (markdown.at(i) == QLatin1Char('\n')) starts.append(i + 1);
+    return starts;
+}
+
+// One mid() over [start of lineStart, the \n that begins lineEnd), or to the
+// end of the string when lineEnd is at or past the last line, which keeps the
+// trailing-newline part a split('\n') would have emitted (ANTS-1844).
+QString sliceSection(const QString &markdown, const QVector<int> &starts,
+                     const Section &section) {
     if (section.lineStart < 0 || section.lineEnd <= section.lineStart) {
         return {};
     }
-    // ANTS-1844 — walk newlines to the char span of [lineStart, lineEnd)
-    // and return one mid(), instead of split('\n')-ing the whole ~19k-line
-    // ROADMAP (allocating ~19k QStrings + a second QStringList) just to
-    // extract one contiguous run. roadmap_query already re-entered this on
-    // every section+body call. Byte-identical to the old
-    // lines[lineStart..hi-1].join('\n'):
-    //   • lo  = first char of `lineStart` (offset just past its leading \n)
-    //   • end = the \n that begins `lineEnd` (excluded), or end-of-string
-    //     when `lineEnd` is at/after the last line — which reproduces the
-    //     trailing-newline part that split() would have emitted.
-    const int n = markdown.size();
-    int line = 0;
-    int lo = (section.lineStart == 0) ? 0 : -1;
-    int end = n;
-    for (int i = 0; i < n; ++i) {
-        if (markdown.at(i) != QLatin1Char('\n')) continue;
-        ++line;
-        if (line == section.lineStart) {
-            lo = i + 1;
-        } else if (line == section.lineEnd) {
-            end = i;  // the separator before lineEnd — excluded from mid()
-            break;
-        }
-    }
-    if (lo < 0 || lo > end) return {};  // lineStart past end-of-document
+    if (section.lineStart >= starts.size()) return {};  // past end-of-document
+    const int lo = starts.at(section.lineStart);
+    const int end = (section.lineEnd < starts.size())
+                        ? starts.at(section.lineEnd) - 1
+                        : int(markdown.size());
     return markdown.mid(lo, end - lo);
 }
 

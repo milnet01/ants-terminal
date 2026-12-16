@@ -1005,7 +1005,8 @@ RemoteControl::roadmapBullets(const QString &projectRoot,
                               RoadmapSource::RoadmapText &text,
                               bool includeArchive,
                               RoadmapSource::ReadError *why,
-                              QString *error) const {
+                              QString *error,
+                              const QSet<QString> *onlySlugs) const {
     if (why)
         *why = RoadmapSource::ReadError::None;
     if (error)
@@ -1027,7 +1028,8 @@ RemoteControl::roadmapBullets(const QString &projectRoot,
         auto records = RoadmapSource::bulletsFor(
             *store, root, text, includeArchive,
             &seamWhy, error,
-            ProjectSettings::idFormatFor(root));   // ANTS-3771
+            ProjectSettings::idFormatFor(root),   // ANTS-3771
+            onlySlugs);
         if (why)
             *why = seamWhy;
         if (records)
@@ -2303,10 +2305,16 @@ rcdetail::LocateOutcome rcdetail::rlLocateTarget(RoadmapStore &store, qint64 pro
                                                  const QString &locId,
                                                  const QString &locHeadline,
                                                  const QStringList &fileIds,
-                                                 const QStringList &fileHeadlines) {
+                                                 const QStringList &fileHeadlines,
+                                                 HeadlineLocatorIndex *index) {
     LocateOutcome out;
     QString err;
-    const quint64 need = RoadmapParse::fnv1a64(RoadmapParse::normaliseHeadline(locHeadline));
+    const auto headlineHash = [](const QString &h) {
+        return RoadmapParse::fnv1a64(RoadmapParse::normaliseHeadline(h));
+    };
+    const quint64 need = headlineHash(locHeadline);
+    HeadlineLocatorIndex ownIndex;
+    HeadlineLocatorIndex &ix = index ? *index : ownIndex;
     if (!locId.isEmpty()) {
         const auto pk = store.findItem(projectId, locId, &err);
         if (!pk && !err.isEmpty()) {
@@ -2316,27 +2324,27 @@ rcdetail::LocateOutcome rcdetail::rlLocateTarget(RoadmapStore &store, qint64 pro
         }
         if (pk) out.itemPk = *pk;
     } else if (!locHeadline.isEmpty()) {
-        const auto refs = store.listItems(projectId, &err);
-        if (!refs) {
-            out.code  = QStringLiteral("store_failed");
-            out.error = std::move(err);
-            return out;
+        if (!ix.built) {
+            const auto refs = store.listItems(projectId, &err);
+            if (!refs) {
+                out.code  = QStringLiteral("store_failed");
+                out.error = std::move(err);
+                return out;
+            }
+            for (const auto &ref : *refs)
+                ix.storePks[headlineHash(ref.headline)].append(ref.itemPk);
+            for (const QString &h : fileHeadlines) ix.fileHashes.insert(headlineHash(h));
+            ix.built = true;
         }
-        int hits = 0;
-        for (const auto &ref : *refs) {
-            if (RoadmapParse::fnv1a64(RoadmapParse::normaliseHeadline(ref.headline)) != need)
-                continue;
-            ++hits;
-            out.itemPk = ref.itemPk;
-        }
-        if (hits > 1) {
-            out.itemPk = 0;
+        const QVector<qint64> hits = ix.storePks.value(need);
+        if (hits.size() > 1) {
             out.code   = QStringLiteral("bullet_ambiguous");
             out.error  = QStringLiteral(
                 "roadmap_log: that headline matches %1 items in this project's "
-                "store — narrow with `id`").arg(hits);
+                "store — narrow with `id`").arg(hits.size());
             return out;
         }
+        if (hits.size() == 1) out.itemPk = hits.first();
     }
     if (out.itemPk) {
         const auto item = store.readItem(out.itemPk, &err);
@@ -2356,9 +2364,11 @@ rcdetail::LocateOutcome rcdetail::rlLocateTarget(RoadmapStore &store, qint64 pro
     const QString locator = locId.isEmpty() ? locHeadline : locId;
     if (!locId.isEmpty()) {
         out.inFileOnly = fileIds.contains(locId);
-    } else {
+    } else if (ix.built) {
+        out.inFileOnly = ix.fileHashes.contains(need);
+    } else {   // an empty headline locator, which built no index
         for (const QString &h : fileHeadlines)
-            if (RoadmapParse::fnv1a64(RoadmapParse::normaliseHeadline(h)) == need) out.inFileOnly = true;
+            if (headlineHash(h) == need) out.inFileOnly = true;
     }
     out.code  = QStringLiteral("bullet_not_found");
     out.error = out.inFileOnly

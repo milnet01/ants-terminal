@@ -11,6 +11,7 @@
 #include <QVector>
 
 #include <algorithm>
+#include <climits>
 
 namespace RoadmapIndex {
 
@@ -43,6 +44,15 @@ const Section *findByVersion(const QVector<Section> &index, const QString &versi
 // Returns the substring covering lines [section.lineStart,
 // section.lineEnd), joined with '\n'. First line is the heading.
 QString sliceSection(const QString &markdown, const Section &section);
+
+// ANTS-7349 — the char offset at which each line of `markdown` starts. A
+// caller slicing many sections of one document computes this once and passes
+// it to the overload below, so each slice is one mid() instead of a scan from
+// the top. The result equals sliceSection(markdown, section). `lastLine`
+// stops the walk once that line's start is known.
+QVector<int> lineStarts(const QString &markdown, int lastLine = INT_MAX);
+QString sliceSection(const QString &markdown, const QVector<int> &starts,
+                     const Section &section);
 
 // ANTS-4819 — the slugs a `section=` read must cover: this section's own,
 // plus every section nested inside it. Nesting is [lineStart, lineEnd]

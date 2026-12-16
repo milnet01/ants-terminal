@@ -107,6 +107,7 @@ QJsonObject RemoteControl::buildRoadmapBundlesEnvelope(
         QString kind;                  // ANTS-3388 — Kind: facet, for the edge weight
         QString stem;                  // ANTS-3388 — <verb> <path> structural signature
         QStringList lanes;
+        QSet<QString> laneSet;         // ANTS-7349 — `lanes`, built once for the pair test
         QSet<QString> tokens;          // raw headline tokens (labels + ✅-sibling check)
         QSet<QString> clusterTokens;   // ANTS-2155 — denoised, for the bundle edge
     };
@@ -141,6 +142,7 @@ QJsonObject RemoteControl::buildRoadmapBundlesEnvelope(
             it.stem = rcStructuralStem(headline);   // ANTS-3388
             const QJsonArray la = o.value(QStringLiteral("lanes")).toArray();
             for (const auto &l : la) it.lanes.append(l.toString());
+            it.laneSet = QSet<QString>(it.lanes.cbegin(), it.lanes.cend());
             it.tokens = tokset;
             active.append(it);
         }
@@ -216,10 +218,7 @@ QJsonObject RemoteControl::buildRoadmapBundlesEnvelope(
         return x;
     };
     const auto sharedLane = [&active](int x, int y) -> bool {
-        const QSet<QString> lx(active[x].lanes.begin(), active[x].lanes.end());
-        for (const QString &l : std::as_const(active[y].lanes))
-            if (lx.contains(l)) return true;
-        return false;
+        return active[x].laneSet.intersects(active[y].laneSet);
     };
     const auto clusterEdge = [&active, &sharedLane](int x, int y) -> bool {
         // ANTS-3388 — structural-template assist: same Kind + a shared lane +
@@ -245,13 +244,34 @@ QJsonObject RemoteControl::buildRoadmapBundlesEnvelope(
         if (static_cast<double>(inter) / small.size() >= 0.5) return true;  // overlap coefficient
         return sharedLane(x, y);   // lane assist (same-lane 2-token pairs)
     };
+    // ANTS-7349 — test only the pairs that can have an edge: those sharing
+    // a stem (the template assist) or at least 2 cluster tokens (every other
+    // edge's floor). The components, and so the bundles, are the all-pairs
+    // walk's; only the union order differs, and the bundles are sorted below.
+    const auto link = [&](int i, int j) {
+        if (!clusterEdge(i, j)) return;
+        const int ri = findRoot(i), rj = findRoot(j);
+        if (ri != rj) parent[ri] = rj;
+    };
+    QHash<QString, QVector<int>> byToken, byStem;
     for (int i = 0; i < activeTotal; ++i) {
-        for (int j = i + 1; j < activeTotal; ++j) {
-            if (clusterEdge(i, j)) {
-                const int ri = findRoot(i), rj = findRoot(j);
-                if (ri != rj) parent[ri] = rj;
-            }
+        for (const QString &t : std::as_const(active[i].clusterTokens)) byToken[t].append(i);
+        if (!active[i].stem.isEmpty()) byStem[active[i].stem].append(i);
+    }
+    std::vector<int> sharedTokens(static_cast<size_t>(activeTotal), 0);
+    QVector<int> touched;
+    for (int i = 0; i < activeTotal; ++i) {
+        touched.clear();
+        for (const QString &t : std::as_const(active[i].clusterTokens))
+            for (const int j : byToken.value(t))
+                if (j > i && sharedTokens[size_t(j)]++ == 0) touched.append(j);
+        for (const int j : std::as_const(touched)) {
+            if (sharedTokens[size_t(j)] >= 2) link(i, j);
+            sharedTokens[size_t(j)] = 0;
         }
+        if (!active[i].stem.isEmpty())
+            for (const int j : byStem.value(active[i].stem))
+                if (j > i) link(i, j);
     }
     QHash<int, QVector<int>> groups;
     for (int i = 0; i < activeTotal; ++i) groups[findRoot(i)].append(i);
@@ -264,6 +284,12 @@ QJsonObject RemoteControl::buildRoadmapBundlesEnvelope(
         int size = 0;
     };
     QVector<Bundle> bundles;
+
+    QHash<QString, QVector<int>> shippedByToken;   // ANTS-7349
+    for (int k = 0; k < shipped.size(); ++k)
+        for (const QString &t : std::as_const(shipped[k].tokens)) shippedByToken[t].append(k);
+    std::vector<int> shippedShared(static_cast<size_t>(shipped.size()), 0);
+    QVector<int> shippedTouched;
 
     for (auto git = groups.constBegin(); git != groups.constEnd(); ++git) {
         QVector<int> members = git.value();
@@ -287,9 +313,23 @@ QJsonObject RemoteControl::buildRoadmapBundlesEnvelope(
             for (const QString &l : ml) mla.append(l);
             io["lanes"] = mla;
             // Refinement 1 — possibly_resolved_by (max ✅ Jaccard ≥ 0.60).
+            // ANTS-7349 — scored only against the ✅ items sharing at least
+            // 2 tokens: rcHeadlineJaccard returns -1 below that floor.
             double best = -1.0;
             QString bestId;
-            for (const Shipped &s : shipped) {
+            shippedTouched.clear();
+            for (const QString &t : std::as_const(m.tokens)) {
+                for (const int k : shippedByToken.value(t))
+                    if (shippedShared[size_t(k)]++ == 0) shippedTouched.append(k);
+            }
+            // The all-items walk's order, so a tie the id order cannot
+            // break resolves the same way.
+            std::sort(shippedTouched.begin(), shippedTouched.end());
+            for (const int k : std::as_const(shippedTouched)) {
+                const bool candidate = shippedShared[size_t(k)] >= 2;
+                shippedShared[size_t(k)] = 0;
+                if (!candidate) continue;
+                const Shipped &s = shipped[k];
                 const double j = rcHeadlineJaccard(m.tokens, s.tokens);
                 if (j >= 0.60 &&
                     (j > best || (j == best && rcRoadmapIdLess(s.id, bestId)))) {
@@ -888,51 +928,67 @@ void rcAnswerCheckSync(QJsonObject &out, const QJsonObject &req, RoadmapStore *s
 constexpr int kFitHeadroomBytes = 1024;
 constexpr int kFitMinBodyCap    = 400;
 
+// ANTS-7349 — a compact reply's size is its envelope with `bullets` empty,
+// plus each row, plus a comma between rows. So the loop sizes each row once
+// and, per pass, serialises again only the rows that pass shortened.
+qint64 rcCompactBytes(const QJsonObject &o) {
+    return QJsonDocument(o).toJson(QJsonDocument::Compact).size();
+}
+
 int rcShrinkBodiesToFit(QJsonObject &out, int cap, bool fromEnd,
-                        qint64 threshold) {
+                        qint64 threshold, QList<qint64> *fullRowBytes) {
     const qint64 budget = threshold - kFitHeadroomBytes;
-    auto size = [&] {
-        return qint64(QJsonDocument(out).toJson(QJsonDocument::Compact).size());
-    };
-    qint64 bytes = size();
-    if (bytes < budget) return 0;
     QJsonArray bullets = out.value(QStringLiteral("bullets")).toArray();
+    QJsonObject envelope = out;
+    envelope[QStringLiteral("bullets")] = QJsonArray();
+    const qint64 envelopeBytes = rcCompactBytes(envelope);
+    QList<qint64> rowBytes;
+    for (const auto &v : std::as_const(bullets))
+        rowBytes << rcCompactBytes(v.toObject());
+    *fullRowBytes = rowBytes;
+    const auto bodyLength = [&bullets](qsizetype i) {
+        return bullets.at(i).toObject().value(QStringLiteral("body")).toString().size();
+    };
+    qint64 bytes = envelopeBytes + qMax<qint64>(0, bullets.size() - 1);
+    for (const qint64 b : std::as_const(rowBytes)) bytes += b;
+    if (bytes < budget) return 0;
     int applied = 0;
     while (bytes >= budget && cap > kFitMinBodyCap) {
         int longBodies = 0;
-        for (const auto &v : std::as_const(bullets))
-            if (v.toObject().value(QStringLiteral("body")).toString().size()
-                > kFitMinBodyCap)
-                ++longBodies;
+        for (qsizetype i = 0; i < bullets.size(); ++i)
+            if (bodyLength(i) > kFitMinBodyCap) ++longBodies;
         if (longBodies == 0) break;
         cap = qMax(kFitMinBodyCap,
                    cap - int((bytes - budget) / longBodies) - 64);
+        QList<qsizetype> shortened;   // the rows rcCapBodyFields rewrites
+        for (qsizetype i = 0; i < bullets.size(); ++i)
+            if (bodyLength(i) > cap) shortened << i;
         rcCapBodyFields(bullets, cap, fromEnd);
-        out[QStringLiteral("bullets")] = bullets;
+        for (const qsizetype i : std::as_const(shortened)) {
+            const qint64 now = rcCompactBytes(bullets.at(i).toObject());
+            bytes += now - rowBytes[i];
+            rowBytes[i] = now;
+        }
         applied = cap;
-        bytes = size();
     }
+    if (applied > 0) out[QStringLiteral("bullets")] = bullets;
     return applied;
 }
 
-// ANTS-6825 — how many of `fullRows` (the rows before shortening) fit under
-// the threshold unshortened, counting the largest first so any that many
-// ids fit. The envelope is `reply`'s, which names every id, so a smaller
+// ANTS-6825 — how many of the rows before shortening (sized in `fullRowBytes`)
+// fit under the threshold unshortened, counting the largest first so any that
+// many ids fit. The envelope is `reply`'s, which names every id, so a smaller
 // fetch's is no larger. At least 1: a single id is never shortened.
-int rcIdsThatFit(const QJsonObject &reply, const QJsonArray &fullRows,
+int rcIdsThatFit(const QJsonObject &reply, QList<qint64> fullRowBytes,
                  qint64 threshold) {
     QJsonObject envelope = reply;
     envelope[QStringLiteral("bullets")] = QJsonArray();
-    qint64 room = threshold - kFitHeadroomBytes
-                - QJsonDocument(envelope).toJson(QJsonDocument::Compact).size();
-    QList<qint64> sizes;
-    for (const auto &v : fullRows)
-        sizes << QJsonDocument(v.toObject()).toJson(QJsonDocument::Compact).size() + 1;
-    std::sort(sizes.begin(), sizes.end(), std::greater<>());
+    qint64 room = threshold - kFitHeadroomBytes - rcCompactBytes(envelope);
+    std::sort(fullRowBytes.begin(), fullRowBytes.end(), std::greater<>());
     int fit = 0;
-    for (const qint64 rowBytes : std::as_const(sizes)) {
-        if (rowBytes >= room) break;
-        room -= rowBytes;
+    for (const qint64 rowBytes : std::as_const(fullRowBytes)) {
+        if (rowBytes + 1 >= room) break;   // + the comma before the next row
+        room -= rowBytes + 1;
         ++fit;
     }
     return qMax(1, fit);
@@ -1041,6 +1097,7 @@ struct RemoteControl::RoadmapQueryCall {
     void openTextAndCheckSync();
     auto readFailed() -> QJsonDocument;
     auto refillCache() -> std::optional<QJsonDocument>;
+    qint64 fileMaxDeclaredId(const QString &prefix);
     auto loadBulletCache() -> std::optional<QJsonDocument>;
     auto fillBulletsIfCold() -> std::optional<QJsonDocument>;
     auto fillIndexIfCold() -> std::optional<QJsonDocument>;
@@ -1765,10 +1822,11 @@ void RemoteControl::RoadmapQueryCall::shrinkToFit(QJsonObject &reply) {
     if (singleIdFetch && reqBodyCap > 0) return;
     const qint64 threshold =
         mcp::offloadThresholdFor(QStringLiteral("roadmap_query"), req);
-    const QJsonArray fullRows = reply.value(QStringLiteral("bullets")).toArray();
+    QList<qint64> fullRowBytes;
     const int cap = rcShrinkBodiesToFit(
         reply, idBodyCap,
-        req.value(QStringLiteral("body_from_end")).toBool(false), threshold);
+        req.value(QStringLiteral("body_from_end")).toBool(false), threshold,
+        &fullRowBytes);
     if (cap > 0) {
         reply["bodies_shrunk_to_fit"]      = true;
         reply["max_body_bytes_effective"] = cap;
@@ -1776,7 +1834,7 @@ void RemoteControl::RoadmapQueryCall::shrinkToFit(QJsonObject &reply) {
             "the reply would pass the %1-byte inline limit; name at most "
             "ids_per_call ids per call for bodies at the cap asked for")
             .arg(threshold);
-        reply["ids_per_call"] = rcIdsThatFit(reply, fullRows, threshold);
+        reply["ids_per_call"] = rcIdsThatFit(reply, fullRowBytes, threshold);
     }
 }
 
@@ -2683,6 +2741,18 @@ auto RemoteControl::RoadmapQueryCall::readFailed() -> QJsonDocument {
     return QJsonDocument(out);
 }
 
+// ANTS-7349 — RoadmapFoldIn::maxDeclaredId over ROADMAP.md, reused while the
+// file's path, mtime and size and the prefix are unchanged.
+qint64 RemoteControl::RoadmapQueryCall::fileMaxDeclaredId(const QString &prefix) {
+    auto &last = rc.m_lastFileMaxIdScan;
+    if (mtime == 0 || last.path != path || last.mtimeMs != mtime ||
+        last.size != fi.size() || last.prefix != prefix) {
+        last = {path, prefix, mtime, fi.size(),
+                RoadmapFoldIn::maxDeclaredId(loadedText().full(), prefix)};
+    }
+    return last.maxId;
+}
+
 auto RemoteControl::RoadmapQueryCall::refillCache() -> std::optional<QJsonDocument> {
     auto &text = loadedText();
     if (text.openFailed())
@@ -2756,8 +2826,7 @@ auto RemoteControl::RoadmapQueryCall::refillCache() -> std::optional<QJsonDocume
                 // and the other decides what id it gets. A local copy of
                 // the scrape is what let a documented sample id pin
                 // `file_ahead_of_store` on for a store in perfect sync.
-                rc.m_roadmapCacheFileMaxId =
-                    RoadmapFoldIn::maxDeclaredId(text.full(), pfx);
+                rc.m_roadmapCacheFileMaxId = fileMaxDeclaredId(pfx);
             }
         }
     }
@@ -2906,6 +2975,7 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
     const bool slugsOnly =
         req.value(QStringLiteral("slugs_only")).toBool(false);
     QString sectionEtagsMarkdown;   // lazy-loaded once per call
+    QVector<int> sectionEtagsLineStarts;   // ANTS-7349 — one walk, every slice
     bool sectionEtagsMarkdownLoaded = false;
     // ANTS-2052 — legacy-roadmap fallback for the lean status filter.
     // On a fully id-less roadmap every section's *_id_only tally is 0,
@@ -2979,11 +3049,13 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
             if (etag.isEmpty()) {
                 if (!sectionEtagsMarkdownLoaded) {
                     sectionEtagsMarkdown = text.full();   // ANTS-4433
+                    sectionEtagsLineStarts =
+                        RoadmapIndex::lineStarts(sectionEtagsMarkdown);
                     sectionEtagsMarkdownLoaded = true;
                 }
                 if (!sectionEtagsMarkdown.isEmpty()) {
                     const QString slice = RoadmapIndex::sliceSection(
-                        sectionEtagsMarkdown, sec);
+                        sectionEtagsMarkdown, sectionEtagsLineStarts, sec);
                     etag = rcComputeSectionEtag(slice);
                     rc.m_roadmapSectionEtags.insert(sec.slug, etag);
                 }
@@ -3523,13 +3595,16 @@ auto RemoteControl::RoadmapQueryCall::sectionOrVersion() -> QJsonDocument {
         const RoadmapParse::IdFormat sectionDecl =
             ProjectSettings::idFormatFor(rcProjectRootFor(callerCanonical));
         if (fromStore) {
-            const auto whole = rc.roadmapBullets(callerCanonical, text,
-                                              /*includeArchive=*/false,
-                                              &srcWhy, &srcErr);
+            // ANTS-7349 — the store builds only this subtree's records.
+            bullets = rc.roadmapBullets(callerCanonical, text,
+                                        /*includeArchive=*/false,
+                                        &srcWhy, &srcErr, &subtreeSlugs);
             if (srcWhy != RoadmapSource::ReadError::None)
                 return refuseRoadmapSource(srcWhy, srcErr);
-            for (const auto &b : whole)
-                if (subtreeSlugs.contains(b.sectionSlug)) bullets.append(b);
+            // The markdown fallback inside roadmapBullets() ignores the set.
+            bullets.removeIf([&subtreeSlugs](const RoadmapParse::BulletRecord &b) {
+                return !subtreeSlugs.contains(b.sectionSlug);
+            });
         } else {
             bullets = RoadmapParse::parseBullets(slice, sectionDecl);   // ANTS-3771
         }

@@ -182,10 +182,19 @@ TEST(RoadmapIndexEngine, EmptyHeadingDoesNotConsumeCounter) {
 // output; this guards the perf shape so a future "simplification" back to
 // split() can't silently land. buildIndex legitimately splits (it scans
 // every line for headings), so the assertion is scoped to sliceSection.
+// ANTS-7349 — the slicing lives in the overload taking line offsets; the
+// two-argument form hands it a bounded lineStarts() walk.
 TEST(RoadmapIndexEngine, SliceSectionDoesNotSplitWholeDoc) {
+    for (const char *fn : {"QString sliceSection(const QString &markdown, const Section",
+                           "QVector<int> lineStarts("}) {
+        const QString wrapper = functionBody(
+            QStringLiteral(SRC_ROADMAPINDEX_CPP_PATH), QString::fromLatin1(fn));
+        ASSERT_FALSE(wrapper.isEmpty()) << fn << " body not found";
+        EXPECT_FALSE(wrapper.contains(QStringLiteral(".split("))) << fn;
+    }
     const QString body = functionBody(
         QStringLiteral(SRC_ROADMAPINDEX_CPP_PATH),
-        QStringLiteral("QString sliceSection("));
+        QStringLiteral("QString sliceSection(const QString &markdown, const QVector<int>"));
     ASSERT_FALSE(body.isEmpty()) << "sliceSection body not found";
     EXPECT_FALSE(body.contains(QStringLiteral(".split(")))
         << "sliceSection split()s the whole document — it should walk to "
