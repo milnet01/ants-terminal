@@ -214,10 +214,11 @@ TEST(McpEagerLoad, Ants7342EveryArgumentIsShortOnTheWire) {
             full.remove(QLatin1String(shared));
             wire.remove(QLatin1String(shared));
         }
-        if (full != wire)
+        if (full != wire) {
             EXPECT_TRUE(t.value(QStringLiteral("description")).toString().contains(
                 QStringLiteral("tool_info {name:\"%1\"}").arg(name)))
                 << name.toStdString() << " shortens its arguments without a tool_info pointer";
+        }
     }
     EXPECT_TRUE(info(QStringLiteral("feedback_query")).value(QStringLiteral("inputSchema"))
                     .toObject().value(QStringLiteral("properties")).toObject()
