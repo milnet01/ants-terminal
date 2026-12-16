@@ -123,3 +123,18 @@ TEST(ReleasePipeline, Inv17ReleaseScriptShape) {
     EXPECT_TRUE(has(sh, "[rehearsal]"))
         << "INV-17: without --push the script must rehearse ([rehearsal])";
 }
+
+// INV-24 (ANTS-7394) — the release build compiles only what it ships, at the
+// runner's compile cap: tests off, pool of 4, both on the configure line.
+TEST(ReleasePipeline, Inv24ReleaseConfigureSkipsTestsAndPoolsFour) {
+    const std::string yml = ants_test::slurpFile(SRC_RELEASE_WORKFLOW_PATH);
+    ASSERT_FALSE(yml.empty()) << "release.yml not readable";
+    const auto at = yml.find("cmake -S . -B build");
+    ASSERT_NE(at, std::string::npos) << "INV-24: release.yml has no configure line";
+    const auto end = yml.find("\n\n", at);
+    const std::string configure = yml.substr(at, end == std::string::npos ? std::string::npos : end - at);
+    EXPECT_TRUE(has(configure, "-DANTS_TESTS=OFF"))
+        << "INV-24: the release configure must pass -DANTS_TESTS=OFF; got:\n" << configure;
+    EXPECT_TRUE(has(configure, "-DANTS_COMPILE_POOL=4"))
+        << "INV-24: the release configure must pass -DANTS_COMPILE_POOL=4; got:\n" << configure;
+}

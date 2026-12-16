@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **Release builds compile only the programs they ship, four at a time, about a quarter of the compile jobs they ran before.** (ANTS-7394)
+
 - **doc_symbols lists only unresolved names by default, so its replies fit inline; only:"all" still returns every row.** (ANTS-7393)
 
 - **Repeat roadmap queries on an unchanged roadmap answer about three times faster (192 ms to 67 ms on a 5,600-item project).** (ANTS-7392)

@@ -168,6 +168,9 @@ Test surfaces:
   with no double hyphen, and the prjconf's `Prefer: wget2-wget` sits inside
   its Fedora `%if`. A refused meta stops the script non-zero; no `osc` on
   PATH exits 1.
+- **INV-24** `release.yml`'s configure passes `-DANTS_TESTS=OFF` and
+  `-DANTS_COMPILE_POOL=4` (ANTS-7394): the release compiles only what it
+  ships, four at a time on the 4-vCPU runner.
 
 ## Rationale
 

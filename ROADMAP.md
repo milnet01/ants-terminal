@@ -108182,7 +108182,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7394] **Shorten release.yml and ci.yml runs: skip tests in release build, pool of 4, ccache save after tests, measure apt cache.**
+- ✅ [ANTS-7394] **Shorten release.yml and ci.yml runs: skip tests in release build, pool of 4, ccache save after tests, measure apt cache.**
   Review type: Codebase.
   Area: CI workflows (release.yml, ci.yml); problem type: performance.
   Findings:
@@ -108214,6 +108214,21 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Considered review 2026-12-16 (user asked): moved to planned — the
   release.yml switches are known; the item says the other findings can
   proceed.
+  Shipped 2026-12-17 (session 458). A-33-I1 settled from CI run
+  49908027188 (2026-12-16): Build and test (Release) 6m02s (tests 164 s,
+  build 73 s, perf 40 s, ccache restore 29 s, save 12 s), Qt 6.2 floor
+  2m03s, cppcheck 38 s, so build-test is the critical path. M1+M2 done:
+  release.yml configures with -DANTS_TESTS=OFF and
+  -DANTS_COMPILE_POOL=4. A local configure counts 330 compile jobs
+  against 1,251 with tests on, and the same three shipped programs
+  (ants-terminal, ants-mcpd, ants-osc133-sign); no install() rule sits
+  inside the tests block. The last release Build step took 1444 s (run
+  45392368464); the after-figure comes from the next tag. Scrape test
+  ReleasePipeline.Inv24ReleaseConfigureSkipsTestsAndPoolsFour (red
+  before), spec INV-24. Declined with numbers: M4 (ccache save 12 s +
+  prune 1 s run in the same job either way, so moving them after the
+  tests changes no wall time); L1 (apt install 27 s, once per release);
+  L3 (ci.yml configure 4 s).
   **Layman:** The release and test pipelines do extra work, such as building tests nobody runs and saving a cache before tests start. Trimming that saves waiting time on every push and release.
   Kind: perf.
   Source: full-review-2026-12-03.
