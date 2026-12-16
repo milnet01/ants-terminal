@@ -9,6 +9,7 @@
 #include <gtest/gtest.h>
 
 #include <QCoreApplication>
+#include <QEvent>
 #include <QFont>
 #include <QLabel>
 #include <QMainWindow>
@@ -195,4 +196,37 @@ TEST(StatusBarFixedSlots, Inv7ButtonGetsItsFullHeight) {
     QCoreApplication::processEvents();
     EXPECT_GE(b->height(), b->sizeHint().height())
         << "the bar squeezes the button, so its text is clipped";
+}
+
+// INV-8 — an identical style sheet is not set again (ANTS-7346).
+namespace {
+struct StyleChangeCounter : QObject {
+    int count = 0;
+    bool eventFilter(QObject *, QEvent *e) override {
+        if (e->type() == QEvent::StyleChange) ++count;
+        return false;
+    }
+};
+}  // namespace
+
+TEST(StatusBarFixedSlots, Inv8SameStyleSheetIsNotSetAgain) {
+    const QString qss = QStringLiteral("QLabel { color: #123456; }");
+    QLabel label;
+    statusbarslot::setStyleSheet(&label, qss);
+    label.ensurePolished();
+    StyleChangeCounter counter;
+    label.installEventFilter(&counter);
+    for (int i = 0; i < 100; ++i) statusbarslot::setStyleSheet(&label, qss);
+    EXPECT_EQ(counter.count, 0) << "an unchanged sheet still re-styles the widget";
+    EXPECT_EQ(label.styleSheet(), qss);
+    statusbarslot::setStyleSheet(&label, QStringLiteral("QLabel { color: #654321; }"));
+    EXPECT_GE(counter.count, 1) << "a changed sheet must still be applied";
+
+    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    for (const char *site : {"statusbarslot::setStyleSheet(m_statusLabel,",
+                             "statusbarslot::setStyleSheet(m_contextBar,",
+                             "statusbarslot::setStyleSheet(m_tokensSavedChip,"}) {
+        EXPECT_NE(src.find(site), std::string::npos)
+            << site << " — the pill restyles on every update";
+    }
 }

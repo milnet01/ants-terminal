@@ -44,5 +44,13 @@ Each pill keeps a fixed slot wide enough for its longest text.
   when: status-bar buttons take the generic `QPushButton` padding of 6px
   top and bottom.
 
+- **INV-8** (ANTS-7346) — `statusbarslot::setStyleSheet(w, qss)` sets
+  `w`'s style sheet only when it differs from `qss`, so a repeated update
+  does not re-style the widget. The Claude status label in `apply()`, the
+  context meter's update and the tokens-saved pill use it. Breaks when: an
+  identical sheet sends the widget a style change, or one of those three
+  sets its sheet directly.
+
 Tests: `test_status_bar_fixed_slots.cpp` — INV-1, INV-2 and INV-7
-behaviourally on real widgets; INV-3 to INV-6 by source scrape.
+behaviourally on real widgets; INV-3 to INV-6 by source scrape; INV-8 on a
+real label, and its three call sites by source scrape.

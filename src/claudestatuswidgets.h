@@ -14,6 +14,7 @@
 // stay unqualified.
 
 #include <QObject>
+#include <QElapsedTimer>   // ANTS-7346 — the peer usage's age
 #include <QHash>
 #include <QPointer>   // ANTS-1920 — pollModelSwitchConfirm parameter type
 #include <QString>
@@ -22,6 +23,7 @@
 #include <memory>     // ANTS-5620 — the mail chip's store handle
 
 #include "claudeintegration.h"   // ClaudeState — member-typed
+#include "tokenusageengine.h"    // ANTS-7346 — PeerUsage member-typed
 #include "modelrecommender.h"   // ANTS-1893 — ModelRecommender::Tier member-typed
                                 //   (m_undoSwitchPendingFromTierEnum + emitSwitchSurfacing
                                 //   parameter types).
@@ -66,6 +68,10 @@ namespace statusbarslot {
 void pin(QWidget *w, const QStringList &candidates, bool retainWhenHidden = true);
 // Keep (true) or give back (false) a hidden widget's slot.
 void setRetain(QWidget *w, bool retain);
+// ANTS-7346 — set w's style sheet unless it already holds qss. Qt re-polishes
+// w on every set, the same sheet included, and the pills restyle on each
+// update.
+void setStyleSheet(QWidget *w, const QString &qss);
 }  // namespace statusbarslot
 
 class ClaudeStatusBarController : public QObject {
@@ -137,6 +143,11 @@ public:
     // Called from the tokensSavedUpdated nudge AND MainWindow::
     // refreshStatusBarForActiveTab() on a tab switch (INV-7).
     void refreshTokensSavedChip();
+    // ANTS-7346 — the peer snapshots moved: the next refreshTokensSavedChip
+    // reads them again. MainWindow calls it when their directory changes and
+    // after a fold releases snapshots. Without a call, the cached totals are
+    // read again once they are kPeerUsageMaxAgeMs old.
+    void markPeerUsageStale() { m_peerUsageStale = true; }
     // ANTS-5620 — the focused tab's project's unread session_message mail
     // ("✉ 3 unread"), hidden at zero. Status timer + both onTabChanged arms.
     void refreshMailChip();
@@ -394,6 +405,12 @@ private:
     QHash<QString, qint64> m_mailProjectForCwd;
     // ANTS-5092 — coalesces the per-MCP-call nudge into one refresh.
     QTimer              *m_tokensSavedRefresh = nullptr;
+    // ANTS-7346 — the peer snapshots as last read, whether they moved, and
+    // how long ago they were read. 5 s is the author's choice, not measured.
+    TokenUsageEngine::PeerUsage m_peerUsage;
+    bool                 m_peerUsageStale = true;
+    QElapsedTimer        m_peerUsageAge;
+    static constexpr qint64 kPeerUsageMaxAgeMs = 5000;
     QPushButton         *m_reviewBtn = nullptr;
     QLabel              *m_errorLabel = nullptr;
     // Owned auto-hide timer for m_errorLabel. Without an owned timer,

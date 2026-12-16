@@ -604,7 +604,7 @@ void ClaudeStatusBarController::attach(ClaudeIntegration *integration,
         if (percent >= kContextNearlyFullPercent)
             chunkColor = th.ansi[1].name();  // red
         else if (percent > 60) chunkColor = th.ansi[3].name();  // yellow
-        m_contextBar->setStyleSheet(contextMeterStyle(th, chunkColor));
+        statusbarslot::setStyleSheet(m_contextBar, contextMeterStyle(th, chunkColor));
         const QString tip = contextMeterTooltip(
             m_integration->contextTokens(),
             m_integration->contextWindowTokens(), percent,
@@ -1115,7 +1115,7 @@ QString ClaudeStatusBarController::focusedSessionPath(TerminalWidget *focused) c
     // The tracker binds each shell to the transcript of the Claude process
     // running in it, and follows /clear to the new one (ANTS-6747).
     if (m_tracker) {
-        const QString own = m_tracker->transcriptPath(focused->shellPid());
+        QString own = m_tracker->transcriptPath(focused->shellPid());
         if (!own.isEmpty()) return own;
         // ANTS-6627 — no Claude in this tab: the walk below would show
         // another tab's session, so the chips show nothing.
@@ -1462,7 +1462,7 @@ void ClaudeStatusBarController::apply() {
     if (tip.isEmpty() && shown != text) tip = text;
     m_statusLabel->setToolTip(tip);
     m_statusLabel->setText(shown);
-    m_statusLabel->setStyleSheet(statusLabelStyle(color.name()));
+    statusbarslot::setStyleSheet(m_statusLabel, statusLabelStyle(color.name()));
     // Keep the accessible
     // description in sync with the visible state. Screen readers
     // announce accessibleName + accessibleDescription on focus, so
@@ -1592,8 +1592,19 @@ void ClaudeStatusBarController::refreshTokensSavedChip()
     // ANTS-5311 — ants-mcpd serves most calls; its snapshots add to the live
     // session, each already in tokens (divided per snapshot, never after
     // summing, so a fold cannot move this figure).
-    const TokenUsageEngine::PeerUsage peers = TokenUsageEngine::readPeerSnapshots(
-        TokenUsageEngine::peerSnapshotDir(), /*claimDead=*/false, nullptr, nullptr);
+    // ANTS-7346 — read again once markPeerUsageStale says they moved, or
+    // once the last read is kPeerUsageMaxAgeMs old: the directory watcher
+    // behind the mark can be missing, or stop after the directory is
+    // recreated. This pill refreshes on every burst of the terminal's own
+    // calls, so the cache spares those reads.
+    if (m_peerUsageStale || !m_peerUsageAge.isValid()
+        || m_peerUsageAge.hasExpired(kPeerUsageMaxAgeMs)) {
+        m_peerUsage = TokenUsageEngine::readPeerSnapshots(
+            TokenUsageEngine::peerSnapshotDir(), /*claimDead=*/false, nullptr, nullptr);
+        m_peerUsageStale = false;
+        m_peerUsageAge.start();
+    }
+    const TokenUsageEngine::PeerUsage &peers = m_peerUsage;
 
     // Live session (bytes→tokens, divided ONCE here) + persisted bucket.
     const qint64 sessionTokens = root.isEmpty()
@@ -1658,7 +1669,7 @@ void ClaudeStatusBarController::refreshTokensSavedChip()
     m_tokensSavedChip->setAccessibleName(tr("MCP tokens saved — current project"));
     m_tokensSavedChip->setAccessibleDescription(tip);
     const Theme &th = Themes::byName(m_currentThemeName);
-    m_tokensSavedChip->setStyleSheet(
+    statusbarslot::setStyleSheet(m_tokensSavedChip,
         QStringLiteral("QLabel { border: 1px solid %1; border-radius: 3px; "
                        "background: %2; color: %3; padding: 0px 4px; "
                        "font-size: 10px; }")
@@ -2998,6 +3009,10 @@ void setRetain(QWidget *w, bool retain) {
     if (sp.retainSizeWhenHidden() == retain) return;
     sp.setRetainSizeWhenHidden(retain);
     w->setSizePolicy(sp);
+}
+
+void setStyleSheet(QWidget *w, const QString &qss) {
+    if (w && w->styleSheet() != qss) w->setStyleSheet(qss);
 }
 
 }  // namespace statusbarslot

@@ -178,3 +178,30 @@ TEST(TokensSavedChip, DispatchNudgeIsCoalesced) {
     EXPECT_TRUE(has(conn, "m_tokensSavedRefresh->start()"))
         << "TSC-9: the nudge starts the coalescing timer";
 }
+
+// TSC-10 (ANTS-7346) — the pill reads the peer snapshots only once they moved.
+TEST(TokensSavedChip, PeerSnapshotsReadOnlyWhenStale) {
+    const std::string cpp =
+        ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string body = ants_test::slurpFunctionBody(
+        cpp, "ClaudeStatusBarController::refreshTokensSavedChip");
+    ASSERT_FALSE(body.empty());
+    const auto stale = body.find("if (m_peerUsageStale");
+    const auto read = body.find("readPeerSnapshots(");
+    ASSERT_NE(read, std::string::npos);
+    ASSERT_NE(stale, std::string::npos)
+        << "TSC-10: every refresh lists and parses every peer snapshot";
+    EXPECT_LT(stale, read) << "TSC-10: the read is not behind the stale check";
+    EXPECT_TRUE(has(body.substr(stale, read - stale), "hasExpired(kPeerUsageMaxAgeMs)"))
+        << "TSC-10: without the watcher the peer totals never move again";
+
+    const std::string mw = ants_test::slurpMainWindow();
+    const std::string watch = ants_test::regionBetween(
+        mw, "connect(&m_peerFoldThrottle, &QTimer::timeout", "});");
+    EXPECT_TRUE(has(watch, "markPeerUsageStale()"))
+        << "TSC-10: a change in the snapshot directory never reaches the pill";
+    const std::string settle = ants_test::regionBetween(
+        mw, "void MainWindow::settleClaimedPeers(", "\n}\n");
+    EXPECT_TRUE(has(settle, "markPeerUsageStale()"))
+        << "TSC-10: the pill keeps counting snapshots a fold released";
+}

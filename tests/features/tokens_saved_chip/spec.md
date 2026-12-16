@@ -33,3 +33,11 @@ cross-file wiring that a pure test can't reach.
   timer, instead of calling `refreshTokensSavedChip()` itself. A burst of
   MCP calls then costs one refresh, not one config stat, one path
   canonicalisation and one report build per call.
+- **TSC-10 (ANTS-7346)** — `refreshTokensSavedChip` reads the ants-mcpd peer
+  snapshots only when `m_peerUsageStale` is set or the last read is
+  `kPeerUsageMaxAgeMs` old, and keeps the last totals otherwise. The age
+  limit keeps the totals moving when the directory watcher is missing or
+  stops. `MainWindow` sets it through `markPeerUsageStale()`
+  when the snapshot directory changes (the peer-fold throttle) and when a
+  fold releases snapshots (`settleClaimedPeers`). A burst of the terminal's
+  own calls then reads no snapshot.

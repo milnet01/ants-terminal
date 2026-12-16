@@ -1835,8 +1835,10 @@ void MainWindow::setupStatusBarChrome() {
             m_peerFoldThrottle.setInterval(250);
             connect(&m_peerFoldThrottle, &QTimer::timeout, this, [this] {
                 foldDeadPeers();
-                if (m_claudeStatusBarController)
+                if (m_claudeStatusBarController) {
+                    m_claudeStatusBarController->markPeerUsageStale();  // ANTS-7346
                     m_claudeStatusBarController->refreshTokensSavedChip();
+                }
             });
             connect(m_peerUsageWatcher, &QFileSystemWatcher::directoryChanged, this, [this] {
                 if (!m_peerFoldThrottle.isActive()) m_peerFoldThrottle.start();
@@ -2391,6 +2393,9 @@ void MainWindow::settleClaimedPeers(bool saved, const Config &before,
                                     const QList<int> &locks) {
     if (saved) {
         TokenUsageEngine::releaseClaimed(peerDir, dead, locks);
+        // ANTS-7346 — the pill's cached peer totals still count these.
+        if (m_claudeStatusBarController && dead.sessions > 0)
+            m_claudeStatusBarController->markPeerUsageStale();
         return;
     }
     m_config.setClaudeTokensSavedMonthly(before.claudeTokensSavedMonthly());

@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The status bar no longer re-applies unchanged styles, and the tokens-saved pill reads other sessions' token files when they change, or at most every 5 seconds, instead of on every update.** (ANTS-7346)
+
 - **The background tasks dialog re-reads a task's output only when the file has changed, and long prompts and completion results are parsed with less work.** (ANTS-7345)
 
 - **Claude's file reads run side by side, and hook messages are decoded off the window's thread** (ANTS-7344)

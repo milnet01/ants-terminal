@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7943 -->
+<!-- ants-roadmap-id-high-water: ANTS=7945 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -106307,7 +106307,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7346] **Skip redundant status-bar stylesheet resets and coalesce peer-token chip refreshes.**
+- ✅ [ANTS-7346] **Skip redundant status-bar stylesheet resets and coalesce peer-token chip refreshes.**
   Review type: Codebase.
   Area: status bar widgets (claudestatuswidgets); problem type:
   performance.
@@ -106335,6 +106335,20 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A counter of setStyleSheet and snapshot-dir reads over 100
   identical updates reads 100 before and 0-1 after; clang-tidy no longer
   reports B049.
+  Shipped 2026-12-16.
+  - A-13-M5: statusbarslot::setStyleSheet sets a sheet only when it
+    differs; the Claude status label, the context meter and the
+    tokens-saved pill use it. Measured on a real QLabel: 100 identical
+    sets sent 100 style changes before, 0 after (status_bar_fixed_slots
+    INV-8).
+  - A-13-M4 and A-25-M2: refreshTokensSavedChip keeps the peer snapshot
+    totals and reads them again only when MainWindow marks them stale
+    (directory watcher throttle, or a fold that released snapshots) or
+    they are 5 s old (tokens_saved_chip TSC-10).
+  - B049: the local QString in focusedSessionPath is no longer const;
+    clang-tidy performance-no-automatic-move reports nothing on the file.
+  - Review lane findings filed: ANTS-7945 (failed save hides a helper's
+    savings) and ANTS-7944 (pill style written twice).
   **Layman:** The status bar re-styles and recomputes its pills even when nothing changed. Skipping unchanged work keeps it light.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -107872,6 +107886,33 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** One function in the tool-list code has grown long because it holds big text tables. Moving the tables out makes it easier to read and change.
   Kind: refactor.
   Source: in-session-2026-12-15.
+
+- 📋 [ANTS-7944] **Build the tokens-saved pill's style sheet in one place.**
+  ClaudeStatusBarController::applyTheme and refreshTokensSavedChip each
+  write the pill's QSS literal (border, background, colour, padding).
+  Since ANTS-7346 the refresh sets it through statusbarslot::setStyleSheet,
+  which compares with the widget's sheet, so a difference between the two
+  literals would restyle the pill on every refresh. Direction: one helper
+  returning the pill's sheet, as statusLabelStyle and contextMeterStyle do.
+  Seen by the ANTS-7346 cold review (F5).
+  **Layman:** The same style text for one status-bar pill is written twice; keeping one copy stops the two drifting apart.
+  Kind: refactor.
+  Source: ANTS-7346 review lane 2026-12-16.
+
+- 📋 [ANTS-7945] **A failed config save after a dead-peer fold leaves that helper's savings out of the tokens-saved pill until restart.**
+  MainWindow::settleClaimedPeers' failed-save branch calls
+  TokenUsageEngine::returnClaimed, which only closes the lock fds. A
+  snapshot claimed under this process's suffix (.claimed-<pid>) stays,
+  and readPeerSnapshots skips a claim whose pid is this process
+  (src/tokenusageengine.cpp, the rxClaimed branch), with or without
+  claimDead. So neither the pill's read nor a later fold counts it while
+  this terminal runs; another reader adopts it after exit (ANTS-6638).
+  Read 2026-12-16; not reproduced. Direction: on a failed save, rename
+  the claim back to its .json, or let this process re-adopt its own claim
+  on the next fold. Seen by the ANTS-7346 cold review (F3).
+  **Layman:** If saving settings fails at the wrong moment, one finished helper's token savings stop showing until the terminal restarts.
+  Kind: fix.
+  Source: ANTS-7346 review lane 2026-12-16.
 
 ### Tidy-up and duplicate code (2026-12-03 review)
 
