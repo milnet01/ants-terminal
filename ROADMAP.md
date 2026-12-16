@@ -106769,7 +106769,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7354] **Stop session_orient re-parsing feedback files and resending fixed prose and lane digests every call.**
+- 🚫 [ANTS-7354] **Stop session_orient re-parsing feedback files and resending fixed prose and lane digests every call.**
   Review type: Codebase.
   Area: remotecontrol_state.cpp (session_orient, invariant_check reply);
   problem type: performance and reply size.
@@ -106799,6 +106799,22 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a counter on FeedbackFile::parse, Config() and
   RoadmapStore opens per orient call, plus the reply byte size, before and
   after; the counts and bytes fall.
+  Dropped 2026-12-16 (session 458) after measuring; each finding declined:
+  - A-17a-M2: the Config read, store open and 35 feedback-file loads take
+    about 80 ms of a 2.6 s orient under strace (~3%). ~750 ms of the ~800 ms
+    orient is its two roadmap_query calls (section_index ~480 ms,
+    headline_only ~280 ms), which ANTS-7392 covers.
+  - A-29-M2: the full parse runs only for files with inbox work (none
+    today); storing a per-finding count needs a store schema change.
+  - A-17a-M4: lane_files is ANTS-3468's design, asked for by finbreak so the
+    first call answers "where does X live" (15 KB of the 41.5 KB reply).
+    stale_check_hint (ANTS-2152) is for sessions in OTHER projects, where
+    server_build_stale cannot fire (the build commit is not in their repo),
+    so sending it only with that block would drop it where it is needed.
+  - A-17a-L3: invariant_check's scope_note and roadmap_scanned:false are on
+    every reply by design (spec INV-16, ANTS-4645): a confident non-zero
+    answer read as the whole contract is the harm they prevent.
+  Reopen if the user wants lane_files opt-in for the token saving.
   **Layman:** Each session start repeats work and sends text the caller already knows. Trimming it makes the call quicker and cheaper in tokens.
   Kind: perf.
   Source: full-review-2026-12-03.
