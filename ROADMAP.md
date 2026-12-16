@@ -106716,7 +106716,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7353] **Cut the repeated git runs and file re-reads in the state verbs (session_orient, gate_drift, task_priors, invariant_check).**
+- ✅ [ANTS-7353] **Cut the repeated git runs and file re-reads in the state verbs (session_orient, gate_drift, task_priors, invariant_check).**
   Review type: Codebase.
   Area: remotecontrol_state.cpp (state verbs); problem type: performance.
   Findings:
@@ -106746,6 +106746,25 @@ keeps the reviewer's remedy, which is a claim to check before building.
   gate_drift, task_priors and invariant_check (git processes started,
   files opened) before and after the fix; the counts drop and the replies
   stay identical.
+  Shipped 2026-12-16 (session 458). Timed on a store copy, before → after:
+  - spec_query gate_drift: 9.8 s → 1.6 s; 181 git processes → 2. Buckets
+    and commit lists identical run back to back (git's --after cutoff keeps
+    the current time of day, so runs minutes apart differ for either build).
+  - session_orient: 4 git processes → 3; ~0.8 s either way, not git-bound.
+  Per finding:
+  - A-17a-M1 done another way: rev-parse HEAD + rev-list --count became one
+    rev-list (first line is HEAD, line count is behind_commits). Sharing
+    last_audit_summary's log -1 would save the same one process across two
+    verbs' code.
+  - A-17a-L1 done: git rev-parse --since=<each loop date> for git's own
+    cutoffs, then one git log -c --name-only over the dated specs. Its
+    second half declined: specListEnvelope reads an 8 KB head per spec for
+    title and status; gate_drift needs the whole body for loop logs.
+  - A-17a-L2 already holds: strace shows task_priors starts one git log
+    (paths batched).
+  - A-17a-M3 declined: invariant_check takes 15 ms (30 ms with mode:full)
+    over this project's 291 specs, so a second pass over the bodies costs
+    less than holding them would save.
   **Layman:** Some Ants MCP calls start many git commands or re-read every spec one after another. Doing it once, or all at the same time, makes the calls faster.
   Kind: perf.
   Source: full-review-2026-12-03.

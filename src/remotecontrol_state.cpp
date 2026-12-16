@@ -37,6 +37,7 @@
 #include <QScopedValueRollback>
 #include <QThread>
 #include <algorithm>
+#include <limits>
 #include <vector>
 #include "build_info.h"
 #include "hostexec.h"   // ANTS-5527 — tools run on the host inside a Flatpak
@@ -1651,18 +1652,18 @@ QJsonDocument RemoteControl::cmdSessionOrient(const QJsonObject &req)
     // ETag beyond a real HEAD advance.
     {
         const QString buildCommit = QString::fromLatin1(ANTS_BUILD_COMMIT);  // ANTS-3582: extern array, not a literal
-        const QString headSha = QString::fromUtf8(
-            runGit(rootCanonical, {QStringLiteral("rev-parse"),
-                                   QStringLiteral("HEAD")})).trimmed();
-        if (!headSha.isEmpty() && !buildCommit.isEmpty()) {
-            const QByteArray countRaw = runGit(
-                rootCanonical, {QStringLiteral("rev-list"),
-                                QStringLiteral("--count"),
-                                buildCommit + QStringLiteral("..HEAD")});
-            bool okNum = false;
-            const int behind =
-                QString::fromUtf8(countRaw).trimmed().toInt(&okNum);
-            if (okNum && behind > 0) {
+        // ANTS-7353 — one process: the commits HEAD has that the build lacks,
+        // newest first, so the first is HEAD and their number is behind_commits.
+        // Empty when HEAD is the build, or git fails (not a checkout, or a
+        // build commit the repo does not know).
+        const QStringList ahead = buildCommit.isEmpty() ? QStringList()
+            : QString::fromUtf8(runGit(rootCanonical,
+                  {QStringLiteral("rev-list"), buildCommit + QStringLiteral("..HEAD")}))
+                  .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        {
+            const QString headSha = ahead.value(0).trimmed();
+            const int behind = int(ahead.size());
+            if (behind > 0) {
                 QJsonObject stale;
                 stale[QStringLiteral("behind_commits")] = behind;
                 stale[QStringLiteral("built")] = buildCommit;
@@ -2119,9 +2120,18 @@ static QString specLastLoopDate(const QString &rootCanonical, const QString &rel
     return latest;
 }
 
-// ANTS-5096 — `budgetMs` bounds the walk (one git call per spec, up to 500).
+// ANTS-5096 — `budgetMs` bounds the walk, which reads every spec up to 500.
 // Past it the remaining specs are listed in `unchecked` and the reply is
 // `truncated`: an unchecked spec is not current.
+//
+// ANTS-7352 — two git processes, not one `git log --after=<date> -- <spec>`
+// per spec: `git rev-parse --since=<date>` for every loop date gives git's own
+// cutoffs (an approxidate keeps the current time of day, not midnight), and
+// one `git log --name-only` over the dated specs from the earliest cutoff
+// lists each commit's files, kept per spec when its committer time reaches
+// that spec's cutoff — the `--after` test. One difference from per-file
+// logs: history is simplified over the specs together, so a merge whose side
+// branch changed a spec it did not keep can list that side branch's commits.
 static QJsonObject specGateDriftEnvelope(const QString &rootCanonical, int budgetMs) {
     const QJsonObject list = specListEnvelope(rootCanonical);
     QJsonObject out;
@@ -2131,13 +2141,16 @@ static QJsonObject specGateDriftEnvelope(const QString &rootCanonical, int budge
 
     QElapsedTimer clock;
     clock.start();
-    QJsonArray stale, current, ungated, undated, unchecked;
+    // Each spec's row and bucket, in list order, so every bucket keeps it.
+    enum class Bucket { Unchecked, Ungated, Undated, Dated };
+    struct Spec { QJsonObject row; QString rel; Bucket bucket; QString loopDate; };
+    QVector<Spec> specs;
     for (const auto elems = list.value(QStringLiteral("specs")).toArray();
          const QJsonValue &v : elems) {
         const QJsonObject e   = v.toObject();
         const QString     rel = e.value(QStringLiteral("path")).toString();
         if (clock.elapsed() >= budgetMs) {
-            unchecked.append(rel);
+            specs.push_back({{}, rel, Bucket::Unchecked, {}});
             continue;
         }
         QJsonObject row;
@@ -2150,7 +2163,7 @@ static QJsonObject specGateDriftEnvelope(const QString &rootCanonical, int budge
             // every spec the list holds, and a spec nobody could read is not
             // current.
             row["read_error"] = true;
-            ungated.append(row);
+            specs.push_back({row, rel, Bucket::Ungated, {}});
             continue;
         }
         f.close();
@@ -2164,55 +2177,108 @@ static QJsonObject specGateDriftEnvelope(const QString &rootCanonical, int budge
             // is the distinction a bare two-bucket answer loses.
             // ANTS-7130 — a log with rows but no date was gated; when is
             // unknown, so it is neither ungated nor checkable for drift.
-            (hasRows ? undated : ungated).append(row);
+            specs.push_back({row, rel, hasRows ? Bucket::Undated : Bucket::Ungated, {}});
             continue;
         }
         row["last_loop_date"] = loopDate;
+        specs.push_back({row, rel, Bucket::Dated, loopDate});
+    }
 
-        // Commits touching this file since the last loop date.
-        //
-        // `--after=YYYY-MM-DD` means "after midnight of that day", so it
-        // INCLUDES the day's own commits — measured against this repo's 243
-        // specs, where the top stale row was `docs: cold-eyes loop 7 Phase 4
-        // — accuracy fixes` dated the loop date itself. That is the gate's
-        // OWN fix pass, which global rule 14 says does not re-arm the gate,
-        // so reporting it as drift would make the common case a false
-        // positive.
-        //
-        // They are kept rather than filtered, because a same-day commit CAN
-        // be an authoring edit — but each is flagged `same_day`, so the
-        // distinction the reporter wanted from reading subjects is available
-        // mechanically as well.
-        const auto r = GitWrap::run(rootCanonical, {
-            QStringLiteral("log"),
-            QStringLiteral("--after=") + loopDate,
-            QStringLiteral("--pretty=format:%h %ad %s"),
-            QStringLiteral("--date=short"),
-            QStringLiteral("--"), rel});
-        if (r.exitCode != 0) {
+    // Commits touching each dated spec since its last loop date.
+    //
+    // The cutoff falls on the loop date itself, so it INCLUDES the day's own
+    // commits — measured against this repo's 243 specs, where the top stale
+    // row was `docs: cold-eyes loop 7 Phase 4 — accuracy fixes` dated the
+    // loop date itself. That is the gate's OWN fix pass, which global rule 14
+    // says does not re-arm the gate, so reporting it as drift would make the
+    // common case a false positive.
+    //
+    // They are kept rather than filtered, because a same-day commit CAN
+    // be an authoring edit — but each is flagged `same_day`, so the
+    // distinction the reporter wanted from reading subjects is available
+    // mechanically as well.
+    QStringList dates, rels;
+    for (const Spec &s : std::as_const(specs))
+        if (s.bucket == Bucket::Dated) {
+            if (!dates.contains(s.loopDate)) dates << s.loopDate;
+            rels << s.rel;
+        }
+    bool gitOk = true;
+    QHash<QString, qint64> cutoff;                 // loop date -> git's --after time
+    QHash<QString, QJsonArray> commitsOf;          // spec -> {sha, date, subject, ct}
+    if (!rels.isEmpty()) {
+        QStringList since;
+        for (const QString &d : std::as_const(dates)) since << QStringLiteral("--since=") + d;
+        const auto rp = GitWrap::run(rootCanonical,
+                                     QStringList{QStringLiteral("rev-parse")} + since);
+        const QStringList ages = QString::fromUtf8(rp.stdoutBytes)
+                                     .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        gitOk = rp.exitCode == 0 && ages.size() == dates.size();
+        qint64 earliest = std::numeric_limits<qint64>::max();
+        for (int i = 0; gitOk && i < ages.size(); ++i) {
+            bool ok = false;
+            const qint64 t = ages.at(i).section(QLatin1Char('='), 1).toLongLong(&ok);
+            gitOk = ok && ages.at(i).startsWith(QLatin1String("--max-age="));
+            cutoff.insert(dates.at(i), t);
+            earliest = std::min(earliest, t);
+        }
+        if (gitOk) {
+            // --relative: names as `rels` spell them when the project sits
+            // below its repository's top.
+            const auto r = GitWrap::runWithin(rootCanonical, QStringList{
+                QStringLiteral("-c"), QStringLiteral("core.quotePath=false"),
+                QStringLiteral("log"),
+                QStringLiteral("--max-age=") + QString::number(earliest),
+                QStringLiteral("--name-only"), QStringLiteral("--relative"),
+                // A merge shows in a per-file log when the file differs from
+                // every parent; -c names exactly those files.
+                QStringLiteral("-c"),
+                QStringLiteral("--pretty=format:%x01%h %ad %ct %s"),
+                QStringLiteral("--date=short"),
+                QStringLiteral("--")} + rels,
+                32 * 1024 * 1024, std::max<qint64>(budgetMs - clock.elapsed(), 5000),
+                /*cLocale=*/false);
+            gitOk = r.exitCode == 0 && !r.stdoutTruncated;
+            QJsonObject commit;
+            for (const QString &ln : QString::fromUtf8(r.stdoutBytes).split(QLatin1Char('\n'))) {
+                if (ln.startsWith(QChar(0x01))) {
+                    const QStringList f = ln.mid(1).split(QLatin1Char(' '));
+                    commit = f.size() < 3 ? QJsonObject() : QJsonObject{
+                        {QStringLiteral("sha"), f.at(0)}, {QStringLiteral("date"), f.at(1)},
+                        {QStringLiteral("ct"), f.at(2).toLongLong()},
+                        {QStringLiteral("subject"), ln.mid(1).section(QLatin1Char(' '), 3)}};
+                } else if (!ln.isEmpty() && !commit.isEmpty()) {
+                    commitsOf[ln].append(commit);
+                }
+            }
+        }
+    }
+
+    QJsonArray stale, current, ungated, undated, unchecked;
+    for (Spec &s : specs) {
+        switch (s.bucket) {
+        case Bucket::Unchecked: unchecked.append(s.rel); continue;
+        case Bucket::Ungated:   ungated.append(s.row);   continue;
+        case Bucket::Undated:   undated.append(s.row);   continue;
+        case Bucket::Dated:     break;
+        }
+        if (!gitOk) {
             // Git could not answer. Say so rather than reporting the spec as
             // current — an unanswerable check is not a pass (ANTS-4374).
-            row["git_error"] = true;
-            ungated.append(row);
+            s.row["git_error"] = true;
+            ungated.append(s.row);
             continue;
         }
         QJsonArray since;
         QString lastCommitDate;
-        const QStringList outLines =
-            QString::fromUtf8(r.stdoutBytes).split(QLatin1Char('\n'),
-                                                   Qt::SkipEmptyParts);
-        for (const QString &ln : outLines) {
-            const int sp1 = ln.indexOf(QLatin1Char(' '));
-            if (sp1 < 0) continue;
-            const int sp2 = ln.indexOf(QLatin1Char(' '), sp1 + 1);
-            if (sp2 < 0) continue;
-            QJsonObject c;
-            c["sha"]     = ln.left(sp1);
-            c["date"]    = ln.mid(sp1 + 1, sp2 - sp1 - 1);
-            c["subject"] = ln.mid(sp2 + 1);
+        const qint64 after = cutoff.value(s.loopDate);
+        for (const QJsonValue &cv : commitsOf.value(s.rel)) {
+            QJsonObject c = cv.toObject();
+            if (c.value(QStringLiteral("ct")).toInteger() < after) continue;
+            c.remove(QStringLiteral("ct"));
             if (lastCommitDate.isEmpty())
                 lastCommitDate = c["date"].toString();
-            if (c["date"].toString() == loopDate) c["same_day"] = true;
+            if (c["date"].toString() == s.loopDate) c["same_day"] = true;
             since.append(c);
         }
         // A spec whose ONLY commits since the loop are same-day is current:
@@ -2224,12 +2290,12 @@ static QJsonObject specGateDriftEnvelope(const QString &rootCanonical, int budge
             if (!cv.toObject().value(QStringLiteral("same_day")).toBool())
                 anyLater = true;
         if (since.isEmpty() || !anyLater) {
-            if (!since.isEmpty()) row["same_day_commits_only"] = true;
-            current.append(row);
+            if (!since.isEmpty()) s.row["same_day_commits_only"] = true;
+            current.append(s.row);
         } else {
-            row["last_commit_date"] = lastCommitDate;
-            row["commits_since"]    = since;
-            stale.append(row);
+            s.row["last_commit_date"] = lastCommitDate;
+            s.row["commits_since"]    = since;
+            stale.append(s.row);
         }
     }
     out["stale"]   = stale;

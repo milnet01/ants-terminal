@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **spec_query mode:"gate_drift" answers in about 1.6 s instead of 10 s on a project with 180 gated specs, and session_orient starts one git process fewer.** (ANTS-7353)
+
 - **Roadmap batch writes and release placement run faster: an 81-item append_batch takes 1.3 s instead of 4.5 s, and place_by_release reads git history in one pass.** (ANTS-7352)
 
 - **Roadmap writes on a store project read less: append about 12% faster, amend_body about 5%, on a 5,584-item roadmap** (ANTS-7351)
