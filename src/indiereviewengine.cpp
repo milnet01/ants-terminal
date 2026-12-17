@@ -277,17 +277,23 @@ QString laneKindForDir(const QString &projectPath, const QString &dir) {
         const QString r = QString(root).remove(trailingSlashes);
         return dir == r || dir.startsWith(r + QLatin1Char('/'));
     };
+    // ANTS-7831 — a tests/ or test/ directory at any depth is a test tree,
+    // declared or not: a declaration names test roots, not every one.
+    const QStringList segments = dir.split(QLatin1Char('/'));
+    if (segments.contains(QStringLiteral("tests"))
+        || segments.contains(QStringLiteral("test")))
+        return QStringLiteral("tests");
     if (!declared.isEmpty()) {
         for (const QString &r : declared)
             if (isUnder(r)) return QStringLiteral("tests");
         return QString();
     }
-    static const QStringList kConventional = {
-        QStringLiteral("tests"), QStringLiteral("test"),
-        QStringLiteral("spec"),  QStringLiteral("specs"),
+    // spec/specs only at the top: a nested docs/specs holds prose.
+    static const QStringList kTopOnly = {
+        QStringLiteral("spec"), QStringLiteral("specs"),
     };
     const QString top = dir.section(QLatin1Char('/'), 0, 0);
-    return kConventional.contains(top) ? QStringLiteral("tests") : QString();
+    return kTopOnly.contains(top) ? QStringLiteral("tests") : QString();
 }
 
 // ANTS-5058 — backstop on the entries (files and directories) one tree walk

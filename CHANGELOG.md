@@ -693,6 +693,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **indie_review_partition labels a `tests/` or `test/` folder at any depth as `kind:"tests"`, also when other test roots are declared** (ANTS-7831)
+
 - **test_audit_partition finds Python tests in a `tests/` folder at any depth, and detects pytest from a `conftest.py` (or, with no declared test roots, a `test_*.py`) when no root signal file exists** (ANTS-7830)
   `venv/` and `site-packages/` are no longer walked.
 

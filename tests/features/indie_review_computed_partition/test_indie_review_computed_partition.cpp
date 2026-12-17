@@ -748,3 +748,29 @@ TEST(IndieReviewComputedPartition, Ants6182ReplyNamesWhatNoLaneCovers) {
     EXPECT_NE(coverage.find("unassignedSample = unassigned.sample"), std::string::npos);
     EXPECT_NE(body.find("env[\"too_coarse\"] = !coarseLanes.isEmpty()"), std::string::npos);
 }
+
+// ANTS-7831 — a tests/ directory below the top level is a test tree too, with
+// or without declared test_roots: UT_MonsterHunt's analysis/mapcheck/tests
+// came back unlabelled. A nested specs/ stays unlabelled: docs/specs is prose.
+TEST(IndieReviewComputedPartition, Ants7831NestedTestsDirIsLabelled) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = seedProse(tmp, QStringList{
+        QStringLiteral("engine/core.py"),
+        QStringLiteral("analysis/tests/test_a.py"),
+        QStringLiteral("analysis/mapcheck/tests/test_x.py"),
+        QStringLiteral("docs/specs/gen.py"),
+    });
+    for (const bool declared : {false, true}) {
+        if (declared)
+            writeFile(root, QStringLiteral(".ants/project.json"),
+                      QByteArray("{\"test_roots\":[\"analysis/tests\"]}\n"));
+        const auto lanes = IndieReviewEngine::deriveComputedPartition(root);
+        const auto *nested = laneNamed(lanes, QStringLiteral("analysis/mapcheck/tests"));
+        const auto *specs  = laneNamed(lanes, QStringLiteral("docs/specs"));
+        ASSERT_NE(nested, nullptr) << "declared=" << declared;
+        ASSERT_NE(specs, nullptr) << "declared=" << declared;
+        EXPECT_EQ(nested->kind, QStringLiteral("tests")) << "declared=" << declared;
+        EXPECT_TRUE(specs->kind.isEmpty()) << "declared=" << declared;
+    }
+}

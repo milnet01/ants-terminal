@@ -95398,10 +95398,17 @@ measured Ants adding about 5,250 tokens to every request.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
   Lanes: mcp-server.
 
-- 📋 [ANTS-7831] **indie_review_partition always returns suggested_merges, and labels a tests/ folder kind:tests.**
+- ✅ [ANTS-7831] **indie_review_partition always returns suggested_merges, and labels a tests/ folder kind:tests.**
   suggested_merges is omitted instead of [], so absence reads as "no
   merges"; analysis/mapcheck/tests was not kind:tests. Fix: always return
   the key; detect tests/ by name.
+  Shipped 2026-12-17. suggested_merges half already done: present as [] on a
+  clean reply (live on UT_MonsterHunt; ANTS-6182 made it always present).
+  Label half live: analysis/mapcheck/tests came back unlabelled. A tests/ or
+  test/ segment at any depth now labels the lane, declared roots or not;
+  spec/specs stay top-level only (docs/specs is prose). Live: all three
+  UT_MonsterHunt test folders labelled. Test:
+  IndieReviewComputedPartition.Ants7831NestedTestsDirIsLabelled (red first).
   **Layman:** The review splitter leaves out an empty list instead of showing it, and mislabels a test folder.
   Kind: fix.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
