@@ -25,6 +25,25 @@
 #include "../../_support/srcgrep.h"
 #include "../../_support/xdg_guard.h"
 
+#include <QElapsedTimer>
+#include <QThread>
+
+namespace {
+// A window-state change reaches the widget through the platform plugin's
+// event queue, which one processEvents() may not drain yet on a slow or
+// headless host. Pump events until `done` holds or a second passes.
+template <typename Pred>
+bool settleUntil(Pred done) {
+    QElapsedTimer t;
+    t.start();
+    while (!done() && t.elapsed() < 1000) {
+        QApplication::processEvents(QEventLoop::AllEvents, 10);
+        QThread::msleep(5);
+    }
+    return done();
+}
+}  // namespace
+
 namespace {
 
 // Restores the process-global Config registration to nullptr on scope exit
@@ -352,6 +371,7 @@ TEST(DialogChromeAffordances, INV14_MaximisedCloseSavesPickedSize) {
     QApplication::processEvents();
     dlg.showMaximized();
     QApplication::processEvents();
+    settleUntil([&dlg, picked] { return dlg.isMaximized() && dlg.size() != picked; });
     if (dlg.size() == picked)
         GTEST_SKIP() << "this platform plugin does not resize a maximised window";
 
@@ -385,8 +405,10 @@ TEST(DialogChromeAffordances, INV15_UnminimiseKeepsMovedPosition) {
 
     dlg.showMinimized();
     QApplication::processEvents();
+    settleUntil([&dlg] { return dlg.isMinimized(); });
     dlg.showNormal();
     QApplication::processEvents();
+    settleUntil([&dlg] { return !dlg.isMinimized() && dlg.isVisible(); });
     EXPECT_EQ(dlg.pos(), moved)
         << "un-minimising re-centred a dialog the user had moved";
 
