@@ -70,7 +70,8 @@ bool ClaudeBgTaskTracker::sameRow(const ClaudeBackgroundTask &a,
 }
 
 bool ClaudeBgTaskTracker::otherSourcesMoved() {
-    if (!m_walk) return false;
+    // ANTS-7961 — not while the cold walk is out (ClaudeTabTracker::pollAllShells).
+    if (!m_walk || !m_walk->cursor.primed) return false;
     walkHelperTranscripts(transcriptPath(), m_walk->acc);
     // ANTS-7317 — true too when a tracker sharing the walk read a helper.
     return m_walk->acc.helperStamp != m_seenHelperStamp;

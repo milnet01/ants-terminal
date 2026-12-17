@@ -5,6 +5,72 @@
 
 #include <QDateTime>
 #include <QFileInfo>
+#include <QCoreApplication>
+#include <QPointer>
+#include <QSet>
+#include <QThread>
+
+#include <algorithm>
+#include <memory>
+
+namespace {
+
+// ANTS-7961 — paths whose cold walk is running on a worker. GUI thread only.
+QSet<QString> &primesInFlight() {
+    static QSet<QString> inFlight;
+    return inFlight;
+}
+
+// Workers still walking. Waited for at quit, so none outlives the function
+// statics its fold uses. GUI thread only.
+QList<QPointer<QThread>> &coldWalkers() {
+    static QList<QPointer<QThread>> walkers;
+    return walkers;
+}
+
+void waitForColdWalkersAtQuit() {
+    static bool hooked = false;
+    if (hooked || !QCoreApplication::instance()) return;
+    hooked = true;
+    QObject::connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, [] {
+        for (const QPointer<QThread> &t : std::as_const(coldWalkers()))
+            if (t) t->wait();
+        coldWalkers().clear();
+    });
+}
+
+// One cold walk, folded into both kinds at once (ANTS-7317).
+struct ColdWalk {
+    ClaudeTranscript::Cursor cursor;
+    ClaudeBgTaskAccum bg;
+    ClaudeTaskAccum tasks;
+};
+
+ColdWalk walkCold(const QString &path) {
+    ColdWalk w;
+    ClaudeTranscript::walkFrom(path, w.cursor,
+        [&w](const QJsonObject &ev, qint64 evMs) {
+            ClaudeBgTaskTracker::foldEvent(w.bg, ev);
+            ClaudeTaskListTracker::foldEvent(w.tasks, ev, evMs);
+        });
+    return w;
+}
+
+// Give the walk to each of `path`'s states still waiting for one.
+void install(const QString &path, ColdWalk &&w) {
+    const auto bg = ClaudeTranscript::walkCache<ClaudeBgTaskAccum>().acquire(path);
+    const auto tasks = ClaudeTranscript::walkCache<ClaudeTaskAccum>().acquire(path);
+    if (!bg->cursor.primed) {
+        bg->cursor = w.cursor;
+        bg->acc = std::move(w.bg);
+    }
+    if (!tasks->cursor.primed) {
+        tasks->cursor = w.cursor;
+        tasks->acc = std::move(w.tasks);
+    }
+}
+
+}  // namespace
 
 ClaudeTranscriptTracker::ClaudeTranscriptTracker(QObject *parent) : QObject(parent) {
     m_rescanDebounce.setSingleShot(true);
@@ -17,6 +83,10 @@ ClaudeTranscriptTracker::ClaudeTranscriptTracker(QObject *parent) : QObject(pare
                 // stream still rescans once per interval.
                 if (path == m_transcriptPath && !m_rescanDebounce.isActive())
                     m_rescanDebounce.start();
+            });
+    connect(&ClaudeTranscriptWatch::instance(), &ClaudeTranscriptWatch::coldWalkLanded,
+            this, [this](const QString &path) {
+                if (path == m_transcriptPath) rescan();
             });
 }
 
@@ -39,19 +109,43 @@ void ClaudeTranscriptTracker::setTranscriptPath(const QString &path) {
     rescan();
 }
 
-void ClaudeTranscriptTracker::primeColdWalk(const QString &path) {
+bool ClaudeTranscriptTracker::primeColdWalk(const QString &path) {
     const auto bg = ClaudeTranscript::walkCache<ClaudeBgTaskAccum>().acquire(path);
-    if (!bg || bg->cursor.primed) return;
+    if (!bg) return true;
     const auto tasks = ClaudeTranscript::walkCache<ClaudeTaskAccum>().acquire(path);
-    if (tasks->cursor.primed) return;
-    ClaudeTranscript::Cursor cursor;
-    ClaudeTranscript::walkFrom(path, cursor,
-        [&](const QJsonObject &ev, qint64 evMs) {
-            ClaudeBgTaskTracker::foldEvent(bg->acc, ev);
-            ClaudeTaskListTracker::foldEvent(tasks->acc, ev, evMs);
-        });
-    bg->cursor = cursor;
-    tasks->cursor = cursor;
+    if (bg->cursor.primed && tasks->cursor.primed) return true;
+    if (primesInFlight().contains(path)) return false;
+    const qint64 walkBytes = std::min(QFileInfo(path).size(), ClaudeTranscript::kMaxWalkBytes);
+    if (walkBytes <= kInlinePrimeBytes) {
+        install(path, walkCold(path));
+        return true;
+    }
+    // ANTS-7961 — a 16 MiB walk held the GUI thread for 1.35 s. The worker
+    // folds into its own copies; only the GUI thread touches the cache.
+    primesInFlight().insert(path);
+    auto result = std::make_shared<ColdWalk>();
+    QThread *worker = QThread::create([path, result] { *result = walkCold(path); });
+    QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    QObject::connect(worker, &QThread::finished, &ClaudeTranscriptWatch::instance(),
+        [path, result] {
+            primesInFlight().remove(path);
+            coldWalkers().removeIf([](const QPointer<QThread> &t) { return !t || t->isFinished(); });
+            // A walk that could not read the file primed nothing; announcing
+            // it would only start the next walk at once.
+            if (!result->cursor.primed) return;
+            install(path, std::move(*result));
+            emit ClaudeTranscriptWatch::instance().coldWalkLanded(path);
+        }, Qt::QueuedConnection);
+    worker->start();
+    if (!worker->isRunning() && !worker->isFinished()) {   // no thread to be had
+        primesInFlight().remove(path);
+        delete worker;
+        install(path, walkCold(path));
+        return true;
+    }
+    waitForColdWalkersAtQuit();
+    coldWalkers().append(worker);
+    return false;
 }
 
 void ClaudeTranscriptTracker::rescan() {

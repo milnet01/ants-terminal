@@ -1,5 +1,6 @@
 #include "claudetabtracker.h"
 
+#include "claudetranscriptwatch.h"
 #include "configpaths.h"
 
 #include <QDateTime>
@@ -33,6 +34,12 @@ ClaudeTabTracker::ClaudeTabTracker(QObject *parent) : QObject(parent) {
     m_bgFoldDebounce.setInterval(kBgFoldDebounceMs);
     connect(&m_bgFoldDebounce, &QTimer::timeout,
             this, &ClaudeTabTracker::foldPendingBackground);
+    connect(&ClaudeTranscriptWatch::instance(), &ClaudeTranscriptWatch::coldWalkLanded,
+            this, [this](const QString &path) {
+        for (auto it = m_shells.cbegin(); it != m_shells.cend(); ++it)
+            if (it->transcriptPath == path) m_bgFoldPending.insert(it.key());
+        foldPendingBackground();
+    });
 }
 
 ClaudeTabTracker::~ClaudeTabTracker() = default;
@@ -166,8 +173,10 @@ void ClaudeTabTracker::pollAllShells() {
         // ANTS-5773 — re-run the filters so a deleted output file is
         // noticed without a transcript write. ANTS-6321 — so is a helper's
         // write, which the watcher on the main transcript cannot see.
-        if (!it->transcriptPath.isEmpty()) {
-            ClaudeBgTaskAccum &acc = acquireBgWalk(*it).acc;
+        // ANTS-7961 — not while the cold walk is out: its landing replaces
+        // the accumulator, and the fold after it reads the helpers.
+        if (!it->transcriptPath.isEmpty() && acquireBgWalk(*it).cursor.primed) {
+            ClaudeBgTaskAccum &acc = it->bg->acc;
             ClaudeBgTaskTracker::walkHelperTranscripts(it->transcriptPath, acc);
             setBackgroundCounts(*it, ClaudeBgTaskTracker::finalize(
                                          acc, it->state.claudeStartMs));
@@ -370,7 +379,12 @@ void ClaudeTabTracker::foldBackground(ShellEntry &entry) {
     // transcript, resumed where the last read stopped.
     ClaudeTranscript::WalkState<ClaudeBgTaskAccum> &walk = acquireBgWalk(entry);
     ClaudeTranscript::resetIfStale(entry.transcriptPath, walk.cursor, walk.acc);
-    ClaudeTranscriptTracker::primeColdWalk(entry.transcriptPath);
+    // ANTS-7961 — still walking on a worker; coldWalkLanded folds it then.
+    // Until then no counts, not the last transcript's.
+    if (!ClaudeTranscriptTracker::primeColdWalk(entry.transcriptPath)) {
+        setBackgroundCounts(entry, {});
+        return;
+    }
     setBackgroundCounts(entry, ClaudeBgTaskTracker::parseIncremental(
         entry.transcriptPath, walk.cursor, walk.acc, entry.state.claudeStartMs));
 }

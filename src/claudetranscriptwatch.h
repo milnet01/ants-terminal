@@ -41,6 +41,9 @@ public:
 
 signals:
     void changed(const QString &path);
+    // ANTS-7961 — a cold walk ClaudeTranscriptTracker::primeColdWalk ran on a
+    // worker has been installed into `path`'s walk states; trackers refold.
+    void coldWalkLanded(const QString &path);
 
 private:
     explicit ClaudeTranscriptWatch(QObject *parent);

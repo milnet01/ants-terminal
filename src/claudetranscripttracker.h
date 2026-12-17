@@ -30,7 +30,13 @@ public:
     // cold once and fold it into both kinds' shared walk states, so the
     // second kind to bind it resumes instead of walking it again. It lives on
     // the base because no single kind knows the other.
-    static void primeColdWalk(const QString &path);
+    // ANTS-7961 — true when both states are primed and a caller may parse.
+    // A cold walk over kInlinePrimeBytes runs on a worker: false until it
+    // lands, then ClaudeTranscriptWatch::coldWalkLanded(path) fires.
+    static bool primeColdWalk(const QString &path);
+    // Measured 2026-12-17: about 85 ms per MiB on the GUI thread, so a
+    // walk of this size stays inline (about 20 ms).
+    static constexpr qint64 kInlinePrimeBytes = 256 * 1024;
 
     // ANTS-1458 — the mtime that gated the last rescan, for the chip-refresh
     // log under ANTS_DEBUG=claude.
@@ -127,7 +133,9 @@ protected:
         if (m_walk) {
             const QString &path = transcriptPath();
             ClaudeTranscript::resetIfStale(path, m_walk->cursor, m_walk->acc);
-            primeColdWalk(path);
+            // ANTS-7961 — still walking on a worker: show nothing, not the
+            // last path's list; coldWalkLanded rescans.
+            if (!primeColdWalk(path)) return replaceTasks({});
             next = parse(path, m_walk->cursor, m_walk->acc);
         }
         return replaceTasks(std::move(next));

@@ -55,6 +55,7 @@ handler, so the full-parse contract is unchanged by construction.
 | INV-13 | (ANTS-7317) A tracker sharing a walk sees a helper transcript that another tracker folded in, through the accumulator's `helperStamp`. |
 | INV-14 | (ANTS-7317) An append updates the tab tracker's state at once. Its background fold runs `kBgFoldDebounceMs` after the first append, at most once per interval, so a steady stream still folds. |
 | INV-15 | (ANTS-7926) An append rescans the status bar's trackers `kRescanDebounceMs` after the first append, at most once per interval, so a steady stream still rescans without waiting for `poll()`. |
+| INV-16 | (ANTS-7961) A cold walk of more than `kInlinePrimeBytes` runs on a worker. Binding such a transcript leaves the list empty, starts no second walk while that one runs, and folds the result into every state still unprimed when it lands; `coldWalkLanded` then refolds every tracker and tab bound to the path. A smaller walk folds while binding. |
 
 ## What checks this
 
@@ -75,6 +76,7 @@ handler, so the full-parse contract is unchanged by construction.
 | INV-13 | `ClaudeBgTasksButton.Ants7317HelperReadBySiblingReachesTracker` |
 | INV-14 | `ClaudeStatusBarPerTab.Ants7317AppendFoldsBackgroundAfterThePause`, `ClaudeStatusBarPerTab.Ants7317SteadyStreamStillFoldsBackground` |
 | INV-15 | `ClaudeStatusBarPerTab.Ants7926SteadyStreamStillRescansStatusBarTracker` |
+| INV-16 | `Ants7961LargeColdWalkRunsOffTheGuiThread` |
 
 ## Scope
 

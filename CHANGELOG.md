@@ -88,6 +88,10 @@ for security-relevant changes.
 
 ### Changed
 
+- **A tab that finds a Claude session with a long history reads that history in the background, so the window keeps responding** (ANTS-7961)
+  A transcript whose history is over 256 KiB is read on a worker thread.
+  The task list and background counts show once it lands.
+
 - **The 30-second session autosave leaves the saved tab list alone when it has not changed, instead of rewriting it to disk each time.** (ANTS-7962)
 
 - **AI review dialogs stop sending the rest of a round once the provider answers "too many requests"; each unsent lane says why.** (ANTS-7395)

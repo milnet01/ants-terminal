@@ -108677,9 +108677,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: session-458.
 
-- 📋 [ANTS-7961] **Read a bound transcript's history off the GUI thread when a tab first finds a Claude session.**
+- ✅ [ANTS-7961] **Read a bound transcript's history off the GUI thread when a tab first finds a Claude session.**
   Measured 2026-12-17 (session 458, ANTS-7389 harness: a real MainWindow offscreen, isolated HOME, a tab running a process named claude, a copy of a 63 MB / 29k-record transcript with records appended each second). The first bind froze the GUI thread for 1,354 ms in one ClaudeTabTracker poll. Stack samples: pollAllShells -> detectClaudeChild -> reparseTranscript -> foldBackground -> ClaudeTranscriptTracker::primeColdWalk, reading the file line by line (QIODevice::readLine). It recurs whenever a tab binds a long transcript: claude --continue or --resume, a restart picked up between polls (ANTS-6627), a relaunch with several such tabs.
   How to prove: the same harness before and after; no single GUI-thread event over 50 ms on first bind, and the background-task state it primes still matches (a feature test comparing the primed state).
+  Shipped 2026-12-17. A cold walk over 256 KiB runs on a worker
+  (QThread); the result is installed on the GUI thread and
+  coldWalkLanded refolds the trackers and tabs. Live harness rerun: the
+  1354 ms primeColdWalk stall is gone; the slowest remaining GUI events
+  are config and tab-order fsyncs (ANTS-7386, ANTS-7962). Review lane:
+  Q2-a/Q5-a (helper walks during flight), Q2-b (stale tab counts), Q3-a
+  (thread start failure), Q3-b (unreadable file relaunch loop), Q4-a
+  (quit during a walk) fixed; Q2-c (brief flicker when one kind is
+  unprimed) and Q3-c (stalled filesystem) accepted.
   **Layman:** When a tab first spots a Claude session with a long history, the window freezes for about a second while it reads that history. Reading it in the background removes the freeze.
   Kind: perf.
   Source: session-458.

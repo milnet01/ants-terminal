@@ -18,6 +18,9 @@
 #include <QJsonObject>
 #include <QString>
 #include <QTemporaryDir>
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QThread>
 
 ANTS_TEST_SCOPE();
 
@@ -555,4 +558,36 @@ TEST(TranscriptIncremental, Ants5416UnterminatedOverlongLineHoldsTheCursor) {
     appendTo(p, todoWrite("completed", "one"));
     EXPECT_EQ(visitCount(p, cur), 1);
     EXPECT_EQ(cur.offset, QFile(p).size());
+}
+
+// --- ANTS-7961 — a large cold walk runs off the GUI thread ------------
+//
+// INV-16. Binding a transcript whose cold walk is over kInlinePrimeBytes
+// returns at once with an empty list; the walk runs on a worker and the list
+// arrives when it lands. A small transcript still folds while binding (every
+// test above binds one).
+TEST(TranscriptIncremental, Ants7961LargeColdWalkRunsOffTheGuiThread) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    const QString p = dir.filePath("t.jsonl");
+    const QByteArray filler =
+        "{\"type\":\"user\",\"timestamp\":\"2026-09-12T09:00:00.000Z\","
+        "\"message\":{\"content\":\"" + QByteArray(1000, 'f') + "\"}}\n";
+    QByteArray bytes;
+    while (bytes.size() < 1024 * 1024) bytes += filler;
+    bytes += todoWrite("pending", "late");
+    writeAll(p, bytes);
+
+    ClaudeTaskListTracker tracker;
+    tracker.setTranscriptPath(p);
+    EXPECT_TRUE(tracker.tasks().isEmpty())
+        << "the cold walk of a 1 MiB transcript ran while binding, on this thread";
+
+    QElapsedTimer waited;
+    waited.start();
+    while (tracker.tasks().isEmpty() && waited.elapsed() < 10000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QThread::msleep(5);
+    }
+    EXPECT_EQ(tracker.tasks().size(), 1) << "the background walk never delivered its list";
 }
