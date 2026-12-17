@@ -92,6 +92,11 @@ for security-relevant changes.
 
 ### Changed
 
+- **roadmap_query: an ids fetch too large to send inline returns the items that fit whole and lists the rest in `remaining_ids`** (ANTS-7822)
+  Each item's text arrives complete, newest notes included; pass
+  `remaining_ids` as `ids` to fetch the rest. `page_reason` names the limit.
+  `ids_per_call` is gone.
+
 - **read_regions' requests / paths / regions aliases point at `items` instead of repeating its item schema** (ANTS-7820)
   The tool list every session loads is about 2.5 KB smaller; alias calls
   work as before.

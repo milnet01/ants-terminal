@@ -95279,12 +95279,24 @@ measured Ants adding about 5,250 tokens to every request.
   Source: finbreak session message 2026-12-03.
   Lanes: mcp.
 
-- 📋 [ANTS-7822] **roadmap_query ids fetch over ids_per_call pages the rest instead of shrinking every body, and returns bodies with plain newlines.**
+- ✅ [ANTS-7822] **roadmap_query ids fetch over ids_per_call pages the rest instead of shrinking every body, and returns bodies with plain newlines.**
   finbreak: 8 ids asked, 7 allowed -> every body shrunk; 11 bodies cut
   at "... [body eli...", losing the newest Shipped notes. Suggest paging
   (return the first ids_per_call, name the rest) instead. Bodies also
   arrive double-escaped (\\n), which defeats grep. Related: ANTS-6825
   (shipped; the max_body_bytes trigger).
+  Shipped 2026-12-17: byIds pages (pageToFit) before shrinkToFit; rows that
+  fit whole come back in document order, the rest in remaining_ids with
+  page_reason; duplicate_ids and count follow the page; an id already
+  returned is never named again. ids_per_call / rcIdsThatFit removed.
+  Live (rebuilt ants-mcpd over JSON-RPC): 40 ids -> 13 rows whole, 27
+  remaining, 14758 bytes; etag 304 holds per page.
+  The "double-escaped \\n" half does not reproduce: on the wire each newline
+  in a body is escaped once, as JSON requires; the one \\n in the probe reply
+  was the literal text of this report. Plain newlines cannot travel inside a
+  JSON string.
+  Tests: Ants7822IdsFetchPagesInsteadOfShrinking, Ants7822DuplicateIdIsNotNamedAgain,
+  Ants7822PageNamesTheLimit, each red before its fix.
   **Layman:** Asking the roadmap tool for more items than it allows at once cuts the end off every item's text instead of handing back the rest later.
   Kind: fix.
   Source: finbreak_Ants_MCP_Feedback.md 2026-12-04.

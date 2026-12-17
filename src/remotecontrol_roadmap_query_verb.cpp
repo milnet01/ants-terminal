@@ -949,7 +949,7 @@ qint64 rcCompactBytes(const QJsonObject &o) {
 }
 
 int rcShrinkBodiesToFit(QJsonObject &out, int cap, bool fromEnd,
-                        qint64 threshold, QList<qint64> *fullRowBytes) {
+                        qint64 threshold) {
     const qint64 budget = threshold - kFitHeadroomBytes;
     QJsonArray bullets = out.value(QStringLiteral("bullets")).toArray();
     QJsonObject envelope = out;
@@ -958,7 +958,6 @@ int rcShrinkBodiesToFit(QJsonObject &out, int cap, bool fromEnd,
     QList<qint64> rowBytes;
     for (const auto &v : std::as_const(bullets))
         rowBytes << rcCompactBytes(v.toObject());
-    *fullRowBytes = rowBytes;
     const auto bodyLength = [&bullets](qsizetype i) {
         return bullets.at(i).toObject().value(QStringLiteral("body")).toString().size();
     };
@@ -986,25 +985,6 @@ int rcShrinkBodiesToFit(QJsonObject &out, int cap, bool fromEnd,
     }
     if (applied > 0) out[QStringLiteral("bullets")] = bullets;
     return applied;
-}
-
-// ANTS-6825 — how many of the rows before shortening (sized in `fullRowBytes`)
-// fit under the threshold unshortened, counting the largest first so any that
-// many ids fit. The envelope is `reply`'s, which names every id, so a smaller
-// fetch's is no larger. At least 1: a single id is never shortened.
-int rcIdsThatFit(const QJsonObject &reply, QList<qint64> fullRowBytes,
-                 qint64 threshold) {
-    QJsonObject envelope = reply;
-    envelope[QStringLiteral("bullets")] = QJsonArray();
-    qint64 room = threshold - kFitHeadroomBytes - rcCompactBytes(envelope);
-    std::sort(fullRowBytes.begin(), fullRowBytes.end(), std::greater<>());
-    int fit = 0;
-    for (const qint64 rowBytes : std::as_const(fullRowBytes)) {
-        if (rowBytes + 1 >= room) break;   // + the comma before the next row
-        room -= rowBytes + 1;
-        ++fit;
-    }
-    return qMax(1, fit);
 }
 
 }  // namespace
@@ -1096,6 +1076,7 @@ struct RemoteControl::RoadmapQueryCall {
     void applySourceFilter(QJsonArray &arr);
     void announceListCap(QJsonObject &reply);
     void shrinkToFit(QJsonObject &reply);
+    void pageToFit();
     void projectAndReportBulletFields(QJsonArray &arr);
     static bool isRollupBullet(const QJsonValue &v);
     static bool isNarratorBullet(const QJsonValue &v);
@@ -1149,6 +1130,7 @@ struct RemoteControl::RoadmapQueryCall {
     // duplicate_ids to them. The section path fills it too but scopes by
     // section (rcFilterDuplicateIdsForSection), so it never reads it.
     QSet<QString> emittedIds;
+    QStringList emittedOrder;   // the same ids in row order, for pageToFit()
     void noteEmittedIds(const QJsonArray &rows);
     void emitScopedDuplicateIds();
 };
@@ -1850,28 +1832,72 @@ void RemoteControl::RoadmapQueryCall::announceListCap(QJsonObject &reply) {
 
 // ANTS-5477 — shorten a targeted reply's bodies before it spills. Not on
 // a single id asked for by size: ANTS-4630 made the spill the route to
-// the middle of a long body there.
-// ANTS-6825 — and say which limit forced it, and how many ids a call
-// may name to get its bodies at the cap asked for.
+// the middle of a long body there. An ids fetch pages first (pageToFit), so
+// this shortens one row. ANTS-6825 — and say which limit forced it.
 void RemoteControl::RoadmapQueryCall::shrinkToFit(QJsonObject &reply) {
     if (!mcp::offloadRequested(req)) return;
     if (singleIdFetch && reqBodyCap > 0) return;
     const qint64 threshold =
         mcp::offloadThresholdFor(QStringLiteral("roadmap_query"), req);
-    QList<qint64> fullRowBytes;
     const int cap = rcShrinkBodiesToFit(
         reply, idBodyCap,
-        req.value(QStringLiteral("body_from_end")).toBool(false), threshold,
-        &fullRowBytes);
+        req.value(QStringLiteral("body_from_end")).toBool(false), threshold);
     if (cap > 0) {
         reply["bodies_shrunk_to_fit"]      = true;
         reply["max_body_bytes_effective"] = cap;
         reply["shrink_reason"] = QStringLiteral(
-            "the reply would pass the %1-byte inline limit; name at most "
-            "ids_per_call ids per call for bodies at the cap asked for")
-            .arg(threshold);
-        reply["ids_per_call"] = rcIdsThatFit(reply, fullRowBytes, threshold);
+            "the reply would pass the %1-byte inline limit with this body "
+            "whole").arg(threshold);
     }
+}
+
+// ANTS-7822 — an ids fetch whose reply would pass the inline limit returns the
+// rows that fit whole, in document order, and names the rest in remaining_ids
+// for the next call. Shortening every body instead cut the newest notes from
+// each. At least one row is kept; shrinkToFit shortens it if it alone is over.
+void RemoteControl::RoadmapQueryCall::pageToFit() {
+    if (!mcp::offloadRequested(req)) return;
+    const QJsonArray bullets = out.value(QStringLiteral("bullets")).toArray();
+    // emittedOrder names these rows one for one; if a path ever stops calling
+    // noteEmittedIds, remaining_ids would name the wrong ids, so shortening
+    // (shrinkToFit) is the safer answer.
+    if (bullets.size() < 2 || bullets.size() != emittedOrder.size()) return;
+    const qint64 threshold =
+        mcp::offloadThresholdFor(QStringLiteral("roadmap_query"), req);
+    const qint64 budget = threshold - kFitHeadroomBytes;
+    if (rcCompactBytes(out) < budget) return;
+    const QString reason = QStringLiteral(
+        "the reply would pass the %1-byte inline limit; pass remaining_ids "
+        "as ids for the rest").arg(threshold);
+    // Sized as if every row were left over: the most the paging keys add.
+    QJsonObject envelope = out;
+    envelope[QStringLiteral("bullets")] = QJsonArray();
+    envelope[QStringLiteral("remaining_ids")] =
+        QJsonArray::fromStringList(emittedOrder);
+    envelope[QStringLiteral("page_reason")] = reason;
+    qint64 bytes = rcCompactBytes(envelope);
+    QJsonArray page;
+    for (const auto &row : bullets) {
+        const qint64 rowBytes =
+            rcCompactBytes(row.toObject()) + (page.isEmpty() ? 0 : 1);
+        if (!page.isEmpty() && bytes + rowBytes >= budget) break;
+        bytes += rowBytes;
+        page.append(row);
+    }
+    // duplicate_ids describes the rows returned (ANTS-7350).
+    emittedIds = QSet<QString>(emittedOrder.cbegin(),
+                               emittedOrder.cbegin() + page.size());
+    // An id returned once is not named again: fetching it would return its
+    // twin rows and page again. duplicate_ids already flags it.
+    QStringList rest;
+    for (const QString &id : emittedOrder.mid(page.size()))
+        if (!emittedIds.contains(id) && !rest.contains(id)) rest << id;
+    out["bullets"]       = page;
+    out["count"]         = int(page.size());
+    out["remaining_ids"] = QJsonArray::fromStringList(rest);
+    out["page_reason"]   = reason;
+    out.remove(QStringLiteral("duplicate_ids"));
+    emitScopedDuplicateIds();
 }
 
 auto RemoteControl::RoadmapQueryCall::parsePaging() -> std::optional<QJsonDocument> {
@@ -4150,6 +4176,7 @@ auto RemoteControl::RoadmapQueryCall::byIds() -> QJsonDocument {
             missingIds.isEmpty() && archivedIdsArr.isEmpty();
     }
     emitScopedDuplicateIds();
+    pageToFit();        // ANTS-7822
     shrinkToFit(out);   // ANTS-5477
     return QJsonDocument(out);
 }
@@ -4360,8 +4387,11 @@ auto RemoteControl::RoadmapQueryCall::list() -> QJsonDocument {
 // for ids it returns; section_index and export keep the roadmap-wide array.
 // Absent when none apply, so a clean reply keeps its shape (ANTS-1646 INV-4).
 void RemoteControl::RoadmapQueryCall::noteEmittedIds(const QJsonArray &rows) {
-    for (const auto &v : rows)
-        emittedIds.insert(v.toObject().value(QStringLiteral("id")).toString());
+    for (const auto &v : rows) {
+        const QString id = v.toObject().value(QStringLiteral("id")).toString();
+        emittedIds.insert(id);
+        emittedOrder.append(id);
+    }
 }
 
 void RemoteControl::RoadmapQueryCall::emitScopedDuplicateIds() {

@@ -19,6 +19,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSet>
 #include <QString>
 #include <QStringLiteral>
 #include <QTemporaryDir>
@@ -773,43 +774,94 @@ QJsonObject sixIdRequest(const QString &root, bool offload) {
 
 }  // namespace
 
-// ANTS-5477a — an ids fetch that would spill shrinks its bodies to fit instead.
-TEST(roadmap_query_id_body_cap, Ants5477IdsFetchShrinksBodiesToFit) {
+// ANTS-7822 — an ids fetch that would spill returns the rows that fit whole
+// and names the rest in remaining_ids, instead of shortening every body.
+// Following remaining_ids collects every row, none of them shortened.
+TEST(roadmap_query_id_body_cap, Ants7822IdsFetchPagesInsteadOfShrinking) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(writeFile(rmPath(tmp.path()), roadmapWithNLongBullets(6)));
 
     RemoteControl rc(nullptr);
-    const QJsonObject resp =
-        rc.cmdRoadmapQuery(sixIdRequest(tmp.path(), /*offload*/ true)).object();
-    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
-        << resp.value(QStringLiteral("error")).toString().toStdString();
+    QJsonObject req = sixIdRequest(tmp.path(), /*offload*/ true);
+    QSet<QString> collected;
+    for (int round = 0; round < 6 && !req.value(QStringLiteral("ids")).toArray().isEmpty();
+         ++round) {
+        const QJsonObject resp = rc.cmdRoadmapQuery(req).object();
+        ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool())
+            << resp.value(QStringLiteral("error")).toString().toStdString();
+        const qint64 bytes =
+            QJsonDocument(resp).toJson(QJsonDocument::Compact).size();
+        EXPECT_LT(bytes, mcp::offloadThresholdBytes())
+            << "round " << round << ": the reply is " << bytes
+            << " bytes; the spill fires at " << mcp::offloadThresholdBytes();
+        EXPECT_FALSE(resp.contains(QStringLiteral("bodies_shrunk_to_fit")))
+            << "round " << round << ": a paged reply shortens no body";
 
-    const qint64 bytes =
-        QJsonDocument(resp).toJson(QJsonDocument::Compact).size();
-    EXPECT_LT(bytes, mcp::offloadThresholdBytes())
-        << "the reply is " << bytes << " bytes; the spill fires at "
-        << mcp::offloadThresholdBytes();
-    EXPECT_TRUE(resp.value(QStringLiteral("bodies_shrunk_to_fit")).toBool())
-        << "a shortened reply must say it was shortened";
-
-    const QJsonArray bullets = resp.value(QStringLiteral("bullets")).toArray();
-    ASSERT_EQ(bullets.size(), 6);
-    for (const auto &v : bullets) {
-        const QJsonObject o = v.toObject();
-        const QString body = o.value(QStringLiteral("body")).toString();
-        EXPECT_FALSE(body.isEmpty())
-            << o.value(QStringLiteral("id")).toString().toStdString()
-            << " lost its body; shortening must keep every row's";
-        EXPECT_TRUE(body.contains(QStringLiteral("[body elided")))
-            << "a shortened body carries the elision marker";
-        EXPECT_TRUE(o.value(QStringLiteral("body_truncated")).toBool());
+        const QJsonArray bullets = resp.value(QStringLiteral("bullets")).toArray();
+        ASSERT_GE(bullets.size(), 1) << "round " << round;
+        EXPECT_EQ(resp.value(QStringLiteral("count")).toInt(), bullets.size());
+        for (const auto &v : bullets) {
+            const QJsonObject o = v.toObject();
+            const QString id = o.value(QStringLiteral("id")).toString();
+            EXPECT_FALSE(o.value(QStringLiteral("body")).toString()
+                             .contains(QStringLiteral("[body elided")))
+                << id.toStdString() << " came back shortened";
+            EXPECT_FALSE(collected.contains(id)) << id.toStdString() << " twice";
+            collected.insert(id);
+        }
+        const QJsonValue rest = resp.value(QStringLiteral("remaining_ids"));
+        if (round == 0) {
+            ASSERT_TRUE(rest.isArray())
+                << "six ~3 K rows cannot fit inline, so the first reply must page";
+            EXPECT_EQ(rest.toArray().size() + bullets.size(), 6);
+        }
+        req[QStringLiteral("ids")] = rest.toArray();
     }
+    EXPECT_EQ(collected.size(), 6) << "following remaining_ids reaches every id";
 }
 
-// ANTS-6825 — a shortened reply says which limit forced it and how many ids
-// would come back at the cap asked for; that many ids then fit unshortened.
-TEST(roadmap_query_id_body_cap, Ants6825ShrinkNamesTheLimitAndIdsPerCall) {
+// ANTS-7822 — remaining_ids never names an id already returned, so following
+// it ends even when the roadmap holds the same id twice and a page boundary
+// falls between the twins.
+TEST(roadmap_query_id_body_cap, Ants7822DuplicateIdIsNotNamedAgain) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    // ANTS-7800 once, then ANTS-7801..7805 twice each: eleven long rows.
+    QByteArray md = "# Roadmap\n\n## Work\n\n";
+    const auto row = [&md](int id) {
+        md += "- \xF0\x9F\x93\x8B [ANTS-" + QByteArray::number(id)
+            + "] **Long-body epic.**\n";
+        for (int i = 0; i < 60; ++i)
+            md += "  Lorem ipsum dolor sit amet consectetur adipiscing.\n";
+        md += "  Kind: feature.\n";
+    };
+    row(7800);
+    for (int id = 7801; id <= 7805; ++id) { row(id); row(id); }
+    ASSERT_TRUE(writeFile(rmPath(tmp.path()), md));
+
+    RemoteControl rc(nullptr);
+    QJsonObject req = sixIdRequest(tmp.path(), /*offload*/ true);
+    int rounds = 0;
+    while (!req.value(QStringLiteral("ids")).toArray().isEmpty() && rounds < 12) {
+        ++rounds;
+        const QJsonObject resp = rc.cmdRoadmapQuery(req).object();
+        ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool());
+        QSet<QString> returned;
+        for (const auto &v : resp.value(QStringLiteral("bullets")).toArray())
+            returned.insert(v.toObject().value(QStringLiteral("id")).toString());
+        const QJsonArray rest = resp.value(QStringLiteral("remaining_ids")).toArray();
+        for (const auto &v : rest)
+            EXPECT_FALSE(returned.contains(v.toString()))
+                << "round " << rounds << ": " << v.toString().toStdString()
+                << " is both returned and named as remaining";
+        req[QStringLiteral("ids")] = rest;
+    }
+    EXPECT_LT(rounds, 12) << "following remaining_ids did not end";
+}
+
+// ANTS-7822 — a paged reply says which limit forced it.
+TEST(roadmap_query_id_body_cap, Ants7822PageNamesTheLimit) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(writeFile(rmPath(tmp.path()), roadmapWithNLongBullets(6)));
@@ -817,23 +869,10 @@ TEST(roadmap_query_id_body_cap, Ants6825ShrinkNamesTheLimitAndIdsPerCall) {
     RemoteControl rc(nullptr);
     const QJsonObject resp =
         rc.cmdRoadmapQuery(sixIdRequest(tmp.path(), /*offload*/ true)).object();
-    ASSERT_TRUE(resp.value(QStringLiteral("bodies_shrunk_to_fit")).toBool());
-    EXPECT_TRUE(resp.value(QStringLiteral("shrink_reason")).toString()
+    ASSERT_TRUE(resp.value(QStringLiteral("remaining_ids")).isArray());
+    EXPECT_TRUE(resp.value(QStringLiteral("page_reason")).toString()
                     .contains(QString::number(mcp::offloadThresholdBytes())))
         << "the reason names the inline limit";
-    const int perCall = resp.value(QStringLiteral("ids_per_call")).toInt();
-    ASSERT_GE(perCall, 1);
-    ASSERT_LT(perCall, 6);
-
-    QJsonObject req = sixIdRequest(tmp.path(), /*offload*/ true);
-    QJsonArray fewer;
-    for (int i = 0; i < perCall; ++i)
-        fewer.append(req.value(QStringLiteral("ids")).toArray().at(i));
-    req[QStringLiteral("ids")] = fewer;
-    const QJsonObject again = rc.cmdRoadmapQuery(req).object();
-    ASSERT_TRUE(again.value(QStringLiteral("ok")).toBool());
-    EXPECT_FALSE(again.contains(QStringLiteral("bodies_shrunk_to_fit")))
-        << perCall << " ids were promised to fit at the cap asked for";
 }
 
 // ANTS-5477b — with no offload coming, nothing is shortened.
@@ -920,6 +959,9 @@ TEST(roadmap_query_id_body_cap, Ants6918IdFetchCarriesOnlyItsOwnDuplicates) {
         << "the reply is " << bytes << " bytes; the spill fires at "
         << mcp::offloadThresholdBytes();
     EXPECT_TRUE(resp.value(QStringLiteral("bodies_shrunk_to_fit")).toBool());
+    EXPECT_TRUE(resp.value(QStringLiteral("shrink_reason")).toString()
+                    .contains(QString::number(mcp::offloadThresholdBytes())))
+        << "ANTS-6825: the reason names the inline limit";
 }
 
 // ---------------------------------------------------------------------------

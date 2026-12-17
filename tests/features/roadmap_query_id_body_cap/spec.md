@@ -116,13 +116,14 @@ A cap applied as asked adds neither key. *Test:*
 
 ## ANTS-5477 — a targeted reply shortens its bodies before it spills
 
-When the result offload is on for the call, an id or ids fetch whose reply
-would reach the offload threshold re-elides its bodies, with the same marker,
-until the reply fits. It then carries `bodies_shrunk_to_fit:true` and
+When the result offload is on for the call, an id fetch, or an ids fetch
+paged down to one row (ANTS-7822), whose reply would reach the offload
+threshold re-elides its bodies, with the same marker, until the reply
+fits. It then carries `bodies_shrunk_to_fit:true` and
 `max_body_bytes_effective`, and only a reply that still does not fit at the
 floor spills. INV-7's 2000 floor holds when offload is off. A single id asked
 for with `max_body_bytes` is left to spill, since that is ANTS-4630's route
-to the middle of a long body. *Tests:* the three `Ants5477*` cases in
+to the middle of a long body. *Tests:* the `Ants5477*` cases in
 `test_roadmap_query_id_body_cap.cpp`.
 
 ANTS-6918 — the size measured is the whole reply: on both the id and the ids
@@ -132,9 +133,20 @@ only the fetched ids' entries (ANTS-7350), so it cannot outweigh a body.
 (the scoping; the order has no test of its own).
 
 ANTS-6825 — a shortened reply also carries `shrink_reason`, naming the
-inline limit, and `ids_per_call`: how many of the ids, largest rows first,
-fit unshortened at the cap asked for. A fetch of that many ids is not
-shortened. *Test:* `roadmap_query_id_body_cap.Ants6825ShrinkNamesTheLimitAndIdsPerCall`.
+inline limit. *Test:* `roadmap_query_id_body_cap.Ants6918IdFetchCarriesOnlyItsOwnDuplicates`.
+
+## ANTS-7822 — an ids fetch pages instead of shortening
+
+When the result offload is on for the call and an ids fetch's reply would
+reach the offload threshold, it returns the rows that fit whole, in document
+order, and names the rest in `remaining_ids`. `page_reason` names the limit,
+`count` counts the rows returned, and `duplicate_ids` covers only them;
+`matched_ids`, `found` and `all_ids_resolved` still describe the whole
+request. Passing `remaining_ids` as `ids` fetches the rest; an id already
+returned is never named again, even where the roadmap holds it twice. At least one row comes
+back; a lone row still over is shortened as ANTS-5477 says. *Tests:*
+`Ants7822IdsFetchPagesInsteadOfShrinking`, `Ants7822DuplicateIdIsNotNamedAgain`,
+`Ants7822PageNamesTheLimit`.
 
 ## ANTS-5467 — `max_body_bytes` on the list and section paths
 
