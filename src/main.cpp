@@ -526,7 +526,8 @@ int main(int argc, char *argv[]) {
     window.show();
 
     // ANTS-5655 — a reboot or logout ends the process with SIGTERM, which
-    // skips closeEvent and its save. The signal reaches the event loop
+    // skips closeEvent and its save; so does Ctrl+C in the terminal that
+    // launched it (SIGINT, ANTS-7308). Either signal reaches the event loop
     // through a self-pipe, as in ants-mcpd. The first window saves last:
     // tab_order.txt leads with the saving window's tabs, and restore
     // reopens them in that order.
@@ -539,6 +540,7 @@ int main(int argc, char *argv[]) {
         };
         sigemptyset(&sa.sa_mask);
         ::sigaction(SIGTERM, &sa, nullptr);
+        ::sigaction(SIGINT, &sa, nullptr);
         auto *sigNotifier = new QSocketNotifier(sigPipe[0], QSocketNotifier::Read, &app);
         QObject::connect(sigNotifier, &QSocketNotifier::activated, &app, [&window] {
             for (QWidget *top : QApplication::topLevelWidgets()) {

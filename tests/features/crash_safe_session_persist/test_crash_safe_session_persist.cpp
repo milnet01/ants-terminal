@@ -282,6 +282,9 @@ TEST(CrashSafeSessionPersist, Inv13_sigtermSavesEveryWindow) {
     ASSERT_FALSE(main.empty()) << "ANTS-1159-INV-13: read src/main.cpp";
     expect(contains(main, "sigaction(SIGTERM"),
            "ANTS-1159-INV-13: main installs a SIGTERM handler");
+    // ANTS-7308 — Ctrl+C in the launching terminal saves too, as in ants-mcpd.
+    expect(contains(main, "sigaction(SIGINT"),
+           "ANTS-7308: main installs the same handler for SIGINT");
     const size_t others = main.find("other->saveSessionsForShutdown()");
     const size_t first = main.find("window.saveSessionsForShutdown()");
     const size_t quit = main.find("QCoreApplication::quit()", first);

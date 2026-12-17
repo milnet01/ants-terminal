@@ -104908,7 +104908,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7308] **Decide whether Ctrl-C (SIGINT) should save sessions in the GUI like ants-mcpd, and document the signal differences.**
+- ✅ [ANTS-7308] **Decide whether Ctrl-C (SIGINT) should save sessions in the GUI like ants-mcpd, and document the signal differences.**
   Review type: Codebase.
   Area: main/mcpdmain signals; problem type: behaviour bug or unstated
   special case.
@@ -104923,6 +104923,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   after; otherwise a comment-only change checked by a source scrape.
   User decided 2026-12-16: trap SIGINT in the GUI so Ctrl+C saves the
   session, as ants-mcpd does.
+  main.cpp installs the self-pipe handler for SIGINT as well as SIGTERM,
+  so Ctrl+C in the launching terminal saves the session (user decision
+  2026-12-16). Inv13 scrape test red then green; CrashSafeSessionPersist
+  14/14. Hot reload: n/a, bug fix.
   **Layman:** The terminal saves your tabs when it gets a stop signal, but not when you press Ctrl-C in the terminal that launched it, while the background server handles both. We need your call on whether that is intended.
   Kind: fix.
   Source: full-review-2026-12-03.
