@@ -504,6 +504,10 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                         "while one holds an open item. Run it on a minor or "
                         "major bump only, as the bump recipe does; a minor "
                         "with nothing open may still be the current one. "
+                        "Given `phase` (\"P02\") instead (ANTS-4073), it "
+                        "moves a closed phase block to docs/roadmap/<phase>.md; "
+                        "an open item refuses section_not_closed, and the "
+                        "highest-numbered phase stays (bad_args). "
                         "\"archive_section\" (ANTS-6737, store-only) moves "
                         "a closed `section` naming no version to "
                         "docs/roadmap/unversioned.md; an open item refuses "
@@ -1493,6 +1497,15 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
                             "op:\"rotate_minor\" — the closed minor, "
                             "<MAJOR>.<MINOR> (\"0.7\").";
                         props["minor"] = minorProp;
+                    }
+                    {   // ANTS-4073 — rotate_minor's phase-block form.
+                        QJsonObject phaseProp;
+                        phaseProp["type"]        = "string";
+                        phaseProp["pattern"]     = "^P[0-9]+(\\.[0-9]+)?$";
+                        phaseProp["description"] =
+                            "op:\"rotate_minor\" — instead of minor, the closed "
+                            "phase as its heading writes it (\"P02\", \"P07.5\").";
+                        props["phase"] = phaseProp;
                     }
                     {   // ANTS-5379 — the element ops' address.
                         QJsonObject elemPosProp;

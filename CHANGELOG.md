@@ -14,6 +14,8 @@ for security-relevant changes.
 
 ### Added
 
+- **`roadmap_log op:"rotate_minor"` archives a finished phase block: pass `phase` ("P02") and its sections move to docs/roadmap/P02.md. The newest phase always stays in the live roadmap.** (ANTS-4073)
+
 - **`roadmap_query mode:"ledger"` lists each cited id's first and last commit date, cited ids missing from the store, and shipped items no commit names.** (ANTS-7868)
 
 - **Builds run one at a time across the whole machine** (ANTS-4906)

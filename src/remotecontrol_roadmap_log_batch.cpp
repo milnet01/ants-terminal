@@ -3556,6 +3556,22 @@ QJsonDocument rcMoveSectionsToArchive(
     return QJsonDocument(env);
 }
 
+// ANTS-4073 — (phase, sub) of the highest-numbered `## P<N>[.<SUB>]` section
+// still in the live file; (-1, -1) when it has none.
+std::pair<int, int> highestLivePhase(
+        const QHash<qint64, RoadmapStore::SectionRow> &rowById) {
+    static const QRegularExpression phaseRx(
+        QStringLiteral("\\AP([0-9]+)(?:\\.([0-9]+))?(?!\\w|\\.\\d)"));
+    std::pair<int, int> highest{-1, -1};
+    for (const auto &row : rowById) {
+        if (row.level != 2 || row.sourcePath) continue;
+        const auto m = phaseRx.match(row.title);
+        if (m.hasMatch())
+            highest = std::max(highest, {m.captured(1).toInt(), m.captured(2).toInt()});
+    }
+    return highest;
+}
+
 }  // namespace
 
 // ANTS-4070 § 2.2 — rotate_minor. A caller over the store's own setters:
@@ -3563,34 +3579,44 @@ QJsonDocument rcMoveSectionsToArchive(
 // them the way the next import will, reassign their source_path, and let
 // RoadmapWrite::commitAndRender() do the rest.
 QJsonDocument RemoteControl::cmdRoadmapLogRotateMinor(const QJsonObject &req) {
-    if (!req.contains(QStringLiteral("minor")))
+    // ANTS-4073 — `phase` rotates a closed phase block (§ 3.9's phase
+    // bullet) instead of a minor. Only the selection differs; the move is one.
+    const bool byPhase = req.contains(QStringLiteral("phase"));
+    if (byPhase && req.contains(QStringLiteral("minor")))
+        return rlErr(QStringLiteral("bad_args"),
+            QStringLiteral("roadmap_log: rotate_minor takes `minor` or `phase`, "
+                           "not both"));
+    if (!byPhase && !req.contains(QStringLiteral("minor")))
         return rlErr(QStringLiteral("missing_field"),
-            QStringLiteral("roadmap_log: rotate_minor requires `minor`"));
+            QStringLiteral("roadmap_log: rotate_minor requires `minor` or `phase`"));
+    const QString noun = byPhase ? QStringLiteral("phase") : QStringLiteral("minor");
 
     // § 3.9's FILENAME rule, read through parseArchiveName(): the derived
-    // path is `docs/roadmap/<minor>.md`, so accepting only an argument that
-    // names a version archive is what makes the path satisfy
-    // RoadmapMigrateLoad::isPlaceableSourcePath() by construction rather than
-    // by a second copy of the same regex.
-    const QString minorArg = req.value(QStringLiteral("minor")).toString();
+    // path is `docs/roadmap/<minor or phase>.md`, so accepting only an
+    // argument that names an archive of the right class is what makes the
+    // path satisfy RoadmapMigrateLoad::isPlaceableSourcePath() by construction
+    // rather than by a second copy of the same regex.
+    const QString designator = req.value(noun).toString();
     const auto archiveName =
-        RoadmapMigrate::parseArchiveName(minorArg + QStringLiteral(".md"));
-    if (!archiveName || archiveName->rank != 2)
-        return rlErr(QStringLiteral("bad_args"),
-            QStringLiteral("roadmap_log: `minor` must be <MAJOR>.<MINOR> with no "
-                           "leading zeros and no patch component (got \"%1\")")
-                .arg(minorArg));
-    // The argument's own digits, not the parsed ints: § 3.9's shape admits a
-    // number too large for int.
-    const QString major = minorArg.section(QLatin1Char('.'), 0, 0);
-    const QString minor = minorArg.section(QLatin1Char('.'), 1, 1);
+        RoadmapMigrate::parseArchiveName(designator + QStringLiteral(".md"));
+    if (!archiveName || archiveName->rank != (byPhase ? 1 : 2))
+        return rlErr(QStringLiteral("bad_args"), byPhase
+            ? QStringLiteral("roadmap_log: `phase` must be P<N> or P<N>.<SUB>, "
+                             "as its heading writes it (got \"%1\")").arg(designator)
+            : QStringLiteral("roadmap_log: `minor` must be <MAJOR>.<MINOR> with no "
+                             "leading zeros and no patch component (got \"%1\")")
+                  .arg(designator));
+    // A minor's own digits, not the parsed ints: § 3.9's shape admits a
+    // number too large for int. The phase path matches its designator whole
+    // and reads neither.
+    const QString major = designator.section(QLatin1Char('.'), 0, 0);
+    const QString minor = designator.section(QLatin1Char('.'), 1, 1);
 
     // Derived, never passed: a caller-supplied path would move § 3.9's naming
     // rule out of the one place that states it, and a non-conforming name
     // renders a file the migration's own discovery then refuses to read.
-    const QString archiveRel =
-        QStringLiteral("docs/roadmap/%1.%2.md").arg(major, minor);
-    const QString slugPrefix = major + QLatin1Char('-') + minor + QLatin1Char('-');
+    const QString archiveRel = QStringLiteral("docs/roadmap/%1.md").arg(designator);
+    const QString slugPrefix = archiveName->slugPrefix + QLatin1Char('-');
 
     QString root, roadmapPath;
     QJsonDocument refusal;
@@ -3625,10 +3651,12 @@ QJsonDocument RemoteControl::cmdRoadmapLogRotateMinor(const QJsonObject &req) {
     // roadmap-format.md § 3.9's release-designator rule. Case 2 excludes `.`
     // on purpose, so the cases are disjoint: `\.[0-9]` rejects `## 0.70.0`,
     // which a bare startsWith() would claim, and `\.x` takes a patch stream
-    // (`## v0.7.x — …`, ANTS-5639).
-    const QRegularExpression titleRx(
-        QStringLiteral("\\Av?%1\\.%2(?:\\z|[^0-9.]|\\.[0-9]|\\.x(?![\\w.]))")
-            .arg(major, minor));
+    // (`## v0.7.x — …`, ANTS-5639). A phase is its designator verbatim, so
+    // `P01` claims neither `P1`, `P010` nor `P01.5`.
+    const QRegularExpression titleRx(byPhase
+        ? QStringLiteral("\\A%1(?!\\w|\\.\\d)").arg(QRegularExpression::escape(designator))
+        : QStringLiteral("\\Av?%1\\.%2(?:\\z|[^0-9.]|\\.[0-9]|\\.x(?![\\w.]))")
+              .arg(major, minor));
     // A title that also names another minor's patch stream names no single
     // minor: `## 0.5.x and 0.6.x — archived` is a signpost and stays.
     static const QRegularExpression streamRx(
@@ -3646,13 +3674,22 @@ QJsonDocument RemoteControl::cmdRoadmapLogRotateMinor(const QJsonObject &req) {
     for (auto it = rowById.cbegin(); it != rowById.cend(); ++it) {
         if (it.value().level != 2) continue;
         const QString &title = it.value().title;
-        if (titleRx.match(title).hasMatch() && !namesAnotherStream(title))
+        // A patch stream (`0.7.x`) is a version idea; a phase title has none.
+        if (titleRx.match(title).hasMatch() && (byPhase || !namesAnotherStream(title)))
             frontier.append(it.key());
     }
     if (frontier.isEmpty())
         return rlErr(QStringLiteral("section_not_found"),
             QStringLiteral("roadmap_log: no top-level section's title names "
-                           "minor %1").arg(minorArg));
+                           "%1 %2").arg(noun, designator));
+
+    // § 3.9: the highest-numbered phase still in the live file always stays;
+    // it is where new work is filed.
+    if (byPhase
+        && highestLivePhase(rowById) == std::pair{archiveName->major, archiveName->minor})
+        return rlErr(QStringLiteral("bad_args"),
+            QStringLiteral("roadmap_log: %1 is the highest-numbered phase in "
+                           "the live roadmap, which stays (§ 3.9)").arg(designator));
 
     // Every descendant moves with its parent (§ 3.9 rotates the heading "and
     // its sub-headings").
@@ -3668,9 +3705,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogRotateMinor(const QJsonObject &req) {
     ArchiveMove move;
     move.archiveRel    = archiveRel;
     move.slugPrefix    = slugPrefix;
-    move.what          = QStringLiteral("rotating minor ") + minorArg;
-    move.notClosedCode = QStringLiteral("minor_not_closed");
-    move.notClosedWhat = QStringLiteral("minor ") + minorArg;
+    move.what          = QStringLiteral("rotating %1 %2").arg(noun, designator);
+    move.notClosedCode = byPhase ? QStringLiteral("section_not_closed")
+                                 : QStringLiteral("minor_not_closed");
+    move.notClosedWhat = noun + QLatin1Char(' ') + designator;
     move.op            = QStringLiteral("rotate_minor");
     return rcMoveSectionsToArchive(store, projectId, root, roadmapPath, dryRun,
                                    rowById, idBySlug, candidates, move);

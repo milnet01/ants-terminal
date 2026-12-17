@@ -80292,7 +80292,7 @@ against current source before filing.
   Kind: doc-fix.
   Source: in-session-2026-08-08 (surfaced by the first real roadmap_migrate run).
 
-- 📋 [ANTS-4073] **A pre-1.0 project using phase blocks can never rotate its roadmap.**
+- ✅ [ANTS-4073] **A pre-1.0 project using phase blocks can never rotate its roadmap.**
   Filed from the same loop-3 tail. `roadmap-format.md` § 3.2 tells a pre-1.0
   project to head its blocks `## P01 — Bootstrap` "since there's no real
   version to anchor to yet", but § 3.9 rotates only what sits under a
@@ -80564,6 +80564,14 @@ against current source before filing.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
   Considered review 2026-12-16 (user asked): moved to planned — its
   trigger has fired: claude-config phase P02 has no open items.
+  Shipped 2026-12-17 (session 459): roadmap_log op:"rotate_minor"
+  takes `phase` ("P02", "P07.5"). A closed phase block and its
+  sub-sections move to docs/roadmap/<phase>.md with slug prefix p02- /
+  p07-5-; the highest-numbered live phase refuses bad_args (§ 3.9); an
+  open item refuses section_not_closed. Tests:
+  RoadmapRotatePhase.MovesAClosedPhaseAndSurvivesReimport, .Refusals.
+  Spec: ANTS-4070 § 2.2a. Reaches clients on the next ants-mcpd
+  reconnect (/mcp).
 
 - ✅ [ANTS-4074] **`archiveNameRx()`'s "deliberately tighter" comment is stale — the standard now matches it exactly.**
   `src/roadmapmigrate.cpp:755` reads "The directory and the descending sort are
@@ -104939,6 +104947,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   reader and writer exist or the code and docs are gone.
   User decided 2026-12-16: remove the audit-pending marker, the
   tests-summary branch and their doc claims.
+  User decided 2026-12-17: remove the whole drift-check Stop hook
+  (hooks/ants-drift-check.sh), not only its marker. Its one output was
+  the marker. packaging/check-version-drift.sh still runs from the
+  CMakeLists-edit hook, the bump recipe's post_check and GitHub CI.
   **Layman:** Two features described in the design never actually show anything: one file is written but never read, the other is read but never written. Either connect them or remove the dead code and the claims.
   Kind: fix.
   Source: full-review-2026-12-03.

@@ -1090,10 +1090,9 @@ The convention:
   discovery, `planFrom()` slug prefix and `isPlaceableSourcePath` all
   read names through `RoadmapMigrate::parseArchiveName`
   (`src/roadmapmigrate.cpp`). So a hand-authored roadmap may rotate a
-  closed phase by hand. **A store-migrated one cannot yet**:
-  `rotate_minor` takes a minor only (`cmdRoadmapLogRotateMinor`,
-  `src/remotecontrol_roadmap_log_batch.cpp`), and a hand snip is
-  discarded at the next render (below). ANTS-4073 owns that op.
+  closed phase by hand. A store-migrated one rotates it with
+  `rotate_minor`'s `phase` argument (below), because a hand snip is
+  discarded at the next render.
 
   > Global `roadmap-format.md` § 3.9 said until 2026-08-13 that
   > phase roadmaps do not rotate and should promote to release
@@ -1192,19 +1191,23 @@ this paragraph exists to prevent. `roadmap-data-model.md` § 8 owns the
 reasoning.
 
 The operation is **`roadmap_log op:"rotate_minor"`** (Ants ANTS-4070), taking
-the closed `<MAJOR>.<MINOR>` and nothing else. **It does not enforce the
+the closed `<MAJOR>.<MINOR>`, or, given `phase` instead, the closed phase's
+designator (`P02`). It refuses the highest-numbered phase still in the live
+file, which the phase bullet above keeps. **It does not enforce the
 rotation event**: a minor with nothing open can still be the current one, so
 call it from a bump recipe, on a minor or major bump only. Ants Terminal's
 `.claude/bump.json` does (ANTS-4081).
 Three things about it are part of this convention rather than that project's
 implementation detail:
 
-- **The archive path is derived, never passed** — `docs/roadmap/<M>.<N>.md`,
+- **The archive path is derived, never passed** — `docs/roadmap/<M>.<N>.md`
+  or `docs/roadmap/<phase>.md`,
   relative to the **project root**, so the naming regex above stays stated in
   one place. A caller-supplied path could name a file the migration's own
   archive discovery then refuses to read back.
 - **Sections are selected by TITLE**, by the release-designator rule in
-  the versioned bullet above — the same rule a hand rotation follows.
+  the versioned bullet above, or for a phase by its designator verbatim —
+  the same rule a hand rotation follows.
 - **A moved section is re-slugged**, because the import prefixes every archive
   slug with its file's prefix (the phase bullet above states both forms). Reassigning the path alone would leave the store
   holding a slug no re-import derives, and the next import would add a second

@@ -249,6 +249,17 @@ project whose every section is one closed minor, which is not this one, but
 INV-1 asserts bullets end up *out of* `ROADMAP.md` and that assertion would
 otherwise be false in exactly that case.
 
+### 2.2a Phase blocks (ANTS-4073)
+
+`rotate_minor` also takes `phase` (`"P02"`, `"P07.5"`) in place of `minor`,
+for roadmap-format.md § 3.9's phase bullet. The archive is
+`docs/roadmap/<phase>.md`, the slug prefix is `parseArchiveName()`'s (`p02-`,
+`p07-5-`), and a title is claimed when it starts with the designator
+verbatim. The highest-numbered phase still in the live file refuses
+`bad_args`, because § 3.9 keeps it; an open item refuses
+`section_not_closed`. Everything after the selection is § 2.2's move. Tests:
+`tests/features/roadmap_rotate_minor/spec.md` § ANTS-4073.
+
 ### 2.3 `roadmap_log op:"retitle_section"`
 
 ```jsonc

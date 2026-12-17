@@ -71,6 +71,19 @@ or a title naming a version, phase or fold-in (`bad_args`); an unknown slug
 `RoadmapArchiveSection.MovesASectionAndItsChildrenAndSurvivesReimport`,
 `RoadmapArchiveSection.Refusals`.
 
+## ANTS-4073 — `rotate_minor` with `phase`
+
+roadmap-format.md § 3.9's phase bullet. `phase` (`P01`, `P01.5`), given
+instead of `minor`, moves every `##` section whose title starts with that
+designator verbatim, and its descendants, to `docs/roadmap/<phase>.md` with
+slug prefix `p01-` / `p01-5-`. `P01` does not claim `P01.5`. Refusals: an
+open item (`section_not_closed`); the highest-numbered phase still live, a
+malformed designator, or both `minor` and `phase` (`bad_args`); no title
+naming it (`section_not_found`). A re-import keeps every moved section's id;
+a re-run moves nothing. Tests:
+`RoadmapRotatePhase.MovesAClosedPhaseAndSurvivesReimport`,
+`RoadmapRotatePhase.Refusals`.
+
 ## ANTS-5777 — a rotated release's version stays taken
 
 `roadmap_log op:"create_section"` refuses `bad_title` for a title whose

@@ -1336,3 +1336,142 @@ TEST(RoadmapRotateMinor, Ants5777CreateSectionRefusesAnArchivedVersion) {
         << fresh.value(QStringLiteral("code")).toString().toStdString() << ": "
         << fresh.value(QStringLiteral("error")).toString().toStdString();
 }
+
+// ============================================================================
+// ANTS-4073 — rotate_minor's `phase`: a closed phase block (`## P01 — …`)
+// moves to docs/roadmap/<designator>.md, as a closed minor does to
+// <minor>.md (roadmap-format.md § 3.9's phase bullet).
+// ============================================================================
+
+namespace {
+
+const char *kP01Title  = "P01 \xE2\x80\x94 Bootstrap";
+const char *kP015Title = "P01.5 \xE2\x80\x94 Interlude";
+const char *kP02Title  = "P02 \xE2\x80\x94 Build";
+const char *kP03Title  = "P03 \xE2\x80\x94 Last";
+
+// P01 (with a ### child), P01.5 and P02 closed; P03 closed too, but it is the
+// highest phase, so it stays. "Ideas" holds the open work and keeps the live
+// file non-empty. `p01Open` puts an open item under P01.
+QByteArray phaseFixture(const char *p01Open = nullptr) {
+    QByteArray b = header();
+    b += QByteArray("## ") + kP01Title + "\n\n";
+    b += bullet(kShipped, "DEMO-0021", "A bootstrap item.");
+    if (p01Open) b += bullet(p01Open, "DEMO-0026", "An unfinished bootstrap item.");
+    b += "### Bootstrap notes\n\n";
+    b += bullet(kShipped, "DEMO-0022", "A bootstrap child item.");
+    b += QByteArray("## ") + kP015Title + "\n\n";
+    b += bullet(kShipped, "DEMO-0023", "An interlude item.");
+    b += QByteArray("## ") + kP02Title + "\n\n";
+    b += bullet(kShipped, "DEMO-0024", "A build item.");
+    b += QByteArray("## ") + kP03Title + "\n\n";
+    b += bullet(kShipped, "DEMO-0025", "A last-phase item.");
+    b += "## Ideas\n\n";
+    b += bullet(kPlanned, "DEMO-0027", "An open idea.");
+    return b;
+}
+
+QJsonObject rotatePhase(const QString &root, const QString &phase) {
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = root;
+    req[QStringLiteral("op")]         = QStringLiteral("rotate_minor");
+    req[QStringLiteral("phase")]      = phase;
+    RemoteControl rc(nullptr);
+    return rc.cmdRoadmapLog(req).object();
+}
+
+}  // namespace
+
+TEST(RoadmapRotatePhase, MovesAClosedPhaseAndSurvivesReimport) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, phaseFixture(), &projectId);
+    ASSERT_FALSE(root.isEmpty());
+
+    const QJsonObject r = rotatePhase(root, QStringLiteral("P01"));
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dumpJson(r);
+    EXPECT_EQ(r.value(QStringLiteral("archive_path")).toString(),
+              QStringLiteral("docs/roadmap/P01.md"));
+    EXPECT_EQ(r.value(QStringLiteral("sections_moved")).toInt(), 2)
+        << "P01 and its ### child, not P01.5: " << dumpJson(r);
+
+    const QByteArray live = readAll(livePath(root));
+    const QByteArray arch = readAll(root + QStringLiteral("/docs/roadmap/P01.md"));
+    EXPECT_FALSE(live.contains("DEMO-0021"));
+    EXPECT_FALSE(live.contains("DEMO-0022"));
+    EXPECT_TRUE(live.contains("DEMO-0023")) << "P01 does not claim P01.5";
+    EXPECT_TRUE(arch.contains("DEMO-0021"));
+    EXPECT_TRUE(arch.contains("DEMO-0022"));
+    for (const auto &v : r.value(QStringLiteral("sections")).toArray())
+        EXPECT_TRUE(v.toString().startsWith(QStringLiteral("p01-"))) << v.toString().toStdString();
+
+    const QJsonObject sub = rotatePhase(root, QStringLiteral("P01.5"));
+    ASSERT_TRUE(sub.value(QStringLiteral("ok")).toBool()) << dumpJson(sub);
+    EXPECT_EQ(sub.value(QStringLiteral("archive_path")).toString(),
+              QStringLiteral("docs/roadmap/P01.5.md"));
+    for (const auto &v : sub.value(QStringLiteral("sections")).toArray())
+        EXPECT_TRUE(v.toString().startsWith(QStringLiteral("p01-5-"))) << v.toString().toStdString();
+
+    // The store equals its own regeneration: each moved slug still names the
+    // same section after a re-import of what the render wrote.
+    QStringList moved;
+    for (const auto &v : r.value(QStringLiteral("sections")).toArray()) moved << v.toString();
+    for (const auto &v : sub.value(QStringLiteral("sections")).toArray()) moved << v.toString();
+    QHash<QString, std::optional<qint64>> idsBefore;
+    for (const QString &slug : moved) idsBefore.insert(slug, idOfSlug(projectId, slug));
+    ASSERT_TRUE(reimport(root));
+    for (const QString &slug : moved)
+        EXPECT_EQ(idOfSlug(projectId, slug), idsBefore.value(slug))
+            << slug.toStdString() << "\n" << dumpSections(projectId);
+
+    const QJsonObject again = rotatePhase(root, QStringLiteral("P01"));
+    ASSERT_TRUE(again.value(QStringLiteral("ok")).toBool()) << dumpJson(again);
+    EXPECT_EQ(again.value(QStringLiteral("sections_moved")).toInt(), 0);
+}
+
+TEST(RoadmapRotatePhase, Refusals) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, phaseFixture(kConsidered), &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    const QByteArray before = readAll(livePath(root));
+
+    const QJsonObject open = rotatePhase(root, QStringLiteral("P01"));
+    EXPECT_EQ(open.value(QStringLiteral("code")).toString(),
+              QStringLiteral("section_not_closed")) << dumpJson(open);
+    EXPECT_TRUE(open.value(QStringLiteral("error")).toString()
+                    .contains(QStringLiteral("DEMO-0026")));
+
+    const QJsonObject highest = rotatePhase(root, QStringLiteral("P03"));
+    EXPECT_EQ(highest.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"))
+        << "§ 3.9 keeps the highest-numbered phase: " << dumpJson(highest);
+
+    for (const char *bad : {"p01", "P1x", "P01.md", "P", "0.7"}) {
+        const QJsonObject r = rotatePhase(root, QString::fromLatin1(bad));
+        EXPECT_EQ(r.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"))
+            << bad << ": " << dumpJson(r);
+    }
+
+    const QJsonObject none = rotatePhase(root, QStringLiteral("P04"));
+    EXPECT_EQ(none.value(QStringLiteral("code")).toString(),
+              QStringLiteral("section_not_found")) << dumpJson(none);
+
+    QJsonObject both;
+    both[QStringLiteral("caller_cwd")] = root;
+    both[QStringLiteral("op")]         = QStringLiteral("rotate_minor");
+    both[QStringLiteral("phase")]      = QStringLiteral("P02");
+    both[QStringLiteral("minor")]      = QStringLiteral("0.7");
+    RemoteControl rc(nullptr);
+    EXPECT_EQ(rc.cmdRoadmapLog(both).object().value(QStringLiteral("code")).toString(),
+              QStringLiteral("bad_args"));
+
+    EXPECT_EQ(readAll(livePath(root)), before) << "a refusal writes nothing";
+
+    // Control on the same fixture: a closed, non-highest phase still rotates.
+    const QJsonObject p02 = rotatePhase(root, QStringLiteral("P02"));
+    EXPECT_TRUE(p02.value(QStringLiteral("ok")).toBool()) << dumpJson(p02);
+}
