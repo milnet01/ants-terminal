@@ -28,6 +28,7 @@ make these rows pass or fail for reasons unrelated to `doc_lint`.
 | `Inv3OkCitationIsNeverAFinding` | INV-3 | An `ok` citation is never a finding, including one whose anchor moved. |
 | `Inv3UnclearableCitationIsNeverAFinding` | INV-3 | A `foreign_path` citation and one on a loop-log row are never findings; a `missing_file` beside them still is. |
 | `Inv4UnparsedIsNeverAFinding` | INV-4 | `unparsed[]` entries never become findings, and are not lost either. |
+| `Ants7812BareLineNumberIsNoFinding` | INV-4 | A `:NNN` with no file before it, or read past a token that resolved to no file, is no finding and counts in `unresolved_total`; a `missing_file` beside it still is a finding. |
 | `Inv7TotalDocumentOrder` | INV-7 | Two runs agree key for key, the tied pair is in ascending `emissionIndex`, and every adjacent pair is ordered by the stated keys. |
 | `Inv9WholeDocumentAlarmsSurvive` | INV-9 | The two unterminated-region alarms become findings carrying the opener's line; `examples_suppressed` becomes a statistic and never a finding. |
 | `Inv9IncompletenessRoutesToCheckErrors` | INV-9 | An incomplete citation set routes to `check_errors[]`, not `check_stats`, and the checker stays in `checks_run[]`. |

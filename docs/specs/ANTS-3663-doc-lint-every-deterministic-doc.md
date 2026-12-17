@@ -206,7 +206,7 @@ is wrong by two orders of magnitude on a real corpus.
 
 | Checker | `check_stats` entries |
 |---|---|
-| `doc_citations` | `unparsed_total`, `examples_suppressed` |
+| `doc_citations` | `unparsed_total`, `unresolved_total` (ANTS-7812), `examples_suppressed` |
 | `doc_symbols` | a nested `counts` object — `total`, `resolved`, `unresolved`, `not_checked` — plus `truncated` |
 | `spec_lint` | `sections_checked`, `line_count`, `truncated` |
 | `doc_integrity` | — (its envelope carries no scalar beyond `counts`) |
@@ -306,7 +306,7 @@ so **neither is rewritten**. Each gains a pure adapter in the verb layer:
 | Source | → `DocFinding::Finding` |
 |---|---|
 | `DocIntegrity::Finding` | `kind` from its `Kind` enum (`dead_anchor` / `broken_link` / `toc_gap`); `file`, `line`, `message` map straight across |
-| a non-`ok` `doc_citations` citation | `kind` from `status` (`missing_file`, `out_of_range`, `ambiguous`, `read_error`, `unresolved`); `line` from `doc_line`; `message` from the status plus the target — the entry's resolved `path` where it has one, its `candidates` where the status is `ambiguous`, and its `raw` locus where neither exists (a continuation citation carries no `path` by construction) |
+| a non-`ok` `doc_citations` citation | `kind` from `status` (`missing_file`, `out_of_range`, `ambiguous`, `read_error`); an `unresolved` one is counted in `unresolved_total` instead (INV-4); `line` from `doc_line`; `message` from the status plus the target — the entry's resolved `path` where it has one, its `candidates` where the status is `ambiguous`, and its `raw` locus where neither exists (a continuation citation carries no `path` by construction) |
 
 Four rules the adapters obey, all load-bearing:
 
@@ -366,6 +366,7 @@ statistic, or an *incomplete run*:
 | `unterminated_examples` | a finding, `kind:"unterminated_examples"`, `line` = the opener | — |
 | `examples_suppressed` | `check_stats`, not a finding | — |
 | `unparsed_total` | `check_stats`, not a finding — INV-4's second half asserts it | — |
+| `unresolved` citations | `check_stats` `unresolved_total`, not a finding (INV-4, ANTS-7812) | — |
 | `read_budget_exhausted` | `check_errors[]` — the citation statuses are a floor | `read_budget_exhausted` |
 | `basename_index_truncated` | `check_errors[]` — same, resolution was degraded | `basename_index_truncated` |
 | `truncated` | `check_errors[]` — same, the citation set itself is partial | `citations_truncated` |
@@ -871,6 +872,10 @@ A run with no staged documents returns `ok:true` with an empty
   findings, **and** `check_stats["doc_citations"]["unparsed_total"] == 1`. Both
   halves are needed: without the first the verb re-imports ANTS-3659's problem,
   and without the second an adapter that discards `unparsed[]` entirely passes.
+  An `unresolved` citation, a `:NNN` continuation with no file to check
+  (none before it, or one read past a token that resolved to no file), is the
+  same: no finding, counted in `unresolved_total` *(amendment, 2026-12-17 —
+  ANTS-7812)*. *Test:* `DocLint.Ants7812BareLineNumberIsNoFinding`.
 - **INV-5** — `fix:true` changes only `autoFixable` findings; `fixed[]` names
   each finding repaired and `files_written` counts files. *Test:* a tree of
   three documents — one with a TOC missing **two** H2s, one with a
@@ -1280,7 +1285,7 @@ directory.
 | INV-1 | `DocLint.Inv1SharedReadForNativeCheckers` | 1 |
 | INV-2 | `DocLintVerb.Inv2CheckFilterAndUnknownName` | 1 |
 | INV-3 | `DocLint.Inv3OkCitationIsNeverAFinding`, `DocLint.Inv3UnclearableCitationIsNeverAFinding` | 1 |
-| INV-4 | `DocLint.Inv4UnparsedIsNeverAFinding` | 1 |
+| INV-4 | `DocLint.Inv4UnparsedIsNeverAFinding`, `DocLint.Ants7812BareLineNumberIsNoFinding` | 1 |
 | INV-5 | `DocLintFix.Inv5OnlyAutoFixableAndTheTwoCounts` | 2 |
 | INV-6 | `DocLintFix.Inv6ReportOnlyByDefault` | 2 |
 | INV-7 | `DocLint.Inv7TotalDocumentOrder` | 1 |

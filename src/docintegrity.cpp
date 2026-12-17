@@ -250,17 +250,32 @@ QList<Link> extractLinks(const QStringList &lines,
     // doc_citations' length floor for a quotation.
     const QList<QuotedSpan> quotes =
         quotedSpans(scan, fence, DocCitations::Options{}.quoteMinChars);
+    // ANTS-7812 — linkRe stops a badge `[![x](img)](target)` at the image's
+    // `]`, so it never reaches the outer link. badgeRe catches the one shape
+    // that matters there, an empty outer target; linkRe catches `[text]()`.
+    static const QRegularExpression badgeRe(
+        QStringLiteral(R"(!\[[^\]]*\]\([^)]*\)\]\(\s*\))"));
     QList<Link> out;
     for (int i = 0; i < scan.size() && out.size() < cap; ++i) {
         if (fence.value(i)) continue;
-        auto it = linkRe().globalMatch(scan.at(i));
-        while (it.hasNext() && out.size() < cap) {
-            const auto m = it.next();
-            if (insideQuotation(quotes, i, m.capturedStart(0))) {
-                if (quotedSkipped) ++*quotedSkipped;
-                continue;
+        QList<std::pair<int, QString>> found;   // column, target
+        for (const QRegularExpression *re : {&linkRe(), &badgeRe}) {
+            auto it = re->globalMatch(scan.at(i));
+            while (it.hasNext()) {
+                const auto m = it.next();
+                if (insideQuotation(quotes, i, m.capturedStart(0))) {
+                    if (quotedSkipped) ++*quotedSkipped;
+                    continue;
+                }
+                found.append({int(m.capturedStart(0)),
+                              re == &badgeRe ? QString()
+                                             : withoutLinkTitle(m.captured(1).trimmed())});
             }
-            out.append({withoutLinkTitle(m.captured(1).trimmed()), i + 1});
+        }
+        std::sort(found.begin(), found.end());   // column order, as written
+        for (const auto &f : std::as_const(found)) {
+            if (out.size() >= cap) break;
+            out.append({f.second, i + 1});
         }
     }
     return out;
@@ -1011,6 +1026,11 @@ QList<Finding> check(const QString &rootCanonical, const QStringList &relDocs,
         // Checks 1 (dead anchors) + 2 (broken links) over the doc's links.
         for (const Link &link : d.links) {
             const QString target = link.target;
+            if (target.isEmpty()) {   // ANTS-7812
+                findings.append({Kind::BrokenLink, rel, link.line,
+                                 QStringLiteral("link target is empty: `()`")});
+                continue;
+            }
             // ANTS-4102 — a target carrying an unescaped `<`/`>` is a template
             // placeholder by construction (`../specs/<ID>-<topic>.md`), so no
             // filesystem path will ever match it and this check can never come

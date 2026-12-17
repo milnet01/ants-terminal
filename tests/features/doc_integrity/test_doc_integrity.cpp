@@ -1225,6 +1225,32 @@ TEST(DocIntegrity, Ants5402QuietCases) {
     EXPECT_TRUE(tableRun("a | b | c\nplain text\n").isEmpty());
 }
 
+// ANTS-7812 — an empty link target is a broken link: a README badge
+// [![x](img)]() (whose outer link the [text](target) pattern never reached)
+// and a plain [text](). A link to a real anchor in the same document is clean.
+TEST(DocIntegrity, Ants7812EmptyLinkTargetIsBroken) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = canon(tmp);
+    ASSERT_TRUE(writeFile(root + "/docs/t.md",
+                          "# T\n"
+                          "\n"
+                          "[![Status](https://img.shields.io/badge/status-stable-green)]()\n"
+                          "see [here]( ) and [there](#t)\n"
+                          "[![ok](https://img.shields.io/x)](#t) and `[![c](i)]()` in code\n"
+                          "a [gone](gone.md) then [empty]() on one line\n"));
+    QStringList got;
+    for (const Finding &f : DocIntegrity::check(root, {"docs/t.md"}))
+        if (f.kind == Kind::BrokenLink) got << QStringLiteral("%1 %2").arg(f.line).arg(f.message);
+    ASSERT_EQ(got.size(), 4) << got.join(QLatin1String(" | ")).toStdString();
+    EXPECT_TRUE(got.at(0).startsWith(QStringLiteral("3 link target is empty")));
+    EXPECT_TRUE(got.at(1).startsWith(QStringLiteral("4 link target is empty")));
+    // Column order within a line: the missing file, then the empty target.
+    EXPECT_TRUE(got.at(2).startsWith(QStringLiteral("6 link target `gone.md`")))
+        << got.join(QLatin1String(" | ")).toStdString();
+    EXPECT_TRUE(got.at(3).startsWith(QStringLiteral("6 link target is empty")));
+}
+
 // ANTS-7172 — a table row is a block of its own, as doc_citations has it: a
 // quotation never pairs one row's mark with the next row's. The prose control
 // shows the same two marks do make a quotation when they share a paragraph.

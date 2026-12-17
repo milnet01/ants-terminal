@@ -47,3 +47,5 @@ Record for [`../specs/ANTS-3601-deterministic-doc-integrity-check.md`](../specs/
 **impl ANTS-7908 (2026-12-09)** — Amendment, not a review; no reviewer was dispatched. INV-22 now also leaves a release heading (bare X.Y.Z then nothing, a dash or a parenthesis) out of the sequence check. Test written in the same commit, seen red then green.
 
 **impl ANTS-7810 (2026-12-17)** — Amendment, not a review; no reviewer was dispatched. INV-17 now holds with Options::resolveOutOfScopeAnchors off, the engine default; with it on, as the verb sets it, an existing Markdown target outside relDocs is read for its headings, sharing the maxDocsPerRun cap, and a dead anchor into it is reported. § 2.6 adds the exclude argument. Tests written in the same commit, seen red then green.
+
+**impl ANTS-7812 (2026-12-17)** — Amendment, not a review; no reviewer was dispatched. § 2.4 and INV-4: an empty link target, `[t]()` or a badge's `[![x](img)]()`, is `BrokenLink`; extractLinks now reaches the badge's outer link and keeps a line's links in column order. Test written in the same commit, seen red then green.

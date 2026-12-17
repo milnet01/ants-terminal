@@ -95184,10 +95184,12 @@ measured Ants adding about 5,250 tokens to every request.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.
   Lanes: mcp.
 
-- 📋 [ANTS-7812] **doc_lint reports no bare :NNN as unresolved, and flags an empty link target.**
+- ✅ [ANTS-7812] **doc_lint reports no bare :NNN as unresolved, and flags an empty link target.**
   Vestige: ~249 "unresolved :NNN" rows on docs/phases for prose such as
   "line :498" with no file. finbreak: an empty link target "]()" (a README
   badge) went unreported.
+  unresolved citations counted, not findings; empty link targets are
+  broken_link
   **Layman:** The document linter should skip line numbers with no file and catch empty links.
   Kind: fix.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03; finbreak session message 2026-12-03.

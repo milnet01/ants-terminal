@@ -200,7 +200,9 @@ For each `[text](target)` on a non-fenced line, resolve `target` with a
 (`://`, `mailto:`) and pure-anchor targets, `QDir::cleanPath`, reject
 root-escape — but **without** `resolveLink`'s `.md`-only filter, so a link to a
 **source file** (`[x](../src/foo.cpp)`) is also verified. A target that
-resolves inside the root but names no existing file → `BrokenLink`.
+resolves inside the root but names no existing file → `BrokenLink`. So does an
+empty target, `[t]()` or a badge's `[![x](img)]()` *(amendment, 2026-12-17 —
+ANTS-7812)*.
 **Root-escape is two cases**, both silently skipped (no finding, no filesystem
 probe outside root): a relative escape (`../../outside.md`, `cleanPath` starts
 `../`) **and an absolute target** (`/etc/passwd`, or the GitHub
@@ -339,7 +341,9 @@ the one-doc lane. That is the intended bound, not a gap: the whole-`docs/` verb
   not. *Test:* fixture linking `[a](./gone.md)` and `[b](../src/real.cpp)`
   where only the latter exists → one finding. A link title after the target,
   `[t](x.md "T")` or `[t](x.md 'T')`, is not part of the path (ANTS-7171).
-  *Test:* `DocIntegrity.Ants7171LinkTitleIsNotPartOfTheTarget`.
+  *Test:* `DocIntegrity.Ants7171LinkTitleIsNotPartOfTheTarget`. An empty
+  target is `BrokenLink` (ANTS-7812). *Test:*
+  `DocIntegrity.Ants7812EmptyLinkTargetIsBroken`.
 - **INV-5** — External (`https://`, `mailto:`) and pure-anchor-only links are
   never reported as broken. *Test:* fixture with an `https://` link → zero
   `BrokenLink`.

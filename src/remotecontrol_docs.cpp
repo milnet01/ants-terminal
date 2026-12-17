@@ -2537,6 +2537,7 @@ QJsonObject RemoteControl::docLintBuildResponse(const DocLint::Result &result,
     if (run.contains(QStringLiteral("doc_citations")))
         stats[QStringLiteral("doc_citations")] = QJsonObject{
             {QStringLiteral("unparsed_total"), result.stats.unparsedTotal},
+            {QStringLiteral("unresolved_total"), result.stats.unresolvedTotal},   // ANTS-7812
             {QStringLiteral("examples_suppressed"), result.stats.examplesSuppressed}};
     if (run.contains(QStringLiteral("doc_symbols")))
         // A NESTED counts object, not dotted keys: it is doc_symbols' own

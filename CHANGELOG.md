@@ -671,6 +671,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **doc_lint no longer reports a line number with no file before it (such as ":498") as a problem, counting it instead, and doc_integrity reports an empty link such as a README badge ending in "]()".** (ANTS-7812)
+
 - **changelog_query counts the bullets under headings such as "### Fixed — audit cycle", reports how many bullets sit under no category, and its lint mode can return only the kinds of finding you name.** (ANTS-7811)
 
 - **doc_integrity reports a link to a missing heading in another file even when that file is not being checked, and takes an exclude list of folders to skip.** (ANTS-7810)

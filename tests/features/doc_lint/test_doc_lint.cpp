@@ -238,6 +238,32 @@ TEST(DocLint, Inv4UnparsedIsNeverAFinding) {
     EXPECT_EQ(1, r.stats.unparsedTotal) << render(r);
 }
 
+// ANTS-7812 — a bare ":NNN" that no file name precedes cannot be checked, so
+// it is no finding; check_stats counts it. The missing_file row keeps the test
+// from passing on an adapter that drops every citation.
+TEST(DocLint, Ants7812BareLineNumberIsNoFinding) {
+    Fixture fx;
+    fx.write(QStringLiteral("src/a.cpp"), "a\n");
+    const QString doc = QStringLiteral("docs/d.md");
+    fx.write(doc,
+             "# D\n"
+             "\n"
+             "M1 moved `:658` to `:650`\n"
+             "\n"
+             "see `src/a.cpp:1`, `nowhere.cpp:5` and `:9`\n"
+             "\n"
+             "gone `src/gone.cpp:1`\n");
+
+    DocLint::Options o = baseOpts(fx);
+    o.checks = {kCitations};
+    const DocLint::Result r = DocLint::run({doc}, o);
+
+    EXPECT_EQ(0, countKind(r, kCitations, QStringLiteral("unresolved"))) << render(r);
+    EXPECT_EQ(1, countKind(r, kCitations, QStringLiteral("missing_file"))) << render(r);
+    // Two bare, and `:9` read past `nowhere.cpp:5`, which resolves to no file.
+    EXPECT_EQ(3, r.stats.unresolvedTotal) << render(r);
+}
+
 // INV-7 — a TOTAL order. The tied pair is asserted at the ENGINE, not on the
 // wire: two findings agreeing on all five serialised fields are
 // indistinguishable in the response, so swapping them changes no byte and the

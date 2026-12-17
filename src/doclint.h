@@ -173,6 +173,7 @@ struct Stats {
     // doc_citations — counters, summed.
     int unparsedTotal      = 0;
     int examplesSuppressed = 0;
+    int unresolvedTotal    = 0;   // ANTS-7812 — :NNN with no file to check
 
     // doc_symbols — counters summed, flag OR-ed.
     int  symbolsTotal      = 0;
