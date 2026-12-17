@@ -19,9 +19,8 @@ passes, non-zero (with FAIL lines on stderr) otherwise.
    `ants-read-roadmap-veto.sh` source contain `jq -r` and do NOT
    contain raw-regex against the JSON input (no `grep -P` / `sed`
    over the unparsed payload).
-5. **INV-10 (silent side-effect hooks).** `ants-drift-check.sh` and
-   `ants-precompact-snapshot.sh` emit zero stdout bytes against
-   `{}` stdin.
+5. **INV-10 (silent side-effect hook).** `ants-precompact-snapshot.sh`
+   emits zero stdout bytes against `{}` stdin.
 6. **INV-12 (no leakable bypass token).** For each pattern that
    fires a block, the emitted JSON's
    `.hookSpecificOutput.permissionDecisionReason` MUST
@@ -142,9 +141,6 @@ These run only when `jq` is present (skipped with a `[skip]` line otherwise).
 - **INV-8** (jq-validate-before-rename) — would need a fixture that
   forces tmpfile corruption before rename; defer to manual smoke
   test until a regression motivates it.
-- **INV-11** (drift-check `flock` PID-file) — would need a
-  concurrent-fork race; defer to manual smoke test for the same
-  reason.
 
 ## ANTS-2169 Part 2 — git veto routes a diff to the verb that can answer it
 
@@ -200,20 +196,12 @@ unset, and nothing with the file absent, in a directory with no
 `.ants-project`. `install-hooks.sh` registers it, and uninstall removes it. Its
 source names neither `ants-mcpd` nor `sqlite3`.
 
-## ANTS-7302 — a drift check per project root
+## ANTS-7309 — a retired hook leaves on install and uninstall
 
-The test runs the hook in two fixture projects back to back, with a stub
-`ants-helper` that records its `--repo-root` and then holds its lock for
-two seconds. Both roots must be recorded: one lock for the whole machine made
-the second check give up.
-
-## ANTS-6518 — drift-check.log is capped
-
-Before each check, `ants-drift-check.sh` runs `ants_cap_log` on
-`~/.cache/ants-terminal/drift-check.log`: past 256 KiB, the log keeps its
-last 128 KiB from the first whole line. The test seeds a 400 KB log, runs
-the hook with a stub `ants-helper` that fails, and asserts the failure is
-logged and the file is back near the cap.
+`ants-drift-check.sh` left the pack. From an install that still has its
+script and a `Stop` entry for it, beside a user's own `Stop` hook,
+`tools/install-hooks.sh` and `--uninstall` each delete the script and the
+entry and keep the user's hook.
 
 ## ANTS-6519 — grep-nudge stamps are pruned
 
@@ -264,10 +252,10 @@ shims count each start (ANTS-7324).
 
 ## ANTS-7899 — repository text in the preamble is a quoted string
 
-In a fixture project whose last commit subject and `.ants-tests-summary`
-each hold `"` followed by a fake `[ants:*]` field, the preamble prints
-`last=` and the `[ants:tests]` line as JSON strings that decode to that
-text exactly.
+In a fixture project whose last commit subject holds `"` followed by a fake
+`[ants:*]` field, the preamble prints `last=` as a JSON string that decodes
+to that text exactly. A `.ants-tests-summary` file in the same fixture prints
+no `[ants:tests]` line (ANTS-7309).
 
 ANTS-6156: the `session_id` passes `ants_validate_session_id` (INV-2), the
 same check the other hooks use. An id with an underscore is announced and

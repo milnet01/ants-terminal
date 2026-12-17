@@ -95,9 +95,6 @@ hook_entries() {
     "PostToolUse": [
       {"matcher": "*", "hooks": [{"type": "command", "command": "ants-inbox-notice.sh", "timeout": 5}]}
     ],
-    "Stop": [
-      {"matcher": "*", "hooks": [{"type": "command", "command": "ants-drift-check.sh"}]}
-    ],
     "PreCompact": [
       {"matcher": "*", "hooks": [{"type": "command", "command": "ants-precompact-snapshot.sh"}]}
     ]
@@ -116,6 +113,25 @@ read_settings() {
     fi
 }
 
+# Removes the hook ENTRIES whose command is in $cmds, then any group and
+# event left empty. A group is not dropped for containing one: a user's hook
+# can share the group (INV-13).
+# shellcheck disable=SC2016  # jq's $cmds, not the shell's
+strip_def='def strip($cmds):
+    if .hooks then
+        .hooks |= with_entries(
+            .value |= (map(.hooks |= map(select((.command // "") as $c | $cmds | index($c) | not)))
+                       | map(select((.hooks // []) | length > 0))))
+        | .hooks |= with_entries(select(.value | length > 0))
+        | if (.hooks | length) == 0 then del(.hooks) else . end
+    else . end;'
+
+# ANTS-7309 — hooks that left the pack. An older install still runs them, so
+# install and uninstall both delete their scripts and their settings entries.
+retired_scripts=(ants-drift-check.sh)
+retired_commands="$(printf '%s\n' "${retired_scripts[@]}" \
+    | jq -R --arg d "$hooks_dir" '$d + "/" + .' | jq -sc '.')"
+
 splice_install() {
     local current
     current="$(read_settings)"
@@ -123,8 +139,9 @@ splice_install() {
     # already holds, skipping a group whose command is already present.
     # Not jq's `*`, which REPLACES arrays and so dropped every existing
     # group under an event the pack also uses (INV-13).
-    jq --argjson pack "$(hook_entries)" '
-        .ants_hooks_pack_v1 = true
+    jq --argjson pack "$(hook_entries)" --argjson retired "$retired_commands" "$strip_def"'
+        strip($retired)
+        | .ants_hooks_pack_v1 = true
         | .hooks = (reduce ($pack.hooks | to_entries[]) as $e (.hooks // {};
             (.[$e.key] // []) as $have
             | ([$have[].hooks[]?.command]) as $cmds
@@ -143,19 +160,8 @@ pack_commands="$(hook_entries | jq -c '[.hooks[][].hooks[].command] | unique')"
 splice_uninstall() {
     local current
     current="$(read_settings)"
-    # Remove the pack's own hook ENTRIES, then any group left empty. A
-    # group is not dropped for containing a pack hook: a user's hook can
-    # share the group (INV-13).
-    jq --argjson cmds "$pack_commands" '
-        del(.ants_hooks_pack_v1)
-        | if .hooks then
-            .hooks |= with_entries(
-                .value |= (map(.hooks |= map(select((.command // "") as $c | $cmds | index($c) | not)))
-                           | map(select((.hooks // []) | length > 0))))
-            | .hooks |= with_entries(select(.value | length > 0))
-            | if (.hooks | length) == 0 then del(.hooks) else . end
-        else . end
-    ' <<<"$current"
+    jq --argjson cmds "$pack_commands" --argjson retired "$retired_commands" \
+        "$strip_def"' del(.ants_hooks_pack_v1) | strip($cmds + $retired)' <<<"$current"
 }
 
 # True when the sentinel is set and every pack file in the install dir
@@ -166,6 +172,12 @@ sentinel_and_scripts_current() {
     sentinel="$(jq -r '.ants_hooks_pack_v1 // false' "$target")"
     [ "$sentinel" = "true" ] || return 1
     local f
+    for f in "${retired_scripts[@]}"; do
+        [ -e "$hooks_dir/$f" ] || [ -L "$hooks_dir/$f" ] && return 1
+    done
+    jq -e --argjson retired "$retired_commands" \
+        '[.hooks[]?[]?.hooks[]?.command] | any(. as $c | $retired | index($c))' \
+        "$target" >/dev/null && return 1
     for f in "${pack_files[@]}"; do
         local base="${f##*/}"
         local installed="$hooks_dir/$base"
@@ -211,6 +223,9 @@ if [ "$uninstall" -eq 1 ]; then
     atomic_write_settings "$new_content"
     for f in "${pack_files[@]}"; do
         rm -f "$hooks_dir/${f##*/}" 2>/dev/null || true
+    done
+    for f in "${retired_scripts[@]}"; do
+        rm -f "$hooks_dir/$f" 2>/dev/null || true
     done
     rm -f "$hooks_dir/ants-mcpd.path" 2>/dev/null || true
     echo "uninstalled ants_hooks_pack_v1 from $target"
@@ -267,6 +282,9 @@ for f in "${pack_files[@]}"; do
     fi
     cp -f -- "$f" "$dst"
     chmod 0755 "$dst"
+done
+for f in "${retired_scripts[@]}"; do
+    rm -f "$hooks_dir/$f"
 done
 
 echo "installed ants_hooks_pack_v1:"

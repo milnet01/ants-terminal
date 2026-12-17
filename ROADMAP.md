@@ -104927,7 +104927,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7309] **Wire up or delete the audit-pending marker and the tests-summary line in the session hooks.**
+- ✅ [ANTS-7309] **Wire up or delete the audit-pending marker and the tests-summary line in the session hooks.**
   Review type: Codebase.
   Area: hooks/ (drift-check, session-preamble); problem type: dead /
   unconnected feature.
@@ -104951,6 +104951,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   (hooks/ants-drift-check.sh), not only its marker. Its one output was
   the marker. packaging/check-version-drift.sh still runs from the
   CMakeLists-edit hook, the bump recipe's post_check and GitHub CI.
+  Shipped 2026-12-17 (session 459). Removed hooks/ants-drift-check.sh
+  (its tests, spec § 1.4, INV-11, and ants_cap_log, its only user) and
+  the preamble's .ants-tests-summary branch. tools/install-hooks.sh and
+  src/claudesetup.cpp keep a retired-hooks list and delete the old
+  script and its settings entry on install (the script also on
+  uninstall); the app status reads a leftover as Partial. Tests:
+  HookPackInstall.RetiredHookIsRemoved, test_hooks.sh ANTS-7309 cases.
+  Takes effect on this machine after tools/install-hooks.sh runs.
   **Layman:** Two features described in the design never actually show anything: one file is written but never read, the other is read but never written. Either connect them or remove the dead code and the claims.
   Kind: fix.
   Source: full-review-2026-12-03.

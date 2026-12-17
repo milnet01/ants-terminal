@@ -145,6 +145,60 @@ TEST(HookPackInstall, Inv17StatusFlagsMissingScripts) {
     EXPECT_TRUE(s.detail.contains(QStringLiteral("other.sh"))) << qPrintable(s.detail);
 }
 
+// ANTS-7309 — a retired pack hook (ants-drift-check.sh) left behind by an
+// older install is reported as an older version, and an install deletes its
+// script and its settings entry, as tools/install-hooks.sh does.
+TEST(HookPackInstall, RetiredHookIsRemoved) {
+    Sandbox sb;
+    ASSERT_TRUE(sb.valid());
+    ASSERT_TRUE(installHookPack({kPackDir}).ok);
+    const QString retired = hooksDir(sb) + QStringLiteral("/ants-drift-check.sh");
+    // A real file: a missing script is reported on its own (INV-17).
+    const QString user = sb.path(QStringLiteral("mine/stop.sh"));
+    ASSERT_TRUE(writeFile(user, "#!/bin/sh\nexit 0\n"));
+    const auto plant = [&](const QString &settings) {
+        ASSERT_TRUE(writeFile(retired, "#!/bin/sh\nexit 0\n"));
+        QJsonObject root = readJson(settings);
+        QJsonObject hooks = root.value("hooks").toObject();
+        hooks["Stop"] = QJsonArray{
+            QJsonObject{{"matcher", "*"}, {"hooks", QJsonArray{QJsonObject{
+                {"type", "command"}, {"command", retired}}}}},
+            QJsonObject{{"hooks", QJsonArray{QJsonObject{
+                {"type", "command"}, {"command", user}}}}}};
+        root["hooks"] = hooks;
+        ASSERT_TRUE(writeFile(settings, QJsonDocument(root).toJson()));
+    };
+    plant(settingsPath(sb));
+    EXPECT_EQ(hookPackStatus({kPackDir}).state, State::Partial)
+        << qPrintable(hookPackStatus({kPackDir}).detail);
+
+    ASSERT_TRUE(installHookPack({kPackDir}).ok);
+    EXPECT_FALSE(QFileInfo::exists(retired));
+    const QJsonObject hooks = readJson(settingsPath(sb)).value("hooks").toObject();
+    const QByteArray stop = QJsonDocument(hooks.value("Stop").toArray()).toJson();
+    EXPECT_FALSE(stop.contains("ants-drift-check")) << stop.constData();
+    EXPECT_TRUE(stop.contains(user.toUtf8())) << "the user's own Stop hook was dropped";
+    EXPECT_EQ(hookPackStatus({kPackDir}).state, State::Installed)
+        << qPrintable(hookPackStatus({kPackDir}).detail);
+
+    // Parity: the script, from the same planted state, writes the same hooks.
+    const QString jq = QStandardPaths::findExecutable(QStringLiteral("jq"));
+    if (jq.isEmpty()) GTEST_SKIP() << "jq not installed; parity half not run";
+    const QString other = sb.path(QStringLiteral("script/settings.json"));
+    ASSERT_TRUE(writeFile(other, readFile(settingsPath(sb))));
+    plant(other);
+    QProcess p;
+    p.start(QStringLiteral("bash"),
+            {QStringLiteral(SRC_INSTALL_HOOKS_SH), QStringLiteral("--target"), other,
+             QStringLiteral("--hooks-dir"), hooksDir(sb)});
+    ASSERT_TRUE(p.waitForFinished(30000));
+    ASSERT_EQ(p.exitCode(), 0) << p.readAllStandardError().toStdString();
+    EXPECT_FALSE(QFileInfo::exists(retired));
+    EXPECT_EQ(readJson(other).value("hooks").toObject(), hooks)
+        << "C++: " << qPrintable(compact(hooks))
+        << "\nscript: " << qPrintable(compact(readJson(other).value("hooks").toObject()));
+}
+
 // INV-16 — the pack ships in every package, and both surfaces offer it.
 TEST(HookPackInstall, Inv16PackShipsAndBothSurfacesOfferIt) {
     const auto read = [](const char *p) { return readFile(QString::fromUtf8(p)); };

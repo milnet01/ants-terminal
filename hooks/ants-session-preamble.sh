@@ -23,9 +23,9 @@ branch="$(git symbolic-ref --short HEAD 2>/dev/null || echo '?')"
 upstream_state="$(git rev-list --left-right --count "@{u}...HEAD" 2>/dev/null || echo '0	0')"
 behind="$(printf '%s' "$upstream_state" | awk '{print $1}')"
 ahead="$(printf '%s' "$upstream_state" | awk '{print $2}')"
-# ANTS-7899 — text from the repository (a commit subject, the tests
-# summary) goes into Claude's context, so each is printed as one quoted
-# string: a quote inside it cannot end the value or pose as another field.
+# ANTS-7899 — text from the repository (the commit subject) goes into
+# Claude's context, so it is printed as one quoted string: a quote inside it
+# cannot end the value or pose as another field.
 # jq escapes it; without jq, quotes, backslashes and control characters go.
 ants_quote() {
     if command -v jq >/dev/null 2>&1; then
@@ -79,9 +79,6 @@ fi
     # because it is the one that asks for an action, and the block is
     # head -c 500'd (INV-3) from the top.
     ants_hook_drift_line
-    if [ -f .ants-tests-summary ]; then
-        printf '[ants:tests] %s\n' "$(head -n 1 .ants-tests-summary | head -c 100 | ants_quote)"
-    fi
     [ -n "$resume_line" ] && printf '%s\n' "$resume_line"
 } | head -c 500
 

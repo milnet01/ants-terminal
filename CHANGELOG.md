@@ -663,6 +663,8 @@ for security-relevant changes.
 
 ### Removed
 
+- **The drift-check Stop hook and the session preamble's [ants:tests] line are gone; both installers delete an installed copy of the old hook. The version check it ran still runs on CMakeLists.txt edits, at release and in CI.** (ANTS-7309)
+
 - **Debt sweep's stale type-comment check, which could not report a name from any file its source index held and so never fired.** (ANTS-7231)
 
 ### Fixed

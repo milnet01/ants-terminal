@@ -590,11 +590,47 @@ constexpr PackHook kPackHooks[] = {
     {"PreToolUse",       "Bash", "ants-bash-veto.sh",           0},
     {"PreToolUse",       "Read", "ants-read-roadmap-veto.sh",   0},
     {"PostToolUse",      "*",    "ants-inbox-notice.sh",        5},
-    {"Stop",             "*",    "ants-drift-check.sh",         0},
     {"PreCompact",       "*",    "ants-precompact-snapshot.sh", 0},
 };
 
 constexpr char kPackSentinel[] = "ants_hooks_pack_v1";
+
+// ANTS-7309 — scripts that left the pack. An older install still runs them,
+// so an install deletes each one and its settings entries, and the status
+// reads it as an older version. tools/install-hooks.sh keeps the same list.
+constexpr const char *kRetiredScripts[] = {"ants-drift-check.sh"};
+
+QStringList retiredCommands(const QString &hooksDir) {
+    QStringList out;
+    for (const char *s : kRetiredScripts) out << hooksDir + QLatin1Char('/') + QLatin1String(s);
+    return out;
+}
+
+// Removes every hook entry running one of `commands`, then any group and
+// event left empty. A group is kept for a user's hook beside the removed one.
+bool dropCommands(QJsonObject &hooks, const QStringList &commands) {
+    bool changed = false;
+    for (const QString &event : hooks.keys()) {
+        QJsonArray kept;
+        for (const auto groups = hooks.value(event).toArray(); const auto &g : groups) {
+            QJsonObject group = g.toObject();
+            QJsonArray entries;
+            for (const auto all = group.value(QStringLiteral("hooks")).toArray();
+                 const auto &h : all) {
+                if (commands.contains(h.toObject().value(QStringLiteral("command")).toString()))
+                    changed = true;
+                else
+                    entries.append(h);
+            }
+            if (entries.isEmpty()) continue;
+            group[QStringLiteral("hooks")] = entries;
+            kept.append(group);
+        }
+        if (kept.isEmpty()) hooks.remove(event);
+        else hooks[event] = kept;
+    }
+    return changed;
+}
 
 QString claudeHooksDir() { return ConfigPaths::claudeHome() + QStringLiteral("/hooks"); }
 
@@ -670,7 +706,13 @@ Status hookPackStatus(const QStringList &packDirs) {
         if (!eventRuns(hooks.value(QLatin1String(h.event)).toArray(),
                        dst + QLatin1Char('/') + QLatin1String(h.script)))
             wired = false;
-    if (current == files.size() && wired)
+    bool retiredLeft = false;   // an older install's script, or its entry
+    for (const QString &path : retiredCommands(dst)) {
+        retiredLeft = retiredLeft || QFileInfo(path).exists() || QFileInfo(path).isSymLink();
+        for (auto ev = hooks.begin(); ev != hooks.end(); ++ev)
+            retiredLeft = retiredLeft || eventRuns(ev.value().toArray(), path);
+    }
+    if (current == files.size() && wired && !retiredLeft)
         return {State::Installed,
                 QStringLiteral("✓ Installed. Claude Code sessions get the Ants "
                                "orientation, inbox notices and tool routing.")};
@@ -710,8 +752,10 @@ Outcome installHookPack(const QStringList &packDirs) {
     if (qEnvironmentVariableIsEmpty("APPIMAGE") && QFileInfo(mcpd).isExecutable())
         writeBytes(dst + QStringLiteral("/ants-mcpd.path"), mcpd.toUtf8() + '\n');
 
+    // Settings first stop naming a retired script, then it goes.
     QJsonObject hooks = root.value(QStringLiteral("hooks")).toObject();
     bool changed = !root.value(QLatin1String(kPackSentinel)).toBool();
+    changed = dropCommands(hooks, retiredCommands(dst)) || changed;
     for (const PackHook &h : kPackHooks) {
         const QString event = QLatin1String(h.event);
         const QString command = dst + QLatin1Char('/') + QLatin1String(h.script);
@@ -733,6 +777,7 @@ Outcome installHookPack(const QStringList &packDirs) {
         Outcome written = writeClaudeSettings(settingsPath, root);
         if (!written.ok) return written;
     }
+    for (const QString &path : retiredCommands(dst)) QFile::remove(path);
     return {true, QStringLiteral("Installed the Ants hook pack.\n\nScripts: %1\n"
                                  "Settings: %2\n\nEffective for new Claude Code "
                                  "sessions.").arg(dst, settingsPath)};
