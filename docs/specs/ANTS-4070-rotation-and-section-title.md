@@ -173,8 +173,12 @@ An earlier draft said case 2 was any "non-alphanumeric" character. A `.` is
 non-alphanumeric, so case 2 swallowed case 3 and the rule claimed everything the
 third case exists to reject — adding a disjunct cannot exclude anything.
 
-Every descendant section moves with its parent, resolved through `parentId`,
-because § 3.9 rotates "the closed minor's heading **and its sub-headings**".
+Every descendant section moves with its parent, because § 3.9 rotates "the
+closed minor's heading **and its sub-headings**". A descendant is a deeper
+section after the parent in its file, as the render nests them, or one whose
+`parentId` points into that set (INV-5's misfiled child). `create_section`
+stores no `parentId`, so a walk over `parentId` alone strands its sections
+(ANTS-7964).
 
 **Superseded for the title match by [`roadmap-format.md`](../standards/roadmap-format.md) § 3.9's
 release-designator rule (ANTS-5639).**

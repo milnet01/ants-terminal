@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7963 -->
+<!-- ants-roadmap-id-high-water: ANTS=7964 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -95511,6 +95511,24 @@ measured Ants adding about 5,250 tokens to every request.
   Lanes: mcp.
   Kind: fix.
   Source: self-found-2026-12-17 (ANTS-7807).
+
+- ✅ [ANTS-7964] **roadmap_log rotate_minor, archive_section and replace_text's section scope take a section's sub-sections by position, as the render nests them, not by parent_id.**
+  claude-config: rotate_minor phase:"P02" dry run moved 5 of 6 P02 sections;
+  token-cost-2026-10-15-survey (level 3, parent_id NULL) renders inside ## P02
+  but was left behind. create_section stores no parent_id, and the render nests
+  by (position, level), checking parent_id only for consistency; 128 level>2
+  sections across 8 projects have none. All three ops walk parent_id.
+  Fix: one positional subtree helper (rcSubtreeEnd, as place_by_release uses).
+  Shipped 2026-12-17: rcSubtreeIds / rcSubtreeIdsOf take a section and the
+  deeper sections after it in its file (as the render nests them), plus any
+  section a parent_id link pulls in, with its own nested sections. Used by
+  rotate_minor, archive_section and replace_text; place_by_release keeps
+  position only. Live dry run on claude-config's P02: 6 of 6 sections.
+  Tests: four Ants7964 cases in test_roadmap_rotate_minor.cpp, each red first.
+  **Layman:** Moving an old phase out of the roadmap can leave one of its sub-headings behind, stranded with no parent heading.
+  Kind: fix.
+  Source: claude_config_Ants_MCP_Feedback.md 2026-12-17.
+  Lanes: mcp-server.
 
 ### Ants MCP feedback from CC sessions — 2026-11-28 triage
 

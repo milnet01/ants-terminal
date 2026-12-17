@@ -742,6 +742,16 @@ QStringList rcSectionChildSlugs(const QVector<RoadmapIndex::Section> &index, con
 int rcPastDeeper(const QVector<RoadmapStore::SectionRow> &rows, int from,
                  const std::optional<QString> &file, int level);
 int rcSubtreeEnd(const QVector<RoadmapStore::SectionRow> &ordered, int at);
+// ANTS-7964 — ordered[at] and the deeper sections after it in its file: the
+// nesting the render shows. create_section stores no parent_id, so a walk over
+// parent_id alone misses those. followLinks also takes any section whose
+// parent_id points into the set, as one stored in another file can (ANTS-4070
+// INV-5).
+QSet<qint64> rcSubtreeIds(const QVector<RoadmapStore::SectionRow> &ordered, int at,
+                          bool followLinks = false);
+// The same for the row holding sectionId; empty when no row does.
+QSet<qint64> rcSubtreeIdsOf(const QVector<RoadmapStore::SectionRow> &ordered,
+                            qint64 sectionId, bool followLinks);
 
 QJsonDocument rcSectionHasSubsectionsRefusal(const QString &slug, const QStringList &children);
 void rcProjectHeadlineOnly(QJsonArray &arr);

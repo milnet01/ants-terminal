@@ -682,6 +682,10 @@ for security-relevant changes.
 
 ### Fixed
 
+- **roadmap_log rotate_minor, archive_section and replace_text's section scope take every sub-section shown under a heading** (ANTS-7964)
+  A sub-section made with create_section now moves with its heading, so
+  rotating a phase or minor leaves no heading stranded in ROADMAP.md.
+
 - **doc_citations declares compact like its sibling verbs, so a client that checks the schema accepts it; it is still never compacted unless asked.** (ANTS-7819)
 
 - **MCP fields: a field the caller names survives compaction even when empty, a name that keys a list's rows gets a fields_hint naming the list, and doc_lint always returns skipped and check_errors, empty when there are none.** (ANTS-7816)

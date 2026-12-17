@@ -1475,3 +1475,167 @@ TEST(RoadmapRotatePhase, Refusals) {
     const QJsonObject p02 = rotatePhase(root, QStringLiteral("P02"));
     EXPECT_TRUE(p02.value(QStringLiteral("ok")).toBool()) << dumpJson(p02);
 }
+
+// ============================================================================
+// ANTS-7964 — a section's sub-sections are the deeper sections after it in
+// its file, as the render nests them. create_section stores no parent_id, so
+// a walk over parent_id left such a sub-section behind (claude-config, 2026-12-17).
+// ============================================================================
+
+namespace {
+
+// A level-3 section placed after `afterSlug` by create_section; returns its slug.
+QString createSubsection(const QString &root, const QString &afterSlug,
+                         const QString &title) {
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")]    = root;
+    req[QStringLiteral("op")]            = QStringLiteral("create_section");
+    req[QStringLiteral("level")]         = 3;
+    req[QStringLiteral("title")]         = title;
+    req[QStringLiteral("after_section")] = afterSlug;
+    RemoteControl rc(nullptr);
+    const QJsonObject r = rc.cmdRoadmapLogCreateSectionForTest(req).object();
+    EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dumpJson(r);
+    return RoadmapIndex::slugifyHeading(title);
+}
+
+// Setup check: the store holds the sub-section with no parent link.
+void expectNoParentLink(qint64 projectId, const QString &slug) {
+    bool seen = false;
+    for (const auto &s : sectionsOf(projectId)) {
+        if (s.slug != slug) continue;
+        seen = true;
+        EXPECT_FALSE(s.parentId.has_value())
+            << "setup: create_section was expected to store no parent_id";
+    }
+    EXPECT_TRUE(seen) << slug.toStdString() << "\n" << dumpSections(projectId);
+}
+
+}  // namespace
+
+TEST(RoadmapRotatePhase, Ants7964TakesASubsectionWithNoParentLink) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, phaseFixture(), &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    const QString p02 = RoadmapIndex::slugifyHeading(QString::fromUtf8(kP02Title));
+    const QString sub = createSubsection(root, p02, QStringLiteral("Build survey"));
+    expectNoParentLink(projectId, sub);
+    ASSERT_TRUE(readAll(livePath(root)).contains("### Build survey"))
+        << "setup: the sub-section renders inside P02";
+
+    const QJsonObject r = rotatePhase(root, QStringLiteral("P02"));
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dumpJson(r);
+    EXPECT_EQ(r.value(QStringLiteral("sections_moved")).toInt(), 2)
+        << "P02 and the ### rendered inside it: " << dumpJson(r);
+    EXPECT_FALSE(readAll(livePath(root)).contains("### Build survey"))
+        << "the sub-section was left in the live file";
+}
+
+// A section a parent_id link pulls in from another file brings the sections
+// nested under it there too (the review of ANTS-7964).
+TEST(RoadmapRotateMinor, Ants7964LinkedChildBringsItsOwnSubsections) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const char *kSecondChild = "0.7.0 addenda";
+    QByteArray md = header();
+    md += QByteArray("## ") + kClosedTitle + "\n\n";
+    md += bullet(kShipped, "DEMO-0001", "A shipped item.");
+    md += QByteArray("### ") + kSecondChild + "\n\n";
+    md += bullet(kShipped, "DEMO-0006", "A misfiled child item.");
+    md += QByteArray("## ") + kOpenTitle + "\n\n";
+    md += bullet(kPlanned, "DEMO-0003", "An open item.");
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, md, &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    const QString misfiled = RoadmapIndex::slugifyHeading(QString::fromUtf8(kSecondChild));
+    const QString deeper = createSubsection(root, misfiled, QStringLiteral("Addenda notes"));
+    {
+        // Move the ### to another file; its new #### sits after it, level 4.
+        auto store = openStore(RoadmapStore::Access::Interactive);
+        ASSERT_NE(store, nullptr);
+        QString err;
+        for (const QString &slug : {misfiled, deeper}) {
+            const auto sid = store->findSection(projectId, slug, &err);
+            ASSERT_TRUE(sid.has_value()) << err.toStdString();
+            if (slug == deeper) {
+                const auto row = store->readSection(*sid, &err);
+                ASSERT_TRUE(row.has_value()) << err.toStdString();
+                ASSERT_TRUE(store->updateSection(*sid, row->title, 4, row->position,
+                                                 std::nullopt, &err)) << err.toStdString();
+            }
+            ASSERT_TRUE(store->setSectionSource(
+                *sid, QStringLiteral("docs/roadmap/0.6.md"), &err)) << err.toStdString();
+        }
+    }
+    expectNoParentLink(projectId, deeper);
+
+    const QJsonObject r = rotate(rotateReq(root, QStringLiteral("0.7")));
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dumpJson(r);
+    for (const auto &s : sectionsOf(projectId)) {
+        if (!s.slug.endsWith(deeper)) continue;
+        ASSERT_TRUE(s.sourcePath.has_value());
+        EXPECT_EQ(*s.sourcePath, QStringLiteral("docs/roadmap/0.7.md"))
+            << "the #### under the linked ### was left behind\n" << dumpSections(projectId);
+    }
+}
+
+TEST(RoadmapArchiveSection, Ants7964TakesASubsectionWithNoParentLink) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, unversionedFixture(), &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    const QString old = RoadmapIndex::slugifyHeading(QString::fromUtf8(kOldTitle));
+    const QString sub = createSubsection(root, old, QStringLiteral("Old survey"));
+    expectNoParentLink(projectId, sub);
+
+    const QJsonObject r = archiveSection(root, old);
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dumpJson(r);
+    EXPECT_EQ(r.value(QStringLiteral("sections_moved")).toInt(), 2)
+        << "the ## and the ### rendered inside it: " << dumpJson(r);
+    EXPECT_FALSE(readAll(livePath(root)).contains("### Old survey"))
+        << "the sub-section was left in the live file";
+}
+
+TEST(RoadmapReplaceText, Ants7964SectionScopeTakesASubsectionWithNoParentLink) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, phaseFixture(), &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    const QString p02 = RoadmapIndex::slugifyHeading(QString::fromUtf8(kP02Title));
+    const QString sub = createSubsection(root, p02, QStringLiteral("Build survey"));
+    expectNoParentLink(projectId, sub);
+
+    RemoteControl rc(nullptr);
+    QJsonObject add;
+    add[QStringLiteral("caller_cwd")] = root;
+    add[QStringLiteral("op")]         = QStringLiteral("append");
+    add[QStringLiteral("section")]    = sub;
+    add[QStringLiteral("status")]     = QStringLiteral("shipped");
+    add[QStringLiteral("headline")]   = QStringLiteral("A survey item.");
+    add[QStringLiteral("body")]       = QStringLiteral("Holds SURVEYMARK once.");
+    add[QStringLiteral("kind")]       = QStringLiteral("implement");
+    add[QStringLiteral("source")]     = QStringLiteral("test");
+    add[QStringLiteral("layman")]     = QStringLiteral("A test item.");
+    const QJsonObject added = rc.cmdRoadmapLogAppendForTest(add).object();
+    ASSERT_TRUE(added.value(QStringLiteral("ok")).toBool()) << dumpJson(added);
+
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = root;
+    req[QStringLiteral("op")]         = QStringLiteral("replace_text");
+    req[QStringLiteral("section")]    = p02;
+    req[QStringLiteral("old_text")]   = QStringLiteral("SURVEYMARK");
+    req[QStringLiteral("new_text")]   = QStringLiteral("SURVEYDONE");
+    req[QStringLiteral("dry_run")]    = true;
+    const QJsonObject r = rc.cmdRoadmapLog(req).object();
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
+        << "the item sits in a sub-section rendered inside P02: " << dumpJson(r);
+    EXPECT_EQ(r.value(QStringLiteral("amended_count")).toInt(), 1);
+}

@@ -4574,17 +4574,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogReplaceText(const QJsonObject &req) {
         const auto sections = store.listSectionsOrdered(target->projectId, &err);
         if (!sections)
             return QJsonDocument(mcp::refusal(QStringLiteral("store_failed"), err));
-        QHash<qint64, QList<qint64>> childrenOf;
-        for (const RoadmapStore::SectionRow &sr : *sections)
-            if (sr.parentId)
-                childrenOf[*sr.parentId].append(sr.sectionId);
-        QList<qint64> frontier{*sectionId};
-        while (!frontier.isEmpty()) {
-            const qint64 id = frontier.takeLast();
-            if (inScope.contains(id)) continue;
-            inScope.insert(id);
-            frontier.append(childrenOf.value(id));
-        }
+        inScope = rcSubtreeIdsOf(*sections, *sectionId, /*followLinks*/ true);   // ANTS-7964
     }
 
     const auto items = store.readItems(target->projectId, &err);

@@ -3575,7 +3575,7 @@ std::pair<int, int> highestLivePhase(
 }  // namespace
 
 // ANTS-4070 § 2.2 — rotate_minor. A caller over the store's own setters:
-// select the closed minor's sections by TITLE, take their descendants, re-slug
+// select the closed minor's sections by TITLE, take their sub-sections, re-slug
 // them the way the next import will, reassign their source_path, and let
 // RoadmapWrite::commitAndRender() do the rest.
 QJsonDocument RemoteControl::cmdRoadmapLogRotateMinor(const QJsonObject &req) {
@@ -3628,7 +3628,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogRotateMinor(const QJsonObject &req) {
     const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
 
     QString err;
-    const auto allOpt = store.listSections(projectId, &err);
+    const auto allOpt = store.listSectionsOrdered(projectId, &err);
     if (!allOpt)
         return rlErr(QStringLiteral("store_failed"), err);
     const QVector<RoadmapStore::SectionRow> &all = *allOpt;
@@ -3639,14 +3639,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogRotateMinor(const QJsonObject &req) {
     // the two queries; one read cannot race itself, so both are gone.
     QHash<QString, qint64> idBySlug;
     QHash<qint64, RoadmapStore::SectionRow> rowById;
-    QHash<qint64, QVector<qint64>> childrenOf;
     for (const auto &s : all) {
         idBySlug.insert(s.slug, s.sectionId);
         rowById.insert(s.sectionId, s);
     }
-    for (auto it = rowById.cbegin(); it != rowById.cend(); ++it)
-        if (it.value().parentId)
-            childrenOf[*it.value().parentId].append(it.key());
 
     // roadmap-format.md § 3.9's release-designator rule. Case 2 excludes `.`
     // on purpose, so the cases are disjoint: `\.[0-9]` rejects `## 0.70.0`,
@@ -3670,15 +3666,15 @@ QJsonDocument RemoteControl::cmdRoadmapLogRotateMinor(const QJsonObject &req) {
         return false;
     };
 
-    QVector<qint64> frontier;
-    for (auto it = rowById.cbegin(); it != rowById.cend(); ++it) {
-        if (it.value().level != 2) continue;
-        const QString &title = it.value().title;
+    QVector<int> matched;   // indexes into `all`
+    for (int i = 0; i < all.size(); ++i) {
+        if (all.at(i).level != 2) continue;
+        const QString &title = all.at(i).title;
         // A patch stream (`0.7.x`) is a version idea; a phase title has none.
         if (titleRx.match(title).hasMatch() && (byPhase || !namesAnotherStream(title)))
-            frontier.append(it.key());
+            matched.append(i);
     }
-    if (frontier.isEmpty())
+    if (matched.isEmpty())
         return rlErr(QStringLiteral("section_not_found"),
             QStringLiteral("roadmap_log: no top-level section's title names "
                            "%1 %2").arg(noun, designator));
@@ -3691,16 +3687,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogRotateMinor(const QJsonObject &req) {
             QStringLiteral("roadmap_log: %1 is the highest-numbered phase in "
                            "the live roadmap, which stays (§ 3.9)").arg(designator));
 
-    // Every descendant moves with its parent (§ 3.9 rotates the heading "and
-    // its sub-headings").
+    // Every sub-heading moves with its heading (§ 3.9 rotates the heading
+    // "and its sub-headings").
     QSet<qint64> candidates;
-    while (!frontier.isEmpty()) {
-        const qint64 id = frontier.takeLast();
-        if (candidates.contains(id)) continue;
-        candidates.insert(id);
-        for (const auto rangeItems = childrenOf.value(id); qint64 child : rangeItems)
-            frontier.append(child);
-    }
+    for (const int i : std::as_const(matched))
+        candidates.unite(rcSubtreeIds(all, i, /*followLinks*/ true));
 
     ArchiveMove move;
     move.archiveRel    = archiveRel;
@@ -3735,16 +3726,14 @@ QJsonDocument RemoteControl::cmdRoadmapLogArchiveSection(const QJsonObject &req)
     const qint64 projectId = target->projectId;
 
     QString err;
-    const auto allOpt = store.listSections(projectId, &err);
+    const auto allOpt = store.listSectionsOrdered(projectId, &err);
     if (!allOpt)
         return rlErr(QStringLiteral("store_failed"), err);
     QHash<QString, qint64> idBySlug;
     QHash<qint64, RoadmapStore::SectionRow> rowById;
-    QHash<qint64, QVector<qint64>> childrenOf;
     for (const auto &s : *allOpt) {
         idBySlug.insert(s.slug, s.sectionId);
         rowById.insert(s.sectionId, s);
-        if (s.parentId) childrenOf[*s.parentId].append(s.sectionId);
     }
     // ANTS-6791 — one lookup checked against constEnd(), so GCC can see the
     // dereference is safe (it warned -Wnull-dereference on the unchecked form).
@@ -3770,14 +3759,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogArchiveSection(const QJsonObject &req)
                            "fold-in block; rotate_minor or § 3.9's rule for "
                            "it applies").arg(row.title));
 
-    QSet<qint64> candidates;
-    QVector<qint64> frontier{row.sectionId};
-    while (!frontier.isEmpty()) {
-        const qint64 id = frontier.takeLast();
-        if (candidates.contains(id)) continue;
-        candidates.insert(id);
-        frontier += childrenOf.value(id);
-    }
+    const QSet<qint64> candidates =
+        rcSubtreeIdsOf(*allOpt, row.sectionId, /*followLinks*/ true);
 
     ArchiveMove move;
     move.archiveRel    = archiveRel;
@@ -4236,6 +4219,36 @@ int rcdetail::rcPastDeeper(const QVector<RoadmapStore::SectionRow> &rows, int fr
 // the range are not part of the subtree.
 int rcdetail::rcSubtreeEnd(const QVector<RoadmapStore::SectionRow> &ordered, int at) {
     return rcPastDeeper(ordered, at + 1, ordered.at(at).sourcePath, ordered.at(at).level);
+}
+
+QSet<qint64> rcdetail::rcSubtreeIds(const QVector<RoadmapStore::SectionRow> &ordered,
+                                    int at, bool followLinks) {
+    QSet<qint64> out;
+    const int end = rcSubtreeEnd(ordered, at);
+    for (int j = at; j < end; ++j)
+        if (ordered.at(j).sourcePath == ordered.at(at).sourcePath)
+            out.insert(ordered.at(j).sectionId);
+    // A linked section brings its own positional subtree; repeat until
+    // nothing new joins.
+    for (bool grew = followLinks; grew;) {
+        grew = false;
+        for (int i = 0; i < ordered.size(); ++i) {
+            const auto &s = ordered.at(i);
+            if (s.parentId && out.contains(*s.parentId) && !out.contains(s.sectionId)) {
+                out.unite(rcSubtreeIds(ordered, i));
+                grew = true;
+            }
+        }
+    }
+    return out;
+}
+
+QSet<qint64> rcdetail::rcSubtreeIdsOf(const QVector<RoadmapStore::SectionRow> &ordered,
+                                      qint64 sectionId, bool followLinks) {
+    for (int i = 0; i < ordered.size(); ++i)
+        if (ordered.at(i).sectionId == sectionId)
+            return rcSubtreeIds(ordered, i, followLinks);
+    return {};
 }
 
 namespace {
