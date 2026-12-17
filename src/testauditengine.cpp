@@ -138,7 +138,8 @@ const QVector<FrameworkProbe> &g_kFrameworks() {
         {QStringLiteral("pytest"),
          {QStringLiteral("pyproject.toml"), QStringLiteral("pytest.ini"),
           QStringLiteral("setup.py"), QStringLiteral("tox.ini")},
-         {QStringLiteral("tests/**/*.py"), QStringLiteral("test_*.py"),
+         // ANTS-7830 — a tests/ dir at any depth, as analysis/mapcheck/tests.
+         {QStringLiteral("**/tests/**/*.py"), QStringLiteral("test_*.py"),
           QStringLiteral("*_test.py")}},
         // ANTS-2047 — probe vitest BEFORE jest: a vitest project also ships
         // package.json (jest's signal), so without an earlier explicit
@@ -457,7 +458,7 @@ QString globPathPrefix(const QString &glob) {
 bool pathIsExcluded(const QString &path) {
     static const QRegularExpression excludeRx(QStringLiteral(
         "/(node_modules|\\.venv|__pycache__|build|build-[^/]*|cmake-build-[^/]*"
-        "|dist|_deps"
+        "|dist|_deps|venv|site-packages"   // ANTS-7830 — vendored Python
         "|CMakeFiles|autogen)/"));
     return excludeRx.match(path).hasMatch();
 }
@@ -1256,6 +1257,23 @@ QStringList walkTestFiles(const QString &projectRoot,
 }
 }  // namespace internal
 
+// ANTS-7830 — a pytest tree often keeps its conftest.py beside the tests and
+// no signal file at the root. True when the walk finds a conftest.py, or with
+// `conftestOnly` false a test_*.py, under `root` (excluded directories
+// pruned); stops at the first. A project with declared test_roots passes
+// conftestOnly: a stray test_*.py helper must not relabel its harness.
+static bool hasPytestMarker(const QString &root, bool conftestOnly) {
+    bool found = false;
+    PrunedWalk::walkFiles(root, isExcludedDir, [&](const QString &p) {
+        const QString n = p.mid(p.lastIndexOf(QLatin1Char('/')) + 1);
+        found = n == QLatin1String("conftest.py")
+            || (!conftestOnly && n.startsWith(QLatin1String("test_"))
+                && n.endsWith(QLatin1String(".py")));
+        return !found;
+    });
+    return found;
+}
+
 PartitionResult partition(const PartitionRequest &req) {
     PartitionResult r;
     const QString canon = canonicalRootOrRefuse(req.callerCwd, r, "test_audit_partition");
@@ -1351,6 +1369,19 @@ PartitionResult partition(const PartitionRequest &req) {
         && req.scope.startsWith(QLatin1String("files:"))) {
         r.framework = QStringLiteral("custom");
         globs.clear();          // walkTestFiles ignores globs for `files:`
+    }
+    // ANTS-7830 — no root signal, but the walk finds pytest's own files. A
+    // declared root stays in the walk beside pytest's globs. The polyglot
+    // block below then lists no pytest peer, as for a root-detected pytest.
+    if (r.framework.isEmpty()) {
+        const QStringList declared = declaredTestGlobs(canon, req.scope);
+        if (hasPytestMarker(sub.isEmpty() ? canon : canon + QLatin1Char('/') + sub,
+                            /*conftestOnly=*/!declared.isEmpty())) {
+            for (const auto &fw : g_kFrameworks())
+                if (fw.name == QLatin1String("pytest")) globs = fw.testGlobs;
+            globs += declared;
+            r.framework = QStringLiteral("pytest");
+        }
     }
     if (r.framework.isEmpty()) {
         globs = declaredTestGlobs(canon, req.scope);

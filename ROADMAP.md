@@ -95376,11 +95376,23 @@ measured Ants adding about 5,250 tokens to every request.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
   Lanes: mcp-server.
 
-- 📋 [ANTS-7830] **test_audit_partition finds nested tests/ trees and detects pytest from conftest.py and test_*.py.**
+- ✅ [ANTS-7830] **test_audit_partition finds nested tests/ trees and detects pytest from conftest.py and test_*.py.**
   On UT_MonsterHunt it found 55 of 82 test files, missing
   analysis/mapcheck/tests, and packed analysis and launcher files in one
   chunk; the pytest tree read as framework:"custom". Fix: detect nested
   tests/ dirs; detect pytest by conftest/test_*.py.
+  Shipped 2026-12-17. pytest's glob tests/**/*.py -> **/tests/**/*.py; with no
+  root signal, a walk-found conftest.py (or test_*.py when no test_roots are
+  declared) detects pytest, declared roots kept beside its globs; venv/ and
+  site-packages/ excluded. UT_MonsterHunt live (read-only): custom/74 files ->
+  pytest/106 files, analysis/mapcheck/tests included. A cold first walk of
+  that 76 GB tree passed a 20 s probe timeout; warm it takes about 2 s - the
+  same whole-tree walk any root-detected pytest project already pays.
+  Not done: chunk packing across folders (chunks fill to size 12 in path
+  order). Review lane: 3 findings - 2 fixed (declared roots need a
+  conftest.py; venv/site-packages excluded), 1 kept (no polyglot pytest peer,
+  as for a root-detected pytest). Tests: Ants7830NestedPytestTreeIsFound,
+  Ants7830DeclaredRootsNeedAConftest (red first).
   **Layman:** The test-review splitter misses test folders inside sub-folders and does not recognise Python's pytest.
   Kind: fix.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.

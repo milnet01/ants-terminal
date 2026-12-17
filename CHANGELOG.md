@@ -693,6 +693,9 @@ for security-relevant changes.
 
 ### Fixed
 
+- **test_audit_partition finds Python tests in a `tests/` folder at any depth, and detects pytest from a `conftest.py` (or, with no declared test roots, a `test_*.py`) when no root signal file exists** (ANTS-7830)
+  `venv/` and `site-packages/` are no longer walked.
+
 - **roadmap_query no longer reports valid `bullet_fields` names as unmatched when no row matched the query** (ANTS-7828)
 
 - **roadmap_log rotate_minor, archive_section and replace_text's section scope take every sub-section shown under a heading** (ANTS-7964)

@@ -53,3 +53,14 @@ file and are the least sniffable thing there is, which is exactly the case
   `scope:"files:"`), instead of only reporting that detection failed.
   *Test:* `Inv5RefusalNamesWhatWasProbed`.
   *Breaks when:* the message drops back to "no test framework detected".
+
+- **INV-6** (pytest's own files detect it — ANTS-7830) — with no root
+  signal file, a `conftest.py` anywhere in the walk detects
+  `framework == "pytest"`, ahead of the declared-roots rescue; with no
+  `test_roots` declared, a `test_*.py` does too. Its glob
+  `**/tests/**/*.py` reaches a `tests/` directory at any depth, `venv/` and
+  `site-packages/` are not walked, and declared `test_roots` stay in the
+  walk beside pytest's globs.
+  *Test:* `Ants7830NestedPytestTreeIsFound`, `Ants7830DeclaredRootsNeedAConftest`.
+  *Breaks when:* the walk-found marker is dropped, or pytest's glob is
+  rooted at the top-level `tests/` only.
