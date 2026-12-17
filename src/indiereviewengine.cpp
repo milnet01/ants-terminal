@@ -1176,6 +1176,13 @@ using CitationKey = QPair<QString, int>;   // (file, line); line -1 = bare file
 // least `minLanes` distinct lanes. A (file, line) in `claimed` is excluded, so
 // a caller that claims more lines between two calls gets fewer groups from
 // the second; corroboratedFindings relies on that to report no group twice.
+// noipa: GCC 16 with -flto (Tumbleweed and Fedora package builds) passed this
+// function minLanes 1 where the caller passed 2, so a single lane read as a
+// near miss (IndieReviewNearMiss.Inv4). Barring interprocedural optimisation
+// of this one function stops it; other compilers ignore the attribute.
+#if defined(__GNUC__) && !defined(__clang__)
+[[gnu::noipa]]
+#endif
 QList<CorroborateNearMiss> proximityGroups(
     const QHash<CitationKey, QSet<QString>> &coverage,
     const QHash<CitationKey, QHash<QString, QString>> &contexts,
