@@ -349,11 +349,11 @@ ScanResult scan(const QString &text, const QString &relPath, const Options &opts
             && !unwalked.contains(c.needle))
             unwalked << c.needle;
     if (opts.literalUses && !unwalked.isEmpty()) {
-        const QHash<QString, SymbolQuery::CallMatch> found = opts.literalUses(unwalked);
+        const QHash<QString, SymbolQuery::CallMatch> literal = opts.literalUses(unwalked);
         for (const QString &needle : std::as_const(unwalked))
-            if (found.contains(needle)) {
+            if (literal.contains(needle)) {
                 state[needle] = Resolution::Referenced;
-                uses[needle]  = found.value(needle);
+                uses[needle]  = literal.value(needle);
             }
     }
 
