@@ -95135,11 +95135,20 @@ measured Ants adding about 5,250 tokens to every request.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03; finbreak session message 2026-12-03.
   Lanes: mcp.
 
-- 📋 [ANTS-7809] **roadmap_query body_match keeps only bullets whose body holds the text, and never silently matches nothing.**
+- ✅ [ANTS-7809] **roadmap_query body_match keeps only bullets whose body holds the text, and never silently matches nothing.**
   Vestige: body_match "Blocked-by" (status active) returned 62 bullets,
   including items whose bodies lack it. finbreak: body_match "a|b" without
   body_match_regex matched nothing although likely_literal_misuse:true was
   set; treat it as a regex or refuse. Related: ANTS-7297 MCP-3.
+  Decided 2026-12-17 as maintainer, after the third report (ANTS-7244,
+  ANTS-7297 MCP-3, this item): on the list and section paths body_match
+  now drops rows with no matching line, before paging; id and ids keep
+  their rows. A literal body_match that matches nothing and reads as a
+  pattern is refused bad_args naming body_match_regex (it replaces
+  body_match_hint and likely_literal_misuse). An empty list emptied by
+  body_match says so in warning. Tests Ants7244CountsRowsThatKeptALine
+  and Ants6203HintsAtRegexOnLiteralMiss rewritten, red then green, plus
+  a paging check.
   **Layman:** Searching roadmap item text should return exactly the items that contain it.
   Kind: fix.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03; finbreak session message 2026-12-03.

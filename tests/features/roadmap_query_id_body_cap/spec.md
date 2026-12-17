@@ -152,8 +152,7 @@ differs from the one asked for is announced as ANTS-4981 announces it.
 
 `body_match` filters each returned body to the lines that contain it,
 case-insensitively; `body_match_regex:true` reads it as a case-insensitive
-regular expression, and a malformed one refuses `bad_args`. `query` picks
-which rows come back; `body_match` bounds what of each row. It runs on the
+regular expression, and a malformed one refuses `bad_args`. It runs on the
 list, section, id and ids paths, against the whole body before any cap, and
 turns bodies on. Each filtered row carries `body_lines_dropped`, and the
 envelope echoes `body_match`. It refuses `bad_mode_combo` with
@@ -161,15 +160,14 @@ envelope echoes `body_match`. It refuses `bad_mode_combo` with
 and `report`, which emit no body. *Tests:* the three `Ants5468*` cases in
 `test_roadmap_query_id_body_cap.cpp`.
 
-## ANTS-6203 — a literal `body_match` that reads like a pattern says so
+## ANTS-6203 — a literal `body_match` that reads like a pattern is refused
 
 Where `body_match` runs in literal mode, keeps no line of any body, holds a
-regex metacharacter other than a lone `.`, and compiles as a regex, the reply
-carries `body_match_hint` naming `body_match_regex:true`. It runs on the same
-paths as `body_match`. A plain word, a pattern that does not compile, a match
-and regex mode all stay silent. Beside the hint, `likely_literal_misuse:true`
-marks the zero as a probable misuse (ANTS-6903). *Tests:*
-`Ants6203HintsAtRegexOnLiteralMiss`.
+regex metacharacter other than a lone `.`, and compiles as a regex, the call
+is refused `bad_args` with an error naming `body_match_regex:true`
+(ANTS-7809). It runs on the same paths as `body_match`. A plain word, a
+pattern that does not compile, a match and regex mode are not refused.
+*Tests:* `Ants6203HintsAtRegexOnLiteralMiss`.
 
 ## ANTS-6996 — `body_match_context` keeps lines around each match
 
@@ -179,8 +177,10 @@ N is a whole number from 0 to 10, default 0; anything else refuses
 `bad_args`. The envelope echoes a non-zero N. *Tests:*
 `Ants6996ContextLinesAroundAMatch`.
 
-## ANTS-7244 — the envelope counts the rows `body_match` hit
+## ANTS-7244 — `body_match` drops list rows that lack the text
 
-`body_match` trims bodies and never drops a row, so the envelope carries
-`body_match_rows_hit`: how many rows kept at least one line. *Tests:*
-`Ants7244CountsRowsThatKeptALine`.
+On the list and section paths, a row with no matching line is dropped
+(ANTS-7809). An `id` or `ids` fetch keeps its rows, so a named item that lacks
+the text is not read as missing. The envelope carries `body_match_rows_hit`:
+how many rows kept at least one line. A list that `body_match` emptied says
+so in `warning`. *Tests:* `Ants7244CountsRowsThatKeptALine`.

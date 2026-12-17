@@ -2478,12 +2478,13 @@ void appendToolSchemasStore(QJsonArray &tools) {
                     QJsonObject bmProp; bmProp["type"] = "string";
                                         bmProp["description"] = QStringLiteral(
                         "ANTS-5468. Keep only the body lines that contain this "
-                        "text, case-insensitively. `query` picks WHICH rows; "
-                        "this bounds WHAT of each row. Matched against the "
+                        "text, case-insensitively. Matched against the "
                         "WHOLE body before any cap, on the list, section, id "
-                        "and ids paths, and it turns bodies on. Rows are never "
-                        "dropped: `body_match_rows_hit` counts rows that kept a "
-                        "line. Each row gains "
+                        "and ids paths, and it turns bodies on. A list or "
+                        "section drops rows with no matching line; id and ids "
+                        "keep theirs. `body_match_rows_hit` counts rows that "
+                        "kept a line. Plain text that reads as a pattern and "
+                        "matches nothing refuses bad_args. Each row gains "
                         "`body_lines_dropped`; the envelope echoes it. Refuses "
                         "bad_mode_combo with include_body:false and on "
                         "headline_only, section_index, bundles and report.");

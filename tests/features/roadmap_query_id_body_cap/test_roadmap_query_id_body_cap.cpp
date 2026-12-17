@@ -1100,13 +1100,14 @@ TEST(roadmap_query_id_body_cap, Ants5468RegexAndBadPattern) {
               QStringLiteral("bad_args"));
 }
 
-// ANTS-6203 — a literal body_match that reads like a pattern and matched no
-// line says so. It stays silent where the regex route would not help.
+// ANTS-6203, ANTS-7809 — a literal body_match that reads like a pattern and
+// matched no line is refused, naming body_match_regex: an empty answer read as
+// "nothing holds it" (ANTS-6903). Nothing is refused where the regex route
+// would not help.
 TEST(roadmap_query_id_body_cap, Ants6203HintsAtRegexOnLiteralMiss) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     ASSERT_TRUE(writeFile(rmPath(tmp.path()), roadmapWithMiddleSentinelBody(20)));
-    const QString hintKey = QStringLiteral("body_match_hint");
     RemoteControl rc(nullptr);
 
     const struct { const char *name; const char *key; const char *value; } paths[] = {
@@ -1118,28 +1119,28 @@ TEST(roadmap_query_id_body_cap, Ants6203HintsAtRegexOnLiteralMiss) {
         QJsonObject req = bodyMatchRequest(tmp.path(), QStringLiteral("headsentinel|tailsentinel"));
         if (p.key) req[QLatin1String(p.key)] = QLatin1String(p.value);
         const QJsonObject resp = rc.cmdRoadmapQuery(req).object();
-        ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << p.name;
-        EXPECT_TRUE(resp.value(hintKey).toString().contains(QStringLiteral("body_match_regex")))
+        EXPECT_FALSE(resp.value(QStringLiteral("ok")).toBool(true)) << p.name;
+        EXPECT_EQ(resp.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"))
             << p.name;
-        // ANTS-6903 — a flag beside the hint, so a zero reads as a likely misuse.
-        EXPECT_TRUE(resp.value(QStringLiteral("likely_literal_misuse")).toBool()) << p.name;
+        EXPECT_TRUE(resp.value(QStringLiteral("error")).toString()
+                        .contains(QStringLiteral("body_match_regex"))) << p.name;
     }
     QJsonObject idsReq = bodyMatchRequest(tmp.path(), QStringLiteral("headsentinel|tailsentinel"));
     idsReq[QStringLiteral("ids")] = QJsonArray{QStringLiteral("ANTS-7777")};
-    EXPECT_TRUE(rc.cmdRoadmapQuery(idsReq).object().contains(hintKey)) << "ids";
+    EXPECT_FALSE(rc.cmdRoadmapQuery(idsReq).object().value(QStringLiteral("ok")).toBool(true))
+        << "ids";
 
-    // No hint: a plain word, a pattern that does not compile, a line that did
-    // match, and a call already in regex mode.
+    // Not refused: a plain word, a pattern that does not compile, a line that
+    // did match, and a call already in regex mode. The refusal judges the
+    // argument, so an id or ids fetch is refused like a list.
     for (const char *silent : {"nosuchword", "nosuchword(", "sentinel"}) {
         const QJsonObject resp =
             rc.cmdRoadmapQuery(bodyMatchRequest(tmp.path(), QLatin1String(silent))).object();
-        ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << silent;
-        EXPECT_FALSE(resp.contains(hintKey)) << silent;
-        EXPECT_FALSE(resp.contains(QStringLiteral("likely_literal_misuse"))) << silent;
+        EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << silent;
     }
     QJsonObject regexReq = bodyMatchRequest(tmp.path(), QStringLiteral("nosuch|word"));
     regexReq[QStringLiteral("body_match_regex")] = true;
-    EXPECT_FALSE(rc.cmdRoadmapQuery(regexReq).object().contains(hintKey));
+    EXPECT_TRUE(rc.cmdRoadmapQuery(regexReq).object().value(QStringLiteral("ok")).toBool());
 }
 
 // ANTS-6996 — body_match_context keeps that many lines either side of each
@@ -1175,8 +1176,9 @@ TEST(roadmap_query_id_body_cap, Ants6996ContextLinesAroundAMatch) {
     }
 }
 
-// ANTS-7244 — body_match picks no rows, so the envelope counts the rows that
-// kept a line: a list answer with empty bodies is not mistaken for 69 hits.
+// ANTS-7244, ANTS-7809 — on a list, body_match keeps only the rows that hold
+// the text, and the envelope counts them. An id or ids fetch keeps its rows,
+// so a named item that lacks the text is not read as missing.
 TEST(roadmap_query_id_body_cap, Ants7244CountsRowsThatKeptALine) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
@@ -1191,11 +1193,31 @@ TEST(roadmap_query_id_body_cap, Ants7244CountsRowsThatKeptALine) {
         const QJsonObject resp =
             rc.cmdRoadmapQuery(bodyMatchRequest(tmp.path(), QLatin1String(c.pattern))).object();
         ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << c.pattern;
-        EXPECT_EQ(resp.value(QStringLiteral("bullets")).toArray().size(), 2)
-            << c.pattern << ": body_match trims bodies and keeps every row";
+        EXPECT_EQ(resp.value(QStringLiteral("bullets")).toArray().size(), c.hit)
+            << c.pattern << ": a list keeps only the rows holding the text";
         EXPECT_EQ(resp.value(QStringLiteral("body_match_rows_hit")).toInt(-1), c.hit)
             << c.pattern;
+        if (c.hit == 0)
+            EXPECT_TRUE(resp.value(QStringLiteral("warning")).toString()
+                            .contains(QStringLiteral("body_match")))
+                << "an empty list says body_match emptied it";
     }
+    // Rows are dropped before paging, so total counts only the rows kept.
+    QJsonObject paged = bodyMatchRequest(tmp.path(), QStringLiteral("line"));
+    paged[QStringLiteral("limit")] = 1;
+    const QJsonObject pagedResp = rc.cmdRoadmapQuery(paged).object();
+    EXPECT_EQ(pagedResp.value(QStringLiteral("total")).toInt(-1), 2);
+    QJsonObject pagedAlpha = bodyMatchRequest(tmp.path(), QStringLiteral("alpha"));
+    pagedAlpha[QStringLiteral("limit")] = 1;
+    EXPECT_EQ(rc.cmdRoadmapQuery(pagedAlpha).object().value(QStringLiteral("total")).toInt(-1), 1)
+        << "a dropped row still counted in total";
+    QJsonObject idReq = bodyMatchRequest(tmp.path(), QStringLiteral("alpha"));
+    idReq[QStringLiteral("id")] = QStringLiteral("ANTS-7002");
+    const QJsonObject idResp = rc.cmdRoadmapQuery(idReq).object();
+    ASSERT_TRUE(idResp.value(QStringLiteral("ok")).toBool());
+    EXPECT_EQ(idResp.value(QStringLiteral("bullets")).toArray().size(), 1)
+        << "an id fetch keeps its row";
+    EXPECT_EQ(idResp.value(QStringLiteral("body_match_rows_hit")).toInt(-1), 0);
 }
 
 // ANTS-5468c — refused where no body can be emitted, never silently ignored.

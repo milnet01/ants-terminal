@@ -1052,6 +1052,9 @@ struct RemoteControl::RoadmapQueryCall {
     bool bodyMatchActive = false;
     mcp::QueryMode bodyMatchMode = mcp::QueryMode::Substring;
     int bodyMatchContext = 0;  // ANTS-6996 — lines kept either side of a hit
+    // ANTS-7809 — set by applyBodyMatch on a literal miss that reads as a
+    // pattern; cmdRoadmapQuery returns it in place of the reply.
+    std::optional<QJsonDocument> bodyMatchMissRefusal;
     QString kindArg;
     QStringList sourceArgs;
     int sourceFilteredOut = 0;
@@ -1087,7 +1090,7 @@ struct RemoteControl::RoadmapQueryCall {
 
     // --- Row filters and reply notes the modes share.
     bool keepStatus(const QString &s);
-    void applyBodyMatch(QJsonArray &arr);
+    void applyBodyMatch(QJsonArray &arr, bool dropMisses = false);
     void applyQueryFilter(QJsonArray &arr);
     void applyKindFilter(QJsonArray &arr);
     void applySourceFilter(QJsonArray &arr);
@@ -1172,7 +1175,9 @@ bool modeEmitsRows(const QString &mode) {
 // to hold the FULL unfiltered array; filtering happens at response
 // build time over the cached entries (sub-ms walk).
 QJsonDocument RemoteControl::cmdRoadmapQuery(const QJsonObject &req) {  // ANTS-1247-INV-1
-    return RoadmapQueryCall(*this, req).run();
+    RoadmapQueryCall call(*this, req);
+    const QJsonDocument reply = call.run();
+    return call.bodyMatchMissRefusal.value_or(reply);
 }
 
 // Trailing return types from here to the end of the verb: the tests that
@@ -1481,15 +1486,21 @@ auto RemoteControl::RoadmapQueryCall::parseTextFilters() -> std::optional<QJsonD
 
 // Runs on the WHOLE body, before any emission cap, so a line past the cap
 // is still found. Adds `body_lines_dropped` to each row it filters.
-void RemoteControl::RoadmapQueryCall::applyBodyMatch(QJsonArray &arr) {
+// ANTS-7809 — dropMisses (the list and section paths) also drops each row
+// with no matching line; an id or ids fetch keeps the rows it was asked for.
+void RemoteControl::RoadmapQueryCall::applyBodyMatch(QJsonArray &arr, bool dropMisses) {
     if (!bodyMatchActive) return;
     const mcp::QueryMatcher matcher(bodyMatchArg, bodyMatchMode);
     bool bodySeen = false;
     int rowsHit = 0;
-    for (int i = 0; i < arr.size(); ++i) {
-        QJsonObject o = arr.at(i).toObject();
+    QJsonArray rows;
+    for (const QJsonValue &v : std::as_const(arr)) {
+        QJsonObject o = v.toObject();
         const auto it = o.constFind(QStringLiteral("body"));
-        if (it == o.constEnd()) continue;
+        if (it == o.constEnd()) {
+            if (!dropMisses) rows.append(o);
+            continue;
+        }
         bodySeen = true;
         const QStringList lines = it->toString().split(QLatin1Char('\n'));
         // ANTS-6996 — each hit also keeps bodyMatchContext lines either side.
@@ -1506,25 +1517,30 @@ void RemoteControl::RoadmapQueryCall::applyBodyMatch(QJsonArray &arr) {
         for (qsizetype n = 0; n < lines.size(); ++n)
             if (keep[n]) kept.append(lines[n]);
         if (hit) ++rowsHit;
+        else if (dropMisses) continue;
         o["body"] = kept.join(QLatin1Char('\n'));
         o["body_lines_dropped"] = int(lines.size() - kept.size());
-        arr.replace(i, o);
+        rows.append(o);
     }
-    // ANTS-7244 — body_match trims bodies and keeps every row, so a list of
-    // rows with empty bodies must not read as that many hits.
-    out["body_match_rows_hit"] = rowsHit;
-    // ANTS-6203 — a literal miss on text that reads like a pattern. A lone
-    // `.` does not count: "Bundle.h" is a filename far more often than a
-    // regex, and regex mode would not rescue that miss.
+    arr = std::move(rows);
+    out["body_match_rows_hit"] = rowsHit;  // ANTS-7244
+    // ANTS-6203, ANTS-7809 — a literal miss on text that reads like a pattern
+    // is refused: an empty answer read as "nothing holds it". A lone `.` does
+    // not count: "Bundle.h" is a filename far more often than a regex, and
+    // regex mode would not rescue that miss.
     static const QRegularExpression regexMeta(
         QStringLiteral(R"([|^$\\()\[\]*+?])"));
     if (bodySeen && rowsHit == 0 && bodyMatchMode == mcp::QueryMode::Substring &&
         bodyMatchArg.contains(regexMeta) &&
         QRegularExpression(bodyMatchArg).isValid()) {
-        out["body_match_hint"] = QStringLiteral(
-            "body_match was read as plain text and matched no line; pass "
-            "body_match_regex:true to read it as a regular expression");
-        out["likely_literal_misuse"] = true;  // ANTS-6903 — not "no such item"
+        QJsonObject o;
+        o[QStringLiteral("ok")]    = false;
+        o[QStringLiteral("code")]  = QStringLiteral("bad_args");
+        o[QStringLiteral("error")] = QStringLiteral(
+            "roadmap_query: body_match was read as plain text and matched no "
+            "line, but it reads as a pattern; pass body_match_regex:true to "
+            "read it as a regular expression");
+        bodyMatchMissRefusal = QJsonDocument(o);
     }
 }
 
@@ -3339,8 +3355,9 @@ void RemoteControl::RoadmapQueryCall::emitBulletPage(QJsonArray &filtered, const
     // ANTS-4630 — cap bodies before pagination too, on the same principle:
     // a body measured larger than it will be emitted drops rows that fit.
     // ANTS-5467 — at the list cap, which max_body_bytes may lower.
+    const qsizetype beforeBodyMatch = filtered.size();
     if (includeBody) {
-        applyBodyMatch(filtered);  // ANTS-5468 — before the cap
+        applyBodyMatch(filtered, true);  // ANTS-5468 — before the cap
         rcCapBodyFields(filtered, listBodyCap);
         announceListCap(out);
     }
@@ -3436,6 +3453,11 @@ void RemoteControl::RoadmapQueryCall::emitBulletPage(QJsonArray &filtered, const
                 "count:0 means \"format not recognised\", NOT \"no outstanding "
                 "work\" — identical on every status filter. Re-issue with "
                 "include_narrator_bullets:true to see the raw bullets.");
+        } else if (bodyMatchActive && beforeBodyMatch > 0) {
+            // ANTS-7809 — body_match dropped every row the filters kept.
+            out["warning"] = QStringLiteral(
+                "no bullet%1 holds body_match \"%2\" (%3 bullet(s) searched).")
+                    .arg(where, bodyMatchEcho, QString::number(beforeBodyMatch));
         } else if (!queryArg.isEmpty() && n.idBearing > 0) {
             // ANTS-3560 / ANTS-4423 — the keyword query, not the ID filter,
             // emptied a set of id-bearing bullets. A space- or
