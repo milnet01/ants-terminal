@@ -256,9 +256,8 @@ A read-only verb following the MCP-tools authoring checklist
 (`docs/standards/mcp-tools.md`): response-wrap, `caller_cwd` contract, path
 validation under root, ETag-304, refusal codes.
 
-- **Handler:** `cmdDocIntegrity` in `remotecontrol.cpp`, registered in
-  `mainwindow.cpp` (same pattern as `cmdDocsIndex`, handler at
-  `remotecontrol_docs.cpp`, registration at `mainwindow.cpp:5129`). The verb
+- **Handler:** `cmdDocIntegrity` in `remotecontrol_docs.cpp`, registered in
+  `mcptoolregistry.cpp` beside `cmdDocsIndex`. The verb
   joins the same `tools/list` schema, `callerCwdContractFor(Required)`,
   `isEtagSupportedTool`, `tokenCostFor`, and `kindForName` registrations
   (in `src/claudeintegration.cpp`) that `docs_index` did (per its ANTS-2139
