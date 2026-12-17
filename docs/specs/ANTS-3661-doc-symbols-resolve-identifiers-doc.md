@@ -379,7 +379,7 @@ and simply reports more candidates.
 
 Engine `src/docsymbols.{h,cpp}` in `ants_core_lib`, Qt6::Core-only, consuming
 `MarkdownScan` and `SymbolQuery`. Verb layer mirrors `doc_integrity`
-(`src/remotecontrol.cpp::cmdDocIntegrity()`): a `cmdDocSymbols` handler plus
+(`src/remotecontrol_docs.cpp::cmdDocIntegrity()`): a `cmdDocSymbols` handler plus
 one pure static, `docSymbolsBuildResponse`.
 
 **The `*.md` walk is REUSED, not cloned.** Earlier drafts of this section
