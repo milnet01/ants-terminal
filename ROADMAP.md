@@ -102846,6 +102846,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Shipped 2026-12-08 (Batch 29): not reproducible locally; probable
   cause fixed by ANTS-7205 (0 of 38 CI runs since). The case now names
   the lost marker and grid width on failure.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — a flaky
+  CI test; nothing a user sees.
   **Layman:** One end-to-end test sometimes fails on the CI server though nothing is broken; it should pass every time.
   Kind: fix.
   Source: CI run 46281441482 2026-11-29.
@@ -102898,6 +102900,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
   Shipped 2026-12-08 (3ed9a071b) with ANTS-7148: both trackers feed
   SecretRedact::KeyMarkerScanner.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Two copies of the same code become one.
   Kind: refactor.
   Source: session-356 helper follow-ups 2026-11-29.
@@ -103024,6 +103028,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   tests/features/tree_watcher/spec.md § Pass / fail says test_core; build_target_for puts test_tree_watcher.cpp in test_dialogs.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
   Shipped 2026-12-08 (fcc13a348).
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** A test document names the right build.
   Kind: doc-fix.
   Source: session-356 helper follow-ups 2026-11-29.
@@ -103049,6 +103055,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Found by the ANTS-7022 helper: the description in src/claudeintegration_orientation.cpp names heading rows but not paragraph rows (140-char cap; run McpEagerLoad).
   Review type: Document. (Labelled in the full review of 2026-12-03.)
   Shipped 2026-12-08 (2a1c030fc).
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** A tool's help text lists every row style it writes.
   Kind: doc-fix.
   Source: session-356 helper follow-ups 2026-11-29.
@@ -103075,6 +103083,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Shipped 2026-12-08 (3ed9a071b): SecretRedact::KeyMarkerScanner in
   src/secretredact.h; CutMarkers and PieceMarkers keep only their keep
   policy.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** One copy of the key-marker reader instead of two.
   Kind: refactor.
   Source: session-357 helper follow-ups 2026-11-30.
@@ -104452,6 +104462,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   checks the fence mask once and hands each line to
   readRecord/readHeading/readFence/readTable/readText. Store dump of 30
   projects identical before and after.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Break the long loop that reads an old roadmap file into smaller named parts.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
@@ -104464,6 +104476,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   eight locals computed 50–150 lines earlier: `topDims`, `sevEnv`,
   `fileIdx`, `reportsCapped`, `summaryCapped`.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Break the long routine that merges test-review reports into smaller named parts.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
@@ -104483,6 +104497,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
   srcgrep.h, the rc_tu_split spec and test say list order; the spec
   drops its test-file count; ANTS-3833 § 4 points to ants_mcpcore_lib.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** Notes about how the remote-control code is split into files say a few things that are no longer exact.
   Kind: doc-fix.
   Source: ANTS-6918-6928 helper follow-ups 2026-11-29.
@@ -104494,6 +104510,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   three calls (5611–5613)..
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
   Shipped 2026-12-07 (b5ed19a4f): the isPath parameter is gone.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** A small unused setting in the link-picker code is removed.
   Kind: refactor.
   Source: ANTS-6975-6983 helper follow-ups 2026-11-29.
@@ -104503,6 +104521,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
   Shipped 2026-12-07 (70c7e8967): the test calls lasOverCppcheck with
   the -NARROW report name.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** A test reuses a shared setup helper instead of its own copy.
   Kind: refactor.
   Source: ANTS-6984 helper follow-ups 2026-11-29.
