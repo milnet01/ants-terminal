@@ -14,6 +14,9 @@ for security-relevant changes.
 
 ### Added
 
+- **session_message send takes a one-line `subject`, which the recipient's inbox shows as the row's subject** (ANTS-7825)
+  It is sent as the body's first line and counts toward the 4096-byte cap.
+
 - **test_audit_partition takes chunk_byte_budget, clamped to 16-160 KiB, so a caller can ask for larger or smaller chunks.** (ANTS-7839)
 
 - **`roadmap_log op:"rotate_minor"` archives a finished phase block: pass `phase` ("P02") and its sections move to docs/roadmap/P02.md. The newest phase always stays in the live roadmap.** (ANTS-4073)

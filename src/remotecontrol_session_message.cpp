@@ -46,6 +46,12 @@ QJsonObject RemoteControl::mailBodyFields(const QString &body, bool wholeBody) {
                        {QStringLiteral("body_bytes"), body.toUtf8().size()}};
 }
 
+QString RemoteControl::mailBodyWithSubject(const QString &subject, const QString &body) {
+    if (subject.isEmpty()) return body;
+    if (body.isEmpty()) return subject;
+    return subject + QStringLiteral("\n\n") + body;
+}
+
 namespace {
 
 QJsonDocument refuse(const char *code, const QString &message) {
@@ -224,8 +230,15 @@ QJsonDocument sendPreview(MailCall &c, const QString &to, const QString &body,
 }
 
 QJsonDocument opSend(MailCall &c) {
-    const QString to   = c.req.value(QStringLiteral("to")).toString();
-    const QString body = c.req.value(QStringLiteral("body")).toString();
+    const QString to      = c.req.value(QStringLiteral("to")).toString();
+    const QString subject = c.req.value(QStringLiteral("subject")).toString().trimmed();
+    if (subject.contains(QLatin1Char('\n')))
+        return refuse("bad_args",
+                      QStringLiteral("session_message: `subject` is one line; "
+                                     "put the rest in `body`"));
+    // ANTS-7825 — the subject is the body's first line, as the inbox shows it.
+    const QString body =
+        RemoteControl::mailBodyWithSubject(subject, c.req.value(QStringLiteral("body")).toString());
     const QString from = c.req.value(QStringLiteral("from_session")).toString();
     if (c.req.value(QStringLiteral("to")).isArray()) {
         if (c.req.value(QStringLiteral("dedupe")).toBool(false))

@@ -451,6 +451,9 @@ public:
     // {body}. Otherwise {subject, body_bytes}: the first non-empty line,
     // clipped, and the size of what was left out.
     static QJsonObject mailBodyFields(const QString &body, bool wholeBody);
+    // ANTS-7825 — op:"send"'s `subject` as the body's first line, the line
+    // mailBodyFields shows as an inbox row's subject. Either may be empty.
+    static QString mailBodyWithSubject(const QString &subject, const QString &body);
 
     // ANTS-2220 — the function/method enclosing `line`, given a file_outline
     // `symbols[]` array (each {line, name}). Nearest-preceding symbol by

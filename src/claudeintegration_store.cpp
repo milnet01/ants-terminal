@@ -3494,6 +3494,16 @@ void appendToolSchemasStore(QJsonArray &tools) {
                         props["body"] = p;
                     }
                     {
+                        // ANTS-7825 — inbox rows show a subject, so send takes one.
+                        QJsonObject p;
+                        p["type"] = "string";
+                        p["description"] = QStringLiteral(
+                            "op:\"send\" — optional one-line subject, sent as the "
+                            "body's first line; the inbox shows it as the row's "
+                            "subject. Counts toward the body's 4096 bytes.");
+                        props["subject"] = p;
+                    }
+                    {
                         QJsonObject p;
                         p["type"] = "string";
                         p["description"] = QStringLiteral(

@@ -127,6 +127,9 @@ sleeping or faking a clock.
   `io_error` on every path, never `unknown_project` (ANTS-5864). The test
   renames the `project` table away to make the query fail, and a source
   scrape pins the cap comparison to one place.
+- **`send` takes a one-line `subject`** (ANTS-7825): it is sent as the
+  body's first line, so the inbox row shows it as the subject. A subject
+  holding a newline refuses `bad_args`. *Test:* `Ants7825SubjectBecomesTheFirstLine`.
 
 ## Out of scope
 

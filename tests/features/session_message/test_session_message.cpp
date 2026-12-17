@@ -1093,6 +1093,29 @@ TEST(SessionMessage, Ants5699InboxRowCarriesASubjectLine) {
     EXPECT_EQ(clipped.value(QStringLiteral("body_bytes")).toInt(), 400);
 }
 
+// ANTS-7825 — op:"send" takes a `subject`: it becomes the body's first line,
+// which is the line an inbox row shows as its subject.
+TEST(SessionMessage, Ants7825SubjectBecomesTheFirstLine) {
+    const QString sent = RemoteControl::mailBodyWithSubject(
+        QStringLiteral("ANTS-1 shipped"), QStringLiteral("The detail.\nMore."));
+    EXPECT_EQ(sent, QStringLiteral("ANTS-1 shipped\n\nThe detail.\nMore."));
+    EXPECT_EQ(RemoteControl::mailBodyFields(sent, false)
+                  .value(QStringLiteral("subject")).toString(),
+              QStringLiteral("ANTS-1 shipped"))
+        << "the inbox row shows the subject that was sent";
+    EXPECT_EQ(RemoteControl::mailBodyWithSubject(QString(), QStringLiteral("only body")),
+              QStringLiteral("only body"));
+    EXPECT_EQ(RemoteControl::mailBodyWithSubject(QStringLiteral("only subject"), QString()),
+              QStringLiteral("only subject"));
+
+    // The handler composes it on every send path, refuses a subject holding a
+    // newline, and the schema declares the argument (Inv7 checks reads too).
+    const QString h = codeOnly(readSrc("remotecontrol_session_message.cpp"));
+    EXPECT_TRUE(h.contains(QStringLiteral(
+        "mailBodyWithSubject(subject, c.req.value(QStringLiteral(\"body\")).toString())")));
+    EXPECT_TRUE(sessionMessageToolBlock().contains(QStringLiteral("props[\"subject\"]")));
+}
+
 // ANTS-5699 — the handler wiring, by inspection (see INV-10's note): a page
 // asks for lean rows, one message by id or include_body asks for whole ones,
 // and the schema declares the argument.

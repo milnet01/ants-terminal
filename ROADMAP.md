@@ -95302,11 +95302,17 @@ measured Ants adding about 5,250 tokens to every request.
   Source: finbreak_Ants_MCP_Feedback.md 2026-12-04.
   Lanes: mcp-server.
 
-- 📋 [ANTS-7825] **session_message send accepts a subject, matching the subject field inbox rows carry.**
+- ✅ [ANTS-7825] **session_message send accepts a subject, matching the subject field inbox rows carry.**
   op:"send" with subject refused ("does not declare subject"), yet
   op:"inbox" rows carry a subject; the reporter's first message was lost.
   Fix: accept subject on send, or drop it from inbox rows and say
   "put it in body".
+  Shipped 2026-12-17: `subject` declared on session_message; opSend puts it
+  as the body's first line on every send path (mailBodyWithSubject), so
+  mailBodyFields shows it as the inbox subject; a newline refuses bad_args.
+  Live dry run through the rebuilt ants-mcpd: accepted; two-line subject
+  refused. Test: SessionMessage.Ants7825SubjectBecomesTheFirstLine (red first
+  against a stand-in).
   **Layman:** Sending a message with a subject line is refused, though received messages show one, so a first message can be lost.
   Kind: fix.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
