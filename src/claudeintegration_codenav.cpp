@@ -1783,12 +1783,14 @@ void appendToolSchemasCodeNav(QJsonArray &tools) {
                     // ANTS-3568 — declare requests/paths/regions as schema
                     // properties so additionalProperties:false does not strip
                     // these documented aliases (ANTS-3500) before they reach
-                    // cmdReadRegions' fallback. Same array shape as `items`
-                    // (the handler uses the alias when `items` is absent).
-                    // Two of these sent together refuse bad_op_combo
-                    // (ANTS-4512), so the description says so.
+                    // cmdReadRegions' fallback (the handler uses the alias
+                    // when `items` is absent). Each is a bare array that
+                    // points at `items`; repeating the item shape cost ~1 KB
+                    // per alias in tools/list (ANTS-7820). Two of these sent
+                    // together refuse bad_op_combo (ANTS-4512).
                     for (const char *alias : {"requests", "paths", "regions"}) {
-                        QJsonObject a = itemsProp;
+                        QJsonObject a;
+                        a["type"] = "array";
                         a["description"] = QStringLiteral(
                             "Alias for `items` (ANTS-3500) — same array shape. "
                             "Send one name only: two together refuse "

@@ -3,6 +3,7 @@
 // RR-6 source-greps the handler/schema/provider wiring sites. See spec.md.
 
 #include "../../_support/expect.h"
+#include "claudeintegration.h"
 #include "readregion.h"
 
 #include <gtest/gtest.h>
@@ -11,6 +12,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QString>
@@ -250,6 +252,39 @@ TEST(ReadRegions, SchemaDeclaresAliases) {
            "read_regions schema does not declare the `regions` alias");
     EXPECT_EQ(0, expect_failures())
         << expect_failures() << " ANTS-3568 schema-alias invariant(s) failed";
+}
+
+// RR-8d — ANTS-7820: each alias is a bare array that points at `items`; only
+// `items` spells out the item shape. Read from the live tools/list reply.
+TEST(ReadRegions, AliasesDoNotRepeatItemShape) {
+    ClaudeIntegration ci;
+    QByteArray line;
+    McpReplyChannel out([&line](const QByteArray &l) { line = l; }, [] {},
+                        [] { return true; });
+    ci.handleMcpLine(R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})", &out);
+    const QJsonArray tools = QJsonDocument::fromJson(line).object()
+                                 .value(QStringLiteral("result")).toObject()
+                                 .value(QStringLiteral("tools")).toArray();
+    QJsonObject props;
+    for (const auto &t : tools) {
+        const QJsonObject o = t.toObject();
+        if (o.value(QStringLiteral("name")).toString() == QLatin1String("read_regions"))
+            props = o.value(QStringLiteral("inputSchema")).toObject()
+                        .value(QStringLiteral("properties")).toObject();
+    }
+    ASSERT_FALSE(props.isEmpty()) << "read_regions has no inputSchema in tools/list";
+    EXPECT_TRUE(props.value(QStringLiteral("items")).toObject()
+                    .value(QStringLiteral("items")).isObject())
+        << "RR-8d: `items` lost its item shape";
+    for (const char *alias : {"requests", "paths", "regions"}) {
+        const QJsonValue v = props.value(QLatin1String(alias));
+        ASSERT_TRUE(v.isObject()) << "RR-8d: alias " << alias << " not declared";
+        const QJsonObject a = v.toObject();
+        EXPECT_EQ(a.value(QStringLiteral("type")).toString().toStdString(),
+                  std::string("array")) << "RR-8d: " << alias;
+        EXPECT_FALSE(a.contains(QStringLiteral("items")))
+            << "RR-8d: alias " << alias << " repeats the item shape";
+    }
 }
 
 // RR-9 — ANTS-3589: a top-level `defaultPath` is the per-item `path` fallback.

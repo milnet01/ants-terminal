@@ -92,6 +92,10 @@ for security-relevant changes.
 
 ### Changed
 
+- **read_regions' requests / paths / regions aliases point at `items` instead of repeating its item schema** (ANTS-7820)
+  The tool list every session loads is about 2.5 KB smaller; alias calls
+  work as before.
+
 - **roadmap_query body_match now returns only the list rows that contain the text, and refuses plain text that looks like a pattern (such as "a|b") and matches nothing, pointing to body_match_regex.** (ANTS-7809)
 
 - **session_orient replies are about a quarter smaller: the per-lane file lists come only with lane_files:true, and the build-check hint only when the server build is behind** (ANTS-7354)

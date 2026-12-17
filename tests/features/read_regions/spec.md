@@ -35,7 +35,8 @@ etag_match?}`. caller_cwd Required.
   `regions` are accepted as aliases for `items` (two sent together refuse
   `bad_op_combo`, ANTS-4512) and
   are DECLARED in the schema so `additionalProperties:false` does not strip
-  them before the handler's fallback runs.
+  them before the handler's fallback runs. Each alias is a bare array that
+  points at `items`; only `items` carries the item shape (RR-8d, ANTS-7820).
 - **RR-9 top-level `path` default** (ANTS-3589) — an optional top-level `path`
   is the per-item fallback: any item that omits its own `path` reads from it,
   so N slices of one file is `{path, items:[{start_line,end_line}, …]}`. A

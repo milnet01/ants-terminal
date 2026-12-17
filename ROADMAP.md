@@ -77875,7 +77875,7 @@ template / mutate this state atomically" → movable. If it's
   Source: in-session-2026-07-19 (ANTS-3543 follow-on; user asked to design the caching trio jointly).
   Shelved 2026-07-19 (user decision) after cold-eyes loops 1-2 (docs/specs/ANTS-3578-delta-envelope-foundation-content-hash.md §10). The uniform content-hash delta model is sound in the abstract but fights each verb's real response shape: codebase_index's session_orient summary emits no files[] array; feedback_query returns a text delta not a keyed findings[] (and already only the un-triaged tail); deltas silently drop non-array envelope fields (paging/counts); volatile generated_at_ms defeats both the 304 and the auto-304. Net: heavy invasive cross-cutting change for a payoff the EXISTING caching (ETag-304 + idempotent-read cache + headline_only + fields= + offload + ANTS-3547 offset) largely already captures. Spec retained as the durable rationale. Un-shelve only with a focused single-verb scope + a measured payoff.
 
-- 📋 [ANTS-7820] **Stop read_regions repeating its 980-byte item schema under each of its three aliases (paths, regions, requests).**
+- ✅ [ANTS-7820] **Stop read_regions repeating its 980-byte item schema under each of its three aliases (paths, regions, requests).**
   paths, regions and requests each copy the full items shape (980
   bytes x3, ~2.9 KB of tools/list, measured 2026-12-03 on 15e22339). A
   short "Alias for items" entry with no item shape would cut it with no
@@ -77884,6 +77884,12 @@ template / mutate this state atomically" → movable. If it's
   re-checking ANTS-2092.
   Considered review 2026-12-16 (user asked): moved to planned — a test
   against Claude Code answers its one open question.
+  Shipped 2026-12-17: each alias is {type:array, description}; only `items`
+  carries the item shape. read_regions' tools/list entry 5653 -> 3121 bytes
+  (build/ants-mcpd, before/after). Open question answered by JSON Schema: an
+  array with no `items` keyword accepts any array, so a validating client
+  loosens alias calls and never rejects them; a live `regions` call through
+  ants-mcpd --call returned items_key:"regions". Test: ReadRegions.AliasesDoNotRepeatItemShape (RR-8d), red before the fix.
   **Layman:** One tool spells out the same option list four times; spell it once and point the other three names at it.
   Kind: optimize.
   Source: in-session-2026-12-03 (ANTS-2092 re-check).
