@@ -23,6 +23,7 @@ INV labels qualified `ANTS-1159-INV-N`.
 | 11 | `restoreSessions` reopens every stray `session_*.dat` (`savedSessions()`) only when `SessionManager::hasTabOrder()` is false. A `tab_order.txt` naming only lost tabs restores nothing rather than tabs closed long ago. |
 | 12 | `performTabClose` removes the closed tab's session file, so a closed tab leaves no stray file for INV-11's fallback. |
 | 13 | On SIGTERM `main` saves every window's tabs through `MainWindow::saveSessionsForShutdown`, the first window last so its order leads `tab_order.txt`, then quits. `saveSessionsForShutdown` forces `saveAllSessions`. A shutdown or logout that ends the process by signal no longer skips `closeEvent`'s save. |
+| 14 | `SessionManager::saveTabOrder` leaves `tab_order.txt` untouched when it already holds the same order (ANTS-7962); a changed order or a missing file is written. Behavioural: `Ants7962UnchangedTabOrderIsNotRewritten`. |
 
 ## Why source-grep, not behavioural
 

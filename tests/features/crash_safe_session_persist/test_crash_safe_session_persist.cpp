@@ -10,6 +10,11 @@
 #include <sstream>
 #include <string>
 #include <gtest/gtest.h>
+#include "sessionmanager.h"
+#include <QFile>
+#include <QTemporaryDir>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #ifndef SRC_MAINWINDOW_H_PATH
 #  error "SRC_MAINWINDOW_H_PATH must be defined by the bundle's compile defs"
@@ -294,3 +299,39 @@ TEST(CrashSafeSessionPersist, Inv13_sigtermSavesEveryWindow) {
 
 }  // namespace
 
+
+// ANTS-1159-INV-14 (ANTS-7962) — an unchanged order is not rewritten; a
+// changed order, or a missing file, is. A hard link taken after the first
+// save keeps that inode: a rewrite renames a new file over the path.
+TEST(CrashSafeSessionPersist, Ants7962UnchangedTabOrderIsNotRewritten) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QByteArray oldData = qgetenv("XDG_DATA_HOME");
+    qputenv("XDG_DATA_HOME", tmp.path().toUtf8());
+    const QString path = SessionManager::sessionDir() + QStringLiteral("/tab_order.txt");
+    ASSERT_TRUE(path.startsWith(tmp.path())) << path.toStdString();
+    const QString link = tmp.path() + QStringLiteral("/first");
+    auto inodeOf = [](const QString &p) {
+        struct stat st {};
+        return ::stat(QFile::encodeName(p).constData(), &st) == 0 ? st.st_ino : ino_t(0);
+    };
+
+    SessionManager::saveTabOrder({QStringLiteral("a"), QStringLiteral("b")}, 1);
+    ASSERT_EQ(::link(QFile::encodeName(path).constData(), QFile::encodeName(link).constData()), 0);
+    SessionManager::saveTabOrder({QStringLiteral("a"), QStringLiteral("b")}, 1);
+    EXPECT_EQ(inodeOf(path), inodeOf(link)) << "an unchanged tab order was rewritten";
+
+    SessionManager::saveTabOrder({QStringLiteral("b"), QStringLiteral("a")}, 1);
+    EXPECT_NE(inodeOf(path), inodeOf(link)) << "a changed tab order was not written";
+    QFile changed(path);
+    ASSERT_TRUE(changed.open(QIODevice::ReadOnly));
+    EXPECT_EQ(changed.readAll(), QByteArray("active:1\nb\na\n"));
+    changed.close();
+
+    ASSERT_TRUE(QFile::remove(path));
+    SessionManager::saveTabOrder({QStringLiteral("b"), QStringLiteral("a")}, 1);
+    EXPECT_TRUE(QFile::exists(path)) << "a missing tab order was not rewritten";
+
+    if (oldData.isNull()) qunsetenv("XDG_DATA_HOME");
+    else qputenv("XDG_DATA_HOME", oldData);
+}

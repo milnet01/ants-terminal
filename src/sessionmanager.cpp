@@ -718,6 +718,10 @@ void SessionManager::saveTabOrder(const QStringList &tabIds, int activeIndex) {
         body += id.toUtf8();
         body += '\n';
     }
+    // ANTS-7962 — the 30 s autosave calls this every time; an order already
+    // on disk needs no rewrite and no fsync on the GUI thread.
+    QFile current(path);
+    if (current.open(QIODevice::ReadOnly) && current.readAll() == body) return;
     // tab_order.txt anchors restore order: lost after a crash, every saved
     // session blob is orphaned.
     (void)writeFileAtomicOwnerOnly(path, tmpPath, body, "session tab order",

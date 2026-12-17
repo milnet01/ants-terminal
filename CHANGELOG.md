@@ -88,6 +88,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **The 30-second session autosave leaves the saved tab list alone when it has not changed, instead of rewriting it to disk each time.** (ANTS-7962)
+
 - **AI review dialogs stop sending the rest of a round once the provider answers "too many requests"; each unsent lane says why.** (ANTS-7395)
 
 - **Release builds compile only the programs they ship, four at a time, about a quarter of the compile jobs they ran before.** (ANTS-7394)

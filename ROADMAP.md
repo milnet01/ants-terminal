@@ -108684,9 +108684,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: session-458.
 
-- 📋 [ANTS-7962] **Skip rewriting tab_order.txt when its content has not changed.**
+- ✅ [ANTS-7962] **Skip rewriting tab_order.txt when its content has not changed.**
   Measured 2026-12-17 (session 458, ANTS-7389 harness): the 30 s session autosave (MainWindow::saveAllSessions) calls SessionManager::saveTabOrder every time, which writes tab_order.txt through writeFileAtomicOwnerOnly with an fsync on the GUI thread even when the tab list is unchanged. 79 and 119 ms per autosave with the test home on a spinning disk; less on the SSD home. The session blobs already skip unchanged tabs (ANTS-5030); the tab order does not.
   How to prove: a feature test saving the same order twice leaves the file untouched (same inode); a changed order or a missing file still writes.
+  Shipped 2026-12-17 (session 458). SessionManager::saveTabOrder reads
+  tab_order.txt (a few bytes) and returns when it already holds the same
+  order, so the 30 s autosave no longer writes and fsyncs it while the
+  tab list is unchanged; a changed order or a missing file is still
+  written atomically. Test
+  CrashSafeSessionPersist.Ants7962UnchangedTabOrderIsNotRewritten (red
+  before: an unchanged order was rewritten), spec INV-14. ctest -R
+  CrashSafeSession|LocalPersistence|MultiWindowSession|LazyTabRestore|Session
+  202/202.
   **Layman:** Every 30 seconds the terminal rewrites its list of open tabs to disk even when nothing changed, which can briefly stall the window. Skipping the write when nothing changed removes that.
   Kind: perf.
   Source: session-458.
