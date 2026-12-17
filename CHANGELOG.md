@@ -12,6 +12,8 @@ for security-relevant changes.
 
 ## [Unreleased]
 
+## [0.7.117] - 2026-12-17
+
 **Theme:** Claude Code sessions started in an Ants tab are named after their
 project and update themselves first; pictures that Claude Code and its
 plugins draw now show in the terminal; Help → Report an Issue fills in your
