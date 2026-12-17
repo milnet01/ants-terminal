@@ -697,6 +697,12 @@ for security-relevant changes.
 
 ### Fixed
 
+- **last_audit_summary and the audit scope check both read a narrow report name in any letter case, so a -NARROW report is treated as narrow at every step** (ANTS-6956)
+
+- **invariant_check treats README.md in any letter case as a README, as task_priors does** (ANTS-6955)
+
+- **doc_integrity and doc_citations walk the same files: both keep a symlink that resolves inside the project and skip one that leads outside it** (ANTS-6948)
+
 - **indie_review_partition labels a `tests/` or `test/` folder at any depth as `kind:"tests"`, also when other test roots are declared** (ANTS-7831)
 
 - **test_audit_partition finds Python tests in a `tests/` folder at any depth, and detects pytest from a `conftest.py` (or, with no declared test roots, a `test_*.py`) when no root signal file exists** (ANTS-7830)

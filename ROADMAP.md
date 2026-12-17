@@ -71181,6 +71181,8 @@ minor tag (next: pre-0.8.0).
   roadmap_log op:retitle_section with the same title recomputed it; an
   append dry run into the section now succeeds. A title-to-slug comparison
   over this project's sections found no other drifted row.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — a repair
+  of stored data, no code change.
   **Layman:** The roadmap tool should accept the section name it just showed you.
   Kind: fix.
   Source: session-445-2026-12-14.
@@ -71197,6 +71199,8 @@ minor tag (next: pre-0.8.0).
   before marking; the gate leg waits for a free lock before marking.
   Left: a build starting between that wait and the runner build step
   (prepush_asan_gate spec, INV-17).
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — build
+  tooling for contributors; nothing a user sees.
   **Layman:** Stopping a build that is only queued should not force a full rebuild next time.
   Kind: fix.
   Source: ANTS-4906 sibling review 2026-12-14.
@@ -82189,6 +82193,8 @@ in each bullet, not just the reporter's symptom.
   confirm it is the compiler's and silence it locally. The native build
   and the suite are clean.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — a build
+  warning on Qt 6.2; nothing a user sees.
   **Layman:** The older compiler used to check Qt 6.2 support prints one warning about a memory call in the roadmap bundles code; find out whether it is real and remove it.
   Kind: fix.
   Source: qt62-guard-2026-11-30.
@@ -95067,6 +95073,8 @@ measured Ants adding about 5,250 tokens to every request.
   hint. Mind the 140-char arg cap and McpEagerLoad.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
   Shipped 2026-12-08 (2a1c030fc).
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** The rename-sweep tool's description does not yet mention the two fields it now returns when it runs out of time.
   Kind: doc-fix.
   Source: self-found-2026-11-30 (ANTS-6835 fix).
@@ -100059,6 +100067,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   - row 1116 `src/modelrecommender.cpp:272-277` (Low)
   Shipped 95753c1b: rows 1109, 1111, 1115, 1116 folded. Row 1107 left:
   the two /model parsers read different inputs; follow-up ANTS-6959.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** The same logic is written more than once here, so the copies drift apart.
   Kind: refactor.
   Source: review-code + review-readability 2026-11-06 (duplicate).
@@ -100070,6 +100080,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   - row 1147 `src/pluginmanager.cpp:307` (Medium)
   Shipped 307c4a8f: rows 199 and 1147 folded (pushQString removed;
   PluginManager::mayReceive).
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** The same logic is written more than once here, so the copies drift apart.
   Kind: refactor.
   Source: review-code + review-readability 2026-11-06 (duplicate).
@@ -100085,6 +100097,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Row 1019's other remedy (guidance lines for stale_todo,
   dead_branch_after_return, dead_suppression, dep_pin_mismatch,
   version_drift in triagePrompt) changes prompt text and is left.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** The same logic is written more than once here, so the copies drift apart.
   Kind: refactor.
   Source: review-code + review-readability 2026-11-06 (duplicate).
@@ -100096,6 +100110,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   - row 696 `src/roadmapdialog.cpp:216` (Medium)
   - row 697 `src/roadmapdialog.cpp:2217` (Medium)
   Shipped d9f3fb89: row 696 folded; rows 341 and 697 were already fixed.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** The same logic is written more than once here, so the copies drift apart.
   Kind: refactor.
   Source: review-code + review-readability 2026-11-06 (duplicate).
@@ -100114,6 +100130,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   - row 1349 `src/passheadingwrite.cpp:94` (Info)
   Shipped b4c50255: rows 661, 665, 680, 681, 689, 692, 1347 folded. Rows
   664 and 1349 left (each changes what is matched); filed as follow-ups.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** The same logic is written more than once here, so the copies drift apart.
   Kind: refactor.
   Source: review-code + review-readability 2026-11-06 (duplicate).
@@ -100127,6 +100145,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   - row 653 `src/roadmapmigrateverb.cpp:416` (Medium)
   - row 656 `src/roadmapmigrateload.cpp:977` (Low)
   Shipped b13453ee: rows 638, 639, 652, 653, 656 folded.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** The same logic is written more than once here, so the copies drift apart.
   Kind: refactor.
   Source: review-code + review-readability 2026-11-06 (duplicate).
@@ -100154,6 +100174,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   - row 486 `src/terminalgrid.cpp:477` (Medium)
   - row 487 `src/terminalgrid.cpp:2993` (Medium)
   Shipped 4fbd3c1b: rows 486, 487. Perf preset green.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** The same logic is written more than once here, so the copies drift apart.
   Kind: refactor.
   Source: review-code + review-readability 2026-11-06 (duplicate).
@@ -100176,6 +100198,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Shipped 1da0c48c: rows 508, 509, 513, 514 (part), 515, 517 (part), 518
   (part), 525, 526. Rows 506 (security), 507 (colour choice), 524 left;
   follow-ups filed. Perf preset green.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** The same logic is written more than once here, so the copies drift apart.
   Kind: refactor.
   Source: review-code + review-readability 2026-11-06 (duplicate).
@@ -100202,6 +100226,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   pack_files array. pack_hook_regex is still hand-kept beside
   hook_entries; spec ANTS-6310 § 4.4 names both.
   Shipped f80580db: row 1235.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** The same logic is written more than once here, so the copies drift apart.
   Kind: refactor.
   Source: review-code + review-readability 2026-11-06 (duplicate).
@@ -100224,6 +100250,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   1 findings. Each row's quote, problem and the reviewer's remedy are in docs/reviews/close-findings-2026-11-06.md; check each against current code first.
   - row 473 `src/vtparser.cpp:240-241` (Medium)
   Shipped 850c1d33: row 473. Perf preset green.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** The same logic is written more than once here, so the copies drift apart.
   Kind: refactor.
   Source: review-code + review-readability 2026-11-06 (duplicate).
@@ -103096,6 +103124,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   fixtures" are stale counts. Mind McpEagerLoad on the detail edit.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
   Shipped 2026-12-08 (2a1c030fc).
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** The help text for the spec-checking tool does not list the kinds of warning it can give, and its design document counts tests that have since grown.
   Kind: doc-fix.
   Source: self-found-2026-11-30 (ANTS-6652 fix).
@@ -103140,6 +103170,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Shipped 2026-12-07 (7f45d189b): cwd_bad from RcGate, the read verbs,
   the audit_run/audit_poll/indie_review_dispatch lambdas and
   test_audit_*; bad_cwd kept only for cmdLaunch/cmdNewTab byte hygiene.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Different tools answer the same bad-folder mistake with three different error codes.
   Kind: refactor.
   Source: self-found-2026-11-30 (ANTS-6254 split).
@@ -103199,6 +103231,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   is the spec's INV-5d.
   Hot reload: none needed.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** Two test specs still point at where the setup code used to live.
   Kind: doc-fix.
   Source: self-found-2026-11-30 (ANTS-6296/6297 pass).
@@ -103212,6 +103246,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   product for overflow before casting.
   Hot reload: none needed.
   Review type: Codebase. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  audit fix, no behaviour change.
   **Layman:** Tidy the last code-checker warnings in the terminal's screen-grid file.
   Kind: audit-fix.
   Source: self-found-2026-11-30 (ANTS-6773/6775/6794 pass).
@@ -103230,6 +103266,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   :6-9 — say the verb cannot be exercised GUI-free, while the same file
   runs it behaviourally at :197-200 (still holds at 6e46ef65).
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** Two design notes still point at code that has moved or say something that is no longer true.
   Kind: doc-fix.
   Source: self-found-2026-11-30 (ANTS-6773/6775/6794 pass).
@@ -103246,6 +103284,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Shipped by ANTS-6995 (da264632, 2026-12-02): create_section now reads
   before_section and places the section before it, so nothing is
   ignored. Checked 2026-12-08 in cmdRoadmapLogCreateSection.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — the
+  ANTS-6995 entry covers it.
   **Layman:** One roadmap command quietly ignores an option the caller gave it.
   Kind: fix.
   Source: self-found-2026-11-30 (ANTS-6817 check).
@@ -103280,6 +103320,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   mcp-error-codes.md has the baseline_did_not_run row;
   MutationProbe.Ants7181DidNotRunIsDocumented red then green. The
   description half shipped with ANTS-6820.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** The test-checking tool's notes name the wrong error for a failing test run and leave one error out.
   Kind: doc-fix.
   Source: self-found-2026-11-30 (ANTS-6820 fix).
@@ -103423,6 +103465,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   auditdialog.cpp:4361 (3597 lines). Replace each with the symbol it meant,
   per documentation.md § 2.3.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** A design document points at code lines that no longer exist.
   Kind: doc-fix.
   Source: self-found-2026-12-02 (ANTS-7183 doc check).
@@ -103436,6 +103480,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   answer: the script is rewritten at each terminal start and re-read at each
   Claude Code session start.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** A design document is missing a few 'how this is tested' notes and its reload section.
   Kind: doc-fix.
   Source: self-found-2026-12-02 (ANTS-7233 spec_lint).
@@ -103448,6 +103494,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Replace the line citation with the symbol it meant; say the allowlist file
   is unbuilt or drop the mentions.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** A design document points at a code line and a file that are no longer there.
   Kind: doc-fix.
   Source: self-found-2026-12-02 (ANTS-7231 doc check).
@@ -103478,6 +103526,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   terminalForRequest) and calls cmdGetText's numbers lenient (ANTS-6989
   refuses non-whole ones). Check each before editing.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** Three design notes still point at old line numbers and files.
   Kind: doc-fix.
   Source: ANTS-7105 helper read 2026-12-02.
@@ -103489,6 +103539,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   still mention tools/mcp-bridge.py: ANTS-5464, ANTS-1356, ANTS-5485.
   Check each before editing.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** A design note still points at old line numbers in three files.
   Kind: doc-fix.
   Source: ANTS-7102 helper read 2026-12-02.
@@ -104020,6 +104072,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Shipped 2026-11-30 by eb3ea958 (ANTS-6298): finalize and runAsync sit
   one level inside runProbes and the shallow-indent comment is gone
   (checked 2026-12-04).
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Line up some diff-viewer code so its nesting is visible at a glance.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104033,6 +104087,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   docs/plans and docs/reviews keep the old names as history. Convention
   stated under the first ANTS-4797 comment. Reconfigure, full build,
   suite 7196/7196 (same count as before).
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Use one consistent name per file in the build's test settings.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104045,6 +104101,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   model_switch_stats' to the end of claudeintegration_reports.cpp.
   tools/list now lists them in those families' places; the ANTS-1244
   comment stays with tab_list and get_text. Full build; suite 7196/7196.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Put two tool definitions in the file where their family lives.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104064,6 +104122,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   old code, build_time masked. Eight scrape tests re-anchored; INV-7 now
   checks call order and fails when snapshot and strip swap. Suite
   7196/7196.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Break one very long function in the MCP server into named parts.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104082,6 +104142,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   appendToolSchemasStore 3791 -> 2084 lines. tools/list, lite and
   tool_info replies byte-identical to HEAD (build stamp masked). Suite
   7196/7196.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Make the roadmap tool's argument list easier to read and change.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104093,6 +104155,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   readContext, findStateEventWidening, readState, readCodeModeQuestion,
   readCompactAndAudit and readPlanMode, each given the events it reads.
   Output identical on 1,200 readings of real transcripts.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Split the code that reads the end of a Claude session log into clear parts.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104102,6 +104166,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
   The comment now says a value <= 0 sets idleCeilingMs to qint64 max, so
   the gate never fires (claudestatuswidgets.cpp sets it so).
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** Correct a code comment about the model auto-switch idle setting.
   Kind: doc-fix.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104112,6 +104178,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Shipped 2026-12-05: each early guard and scoring step in
   refreshAutoModelSwitch carries one short rule instead of ticket
   history; the function went from 303 to 254 lines.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Replace long history notes in the auto-switch code with short rules.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104127,6 +104195,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Shipped 2026-12-05: scanPython builds a PythonScan, with one method
   per path form and the shared patterns built once in
   pythonPathPatterns(). source_scrapes output identical on 21 projects.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Break up the code that finds which Python tests read which files.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104141,6 +104211,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Shipped 2026-12-05: check() calls dcResolveSymbolRefs,
   dcResolvedVerdict and dcPageCitations; 477 -> 315 lines. doc_citations
   output identical on 893 documents in three modes.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Break the doc-citation checker's main function into named steps.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104151,6 +104223,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Shipped 2026-12-05: dcQuotationPass harvests; dcQuoteCandidates
   attributes, dcQuoteVerdict and dcFoldedBody decide. 292 -> 123 lines;
   doc_citations output identical on 893 documents.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Break the quotation checker's main loop into named helpers.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104164,6 +104238,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
 - ✅ [ANTS-7070] **Move get_cwd, get_last_command, get_environment and get_text out of setupClaudeMcpProviders into named mcp* methods.**
   From ANTS-6673 row 547, as mcpGetScrollback was; re-point mcp_secret_redaction's get_last_command slice.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Move four MCP tool handlers out of one long setup function.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104171,6 +104247,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
 - ✅ [ANTS-7071] **Pass spec_lint's reply totals to specLintBuildResponse as one named struct.**
   From ANTS-6674 row 935; fold the scoped-mode counts overwrite into the builder.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Replace a long list of unnamed arguments in the spec checker with named fields.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104178,6 +104256,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
 - ✅ [ANTS-7072] **Move quotation_check's per-item evaluation out of run into its own function.**
   From ANTS-6674 row 937.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Split the quotation checker's main function.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104188,6 +104268,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   cmdChangelogLog is 490 lines with five ops inline while amend was
   extracted into clAmend (still holds at 6e46ef65).
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Split the changelog tool's long handler into one function per operation.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104198,6 +104280,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   cmdFeedbackQuery has a 200-line mapped-id block nested up to 7 levels
   (still holds at 6e46ef65).
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Split a long block out of the feedback query tool.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104212,6 +104296,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   the roadmap_query and roadmap_log verbs all use it. A stranger changing
   its cap or character rule "for cold-ey.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Give a widely shared text-cleaning helper a name that fits all its uses.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104219,6 +104305,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
 - ✅ [ANTS-7077] **Split cmdRoadmapLogFlip into per-format paths (GFM, ants-v1, store) behind a small dispatcher.**
   From ANTS-6678 row 827; mind the INV-6 m_main-> scrape.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Split the roadmap status-flip code into one path per roadmap format.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104228,6 +104316,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
   Shipped 2026-12-07 in e31ab2f4c: renamed to occupiedHighWater, as
   op:"append" reads.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Use the same clear name for the highest used roadmap id in both files.
   Kind: refactor.
   Source: ANTS-6659-6678 helper follow-ups 2026-11-28.
@@ -104237,6 +104327,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
   Shipped 2026-12-07 in 447f0975c: renamed to kWallBudgetMs; the header
   says SIGTERM at it, SIGKILL kKillGraceMs later.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Give a time limit in the git helper a name that matches what it does.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
@@ -104251,6 +104343,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
   Shipped 2026-12-07 in 4e4f19699: renamed to executableFences, the key
   it is published under.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Give a counter in the spec checker the same name it shows to callers.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
@@ -104265,6 +104359,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
   Shipped 2026-12-07 in 6b4eb3de9: renamed to setDoublingGuardSuspended
   / doublingGuardSuspended / m_doublingGuardSuspended.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Give a terminal-grid switch a name a newcomer can understand.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
@@ -104284,6 +104380,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   resizeLiveScreen, resizeSavedMainScreen and renumberPromptRegions; a
   scratch differential over 300 random resize streams was byte-identical
   to the old code.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Break a long resize routine into smaller named parts so it is easier to follow.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
@@ -104299,6 +104397,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Shipped 2026-12-07 in d05b24952: handleOsc dispatches to one function
   per OSC family; a scratch differential over 300 random OSC streams was
   byte-identical to the old code.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Break the long routine that handles terminal control codes into smaller named parts.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
@@ -104316,6 +104416,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Pty::watchMaster. pty_closefrom reads closeInheritedFds() and checks the
   child branch calls it. A real-child before/after harness was
   byte-identical; 4 planted mutants caught.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Break the long routine that starts a shell into smaller named parts.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
@@ -104323,6 +104425,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
 - ✅ [ANTS-7092] **Split resolveFeedbackPath's no-path branch into its seven named attempts.**
   Row 889 of docs/reviews/close-findings-2026-11-06.md (src/remotecontrol_workspace.cpp); too big for ANTS-6679.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Break a long routine that finds feedback files into smaller named steps.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
@@ -104335,6 +104439,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   store from ants-mcpd before and after has an identical sqlite_master
   and user_version. Test:
   RoadmapStoreSchema.Ants7093CreateSchemaHoldsNoDdl.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Break the routine that builds the roadmap database into smaller named parts.
   Kind: refactor.
   Source: ANTS-6679-6694 helper follow-ups 2026-11-29.
@@ -104762,6 +104868,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A source-scrape test that every long build step in ci.yml
   uses the timeout guard fails for the qt62 build step before the fix.
   Shipped 2026-12-08 (061a4b5d6).
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — a CI
+  step timeout; nothing a user sees.
   **Layman:** One build step can be cancelled by the overall time cap instead of failing with a clear message, which the other jobs already fixed. Adding the same guard makes failures readable.
   Kind: fix.
   Source: full-review-2026-12-03.
@@ -105264,6 +105372,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   dropped the count; 3845 lists six tools, so its headline, body and
   Layman now say six). The 8 heading_sequence findings left are releases
   with no roadmap items, a checker false positive filed as ANTS-7908.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** The roadmap page has some broken links and odd heading levels. A checker can now read the whole page, so each problem can be fixed.
   Kind: doc-fix.
   Source: in-session-2026-12-09.
@@ -107456,6 +107566,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   - A-21-L2 and A-21-L3 declined: spec_lint takes 18.7 ms on the largest spec
     (ANTS-3636) and 312 ms over all 291 specs.
   164 spec tests green.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  speed or warning cleanup in the tools.
   **Layman:** The spec checkers re-read and re-split the same text many times, and one reply sends a timing row for every case. Trimming this makes spec checks faster and replies shorter.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -107980,6 +108092,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   - A-32-M3 declined: the finding itself measures git status as the larger cost; the split is of one status output.
   - A-32-L1 declined: canonicalising the root takes 3.9 us per call, 2 ms over this repo's 507 src files.
   - A-32-L2 declined: the extra marshals run only on the no-caller_cwd fallback path, and ants-mcpd uses ServerCwdRootProvider, which makes none.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  speed or warning cleanup in the tools.
   **Layman:** The code starts one git process per file and re-does path checks on every call. Batching and caching make these jobs faster and keep the window responsive.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -108114,6 +108228,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   - B059 done: mcptoolregistry moves canon into *canonOut at its last use.
   - clang-tidy (performance-no-automatic-move, performance-use-std-move) reports neither line after.
   - B038 declined: RlFlipReplyArgs is built once per flip reply, and three call sites build it with designated initializers that must follow field order, so a reorder for 34 bytes of stack padding rewrites all three.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  speed or warning cleanup in the tools.
   **Layman:** The code checker flags a few places that copy data or waste memory when they could move it. Fixing them removes the warnings at little risk.
   Kind: perf.
   Source: full-review-2026-12-03.
@@ -108984,6 +109100,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Ants7398InboxCapIsCheckedInOnePlace;
   Ants7398EveryPathRefusesAFullInboxAndStoresTheSameRow green on old and
   new.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Three copies of the code that delivers a message between sessions have drifted apart, so a fix to one misses the others. They will share one piece of code.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -109394,6 +109512,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   with rootBusyRefusal(), and appendFenceToItem(). Test:
   RoadmapMigrateVerb.Ants7415PipelineAndBusyRefusalHaveOneOwner, red
   first; full suite 7225/7225.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** The roadmap migration code repeats the same steps and the same "busy" reply in several places, so a fix in one can miss the others. Merging them makes it safer to change.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -109418,6 +109538,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   now checks its DELETE removed a row. Red first:
   RoadmapStoreSchema.Ants7416DeleteElementRefusesAVanishedRow and
   Ants7416KindReadAndIdFilterHaveOneHome.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Some small database queries are written two or three times, so a past fix had to be applied in each. One shared copy each avoids drift.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -109806,6 +109928,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
     fix: split into named steps or files
   How to prove: the build and the full ctest suite stay green and a
   source-scrape test shows each moved function lives in its new file.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Some files hold several unrelated jobs, so finding anything is hard. Moving each job to its own file helps.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -109835,6 +109959,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: existing workspace_search and mutation_probe tests stay
   green; a source scrape shows the new function names and the old inline
   blocks gone.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Two huge functions are hard to follow, and a couple of names promise something else. Splitting and renaming helps the next editor.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -109859,6 +109985,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: existing invariant_check and focused_test tests stay
   green; a source-scrape test shows one copy of the safety net and the
   unreachable branch gone.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** The longest state functions hide their logic in changing variables, and one block of logic is written twice. Splitting makes them readable.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -110113,6 +110241,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   mcp::boundedInt; duplicate_blocks now refuses a non-integer
   min_lines/top, red then green); F444, F445, F446, B043/B044 in
   c1114f3da (byte-identical before/after output).
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Some long functions do too many jobs, and the same error-reply and number-check code is copied in four tools. Splitting and sharing makes them easier to change safely.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -110332,6 +110462,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   new warnings.
   Shipped 2026-12-07 in fcbe8b2a0: static dropped; VtStream::start
   returns Pty::start directly.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Two tiny tidy-ups that make the code simpler to read without changing what it does.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -110416,6 +110548,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Shipped 2026-12-07 (7b60e5a94): weakKeyCandidatesNotingAmbiguity;
   drift uses the new RoadmapRender::withoutStop(). Test:
   RoadmapMigrateVerb.Ants7456NamesSayWhatTheyDo, red first.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Two functions in the roadmap migration are named like plain lookups but have side effects or a narrower purpose. Better names stop the next editor from misusing them.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -110434,6 +110568,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Shipped 2026-12-07 (bbe52432b): canonicalElementPayload,
   projectScopeClause, bindProjectScope, itemDaySpread. Test:
   RoadmapStoreSchema.Ants7457NoRsPrefixedHelpers, red first.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Four helper functions in the roadmap database code have an unexplained "rs" prefix that their neighbours lack. Clearer names help readers.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -110560,6 +110696,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   F443 fixed and checked by
   McpFindSources.Ants7463DuplicatesAndOldNamesAreGone (red then green);
   F469 fixed by a comment.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Several functions repeat the same block or use names that suggest the wrong thing. Cleaning them up lowers the chance someone edits the wrong copy.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -110669,6 +110807,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a source-scrape test that each copy is gone and every
   caller uses the helper; existing tests stay green. User decides: whether
   co_change_family and find_sources should accept ~global (LD668).
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** The same logic is copied in many places in the workspace verbs and the copies already differ. One helper each keeps them in step. User decides whether co_change_family and find_sources should accept ~global.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -125271,6 +125411,8 @@ Worked together from the fix sections above; pushed as one batch.
   Closed by proof, no code change (07ecead0b): the pass-headings path
   never reads the id format, so planPassText() and a re-import plan the
   same rows. INV-18 pins it; a mutant that read the format failed it.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — closed
+  by proof, no code change.
   **Layman:** The migration preview may number items differently from the real migration if the project uses a custom id format. Passing the same setting makes the preview truthful.
   Kind: fix.
   Source: full-review-2026-12-03.
@@ -125304,6 +125446,8 @@ Worked together from the fix sections above; pushed as one batch.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
   Shipped 7a35082a5: the spec says "calibrating" and carries the dwell
   phrase; INV-7 and INV-13 already agreed with their tests.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** A design document describes a status message with older wording than the program now shows.
   Kind: doc-fix.
   Source: in-session-2026-12-01 (ANTS-6854 spec pass).
@@ -125315,6 +125459,8 @@ Worked together from the fix sections above; pushed as one batch.
   Review type: Document. (Labelled in the full review of 2026-12-03.)
   Shipped d55a896bd: the suite is ConfigSurfacingDefaults; INV-12 is
   covered by StatusBarFixedSlots.Inv6OccasionalLeftSteadyInOrder.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** A test folder's notes give the wrong name for its own tests.
   Kind: doc-fix.
   Source: in-session-2026-12-01 (ANTS-6854 spec pass).
@@ -125332,6 +125478,8 @@ Worked together from the fix sections above; pushed as one batch.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
   Shipped 0fa989cd7: config.h names {slug, id, offset}; the task-list
   test says completed/total.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  document fix.
   **Layman:** Two notes inside the code describe an old format, which could mislead the next person who edits it.
   Kind: doc-fix.
   Source: in-session-2026-12-01 (ANTS-6854 spec pass).
@@ -133836,6 +133984,8 @@ asked for them to ship in 0.8.0.
   stored-cell loop: 2 before, 1 after. Covering tests 21/21 before and
   after; perf search_throughput, widget_search, scrollback_seek pass;
   suite 7196/7196.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Exporting scrollback and reading a screen line turn cells into text with copied code, so a change to one can miss the other.
   Kind: refactor.
   Source: review-readability-2026-11-22 (ANTS-5796 duplicate pass).
@@ -138077,6 +138227,8 @@ worked after these.
   Review type: Debt. (Labelled in the full review of 2026-12-03.)
   Shipped 2026-12-07 (fdef4cae9): ReviewDialogBase::addResultsView,
   foldInFindings and findingRows.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Two review windows still repeat how they list findings and file them on the roadmap.
   Kind: refactor.
   Source: self-found-2026-12-01 (ANTS-7173 pass).
@@ -138088,6 +138240,8 @@ worked after these.
   Shipped 2026-12-07 (40dcee554): AuditEngine::semgrepExcludeArgs and
   banditExcludeArgs; the dialog bandit flag is now -x with */<d>/* and
   */<d>.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** Two parts of the audit feature each know how to tell semgrep and bandit which folders to skip.
   Kind: refactor.
   Source: self-found-2026-12-01 (ANTS-7176 pass).
@@ -138679,6 +138833,8 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   project root with -p <build dir> on src/*.cpp, or the compile DB files
   when there is no src/; it no longer assumes a build folder one level
   down.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — an
+  investigation; any change it led to has its own item.
   **Layman:** A possible bug in the code-audit window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -139131,6 +139287,8 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   again. Test:
   ClaudeProjectsSummaryCache.Inv2PreloadedEmptySummaryIsKept (seen red
   without the fix).
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — an
+  investigation; any change it led to has its own item.
   **Layman:** A possible bug in the link between the terminal and Claude Code, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -140560,6 +140718,8 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   scanGenericLine, so a class keeps kind class and the typed-function
   rule is tried. McpFileOutline.Ants4361HtmlLandmarksAndScriptBodies
   asserts it; seen red first.
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — an
+  investigation; any change it led to has its own item.
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -140740,6 +140900,8 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   entry was already dropped by ProjectSettings::load; the divergence was
   reachable only with a file entry, now tested
   (SourceScrapes.Ants6005TestRootsThatAreNotFoldersFallBackToTests).
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — an
+  investigation; any change it led to has its own item.
   **Layman:** A possible bug in the code search and outline tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
@@ -146092,6 +146254,8 @@ reports are asked for separately, each time.
 - ✅ [ANTS-7192] **The mcp_last_audit_summary fixture fixture_provenance.sarif and its FIXTURE_PROVENANCE_SARIF define are wired in CMakeLists.txt but read by no test.**
   Found 2026-12-01 in the ANTS-6854 pass over ANTS-1576's spec: the planned reader test Ants1576ReaderScrapesProvenance was never built, so tests/features/mcp_last_audit_summary/fixture_provenance.sarif and the FIXTURE_PROVENANCE_SARIF compile definition in CMakeLists.txt have no reader. Either write the test (summariseSarif on the fixture yields branch local/test, commit abc1234) or delete the fixture and the define.
   Review type: Test. (Labelled in the full review of 2026-12-03.)
+  Release note (2026-12-17): no CHANGELOG entry, deliberately — internal
+  refactor, no behaviour change.
   **Layman:** A test file was prepared for a check that was never written, so it sits unused.
   Kind: refactor.
   Source: in-session-2026-12-01 (ANTS-6854 spec pass).
