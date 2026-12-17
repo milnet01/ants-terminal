@@ -16,7 +16,6 @@
 #include <QSizeGrip>
 #include <QVBoxLayout>
 #include <QWidget>
-#include <QWindowStateChangeEvent>
 
 #include <utility>
 
@@ -60,17 +59,17 @@ public:
         // reddening every dialog test under the sanitizer build.
         if (obj == m_dlgObj) {
             switch (ev->type()) {
-            case QEvent::Show:   onShow(ev->spontaneous()); break;
-            case QEvent::Resize: positionGrip(); notePickedSize(); break;
-            case QEvent::WindowStateChange:
-                if (static_cast<QWindowStateChangeEvent *>(ev)->oldState()
-                    & Qt::WindowMinimized)
-                    m_unminimising = true;
-                break;
+            case QEvent::Show:   onShow(); break;
+            case QEvent::Resize: positionGrip(); break;
             // ANTS-5037 — reject(), accept() and done() hide the dialog
-            // without a Close reaching this filter, so save on hide too.
-            case QEvent::Close:
-            case QEvent::Hide:   saveSize();    break;
+            // without a Close reaching this filter, so save on hide too. A
+            // Hide the app made (not the window system's, as on minimise)
+            // means the next Show is a fresh open.
+            case QEvent::Hide:
+                if (!ev->spontaneous()) m_hiddenByApp = true;
+                saveSize();
+                break;
+            case QEvent::Close:  saveSize();    break;
             default: break;
             }
         }
@@ -90,9 +89,11 @@ private:
 #  pragma GCC diagnostic push
 #  pragma GCC diagnostic ignored "-Wnull-dereference"
 #endif
-    // `spontaneous` is a Show from the window system: an un-minimise, not an
-    // open, so D4 leaves a dialog the user moved where it is.
-    void onShow(bool spontaneous) {
+    // D4 re-centres on an open: the first Show, or one after the app hid the
+    // dialog. Qt 6.9 and 6.10.0 also send a Show on maximise, minimise and
+    // un-minimise; re-centring then moved a moved dialog back, and the move
+    // dropped a maximised one to normal, so its screen size was saved.
+    void onShow() {
         const bool firstShow = !m_restored;
         if (firstShow) {
             m_restored = true;
@@ -105,20 +106,11 @@ private:
                 if (sz.isValid()) m_dlg->resize(sz);
             }
         }
-        // Qt 6.9 and 6.10.0 send an un-minimise as a non-spontaneous Show, so
-        // the state change that preceded it is what marks it.
-        if (firstShow || (!spontaneous && !m_unminimising)) recenter();
-        m_unminimising = false;
+        if (firstShow
+            || (m_hiddenByApp && m_dlg && m_dlg->windowState() == Qt::WindowNoState))
+            recenter();
+        m_hiddenByApp = false;
         positionGrip();
-    }
-
-    // D3 — the size the user picked is the last one the dialog had in the
-    // normal state. Kept here because Qt 6.9 and 6.10.0 report a maximised
-    // dialog as normal again by the time it is hidden, so saveSize() alone
-    // would store the screen-sized one.
-    void notePickedSize() {
-        if (m_dlg && m_dlg->windowState() == Qt::WindowNoState)
-            m_pickedSize = m_dlg->size();
     }
 
     void recenter() {
@@ -145,8 +137,8 @@ private:
         if (!cfg || m_sizeKey.isEmpty() || !m_dlg) return;
         // D3 keeps the size the user picked, not the screen a maximise filled.
         const bool filled = m_dlg->isMaximized() || m_dlg->isFullScreen();
-        const QSize normal = m_pickedSize.isValid() ? m_pickedSize : m_dlg->size();
-        cfg->setDialogSize(m_sizeKey, filled ? m_dlg->normalGeometry().size() : normal);
+        cfg->setDialogSize(m_sizeKey, filled ? m_dlg->normalGeometry().size()
+                                             : m_dlg->size());
     }
 #if defined(__GNUC__) && !defined(__clang__)
 #  pragma GCC diagnostic pop
@@ -156,9 +148,8 @@ private:
     QPointer<QObject> m_dlgObj;  // same object, base type — downcast-free identity check
     QPointer<QSizeGrip> m_grip;
     QString m_sizeKey;
-    QSize m_pickedSize;
     bool m_restored = false;
-    bool m_unminimising = false;
+    bool m_hiddenByApp = false;
 };
 }  // namespace
 
