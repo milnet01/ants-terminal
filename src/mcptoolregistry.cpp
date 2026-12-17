@@ -517,6 +517,11 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
             req.dimensions  = args.value(QStringLiteral("dimensions")).toString();
             if (args.value(QStringLiteral("chunk_size")).isDouble())
                 req.chunkSize = args.value(QStringLiteral("chunk_size")).toInt();
+            if (args.value(QStringLiteral("chunk_byte_budget")).isDouble())   // ANTS-7814
+                // Bounded before the cast: a double past qint64 is undefined.
+                req.chunkByteBudget = static_cast<qint64>(std::clamp(
+                    args.value(QStringLiteral("chunk_byte_budget")).toDouble(), 0.0,
+                    static_cast<double>(TestAuditEngine::kChunkByteBudgetMax)));
             if (args.value(QStringLiteral("offset")).isDouble())
                 req.offset = args.value(QStringLiteral("offset")).toInt();
             if (args.value(QStringLiteral("limit")).isDouble())
@@ -527,11 +532,9 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
                 return QString::fromUtf8(QJsonDocument(env).toJson(QJsonDocument::Compact)); }
             env["ok"] = true;
             env["framework"]    = r.framework;
-            // ANTS-1623 — polyglot signal. Only emitted when non-empty
-            // so single-framework projects (the common case) carry
-            // zero overhead in the envelope.
-            if (!r.additionalFrameworks.isEmpty())
-                env["additional_frameworks"] = r.additionalFrameworks;
+            // ANTS-1623 — polyglot signal. ANTS-7814 — always present, so a
+            // caller naming it in `fields` is never told it is unmatched.
+            env["additional_frameworks"] = r.additionalFrameworks;
             env["test_globs"]   = QJsonArray::fromStringList(r.testGlobs);
             env["total_files"]  = r.totalFiles;
             env["chunks_count"] = r.chunksCount;
@@ -550,6 +553,7 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
             env["chunks"] = chunks;
             if (r.chunkByteBudget > 0)   // ANTS-4113
                 env["chunk_byte_budget"] = static_cast<double>(r.chunkByteBudget);
+            env["chunks_closed_by_bytes"] = r.chunksClosedByBytes;   // ANTS-7814
             env["dimensions_active"] = QJsonArray::fromStringList(r.dimensionsActive);
             // ANTS-4111 — a dimension left out of "auto" is reported, not
             // silently absent: a caller seeding from dimensions_active[] can see
@@ -612,7 +616,9 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
             env["limit"]     = r.limit;
             env["total"]     = r.total;
             env["truncated"] = r.truncated;
-            if (r.nextOffset >= 0) env["next_offset"] = r.nextOffset;
+            // ANTS-7814 — null on the last page rather than absent, as above.
+            env["next_offset"] = r.nextOffset >= 0 ? QJsonValue(r.nextOffset)
+                                                   : QJsonValue(QJsonValue::Null);
             env["byte_count"] = r.byteCount;
             return QString::fromUtf8(QJsonDocument(env).toJson(QJsonDocument::Compact));
         }});

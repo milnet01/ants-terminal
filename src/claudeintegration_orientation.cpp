@@ -2483,12 +2483,25 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     chunkSizeProp["minimum"] = TestAuditEngine::kChunkSizeMin;
                     chunkSizeProp["maximum"] = TestAuditEngine::kChunkSizeMax;
                     chunkSizeProp["description"] = QStringLiteral(
-                        "Files per chunk. Default %1; clamped to [%2, %3] "
-                        "server-side. Override via "
-                        "<projectPath>/.test-audit/partition.json.")
+                        "Most files per chunk. Default %1; clamped to [%2, %3]. "
+                        "chunk_byte_budget also closes a chunk.")
                         .arg(TestAuditEngine::kChunkSizeDefault)
                         .arg(TestAuditEngine::kChunkSizeMin)
                         .arg(TestAuditEngine::kChunkSizeMax);
+                    // ANTS-7814 — the byte budget, bounded like chunk_size.
+                    QJsonObject chunkByteBudgetProp;
+                    chunkByteBudgetProp["type"] = "integer";
+                    chunkByteBudgetProp["default"] =
+                        static_cast<double>(TestAuditEngine::kChunkByteBudgetDefault);
+                    chunkByteBudgetProp["minimum"] =
+                        static_cast<double>(TestAuditEngine::kChunkByteBudgetMin);
+                    chunkByteBudgetProp["maximum"] =
+                        static_cast<double>(TestAuditEngine::kChunkByteBudgetMax);
+                    chunkByteBudgetProp["description"] = QStringLiteral(
+                        "Most bytes per chunk; clamped to [%1, %2]. "
+                        "chunks_closed_by_bytes counts the chunks it closed.")
+                        .arg(TestAuditEngine::kChunkByteBudgetMin)
+                        .arg(TestAuditEngine::kChunkByteBudgetMax);
                     // ANTS-3630 — the `quick` property is gone. It was
                     // accepted, forwarded and never read, so `quick:true`
                     // ran an identical full walk + pre-pass. Its schema
@@ -2515,6 +2528,7 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     QJsonObject props;
                     props["scope"] = scopeProp; props["dimensions"] = dimensionsProp;
                     props["chunk_size"] = chunkSizeProp;
+                    props["chunk_byte_budget"] = chunkByteBudgetProp;
                     props["offset"] = offsetProp; props["limit"] = limitProp;
                     props["caller_cwd"] = callerCwdProp;
                     schema["properties"] = props;

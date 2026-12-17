@@ -14,6 +14,8 @@ for security-relevant changes.
 
 ### Added
 
+- **test_audit_partition takes chunk_byte_budget, clamped to 16-160 KiB, so a caller can ask for larger or smaller chunks.** (ANTS-7839)
+
 - **`roadmap_log op:"rotate_minor"` archives a finished phase block: pass `phase` ("P02") and its sections move to docs/roadmap/P02.md. The newest phase always stays in the live roadmap.** (ANTS-4073)
 
 - **`roadmap_query mode:"ledger"` lists each cited id's first and last commit date, cited ids missing from the store, and shipped items no commit names.** (ANTS-7868)
@@ -670,6 +672,8 @@ for security-relevant changes.
 - **Debt sweep's stale type-comment check, which could not report a name from any file its source index held and so never fired.** (ANTS-7231)
 
 ### Fixed
+
+- **test_audit_partition reports chunks_closed_by_bytes, the chunks its byte budget closed before chunk_size filled them, and always returns additional_frameworks and next_offset, so a fields list naming them matches.** (ANTS-7814)
 
 - **comment_claims shows its findings in the default reply: when the reply would be too large, it trims the review leads (candidates) instead and says how many it left out.** (ANTS-7813)
 

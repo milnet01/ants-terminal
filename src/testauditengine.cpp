@@ -540,11 +540,14 @@ qint64 walkMaxMtime(const QStringList &files) {
 
 QString computeToken(const QString &callerCwd, const QString &scope,
                      const QStringList &dimensions, qint64 maxMtime,
-                     const QStringList &files) {
+                     const QStringList &files, int chunkSize, qint64 byteBudget) {
     // qHash combine; format as 8 hex chars. The file list is part of the key:
     // deleting a test file, or adding one older than the newest, leaves the
     // max mtime unchanged, and a pre-pass-free partition (keepExisting) would
     // then keep serving briefs from the cached entry for the old file set.
+    // ANTS-7814 — so is the packing: another chunk_size or byte budget gives
+    // other chunk ids, and caching it under the same token replaced the chunk
+    // set a holder of that token still briefs from.
     QStringList sorted = dimensions;
     sorted.sort();
     QStringList sortedFiles = files;
@@ -553,7 +556,8 @@ QString computeToken(const QString &callerCwd, const QString &scope,
                  ^ qHash(scope)
                  ^ qHash(sorted.join(QLatin1Char(',')))
                  ^ qHash(QString::number(maxMtime))
-                 ^ qHash(sortedFiles.join(QLatin1Char('\n')));
+                 ^ qHash(sortedFiles.join(QLatin1Char('\n')))
+                 ^ qHash(QStringLiteral("%1/%2").arg(chunkSize).arg(byteBudget));
     return QStringLiteral("%1").arg(h, 8, 16, QLatin1Char('0'));
 }
 
@@ -1449,7 +1453,9 @@ PartitionResult partition(const PartitionRequest &req) {
     //
     // ANTS-7305 — 48 KiB split a 12 MB suite into 285 chunks; 96 KiB is about
     // 24k tokens for one reviewer, still well under ANTS-4113's 181 KB.
-    constexpr qint64 kChunkByteBudget = 96 * 1024;
+    // ANTS-7814 — the caller may move it within the header's bounds.
+    const qint64 byteBudget = std::clamp(req.chunkByteBudget,
+                                         kChunkByteBudgetMin, kChunkByteBudgetMax);
     QVector<Chunk> chunks;
     const auto flush = [&chunks](Chunk &c) {
         if (c.paths.isEmpty()) return;
@@ -1462,9 +1468,9 @@ PartitionResult partition(const PartitionRequest &req) {
     qint64 curBytes = 0;
     for (const QString &p : std::as_const(files)) {
         const qint64 sz = QFileInfo(p).size();
-        if (!cur.paths.isEmpty()
-            && (cur.paths.size() >= chunkSize
-                || curBytes + sz > kChunkByteBudget)) {
+        const bool full = cur.paths.size() >= chunkSize;
+        if (!cur.paths.isEmpty() && (full || curBytes + sz > byteBudget)) {
+            if (!full) ++r.chunksClosedByBytes;
             flush(cur);
             curBytes = 0;
         }
@@ -1472,12 +1478,13 @@ PartitionResult partition(const PartitionRequest &req) {
         curBytes += sz;
     }
     flush(cur);
-    r.chunkByteBudget = kChunkByteBudget;
+    r.chunkByteBudget = byteBudget;
     r.chunksCount = chunks.size();
     r.total       = chunks.size();
     // INV-4 — token from canonical inputs + max mtime.
     const qint64 maxMtime = walkMaxMtime(files);
-    r.partitionToken = computeToken(canon, req.scope, dims, maxMtime, files);
+    r.partitionToken = computeToken(canon, req.scope, dims, maxMtime, files,
+                                    chunkSize, byteBudget);
     r.mtimeWalkComputedAt = QDateTime::currentDateTimeUtc();
     r.dimensionsActive = dims;
     // ANTS-4111 — say what "auto" left out, rather than leaving a shorter list
@@ -1509,8 +1516,8 @@ PartitionResult partition(const PartitionRequest &req) {
     }();
     // ANTS-7367 — a later page, or a repeat call, finds this partition cached
     // with its pre-pass: reuse that instead of re-reading every file. The
-    // token covers the file set and its mtimes; chunk_size is not in it, so
-    // the chunk paths are compared too.
+    // token covers the file set, its mtimes and the packing; the chunk paths
+    // are compared too, since a token is a 32-bit hash.
     const std::optional<PartitionResult> cached =
         req.prePass ? internal::lookupPartition(r.partitionToken) : std::nullopt;
     const bool reuse = cached && cached->prePassRan

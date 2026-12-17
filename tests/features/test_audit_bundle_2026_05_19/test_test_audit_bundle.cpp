@@ -285,6 +285,67 @@ TEST(TestAuditBundle201926519, Ants7305ChunkHoldsTwoMidSizeFiles) {
     EXPECT_EQ(pr.chunks.at(1).paths.size(), 1);
 }
 
+// ANTS-7814, ANTS-7839 — the byte budget is the caller's to set: three
+// 40 KiB files fill one chunk under a 128 KiB budget and three under the
+// minimum, the default still closes one chunk on bytes and says so, a chunk
+// closed by its file count is not counted as the budget's, and the budget is
+// clamped to its bounds.
+TEST(TestAuditBundle201926519, Ants7814ChunkByteBudgetIsTheCallers) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    writeFile(tmp.path() + "/CMakeLists.txt",
+              QStringLiteral("project(t)\nenable_testing()\n"));
+    const QString body = QString(40 * 1024, QLatin1Char('x'));
+    for (const char *n : {"a", "b", "c"})
+        writeFile(tmp.path() + QStringLiteral("/tests/test_%1.cpp").arg(QLatin1String(n)), body);
+
+    TestAuditEngine::PartitionRequest preq;
+    preq.callerCwd = tmp.path();
+    preq.scope = QStringLiteral("auto");
+    preq.dimensions = QStringLiteral("auto");
+    preq.prePass = false;
+
+    const auto def = TestAuditEngine::partition(preq);
+    ASSERT_TRUE(def.ok) << def.error.toStdString();
+    EXPECT_EQ(def.chunks.size(), 2);
+    EXPECT_EQ(def.chunkByteBudget, TestAuditEngine::kChunkByteBudgetDefault);
+    EXPECT_EQ(def.chunksClosedByBytes, 1);
+
+    preq.chunkByteBudget = 128 * 1024;
+    const auto big = TestAuditEngine::partition(preq);
+    ASSERT_TRUE(big.ok) << big.error.toStdString();
+    ASSERT_EQ(big.chunks.size(), 1);
+    EXPECT_EQ(big.chunks.at(0).paths.size(), 3);
+    EXPECT_EQ(big.chunkByteBudget, 128 * 1024);
+    EXPECT_EQ(big.chunksClosedByBytes, 0);
+    // Another packing of the same files is another cached partition: it
+    // must not replace the one a holder of def's token still briefs from.
+    EXPECT_NE(big.partitionToken, def.partitionToken);
+
+    preq.chunkByteBudget = 1;
+    const auto low = TestAuditEngine::partition(preq);
+    ASSERT_TRUE(low.ok) << low.error.toStdString();
+    EXPECT_EQ(low.chunkByteBudget, TestAuditEngine::kChunkByteBudgetMin);
+    EXPECT_EQ(low.chunks.size(), 3);
+    EXPECT_EQ(low.chunksClosedByBytes, 2);
+
+    preq.chunkByteBudget = qint64(1) << 40;
+    const auto high = TestAuditEngine::partition(preq);
+    ASSERT_TRUE(high.ok) << high.error.toStdString();
+    EXPECT_EQ(high.chunkByteBudget, TestAuditEngine::kChunkByteBudgetMax);
+
+    // Two more small files: under the minimum chunk_size the file count
+    // closes the first chunk, and the budget is not blamed for it.
+    for (const char *n : {"d", "e"})
+        writeFile(tmp.path() + QStringLiteral("/tests/test_%1.cpp").arg(QLatin1String(n)),
+                  QStringLiteral("int x;\n"));
+    preq.chunkSize = TestAuditEngine::kChunkSizeMin;
+    const auto byCount = TestAuditEngine::partition(preq);
+    ASSERT_TRUE(byCount.ok) << byCount.error.toStdString();
+    EXPECT_EQ(byCount.chunks.size(), 2);
+    EXPECT_EQ(byCount.chunksClosedByBytes, 0);
+}
+
 // ANTS-7284 (LD698) — a raw string whose body ends in ')' closes, and so does
 // one where a ')' restarts a partial delimiter match; the hit after each is
 // still scanned.

@@ -95205,10 +95205,12 @@ measured Ants adding about 5,250 tokens to every request.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.
   Lanes: mcp.
 
-- 📋 [ANTS-7814] **test_audit_partition honours chunk_size and accepts its own reply field names in fields.**
+- ✅ [ANTS-7814] **test_audit_partition honours chunk_size and accepts its own reply field names in fields.**
   Vestige: chunk_size:30 gave 78 chunks of 1-17 files (the byte cap won);
   next_offset and additional_frameworks came back as unmatched fields.
   Related: ANTS-7305 MCP-14.
+  chunks_closed_by_bytes reported; additional_frameworks and next_offset
+  always present; chunk size set via chunk_byte_budget (ANTS-7839).
   **Layman:** The test-review splitter should make chunks the size asked for.
   Kind: fix.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.
@@ -95393,12 +95395,14 @@ measured Ants adding about 5,250 tokens to every request.
   Source: Games_Hub_Ants_MCP_Feedback.md, games-hub message 2849, 2026-12-04.
   Lanes: mcp.
 
-- 📋 [ANTS-7839] **test_audit_partition takes chunk_byte_budget as a caller argument, or reads it from .test-audit/partition.json.**
+- ✅ [ANTS-7839] **test_audit_partition takes chunk_byte_budget as a caller argument, or reads it from .test-audit/partition.json.**
   The review-tests skill now tells callers to re-pack tiny chunks
   themselves, because the byte budget is fixed inside the verb. Pairs
   with ANTS-7814 (chunk_size honoured).
   How to prove: a partition call with a small chunk_byte_budget returns
   more chunks than the default on the same tree.
+  chunk_byte_budget caller argument, clamped to [16 KiB, 160 KiB];
+  shipped with ANTS-7814.
   **Layman:** Lets the test-review helper be told how big each slice of tests should be, instead of always using its built-in size.
   Kind: enhancement.
   Source: claude-config message 2859, 2026-12-04 (CFG-0937).

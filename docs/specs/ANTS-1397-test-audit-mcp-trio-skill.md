@@ -58,9 +58,9 @@ inherent and unchanged.
 
 | Verb | Phase | Return |
 |---|---|---|
-| `test_audit_partition` | Probe framework + enumerate test files; pack into chunks. | `{ok, framework, test_globs[], chunks[], total_files, chunks_count, dimensions_active[], pre_pass_findings_by_chunk{}?, pre_pass_cached, pre_pass_chunk_ids[], pre_pass_omitted?, pre_pass_omitted_bytes?, additional_frameworks[]? (omitted when empty), partition_token, byte_count, offset, limit, total, truncated, next_offset?}` |
+| `test_audit_partition` | Probe framework + enumerate test files; pack into chunks. | `{ok, framework, test_globs[], chunks[], total_files, chunks_count, dimensions_active[], pre_pass_findings_by_chunk{}?, pre_pass_cached, pre_pass_chunk_ids[], pre_pass_omitted?, pre_pass_omitted_bytes?, additional_frameworks[], chunk_byte_budget, chunks_closed_by_bytes, partition_token, byte_count, offset, limit, total, truncated, next_offset}` |
 | `test_audit_brief` (lane=chunk_id) | Structured per-chunk manifest. | `{ok, chunk_id, source_paths[], dimensions[], framework_context{}, pre_pass_findings[], prior_false_positives[], byte_count}` |
-| `test_audit_synthesis_prompt` (removed in ANTS-5485) | Render cross-chunk dedup + triage prompt. | `{ok, prompt, mode, dimension_summaries{}, top_dimensions[], file_index[], severity_histograms{}, reports_read, chunks_total, chunks_returned, truncated, truncated_by_limit, next_offset, byte_count}` (synth emits `next_offset` unconditionally, `-1` when no more pages; partition's is conditional) |
+| `test_audit_synthesis_prompt` (removed in ANTS-5485) | Render cross-chunk dedup + triage prompt. | `{ok, prompt, mode, dimension_summaries{}, top_dimensions[], file_index[], severity_histograms{}, reports_read, chunks_total, chunks_returned, truncated, truncated_by_limit, next_offset, byte_count}` (synth emits `next_offset` unconditionally, `-1` when no more pages; partition's is `null` then) |
 | `test_audit_fold_in` (removed in ANTS-5485) | Render actionable findings via `RoadmapFoldIn::*` direct calls. | `{ok, block, allocated_ids[], written, written_count, failed_count, partial, release_block_heading, bytes_written, dry_run?, counter_path?}` |
 
 ### 2.2 `test_audit_partition` request/response
@@ -72,6 +72,7 @@ inherent and unchanged.
   "scope":      "auto | path:<subdir> | files:<csv>",
   "dimensions": "auto | csv:<d1,d2,...>",
   "chunk_size": 12,
+  "chunk_byte_budget": 98304,
   "quick":      false,          // ACCEPTED AND IGNORED — see below
   "offset":     0,
   "limit":      -1
@@ -101,7 +102,9 @@ inherent and unchanged.
   "pre_pass_cached": false,
   "pre_pass_chunk_ids": ["c-001"],
   "partition_token": "<qHash 4-byte hex>",
+  "chunk_byte_budget": 98304, "chunks_closed_by_bytes": 0,
   "offset": 0, "limit": -1, "total": 16, "truncated": false,
+  "next_offset": null,
   "byte_count": 41
 }
 ```
@@ -141,8 +144,15 @@ engine produced; nothing relativises them. The examples above are
 abbreviated for readability. `byte_count` on partition measures a 2-key
 stub (`{framework, chunks_count}`), not the emitted envelope.
 
-Math: `chunks_count = ceil(total_files / clamped_chunk_size)`.
-Example: 192/12 = 16 (corrected from v3's 187/12 → 17 inconsistency).
+Math: a chunk closes when it holds `chunk_size` files, or when the next
+file would take it past `chunk_byte_budget` bytes *(amendment, 2026-12-17 — ANTS-7814)*. So
+`chunks_count` is at least `ceil(total_files / clamped_chunk_size)`:
+192/12 = 16. `chunks_closed_by_bytes` counts the chunks the budget closed
+across the whole partition, not the page.
+
+`additional_frameworks` and `next_offset` are always present *(amendment, 2026-12-17 — ANTS-7814)*:
+`[]` and `null` when there is nothing to report. A `fields` list
+naming either then always matches.
 
 ### 2.3 `test_audit_brief` request/response
 
@@ -461,7 +471,9 @@ on the dispatcher thread.
 - **INV-4 / `partition_token` via qHash** (loop 3 opt M9 + user
   decision 2026-05-17). Token =
   `qHash(callerCwd) ^ qHash(dimensionsSorted) ^ qHash(scope) ^
-   qHash(maxMtime)` — **four** inputs; the design's fifth
+   qHash(maxMtime) ^ qHash(sortedFiles) ^ qHash(chunkSize/byteBudget)`.
+  The packing term keeps two packings of one file set apart in the cache
+  *(amendment, 2026-12-17 — ANTS-7814)*. The design's
   `qHash(engineVersion)` term was never implemented, so a token does not
   invalidate across engine versions. Emitted as 8-char hex via
   `QStringLiteral("%1").arg(h, 8, 16, '0')`.
@@ -515,8 +527,10 @@ on the dispatcher thread.
 - **INV-9 / chunk size honours request.** Default 12. Clamped
   [4, 30]. Out-of-range → silent clamp, **not** echoed (corrected
   2026-07-25: `PartitionResult` has no `chunkSize` member and the
-  envelope emits no `chunk_size` key — infer it from `chunks_count`). Total-files = 0
-  → `{ok:false, code:"no_tests_found"}`.
+  envelope emits no `chunk_size` key). Total-files = 0
+  → `{ok:false, code:"no_tests_found"}`. `chunk_byte_budget` defaults to
+  96 KiB and is clamped to [16 KiB, 160 KiB]; unlike `chunk_size`, the
+  clamped value is echoed *(amendment, 2026-12-17 — ANTS-7814)*.
 - **INV-10 / partition envelope is paginated.** `chunks[]`
   paginated via offset/limit/total/truncated/next_offset using
   a hand-rolled `std::min` slice over `QVector<Chunk>` in `partition()` —

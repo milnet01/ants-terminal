@@ -104,12 +104,20 @@ struct Chunk {
 inline constexpr int kChunkSizeDefault = 12;
 inline constexpr int kChunkSizeMin = 4;
 inline constexpr int kChunkSizeMax = 30;
+// ANTS-7814 — the per-chunk byte budget's default and clamp. ANTS-7305 set the
+// default: about 24k tokens for one reviewer. The ceiling stays under the
+// 181 KB single chunk ANTS-4113 found no reviewer could read.
+inline constexpr qint64 kChunkByteBudgetDefault = 96 * 1024;
+inline constexpr qint64 kChunkByteBudgetMin = 16 * 1024;
+inline constexpr qint64 kChunkByteBudgetMax = 160 * 1024;
 
 struct PartitionRequest {
     QString callerCwd;
     QString scope;             // "auto" | "path:<sub>" | "files:<csv>"
     QString dimensions;        // "auto" | "csv:<d1,d2,...>"
     int     chunkSize = kChunkSizeDefault;  // clamped [kChunkSizeMin, kChunkSizeMax]
+    // clamped [kChunkByteBudgetMin, kChunkByteBudgetMax]
+    qint64  chunkByteBudget = kChunkByteBudgetDefault;
     // ANTS-3630 — no `quick` field: it was never read, so it promised a
     // fast path that did not exist. `--quick` is caller-side (skip the
     // subagent phase; the grep pre-pass is the audit).
@@ -152,6 +160,8 @@ struct PartitionResult {
     // ANTS-4113 — the per-chunk byte budget the packer applied, so a caller can
     // see why a chunk holds fewer files than chunk_size asked for.
     qint64                            chunkByteBudget = 0;
+    // ANTS-7814 — chunks the byte budget closed before chunk_size filled them.
+    int                               chunksClosedByBytes = 0;
     QHash<QString, QString>           skipReasonPerDimension;
     QHash<QString, QJsonArray>        prePassFindingsByChunk;
     bool                              prePassCached = false;
