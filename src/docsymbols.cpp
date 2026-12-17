@@ -127,7 +127,12 @@ QVector<Candidate> candidatesOf(const QString &text, const Options &opts) {
         const QString span =
             stripOneSpace(lines.at(s.startLine).mid(s.startCol, s.endCol - s.startCol));
         if (!candidateRe().match(span).hasMatch()) continue;
-        if (opts.excludedNames.contains(span)) continue;
+        // ANTS-7804 — an excluded name hides its call form too; a scoped span
+        // (`Foo::spec_query()`) is a C++ member, so it stays a candidate.
+        if (opts.excludedNames.contains(span)
+            || (span.endsWith(QLatin1String("()"))
+                && opts.excludedNames.contains(span.chopped(2))))
+            continue;
         if (keywords().contains(span)) continue;
         if (namingConventionNames().contains(span)) continue;
         // ANTS-5669 — the standard library is defined by no project, so a

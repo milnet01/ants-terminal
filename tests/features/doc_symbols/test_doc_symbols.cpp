@@ -116,6 +116,29 @@ A verb `spec_query` and a schema argument `caller_cwd`.
     EXPECT_EQ(r.total, 2);
 }
 
+// ANTS-7804 — an excluded name hides its call form too, so a project lists
+// `WM_CLASS_ATOM_X` once in .ants_doc_drift_allow.txt. A scoped span stays a
+// candidate: `Foo::spec_query()` names a C++ member, never the verb.
+TEST(DocSymbols, Ants7804ExcludedNameHidesItsCallForm) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = QFileInfo(tmp.path()).canonicalFilePath();
+    ASSERT_TRUE(seedTree(root));
+
+    DocSymbols::Options opts;
+    opts.rootCanonical = root;
+    opts.excludedNames = {QStringLiteral("WM_CLASS_ATOM_X"), QStringLiteral("spec_query")};
+    const DocSymbols::ScanResult r = DocSymbols::scan(
+        QStringLiteral("Atoms `WM_CLASS_ATOM_X` and `WM_CLASS_ATOM_X()`, verb "
+                       "`spec_query()`, member `Foo::spec_query()`.\n"),
+        QStringLiteral("docs/x.md"), opts);
+
+    QStringList got;
+    for (const DocSymbols::Symbol &s : r.symbols) got << s.symbol;
+    EXPECT_EQ(got, (QStringList{QStringLiteral("Foo::spec_query()")}))
+        << "harvested: " << got.join(QStringLiteral(", ")).toStdString();
+}
+
 // INV-2 — a ::-bearing candidate resolves on the text after its last `::`, and
 // `symbol` echoes the span verbatim. Reporting the needle would make the
 // finding un-greppable against the doc.

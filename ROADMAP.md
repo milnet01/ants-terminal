@@ -95082,7 +95082,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: self-found-2026-11-30 (ANTS-6835 fix).
   Lanes: git_state.
 
-- 📋 [ANTS-7804] **doc_symbols matches a .ants_doc_drift_allow.txt name against the needle as well as the span as written.**
+- ✅ [ANTS-7804] **doc_symbols matches a .ants_doc_drift_allow.txt name against the needle as well as the span as written.**
   docSymbolsExcludedNames (src/remotecontrol_docs.cpp) joins the allowlist into
   excludedNames, which DocSymbols::scan compares to the whole span. Since
   ANTS-7158 a bare span never raises a finding, so a bare allowlist entry
@@ -95093,6 +95093,11 @@ measured Ants adding about 5,250 tokens to every request.
   Lanes: docengines.
   Considered review 2026-12-16 (user asked): moved to planned — the
   needle-match call is ours to make; a fixture test pins it.
+  Decided 2026-12-17: an excludedNames entry also hides the span with
+  `()` appended; a scoped span (`Foo::spec_query()`) stays a candidate,
+  since it names a C++ member. Applies to verb names and refusal codes
+  too. Test DocSymbols.Ants7804ExcludedNameHidesItsCallForm red then
+  green; ANTS-3661 § 2.1 amended.
   **Layman:** A name listed as allowed in the doc checker would also be allowed when a doc writes it as a call, such as Foo().
   Kind: fix.
   Source: self-found-2026-12-03 (ANTS-7158).

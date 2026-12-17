@@ -117,6 +117,10 @@ output:
   `.ants_doc_drift_allow.txt`, parsed and matched as ANTS-3600 § 2.6 says,
   and the verb layer adds them to the same injected set.
 
+Each name in the injected set also hides its call form, so `WM_CLASS_ATOM_X`
+excludes `WM_CLASS_ATOM_X()` (ANTS-7804). A scoped span such as
+`Foo::spec_query()` stays a candidate: it names a C++ member, not the verb.
+
 **The exclusions are calibrated, not asserted.** The gate is numeric, because
 "looks dominated" is not a test: **a population accounting for ≥ 25% of
 unresolved occurrences means something is missing.** The harness is

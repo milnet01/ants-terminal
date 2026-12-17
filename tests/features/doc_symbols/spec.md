@@ -26,6 +26,11 @@ survivor to a needle, and resolves distinct needles through
   `Options::excludedNames`. Fixture: `parseSpecBody`, `Foo::bar()`,
   `src/a.cpp`, `ok`, `return`, `spec_query`, `caller_cwd`, a fenced `Widget`
   and a `Ghost` inside a `doc-examples` region → exactly the first two survive.
+- **ANTS-7804 call form excluded** — an `excludedNames` entry also hides the
+  span with `()` appended, never a scoped one. Fixture: `WM_CLASS_ATOM_X`,
+  `WM_CLASS_ATOM_X()`, `spec_query()`, `Foo::spec_query()` with the first and
+  third names excluded → only `Foo::spec_query()` survives
+  (`DocSymbols.Ants7804ExcludedNameHidesItsCallForm`).
 - **INV-2 needle after last scope** — `Foo::bar` resolves on `bar`; `symbol`
   echoes the span verbatim. Reporting the needle would make the finding
   un-greppable against the doc.

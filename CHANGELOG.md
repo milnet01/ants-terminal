@@ -669,6 +669,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **A name listed in .ants_doc_drift_allow.txt is also accepted when a document writes it as a call, such as `WM_CLASS_ATOM_X()`.** (ANTS-7804)
+
 - **Ctrl+C in the terminal that launched Ants saves your tabs, as a normal shutdown does.** (ANTS-7308)
 
 - **Bash prompt themes that rebuild the prompt every time (such as starship) keep the command-block markers, so command timing and command text work with them.** (ANTS-7310)
