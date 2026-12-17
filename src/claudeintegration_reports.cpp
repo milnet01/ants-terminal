@@ -395,7 +395,9 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "path or a project symbol that does not exist. unknown_ticket: an id "
                         "with a roadmap prefix that the roadmap and changelog lack. census_number: ~N, "
                         "N-line, N <plural noun>. Tests and generated files are left out "
-                        "unless asked; paths defaults to source_roots, else src.");
+                        "unless asked; paths defaults to source_roots, else src. Findings "
+                        "are never cut to fit; candidates are cut to the reply's size cap, "
+                        "and a hint says how many (ANTS-7813).");
                     QJsonObject schema;
                     schema["type"] = "object";
                     QJsonObject props;

@@ -95195,10 +95195,11 @@ measured Ants adding about 5,250 tokens to every request.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03; finbreak session message 2026-12-03.
   Lanes: mcp.
 
-- 📋 [ANTS-7813] **comment_claims returns its findings in the default reply.**
+- ✅ [ANTS-7813] **comment_claims returns its findings in the default reply.**
   Vestige: the default reply said "preserved_omitted" and left out 4
   findings; only fields:["findings"] returned them, while the 495-row
   candidate bucket spilled. Related: ANTS-7368.
+  candidates cut to the soft cap; findings never cut
   **Layman:** The comment checker should show what it found without a second call.
   Kind: fix.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.

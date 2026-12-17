@@ -12,6 +12,7 @@
 
 #include "codewalk.h"
 #include "fileoutline.h"
+#include "paginationengine.h"
 #include "pathvalidation.h"
 #include "projectsettings.h"
 #include "quotationcheckverb.h"
@@ -717,6 +718,38 @@ QJsonObject run(const QString &rootCanonical, const QJsonObject &args) {
                                    more > 0 ? QStringLiteral(" and %1 more").arg(more) : QString()));
     }
     env[QStringLiteral("not_covered")] = notCovered;
+
+    // ANTS-7813 — findings are decided defects and are never cut; candidates
+    // are leads. A reply over the soft cap spills, and the spill previews one
+    // array and dropped the findings beside it, so candidates are cut to fit.
+    // Findings alone over the cap still spill, as the previewed array.
+    const int cap = PaginationEngine::softCapBytes();
+    const auto bytes = [](const QJsonValue &v) {
+        return v.isArray() ? QJsonDocument(v.toArray()).toJson(QJsonDocument::Compact).size()
+                           : QJsonDocument(v.toObject()).toJson(QJsonDocument::Compact).size();
+    };
+    if (bytes(env) > cap) {
+        constexpr qint64 kHintRoom = 256;
+        QJsonObject bare = env;
+        bare[QStringLiteral("candidates")] = QJsonArray();
+        qint64 used = bytes(bare) + kHintRoom;
+        QJsonArray kept;
+        for (const QJsonValue &v : std::as_const(candidates)) {
+            const qint64 sz = bytes(QJsonArray{v}) - 1;   // its bytes plus a comma
+            if (used + sz > cap) break;
+            kept.append(v);
+            used += sz;
+        }
+        if (kept.size() < candidates.size()) {
+            env[QStringLiteral("candidates")] = kept;
+            scanned[QStringLiteral("rows_truncated")] = true;
+            env[QStringLiteral("scanned")] = scanned;
+            env[QStringLiteral("hint")] = QStringLiteral(
+                "candidates cut to %1 of %2 to keep this reply under its size cap; "
+                "findings are never cut. Narrow paths to see the rest.")
+                .arg(kept.size()).arg(candidatesTotal);
+        }
+    }
     return env;
 }
 

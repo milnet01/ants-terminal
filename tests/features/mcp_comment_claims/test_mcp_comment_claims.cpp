@@ -5,6 +5,7 @@
 
 #include "commentclaims.h"
 #include "fileoutline.h"
+#include "paginationengine.h"
 
 #include <QDir>
 #include <QFile>
@@ -290,6 +291,40 @@ TEST(CommentClaims, Inv7ScopeAndCounts) {
     EXPECT_TRUE(capped.value(QStringLiteral("scanned")).toObject()
                     .value(QStringLiteral("rows_truncated")).toBool());
     EXPECT_FALSE(s.value(QStringLiteral("rows_truncated")).toBool());
+}
+
+// ANTS-7813 — findings are never cut; candidates are cut to keep the
+// reply under the soft cap, so it never spills with the findings left out of
+// its preview. The cut is said: rows_truncated and a hint naming the counts.
+TEST(CommentClaims, Ants7813FindingsSurviveACandidateFlood) {
+    QTemporaryDir dir;
+    writeFile(dir.filePath("ROADMAP.md"), "- 📋 [ANTS-1] **One.**\n");
+    QByteArray body = "// ANTS-404 is not on the roadmap.\n";
+    for (int i = 0; i < 400; ++i)
+        body += "// this block reads the 7 keys from the settings file.\n";
+    writeFile(dir.filePath("src/flood.cpp"), body);
+
+    const QJsonObject r = call(dir);
+    const QJsonObject s = r.value(QStringLiteral("scanned")).toObject();
+    EXPECT_EQ(quotes(rows(r, "findings", QStringLiteral("unknown_ticket"))),
+              QStringList{QStringLiteral("ANTS-404")});
+    EXPECT_EQ(s.value(QStringLiteral("candidates_total")).toInt(), 400);
+    const int sent = r.value(QStringLiteral("candidates")).toArray().size();
+    EXPECT_GT(sent, 0);
+    EXPECT_LT(sent, 400);
+    EXPECT_LE(QJsonDocument(r).toJson(QJsonDocument::Compact).size(),
+              PaginationEngine::softCapBytes());
+    EXPECT_TRUE(s.value(QStringLiteral("rows_truncated")).toBool());
+    EXPECT_TRUE(r.value(QStringLiteral("hint")).toString()
+                    .contains(QStringLiteral("cut to %1 of 400").arg(sent)))
+        << r.value(QStringLiteral("hint")).toString().toStdString();
+
+    // A reply under the cap is untouched: no hint, nothing marked cut.
+    std::unique_ptr<QTemporaryDir> small(fixture());
+    const QJsonObject s2 = call(*small);
+    EXPECT_FALSE(s2.contains(QStringLiteral("hint")));
+    EXPECT_FALSE(s2.value(QStringLiteral("scanned")).toObject()
+                     .value(QStringLiteral("rows_truncated")).toBool());
 }
 
 TEST(CommentClaims, Inv10ShellFilesAndUnreadFiles) {

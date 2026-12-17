@@ -671,6 +671,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **comment_claims shows its findings in the default reply: when the reply would be too large, it trims the review leads (candidates) instead and says how many it left out.** (ANTS-7813)
+
 - **doc_lint no longer reports a line number with no file before it (such as ":498") as a problem, counting it instead, and doc_integrity reports an empty link such as a README badge ending in "]()".** (ANTS-7812)
 
 - **changelog_query counts the bullets under headings such as "### Fixed — audit cycle", reports how many bullets sit under no category, and its lint mode can return only the kinds of finding you name.** (ANTS-7811)
