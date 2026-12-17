@@ -43,8 +43,8 @@ source-scrapes the MCP wiring sites. It maps to the spec invariants:
   and emits a `lane_digest_truncated` flag (global cap `kMaxLaneDigestFiles`);
   the default (opt-out) summary stays counts-only and byte-identical. The
   digest is deterministic (sorted lanes + sorted paths) so it keeps a warm
-  re-serve byte-identical (304-stable). The `session_orient` bundle passes
-  `lane_files:true` so its embedded map is navigable, not counts-only.
+  re-serve byte-identical (304-stable). The `session_orient` bundle forwards
+  its caller's `lane_files` (default false, ANTS-7354).
   (ANTS-3503) When the lane digest is empty because the project has no
   parseable `## Module map` (no file carries a lane), `lane_files:true`
   instead emits a flat top-level `source_files` digest (sorted non-test

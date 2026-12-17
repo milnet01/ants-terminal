@@ -142,8 +142,13 @@ TEST(mcp_build_identity, Inv5SessionOrientStampsServerBuild) {
     // ANTS-2152 — the block carries a stale_check_hint steering clients to
     // compare build_commit/build_date (not version) before re-reporting a
     // shipped item as still broken.
-    expect(contains(region, "stale_check_hint"),
-           "INV-5: server_build carries the ANTS-2152 stale_check_hint");
+    // ANTS-7354 — only when the build is behind HEAD (server_build_stale).
+    const std::string staleBranch = between(region, "if (behind > 0)", "// --- codebase_index");
+    expect(contains(staleBranch, "stale_check_hint"),
+           "INV-5: the stale_check_hint is added in the behind > 0 branch");
+    expect(!contains(between(region, "// --- server_build (ANTS-2073)", "// --- server_build_stale"),
+                     "stale_check_hint\")] ="),
+           "INV-5: the server_build block no longer always carries the hint");
     EXPECT_EQ(0, expect_failures());
 }
 

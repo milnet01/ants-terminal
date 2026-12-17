@@ -1623,22 +1623,11 @@ QJsonDocument RemoteControl::cmdSessionOrient(const QJsonObject &req)
         sb[QStringLiteral("build_date")]   = QString::fromLatin1(ANTS_BUILD_DATE);
         sb[QStringLiteral("build_time")]   = QString::fromLatin1(ANTS_BUILD_TIME);
         sb[QStringLiteral("build_type")]   = QString::fromLatin1(ANTS_BUILD_TYPE);
-        // ANTS-2152 — steer the reader away from the version-string trap:
-        // the version can be identical across the commit that shipped a fix
-        // and the older commit a client is still running (a deploy gap, not
-        // a regression). Before re-reporting a ✅/shipped item as still
-        // broken, compare build_commit / build_date against the fix's ship
-        // date — not `version`.
-        sb[QStringLiteral("stale_check_hint")] = QStringLiteral(
-            "Before re-reporting a shipped/✅ item as still broken, compare "
-            "build_commit + build_date against the fix's ship date — NOT the "
-            "version string (it can be identical across the pre- and post-fix "
-            "commits, so a stale binary looks current by version alone).");
         result[QStringLiteral("server_build")] = sb;
     }
 
     // --- server_build_stale (ANTS-3499) ---
-    // The stale_check_hint above is PASSIVE: it asks the reader to hand-
+    // A stale_check_hint alone is PASSIVE: it asks the reader to hand-
     // compare build_commit against a fix's ship date — and reporting
     // sessions don't. Eight of the ~14 external findings in the 2026-07-10
     // triage batch were already-shipped fixes re-reported by sessions on old
@@ -1676,6 +1665,16 @@ QJsonDocument RemoteControl::cmdSessionOrient(const QJsonObject &req)
                     "broken. behind_commits = commits on HEAD your build does "
                     "not contain.");
                 result[QStringLiteral("server_build_stale")] = stale;
+                // ANTS-2152 — the version can be the same before and after a
+                // fix, so compare build_commit, not version. ANTS-7354 — sent
+                // only here, not on every orient.
+                QJsonObject sb = result.value(QStringLiteral("server_build")).toObject();
+                sb[QStringLiteral("stale_check_hint")] = QStringLiteral(
+                    "Before re-reporting a shipped/✅ item as still broken, compare "
+                    "build_commit + build_date against the fix's ship date — NOT the "
+                    "version string (it can be identical across the pre- and post-fix "
+                    "commits, so a stale binary looks current by version alone).");
+                result[QStringLiteral("server_build")] = sb;
             }
         }
     }
@@ -1695,11 +1694,10 @@ QJsonDocument RemoteControl::cmdSessionOrient(const QJsonObject &req)
     {
         QJsonObject ciReq;
         ciReq[QStringLiteral("caller_cwd")] = rootCanonical;
-        // ANTS-3468 — ride the compact lane→source-file digest on the bundle
-        // so the first-call map answers "where does subsystem X live" (jump to
-        // file_outline/read_region) instead of only totals. Deterministic, so
-        // it keeps this bundle's dispatch-layer 304 ETag stable (below).
-        ciReq[QStringLiteral("lane_files")] = true;
+        // ANTS-3468 — the compact lane→source-file digest answers "where does
+        // subsystem X live". ANTS-7354 — only on request: it is about 15 KB of
+        // every orient. Deterministic, so the 304 ETag stays stable.
+        ciReq[QStringLiteral("lane_files")] = req.value(QStringLiteral("lane_files")).toBool();
         QJsonObject ci = cmdCodebaseIndex(ciReq).object();
         ci.remove(QStringLiteral("generated_at_ms"));
         ci.remove(QStringLiteral("refreshed_files"));

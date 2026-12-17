@@ -88,6 +88,9 @@ for security-relevant changes.
 
 ### Changed
 
+- **session_orient replies are about a quarter smaller: the per-lane file lists come only with lane_files:true, and the build-check hint only when the server build is behind** (ANTS-7354)
+  Measured 2026-12-17 on this repo: 37.7 KB before, 28.1 KB after.
+
 - **A tab that finds a Claude session with a long history reads that history in the background, so the window keeps responding** (ANTS-7961)
   A transcript whose history is over 256 KiB is read on a worker thread.
   The task list and background counts show once it lands.

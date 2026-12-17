@@ -241,10 +241,10 @@ TEST(session_orient_bundle, Inv8CodebaseIndexRefreshTrimmed) {
     EXPECT_EQ(0, expect_failures());
 }
 
-// ANTS-3468 — the embedded codebase_index rides the opt-in lane→source-file
-// digest so the first-call map is navigable (jump to file_outline/read_region)
-// rather than counts-only: the bundle passes lane_files:true into
-// cmdCodebaseIndex. Deterministic digest → the dispatch-layer ETag stays stable.
+// ANTS-3468 — the embedded codebase_index can carry the lane→source-file
+// digest. ANTS-7354 — only when the caller passes lane_files:true, since the
+// digest is about 15 KB of every orient; the bundle forwards the caller's
+// value rather than forcing it on.
 TEST(session_orient_bundle, Inv10CodebaseIndexLaneDigest) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
@@ -254,9 +254,11 @@ TEST(session_orient_bundle, Inv10CodebaseIndexLaneDigest) {
     } else {
         const std::string body =
             ants_test::slurpFunctionBody(cpp, "cmdSessionOrient");
-        expect(contains(body, "\"lane_files\""),
-               "INV-10: bundle passes lane_files into the embedded "
-               "codebase_index (ANTS-3468 navigable digest)");
+        expect(contains(body,
+                   "ciReq[QStringLiteral(\"lane_files\")] = "
+                   "req.value(QStringLiteral(\"lane_files\")).toBool();"),
+               "INV-10: bundle forwards the caller's lane_files to the "
+               "embedded codebase_index (ANTS-7354 opt-in)");
     }
     EXPECT_EQ(0, expect_failures());
 }

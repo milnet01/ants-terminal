@@ -106781,7 +106781,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7354] **Stop session_orient re-parsing feedback files and resending fixed prose and lane digests every call.**
+- ✅ [ANTS-7354] **Stop session_orient re-parsing feedback files and resending fixed prose and lane digests every call.**
   Review type: Codebase.
   Area: remotecontrol_state.cpp (session_orient, invariant_check reply);
   problem type: performance and reply size.
@@ -106830,6 +106830,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   User decision 2026-12-16 (session 458): make lane_files opt-in on
   session_orient; it is left out unless a caller asks for it. The fixed
   stale_check_hint goes only with server_build_stale.
+  Shipped 2026-12-17 per the user's decision of 2026-12-16.
+  session_orient takes lane_files (default false) and forwards it to
+  codebase_index; stale_check_hint is added to server_build only when
+  server_build_stale fires. Measured with ants-mcpd --call on this repo:
+  37,751 bytes before, 28,069 after; lane_files:true gives 37,478 with
+  the 135 source_files entries. A-17a-M2, A-29-M2 and A-17a-L3 stay
+  declined as noted above.
   **Layman:** Each session start repeats work and sends text the caller already knows. Trimming it makes the call quicker and cheaper in tokens.
   Kind: perf.
   Source: full-review-2026-12-03.

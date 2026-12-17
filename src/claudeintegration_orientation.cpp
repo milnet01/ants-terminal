@@ -52,7 +52,8 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                         "call eagerly refreshes the index per ANTS-1637 so "
                         "it is fresh at session start; volatile "
                         "generated_at_ms / refreshed_files are stripped to "
-                        "keep the bundle ETag stable) "
+                        "keep the bundle ETag stable; lane_files:true adds "
+                        "its per-lane source_files lists, ANTS-7354) "
                         "into one envelope under a single ETag. Use as "
                         "the first read on a fresh /clear session — "
                         "saves four MCP round-trips and four ETag "
@@ -99,6 +100,12 @@ void appendToolSchemasOrientation(QJsonArray &tools) {
                     // noticed disappears on the call that needed it.
                     props["fields"] = makeFieldsProp();
                     props["compact"] = makeCompactProp();        // ANTS-4657
+                    QJsonObject laneFilesProp;                   // ANTS-7354
+                    laneFilesProp["type"] = "boolean";
+                    laneFilesProp["description"] = QStringLiteral(
+                        "Add codebase_index's per-lane source_files lists (about 15 KB). "
+                        "Default false: lane names and counts only.");
+                    props["lane_files"] = laneFilesProp;
                     schema["properties"] = props;
                     setInputSchema(t, schema, {"caller_cwd"});
                     tools.append(t);
