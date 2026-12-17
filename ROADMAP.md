@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7965 -->
+<!-- ants-roadmap-id-high-water: ANTS=7967 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -95612,6 +95612,22 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: claude_config_Ants_MCP_Feedback.md 2026-12-17.
   Lanes: mcp-server.
+
+- 📋 [ANTS-7966] **audit_falsepos_log entries[] appends write one record per line, with no blank line between records.**
+  doom-ants: 7 batch appends of 40 records left 339 empty lines in
+  DOOM_Ants .ants_review_falsepos.jsonl (commit a4044bd;
+  grep -c "^$"). Strict JSONL readers fail on them.
+  **Layman:** Saving many review notes at once no longer leaves empty lines in the notes file.
+  Kind: fix.
+  Source: doom-ants feedback 2026-12-17.
+
+- 📋 [ANTS-7967] **comment_claims says when it returns fewer rows than it found, and how to get the rest.**
+  doom-ants (via a helper, not reproduced): 65 of 93 candidate rows
+  on DOOM_Ants linuxdoom-1.10/r_vulkan.cpp (~14,900 lines), with no
+  truncation notice. Reproduce first; then page or mark truncation.
+  **Layman:** The comment checker says when it stopped early, so no comment goes unreviewed unnoticed.
+  Kind: fix.
+  Source: doom-ants feedback 2026-12-17.
 
 ### Ants MCP feedback from CC sessions — 2026-11-28 triage
 
