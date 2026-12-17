@@ -107929,7 +107929,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 💭 [ANTS-7386] **Hand Config::save merge and write to a worker thread, keeping m_base updates on the GUI thread.**
+- 🚫 [ANTS-7386] **Hand Config::save merge and write to a worker thread, keeping m_base updates on the GUI thread.**
   Review type: Codebase.
   Area: config (Config::save); problem type: performance.
   Findings:
@@ -107952,6 +107952,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   ANTS-7143 in view.
   Parked 2026-12-17 (session 458) for the user. Measured: one settings change costs 11-27 ms on the SSD that holds ~/.config (67 ms only on a spinning disk). No setter saves in bursts: the title-bar drag saves once at drag end (TitleBar::finishSystemDrag), geometry and font size once per action, unchanged values skip save() (storeIfChanged). A worker write must keep three synchronous contracts: peer snapshots are deleted only after the save holds their fold (ANTS-7015, settleClaimedPeers), config moves settle on the result (ANTS-7887), and the cross-process lock spans merge to rename (ANTS-6473). Recommendation: drop; the stall is a single sub-30 ms hitch per user action.
   Waiting-on: user — drop, or keep as an idea.
+  Dropped 2026-12-17 on the user's decision (session 458): Config::save
+  takes 11-27 ms on the SSD and runs rarely (windowMoved fires once at
+  drag end), and three callers rely on it being synchronous (ANTS-7015,
+  ANTS-7887, ANTS-6473).
   **Layman:** Every settings change reads, rewrites and syncs the config file while the window waits. Doing the file work in the background avoids small stalls.
   Kind: perf.
   Source: full-review-2026-12-03.
