@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonArray>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -162,7 +163,10 @@ bool hintTaught(const QString &tool, const QString &field);
 //     per-match empties (lanes:[], kind:"") are pruned too.
 //   - absent ⟺ default for every other key: a caller reading a dropped
 //     field as its zero-value sees no behaviour change.
-QString compactEnvelope(const QString &responseText);
+//   - ANTS-7816 — except a top-level key named in `keep` (the caller's
+//     `fields`): it survives, pruned, even when that leaves it empty, so
+//     "empty" and "not in this reply" differ.
+QString compactEnvelope(const QString &responseText, const QJsonArray &keep = {});
 
 // ANTS-2090 — pack each eligible top-level array-of-objects field of a
 // response envelope into a columnar {__cols__, __rows__} form: one header

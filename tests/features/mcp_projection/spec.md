@@ -59,7 +59,10 @@ short-circuits when state is unchanged.
   `fields=["nonexistent"]` returns `{}`. A mix of known + unknown returns
   only the known keys. Not on a refusal (ANTS-4979): an `ok:false` envelope
   carries neither `fields_unmatched` nor `fields_available`, because no field
-  can match there and the refusal's `code` is the cause.
+  can match there and the refusal's `code` is the cause. A name that is a key
+  of a list's rows is still unmatched, and `fields_hint` names the list
+  (ANTS-7816). Only plain object rows are searched: a tabular reply, and the
+  late projection a `handle` or `offloaded` request takes, get no hint.
 - **INV-5 — non-string / empty field entries are ignored**, not faulted.
 - **INV-6 — non-object response bodies pass through unchanged** (the
   projection only applies to JSON-object envelopes).
@@ -248,3 +251,17 @@ before parsing when neither nudge can fire: each is taught, or cannot apply.
   hints for a tool, `appendReadHints` returns its input with no parse. The
   parse count comes from `mcp::replyParsesForTest`, new with this change, so
   the test has no pre-change run.
+
+## ANTS-7816 — an empty field is not an unknown one
+
+A field the caller names in `fields` survives compaction, pruned, even when
+that leaves it empty, so "empty" and "not in this reply" stay apart. The dispatcher hands
+`compactEnvelope` the caller's `fields`.
+
+- **`McpProjection.Ants7816RowKeyNamedInFieldsGetsAHint`** — `id`, a key of
+  `bullets[]` rows, is listed in `fields_unmatched`, and `fields_hint` names
+  `id` and `bullets[]`; a name found nowhere gets no hint.
+- **`McpProjection.Ants7816NamedEmptyFieldSurvivesCompaction`** — a named
+  empty `check_errors` survives `compactEnvelope`, a named object comes back
+  pruned, and unnamed empties are dropped; the dispatcher passes
+  `fieldsNamed` to it.

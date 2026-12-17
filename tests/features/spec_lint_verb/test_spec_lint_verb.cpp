@@ -1585,6 +1585,27 @@ TEST(SpecLintVerb, Ants5554MissingPathRefusesNotFound) {
               QStringLiteral("not_found"));
 }
 
+// ANTS-7816 — doc_lint's skipped[] and check_errors[] are present when empty:
+// the handler's reply, before the dispatcher's fields and compaction.
+TEST(SpecLintVerb, Ants7816DocLintListsEmptySkippedAndCheckErrors) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(QDir(tmp.path()).mkpath(QStringLiteral("docs")));
+    ASSERT_TRUE(writeText(tmp.path() + QStringLiteral("/docs/real.md"),
+                          QStringLiteral("# Real\n\nText.\n")));
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    req[QStringLiteral("path")] = QStringLiteral("docs/real.md");
+    RemoteControl rc(nullptr);
+    const QJsonObject r = rc.cmdDocLint(req).object();
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dump(r).toStdString();
+    for (const char *key : {"skipped", "check_errors"}) {
+        const QJsonValue v = r.value(QLatin1String(key));
+        EXPECT_TRUE(v.isArray()) << key << ": " << dump(r).toStdString();
+        EXPECT_TRUE(v.toArray().isEmpty()) << key << ": " << dump(r).toStdString();
+    }
+}
+
 // ANTS-7071 — a scoped run hands the builder its in-diff findings and the
 // rest separately. `counts` covers the whole scan, so a before/after
 // comparison is not shrunk by the scope, and the two split keys add up to it.

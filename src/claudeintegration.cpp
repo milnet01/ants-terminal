@@ -1094,14 +1094,17 @@ ClaudeIntegration::ReplyTransform ClaudeIntegration::transformReply(
     // the claude.mcp_terse_responses config key — on by default so
     // token-saving needs no per-call flag). Absent ⟺ default makes
     // the fallback lossless; a caller needing empty-vs-absent
-    // passes compact:false.
+    // passes compact:false, or names the key in fields (ANTS-7816).
     // ANTS-4659 — an EXPLICIT `compact` is honoured on every verb. The
     // DEFAULT is not universal: a transform nobody asked for is what
     // shipped ANTS-4673, so isDefaultCompactTool still answers for an
     // absent one.
+    // ANTS-7816 — a field the caller named survives compaction even empty.
     if (toolHandled && !etagUnchanged) {
+        const QJsonArray fieldsNamed =
+            argsObj.value(QStringLiteral("fields")).toArray();
         if (mcp::wantsCompact(toolName, argsObj))
-            responseText = mcp::compactEnvelope(responseText);
+            responseText = mcp::compactEnvelope(responseText, fieldsNamed);
     }
     // ANTS-2081 / ANTS-2086 — append etag-reuse + leaner-mode
     // nudges to large read responses. After the etag/fields

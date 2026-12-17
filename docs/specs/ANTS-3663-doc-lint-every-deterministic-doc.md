@@ -169,9 +169,10 @@ failure). The three fix-only keys are § 2.3's.
 **Presence rule.** `ok`, `findings`, `counts`, `checked_docs` and `checks_run`
 are **always present**, empty rather than absent when there is nothing to say —
 a caller distinguishing "clean" from "malformed" needs them unconditionally.
-`truncated` and `dry_run` are omit-when-false under the family wire conventions
-ANTS-3664 § 2.4 owns. `check_stats`, `skipped`, `check_errors`, `pairs` and
-`clusters` are omit-when-empty. `fixed`, `files_written` and `fix_errors` are absent entirely
+`skipped` and `check_errors` are always present too *(amendment, 2026-12-17 — ANTS-7816)*: an empty
+pair is "every document read, every check finished", which absence could not
+say. `truncated` and `dry_run` are omit-when-false under the family wire conventions
+ANTS-3664 § 2.4 owns. `check_stats`, `pairs` and `clusters` are omit-when-empty. `fixed`, `files_written` and `fix_errors` are absent entirely
 under `fix:false` — absent, not zero, because `files_written:0` on a report-only
 run reads as "tried and wrote nothing" when the truth is "never entered the fix
 path".

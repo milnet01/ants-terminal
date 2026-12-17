@@ -177,8 +177,11 @@ TEST(DocLintVerb, Inv8VerbContractMinimums) {
     EXPECT_TRUE(empty.value(QStringLiteral("checked_docs")).toArray().isEmpty());
     EXPECT_TRUE(empty.value(QStringLiteral("checks_run")).toArray().isEmpty());
     EXPECT_FALSE(empty.contains(QStringLiteral("truncated")));
-    // Omit-when-empty keys stay absent rather than arriving empty.
-    for (const char *k : {"skipped", "check_errors", "pairs", "clusters", "check_stats"})
+    // ANTS-7816 — skipped and check_errors arrive empty: [] is "every document
+    // read, every check finished". The omit-when-empty keys stay absent.
+    for (const char *k : {"skipped", "check_errors"})
+        EXPECT_TRUE(empty.value(QString::fromUtf8(k)).isArray()) << k;
+    for (const char *k : {"pairs", "clusters", "check_stats"})
         EXPECT_FALSE(empty.contains(QString::fromUtf8(k)));
     // Phase 1 has no fix path, so the three fix-only keys are absent entirely —
     // files_written:0 on a report-only run would read as "tried and wrote

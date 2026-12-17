@@ -2505,14 +2505,16 @@ QJsonObject RemoteControl::docLintBuildResponse(const DocLint::Result &result,
     if (!result.unknownGenres.isEmpty())
         o[QStringLiteral("genre_unknown")] = toObj(result.unknownGenres);
 
-    if (!result.skipped.isEmpty()) {
+    // ANTS-7816 — always present: [] reads "every document was read and
+    // every check finished", which absence could not say.
+    {
         QJsonArray arr;
         for (const DocLint::Skip &s : result.skipped)
             arr.append(QJsonObject{{QStringLiteral("file"), s.file},
                                    {QStringLiteral("reason"), s.reason}});
         o[QStringLiteral("skipped")] = arr;
     }
-    if (!result.checkErrors.isEmpty()) {
+    {
         QJsonArray arr;
         for (const DocLint::CheckError &e : result.checkErrors)
             arr.append(QJsonObject{{QStringLiteral("verb"), e.verb},

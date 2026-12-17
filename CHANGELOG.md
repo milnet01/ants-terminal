@@ -673,6 +673,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **MCP fields: a field the caller names survives compaction even when empty, a name that keys a list's rows gets a fields_hint naming the list, and doc_lint always returns skipped and check_errors, empty when there are none.** (ANTS-7816)
+
 - **test_audit_partition reports chunks_closed_by_bytes, the chunks its byte budget closed before chunk_size filled them, and always returns additional_frameworks and next_offset, so a fields list naming them matches.** (ANTS-7814)
 
 - **comment_claims shows its findings in the default reply: when the reply would be too large, it trims the review leads (candidates) instead and says how many it left out.** (ANTS-7813)

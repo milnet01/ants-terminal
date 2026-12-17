@@ -95225,11 +95225,13 @@ measured Ants adding about 5,250 tokens to every request.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.
   Lanes: mcp.
 
-- 📋 [ANTS-7816] **fields:[...] tells an empty field apart from one the verb does not have.**
+- ✅ [ANTS-7816] **fields:[...] tells an empty field apart from one the verb does not have.**
   finbreak: doc_lint fields ["check_errors","skipped"] come back
   fields_unmatched when the lists are empty, so "none" and "unsupported"
   look the same; roadmap_query status:"shipped" with fields:[...] returned
   fields_unmatched and no bullets (bullet_fields works).
+  Named fields survive compaction even empty; fields_hint names the list
+  a row key lives in; doc_lint always returns skipped and check_errors.
   **Layman:** Asking for a field that happens to be empty should not look like asking for one that does not exist.
   Kind: fix.
   Source: finbreak session message 2026-12-03.

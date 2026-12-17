@@ -144,6 +144,48 @@ TEST(McpProjection, AllUnmatchedSuccessKeepsOk) {
 }
 
 // INV-5 — non-string / empty entries are ignored, not faulted.
+// ANTS-7816 — a name that is a key of a list's rows, not of the reply, is
+// still unmatched, and a hint names the list it lives in. A name found
+// nowhere gets no hint.
+TEST(McpProjection, Ants7816RowKeyNamedInFieldsGetsAHint) {
+    const QString body = QStringLiteral(
+        "{\"ok\":true,\"count\":1,"
+        "\"bullets\":[{\"id\":\"A-1\",\"headline\":\"h\"}]}");
+    const QJsonObject o =
+        parse(mcp::projectFields(body, fields({"id", "count", "nope", "id"})));
+    EXPECT_EQ(o.value(QStringLiteral("count")).toInt(), 1);
+    EXPECT_EQ(o.value(QStringLiteral("fields_unmatched")).toArray(),
+              QJsonArray({QStringLiteral("id"), QStringLiteral("nope"), QStringLiteral("id")}));
+    const QString hint = o.value(QStringLiteral("fields_hint")).toString();
+    EXPECT_EQ(hint.count(QStringLiteral("id in bullets[]")), 1) << hint.toStdString();
+    EXPECT_TRUE(hint.contains(QStringLiteral("id"))) << hint.toStdString();
+    EXPECT_TRUE(hint.contains(QStringLiteral("bullets[]"))) << hint.toStdString();
+    EXPECT_FALSE(hint.contains(QStringLiteral("nope"))) << hint.toStdString();
+
+    const QJsonObject none = parse(mcp::projectFields(body, fields({"nope"})));
+    EXPECT_FALSE(none.contains(QStringLiteral("fields_hint")));
+}
+
+// ANTS-7816 — compaction keeps an empty field the caller named in fields, so
+// "empty" and "not in this reply" stay apart; an unnamed empty still goes.
+TEST(McpProjection, Ants7816NamedEmptyFieldSurvivesCompaction) {
+    const QString body = QStringLiteral(
+        "{\"ok\":true,\"check_errors\":[],\"skipped\":[],\"note\":\"\","
+        "\"stats\":{\"empty\":\"\"}}");
+    const QJsonObject o =
+        parse(mcp::compactEnvelope(body, fields({"check_errors", "stats", "check_errors"})));
+    EXPECT_TRUE(o.value(QStringLiteral("check_errors")).isArray());
+    // A named value comes back pruned: {} here, not {"empty":""}.
+    EXPECT_EQ(o.value(QStringLiteral("stats")).toObject(), QJsonObject());
+    EXPECT_TRUE(o.contains(QStringLiteral("stats")));
+    EXPECT_FALSE(o.contains(QStringLiteral("skipped")));
+    EXPECT_FALSE(o.contains(QStringLiteral("note")));
+    // The dispatcher hands compaction the caller's fields.
+    const std::string ci = ants_test::slurpClaudeIntegration();
+    EXPECT_NE(ci.find("mcp::compactEnvelope(responseText, fieldsNamed)"),
+              std::string::npos);
+}
+
 TEST(McpProjection, Inv5NonStringEntriesIgnored) {
     QJsonArray mixed;
     mixed.append(QStringLiteral("count"));

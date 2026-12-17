@@ -295,6 +295,23 @@ QString projectFields(const QString &responseText, const QJsonArray &fields) {
         QJsonArray available;
         for (const QString &k : present) available.append(k);
         out.insert(QStringLiteral("fields_available"), available);
+        // ANTS-7816 — a name that keys the rows of a list in this reply is
+        // still unmatched, since fields selects top-level keys; say where it is.
+        QStringList rowKeys;
+        for (const QJsonValue &u : std::as_const(unmatched)) {
+            const QString name = u.toString();
+            for (auto it = src.constBegin(); it != src.constEnd(); ++it) {
+                const QJsonArray rows = it.value().toArray();
+                if (std::any_of(rows.begin(), rows.end(), [&name](const QJsonValue &row) {
+                        return row.toObject().contains(name); }))
+                    rowKeys << QStringLiteral("%1 in %2[]").arg(name, it.key());
+            }
+        }
+        rowKeys.removeDuplicates();
+        if (!rowKeys.isEmpty())
+            out.insert(QStringLiteral("fields_hint"),
+                       QStringLiteral("fields names top-level keys only. Row keys: %1.")
+                           .arg(rowKeys.join(QStringLiteral(", "))));
     }
     // Floor 2 — a reply where no requested field matched still carries `ok`;
     // a matched field already proves success (ANTS-4877).
@@ -546,10 +563,16 @@ QJsonValue compactValue(const QJsonValue &v) {  // NOLINT(misc-no-recursion): JS
 
 }  // namespace
 
-QString compactEnvelope(const QString &responseText) {
+QString compactEnvelope(const QString &responseText, const QJsonArray &keep) {
     const std::optional<QJsonObject> parsed = replyObject(responseText);
     if (!parsed) return responseText;
-    return rememberReply(compactObject(*parsed));
+    QJsonObject out = compactObject(*parsed);
+    for (const QJsonValue &k : keep) {
+        const QString name = k.toString();
+        if (!name.isEmpty() && parsed->contains(name) && !out.contains(name))
+            out.insert(name, compactValue(parsed->value(name)));
+    }
+    return rememberReply(out);
 }
 
 QString tabularize(const QString &responseText) {
