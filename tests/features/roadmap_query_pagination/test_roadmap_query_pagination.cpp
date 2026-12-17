@@ -5,6 +5,7 @@
 #include "../../_support/expect.h"
 #include "mcpspill.h"
 #include "paginationengine.h"
+#include "remotecontrol.h"
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
@@ -13,6 +14,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
+#include <QFile>
+#include <QTemporaryDir>
 
 #include <string>
 
@@ -293,4 +296,47 @@ TEST(roadmap_query_pagination, SchemaPaginationPropsAdvertised) {
     expect(contains(cpp, "props[\"limit\"] = limitProp"),
            "schema: limit property registered");
     EXPECT_EQ(0, expect_failures());
+}
+
+// ANTS-7829 — a page the byte budget cut short of the caller's limit says
+// so: 500 asked, 86 back, and only truncated/next_offset to show for it read
+// as the limit being ignored.
+TEST(roadmap_query_pagination, Ants7829ShortPageSaysWhy) {
+    mcp::setOffloadConfig(true, 16384, 2048);
+    const auto arr = makeBullets(450);
+    const auto cut = PaginationEngine::pageBullets(arr, 0, 400);
+    ASSERT_LT(cut.slice.size(), 400);
+    const QString why = PaginationEngine::shortPageReason(cut);
+    EXPECT_TRUE(why.contains(QStringLiteral("offset:%1").arg(cut.nextOffset)))
+        << why.toStdString();
+    EXPECT_TRUE(why.contains(QStringLiteral("400"))) << why.toStdString();
+
+    // The limit ended this page, not the budget: nothing to explain.
+    const auto byLimit = PaginationEngine::pageBullets(arr, 0, 5);
+    ASSERT_TRUE(byLimit.truncated);
+    EXPECT_TRUE(PaginationEngine::shortPageReason(byLimit).isEmpty());
+
+    // Through the verb: headline_only with limit:500 on a roadmap too big
+    // for one page.
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    QByteArray md("# Roadmap\n\n## Work\n\n");
+    for (int i = 0; i < 600; ++i)
+        md += "- \xF0\x9F\x93\x8B [ANTS-" + QByteArray::number(8000 + i) + "] **"
+              + QByteArray(120, 'h') + ".**\n";
+    QFile f(tmp.path() + QStringLiteral("/ROADMAP") + QStringLiteral(".md"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(md);
+    f.close();
+    QJsonObject req;
+    req[QStringLiteral("caller_cwd")] = tmp.path();
+    req[QStringLiteral("mode")]       = QStringLiteral("headline_only");
+    req[QStringLiteral("limit")]      = 500;
+    RemoteControl rc(nullptr);
+    const QJsonObject o = rc.cmdRoadmapQuery(req).object();
+    ASSERT_TRUE(o.value(QStringLiteral("ok")).toBool());
+    ASSERT_LT(o.value(QStringLiteral("count")).toInt(), 500);
+    EXPECT_TRUE(o.value(QStringLiteral("page_reason")).toString().contains(
+        QStringLiteral("offset:%1").arg(o.value(QStringLiteral("next_offset")).toInt())))
+        << QJsonDocument(o).toJson().left(600).constData();
 }

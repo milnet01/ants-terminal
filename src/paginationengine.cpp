@@ -130,6 +130,15 @@ PageResult pageBullets(const QJsonArray &filtered,
     return r;
 }
 
+QString shortPageReason(const PageResult &page) {
+    if (!page.truncated || page.slice.size() >= page.limit) return QString();
+    return QStringLiteral(
+        "stopped at %1 of the %2 rows asked for: a page is cut to %3 bytes "
+        "so it stays inline; pass offset:%4 for the next page")
+        .arg(page.slice.size()).arg(page.limit).arg(softCapBytes())
+        .arg(page.nextOffset);
+}
+
 bool shouldEmitPaginationFields(bool callerPassedOffset,
                                 bool callerPassedLimit,
                                 bool serverAutoTruncated) {

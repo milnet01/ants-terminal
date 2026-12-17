@@ -88,6 +88,10 @@ PageResult pageBullets(const QJsonArray &filtered,
 // fields are emitted when:
 //   - caller passed offset OR limit explicitly, OR
 //   - server auto-truncated (filtered exceeded the soft cap).
+// ANTS-7829 — why a page came back shorter than the caller's limit: the
+// byte budget cut it. Empty when the limit (or the list's end) ended it.
+QString shortPageReason(const PageResult &page);
+
 bool shouldEmitPaginationFields(bool callerPassedOffset,
                                 bool callerPassedLimit,
                                 bool serverAutoTruncated);

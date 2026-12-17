@@ -95360,10 +95360,17 @@ measured Ants adding about 5,250 tokens to every request.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
   Lanes: mcp-server.
 
-- 📋 [ANTS-7829] **roadmap_query headline_only honours limit, or says up front that it stopped early.**
+- ✅ [ANTS-7829] **roadmap_query headline_only honours limit, or says up front that it stopped early.**
   headline_only with limit:500 stops at about 80 rows, so paging by
   offset is needed. The ids-fetch body shrink half (max_body_bytes 2500
   cut to 925, shrink_reason easy to miss) is ANTS-7822.
+  Shipped 2026-12-17. Reproduced live: headline_only limit:500 gave 86 rows
+  with only truncated/next_offset. An explicit limit stays a cap (ANTS-5651);
+  the page now carries page_reason: "stopped at 86 of the 500 rows asked
+  for: a page is cut to 14336 bytes so it stays inline; pass offset:86 for
+  the next page" (live). Helper PaginationEngine::shortPageReason, both
+  page paths. Test: roadmap_query_pagination.Ants7829ShortPageSaysWhy (red
+  first against a stand-in).
   **Layman:** Asking the roadmap tool for 500 headlines returns about 80 and does not say so.
   Kind: fix.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.

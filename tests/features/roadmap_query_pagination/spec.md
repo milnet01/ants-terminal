@@ -40,7 +40,9 @@ responses come back in chunks the caller can parse directly.
   `PaginationEngine::softCapBytes()`: the page is cut by bytes,
   keeps at least one row, and carries `truncated:true` +
   `next_offset`. `limit` echoes the caller's clamped value and
-  `downshifted` stays false.
+  `downshifted` stays false. roadmap_query adds `page_reason` naming the
+  byte cap and the next `offset` (ANTS-7829; *Test:*
+  `Ants7829ShortPageSaysWhy`).
 - **INV-12 / an auto-sized page fits under the offload threshold
   (ANTS-5571).** The auto path's soft cap is
   `PaginationEngine::softCapBytes()`: `kSoftCapBytes`, lowered to the

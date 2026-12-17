@@ -3274,6 +3274,10 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
             out["total"]     = secPage.total;
             out["truncated"] = secPage.truncated;
             if (secPage.truncated) out["next_offset"] = secPage.nextOffset;
+            // ANTS-7829 — say why a page is shorter than the limit asked for.
+            const QString why = callerPassedLimit
+                ? PaginationEngine::shortPageReason(secPage) : QString();
+            if (!why.isEmpty()) out["page_reason"] = why;
         }
     }   // ANTS-4467 — end of the !slugsOnly branch
     // ANTS-1622 — top-level legacy-format hint. Only emitted
@@ -3452,6 +3456,10 @@ void RemoteControl::RoadmapQueryCall::emitBulletPage(QJsonArray &filtered, const
         out["total"]     = page.total;
         out["truncated"] = page.truncated;
         if (page.truncated) out["next_offset"] = page.nextOffset;
+        // ANTS-7829 — say why a page is shorter than the limit asked for.
+        const QString why = callerPassedLimit
+            ? PaginationEngine::shortPageReason(page) : QString();
+        if (!why.isEmpty()) out["page_reason"] = why;
     }
     // ANTS-3543 — emit only when a downshift fired (truthy-only, like
     // truncated). Rows are then headline-shaped and the tail is complete.
