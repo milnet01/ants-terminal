@@ -751,6 +751,17 @@ TEST(ClaudeSessionFreshness, LookupGateWaitsForAFolderChange) {
     ASSERT_TRUE(resumed.open(QIODevice::WriteOnly));
     resumed.close();
 
+    // The gate compares change times, which the kernel stamps from a clock that
+    // ticks every few milliseconds: a change made within the tick of the last
+    // poll keeps its time. Each change below therefore sets a distinct time.
+    int ahead = 0;
+    const auto stampChanged = [&ahead](const QString &path) {
+        ahead += 10;
+        const time_t t = time(nullptr) + ahead;
+        const utimbuf times{t, t};
+        return ::utime(QFile::encodeName(path).constData(), &times) == 0;
+    };
+
     ClaudeIntegration::TranscriptLookupGate gate;
     EXPECT_TRUE(gate.shouldLookUp(cwd, claudePid)) << "INV-26: a new gate was not due";
     for (int i = 1; i < ClaudeIntegration::TranscriptLookupGate::kBackstopPolls; ++i)
@@ -762,12 +773,14 @@ TEST(ClaudeSessionFreshness, LookupGateWaitsForAFolderChange) {
     QFile transcript(dir + "/s.jsonl");
     ASSERT_TRUE(transcript.open(QIODevice::WriteOnly));
     transcript.close();
+    ASSERT_TRUE(stampChanged(dir));
     EXPECT_TRUE(gate.shouldLookUp(cwd, claudePid)) << "INV-26: a new transcript did not make it due";
     EXPECT_FALSE(gate.shouldLookUp(cwd, claudePid));
 
     ASSERT_TRUE(resumed.open(QIODevice::Append));
     resumed.write("{}\n");
     resumed.close();
+    ASSERT_TRUE(stampChanged(resumed.fileName()));
     EXPECT_TRUE(gate.shouldLookUp(cwd, claudePid))
         << "INV-26: a write to the session's own transcript did not make it due";
     EXPECT_FALSE(gate.shouldLookUp(cwd, claudePid));
