@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7964 -->
+<!-- ants-roadmap-id-high-water: ANTS=7965 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -82221,6 +82221,20 @@ in each bullet, not just the reporter's symptom.
   Kind: chore.
   Source: ants-projects-hub-website message 2907, 2026-12-05.
   Lanes: ci.
+
+- 📋 [ANTS-7965] **The local gate builds with the distro package flags (-O2, -flto, _FORTIFY_SOURCE=3), so a failure only those flags show is caught before a release.**
+  0.7.117's OBS staging build failed on all four distros while every local
+  and GitHub run was green: IndieReviewNearMiss.Inv4 (GCC 16 -flto passed
+  proximityGroups minLanes 1 for 2; worked around with [[gnu::noipa]],
+  e96cb5c8b) and ClaudeSessionFreshness.LookupGateWaitsForAFolderChange
+  (coarse change-time clock; 0f06e9097). Each OBS round costs ~45 min.
+  Want: a ci-parity leg that builds the test bundles with the openSUSE
+  %optflags and LTO, at least before a release. Also owed, the user's
+  call: report the GCC 16 miscompile upstream with a reduced case
+  (nothing leaves the machine without the user).
+  **Layman:** Two tests broke only in the distro package builds, and that was found at release time instead of before the push.
+  Kind: fix.
+  Source: 0.7.117 release, OBS staging failure 2026-12-17.
 
 ### 🔌 Ants-MCP feedback from CC sessions — 2026-08-14 triage
 
