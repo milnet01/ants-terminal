@@ -143598,6 +143598,11 @@ contributors don't duplicate research.
   ~/.claude/plugins/cache/ants-workflow/ (left behind, about 2 MB). Cost
   warning text: claude plugin details ants-workflow@ants-workflow.
   Publishing waits for Ants' test, a licence and the user's OK.
+  Ants' test 2026-12-17: install, details, uninstall work in a throwaway home
+  (6 skills, ~557 tokens always-on). Scrub not done: 8 files carry machine
+  paths, 42 name other projects, docs/ holds 25 trial-run records; sent to
+  claude-config. Ants' install switch waits on the user's choice of where
+  other users get the pack (bundled with Ants or a published marketplace).
   **Layman:** People who use Ants Terminal could choose to install the same way of working with Claude Code that this machine uses, with a clear warning about token costs.
   Kind: package.
   Source: user-question-2026-09-29.
