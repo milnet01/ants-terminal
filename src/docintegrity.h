@@ -88,6 +88,11 @@ struct Options {
     int    maxDocsPerRun     = 2000;  // total in-scope docs ceiling; mirrors
                                       // docsindex.h kMaxIndexDocs. Docs beyond
                                       // the cap are skipped, not read.
+    // ANTS-7810 — also check an anchor in a link to an existing Markdown file
+    // outside relDocs. That file is read for its headings only, once a run,
+    // and each such read counts against maxDocsPerRun. Off by default, so a
+    // caller handing in one document never opens the ones it links to.
+    bool resolveOutOfScopeAnchors = false;
     // ANTS-5294 — project-relative path → the text to check instead of the
     // file on disk (doc_lint's staged:true hands it the git index copy). A
     // document present here is never opened. doc_integrity's own verb never

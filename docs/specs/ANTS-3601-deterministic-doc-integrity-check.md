@@ -175,6 +175,12 @@ contains `#`:
   run isn't checking), its **file existence** is still verified (BrokenLink if
   gone) but its **anchor is not** — no doc outside the enumerated set is opened.
 
+**Unless `Options::resolveOutOfScopeAnchors` is set** (ANTS-7810), as the
+verb (§ 2.6) sets it. Then an existing `.md` or `.markdown` target outside
+`relDocs` is read once a run for its heading slugs, and its anchor is checked.
+Each such read counts against `maxDocsPerRun`, so the bound below still holds.
+The parenthetical consequence below describes a caller without the option.
+
 This bounds every doc read to the ≤ `maxDocsPerRun` enumerated set (§ 5): a
 lane that hands `check` a single doc linking to hundreds of others never opens
 those others' bodies. Each in-scope doc's slug set is computed once and memoised
@@ -259,6 +265,9 @@ validation under root, ETag-304, refusal codes.
   wiring).
 - **Params:** `caller_cwd` (required); optional `path` (a single doc or a
   dir, project-relative, default `docs/`); optional `kinds` filter; optional
+  `exclude` (path globs, `*` crossing `/`, left out of the walk and counted in
+  the reply's `excluded`; a malformed value refuses `bad_args`, ANTS-7810);
+  optional
   `etag_match` (ETag-304 short-circuit, per the MCP-tools contract). The
   `kinds` filter accepts a list of the snake_case kind strings below
   (`["dead_anchor","toc_gap"]`); omitted → all kinds.
@@ -415,7 +424,14 @@ the one-doc lane. That is the intended bound, not a gap: the whole-`docs/` verb
   `[b](gone.md#x)` (missing) → `gone.md` is the only `BrokenLink`, no
   `DeadAnchor`, and `out.md`'s body is never opened (assert via a read-counter
   or by putting a would-be-dead `#foo` anchor mismatch in `out.md` that is not
-  flagged).
+  flagged). **Amended by ANTS-7810:** the above holds with
+  `resolveOutOfScopeAnchors` off, the engine default. With it on, an existing
+  `.md` target outside `relDocs` is read for its headings and a dead anchor
+  into it is `DeadAnchor`. Those reads count against `maxDocsPerRun`, and a
+  non-Markdown target is never read. *Test:*
+  `DocIntegrity.Ants7810OutOfScopeAnchorChecked`; the verb sets the option and
+  takes `exclude`, *Test:*
+  `DocLintVerb.Ants7810DocIntegrityOutOfScopeAnchorAndExclude`.
 - **INV-18** — When the `kinds` filter narrows the response, both `findings[]`
   **and** `counts{}` reflect only the requested kinds (a filtered `counts` is
   not the unfiltered total). *Test:* a fixture producing every kind, called
@@ -557,7 +573,9 @@ engine/verb absent) before the implementation is restored.
   so a pathological `docs/` cannot grow the working set without bound.
   Cross-doc anchor targets are only ever the in-scope docs themselves
   (out-of-scope targets are never opened — § 2.3, INV-17), so they add no reads
-  beyond the enumerated set; their slug sets are memoised for the run then
+  beyond the enumerated set. With `resolveOutOfScopeAnchors`, an out-of-scope
+  Markdown target is read for its slugs only, and that read shares the
+  `maxDocsPerRun` cap; their slug sets are memoised for the run then
   freed. **No persistent cache** — recomputed per call, so no eviction policy
   needed; worst case is O(total headings + links) across ≤ `maxDocsPerRun`
   docs, transient. For the project's own `docs/` (a few hundred `.md` files — 265 as

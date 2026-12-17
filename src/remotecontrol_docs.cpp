@@ -156,6 +156,23 @@ static std::optional<QString> docVerbRead(const QString &rootCanonical,
 // PathValidation; an optional `kinds` filter narrows findings + counts; the
 // ETag-304 short-circuit is applied centrally (isEtagSupportedTool). Findings
 // come from DocIntegrity::check (docintegrity.cpp). See docs/specs/ANTS-3601-deterministic-doc-integrity-check.md.
+// ANTS-7298, ANTS-7810 — `exclude`: path globs (`*` crosses `/`) a doc
+// verb's walk leaves out. Malformed, it refuses: ignored, the run would be
+// unfiltered and still read as an answer. Fills only excludedPathGlobs.
+static std::optional<QJsonDocument> docExcludeArg(const QJsonObject &req, const QString &verb,
+                                                  DocDedup::Options *exclude) {
+    const QJsonValue arg = req.value(QStringLiteral("exclude"));
+    if (arg.isUndefined()) return std::nullopt;
+    bool good = arg.isArray();
+    for (const QJsonValue &v : arg.toArray()) {
+        good = good && v.isString() && !v.toString().trimmed().isEmpty();
+        exclude->excludedPathGlobs << v.toString().trimmed();
+    }
+    if (good) return std::nullopt;
+    return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
+        QStringLiteral("%1: exclude must be an array of non-blank path globs").arg(verb)));
+}
+
 QJsonDocument RemoteControl::cmdDocIntegrity(const QJsonObject &req) {
     // ANTS-3719 — `~global` / `~claude-config` routes to ~/.claude, the same
     // sentinel workspace_search and file_outline already take (ANTS-1390).
@@ -196,6 +213,9 @@ QJsonDocument RemoteControl::cmdDocIntegrity(const QJsonObject &req) {
             return QJsonDocument(docPathNotFound(QStringLiteral("doc_integrity"), p));
     }
 
+    DocDedup::Options exclude;  // only its excludedPathGlobs is read
+    if (auto r = docExcludeArg(req, QStringLiteral("doc_integrity"), &exclude)) return *r;
+
     const QString docsDir = docsDirOf(rootCanonical);
     bool walkCut = false;
     QStringList relDocs = docVerbWalk(
@@ -203,8 +223,11 @@ QJsonDocument RemoteControl::cmdDocIntegrity(const QJsonObject &req) {
             ? docIntegrityEnumerate(rootCanonical, rawPath, docsDir, &walkCut)
             : docIntegrityEnumerateMany(rootCanonical, rawPaths, docsDir,
                                         &walkCut));
+    const qsizetype walked = relDocs.size();
+    relDocs.removeIf([&](const QString &rel) { return DocDedup::isExcludedPath(rel, exclude); });
 
     DocIntegrity::Options opts;
+    opts.resolveOutOfScopeAnchors = true;   // ANTS-7810
 
     QStringList checked;
     DocIntegrity::Suppressed suppressed;   // ANTS-4641 / ANTS-4642
@@ -234,6 +257,8 @@ QJsonDocument RemoteControl::cmdDocIntegrity(const QJsonObject &req) {
     out[QStringLiteral("docs_digest")] = docSetDigest(rootCanonical, checked);
     // ANTS-5623 — a cut walk may have missed a document; say so.
     if (walkCut) out[QStringLiteral("walk_truncated")] = true;
+    if (req.contains(QStringLiteral("exclude")))
+        out[QStringLiteral("excluded")] = int(walked - relDocs.size());
     return QJsonDocument(out);
 }
 
@@ -2363,17 +2388,7 @@ QJsonDocument RemoteControl::cmdDocLint(const QJsonObject &req) {
         return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
             QStringLiteral("doc_lint: max_doc_bytes takes 1 to %1").arg(kMaxDocBytesCeiling)));
     DocDedup::Options exclude;  // only its excludedPathGlobs is read
-    const QJsonValue excludeArg = req.value(QStringLiteral("exclude"));
-    if (!excludeArg.isUndefined()) {
-        bool good = excludeArg.isArray();
-        for (const QJsonValue &v : excludeArg.toArray()) {
-            good = good && v.isString() && !v.toString().trimmed().isEmpty();
-            exclude.excludedPathGlobs << v.toString().trimmed();
-        }
-        if (!good)
-            return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
-                QStringLiteral("doc_lint: exclude must be an array of non-blank path globs")));
-    }
+    if (auto r = docExcludeArg(req, QStringLiteral("doc_lint"), &exclude)) return *r;
 
     const QString docsDir  = docsDirOf(rootCanonical);
     const QString specsDir = ProjectSettings::specsDirOf(rootCanonical);
@@ -2439,7 +2454,7 @@ QJsonDocument RemoteControl::cmdDocLint(const QJsonObject &req) {
                                            maxFindings, wantFix, dryRun);
     // ANTS-5623 — a cut walk may have missed a document; say so.
     if (walkCut) out[QStringLiteral("walk_truncated")] = true;
-    if (!excludeArg.isUndefined())
+    if (req.contains(QStringLiteral("exclude")))
         out[QStringLiteral("excluded")] = int(walked - relDocs.size());
     return QJsonDocument(out);
 }

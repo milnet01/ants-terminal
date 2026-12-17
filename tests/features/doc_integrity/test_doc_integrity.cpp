@@ -478,6 +478,41 @@ TEST(DocIntegrity, CrossDocReadBound) {
     EXPECT_EQ(countKind(fs2, Kind::DeadAnchor), 1);
 }
 
+// ANTS-7810 — with resolveOutOfScopeAnchors, an existing Markdown target
+// outside relDocs is read for its headings, so a dead anchor into it is
+// reported. Its read counts against maxDocsPerRun, and a non-Markdown target
+// is never read.
+TEST(DocIntegrity, Ants7810OutOfScopeAnchorChecked) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = canon(tmp);
+    ASSERT_TRUE(writeFile(root + "/docs/out.md", "# Something Else\n"));
+    ASSERT_TRUE(writeFile(root + "/docs/out2.md", "# Other\n"));
+    ASSERT_TRUE(writeFile(root + "/docs/notes.txt", "plain\n"));
+    ASSERT_TRUE(writeFile(root + "/docs/a.md",
+                          "# H\n"
+                          "[c](notes.txt#x)\n"             // not Markdown, never read
+                          "[a](out.md#foo)\n"              // dead
+                          "[b](out.md#something-else)\n"   // resolves
+                          "[d](out2.md#bar)\n"));          // dead
+    DocIntegrity::Options opts;
+    opts.resolveOutOfScopeAnchors = true;
+    const auto fs = DocIntegrity::check(root, {"docs/a.md"}, opts);
+    EXPECT_EQ(countKind(fs, Kind::DeadAnchor), 2);
+    EXPECT_TRUE(hasMention(fs, Kind::DeadAnchor, "out.md"));
+    EXPECT_TRUE(hasMention(fs, Kind::DeadAnchor, "out2.md"));
+
+    // a.md plus one read fill a cap of 2: out.md is read, out2.md is not, and
+    // notes.txt, never read, takes none of the budget.
+    opts.maxDocsPerRun = 2;
+    const auto capped = DocIntegrity::check(root, {"docs/a.md"}, opts);
+    EXPECT_EQ(countKind(capped, Kind::DeadAnchor), 1);
+    EXPECT_TRUE(hasMention(capped, Kind::DeadAnchor, "out.md"));
+
+    opts.maxDocsPerRun = 1;   // a.md fills the cap, so nothing else is read
+    EXPECT_EQ(countKind(DocIntegrity::check(root, {"docs/a.md"}, opts), Kind::DeadAnchor), 0);
+}
+
 // Per-doc caps — headings/links capped, bytes past maxDocBytes unread.
 TEST(DocIntegrity, PerDocCaps) {
     QTemporaryDir tmp;

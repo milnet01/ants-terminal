@@ -172,7 +172,8 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                 docInt["detail"] = QStringLiteral(
                     "Deterministic markdown doc-integrity check (no LLM). Reports "
                     "these kinds: dead_anchor (a [t](#slug) / [t](other.md#slug) "
-                    "naming no real heading), broken_link (a [t](relpath) whose "
+                    "naming no real heading; other.md is read for its headings "
+                    "even when the run does not check it, ANTS-7810), broken_link (a [t](relpath) whose "
                     "target file is missing), toc_gap (a hand-maintained Table of "
                     "Contents that omits an H2 section or lists a duplicate), and "
                     "heading_sequence (ANTS-3700 — a numbered heading like "
@@ -289,6 +290,12 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["path"]       = pathProp;
                     props["paths"]      = pathsProp;   // ANTS-4106
                     props["kinds"]      = kindsProp;
+                    // ANTS-7810 — leave archived or vendored docs out.
+                    QJsonObject diExclude; diExclude["type"] = "array";
+                        diExclude["items"] = QJsonObject{{"type", "string"}};
+                        diExclude["description"] = QStringLiteral(
+                            "Path globs (* crosses /) the walk leaves out, such as docs/archive/*; the reply counts them in excluded.");
+                    props["exclude"]    = diExclude;
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     props["etag_match"] = makeEtagMatchProp();   // ANTS-1499
                     // ANTS-4858 — parity with the sibling read verbs. Three

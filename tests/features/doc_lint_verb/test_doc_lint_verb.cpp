@@ -453,6 +453,50 @@ TEST(DocLintVerb, Ants7183AllowlistedNameIsNoUnresolvedSymbol) {
     EXPECT_EQ(unresolved("b.sock"), 0) << "an allowlisted name was still reported";
 }
 
+// ANTS-7810 — the doc_integrity verb checks an anchor in a link to a file it
+// was not asked to check, and `exclude` leaves path globs out of the walk.
+TEST(DocLintVerb, Ants7810DocIntegrityOutOfScopeAnchorAndExclude) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString proj = tmp.filePath(QStringLiteral("p7810"));
+    ASSERT_TRUE(QDir().mkpath(proj + QStringLiteral("/docs/archive")));
+    const auto put = [&](const QString &rel, const QByteArray &text) {
+        QFile f(proj + QLatin1Char('/') + rel);
+        return f.open(QIODevice::WriteOnly) && f.write(text) == text.size();
+    };
+    ASSERT_TRUE(put(QStringLiteral("CLAUDE.md"), "# Rules\n"));
+    ASSERT_TRUE(put(QStringLiteral("docs/a.md"), "# A\n\nSee [rules](../CLAUDE.md#key-rules).\n"));
+    ASSERT_TRUE(put(QStringLiteral("docs/archive/old.md"), "# Old\n\n[x](#gone)\n"));
+    const QString root = QFileInfo(proj).canonicalFilePath();
+    ants_test::McpdSession s(root, tmp.filePath(QStringLiteral("d.sock")));
+    ASSERT_TRUE(s.started());
+    const auto run = [&](const QJsonObject &extra) {
+        QJsonObject args{{"caller_cwd", root}, {"paths", QJsonArray{QStringLiteral("docs")}}};
+        for (auto it = extra.begin(); it != extra.end(); ++it) args[it.key()] = it.value();
+        return s.call(QStringLiteral("doc_integrity"), args);
+    };
+    const auto deadIn = [](const QJsonObject &r, const QString &file) {
+        int n = 0;
+        for (const QJsonValue &f : r.value(QStringLiteral("findings")).toArray())
+            if (f.toObject().value(QStringLiteral("kind")).toString() == QStringLiteral("dead_anchor") &&
+                f.toObject().value(QStringLiteral("file")).toString() == file)
+                ++n;
+        return n;
+    };
+    const QJsonObject all = run({});
+    EXPECT_EQ(deadIn(all, QStringLiteral("docs/a.md")), 1) << "CLAUDE.md#key-rules was not checked";
+    EXPECT_EQ(deadIn(all, QStringLiteral("docs/archive/old.md")), 1) << "setup: archive is walked";
+
+    const QJsonObject ex = run({{"exclude", QJsonArray{QStringLiteral("docs/archive/*")}}});
+    EXPECT_EQ(deadIn(ex, QStringLiteral("docs/archive/old.md")), 0) << "exclude was ignored";
+    EXPECT_FALSE(ex.value(QStringLiteral("checked_docs")).toArray()
+                     .contains(QStringLiteral("docs/archive/old.md")));
+    EXPECT_EQ(ex.value(QStringLiteral("excluded")).toInt(-1), 1);
+
+    const QJsonObject bad = run({{"exclude", QStringLiteral("docs/archive")}});
+    EXPECT_EQ(bad.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
+}
+
 // ANTS-5506 INV-28 — the verb layer forwards the LIVE tools/list schema. An
 // ants-mcpd session that has served tools/list before calling doc_lint sees
 // two verb_arg_unknown findings over three doc_lint call spans: a typo'd

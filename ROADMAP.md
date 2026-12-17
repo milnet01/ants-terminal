@@ -95154,10 +95154,20 @@ measured Ants adding about 5,250 tokens to every request.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03; finbreak session message 2026-12-03.
   Lanes: mcp.
 
-- 📋 [ANTS-7810] **doc_integrity checks anchors in links to other files, and takes an exclude list.**
+- ✅ [ANTS-7810] **doc_integrity checks anchors in links to other files, and takes an exclude list.**
   Vestige: 0 dead anchors reported while CONTRIBUTING.md links
   CLAUDE.md#key-rules, which does not exist. paths:["docs"] walked
   docs/archive with no way to exclude it.
+  doc_integrity now reads an existing Markdown link target outside the
+  checked set for its headings (once a run, inside the project, sharing
+  the maxDocsPerRun cap), so CLAUDE.md#key-rules-style dead anchors are
+  reported; the engine keeps the old bound by default
+  (Options::resolveOutOfScopeAnchors, set only by the verb).
+  doc_integrity takes exclude (path globs) through the parser doc_lint
+  now shares, and counts excluded. ANTS-3601 § 2.3, § 2.6, INV-17 and §
+  5 amended. Tests DocIntegrity.Ants7810OutOfScopeAnchorChecked and
+  DocLintVerb.Ants7810DocIntegrityOutOfScopeAnchorAndExclude red then
+  green.
   **Layman:** The document checker should catch a link to a missing heading in another file, and skip folders you name.
   Kind: fix.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.

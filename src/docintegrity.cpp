@@ -17,6 +17,7 @@
 #include <QVector>
 
 #include <algorithm>
+#include <optional>
 
 namespace DocIntegrity {
 
@@ -962,6 +963,46 @@ QList<Finding> check(const QString &rootCanonical, const QStringList &relDocs,
         if (checkedDocs) checkedDocs->append(rel);
     }
 
+    // ANTS-7810 — slugs of an existing Markdown target outside the in-scope
+    // set, read once a run when opts.resolveOutOfScopeAnchors allows it.
+    // nullptr: not checked (option off, not Markdown, over budget or
+    // unreadable). Each read counts against maxDocsPerRun with the in-scope
+    // docs, so total reads stay within the cap (INV-17).
+    QHash<QString, std::optional<QSet<QString>>> outOfScope;
+    int outOfScopeReads = 0;
+    const auto targetSlugs = [&](const QString &relTarget,
+                                 const QString &absPath) -> const QSet<QString> * {
+        if (inScope.contains(relTarget)) return &byRel[relTarget].slugs;
+        if (!opts.resolveOutOfScopeAnchors) return nullptr;
+        auto it = outOfScope.find(relTarget);
+        if (it == outOfScope.end()) {
+            std::optional<QSet<QString>> slugs;
+            const QString suffix = QFileInfo(absPath).suffix().toLower();
+            const bool markdown = suffix == QLatin1String("md") || suffix == QLatin1String("markdown");
+            // A symlink may point outside the project; only a target that
+            // resolves inside it is read.
+            const QString canon = QFileInfo(absPath).canonicalFilePath();
+            if (markdown && canon.startsWith(rootCanonical + QLatin1Char('/')) &&
+                order.size() + outOfScopeReads < opts.maxDocsPerRun &&
+                QFileInfo(canon).size() <= opts.maxDocBytes) {
+                ++outOfScopeReads;
+                QFile f(canon);
+                if (f.open(QIODevice::ReadOnly)) {
+                    QStringList lines = QString::fromUtf8(f.readAll()).split('\n');
+                    for (QString &l : lines)
+                        if (l.endsWith(QLatin1Char('\r'))) l.chop(1);
+                    QSet<QString> s;
+                    for (const Heading &h : extractHeadings(lines, MarkdownScan::fenceMask(lines),
+                                                            opts.maxHeadingsPerDoc))
+                        s.insert(h.slug);
+                    slugs = std::move(s);
+                }
+            }
+            it = outOfScope.insert(relTarget, std::move(slugs));
+        }
+        return it->has_value() ? &it->value() : nullptr;
+    };
+
     // ---- Phase B — run every check over each parsed doc ---------------------
     QList<Finding> findings;
     for (const QString &rel : order) {
@@ -1000,11 +1041,11 @@ QList<Finding> check(const QString &rootCanonical, const QStringList &relDocs,
                                      .arg(filePart)});
                 continue;  // missing file — no anchor check
             }
-            // File exists — cross-doc anchor only checked if the target is in scope.
+            // File exists — its anchor is checked where its slugs are known.
             if (!anchor.isEmpty()) {
                 const QString relTarget = rootDir.relativeFilePath(r.absPath);
-                if (inScope.contains(relTarget) &&
-                    !byRel.value(relTarget).slugs.contains(anchor)) {
+                const QSet<QString> *slugs = targetSlugs(relTarget, r.absPath);
+                if (slugs && !slugs->contains(anchor)) {
                     findings.append({Kind::DeadAnchor, rel, link.line,
                                      QStringLiteral("anchor #%1 resolves to no "
                                                     "heading in %2").arg(anchor, relTarget)});

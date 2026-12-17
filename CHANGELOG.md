@@ -671,6 +671,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **doc_integrity reports a link to a missing heading in another file even when that file is not being checked, and takes an exclude list of folders to skip.** (ANTS-7810)
+
 - **roadmap_query mode:"ledger" finishes a long commit range on a slow disk, and refuses a range git does not recognise.** (ANTS-7808)
 
 - **dependency_inventory lists a project's minimum CMake version as a floor, not as a runtime it runs on.** (ANTS-7807)
