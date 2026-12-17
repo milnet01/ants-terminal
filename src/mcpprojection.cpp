@@ -180,6 +180,10 @@ const DispatchProjection kDispatchProjection[] = {
     // exactly the shape ANTS-4673 folded away — a caller who did not ask must
     // keep them.
     { "doc_integrity",          false },
+    // ANTS-7819 — doc_citations, doc_integrity's sibling, for the same parity
+    // and with the same answer: membership only, as its zeroed counts are
+    // answers.
+    { "doc_citations",          false },
 };
 
 const DispatchProjection *lookupDispatchProjection(const QString &toolName) {

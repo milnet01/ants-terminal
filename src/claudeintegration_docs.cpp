@@ -1133,6 +1133,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["caller_cwd"]      = makeCallerCwdReadProp();
                     props["etag_match"]      = makeEtagMatchProp();   // ANTS-1499
                     props["encoding"]        = makeEncodingProp();    // ANTS-2090
+                    props["compact"]         = makeCompactProp();     // ANTS-7819
                     schema["properties"] = props;
                     docCit["inputSchema"] = schema;
                 }

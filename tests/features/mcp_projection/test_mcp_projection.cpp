@@ -277,7 +277,8 @@ constexpr const char *kCompactArgTools[] = {
     // kNoDefaultCompactTools.
     "spec_lint",
     "feedback_query",
-    "doc_integrity"};
+    "doc_integrity",
+    "doc_citations"};
 
 // ANTS-4524 — the verbs on the list above that are NOT compacted by default.
 // The table's whole purpose is that this set can differ from that one, so a
@@ -287,8 +288,11 @@ constexpr const char *kCompactArgTools[] = {
 // is parity rather than a defect. Membership only: its zeroed counts and
 // heading_sequence_suppressed are the shape ANTS-4673 folded away from a
 // caller who never asked.
+// ANTS-7819 — doc_citations joins doc_integrity, its sibling, for parity: a
+// caller passing compact to the family's citation reader was refused by a
+// client that checks the schema.
 constexpr const char *kNoDefaultCompactTools[] = {"spec_lint", "feedback_query",
-                                                  "doc_integrity"};
+                                                  "doc_integrity", "doc_citations"};
 
 // INV-8 — `fields=` is UNIVERSAL: no allowlist, no predicate, and the verbs
 // that were once outside the list are the proof. Behavioural half — the pure

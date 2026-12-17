@@ -509,15 +509,14 @@ forbids. The two `next_offset`-absent rows each carry their own evidence field,
 which is why those fields are always emitted. A caller treating `truncated:true`
 as one condition mis-handles two of the three.
 
-**`fields=` and `raw:true` are not adopted; `encoding:"tabular"` is.** Staying
-out of the COMPACTION table — which `doc_integrity` also stays out of —
-is *required* here, not merely economical: that helper is what gates the
-dispatcher's `compact` pass, which `mcp::terseDefault()` turns on by default and
-which drops every `false` value outside its protected set
-(`ok`/`code`/`error`/`etag`/`found`/`unchanged`). Enrolling this verb would
-therefore delete `anchor_found:false` and `truncated:false`, the two fields the
-emission rules above require present when false. `only` + `offset` cover the
-narrowing instead. Raw mode's verbatim-bytes frame (`mcp::isRawEligible`) is the
+**`raw:true` is not adopted; `encoding:"tabular"` is; `fields=` applies as on
+every verb (ANTS-4524).** `compact` is declared, as on `doc_integrity`, but
+is never on by default *(amendment, 2026-12-17 — ANTS-7819)*. The dispatcher's `compact` pass drops every
+`false` value outside its protected set
+(`ok`/`code`/`error`/`etag`/`found`/`unchanged`), so a default pass would
+delete `anchor_found:false` and `truncated:false`, the two fields the
+emission rules above require present when false. A caller passing
+`compact:true` asks for that. `only` + `offset` cover the narrowing instead. Raw mode's verbatim-bytes frame (`mcp::isRawEligible`) is the
 wrong shape for a structured envelope in which file text is one field among
 many. **`encoding:"tabular"` (ANTS-2090) is adopted** — declared with the shared
 `makeEncodingProp()`, so `additionalProperties:false` admits it (INV-22).
@@ -1286,8 +1285,9 @@ table says what — the argument lives there, not here.
   explicit `required[]` naming `caller_cwd` and `path`, and exactly these
   declared properties — `caller_cwd`, `path`, `only`, `offset`,
   `max_range_lines`, `max_bytes`, `max_doc_lines`, `quotes`,
-  `quote_min_chars`, `paths`, plus `etag_match` and
-  `encoding` from `makeEtagMatchProp()` / `makeEncodingProp()` — each with a
+  `quote_min_chars`, `paths`, plus `etag_match`,
+  `encoding` and `compact` *(amendment, 2026-12-17 — ANTS-7819)* from `makeEtagMatchProp()` /
+  `makeEncodingProp()` / `makeCompactProp()` — each with a
   one-line description. The optional request args are load-bearing here,
   not decorative: under `additionalProperties:false` an undeclared one is
   client-rejected, so omitting them would leave INV-21's whole clamp path

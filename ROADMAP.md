@@ -95259,10 +95259,15 @@ measured Ants adding about 5,250 tokens to every request.
   Source: finbreak session message 2026-12-03.
   Lanes: mcp.
 
-- 📋 [ANTS-7819] **doc_citations accepts compact, and spec_lint with since reads only the specs it names.**
+- ✅ [ANTS-7819] **doc_citations accepts compact, and spec_lint with since reads only the specs it names.**
   finbreak: doc_citations rejects compact while sibling verbs accept it;
   spec_lint with since still walks the whole specs directory. Related:
   ANTS-7359.
+  doc_citations declares compact (membership only). The spec_lint since
+  half is by design: ANTS-7071 counts cover the whole scan, so the walk
+  reads every spec; measured 2026-12-17 the full walk is 155 ms over
+  finbreak's 72 specs and 345 ms over 291 here, and a since run's extra
+  time is its git diff.
   **Layman:** Two document tools should accept the same options as their siblings and skip work they were told to skip.
   Kind: fix.
   Source: finbreak session message 2026-12-03.

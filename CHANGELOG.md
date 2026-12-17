@@ -673,6 +673,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **doc_citations declares compact like its sibling verbs, so a client that checks the schema accepts it; it is still never compacted unless asked.** (ANTS-7819)
+
 - **MCP fields: a field the caller names survives compaction even when empty, a name that keys a list's rows gets a fields_hint naming the list, and doc_lint always returns skipped and check_errors, empty when there are none.** (ANTS-7816)
 
 - **test_audit_partition reports chunks_closed_by_bytes, the chunks its byte budget closed before chunk_size filled them, and always returns additional_frameworks and next_offset, so a fields list naming them matches.** (ANTS-7814)

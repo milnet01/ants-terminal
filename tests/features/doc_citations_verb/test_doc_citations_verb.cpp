@@ -244,14 +244,15 @@ TEST(DocCitationsVerb, Inv22DescriptorShape) {
     // which would leave INV-21's whole clamp path unreachable — and the exact
     // count is what catches a property added to the handler but not here.
     // 9 → 11 by ANTS-4386, which added the opt-in quotation check
-    // (`quotes` + `quote_min_chars`); 11 → 12 by ANTS-5296 (`paths`).
+    // (`quotes` + `quote_min_chars`); 11 → 12 by ANTS-5296 (`paths`);
+    // 12 → 13 by ANTS-7819 (`compact`).
     for (const char *p : {"caller_cwd", "path", "only", "offset", "max_range_lines",
                           "max_bytes", "max_doc_lines", "etag_match", "encoding",
-                          "quotes", "quote_min_chars", "paths"})
+                          "quotes", "quote_min_chars", "paths", "compact"})
         expect(region.contains(QStringLiteral("props[\"%1\"]").arg(QLatin1String(p))),
                "INV-22: property declared", QLatin1String(p));
-    expect(ants_test::countOccurrences(region.toStdString(), "props[\"") == 12,
-           "INV-22: exactly twelve properties, no more");
+    expect(ants_test::countOccurrences(region.toStdString(), "props[\"") == 13,
+           "INV-22: exactly thirteen properties, no more");
     expect(region.contains(QStringLiteral("makeEtagMatchProp()"))
                && region.contains(QStringLiteral("makeEncodingProp()")),
            "INV-22: the shared etag_match / encoding makers are used");

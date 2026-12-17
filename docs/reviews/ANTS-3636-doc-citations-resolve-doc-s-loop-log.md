@@ -311,3 +311,4 @@ that hold each part now: `mcptoolregistry.cpp` registers the verb, the
 `remotecontrol_docs.cpp`. No behaviour changed.
 
 <!-- doc-examples: end -->
+- **impl (2026-12-17)** — ANTS-7819 amendment: `compact` is declared (membership only, never on by default), so a client checking the schema admits it; INV-22 lists it. Tests McpCompact.Ants4657EveryCompactArgToolDeclaresIt and Ants2091DispatchAndSchemaWiring, seen red then green with doc_citations on their lists; DocCitationsVerb.Inv22DescriptorShape updated to the new property.
