@@ -2001,6 +2001,14 @@ if(ANTS_TESTS)
         SKIP_RETURN_CODE 77
         TIMEOUT 60)
 
+    # ANTS-7310 — B survives a bash prompt theme; zsh's D keeps the exit code.
+    add_test(NAME osc133_prompt_rebuild
+             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/features/osc133_prompt_rebuild/test_osc133_prompt_rebuild.sh")
+    set_tests_properties(osc133_prompt_rebuild PROPERTIES
+        LABELS "features;fast"
+        SKIP_RETURN_CODE 77
+        TIMEOUT 60)
+
     # ANTS-6441 INV-4/INV-5 — the hooks sign with the key file's key and no
     # child process inherits a key variable.
     add_test(NAME osc133_key_file_hooks

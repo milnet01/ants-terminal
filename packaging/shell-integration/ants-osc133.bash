@@ -175,15 +175,27 @@ case "${PROMPT_COMMAND:-}" in
     *__ants_osc133_precmd*) ;;
     *) PROMPT_COMMAND="__ants_osc133_precmd${PROMPT_COMMAND:+; $PROMPT_COMMAND}" ;;
 esac
+# ANTS-7310 — a prompt theme that rebuilds PS1 from PROMPT_COMMAND on every
+# prompt (starship does) drops PS1's B, so __ants_osc133_keep_b (below) runs
+# last and puts it back. A newline joins it, since a value ending in ; or &
+# would make "; " a syntax error.
+case "${PROMPT_COMMAND:-}" in
+    *__ants_osc133_keep_b*) ;;
+    *) PROMPT_COMMAND="${PROMPT_COMMAND}"$'\n'"__ants_osc133_keep_b" ;;
+esac
 
 # Inject B (end-of-prompt) before the cursor and C (start-of-output) right
 # after Enter is read. PS1 holds B; PS0 (bash 4.4+) holds C.
 __ants_osc133_b='\[$(__ants_osc133_emit B)\]'
 __ants_osc133_c='$(__ants_osc133_emit C)'
-case "${PS1:-}" in
-    *__ants_osc133_emit*) ;;
-    *) PS1="${PS1:-}${__ants_osc133_b}" ;;
-esac
+# Bash restores the user's $? after PROMPT_COMMAND, so this need not keep it.
+__ants_osc133_keep_b() {
+    case "${PS1:-}" in
+        *__ants_osc133_emit*) ;;
+        *) PS1="${PS1:-}${__ants_osc133_b}" ;;
+    esac
+}
+__ants_osc133_keep_b
 case "${PS0:-}" in
     *__ants_osc133_emit*) ;;
     *) PS0="${PS0:-}${__ants_osc133_c}" ;;

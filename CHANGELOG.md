@@ -669,6 +669,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Bash prompt themes that rebuild the prompt every time (such as starship) keep the command-block markers, so command timing and command text work with them.** (ANTS-7310)
+
 - **duplicate_blocks gives the same groups on every run; function_sizes re-checks that a file is inside the project when it outlines it; comment_claims and duplicate_blocks look paths and sites up by key instead of scanning lists.** (ANTS-7371)
 
 - **Under ants-mcpd, a refused write names the folder the Claude session started in, not a "focused tab"** (ANTS-7941)

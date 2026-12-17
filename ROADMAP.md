@@ -104963,7 +104963,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7310] **Settle two shell-integration questions: zsh precmd ordering and bash PS1 rebuilds.**
+- ✅ [ANTS-7310] **Settle two shell-integration questions: zsh precmd ordering and bash PS1 rebuilds.**
   Review type: Codebase.
   Area: packaging/shell-integration (zsh, bash); problem type: behaviour
   bug (unconfirmed).
@@ -104985,6 +104985,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   whether B is emitted.
   Considered review 2026-12-16 (user asked): moved to planned — both
   questions settle with a zsh and a bash test run.
+  Shipped 2026-12-17 (session 459). HB-15 (zsh): no defect; zsh gives
+  each precmd hook the real $?, locked by INV-2. HB-16 (bash): confirmed,
+  0 B markers under a PS1-rebuilding PROMPT_COMMAND; without B the grid
+  keeps no command start time and takes the prompt as command text.
+  Fix: __ants_osc133_keep_b runs last in PROMPT_COMMAND (newline-joined,
+  so a trailing ; stays legal) and re-appends B. Not covered: a theme
+  initialised after this file is sourced still runs after keep_b.
+  Test: tests/features/osc133_prompt_rebuild.
   **Layman:** Two possible glitches in how the shell tells the terminal about commands are unconfirmed: a wrong exit code in zsh and a missing marker with prompt themes in bash. Each needs checking before any fix.
   Kind: fix.
   Source: full-review-2026-12-03.
