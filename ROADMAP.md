@@ -95414,10 +95414,16 @@ measured Ants adding about 5,250 tokens to every request.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
   Lanes: mcp-server.
 
-- 📋 [ANTS-7832] **dependency_inventory with no lockfile points at an installed-package audit such as pip-audit.**
+- ✅ [ANTS-7832] **dependency_inventory with no lockfile points at an installed-package audit such as pip-audit.**
   A project with only pyproject.toml and undeclared imports reads 0
   files and gives no next step. Fix: point at pip-audit / an
   installed-package audit when no lockfile exists.
+  Shipped 2026-12-17. A reply with no rows hints audit_run for library
+  dependencies; a project tracking pyproject.toml / setup.py / Pipfile /
+  requirements*.txt (not vendored) and no Python lock file is pointed at
+  pip-audit. Live: UT_MonsterHunt gets both lines; Ants Terminal (helper .py
+  scripts only) gets none. Test:
+  McpDependencyInventory.Ants7832EmptyRunNamesTheNextStep (red first).
   **Layman:** The dependency checker finds nothing on a Python project without a lock file and does not say what to try instead.
   Kind: fix.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.

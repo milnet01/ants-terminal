@@ -475,6 +475,31 @@ QJsonObject run(const QString &root, const QStringList &trackedFiles) {
     out[QStringLiteral("counts")] = counts;
     out[QStringLiteral("files_read")] = inv.filesRead;
     out[QStringLiteral("skipped")] = QJsonArray();
+    // ANTS-7832 — name the next step where this verb cannot see the answer.
+    QStringList hint;
+    if (inv.rows.isEmpty())
+        hint << QStringLiteral(
+            "Found no CI pin, image or runtime version. Library dependencies "
+            "are not read here: audit_run's scanners read manifests and lock files.");
+    static const QStringList kPyLocks = {
+        QStringLiteral("poetry.lock"), QStringLiteral("uv.lock"),
+        QStringLiteral("Pipfile.lock"), QStringLiteral("pdm.lock"),
+    };
+    // A Python project declares itself; a helper script does not make one.
+    static const QRegularExpression pyManifest(QStringLiteral(
+        R"(^(?:pyproject\.toml|setup\.py|Pipfile|requirements[^/]*\.txt)$)"));
+    bool python = false, pyLock = false;
+    for (const QString &path : trackedFiles) {
+        if (isVendored(path)) continue;
+        const QString base = path.section(QLatin1Char('/'), -1);
+        python = python || pyManifest.match(base).hasMatch();
+        pyLock = pyLock || kPyLocks.contains(base);
+    }
+    if (python && !pyLock)
+        hint << QStringLiteral(
+            "No Python lock file is tracked, so no scanner can list library "
+            "versions: run pip-audit in the environment the project runs in.");
+    if (!hint.isEmpty()) out[QStringLiteral("hint")] = hint.join(QLatin1Char(' '));
     return out;
 }
 

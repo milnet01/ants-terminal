@@ -95,6 +95,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **dependency_inventory names the next step when it cannot see the answer: `audit_run` when it finds nothing, and `pip-audit` for a Python project with no lock file** (ANTS-7832)
+
 - **roadmap_query says why a page came back shorter than the `limit` asked for: `page_reason` names the byte cap and the next `offset`** (ANTS-7829)
 
 - **roadmap_query marks a clipped `query` echo with an ellipsis, so a long pattern's shortened echo is not read as what was matched** (ANTS-7827)

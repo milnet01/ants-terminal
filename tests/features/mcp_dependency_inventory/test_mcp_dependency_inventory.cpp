@@ -365,3 +365,31 @@ TEST(McpDependencyInventory, Ants7278WorkflowFilesAreCiWorkflowsFiles) {
     EXPECT_EQ(read, listed) << read.join(' ').toStdString();
     EXPECT_EQ(read, QStringList{QStringLiteral(".github/workflows/ci.yml")});
 }
+
+// ANTS-7832 — a Python project with no lock file read nothing that lists
+// its library versions, and said nothing more. The reply names an
+// installed-package audit then, and a run with no rows names audit_run.
+TEST(McpDependencyInventory, Ants7832EmptyRunNamesTheNextStep) {
+    Project py;
+    py.add("pyproject.toml", "[project]\nname = \"x\"\n");
+    py.add("analysis/core.py", "import numpy\n");
+    const QString pyHint = py.run().value("hint").toString();
+    EXPECT_TRUE(pyHint.contains(QStringLiteral("pip-audit"))) << pyHint.toStdString();
+
+    // A tracked lock file is something audit_run's scanners can read.
+    Project locked;
+    locked.add("pyproject.toml", "[project]\nname = \"x\"\n");
+    locked.add("uv.lock", "version = 1\n");
+    EXPECT_FALSE(locked.run().value("hint").toString().contains(QStringLiteral("pip-audit")));
+
+    // Not a Python project (a helper script does not make one), and nothing
+    // found: the general half only.
+    Project c;
+    c.add("src/main.c", "int main(void) { return 0; }\n");
+    c.add("tools/gen.py", "print(1)\n");
+    const QJsonObject env = c.run();
+    ASSERT_TRUE(env.value("rows").toArray().isEmpty()) << dump(env);
+    const QString other = env.value("hint").toString();
+    EXPECT_TRUE(other.contains(QStringLiteral("audit_run"))) << other.toStdString();
+    EXPECT_FALSE(other.contains(QStringLiteral("pip-audit"))) << other.toStdString();
+}
