@@ -213,17 +213,17 @@ TEST(McpdCall, SpilledReplyKeepsItsHandleAndNamesTheRightRows) {
     QTemporaryDir tmp, sock, cfg, data;
     ASSERT_TRUE(tmp.isValid() && sock.isValid() && cfg.isValid() && data.isValid());
     const QString proj = QFileInfo(tmp.path()).canonicalFilePath();
+    // 30 long matching lines, so a search reply is too big to send inline.
+    // ANTS-7822: a roadmap ids fetch now pages to fit, so it no longer spills.
+    QFile notes(proj + QStringLiteral("/notes.txt"));
+    ASSERT_TRUE(notes.open(QIODevice::WriteOnly));
+    const QByteArray filler(3000, 'x');
+    for (int i = 1; i <= 30; ++i)
+        notes.write("Spill " + QByteArray::number(i) + " " + filler + "\n");
+    notes.close();
     QFile f(proj + QStringLiteral("/ROADMAP.md"));
     ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-    QJsonArray ids;
-    const QByteArray filler(3000, 'x');
-    QByteArray roadmap = "# Roadmap\n\n## Work\n\n";
-    for (int i = 1; i <= 30; ++i) {
-        roadmap += "- 📋 [ANTS-" + QByteArray::number(i) + "] **Card " + QByteArray::number(i)
-                   + ".**\n  " + filler + "\n";
-        ids.append(QStringLiteral("ANTS-%1").arg(i));
-    }
-    f.write(roadmap);
+    f.write("# Roadmap\n\n## Work\n\n- 📋 [ANTS-1] **Card 1.**\n");
     f.close();
     ASSERT_TRUE(writeConfig(cfg.path(), QJsonObject{{"claude.mcp_offload_large_results", true}}));
 
@@ -232,9 +232,9 @@ TEST(McpdCall, SpilledReplyKeepsItsHandleAndNamesTheRightRows) {
                                 {QStringLiteral("XDG_DATA_HOME"), data.path()},
                                 {QStringLiteral("HOME"), cfg.path()}});
     ASSERT_TRUE(session.started());
-    const QJsonObject base{{"caller_cwd", proj}, {"ids", ids}, {"max_body_bytes", 4096}};
+    const QJsonObject base{{"caller_cwd", proj}, {"query", "Spill"}};
 
-    const QJsonObject spilled = session.call(QStringLiteral("roadmap_query"), base);
+    const QJsonObject spilled = session.call(QStringLiteral("workspace_search"), base);
     ASSERT_TRUE(spilled.value(QStringLiteral("offloaded")).toBool())
         << "the fixture must spill: " << QJsonDocument(spilled).toJson().toStdString();
     // The hint says where a row page lands, since that is not the source key.
@@ -243,7 +243,7 @@ TEST(McpdCall, SpilledReplyKeepsItsHandleAndNamesTheRightRows) {
 
     QJsonObject narrowed = base;
     narrowed[QStringLiteral("fields")] = QJsonArray{QStringLiteral("handle")};
-    const QJsonObject handleOnly = session.call(QStringLiteral("roadmap_query"), narrowed);
+    const QJsonObject handleOnly = session.call(QStringLiteral("workspace_search"), narrowed);
     EXPECT_FALSE(handleOnly.contains(QStringLiteral("hint")))
         << QJsonDocument(handleOnly).toJson().toStdString();
     const QJsonObject page = session.call(QStringLiteral("read_spill"), QJsonObject{
