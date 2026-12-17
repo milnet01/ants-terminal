@@ -95318,11 +95318,16 @@ measured Ants adding about 5,250 tokens to every request.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
   Lanes: mcp-server.
 
-- 📋 [ANTS-7826] **roadmap_query's rate_limited refusal says the budget is per project and shared, and suggests one ids or regex query.**
+- ✅ [ANTS-7826] **roadmap_query's rate_limited refusal says the budget is per project and shared, and suggests one ids or regex query.**
   13 parallel agents of one project hit rate_limited repeatedly;
   audit_falsepos_log likewise after 60 calls. Fix: say the budget is
   per project and shared; suggest one regex query or ids fetch; or a
   per-caller budget. Related: ANTS-5763 (workspace_search's cap).
+  Shipped 2026-12-17: the refusal text moved to ClaudeIntegration::rateLimitMessage
+  and names the per-tool, per-caller_cwd shared cap plus the regex / ids fold.
+  The per-caller budget the report offered as an alternative was not built:
+  the shared bucket is the point of ANTS-7306's SharedLookup tier.
+  Test: RateLimitTestFixture.Ants7826RefusalSaysTheBudgetIsShared (red first).
   **Layman:** When several helpers ask the roadmap tool at once they share one limit, and the refusal does not say so.
   Kind: fix.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.

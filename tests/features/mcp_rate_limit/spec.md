@@ -74,3 +74,7 @@ is full. See `docs/specs/ANTS-1356-mcp-per-tool-rate-limit.md` for the full desi
   minute: helpers sharing one `caller_cwd` share its bucket, and seven of
   them each keep the Cheap rate. The 481st call of a minute refuses, and
   the other Cheap verbs keep their cap of 60.
+- **The refusal says the cap is shared (ANTS-7826).** `rateLimitMessage`
+  says the cap is per tool and `caller_cwd`, shared by every session and
+  agent calling from that folder, and suggests one regex query or one
+  `ids:[...]` fetch; the dispatcher's refusal uses it.

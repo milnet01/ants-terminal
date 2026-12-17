@@ -63,7 +63,7 @@ When a tool is at cap, the dispatcher refuses with:
 {
   "ok": false,
   "code": "rate_limited",
-  "error": "<tool>: rate-limited (<n> calls in last 60 s, cap <cap>). retry_after_ms=<m>",
+  "error": "<tool>: rate-limited (<n> calls in last 60 s, cap <cap>). The cap is per tool and caller_cwd, shared by every session and agent calling from this folder: fold the calls into fewer, such as one regex query or one ids:[...] fetch. retry_after_ms=<m>",
   "retry_after_ms": <int>
 }
 ```
@@ -229,7 +229,7 @@ keep this spec's blast radius small.
 
 | Code | Meaning | Example |
 |---|---|---|
-| `rate_limited` | The caller exceeded the per-tool sliding-window cap. The envelope carries `retry_after_ms`. | `{ok:false, code:"rate_limited", error:"audit_run: rate-limited (10 calls in last 60 s, cap 10). retry_after_ms=4321", retry_after_ms:4321}` |
+| `rate_limited` | The caller exceeded the per-tool sliding-window cap. The envelope carries `retry_after_ms`. | `{ok:false, code:"rate_limited", error:"audit_run: rate-limited (10 calls in last 60 s, cap 10). The cap is per tool and caller_cwd, shared by every session and agent calling from this folder: … retry_after_ms=4321", retry_after_ms:4321}` |
 
 **Wrap behaviour.** The refusal envelope flows through the
 ANTS-1294 `wrapMcpData` step identically to a normal response, EXCEPT

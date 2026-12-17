@@ -95,6 +95,9 @@ for security-relevant changes.
 
 ### Changed
 
+- **A rate_limited refusal says the cap is shared by every session and agent calling from the same folder, and how to need fewer calls** (ANTS-7826)
+  It suggests one regex query or one `ids:[...]` fetch.
+
 - **roadmap_query: an ids fetch too large to send inline returns the items that fit whole and lists the rest in `remaining_ids`** (ANTS-7822)
   Each item's text arrives complete, newest notes included; pass
   `remaining_ids` as `ids` to fetch the rest. `page_reason` names the limit.

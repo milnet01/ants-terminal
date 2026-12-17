@@ -513,6 +513,9 @@ public:
     struct RateLimitTier { int capPerWindow; qint64 windowMs; };
     static RateLimitClass rateLimitClassFor(const QString &toolName);
     static RateLimitTier  rateLimitTierFor(RateLimitClass cls);
+    // ANTS-7826 — the rate_limited refusal's error text.
+    static QString rateLimitMessage(const QString &toolName, const RateLimitTier &tier,
+                                    qint64 retryAfterMs);
 
     // Returns 0 if the call is accepted (timestamp appended to bucket
     // as side-effect). Returns retry_after_ms (> 0) if refused.

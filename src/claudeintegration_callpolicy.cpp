@@ -725,6 +725,20 @@ int g_rateLimitBriefAssemblyCapOverride = -1;
 int g_rateLimitExpensiveCapOverride     = -1;
 }  // namespace
 
+QString ClaudeIntegration::rateLimitMessage(const QString &toolName,
+                                           const RateLimitTier &tier,
+                                           qint64 retryAfterMs) {
+    // The bucket is keyed by tool and caller_cwd (rateLimitCheck), so parallel
+    // helpers working in one folder draw on one budget.
+    return QString("%1: rate-limited (%2 calls in last %3 s, cap %2). The cap "
+                   "is per tool and caller_cwd, shared by every session and "
+                   "agent calling from this folder: fold the calls into fewer, "
+                   "such as one regex query or one ids:[...] fetch. "
+                   "retry_after_ms=%4")
+        .arg(toolName).arg(tier.capPerWindow).arg(tier.windowMs / 1000)
+        .arg(retryAfterMs);
+}
+
 ClaudeIntegration::RateLimitClass
 ClaudeIntegration::rateLimitClassFor(const QString &toolName) {
     using R = RateLimitClass;

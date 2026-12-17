@@ -12,6 +12,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
 #include <QStringLiteral>
@@ -571,4 +573,24 @@ TEST_F(RateLimitTestFixture, Inv19CallerKeyMemoised) {
     ASSERT_EQ(ci.rateLimitCheck(tool, link, /*nowMs=*/1000 + 30'000), 0);
     EXPECT_EQ(ci.rateLimitBucketDepthForTest(tool, canonB), 1)
         << "INV-19: past the memo window the key is resolved again";
+}
+
+// ANTS-7826 — the refusal says the budget is shared by everything calling
+// the tool from one folder, and how to need fewer calls. Thirteen parallel
+// agents read it as a per-caller limit.
+TEST_F(RateLimitTestFixture, Ants7826RefusalSaysTheBudgetIsShared) {
+    const ClaudeIntegration::RateLimitTier tier =
+        ClaudeIntegration::rateLimitTierFor(ClaudeIntegration::RateLimitClass::SharedLookup);
+    const QString msg =
+        ClaudeIntegration::rateLimitMessage(QStringLiteral("roadmap_query"), tier, 1234);
+    EXPECT_TRUE(msg.contains(QStringLiteral("shared by every session and agent")))
+        << msg.toStdString();
+    EXPECT_TRUE(msg.contains(QStringLiteral("ids:["))) << "names a way to need fewer calls: "
+                                                    << msg.toStdString();
+    EXPECT_TRUE(msg.contains(QStringLiteral("retry_after_ms=1234"))) << msg.toStdString();
+
+    const std::string cc = ants_test::slurpClaudeIntegration();
+    EXPECT_NE(cc.find("env[\"error\"] = rateLimitMessage(toolName, tier, retryAfter)"),
+              std::string::npos)
+        << "the dispatcher's refusal must use the tested message";
 }

@@ -3365,13 +3365,7 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
             env["ok"]              = false;
             env["code"]            = QStringLiteral("rate_limited");
             env["retry_after_ms"]  = static_cast<qint64>(retryAfter);
-            env["error"] = QString(
-                "%1: rate-limited (%2 calls in last "
-                "%3 s, cap %2). retry_after_ms=%4")
-                .arg(toolName)
-                .arg(tier.capPerWindow)
-                .arg(tier.windowMs / 1000)
-                .arg(retryAfter);
+            env["error"] = rateLimitMessage(toolName, tier, retryAfter);
             responseText = QString::fromUtf8(
                 QJsonDocument(env)
                     .toJson(QJsonDocument::Compact));
