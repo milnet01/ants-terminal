@@ -1239,10 +1239,11 @@ TEST(roadmap_query_id_body_cap, Ants7244CountsRowsThatKeptALine) {
             << c.pattern << ": a list keeps only the rows holding the text";
         EXPECT_EQ(resp.value(QStringLiteral("body_match_rows_hit")).toInt(-1), c.hit)
             << c.pattern;
-        if (c.hit == 0)
+        if (c.hit == 0) {
             EXPECT_TRUE(resp.value(QStringLiteral("warning")).toString()
                             .contains(QStringLiteral("body_match")))
                 << "an empty list says body_match emptied it";
+        }
     }
     // Rows are dropped before paging, so total counts only the rows kept.
     QJsonObject paged = bodyMatchRequest(tmp.path(), QStringLiteral("line"));
