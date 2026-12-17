@@ -95346,10 +95346,15 @@ measured Ants adding about 5,250 tokens to every request.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
   Lanes: mcp-server.
 
-- 📋 [ANTS-7828] **roadmap_query refuses unmatched fields or bullet_fields names, or hints that id and headline live in bullets[].**
+- ✅ [ANTS-7828] **roadmap_query refuses unmatched fields or bullet_fields names, or hints that id and headline live in bullets[].**
   fields:["id","title"] returns only fields_unmatched; bullet_fields
   with no matching bullet reports valid fields as unmatched. Fix: refuse,
   or hint that id/headline live in bullets[]. Related: ANTS-7816.
+  Shipped 2026-12-17. The fields half was already answered: fields:["id","title"]
+  returns fields_hint naming bullets[] (live check). The bullet_fields half
+  was live: with zero rows every name, id included, came back unmatched.
+  Now no unmatched report without rows. Test:
+  RoadmapQueryBulletFields.Ants7828NoRowsReportsNoNameUnmatched (red first).
   **Layman:** Asking the roadmap tool for fields it does not have returns success with nothing in it.
   Kind: fix.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.

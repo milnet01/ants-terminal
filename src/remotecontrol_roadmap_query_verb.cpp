@@ -2104,6 +2104,9 @@ void RemoteControl::RoadmapQueryCall::projectAndReportBulletFields(QJsonArray &a
     rcProjectBulletFields(arr, bulletFields, &bulletFieldsAvailable);
     out[QStringLiteral("bullet_fields")] =
         QJsonArray::fromStringList(bulletFields);
+    // ANTS-7828 — no rows, no keys to judge by: every name would read as
+    // unmatched, valid ones included.
+    if (arr.isEmpty()) return;
     QJsonArray unmatched;
     for (const QString &k : bulletFields) {
         if (!bulletFieldsAvailable.contains(k))

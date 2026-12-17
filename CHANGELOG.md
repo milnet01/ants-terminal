@@ -691,6 +691,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **roadmap_query no longer reports valid `bullet_fields` names as unmatched when no row matched the query** (ANTS-7828)
+
 - **roadmap_log rotate_minor, archive_section and replace_text's section scope take every sub-section shown under a heading** (ANTS-7964)
   A sub-section made with create_section now moves with its heading, so
   rotating a phase or minor leaves no heading stranded in ROADMAP.md.

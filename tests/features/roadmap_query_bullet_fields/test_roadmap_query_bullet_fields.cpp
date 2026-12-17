@@ -127,6 +127,25 @@ TEST(RoadmapQueryBulletFields, Inv3UnmatchedNameIsReportedWithWhatIsAvailable) {
               std::string("id"));
 }
 
+// ANTS-7828 — with no row to read keys from, no name is reported unmatched:
+// every name would be, valid ones included, and `id` read as unknown.
+TEST(RoadmapQueryBulletFields, Ants7828NoRowsReportsNoNameUnmatched) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    const QString root = seedRoot(tmp);
+    ASSERT_FALSE(root.isEmpty());
+
+    QJsonObject req;
+    req[QStringLiteral("query")] = QStringLiteral("no-item-says-this");
+    req[QStringLiteral("bullet_fields")] = QJsonArray{
+        QStringLiteral("id"), QStringLiteral("headline")};
+    const QJsonObject resp = queryWith(root, req);
+    ASSERT_TRUE(resp.value(QStringLiteral("ok")).toBool());
+    ASSERT_EQ(resp.value(QStringLiteral("count")).toInt(-1), 0);
+    EXPECT_FALSE(resp.contains(QStringLiteral("bullet_fields_unmatched")))
+        << QJsonDocument(resp).toJson().constData();
+}
+
 // INV-4 — refused, never ignored. An ignored projection returns FULL rows,
 // which is the one result shape a caller cannot tell from an answer.
 TEST(RoadmapQueryBulletFields, Inv4RefusedOnModesThatOwnTheirRowShape) {

@@ -24,6 +24,8 @@ within each bullet.
 - **INV-3** — a requested name that no row carries is reported in
   `bullet_fields_unmatched`, beside `bullet_fields_available`. One without the
   other cannot separate a misspelling from a key that is merely gated off.
+  With no rows there are no keys to judge by, so neither is sent (ANTS-7828;
+  *Test:* `Ants7828NoRowsReportsNoNameUnmatched`).
 - **INV-4** — refused `bad_mode_combo` on `headline_only`, `section_index`,
   `bundles` and `report`. Each owns its row shape; an ignored projection would
   return full rows, which is the one result a caller cannot tell from an
