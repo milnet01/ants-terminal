@@ -671,6 +671,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **changelog_query counts the bullets under headings such as "### Fixed — audit cycle", reports how many bullets sit under no category, and its lint mode can return only the kinds of finding you name.** (ANTS-7811)
+
 - **doc_integrity reports a link to a missing heading in another file even when that file is not being checked, and takes an exclude list of folders to skip.** (ANTS-7810)
 
 - **roadmap_query mode:"ledger" finishes a long commit range on a slow disk, and refuses a range git does not recognise.** (ANTS-7808)

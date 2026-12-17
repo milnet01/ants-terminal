@@ -38,6 +38,9 @@ struct VersionInfo {
     QString                     date;
     bool                        unreleased = false;
     int                         entry_count = 0;
+    // ANTS-7811 — bullets in this block filed under no category (under a
+    // non-category `###`, or before the first one), so entry_count omits them.
+    int                         uncategorised_count = 0;
     QVector<QPair<QString, int>> categories;
 };
 
@@ -83,6 +86,10 @@ QHash<QString, QString> sectionTextByVersion(const QString &markdown);
 // `## [<version>]` section ("Unreleased" matches case-insensitively).
 QList<DocFinding::Finding> lint(const QString &markdown, const QString &relPath,
                                 const QString &version = QString());
+
+// ANTS-7811 — every kind lint and releaseLint emit, which the verb's `kinds`
+// filter is checked against.
+const QStringList &lintKinds();
 
 // ANTS-5507 — what the release check knows that the file does not: the
 // roadmap store's view, and git's newest stable tag. The caller gathers it so

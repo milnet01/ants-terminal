@@ -146,6 +146,18 @@ bool isFlatCategoryHeading(const QString &cat) {
     return !ChangelogLog::canonicalCategory(cat).isEmpty();
 }
 
+// ANTS-7811 — the category of a flat heading with a suffix, `### Fixed —
+// cppcheck audit cycle`: a canonical word, whitespace, then an em dash, en
+// dash or hyphen with whitespace or the heading's end after it. parse() files its bullets under that category as a flat
+// block. lint still reports the heading as unknown_category: the format has
+// no suffixed category.
+QString suffixedCategory(const QString &cat) {
+    static const QRegularExpression re(
+        QStringLiteral("^(\\w+)\\s+[\\x{2014}\\x{2013}-](?:\\s|$)"));
+    const QRegularExpressionMatch m = re.match(cat);
+    return m.hasMatch() ? ChangelogLog::canonicalCategory(m.captured(1)) : QString();
+}
+
 // An entry bullet: `-`, `*` or `+` and a space, at column 0. An indented
 // bullet belongs to the entry above it, as a continuation line. lint's
 // listItem differs on purpose: it sorts every line into list item or prose.
@@ -281,10 +293,12 @@ ParseResult parse(const QString &markdown, const QString &idPrefix) {
         QString cat;
         if (parseH3Heading(line, cat)) {
             finalizeEntry();
-            curCategory = categoryForHeading(cat);
+            const QString suffixed = suffixedCategory(cat);  // ANTS-7811
+            curCategory = suffixed.isEmpty() ? categoryForHeading(cat) : suffixed;
             // ANTS-5145 — a dated topic heading that sets a category is an
             // entry of its own, ahead of its bullets.
-            if (haveVersion && !curCategory.isEmpty() && !isFlatCategoryHeading(cat)) {
+            if (haveVersion && suffixed.isEmpty() && !curCategory.isEmpty()
+                && !isFlatCategoryHeading(cat)) {
                 curEntry = Entry{};
                 curEntry.version = curVersion;
                 curEntry.date = curDate;
@@ -302,7 +316,9 @@ ParseResult parse(const QString &markdown, const QString &idPrefix) {
         if (isEntryBullet(line)) {
             finalizeEntry();
             if (!haveVersion || curCategory.isEmpty()) {
-                continue;  // no version context / no category → skip
+                // No version context / no category → skip, but say so (ANTS-7811).
+                if (haveVersion) ++result.versions[curVersionIdx].uncategorised_count;
+                continue;
             }
             curEntry = Entry{};
             curEntry.version = curVersion;
@@ -514,6 +530,15 @@ QList<DocFinding::Finding> lint(const QString &markdown, const QString &relPath,
                      });
     for (int k = 0; k < out.size(); ++k) out[k].emissionIndex = k;
     return out;
+}
+
+const QStringList &lintKinds() {
+    static const QStringList kinds = {
+        QStringLiteral("prose_before_category"), QStringLiteral("bullet_outside_category"),
+        QStringLiteral("unknown_category"),      QStringLiteral("category_out_of_order"),
+        QStringLiteral("prose_in_category"),     QStringLiteral("cited_not_shipped"),
+        QStringLiteral("shipped_not_cited"),     QStringLiteral("tag_without_section")};
+    return kinds;
 }
 
 bool recordsNoEntryDecision(const QString &body) {

@@ -16,6 +16,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
+#include <QSet>
 
 #include <optional>
 
@@ -1039,6 +1040,27 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
     // lines this reports. `findings` is always present, empty when clean,
     // because `ants-mcpd --call --exit-code` keys on it.
     if (mode == QLatin1String("lint")) {
+        // ANTS-7811 — `kinds` keeps the findings of those kinds; counts still
+        // cover the whole run. An unknown kind refuses: a typo must not read
+        // as a clean pass. Null or an empty array is no filter.
+        QSet<QString> kinds;
+        if (const QJsonValue kv = req.value(QStringLiteral("kinds"));
+            !kv.isUndefined() && !kv.isNull()) {
+            if (!kv.isArray())
+                return clErr(QStringLiteral("bad_args"),
+                             QStringLiteral("changelog_query: kinds takes an array "
+                                            "of finding kinds"));
+            for (const QJsonValue &v : kv.toArray()) {
+                const QString k = v.toString();
+                if (!ChangelogQuery::lintKinds().contains(k))
+                    return clErr(QStringLiteral("bad_args"),
+                                 QStringLiteral("changelog_query: unknown lint kind "
+                                                "\"%1\"; known: %2")
+                                     .arg(k.left(64), ChangelogQuery::lintKinds().join(
+                                                          QStringLiteral(", "))));
+                kinds.insert(k);
+            }
+        }
         QFile f(clPath);
         // ANTS-6637 — an unreadable file would lint as empty: a clean pass.
         if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
@@ -1105,8 +1127,12 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
         out[QStringLiteral("ok")]       = true;
         out[QStringLiteral("path")]     = clPath;
         out[QStringLiteral("mode")]     = mode;
-        out[QStringLiteral("findings")] = DocFinding::toJson(fs);
         out[QStringLiteral("counts")]   = DocFinding::countsByVerbAndKind(fs);
+        if (!kinds.isEmpty())
+            fs.removeIf([&kinds](const DocFinding::Finding &finding) {
+                return !kinds.contains(finding.kind);
+            });
+        out[QStringLiteral("findings")] = DocFinding::toJson(fs);
         if (hasVersionFilter) out[QStringLiteral("version")] = versionFilter;
         return QJsonDocument(out);
     }
@@ -1169,6 +1195,8 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
             o[QStringLiteral("date")]        = vi.date;
             o[QStringLiteral("unreleased")]  = vi.unreleased;
             o[QStringLiteral("entry_count")] = vi.entry_count;
+            if (vi.uncategorised_count > 0)  // ANTS-7811 — absent means none
+                o[QStringLiteral("uncategorised_count")] = vi.uncategorised_count;
             QJsonObject cats;
             for (const auto &p : vi.categories) cats[p.first] = p.second;
             o[QStringLiteral("categories")] = cats;

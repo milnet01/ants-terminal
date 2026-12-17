@@ -95173,11 +95173,12 @@ measured Ants adding about 5,250 tokens to every request.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.
   Lanes: mcp.
 
-- 📋 [ANTS-7811] **changelog_query lint takes a kinds filter, and version_index counts headings with a suffix.**
+- ✅ [ANTS-7811] **changelog_query lint takes a kinds filter, and version_index counts headings with a suffix.**
   Vestige: lint release:true returned 292 rows sorted by line and spilled;
   the 63 cited_not_shipped/shipped_not_cited rows needed read_spill paging.
   version_index reports entry_count 0 for [0.1.0]-[0.1.5] (65 bullets
   under "### Fixed — cppcheck audit cycle") and undercounts [0.1.70].
+  suffixed headings counted; uncategorised_count; lint kinds filter
   **Layman:** Let the changelog check return only one kind of problem, and count entries under headings like "Fixed — audit".
   Kind: fix.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.

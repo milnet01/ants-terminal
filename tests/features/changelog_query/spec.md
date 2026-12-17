@@ -57,6 +57,20 @@ and source-scrapes the handler wiring.
 - **`ChangelogQueryHandler.Ants6637UnreadableFileRefusesLint`** — a
   CHANGELOG.md that exists but cannot be read refuses
   `changelog_read_failed`; it never lints as an empty, clean file.
+- **`ChangelogQueryParse.Ants7811SuffixedCategoryHeadingCountsItsBullets`** —
+  `### Fixed — …` and `### security - …` file their bullets under `Fixed`
+  and `Security` and make no entry of their own; a word that only starts with
+  a category, or a name that is none, still resets, and its bullets count in
+  `uncategorised_count`. lint still calls each such heading
+  `unknown_category`.
+- **`ChangelogQueryHandler.Ants7811LintKindsFilter`** — `kinds` keeps only
+  the findings of the kinds it names, while `counts` matches the unfiltered
+  run; a release kind is accepted; null and `[]` are no filter; an unknown
+  kind or a string refuses `bad_args`. The two lint tests above check every
+  kind they see is one `kinds` accepts.
+- **`ChangelogQueryHandler.Ants7811VersionIndexReportsUncategorised`** —
+  `version_index` carries `uncategorised_count` on a version with a bullet
+  under `### Notes`, and leaves it out of a version with none.
 - **`ChangelogQueryHandler.Ants6989UnreadableFileRefusesEveryMode`** — the
   `entries`, `version_index` and `headline_only` modes refuse the same way;
   an unreadable file never reads as one with no entries.

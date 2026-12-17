@@ -67,6 +67,7 @@ no per-arg schema gating), mirroring `cmdRoadmapQuery`'s parse discipline.
 | `id` | string | Look up entries citing a single id (`ANTS-3572`). Overrides `version`/`category`/`query` filters + pagination (an id request wants that entry regardless of where it lives). See § 2.4 for mode interaction. |
 | `ids` | array\|string | Batch id lookup (array, or comma/space string coerced; dedup first-wins; **>100 → `bad_args`**; empty = absent). Mirrors `roadmap_query.ids`. |
 | `mode` | enum | `entries` (default) \| `version_index` \| `headline_only` \| `lint` (ANTS-5543). |
+| `kinds` | array | `lint` only: keep the findings of these kinds; `counts` still covers the whole run. An unknown kind, or a value that is not an array, refuses `bad_args`; null or `[]` is no filter *(amendment, 2026-12-17 — ANTS-7811)*. |
 | `include_body` | bool | `entries` mode only: attach the continuation-line `body` to each entry. Default **false** (lean). Ignored in `headline_only` (which always drops `body`) and `version_index`. |
 | `offset` / `limit` | int | Pagination over the post-filter list. `limit` clamps to `1..500` (`0` / negative / non-numeric → `bad_args`), matching `roadmap_query`; omitted `limit` → auto soft-cap (§ 2.2). `offset` non-numeric/negative → `bad_args`. |
 | `compact`, `fields`, `etag_match`, `encoding` | — | Handled generically at dispatch (§ 5); no handler code. |
@@ -123,7 +124,8 @@ auto-truncates at the soft cap, `PaginationEngine::softCapBytes()`, emitting
 In `version_index`, `categories` omits zero-count categories and orders keys in
 canonical Keep-a-Changelog order; `entry_count` counts only categorised entries
 (uncategorised/skipped bullets — § 3 — are excluded, so it equals the sum of the
-`categories` values).
+`categories` values). A version holding such bullets adds `uncategorised_count`,
+their number; absent means none *(amendment, 2026-12-17 — ANTS-7811)*.
 
 `headline_only` mode: each entry narrowed to `{version, category,
 text_oneline, ids}` (drops `date`/`unreleased`/`body`), ~10× smaller — the
@@ -322,7 +324,14 @@ Parsing rules (verified against the live CHANGELOG.md, 2026-07-19):
   none** (it is a category boundary, not a no-op) — so bullets under it are
   skipped, symmetric with bullets before the first `###`. This prevents
   mis-attributing a `### Notes` (or `### `) bullet to the previous canonical
-  category. A dated topic heading is the one exception, next.
+  category. A suffixed category heading and a dated topic heading are the
+  exceptions, next.
+- **Suffixed category heading** *(amendment, 2026-12-17 — ANTS-7811)* — a
+  canonical category word, whitespace, then an em dash, en dash or hyphen with
+  whitespace or the heading's end after it (`### Fixed — cppcheck audit
+  cycle`) sets that category, as a
+  category heading does, and makes no entry of its own. `lint` still reports
+  it `unknown_category`: the format has no suffixed category.
 - **Dated topic heading** *(amendment, 2026-09-13 — ANTS-5071)* — a `###`
   heading whose text starts with a date: `### <YYYY-MM-DD> <Category> — <headline>`,
   the form `changelog_log` op:`add_subsection` writes (ANTS-3584); that writer refuses
@@ -446,7 +455,8 @@ changes.
 - **INV-2** — The parser recognises `## [<version>]` headings (em-dash, hyphen,
   or no separator; bare `## [Unreleased]` → `unreleased=true`), `### <Category>`
   sub-headings (any other non-canonical `###` resets the current category to none;
-  a dated topic heading is INV-10's), and
+  a suffixed category heading sets its category, § 3; a dated topic heading is
+  INV-10's), and
   `- ` bullets with ≥2-space continuation lines; a fenced code block
   (` ``` `/`~~~`) suppresses structure detection so its inner `##`/`###`/`- `
   lines are treated as body. *(test surface: parse in-memory markdown → assert

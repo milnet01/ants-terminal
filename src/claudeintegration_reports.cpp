@@ -1099,7 +1099,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
                     cqMode["description"] = QStringLiteral(
                         "Response mode. \"entries\" (default) returns filtered "
                         "entries; \"version_index\" returns the version "
-                        "skeleton with per-category counts (no entries); "
+                        "skeleton with per-category counts and any "
+                        "uncategorised_count (no entries); "
                         "\"headline_only\" narrows each entry to {version, "
                         "category, text_oneline, ids} (~10x smaller); \"lint\" "
                         "checks the file's format and returns findings[] "
@@ -1165,6 +1166,13 @@ void appendToolSchemasReports(QJsonArray &tools) {
                         "release:true only: window start for shipped ids, a YYYY-MM-DD "
                         "date or a release tag (default: the newest dated release).");
                     cqProps["since"] = cqSince;
+                    // ANTS-7811 — one kind of finding without paging the rest.
+                    QJsonObject cqKinds;
+                    cqKinds["type"] = "array";
+                    cqKinds["items"] = QJsonObject{{"type", "string"}};
+                    cqKinds["description"] = QStringLiteral(
+                        "lint only: keep findings of these kinds (unknown refuses); counts still cover all.");
+                    cqProps["kinds"] = cqKinds;
                     cqProps["offset"]       = cqOffset;
                     cqProps["limit"]        = cqLimit;
                     cqProps["etag_match"]   = makeEtagMatchProp();  // ANTS-1499

@@ -284,6 +284,52 @@ TEST(ChangelogQueryParse, NonCanonicalCategoryResets) {
     EXPECT_EQ(r.entries[0].ids[0], QStringLiteral("ANTS-3000"));
 }
 
+// ANTS-7811 — a category word, whitespace and a dash, then a suffix
+// (`### Fixed — cppcheck audit cycle`), files its bullets under that
+// category, so version_index counts them. It is a flat block, not a topic: the
+// heading makes no entry of its own. A word that only starts with a category,
+// or a name that is no category, still resets. lint still reports each heading
+// as unknown_category, because the format has no suffixed category.
+TEST(ChangelogQueryParse, Ants7811SuffixedCategoryHeadingCountsItsBullets) {
+    const QString md = QString::fromUtf8(
+        "## [0.1.0] - 2026-04-13\n\n"
+        "### Fixed \xE2\x80\x94 cppcheck audit cycle\n\n"
+        "- **One.** (ANTS-3000)\n"
+        "- **Two.** (ANTS-3001)\n\n"
+        "### security - audit cycle\n\n"
+        "- **Three.** (ANTS-3002)\n\n"
+        "### Fixedness \xE2\x80\x94 not a category\n\n"
+        "- **Skipped.** (ANTS-3003)\n\n"
+        "### Editor launcher \xE2\x80\x94 CLI\n\n"
+        "- **Skipped too.** (ANTS-3004)\n\n"
+        "### Added \xE2\x80\x93 tools\n\n"
+        "- **Four.** (ANTS-3005)\n\n"
+        "### Fixed \xE2\x80\x94x\n\n"
+        "- **No space after the dash: skipped.** (ANTS-3006)\n");
+    const ParseResult r = ChangelogQuery::parse(md, kPrefix);
+    ASSERT_EQ(r.entries.size(), 4);
+    EXPECT_EQ(r.entries[0].ids, QStringList{QStringLiteral("ANTS-3000")});
+    EXPECT_EQ(r.entries[0].category, QStringLiteral("Fixed"));
+    EXPECT_EQ(r.entries[1].category, QStringLiteral("Fixed"));
+    EXPECT_EQ(r.entries[2].ids, QStringList{QStringLiteral("ANTS-3002")});
+    EXPECT_EQ(r.entries[2].category, QStringLiteral("Security"));
+    EXPECT_EQ(r.entries[3].ids, QStringList{QStringLiteral("ANTS-3005")});  // en dash
+    EXPECT_EQ(r.entries[3].category, QStringLiteral("Added"));
+    ASSERT_EQ(r.versions.size(), 1);
+    EXPECT_EQ(r.versions[0].entry_count, 4);
+    const QVector<QPair<QString, int>> want = {{QStringLiteral("Added"), 1},
+                                               {QStringLiteral("Fixed"), 2},
+                                               {QStringLiteral("Security"), 1}};
+    EXPECT_EQ(r.versions[0].categories, want);
+    // Fixedness, Editor launcher, and the heading with no space after its dash.
+    EXPECT_EQ(r.versions[0].uncategorised_count, 3);
+
+    int unknown = 0;
+    for (const DocFinding::Finding &f : ChangelogQuery::lint(md, QStringLiteral("CHANGELOG.md")))
+        unknown += f.kind == QLatin1String("unknown_category");
+    EXPECT_EQ(unknown, 6);
+}
+
 // INV-10 (ANTS-5071) — a dated topic heading `### <date> <Category> — <headline>`
 // sets the category named by the word after the date, so its bullets are
 // entries. Before this, the whole heading text was read as the category and
@@ -656,6 +702,8 @@ TEST(ChangelogQueryLint, Ants5543EachShapeIsOneFinding) {
         EXPECT_EQ(QStringLiteral("CHANGELOG.md"), f.file);
         EXPECT_FALSE(f.autoFixable);
         EXPECT_FALSE(f.message.isEmpty());
+        // ANTS-7811 — the verb's kinds filter knows every kind lint emits.
+        EXPECT_TRUE(ChangelogQuery::lintKinds().contains(f.kind)) << f.kind.toStdString();
     }
 }
 
@@ -737,6 +785,77 @@ TEST(ChangelogQueryHandler, Ants7306ReleaseSinceAcceptsATag) {
     EXPECT_EQ(QStringLiteral("bad_args"), missing.value(QStringLiteral("code")).toString());
     EXPECT_TRUE(missing.value(QStringLiteral("error")).toString().contains(QStringLiteral("9.9.9")))
         << missing.value(QStringLiteral("error")).toString().toStdString();
+}
+
+// ANTS-7811 — lint's `kinds` keeps only the findings of the kinds it
+// names; `counts` still covers the whole run, so a caller sees what it left
+// out. A kind lint never emits, or a non-array, refuses bad_args: a typo must
+// not read as a clean pass.
+TEST(ChangelogQueryHandler, Ants7811LintKindsFilter) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    {
+        QFile f(tmp.path() + QStringLiteral("/CHANGELOG.md"));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write(kLintFixture);
+    }
+    RemoteControl rc(nullptr);
+    const auto lint = [&](const QJsonValue &kinds) {
+        QJsonObject req{{QStringLiteral("caller_cwd"), tmp.path()},
+                        {QStringLiteral("mode"), QStringLiteral("lint")}};
+        if (!kinds.isUndefined()) req[QStringLiteral("kinds")] = kinds;
+        return rc.cmdChangelogQuery(req).object();
+    };
+    const QJsonObject all = lint(QJsonValue(QJsonValue::Undefined));
+    const QJsonObject some = lint(QJsonArray{QStringLiteral("unknown_category"),
+                                             QStringLiteral("category_out_of_order")});
+    ASSERT_TRUE(some.value(QStringLiteral("ok")).toBool())
+        << some.value(QStringLiteral("error")).toString().toStdString();
+    QStringList kinds;
+    for (const QJsonValue &f : some.value(QStringLiteral("findings")).toArray())
+        kinds << f.toObject().value(QStringLiteral("kind")).toString();
+    kinds.sort();
+    EXPECT_EQ(kinds, (QStringList{QStringLiteral("category_out_of_order"),
+                                  QStringLiteral("unknown_category")}));
+    EXPECT_EQ(6, all.value(QStringLiteral("findings")).toArray().size());
+    EXPECT_EQ(all.value(QStringLiteral("counts")), some.value(QStringLiteral("counts")));
+    // Null and an empty array are no filter.
+    EXPECT_EQ(6, lint(QJsonValue(QJsonValue::Null)).value(QStringLiteral("findings")).toArray().size());
+    EXPECT_EQ(6, lint(QJsonArray{}).value(QStringLiteral("findings")).toArray().size());
+
+    // A release kind is a kind lint emits, so it filters to nothing here.
+    const QJsonObject rel = lint(QJsonArray{QStringLiteral("shipped_not_cited")});
+    EXPECT_TRUE(rel.value(QStringLiteral("ok")).toBool());
+    EXPECT_TRUE(rel.value(QStringLiteral("findings")).toArray().isEmpty());
+
+    const QJsonObject typo = lint(QJsonArray{QStringLiteral("unknown_categry")});
+    EXPECT_EQ(QStringLiteral("bad_args"), typo.value(QStringLiteral("code")).toString());
+    EXPECT_TRUE(typo.value(QStringLiteral("error")).toString().contains(QStringLiteral("unknown_categry")))
+        << typo.value(QStringLiteral("error")).toString().toStdString();
+    EXPECT_EQ(QStringLiteral("bad_args"),
+              lint(QStringLiteral("unknown_category")).value(QStringLiteral("code")).toString());
+}
+
+// ANTS-7811 — version_index names how many bullets it filed under no
+// category, and leaves the key out of a version that has none.
+TEST(ChangelogQueryHandler, Ants7811VersionIndexReportsUncategorised) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    {
+        QFile f(tmp.path() + QStringLiteral("/CHANGELOG.md"));
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("# Changelog\n\n## [1.0.0] - 2026-01-01\n\n### Added\n\n- **A.**\n\n"
+                "### Notes\n\n- **B.**\n\n## [0.9.0] - 2025-01-01\n\n### Added\n\n- **C.**\n");
+    }
+    RemoteControl rc(nullptr);
+    const QJsonObject r = rc.cmdChangelogQuery(QJsonObject{
+        {QStringLiteral("caller_cwd"), tmp.path()},
+        {QStringLiteral("mode"), QStringLiteral("version_index")}}).object();
+    const QJsonArray vs = r.value(QStringLiteral("versions")).toArray();
+    ASSERT_EQ(2, vs.size()) << QJsonDocument(r).toJson().toStdString();
+    EXPECT_EQ(1, vs.at(0).toObject().value(QStringLiteral("entry_count")).toInt());
+    EXPECT_EQ(1, vs.at(0).toObject().value(QStringLiteral("uncategorised_count")).toInt());
+    EXPECT_FALSE(vs.at(1).toObject().contains(QStringLiteral("uncategorised_count")));
 }
 
 // ANTS-6637 — a CHANGELOG.md that exists but cannot be read refuses, rather
@@ -866,6 +985,8 @@ TEST(ChangelogQueryLint, Ants5507ReleaseChecksEachKind) {
     EXPECT_EQ(want, lintShape(fs)) << lintShape(fs).join(QLatin1Char(' ')).toStdString();
     EXPECT_TRUE(fs.at(2).message.startsWith(QStringLiteral("ANTS-5 ")));
     EXPECT_TRUE(fs.at(1).message.contains(QStringLiteral("not in the roadmap")));
+    for (const DocFinding::Finding &f : fs)  // ANTS-7811 — and every release kind
+        EXPECT_TRUE(ChangelogQuery::lintKinds().contains(f.kind)) << f.kind.toStdString();
 }
 
 // ANTS-6284 — the store renderer wraps a body at about 70 columns, so the
