@@ -143603,6 +143603,10 @@ contributors don't duplicate research.
   paths, 42 name other projects, docs/ holds 25 trial-run records; sent to
   claude-config. Ants' install switch waits on the user's choice of where
   other users get the pack (bundled with Ants or a published marketplace).
+  User decided 2026-12-17: bundle the cleaned pack inside Ants Terminal's
+  own packages (GitHub release and OBS); a Settings switch installs it after
+  the token-cost warning. Ants builds the switch and the bundling once
+  claude-config's scrubbed pack lands.
   **Layman:** People who use Ants Terminal could choose to install the same way of working with Claude Code that this machine uses, with a clear warning about token costs.
   Kind: package.
   Source: user-question-2026-09-29.
