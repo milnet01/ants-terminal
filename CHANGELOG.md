@@ -669,6 +669,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **dependency_inventory lists a project's minimum CMake version as a floor, not as a runtime it runs on.** (ANTS-7807)
+
 - **A name listed in .ants_doc_drift_allow.txt is also accepted when a document writes it as a call, such as `WM_CLASS_ATOM_X()`.** (ANTS-7804)
 
 - **Ctrl+C in the terminal that launched Ants saves your tabs, as a normal shutdown does.** (ANTS-7308)

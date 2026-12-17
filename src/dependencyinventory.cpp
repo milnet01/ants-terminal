@@ -59,9 +59,12 @@ QString withoutComment(const QString &s, QString *comment = nullptr) {
     return s.left(m.capturedStart());
 }
 
+// `kind` is "runtime", or "floor" for the oldest version a build accepts, which
+// nothing runs on (ANTS-7807). Either way the name has a source, so
+// addUnsourcedRuntimes leaves it alone.
 void addRuntime(Inventory *inv, const QString &name, const QString &version,
-                const QString &file, int line) {
-    QJsonObject row = baseRow("runtime", file, line);
+                const QString &file, int line, const char *kind = "runtime") {
+    QJsonObject row = baseRow(kind, file, line);
     row[QStringLiteral("name")] = name;
     row[QStringLiteral("version")] = version;
     if (isExpression(version)) row[QStringLiteral("unresolved")] = true;
@@ -185,12 +188,12 @@ void scanDockerfile(const QString &root, const QString &rel, Inventory *inv) {
 
 // One regex per file form, read from the first line matching it.
 void matchFirstLine(const QStringList &lines, const QString &rel, const char *pattern,
-                    const QString &name, Inventory *inv) {
+                    const QString &name, Inventory *inv, const char *kind = "runtime") {
     const QRegularExpression re(QString::fromLatin1(pattern));
     for (int i = 0; i < lines.size(); ++i) {
         const auto m = re.match(lines[i]);
         if (!m.hasMatch()) continue;
-        addRuntime(inv, name, m.captured(1), rel, i + 1);
+        addRuntime(inv, name, m.captured(1), rel, i + 1, kind);
         return;
     }
 }
@@ -258,7 +261,7 @@ void scanRuntimeFile(const QString &root, const QString &rel, const QString &bas
         // ANTS-6637 — one read, so files_read counts the file once.
         const QStringList lines = readLines(root, rel, inv);
         matchFirstLine(lines, rel, R"(^\s*cmake_minimum_required\s*\(\s*VERSION\s+([0-9.]+))",
-                       QStringLiteral("cmake"), inv);
+                       QStringLiteral("cmake"), inv, "floor");
         matchFirstLine(lines, rel, R"(^\s*find_package\s*\(\s*Qt[56]\s+([0-9.]+))",
                        QStringLiteral("qt"), inv);
         scanFetchContent(lines, rel, inv);

@@ -140,7 +140,7 @@ TEST(McpDependencyInventory, Ants5515RuntimeVersionsNameTheirFile) {
     EXPECT_EQ(found["go"], "1.23.1 go.mod:3");
     EXPECT_EQ(found["python"], ">=3.11 pyproject.toml:2");
     EXPECT_EQ(found["rust"], "1.80 Cargo.toml:2");
-    EXPECT_EQ(found["cmake"], "3.21 CMakeLists.txt:1");
+    EXPECT_FALSE(found.contains("cmake")) << "a minimum is a floor row (ANTS-7807)";
     EXPECT_EQ(found["qt"], "6.2 CMakeLists.txt:2");
     EXPECT_EQ(found["java"], "21 .github/workflows/a.yml:2");
 
@@ -221,14 +221,31 @@ TEST(McpDependencyInventory, Ants6450SymlinkOutOfRootIsNotRead) {
     EXPECT_TRUE(ofKind(p.run(), "runtime").isEmpty()) << dump(p.run());
 }
 
-// ANTS-6637 — a CMakeLists.txt yields two runtimes from one read, so
+// ANTS-6637 — a CMakeLists.txt yields a runtime and a floor from one read, so
 // files_read counts it once.
 TEST(McpDependencyInventory, Ants6637CMakeListsIsReadOnce) {
     Project p;
     p.add("CMakeLists.txt", "cmake_minimum_required(VERSION 3.21)\nfind_package(Qt6 6.2 REQUIRED)\n");
     const QJsonObject env = p.run();
     EXPECT_EQ(env.value("files_read").toInt(), 1) << dump(env);
-    EXPECT_EQ(ofKind(env, "runtime").size(), 2) << dump(env);
+    EXPECT_EQ(ofKind(env, "runtime").size(), 1) << dump(env);
+    EXPECT_EQ(ofKind(env, "floor").size(), 1) << dump(env);
+}
+
+// ANTS-7807 — cmake_minimum_required is the oldest CMake the build accepts, not
+// a version anything runs on, so it is a floor row and draws no runtime row,
+// sourced or not.
+TEST(McpDependencyInventory, Ants7807CMakeMinimumIsAFloor) {
+    Project p;
+    p.add("CMakeLists.txt", "project(x)\ncmake_minimum_required(VERSION 3.21)\n");
+    const QJsonObject env = p.run();
+    const auto floors = ofKind(env, "floor");
+    ASSERT_EQ(floors.size(), 1) << dump(env);
+    EXPECT_EQ(str(floors[0], "name"), "cmake");
+    EXPECT_EQ(str(floors[0], "version"), "3.21");
+    EXPECT_EQ(str(floors[0], "file"), "CMakeLists.txt");
+    EXPECT_EQ(floors[0].value("line").toInt(), 2);
+    EXPECT_TRUE(ofKind(env, "runtime").isEmpty()) << dump(env);
 }
 
 // ANTS-7305 (MCP-16) — a vendored folder's MANIFEST.json says what each copy

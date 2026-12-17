@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7962 -->
+<!-- ants-roadmap-id-high-water: ANTS=7963 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -95102,9 +95102,15 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: self-found-2026-12-03 (ANTS-7158).
 
-- 📋 [ANTS-7807] **dependency_inventory treats cmake_minimum_required as a floor, not a runtime.**
+- ✅ [ANTS-7807] **dependency_inventory treats cmake_minimum_required as a floor, not a runtime.**
   Vestige: it listed `cmake 3.21` (a cmake_minimum_required floor) as a
   runtime. The FetchContent half of the same finding is ANTS-7305 MCP-16.
+  cmake_minimum_required is now a `floor` row (name, version), never a
+  runtime row; verb description and contract INV-12 say so. Tests:
+  Ants7807CMakeMinimumIsAFloor (new),
+  Ants5515RuntimeVersionsNameTheirFile and Ants6637CMakeListsIsReadOnce
+  updated; all three red then green. Other minimum-version sources filed
+  separately.
   **Layman:** The dependency list should not call a minimum CMake version a runtime.
   Kind: fix.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.
@@ -95424,6 +95430,18 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: self-found-2026-12-16 (considered review).
   Lanes: mcp, roadmap.
+
+- 💭 [ANTS-7963] **dependency_inventory reports rust-version, requires-python and go.mod's go line as floors too.**
+  Found 2026-12-17 shipping ANTS-7807, which made cmake_minimum_required a
+  `floor` row. rust-version (an MSRV), requires-python (">=3.11") and go.mod's
+  `go` directive are also the oldest version a build accepts, yet stay
+  `runtime` rows, so check-dependencies asks whether they are current. Left
+  out of 7807 to keep the fix to its finding; needs a call on whether a
+  range such as ">=3.11" is a floor.
+  **Layman:** Minimum language versions would be listed as minimums, not as the version the project runs on.
+  Lanes: mcp.
+  Kind: fix.
+  Source: self-found-2026-12-17 (ANTS-7807).
 
 ### Ants MCP feedback from CC sessions — 2026-11-28 triage
 
