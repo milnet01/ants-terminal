@@ -689,7 +689,8 @@ QJsonObject rcLedgerEnvelope(const QJsonObject &req, RoadmapStore *store,
 
     // Commits naming no id. Not a repository: said, not refused, since the
     // stale half above still answered.
-    if (range.isEmpty()) {
+    const bool rangeGiven = !range.isEmpty();
+    if (!rangeGiven) {
         const GitWrap::Result tags = GitWrap::run(
             root, {QStringLiteral("for-each-ref"),
                    QStringLiteral("--format=%(refname:short)"),
@@ -698,12 +699,24 @@ QJsonObject rcLedgerEnvelope(const QJsonObject &req, RoadmapStore *store,
             ? RoadmapLedger::newestStableTag(tags.stdoutBytes) : QString();
         range = tag.isEmpty() ? QStringLiteral("HEAD") : tag + QStringLiteral("..HEAD");
     }
-    const GitWrap::Result log = GitWrap::run(
+    // ANTS-7808 — on a cold disk this log took 4.9 to 5.1 s over Vestige's 516
+    // commits (measured 2026-12-17), against run()'s 5 s budget.
+    constexpr int kLogBudgetMs = 30000;
+    const GitWrap::Result log = GitWrap::runWithin(
         root, {QStringLiteral("log"), QStringLiteral("--no-merges"),
                QStringLiteral("-n"), QString::number(kCommitCap + 1),
                QStringLiteral("-z"), QString::fromLatin1(RoadmapLedger::kLogFormat), range,
-               QStringLiteral("--")});
+               QStringLiteral("--")},
+        GitWrap::kStdoutCapBytes, kLogBudgetMs, false);
     out[QStringLiteral("range")] = range;
+    // ANTS-7808 — a range git rejects inside a repository is the caller's
+    // mistake, so it is refused rather than tucked into commits_skipped.
+    if (rangeGiven && log.started && !log.timedOut && !log.crashed && log.exitCode != 0 &&
+        GitWrap::run(root, {QStringLiteral("rev-parse"), QStringLiteral("--git-dir")})
+                .exitCode == 0)
+        return refuse(QStringLiteral("bad_args"),
+                      QStringLiteral("git log rejected range %1: %2")
+                          .arg(range, GitWrap::failureReason(log)));
     if (!log.started || log.exitCode != 0) {
         out[QStringLiteral("commits_skipped")] =
             QStringLiteral("git log failed: ") + GitWrap::failureReason(log);  // ANTS-7245

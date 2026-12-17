@@ -36,6 +36,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QString>
 #include <QStringLiteral>
 #include <QTemporaryDir>
@@ -1455,6 +1456,55 @@ TEST(RoadmapWriteHalf, Ants7184LedgerAnswersCheckSync) {
     ASSERT_TRUE(env.contains(QStringLiteral("sync_checked"))) << "check_sync was dropped";
     EXPECT_TRUE(env.value(QStringLiteral("sync_checked")).toBool());
     EXPECT_TRUE(env.value(QStringLiteral("file_in_sync")).toBool());
+}
+
+// ANTS-7808 — a range git rejects in a repository is the caller's mistake,
+// so mode:"ledger" refuses it rather than answering ok:true with the failure
+// tucked into commits_skipped.
+TEST(RoadmapWriteHalf, Ants7808LedgerRefusesABadRange) {
+    ants_test::XdgGuard guard;
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    qint64 projectId = 0;
+    const QString root = seedMigrated(guard, tmp, fixture(), &projectId);
+    ASSERT_FALSE(root.isEmpty());
+    const auto git = [&root](const QStringList &args) {
+        QProcess p;
+        p.setWorkingDirectory(root);
+        p.start(QStringLiteral("git"),
+                QStringList{QStringLiteral("-c"), QStringLiteral("user.name=t"),
+                            QStringLiteral("-c"), QStringLiteral("user.email=t@example.invalid"),
+                            QStringLiteral("-c"), QStringLiteral("core.hooksPath=/dev/null"),
+                            QStringLiteral("-c"), QStringLiteral("commit.gpgsign=false")} + args);
+        return p.waitForFinished(10000) && p.exitStatus() == QProcess::NormalExit &&
+               p.exitCode() == 0;
+    };
+    ASSERT_TRUE(git({QStringLiteral("init"), QStringLiteral("-q")}));
+    ASSERT_TRUE(git({QStringLiteral("commit"), QStringLiteral("-q"),
+                     QStringLiteral("--allow-empty"), QStringLiteral("-m"),
+                     QStringLiteral("first")}));
+
+    RemoteControl rc(nullptr);
+    const auto ledger = [&](const QString &range) {
+        QJsonObject req;
+        req[QStringLiteral("caller_cwd")] = root;
+        req[QStringLiteral("mode")] = QStringLiteral("ledger");
+        req[QStringLiteral("range")] = range;
+        return rc.cmdRoadmapQuery(req).object();
+    };
+    const QJsonObject good = ledger(QStringLiteral("HEAD"));
+    ASSERT_TRUE(good.value(QStringLiteral("ok")).toBool())
+        << good.value(QStringLiteral("error")).toString().toStdString();
+    EXPECT_EQ(good.value(QStringLiteral("commits_checked")).toInt(), 1)
+        << "control: a good range reads the one commit";
+
+    const QJsonObject bad = ledger(QStringLiteral("nosuchtag..HEAD"));
+    EXPECT_FALSE(bad.value(QStringLiteral("ok")).toBool())
+        << "a bad range answered ok:true; commits_skipped="
+        << bad.value(QStringLiteral("commits_skipped")).toString().toStdString();
+    EXPECT_EQ(bad.value(QStringLiteral("code")).toString(), QStringLiteral("bad_args"));
+    EXPECT_TRUE(bad.value(QStringLiteral("error")).toString().contains(QStringLiteral("nosuchtag")))
+        << "the refusal must be the range's, not another bad_args";
 }
 
 // ANTS-4715 — shipped_since / shipped_until answer WHICH ids closed in a

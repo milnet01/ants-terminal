@@ -95116,10 +95116,20 @@ measured Ants adding about 5,250 tokens to every request.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03.
   Lanes: mcp.
 
-- 📋 [ANTS-7808] **roadmap_query mode:ledger finishes a 516-commit range, and refuses a bad range.**
+- ✅ [ANTS-7808] **roadmap_query mode:ledger finishes a 516-commit range, and refuses a bad range.**
   Vestige: range v0.1.76..HEAD returned commits_skipped "git log failed:
   ran past its time limit" while raw git log took under 1 s. finbreak: a
   bad range returns ok:true, the failure visible only in commits_skipped.
+  Cause: GitWrap::run's 5 s budget. On a cold disk the log over Vestige
+  v0.1.76..HEAD took 4.9 to 5.1 s (measured 2026-12-17 after evicting
+  its .git from the page cache); warm it takes 0.01 s. The log now runs
+  under runWithin with 30 s. A range git rejects inside a repository
+  refuses bad_args with git's message; outside a repository
+  commits_skipped still says why. Test
+  RoadmapWriteHalf.Ants7808LedgerRefusesABadRange red then green; live
+  ants-mcpd --call on Vestige confirmed both halves. The budget half has
+  no automated test: a cold cache cannot be made deterministic in a unit
+  test.
   **Layman:** The roadmap history check should finish on a long history and say plainly when the range is wrong.
   Kind: fix.
   Source: Vestige_Ants_MCP_Feedback.md 2026-12-03; finbreak session message 2026-12-03.

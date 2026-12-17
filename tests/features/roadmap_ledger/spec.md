@@ -28,3 +28,9 @@ half lives in `src/roadmapledger.cpp`; these tests cover it.
   half's `git log` fails, `commits_skipped` names why through
   `GitWrap::failureReason`: it did not start, ran past its time limit,
   crashed, or exited with a code and git's message.
+- **`RoadmapWriteHalf.Ants7808LedgerRefusesABadRange`** — inside a git
+  repository, a `range` git rejects is refused `bad_args` naming the range
+  and git's message;
+  a good range in the same repository answers. Outside a repository the
+  commit half is still skipped and said, not refused. The commit half's
+  `git log` has a 30 s budget rather than GitWrap's 5 s default (ANTS-7808).

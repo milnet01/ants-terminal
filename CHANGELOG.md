@@ -669,6 +669,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **roadmap_query mode:"ledger" finishes a long commit range on a slow disk, and refuses a range git does not recognise.** (ANTS-7808)
+
 - **dependency_inventory lists a project's minimum CMake version as a floor, not as a runtime it runs on.** (ANTS-7807)
 
 - **A name listed in .ants_doc_drift_allow.txt is also accepted when a document writes it as a call, such as `WM_CLASS_ATOM_X()`.** (ANTS-7804)
