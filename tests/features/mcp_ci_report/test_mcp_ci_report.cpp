@@ -1179,7 +1179,9 @@ TEST(McpCiReport, Ants6408TimedOutCallNamesItsReason) {
     Project p;
     CiHistory::Options o;
     o.now = QDateTime::currentDateTimeUtc();
-    o.perCallMs = 300;
+    // Under the sleeping call's 5 s, with room for the other fake calls, which
+    // run in parallel and can pass 300 ms on a loaded machine.
+    o.perCallMs = 2000;
     const CiHistory::Result r = CiHistory::fetch(p.root, o, {});
     ASSERT_EQ(r.fetchErrors.size(), 1) << dump(r.fetchErrors);
     EXPECT_EQ(r.fetchErrors.at(0).toObject().value("reason").toString(), QStringLiteral("timeout"))
