@@ -95333,9 +95333,14 @@ measured Ants adding about 5,250 tokens to every request.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
   Lanes: mcp-server.
 
-- 📋 [ANTS-7827] **roadmap_query refuses or flags a regex query it cuts short, instead of matching on the cut text.**
+- ✅ [ANTS-7827] **roadmap_query refuses or flags a regex query it cuts short, instead of matching on the cut text.**
   A long alternation ended at "...|B" and matched 139 items with no
   warning. Fix: refuse or flag the cut.
+  Shipped 2026-12-17. The matching half was already fixed by ANTS-7297
+  (2026-12-09, after this 2026-12-04 report): a live 1299-char alternation
+  matched its last id. What remained was the echo, cut at 200 chars with no
+  mark; it now ends in an ellipsis. Test: Ants7297LongQueryIsMatchedWhole
+  (red first on the ellipsis assertion).
   **Layman:** A long search pattern is quietly cut short, so the roadmap tool returns the wrong items without a warning.
   Kind: fix.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.

@@ -1380,7 +1380,11 @@ auto RemoteControl::RoadmapQueryCall::parseTextFilters() -> std::optional<QJsonD
     // only the echo is capped and scrubbed. No length cap: a regex runs under
     // PCRE2's pattern-size limit and hardenUserRegex's step limit.
     queryArg  = queryVal.toString().trimmed();
-    queryEcho = rcdetail::sanitiseEcho(queryArg, 200);
+    // ANTS-7827 — a clipped echo ends in an ellipsis, so it is not read as
+    // the pattern that was matched.
+    queryEcho = queryArg.size() > 200
+        ? rcdetail::sanitiseEcho(queryArg, 199) + QChar(0x2026)
+        : rcdetail::sanitiseEcho(queryArg, 200);
     // ANTS-4367 — narrowing knobs for `query`. `regex` wins when both are
     // sent (it is the more explicit request); `whole_word` is the cheap one a
     // caller reaches for without composing a pattern.

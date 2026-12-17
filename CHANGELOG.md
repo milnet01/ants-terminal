@@ -95,6 +95,9 @@ for security-relevant changes.
 
 ### Changed
 
+- **roadmap_query marks a clipped `query` echo with an ellipsis, so a long pattern's shortened echo is not read as what was matched** (ANTS-7827)
+  The match itself has used the whole pattern since ANTS-7297.
+
 - **A rate_limited refusal says the cap is shared by every session and agent calling from the same folder, and how to need fewer calls** (ANTS-7826)
   It suggests one regex query or one `ids:[...]` fetch.
 

@@ -201,6 +201,11 @@ TEST(roadmap_query_prose_no_id_warning, Ants7297LongQueryIsMatchedWhole) {
                   QStringLiteral("ANTS-7002"));
         EXPECT_LE(o.value(QStringLiteral("query")).toString().size(), 200)
             << "the echo keeps its cap";
+        // ANTS-7827 — a clipped echo says it is clipped, so a caller does not
+        // read the shortened echo as the pattern that was matched.
+        EXPECT_TRUE(o.value(QStringLiteral("query")).toString().endsWith(QChar(0x2026)))
+            << "a clipped echo carries no ellipsis: "
+            << o.value(QStringLiteral("query")).toString().right(20).toStdString();
     }
 
     req.remove(QStringLiteral("regex"));

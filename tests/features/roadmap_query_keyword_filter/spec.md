@@ -63,7 +63,8 @@ It is a list-path filter, not a targeted selector.
   was searched. *Test:* `QueryMatcher.Ants5257TitleParsedIntoIdIsSearched`
   in `tests/features/mcp_projection/`.
 - **INV-11** (ANTS-7297) — `query` and `body_match` are matched whole,
-  whatever their length; only the echoed copy is capped at 200 characters.
+  whatever their length; only the echoed copy is capped at 200 characters,
+  and a clipped echo ends in "…" (ANTS-7827).
   *Test:* `roadmap_query_prose_no_id_warning.Ants7297LongQueryIsMatchedWhole`,
   which drives the verb.
 - **INV-12** (ANTS-7297) — `query_headline_only:true` leaves the body out of
