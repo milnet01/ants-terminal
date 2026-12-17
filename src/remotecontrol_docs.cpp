@@ -431,7 +431,8 @@ static QSet<QString> docSymbolsExcludedNames(
 // ANTS-6834 — DocSymbols::Options::literalUses: the first line of a tracked
 // file the symbol walks skip, documents aside, that writes each name as a
 // whole word. A comment or string in code stays no use (ANTS-5357), or a
-// removed function named in one would never report.
+// removed function named in one would never report; the one exception is an
+// environment-variable-shaped name quoted whole (ANTS-7833).
 static std::function<QHash<QString, SymbolQuery::CallMatch>(const QStringList &)>
 docSymbolsLiteralUses(const QString &rootCanonical) {
     return [rootCanonical](const QStringList &names) {
@@ -448,14 +449,26 @@ docSymbolsLiteralUses(const QString &rootCanonical) {
         for (const QString &n : names)
             words << QRegularExpression(
                 QStringLiteral("\\b%1\\b").arg(QRegularExpression::escape(n)));
+        // ANTS-7833 — an environment variable's name is read in code as a
+        // quoted string (os.environ.get("DB_URL")), so in a walked file a
+        // capitals-and-underscore name counts when it is quoted whole.
+        static const QRegularExpression envShape(QStringLiteral("^[A-Z][A-Z0-9]*_[A-Z0-9_]*$"));
+        const auto quotedEnvName = [](const QString &text, const QString &n) {
+            return text.contains(QLatin1Char('"') + n + QLatin1Char('"'))
+                || text.contains(QLatin1Char('\'') + n + QLatin1Char('\''));
+        };
         QHash<QString, SymbolQuery::CallMatch> out;
         for (const GitWrap::GrepHit &h : GitWrap::parseGrepZ(bytes, QString())) {
             if (out.size() == names.size()) break;   // ANTS-7359: every name found
-            if (SymbolQuery::isWalkedFile(h.path)) continue;
-            for (qsizetype i = 0; i < names.size(); ++i)
-                if (!out.contains(names.at(i)) && h.text.contains(names.at(i))
-                    && h.text.contains(words.at(i)))
-                    out.insert(names.at(i), {h.path, h.line, h.text.trimmed(), QString()});
+            const bool walked = SymbolQuery::isWalkedFile(h.path);
+            for (qsizetype i = 0; i < names.size(); ++i) {
+                const QString &n = names.at(i);
+                if (out.contains(n) || !h.text.contains(n)) continue;
+                const bool use = walked
+                    ? envShape.match(n).hasMatch() && quotedEnvName(h.text, n)
+                    : h.text.contains(words.at(i));
+                if (use) out.insert(n, {h.path, h.line, h.text.trimmed(), QString()});
+            }
         }
         return out;
     };
@@ -533,6 +546,18 @@ QJsonDocument RemoteControl::cmdDocSymbols(const QJsonObject &req) {
     opts.excludedNames =
         docSymbolsExcludedNames(rootCanonical, m_mcpVerbVocabularyProvider);
     opts.literalUses = docSymbolsLiteralUses(rootCanonical);
+    // ANTS-7833 — names an outside library defines, as the document writes
+    // them: they are left out like a verb name. Malformed, it refuses.
+    if (const QJsonValue ext = req.value(QStringLiteral("external")); !ext.isUndefined()) {
+        bool good = ext.isArray();
+        for (const QJsonValue &v : ext.toArray()) {
+            good = good && v.isString() && !v.toString().trimmed().isEmpty();
+            opts.excludedNames.insert(v.toString().trimmed());
+        }
+        if (!good)
+            return QJsonDocument(mcp::refusal(QStringLiteral("bad_args"),
+                QStringLiteral("doc_symbols: external must be an array of non-blank names")));
+    }
 
     QVector<DocSymbols::Symbol> symbols;
     QList<DocFinding::Finding> findings;
@@ -595,6 +620,7 @@ QJsonObject RemoteControl::docSymbolsBuildResponse(
     for (const DocSymbols::Symbol &s : symbols) {
         QJsonObject so;
         so[QStringLiteral("symbol")]     = s.symbol;
+        if (!s.docFile.isEmpty()) so[QStringLiteral("doc")] = s.docFile;   // ANTS-7833
         so[QStringLiteral("doc_line")]   = s.docLine;
         so[QStringLiteral("doc_col")]    = s.docCol;
         so[QStringLiteral("resolution")] = DocSymbols::resolutionStr(s.resolution);
@@ -648,12 +674,13 @@ QJsonObject RemoteControl::docSymbolsBuildResponse(
     // A count, never a filter: nothing is dropped and nothing is judged
     // (§ 2.3's report-never-judge rule). Each finding also carries its own
     // `shape`, so the list can be sorted rather than only summarised.
+    // ANTS-7833 — counted over the unresolved symbols, not the findings: a
+    // bare name raises no finding (ANTS-7158), so the findings undercounted.
     {
         int callN = 0, qualN = 0, bareN = 0;
-        for (const auto &f : std::as_const(findings)) {
-            if (f.kind != QLatin1String("unresolved_symbol")) continue;
-            const QString sh =
-                f.extra.value(QStringLiteral("shape")).toString();
+        for (const DocSymbols::Symbol &s : symbols) {
+            if (s.resolution != DocSymbols::Resolution::Unresolved) continue;
+            const QString sh = DocSymbols::spanShape(s.symbol);
             if (sh == QLatin1String("call"))           ++callN;
             else if (sh == QLatin1String("qualified")) ++qualN;
             else                                       ++bareN;

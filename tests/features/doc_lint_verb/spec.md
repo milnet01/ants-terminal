@@ -103,3 +103,11 @@ call, so it and `spec_lint` agree about one spec. *Test:*
 On a project that numbers invariants once across its specs, an INV number a
 sibling spec owns is no `invariant_id_gap` in `doc_lint`, as in `spec_lint`.
 *Test:* `DocLintVerb.Ants6637SiblingInvNumbersAreNoGap`.
+
+## ANTS-7833 — doc_symbols' unresolved list stands alone
+
+Each `doc_symbols` row names its `doc`. `unresolved_by_shape` counts the
+unresolved symbols, so its three parts add up to `counts.unresolved`. Names
+passed in `external` are left out, a name also covering its call form. A
+name shaped `ENV_VAR` that code quotes whole is `referenced`.
+*Test:* `DocLintVerb.Ants7833UnresolvedListStandsAlone`.

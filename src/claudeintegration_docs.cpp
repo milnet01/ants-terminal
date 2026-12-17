@@ -343,8 +343,9 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     "not_checked means a needle the run never looked up (cap or deadline), "
                     "never 'does not exist'; truncated:true accompanies it. "
                     "ANTS-5357: referenced means no definition was found but the "
-                    "project's code uses the name outside comments and strings — a "
-                    "library's name, a standard flag, a parameter; used_at gives the "
+                    "project's code uses the name outside comments and strings, or quotes "
+                    "an ENV_VAR-shaped name whole — a library's name, a standard flag, "
+                    "a parameter, an environment variable; used_at gives the "
                     "first use, and it raises no finding. Emits "
                     "docs_digest, a fingerprint of the checked set, so the ETag tracks the "
                     "documents and not just the findings (ANTS-3737). "
@@ -427,6 +428,14 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                             "or findings[]. Refuses with mode:\"locator\" or a "
                             "narrowing only.");
                     props["count_only"] = dsCountOnly;
+                    // ANTS-7833 — names an outside library defines.
+                    QJsonObject dsExternal; dsExternal["type"] = "array";
+                        dsExternal["items"] = QJsonObject{{"type", "string"}};
+                        dsExternal["description"] = QStringLiteral(
+                            "Names an outside library or SDK defines, written as "
+                            "the document writes them (Sdk::Widget); a name also "
+                            "covers its call form. Left out of symbols[] and counts.");
+                    props["external"] = dsExternal;
                     schema["properties"] = props;
                     docSym["inputSchema"] = schema;
                 }

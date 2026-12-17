@@ -95,6 +95,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **doc_symbols' unresolved list stands on its own: each row names its document, `unresolved_by_shape` adds up to the unresolved count, an `external` list leaves out outside-library names, and an environment variable the code reads by its quoted name counts as referenced** (ANTS-7833)
+
 - **dependency_inventory names the next step when it cannot see the answer: `audit_run` when it finds nothing, and `pip-audit` for a Python project with no lock file** (ANTS-7832)
 
 - **roadmap_query says why a page came back shorter than the `limit` asked for: `page_reason` names the byte cap and the next `offset`** (ANTS-7829)

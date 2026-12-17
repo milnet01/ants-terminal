@@ -962,3 +962,44 @@ TEST(DocLintVerb, Ants7298ExcludeAndMaxDocBytes) {
                   QStringLiteral("bad_args")) << key;
     }
 }
+
+// ANTS-7833 — doc_symbols' inline unresolved list is usable on its own: each
+// row names its document, unresolved_by_shape adds up to the unresolved count
+// (bare names raise no finding, so counting findings left it short), an
+// `external` list keeps outside-library names out, and an environment-variable
+// name the code reads by its quoted name is referenced, not unresolved.
+TEST(DocLintVerb, Ants7833UnresolvedListStandsAlone) {
+    Tree t;
+    ASSERT_FALSE(realGit().isEmpty()) << "git is not installed";
+    ASSERT_TRUE(gitRun(t.root, {QStringLiteral("init"), QStringLiteral("-q")}));
+    t.write(QStringLiteral("app/settings.py"),
+            "import os\nKEY = os.environ.get(\"CONTACT_DB_URL\")\n");
+    t.write(QStringLiteral("docs/a.md"),
+            "# A\n\n`GoneThing` `OtherGone` `Sdk::Widget` `CONTACT_DB_URL`\n");
+    t.write(QStringLiteral("docs/b.md"), "# B\n\n`gone_call()`\n");
+    ASSERT_TRUE(gitRun(t.root, {QStringLiteral("add"), QStringLiteral("-A")}));
+
+    QJsonObject q;
+    q[QStringLiteral("caller_cwd")] = t.root;
+    q[QStringLiteral("external")]   = QJsonArray{QStringLiteral("Sdk::Widget")};
+    RemoteControl rc(nullptr);
+    const QJsonObject r = rc.cmdDocSymbols(q).object();
+    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool()) << dumpJson(r);
+
+    QMap<QString, QJsonObject> rows;
+    for (const QJsonValue &v : r.value(QStringLiteral("symbols")).toArray())
+        rows.insert(v.toObject().value(QStringLiteral("symbol")).toString(), v.toObject());
+    EXPECT_EQ(rows.value(QStringLiteral("GoneThing")).value(QStringLiteral("doc")).toString(),
+              QStringLiteral("docs/a.md")) << dumpJson(r);
+    EXPECT_EQ(rows.value(QStringLiteral("gone_call()")).value(QStringLiteral("doc")).toString(),
+              QStringLiteral("docs/b.md")) << dumpJson(r);
+    EXPECT_FALSE(rows.contains(QStringLiteral("Sdk::Widget"))) << dumpJson(r);
+    EXPECT_FALSE(rows.contains(QStringLiteral("CONTACT_DB_URL"))) << dumpJson(r);
+
+    const QJsonObject counts = r.value(QStringLiteral("counts")).toObject();
+    const QJsonObject shape = counts.value(QStringLiteral("unresolved_by_shape")).toObject();
+    EXPECT_EQ(shape.value(QStringLiteral("bare")).toInt() + shape.value(QStringLiteral("call")).toInt()
+                  + shape.value(QStringLiteral("qualified")).toInt(),
+              counts.value(QStringLiteral("unresolved")).toInt()) << dumpJson(r);
+    EXPECT_EQ(shape.value(QStringLiteral("bare")).toInt(), 2) << dumpJson(r);
+}

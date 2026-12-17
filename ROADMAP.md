@@ -95429,7 +95429,7 @@ measured Ants adding about 5,250 tokens to every request.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.
   Lanes: mcp-server.
 
-- 📋 [ANTS-7833] **doc_symbols returns its unresolved list inline and accepts an allowlist of external SDK symbols.**
+- ✅ [ANTS-7833] **doc_symbols returns its unresolved list inline and accepts an allowlist of external SDK symbols.**
   An unresolved count came back with an empty unresolved_by_shape; a
   second call with only:"unresolved" was needed, and the first spilled
   85 KB without fields. Fix: return the unresolved list inline; allow an
@@ -95437,6 +95437,14 @@ measured Ants adding about 5,250 tokens to every request.
   contact-list 2026-12-12: env-var names read via os.environ.get came
   back unresolved (9 of 9 false), and the field list does not say the
   unresolved list needs only:"unresolved" + fields:["symbols"].
+  Shipped 2026-12-17. The list was already inline by default (only:"unresolved",
+  ANTS-7393); what kept it from standing alone: rows had no document, and
+  unresolved_by_shape counted findings, which bare names never raise
+  (ANTS-7158) - UT_MonsterHunt live: 0+1+8 of 79, now 70+1+8. New `external`
+  arg (names as written; a name covers its call form). An ENV_VAR-shaped
+  name quoted whole in code is referenced (narrow exception to ANTS-5357).
+  Review lane: no defect; two stale texts and the external description
+  fixed. Test: DocLintVerb.Ants7833UnresolvedListStandsAlone (red first).
   **Layman:** The doc symbol checker counts names it cannot find but does not list them, and cannot be told which names belong to outside libraries.
   Kind: fix.
   Source: UT_MonsterHunt_Ants_MCP_Feedback.md 2026-12-04.

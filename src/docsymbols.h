@@ -64,7 +64,12 @@ struct Symbol {
     Resolution resolution = Resolution::NotChecked;
     QVector<SymbolQuery::DefMatch> definitions;  // only when Resolved
     std::optional<SymbolQuery::CallMatch> usedAt; // only when Referenced
+    QString    docFile;      // ANTS-7833 — the document, as scan() was given it
 };
+
+// ANTS-4359 — the shape a span was written in: `()` is "call", `::` is
+// "qualified", anything else "bare".
+QString spanShape(const QString &span);
 
 struct Resolutions;
 

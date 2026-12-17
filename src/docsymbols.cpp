@@ -294,6 +294,12 @@ Resolutions resolveNeedles(const QStringList &order, const Options &opts) {
 
 }  // namespace
 
+QString spanShape(const QString &span) {
+    if (span.contains(QStringLiteral("()"))) return QStringLiteral("call");
+    if (span.contains(QStringLiteral("::"))) return QStringLiteral("qualified");
+    return QStringLiteral("bare");
+}
+
 QString resolutionStr(Resolution r) {
     switch (r) {
     case Resolution::Resolved:   return QStringLiteral("resolved");
@@ -373,6 +379,7 @@ ScanResult scan(const QString &text, const QString &relPath, const Options &opts
         sym.docLine    = c.line;
         sym.docCol     = c.col;
         sym.resolution = r;
+        sym.docFile    = relPath;
         if (sym.resolution == Resolution::Resolved) sym.definitions = defs.value(c.needle);
         if (sym.resolution == Resolution::Referenced) sym.usedAt = uses.value(c.needle);
         res.symbols.push_back(sym);
@@ -387,12 +394,7 @@ ScanResult scan(const QString &text, const QString &relPath, const Options &opts
             // a claim about a function ("call"), `::` is "qualified", anything
             // else is "bare" (see ScanResult in docsymbols.h; the history is
             // ANTS-4359's).
-            const QString shape =
-                c.span.contains(QStringLiteral("()"))
-                    ? QStringLiteral("call")
-                    : (c.span.contains(QStringLiteral("::"))
-                           ? QStringLiteral("qualified")
-                           : QStringLiteral("bare"));
+            const QString shape = spanShape(c.span);
             if (shape == QLatin1String("call"))           ++res.unresolvedCall;
             else if (shape == QLatin1String("qualified")) ++res.unresolvedQualified;
             else                                          ++res.unresolvedBare;
