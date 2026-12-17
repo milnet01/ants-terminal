@@ -77785,7 +77785,7 @@ template / mutate this state atomically" → movable. If it's
   Kind: feature.
   Source: in-session-2026-06-11 (token-saving brainstorm).
 
-- 📋 [ANTS-2092] **Deduplicate repeated tool-schema fragments in tools/list via $defs/$ref (MCP SEP-1576).**
+- 🚫 [ANTS-2092] **Deduplicate repeated tool-schema fragments in tools/list via $defs/$ref (MCP SEP-1576).**
   The ~73 tool schemas repeat the caller_cwd / etag_match / fields / path / allow_outside_project property definitions verbatim. Hoist the common fragments into top-level $defs and reference via $ref so the tools/list payload carries each fragment once. Per MCP SEP-1576 (schema-redundancy reduction). Complements ANTS-2079 (which trims description PROSE) — this dedupes the structural schema. Impact lands whenever schemas actually load (ToolSearch miss / tool_info catalog).
   **Layman:** The tool list repeats the same option descriptions ~73 times — define them once and point to them.
   Kind: optimize.
@@ -77805,6 +77805,13 @@ template / mutate this state atomically" → movable. If it's
   small win still needs proof Claude Code resolves local $refs, and the
   largest single repeat (read_regions aliases) needs no $ref at all, so
   it is filed apart as ANTS-7820. Next re-check: next release cycle.
+  Dropped (2026-12-17, session 459) on evidence. SEP-1576 is not a
+  proposal: GitHub modelcontextprotocol#1576 was CLOSED 2026-06-26 with
+  the label "dormant" (checked with gh). The earlier re-checks that
+  called it "Proposal" were wrong. The cross-tool dedup this item asks
+  for has no spec route and none is coming. What is left is the
+  within-tool repeat (~5.5 KB, 2.6% of tools/list), and its largest
+  part, read_regions' aliases, is ANTS-7820, which needs no $ref.
 
 - 💭 [ANTS-2095] **task_priors plan replay — cache a completed skill/workflow's tool-call sequence and surface it on a similar task.**
   'Plan reuse' (reported 41-80% agentic cost cut): after a skill/workflow completes, store its tool-call sequence + retrieval pattern keyed by a task signature; on a similar task, surface the prior plan so the agent skips rediscovery. task_priors already bundles task-start context (conventions + recent changes) — extend it to also serve a matching prior plan. Needs a task-signature scheme + a bounded on-disk plan store (RAM/disk cap + eviction policy per the consider-RAM-in-feature-design rule).
