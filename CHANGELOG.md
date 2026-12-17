@@ -12,6 +12,12 @@ for security-relevant changes.
 
 ## [Unreleased]
 
+**Theme:** Claude Code sessions started in an Ants tab are named after their
+project and update themselves first; pictures that Claude Code and its
+plugins draw now show in the terminal; Help → Report an Issue fills in your
+system details; and the terminal and its Claude tools get over 30 security
+hardenings and over 300 fixes.
+
 ### Added
 
 - **session_message send takes a one-line `subject`, which the recipient's inbox shows as the row's subject** (ANTS-7825)
