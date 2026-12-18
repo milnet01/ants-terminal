@@ -68215,6 +68215,11 @@ the next run.
   Hot reload: project_settings re-reads the file on every call.
   The project.json shape is § 6 of
   /mnt/Games/Scripts/Linux/Hearth/docs/audit-checks-by-language.md.
+  2026-12-18: the shared table uses GitHub Linguist names in lower case
+  (javascript, typescript, python, shell, c, c++, rust, go, lua, java);
+  .h counts as c++ when any C++ file exists, else c. claude-config's
+  check-code will read "audit_skip" and "languages.remove" and
+  cross-check op:"detect"; message claude-config when op:"detect" ships.
   **Layman:** One place in a project lists which languages it uses and which folders are third-party, so the audit tools here and in Hearth agree.
   Kind: feature.
   Source: peer-hearth-2026-12-18 (owner idea).
