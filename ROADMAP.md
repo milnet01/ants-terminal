@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7967 -->
+<!-- ants-roadmap-id-high-water: ANTS=7972 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -125174,6 +125174,25 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Source: in-session-2026-12-15.
   Lanes: roadmap, tests.
 
+- 📋 [ANTS-7969] **ClaudeSessionRequest tests pass one at a time but fail when run together in one process.**
+  build/test_claude --gtest_filter='ClaudeSessionRequest.*' fails Inv4 (line
+  290) and Inv5 (line 331); each passes alone and under ctest, which runs one
+  test per process. Likely cause, not yet checked: state shared between tests in
+  ClaudeSessionRequests (the busy-check timestamp or pending list) survives
+  from one Sandbox to the next. Fix the leak in the Sandbox or the class.
+  **Layman:** Some tests for the "Resume in new session" button only pass when run on their own, which can hide real problems.
+  Kind: fix.
+  Source: in-session 2026-12-18 (ANTS-5570 baseline).
+
+- 📋 [ANTS-7972] **AboutDialogFits.BodyIsNeverClipped passes on every run, also under the full parallel suite.**
+  In the 2026-12-18 full run (ctest --preset=default, -j4) it ended "Subprocess
+  aborted" after 0.48 s; the run before and five solo runs right after passed.
+  The log holds no message, since the preset does not print output on failure.
+  Run it in a loop under load with --output-on-failure to catch the abort.
+  **Layman:** One About-window test sometimes crashes when many tests run at once, which makes the test run unreliable.
+  Kind: fix.
+  Source: ANTS-5570 gate, 2026-12-18.
+
 ### Batch 1 — display, roadmap edit, spec log and shell bugs (2026-12-09)
 
 Worked together from the fix sections above; pushed as one batch.
@@ -143798,7 +143817,7 @@ contributors don't duplicate research.
   Source: user-request-2026-09-19.
   Lanes: chrome, network.
 
-- 📋 [ANTS-5570] **Offer the Claude Code workflow (skills, standards, project skeleton) as an opt-in Ants Terminal add-on.**
+- ✅ [ANTS-5570] **Offer the Claude Code workflow (skills, standards, project skeleton) as an opt-in Ants Terminal add-on.**
   Asked by the user 2026-09-29; waiting on their decision. The user's
   condition: it ships with warnings and a disclaimer that we are not
   responsible for token usage.
@@ -143833,6 +143852,12 @@ contributors don't duplicate research.
   own packages (GitHub release and OBS); a Settings switch installs it after
   the token-cost warning. Ants builds the switch and the bundling once
   claude-config's scrubbed pack lands.
+  Shipped 2026-12-18: the pack is vendored at
+  share/ants-terminal/claude-workflow/ (tools/sync-workflow-pack.sh
+  refreshes it from ~/.claude/dist/ants-workflow), installed by CMake
+  into every package, and Settings → General has the switch
+  (WorkflowPackSwitch, src/workflowpack.cpp) with the token-cost warning
+  and disclaimer. Test: tests/features/claude_workflow_pack.
   **Layman:** People who use Ants Terminal could choose to install the same way of working with Claude Code that this machine uses, with a clear warning about token costs.
   Kind: package.
   Source: user-question-2026-09-29.
@@ -143909,6 +143934,35 @@ contributors don't duplicate research.
   Kind: ux.
   Source: user-request-2026-10-19.
   Lanes: status-bar.
+
+- 📋 [ANTS-7968] **After an Ants upgrade, the workflow-pack switch refreshes the user's copy of the pack without being turned off and on.**
+  WorkflowPackSwitch copies the bundled pack to the data folder only when it is
+  turned on, so an Ants upgrade that carries a newer pack reaches Claude Code
+  only after the user turns the switch off and on again. Want: on start, when
+  the switch is on and the bundled pack differs from the copy, re-copy it and
+  run claude plugin marketplace update ants-workflow (src/workflowpack.cpp).
+  **Layman:** When Ants updates, the workflow pack it carries should update too, without you having to switch it off and on.
+  Kind: enhancement.
+  Source: ANTS-5570 build, 2026-12-18.
+
+- 📋 [ANTS-7970] **The two Settings plugin switches share one row helper and one running/finish base.**
+  ReplyPagesSwitch (src/claudesessionrequest.cpp) and WorkflowPackSwitch
+  (src/workflowpack.cpp) repeat the m_running guard and finish(), and
+  SettingsDialog repeats the check box, status line, find-or-create owner and
+  finished wiring for each. Fold them when a third switch arrives, or sooner
+  if either changes.
+  **Layman:** Two similar Settings switches carry duplicated code that should be shared.
+  Kind: refactor.
+  Source: sibling review of ANTS-5570, 2026-12-18.
+
+- 📋 [ANTS-7971] **Turning the workflow pack off works when the plugin is installed only for one project.**
+  WorkflowPackSwitch::turnOff runs plugin uninstall --scope user whenever
+  plugin list --json shows ants-workflow@ants-workflow at any scope, so a
+  project-scope install makes off fail with "Still on". Uninstall at the scope
+  each entry lists.
+  **Layman:** Switching the workflow pack off can fail if it was installed for one project rather than for you.
+  Kind: fix.
+  Source: sibling review of ANTS-5570, 2026-12-18.
 
 ### Opt-in usage telemetry and crash reports (user request 2026-09-27)
 

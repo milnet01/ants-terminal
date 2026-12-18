@@ -12,6 +12,15 @@ for security-relevant changes.
 
 ## [Unreleased]
 
+### Added
+
+- **Settings → General can add the Claude Code workflow pack, after a warning about its token cost** (ANTS-5570)
+  Ants now carries the ants-workflow plugin: Claude Code skills that write,
+  test, document and check code with a check at each step, plus standards and
+  a project skeleton. The switch asks first, then copies the pack to your data
+  folder and installs it for your user; turning it off uninstalls it. New
+  Claude Code sessions pick it up.
+
 ## [0.7.117] - 2026-12-17
 
 **Theme:** Claude Code sessions started in an Ants tab are named after their

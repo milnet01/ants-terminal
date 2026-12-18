@@ -17,7 +17,9 @@
 #include <QMap>
 
 class Config;
+class QFormLayout;
 class ReplyPagesSwitch;
+class WorkflowPackSwitch;
 
 class SettingsDialog : public QDialog {
     Q_OBJECT
@@ -57,6 +59,8 @@ signals:
 
 private:
     void setupGeneralTab(QWidget *tab);
+    // ANTS-5570 — the workflow-pack switch, its warning and status line.
+    void addWorkflowPackRow(QWidget *tab, QFormLayout *layout);
     void setupAppearanceTab(QWidget *tab);
     void setupTerminalTab(QWidget *tab);
     void setupAiTab(QWidget *tab);
@@ -99,6 +103,9 @@ private:
     QCheckBox *m_replyPagesCheck = nullptr;
     QLabel *m_replyPagesStatus = nullptr;
     ReplyPagesSwitch *m_replyPagesSwitch = nullptr;
+    QCheckBox *m_workflowPackCheck = nullptr;     // ANTS-5570
+    QLabel *m_workflowPackStatus = nullptr;
+    WorkflowPackSwitch *m_workflowPackSwitch = nullptr;
     QPushButton *m_installClaudeGitContextBtn = nullptr;
     QLabel *m_claudeGitContextStatus = nullptr;
     QPushButton *m_installHookPackBtn = nullptr;  // ANTS-6708

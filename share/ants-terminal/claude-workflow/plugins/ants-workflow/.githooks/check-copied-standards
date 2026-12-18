@@ -1,0 +1,375 @@
+#!/usr/bin/env bash
+# check-copied-standards — is a project reading the global standards in place,
+# or does it hold a copy?
+#
+#   check-copied-standards <project-dir> [...]
+#
+# The rule (standards/README.md § The three cases, foundation.md § Where it is
+# applied): a project READS <pack>/standards/ in place. It may also override
+# a standard, or own one outright. What it may not do is hold a stale duplicate
+# of a global one, because that is how one answer becomes several.
+#
+# SCOPE — this check exists because a filename match is NOT a breach:
+#
+#   * A project may own a standard whose name collides with a global one.
+#     standards/README.md permits it explicitly.
+#   * An override (`*-overrides.md`) is the sanctioned form and is never a copy.
+#   * A MARKED MIRROR — the global file copied down between
+#     `<!-- MIRROR BEGIN <pack>/standards/<name>.md -->` and `<!-- MIRROR END -->`
+#     — the path must end in the mirror file's OWN filename, extension included,
+#     because that is what the marker is matched against
+#     — is the sanctioned form for a project that cannot cite a path inside a
+#     private home directory. Verified against the owner, never taken on trust;
+#     a mirror that no longer matches is reported.
+#   * An OWNED-HERE MARKER — `<!-- OWNED-HERE <name>.md — <reason>; decided
+#     YYYY-MM-DD (<ROADMAP-ID>) -->` — records that a person has already made
+#     the judgement call this check exists to narrow, and where the reasoning
+#     lives. It suppresses the PARTIAL and UNDECLARED bands and NOTHING ELSE.
+#
+#     Unlike the mirror marker it cannot be earned by content: a mirror is
+#     verified by diffing it against the owner, and an ownership decision has
+#     nothing to diff against. So what is checked is that a DECISION was
+#     recorded -- the standard's own name, a date and a roadmap id must all be
+#     present -- never that it was the right one. A marker missing any of the
+#     three is reported rather than honoured.
+#
+#     It deliberately does NOT suppress the COPY band. A file scoring at or
+#     above the threshold is a duplicate whatever it claims about itself, and
+#     a marker that could silence that would be the one lie this check cannot
+#     survive. A COPY carrying the marker is reported WITH the marker named,
+#     so the contradiction is visible rather than resolved either way.
+#
+#     Added 2026-08-19 (CFG-0072). Without it a settled PARTIAL is
+#     byte-indistinguishable from an undecided one, so every run re-opens
+#     every judgement call ever made -- Ants Terminal's roadmap-format.md was
+#     settled by CFG-0069 and has been re-reported on every sweep since.
+#   * A SKELETON is a template, and a copy of one is not a fork. Nothing under
+#     `standards/skeletons/` is scored; see the subdirectory fallback below
+#     for the measurement that added the exclusion. One narrow check remains:
+#     a skeleton copy in docs/standards/ that differs from the global one is
+#     reported SKELETON-DIFFERS, since write-spec uses it instead (CFG-0635).
+#   * Only substantial content overlap with the global file indicates a copy.
+#
+# So it compares content and reports a similarity, and the verdict on a
+# mid-range score belongs to a person. CANDIDATES, not findings.
+#
+# ONE BAND IS NOT ABOUT CONTENT. Below the score bands, a file in
+# `docs/standards/` wearing a global standard's name and declaring nothing is
+# reported UNDECLARED -- because a case-2 delta and a case-3 owned standard
+# both score near zero and the score cannot separate them. What separates them
+# is the NAME, and § The three cases makes it load-bearing: an override is read
+# ALONGSIDE the global file and an owned standard INSTEAD of it. Added
+# 2026-08-24 (CFG-0216); `README.md` is excluded because it is itself a global
+# standard's name.
+
+set -u
+GLOBAL="${CLAUDE_STANDARDS:-$(cd "$(dirname "$0")/.." && pwd)/standards}"
+WORKFLOW="${CLAUDE_WORKFLOW:-$(cd "$(dirname "$0")/.." && pwd)/workflow.md}"
+THRESHOLD="${COPY_THRESHOLD:-60}"
+
+[ -d "$GLOBAL" ] || { echo "no global standards at $GLOBAL" >&2; exit 2; }
+[ $# -gt 0 ] || { echo "usage: check-copied-standards <project-dir> [...]" >&2; exit 2; }
+
+# Fraction of the global file's substantive lines that also appear in the
+# candidate. Blank lines and pure punctuation are dropped so formatting does
+# not inflate the score.
+overlap_pct() {
+    local ref="$1" cand="$2"
+    local refn common
+    refn=$(grep -vE '^\s*$|^\s*[-|`#>]+\s*$' "$ref" | sort -u | wc -l)
+    [ "$refn" -eq 0 ] && { echo 0; return; }
+    common=$(comm -12 \
+        <(grep -vE '^\s*$|^\s*[-|`#>]+\s*$' "$ref"  | sort -u) \
+        <(grep -vE '^\s*$|^\s*[-|`#>]+\s*$' "$cand" | sort -u) | wc -l)
+    echo $(( common * 100 / refn ))
+}
+
+# Is the candidate a MARKED MIRROR of this global standard, and does it still
+# match? A project that cannot cite `<pack>/standards/` — a public repo,
+# where a reader cannot open a path inside a private home directory — may copy
+# a global standard down between markers, name the owner in the marker, and
+# enforce freshness with its own commit hook.
+#
+# That is a fourth case beside README.md's three, and it is not the forbidden
+# one, because the forbidden case is a STALE duplicate. So the exemption is
+# earned by the content matching, never by the marker alone: a drifted mirror
+# has broken its own promise and is exactly the harm this check exists to find.
+#
+# Echoes: "match", "drift", or "" (not a marked mirror of this standard).
+mirror_state() {
+    local ref="$1" cand="$2" base="$3"
+    local b e
+    b=$(grep -nE "^<!--[[:space:]]*MIRROR BEGIN[[:space:]].*/${base}[[:space:]]*-->" "$cand" | head -1 | cut -d: -f1)
+    [ -n "$b" ] || { echo ""; return; }
+    e=$(awk -v s="$b" 'NR>s && /^<!--[[:space:]]*MIRROR END[[:space:]]*-->/ {print NR; exit}' "$cand")
+    [ -n "$e" ] || { echo "drift"; return; }   # BEGIN with no END: unclosed, so unverifiable
+    # The owner's leading version marker is not carried down; drop it from the
+    # reference. FIRST LINE ONLY — a format standard quotes marker syntax as a
+    # specimen mid-document, and a global strip would remove that from the
+    # reference while the mirror region keeps it, reporting drift that is not
+    # there. Found 2026-08-18 against roadmap-format.md, which carries one at
+    # line 104.
+    # A mirror MUST flatten relative markdown links, so comparing them verbatim
+    # reports drift on every correct copy. The owner's links are relative to
+    # <pack>, so carried down they point outside the copying project and
+    # resolve nowhere -- `[`docs/history/x.md`](../docs/history/x.md)` becomes
+    # `` `docs/history/x.md` ``. Normalise BOTH sides to the link TEXT before
+    # diffing. Found 2026-09-21 (CFG-0398) against a project, whose own
+    # checker called 13 mirrors in sync while this one called all 13 drifted;
+    # every difference in all 13 was this one shape. It had made
+    # `review-contract` Phase 1a's verified-mirror skip unreachable.
+    #
+    # RELATIVE ONLY -- a target containing `:` (an external URL) or opening
+    # with `#` (a pure anchor) is left alone, because a mirror carries those
+    # down unchanged and flattening them would hide a real change to one.
+    # Link TEXT survives normalisation, so a changed caption is still caught;
+    # what is hidden is a changed relative TARGET, which a de-linked mirror
+    # cannot carry either way.
+    if diff -q <(sed -E '1{/^<!-- ants-[a-z-]*:[^>]*-->$/d}; s#\[([^][]*)\]\(([^):#][^):]*)\)#\1#g' "$ref") \
+               <(sed -n "$((b+1)),$((e-1))p" "$cand" | sed -E 's#\[([^][]*)\]\(([^):#][^):]*)\)#\1#g') >/dev/null 2>&1; then
+        echo "match"
+    else
+        echo "drift"
+    fi
+}
+
+status=0
+# Has a person already decided this file's case, and did they record it?
+# Emits: none | ok | malformed. The marker must name this standard's own
+# filename, and carry both a date and a roadmap id -- the evidence that a
+# decision happened. Truth is not checkable here and is not claimed.
+owned_state() {
+    cand=$1; base=$2
+    line=$(grep -m1 -E "^<!--[[:space:]]*OWNED-HERE[[:space:]]" "$cand" 2>/dev/null) || true
+    [ -n "$line" ] || { echo none; return; }
+    printf '%s' "$line" | grep -qF -- "$base" || { echo malformed; return; }
+    printf '%s' "$line" | grep -qE '[0-9]{4}-[0-9]{2}-[0-9]{2}' || { echo malformed; return; }
+    printf '%s' "$line" | grep -qE '\([A-Za-z][A-Za-z0-9_-]*-[0-9]+\)' || { echo malformed; return; }
+    echo ok
+}
+
+# How many of the CANDIDATE's own ## / ### headings the global file also has,
+# as "shared/total". standards/README.md § The three cases makes this the test
+# that tells a project's own standard from a drifted copy -- "a docs/standards/
+# coding.md that shares ZERO ## headings with the global coding.md" is case 3 --
+# and until 2026-08-19 the check scored content and never computed it, so the
+# person deciding the middle band had to run it by hand.
+#
+# Section NUMBERS and inline emphasis are stripped before comparing: a fork
+# renumbers and re-emphasises constantly, and neither changes what a heading is
+# about. It is reported beside the score, never folded into it -- the bands are
+# calibrated on content and this measures something else. Measured on the six
+# PARTIALs live that day, it separated them cleanly where the score did not:
+# two spec-format.md copies at 44% share 34/34 and 34/35 headings, which is a
+# copy whose score FELL through drift, while three commits.md / roadmap-format.md
+# hits share 20/24, 20/24 and 21/34 -- forks, as standards/README.md uses the
+# word.
+heading_overlap() {
+    local ref="$1" cand="$2"
+    local n t
+    t=$(headings "$cand" | wc -l)
+    [ "$t" -eq 0 ] && { echo "-"; return; }
+    n=$(comm -12 <(headings "$ref") <(headings "$cand") | wc -l)
+    echo "$n/$t"
+}
+
+headings() {
+    grep -hoE '^#{2,3} .*' "$1" 2>/dev/null |
+        sed -E 's/^#+ *//; s/^[0-9]+(\.[0-9]+)* *\.? *//' |
+        tr -d ' `*_' | sort -u
+}
+
+for proj in "$@"; do
+    proj="${proj%/}"
+    # Absolute, so `git -C "$proj" check-ignore "$cand"` resolves $cand from
+    # the right place: a relative project made it look under proj/proj/.
+    [ -d "$proj" ] && proj=$(cd "$proj" && pwd)
+    [ -d "$proj" ] || { echo "skip (not a directory): $proj" >&2; continue; }
+    # Never report the global tree against itself.
+    # The trailing / keeps <pack>-foo from matching <pack>.
+    case "$(readlink -f "$proj")/" in
+        "$(readlink -f "$(cd "$(dirname "$0")/.." && pwd)/")"/*) continue ;;
+    esac
+
+    hits=0
+    # How many files were actually COMPARED, so a clean verdict can state its
+    # denominator. Zero hits is printed as "clean" either way, and that made an
+    # examined-and-sound project indistinguishable from one where nothing
+    # matched a global standard's name -- or from a path that is not a
+    # repository at all. Measured 2026-09-21 (CFG-0395): this verb was run
+    # against the wrong one of two directories sharing a project's name, said
+    # "clean", and that verdict was passed to another session as evidence its
+    # mirrors were in order. They were not; there was simply nothing there.
+    examined=0
+    examined_names=""
+    collisions=0
+    collision_names=""
+    while IFS= read -r rel; do
+        cand="$proj/${rel#./}"
+        base=$(basename "$cand")
+        # Skip a file the project's git ignores. The name list in the `find`
+        # below always misses one: a project's `build-obs/` held a full second
+        # set of its standards (CFG-0374), and Ants' build-*/_deps READMEs
+        # filled the collision list (CFG-0688), so this runs before either.
+        # Outside a repository this exits non-zero, so the file is kept.
+        git -C "$proj" check-ignore -q -- "$cand" 2>/dev/null && continue
+        case "$base" in
+            *-overrides.md) continue ;;          # the sanctioned form
+            README.md)
+                # An INDEX-NAME COLLISION, not a candidate copy. `standards/`
+                # ships a README that is its index, so every README in the
+                # project matches it by basename and gets counted as a
+                # standards comparison. Reported 2026-09-26 by a field pass
+                # that ran this on a live repo: six READMEs were "compared"
+                # -- every one in the tree, none a copy of anything -- and
+                # the verdict read "clean, compared 6 files". That is a
+                # denominator made of noise, which is worse than a small one
+                # because it reads as coverage. Counted separately so the
+                # report can say it looked and why it did not compare.
+                collisions=$((collisions + 1))
+                collision_names="$collision_names ${cand#"$proj"/}"
+                continue ;;
+        esac
+        # A SKELETON copy in docs/standards/ is not a fork, but write-spec
+        # instantiates from it INSTEAD of the global one, so a stale copy
+        # silently ships an old template (CFG-0635, a project 2026-09-27).
+        # Identical is fine; a difference is reported unless OWNED-HERE says
+        # the project keeps its own.
+        case "$cand" in
+            "$proj"/docs/standards/*)
+                if [ -f "$GLOBAL/skeletons/$base" ]; then
+                    git -C "$proj" check-ignore -q -- "$cand" 2>/dev/null && continue
+                    examined=$((examined + 1))
+                    examined_names="$examined_names ${cand#"$proj"/}"
+                    if ! cmp -s "$GLOBAL/skeletons/$base" "$cand" \
+                       && [ "$(owned_state "$cand" "$base")" != ok ]; then
+                        printf '%s\n  SKELETON-DIFFERS from skeletons/%s — write-spec uses this copy instead of the global one; delete it, or mark it OWNED-HERE if the project keeps its own\n' "$cand" "$base"
+                        hits=$((hits + 1))
+                    fi
+                    continue
+                fi ;;
+        esac
+        if [ "$base" = "workflow.md" ]; then
+            ref="$WORKFLOW"
+        elif [ -f "$GLOBAL/$base" ]; then
+            ref="$GLOBAL/$base"
+        else
+            # Not at the top level — look in the subdirectories too. A global
+            # standard also lives in languages/ and domains/, and a flat lookup
+            # skipped a copied python.md or database.md entirely: the file was
+            # never compared against anything. Found 2026-08-18 by a cold lane
+            # reading this source against standards/README.md.
+            #
+            # NOT `skeletons/`. Those are TEMPLATES, and copying one is what a
+            # template is for -- `write-spec` instantiates every spec from
+            # `spec-skeleton.md`. This fallback was written for `languages/`
+            # and `domains/`; `skeletons/` arrived later and was swept in
+            # silently, so a project holding the skeleton it works from was
+            # reported as a duplicate of it. Measured 2026-08-24 (CFG-0072):
+            # four of the seven live hits across every project on this machine
+            # were skeletons, and not one of them was a fork.
+            ref=$(find "$GLOBAL" -mindepth 2 -maxdepth 2 -name "$base" \
+                       -not -path "$GLOBAL/skeletons/*" -print -quit 2>/dev/null)
+        fi
+        [ -n "$ref" ] && [ -f "$ref" ] || continue   # not a global standard's name
+
+        examined=$((examined + 1))
+        examined_names="$examined_names ${cand#"$proj"/}"
+
+        case "$(mirror_state "$ref" "$cand" "$base")" in
+            match) continue ;;                    # a marked, verified mirror
+            drift)
+                printf '%s\n  MIRROR-DRIFTED from %s — the copied BODY differs from the owner (compared between the markers, relative links normalised)\n' "$cand" "$base"
+                hits=$((hits + 1)); status=1
+                continue ;;
+        esac
+
+        owned=$(owned_state "$cand" "$base")
+        if [ "$owned" = malformed ]; then
+            printf '%s\n  OWNED-HERE MALFORMED — the marker must name %s and carry a date and a (ROADMAP-ID)\n' "$cand" "$base"
+            hits=$((hits + 1)); status=1
+            continue
+        fi
+
+        pct=$(overlap_pct "$ref" "$cand")
+        if [ "$pct" -ge "$THRESHOLD" ]; then
+            hov=$(heading_overlap "$ref" "$cand")
+            if [ "$owned" = ok ]; then
+                printf '%s\n  COPY %3d%% of %s (headings %s shared) — an OWNED-HERE marker is present and does NOT cover this band\n' "$cand" "$pct" "$base" "$hov"
+            else
+                printf '%s\n  COPY %3d%% of %s (headings %s shared)\n' "$cand" "$pct" "$base" "$hov"
+            fi
+            hits=$((hits + 1)); status=1
+        elif [ "$pct" -ge 20 ]; then
+            [ "$owned" = ok ] && continue         # a person decided; see the marker
+            hov=$(heading_overlap "$ref" "$cand")
+            printf '%s\n  PARTIAL %3d%% of %s (headings %s shared) — own standard, or a drifted copy? a person decides\n' "$cand" "$pct" "$base" "$hov"
+            hits=$((hits + 1))
+        elif [ "$owned" != ok ]; then
+            # Below the bands, and the score cannot help. A case-2 delta holds
+            # only what differs, so it scores LOW against the file it overrides
+            # -- indistinguishable by content from a case-3 owned standard,
+            # which § The three cases calls correct. What separates them is the
+            # NAME: a reader of `<name>-overrides.md` takes the global file
+            # PLUS the override, and a reader of `<name>.md` takes it INSTEAD.
+            # So a delta under the global name tells every reader the global
+            # standard has been replaced when it has not.
+            #
+            # This reports rather than classifies, and the remedy is one line
+            # either way: rename to `<name>-overrides.md`, or record the
+            # ownership decision with an OWNED-HERE marker.
+            #
+            # SCOPE -- `docs/standards/`, and never `README.md`. Measured
+            # 2026-08-24 (CFG-0216): `README.md` is itself a global standard's
+            # name, so an unscoped name check fires on every README in every
+            # tree, vendored dependencies included, and is unusable. Scoped, it
+            # fired on 32 files across every project on this machine, every one
+            # of them genuinely undeclared, and on nothing else.
+            case "$cand" in
+                */docs/standards/*) [ "$base" = "README.md" ] || {
+                    printf '%s\n  UNDECLARED — wears %s'"'"'s name, overlaps it barely (%d%%), and declares nothing. Delete it if it is a stale fork (its own header will say what it copied), rename it to an override, or record the decision with an OWNED-HERE marker\n' "$cand" "$base" "$pct"
+                    hits=$((hits + 1))
+                } ;;
+            esac
+        fi
+    # find runs from inside the project, so the exclusions below match its
+    # own folders and never the folders above it.
+    done < <(cd "$proj" && find . -name '*.md' \
+                  -not -path '*/.git/*' \
+                  -not -path '*/.claude/*' \
+                  -not -path '*/.flatpak-builder/*' \
+                  -not -path '*/node_modules/*' \
+                  -not -path '*/build/*' -not -path '*/dist/*' \
+                  -not -path '*/vendor/*' -not -path '*/.venv/*' \
+                  -not -path '*/target/*' 2>/dev/null)
+
+    # A clean verdict states its denominator; nothing-to-check says so instead.
+    # Both exit 0 -- neither is a failure -- but a reader can now tell them
+    # apart, which is the whole of CFG-0395.
+    # WHAT THIS CHECK CANNOT SEE, stated on every verdict including a clean
+    # one. Candidates are selected BY BASENAME, so a project that restates a
+    # global standard under a name of its own is invisible here and "clean"
+    # says nothing about it. Reported 2026-09-26 by a field pass that ran this
+    # on a live repo: docs/DEPENDENCY_POLICY.md restates dependencies.md --
+    # same rules, and already drifted from it -- and the verdict was "clean".
+    # A content-similarity pass is the real fix and is filed; until then the
+    # limit is declared, because an undeclared blind spot reads as coverage.
+    blind="basename matching only — a standard restated under another filename is not compared"
+    if [ "$hits" -eq 0 ]; then
+        if [ "$examined" -eq 0 ]; then
+            if git -C "$proj" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+                echo "$proj: nothing to check — no file wears a global standard's name ($blind)"
+            else
+                echo "$proj: nothing to check — not a git repository, and no file wears a global standard's name ($blind)"
+            fi
+        else
+            # A count must name the population it counted, or a reader cannot
+            # tell a real standards comparison from an incidental filename
+            # match. Reported 2026-09-26 by a project that got "6 checked" and
+            # has no docs/standards directory at all: every README.md in a tree
+            # wears standards/README.md's name, so the six were mostly those.
+            echo "$proj: clean — compared:$examined_names ($blind)${collision_names:+; index-name collisions, not compared as standards:$collision_names}"
+        fi
+    fi
+done
+exit $status

@@ -244,6 +244,10 @@ public:
     void setClaudeReplyPagesEnabled(bool enabled);
     bool claudeReplyPagesDisabledUpstream() const;
     void setClaudeReplyPagesDisabledUpstream(bool disabled);
+    // ANTS-5570 — claude.workflow_pack_enabled (default false): the bundled
+    // ants-workflow plugin is installed (WorkflowPackSwitch).
+    bool claudeWorkflowPackEnabled() const;
+    void setClaudeWorkflowPackEnabled(bool enabled);
 
     // ANTS-3550 — advisory-hint "already-taught" latch. Default true: the
     // per-call next_call_hint / leaner_call_hint nudges are emitted once per

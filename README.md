@@ -126,6 +126,13 @@ a running total of what the tools have saved you this session.
   that block. The drawing is Ants' copy of
   [Intelligent UI](https://github.com/razorback16/cc-intelligent-ui) by
   razorback16; see [its folder](claude-plugins/ants-intelligent-ui/).
+- **Add a ready-made way of working** — turn on *Add the Claude Code
+  workflow pack* in Settings → General. It gives Claude Code skills that
+  write, test, document and check code with a check at each step, plus
+  standards and a starter layout for new projects. It makes tasks use
+  noticeably more tokens: Ants warns you before it installs anything, and
+  the [pack's README](share/ants-terminal/claude-workflow/plugins/ants-workflow/README.md)
+  lists each skill's cost.
 
 > Power users: the tools are [Model Context Protocol](https://modelcontextprotocol.io)
 > tools in the `mcp__ants__*` namespace. An optional extra set of Claude Code

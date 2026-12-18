@@ -1172,6 +1172,10 @@ add_library(ants_dialogs_lib STATIC
     # ANTS-7912 — the session socket and the Settings switch of Ants' copy of
     # Intelligent UI (claude-plugins/ants-intelligent-ui/).
     src/claudesessionrequest.cpp
+    # The claude plugin commands both Settings switches run.
+    src/claudeplugincli.cpp
+    # ANTS-5570 — the Settings switch for the bundled workflow pack.
+    src/workflowpack.cpp
     # ANTS-5560 — the AppImage self-updater.
     src/selfupdate.cpp
     src/updatedialog.cpp
@@ -1606,6 +1610,13 @@ install(DIRECTORY hooks/
 # call (src/sessioncostverb.cpp, pricesFile).
 install(FILES share/ants-terminal/model-prices.json
         DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/ants-terminal)
+
+# ANTS-5570 — the Claude Code workflow pack (a copy of claude-config's
+# ants-workflow plugin) that the Settings switch installs
+# (src/workflowpack.cpp). Refreshed by tools/sync-workflow-pack.sh.
+install(DIRECTORY share/ants-terminal/claude-workflow
+        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/ants-terminal
+        USE_SOURCE_PERMISSIONS)
 
 # ANTS-5734 § 5 — ants-mcpd carries the vendored tree-sitter runtime and
 # grammars, and MIT asks for each notice to travel with the copy.
@@ -3006,6 +3017,8 @@ if(ANTS_TESTS)
                 tests/features/shared_socket_listener/test_shared_socket_listener.cpp
                 # ANTS-7912 — the session socket and the reply-pages switch.
                 tests/features/claude_session_request/test_claude_session_request.cpp
+                # ANTS-5570 — the workflow-pack switch.
+                tests/features/claude_workflow_pack/test_claude_workflow_pack.cpp
                 # ANTS-7307 — inject-key reaches window shortcuts.
                 tests/features/remote_control_inject_key/test_remote_control_inject_key.cpp
                 # ANTS-4932 — ants-mcpd, run as a child process.

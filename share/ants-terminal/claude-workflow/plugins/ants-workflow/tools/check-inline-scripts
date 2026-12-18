@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""check-inline-scripts: syntax-check every inline <script> in HTML files.
+
+  check-inline-scripts FILE.html [FILE.html ...]
+
+CFG-0660. write-code Phase 2 step 5 asks for each inline script to be
+extracted and run through `node --check`; this is that step as one command.
+
+What it checks: every <script> with no src= whose type is JavaScript -- no
+type, an empty type, a JavaScript MIME type, or type="module" (checked as an
+ES module). What it skips, and why: a src= script has no inline body to
+check, and any other type (application/json, application/ld+json,
+text/template, text/babel ...) is a data payload or not plain JavaScript, so
+`node --check` on it is a false red. Skipped scripts are counted in the
+summary, never silently dropped.
+
+How: each body is piped to `node --check` on stdin, preceded by blank lines
+so node's reported line number is the line in the HTML file. No temp file is
+written.
+
+One known limit: a classic script is checked as a CommonJS module, so a
+top-level `return` passes here although a browser rejects it.
+
+Exit: 0 clean, 1 on any syntax error (or an unreadable file), 2 if node is
+not installed.
+"""
+
+import shutil
+import subprocess
+import sys
+from html.parser import HTMLParser
+
+JS_TYPES = {
+    "", "text/javascript", "application/javascript", "text/ecmascript",
+    "application/ecmascript", "application/x-javascript", "text/jscript",
+    "text/livescript", "text/x-javascript", "text/x-ecmascript",
+    "text/javascript1.0", "text/javascript1.1", "text/javascript1.2",
+    "text/javascript1.3", "text/javascript1.4", "text/javascript1.5",
+}
+
+
+class ScriptCollector(HTMLParser):
+    """Collect (index, tag line, body line, type, has_src, body) per <script>."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self.scripts = []
+        self._open = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "script":
+            return
+        a = {k.lower(): (v or "") for k, v in attrs}
+        self._open = {
+            "index": len(self.scripts) + 1,
+            "line": self.getpos()[0],
+            "body_line": None,
+            "type": a.get("type", "").strip().lower().split(";")[0].strip(),
+            "src": "src" in a,
+            "body": [],
+        }
+
+    def handle_data(self, data):
+        if self._open is not None:
+            if self._open["body_line"] is None:
+                self._open["body_line"] = self.getpos()[0]
+            self._open["body"].append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "script" and self._open is not None:
+            s = self._open
+            s["body"] = "".join(s["body"])
+            if s["body_line"] is None:
+                s["body_line"] = s["line"]
+            self.scripts.append(s)
+            self._open = None
+
+
+def node_error(stderr):
+    """node's report minus its own stack trace and version footer."""
+    keep = []
+    for line in stderr.splitlines():
+        if line.startswith(("    at ", "Node.js v")):
+            continue
+        if "Warning: Failed to load the ES module" in line or \
+                line.startswith("(Use `node --trace-warnings"):
+            continue
+        keep.append(line)
+    return "\n".join(keep).strip()
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0 if len(argv) >= 2 else 1
+
+    node = shutil.which("node")
+    if node is None:
+        print("check-inline-scripts: node is not installed or not on PATH; "
+              "nothing was checked", file=sys.stderr)
+        return 2
+
+    checked = skipped = errors = 0
+    for path in argv[1:]:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError as e:
+            print(f"{path}: cannot read: {e.strerror}")
+            errors += 1
+            continue
+
+        p = ScriptCollector()
+        p.feed(text)
+        p.close()
+
+        for s in p.scripts:
+            if s["src"] or (s["type"] not in JS_TYPES and s["type"] != "module"):
+                skipped += 1
+                continue
+            if not s["body"].strip():
+                continue
+            checked += 1
+            cmd = [node]
+            if s["type"] == "module":
+                cmd.append("--input-type=module")
+            cmd += ["--check", "-"]
+            src = "\n" * (s["body_line"] - 1) + s["body"]
+            r = subprocess.run(cmd, input=src, capture_output=True, text=True, check=False)
+            if r.returncode != 0:
+                errors += 1
+                print(f"{path}: script #{s['index']} (starts line {s['line']}):")
+                for line in node_error(r.stderr).splitlines():
+                    print("  " + line.replace("[stdin]", path, 1))
+
+    print(f"checked {checked} inline script(s), skipped {skipped} "
+          f"(src= or non-JavaScript type), {errors} error(s)")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

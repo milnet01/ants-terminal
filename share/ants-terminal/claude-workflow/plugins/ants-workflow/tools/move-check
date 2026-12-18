@@ -1,0 +1,358 @@
+#!/usr/bin/env python3
+"""move-check: report what a text move out of a SKILL.md left behind.
+
+CFG-0657. skill-method.md's relocation test (the paragraph beginning "Moving
+editor-only text out of a skill's run path is not a size rule") lets text
+leave a skill's run path only on conditions, and six manual fix checks on
+2026-09-28 found the same three failures by hand. This reads a commit or a
+range and reports them mechanically. It judges nothing.
+
+  pointer    each moved block leaves a pointer: the destination's file name
+             appears in the source within --window lines of where the block
+             was. "A one-line pointer stays where the text was."
+
+  position   words in the moved text that locate by position -- above,
+             below, here, this section, this file, the table, these two.
+             Listed, not judged: "here" can be fine in its new home, and only
+             a reader can say. The test says such a word "is rewritten, not
+             glossed", so every one is worth a look.
+
+  labels     every housekeeping label phrase the source carried still
+             appears in it, or moved with the block that held it. A label
+             whose count in the source falls and that reappears in no
+             destination is lost. A label may live only in the
+             skill's references/rationale.md, so a lost one is worth a
+             look, not a failure; a label that moved with its block is
+             listed so a reader can confirm its rule moved too -- that
+             half is a judgement.
+
+A block counts as MOVED when enough of its word 6-grams reappear in text the
+same diff ADDED to another file, and more of them there than back in the
+source itself (a reflow in place is not a move). Word-level matching survives
+the hard re-wrap every move here brings.
+
+Usage:
+  move-check [--repo DIR] [--source GLOB] [--dest GLOB] [--label PHRASE]...
+             [--window N] [--json] REV | A..B
+
+Exit: 0 nothing to report, 1 findings, 2 usage or git error.
+"""
+
+import argparse
+import fnmatch
+import json
+import re
+import subprocess
+import sys
+from pathlib import PurePosixPath
+
+SHINGLE = 6          # words per shingle
+MIN_WORDS = 12       # a removed run shorter than this is an edit, not a move
+MOVED_FRACTION = 0.4 # share of a run's shingles found in one destination
+
+DEFAULT_LABELS = ["declared housekeeping", "recorded rather than dropped"]
+
+# skill-method.md names these: "this file, above, below, here, the table,
+# these two". CFG-0657 adds "this section". Bare "this" / "these" are left
+# out on purpose: nearly every sentence has one, and a list that long is read
+# by nobody.
+POSITION_RE = re.compile(
+    r"\b(above|below|here|this section|this file|this table|the table"
+    r"|these two|the following|the preceding)\b",
+    re.IGNORECASE,
+)
+
+WORD_RE = re.compile(r"[a-z0-9][a-z0-9'_-]*")
+
+
+def words(text):
+    return WORD_RE.findall(text.lower())
+
+
+def shingles(ws):
+    return {tuple(ws[i:i + SHINGLE]) for i in range(len(ws) - SHINGLE + 1)}
+
+
+def norm(text):
+    """Whitespace-folded, lowercased, markdown emphasis dropped: a phrase
+    wrapped across two lines or set in bold is still the phrase."""
+    return re.sub(r"\s+", " ", re.sub(r"[*_`>]", "", text)).lower()
+
+
+def git(repo, *args):
+    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True,
+                       check=False)
+    if r.returncode != 0:
+        print(f"move-check: git {' '.join(args)}: {r.stderr.strip()}",
+              file=sys.stderr)
+        sys.exit(2)
+    return r.stdout
+
+
+def resolve(repo, spec):
+    if ".." in spec:
+        a, b = spec.split("..", 1)
+        return (a or "HEAD"), (b or "HEAD")
+    return f"{spec}^", spec
+
+
+def show(repo, rev, path):
+    r = subprocess.run(["git", "-C", repo, "show", f"{rev}:{path}"],
+                       capture_output=True, text=True, check=False)
+    return r.stdout if r.returncode == 0 else ""
+
+
+HUNK_RE = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+
+
+def parse_diff(text):
+    """{path: {"removed": [run], "added": [run]}}. A run is a contiguous
+    block of - or + lines, each (lineno, text): OLD line numbers for a
+    removed run, NEW for an added one. A removed run also carries "at", the
+    new-side line it sat before, and "replaced_by", the + lines that follow
+    it directly -- in "-a -b +c" the +c is usually the pointer."""
+    files = {}
+    cur = None
+    old = new = 0
+    run = None
+
+    def close():
+        nonlocal run
+        run = None
+
+    for line in text.splitlines():
+        if line.startswith("diff --git"):
+            cur, run = None, None
+            continue
+        if line.startswith("+++ "):
+            p = line[4:]
+            cur = p[2:] if p.startswith("b/") else None
+            if cur is not None:
+                files.setdefault(cur, {"removed": [], "added": []})
+            continue
+        if line.startswith("--- ") or cur is None:
+            continue
+        m = HUNK_RE.match(line)
+        if m:
+            close()
+            old, new = int(m.group(1)), int(m.group(2))
+            continue
+        tag, body = line[:1], line[1:]
+        if tag == "-":
+            if run is None or run["kind"] != "removed":
+                run = {"kind": "removed", "at": new, "lines": [],
+                       "replaced_by": []}
+                files[cur]["removed"].append(run)
+            run["lines"].append((old, body))
+            old += 1
+        elif tag == "+":
+            if run is None or run["kind"] != "added":
+                repl = run if run is not None else None
+                run = {"kind": "added", "lines": [], "replaces": repl}
+                files[cur]["added"].append(run)
+            run["lines"].append((new, body))
+            if run["replaces"] is not None:
+                run["replaces"]["replaced_by"].append((new, body))
+            new += 1
+        elif tag == " ":
+            close()
+            old += 1
+            new += 1
+        # "\\ No newline at end of file": ignore
+    return files
+
+
+def carried_lines(runs, sh):
+    """The (lineno, text) lines of added runs that a shingle in sh touches."""
+    out = []
+    for r in runs:
+        ws, owner = [], []
+        for ln, t in r["lines"]:
+            w = words(t)
+            ws.extend(w)
+            owner.extend([(ln, t)] * len(w))
+        hit = set()
+        for i in range(len(ws) - SHINGLE + 1):
+            if tuple(ws[i:i + SHINGLE]) in sh:
+                hit.update(range(i, i + SHINGLE))
+        seen = []
+        for i in sorted(hit):
+            if not seen or seen[-1] != owner[i]:
+                seen.append(owner[i])
+        out.extend(seen)
+    return out
+
+
+def in_scope(path, src, dest_glob):
+    """A destination is a file under the source's own directory unless
+    --dest widens it. The default exists because a draft or proposal that
+    QUOTES the removed text matches it perfectly -- c2d39f8 committed one
+    beside the move, and it drew every deleted passage as a 'move'."""
+    if dest_glob is not None:
+        return fnmatch.fnmatch(path, dest_glob)
+    root = str(PurePosixPath(src).parent)
+    return root == "." or path.startswith(root + "/")
+
+
+def check(repo, spec, source_glob, labels, window, dest_glob=None):
+    a, b = resolve(repo, spec)
+    diff = git(repo, "diff", "--no-color", "--no-renames", "-U3", a, b, "--")
+    files = parse_diff(diff)
+
+    # shingle index of every file's added text, and its added lines
+    added_sh = {}
+    for path, d in files.items():
+        s = set()
+        for r in d["added"]:
+            s |= shingles(words(" ".join(t for _, t in r["lines"])))
+        added_sh[path] = s
+
+    sources = [p for p in files
+               if fnmatch.fnmatch(p, source_glob)
+               or fnmatch.fnmatch(PurePosixPath(p).name, source_glob)]
+    report = {"range": f"{a}..{b}", "sources": []}
+
+    for src in sorted(sources):
+        post = show(repo, b, src).splitlines()
+        pre_text = show(repo, a, src)
+        post_text = "\n".join(post)
+        blocks = []
+        for r in files[src]["removed"]:
+            text = " ".join(t for _, t in r["lines"])
+            ws = words(text)
+            if len(ws) < MIN_WORDS:
+                continue
+            sh = shingles(ws)
+            if not sh:
+                continue
+            back = len(sh & added_sh.get(src, set()))
+            best, best_n = None, 0
+            for path, s in added_sh.items():
+                if path == src or not in_scope(path, src, dest_glob):
+                    continue
+                n = len(sh & s)
+                if n > best_n:
+                    best, best_n = path, n
+            if best is None or best_n / len(sh) < MOVED_FRACTION or best_n <= back:
+                continue
+
+            # pointer: the destination's file name near the removal point
+            name = PurePosixPath(best).name
+            lo = max(1, r["at"] - window)
+            hi = min(len(post), r["at"] + window + len(r["replaced_by"]))
+            near = [(i, post[i - 1]) for i in range(lo, hi + 1)
+                    if name in post[i - 1]]
+
+            # position words: only in destination lines this block's text
+            # landed on -- a line some matching shingle touches
+            position = []
+            for ln, t in carried_lines(files[best]["added"], sh):
+                for m in POSITION_RE.finditer(t):
+                    position.append({"line": ln, "word": m.group(1),
+                                     "text": t.strip()})
+
+            blocks.append({
+                "old_lines": [r["lines"][0][0], r["lines"][-1][0]],
+                "at": r["at"],
+                "first": r["lines"][0][1].strip()[:90],
+                "dest": best,
+                "matched": round(best_n / len(sh), 2),
+                "pointer": [{"line": i, "text": t.strip()} for i, t in near],
+                "position": position,
+            })
+
+        # labels: counts in the whole source, before and after
+        moved_to = {}
+        for blk in blocks:
+            moved_to.setdefault(blk["dest"], True)
+        dest_added_norm = {
+            d: norm("\n".join(t for r in files[d]["added"] for _, t in r["lines"]))
+            for d in moved_to
+        }
+        label_rows = []
+        pre_n, post_n = norm(pre_text), norm(post_text)
+        for lab in labels:
+            key = norm(lab)
+            before, after = pre_n.count(key), post_n.count(key)
+            if after >= before:
+                continue
+            gone = before - after
+            carried = {d: s.count(key) for d, s in dest_added_norm.items()
+                       if s.count(key)}
+            label_rows.append({
+                "label": lab, "before": before, "after": after,
+                "moved": carried,
+                "lost": max(0, gone - sum(carried.values())),
+            })
+
+        if blocks or label_rows:
+            report["sources"].append(
+                {"path": src, "blocks": blocks, "labels": label_rows})
+    return report
+
+
+def findings(report):
+    n = 0
+    for s in report["sources"]:
+        for b in s["blocks"]:
+            n += (not b["pointer"]) + len(b["position"])
+        n += sum(1 for lab in s["labels"] if lab["lost"])
+    return n
+
+
+def render(report):
+    out = [f"move-check {report['range']}"]
+    if not report["sources"]:
+        out.append("  no block moved out of a matching source file")
+    for s in report["sources"]:
+        out.append(f"\n{s['path']}: {len(s['blocks'])} moved block(s)")
+        for b in s["blocks"]:
+            lo, hi = b["old_lines"]
+            out.append(f"\n  old {lo}-{hi} -> {b['dest']}  "
+                       f"(matched {b['matched']:.0%})")
+            out.append(f"    \"{b['first']}\"")
+            if b["pointer"]:
+                p = b["pointer"][0]
+                out.append(f"    pointer   ok, new line {p['line']}")
+            else:
+                out.append(f"    pointer   MISSING: no '{PurePosixPath(b['dest']).name}'"
+                           f" within the window around new line {b['at']}")
+            for p in b["position"]:
+                out.append(f"    position  {b['dest']}:{p['line']} "
+                           f"'{p['word']}': {p['text'][:100]}")
+        for lab in s["labels"]:
+            moved = ", ".join(f"{d} x{n}" for d, n in lab["moved"].items()) or "nowhere"
+            state = f"LOST x{lab['lost']}" if lab["lost"] else "moved with its block"
+            out.append(f"\n  label \"{lab['label']}\": {lab['before']} -> "
+                       f"{lab['after']} "
+                       f"in source; moved to {moved}; {state}")
+    n = findings(report)
+    out.append(f"\n{n} finding(s)" if n else "\nclean")
+    return "\n".join(out)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("rev", help="a commit, or a range A..B")
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--source", default="SKILL.md",
+                    help="glob naming source files (default SKILL.md)")
+    ap.add_argument("--label", action="append",
+                    help="a label phrase to account for; repeatable. "
+                         f"Default: {', '.join(DEFAULT_LABELS)}")
+    ap.add_argument("--dest",
+                    help="glob a destination must match (default: any file "
+                         "under the source's own directory)")
+    ap.add_argument("--window", type=int, default=8,
+                    help="lines either side of a removal a pointer may sit")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+
+    report = check(a.repo, a.rev, a.source, a.label or DEFAULT_LABELS, a.window,
+                   a.dest)
+    print(json.dumps(report, indent=2) if a.json else render(report))
+    return 1 if findings(report) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

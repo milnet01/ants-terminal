@@ -1,0 +1,16 @@
+{
+  "name": "ants-workflow",
+  "owner": {
+    "name": "milnet01"
+  },
+  "description": "The ants-workflow plugin, opt-in.",
+  "plugins": [
+    {
+      "name": "ants-workflow",
+      "version": "0.1.0",
+      "description": "Opt-in development workflow: write, test, document and check code with a gate at each step. Uses extra tokens; see README.",
+      "license": "MIT",
+      "source": "./plugins/ants-workflow"
+    }
+  ]
+}

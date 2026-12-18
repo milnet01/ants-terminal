@@ -284,6 +284,13 @@ Listed only where behavior isn't obvious from the name.
   for a "Resume in new session" click and the `--claude-session` client;
   `ReplyPagesSwitch`, the Settings switch that installs the plugin. Spec
   ANTS-7912.
+- `claudeplugincli` (`ants_dialogs_lib`) — the `claude plugin` commands the
+  two Settings switches run in the background, and the readers for their
+  `--json` listings.
+- `workflowpack` (`ants_dialogs_lib`) — `WorkflowPackSwitch`, the Settings
+  switch that installs the Claude Code workflow pack Ants carries
+  (`share/ants-terminal/claude-workflow/`) after a token-cost warning.
+  ANTS-5570.
 - `claudesetup` (`ants_dialogs_lib`) — the setup actions the welcome dialog
   and Settings share: the Claude Code hooks, registering `ants-mcpd` with
   `claude mcp add`, the optional CLAUDE.md note, shell integration. Spec

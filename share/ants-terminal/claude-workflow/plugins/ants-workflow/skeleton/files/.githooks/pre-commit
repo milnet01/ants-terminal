@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# pre-commit — the mechanically decidable half of documentation.md §9.0, run
+# over the staged markdown so "check while writing" stops being a wish.
+#
+# Two blocking classes, no advisory channel. The missing advisory channel is
+# deliberate and is the more important half of this file: a warning nobody
+# acts on is worse than no check, because it shares a channel with the blocks
+# and teaches its reader to skip both. If you add a check here, it blocks; if
+# it cannot justify blocking, it does not belong.
+#
+#   BROKEN LINK  a markdown link to a repo file that does not exist.
+#   SURVIVOR     text this change deletes that still exists elsewhere — you
+#                have fixed one copy of a rule stated more than once.
+#
+# The survivor class is the one worth understanding. It needs no convention to
+# detect, because the text just deleted is ground truth about what its author
+# believes is wrong; everything else is a search. Measured on the repository
+# this skeleton comes from, over its 35 most recent document commits: it fires
+# on three, and its first real catch was a code snippet a standard had just
+# relabelled as unsafe while two other files went on prescribing it.
+#
+# ONE EXCLUSION, and it is not optional: text the same change re-adds
+# elsewhere is a MOVE, not a survivor. It is asked of each copy found, so a
+# copy in a file nothing touched still blocks.
+#
+# `docs/` is out of scope throughout — a dated record describes the tree as it
+# was, and is not a claim about now.
+#
+# NOT PORTED: the source repository also extracts backticked repo-relative
+# paths and checks those. That form was never measured outside it, and an
+# unmeasured check is how the advisory channel above died. Add it here only
+# after running it over your own corpus and counting what it finds.
+#
+# Install: ./scripts/setup-hooks.sh, once in every clone.
+
+set -u
+if ! top=$(git rev-parse --show-toplevel) || ! cd "$top"; then
+    echo "pre-commit: not in a work tree; nothing was checked" >&2
+    exit 1
+fi
+
+# One folder for what the checks keep: the staged names, each document's
+# blocks before they are counted (the `| while` loops below run in
+# subshells, so a counter set inside them would be lost), and the git
+# reads that failed. Inside .git, never /tmp: that is RAM on the
+# maintainer's machine, and a fixed name there can be planted. A folder
+# that cannot be made fails the hook: without it every check would pass
+# unseen.
+work=$(mktemp -d "$(git rev-parse --git-dir)/pre-commit.XXXXXX") ||
+    { echo "pre-commit: no temporary file; nothing was checked" >&2; exit 1; }
+trap 'rm -rf "$work"' EXIT
+names=$work/names blocks=$work/blocks failed=$work/failed
+
+# Every git read below goes through g; the two above fail the hook
+# themselves. A git that fails prints nothing, which each check reads as
+# nothing to block, and inside a pipeline its status is lost; so g says so
+# and leaves a line in $failed, which fails the hook at the end. git grep's
+# 1 means it found nothing (its usage errors exit 128). The subcommand is
+# g's first argument at every call. No reader below stops before the end
+# of what git prints: one that did would leave git writing into a closed
+# pipe, to die of SIGPIPE and read here as a failure.
+g() {
+    git "$@"
+    local status=$?
+    [ "$status" -eq 0 ] && return 0
+    [ "$1" = grep ] && [ "$status" -eq 1 ] && return 1
+    echo "pre-commit: git $1 failed ($status); this commit was not fully checked" >&2
+    echo "$1" >>"$failed"
+    return "$status"
+}
+
+# One side of a document's staged diff, `+` or `-`, without its marker, its
+# header, or the spaces around it. Every caller cleans a line the same way,
+# so a moved line still matches itself.
+#
+# The header (`--- a/file`, `+++ b/file`) is what comes before the first
+# `@@`, and it is skipped by position, not by pattern. A pattern such as
+# `^-[^-]` reads as "skip the header" and means "skip every markdown
+# bullet", because git emits a deleted `- text` line as `-- text`; even
+# `^--- ` drops a deleted line that began `-- `.
+#
+# The options keep the user's git settings out: colour codes, an external
+# diff or a textconv filter would each change the lines read here.
+#
+# A renamed document passes its old name as $3: diffed under its new name
+# alone, the whole file reads as added and nothing it deleted is seen.
+side() {
+    g diff --cached -M --no-color --no-ext-diff --no-textconv -- ${3:+"$3"} "$2" |
+        awk '/^@@/ { body = 1 } body' | grep -e "^$1" |
+        sed "s/^$1//; s/^[[:space:]]*//; s/[[:space:]]*\$//"
+}
+
+# The name $1 had before this commit renamed it, or nothing.
+renamed_from() {
+    local status from to
+    while IFS= read -r -d '' status && IFS= read -r -d '' from; do
+        case "$status" in R*) IFS= read -r -d '' to; [ "$to" = "$1" ] && printf '%s' "$from" ;; esac
+    done <"$names"
+}
+
+fails=0
+
+# -z, so a name holding a space arrives whole. R, so a document renamed and
+# edited in one commit is checked too: it arrives as status, old name, new
+# name. D is left out on purpose: deleting a whole document, or merging two
+# into one, is not fixing one copy of a rule. Every read below is of the
+# staged content (`:path`), which is what the commit will hold, not of the
+# working tree.
+g diff --cached -M --name-status -z --diff-filter=ACMR >"$names"
+while IFS= read -r -d '' status && IFS= read -r -d '' f; do
+    old=
+    case "$status" in R*) old=$f; IFS= read -r -d '' f ;; esac
+    case "$f" in *.md) ;; *) continue ;; esac
+    case "$f" in docs/*) continue ;; esac
+    dir=$(dirname "$f")
+    : >"$blocks"
+
+    # --- broken markdown links ------------------------------------------
+    # A project with its own link checker calls it here instead, so there is
+    # one checker. This one's skips are deliberate: docs/ and dated lines
+    # (records of the past), placeholders like `foo-<UTC>/` (prescribed paths,
+    # not real ones), and fenced code blocks (they render no link). A web
+    # link never matches: the path class holds no `:`. An anchor is dropped:
+    # the file must exist, whichever section the link names.
+    g show ":$f" |
+    awk '/^[ \t]*(```|~~~)/ { fence = !fence; print ""; next } { print (fence ? "" : $0) }' |
+    grep -noE '\]\(\.{0,2}/?[A-Za-z0-9._/<>{},-]+(#[^)]*)?\)' |
+    while IFS=: read -r line link; do
+        p=$(printf '%s\n' "$link" | sed -E 's/^\]\(//; s/\)$//; s/#.*$//; s/[.,;:]$//')
+        [ -n "$p" ] || continue
+        case "$p" in
+            *'<'*|*'>'*|*'{{'*) continue ;;
+        esac
+        # A leading / is the repository's root, as GitHub renders it; any
+        # other link is relative to the file that holds it. The target must
+        # be in the index, which is what the commit will hold. git normalises
+        # `./` and `..` in a plain pathspec, and a folder matches its files.
+        case "$p" in
+            /*) rel=${p#/} ;;
+            *) rel="$dir/$p" ;;
+        esac
+        [ -n "$(g ls-files --cached -- "$rel")" ] && continue
+        # A dated line was true when written and is not a claim about now.
+        # Asked of the link's own line, not of every line naming the path.
+        g show ":$f" | sed -n "${line}p" | grep -qE '20[0-9]{2}-[0-9]{2}-[0-9]{2}' && continue
+        printf 'BLOCK link %s:%s -> %s\n' "$f" "$line" "$p"
+    done >>"$blocks"
+
+    # --- surviving copies of deleted text --------------------------------
+    # 45 characters: shorter fragments match everywhere and say nothing.
+    added=$(side + "$f" "$old")
+    side - "$f" "$old" |
+    while IFS= read -r gone; do
+        # Characters, not bytes: under LC_ALL=C `${#gone}` counts bytes, so
+        # check it again the way commit-msg counts its subject.
+        [ ${#gone} -ge 45 ] || continue
+        [ "$(printf '%s' "$gone" | LC_ALL=C tr -d '\200-\277' | LC_ALL=C wc -c)" -ge 45 ] || continue
+        grep -qF -- "$gone" <<<"$added" && continue
+        g grep --cached --no-color -n -F -- "$gone" -- '*.md' ':!docs/' |
+        while IFS= read -r hit; do
+            hf=${hit%%:*}
+            [ "$hf" = "$f" ] && continue
+            # A copy in a file this same change ADDED the text to is where
+            # the text went (CFG-0733). Asked per copy, not of the whole
+            # change: a move would otherwise clear every other copy too.
+            side + "$hf" "$(renamed_from "$hf")" | grep -F -- "$gone" >/dev/null && continue
+            printf 'BLOCK survivor %s -> %s\n' "$f" "$hit"
+        done
+    done >>"$blocks"
+
+    if [ -s "$blocks" ]; then
+        cut -c1-200 "$blocks" >&2
+        fails=$((fails + $(wc -l <"$blocks")))
+    fi
+done <"$names"
+
+if [ -s "$failed" ]; then
+    echo "pre-commit: blocked: a git read failed, so the documents were not fully checked." >&2
+    exit 1
+fi
+
+if [ "$fails" -gt 0 ]; then
+    cat >&2 <<'MSG'
+
+pre-commit: blocked.
+  rule: ~/.claude/standards/documentation.md §9.0
+
+  LINK     -- a staged document links to a file that does not exist. Fix the
+              link, or -- if the path is PRESCRIBED rather than asserted (a
+              template naming where a file will go) -- widen this hook's
+              scope, do not bypass it.
+
+  SURVIVOR -- text this change deleted still exists at the location shown.
+              Fix the other copy, or make it a pointer to the one home. If
+              the two are different claims that share wording, reword one.
+              Skipping this hook needs the user's say-so (commits.md § 2.3).
+MSG
+    exit 1
+fi
+
+exit 0

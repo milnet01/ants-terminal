@@ -435,6 +435,7 @@ cd ..
 %{_datadir}/%{name}/claude-hooks
 # ANTS-6826 — model prices for session_cost.
 %{_datadir}/%{name}/model-prices.json
+%{_datadir}/%{name}/claude-workflow
 # ANTS-5734 — the vendored tree-sitter runtime's and grammars' licences.
 %license %{_datadir}/%{name}/licenses
 # ANTS-5617 — demoreel, outside PATH.

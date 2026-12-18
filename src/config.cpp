@@ -814,6 +814,15 @@ void Config::setClaudeReplyPagesDisabledUpstream(bool disabled) {
     save();
 }
 
+bool Config::claudeWorkflowPackEnabled() const {
+    return m_data.value("claude.workflow_pack_enabled").toBool(false);
+}
+
+void Config::setClaudeWorkflowPackEnabled(bool enabled) {
+    if (!storeIfChanged("claude.workflow_pack_enabled", enabled)) return;
+    save();
+}
+
 // ANTS-3550 — the advisory-hint "already-taught" latch (next_call_hint /
 // leaner_call_hint emitted once per process, then suppressed). Default TRUE:
 // token-saving on out of the box. Getter-only: mainwindow publishes it to the

@@ -12,6 +12,7 @@
 #include "mcpspill.h"        // ANTS-2094 — mcp::setOffloadConfig on Apply.
 #include "secureio.h"
 #include "themes.h"
+#include "workflowpack.h"     // ANTS-5570 — WorkflowPackSwitch
 
 #include <QFormLayout>
 #include <QRegularExpression>
@@ -142,6 +143,31 @@ SettingsDialog::SettingsDialog(Config *config, QWidget *parent)
     }
 }
 
+namespace {
+
+// ANTS-5570 — the token-cost warning and disclaimer, before the pack goes in.
+bool confirmWorkflowPack(QWidget *parent) {
+    const QString pack = WorkflowPackSwitch::findPack(WorkflowPackSwitch::defaultPackDirs());
+    const QString readme = pack.isEmpty()
+        ? QStringLiteral("its README")
+        : pack + QStringLiteral("/plugins/ants-workflow/README.md");
+    const auto answer = QMessageBox::warning(
+        parent, QStringLiteral("Add the Claude Code workflow pack?"),
+        QStringLiteral(
+            "The pack adds skills, standards and a project skeleton to Claude "
+            "Code, in every project.\n\n"
+            "It costs tokens. Each skill reads thousands of tokens when it runs, "
+            "and its steps read more files, so a task costs noticeably more. "
+            "The cost of each skill is listed in:\n%1\n\n"
+            "The pack is shared as is, with no warranty. Ants Terminal is not "
+            "responsible for the tokens it uses.\n\n"
+            "You can turn it off here at any time.").arg(readme),
+        QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+    return answer == QMessageBox::Yes;
+}
+
+}  // namespace
+
 void SettingsDialog::setupGeneralTab(QWidget *tab) {
     auto *layout = new QFormLayout(tab);
 
@@ -260,6 +286,7 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
             });
     layout->addRow(QString(), m_replyPagesCheck);
     layout->addRow(QString(), m_replyPagesStatus);
+    addWorkflowPackRow(tab, layout);
 
     // Claude Code `UserPromptSubmit` git-context hook (user ask 2026-04-24).
     // Independent of the status-bar hooks above — this one runs in the
@@ -580,6 +607,49 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
             m_claudeContextWindow->setValue(defaults.claudeContextWindowTokens());
     });
     layout->addRow(QString(), generalDefaultsBtn);
+}
+
+// ANTS-5570 — the Claude Code workflow pack Ants carries. On asks first,
+// with the token-cost warning, then installs it; off uninstalls it. Like
+// the reply-pages switch, it belongs to the window and runs in the background.
+void SettingsDialog::addWorkflowPackRow(QWidget *tab, QFormLayout *layout) {
+    m_workflowPackCheck = new QCheckBox("Add the Claude Code workflow pack (uses extra tokens)", tab);
+    m_workflowPackCheck->setToolTip(
+        "Installs the ants-workflow plugin for Claude Code: skills that write, "
+        "test, document and check code with a check at each step, plus "
+        "standards and a project skeleton. It makes tasks cost more tokens.");
+    m_workflowPackCheck->setChecked(m_config->claudeWorkflowPackEnabled());
+    m_workflowPackStatus = new QLabel(tab);
+    m_workflowPackStatus->setWordWrap(true);
+    QObject *owner = parentWidget() ? static_cast<QObject *>(parentWidget()) : this;
+    m_workflowPackSwitch = owner->findChild<WorkflowPackSwitch *>(QString(), Qt::FindDirectChildrenOnly);
+    if (!m_workflowPackSwitch)
+        m_workflowPackSwitch = new WorkflowPackSwitch(
+            m_config, WorkflowPackSwitch::defaultPackDirs(), owner);
+    if (m_workflowPackSwitch->isRunning()) {
+        m_workflowPackCheck->setEnabled(false);
+        m_workflowPackStatus->setText("Working…");
+    }
+    connect(m_workflowPackCheck, &QCheckBox::toggled, this, [this](bool on) {
+        if (on && !confirmWorkflowPack(this)) {
+            const QSignalBlocker block(m_workflowPackCheck);
+            m_workflowPackCheck->setChecked(false);
+            return;
+        }
+        m_workflowPackCheck->setEnabled(false);
+        m_workflowPackStatus->setText(on ? "Turning on…" : "Turning off…");
+        if (on) m_workflowPackSwitch->turnOn();
+        else m_workflowPackSwitch->turnOff();
+    });
+    connect(m_workflowPackSwitch, &WorkflowPackSwitch::finished, this,
+            [this](bool on, const QString &status) {
+                const QSignalBlocker block(m_workflowPackCheck);
+                m_workflowPackCheck->setChecked(on);
+                m_workflowPackCheck->setEnabled(true);
+                m_workflowPackStatus->setText(status);
+            });
+    layout->addRow(QString(), m_workflowPackCheck);
+    layout->addRow(QString(), m_workflowPackStatus);
 }
 
 void SettingsDialog::setupAppearanceTab(QWidget *tab) {

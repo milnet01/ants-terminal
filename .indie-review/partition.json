@@ -640,6 +640,8 @@
         "src/antshelper.cpp",
         "src/antshelper.h",
         "src/antshelpermain.cpp",
+        "src/claudeplugincli.cpp",
+        "src/claudeplugincli.h",
         "src/claudesessionrequest.cpp",
         "src/claudesessionrequest.h",
         "src/claudesetup.cpp",
@@ -653,7 +655,9 @@
         "src/settingsdialog.cpp",
         "src/settingsdialog.h",
         "src/sshdialog.cpp",
-        "src/sshdialog.h"
+        "src/sshdialog.h",
+        "src/workflowpack.cpp",
+        "src/workflowpack.h"
       ]
     },
     {

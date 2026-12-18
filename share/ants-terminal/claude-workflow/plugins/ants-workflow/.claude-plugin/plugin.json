@@ -1,0 +1,6 @@
+{
+  "name": "ants-workflow",
+  "version": "0.1.0",
+  "description": "Opt-in development workflow: write, test, document and check code with a gate at each step. Uses extra tokens; see README.",
+  "license": "MIT"
+}
