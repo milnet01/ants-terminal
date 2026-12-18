@@ -85,8 +85,11 @@ TEST(ClaudeQuestionPromptDot, ScannerDetectsSelectionFooter) {
     EXPECT_TRUE(contains(scan, "questionFooter && !permFooter"))
         << "INV-2: permission prompt wins — question fires only when no "
            "permission footer is present";
-    EXPECT_TRUE(contains(scan, "m_claudeQuestionMissedCount >= 3"))
-        << "INV-3: N=3 consecutive-miss debounce before clearing";
+    EXPECT_TRUE(contains(scan, "m_claudeQuestionMissedCount >= kMissedScansToRetract"))
+        << "INV-3: the permission footer's consecutive-miss debounce before clearing";
+    const std::string hdr = ants_test::slurpFile(ANTS_SOURCE_DIR "/src/terminalwidget.h");
+    EXPECT_TRUE(contains(hdr, "static constexpr int kMissedScansToRetract = 3;"))
+        << "INV-3: N=3, one constant for both detectors (ANTS-7397)";
 }
 
 // INV-1 — the footer anchor matches whatever case Claude Code prints it in.

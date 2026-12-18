@@ -211,17 +211,17 @@ TEST(ShiftEnterBracketedPaste, ScratchpadHandlerExists) {
     const QString src = readTerminalWidgetSource();
     if (src.isEmpty()) return;
 
-    const QRegularExpression scratchpadGuard(
-        QStringLiteral(
-            R"(\(key\s*==\s*Qt::Key_Return\s*\|\|\s*key\s*==\s*Qt::Key_Enter\))"
-            R"([\s\S]{0,80}?)"
-            R"(\(mods\s*&\s*Qt::ControlModifier\))"
-            R"([\s\S]{0,80}?)"
-            R"(\(mods\s*&\s*Qt::ShiftModifier\))"
-            R"([\s\S]{0,80}?)"
-            R"(showScratchpad\(\))"),
-        QRegularExpression::DotMatchesEverythingOption);
-    CHECK(scratchpadGuard.match(src).hasMatch(),
+    // ANTS-7397 — keyPressEvent's Ctrl+Shift shortcut table holds a row per
+    // key, run only when Ctrl and Shift are both held.
+    const QRegularExpression returnRow(QStringLiteral(
+        R"(\{Qt::Key_Return,\s*false,[^}]*showScratchpad\(\))"));
+    const QRegularExpression enterRow(QStringLiteral(
+        R"(\{Qt::Key_Enter,\s*false,[^}]*showScratchpad\(\))"));
+    const QRegularExpression ctrlShiftGate(QStringLiteral(
+        R"(if \(\(mods & Qt::ControlModifier\) && \(mods & Qt::ShiftModifier\)\)\s*)"
+        R"(for \(const CtrlShiftShortcut &s : kCtrlShiftShortcuts\))"));
+    CHECK(returnRow.match(src).hasMatch() && enterRow.match(src).hasMatch()
+              && ctrlShiftGate.match(src).hasMatch(),
           "Ctrl+Shift+Enter scratchpad handler must still exist "
           "earlier in keyPressEvent");
 }

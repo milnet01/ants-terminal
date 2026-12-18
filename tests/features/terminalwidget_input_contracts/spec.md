@@ -18,9 +18,9 @@ the bytes, so each pane encodes it for its own modes
 
 **INV-4 — an IME commit takes the key path.** The body of
 `TerminalWidget::inputMethodEvent` contains no `ptyWrite(` call. It stamps
-`m_lastUserKeystrokeMs`, calls `resetViewForInput()` and sends the text
+`m_lastUserKeystrokeMs`, calls `goToBottom()` and sends the text
 with `sendKeyData(data, nullptr)`. `keyPressEvent` resets the view through
-the same `resetViewForInput()`.
+the same `goToBottom()`.
 
 ## Rationale
 

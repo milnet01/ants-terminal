@@ -377,10 +377,7 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent) {
     styleScrollToBottomButton(m_grid->defaultBg(), m_grid->defaultFg(),
                               m_cursorColor, QColor());
     connect(m_scrollToBottomBtn, &QPushButton::clicked, this, [this]() {
-        m_scrollOffset = 0;
-        m_newOutputMarkerLine = -1;
-        updateScrollBar();
-        updateScrollToBottomButton();
+        goToBottom();
         update();
     });
 
@@ -753,7 +750,7 @@ void TerminalWidget::sendKeyData(const QByteArray &data, const QKeyEvent *event)
                            .toString(QKeySequence::PortableText));
 }
 
-void TerminalWidget::resetViewForInput() {
+void TerminalWidget::goToBottom() {
     m_scrollOffset = 0;
     m_newOutputMarkerLine = -1;
     updateScrollBar();
@@ -957,6 +954,17 @@ QString formatCommandDuration(qint64 startMs, qint64 endMs) {
     if (ms < 1000) return QString("%1ms").arg(ms);
     if (ms < 60000) return QString("%1s").arg(ms / 1000.0, 0, 'f', 1);
     return QString("%1m%2s").arg(ms / 60000).arg((ms % 60000) / 1000);
+}
+
+// ANTS-7083 — a command shows its exit status once it has finished with a
+// readable code: green for exit 0, red otherwise. The prompt-line stripe, the
+// command-mark gutter and the block menu's header all decide it here.
+bool exitStatusShown(const PromptRegion &pr) {
+    return pr.commandEndMs > 0 && pr.exitCodeKnown;
+}
+
+QColor exitStatusColor(const PromptRegion &pr) {
+    return pr.exitCode == 0 ? QColor(kCommandSuccessRgb) : QColor(kCommandFailureRgb);
 }
 }  // namespace
 
@@ -1680,11 +1688,8 @@ void TerminalWidget::paintPromptChrome(QPainter &p, const PaintFrame &f) const {
         // (commandEndMs > 0); unlike the fold triangle, it shows on the
         // most recent finished block too, since it doesn't need a
         // successor region to compute anything.
-        // ANTS-7083 — an unknown status gets no stripe.
-        if (pr.commandEndMs > 0 && pr.exitCodeKnown) {
-            QColor statusColor = (pr.exitCode == 0)
-                ? QColor(kCommandSuccessRgb)
-                : QColor(kCommandFailureRgb);
+        if (exitStatusShown(pr)) {
+            QColor statusColor = exitStatusColor(pr);
             statusColor.setAlpha(200);
             p.fillRect(0, py, 2, m_cellHeight, statusColor);
         }
@@ -1802,12 +1807,11 @@ void TerminalWidget::paintCursor(QPainter &p, const PaintFrame &f) const {
     if (m_hasFocus && m_cursorBlinkOn) {
         QColor glow = m_cursorGlowColor.isValid() ? m_cursorGlowColor : m_cursorColor;
         glow.setAlpha(30);
-        int glowSize = 4;
         p.setPen(Qt::NoPen);
         p.setBrush(glow);
-        p.drawRoundedRect(cx - glowSize, cy - glowSize,
-                          m_cellWidth + glowSize * 2, m_cellHeight + glowSize * 2,
-                          glowSize, glowSize);
+        p.drawRoundedRect(cx - kCursorGlowPx, cy - kCursorGlowPx,
+                          m_cellWidth + kCursorGlowPx * 2, m_cellHeight + kCursorGlowPx * 2,
+                          kCursorGlowPx, kCursorGlowPx);
     }
 
     if (m_hasFocus) {
@@ -2072,12 +2076,9 @@ void TerminalWidget::paintCommandMarkGutter(QPainter &p, const PaintFrame &f) co
         double frac = static_cast<double>(pr.startLine) / total;
         int y = static_cast<int>(frac * height());
         if (y < 0 || y >= height()) continue;
-        QColor c;
-        if (pr.commandEndMs > 0 && pr.exitCodeKnown)
-            c = (pr.exitCode == 0) ? QColor(kCommandSuccessRgb)
-                                   : QColor(kCommandFailureRgb);
-        else
-            c = QColor(0x80, 0x80, 0x80);  // in progress, or status unknown (ANTS-7083)
+        QColor c = exitStatusShown(pr)
+            ? exitStatusColor(pr)
+            : QColor(0x80, 0x80, 0x80);  // in progress, or status unknown
         c.setAlpha(180);
         p.fillRect(gutterX, y, gutterW, tickH, c);
     }
@@ -2189,6 +2190,50 @@ void TerminalWidget::keyPressEvent(QKeyEvent *event) {
         return;
     }
 
+    // The Ctrl+Shift shortcuts. keepsView marks the ones that keep a
+    // scrolled-up view where it is: prompt and bookmark navigation move from
+    // it, and copy, search and URL quick-select act on what is on screen.
+    struct CtrlShiftShortcut {
+        int key;
+        bool keepsView;
+        void (*run)(TerminalWidget &);
+    };
+    static constexpr CtrlShiftShortcut kCtrlShiftShortcuts[] = {
+        {Qt::Key_V, false, [](TerminalWidget &w) { w.pasteFromClipboard(QClipboard::Clipboard); }},
+        {Qt::Key_C, true, [](TerminalWidget &w) { w.copySelection(); }},
+        {Qt::Key_F, true, [](TerminalWidget &w) { w.showSearchBar(); }},
+        {Qt::Key_G, true, [](TerminalWidget &w) { w.enterUrlQuickSelect(); }},
+        // Select the command output at the cursor (semantic selection).
+        {Qt::Key_O, false, [](TerminalWidget &w) {
+            w.selectCommandOutput(w.m_grid->scrollbackSize() + w.m_grid->cursorRow());
+        }},
+        // The scratchpad (multi-line command editor).
+        {Qt::Key_Return, false, [](TerminalWidget &w) { w.showScratchpad(); }},
+        {Qt::Key_Enter, false, [](TerminalWidget &w) { w.showScratchpad(); }},
+        {Qt::Key_Period, false, [](TerminalWidget &w) { w.toggleFoldAtCursor(); }},
+        {Qt::Key_F11, false, [](TerminalWidget &w) {  // SGR debug log
+            const bool on = !w.m_grid->debugLog();
+            w.m_grid->setDebugLog(on);
+            if (on) qDebug("SGR debug log: ON (~/.local/share/ants-terminal/debug_sgr.log)");
+            else qDebug("SGR debug log: OFF");
+        }},
+        {Qt::Key_F12, false, [](TerminalWidget &w) {  // performance overlay
+            w.m_showPerfOverlay = !w.m_showPerfOverlay;
+            if (w.m_showPerfOverlay) w.m_perfFrameTimer.restart();
+            w.update();
+        }},
+        // Prompt navigation (OSC 133) and bookmarks.
+        {Qt::Key_Up, true, [](TerminalWidget &w) { w.navigatePrompt(-1); }},
+        {Qt::Key_Down, true, [](TerminalWidget &w) { w.navigatePrompt(1); }},
+        {Qt::Key_B, false, [](TerminalWidget &w) { w.toggleBookmark(); }},
+        {Qt::Key_J, true, [](TerminalWidget &w) { w.nextBookmark(); }},
+        {Qt::Key_K, true, [](TerminalWidget &w) { w.prevBookmark(); }},
+    };
+    const CtrlShiftShortcut *ctrlShift = nullptr;
+    if ((mods & Qt::ControlModifier) && (mods & Qt::ShiftModifier))
+        for (const CtrlShiftShortcut &s : kCtrlShiftShortcuts)
+            if (s.key == key) ctrlShift = &s;
+
     // The view-navigation keys below read the current m_scrollOffset
     // (Shift+PageUp adds a page to it, Ctrl+Shift+Up/Down and J/K search from
     // the current view top), so they must not snap to the bottom first —
@@ -2199,104 +2244,14 @@ void TerminalWidget::keyPressEvent(QKeyEvent *event) {
     const bool shiftOnlyScroll = (mods & Qt::ShiftModifier)
         && m_grid->kittyKeyFlags() == 0
         && isShiftScrollKey(key);
-    const bool ctrlShiftNav = (mods & Qt::ControlModifier) && (mods & Qt::ShiftModifier)
-        && (key == Qt::Key_Up || key == Qt::Key_Down
-            || key == Qt::Key_J || key == Qt::Key_K
-            // Copy, search and URL quick-select act on what is on screen,
-            // so they keep a scrolled-up view where it is.
-            || key == Qt::Key_C || key == Qt::Key_F || key == Qt::Key_G);
-    if (!shiftOnlyScroll && !ctrlShiftNav) resetViewForInput();
+    if (!shiftOnlyScroll && !(ctrlShift && ctrlShift->keepsView)) goToBottom();
     m_cursorBlinkOn = true;
     m_cursorTimer.start();
 
-    // Ctrl+Shift+V -- paste
-    if (key == Qt::Key_V && (mods & Qt::ControlModifier) && (mods & Qt::ShiftModifier)) {
-        pasteFromClipboard(QClipboard::Clipboard);
+    if (ctrlShift) {
+        ctrlShift->run(*this);
         return;
     }
-
-    // Ctrl+Shift+C -- copy selection
-    if (key == Qt::Key_C && (mods & Qt::ControlModifier) && (mods & Qt::ShiftModifier)) {
-        copySelection();
-        return;
-    }
-
-    // Ctrl+Shift+F -- search
-    if (key == Qt::Key_F && (mods & Qt::ControlModifier) && (mods & Qt::ShiftModifier)) {
-        showSearchBar();
-        return;
-    }
-
-    // Ctrl+Shift+G -- URL quick-select mode
-    if (key == Qt::Key_G && (mods & Qt::ControlModifier) && (mods & Qt::ShiftModifier)) {
-        enterUrlQuickSelect();
-        return;
-    }
-
-    // Ctrl+Shift+O -- select command output at cursor (semantic selection)
-    if (key == Qt::Key_O && (mods & Qt::ControlModifier) && (mods & Qt::ShiftModifier)) {
-        int globalLine = m_grid->scrollbackSize() + m_grid->cursorRow();
-        selectCommandOutput(globalLine);
-        return;
-    }
-
-    // Ctrl+Shift+Enter -- open scratchpad (multi-line command editor)
-    if ((key == Qt::Key_Return || key == Qt::Key_Enter) &&
-        (mods & Qt::ControlModifier) && (mods & Qt::ShiftModifier)) {
-        showScratchpad();
-        return;
-    }
-
-    // Ctrl+Shift+. -- toggle command output fold at cursor
-    if (key == Qt::Key_Period && (mods & Qt::ControlModifier) && (mods & Qt::ShiftModifier)) {
-        toggleFoldAtCursor();
-        return;
-    }
-
-    // Ctrl+Shift+F11 -- toggle SGR debug log
-    if (key == Qt::Key_F11 && (mods & Qt::ControlModifier) && (mods & Qt::ShiftModifier)) {
-        bool on = !m_grid->debugLog();
-        m_grid->setDebugLog(on);
-        // Show status via visual bell or title
-        if (on) qDebug("SGR debug log: ON (~/.local/share/ants-terminal/debug_sgr.log)");
-        else qDebug("SGR debug log: OFF");
-        return;
-    }
-
-    // Ctrl+Shift+F12 -- toggle performance overlay
-    if (key == Qt::Key_F12 && (mods & Qt::ControlModifier) && (mods & Qt::ShiftModifier)) {
-        m_showPerfOverlay = !m_showPerfOverlay;
-        if (m_showPerfOverlay) m_perfFrameTimer.restart();
-        update();
-        return;
-    }
-
-    // Ctrl+Shift+Up/Down -- prompt navigation (OSC 133)
-    if ((mods & Qt::ControlModifier) && (mods & Qt::ShiftModifier)) {
-        if (key == Qt::Key_Up) {
-            navigatePrompt(-1);
-            return;
-        }
-        if (key == Qt::Key_Down) {
-            navigatePrompt(1);
-            return;
-        }
-        // Ctrl+Shift+B -- toggle bookmark
-        if (key == Qt::Key_B) {
-            toggleBookmark();
-            return;
-        }
-        // Ctrl+Shift+J / Ctrl+Shift+K -- navigate bookmarks
-        if (key == Qt::Key_J) {
-            nextBookmark();
-            return;
-        }
-        if (key == Qt::Key_K) {
-            prevBookmark();
-            return;
-        }
-    }
-
 
     // Escape -- close search bar
     if (key == Qt::Key_Escape && m_searchVisible) {
@@ -2492,7 +2447,7 @@ void TerminalWidget::inputMethodEvent(QInputMethodEvent *event) {
     // selection clear and broadcast. No key event, so plugins see no keypress.
     if (!event->commitString().isEmpty() && hasPty()) {
         m_lastUserKeystrokeMs = QDateTime::currentMSecsSinceEpoch();
-        resetViewForInput();
+        goToBottom();
         const QByteArray data = event->commitString().toUtf8();
         sendKeyData(data, nullptr);
     }
@@ -2590,11 +2545,10 @@ void TerminalWidget::harvestOutputDamage(bool scrolled, bool snapshotShown,
     } else {
         for (int r = 0; r < rows; ++r)
             if (m_grid->screenLineDirty(r)) m_outputDamage += rowBand(r);
-        // The cursor draws a glow 4 px outside its cell (blinkCursor's kGlow).
-        constexpr int kGlow = 4;
+        // The cursor draws a glow kCursorGlowPx outside its cell.
         for (int r : {m_damageCursorRow, cursorRow})
             if (r >= 0 && r < rows)
-                m_outputDamage += rowBand(r).adjusted(0, -kGlow, 0, kGlow);
+                m_outputDamage += rowBand(r).adjusted(0, -kCursorGlowPx, 0, kCursorGlowPx);
         // The bracket pair the last paint drew, and the pair it will draw.
         const int base = m_grid->scrollbackSize();
         const BracketPair now = findMatchingBracket();
@@ -2924,10 +2878,10 @@ void TerminalWidget::blinkCursor() {
     // paintEvent doesn't paint, leaving the blink visually stalled.
     int cx = m_padding + effectiveCursorCol() * m_cellWidth;
     int cy = gridTop() + effectiveCursorRow() * m_cellHeight;
-    // Cover the glow paintEvent draws glowSize (4) px around the cell, or
-    // the halo outside the cell stays on screen through the blink-off phase.
-    constexpr int kGlow = 4;
-    update(cx - kGlow, cy - kGlow, m_cellWidth + kGlow * 2, m_cellHeight + kGlow * 2);
+    // Cover the glow paintCursor draws around the cell, or the halo outside
+    // the cell stays on screen through the blink-off phase.
+    update(cx - kCursorGlowPx, cy - kCursorGlowPx,
+           m_cellWidth + kCursorGlowPx * 2, m_cellHeight + kCursorGlowPx * 2);
 }
 
 void TerminalWidget::smoothScrollStep() {
@@ -4692,6 +4646,16 @@ void TerminalWidget::invalidateSpanCaches() const {
     m_spanCacheDirty = false;
 }
 
+template <typename Visit>
+void TerminalWidget::forEachLineCell(int globalLine, Visit &&visit) const {
+    const int cols = m_grid->cols();
+    for (int c = 0; c < cols; ++c) {
+        const Cell &cell = cellAtGlobal(globalLine, c);
+        visit(c, cell, cell.codepoint == 0 ? uint32_t(' ') : cell.codepoint,
+              combiningAt(globalLine, c));
+    }
+}
+
 QString TerminalWidget::lineText(int globalLine) const {
     int cols = m_grid->cols();
 
@@ -4706,33 +4670,27 @@ QString TerminalWidget::lineText(int globalLine) const {
 
     QString text;
     text.reserve(qsizetype(cols) * 2);
-    for (int c = 0; c < cols; ++c) {
-        uint32_t cp = cellAtGlobal(globalLine, c).codepoint;
-        if (cp == 0) cp = ' ';
+    forEachLineCell(globalLine, [&](int, const Cell &, uint32_t cp,
+                                    const std::vector<uint32_t> *comb) {
         Utf16::append(text, cp);
-        if (auto *comb = combiningAt(globalLine, c)) {
-            for (uint32_t combCp : *comb)
-                Utf16::append(text, combCp);
-        }
-    }
+        if (comb)
+            for (uint32_t combCp : *comb) Utf16::append(text, combCp);
+    });
     return text;
 }
 
 TerminalWidget::LineColumns TerminalWidget::lineColumns(int globalLine) const {
-    // Walks the cells exactly as lineText's per-cell loop does, so unit i of
-    // lineText(globalLine) is entry i here. A wide character is one unit in
-    // its own cell plus a blank unit for its continuation cell; the first
-    // unit's lastCol covers both, so a span ending on it paints the whole
-    // glyph.
+    // A wide character is one unit in its own cell plus a blank unit for its
+    // continuation cell; the first unit's lastCol covers both, so a span
+    // ending on it paints the whole glyph.
     const int cols = m_grid->cols();
     LineColumns lc;
     lc.startCol.reserve(cols + 1);
     lc.lastCol.reserve(cols);
-    for (int c = 0; c < cols; ++c) {
-        const Cell &cell = cellAtGlobal(globalLine, c);
-        const uint32_t cp = cell.codepoint == 0 ? uint32_t(' ') : cell.codepoint;
+    forEachLineCell(globalLine, [&](int c, const Cell &cell, uint32_t cp,
+                                    const std::vector<uint32_t> *comb) {
         int n = Utf16::units(cp);
-        if (const auto *comb = combiningAt(globalLine, c))
+        if (comb)
             for (uint32_t combCp : *comb) n += Utf16::units(combCp);
         const int last = (cell.isWideChar && c + 1 < cols &&
                           cellAtGlobal(globalLine, c + 1).isWideCont) ? c + 1 : c;
@@ -4740,7 +4698,7 @@ TerminalWidget::LineColumns TerminalWidget::lineColumns(int globalLine) const {
             lc.startCol.push_back(c);
             lc.lastCol.push_back(last);
         }
-    }
+    });
     lc.startCol.push_back(cols);
     return lc;
 }
@@ -5891,10 +5849,7 @@ void TerminalWidget::clearScrollback() {
     m_grid->clearScrollback();
     dropFrontLines(dropped);
     clearSelection();
-    m_scrollOffset = 0;
-    m_newOutputMarkerLine = -1;
-    updateScrollBar();
-    updateScrollToBottomButton();
+    goToBottom();
     update();
 }
 
@@ -6071,8 +6026,8 @@ void TerminalWidget::checkForClaudePermissionPrompt() {
                 emit claudeQuestionDetected();
             }
         } else if (m_claudeQuestionActive && !m_claudeQuestionHookHeld) {
-            // Same N=3 debounce as the permission footer below.
-            if (++m_claudeQuestionMissedCount >= 3) {
+            // Same debounce as the permission footer below.
+            if (++m_claudeQuestionMissedCount >= kMissedScansToRetract) {
                 m_claudeQuestionActive = false;
                 m_claudeQuestionMissedCount = 0;
                 emit claudeQuestionCleared();
@@ -6121,14 +6076,13 @@ void TerminalWidget::checkForClaudePermissionPrompt() {
         }
     }
     if (footerLine < 0) {
-        // No prompt on screen this scan. Debounce: require N=3
-        // consecutive misses before retracting, so a transient TUI
-        // repaint that briefly pushes the footer out of the
+        // No prompt on screen this scan. Debounce: require
+        // kMissedScansToRetract consecutive misses before retracting, so a
+        // transient TUI repaint that briefly pushes the footer out of the
         // kLookbackLines window doesn't nuke the "Add to allowlist" button
         // while the prompt is still live. The user-visible retraction
         // latency on a real approve/decline is at most 3 * 300 ms
         // ≈ 900 ms, which stays under the "did it work?" threshold.
-        static constexpr int kMissedScansToRetract = 3;
         if (!m_lastDetectedRule.isEmpty()) {
             if (++m_claudePermissionMissedCount >= kMissedScansToRetract) {
                 m_lastDetectedRule.clear();
@@ -6345,7 +6299,7 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent *event) {
         // action names its block by id and looks it up when it runs.
         const quint64 blockId = pr.id;
         QAction *header = menu.addAction(
-            pr.commandEndMs > 0 && pr.exitCodeKnown
+            exitStatusShown(pr)
                 ? QString("Command Block (exit %1)").arg(pr.exitCode)
                 : QString("Command Block"));
         header->setEnabled(false);

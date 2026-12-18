@@ -170,8 +170,8 @@ public:
     // ANTS-1858 follow-up — reliably drop the AskUserQuestion "awaiting
     // input" state from outside the footer scanner. The footer-gone
     // debounce in checkForClaudePermissionPrompt only completes after
-    // N=3 quiet-gap scans, which the trailing-edge m_claudeDetectTimer
-    // rarely delivers while Claude streams output, so the dot would
+    // kMissedScansToRetract quiet-gap scans, which the trailing-edge
+    // m_claudeDetectTimer rarely delivers while Claude streams output, so the dot would
     // otherwise stay red forever after the user answered. Wired to
     // ClaudeIntegration::toolFinished / sessionStopped (the same belt
     // the permission path uses). No-op unless a question is active.
@@ -625,6 +625,11 @@ private:
         qsizetype offsetAt(int col) const;
     };
     LineColumns lineColumns(int globalLine) const;
+    // Visits each cell of a line as lineText's per-cell path reads it:
+    // visit(col, cell, codepoint, combining marks or nullptr), with a blank
+    // cell read as a space. lineText and lineColumns both walk through it,
+    // so unit i of the one is entry i of the other.
+    template <typename Visit> void forEachLineCell(int globalLine, Visit &&visit) const;
     void openFileAtPath(const QString &path);
     // Opens a hyperlink, with an OSC 8 phishing warning (see classifyHyperlink).
     // Takes the span by value (ANTS-5028): the warning dialog runs a nested
@@ -784,9 +789,9 @@ private:
     // broadcast mode. keyPressEvent sends keys through here only; an IME
     // commit passes a null event.
     void sendKeyData(const QByteArray &data, const QKeyEvent *event);
-    // Typing returns a scrolled-up view to the bottom and drops the
-    // new-output marker.
-    void resetViewForInput();
+    // Returns a scrolled-up view to the bottom and drops the new-output
+    // marker: typing, the back-to-bottom button and clearing the scrollback.
+    void goToBottom();
     // ANTS-6437 — feeds m_modelCommandTracker; see lastModelCommandMs().
     void noteModelCommandKey(const QKeyEvent &event);
 
@@ -1014,7 +1019,9 @@ private:
     // button eliminates the flicker without adding noticeable latency
     // to a real dismiss (N * 300 ms poll ≈ 900 ms — the button persists
     // ~1s past the approve/decline, well below the user's frustration
-    // threshold). 0 means "footer visible last scan."
+    // threshold). 0 means "footer visible last scan." The question
+    // detector's m_claudeQuestionMissedCount uses the same N.
+    static constexpr int kMissedScansToRetract = 3;
     int m_claudePermissionMissedCount = 0;
     // ANTS-1858 — sticky-state + debounce for the AskUserQuestion /
     // selection-prompt detector (mirrors the permission-footer debounce
@@ -1330,8 +1337,10 @@ private:
     std::vector<QuickSelectLabel> m_quickSelectLabels;
     QString m_quickSelectInput;
 
-    // Cursor glow
+    // Cursor glow. It reaches kCursorGlowPx outside the cursor's cell:
+    // paintCursor draws that far, harvestOutputDamage and blinkCursor repaint it.
     QColor m_cursorGlowColor;
+    static constexpr int kCursorGlowPx = 4;
 
     // Rectangular (column/block) selection
     bool m_rectSelection = false;

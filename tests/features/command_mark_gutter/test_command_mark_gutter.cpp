@@ -100,23 +100,32 @@ TEST(CommandMarkGutter, Main) {
         // (4) Gutter positioned just left of the scrollbar.
         if (paintBody.find("m_scrollBar->width()") == std::string::npos)
             fail("gutter painting must subtract m_scrollBar->width() for positioning");
-        // (5) Three-state color branch: exit 0, non-zero exit, in-progress.
-        //     Two QColor literals inside a commandEndMs > 0 branch (ternary
-        //     exitCode == 0 ? green : red) plus one in the else (gray).
-        if (paintBody.find("commandEndMs > 0") == std::string::npos ||
-            paintBody.find("exitCode == 0") == std::string::npos) {
-            fail("gutter color logic must branch on commandEndMs > 0 and exitCode == 0");
-        } else {
-            // Count QColor occurrences in the gutter body — we expect at
-            // least 3 (success / failure / in-progress).
-            size_t pos = 0, count = 0;
-            while ((pos = paintBody.find("QColor", pos)) != std::string::npos) {
-                ++count;
-                ++pos;
-            }
-            if (count < 3)
-                fail("gutter color logic must use at least 3 QColor states (success/failure/in-progress)");
-        }
+        // (5) Three-state color: exit 0, non-zero exit, and gray for a
+        //     command still running or with an unknown status. ANTS-7397 —
+        //     exitStatusShown / exitStatusColor hold the rule once, for the
+        //     gutter, the prompt-line stripe and the block menu's header.
+        const std::string shown = extractFunctionBody(twImp, "bool exitStatusShown(");
+        const std::string color = extractFunctionBody(twImp, "QColor exitStatusColor(");
+        if (shown.find("commandEndMs > 0") == std::string::npos ||
+            shown.find("exitCodeKnown") == std::string::npos)
+            fail("exitStatusShown must require commandEndMs > 0 and exitCodeKnown");
+        if (color.find("exitCode == 0") == std::string::npos)
+            fail("exitStatusColor must branch on exitCode == 0");
+        if (paintBody.find("exitStatusShown(pr)") == std::string::npos ||
+            paintBody.find("exitStatusColor(pr)") == std::string::npos ||
+            paintBody.find("QColor(0x80, 0x80, 0x80)") == std::string::npos)
+            fail("gutter color logic must use exitStatusShown / exitStatusColor, gray otherwise");
+        if (extractFunctionBody(twImp, "void TerminalWidget::paintPromptChrome(")
+                .find("exitStatusColor(pr)") == std::string::npos)
+            fail("the status stripe must colour with exitStatusColor");
+        if (extractFunctionBody(twImp, "void TerminalWidget::contextMenuEvent(")
+                .find("exitStatusShown(pr)") == std::string::npos)
+            fail("the block menu's header must ask exitStatusShown");
+        size_t known = 0;
+        for (size_t at = 0; (at = twImp.find("exitCodeKnown", at)) != std::string::npos; ++at)
+            ++known;
+        if (known != 1)
+            fail("exitCodeKnown must be read only in exitStatusShown (ANTS-7397)");
         // (5b) ANTS-6971 — the gutter and the prompt-line status stripe show
         //      one success/failure pair, the stripe's 9ECE6A / F7768E. ANTS-6984
         //      — terminalgrid.h holds the pair, and the grid's inline error
@@ -129,16 +138,9 @@ TEST(CommandMarkGutter, Main) {
         if (extractFunctionBody(gridImp, "void TerminalGrid::writeInlineError(")
                 .find("QColor(kCommandFailureRgb)") == std::string::npos)
             fail("writeInlineError must colour its line with kCommandFailureRgb");
-        if (paintBody.find("QColor(kCommandSuccessRgb)") == std::string::npos ||
-            paintBody.find("QColor(kCommandFailureRgb)") == std::string::npos)
-            fail("the gutter must colour ticks with kCommandSuccessRgb / kCommandFailureRgb");
-        // The stripe's ternary, up to its closing `;`.
-        const size_t stripe = twImp.find("QColor statusColor = (pr.exitCode == 0)");
-        const std::string stripeExpr = stripe == std::string::npos
-            ? std::string() : twImp.substr(stripe, twImp.find(';', stripe) - stripe);
-        if (stripeExpr.find("QColor(kCommandSuccessRgb)") == std::string::npos ||
-            stripeExpr.find("QColor(kCommandFailureRgb)") == std::string::npos)
-            fail("the status stripe must colour with kCommandSuccessRgb / kCommandFailureRgb");
+        if (color.find("QColor(kCommandSuccessRgb)") == std::string::npos ||
+            color.find("QColor(kCommandFailureRgb)") == std::string::npos)
+            fail("exitStatusColor must colour with kCommandSuccessRgb / kCommandFailureRgb");
     }
 
     // (6) MainWindow propagates config to terminals via applyConfigToTerminal.

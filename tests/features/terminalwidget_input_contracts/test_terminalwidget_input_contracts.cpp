@@ -94,9 +94,9 @@ TEST(TerminalwidgetInputContracts, ImeCommitTakesTheKeyPath) {
            "clear and the broadcast";
     EXPECT_TRUE(body.contains(QStringLiteral("sendKeyData(data, nullptr)")));
     EXPECT_TRUE(body.contains(QStringLiteral("m_lastUserKeystrokeMs =")));
-    EXPECT_TRUE(body.contains(QStringLiteral("resetViewForInput()")));
+    EXPECT_TRUE(body.contains(QStringLiteral("goToBottom()")));
     const QString press =
         functionBody(src, QStringLiteral("void TerminalWidget::keyPressEvent("));
-    EXPECT_TRUE(press.contains(QStringLiteral("resetViewForInput()")))
+    EXPECT_TRUE(press.contains(QStringLiteral("goToBottom()")))
         << "the key path and the IME path reset the view in different ways";
 }

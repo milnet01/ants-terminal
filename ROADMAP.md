@@ -109112,7 +109112,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
 
 ### Tidy-up and duplicate code (2026-12-03 review)
 
-- 📋 [ANTS-7397] **Share one glow constant, command-mark colour rule, debounce constant, view-shortcut list, cell-to-text walk and go-to-bottom in terminalwidget.**
+- ✅ [ANTS-7397] **Share one glow constant, command-mark colour rule, debounce constant, view-shortcut list, cell-to-text walk and go-to-bottom in terminalwidget.**
   Review type: Debt.
   Area: terminalwidget; problem type: duplicated logic.
   Findings:
@@ -109139,6 +109139,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a source-scrape test that the copies are gone; paint and
   scroll tests stay green; a test that the glow constant covers the paint
   and damage rects.
+  Shipped 2026-12-18. kCursorGlowPx (one glow width for paint and both
+  repaint rects); exitStatusShown / exitStatusColor (stripe, gutter,
+  block menu); one kMissedScansToRetract for both Claude detectors; a
+  Ctrl+Shift shortcut table whose keepsView column replaces the
+  hand-kept stay-scrolled list; forEachLineCell shared by lineText and
+  lineColumns; resetViewForInput renamed goToBottom and reused by the
+  back-to-bottom button and clearScrollback, dropping their redundant
+  updateScrollToBottomButton calls.
   **Layman:** The same rule is written out in several places in the main terminal view, so a change in one place leaves the others stale. One shared copy fixes that.
   Kind: refactor.
   Source: full-review-2026-12-03.
