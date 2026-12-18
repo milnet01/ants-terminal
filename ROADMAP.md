@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7972 -->
+<!-- ants-roadmap-id-high-water: ANTS=7973 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -125192,6 +125192,19 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** One About-window test sometimes crashes when many tests run at once, which makes the test run unreliable.
   Kind: fix.
   Source: ANTS-5570 gate, 2026-12-18.
+
+- 📋 [ANTS-7973] **ClaudeStatusBarPerTab.Ants6321TabPollCountsHelperShell passes under the full parallel suite in CI's Ubuntu 24.04 image.**
+  The 2026-12-18 pre-push gate (build-test job, ubuntu 24.04) failed it at
+  test_claude_status_bar_per_tab.cpp line 551: the first pollAllShells read the
+  tab as NotRunning instead of Idle, 9 ms after starting the fake claude
+  ("QProcess: Destroyed while process ... is still running"). The same binary in
+  the same image passed 80 of 80 solo repeats. Likely cause, not yet checked:
+  the wait loop breaks on /proc/<pid>/cmdline containing "claude", which the
+  forked child's pre-exec cmdline (test_claude ...) already does. Wait on
+  /proc/<pid>/exe or comm instead.
+  **Layman:** A status-bar test sometimes fails when many tests run at once, which blocked a push.
+  Kind: fix.
+  Source: push gate, 2026-12-18.
 
 ### Batch 1 — display, roadmap edit, spec log and shell bugs (2026-12-09)
 
