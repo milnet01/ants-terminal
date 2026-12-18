@@ -193,13 +193,12 @@ TerminalGrid::TerminalGrid(int rows, int cols, QByteArray osc133Key)
 {
     initPalette();
     m_scrollBottom = m_rows - 1;
-    // ANTS-1204 — symmetry with primary: alt scroll-region defaults
-    // are also "full screen" so any code that consults the alt slots
-    // outside an active alt-session doesn't read 0/0 (the m_alt*
-    // members keep their header defaults of 0/0 until first alt-
-    // entry overwrites them — pre-fix any future caller reading
-    // alt members as a snapshot would see uninitialized values).
-    m_altScrollBottom = m_rows - 1;
+    // ANTS-1204 — the saved main-screen scroll region also defaults to
+    // "full screen", so code that reads it outside an alternate-screen
+    // session doesn't read 0/0 (the m_savedMain* members keep their
+    // header defaults until the first alternate-screen entry overwrites
+    // them).
+    m_savedMainScrollBottom = m_rows - 1;
     m_currentAttrs = defaultPen();
     m_screenLines.resize(m_rows);
     for (auto &line : m_screenLines) {
@@ -383,7 +382,7 @@ void TerminalGrid::applyPromptRegionShift() const {
                       regions.end());
     };
     shift(m_promptRegions);
-    shift(m_altPromptRegions);
+    shift(m_savedMainPromptRegions);
 }
 
 int TerminalGrid::promptRegionIndexById(quint64 id) const {
@@ -432,8 +431,8 @@ void TerminalGrid::swapDefaultColours(CellColor fgFrom, CellColor fgTo,
     const ColourSwap swap{fgFrom, fgTo, bgFrom, bgTo};
     swapLineColours(m_screenLines, swap);
     swapLineColours(m_scrollback, swap);
-    swapLineColours(m_altScreen, swap);
-    for (CellAttrs *pen : {&m_currentAttrs, &m_savedAttrs, &m_altSavedAttrs})
+    swapLineColours(m_savedMainScreen, swap);
+    for (CellAttrs *pen : {&m_currentAttrs, &m_savedAttrs, &m_savedMainAttrs})
         swap.apply(*pen);
 }
 
@@ -2349,8 +2348,8 @@ void TerminalGrid::resetScrollRegion() {
     // trigger it from the menu without poking the running process.
     m_scrollTop = 0;
     m_scrollBottom = m_rows - 1;
-    m_altScrollTop = 0;
-    m_altScrollBottom = m_rows - 1;
+    m_savedMainScrollTop = 0;
+    m_savedMainScrollBottom = m_rows - 1;
 }
 
 // OSC 8 — `params ; uri`: an empty uri closes the active link, any other
@@ -2621,20 +2620,20 @@ void TerminalGrid::enterAltScreen(int mode) {
     // the new sender.
     resetKittyChunk();
     markAllScreenDirty();
-    m_altCursorRow = m_cursorRow;
-    m_altCursorCol = m_cursorCol;
-    m_altScrollTop = m_scrollTop;
-    m_altScrollBottom = m_scrollBottom;
-    m_altScreen = m_screenLines;
-    m_altInlineImages = m_inlineImages;
+    m_savedMainCursorRow = m_cursorRow;
+    m_savedMainCursorCol = m_cursorCol;
+    m_savedMainScrollTop = m_scrollTop;
+    m_savedMainScrollBottom = m_scrollBottom;
+    m_savedMainScreen = m_screenLines;
+    m_savedMainInlineImages = m_inlineImages;
     applyPromptRegionShift();  // ANTS-5029
-    m_altPromptRegions = m_promptRegions;
+    m_savedMainPromptRegions = m_promptRegions;
     // DECSC-equivalent: save SGR + origin + wrap
     // alongside cursor — only meaningful for mode
     // 1049, but cheap to always snapshot.
-    m_altSavedAttrs = m_currentAttrs;
-    m_altSavedOriginMode = m_originMode;
-    m_altSavedAutoWrap = m_autoWrap;
+    m_savedMainAttrs = m_currentAttrs;
+    m_savedMainOriginMode = m_originMode;
+    m_savedMainAutoWrap = m_autoWrap;
     const Cell blank = blankCell(m_defaultFg, m_defaultBg);
     for (auto &line : m_screenLines) {
         std::fill(line.cells.begin(), line.cells.end(), blank);
@@ -2649,7 +2648,7 @@ void TerminalGrid::enterAltScreen(int mode) {
     m_mainKittyKeyFlags = std::exchange(m_kittyKeyFlags, 0);
     m_mainKittyKeyStack = std::exchange(m_kittyKeyStack, {});
     // Bytes for the just-cleared images are still
-    // referenced by m_altInlineImages (saved above) so
+    // referenced by m_savedMainInlineImages (saved above) so
     // they remain allocated until alt-screen exit;
     // recompute keeps the budget counter in sync with
     // both containers.
@@ -2670,20 +2669,20 @@ void TerminalGrid::exitAltScreen() {
     m_altScreenMode = 0;
     markAllScreenDirty();
     // Moved, not copied: the saved buffers are cleared just below anyway.
-    m_screenLines = std::move(m_altScreen);
-    m_inlineImages = std::move(m_altInlineImages);
+    m_screenLines = std::move(m_savedMainScreen);
+    m_inlineImages = std::move(m_savedMainInlineImages);
     applyPromptRegionShift();  // ANTS-5029
-    m_promptRegions = std::move(m_altPromptRegions);
-    m_scrollTop = m_altScrollTop;
-    m_scrollBottom = m_altScrollBottom;
+    m_promptRegions = std::move(m_savedMainPromptRegions);
+    m_scrollTop = m_savedMainScrollTop;
+    m_scrollBottom = m_savedMainScrollBottom;
     if (enteredMode == 1049) {
         // 1049: full DECSC restore — cursor + SGR
         // + origin + wrap.
-        m_cursorRow = m_altCursorRow;
-        m_cursorCol = m_altCursorCol;
-        m_currentAttrs = m_altSavedAttrs;
-        m_originMode = m_altSavedOriginMode;
-        m_autoWrap = m_altSavedAutoWrap;
+        m_cursorRow = m_savedMainCursorRow;
+        m_cursorCol = m_savedMainCursorCol;
+        m_currentAttrs = m_savedMainAttrs;
+        m_originMode = m_savedMainOriginMode;
+        m_autoWrap = m_savedMainAutoWrap;
     }
     // 47 / 1047: per xterm ctlseqs, leave cursor /
     // SGR / origin / wrap as the alt-screen
@@ -2691,9 +2690,9 @@ void TerminalGrid::exitAltScreen() {
     // to main-screen content (above), so the cursor
     // may now point at a non-cleared cell — that's
     // intentional (matches xterm behaviour).
-    m_altScreen.clear();
-    m_altInlineImages.clear();
-    m_altPromptRegions.clear();
+    m_savedMainScreen.clear();
+    m_savedMainInlineImages.clear();
+    m_savedMainPromptRegions.clear();
     m_kittyKeyFlags = std::exchange(m_mainKittyKeyFlags, 0);
     m_kittyKeyStack = std::exchange(m_mainKittyKeyStack, {});
     // Restored m_inlineImages above; recompute so the
@@ -2722,9 +2721,9 @@ void TerminalGrid::resetKittyChunk() {
 }
 
 void TerminalGrid::recomputeImageBudget() {
-    // ANTS-1265 — m_inlineImages / m_altInlineImages / m_kittyImages can hold
-    // COW copies of the SAME QImage: a Kitty `T` (transmit+display) stores the
-    // image in m_kittyImages AND pushes a shared copy into m_inlineImages
+    // ANTS-1265 — m_inlineImages / m_savedMainInlineImages / m_kittyImages
+    // can hold COW copies of the SAME QImage: a Kitty `T` (transmit+display)
+    // stores the image in m_kittyImages AND pushes a shared copy into m_inlineImages
     // (terminalgrid.cpp Kitty path). Those share one pixel buffer in RAM, so
     // summing each container independently over-counts real usage (~2×),
     // filling the budget early and rejecting legitimate later transfers. Count
@@ -2742,11 +2741,11 @@ void TerminalGrid::recomputeImageBudget() {
         total += imageByteCost(img);
     };
     for (const auto &img : m_inlineImages)    addOnce(img.image);
-    // ANTS-1828 — the saved other-buffer images (held in m_altInlineImages
+    // ANTS-1828 — the saved other-buffer images (held in m_savedMainInlineImages
     // across a 1049 alt-screen swap) still occupy RAM, so they count toward
     // the per-terminal cap. Omitting them let a program breach the 256 MB
     // budget ~2× by filling both the main and alt buffers.
-    for (const auto &img : m_altInlineImages) addOnce(img.image);
+    for (const auto &img : m_savedMainInlineImages) addOnce(img.image);
     for (const auto &kv  : m_kittyImages)     addOnce(kv.second);
     m_imageBudget.used = total;
 }
@@ -3073,17 +3072,15 @@ void TerminalGrid::resize(int rows, int cols) {
     //
     // ANTS-1204 (indie-review #3 Lane A M1) — naming: m_scrollTop /
     // m_scrollBottom are LIVE values (whichever buffer is active);
-    // m_altScrollTop / m_altScrollBottom are SAVED values for the
-    // OTHER buffer (set from the primary's region in enterAltScreen;
-    // restored in exitAltScreen). So during
-    // alt-screen mode "live" = alt's region and "saved" = primary's
-    // region; during primary mode it's the reverse. The conditional-
+    // m_savedMainScrollTop / m_savedMainScrollBottom hold the main
+    // screen's region while the alternate screen runs (saved in
+    // enterAltScreen, restored in exitAltScreen). The conditional-
     // widen logic applies the same way to whichever pair is "live"
     // (auto-grow if user hadn't carved out an explicit DECSTBM).
     const bool liveWasFullScreen =
         (m_scrollTop == 0 && m_scrollBottom == m_rows - 1);
     const bool savedWasFullScreen =
-        (m_altScrollTop == 0 && m_altScrollBottom == m_rows - 1);
+        (m_savedMainScrollTop == 0 && m_savedMainScrollBottom == m_rows - 1);
     // ANTS-1207 — m_cols updates mid-function, so the post-update
     // pool-clear can't tell pure-rows-resize from cols-resize.
     // Snapshot old cols here.
@@ -3092,7 +3089,7 @@ void TerminalGrid::resize(int rows, int cols) {
     applyPromptRegionShift();
     ResizeMap map;
     map.remapRegions = cols != m_cols &&
-        (!m_promptRegions.empty() || !m_altPromptRegions.empty());
+        (!m_promptRegions.empty() || !m_savedMainPromptRegions.empty());
     map.oldScrollback = static_cast<int>(m_scrollback.size());
     map.reflowedScrollback = map.oldScrollback;
 
@@ -3121,9 +3118,9 @@ void TerminalGrid::resize(int rows, int cols) {
     // function entry (before any mutation).
     fitScrollRegion(m_scrollTop, m_scrollBottom, liveWasFullScreen, m_rows);
     // Pre-1130 the alt region was never clamped at all — could leave
-    // m_altScrollBottom > m_rows-1 → next scrollUp reads OOB on
+    // m_savedMainScrollBottom > m_rows-1 → next scrollUp reads OOB on
     // m_screenLines after exit-from-alt → UB → crash.
-    fitScrollRegion(m_altScrollTop, m_altScrollBottom, savedWasFullScreen, m_rows);
+    fitScrollRegion(m_savedMainScrollTop, m_savedMainScrollBottom, savedWasFullScreen, m_rows);
     // ANTS-1207 — pool entries are sized to old m_cols, so they only
     // need invalidation when cols actually changes. Pre-fix cleared
     // unconditionally; a pure rows-resize lost the pool's cached
@@ -3404,37 +3401,37 @@ void TerminalGrid::resizeLiveScreen(int rows, int cols, ResizeMap &map) {
 
 // The saved main screen, held while the alternate screen runs.
 void TerminalGrid::resizeSavedMainScreen(int rows, int cols, int oldCols, ResizeMap &map) {
-    // Also resize the saved alt-screen buffer if it exists. m_altScreen holds
-    // the saved MAIN screen while alt-screen is active (empty otherwise), so on
+    // m_savedMainScreen holds the main screen while the alternate screen
+    // is active (empty otherwise), so on
     // a width change it MUST reflow soft-wrap boundaries through the same
     // join/rewrap path as the live screen — otherwise exiting alt-screen
     // (1049 l) restores a main buffer whose wrapped lines are corrupted.
     // ANTS-1654. Pre-fix this branch did a column-clip simple-copy for all
     // resizes, which broke every wrapped line in the restored buffer.
-    if (!m_altScreen.empty()) {
+    if (!m_savedMainScreen.empty()) {
         if (cols != oldCols) {
             // Width changed — reflow the saved main buffer, pushing overflow to
             // the (already-reflowed) main scrollback.
-            reflowScreen(m_altScreen, m_altCursorRow, m_altCursorCol, rows, cols, map,
-                         map.remapRegions ? &map.savedDest : nullptr);
+            reflowScreen(m_savedMainScreen, m_savedMainCursorRow, m_savedMainCursorCol,
+                         rows, cols, map, map.remapRegions ? &map.savedDest : nullptr);
         } else {
             // Rows-only resize — no soft-wrap boundary change, so the same
             // copyScreen as the live screen.
             // ANTS-6812 — the saved main screen keeps its cursor line as the
             // live one does (ANTS-6530): rows above it go to the main
             // scrollback, which is this screen's while the alt screen runs.
-            const int altRows = static_cast<int>(m_altScreen.size());
-            const int altShift = std::clamp(m_altCursorRow - rows + 1, 0, altRows);
+            const int altRows = static_cast<int>(m_savedMainScreen.size());
+            const int altShift = std::clamp(m_savedMainCursorRow - rows + 1, 0, altRows);
             for (int r = 0; r < altShift; ++r)
-                pushToScrollback(std::move(m_altScreen[r]));
-            m_altCursorRow -= altShift;
+                pushToScrollback(std::move(m_savedMainScreen[r]));
+            m_savedMainCursorRow -= altShift;
 
-            m_altScreen = copyScreen(m_altScreen, altShift,
+            m_savedMainScreen = copyScreen(m_savedMainScreen, altShift,
                                      std::min(rows, altRows - altShift),
                                      std::min(cols, oldCols), rows, cols);
         }
-        m_altCursorRow = std::clamp(m_altCursorRow, 0, rows - 1);
-        m_altCursorCol = std::clamp(m_altCursorCol, 0, cols - 1);
+        m_savedMainCursorRow = std::clamp(m_savedMainCursorRow, 0, rows - 1);
+        m_savedMainCursorCol = std::clamp(m_savedMainCursorCol, 0, cols - 1);
     }
 }
 
@@ -3462,11 +3459,11 @@ void TerminalGrid::renumberPromptRegions(int rows, const ResizeMap &map) {
             pr.outputStartLine = line(pr.outputStartLine);
         }
     };
-    // While the alternate screen runs, m_altPromptRegions holds the main
+    // While the alternate screen runs, m_savedMainPromptRegions holds the main
     // screen's regions, and the alternate screen is copied, not re-wrapped.
     if (m_altScreenActive) {
         renumber(m_promptRegions, nullptr);
-        renumber(m_altPromptRegions, &map.savedDest);
+        renumber(m_savedMainPromptRegions, &map.savedDest);
     } else {
         renumber(m_promptRegions, &map.liveDest);
     }

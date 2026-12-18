@@ -499,7 +499,7 @@ bool SessionManager::restore(TerminalGrid *grid, const QByteArray &input,
     for (TermLine &line : scrollback)
         grid->pushScrollbackLine(std::move(line));
     for (int row = 0; row < static_cast<int>(screen.size()); ++row) {
-        TermLine &dst = grid->screenLine(row);
+        TermLine &dst = grid->editScreenLine(row);
         for (int col = 0; col < static_cast<int>(screen[row].cells.size()); ++col)
             dst.cells[col] = screen[row].cells[col];
         dst.combining = std::move(screen[row].combining);

@@ -5,7 +5,7 @@ iTerm2 base64; 2026-06-11 terminalgrid M2: the Kitty graphics path).
 
 ## Invariants
 
-- **INV-1** (ANTS-1828) `recomputeImageBudget` sums `m_altInlineImages` (the
+- **INV-1** (ANTS-1828) `recomputeImageBudget` sums `m_savedMainInlineImages` (the
   saved other-buffer images held across a 1049 alt-screen swap) in addition to
   `m_inlineImages` + `m_kittyImages`. Omitting them let a program breach the
   256 MB per-terminal cap ~2× by filling both the main and alt buffers.

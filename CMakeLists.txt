@@ -2561,7 +2561,9 @@ if(ANTS_TESTS)
                 # ANTS-7239 — a program sets the mouse pointer shape with OSC 22.
                 tests/features/osc22_pointer_shape/test_osc22_pointer_shape.cpp
                 # ANTS-7405 — one blank-cell builder, pen reset and minute quota.
-                tests/features/terminalgrid_shared_helpers/test_terminalgrid_shared_helpers.cpp)
+                tests/features/terminalgrid_shared_helpers/test_terminalgrid_shared_helpers.cpp
+                # ANTS-7406 — saved-main-screen fields and the row writer say what they do.
+                tests/features/terminalgrid_saved_main_names/test_terminalgrid_saved_main_names.cpp)
     # scrollback_frozen_view test reads terminalwidget.cpp source via grep —
     # the path must be passed as a compile definition same as the standalone
     # had it.

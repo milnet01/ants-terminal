@@ -72,7 +72,7 @@ before any mutation. In the post-mutation block, branch:
 const bool primaryWasFullScreen =
     (m_scrollTop == 0 && m_scrollBottom == m_rows - 1);
 const bool altWasFullScreen =
-    (m_altScrollTop == 0 && m_altScrollBottom == m_rows - 1);
+    (m_savedMainScrollTop == 0 && m_savedMainScrollBottom == m_rows - 1);
 
 // ... resize/reflow body, m_rows = rows; m_cols = cols ...
 

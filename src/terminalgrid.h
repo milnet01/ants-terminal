@@ -684,7 +684,9 @@ public:
         pushToScrollback(std::move(line));
         trimScrollbackToCap();
     }
-    TermLine &screenLine(int row) { ++m_contentRevision; return m_screenLines[row]; }  // ANTS-5030
+    // A row to write into; bumps the content revision (ANTS-5030).
+    TermLine &editScreenLine(int row) { ++m_contentRevision; return m_screenLines[row]; }
+    const TermLine &screenLine(int row) const { return m_screenLines[row]; }
     void setCursorPosition(int row, int col) { ++m_contentRevision; m_cursorRow = row; m_cursorCol = col; }  // ANTS-5030
     // ANTS-4456 — the one choke point for the window title, so both ways
     // in are bounded: handleOsc's OSC 0/2 ingress, and SessionManager's
@@ -1108,24 +1110,24 @@ private:
     static constexpr qint64 kCsiClearRedrawWindowMs = 250;
     static constexpr qint64 kMode2FollowupWindowMs = 50;
 
-    // Alt screen buffer. While the alt screen is active, the m_alt* fields
-    // hold the SAVED MAIN screen's state (lines, cursor, scroll region,
-    // links, images, prompts); the live fields hold the alt screen's.
-    // m_altScreen is empty otherwise.
+    // Alternate screen. While it is active, the m_savedMain* fields hold
+    // the main screen's state (lines, cursor, scroll region, links, images,
+    // prompts, and the 1049 DECSC pen and modes); the live fields hold the
+    // alternate screen's. m_savedMainScreen is empty otherwise.
     bool m_altScreenActive = false;
-    std::vector<TermLine> m_altScreen;
-    int m_altCursorRow = 0, m_altCursorCol = 0;
-    int m_altScrollTop = 0, m_altScrollBottom = 0;
-    std::vector<InlineImage> m_altInlineImages;
-    mutable std::vector<PromptRegion> m_altPromptRegions;  // ANTS-5029: see m_promptRegionShift
+    std::vector<TermLine> m_savedMainScreen;
+    int m_savedMainCursorRow = 0, m_savedMainCursorCol = 0;
+    int m_savedMainScrollTop = 0, m_savedMainScrollBottom = 0;
+    std::vector<InlineImage> m_savedMainInlineImages;
+    mutable std::vector<PromptRegion> m_savedMainPromptRegions;  // ANTS-5029: see m_promptRegionShift
     // DECSC state checkpointed on 1049 entry, restored on 1049 exit.
     // 47 / 1047 do NOT save or restore the cursor / SGR / origin / wrap —
     // per xterm ctlseqs, only 1049 carries DECSC semantics. ANTS-1130
     // (0.7.65) split the three modes; m_altScreenMode tracks which mode
     // entered alt-screen so exit can do the right thing.
-    CellAttrs m_altSavedAttrs;
-    bool m_altSavedOriginMode = false;
-    bool m_altSavedAutoWrap = true;
+    CellAttrs m_savedMainAttrs;
+    bool m_savedMainOriginMode = false;
+    bool m_savedMainAutoWrap = true;
     // ANTS-1130 — mode that entered alt-screen (47, 1047, 1049, or 0
     // when not on alt screen). Consulted on exit to decide whether to
     // restore DECSC. xterm semantics: only 1049 restores cursor; 47

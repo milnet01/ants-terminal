@@ -164,8 +164,8 @@ have no scrollback, so `m_scrollOffset` stays 0 there and the shared
 `m_scrollOffset > 0` gate keeps all three chips hidden — the same behaviour
 the scroll-to-bottom chip already exhibits (it is never reported appearing in
 alt-screen). Independently, on alt-screen entry the main-screen regions are
-saved to `m_altPromptRegions` (`terminalgrid.cpp:737`) and `m_promptRegions`
-is cleared (`:756`), then restored on exit (`:803`), so
+saved to `m_savedMainPromptRegions` and `m_promptRegions` is cleared, then
+restored on exit, so
 `m_grid->promptRegions()` returns empty and the second gate would also hold
 the chips hidden.
 

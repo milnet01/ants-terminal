@@ -109497,7 +109497,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7406] **Rename the terminalgrid saved-main-screen members and the revision-bumping row accessor.**
+- ✅ [ANTS-7406] **Rename the terminalgrid saved-main-screen members and the revision-bumping row accessor.**
   Review type: Debt.
   Area: terminalgrid; problem type: misleading names.
   Findings:
@@ -109510,6 +109510,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
     session-restore section and its only src caller writes
   How to prove: existing grid tests stay green; a source-scrape that the
   old names are gone.
+  Resolved (2026-12-18): the saved-main-screen fields are m_savedMain*;
+  editScreenLine(row) writes and bumps the revision, screenLine(row) const
+  reads. Locked by TerminalGridSavedMainNames.*.
   **Layman:** Some names in the screen-grid code suggest the opposite of what they do. Clearer names help the next person avoid mistakes.
   Kind: refactor.
   Source: full-review-2026-12-03.

@@ -38,8 +38,8 @@ TEST(TerminalGridImageHardening, BudgetIncludesAltImages) {
     const std::string body =
         functionBody(src, "TerminalGrid::recomputeImageBudget");
     ASSERT_FALSE(body.empty()) << "recomputeImageBudget not found";
-    EXPECT_TRUE(contains(body, "m_altInlineImages"))
-        << "recomputeImageBudget must sum m_altInlineImages so the per-terminal "
+    EXPECT_TRUE(contains(body, "m_savedMainInlineImages"))
+        << "recomputeImageBudget must sum m_savedMainInlineImages so the per-terminal "
            "cap holds across a 1049 alt-screen swap";
     EXPECT_TRUE(contains(body, "m_inlineImages"));
     EXPECT_TRUE(contains(body, "m_kittyImages"));
