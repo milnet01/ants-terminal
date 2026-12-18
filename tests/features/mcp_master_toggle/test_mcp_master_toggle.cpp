@@ -142,7 +142,7 @@ TEST(McpMasterToggle, INV5_DispatcherRefusal) {
 TEST(McpMasterToggle, INV6_SettingsMasterCheckbox) {
     const std::string sd = slurp(SRC_SETTINGSDIALOG_CPP_PATH);
     EXPECT_TRUE(has(sd, "m_claudeMcpEnabled = new QCheckBox"));
-    EXPECT_TRUE(has(sd, "setClaudeMcpEnabled(m_claudeMcpEnabled->isChecked())"));
+    EXPECT_TRUE(has(sd, "{&D::m_claudeMcpEnabled, &C::claudeMcpEnabled, &C::setClaudeMcpEnabled}"));
     EXPECT_TRUE(has(sd, "mirrorMcpMaster"));
     const auto general = sd.find("void SettingsDialog::setupGeneralTab");
     const auto created = sd.find("m_claudeMcpEnabled = new QCheckBox");

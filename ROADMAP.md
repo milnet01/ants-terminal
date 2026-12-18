@@ -109424,7 +109424,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7404] **Drive the settings dialog General tab from one setting list and unify plugin permission and shell lists.**
+- ✅ [ANTS-7404] **Drive the settings dialog General tab from one setting list and unify plugin permission and shell lists.**
   Review type: Debt.
   Area: settings dialog; problem type: duplicated logic.
   Findings:
@@ -109456,6 +109456,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   lists are gone.
   2026-12-14: ANTS-7174 (bc68b11f9) fixed the missing tokens-saved chip
   reset; F530's one-table refactor still stands.
+  2026-12-18: SettingsDialog::generalChecks() holds one row per
+  General-tab checkbox (widget, getter, setter, optional after-Apply
+  hook); loadGeneral(const Config &) serves opening the dialog and
+  Restore Defaults (which had missed the update-before-session box);
+  applySettings walks the same rows. One Shell list (the combo itself,
+  kCustomShell). The home-tier "sonnet" fallback is gone:
+  claudeAutoModel() already coerces the tier. src/pluginpermissions.h is
+  the one permission list for the manifest filter, the Lua gates,
+  permissionFor and both description sites; the dead "net" description
+  is removed. Tests:
+  SettingsRestoreDefaults.GeneralTabRestoresEverySetting (red on
+  update_before_session first), PluginPermissionList.*.
   **Layman:** Each General-tab setting is typed out in four places and they have drifted, so one setting is never reset. A single list per setting means adding one cannot miss a place.
   Kind: refactor.
   Source: full-review-2026-12-03.

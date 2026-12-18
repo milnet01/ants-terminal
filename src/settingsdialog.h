@@ -16,6 +16,8 @@
 #include <QList>
 #include <QMap>
 
+#include <span>
+
 class Config;
 class QFormLayout;
 class ReplyPagesSwitch;
@@ -44,10 +46,6 @@ public:
     // list just changes the message.
     void setPlugins(const QList<PluginDisplay> &plugins);
 
-    // A plugin permission in plain words, or empty for an unknown one.
-    // Shared by the Plugins tab and MainWindow's first-load prompt.
-    static QString describePluginPermission(const QString &permission);
-
     // ANTS-6979 — the patterns of one tab that would not be saved, one
     // line each naming the tab, the pattern and why. Empty when all are
     // usable (an empty pattern counts as usable).
@@ -72,6 +70,13 @@ private:
     void populatePluginsTab();
 
     void loadSettings();
+    // ANTS-7404 — one row per General-tab checkbox setting; loadGeneral and
+    // applySettings walk it, so a new one cannot miss either.
+    struct GeneralCheck;
+    static std::span<const GeneralCheck> generalChecks();
+    // Shows `from`'s General-tab values: loadSettings passes the live
+    // config, Restore Defaults passes Config::defaults().
+    void loadGeneral(const Config &from);
     // ANTS-6979 — false, after a warning, when a Highlights or Triggers
     // pattern would not be saved; OK and Apply then save nothing.
     bool patternsSaveable();

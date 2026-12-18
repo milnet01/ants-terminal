@@ -21,6 +21,12 @@ for security-relevant changes.
   folder and installs it for your user; turning it off uninstalls it. New
   Claude Code sessions pick it up.
 
+### Fixed
+
+- **Restore Defaults on the Settings General tab also resets "Update Claude Code before each session starts"** (ANTS-7404)
+  Opening the dialog and Restore Defaults now fill the General tab from
+  one list, so a new setting cannot be left out of either.
+
 ## [0.7.117] - 2026-12-17
 
 **Theme:** Claude Code sessions started in an Ants tab are named after their

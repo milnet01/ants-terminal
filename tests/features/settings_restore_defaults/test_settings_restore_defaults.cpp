@@ -6,7 +6,24 @@
 // reset lambda body).
 
 #include "../../_support/expect.h"
+#include "../../_support/xdg_guard.h"
 
+#include "config.h"
+#include "settingsdialog.h"
+
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QSpinBox>
+#include <QTabWidget>
+#include <QTemporaryDir>
+
+#include <functional>
 #include <string>
 
 
@@ -86,14 +103,10 @@ static int runMain() {
     {
         const std::string body = extractResetLambda(src, "restoreDefaultsGeneral");
         expect(!body.empty(), "extract/general-reset-body");
-        expect(contains(body, "m_sessionPersistence->setChecked(defaults.sessionPersistence())"),
-               "I2/general-resets-sessionPersistence");
-        expect(contains(body, "m_autoCopy->setChecked(defaults.autoCopyOnSelect())"),
-               "I2/general-resets-autoCopy");
-        expect(contains(body, "m_notificationTimeout->setValue(defaults.notificationTimeoutMs() / 1000)"),
-               "I2/general-resets-notificationTimeout");
-        expect(contains(body, "m_claudeTokensSavedChip->setChecked(defaults.claudeTokensSavedChipEnabled())"),
-               "I2/general-resets-tokensSavedChip");  // ANTS-7174
+        // ANTS-7404 — the loader opening the dialog uses; the
+        // GeneralTabRestoresEverySetting test checks every control.
+        expect(contains(body, "loadGeneral(Config::defaults())"),
+               "I2/general-loads-defaults");
         // I3 — no m_config-> in the reset body.
         expect(!contains(body, "m_config->"),
                "I3/general-reset-no-direct-config-write");
@@ -144,4 +157,83 @@ static int runMain() {
 
 TEST(SettingsRestoreDefaults, Main) {
     ASSERT_EQ(0, runMain());
+}
+
+namespace {
+
+// Opens the dialog on a fresh config, lets `edit` change the General tab,
+// presses Apply and returns the config file Apply wrote.
+QJsonObject applyGeneral(const std::function<void(QWidget *general)> &edit) {
+    QFile::remove(Config::configPath());
+    Config cfg;
+    SettingsDialog dlg(&cfg);
+    auto *tabs = dlg.findChild<QTabWidget *>();
+    if (!tabs) return {};
+    QWidget *general = nullptr;
+    for (int i = 0; i < tabs->count(); ++i) {
+        if (tabs->tabText(i) == QLatin1String("General"))
+            general = qobject_cast<QScrollArea *>(tabs->widget(i))->widget();
+    }
+    if (!general) return {};
+    edit(general);
+    dlg.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Apply)->click();
+    QFile f(Config::configPath());
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    return QJsonDocument::fromJson(f.readAll()).object();
+}
+
+}  // namespace
+
+// ANTS-7404 — Restore Defaults puts back every General-tab setting: change
+// every control, restore, apply, and the saved config matches an untouched one.
+TEST(SettingsRestoreDefaults, GeneralTabRestoresEverySetting) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ants_test::XdgGuard guard;
+    guard.setEnv("HOME", tmp.path().toUtf8());
+    guard.setEnv("XDG_CONFIG_HOME", (tmp.path() + "/config").toUtf8());
+    guard.setEnv("XDG_DATA_HOME", (tmp.path() + "/data").toUtf8());
+
+    const QJsonObject untouched = applyGeneral([](QWidget *) {});
+    ASSERT_FALSE(untouched.isEmpty()) << "no config written at " << Config::configPath().toStdString();
+
+    int changed = 0;
+    bool sawSwitches = false;
+    const QJsonObject restored = applyGeneral([&](QWidget *general) {
+        // These two install or remove Claude Code add-ons when toggled.
+        const QStringList actions = {QStringLiteral("replyPagesSwitch"),
+                                     QStringLiteral("workflowPackSwitch")};
+        int actionsSeen = 0;
+        for (auto *box : general->findChildren<QCheckBox *>()) {
+            if (actions.contains(box->objectName())) { ++actionsSeen; continue; }
+            box->setChecked(!box->isChecked());
+            ++changed;
+        }
+        sawSwitches = actionsSeen == actions.size();
+        for (auto *spin : general->findChildren<QSpinBox *>()) {
+            spin->setValue(spin->value() == spin->minimum() ? spin->maximum() : spin->minimum());
+            ++changed;
+        }
+        for (auto *edit : general->findChildren<QLineEdit *>()) {
+            if (edit->parent() && qobject_cast<QSpinBox *>(edit->parent())) continue;
+            edit->setText(QStringLiteral("changed-by-test"));
+            ++changed;
+        }
+        for (auto *combo : general->findChildren<QComboBox *>()) {
+            combo->setCurrentIndex((combo->currentIndex() + 1) % combo->count());
+            ++changed;
+        }
+        general->findChild<QPushButton *>(QStringLiteral("restoreDefaultsGeneral"))->click();
+    });
+    ASSERT_TRUE(sawSwitches) << "the add-on switches have no objectName; the test would toggle them";
+    EXPECT_GT(changed, 20);
+
+    QStringList differ;
+    for (auto it = untouched.begin(); it != untouched.end(); ++it) {
+        if (restored.value(it.key()) != it.value()) differ << it.key();
+    }
+    for (auto it = restored.begin(); it != restored.end(); ++it) {
+        if (!untouched.contains(it.key())) differ << it.key();
+    }
+    EXPECT_TRUE(differ.isEmpty()) << "not restored: " << differ.join(", ").toStdString();
 }

@@ -616,7 +616,8 @@
         "src/luaengine.cpp",
         "src/luaengine.h",
         "src/pluginmanager.cpp",
-        "src/pluginmanager.h"
+        "src/pluginmanager.h",
+        "src/pluginpermissions.h"
       ]
     },
     {

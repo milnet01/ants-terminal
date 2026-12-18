@@ -1,4 +1,5 @@
 #include "pluginmanager.h"
+#include "pluginpermissions.h"
 
 #include <QCoreApplication>
 #include <QDeadlineTimer>
@@ -364,29 +365,6 @@ void PluginManager::healthTick() {
     }
 }
 
-// Canonical permission allow-
-// list. The manifest schema only recognises permissions the engine
-// actually gates on (luaengine.cpp `hasPermission(...)` call sites).
-// Anything else in the manifest's `permissions` array is silently
-// dropped — the prior behaviour appended unknown strings into
-// info.permissions, which fed the user-facing prompt with garbage
-// names ("Plugin foo wants `delete_root`?") and let plugins claim
-// privileges they couldn't actually exercise to phish for trust.
-//
-// Keep this list in sync with the gates — luaengine.cpp's hasPermission()
-// call sites and PluginManager::permissionFor(). Every entry must
-// correspond to a real gate, and every gate must have a matching entry here.
-static const QStringList &knownPermissions() {
-    static const QStringList kKnown = {
-        QStringLiteral("clipboard.write"),
-        QStringLiteral("settings"),
-        // ANTS-4272 — gated in PluginManager::permissionFor().
-        QStringLiteral("terminal.read"),
-        QStringLiteral("input.keys"),
-    };
-    return kKnown;
-}
-
 static void parseManifestInto(PluginInfo &info, const QJsonObject &obj) {
     // Indie-review-2026-05-14 lane-6 C-1: do NOT let the manifest
     // override `info.name`. The on-disk directory name is the safe
@@ -403,12 +381,9 @@ static void parseManifestInto(PluginInfo &info, const QJsonObject &obj) {
         for (const auto elems = obj["permissions"].toArray(); const auto &v : elems) {
             if (!v.isString()) continue;
             const QString p = v.toString();
-            // Filter against the engine's known-permission allow-list.
-            // Unknown strings are silently dropped (rather than passed
-            // through to the user prompt) to prevent unexercisable
-            // requests from inflating the plugin's apparent privilege
-            // surface.
-            if (knownPermissions().contains(p)) perms << p;
+            // Drop a permission no gate checks, so the prompt never asks
+            // the user to grant something a plugin cannot use.
+            if (PluginPermission::isKnown(p)) perms << p;
         }
         info.permissions = perms;
     }
@@ -608,7 +583,7 @@ void PluginManager::loadPlugin(const PluginInfo &info) {
             // every checkbox on the dialog regardless of source);
             // intersection prevents a manifest from acquiring
             // privileges it never declared. Also, since the manifest
-            // is filtered against knownPermissions() above, the
+            // is filtered against PluginPermission::kAll above, the
             // intersection here is automatically also filtered
             // against the canonical list — no path lets unknown
             // permission strings reach engine->setPermissions.
@@ -700,9 +675,9 @@ QString PluginManager::permissionFor(PluginEvent e) {
     switch (e) {
     case PluginEvent::Output:
     case PluginEvent::Line:
-        return QStringLiteral("terminal.read");
+        return QString::fromLatin1(PluginPermission::kTerminalRead);
     case PluginEvent::KeyPress:
-        return QStringLiteral("input.keys");
+        return QString::fromLatin1(PluginPermission::kInputKeys);
     default:
         return {};
     }

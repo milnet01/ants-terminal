@@ -34,10 +34,11 @@ control on that tab. Each value is read from `Config::defaults()`,
 a Config holding no settings, so it is that key's getter default;
 the slot holds no copy of its own (ANTS-6297). The controls:
 
-- General: shellCombo idx 0, sessionPersistence, sessionLogging,
-  autoCopy, confirmDangerousPaste, editorCmd, imagePasteDir,
-  notificationTimeout, claudeTabStatusIndicator, tabTitleFormat,
-  claudeTokensSavedChip.
+- General: every setting on the tab. The slot calls
+  `loadGeneral(Config::defaults())`, the loader that opening the
+  dialog uses, so the tab cannot load a setting it does not reset.
+  The two add-on switches (reply pages, workflow pack) are actions,
+  not settings, and are left alone.
 - Appearance: fontSize, theme, opacity, backgroundBlur,
   terminalPadding, badgeText, autoColorScheme, darkTheme,
   lightTheme.
@@ -59,9 +60,15 @@ Source-grep:
 1. Each setup* method declares a `QPushButton` with the matching
    `setObjectName(...)` call.
 2. Each reset slot's lambda body sets the documented widgets
-   from the `defaults` Config's getters.
+   from the `defaults` Config's getters; General's calls
+   `loadGeneral(Config::defaults())`.
 3. None of the reset slot bodies call `m_config->`. The whole
    block is widget-only.
+
+At runtime, General: the test changes every General-tab control
+but the two add-on switches, presses Restore Defaults then Apply,
+and checks the saved config equals the one an untouched dialog
+saves.
 
 ## Regression history
 

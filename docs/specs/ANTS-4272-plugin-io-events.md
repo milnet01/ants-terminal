@@ -267,7 +267,7 @@ relaunch like any other build.
 
 - **INV-2** — A manifest naming `terminal.read` or `input.keys`, with the
   grant store already granting it, loads with `hasPermission` true for
-  it. Breaks when `knownPermissions()` omits a string, which the parser
+  it. Breaks when `PluginPermission::kAll` omits a string, which the parser
   then drops silently.
   *Test:* `tests/features/plugin_io_events`.
 

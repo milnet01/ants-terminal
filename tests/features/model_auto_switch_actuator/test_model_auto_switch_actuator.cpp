@@ -108,11 +108,11 @@ TEST(ModelAutoSwitchActuator, SuggestionChipHasOwnOffSwitch) {
         << "the off switch must be read before ModelRecommender::score";
 
     const std::string dlg = ants_test::slurpFile(SRC_SETTINGSDIALOG_CPP_PATH);
-    EXPECT_NE(dlg.find("m_config->claudeModelSuggestionChipEnabled()"),
+    // ANTS-7404 — one generalChecks() row loads, saves and restores it.
+    EXPECT_NE(dlg.find("{&D::m_claudeModelSuggestionChip, &C::claudeModelSuggestionChipEnabled,"),
               std::string::npos)
         << "Settings must load the setting";
-    EXPECT_NE(dlg.find("m_config->setClaudeModelSuggestionChipEnabled("),
-              std::string::npos)
+    EXPECT_NE(dlg.find("&C::setClaudeModelSuggestionChipEnabled}"), std::string::npos)
         << "Settings must save the setting";
 }
 

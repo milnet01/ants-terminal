@@ -2594,6 +2594,12 @@ if(ANTS_TESTS)
     # fails to configure outright.
     set_property(SOURCE tests/features/lazy_tab_restore/test_lazy_tab_restore.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS "${_ants_rc_sources_def}")
+    set_property(SOURCE tests/features/plugin_permission_list/test_plugin_permission_list.cpp
+        APPEND PROPERTY COMPILE_DEFINITIONS
+        SRC_LUAENGINE_CPP_PATH="${CMAKE_SOURCE_DIR}/src/luaengine.cpp"
+        SRC_PLUGINMANAGER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/pluginmanager.cpp"
+        SRC_SETTINGSDIALOG_CPP_PATH="${CMAKE_SOURCE_DIR}/src/settingsdialog.cpp"
+        SRC_MAINWINDOW_CPP_PATH="${CMAKE_SOURCE_DIR}/src/mainwindow.cpp")
     set_property(SOURCE tests/features/themedstylesheet_extraction/test_themedstylesheet_extraction.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_THEMEDSTYLESHEET_H_PATH="${CMAKE_SOURCE_DIR}/src/themedstylesheet.h")
@@ -2759,6 +2765,8 @@ if(ANTS_TESTS)
                 tests/features/plugin_tab_title_events/test_plugin_tab_title_events.cpp
                 # ANTS-4272 — output, line, prompt and keypress reach plugins.
                 tests/features/plugin_io_events/test_plugin_io_events.cpp
+                # ANTS-7404 — one list of plugin permissions.
+                tests/features/plugin_permission_list/test_plugin_permission_list.cpp
                 # ANTS-5079 — review command quoting, export failure, KWin cleanup, SSH timer guard.
                 tests/features/mainwindow_command_safety/test_mainwindow_command_safety.cpp
                 # ANTS-5080 — resume quoting, socket reaper check, tab-keyed review probe.

@@ -10,6 +10,7 @@
 #include "mcporientation.h"  // ANTS-1897 — apply toggle immediately on Apply.
 #include "mcpprojection.h"   // ANTS-2085 — mcp::setTerseDefault on Apply.
 #include "mcpspill.h"        // ANTS-2094 — mcp::setOffloadConfig on Apply.
+#include "pluginpermissions.h"
 #include "secureio.h"
 #include "themes.h"
 #include "workflowpack.h"     // ANTS-5570 — WorkflowPackSwitch
@@ -145,6 +146,14 @@ SettingsDialog::SettingsDialog(Config *config, QWidget *parent)
 
 namespace {
 
+// The Shell combo's last item; any shell no other item names is custom.
+constexpr char kCustomShell[] = "Custom...";
+
+// Selects the item holding `data`; leaves the combo as it is when none does.
+void selectData(QComboBox *combo, const QVariant &data) {
+    if (const int i = combo->findData(data); i >= 0) combo->setCurrentIndex(i);
+}
+
 // ANTS-5570 — the token-cost warning and disclaimer, before the pack goes in.
 bool confirmWorkflowPack(QWidget *parent) {
     const QString pack = WorkflowPackSwitch::findPack(WorkflowPackSwitch::defaultPackDirs());
@@ -172,12 +181,12 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
     auto *layout = new QFormLayout(tab);
 
     m_shellCombo = new QComboBox(tab);
-    m_shellCombo->addItems({"Default (login shell)", "bash", "zsh", "fish", "Custom..."});
+    m_shellCombo->addItems({"Default (login shell)", "bash", "zsh", "fish", kCustomShell});
     m_shellCustom = new QLineEdit(tab);
     m_shellCustom->setPlaceholderText("/path/to/shell");
     m_shellCustom->setVisible(false);
     connect(m_shellCombo, &QComboBox::currentTextChanged, this, [this](const QString &text) {
-        m_shellCustom->setVisible(text == "Custom...");
+        m_shellCustom->setVisible(text == QLatin1String(kCustomShell));
     });
     layout->addRow("Shell:", m_shellCombo);
     layout->addRow("Custom Shell:", m_shellCustom);
@@ -254,6 +263,7 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
     // reverses both. The claude commands run in the background.
     m_replyPagesCheck = new QCheckBox(
         "Draw Claude's answers as pages (Ants copy of Intelligent UI)", tab);
+    m_replyPagesCheck->setObjectName(QStringLiteral("replyPagesSwitch"));
     m_replyPagesCheck->setToolTip(
         "Installs Ants' copy of the Intelligent UI add-on for Claude Code, "
         "which draws Claude's answers as formatted pages and gives each code "
@@ -543,7 +553,7 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
     // when on, the sub-toggles still follow the auto-switch checkbox
     // (mirrorMaster), so the two-level hierarchy composes. Disabling a
     // checkbox never unchecks it, so flipping the master back on restores
-    // each child's prior choice. loadSettings()'s setChecked fires this
+    // each child's prior choice. loadGeneral's setChecked fires this
     // via the toggled signal, so the loaded state is reflected with no
     // restart.
     auto mirrorMcpMaster = [this, mirrorMaster]() {
@@ -560,51 +570,13 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
 
     // Restore Defaults — resets ONLY the General-tab controls to the
     // defaults Config's getters return (ANTS-6297: read from
-    // Config::defaults(), never a second copy). Doesn't touch m_config
+    // Config::defaults(), never a second copy; ANTS-7404: through the same
+    // loadGeneral that opening the dialog uses). Doesn't touch m_config
     // until the user clicks Apply or OK; Cancel rolls everything back.
     auto *generalDefaultsBtn = new QPushButton("Restore Defaults (General tab)", tab);
     generalDefaultsBtn->setObjectName(QStringLiteral("restoreDefaultsGeneral"));
     connect(generalDefaultsBtn, &QPushButton::clicked, this, [this]() {
-        const Config defaults = Config::defaults();
-        m_shellCombo->setCurrentIndex(0);  // Default (login shell): shellCommand() is ""
-        m_shellCustom->clear();
-        m_tabTitleFormat->setCurrentIndex(
-            m_tabTitleFormat->findData(defaults.tabTitleFormat()));
-        m_sessionPersistence->setChecked(defaults.sessionPersistence());
-        m_sessionLogging->setChecked(defaults.sessionLogging());
-        m_autoCopy->setChecked(defaults.autoCopyOnSelect());
-        m_confirmDangerousPaste->setChecked(defaults.confirmDangerousPaste());
-        m_confirmCloseWithProcesses->setChecked(defaults.confirmCloseWithProcesses());
-        m_updateCheckOnStartup->setChecked(defaults.updateCheckOnStartup());
-        m_editorCmd->setText(defaults.editorCommand());
-        m_imagePasteDir->setText(defaults.imagePasteDir());
-        m_notificationTimeout->setValue(defaults.notificationTimeoutMs() / 1000);
-        m_claudeTabStatusIndicator->setChecked(defaults.claudeTabStatusIndicator());
-        const QJsonObject autoModel = defaults.claudeAutoModel();
-        if (m_claudeAutoModelSwitch)
-            m_claudeAutoModelSwitch->setChecked(autoModel.value("switch_enabled").toBool());
-        if (m_claudeModelSuggestionChip)  // ANTS-5754
-            m_claudeModelSuggestionChip->setChecked(defaults.claudeModelSuggestionChipEnabled());
-        if (m_claudeTokensSavedChip)  // ANTS-7174
-            m_claudeTokensSavedChip->setChecked(defaults.claudeTokensSavedChipEnabled());
-        if (m_claudeAutoModelHomeTier)  // ANTS-1974
-            m_claudeAutoModelHomeTier->setCurrentIndex(
-                m_claudeAutoModelHomeTier->findData(autoModel.value("home_tier").toString()));
-        // ANTS-1893 — surfacing toggles.
-        if (m_claudeAutoModelToast)
-            m_claudeAutoModelToast->setChecked(defaults.claudeAutoModelToastEnabled());
-        if (m_claudeAutoModelChipPulse)
-            m_claudeAutoModelChipPulse->setChecked(defaults.claudeAutoModelChipPulseEnabled());
-        if (m_claudeAutoModelUndo)
-            m_claudeAutoModelUndo->setChecked(defaults.claudeAutoModelUndoEnabled());
-        if (m_claudeMcpEnabled) m_claudeMcpEnabled->setChecked(defaults.claudeMcpEnabled());
-        if (m_claudeMcpOrientation)
-            m_claudeMcpOrientation->setChecked(defaults.claudeMcpOrientationEnabled());
-        if (m_claudeMcpTerse) m_claudeMcpTerse->setChecked(defaults.claudeMcpTerseResponses());
-        if (m_claudeMcpOffload)
-            m_claudeMcpOffload->setChecked(defaults.claudeMcpOffloadLargeResults());
-        if (m_claudeContextWindow)
-            m_claudeContextWindow->setValue(defaults.claudeContextWindowTokens());
+        loadGeneral(Config::defaults());
     });
     layout->addRow(QString(), generalDefaultsBtn);
 }
@@ -614,6 +586,7 @@ void SettingsDialog::setupGeneralTab(QWidget *tab) {
 // the reply-pages switch, it belongs to the window and runs in the background.
 void SettingsDialog::addWorkflowPackRow(QWidget *tab, QFormLayout *layout) {
     m_workflowPackCheck = new QCheckBox("Add the Claude Code workflow pack (uses extra tokens)", tab);
+    m_workflowPackCheck->setObjectName(QStringLiteral("workflowPackSwitch"));
     m_workflowPackCheck->setToolTip(
         "Installs the ants-workflow plugin for Claude Code: skills that write, "
         "test, document and check code with a check at each step, plus "
@@ -1136,15 +1109,6 @@ void SettingsDialog::setupPluginsTab(QWidget *tab) {
     layout->addWidget(scroll, 1);
 }
 
-QString SettingsDialog::describePluginPermission(const QString &p) {
-    if (p == "clipboard.write") return "Write to the system clipboard.";
-    if (p == "settings")        return "Store key/value settings under the plugin's name.";
-    if (p == "net")             return "Reserved for future use (network access).";
-    if (p == "terminal.read")   return "Read what the terminal prints.";
-    if (p == "input.keys")      return "See the keys you type, never while you type a password.";
-    return QString();
-}
-
 void SettingsDialog::setPlugins(const QList<PluginDisplay> &plugins) {
     m_plugins = plugins;
     populatePluginsTab();
@@ -1195,7 +1159,7 @@ void SettingsDialog::populatePluginsTab() {
             for (const QString &perm : info.permissions) {
                 auto *cb = new QCheckBox(perm, group);
                 cb->setChecked(granted.contains(perm));
-                QString tip = describePluginPermission(perm);
+                QString tip = PluginPermission::describe(perm);
                 if (!tip.isEmpty()) cb->setToolTip(tip);
                 groupLayout->addWidget(cb);
                 m_pluginPermissionChecks[info.name][perm] = cb;
@@ -1286,67 +1250,85 @@ void SettingsDialog::addTriggerRow(const QString &pattern, const QString &action
     m_triggerTable->setCellWidget(row, 3, check);
 }
 
-void SettingsDialog::loadSettings() {
-    // General
-    QString shell = m_config->shellCommand();
-    if (shell.isEmpty()) {
-        m_shellCombo->setCurrentIndex(0);
-    } else if (shell == "bash" || shell == "zsh" || shell == "fish") {
-        m_shellCombo->setCurrentText(shell);
-    } else {
-        m_shellCombo->setCurrentText("Custom...");
-        m_shellCustom->setText(shell);
-        m_shellCustom->setVisible(true);
-    }
-    m_sessionPersistence->setChecked(m_config->sessionPersistence());
-    m_sessionLogging->setChecked(m_config->sessionLogging());
-    m_autoCopy->setChecked(m_config->autoCopyOnSelect());
-    m_confirmDangerousPaste->setChecked(m_config->confirmDangerousPaste());
-    m_confirmCloseWithProcesses->setChecked(m_config->confirmCloseWithProcesses());
-    m_updateCheckOnStartup->setChecked(m_config->updateCheckOnStartup());
-    m_editorCmd->setText(m_config->editorCommand());
-    m_imagePasteDir->setText(m_config->imagePasteDir());
-    if (m_notificationTimeout)
-        m_notificationTimeout->setValue(m_config->notificationTimeoutMs() / 1000);
-    if (m_claudeTabStatusIndicator)
-        m_claudeTabStatusIndicator->setChecked(m_config->claudeTabStatusIndicator());
-    if (m_claudeAutoModelSwitch)
-        m_claudeAutoModelSwitch->setChecked(
-            m_config->claudeAutoModel().value("switch_enabled").toBool());
-    if (m_claudeAutoModelHomeTier) {
-        const QString home = m_config->claudeAutoModel()
-            .value("home_tier").toString(QStringLiteral("sonnet"));
-        const int idx = m_claudeAutoModelHomeTier->findData(home);
-        m_claudeAutoModelHomeTier->setCurrentIndex(idx >= 0 ? idx
-            : m_claudeAutoModelHomeTier->findData(QStringLiteral("sonnet")));
-    }
-    // ANTS-1893 — load the three surfacing mute toggles (default TRUE).
-    if (m_claudeAutoModelToast)
-        m_claudeAutoModelToast->setChecked(m_config->claudeAutoModelToastEnabled());
-    if (m_claudeAutoModelChipPulse)
-        m_claudeAutoModelChipPulse->setChecked(m_config->claudeAutoModelChipPulseEnabled());
-    if (m_claudeAutoModelUndo)
-        m_claudeAutoModelUndo->setChecked(m_config->claudeAutoModelUndoEnabled());
-    if (m_claudeModelSuggestionChip)  // ANTS-5754
-        m_claudeModelSuggestionChip->setChecked(
-            m_config->claudeModelSuggestionChipEnabled());
-    if (m_claudeTokensSavedChip)  // ANTS-3572
-        m_claudeTokensSavedChip->setChecked(m_config->claudeTokensSavedChipEnabled());
-    if (m_claudeUpdateBeforeSession)  // ANTS-7844
-        m_claudeUpdateBeforeSession->setChecked(m_config->claudeUpdateBeforeSession());
-    if (m_claudeMcpEnabled)
-        m_claudeMcpEnabled->setChecked(m_config->claudeMcpEnabled());
-    if (m_claudeMcpOrientation)
-        m_claudeMcpOrientation->setChecked(m_config->claudeMcpOrientationEnabled());
-    if (m_claudeMcpTerse)
-        m_claudeMcpTerse->setChecked(m_config->claudeMcpTerseResponses());
-    if (m_claudeMcpOffload)
-        m_claudeMcpOffload->setChecked(m_config->claudeMcpOffloadLargeResults());
-    if (m_claudeContextWindow)
-        m_claudeContextWindow->setValue(m_config->claudeContextWindowTokens());
+struct SettingsDialog::GeneralCheck {
+    QCheckBox *SettingsDialog::*box;
+    bool (Config::*get)() const;
+    void (Config::*set)(bool);
+    // Runs after Apply stores the value, for a setting that acts at once.
+    void (*applied)(const Config &config, bool was, bool now) = nullptr;
+};
 
-    int fmtIdx = m_tabTitleFormat->findData(m_config->tabTitleFormat());
-    if (fmtIdx >= 0) m_tabTitleFormat->setCurrentIndex(fmtIdx);
+std::span<const SettingsDialog::GeneralCheck> SettingsDialog::generalChecks() {
+    using D = SettingsDialog;
+    using C = Config;
+    static const GeneralCheck kChecks[] = {
+        {&D::m_sessionPersistence, &C::sessionPersistence, &C::setSessionPersistence},
+        {&D::m_sessionLogging, &C::sessionLogging, &C::setSessionLogging},
+        {&D::m_autoCopy, &C::autoCopyOnSelect, &C::setAutoCopyOnSelect},
+        {&D::m_confirmDangerousPaste, &C::confirmDangerousPaste, &C::setConfirmDangerousPaste},
+        {&D::m_confirmCloseWithProcesses, &C::confirmCloseWithProcesses,
+         &C::setConfirmCloseWithProcesses},
+        {&D::m_updateCheckOnStartup, &C::updateCheckOnStartup, &C::setUpdateCheckOnStartup},
+        {&D::m_claudeTabStatusIndicator, &C::claudeTabStatusIndicator,
+         &C::setClaudeTabStatusIndicator},
+        {&D::m_claudeMcpEnabled, &C::claudeMcpEnabled, &C::setClaudeMcpEnabled},
+        {&D::m_claudeAutoModelToast, &C::claudeAutoModelToastEnabled,
+         &C::setClaudeAutoModelToastEnabled},
+        {&D::m_claudeAutoModelChipPulse, &C::claudeAutoModelChipPulseEnabled,
+         &C::setClaudeAutoModelChipPulseEnabled},
+        {&D::m_claudeAutoModelUndo, &C::claudeAutoModelUndoEnabled,
+         &C::setClaudeAutoModelUndoEnabled},
+        {&D::m_claudeModelSuggestionChip, &C::claudeModelSuggestionChipEnabled,
+         &C::setClaudeModelSuggestionChipEnabled},
+        {&D::m_claudeTokensSavedChip, &C::claudeTokensSavedChipEnabled,
+         &C::setClaudeTokensSavedChipEnabled},
+        {&D::m_claudeUpdateBeforeSession, &C::claudeUpdateBeforeSession,
+         &C::setClaudeUpdateBeforeSession},
+        // ANTS-1897 — add or remove the hook entry now, not at the next launch.
+        {&D::m_claudeMcpOrientation, &C::claudeMcpOrientationEnabled,
+         &C::setClaudeMcpOrientationEnabled,
+         [](const Config &, bool was, bool now) {
+             if (was == now) return;
+             if (now) ants::mcp_orientation::install();
+             else ants::mcp_orientation::uninstall();
+         }},
+        // ANTS-2085, ANTS-2094 — push these to the dispatcher directly: the
+        // config watcher skips Ants' own writes. The offload threshold and
+        // head size stay config-file-only.
+        {&D::m_claudeMcpTerse, &C::claudeMcpTerseResponses, &C::setClaudeMcpTerseResponses,
+         [](const Config &, bool, bool now) { mcp::setTerseDefault(now); }},
+        {&D::m_claudeMcpOffload, &C::claudeMcpOffloadLargeResults,
+         &C::setClaudeMcpOffloadLargeResults,
+         [](const Config &config, bool, bool now) {
+             mcp::setOffloadConfig(now, config.claudeMcpOffloadThresholdBytes(),
+                                   config.claudeMcpOffloadHeadBytes());
+         }},
+    };
+    return kChecks;
+}
+
+void SettingsDialog::loadGeneral(const Config &from) {
+    const QString shell = from.shellCommand();
+    const int named = shell == QLatin1String(kCustomShell) ? -1 : m_shellCombo->findText(shell);
+    const bool custom = !shell.isEmpty() && named < 1;
+    m_shellCombo->setCurrentIndex(shell.isEmpty() ? 0
+                                  : custom ? m_shellCombo->findText(kCustomShell) : named);
+    m_shellCustom->setText(custom ? shell : QString());
+    selectData(m_tabTitleFormat, from.tabTitleFormat());
+    m_editorCmd->setText(from.editorCommand());
+    m_imagePasteDir->setText(from.imagePasteDir());
+    m_notificationTimeout->setValue(from.notificationTimeoutMs() / 1000);
+    m_claudeContextWindow->setValue(from.claudeContextWindowTokens());
+    const QJsonObject autoModel = from.claudeAutoModel();
+    m_claudeAutoModelSwitch->setChecked(autoModel.value("switch_enabled").toBool());
+    // claudeAutoModel() coerces home_tier to one of the combo's tiers.
+    selectData(m_claudeAutoModelHomeTier, autoModel.value("home_tier").toString());
+    for (const GeneralCheck &row : generalChecks())
+        (this->*row.box)->setChecked((from.*row.get)());
+}
+
+void SettingsDialog::loadSettings() {
+    loadGeneral(*m_config);
 
     // Appearance
     QString family = m_config->fontFamily();
@@ -1472,84 +1454,25 @@ bool SettingsDialog::patternsSaveable() {
 
 void SettingsDialog::applySettings() {
     // General
-    QString shell;
-    if (m_shellCombo->currentIndex() == 0) {
-        shell = "";
-    } else if (m_shellCombo->currentText() == "Custom...") {
+    QString shell;   // index 0, the login shell, stores ""
+    if (m_shellCombo->currentText() == QLatin1String(kCustomShell))
         shell = m_shellCustom->text().trimmed();
-    } else {
+    else if (m_shellCombo->currentIndex() > 0)
         shell = m_shellCombo->currentText();
-    }
     m_config->setShellCommand(shell);
-    m_config->setSessionPersistence(m_sessionPersistence->isChecked());
-    m_config->setSessionLogging(m_sessionLogging->isChecked());
-    m_config->setAutoCopyOnSelect(m_autoCopy->isChecked());
-    m_config->setConfirmDangerousPaste(m_confirmDangerousPaste->isChecked());
-    m_config->setConfirmCloseWithProcesses(m_confirmCloseWithProcesses->isChecked());
-    m_config->setUpdateCheckOnStartup(m_updateCheckOnStartup->isChecked());
+    m_config->setTabTitleFormat(m_tabTitleFormat->currentData().toString());
     m_config->setEditorCommand(m_editorCmd->text().trimmed());
     m_config->setImagePasteDir(m_imagePasteDir->text().trimmed());
-    m_config->setTabTitleFormat(m_tabTitleFormat->currentData().toString());
-    if (m_notificationTimeout)
-        m_config->setNotificationTimeoutMs(m_notificationTimeout->value() * 1000);
-    if (m_claudeTabStatusIndicator)
-        m_config->setClaudeTabStatusIndicator(m_claudeTabStatusIndicator->isChecked());
-    if (m_claudeMcpEnabled)
-        m_config->setClaudeMcpEnabled(m_claudeMcpEnabled->isChecked());
-    if (m_claudeAutoModelSwitch)
-        m_config->setClaudeAutoModelSwitch(m_claudeAutoModelSwitch->isChecked());
-    if (m_claudeAutoModelHomeTier)
-        m_config->setClaudeAutoModelHomeTier(
-            m_claudeAutoModelHomeTier->currentData().toString());
-    // ANTS-1893 — persist the three surfacing mute toggles.
-    if (m_claudeAutoModelToast)
-        m_config->setClaudeAutoModelToastEnabled(m_claudeAutoModelToast->isChecked());
-    if (m_claudeAutoModelChipPulse)
-        m_config->setClaudeAutoModelChipPulseEnabled(m_claudeAutoModelChipPulse->isChecked());
-    if (m_claudeAutoModelUndo)
-        m_config->setClaudeAutoModelUndoEnabled(m_claudeAutoModelUndo->isChecked());
-    if (m_claudeModelSuggestionChip)  // ANTS-5754
-        m_config->setClaudeModelSuggestionChipEnabled(
-            m_claudeModelSuggestionChip->isChecked());
-    if (m_claudeTokensSavedChip)  // ANTS-3572
-        m_config->setClaudeTokensSavedChipEnabled(m_claudeTokensSavedChip->isChecked());
-    if (m_claudeUpdateBeforeSession)  // ANTS-7844
-        m_config->setClaudeUpdateBeforeSession(m_claudeUpdateBeforeSession->isChecked());
-    if (m_claudeMcpOrientation) {
-        const bool wasEnabled = m_config->claudeMcpOrientationEnabled();
-        const bool nowEnabled = m_claudeMcpOrientation->isChecked();
-        m_config->setClaudeMcpOrientationEnabled(nowEnabled);
-        // ANTS-1897 — apply toggle immediately so the user does not
-        // have to restart Ants to see the hook entry appear/disappear
-        // in ~/.claude/settings.json.
-        if (wasEnabled != nowEnabled) {
-            if (nowEnabled) ants::mcp_orientation::install();
-            else ants::mcp_orientation::uninstall();
-        }
+    m_config->setNotificationTimeoutMs(m_notificationTimeout->value() * 1000);
+    m_config->setClaudeContextWindowTokens(m_claudeContextWindow->value());
+    m_config->setClaudeAutoModelSwitch(m_claudeAutoModelSwitch->isChecked());
+    m_config->setClaudeAutoModelHomeTier(m_claudeAutoModelHomeTier->currentData().toString());
+    for (const GeneralCheck &row : generalChecks()) {
+        const bool was = (m_config->*row.get)();
+        const bool now = (this->*row.box)->isChecked();
+        (m_config->*row.set)(now);
+        if (row.applied) row.applied(*m_config, was, now);
     }
-
-    // ANTS-2085 — persist + apply the terse-by-default toggle live, so the
-    // dispatcher honours it without a relaunch (a self-write echo
-    // short-circuits onConfigFileChanged, so push it directly).
-    if (m_claudeMcpTerse) {
-        const bool terse = m_claudeMcpTerse->isChecked();
-        m_config->setClaudeMcpTerseResponses(terse);
-        mcp::setTerseDefault(terse);
-    }
-
-    // ANTS-2094 — persist + apply the result-offload toggle live (same
-    // self-write-echo reasoning as the terse toggle above). Threshold/head
-    // stay config-file-only; re-publish them with the new enabled bit.
-    if (m_claudeMcpOffload) {
-        const bool offload = m_claudeMcpOffload->isChecked();
-        m_config->setClaudeMcpOffloadLargeResults(offload);
-        mcp::setOffloadConfig(offload,
-                              m_config->claudeMcpOffloadThresholdBytes(),
-                              m_config->claudeMcpOffloadHeadBytes());
-    }
-
-    if (m_claudeContextWindow)
-        m_config->setClaudeContextWindowTokens(m_claudeContextWindow->value());
 
     // Appearance
     m_config->setFontFamily(m_fontFamily->currentFont().family());

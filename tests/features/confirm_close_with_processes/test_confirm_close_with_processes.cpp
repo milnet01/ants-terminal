@@ -177,21 +177,13 @@ TEST(ConfirmCloseWithProcesses, Main) {
                QStringLiteral(
                    "m_confirmCloseWithProcesses = new QCheckBox(")),
            "INV-11/settingsdialog-constructs-checkbox");
+    // ANTS-7404 — one generalChecks() row serves load, Apply and Restore
+    // Defaults (which loads Config::defaults()).
     expect(sdCpp.contains(
                QStringLiteral(
-                   "m_confirmCloseWithProcesses->setChecked"
-                   "(m_config->confirmCloseWithProcesses())")),
-           "INV-11/loadFromConfig-reads");
-    expect(sdCpp.contains(
-               QStringLiteral(
-                   "m_config->setConfirmCloseWithProcesses("
-                   "m_confirmCloseWithProcesses->isChecked())")),
-           "INV-11/applySettings-writes");
-    expect(sdCpp.contains(
-               QStringLiteral(
-                   "m_confirmCloseWithProcesses->setChecked("
-                   "defaults.confirmCloseWithProcesses())")),
-           "INV-11/restore-defaults-reads-getter-default");
+                   "{&D::m_confirmCloseWithProcesses, &C::confirmCloseWithProcesses,"))
+               && sdCpp.contains(QStringLiteral("&C::setConfirmCloseWithProcesses}")),
+           "INV-11/general-checks-row");
 
     // ANTS-5123: the close dialogs conform to dialogs.md D1-D4 via
     // DialogChrome::install, in the builder both share (ANTS-6600).

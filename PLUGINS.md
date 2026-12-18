@@ -109,7 +109,7 @@ Unknown permission strings (anything outside the table above) are
 **silently dropped** by the manifest parser. A plugin that declares
 `["network"]` will see no permission prompt and no error — only the
 values above are recognised. Adding a new permission string
-requires a matching entry in `pluginmanager.cpp::knownPermissions()`.
+requires a row in `src/pluginpermissions.h`.
 
 Un-granted permissions result in the corresponding `ants.*` table being
 **absent** (not `nil`), so plugins can feature-detect with

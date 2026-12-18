@@ -84,15 +84,12 @@ no `setModal`, no `QDialogButtonBox`).
   `m_config.setConfirmCloseWithProcesses(false)` when checked
   before the close fires. Source: ANTS-1102.
 - **INV-11**: `SettingsDialog` exposes the toggle as
-  `m_confirmCloseWithProcesses` (a `QCheckBox*` member),
-  wired to:
-  - `loadFromConfig` reads `m_config->confirmCloseWithProcesses()`
-    and sets the checkbox.
-  - `applySettings` writes back via
-    `m_config->setConfirmCloseWithProcesses(...)`.
-  - Restore-defaults sets the checkbox from
-    `Config::defaults().confirmCloseWithProcesses()`, the INV-2
-    default `true`.
+  `m_confirmCloseWithProcesses` (a `QCheckBox*` member), whose
+  `SettingsDialog::generalChecks()` row pairs it with
+  `confirmCloseWithProcesses()` and `setConfirmCloseWithProcesses()`.
+  Opening the dialog, Apply and Restore Defaults all use that row;
+  Restore Defaults reads `Config::defaults()`, the INV-2 default
+  `true`.
   Source: ANTS-1102 + the cancel/rollback contract from 0.7.32
   (settings_profile_cancel_rollback).
 

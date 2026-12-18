@@ -16,6 +16,7 @@
 #include "commandpalette.h"
 #include "dialogchrome.h"
 #include "settingsdialog.h"
+#include "pluginpermissions.h"  // ANTS-7404
 #include "sessionmanager.h"
 #include "remotecontrol.h"
 #include "localsockethub.h"
@@ -1417,7 +1418,7 @@ void MainWindow::setupPlugins() {
             for (const QString &p : requested) {
                 auto *cb = new QCheckBox(p, &dlg);
                 cb->setChecked(true);
-                const QString tip = SettingsDialog::describePluginPermission(p);
+                const QString tip = PluginPermission::describe(p);
                 cb->setToolTip(tip.isEmpty() ? p : tip);
                 layout->addWidget(cb);
                 boxes << cb;

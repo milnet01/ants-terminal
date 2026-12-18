@@ -3,6 +3,7 @@
 
 #include "config.h"          // ANTS-5419 — plugin settings limits
 #include "pathvalidation.h"
+#include "pluginpermissions.h"
 
 // Unqualified on purpose (ANTS-3727): the directory comes from
 // LUA_INCLUDE_DIRS, which CMakeLists.txt puts on this target's include path.
@@ -383,7 +384,7 @@ void LuaEngine::registerApi() {
     // detect with `if ants.clipboard then ...`.
 
     // clipboard.write — requires "clipboard.write"
-    if (hasPermission("clipboard.write")) {
+    if (hasPermission(PluginPermission::kClipboardWrite)) {
         lua_newtable(m_state);
         lua_pushcfunction(m_state, lua_ants_clipboard_write);
         lua_setfield(m_state, -2, "write");
@@ -392,13 +393,13 @@ void LuaEngine::registerApi() {
 
     // ants.get_output(n) — requires "terminal.read", as the "output" and
     // "line" events do: it reads what the terminal printed (ANTS-6645).
-    if (hasPermission("terminal.read")) {
+    if (hasPermission(PluginPermission::kTerminalRead)) {
         lua_pushcfunction(m_state, lua_ants_get_output);
         lua_setfield(m_state, -2, "get_output");
     }
 
     // settings.get / settings.set — requires "settings"
-    if (hasPermission("settings")) {
+    if (hasPermission(PluginPermission::kSettings)) {
         lua_newtable(m_state);
         lua_pushcfunction(m_state, lua_ants_settings_get);
         lua_setfield(m_state, -2, "get");
@@ -750,7 +751,7 @@ void LuaEngine::postUiUpdate(Update update) {
 
 int LuaEngine::lua_ants_get_output(lua_State *L) {
     LuaEngine *engine = getEngine(L);
-    if (engine && engine->hasPermission("terminal.read")) {
+    if (engine && engine->hasPermission(PluginPermission::kTerminalRead)) {
         int n = luaL_optinteger(L, 1, 50);
         if (n < 0) n = 0;  // negative count would over-run lines.mid()
         // ANTS-5070 — build the result in a scope and push it protected, so
@@ -875,7 +876,7 @@ int LuaEngine::lua_ants_clipboard_write(lua_State *L) {
     LuaEngine *engine = getEngine(L);
     size_t len = 0;
     const char *text = luaL_checklstring(L, 1, &len);
-    if (engine && engine->hasPermission("clipboard.write")) {
+    if (engine && engine->hasPermission(PluginPermission::kClipboardWrite)) {
         emit engine->clipboardWriteRequested(
             QString::fromUtf8(text, static_cast<qsizetype>(len)));
     }
@@ -885,7 +886,7 @@ int LuaEngine::lua_ants_clipboard_write(lua_State *L) {
 int LuaEngine::lua_ants_settings_get(lua_State *L) {
     LuaEngine *engine = getEngine(L);
     const char *key = luaL_checkstring(L, 1);
-    if (engine && engine->hasPermission("settings")) {
+    if (engine && engine->hasPermission(PluginPermission::kSettings)) {
         // ANTS-5070 — the value is pushed protected, so running out of
         // memory raises only once `out` and its bytes are gone.
         bool isNull = false;
@@ -922,7 +923,7 @@ int LuaEngine::lua_ants_settings_set(lua_State *L) {
     size_t valueLen = 0;
     const char *key = luaL_checklstring(L, 1, &keyLen);
     const char *value = luaL_checklstring(L, 2, &valueLen);
-    if (!engine || !engine->hasPermission("settings")) return 0;
+    if (!engine || !engine->hasPermission(PluginPermission::kSettings)) return 0;
     // ANTS-5419 — refuse an oversized key or value here, before it is
     // copied to the GUI thread. The store checks again, with the total.
     if (keyLen > static_cast<size_t>(Config::kPluginSettingKeyMaxBytes))
