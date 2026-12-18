@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7976 -->
+<!-- ants-roadmap-id-high-water: ANTS=7977 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -68156,6 +68156,15 @@ the next run.
   both dialogs behave the same.
   How to prove: a feature test runs detection on a TS fixture and on a
   C++ fixture, and checks the offered list for each.
+  2026-12-18: shared language-to-checks mapping v1 agreed with Hearth's
+  session: git ls-files minus one skip list (ours plus generated files)
+  for every tool; languages by extension with byte share (TypeScript =
+  .ts .tsx .mts .cts or tsconfig.json); manifests as facets
+  (package.json, Cargo.toml, go.mod, CMakeLists.txt, Qt, Docker,
+  Terraform, CI); General checks declare their inputs and hide without
+  them; one "Not offered: ..." line per hidden group; per-tool timeout
+  max(base, files x 0.5 s) capped at 15 min. The table lives in Hearth's
+  repo; its path to follow. Building waits on the owner.
   **Layman:** The audit window will recognise TypeScript projects and stop offering checks that cannot apply to them, such as C++ build-flag checks.
   Kind: fix.
   Source: peer-hearth-2026-12-18.
@@ -68188,6 +68197,22 @@ the next run.
   Kind: enhancement.
   Source: peer-hearth-2026-12-18.
   Lanes: auditdialog.
+
+- 📋 [ANTS-7977] **.ants/project.json records audit_skip folders and language overrides, and project_settings op:"detect" reports a project's languages.**
+  Agreed with Hearth's session 2026-12-18; detection rules per ANTS-7974's
+  shared mapping.
+  - "audit_skip": folders added to the shared third-party skip list.
+  - "languages": owner overrides only, {"add": [...], "remove": [...]} in
+    the v1 names; never a stored copy of detection, so it cannot go stale.
+    Report an "add" with no files, or a "remove" with none, as drift.
+  - project_settings op:"detect": languages with byte share, facets, and
+    the effective list after overrides; ~/.claude tools read it through
+    ants-mcpd. Absent keys fall back to live detection.
+  Hot reload: project_settings re-reads the file on every call.
+  **Layman:** One place in a project lists which languages it uses and which folders are third-party, so the audit tools here and in Hearth agree.
+  Kind: feature.
+  Source: peer-hearth-2026-12-18 (owner idea).
+  Lanes: projectsettings, auditdialog.
 
 ## hardening pass — shipped 2026-04-15 (0.7.7 wave)
 
