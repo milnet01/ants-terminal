@@ -257,9 +257,8 @@ QString gfmStatusFromCheckbox(QChar ch) {
 // match, updates `status` and returns true. The prefix wins over
 // the checkbox state per spec INV-4.
 bool stripInlineEmoji(QString &head, QString &status) {
-    for (const char *glyph : {kEmojiDone, kEmojiPlanned, kEmojiInProgress,
-                              kEmojiConsidered, kEmojiDropped}) {   // ANTS-4977
-        const QString g = QString::fromUtf8(glyph);
+    static const QStringList kGlyphs = statusGlyphs();
+    for (const QString &g : kGlyphs) {
         if (!head.startsWith(g))
             continue;
         status = g;
@@ -1885,11 +1884,7 @@ QString detectRoadmapFormat(const QStringList &lines, bool *sawSignal) {
     int  passHeadings     = 0;
     int  statusMarkers    = 0;
     static const QRegularExpression rxAntsV1Bullet(
-        QStringLiteral("^- (") + QString::fromUtf8(kEmojiDone) + QLatin1Char('|')
-        + QString::fromUtf8(kEmojiPlanned) + QLatin1Char('|')
-        + QString::fromUtf8(kEmojiInProgress) + QLatin1Char('|')
-        + QString::fromUtf8(kEmojiConsidered) + QLatin1Char('|')
-        + QString::fromUtf8(kEmojiDropped) + QLatin1Char(')'));
+        QStringLiteral("^- (%1)").arg(statusGlyphs().join(QLatin1Char('|'))));
     // Deliberately looser than passHeadingPattern(): a dotless `#### Pass 2`
     // counts as evidence of the dialect even though no record is read from it.
     static const QRegularExpression rxPassHeading(

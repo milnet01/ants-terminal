@@ -43,13 +43,14 @@ Counted as closed: out of every active queue, never counted as shipped.
 |---|---|---|---|---|
 | `dropped` | 🚫 U+1F6AB | `F0 9F 9A AB` | `dropped` | `- [x] 🚫 ` |
 
-`roadmapparse.h` gains `kEmojiDropped` beside `kEmojiConsidered`. Every
-status table that lists the four markers lists five. That covers
+`roadmapparse.h` gains `kEmojiDropped` beside `kEmojiConsidered`, and a
+`kStatuses` row. Every status table reads `kStatuses`, so that row reaches
 `roadmapparse.cpp::stripInlineEmoji`, `detectRoadmapFormat`'s bullet regex,
 `projectlayoutengine.cpp`'s `kAntsPrefixes`, `remotecontrol.cpp`'s
-`rcStatusWord` / `rcStatusEmoji` / `kAdapterEmoji*` / `walkAntsV1Bullets`,
-`roadmapparse.h`'s `kStatuses` table (its `passKeyword` field) and `passKeywordStatus`'s word list (`keywordIsNamed` removed in ANTS-6215), the
-`kUnrecognisedFormatHint` text, and `roadmapmigrateverb.cpp`'s skeleton legend.
+`rcStatusWord` / `rcStatusEmoji` / `walkAntsV1Bullets`, the
+`kUnrecognisedFormatHint` text and `roadmaprender.cpp`'s `renderLegend`.
+`passKeywordStatus`'s word list is kept by hand, because it also holds
+synonyms; it names each row's `passKeyword`.
 
 `dropped` is **closed and not shipped**. It is never "active" and never
 "shipped". It never carries a `shipped` date.

@@ -7,6 +7,7 @@
 #include "markdownscan.h"       // ANTS-3740 — shared ATX-heading collector
 #include "pathvalidation.h"
 #include "projectlayoutengine.h"  // ANTS-6609 — shared probe set
+#include "roadmapparse.h"          // kStatuses — the active status glyphs
 #include "roadmapfoldin.h"
 
 #include <QChar>
@@ -527,13 +528,15 @@ QList<int> activeSpecIds(const QString &projectPath) {
     const QString raw = slurpUtf8(projectPath
                                   + QStringLiteral("/ROADMAP.md"));
     if (raw.isEmpty()) return {};
-    // Regex matches `^- (📋|🚧) [ANTS-NNNN]`. Emoji written as literal
-    // UTF-8 source characters — QStringLiteral's `\xNN` escape path
-    // does Latin-1 byte promotion (per-byte → per-codepoint), which
-    // mismatches the correctly-UTF-8-decoded file content.
-    static const QRegularExpression rx(
-        QStringLiteral("^- (📋|🚧)\\s+\\[ANTS-(\\d+)\\]"),
-        QRegularExpression::MultilineOption);
+    // Matches `^- <active status glyph> [ANTS-NNNN]` (📋 and 🚧 today).
+    static const QRegularExpression rx = [] {
+        QStringList active;
+        for (const RoadmapParse::LifecycleStatus &st : RoadmapParse::kStatuses)
+            if (st.active) active.append(QString::fromUtf8(st.glyph));
+        return QRegularExpression(
+            QStringLiteral("^- (%1)\\s+\\[ANTS-(\\d+)\\]").arg(active.join(QLatin1Char('|'))),
+            QRegularExpression::MultilineOption);
+    }();
     QList<int> out;
     QSet<int>  seen;
     auto it = rx.globalMatch(raw);

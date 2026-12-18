@@ -329,17 +329,17 @@ QString findYamlChangelogUnder(const QString &canonicalRoot) {
 // tests/features/mcp_roadmap_unrecognised_format/ asserts the
 // hint carries both bullet-format signatures (`- [ ]` for GFM
 // and the 📋 emoji byte sequence for ants-v1) so a rewording
-// that drops either trips the regression guard. Emoji codepoints
-// are inline UTF-8 byte escapes.
+// that drops either trips the regression guard. The status glyphs
+// come from RoadmapParse::kStatuses.
 const QString &kUnrecognisedFormatHint() {
     static const QString v = QStringLiteral(
         "Roadmap content didn't match GFM-task-list "
         "(`- [ ]` / `- [x]`) or Ants-v1 emoji-status "
-        "(`- \xF0\x9F\x93\x8B/\xF0\x9F\x9A\xA7/"
-        "\xE2\x9C\x85/\xF0\x9F\x92\xAD/\xF0\x9F\x9A\xAB [PROJ-NNNN]`) bullet "
+        "(`- %1 [PROJ-NNNN]`) bullet "
         "formats. See docs/standards/roadmap-format.md for the "
         "Ants-v1 spec; reformat the roadmap, write a converter, "
-        "or edit the markdown directly.");
+        "or edit the markdown directly.")
+        .arg(RoadmapParse::statusGlyphs().join(QLatin1Char('/')));
     return v;
 }
 
@@ -1190,10 +1190,7 @@ QStringList rcStatusWords() {
     return out;
 }
 QStringList rcStatusGlyphs() {
-    QStringList out;
-    for (const LifecycleStatus &st : kStatuses)
-        out.append(QString::fromUtf8(st.glyph));
-    return out;
+    return RoadmapParse::statusGlyphs();
 }
 
 // ANTS-1743 — sanitise a single-line bullet field (headline / layman /

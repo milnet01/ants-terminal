@@ -8,6 +8,7 @@
 #include "../../_support/expect.h"
 #include "../../_support/xdg_guard.h"
 
+#include "coldeyesengine.h"
 #include "passheadingwrite.h"
 #include "projectlayoutengine.h"
 #include "remotecontrol.h"
@@ -430,4 +431,49 @@ TEST(RoadmapDroppedStatus, Inv11DroppedIsNeverOpen) {
     const QJsonObject resp = rc.cmdRoadmapLogFlipForTest(
         flipReq(fx.root, QStringLiteral("DEMO-0008"), QStringLiteral("dropped"))).object();
     EXPECT_TRUE(resp.value(QStringLiteral("ok")).toBool()) << dump(resp);
+}
+
+// ----------------------------------------------------------------- INV-12 --
+// ANTS-7399 — each reader that lists the status markers knows every row of
+// RoadmapParse::kStatuses, so a new status cannot be missed by one of them.
+TEST(RoadmapDroppedStatus, Inv12EveryStatusReaderCoversKStatuses) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    QByteArray coldRoadmap = "# Roadmap\n\n";
+    QList<int> wantActive;
+    int n = 0;
+    for (const RoadmapParse::LifecycleStatus &st : RoadmapParse::kStatuses) {
+        SCOPED_TRACE(st.word);
+        const QString glyph = QString::fromUtf8(st.glyph);
+        const QString line = QStringLiteral("- %1 [DEMO-0001] **Headline.**").arg(glyph);
+
+        bool saw = false;   // detectRoadmapFormat's bullet regex
+        EXPECT_EQ(RoadmapParse::detectRoadmapFormat({line}, &saw), QStringLiteral("ants-v1"));
+        EXPECT_TRUE(saw);
+
+        const QString sub = dir.filePath(QString::fromLatin1(st.word));   // scanLayout
+        ASSERT_TRUE(writeFile(sub + QStringLiteral("/ROADMAP.md"), line.toUtf8() + '\n'));
+        EXPECT_EQ(ProjectLayoutEngine::scanLayout(sub).roadmap.format, QStringLiteral("ants-v1"));
+
+        // A GFM box's inline marker (stripInlineEmoji).
+        const auto recs = RoadmapParse::parseBullets(
+            QStringLiteral("- [ ] %1 Headline one.\n- [ ] %1 Headline two.\n").arg(glyph));
+        ASSERT_FALSE(recs.isEmpty());
+        EXPECT_EQ(recs.first().status, glyph);
+
+        // passKeywordStatus names each status's own words.
+        EXPECT_EQ(RoadmapParse::passKeywordStatus(QString::fromLatin1(st.passKeyword)),
+                  QString::fromLatin1(st.word));
+        EXPECT_EQ(RoadmapParse::passKeywordStatus(QString::fromLatin1(st.word)),
+                  QString::fromLatin1(st.word));
+
+        // ColdEyesEngine::activeSpecIds takes exactly the active statuses.
+        ++n;
+        coldRoadmap += QStringLiteral("- %1 [ANTS-%2] **Item.**\n").arg(glyph).arg(n).toUtf8();
+        if (st.active) wantActive.append(n);
+    }
+    ASSERT_TRUE(writeFile(dir.filePath(QStringLiteral("cold/ROADMAP.md")), coldRoadmap));
+    QList<int> active = ColdEyesEngine::activeSpecIds(dir.filePath(QStringLiteral("cold")));
+    std::sort(active.begin(), active.end());
+    EXPECT_EQ(active, wantActive);
 }

@@ -109262,7 +109262,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7399] **Derive every roadmap status list from RoadmapParse::kStatuses, including stripInlineEmoji and the other hand-kept lists.**
+- ✅ [ANTS-7399] **Derive every roadmap status list from RoadmapParse::kStatuses, including stripInlineEmoji and the other hand-kept lists.**
   Review type: Debt.
   Area: roadmap-parse-render; problem type: duplicated logic (F148 moved
   to I303 by dedupe).
@@ -109277,6 +109277,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   glyphs, the bullet regex) equals what kStatuses yields; it fails today
   for any list that is spelled by hand and drifts, and passes after the
   lists derive from kStatuses.
+  Shipped 2026-12-18. stripInlineEmoji, detectRoadmapFormat's bullet
+  regex, projectlayoutengine's kAntsPrefixes, kUnrecognisedFormatHint
+  and ColdEyesEngine::activeSpecIds (its active column) now read
+  kStatuses through RoadmapParse::statusGlyphs(). passKeywordStatus
+  keeps its hand list because it holds synonyms; ANTS-4977 INV-12 checks
+  every reader against kStatuses, and the spec's § 2.1 says so.
   **Layman:** The list of roadmap states is written out by hand in several places, so adding a state silently misses some of them. Every list will come from the one master list.
   Kind: refactor.
   Source: full-review-2026-12-03.

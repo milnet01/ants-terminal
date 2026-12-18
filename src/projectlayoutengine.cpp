@@ -98,13 +98,12 @@ namespace {
 // detection and count agree on what a bullet is. Native ants-v1:
 // `- <status-emoji>` at line start, in UTF-8. GFM: a task-list box.
 bool matchesAnts(const QByteArray &ln) {
-    static const QByteArray kAntsPrefixes[5] = {
-        QByteArrayLiteral("- \xE2\x9C\x85"),         // ✅
-        QByteArrayLiteral("- \xF0\x9F\x93\x8B"),     // 📋
-        QByteArrayLiteral("- \xF0\x9F\x9A\xA7"),     // 🚧
-        QByteArrayLiteral("- \xF0\x9F\x92\xAD"),     // 💭
-        QByteArrayLiteral("- \xF0\x9F\x9A\xAB"),     // 🚫 ANTS-4977
-    };
+    static const QList<QByteArray> kAntsPrefixes = [] {
+        QList<QByteArray> out;
+        for (const RoadmapParse::LifecycleStatus &st : RoadmapParse::kStatuses)
+            out.append(QByteArrayLiteral("- ") + st.glyph);
+        return out;
+    }();
     for (const auto &p : kAntsPrefixes) {
         if (ln.startsWith(p)) return true;
     }

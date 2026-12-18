@@ -82,6 +82,14 @@ inline const LifecycleStatus *statusByGlyph(const QString &glyph) {
     return nullptr;
 }
 
+// The status glyphs in kStatuses order, for a pattern or a message that
+// lists every marker.
+inline QStringList statusGlyphs() {
+    QStringList out;
+    for (const LifecycleStatus &st : kStatuses) out.append(QString::fromUtf8(st.glyph));
+    return out;
+}
+
 // The lifecycle words as a schema description lists them:
 // "planned, in-progress, shipped, considered or dropped" (ANTS-6907).
 inline QString statusWordsProse() {

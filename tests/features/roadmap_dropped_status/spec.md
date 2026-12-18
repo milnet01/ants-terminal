@@ -41,3 +41,10 @@ bundle: `test_roadmap_dropped_status_dialog.cpp`.)
 
 **INV-11 — never open.** `isOpen("dropped")` is false, and a flip to dropped
 of an item with no Layman line succeeds.
+
+**INV-12 — every reader knows every status (ANTS-7399).** For each row of
+`RoadmapParse::kStatuses`: a `- <glyph> [ID]` line detects as ants-v1 in
+`detectRoadmapFormat` (with a signal) and in `scanLayout`; a GFM line's
+inline glyph is the parsed status; `passKeywordStatus` maps the row's
+`passKeyword` and its word to the word; and `ColdEyesEngine::activeSpecIds`
+returns exactly the rows marked active.
