@@ -85831,7 +85831,7 @@ filed below.
   Source: Snatch_Ants_MCP_Feedback.md 2026-08-20.
   Lanes: remotecontrol.
 
-- 📋 [ANTS-4589] **Point the website's Download button at the permanent AppImage URL.**
+- ✅ [ANTS-4589] **Point the website's Download button at the permanent AppImage URL.**
   💭 because it is a change to a DIFFERENT repository
   (Ants_Projects_Hub_Website) and the user has not decided. Recorded so
   the recommendation does not die with the session that made it.
@@ -85863,6 +85863,10 @@ filed below.
   User agreed 2026-12-16 (considered review): point the Download button
   at the permanent AppImage URL. The ants-projects-hub-website session
   makes the change; sent to its inbox.
+  Live 2026-12-18: the website session pointed the Download button at
+  the permanent AppImage URL (its commit 3f71d03, deploy checked live).
+  Every release must keep the unversioned Ants_Terminal-x86_64.AppImage
+  asset; 0.7.117 has it.
   **Layman:** The website's Download button could download the app directly instead of sending people to a page to hunt for it.
   Kind: marketing.
   Source: in-session-2026-08-20, raised with the user and left as their decision.
