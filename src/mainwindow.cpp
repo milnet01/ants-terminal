@@ -2306,16 +2306,8 @@ void MainWindow::foldTokenSavingsIntoConfig() {
         }
     }
     // ANTS-5311 — exited ants-mcpd helpers' snapshots, in the same single
-    // write (their INV-9); the files go only once that save wrote (ANTS-7015).
-    const QString peerDir = TokenUsageEngine::peerSnapshotDir();
-    TokenUsageEngine::PeerUsage dead;
-    QList<int> locks;
-    TokenUsageEngine::readPeerSnapshots(peerDir, true, &dead, &locks);
-    const Config beforePeers = m_config;
-    if (foldClaimedPeersIntoConfig(dead)) dirty = true;
-    // single write, global + per-project (INV-6)
-    const bool saved = !dirty || m_config.save();
-    settleClaimedPeers(saved, beforePeers, peerDir, dead, locks);
+    // write as global + per-project (their INV-9, INV-6 here).
+    foldDeadPeers(dirty);
 }
 
 // ANTS-7887 — the moves of config.json's per-path keys a reroot queued,
@@ -2334,13 +2326,15 @@ void MainWindow::applyConfigMoves() {
         m_claudeStatusBarController->refreshTokensSavedChip();
 }
 
-void MainWindow::foldDeadPeers() {
+// The claimed snapshots go only once the save wrote (ANTS-7015).
+void MainWindow::foldDeadPeers(bool configChanged) {
     const QString peerDir = TokenUsageEngine::peerSnapshotDir();
     TokenUsageEngine::PeerUsage dead;
     QList<int> locks;
     TokenUsageEngine::readPeerSnapshots(peerDir, true, &dead, &locks);
     const Config beforePeers = m_config;
-    const bool saved = !foldClaimedPeersIntoConfig(dead) || m_config.save();
+    if (foldClaimedPeersIntoConfig(dead)) configChanged = true;
+    const bool saved = !configChanged || m_config.save();
     settleClaimedPeers(saved, beforePeers, peerDir, dead, locks);
 }
 

@@ -119,8 +119,9 @@ TEST(TokensSavedByProjectWiring, Inv4And6And7MainWindow) {
     if (globalPos != std::string::npos && perProjPos != std::string::npos)
         expect(globalPos < perProjPos, "INV-4: global fold runs BEFORE the per-project fold");
     expect(has(fold, "pruneProjectBuckets"), "INV-6: a single prune pass after the loop");
-    expect(count(fold, "m_config.save()") == 1,
-           "INV-6: exactly one config.save() covers global + per-project");
+    // ANTS-7410 — the one save is foldDeadPeers', which the fold ends with.
+    expect(count(fold, "m_config.save()") == 0 && has(fold, "foldDeadPeers(dirty);"),
+           "INV-6: one config.save(), foldDeadPeers', covers global + per-project");
 
     const std::string tab = ants_test::slurpFunctionBody(
         cpp, "void MainWindow::refreshStatusBarForActiveTab");

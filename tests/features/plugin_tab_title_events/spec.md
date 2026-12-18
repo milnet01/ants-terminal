@@ -14,9 +14,10 @@ title, for every pane, whether or not its tab's label is pinned.
 default tab is removed, so the index is the tab's final one.
 
 **INV-3 — `tab_closed` fires for every closed tab and pane.**
-`MainWindow::performTabClose`, `MainWindow::closeFocusedPane` and the
+`MainWindow::performTabClose` and `MainWindow::removePane` call
+`firePluginTabEvent(false, …)`. `MainWindow::closeFocusedPane` and the
 `shellExited` handler's split-pane branch in `MainWindow::connectTerminal`
-call `firePluginTabEvent(false, …)`.
+close a pane through `removePane`.
 
 **INV-4 — the payload.** `firePluginTabEvent` fires `PluginEvent::TabCreated`
 or `PluginEvent::TabClosed` with `index=N&split=0|1`: the tab's 0-based index,

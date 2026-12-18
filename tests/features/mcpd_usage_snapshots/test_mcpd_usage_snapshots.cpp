@@ -321,12 +321,17 @@ TEST(McpdUsageSnapshots, ForwardedCallNotInSnapshot) {
 // second m_config.save()).
 TEST(McpdUsageSnapshots, SingleConfigSave) {
     // ANTS-1677 INV-3 — MainWindow spans its source list.
-    const QString src = QString::fromStdString(ants_test::slurpMainWindow());
-    const qsizetype at = src.indexOf(QStringLiteral("void MainWindow::foldTokenSavingsIntoConfig() {"));
-    ASSERT_GE(at, 0);
-    const qsizetype end = src.indexOf(QStringLiteral("\n}\n"), at);
-    ASSERT_GT(end, at);
-    EXPECT_EQ(src.mid(at, end - at).count(QStringLiteral("m_config.save()")), 1);
+    // ANTS-7410 — the session fold saves through foldDeadPeers(dirty).
+    const std::string mw = ants_test::slurpMainWindow();
+    const std::string fold =
+        ants_test::slurpFunctionBody(mw, "void MainWindow::foldTokenSavingsIntoConfig() {");
+    ASSERT_FALSE(fold.empty());
+    EXPECT_EQ(ants_test::countOccurrences(fold, "m_config.save()"), 0u);
+    EXPECT_NE(fold.find("foldDeadPeers(dirty);"), std::string::npos);
+    const std::string peers =
+        ants_test::slurpFunctionBody(mw, "void MainWindow::foldDeadPeers(bool configChanged) {");
+    ASSERT_FALSE(peers.empty());
+    EXPECT_EQ(ants_test::countOccurrences(peers, "m_config.save()"), 1u);
 }
 
 // INV-15 (ANTS-7015) — a claim whose fold no save wrote is returned, not
@@ -359,13 +364,16 @@ TEST(McpdUsageSnapshots, Ants7015ReturnedClaimIsKept) {
 TEST(McpdUsageSnapshots, Ants7015ReleaseWaitsForTheSave) {
     const std::string mw = ants_test::slurpMainWindow();
     for (const char *fold : {"void MainWindow::foldTokenSavingsIntoConfig() {",
-                             "void MainWindow::foldDeadPeers() {"}) {
+                             "void MainWindow::foldDeadPeers(bool configChanged) {"}) {
         const std::string body = ants_test::slurpFunctionBody(mw, fold);
         ASSERT_FALSE(body.empty()) << fold;
         EXPECT_EQ(body.find("releaseClaimed("), std::string::npos)
             << fold << " releases the claims whatever the save did";
-        EXPECT_NE(body.find("settleClaimedPeers(saved,"), std::string::npos) << fold;
     }
+    // ANTS-7410 — the session fold claims through foldDeadPeers, which settles.
+    EXPECT_NE(ants_test::slurpFunctionBody(mw, "void MainWindow::foldDeadPeers(bool configChanged) {")
+                  .find("settleClaimedPeers(saved,"),
+              std::string::npos);
     const std::string settle =
         ants_test::slurpFunctionBody(mw, "void MainWindow::settleClaimedPeers(");
     ASSERT_FALSE(settle.empty());

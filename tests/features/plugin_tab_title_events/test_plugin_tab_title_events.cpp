@@ -51,11 +51,18 @@ TEST(PluginTabTitleEvents, NewTabsAndPanesFireCreated) {
 // INV-3
 TEST(PluginTabTitleEvents, ClosedTabsAndPanesFireClosed) {
     for (const char *sig : {"void MainWindow::performTabClose(",
-                            "void MainWindow::closeFocusedPane(",
-                            "void MainWindow::connectTerminal("}) {
+                            "void MainWindow::removePane("}) {
         const std::string b = body(sig);
         ASSERT_FALSE(b.empty()) << sig << " not found";
         EXPECT_TRUE(has(b, "firePluginTabEvent(false,")) << sig;
+    }
+    // ANTS-7410 — a closed pane, by shortcut or shell exit, goes through
+    // removePane.
+    for (const char *sig : {"void MainWindow::closeFocusedPane(",
+                            "void MainWindow::connectTerminal("}) {
+        const std::string b = body(sig);
+        ASSERT_FALSE(b.empty()) << sig << " not found";
+        EXPECT_TRUE(has(b, "removePane(")) << sig;
     }
 }
 

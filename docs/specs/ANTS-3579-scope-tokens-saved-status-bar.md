@@ -390,8 +390,9 @@ scope). INV-8's display-division scrape keys on `kCharsPerToken` (M-A).
   deterministic one; `foldProjectBucket` alone never evicts; 25th month prunes.
 - **INV-6** — Single persist. `foldTokenSavingsIntoConfig` writes global +
   per-project buckets under **one** `config.save()` (store-only setters before
-  it), per-project fold after the global fold. *Test:* source-scrape: exactly one
-  `save()` in the method; the per-project block sits after the global block.
+  it), per-project fold after the global fold. *Test:* source-scrape: the method
+  ends with `foldDeadPeers(dirty)`, which holds the one `save()`, and has none of
+  its own; the per-project block sits after the global block.
 - **INV-7** — Focus-change refresh. Switching to a tab in a different project
   re-renders the pill for that project with **no** new MCP call, via the render
   being a named controller method `refreshTokensSavedChip()` that

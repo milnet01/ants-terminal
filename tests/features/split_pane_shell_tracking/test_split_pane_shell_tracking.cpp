@@ -55,12 +55,17 @@ TEST(SplitPaneShellTracking, SplitPaneIsTracked) {
 
 // INV-2
 TEST(SplitPaneShellTracking, ClosingAPaneReleasesIt) {
-    const QString body = functionBody(
+    const QString close = functionBody(
         source(), QStringLiteral("void MainWindow::closeFocusedPane("));
-    ASSERT_FALSE(body.isEmpty()) << "closeFocusedPane not found";
-    const int release = body.indexOf(QStringLiteral("releaseTerminalShell(focused)"));
-    const int del = body.indexOf(QStringLiteral("focused->deleteLater()"));
-    ASSERT_GE(release, 0) << "closeFocusedPane releases nothing";
+    ASSERT_FALSE(close.isEmpty()) << "closeFocusedPane not found";
+    EXPECT_TRUE(close.contains(QStringLiteral("removePane(focused,")));
+    // ANTS-7410 — the teardown closeFocusedPane and a shell exit share.
+    const QString body = functionBody(
+        source(), QStringLiteral("void MainWindow::removePane("));
+    ASSERT_FALSE(body.isEmpty()) << "removePane not found";
+    const int release = body.indexOf(QStringLiteral("releaseTerminalShell(pane)"));
+    const int del = body.indexOf(QStringLiteral("pane->deleteLater()"));
+    ASSERT_GE(release, 0) << "removePane releases nothing";
     ASSERT_GE(del, 0);
     EXPECT_LT(release, del);
 }

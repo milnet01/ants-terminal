@@ -210,18 +210,12 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
     m_allTerminals.append(QPointer<TerminalWidget>(terminal));
 
     connect(terminal, &TerminalWidget::titleChanged, this, [this, terminal](const QString &title) {
-        // Find which tab this terminal is in
-        for (int i = 0; i < m_tabWidget->count(); ++i) {
-            QWidget *tabRoot = m_tabWidget->widget(i);
-            if (tabRoot->isAncestorOf(terminal) || tabRoot == terminal) {
-                // Skip if rc_protocol set-title pinned this tab —
-                // the user/script chose a label and the shell's OSC
-                // 0/2 must not stomp it.
-                if (m_tabTitlePins.contains(tabRoot)) break;
-                setTabLabel(i, title.isEmpty() ? QStringLiteral("Shell") : title);
-                break;
-            }
-        }
+        // Skip a tab rc_protocol set-title pinned — the user/script chose a
+        // label and the shell's OSC 0/2 must not stomp it.
+        QWidget *page = tabPageOf(m_tabWidget, terminal);
+        if (page && !m_tabTitlePins.contains(page))
+            setTabLabel(m_tabWidget->indexOf(page),
+                        title.isEmpty() ? QStringLiteral("Shell") : title);
         if (terminal == focusedTerminal()) {
             onTitleChanged(title);
         }
@@ -234,22 +228,11 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
     });
 
     connect(terminal, &TerminalWidget::shellExited, this, [this, terminal](int /*code*/) {
-        // Find parent splitter
-        QSplitter *splitter = findParentSplitter(terminal);
-        if (splitter) {
+        if (findParentSplitter(terminal)) {
             // The exiting pane's own tab, found before it is unparented: a
             // shell exiting in a background tab left that tab's empty
             // splitter behind while the current tab was cleaned instead.
-            QWidget *ownTab = nullptr;
-            for (int i = 0; i < m_tabWidget->count(); ++i) {
-                QWidget *w = m_tabWidget->widget(i);
-                if (w->isAncestorOf(terminal)) { ownTab = w; break; }
-            }
-            firePluginTabEvent(false, m_tabWidget->indexOf(ownTab), true);
-            releaseTerminalShell(terminal);  // as closeFocusedPane does
-            terminal->setParent(nullptr);
-            terminal->deleteLater();
-            cleanupEmptySplitters(ownTab);
+            removePane(terminal, tabPageOf(m_tabWidget, terminal));
         } else {
             // It's the only terminal in the tab
             int idx = m_tabWidget->indexOf(terminal);
@@ -350,19 +333,14 @@ void MainWindow::connectTerminal(TerminalWidget *terminal) {
     // ConEmu / Microsoft Terminal convention.
     connect(terminal, &TerminalWidget::progressChanged, this,
             [this, terminal](int state, int /*percent*/) {
-        // Find which tab this terminal is in
-        int tabIdx = -1;
-        for (int i = 0; i < m_tabWidget->count(); ++i) {
-            QWidget *w = m_tabWidget->widget(i);
-            if (w == terminal || w->isAncestorOf(terminal)) { tabIdx = i; break; }
-        }
-        if (tabIdx < 0) return;
+        QWidget *page = tabPageOf(m_tabWidget, terminal);
+        if (!page) return;
         if (state < 0 || state > 4) return;
+        const int tabIdx = m_tabWidget->indexOf(page);
 
         // ANTS-5079 — the icon depends only on the state, so skip repainting
         // it on every percent. Recorded on the tab page, not the pane, so a
         // pane in a split tab still redraws it after another pane cleared it.
-        QWidget *page = m_tabWidget->widget(tabIdx);
         const QVariant drawn = page->property("antsProgressIconState");
         if (drawn.isValid() && drawn.toInt() == state) return;
         page->setProperty("antsProgressIconState", state);
@@ -717,11 +695,7 @@ void MainWindow::closeFocusedPane() {
         return;
     }
 
-    releaseTerminalShell(focused);  // ANTS-5079
-    firePluginTabEvent(false, m_tabWidget->currentIndex(), true);
-    focused->setParent(nullptr);
-    focused->deleteLater();
-    cleanupEmptySplitters(m_tabWidget->currentWidget());
+    removePane(focused, m_tabWidget->currentWidget());
 
     // Focus the next available terminal
     if (auto *t = focusedTerminal()) {
@@ -729,6 +703,14 @@ void MainWindow::closeFocusedPane() {
     } else if (auto *t2 = currentTerminal()) {
         t2->setFocus();
     }
+}
+
+void MainWindow::removePane(TerminalWidget *pane, QWidget *tabPage) {
+    releaseTerminalShell(pane);  // ANTS-5079
+    firePluginTabEvent(false, m_tabWidget->indexOf(tabPage), true);
+    pane->setParent(nullptr);
+    pane->deleteLater();
+    cleanupEmptySplitters(tabPage);
 }
 
 QSplitter *MainWindow::findParentSplitter(QWidget *w) const {

@@ -6,7 +6,8 @@
 `trackTerminalShell(newTerm)` after starting the pane's shell.
 
 **INV-2 — closing a pane releases it.** `MainWindow::closeFocusedPane` calls
-`releaseTerminalShell(focused)` before the pane is deleted.
+`removePane`, which calls `releaseTerminalShell(pane)` before the pane is
+deleted.
 
 **INV-3 — closing a tab releases every pane.** `MainWindow::performTabClose`
 releases each `TerminalWidget` in the tab (`findChildren<TerminalWidget *>`),

@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7980 -->
+<!-- ants-roadmap-id-high-water: ANTS=7981 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -109600,7 +109600,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7410] **Share one tab-for-terminal lookup, one pane teardown and one fold sequence in the main window.**
+- ✅ [ANTS-7410] **Share one tab-for-terminal lookup, one pane teardown and one fold sequence in the main window.**
   Review type: Debt.
   Area: mainwindow tabs/peer fold; problem type: duplicated logic.
   Findings:
@@ -109617,6 +109617,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   source-scrape test shows the duplicate loops/sequence are gone, and a
   feature test for shellExited with two terminals shows the teardown and
   lookup are shared.
+  Resolved (2026-12-18): connectTerminal finds a terminal's tab with
+  tabPageOf in its title, progress and shell-exit handlers;
+  closeFocusedPane and the shell-exit handler share removePane;
+  foldTokenSavingsIntoConfig ends with foldDeadPeers(dirty), which holds
+  the one claim, fold, save and settle sequence. Locked by
+  tests/features/mainwindow_shared_steps/ (source scrape; no
+  two-terminal GUI test, since the split-pane, plugin-event and
+  usage-snapshot tests lock the behaviour).
   **Layman:** The main window repeats the same tab-finding, pane-closing and settings-folding steps in several places, and the copies have already drifted. One shared version means a fix lands everywhere.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -146615,6 +146623,21 @@ reports are asked for separately, each time.
   **Layman:** Builds have been skipping a speed-up they are set up to use, so they take longer than they should. Nothing is built wrong.
   Kind: perf.
   Source: self-found-2026-12-18 (session 466 builds).
+
+- 📋 [ANTS-7981] **Drop the stale line citations and dead paths check-doc reports in three shipped specs.**
+  check-doc.py, run 2026-12-18 while editing these specs for ANTS-7409/7410,
+  reports text those edits did not touch:
+  - docs/specs/ANTS-3579-scope-tokens-saved-status-bar.md: line citations
+    past the end of mainwindow.cpp and claudeintegration.cpp.
+  - docs/specs/ANTS-2132-async-mcp-dispatch.md: path
+    tests/perf/bench_mcp_reply_tail does not exist.
+  - docs/specs/ANTS-3661-doc-symbols-resolve-identifiers-doc.md: path
+    src/foo.cpp does not exist (may be a placeholder; declare it or reword).
+  How to prove: check-doc.py on the three files reports no lineref or path
+  finding.
+  **Layman:** Three finished design documents point at code lines and files that have since moved or never existed; tidy the pointers.
+  Kind: doc-fix.
+  Source: session-466-check-doc-2026-12-18.
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 

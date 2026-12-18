@@ -87,8 +87,9 @@ private slots:
     void foldTokenSavingsIntoConfig();
     // ANTS-5311 — fold the usage snapshots of ants-mcpd processes that have
     // exited. Runs on every change to the snapshot directory and once at
-    // construction; saves config only when a value changed.
-    void foldDeadPeers();
+    // construction; saves config only when a value changed, or when
+    // `configChanged` says the caller already changed one (ANTS-7410).
+    void foldDeadPeers(bool configChanged = false);
     // ANTS-7887 — apply the config moves a reroot queued. Runs on every change
     // to the request directory and once at construction, after foldDeadPeers.
     void applyConfigMoves();
@@ -297,6 +298,9 @@ private:
     // tracker and the background-task tracker, and release it again.
     void trackTerminalShell(TerminalWidget *terminal);
     void releaseTerminalShell(TerminalWidget *terminal);
+    // ANTS-7410 — closes one pane of a split tab: releases its shell, fires
+    // tab_closed, deletes it and removes the splitters it leaves empty.
+    void removePane(TerminalWidget *pane, QWidget *tabPage);
     QSplitter *findParentSplitter(QWidget *w) const;
     void cleanupEmptySplitters(QWidget *tabRoot);
     // Moves the tab-root-keyed session id, title pin and full title from one
