@@ -968,6 +968,7 @@ set_target_properties(ants_roadmapstore_lib PROPERTIES POSITION_INDEPENDENT_CODE
 add_library(ants_vt_lib STATIC
     src/vtparser.cpp
     src/terminalgrid.cpp
+    src/terminalgrid_images.cpp
     src/scrollbackexporter.cpp
     src/terminalwidget.cpp
     src/kittyplaceholder.cpp  # ANTS-7203
@@ -2109,6 +2110,7 @@ if(ANTS_TESTS)
     add_executable(bench_vt_throughput
         tests/perf/bench_vt_throughput.cpp
         src/terminalgrid.cpp
+        src/terminalgrid_images.cpp
         src/inlineimagedecode.cpp
         src/vtparser.cpp
     )
@@ -2131,6 +2133,7 @@ if(ANTS_TESTS)
     add_executable(bench_resize_reflow
         tests/perf/bench_resize_reflow.cpp
         src/terminalgrid.cpp
+        src/terminalgrid_images.cpp
         src/inlineimagedecode.cpp
         src/vtparser.cpp
     )
@@ -2148,6 +2151,7 @@ if(ANTS_TESTS)
     add_executable(bench_scrollback_memory
         tests/perf/bench_scrollback_memory.cpp
         src/terminalgrid.cpp
+        src/terminalgrid_images.cpp
         src/inlineimagedecode.cpp
         src/vtparser.cpp
     )
@@ -2563,7 +2567,9 @@ if(ANTS_TESTS)
                 # ANTS-7405 — one blank-cell builder, pen reset and minute quota.
                 tests/features/terminalgrid_shared_helpers/test_terminalgrid_shared_helpers.cpp
                 # ANTS-7406 — saved-main-screen fields and the row writer say what they do.
-                tests/features/terminalgrid_saved_main_names/test_terminalgrid_saved_main_names.cpp)
+                tests/features/terminalgrid_saved_main_names/test_terminalgrid_saved_main_names.cpp
+                # ANTS-7407 — the picture decoders live in terminalgrid_images.cpp.
+                tests/features/terminalgrid_image_decoders_file/test_terminalgrid_image_decoders_file.cpp)
     # scrollback_frozen_view test reads terminalwidget.cpp source via grep —
     # the path must be passed as a compile definition same as the standalone
     # had it.
@@ -2571,6 +2577,7 @@ if(ANTS_TESTS)
         SRC_TERMINALWIDGET_CPP_PATH="${CMAKE_SOURCE_DIR}/src/terminalwidget.cpp"
         SRC_SHELLHISTORY_PATH="${CMAKE_SOURCE_DIR}/src/shellhistory.cpp"
         SRC_TERMINALGRID_CPP_PATH="${CMAKE_SOURCE_DIR}/src/terminalgrid.cpp"
+        SRC_TERMINALGRID_IMAGES_CPP_PATH="${CMAKE_SOURCE_DIR}/src/terminalgrid_images.cpp"
         SRC_VTPARSER_PATH="${CMAKE_SOURCE_DIR}/src/vtparser.cpp"
         "${_ants_mainwindow_sources_def}"
         "${_ants_mcp_registry_def}"
@@ -4976,6 +4983,7 @@ if(ANTS_TESTS)
     set_property(SOURCE tests/features/image_bomb_png_header_peek/test_image_bomb.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_TERMINALGRID_HEADER="${CMAKE_SOURCE_DIR}/src/terminalgrid.h"
+        SRC_TERMINALGRID_IMAGES_CPP_PATH="${CMAKE_SOURCE_DIR}/src/terminalgrid_images.cpp"
         # ANTS-1061 — the shared image decode the grid and VtStream call.
         SRC_INLINEIMAGEDECODE_PATH="${CMAKE_SOURCE_DIR}/src/inlineimagedecode.cpp")
     set_property(SOURCE tests/features/threaded_resize_synchronous/test_threaded_resize_synchronous.cpp

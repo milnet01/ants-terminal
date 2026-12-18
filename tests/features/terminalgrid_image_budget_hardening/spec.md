@@ -27,7 +27,8 @@ iTerm2 base64; 2026-06-11 terminalgrid M2: the Kitty graphics path).
 
 ## Test
 
-Source-grep conformance against `src/terminalgrid.cpp` and
+Source-grep conformance against `src/terminalgrid.cpp` (the budget),
+`src/terminalgrid_images.cpp` (the iTerm2 and Kitty decoders) and
 `src/inlineimagedecode.cpp` (mirrors
 `image_bomb_png_header_peek` — a live image test would either pass silently or
 hang CI; the regression class is "a future edit drops the guard").

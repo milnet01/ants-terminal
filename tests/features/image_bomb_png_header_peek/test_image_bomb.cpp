@@ -1,6 +1,7 @@
 // Feature-conformance test for spec.md — enforces that every
 // QImage::loadFromData() call on untrusted inline image bytes in
-// terminalgrid.cpp is gated by a QImageReader-based dimension peek.
+// terminalgrid.cpp, terminalgrid_images.cpp and inlineimagedecode.cpp is
+// gated by a QImageReader-based dimension peek.
 //
 // Static inspection rather than runtime fuzz: a live image-bomb test
 // would either succeed (no regression signal) or hang the test
@@ -19,6 +20,9 @@
 #include <gtest/gtest.h>
 #ifndef SRC_TERMINALGRID_CPP_PATH
 #error "SRC_TERMINALGRID_CPP_PATH must be baked at compile time"
+#endif
+#ifndef SRC_TERMINALGRID_IMAGES_CPP_PATH
+#error "SRC_TERMINALGRID_IMAGES_CPP_PATH must be baked at compile time"
 #endif
 #ifndef SRC_TERMINALGRID_HEADER
 #error "SRC_TERMINALGRID_HEADER must be baked at compile time"
@@ -66,11 +70,17 @@ static int runMain() {
     if (helperLines.empty())
         fail("setup",
                     std::string("could not read ") + SRC_INLINEIMAGEDECODE_PATH);
+    // ANTS-7407 — the grid's picture decoders have their own file.
+    const auto imagesLines = readLines(SRC_TERMINALGRID_IMAGES_CPP_PATH);
+    if (imagesLines.empty())
+        fail("setup",
+                    std::string("could not read ") + SRC_TERMINALGRID_IMAGES_CPP_PATH);
 
     int loadCalls = 0;
     const std::pair<const char *, const std::vector<std::string> *> files[] = {
         {SRC_TERMINALGRID_CPP_PATH, &lines},
         {SRC_INLINEIMAGEDECODE_PATH, &helperLines},
+        {SRC_TERMINALGRID_IMAGES_CPP_PATH, &imagesLines},
     };
     for (const auto &[path, fileLines] : files) {
         for (size_t i = 0; i < fileLines->size(); ++i) {
@@ -98,14 +108,15 @@ static int runMain() {
 
     if (loadCalls == 0)
         fail("I1 coverage",
-                    "expected at least one loadFromData call in terminalgrid.cpp "
-                    "or inlineimagedecode.cpp (0 found — test invariant is "
+                    "expected at least one loadFromData call in terminalgrid.cpp, "
+                    "terminalgrid_images.cpp or inlineimagedecode.cpp (0 found — test invariant is "
                     "meaningless without a guarded call site; did the "
                     "image-decode paths move?)");
 
     // I2 — MAX_IMAGE_DIM must be defined (header) and used (implementation).
     // Definition lives in terminalgrid.h as a static constexpr class member;
-    // usages live in terminalgrid.cpp around every decode allocation path.
+    // usages live in terminalgrid.cpp and terminalgrid_images.cpp around
+    // every decode allocation path.
     const auto headerLines = readLines(SRC_TERMINALGRID_HEADER);
     bool dimDefined = false;
     for (const auto &l : headerLines) {
@@ -118,13 +129,14 @@ static int runMain() {
         }
     }
     bool dimUsed = false;
-    for (const auto &l : lines) {
-        if (l.find("MAX_IMAGE_DIM") != std::string::npos) { dimUsed = true; break; }
-    }
+    for (const auto *fileLines : {&lines, &imagesLines})
+        for (const auto &l : *fileLines)
+            if (l.find("MAX_IMAGE_DIM") != std::string::npos) dimUsed = true;
     if (!dimDefined)
         fail("I2", "MAX_IMAGE_DIM constant not defined in terminalgrid.h");
     if (!dimUsed)
-        fail("I2", "MAX_IMAGE_DIM defined but never referenced in terminalgrid.cpp");
+        fail("I2", "MAX_IMAGE_DIM defined but never referenced in terminalgrid.cpp "
+                    "or terminalgrid_images.cpp");
 
     std::printf("image_bomb_png_header_peek: %d loadFromData call%s guarded; "
                 "MAX_IMAGE_DIM defined and used\n",

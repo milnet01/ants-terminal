@@ -26,7 +26,9 @@
         "src/scrollbackexporter.cpp",
         "src/scrollbackexporter.h",
         "src/terminalgrid.cpp",
-        "src/terminalgrid.h"
+        "src/terminalgrid.h",
+        "src/terminalgrid_images.cpp",
+        "src/terminalgrid_internal.h"
       ]
     },
     {

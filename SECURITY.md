@@ -93,7 +93,8 @@ the advisory.
 
 - The VT parser (`src/vtparser.cpp`) — handling of CSI, OSC, DCS, APC.
 - The terminal grid (`src/terminalgrid.cpp`) — alt-screen swap, scrollback
-  reflow, image budgeting, OSC 8 / OSC 52 / OSC 133 handling.
+  reflow, image budgeting, OSC 8 / OSC 52 / OSC 133 handling. Its Sixel,
+  Kitty and iTerm2 image decoders are in `src/terminalgrid_images.cpp`.
 - The terminal widget (`src/terminalwidget.cpp`) — input handling,
   paste confirmation, trigger actions, rendering pipeline.
 - The plugin sandbox (`src/luaengine.cpp`, `src/pluginmanager.cpp`) —

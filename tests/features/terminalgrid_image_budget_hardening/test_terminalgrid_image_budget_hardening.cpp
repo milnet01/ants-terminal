@@ -12,6 +12,9 @@
 #ifndef SRC_TERMINALGRID_CPP_PATH
 #error "SRC_TERMINALGRID_CPP_PATH must be baked at compile time"
 #endif
+#ifndef SRC_TERMINALGRID_IMAGES_CPP_PATH
+#error "SRC_TERMINALGRID_IMAGES_CPP_PATH must be baked at compile time"
+#endif
 #ifndef SRC_INLINEIMAGEDECODE_PATH
 #error "SRC_INLINEIMAGEDECODE_PATH must be baked at compile time"
 #endif
@@ -67,7 +70,7 @@ TEST(TerminalGridImageHardening, SharedBase64DecoderIsStrict) {
 // INV-2 (ANTS-1829) — handleOscImage strict-decodes + caps the base64, and so
 // does the parse worker's decode of the same payload (ANTS-1061).
 TEST(TerminalGridImageHardening, ITerm2ImageStrictDecodeAndCap) {
-    const std::string src = ants_test::slurpFile(SRC_TERMINALGRID_CPP_PATH);
+    const std::string src = ants_test::slurpFile(SRC_TERMINALGRID_IMAGES_CPP_PATH);
     ASSERT_FALSE(src.empty());
     const std::string body = functionBody(src, "TerminalGrid::handleOscImage");
     ASSERT_FALSE(body.empty()) << "handleOscImage not found";
@@ -89,7 +92,7 @@ TEST(TerminalGridImageHardening, ITerm2ImageStrictDecodeAndCap) {
 // non-strict QByteArray::fromBase64, which silently skips invalid bytes and
 // feeds a garbage-prefixed byte stream to the image loader / raw-pixel .copy().
 TEST(TerminalGridImageHardening, KittyApcImageStrictDecode) {
-    const std::string src = ants_test::slurpFile(SRC_TERMINALGRID_CPP_PATH);
+    const std::string src = ants_test::slurpFile(SRC_TERMINALGRID_IMAGES_CPP_PATH);
     ASSERT_FALSE(src.empty());
     const std::string body = functionBody(src, "TerminalGrid::handleApc");
     ASSERT_FALSE(body.empty()) << "handleApc not found";

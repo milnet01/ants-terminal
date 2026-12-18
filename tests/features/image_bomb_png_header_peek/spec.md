@@ -5,7 +5,7 @@
 Inline images reach Ants via two escape-sequence channels:
 
 - **OSC 1337** (iTerm2): base64-encoded image bytes carried inline on
-  the wire, dispatched through `handleOscImage` in `src/terminalgrid.cpp`.
+  the wire, dispatched through `handleOscImage` in `src/terminalgrid_images.cpp`.
 - **Kitty graphics APC** (format `f=100` PNG path): base64-encoded
   PNG bytes carried in an APC block, dispatched through `TerminalGrid::handleApc`.
 
@@ -34,8 +34,8 @@ function, OR is explicitly tagged `// image-peek-ok` on the same
 line to document that the caller has already validated dimensions
 through a different mechanism.**
 
-Concretely, for each `loadFromData` call in `src/terminalgrid.cpp` and
-`src/inlineimagedecode.cpp`:
+Concretely, for each `loadFromData` call in `src/terminalgrid.cpp`,
+`src/terminalgrid_images.cpp` and `src/inlineimagedecode.cpp`:
 - the call line must contain the exact string `// image-peek-ok`, OR
 - one of the 10 lines immediately preceding the call must mention
   `QImageReader` (the peek setup).
@@ -46,7 +46,8 @@ peek has nothing to compare against.
 
 ## Scope
 
-In scope: grep-level source inspection of `src/terminalgrid.cpp`.
+In scope: grep-level source inspection of `src/terminalgrid.cpp` and
+`src/terminalgrid_images.cpp`.
 This test does *not* exercise the parser at runtime — the dimension
 guard is a pre-decode allocator defence; a runtime test that actually
 submitted a 100 000 × 100 000 PNG would either succeed (proving the
@@ -63,8 +64,8 @@ Out of scope:
 
 ## Test execution
 
-`test_image_bomb.cpp` reads `src/terminalgrid.cpp` and
-`src/inlineimagedecode.cpp` (the decode both the grid and the parse
+`test_image_bomb.cpp` reads `src/terminalgrid.cpp`,
+`src/terminalgrid_images.cpp` and `src/inlineimagedecode.cpp` (the decode both the grid and the parse
 worker call, ANTS-1061), enumerates every
 line containing `.loadFromData(`, and for each one verifies either
 the same-line `// image-peek-ok` marker or a `QImageReader` mention

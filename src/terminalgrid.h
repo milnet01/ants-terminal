@@ -804,6 +804,7 @@ private:
     void resizeSavedMainScreen(int rows, int cols, int oldCols, ResizeMap &map);
     void renumberPromptRegions(int rows, const ResizeMap &map);
     void handleDcs(const std::string &payload, bool truncated = false);  // Sixel graphics and DECRQSS
+    void handleSixel(const std::string &payload);  // terminalgrid_images.cpp, as are the other decoders
     void handleApc(const std::string &payload, bool truncated = false);  // Kitty graphics
 
     // CSI helpers

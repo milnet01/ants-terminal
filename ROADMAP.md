@@ -109517,7 +109517,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7407] **Move the Sixel, Kitty and iTerm2 image decoders out of terminalgrid.cpp into their own file.**
+- ✅ [ANTS-7407] **Move the Sixel, Kitty and iTerm2 image decoders out of terminalgrid.cpp into their own file.**
   Review type: Debt.
   Area: terminalgrid; problem type: oversized or tangled code.
   Findings:
@@ -109528,6 +109528,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: existing image, Sixel, Kitty and iTerm2 tests stay green;
   source-scrape tests anchored to terminalgrid.cpp are moved with the
   code; line count of terminalgrid.cpp drops.
+  Resolved (2026-12-18): the iTerm2, Sixel and Kitty decoders are in
+  src/terminalgrid_images.cpp; handleDcs keeps DECRQSS and hands Sixel to
+  handleSixel. Locked by TerminalGridImageDecodersFile.*.
   **Layman:** The screen-grid file also holds three picture decoders. Putting them in their own file makes both easier to read and change.
   Kind: refactor.
   Source: full-review-2026-12-03.
