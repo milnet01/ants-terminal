@@ -109362,7 +109362,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7401] **Share the partition-override path filter, the walk and the count cap between cold-eyes and indie-review.**
+- ✅ [ANTS-7401] **Share the partition-override path filter, the walk and the count cap between cold-eyes and indie-review.**
   Review type: Debt.
   Area: cold-eyes and indie-review (indiereviewengine, coldeyesengine,
   projectlayoutengine); problem type: duplicated logic; names.

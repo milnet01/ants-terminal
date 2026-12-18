@@ -322,6 +322,13 @@ bool isInsideProject(const QString &projectPath, const QString &candidate) {
     return anchoredUnder(candCanon, rootCanon);
 }
 
+bool isSafeOverrideEntry(const QString &projectPath, const QString &rel) {
+    if (rel.isEmpty() || QFileInfo(rel).isAbsolute()) return false;
+    if (rel == QLatin1String(".git") || rel.startsWith(QLatin1String(".git/")))
+        return false;
+    return isInsideProject(projectPath, projectPath + QLatin1Char('/') + rel);
+}
+
 CallerDir canonicalCallerDir(const QString &raw, QString *canon) {
     *canon = QFileInfo(raw).canonicalFilePath();
     if (canon->isEmpty()) return CallerDir::Missing;

@@ -4128,6 +4128,8 @@ if(ANTS_TESTS)
                 tests/features/tokens_saved_by_project/test_tokens_saved_by_project.cpp
                 tests/features/roadmap_index_engine/test_roadmap_index_engine.cpp
                 tests/features/cold_eyes_engine/test_cold_eyes_engine.cpp
+                # ANTS-7401 — cold-eyes and indie-review share each partition rule.
+                tests/features/review_override_shared_rules/test_review_override_shared_rules.cpp
                 tests/features/session_memory_engine/test_session_memory_engine.cpp
                 tests/features/tool_detection_engine/test_tool_detection_engine.cpp
                 # ANTS-1364 — Set/Delete serialize-once refactor.

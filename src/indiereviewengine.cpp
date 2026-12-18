@@ -123,21 +123,9 @@ QList<Lane> parsePartitionOverride(const QString &json,
         for (const auto elems = o.value(QStringLiteral("sourcePaths")).toArray();
              const auto &sp : elems) {
             const QString s = sp.toString();
-            // ANTS-5583 — any project-relative path. This kept only entries
-            // starting "src/", so a project with its code in api/, core/ or
-            // at the root pinned a partition and got every lane back empty.
-            // An absolute path is dropped, and so is anything under .git/,
-            // which is never review material.
-            if (s.isEmpty() || s.startsWith(QChar('/'))
-                || s == QLatin1String(".git")
-                || s.startsWith(QLatin1String(".git/"))) continue;
-            // ANTS-1832 — a prefix is not an anchor:
-            // "src/../../etc/passwd" reads as relative yet escapes the
-            // tree, and the entry would reach the brief header before any
-            // canonicalisation guard. Require each path to canonicalise
-            // inside the project (parity with cold-eyes lane-5 CR-1).
-            const QString joined = projectPath + QChar('/') + s;
-            if (!PathValidation::isInsideProject(projectPath, joined)) continue;
+            // ANTS-5583 — any project-relative path, not only src/. ANTS-1832
+            // — a prefix is not an anchor: "src/../../etc/passwd" escapes.
+            if (!PathValidation::isSafeOverrideEntry(projectPath, s)) continue;
             l.sourcePaths << s;
         }
         out << l;
@@ -573,24 +561,26 @@ QMap<QString, int> codeOutsideRoots(const QString &projectPath) {
     return out;
 }
 
+// The most files a lane count walks; past it a caller only needs to know the
+// lane is over its limit, not by how much.
+constexpr int kLaneCountCap = 5000;
+
 // ANTS-4100 — see header. Counts reviewable files behind a lane's sourcePaths,
 // expanding any entry that is a directory. Capped: past the threshold the
 // caller only needs to know it is over, not by how much.
 int laneFileCount(const QString &projectPath, const Lane &lane) {
-    constexpr int kCountCap = 5000;
     QSet<QString> counted;   // a file named twice is one file
-    collectLaneFiles(projectPath, lane, &counted, kCountCap);
+    collectLaneFiles(projectPath, lane, &counted, kLaneCountCap);
     return counted.size();
 }
 
 // ANTS-4816 — see header. The same walk with and without the suffix gate, so
 // the difference between the two IS the gate and nothing else.
 int laneUncountedFiles(const QString &projectPath, const Lane &lane) {
-    constexpr int kCountCap = 5000;
     QSet<QString> admitted;
-    collectLaneFiles(projectPath, lane, &admitted, kCountCap);
+    collectLaneFiles(projectPath, lane, &admitted, kLaneCountCap);
     QSet<QString> all;
-    collectLaneFiles(projectPath, lane, &all, kCountCap, /*anySuffix=*/true);
+    collectLaneFiles(projectPath, lane, &all, kLaneCountCap, /*anySuffix=*/true);
     return qMax(0, all.size() - admitted.size());
 }
 
@@ -633,15 +623,14 @@ qint64 lineCountOf(const QSet<QString> &files, bool *capped) {
 qint64 laneLineCount(const QString &projectPath, const Lane &lane,
                      bool *capped) {
     QSet<QString> files;
-    collectLaneFiles(projectPath, lane, &files, 5000);
+    collectLaneFiles(projectPath, lane, &files, kLaneCountCap);
     return lineCountOf(files, capped);
 }
 
 // ANTS-7356 — see header.
 LaneStats laneStats(const QString &projectPath, const Lane &lane) {
-    constexpr int kCountCap = 5000;
     QSet<QString> all, admitted;
-    collectLaneFiles(projectPath, lane, &all, kCountCap, /*anySuffix=*/true,
+    collectLaneFiles(projectPath, lane, &all, kLaneCountCap, /*anySuffix=*/true,
                      &admitted);
     LaneStats s;
     s.files     = int(admitted.size());

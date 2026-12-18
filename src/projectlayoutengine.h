@@ -16,7 +16,6 @@
 #include <QString>
 #include <QStringList>
 
-class QRegularExpression;
 
 namespace ProjectLayoutEngine {
 
@@ -64,11 +63,11 @@ QString caseInsensitiveResolve(const QString &cwd, const QString &relPath);
 extern const QStringList kSpecsCandidates;
 // Roadmap files, in preference order; resolve each with caseInsensitiveResolve.
 extern const QStringList kRoadmapCandidates;
-// The name-based standards fallback: docs/*.md whose name matches
-// standardsNameRegex() and that has at least kStandardsFallbackMinLines lines.
+// ANTS-1571 — the name-based standards fallback: docs/*.md whose name holds
+// STANDARD, DESIGN, STYLE or GUIDE (any case) and that has at least
+// kStandardsFallbackMinLines lines. Project-relative paths, sorted by name.
 constexpr int kStandardsFallbackMinLines = 100;
-bool hasMinStandardsLines(const QString &absPath);
-const QRegularExpression &standardsNameRegex();
+QStringList standardsByNameFallback(const QString &cwd);
 
 // ANTS-1903 — per-branch trace of the format sniffer's decision.
 // Surfaces which branches scored a hit vs miss on each pass so a

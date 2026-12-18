@@ -73,6 +73,8 @@ const QStringList kSpecsCandidates = {
     QStringLiteral("docs/fork/specs"),
 };
 
+namespace {
+
 // Reads only until the answer is known.
 bool hasMinStandardsLines(const QString &absPath) {
     QFile f(absPath);
@@ -90,6 +92,28 @@ const QRegularExpression &standardsNameRegex() {
         QStringLiteral(".*(STANDARD|DESIGN|STYLE|GUIDE).*\\.md$"),
         QRegularExpression::CaseInsensitiveOption);
     return rx;
+}
+
+}  // namespace
+
+QStringList standardsByNameFallback(const QString &cwd) {
+    QStringList out;
+    const QString docsDir =
+        caseInsensitiveResolve(cwd, QStringLiteral("docs"));
+    if (docsDir.isEmpty()) return out;
+    QDir d(cwd + QLatin1Char('/') + docsDir);
+    if (!d.exists()) return out;
+    const QRegularExpression &rx = standardsNameRegex();
+    const auto entries =
+        d.entryList(QStringList{QStringLiteral("*.md")},
+                    QDir::Files | QDir::NoDotAndDotDot,
+                    QDir::Name);
+    for (const QString &e : entries) {
+        if (!rx.match(e).hasMatch()) continue;
+        const QString rel = docsDir + QLatin1Char('/') + e;
+        if (hasMinStandardsLines(cwd + QLatin1Char('/') + rel)) out << rel;
+    }
+    return out;
 }
 
 namespace {
@@ -417,21 +441,8 @@ void scanStandardsFallback(const QString &cwd, QStringList &out, int &total,
     // A label for the probed_paths echo. isStale() stats each probed path and
     // this string names no file, so it never invalidates the cache.
     probed.append(QStringLiteral("docs/*STANDARD*|*DESIGN*|*STYLE*|*GUIDE*.md"));
-    const QString docsDir =
-        caseInsensitiveResolve(cwd, QStringLiteral("docs"));
-    if (docsDir.isEmpty()) return;
-    QDir d(cwd + QLatin1Char('/') + docsDir);
-    if (!d.exists()) return;
-    const QRegularExpression &rx = standardsNameRegex();
-    const auto entries =
-        d.entryList(QStringList{QStringLiteral("*.md")},
-                    QDir::Files | QDir::NoDotAndDotDot,
-                    QDir::Name);
     int usedBytes = 0;
-    for (const QString &e : entries) {
-        if (!rx.match(e).hasMatch()) continue;
-        const QString rel = docsDir + QLatin1Char('/') + e;
-        if (!hasMinStandardsLines(cwd + QLatin1Char('/') + rel)) continue;
+    for (const QString &rel : standardsByNameFallback(cwd)) {
         ++total;
         if (keepWithinBudget(out, usedBytes, rel))
             discovered.append(rel);

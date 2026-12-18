@@ -66,6 +66,12 @@ Check validatePath(const QString &rawPath,
 // file-local helper once a third call-site (indiereviewengine) appeared.
 bool isInsideProject(const QString &projectPath, const QString &candidate);
 
+// ANTS-7401 — the one filter for a path entry read from a review tool's
+// partition override (.cold-eyes/ and .indie-review/partition.json). Keeps a
+// non-empty relative path that is not .git or under .git/ and that
+// isInsideProject accepts, so it must exist.
+bool isSafeOverrideEntry(const QString &projectPath, const QString &rel);
+
 // ANTS-1435 INV-4b — the check for a verb that anchors to caller_cwd itself:
 // it must canonicalise AND be a directory. canonicalFilePath accepts any
 // existing path (file, FIFO, device), so without the directory test a read

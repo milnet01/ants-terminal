@@ -150,19 +150,11 @@ OverrideReadResult readPartitionOverride(const QString &projectPath) {
              const auto &dv : elems) {
             const QString d = dv.toString();
             if (d.isEmpty()) continue;
-            // Indie-review-2026-05-14 lane-5 CR-1: anchor each
-            // doc_paths entry inside projectPath. A hostile clone's
-            // .cold-eyes/partition.json with doc_paths=["../../etc/passwd"]
-            // would otherwise be slurped on the cold_eyes_brief code
-            // path (extractCitedCodePaths) AND echoed back in the MCP
-            // response — a real disclosure vector. ANTS-1295's MCP-
-            // layer chokepoint doesn't cover this read because the
-            // path doesn't come from the MCP arg; it comes from disk.
-            // Reject absolute paths outright; canonicalise relative
-            // entries and require they resolve inside the project.
-            if (QFileInfo(d).isAbsolute()) { ++filteredPaths; continue; }
-            const QString joined = projectPath + QChar('/') + d;
-            if (!PathValidation::isInsideProject(projectPath, joined)) {
+            // Indie-review-2026-05-14 lane-5 CR-1: a hostile clone's
+            // doc_paths=["../../etc/passwd"] would otherwise be slurped by
+            // cold_eyes_brief and echoed back in the MCP response. The path
+            // comes from disk, so ANTS-1295's MCP-argument check never sees it.
+            if (!PathValidation::isSafeOverrideEntry(projectPath, d)) {
                 ++filteredPaths;
                 continue;
             }
@@ -175,8 +167,8 @@ OverrideReadResult readPartitionOverride(const QString &projectPath) {
         r.status = OverrideReadResult::AllLanesFiltered;
         r.warning = QStringLiteral(
             ".cold-eyes/partition.json: every lane was filtered out "
-            "(rejected %1/%2 lanes; rejected %3 path entries by INV-13 "
-            "absolute/escape rule). Falling back to the default "
+            "(rejected %1/%2 lanes; rejected %3 path entries that were "
+            "absolute, escaped the project or named .git). Falling back to the default "
             "partition.")
                 .arg(filteredLanes).arg(laneCount).arg(filteredPaths);
         return r;
@@ -204,36 +196,6 @@ QStringList listMdInDir(const QString &projectPath, const QString &relDir) {
                                      QDir::Name);
     for (const QString &e : entries) {
         out << relDir + QChar('/') + e;
-    }
-    return out;
-}
-
-// ANTS-1571 — name-based standards fallback. When docs/standards/ doesn't
-// exist, projects that ship flat standards files at docs/*.md (e.g.
-// `docs/RETRODB_DESIGN_STANDARDS.md`) still get a standards lane. Filter:
-// (1) name contains STANDARD / DESIGN / STYLE / GUIDE (case-insensitive);
-// (2) ≥ kStandardsFallbackMinLines lines so stub helper notes don't get
-// promoted. Both filters are project_layout's (ANTS-6609).
-// Returns project-relative paths sorted ascending for stable presentation.
-
-QStringList listStandardsByNameGlob(const QString &projectPath) {
-    QStringList out;
-    const QString docsDir =
-        caseInsensitiveResolve(projectPath, QStringLiteral("docs"));
-    if (docsDir.isEmpty()) return out;
-    QDir d(projectPath + QChar('/') + docsDir);
-    if (!d.exists()) return out;
-    const QRegularExpression &rx = ProjectLayoutEngine::standardsNameRegex();
-    const auto entries =
-        d.entryList(QStringList{QStringLiteral("*.md")},
-                    QDir::Files | QDir::NoDotAndDotDot,
-                    QDir::Name);
-    for (const QString &e : entries) {
-        if (!rx.match(e).hasMatch()) continue;
-        const QString abs = projectPath + QChar('/') + docsDir
-                          + QChar('/') + e;
-        if (!ProjectLayoutEngine::hasMinStandardsLines(abs)) continue;
-        out << docsDir + QChar('/') + e;
     }
     return out;
 }
@@ -688,7 +650,9 @@ PartitionResult derivePartition(const QString &projectPath, Scope scope) {
         if (!stdDir.isEmpty()) {
             stds.docPaths = listMdInDir(projectPath, stdDir);
         } else {
-            stds.docPaths = listStandardsByNameGlob(projectPath);
+            // ANTS-1571 — flat docs/*.md standards still get a lane.
+            stds.docPaths =
+                ProjectLayoutEngine::standardsByNameFallback(projectPath);
             if (!stds.docPaths.isEmpty()) {
                 stds.summary = QStringLiteral(
                     "docs/*STANDARD*|*DESIGN*|*STYLE*|*GUIDE*.md "
@@ -756,36 +720,36 @@ PartitionResult derivePartition(const QString &projectPath, Scope scope) {
     // docs/phases/*.md, src/<module>/spec.md).
     const auto allActive = activeSpecIds(projectPath);
     const QSet<int> activeAntsIds(allActive.begin(), allActive.end());
-    auto mtimes = listSpecLaneCandidates(projectPath, activeAntsIds);
+    auto candidates = listSpecLaneCandidates(projectPath, activeAntsIds);
     // INV-2: pick the kMaxSpecLanes most-recently-modified, then
     // sort by relative path for stable presentation order.
-    // ANTS-1345 — deterministic tiebreak. Bucket mtimes into 1 s
+    // ANTS-1345 — deterministic tiebreak. Bucket each mtime into 1 s
     // windows so a cluster of edits within a second sorts by path-lex
     // (alphabetic) rather than by filesystem enumeration order. The
     // bucketing form keeps the comparator a strict weak ordering — a
     // tolerance-window approach (|a-b| < N) breaks transitivity when
     // chains cross the window boundary and triggers undefined sort
     // behaviour.
-    result.scopedCount = mtimes.size();
-    std::sort(mtimes.begin(), mtimes.end(),
+    result.scopedCount = candidates.size();
+    std::sort(candidates.begin(), candidates.end(),
               [](const auto &a, const auto &b) {
                   const qint64 aBucket = a.mtimeMs / 1000;
                   const qint64 bBucket = b.mtimeMs / 1000;
                   if (aBucket != bBucket) return aBucket > bBucket;
                   return a.rel < b.rel;
               });
-    if (mtimes.size() > kMaxSpecLanes) {
-        mtimes = mtimes.mid(0, kMaxSpecLanes);
+    if (candidates.size() > kMaxSpecLanes) {
+        candidates = candidates.mid(0, kMaxSpecLanes);
         result.truncated = true;
     }
     // Stable presentation order: sort survivors by rel-path so callers
     // see a consistent lane list across re-derivations. ANTS-1631 — the
     // lane name now travels in the SpecLaneCandidate, so re-sorting by
     // rel keeps it next to its name.
-    std::sort(mtimes.begin(), mtimes.end(),
+    std::sort(candidates.begin(), candidates.end(),
               [](const auto &a, const auto &b) { return a.rel < b.rel; });
 
-    for (const auto &cand : mtimes) {
+    for (const auto &cand : candidates) {
         Lane l;
         l.name    = cand.laneName;
         l.summary = QStringLiteral("Single spec lane");
