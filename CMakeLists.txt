@@ -2573,7 +2573,9 @@ if(ANTS_TESTS)
                 # ANTS-7408 — terminalwidget's cell, prompt and quick-select fields.
                 tests/features/terminalwidget_clear_names/test_terminalwidget_clear_names.cpp
                 # ANTS-7408 — onVtBatch's phases run in a stated order.
-                tests/features/vtbatch_phases/test_vtbatch_phases.cpp)
+                tests/features/vtbatch_phases/test_vtbatch_phases.cpp
+                # ANTS-7409 — main-window setup, focus and event-filter split.
+                tests/features/mainwindow_named_setups/test_mainwindow_named_setups.cpp)
     # scrollback_frozen_view test reads terminalwidget.cpp source via grep —
     # the path must be passed as a compile definition same as the standalone
     # had it.

@@ -8,6 +8,7 @@
 // blast radius. See spec INV-2 / 2a-d.
 
 #include <QApplication>
+#include <QCursor>
 #include <QDialog>
 #include <QEvent>
 #include <QObject>
@@ -28,6 +29,29 @@ namespace dialogfocus {
 // terminal's input or focus.
 inline bool isDialogOnScreen(const QDialog *d) {
     return d->isVisible() && !d->isMinimized();
+}
+
+// ANTS-7409 — the user is in a menu: a popup is open, or the cursor is over
+// a QMenu or QMenuBar. Qt moves focus as the cursor crosses menu items, and
+// taking it back to the terminal then wipes the menu bar's highlight
+// (2026-04-19). The menu bar is not a popup, so activePopupWidget() misses it.
+inline bool menuEngaged() {
+    if (QApplication::activePopupWidget()) return true;
+    for (QWidget *w = QApplication::widgetAt(QCursor::pos()); w; w = w->parentWidget()) {
+        if (w->inherits("QMenu") || w->inherits("QMenuBar")) return true;
+    }
+    return false;
+}
+
+// ANTS-7409 — a visible top-level QDialog other than `except`. Visibility,
+// not activeWindow(): show() sets it at once, while activation can land a
+// loop iteration later. A minimised dialog counts here.
+inline bool visibleDialogBesides(const QWidget *except) {
+    for (QWidget *w : QApplication::topLevelWidgets()) {
+        if (w == except || !w->isVisible()) continue;
+        if (w->inherits("QDialog")) return true;
+    }
+    return false;
 }
 
 inline bool shouldRefocusOnDialogClose(QObject *watched, QEvent *event) {

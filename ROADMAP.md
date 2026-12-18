@@ -109570,7 +109570,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7409] **Rename setupStatusBarChrome, rename selectedSnippet row, and split the mainwindow constructor and eventFilter.**
+- ✅ [ANTS-7409] **Rename setupStatusBarChrome, rename selectedSnippet row, and split the mainwindow constructor and eventFilter.**
   Review type: Debt.
   Area: mainwindow; problem type: oversized code and misleading names.
   Findings:
@@ -109589,6 +109589,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
     rename to say it is a snippet index
   How to prove: existing mainwindow and dialog-focus tests stay green; a
   source-scrape test shows the new names and the removed duplicate checks.
+  Resolved (2026-12-18): setupClaudeServices now holds the Claude
+  services and setupStatusBarChrome only the right-hand bar items; the
+  constructor connects focusChanged to redirectChromeFocus, whose
+  queue-time and fire-time checks share dialogfocus::menuEngaged() and
+  visibleDialogBesides(); eventFilter calls traceFilteredEvent and
+  swallowIntraMenuMotion; the snippets helper is selectedSnippetIndex.
+  Locked by tests/features/mainwindow_named_setups/.
   **Layman:** A few main window functions are misnamed or far too long, so a newcomer reads past a lot of unrelated code to find what they need. Renaming and splitting them makes the file easier to change.
   Kind: refactor.
   Source: full-review-2026-12-03.

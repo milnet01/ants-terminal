@@ -439,7 +439,7 @@ means a verb registered after that line is still covered.
 
 **Where the install sits is a contract, not a detail (ANTS-3688).** The obvious
 home is `setupClaudeMcpProviders()`, beside the registrations — and it is wrong,
-because that function runs from `setupStatusBarChrome()` early in the
+because that function runs from `setupClaudeServices()` early in the
 constructor, before `m_remoteControl` exists. Every other line in it survives
 that ordering: `rcDelegate` captures `this` and dereferences `m_remoteControl`
 lazily at call time. This setter needs the object *then*, so a guarded install

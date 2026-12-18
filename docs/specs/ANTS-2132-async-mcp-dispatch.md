@@ -415,7 +415,7 @@ If the poster returns false, the handler replies at once with
 `{ok:false, code:"dispatch_queue_full", error, retry_after_ms}`: § 2.6's refusal
 without the JSON-RPC envelope.
 
-**Lifetime.** `MainWindow`'s constructor calls `setupStatusBarChrome`, which
+**Lifetime.** `MainWindow`'s constructor calls `setupClaudeServices`, which
 creates `ClaudeIntegration`, before it creates `RemoteControl`. Both are children
 of `MainWindow`, and `QObject` deletes children in the order they were added. So
 § 2.6's join finishes before `RemoteControl` is freed. A write still queued to a

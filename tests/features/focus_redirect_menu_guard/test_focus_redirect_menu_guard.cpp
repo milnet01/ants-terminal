@@ -5,7 +5,7 @@
 // handler that cannot be exercised headlessly without a full QWidget event
 // loop + simulated cursor positions. The invariants the spec cares about
 // are "this early-return guard MUST exist", which a regex check on
-// mainwindow.cpp locks in cheaply.
+// mainwindow.cpp and dialogfocus.h locks in cheaply.
 
 #include <cstdio>
 #include <regex>
@@ -15,6 +15,9 @@
 
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
+#endif
+#ifndef DIALOGFOCUS_H
+#error "DIALOGFOCUS_H compile definition required"
 #endif
 
 
@@ -46,69 +49,62 @@ TEST(FocusRedirectMenuGuard, Main) {
         ++failures;
     };
 
-    // Extract the outer focusChanged lambda body. The signature is the
-    // connect() call, and extractBlockAfter scans forward to the first
-    // '{' (the lambda body's opening brace) and counts balanced braces
-    // until the matching close — which is the lambda's closing brace,
-    // just before `});` terminates the connect() call. The returned
-    // block therefore contains the entire lambda body INCLUDING the
-    // nested QTimer::singleShot lambda.
+    // ANTS-7409 — the constructor hands focusChanged to redirectChromeFocus,
+    // which asks two dialogfocus.h helpers at queue time and again inside
+    // its QTimer::singleShot fire path.
+    const std::string ctor = extractBlockAfter(mw, "MainWindow::MainWindow(bool quakeMode");
+    if (ctor.find("&QApplication::focusChanged") == std::string::npos ||
+        ctor.find("redirectChromeFocus(now)") == std::string::npos)
+        fail("the constructor no longer connects focusChanged to redirectChromeFocus");
     const std::string outerBlock = extractBlockAfter(
-        mw, "connect(qApp, &QApplication::focusChanged");
+        mw, "void MainWindow::redirectChromeFocus(QWidget *now)");
     if (outerBlock.empty()) {
-        fail("mainwindow.cpp missing focusChanged connect() — the redirect handler "
+        fail("mainwindow.cpp missing redirectChromeFocus — the redirect handler "
              "has been removed or renamed; adjust this test if the refactor was intentional");
         if (failures) { FAIL(); } else { return; }
     }
-
-    // INV-1: queue-time activePopupWidget guard. Present in the outer
-    // block but BEFORE the nested QTimer::singleShot block.
     auto singleShotPos = outerBlock.find("QTimer::singleShot");
     if (singleShotPos == std::string::npos) {
-        fail("focusChanged lambda missing QTimer::singleShot fire-time block");
+        fail("redirectChromeFocus missing QTimer::singleShot fire-time block");
         if (failures) { FAIL(); } else { return; }
     }
     const std::string queueTimePart = outerBlock.substr(0, singleShotPos);
     const std::string fireTimePart  = outerBlock.substr(singleShotPos);
 
-    if (queueTimePart.find("QApplication::activePopupWidget()") == std::string::npos) {
-        fail("INV-1: queue-time focusChanged handler must early-return on "
-             "QApplication::activePopupWidget() — removing this re-opens the "
-             "menubar hover-flash reported 2026-04-19");
-    }
+    const std::string hdr = ants_test::slurpFile(DIALOGFOCUS_H);
+    const std::string menuEngaged = extractBlockAfter(hdr, "inline bool menuEngaged()");
+    const std::string dialogWalk = extractBlockAfter(hdr, "inline bool visibleDialogBesides(");
 
-    // INV-2: queue-time menu-ancestor walk under the cursor. We look for
-    // the combination: widgetAt(QCursor::pos()) + parentWidget() loop +
-    // QMenu/QMenuBar inherits check.
+    // INV-1 + INV-2: menuEngaged() checks the open popup and the QMenu /
+    // QMenuBar ancestor under the cursor; the queue-time part calls it.
+    if (menuEngaged.find("QApplication::activePopupWidget()") == std::string::npos)
+        fail("INV-1: menuEngaged() must return true while a popup is open — removing this "
+             "re-opens the menubar hover-flash reported 2026-04-19");
     std::regex menuHoverGuard(
         R"(widgetAt\s*\(\s*QCursor::pos\s*\(\s*\)\s*\)[\s\S]{0,400}?inherits\s*\(\s*\"QMenu(Bar)?\")");
-    if (!std::regex_search(queueTimePart, menuHoverGuard)) {
-        fail("INV-2: queue-time focusChanged handler must early-return when the "
-             "widget under QCursor::pos() has a QMenu/QMenuBar ancestor");
-    }
+    if (!std::regex_search(menuEngaged, menuHoverGuard))
+        fail("INV-2: menuEngaged() must return true when the widget under "
+             "QCursor::pos() has a QMenu/QMenuBar ancestor");
+    if (queueTimePart.find("dialogfocus::menuEngaged()") == std::string::npos)
+        fail("INV-1/INV-2: the queue-time redirect must early-return on menuEngaged()");
 
-    // INV-3 + INV-4: same guards repeated at fire time inside the
-    // QTimer::singleShot lambda body.
-    if (fireTimePart.find("QApplication::activePopupWidget()") == std::string::npos) {
-        fail("INV-3: fire-time QTimer::singleShot block must re-check "
-             "activePopupWidget() — a menu may open between queue and fire");
-    }
-    if (!std::regex_search(fireTimePart, menuHoverGuard)) {
-        fail("INV-4: fire-time QTimer::singleShot block must re-check the "
-             "QMenu/QMenuBar-ancestor-under-cursor guard");
-    }
+    // INV-3 + INV-4: the same check again at fire time.
+    if (fireTimePart.find("dialogfocus::menuEngaged()") == std::string::npos)
+        fail("INV-3/INV-4: the fire-time QTimer::singleShot block must re-check "
+             "menuEngaged() — a menu may open between queue and fire");
 
-    // INV-6: queue-time visible-dialog walk. The queue-time body must
-    // walk QApplication::topLevelWidgets() and early-return on any
-    // visible QDialog — covers the QMessageBox::exec() modality-
-    // handshake window where activeModalWidget() can briefly be null.
+    // INV-6: the visible-dialog walk, asked at queue time (and at fire time,
+    // INV-5).
     std::regex visibleDialogWalk(
         R"(topLevelWidgets\s*\(\s*\)[\s\S]{0,400}?isVisible[\s\S]{0,400}?inherits\s*\(\s*\"QDialog\")");
-    if (!std::regex_search(queueTimePart, visibleDialogWalk)) {
-        fail("INV-6: queue-time focusChanged handler must walk topLevelWidgets() "
-             "and early-return on any visible QDialog — without this, the paste-"
-             "confirmation dialog's Paste button swallows mouse clicks (2026-04-19)");
-    }
+    if (!std::regex_search(dialogWalk, visibleDialogWalk))
+        fail("INV-6: visibleDialogBesides() must walk topLevelWidgets() for a visible QDialog");
+    if (queueTimePart.find("dialogfocus::visibleDialogBesides(") == std::string::npos)
+        fail("INV-6: the queue-time redirect must early-return on a visible dialog — "
+             "without this, the paste-confirmation dialog's Paste button swallows "
+             "mouse clicks (2026-04-19)");
+    if (fireTimePart.find("dialogfocus::visibleDialogBesides(") == std::string::npos)
+        fail("INV-5: the fire-time block must re-check for a visible dialog");
 
     // INV-5 — existing guards preserved. Each of these has its own reason-
     // in-comments history; if someone deletes them, the audit/test layer

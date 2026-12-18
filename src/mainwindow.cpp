@@ -255,8 +255,8 @@ MainWindow::MainWindow(bool quakeMode, bool e2eMode, QWidget *parent)
     //     the command palette. OpaqueStatusBar goes in before anything calls
     //     statusBar(), which would create a plain one.
     //  2. setupPlugins(): plugin palette entries go into step 1's palette.
-    //  3. Theme, then setupStatusBarChrome(): ClaudeIntegration, the status
-    //     bar's right-hand widgets, and, when they are on, the MCP and hook
+    //  3. Theme, then setupClaudeServices() and setupStatusBarChrome():
+    //     ClaudeIntegration, the status bar's right-hand widgets, and, when they are on, the MCP and hook
     //     socket paths exported into this process's environment.
     //  4. newTab() and restoreSessions(): the first shell inherits step 3's
     //     environment, and newTab() hands its PID to ClaudeIntegration.
@@ -514,6 +514,7 @@ MainWindow::MainWindow(bool quakeMode, bool e2eMode, QWidget *parent)
     // the null-guarded m_claudeIntegration->setShellPid() call in newTab()
     // is a no-op for the first tab and polling never starts (so the
     // Claude status widget never appears in the status bar).
+    setupClaudeServices();
     setupStatusBarChrome();
 
     // Create first tab (restoreSessions may replace it if there are saved sessions)
@@ -599,152 +600,10 @@ MainWindow::MainWindow(bool quakeMode, bool e2eMode, QWidget *parent)
             "stall detector armed: interval=200ms threshold=100ms");
     }
 
-    // 0.6.26 — auto-return focus to the active terminal whenever focus
-    // lands on "chrome" widgets (status bar buttons, tab bar, menu bar
-    // leftovers) without an active dialog. User report: "If there is no
-    // window open, please always ensure focus is set to the terminal
-    // prompt." Clicking a status bar button (Review Changes, Add to
-    // allowlist, etc.) previously left keyboard focus parked on the
-    // button or status bar, so subsequent keystrokes didn't reach the
-    // terminal until the user clicked it.
-    //
-    // Redirection rule: walk the new focus widget's parent chain.
-    //   - TerminalWidget / QDialog / QMenu / QMenuBar / CommandPalette
-    //     / text-input widgets → accept focus (user legitimately meant
-    //     to type into, or is interacting with, that widget).
-    //   - QStatusBar / QTabBar → mark for redirect.
-    //   - Everything else (bare QMainWindow, QWidget chrome) → redirect.
-    // Gated on !activeModalWidget() so a modal dialog's internal focus
-    // changes aren't hijacked.
-    connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) {
-        if (!now) return;                         // app-wide focus loss (Alt-Tab)
-        if (QApplication::activeModalWidget()) return;  // modal dialog owns focus
-
-        // Any visible top-level QDialog blocks the redirect, whether
-        // modal or not. Reason: QMessageBox::exec() / QDialog::exec()
-        // sets modality inside a brief handshake — activeModalWidget()
-        // can return null for a tick during show(). If a focusChanged
-        // event fires in that window (e.g. initial default-button focus,
-        // or a mid-click focus bounce), the redirect would steal the
-        // click from the dialog button. Symptom 2026-04-19: the paste-
-        // confirmation dialog's "Paste" button swallowed mouse clicks —
-        // only the &Paste keyboard shortcut worked. Walking the top-
-        // level widget list catches the dialog regardless of exec()'s
-        // modality state.
-        for (QWidget *w : QApplication::topLevelWidgets()) {
-            if (w == this) continue;
-            if (!w->isVisible()) continue;
-            if (w->inherits("QDialog")) return;
-        }
-
-        // A popup (QMenu, combobox dropdown, tooltip) is currently open.
-        // Users navigate popups by moving the mouse across items; Qt
-        // synthesizes focus churn as they do. If we redirect focus back
-        // to the terminal mid-navigation, the menubar highlight is wiped
-        // on every paint tick — visible as the File/Edit/View hover
-        // flashing the user reported 2026-04-19.
-        if (QApplication::activePopupWidget()) return;
-
-        // Same reasoning for the menubar itself (which is NOT a popup —
-        // it's a regular child widget, so activePopupWidget() misses it).
-        // Hovering across menubar actions can briefly park focus on a
-        // chrome widget between entering one action and the next. When
-        // the cursor is over a menu or menubar, the user is engaging with
-        // it; leave focus wherever it wants to go until they move off.
-        if (QWidget *under = QApplication::widgetAt(QCursor::pos())) {
-            for (QWidget *w = under; w; w = w->parentWidget()) {
-                if (w->inherits("QMenu") || w->inherits("QMenuBar")) return;
-            }
-        }
-
-        // Never hijack focus from a button that is still handling a
-        // click. QAbstractButton emits `clicked()` only if it retains
-        // focus between mousePress and mouseRelease. When this
-        // lambda queued a singleShot(0) to refocus the terminal on
-        // button-press, the singleShot could fire between press and
-        // release, ripping focus away and silently canceling the
-        // click. Symptom: user clicks "Review Changes" and nothing
-        // happens — no toast, no dialog — because showDiffViewer
-        // never ran. Detected 2026-04-18. Buttons own their own
-        // focus lifecycle; we accept the focus, and the next
-        // legitimate focusChanged (when the user clicks elsewhere)
-        // will run the redirect path.
-        if (qobject_cast<QAbstractButton *>(now)) return;
-        // Same reasoning for "mouse is currently down" — even for
-        // non-button clicks, deferring until the user releases the
-        // mouse avoids racing with any widget's press/release
-        // handling.
-        if (QApplication::mouseButtons() != Qt::NoButton) return;
-
-        bool shouldRedirect = true;
-        for (QWidget *w = now; w; w = w->parentWidget()) {
-            if (qobject_cast<TerminalWidget *>(w)) { shouldRedirect = false; break; }
-            if (w->inherits("QDialog"))            { shouldRedirect = false; break; }
-            if (w->inherits("QMenu") ||
-                w->inherits("QMenuBar"))           { shouldRedirect = false; break; }
-            if (w->inherits("CommandPalette"))     { shouldRedirect = false; break; }
-            if (qobject_cast<QLineEdit *>(w) ||
-                qobject_cast<QTextEdit *>(w) ||
-                qobject_cast<QPlainTextEdit *>(w)) { shouldRedirect = false; break; }
-            if (w->inherits("QStatusBar") ||
-                w->inherits("QTabBar"))            { break; }  // keep shouldRedirect = true
-        }
-        if (!shouldRedirect) return;
-
-        // Defer one tick — the focusChanged signal fires *during* Qt's
-        // focus-dispatch; calling setFocus() synchronously triggers an
-        // immediate recursive focusChanged that can confuse some styles.
-        if (auto *t = focusedTerminal()) {
-            QPointer<TerminalWidget> guard(t);
-            QTimer::singleShot(0, this, [guard]() {
-                if (!guard) return;
-                // Re-check popup + menu-hover at fire time: a menu may
-                // have opened between queue and fire (e.g. user clicked
-                // File right after focus bounced through chrome). Same
-                // reasoning as the queue-time guards — don't yank focus
-                // while the user is engaging with a menu.
-                if (QApplication::activePopupWidget()) return;
-                if (QWidget *under = QApplication::widgetAt(QCursor::pos())) {
-                    for (QWidget *w = under; w; w = w->parentWidget()) {
-                        if (w->inherits("QMenu") || w->inherits("QMenuBar")) return;
-                    }
-                }
-
-                // Re-check at firing time: if the status-bar button's
-                // handler (e.g. showDiffViewer, openClaudeAllowlistDialog)
-                // has since spawned a dialog, the user is now engaged
-                // with that dialog and refocusing the terminal would
-                // steal input focus and — on KWin with a frameless
-                // parent — re-raise the main window over the freshly-
-                // shown dialog.
-                //
-                // The focusChanged queue-time check above couldn't
-                // see this because the dialog didn't exist yet — the
-                // chain was `button → QStatusBar → QMainWindow`. Walking
-                // top-level widgets HERE at fire time catches dialogs
-                // created between queue and fire.
-                //
-                // Why topLevelWidgets + isVisible instead of
-                // QApplication::activeWindow(): activateWindow()'s effect
-                // propagates via a platform event that, on some WMs/
-                // offscreen platforms, only applies on the NEXT event-
-                // loop iteration. The dialog may have been show()+raise()
-                // +activateWindow()'d by the click handler yet not yet
-                // be the reported activeWindow() when the singleShot
-                // fires. Visibility, however, is synchronous — show()
-                // sets the visible flag before returning.
-                const QWidget *mainWin = guard->window();
-                for (QWidget *w : QApplication::topLevelWidgets()) {
-                    if (w == mainWin) continue;
-                    if (!w->isVisible()) continue;
-                    if (w->inherits("QDialog")) {
-                        return;  // a dialog is live — don't steal its focus
-                    }
-                }
-                guard->setFocus(Qt::OtherFocusReason);
-            });
-        }
-    });
+    // 0.6.26 — focus that lands on chrome goes back to the terminal; see
+    // redirectChromeFocus.
+    connect(qApp, &QApplication::focusChanged, this,
+            [this](QWidget *, QWidget *now) { redirectChromeFocus(now); });
 
     // Quake mode (from config or constructor flag)
     if (quakeMode || m_config.quakeMode()) {
@@ -822,7 +681,7 @@ MainWindow::MainWindow(bool quakeMode, bool e2eMode, QWidget *parent)
     syncClaudeSessionListener();
     // ANTS-3661 § 2.4 / ANTS-3688 — inject the verb vocabulary doc_symbols
     // excludes from its candidate harvest. Here rather than in the MCP
-    // provider-setup function, because that runs from setupStatusBarChrome
+    // provider-setup function, because that runs from setupClaudeServices
     // far earlier in this constructor, when m_remoteControl is still null: the
     // `if (m_remoteControl)` guard there failed silently and the provider was
     // never installed, so excludedNames held only the refusal codes and every
@@ -1380,6 +1239,94 @@ void MainWindow::showEvent(QShowEvent *event) {
     }
 }
 
+// 0.6.26 — auto-return focus to the active terminal whenever focus
+// lands on "chrome" widgets (status bar buttons, tab bar, menu bar
+// leftovers) without an active dialog. User report: "If there is no
+// window open, please always ensure focus is set to the terminal
+// prompt." Clicking a status bar button (Review Changes, Add to
+// allowlist, etc.) previously left keyboard focus parked on the
+// button or status bar, so subsequent keystrokes didn't reach the
+// terminal until the user clicked it.
+//
+// Redirection rule: walk the new focus widget's parent chain.
+//   - TerminalWidget / QDialog / QMenu / QMenuBar / CommandPalette
+//     / text-input widgets → accept focus (user legitimately meant
+//     to type into, or is interacting with, that widget).
+//   - QStatusBar / QTabBar → mark for redirect.
+//   - Everything else (bare QMainWindow, QWidget chrome) → redirect.
+// Gated on !activeModalWidget() so a modal dialog's internal focus
+// changes aren't hijacked.
+void MainWindow::redirectChromeFocus(QWidget *now) {
+    if (!now) return;                         // app-wide focus loss (Alt-Tab)
+    if (QApplication::activeModalWidget()) return;  // modal dialog owns focus
+
+    // Any visible top-level QDialog blocks the redirect, whether
+    // modal or not. Reason: QMessageBox::exec() / QDialog::exec()
+    // sets modality inside a brief handshake — activeModalWidget()
+    // can return null for a tick during show(). If a focusChanged
+    // event fires in that window (e.g. initial default-button focus,
+    // or a mid-click focus bounce), the redirect would steal the
+    // click from the dialog button. Symptom 2026-04-19: the paste-
+    // confirmation dialog's "Paste" button swallowed mouse clicks —
+    // only the &Paste keyboard shortcut worked.
+    if (dialogfocus::visibleDialogBesides(this)) return;
+    if (dialogfocus::menuEngaged()) return;
+
+    // Never hijack focus from a button that is still handling a
+    // click. QAbstractButton emits `clicked()` only if it retains
+    // focus between mousePress and mouseRelease. When this
+    // function queued a singleShot(0) to refocus the terminal on
+    // button-press, the singleShot could fire between press and
+    // release, ripping focus away and silently canceling the
+    // click. Symptom: user clicks "Review Changes" and nothing
+    // happens — no toast, no dialog — because showDiffViewer
+    // never ran. Detected 2026-04-18. Buttons own their own
+    // focus lifecycle; we accept the focus, and the next
+    // legitimate focusChanged (when the user clicks elsewhere)
+    // will run the redirect path.
+    if (qobject_cast<QAbstractButton *>(now)) return;
+    // Same reasoning for "mouse is currently down" — even for
+    // non-button clicks, deferring until the user releases the
+    // mouse avoids racing with any widget's press/release
+    // handling.
+    if (QApplication::mouseButtons() != Qt::NoButton) return;
+
+    bool shouldRedirect = true;
+    for (QWidget *w = now; w; w = w->parentWidget()) {
+        if (qobject_cast<TerminalWidget *>(w)) { shouldRedirect = false; break; }
+        if (w->inherits("QDialog"))            { shouldRedirect = false; break; }
+        if (w->inherits("QMenu") ||
+            w->inherits("QMenuBar"))           { shouldRedirect = false; break; }
+        if (w->inherits("CommandPalette"))     { shouldRedirect = false; break; }
+        if (qobject_cast<QLineEdit *>(w) ||
+            qobject_cast<QTextEdit *>(w) ||
+            qobject_cast<QPlainTextEdit *>(w)) { shouldRedirect = false; break; }
+        if (w->inherits("QStatusBar") ||
+            w->inherits("QTabBar"))            { break; }  // keep shouldRedirect = true
+    }
+    if (!shouldRedirect) return;
+
+    // Defer one tick — the focusChanged signal fires *during* Qt's
+    // focus-dispatch; calling setFocus() synchronously triggers an
+    // immediate recursive focusChanged that can confuse some styles.
+    if (auto *t = focusedTerminal()) {
+        QPointer<TerminalWidget> guard(t);
+        QTimer::singleShot(0, this, [guard]() {
+            if (!guard) return;
+            // Both checks again at fire time. A menu may have opened
+            // since the queue (the user clicked File right after focus
+            // bounced through chrome). And the status-bar button's
+            // handler (showDiffViewer, openClaudeAllowlistDialog) may
+            // have shown a dialog that did not exist at queue time;
+            // refocusing the terminal would steal its input and, on KWin
+            // with a frameless parent, raise the main window over it.
+            if (dialogfocus::menuEngaged()) return;
+            if (dialogfocus::visibleDialogBesides(guard->window())) return;
+            guard->setFocus(Qt::OtherFocusReason);
+        });
+    }
+}
+
 void MainWindow::setupPlugins() {
 #ifdef ANTS_LUA_PLUGINS
     QString pluginDir = m_config.pluginDir();
@@ -1758,14 +1705,11 @@ void MainWindow::setupStatusWidgets() {
 }
 
 
-// Despite its name, most of this is not status-bar work. It is where the
-// Claude Code services are created: ClaudeIntegration and ClaudeTabTracker,
-// the peer-usage file watcher, and (through setupClaudeMcpProviders) the MCP
-// providers and sockets. It also builds the ClaudeStatusBarController and
-// wires its signals, then the right-hand status-bar items: Roadmap button,
-// version chip, update-available QAction and the startup update check. The
-// left-hand widgets come later, in setupStatusWidgets.
-void MainWindow::setupStatusBarChrome() {
+// The Claude Code services: ClaudeIntegration and ClaudeTabTracker, the
+// Claude status-bar controller and its signals, the peer-usage and
+// config-move watchers, and (through setupClaudeMcpProviders) the MCP
+// providers and sockets.
+void MainWindow::setupClaudeServices() {
     m_claudeIntegration = new ClaudeIntegration(this);
     m_claudeIntegration->setContextWindowTokens(m_config.claudeContextWindowTokens());
     m_claudeTabTracker  = new ClaudeTabTracker(this);
@@ -1863,7 +1807,12 @@ void MainWindow::setupStatusBarChrome() {
     }
 
     setupClaudeMcpProviders();
+}
 
+// The status bar's right-hand items: Roadmap button, version chip,
+// update-available QAction and the startup update check. The left-hand
+// widgets come later, in setupStatusWidgets.
+void MainWindow::setupStatusBarChrome() {
     // 0.7.39 — Roadmap button. Sibling to Background Tasks; same size/
     // policy contract. Hidden until the active tab's cwd is probed and
     // a ROADMAP.md surfaces. User asked for it to follow the
@@ -2090,100 +2039,98 @@ bool MainWindow::event(QEvent *event) {
     return QMainWindow::event(event);
 }
 
-bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
-    // ANTS-7331 — first, so no return below can skip a dialog's Show.
-    m_shownDialogs.note(watched, event);
-
-    // Route event-filter-observable events into DebugLog when the
-    // relevant categories are active. The `enabled()` check is a
-    // single bit-test on the hot path.
-    if (DebugLog::enabled(DebugLog::Paint) ||
-        DebugLog::enabled(DebugLog::Events)) {
-        auto t = event->type();
-        const char *tname = nullptr;
-        DebugLog::Category cat = DebugLog::None;
-        if (t == QEvent::Paint)              { tname = "Paint";          cat = DebugLog::Paint; }
-        else if (t == QEvent::UpdateRequest) { tname = "UpdateRequest";  cat = DebugLog::Paint; }
-        else if (t == QEvent::UpdateLater)   { tname = "UpdateLater";    cat = DebugLog::Paint; }
-        else if (t == QEvent::LayoutRequest) { tname = "LayoutRequest";  cat = DebugLog::Paint; }
-        else if (t == QEvent::Resize)        { tname = "Resize";         cat = DebugLog::Events; }
-        else if (t == QEvent::Timer)         { tname = "Timer";          cat = DebugLog::Events; }
-        else if (t == QEvent::DeferredDelete){ tname = "DeferredDelete"; cat = DebugLog::Events; }
-        else if (t == QEvent::FocusIn)       { tname = "FocusIn";        cat = DebugLog::Events; }
-        else if (t == QEvent::FocusOut)      { tname = "FocusOut";       cat = DebugLog::Events; }
-        else if (t == QEvent::ChildPolished && DebugLog::enabled(DebugLog::Events)) {
-            // ChildPolished fires AFTER the derived ctor runs, so the
-            // metaObject vtable reports the true class — unlike
-            // ChildAdded which fires from QObject's ctor when vtable
-            // still points at QObject. This is the right hook for
-            // detecting QPropertyAnimation creation.
-            auto *ce = static_cast<QChildEvent *>(event);
-            QObject *child = ce->child();
-            if (child) {
-                const char *cls = child->metaObject()->className();
-                if (std::string(cls).find("Animation") != std::string::npos) {
-                    auto *anim = qobject_cast<QPropertyAnimation *>(child);
-                    QObject *tgt = anim ? anim->targetObject() : nullptr;
-                    const char *tgtCls = tgt ? tgt->metaObject()->className() : "null";
-                    QByteArray tgtName = tgt ? tgt->objectName().toUtf8() : QByteArray();
-                    QObject *tgtParent = tgt ? tgt->parent() : nullptr;
-                    const char *tgtParCls = tgtParent ? tgtParent->metaObject()->className() : "null";
-                    QByteArray tgtParName = tgtParent ? tgtParent->objectName().toUtf8() : QByteArray();
-                    const char *parCls = watched->metaObject()->className();
-                    QByteArray parName = watched->objectName().toUtf8();
-                    ANTS_LOG(DebugLog::Events,
-                        "AnimCREATED cls=%s in %s:%s  target=%s:%s (tgtParent=%s:%s) prop=%s",
-                        cls, parCls, parName.constData(),
-                        tgtCls, tgtName.constData(),
-                        tgtParCls, tgtParName.constData(),
-                        anim ? anim->propertyName().constData() : "?");
-                }
-            }
-        }
-        if (tname && DebugLog::enabled(cat)) {
-            QWidget *w = qobject_cast<QWidget *>(watched);
-            const char *cls = watched->metaObject()->className();
-            const char *spont = event->spontaneous() ? "spont" : "synth";
-            QByteArray objName = watched->objectName().toUtf8();
-            QObject *par = watched->parent();
-            const char *parCls = par ? par->metaObject()->className() : "null";
-            QByteArray parName = par ? par->objectName().toUtf8() : QByteArray();
-            QByteArray extra;
-            if (std::string(cls) == "QPropertyAnimation") {
-                auto *anim = qobject_cast<QPropertyAnimation *>(watched);
-                if (anim) {
-                    QObject *tgt = anim->targetObject();
-                    const char *tgtCls = tgt ? tgt->metaObject()->className() : "null";
-                    QByteArray tgtName = tgt ? tgt->objectName().toUtf8() : QByteArray();
-                    extra = QByteArray(" target=") + tgtCls + ":" + tgtName
-                          + " prop=" + anim->propertyName();
-                }
-            }
-            if (w) {
-                ANTS_LOG(cat, "%s [%s] cls=%s name=%s parent=%s:%s rect=%dx%d%s",
-                    tname, spont, cls, objName.constData(),
-                    parCls, parName.constData(),
-                    w->width(), w->height(), extra.constData());
-            } else {
-                ANTS_LOG(cat, "%s [%s] cls=%s name=%s parent=%s:%s%s",
-                    tname, spont, cls, objName.constData(),
-                    parCls, parName.constData(), extra.constData());
+// Logs the events eventFilter sees to the Paint and Events debug categories.
+static void traceFilteredEvent(QObject *watched, QEvent *event) {
+    auto t = event->type();
+    const char *tname = nullptr;
+    DebugLog::Category cat = DebugLog::None;
+    if (t == QEvent::Paint)              { tname = "Paint";          cat = DebugLog::Paint; }
+    else if (t == QEvent::UpdateRequest) { tname = "UpdateRequest";  cat = DebugLog::Paint; }
+    else if (t == QEvent::UpdateLater)   { tname = "UpdateLater";    cat = DebugLog::Paint; }
+    else if (t == QEvent::LayoutRequest) { tname = "LayoutRequest";  cat = DebugLog::Paint; }
+    else if (t == QEvent::Resize)        { tname = "Resize";         cat = DebugLog::Events; }
+    else if (t == QEvent::Timer)         { tname = "Timer";          cat = DebugLog::Events; }
+    else if (t == QEvent::DeferredDelete){ tname = "DeferredDelete"; cat = DebugLog::Events; }
+    else if (t == QEvent::FocusIn)       { tname = "FocusIn";        cat = DebugLog::Events; }
+    else if (t == QEvent::FocusOut)      { tname = "FocusOut";       cat = DebugLog::Events; }
+    else if (t == QEvent::ChildPolished && DebugLog::enabled(DebugLog::Events)) {
+        // ChildPolished fires AFTER the derived ctor runs, so the
+        // metaObject vtable reports the true class — unlike
+        // ChildAdded which fires from QObject's ctor when vtable
+        // still points at QObject. This is the right hook for
+        // detecting QPropertyAnimation creation.
+        auto *ce = static_cast<QChildEvent *>(event);
+        QObject *child = ce->child();
+        if (child) {
+            const char *cls = child->metaObject()->className();
+            if (std::string(cls).find("Animation") != std::string::npos) {
+                auto *anim = qobject_cast<QPropertyAnimation *>(child);
+                QObject *tgt = anim ? anim->targetObject() : nullptr;
+                const char *tgtCls = tgt ? tgt->metaObject()->className() : "null";
+                QByteArray tgtName = tgt ? tgt->objectName().toUtf8() : QByteArray();
+                QObject *tgtParent = tgt ? tgt->parent() : nullptr;
+                const char *tgtParCls = tgtParent ? tgtParent->metaObject()->className() : "null";
+                QByteArray tgtParName = tgtParent ? tgtParent->objectName().toUtf8() : QByteArray();
+                const char *parCls = watched->metaObject()->className();
+                QByteArray parName = watched->objectName().toUtf8();
+                ANTS_LOG(DebugLog::Events,
+                    "AnimCREATED cls=%s in %s:%s  target=%s:%s (tgtParent=%s:%s) prop=%s",
+                    cls, parCls, parName.constData(),
+                    tgtCls, tgtName.constData(),
+                    tgtParCls, tgtParName.constData(),
+                    anim ? anim->propertyName().constData() : "?");
             }
         }
     }
-    // Dropdown-flicker kill-switch (app-level). See the construction-
-    // site comment above `installEventFilter(this)` for rationale.
-    // Extended 0.7.6 to also swallow HoverMove / HoverEnter /
-    // HoverLeave in the same intra-action zone. Qt's style engine
-    // consults WA_Hover tracking (a separate channel from
-    // QMouseEvent) to update :hover pseudo-state on every cursor
-    // position tick; without suppressing HoverMove here, each mouse
-    // pixel over the active menubar item re-evaluated the stylesheet
-    // for QMenuBar::item:hover → repainted the menubar → KWin
-    // re-composited the translucent window → visible flicker on the
-    // open dropdown that sits on top. User reported 2026-04-20 that
-    // the 0.7.5 NoAnimStyle fix only partially addressed it (slight
-    // reduction but still visible); this is the missing half.
+    if (tname && DebugLog::enabled(cat)) {
+        QWidget *w = qobject_cast<QWidget *>(watched);
+        const char *cls = watched->metaObject()->className();
+        const char *spont = event->spontaneous() ? "spont" : "synth";
+        QByteArray objName = watched->objectName().toUtf8();
+        QObject *par = watched->parent();
+        const char *parCls = par ? par->metaObject()->className() : "null";
+        QByteArray parName = par ? par->objectName().toUtf8() : QByteArray();
+        QByteArray extra;
+        if (std::string(cls) == "QPropertyAnimation") {
+            auto *anim = qobject_cast<QPropertyAnimation *>(watched);
+            if (anim) {
+                QObject *tgt = anim->targetObject();
+                const char *tgtCls = tgt ? tgt->metaObject()->className() : "null";
+                QByteArray tgtName = tgt ? tgt->objectName().toUtf8() : QByteArray();
+                extra = QByteArray(" target=") + tgtCls + ":" + tgtName
+                      + " prop=" + anim->propertyName();
+            }
+        }
+        if (w) {
+            ANTS_LOG(cat, "%s [%s] cls=%s name=%s parent=%s:%s rect=%dx%d%s",
+                tname, spont, cls, objName.constData(),
+                parCls, parName.constData(),
+                w->width(), w->height(), extra.constData());
+        } else {
+            ANTS_LOG(cat, "%s [%s] cls=%s name=%s parent=%s:%s%s",
+                tname, spont, cls, objName.constData(),
+                parCls, parName.constData(), extra.constData());
+        }
+    }
+}
+
+// True when the event is cursor motion inside the menu-bar item whose menu is
+// open, which eventFilter swallows.
+//
+// Dropdown-flicker kill-switch (app-level). See the construction-
+// site comment above `installEventFilter(this)` for rationale.
+// Extended 0.7.6 to also swallow HoverMove / HoverEnter /
+// HoverLeave in the same intra-action zone. Qt's style engine
+// consults WA_Hover tracking (a separate channel from
+// QMouseEvent) to update :hover pseudo-state on every cursor
+// position tick; without suppressing HoverMove here, each mouse
+// pixel over the active menubar item re-evaluated the stylesheet
+// for QMenuBar::item:hover → repainted the menubar → KWin
+// re-composited the translucent window → visible flicker on the
+// open dropdown that sits on top. User reported 2026-04-20 that
+// the 0.7.5 NoAnimStyle fix only partially addressed it (slight
+// reduction but still visible); this is the missing half.
+bool MainWindow::swallowIntraMenuMotion(QObject *watched, QEvent *event) const {
     if (event->type() == QEvent::MouseMove
         || event->type() == QEvent::HoverMove
         || event->type() == QEvent::HoverEnter
@@ -2214,6 +2161,18 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
             }
         }
     }
+    return false;
+}
+
+bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
+    // ANTS-7331 — first, so no return below can skip a dialog's Show.
+    m_shownDialogs.note(watched, event);
+
+    // The enabled() checks are one bit-test each on this hot path.
+    if (DebugLog::enabled(DebugLog::Paint) || DebugLog::enabled(DebugLog::Events))
+        traceFilteredEvent(watched, event);
+    if (swallowIntraMenuMotion(watched, event)) return true;
+
     // ANTS-1051: pseudo-modal blocking. When any QDialog is visible,
     // mouse/key/wheel events that land outside its tree get
     // suppressed — emulating the click-blocking semantics of
@@ -3394,7 +3353,7 @@ void MainWindow::showSnippetsDialog() {
     };
     loadSnippets();
     // The selected row's index into *snippets, or -1.
-    auto selectedSnippet = [table]() {
+    auto selectedSnippetIndex = [table]() {
         const int row = table->currentRow();
         const QTableWidgetItem *item = row >= 0 ? table->item(row, 0) : nullptr;
         return item ? item->data(Qt::UserRole).toInt() : -1;
@@ -3466,23 +3425,23 @@ void MainWindow::showSnippetsDialog() {
     };
 
     connect(addBtn, &QPushButton::clicked, dialog, [editSnippet]() { editSnippet(-1); });
-    connect(editBtn, &QPushButton::clicked, dialog, [editSnippet, selectedSnippet]() {
-        const int idx = selectedSnippet();
+    connect(editBtn, &QPushButton::clicked, dialog, [editSnippet, selectedSnippetIndex]() {
+        const int idx = selectedSnippetIndex();
         if (idx >= 0) editSnippet(idx);
     });
     connect(deleteBtn, &QPushButton::clicked, dialog,
-            [snippets, loadSnippets, selectedSnippet, searchEdit, this]() {
-        const int idx = selectedSnippet();
+            [snippets, loadSnippets, selectedSnippetIndex, searchEdit, this]() {
+        const int idx = selectedSnippetIndex();
         if (idx >= 0 && idx < snippets->size()) {
             snippets->removeAt(idx);
             m_config.setSnippets(*snippets);
             loadSnippets(searchEdit->text());
         }
     });
-    connect(insertBtn, &QPushButton::clicked, dialog, [this, selectedSnippet, snippets, dialog]() {
-        const int row = selectedSnippet();
-        if (row < 0 || row >= snippets->size()) return;
-        QJsonObject s = (*snippets)[row].toObject();
+    connect(insertBtn, &QPushButton::clicked, dialog, [this, selectedSnippetIndex, snippets, dialog]() {
+        const int idx = selectedSnippetIndex();
+        if (idx < 0 || idx >= snippets->size()) return;
+        QJsonObject s = (*snippets)[idx].toObject();
         QString cmd = s.value("command").toString();
 
         // Replace {{placeholders}} with user input

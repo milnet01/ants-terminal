@@ -85,7 +85,7 @@ void MainWindow::setupClaudeMcpProviders() {
             // inherits ANTS_MCP_SOCKET. The orientation prelude script
             // gates on this var being set + the socket file existing. The
             // ordering is correct because the MainWindow ctor calls
-            // setupStatusBarChrome() (which calls this) BEFORE the first
+            // setupClaudeServices() (which calls this) BEFORE the first
             // newTab() spawns a PTY.
             qputenv("ANTS_MCP_SOCKET", mcpSocket.toLocal8Bit());
         }

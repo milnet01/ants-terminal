@@ -378,7 +378,7 @@ this env var, so without this spec the prelude would never fire.
   `childEnvp[]` array, so every PTY spawned after this
   `qputenv` inherits the var without any change to
   `Pty`'s API (`src/ptyhandler.cpp`).
-- **Ordering verified:** the MainWindow ctor calls `setupStatusBarChrome()`
+- **Ordering verified:** the MainWindow ctor calls `setupClaudeServices()`
   (which in turn calls `setupClaudeMcpProviders()` → `startMcp
   Server`) **before** the first `newTab()`.
   No PTY is spawned in the gap. The qputenv right after

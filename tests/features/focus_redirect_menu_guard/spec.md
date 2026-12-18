@@ -20,27 +20,30 @@ highlight flashes on every mouse motion tick — as reported 2026-04-19.
 
 ## Invariants
 
-These guards must live in `mainwindow.cpp`'s focus-redirect lambda (and its
-deferred `QTimer::singleShot` fire path). Removing any of them re-opens
+These guards must live in `MainWindow::redirectChromeFocus` (and its
+deferred `QTimer::singleShot` fire path), which the constructor connects to
+`focusChanged`. The popup, menu-hover and visible-dialog checks are
+`dialogfocus::menuEngaged()` and `dialogfocus::visibleDialogBesides()` in
+`src/dialogfocus.h`, called at both times. Removing any of them re-opens
 the hover-flicker bug.
 
 ### INV-1 — popup guard (queue-time)
 
-The focusChanged lambda body MUST early-return when
+The redirect MUST early-return when
 `QApplication::activePopupWidget()` is non-null. A QMenu that has popped
 up is an active popup; the user is navigating it and focus must not be
 redirected mid-navigation.
 
 ### INV-2 — menu-hover guard (queue-time)
 
-The focusChanged lambda body MUST early-return when the widget under
+The redirect MUST early-return when the widget under
 `QCursor::pos()` has a `QMenu` or `QMenuBar` ancestor. The menubar itself
 is NOT a popup (it's a child widget), so `activePopupWidget()` alone does
 not cover the hover-over-menubar case.
 
 ### INV-3 — popup guard (fire-time)
 
-The `QTimer::singleShot(0, ...)` body inside the focusChanged lambda MUST
+The `QTimer::singleShot(0, ...)` body inside the redirect MUST
 also early-return on `activePopupWidget()`. A popup may have opened
 between queue and fire.
 
@@ -68,9 +71,3 @@ handshake and `activeModalWidget()` can return null for a tick during
 button swallows mouse clicks — only the `&Paste` keyboard shortcut
 works (reported 2026-04-19). The same walk already exists at fire time;
 INV-6 mirrors it at queue time.
-
-## Failure-mode hook
-
-If a future change consolidates the focusChanged logic into a helper
-function, move this spec-check accordingly — but the invariants stand:
-popup-open and mouse-over-menu must both short-circuit the redirect.

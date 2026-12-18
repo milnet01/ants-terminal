@@ -882,7 +882,7 @@ public:
     // `tests/features/doc_symbols_verb/`. This setter takes the object eagerly,
     // unlike the rcDelegate registrations, so installing it from
     // setupClaudeMcpProviders() (which runs far earlier, from
-    // setupStatusBarChrome()) silently did nothing. An absent provider is NOT a
+    // setupClaudeServices()) silently did nothing. An absent provider is NOT a
     // benign "noisier run": it drops every MCP verb name from the exclusion
     // set, and the verb whose purpose is a short unresolved list then reports
     // ~74 of them as findings on every document that names one.

@@ -140,7 +140,7 @@ static int runMain() {
     // setters became `registerToolProvider("<name>", …)` calls.
     // ANTS-3688 — anchor on the DEFINITION, not the first mention. This used to
     // be find("setupClaudeMcpProviders()"), which returns whichever occurrence
-    // comes first in the file: the CALL site (from setupStatusBarChrome) rather
+    // comes first in the file: the CALL site (from setupClaudeServices) rather
     // than the definition, and — as ANTS-3688 discovered the hard way — a mere
     // code COMMENT naming the function, 3000 lines earlier, silently moved the
     // 80 KiB window off the body entirely and reddened three unrelated rows.

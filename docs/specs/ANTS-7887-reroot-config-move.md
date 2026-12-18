@@ -73,7 +73,7 @@ with the old one (§ 2.4), writes one request file to the
 ### 2.2 The terminal applies it
 
 `MainWindow::applyConfigMoves()` runs at startup **after** the
-startup `foldDeadPeers()` call (in `setupStatusBarChrome()`, which the
+startup `foldDeadPeers()` call (in `setupClaudeServices()`, which the
 constructor runs), so a helper that exited before the
 start folds under `from` first and then moves, and on every
 `directoryChanged` of a watcher on the config-move directory, created as `m_peerUsageWatcher` is:
@@ -190,7 +190,7 @@ equals applying it once (§ 2.3).
   and returns no request. *Breaks
   when:* any § 2.4 check is missing.
 - **INV-8** — Moves apply after the startup peer fold, and the live counter
-  follows. *Test:* source scrape of `MainWindow::setupStatusBarChrome()`, where
+  follows. *Test:* source scrape of `MainWindow::setupClaudeServices()`, where
   the constructor's startup fold runs: the `applyConfigMoves()` call follows
   the startup `foldDeadPeers()` call, not only the watcher's; and a
   `ClaudeIntegration` with 100 bytes under `from` holds them under `to`

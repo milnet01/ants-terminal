@@ -141,7 +141,7 @@ TEST(DocSymbolsVerb, ResolutionReachesTheWireAsDistinctStates) {
 // exists, and from the constructor rather than from setupClaudeMcpProviders().
 //
 // This is a regression row for a silent-ordering bug, not a style preference.
-// setupClaudeMcpProviders() is called from setupStatusBarChrome() early in the
+// setupClaudeMcpProviders() is called from setupClaudeServices() early in the
 // constructor, long before `m_remoteControl = new RemoteControl(...)`. The
 // install used to sit there behind `if (m_remoteControl)`, so the guard was
 // false, the provider was never installed, and DocSymbols::Options::excludedNames
@@ -177,5 +177,5 @@ TEST(DocSymbolsVerb, Inv8VocabularyProviderInstalledAfterRemoteControlExists) {
     ASSERT_GE(setupDef, 0);
     EXPECT_LT(install, setupDef)
         << "the provider is installed from setupClaudeMcpProviders(), which runs "
-           "from setupStatusBarChrome() before m_remoteControl is allocated";
+           "from setupClaudeServices() before m_remoteControl is allocated";
 }

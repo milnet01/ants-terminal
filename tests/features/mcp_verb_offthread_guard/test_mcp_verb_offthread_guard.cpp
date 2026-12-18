@@ -250,14 +250,14 @@ TEST(McpVerbOffthreadGuard, Main) {
     // checked below, is the backstop if those deletes ever go.
     // rcDelegate calls m_remoteControl from the worker.
     {
-        const size_t chrome = mw.find("    setupStatusBarChrome();");
+        const size_t chrome = mw.find("    setupClaudeServices();");
         const size_t rc = mw.find("m_remoteControl = new RemoteControl(");
         expect(mw.find("m_claudeIntegration = new ClaudeIntegration(this)") !=
                        std::string::npos &&
-                   bodyAfter(mw, "void MainWindow::setupStatusBarChrome() {")
+                   bodyAfter(mw, "void MainWindow::setupClaudeServices() {")
                            .find("m_claudeIntegration = new ClaudeIntegration(") !=
                        std::string::npos,
-               "INV-7/ClaudeIntegration-created-in-status-bar-chrome");
+               "INV-7/ClaudeIntegration-created-in-claude-services");
         expect(chrome != std::string::npos && rc != std::string::npos && chrome < rc,
                "INV-7/ClaudeIntegration-is-the-earlier-child-than-RemoteControl");
         // ANTS-6636 — m_rootProvider, which the worker's verbs read through

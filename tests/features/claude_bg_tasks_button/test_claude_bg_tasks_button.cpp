@@ -179,7 +179,7 @@ TEST(ClaudeBgTasksButton, Main) {
     // contract survives byte-for-byte). The clicked → bgTasksClicked
     // hop lives in claudestatuswidgets.cpp's ctor; the
     // bgTasksClicked → showBgTasksDialog hop lives in mainwindow.cpp's
-    // setupStatusBarChrome.
+    // setupClaudeServices.
     std::regex btnRelayInController(
         R"(connect\s*\(\s*m_bgTasksBtn[^;]*ClaudeStatusBarController::bgTasksClicked\s*\))");
     if (!std::regex_search(csw, btnRelayInController)) {

@@ -631,14 +631,21 @@ private:
     // `dir`, with --chrome when that project opts in (claude_chrome in its
     // .ants/project.json, read at each launch). `args` follows, unquoted.
     static QString claudeLaunch(const QString &dir, const QString &args = {});
-    // Creates the Claude Code services (ClaudeIntegration, ClaudeTabTracker,
-    // the peer-usage watcher, the MCP providers via setupClaudeMcpProviders),
-    // then the status bar's right-hand items. Must run before the first
-    // newTab().
+    // ANTS-7409 — creates the Claude Code services (ClaudeIntegration,
+    // ClaudeTabTracker, the Claude status-bar controller, the peer-usage
+    // watcher, the MCP providers via setupClaudeMcpProviders). Must run
+    // before the first newTab().
+    void setupClaudeServices();
+    // The status bar's right-hand items. Runs after setupClaudeServices().
     void setupStatusBarChrome();
     // ANTS-6184 — the status bar's left-hand widgets and the 2 s timer that
-    // refreshes the whole bar. Needs setupStatusBarChrome() run first.
+    // refreshes the whole bar. Needs setupClaudeServices() and
+    // setupStatusBarChrome() run first.
     void setupStatusWidgets();
+    // ANTS-7409 — moves focus that lands on chrome back to the terminal.
+    void redirectChromeFocus(QWidget *now);
+    // ANTS-7409 — true for cursor motion inside the open menu-bar item.
+    bool swallowIntraMenuMotion(QObject *watched, QEvent *event) const;
     // ANTS-6184 — load the Lua plugins and wire their signals; a no-op in a
     // build without ANTS_LUA_PLUGINS. Needs the command palette to exist.
     void setupPlugins();

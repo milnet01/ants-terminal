@@ -362,10 +362,10 @@ TEST(RerootConfigMove, StaleTempFilesAreCleared) {
 }
 
 // INV-8 — moves apply after the startup peer fold, which the constructor runs
-// through setupStatusBarChrome().
+// through setupClaudeServices().
 TEST(RerootConfigMove, Inv8MovesApplyAfterTheStartupPeerFold) {
     const std::string src = ants_test::slurpFile(std::string(ANTS_SRC_DIR) + "/mainwindow.cpp");
-    const auto start = src.find("void MainWindow::setupStatusBarChrome() {");
+    const auto start = src.find("void MainWindow::setupClaudeServices() {");
     ASSERT_NE(start, std::string::npos);
     const auto end = src.find("\n}\n", start);
     ASSERT_NE(end, std::string::npos);
