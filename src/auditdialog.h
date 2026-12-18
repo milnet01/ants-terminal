@@ -590,18 +590,13 @@ private:
     // of pattern-match false positives — e.g. "new" inside "// allocate with
     // new" used to flag every audit.
     void dropFindingsInCommentsOrStrings(CheckResult &r, const AuditCheck &check) const;
-    // Classify the 1-based line of a file as code / comment-only / string-
-    // literal-only. Returns true if the line is safe to keep (code or
-    // unknown file), false if it's confined to comments/strings.
-    static bool lineIsCode(const QString &absPath, int line);
-
     // Resolve a possibly-relative path reported in a Finding (or captured
     // from scanner output) against the current project root, and reject
     // any result that escapes the project via symlink traversal or
     // `../` components. Returns the canonical absolute path on success,
     // empty QString on failure (non-existent file, resolution error,
     // or escape). Callers treat the empty return as "skip this path" —
-    // both lineIsCode() and readSnippet() are already empty-safe.
+    // readSnippet() is already empty-safe.
     //
     // Closes the Tier 1 /indie-review finding: user-supplied audit
     // rules can produce findings whose `file` field is e.g.

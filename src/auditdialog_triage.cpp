@@ -159,9 +159,8 @@ void AuditDialog::requestAiTriage(const QString &dedupKey) {
     Config &cfg = liveConfig();   // ANTS-6386
     const QString endpoint = cfg.aiEndpoint();
     const QString apiKey   = cfg.aiApiKey();
-    const QString model    = cfg.aiModel().isEmpty() ? QStringLiteral("gpt-4o-mini")
-                                                     : cfg.aiModel();
-    if (!cfg.aiEnabled() || endpoint.isEmpty()) {
+    const QString model    = aiModelOrDefault(cfg);
+    if (!aiConfigured(cfg)) {
         if (m_statusLabel)
             m_statusLabel->setFullText("AI triage: configure AI in Settings first");
         return;
@@ -218,12 +217,10 @@ void AuditDialog::requestAiTriage(const QString &dedupKey) {
     const QString plaintextWarning =
         LlmClient::plaintextPromptWarning(endpointUrl.toString(), apiKey);
     if (!plaintextWarning.isEmpty()
-        && QMessageBox::question(this, "AI triage",
-               QString("Send this finding to %1 for triage?\n\n")
-                       .arg(aiConfirmTarget(cfg))
-                   + plaintextWarning,
-               QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes)
-               != QMessageBox::Yes)
+        && !confirmAiSend(this, "AI triage",
+                          QString("Send this finding to %1 for triage?")
+                              .arg(aiConfirmTarget(cfg)),
+                          plaintextWarning))
         return;
     QNetworkReply *reply =
         postTriageRequest(endpointUrl, apiKey, body, /*timeoutMs=*/30000);
@@ -339,18 +336,16 @@ void AuditDialog::onBatchTriageClicked() {
     // ANTS-5010 — a keyless plain-http endpoint gets the findings unencrypted.
     const QString plaintextWarning =
         LlmClient::plaintextPromptWarning(cfg.aiEndpoint(), cfg.aiApiKey());
-    const auto reply = QMessageBox::question(this, "Batch AI triage",
-        QString("Send %1 finding%2 to %3 for triage?\n\n"
-                "Each finding sends its rule, file:line, snippet, and git-"
-                "blame context. Nothing else. Already-triaged findings are "
-                "excluded.")
-            .arg(keys.size())
-            .arg(keys.size() == 1 ? "" : "s")
-            .arg(aiConfirmTarget(cfg))
-            + (plaintextWarning.isEmpty()
-                   ? QString() : QStringLiteral("\n\n") + plaintextWarning),
-        QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-    if (reply != QMessageBox::Yes) return;
+    if (!confirmAiSend(this, "Batch AI triage",
+            QString("Send %1 finding%2 to %3 for triage?\n\n"
+                    "Each finding sends its rule, file:line, snippet, and git-"
+                    "blame context. Nothing else. Already-triaged findings are "
+                    "excluded.")
+                .arg(keys.size())
+                .arg(keys.size() == 1 ? "" : "s")
+                .arg(aiConfirmTarget(cfg)),
+            plaintextWarning))
+        return;
 
     // Slice into ≤20-key batches and queue them. Each batch is its own
     // network request with its own error lifecycle — one failing batch
@@ -409,11 +404,10 @@ void AuditDialog::requestAiTriageBatch(const QStringList &dedupKeys) {
     Config &cfg = liveConfig();   // ANTS-6386
     const QString endpoint = cfg.aiEndpoint();
     const QString apiKey   = cfg.aiApiKey();
-    const QString model    = cfg.aiModel().isEmpty() ? QStringLiteral("gpt-4o-mini")
-                                                     : cfg.aiModel();
+    const QString model    = aiModelOrDefault(cfg);
     // ANTS-6621 — AI turned off while batches were queued: say so, as the
     // single-finding path does, rather than leave "dispatched…" standing.
-    if (!cfg.aiEnabled() || endpoint.isEmpty()) {
+    if (!aiConfigured(cfg)) {
         if (m_statusLabel)
             m_statusLabel->setFullText("AI triage: configure AI in Settings first");
         return;

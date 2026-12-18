@@ -3642,6 +3642,8 @@ if(ANTS_TESTS)
                 # ANTS-5010 — plaintext-prompt warning: AiDialog chat surface
                 # (INV-1) + AuditDialog triage call-site source-grep (INV-2).
                 tests/features/plaintext_prompt_warning/test_plaintext_prompt_warning.cpp
+                # ANTS-7412 — one copy of each audit-dialog shared step.
+                tests/features/auditdialog_shared_helpers/test_auditdialog_shared_helpers.cpp
                 # ANTS-7300 — the AI Assistant dialog's setup hint.
                 tests/features/ai_setup_hint/test_ai_setup_hint.cpp
                 # ANTS-1453 per-tool MCP selection_hint descriptor field.
@@ -3879,6 +3881,9 @@ if(ANTS_TESTS)
     # set_property(APPEND) rather than set_source_files_properties(PROPERTIES):
     # that signature takes name/value PAIRS, so a source needing two defines
     # fails to configure outright.
+    set_property(SOURCE tests/features/auditdialog_shared_helpers/test_auditdialog_shared_helpers.cpp
+        APPEND PROPERTY COMPILE_DEFINITIONS
+        SRC_AUDITDIALOG_H_PATH="${CMAKE_SOURCE_DIR}/src/auditdialog.h")
     set_property(SOURCE tests/features/ci_cache_prune/test_ci_cache_prune.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_CI_PRUNE_SCRIPT_PATH="${CMAKE_SOURCE_DIR}/tools/ci-prune-caches.sh")

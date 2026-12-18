@@ -33,7 +33,8 @@ sidecar present but not valid, for a file over
 
 ## Rationale
 
-The ANTS-5085 performance pass found both. `lineIsCode` already caps its read;
+The ANTS-5085 performance pass found both. The comment/string filter already
+caps its read;
 `applyFilter` did not. The ledger cache was commented single-threaded, but
 since ANTS-2132 verbs run on the MCP worker.
 

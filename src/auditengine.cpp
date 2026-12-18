@@ -565,7 +565,7 @@ const QStringList &contextFileLines(QHash<QString, QStringList> &cache,
     QStringList lines;
     const QString abs = resolveProjectPath(relPath, projectPath);
     // ANTS-5085 — the 4 MiB cap the dialog's AuditLineCache uses
-    // (lineIsCode caps at 2 MiB); a context window needs a source file,
+    // (the comment/string filter caps at 2 MiB); a context window needs a source file,
     // not a generated blob.
     constexpr qint64 kMaxContextFileBytes = 4LL * 1024 * 1024;
     // ANTS-6463 — a path in the tool's output that leads out of the

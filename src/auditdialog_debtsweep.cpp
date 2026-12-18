@@ -393,14 +393,12 @@ void AuditDialog::onDebtTriageClicked() {
     // ANTS-5010 — a keyless plain-http endpoint gets the findings unencrypted.
     const QString plaintextWarning =
         LlmClient::plaintextPromptWarning(cfg.aiEndpoint(), cfg.aiApiKey());
-    const auto reply = QMessageBox::question(this, "Triage with AI",
-        QString("Send %1 non-mechanical finding%2 to %3 for triage?")
-            .arg(llmCount).arg(llmCount == 1 ? "" : "s")
-            .arg(aiConfirmTarget(cfg))
-            + (plaintextWarning.isEmpty()
-                   ? QString() : QStringLiteral("\n\n") + plaintextWarning),
-        QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-    if (reply != QMessageBox::Yes) return;
+    if (!confirmAiSend(this, "Triage with AI",
+            QString("Send %1 non-mechanical finding%2 to %3 for triage?")
+                .arg(llmCount).arg(llmCount == 1 ? "" : "s")
+                .arg(aiConfirmTarget(cfg)),
+            plaintextWarning))
+        return;
 
     if (!m_debtLlm) {
         m_debtLlm = new LlmClient(this);

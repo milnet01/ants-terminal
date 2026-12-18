@@ -61,8 +61,9 @@ QStringList semgrepRulePacks(const QStringList &frameworks);
 // (ANTS-1270): C-style (`//`, `/* */`, `"`, `'`, C++ raw strings) by
 // default; `#` line comments + Python triple-quotes for `.py`/`.sh`/`.yaml`/
 // …; Lua `--`, `--[[ ]]`, `[[ ]]` for `.lua`. Pure — no file IO; the GUI
-// `AuditDialog::lineIsCode()` reads + 2 MB-caps the file and delegates here
-// so test_audit can exercise the lexer without linking the QDialog TU.
+// `AuditDialog::dropFindingsInCommentsOrStrings()` reads + 2 MB-caps each file
+// and asks CodeLines::hasCode, so test_audit can exercise the lexer without
+// linking the QDialog TU.
 // `line <= 0` returns true (safe default: treat as code, preserve findings).
 bool lineHasCode(const QString &source, const QString &path, int line);
 

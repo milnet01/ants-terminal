@@ -9,6 +9,8 @@
 
 #include <QString>
 
+class QWidget;
+
 class Config;
 
 namespace auditdialogdetail {
@@ -28,7 +30,14 @@ QString trimmedHeading(const QString &heading);
 // AI triage, defined in auditdialog.cpp. aiConfigured: AI is on and has an
 // endpoint. aiConfirmTarget: what a send-confirmation names as the
 // destination — the endpoint's host, else the endpoint itself.
+// aiModelOrDefault: the model a triage request names, gpt-4o-mini when
+// Settings leaves it empty.
 bool aiConfigured(const Config &cfg);
 QString aiConfirmTarget(const Config &cfg);
+QString aiModelOrDefault(const Config &cfg);
+// ANTS-5010 — asks before findings go to the AI endpoint: `question`, then
+// `plaintextWarning` when there is one. True when the user says yes.
+bool confirmAiSend(QWidget *parent, const QString &title, const QString &question,
+                   const QString &plaintextWarning);
 
 }  // namespace auditdialogdetail

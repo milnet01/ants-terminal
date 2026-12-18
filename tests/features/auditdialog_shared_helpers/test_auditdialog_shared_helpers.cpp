@@ -1,0 +1,57 @@
+// ANTS-7412 — the audit dialog keeps one copy of each shared step.
+// Contract: spec.md beside this file.
+
+#include <gtest/gtest.h>
+#include "../../_support/srcgrep.h"
+
+#include <string>
+
+#ifndef SRC_AUDITDIALOG_H_PATH
+#error "SRC_AUDITDIALOG_H_PATH compile definition required"
+#endif
+
+namespace {
+
+const std::string &src() {
+    static const std::string s = ants_test::stripComments(ants_test::slurpAuditDialog());
+    return s;
+}
+
+std::string body(const char *signature) {
+    return ants_test::slurpFunctionBody(src(), signature);
+}
+
+bool has(const std::string &hay, const char *needle) {
+    return hay.find(needle) != std::string::npos;
+}
+
+}  // namespace
+
+// INV-1
+TEST(AuditdialogSharedHelpers, NoDeadClassifier) {
+    EXPECT_FALSE(has(src(), "lineIsCode"));
+    EXPECT_FALSE(has(ants_test::slurpFile(SRC_AUDITDIALOG_H_PATH), "lineIsCode"));
+}
+
+// INV-2
+TEST(AuditdialogSharedHelpers, OneAiGateAndDefaultModel) {
+    EXPECT_EQ(ants_test::countOccurrences(src(), "cfg.aiEnabled()"), 1u)
+        << "an AI on/off test is written out again beside aiConfigured";
+    EXPECT_EQ(ants_test::countOccurrences(src(), "\"gpt-4o-mini\""), 1u);
+    const std::string one = body("void AuditDialog::requestAiTriage(");
+    ASSERT_FALSE(one.empty());
+    EXPECT_TRUE(has(one, "aiConfigured(cfg)"));
+    EXPECT_TRUE(has(one, "aiModelOrDefault(cfg)"));
+}
+
+// INV-3
+TEST(AuditdialogSharedHelpers, OneSendConfirmation) {
+    for (const char *sig : {"void AuditDialog::requestAiTriage(",
+                            "void AuditDialog::onBatchTriageClicked(",
+                            "void AuditDialog::onDebtTriageClicked("}) {
+        const std::string b = body(sig);
+        ASSERT_FALSE(b.empty()) << sig;
+        EXPECT_TRUE(has(b, "confirmAiSend(this,")) << sig;
+        EXPECT_FALSE(has(b, "QMessageBox::question(")) << sig << " asks by itself";
+    }
+}

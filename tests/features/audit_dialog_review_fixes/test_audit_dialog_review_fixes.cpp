@@ -179,7 +179,7 @@ TEST(AuditDialogReviewFixes, BatchTriageTakesOnlyItsOwnKeysAndSaysWhenOff) {
     EXPECT_FALSE(body.contains(QStringLiteral("if (key.isEmpty()) continue;")));
 
     const QString off = between(body,
-        QStringLiteral("if (!cfg.aiEnabled() || endpoint.isEmpty())"),
+        QStringLiteral("if (!aiConfigured(cfg))"),
         QStringLiteral("return;"));
     ASSERT_FALSE(off.isEmpty()) << "the AI-off check not found";
     EXPECT_TRUE(off.contains(QStringLiteral("setFullText(")))

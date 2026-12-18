@@ -11,8 +11,8 @@ feature tests link only `ants_audit_lib` + `ants_core_lib` — so the lexer
 had no direct regression test and could silently regress.
 
 ANTS-2210 moves the pure lexer to `AuditHygiene::lineHasCode(source, path,
-line)` in `ants_audit_lib` (the GUI `lineIsCode` reads + 2 MB-caps the file
-and forwards `source` here). This test locks the behaviour to that pure
+line)` in `ants_audit_lib` (the GUI's `dropFindingsInCommentsOrStrings` reads
+and 2 MB-caps each file and lexes it through the same lexer). This test locks the behaviour to that pure
 surface.
 
 ## Contract — `AuditHygiene::lineHasCode(source, path, line)`

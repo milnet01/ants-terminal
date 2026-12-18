@@ -480,27 +480,12 @@ void AuditDialog::addToolCheck(const QString &id, const QString &name,
 // ---------------------------------------------------------------------------
 // Comment/string-aware line classification — the single biggest false-
 // positive source for grep-style pattern checks. The lexer is
-// AuditHygiene::lineHasCode; lineIsCode below reads the file for it.
+// AuditHygiene::lineHasCode; dropFindingsInCommentsOrStrings below reads the
+// files for it.
 // ---------------------------------------------------------------------------
 
 QString AuditDialog::resolveProjectPath(const QString &maybeRelative) const {
     return AuditEngine::resolveUnderCanonicalRoot(maybeRelative, m_canonicalProjectPath);
-}
-
-bool AuditDialog::lineIsCode(const QString &absPath, int line) {
-    if (line <= 0 || absPath.isEmpty()) return true;
-    QFile f(absPath);
-    if (!f.open(QIODevice::ReadOnly)) return true;
-    // Scanning arbitrary files on audit is I/O-heavy. Cap to 2 MB so a
-    // runaway check doesn't stall the dialog; larger files fall through
-    // as "code" (the safe default that preserves findings).
-    if (f.size() > 2LL * 1024 * 1024) return true;
-    const QByteArray all = f.readAll();
-    f.close();
-    // ANTS-2210 — the per-language comment/string lexer (ANTS-1270 / ANTS-1759)
-    // lives in AuditHygiene (ants_audit_lib) so test_audit can drive it without
-    // linking this QDialog TU. This method is now just the file-I/O front door.
-    return AuditHygiene::lineHasCode(QString::fromUtf8(all), absPath, line);
 }
 
 void AuditDialog::dropFindingsInCommentsOrStrings(CheckResult &r,
@@ -512,7 +497,8 @@ void AuditDialog::dropFindingsInCommentsOrStrings(CheckResult &r,
     // grep check with hundreds of hits in one file re-read and re-decoded it
     // per hit. Only the current file is held, since findings arrive grouped
     // by file and holding every file read let memory grow with the hit count.
-    // Same 2 MB cap and "treat as code" fallback as lineIsCode().
+    // Scanning arbitrary files on audit is I/O-heavy, so a file over 2 MB is
+    // not read and its findings are kept, as code (the safe default).
     // ANTS-7336 — and lexes it once while its findings come in line order:
     // CodeLines resumes where the last one left it.
     QString curPath;
@@ -3255,6 +3241,19 @@ bool aiConfigured(const Config &cfg) {
 QString aiConfirmTarget(const Config &cfg) {
     const QString host = QUrl(cfg.aiEndpoint()).host();
     return host.isEmpty() ? cfg.aiEndpoint() : host;
+}
+
+QString aiModelOrDefault(const Config &cfg) {
+    return cfg.aiModel().isEmpty() ? QStringLiteral("gpt-4o-mini") : cfg.aiModel();
+}
+
+bool confirmAiSend(QWidget *parent, const QString &title, const QString &question,
+                   const QString &plaintextWarning) {
+    const QString text = plaintextWarning.isEmpty()
+        ? question : question + QStringLiteral("\n\n") + plaintextWarning;
+    return QMessageBox::question(parent, title, text,
+                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes)
+        == QMessageBox::Yes;
 }
 
 QString severityLabel(Severity s) {
