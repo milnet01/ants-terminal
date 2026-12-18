@@ -82229,9 +82229,19 @@ in each bullet, not just the reporter's symptom.
   e96cb5c8b) and ClaudeSessionFreshness.LookupGateWaitsForAFolderChange
   (coarse change-time clock; 0f06e9097). Each OBS round costs ~45 min.
   Want: a ci-parity leg that builds the test bundles with the openSUSE
-  %optflags and LTO, at least before a release. Also owed, the user's
-  call: report the GCC 16 miscompile upstream with a reduced case
-  (nothing leaves the machine without the user).
+  %optflags and LTO, at least before a release.
+  Upstream: this is GCC PR ipa/128092 (https://gcc.gnu.org/bugzilla/show_bug.cgi?id=128092),
+  already reported and fixed on GCC master as r17-7401 (2026-12-09); not in a
+  16.x release yet, so gcc16 16.2.1 20261106 still miscompiles. Checked
+  2026-12-18: the -fdump-ipa-cp-details signature matches (PASS THROUGH op
+  max_expr 1; caller bits mask 0xf..f00000003, callee gets constant 1), and
+  -fno-ipa-bit-cp avoids it. Filing a new report would be a duplicate.
+  Reduced case (wrong r=1 at gcc -O2; expected 0):
+    static __attribute__((noinline)) int g(int n, int k) { return n >= k; }
+    static __attribute__((noinline)) int f(int k, int n) { if (k < 1) k = 1; return g(n, k); }
+    callers f(1, 1) and f(2, 1). In the app it needs -flto, because only LTO
+    sees every caller of corroboratedFindings. Keep [[gnu::noipa]] until the
+    distros ship a GCC with the fix.
   **Layman:** Two tests broke only in the distro package builds, and that was found at release time instead of before the push.
   Kind: fix.
   Source: 0.7.117 release, OBS staging failure 2026-12-17.

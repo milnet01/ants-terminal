@@ -1178,8 +1178,9 @@ using CitationKey = QPair<QString, int>;   // (file, line); line -1 = bare file
 // the second; corroboratedFindings relies on that to report no group twice.
 // noipa: GCC 16 with -flto (Tumbleweed and Fedora package builds) passed this
 // function minLanes 1 where the caller passed 2, so a single lane read as a
-// near miss (IndieReviewNearMiss.Inv4). Barring interprocedural optimisation
-// of this one function stops it; other compilers ignore the attribute.
+// near miss (IndieReviewNearMiss.Inv4): GCC PR ipa/128092, fixed for GCC 17.
+// Barring interprocedural optimisation of this one function stops it; other
+// compilers ignore the attribute.
 #if defined(__GNUC__) && !defined(__clang__)
 [[gnu::noipa]]
 #endif
