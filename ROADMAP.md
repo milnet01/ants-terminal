@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7981 -->
+<!-- ants-roadmap-id-high-water: ANTS=7982 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -111122,6 +111122,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   105/105 before and after.
   Kind: refactor.
   Source: in-session-2026-12-09.
+
+- 📋 [ANTS-7982] **Drop the rust and go framework labels no semgrep rule pack reads.**
+  AuditHygiene::detectProjectFrameworks returns "rust" and "go", but semgrepRulePacks reads only flask, django, react and vue, and nothing else calls detectProjectFrameworks. Found while removing the unused "qt6" label (ANTS-7414 F120). Fix: delete both labels and their header comment lines, or give them a rule pack.
+  **Layman:** The audit names two project types it never uses. Removing them, or using them, keeps the code honest about what it checks.
+  Kind: refactor.
+  Source: ANTS-7414.
 
 ### Comments and documents (2026-12-03 review)
 

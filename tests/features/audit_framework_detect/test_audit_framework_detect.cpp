@@ -41,13 +41,14 @@ TEST(AuditFrameworkDetect, Inv4ReactFromPackageJson) {
     EXPECT_TRUE(fws.contains("react"));
 }
 
-TEST(AuditFrameworkDetect, Inv4Qt6FromCMakeLists) {
+// ANTS-7414 — Qt is AuditEngine::projectUsesQt's to detect; no rule pack
+// reads a "qt6" framework label.
+TEST(AuditFrameworkDetect, Inv4QtIsNotAFramework) {
     QTemporaryDir tmp;
     ASSERT_TRUE(tmp.isValid());
     writeFile(tmp.path(), "CMakeLists.txt",
               "cmake_minimum_required(VERSION 3.20)\nfind_package(Qt6 REQUIRED)\n");
-    const auto fws = AuditHygiene::detectProjectFrameworks(tmp.path());
-    EXPECT_TRUE(fws.contains("qt6"));
+    EXPECT_TRUE(AuditHygiene::detectProjectFrameworks(tmp.path()).isEmpty());
 }
 
 TEST(AuditFrameworkDetect, DjangoFromManagePy) {

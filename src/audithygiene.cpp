@@ -145,7 +145,6 @@ QStringList detectProjectFrameworks(const QString &projectPath) {
     const QString reqs       = slurpIfExists(root.filePath("requirements.txt"));
     const QString pyproj     = slurpIfExists(root.filePath("pyproject.toml"));
     const QString pkgJson    = slurpIfExists(root.filePath("package.json"));
-    const QString cmakeLists = slurpIfExists(root.filePath("CMakeLists.txt"));
     const QString cargoToml  = slurpIfExists(root.filePath("Cargo.toml"));
     const QString goMod      = slurpIfExists(root.filePath("go.mod"));
     const bool hasManagePy   = fileExists(root.filePath("manage.py"));
@@ -179,12 +178,6 @@ QStringList detectProjectFrameworks(const QString &projectPath) {
         if (reVue.match(pkgJson).hasMatch()) {
             out << QStringLiteral("vue");
         }
-    }
-
-    if (!cmakeLists.isEmpty()
-        && (cmakeLists.contains(QStringLiteral("Qt6::"))
-            || cmakeLists.contains(QStringLiteral("find_package(Qt6")))) {
-        out << QStringLiteral("qt6");
     }
 
     if (!cargoToml.isEmpty()) out << QStringLiteral("rust");
