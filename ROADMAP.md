@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7973 -->
+<!-- ants-roadmap-id-high-water: ANTS=7976 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -68140,6 +68140,54 @@ the next run.
   Kind: implement.
 
 ---
+
+- 📋 [ANTS-7974] **The Project Audit dialog detects TypeScript and offers only the checks that fit the project.**
+  On Hearth (TypeScript + TSX) the dialog showed "Detected: Git,
+  JavaScript" and offered CMake and Ants-only checks, switched on.
+  - detectProject() (src/auditdialog.cpp) never reads tsconfig.json,
+    .ts or .tsx, and sweeps only the root and src/ (200 files each).
+  - kGrepIncludeSource has no .tsx, .jsx, .mjs or .cjs.
+  - The General group is ungated: missing_build_flags and
+    cmake_no_version_floor need a CMakeLists.txt; audit_fixture_coverage,
+    spec_code_drift, contract_doc_drift_standards/specs and
+    changelog_test_coverage need this repo's own layout. Offer each only
+    where its input exists.
+  Agree the language-to-checks mapping with Hearth's session first, so
+  both dialogs behave the same.
+  How to prove: a feature test runs detection on a TS fixture and on a
+  C++ fixture, and checks the offered list for each.
+  **Layman:** The audit window will recognise TypeScript projects and stop offering checks that cannot apply to them, such as C++ build-flag checks.
+  Kind: fix.
+  Source: peer-hearth-2026-12-18.
+  Lanes: auditdialog.
+  Evidence: /home/ants/Pictures/Screenshots/Screenshot_20261218_084731.png
+
+- 📋 [ANTS-7975] **The eslint, ast-grep and osv-scanner audit checks skip the same vendored folders as every other check.**
+  excludedDirNames() (src/auditengine.cpp) reaches find, grep, trivy,
+  cppcheck, semgrep, bandit, trufflehog and checkov, but the eslint,
+  ast-grep and osv-scanner command lines (src/auditdialog_catalogue.cpp)
+  pass no exclude, so node_modules or vendor/ can be scanned.
+  How to prove: a scrape or fixture test that each of the three commands
+  carries the skip list.
+  **Layman:** Three of the audit checks can still look inside third-party code; they will skip it like the rest.
+  Kind: fix.
+  Source: peer-hearth-2026-12-18.
+  Lanes: auditdialog.
+
+- 💭 [ANTS-7976] **Audit dismissals tied to the flagged code, tool timeouts that scale with project size, and per-check "not run because" reasons.**
+  Ideas from Hearth's audit (HRTH-0287 and its dialog), for the owner
+  to pick:
+  - Key a dismissal on the flagged line plus one line either side, so it
+    lapses when that code changes. Today .audit_suppress keys on the line
+    number (lapses on any edit above) and learned-fp.jsonl on the message
+    with no context.
+  - Scale per-tool timeouts (cppcheck 60 s, semgrep 90 s) with project
+    size instead of fixed values.
+  - Say why each check did not run, not only grey out a missing tool.
+  **Layman:** Three ideas borrowed from Hearth to make audit results steadier and easier to understand; waiting for your choice.
+  Kind: enhancement.
+  Source: peer-hearth-2026-12-18.
+  Lanes: auditdialog.
 
 ## hardening pass — shipped 2026-04-15 (0.7.7 wave)
 
