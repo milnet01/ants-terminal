@@ -114,9 +114,10 @@ TEST(AuditPerToolTimeout, Main) {
 
     // INV-4 — ANTS-6197: each known-slow tool sets a cap above 30000 on the
     // line after its registration, and no loop overrides caps by id.
-    // ANTS-1677 — bounded to populateChecks()' body.
-    const std::string checks =
-        ants_test::slurpFunctionBody(dialogCpp, "void AuditDialog::populateChecks(");
+    // ANTS-1677 — bounded to the catalogue: populateChecks() and, since
+    // ANTS-7413, the family functions after it, up to the pragma closing them.
+    const std::string checks = ants_test::regionBetween(
+        dialogCpp, "void AuditDialog::populateChecks(", "pragma GCC diagnostic pop");
     if (checks.empty())
         fail("precondition: populateChecks body not located in the AuditDialog sources.");
     static const char *slowTools[] = {

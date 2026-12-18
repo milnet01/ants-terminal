@@ -659,10 +659,10 @@ bool AuditDialog::inlineSuppressed(const Finding &f) const {
 }
 
 // ---------------------------------------------------------------------------
-// Generated-file detection & glob handling
+// Generated-file and audit-artifact detection & glob handling
 // ---------------------------------------------------------------------------
 
-bool AuditDialog::isGeneratedFile(const QString &path) {
+bool AuditDialog::isGeneratedOrAuditArtifact(const QString &path) {
     if (path.isEmpty()) return false;
     const QString base = QFileInfo(path).fileName();
 
@@ -705,8 +705,7 @@ bool AuditDialog::isGeneratedFile(const QString &path) {
     // the negative case for the same suite and contain no real source
     // code we'd want audited. Scoped to path segments so a project
     // named "audit_fixtures" wouldn't false-match.
-    if (path.contains("/audit_fixtures/") ||
-        path.contains("/tests/audit_fixtures/")) return true;
+    if (path.contains("/audit_fixtures/")) return true;
 
     return false;
 }
@@ -722,7 +721,7 @@ bool AuditDialog::applyPathRules(Finding &f) const {
     if (f.file.isEmpty()) return true;
 
     // Generated-file skip is absolute — happens before user overrides.
-    if (isGeneratedFile(f.file)) return false;
+    if (isGeneratedOrAuditArtifact(f.file)) return false;
 
     // ANTS-1271 — path-rule globs are project-relative (globToRegex of e.g.
     // "tests/audit_fixtures/**" → "^tests/audit_fixtures/.*$"). Scanners that

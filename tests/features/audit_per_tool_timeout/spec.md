@@ -65,7 +65,7 @@ verbatim; the warning construction must reference a numeric variable
 or computed value.
 
 **INV-4 — each known-slow tool sets a > 30 s cap at its registration
-(ANTS-6197).** Source-grep over `populateChecks`: `cppcheck`,
+(ANTS-6197).** Source-grep over the catalogue (`populateChecks` and the family functions it calls): `cppcheck`,
 `cppcheck_unused`, `clang_tidy`, `clazy`, `semgrep`, `osv_scanner`,
 `trufflehog` and `compiler_warnings` each follow their `m_checks.append`
 block with `m_checks.last().timeoutMs = <value>;`, the value above 30000.

@@ -54,7 +54,7 @@ QStringList walkTree(const QString &rootCanonical, const QString &dir, const Kee
 // of the 19 hand-written GLSL sources beside them.
 //
 // The one file-name list (ANTS-4120): find_sources, the review engine and
-// AuditDialog::isGeneratedFile call it. AuditDialog adds audit-artifact
+// AuditDialog::isGeneratedOrAuditArtifact call it. AuditDialog adds audit-artifact
 // rules (`.audit_cache/`, `audit_fixtures/`) on top, which mean nothing for
 // a review partition, so they stay there.
 bool isGeneratedSource(const QString &fileName) {

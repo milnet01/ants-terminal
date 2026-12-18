@@ -109705,7 +109705,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7413] **Split populateChecks into data and name the generated-code filter in the audit dialog.**
+- ✅ [ANTS-7413] **Split populateChecks into data and name the generated-code filter in the audit dialog.**
   Review type: Debt.
   Area: audit dialog catalogue; problem type: oversized code and
   misleading names.
@@ -109721,6 +109721,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: existing audit catalogue tests stay green; the check count
   and ids are unchanged (a test compares the list before and after the
   split).
+  Resolved (2026-12-18): populateChecks calls nine family functions in
+  its old registration order (a line-by-line comparison showed the moved
+  code unchanged); each hand-built check labels /*autoSelect=*/,
+  /*available=*/ and /*toggle=*/; isGeneratedFile is now
+  isGeneratedOrAuditArtifact, with the redundant /tests/audit_fixtures/
+  test dropped. Locked by tests/features/audit_catalogue_families/.
   **Layman:** One audit dialog function is about 1,500 lines long and another is named for something narrower than it does. Splitting and renaming them makes the code readable.
   Kind: refactor.
   Source: full-review-2026-12-03.

@@ -95,6 +95,16 @@ private:
     // Lifecycle
     void detectProject();
     void populateChecks();
+    // ANTS-7413 — populateChecks' families, in the order it calls them.
+    void addGeneralChecks();
+    void addCoverageLaneChecks();
+    void addProjectHygieneChecks();
+    void addSecurityChecks();
+    void addGitChecks();
+    void addCppChecks();
+    void addQtChecks();
+    void addScannerChecks();
+    void addLanguageChecks();
     void buildUI();
     void runAudit();
     // User-triggered abort of the in-progress audit. Stops every check in
@@ -405,7 +415,9 @@ private:
     // Apply path rules + generated-file skip to a single finding; returns
     // false if the finding should be dropped entirely.
     bool applyPathRules(Finding &f) const;
-    static bool isGeneratedFile(const QString &path);
+    // Generated source, build folders, and the audit's own reports, cache and
+    // test fixtures: paths whose findings are never the project's own code.
+    static bool isGeneratedOrAuditArtifact(const QString &path);
     // Compile a glob string (supporting ** and *) into a QRegularExpression.
     static QRegularExpression globToRegex(const QString &glob);
 
