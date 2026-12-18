@@ -790,6 +790,54 @@ bool isJsonFindingTool(const QString &tool) {
         || tool == QLatin1String("trivy")   || tool == QLatin1String("shellcheck");
 }
 
+// ANTS-7414 / ANTS-5857 — where each JSON tool puts a finding's fields, read
+// from each tool's own output under toolArgv's flags (2026-12-18). A dotted
+// key reads a nested object. A field the tool's key does not hold falls back
+// to the generic names in jsonFindingField; trivy reaches the parser in that
+// generic shape (AuditEngine::flattenTrivyResults). A numeric rule gets
+// numericRulePrefix, so shellcheck's 2164 reads as SC2164.
+struct JsonFindingKeys {
+    const char *tool, *file, *message, *rule, *line, *severity, *numericRulePrefix;
+};
+constexpr JsonFindingKeys kJsonFindingKeys[] = {
+    {"ruff",       "filename", "message",       "code",     "location.row", "",               ""},
+    {"bandit",     "filename", "issue_text",    "test_id",  "line_number",  "issue_severity", ""},
+    {"semgrep",    "path",     "extra.message", "check_id", "start.line",   "extra.severity", ""},
+    {"gitleaks",   "File",     "Description",   "RuleID",   "StartLine",    "",               ""},
+    {"shellcheck", "file",     "message",       "code",     "line",         "level",          "SC"},
+};
+
+JsonFindingKeys jsonFindingKeys(const QString &tool) {
+    for (const JsonFindingKeys &k : kJsonFindingKeys)
+        if (tool == QLatin1String(k.tool)) return k;
+    return {"", "", "", "", "", "", ""};
+}
+
+QJsonValue jsonAt(const QJsonObject &o, const char *dottedKey) {
+    if (!*dottedKey) return {};
+    QJsonValue v = o;
+    for (const QString &part : QString::fromLatin1(dottedKey).split(QLatin1Char('.')))
+        v = v.toObject().value(part);
+    return v;
+}
+
+// The tool's own key first, then the generic names, in order.
+QJsonValue jsonFindingField(const QJsonObject &e, const char *toolKey,
+                            std::initializer_list<const char *> generic) {
+    const auto present = [](const QJsonValue &v) { return !v.isUndefined() && !v.isNull(); };
+    if (const QJsonValue v = jsonAt(e, toolKey); present(v)) return v;
+    for (const char *key : generic)
+        if (const QJsonValue v = jsonAt(e, key); present(v)) return v;
+    return {};
+}
+
+// A string, a number, or a SARIF-style {"text": …} message, as text.
+QString jsonText(const QJsonValue &v) {
+    if (v.isDouble()) return QString::number(static_cast<qint64>(v.toDouble()));
+    if (v.isObject()) return v.toObject().value(QStringLiteral("text")).toString();
+    return v.toString();
+}
+
 // ANTS-3395 — extract the single top-level JSON document embedded in a
 // (possibly progress-bar-prefixed / log-suffixed) tool stream: the slice from
 // the first '{'/'[' to the matching last '}'/']'. Returns empty when no JSON
@@ -971,27 +1019,16 @@ ParsedOutput parseToolOutput(const QString &tool,
             // ANTS-1870 — iterate EVERY entry so `findings` collects the full
             // non-suppressed set; the `< sampleCap` gate now applies only to
             // the `samples` preview append below.
+            const JsonFindingKeys keys = jsonFindingKeys(tool);
             for (int i = 0; i < arr.size(); ++i) {
                 const QJsonObject e = arr.at(i).toObject();
-                // Best-effort field extraction (tools vary).
-                QString fileStr;
-                if (e.contains(QStringLiteral("filename")))
-                    fileStr = e.value(QStringLiteral("filename")).toString();
-                else if (e.contains(QStringLiteral("path")))
-                    fileStr = e.value(QStringLiteral("path")).toString();
-                else if (e.contains(QStringLiteral("File")))
-                    fileStr = e.value(QStringLiteral("File")).toString();
-                QString msg;
-                if (e.contains(QStringLiteral("message"))) {
-                    const QJsonValue mv = e.value(QStringLiteral("message"));
-                    msg = mv.isObject()
-                        ? mv.toObject().value(QStringLiteral("text")).toString()
-                        : mv.toString();
-                } else if (e.contains(QStringLiteral("Description"))) {
-                    msg = e.value(QStringLiteral("Description")).toString();
-                }
-                const QString ruleStr =
-                    e.value(QStringLiteral("check_id")).toString();
+                const QString fileStr = jsonText(
+                    jsonFindingField(e, keys.file, {"filename", "path", "File"}));
+                const QString msg = jsonText(
+                    jsonFindingField(e, keys.message, {"message", "Description"}));
+                const QJsonValue ruleVal = jsonFindingField(e, keys.rule, {"check_id"});
+                QString ruleStr = jsonText(ruleVal);
+                if (ruleVal.isDouble()) ruleStr.prepend(QLatin1String(keys.numericRulePrefix));
                 // ANTS-3590 — a JSON entry that yields NO file, NO message AND
                 // NO rule is not a finding: Trivy's native `Results[]` are
                 // per-target containers, so a clean scan emits one such empty
@@ -1010,16 +1047,12 @@ ParsedOutput parseToolOutput(const QString &tool,
                 if (suppressed(ruleStr, fileStr, msg)) continue;
                 QJsonObject s;
                 if (!fileStr.isEmpty()) s["file"] = fileStr;
-                if (e.contains(QStringLiteral("line_number")))
-                    s["line"] = e.value(QStringLiteral("line_number"));
-                else if (e.contains(QStringLiteral("start"))) {
-                    const QJsonObject st =
-                        e.value(QStringLiteral("start")).toObject();
-                    s["line"] = st.value(QStringLiteral("line"));
-                }
+                const QJsonValue lineVal =
+                    jsonFindingField(e, keys.line, {"line_number", "start.line"});
+                if (lineVal.isDouble()) s["line"] = lineVal;
                 s["message"]  = internal::capMessage(msg);
                 s["rule"]     = ruleStr;
-                s["severity"] = e.value(QStringLiteral("severity")).toString();
+                s["severity"] = jsonText(jsonFindingField(e, keys.severity, {"severity"}));
                 record(s, ruleStr, fileStr, msg);
             }
             // ANTS-3590 — exclude the dropped placeholder entries from the raw
@@ -1966,6 +1999,7 @@ ParsedCounts parseWithSuppression(const QString &tool, const QString &raw,
     c.aborted               = p.aborted;  // ANTS-3395
     c.parseFailureFiles     = p.parseFailureFiles;  // ANTS-3585
     c.parseFailureReasons   = p.parseFailureReasons;  // ANTS-3706
+    c.samples               = p.samples;              // ANTS-7414
     return c;
 }
 

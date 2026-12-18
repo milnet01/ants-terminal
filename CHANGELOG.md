@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The `audit_run` MCP tool reports the file, line, rule, message and severity of ruff, bandit, semgrep, gitleaks and shellcheck findings, read from each tool's own output format.** (ANTS-5857)
+
 - **Audit fold-ins into the roadmap keep each finding's path, rule and lane on one line, even when the path holds a line break or backtick.** (ANTS-7414)
 
 - **The audit window and its plain-text export no longer show `file:0` for a finding that names no line.** (ANTS-5855)

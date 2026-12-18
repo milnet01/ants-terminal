@@ -392,6 +392,8 @@ struct ParsedCounts {
     QStringList parseFailureFiles;
     // ANTS-3706 — file → "<checkId>: <first diagnostic>" for each of the above.
     QHash<QString, QString> parseFailureReasons;
+    // ANTS-7414 — the retained samples, so a test can read each one's fields.
+    QJsonArray samples;
 };
 // ANTS-3615 — `allowlistPath` is optional; when non-empty the file is
 // loaded through AuditEngine::loadAllowlist and its entries suppress

@@ -139170,19 +139170,23 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: audit-dialog.
 
-- 📋 [ANTS-5856] **src/auditrunner.cpp:2473-2486: When a tool crashes, Qt raises errorOccurred(Crashed) before finished.**
+- ✅ [ANTS-5856] **src/auditrunner.cpp:2473-2486: When a tool crashes, Qt raises errorOccurred(Crashed) before finished.**
   Lead L08-C1 from the readability review of 2026-10-22, lane audit-engine.
   Location: src/auditrunner.cpp:2473-2486
   When a tool crashes, Qt raises `errorOccurred(Crashed)` before `finished`. This handler then finishes the tool with stderr only, so findings the tool wrote to stdout are dropped and the duplicate check discards the later `finished`. — Searched: none (based on Qt's documented signal order, not tested here).
   Premise check: ✓
   A possible bug, not a confirmed one. Investigate after the
   readability fixes land (user, 2026-10-22).
+  Resolved (2026-12-18): no longer true. Since ANTS-6198 the crash
+  handler merges stdout and stderr, and since ANTS-7414 both handlers
+  end a tool through internal::toolEnd, so a crash reads the same text
+  as a clean exit (AuditRunIncompleteDetail.Inv12OneToolEndPath).
   **Layman:** A possible bug in the code-audit checker, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
   Lanes: audit-engine.
 
-- 📋 [ANTS-5857] **src/auditrunner.cpp:919-970: The JSON field names read are filename/path/File, message/Description, check_id, line_number/start.line and severity.**
+- ✅ [ANTS-5857] **src/auditrunner.cpp:919-970: The JSON field names read are filename/path/File, message/Description, check_id, line_number/start.line and severity.**
   Lead L08-C2 from the readability review of 2026-10-22, lane audit-engine.
   Location: src/auditrunner.cpp:919-970
   The JSON field names read are `filename`/`path`/`File`, `message`/`Description`, `check_id`, `line_number`/`start.line` and `severity`. As I recall, shellcheck writes `file`, ruff writes `code` and `location.row`, bandit writes `issue_text`/`test_id`/`issue_severity`, and gitleaks writes `RuleID`/`StartLine`. If so, those tools' findings lose their file, rule, line or message, and their fingerprints are keyed on an empty rule. — Searched: none (from memory of the tools' output; not checked against fixtures).
@@ -139196,6 +139200,13 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   JSON branch probably misses most tools' fields. Going by the tools' JSON
   formats as I know them (not checked against their documentation): -
   bandit: rule `test_id`, message `issue_t.
+  Resolved (2026-12-18, with ANTS-7414 F116): confirmed by running each
+  tool with toolArgv's flags. ruff lost rule and line, bandit message,
+  rule and severity, semgrep message and severity, gitleaks rule and
+  line, shellcheck file, rule, line and severity. The runner now reads
+  them through a per-tool table (kJsonFindingKeys); locked by
+  tests/features/audit_run_json_fields/ and an ants-mcpd audit_run on a
+  scratch project.
   **Layman:** A possible bug in the code-audit checker, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.
