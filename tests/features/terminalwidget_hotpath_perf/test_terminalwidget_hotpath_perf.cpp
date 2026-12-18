@@ -99,11 +99,11 @@ TEST(TerminalWidgetHotPathPerf, Inv4SearchMatchComputedOncePerCell) {
     EXPECT_TRUE(body.contains(QStringLiteral("const bool searchMatch")))
         << "paintRow must hoist the per-cell search-match result into one "
            "shared local (colour + opacity decisions)";
-    // ANTS-3457 — the std::lower_bound probe is precomputed per row, so the
-    // per-cell isCellSearchMatch(globalLine, col) call must be gone entirely.
-    EXPECT_EQ(body.count(QStringLiteral("isCellSearchMatch(globalLine, col)")), 0)
-        << "paintRow still probes isCellSearchMatch per cell — the "
-           "std::lower_bound must be hoisted to a per-row precompute";
+    // ANTS-3457 — the std::lower_bound probe is precomputed per row, so no
+    // per-cell search predicate exists (ANTS-7408 deleted the unused one).
+    EXPECT_FALSE(tw().contains(QStringLiteral("TerminalWidget::isCellSearchMatch(")))
+        << "a per-cell search predicate is back — the std::lower_bound must "
+           "stay hoisted to a per-row precompute";
     EXPECT_TRUE(body.contains(QStringLiteral("m_paintSearchSpans")))
         << "paintRow must precompute this row's search-match spans once "
            "into m_paintSearchSpans instead of a per-cell probe";

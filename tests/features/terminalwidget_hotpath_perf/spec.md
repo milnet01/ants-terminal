@@ -34,14 +34,14 @@ the invariants are source-scrape assertions against
 
 - **INV-4 / search-match predicate hoisted per row, computed once per
   cell.** ANTS-1841 removed the double per-cell probe (colour + opacity
-  each ran `isCellSearchMatch`). ANTS-3457 goes further: `paintRow`'s cell
-  loop MUST NOT call `isCellSearchMatch(globalLine, col)` at all — the
-  underlying `std::lower_bound` into `m_searchMatches` is precomputed
-  once per row into `m_paintSearchSpans`, and the per-cell result is a
-  single `const bool searchMatch` walk of that (typically empty) row-span
-  list, shared between the colour and opacity decisions. A future edit
-  that reintroduces the per-cell `isCellSearchMatch(globalLine, col)`
-  probe (O(cols·log matches) per frame) reverts the fix.
+  each ran a search-match lookup). ANTS-3457 goes further: no per-cell
+  search predicate exists — the underlying `std::lower_bound` into
+  `m_searchMatches` is precomputed once per row into `m_paintSearchSpans`,
+  and the per-cell result is a single `const bool searchMatch` walk of that
+  (typically empty) row-span list, shared between the colour and opacity
+  decisions. A future edit that reintroduces a per-cell
+  `TerminalWidget::isCellSearchMatch` probe (O(cols·log matches) per frame)
+  reverts the fix.
 
 - **INV-5 / paint honours the damage rect** (ANTS-3454). `paintEvent` reads
   `event->rect()` and starts its row loop at the first damaged row.

@@ -1,12 +1,13 @@
 // bench_search_throughput — throughput of the terminal find feature's two
 // hot paths: the scrollback scan (performSearch) and the per-cell match
-// lookup (isCellSearchMatch) run for every painted cell while a search is
-// active. ANTS-3462 (baseline scaffolding for ANTS-1115 rows 3/7).
+// lookup the widget once ran for every painted cell while a search was
+// active (paintRow now precomputes each row's spans, ANTS-3457).
+// ANTS-3462 (baseline scaffolding for ANTS-1115 rows 3/7).
 //
 // It mirrors the algorithmic core of src/terminalwidget.cpp without the
 // widget: `performSearch` runs `QRegularExpression::globalMatch` over every
 // scrollback line and appends {globalLine, start, len} matches (already
-// sorted by line, since lines are scanned in order); `isCellSearchMatch`
+// sorted by line, since lines are scanned in order); the per-cell lookup
 // then binary-searches that sorted vector for the first match at/after a
 // line and iterates the matches on it. Both are reproduced faithfully so the
 // numbers guide ANTS-3457 (per-cell match) and the row-7 lazy-lower index.
@@ -74,7 +75,7 @@ std::vector<Match> scan(const std::vector<QString> &sb, const QRegularExpression
     return matches;
 }
 
-// Faithful reproduction of isCellSearchMatch's lower_bound lookup.
+// Faithful reproduction of the per-cell lower_bound lookup.
 bool cellIsMatch(const std::vector<Match> &matches, int globalLine, int col) {
     auto it = std::lower_bound(matches.begin(), matches.end(), globalLine,
                                [](const Match &m, int line) { return m.globalLine < line; });
@@ -113,7 +114,7 @@ int main(int argc, char *argv[]) {
                            QRegularExpression::CaseInsensitiveOption)});
 
     // Emulate a full-viewport per-cell match sweep (40 rows x 160 cols) over
-    // the visible window — the cost isCellSearchMatch adds to every frame.
+    // the visible window — the cost a per-cell lookup adds to every frame.
     constexpr int kRows = 40, kCols = 160;
 
     std::printf("corpus,lines,matches,scan_ms,cells,lookup_ms,scan_lines_per_sec\n");

@@ -1147,8 +1147,8 @@ void TerminalWidget::paintRow(QPainter &p, const PaintFrame &f, int vr) {
     const auto &hlSpans = highlightSpansForLine(globalLine);
 
     // ANTS-3457 — precompute this row's search-match spans once instead
-    // of a per-cell std::lower_bound (isCellSearchMatch was probed for
-    // every painted cell). Mirrors the urlSpans/hlSpans per-row caching
+    // of a per-cell std::lower_bound (once probed for every painted
+    // cell). Mirrors the urlSpans/hlSpans per-row caching
     // above. m_searchMatches is empty when no search is active, so this
     // hoists the (short-circuited) probe out of the column loop entirely.
     m_paintSearchSpans.clear();
@@ -2146,12 +2146,12 @@ void TerminalWidget::keyPressEvent(QKeyEvent *event) {
                     if (ql.isLink) {
                         // ANTS-6967, ANTS-6977 — the click's route, so a link
                         // gets the same checks and opens as a click opens it.
-                        openUrlSpan(UrlSpan{ql.startCol, ql.endCol, ql.url,
+                        openUrlSpan(UrlSpan{ql.startCol, ql.endCol, ql.matchText,
                                             ql.isFilePath, ql.isOsc8},
                                     ql.globalLine);
                     } else {
                         // Non-URL match (SHA, IP, email) — copy to clipboard
-                        clipboardguard::writeText(ql.url,
+                        clipboardguard::writeText(ql.matchText,
                             clipboardguard::Source::Trusted);
                     }
                     return;
@@ -2377,9 +2377,9 @@ void TerminalWidget::focusOutEvent(QFocusEvent *) {
 void TerminalWidget::wheelEvent(QWheelEvent *event) {
     // Mouse wheel reporting to application
     if (mouseReportingActive() && !(event->modifiers() & Qt::ShiftModifier)) {
-        QPoint cellPos = pixelToCell(event->position().toPoint());
-        int col = cellPos.y() + 1;
-        int row = cellPos.x() - m_grid->scrollbackSize() + m_scrollOffset + 1;
+        CellPos cellPos = pixelToCell(event->position().toPoint());
+        int col = cellPos.col + 1;
+        int row = cellPos.line - m_grid->scrollbackSize() + m_scrollOffset + 1;
         if (row >= 1 && row <= m_grid->rows()) {
             // ANTS-1752 — report BOTH axes (pre-fix dropped horizontal
             // scroll) and route through the shared emitMouseReport
@@ -2516,7 +2516,7 @@ void TerminalWidget::harvestOutputDamage(bool scrolled, bool snapshotShown,
     const int cursorRow = effectiveCursorRow();
     const size_t imageCount = m_grid->inlineImages().size();
     const auto &regions = m_grid->promptRegions();
-    decltype(m_damagePromptMark) promptMark{regions.size(), 0, 0, 0, 0, false, 0};
+    PromptMark promptMark{regions.size()};
     if (!regions.empty()) {
         const PromptRegion &r = regions.back();
         promptMark = {regions.size(), r.id, r.endLine, r.commandEndMs, r.exitCode,
@@ -2563,7 +2563,7 @@ void TerminalWidget::harvestOutputDamage(bool scrolled, bool snapshotShown,
     m_damageCursorShape = m_grid->cursorShape();
     m_damageImageCount = imageCount;
     m_damageKittyGeneration = m_grid->kittyGeneration();
-    m_damagePromptMark = std::move(promptMark);
+    m_damagePromptMark = promptMark;
 }
 
 void TerminalWidget::issueOutputDamage() {
@@ -3910,11 +3910,11 @@ void TerminalWidget::updateScrollBar() {
     updateScrollToBottomButton();
 }
 
-QPoint TerminalWidget::pixelToCell(const QPoint &pos) const {
+TerminalWidget::CellPos TerminalWidget::pixelToCell(const QPoint &pos) const {
     int col = std::clamp((pos.x() - m_padding) / m_cellWidth, 0, m_grid->cols() - 1);
     int vr = std::clamp((pos.y() - gridTop()) / m_cellHeight, 0, m_grid->rows() - 1);
     int globalLine = m_grid->scrollbackSize() - m_scrollOffset + vr;
-    return QPoint(globalLine, col);
+    return {globalLine, col};
 }
 
 TerminalWidget::GlobalRow TerminalWidget::globalRow(int globalLine) const {
@@ -4095,9 +4095,9 @@ int TerminalWidget::mouseReportButton(Qt::MouseButton button, Qt::MouseButtons h
 
 void TerminalWidget::sendMouseEvent(QMouseEvent *event, bool press, bool release) {
     if (!hasPty()) return;
-    QPoint cell = pixelToCell(event->pos());
-    int col = cell.y() + 1; // 1-based
-    int row = cell.x() - m_grid->scrollbackSize() + m_scrollOffset + 1; // 1-based screen row
+    CellPos cell = pixelToCell(event->pos());
+    int col = cell.col + 1; // 1-based
+    int row = cell.line - m_grid->scrollbackSize() + m_scrollOffset + 1; // 1-based screen row
     if (row < 1 || row > m_grid->rows()) return;
 
     const int button = mouseReportButton(event->button(), event->buttons(), press, release);
@@ -4128,11 +4128,11 @@ void TerminalWidget::mousePressEvent(QMouseEvent *event) {
 
         // Ctrl+Click opens URLs and file paths
         if (event->modifiers() & Qt::ControlModifier) {
-            QPoint cell = pixelToCell(event->pos());
-            const auto &spans = urlSpansForLine(cell.x());
+            CellPos cell = pixelToCell(event->pos());
+            const auto &spans = urlSpansForLine(cell.line);
             for (const auto &s : spans) {
-                if (cell.y() >= s.startCol && cell.y() <= s.endCol) {
-                    openUrlSpan(s, cell.x());
+                if (cell.col >= s.startCol && cell.col <= s.endCol) {
+                    openUrlSpan(s, cell.line);
                     return;
                 }
             }
@@ -4141,13 +4141,13 @@ void TerminalWidget::mousePressEvent(QMouseEvent *event) {
         if (event->modifiers() & Qt::AltModifier) {
             if (event->modifiers() & Qt::ShiftModifier) {
                 // Alt+Shift+Click: semantic output selection
-                QPoint cell = pixelToCell(event->pos());
-                selectCommandOutput(cell.x());
+                CellPos cell = pixelToCell(event->pos());
+                selectCommandOutput(cell.line);
                 return;
             }
             // Alt+drag starts rectangular/column selection
             m_rectSelection = true;
-            QPoint cell = pixelToCell(event->pos());
+            CellPos cell = pixelToCell(event->pos());
             clearSelection();
             m_selecting = true;
             m_selStart = cell;
@@ -4158,12 +4158,12 @@ void TerminalWidget::mousePressEvent(QMouseEvent *event) {
 
         // Click on fold triangle to toggle fold
         if (event->pos().x() < m_padding + 10) {
-            QPoint cell = pixelToCell(event->pos());
+            CellPos cell = pixelToCell(event->pos());
             const auto &regions = m_grid->promptRegions();
             for (std::size_t i = 0; i < regions.size(); ++i) {
                 const PromptRegion &pr = regions[i];
                 int vr = pr.startLine - (m_grid->scrollbackSize() - m_scrollOffset);
-                if (vr >= 0 && vr < m_grid->rows() && cell.x() == pr.startLine) {
+                if (vr >= 0 && vr < m_grid->rows() && cell.line == pr.startLine) {
                     // Close enough — toggle fold for prompt at this line
                     if (canFold(regions, i)) {
                         toggleFoldAt(static_cast<int>(i));
@@ -4174,8 +4174,8 @@ void TerminalWidget::mousePressEvent(QMouseEvent *event) {
         }
 
         // Triple-click detection: select entire line
-        QPoint cell = pixelToCell(event->pos());
-        if (m_lastClickTime.elapsed() < 400 && cell.x() == m_lastClickCell.x()) {
+        CellPos cell = pixelToCell(event->pos());
+        if (m_lastClickTime.elapsed() < 400 && cell.line == m_lastClickCell.line) {
             m_clickCount++;
         } else {
             m_clickCount = 1;
@@ -4185,7 +4185,7 @@ void TerminalWidget::mousePressEvent(QMouseEvent *event) {
 
         if (m_clickCount >= 3) {
             // Triple-click: select entire line
-            int globalLine = cell.x();
+            int globalLine = cell.line;
             // ANTS-1841 — declare LINEAR selection mode. This branch
             // returns before the fall-through `m_rectSelection = false`
             // below, so an Alt-drag (which sets m_rectSelection) followed
@@ -4193,8 +4193,8 @@ void TerminalWidget::mousePressEvent(QMouseEvent *event) {
             // the flag set and run this full-line selection under
             // rect-selection semantics.
             m_rectSelection = false;
-            m_selStart = QPoint(globalLine, 0);
-            m_selEnd = QPoint(globalLine, m_grid->cols() - 1);
+            m_selStart = CellPos{globalLine, 0};
+            m_selEnd = CellPos{globalLine, m_grid->cols() - 1};
             m_hasSelection = true;
             m_selecting = false;
             m_clickCount = 0;
@@ -4220,7 +4220,7 @@ void TerminalWidget::mouseMoveEvent(QMouseEvent *event) {
     if (mouseReportingActive() && !(event->modifiers() & Qt::ShiftModifier)) {
         bool anyButton = event->buttons() != Qt::NoButton;
         if (m_grid->mouseAnyMode() || (m_grid->mouseMotionMode() && anyButton)) {
-            QPoint cell = pixelToCell(event->pos());
+            CellPos cell = pixelToCell(event->pos());
             if (cell != m_lastMouseCell) {
                 m_lastMouseCell = cell;
                 sendMouseEvent(event, false, false);
@@ -4256,19 +4256,19 @@ void TerminalWidget::mouseMoveEvent(QMouseEvent *event) {
     }
 
     // URL hover detection — underline on hover, show hand cursor
-    QPoint cell = pixelToCell(event->pos());
+    CellPos cell = pixelToCell(event->pos());
     int oldHoverLine = m_hoverGlobalLine;
     int oldHoverCol = m_hoverCol;
     m_hoverGlobalLine = -1;
     m_hoverCol = -1;
 
-    const auto &spans = urlSpansForLine(cell.x());
+    const auto &spans = urlSpansForLine(cell.line);
     bool onLink = false;
     for (const auto &s : spans) {
-        if (cell.y() >= s.startCol && cell.y() <= s.endCol) {
+        if (cell.col >= s.startCol && cell.col <= s.endCol) {
             onLink = true;
-            m_hoverGlobalLine = cell.x();
-            m_hoverCol = cell.y();
+            m_hoverGlobalLine = cell.line;
+            m_hoverCol = cell.col;
             break;
         }
     }
@@ -4301,8 +4301,8 @@ void TerminalWidget::mouseReleaseEvent(QMouseEvent *event) {
             publishSelection();
         } else {
             // Simple click (no drag) — click-to-move cursor in prompt
-            QPoint cell = pixelToCell(event->pos());
-            clickToMoveCursor(cell.y(), cell.x() - m_grid->scrollbackSize());
+            CellPos cell = pixelToCell(event->pos());
+            clickToMoveCursor(cell.col, cell.line - m_grid->scrollbackSize());
         }
         update();
     }
@@ -4316,9 +4316,9 @@ void TerminalWidget::mouseDoubleClickEvent(QMouseEvent *event) {
         return;
     }
     if (event->button() == Qt::LeftButton) {
-        QPoint cell = pixelToCell(event->pos());
-        int globalLine = cell.x();
-        int col = cell.y();
+        CellPos cell = pixelToCell(event->pos());
+        int globalLine = cell.line;
+        int col = cell.col;
         // ANTS-7253 — this event is the second press: count it, so the
         // next press in mousePressEvent is the third of a triple-click.
         m_clickCount = 2;
@@ -4343,8 +4343,8 @@ void TerminalWidget::mouseDoubleClickEvent(QMouseEvent *event) {
         while (right < m_grid->cols() - 1 && isWordCell(right + 1))
             ++right;
 
-        m_selStart = QPoint(globalLine, left);
-        m_selEnd = QPoint(globalLine, right);
+        m_selStart = CellPos{globalLine, left};
+        m_selEnd = CellPos{globalLine, right};
         m_hasSelection = true;
         m_selecting = false;
 
@@ -4359,22 +4359,22 @@ bool TerminalWidget::hasSelection() const {
 
 void TerminalWidget::clearSelection() {
     m_hasSelection = false;
-    m_selStart = QPoint(-1, -1);
-    m_selEnd = QPoint(-1, -1);
+    m_selStart = CellPos{-1, -1};
+    m_selEnd = CellPos{-1, -1};
     m_selTextCache = {};   // ANTS-5791 — release the text
 }
 
 TerminalWidget::OrderedSelection TerminalWidget::orderedSelection() const {
-    QPoint s = m_selStart, e = m_selEnd;
-    if (s.x() > e.x() || (s.x() == e.x() && s.y() > e.y()))
+    CellPos s = m_selStart, e = m_selEnd;
+    if (s.line > e.line || (s.line == e.line && s.col > e.col))
         std::swap(s, e);
     OrderedSelection sel;
-    sel.startLine = s.x();
-    sel.startCol = s.y();
-    sel.endLine = e.x();
-    sel.endCol = e.y();
-    sel.rectColMin = std::min(m_selStart.y(), m_selEnd.y());
-    sel.rectColMax = std::max(m_selStart.y(), m_selEnd.y());
+    sel.startLine = s.line;
+    sel.startCol = s.col;
+    sel.endLine = e.line;
+    sel.endCol = e.col;
+    sel.rectColMin = std::min(m_selStart.col, m_selEnd.col);
+    sel.rectColMax = std::max(m_selStart.col, m_selEnd.col);
     sel.rect = m_rectSelection;
     return sel;
 }
@@ -5439,21 +5439,6 @@ void TerminalWidget::searchPrev() {
     update();
 }
 
-bool TerminalWidget::isCellSearchMatch(int globalLine, int col) const {
-    // A reference predicate with no runtime caller: paintEvent precomputes
-    // each row's matches into m_paintSearchSpans instead (ANTS-3457).
-    if (m_searchMatches.empty()) return false;
-    // performSearch fills m_searchMatches in ascending globalLine order, so
-    // lower_bound on globalLine finds the first match at or after this line.
-    auto it = std::lower_bound(m_searchMatches.begin(), m_searchMatches.end(), globalLine,
-        [](const SearchMatch &m, int gl) { return m.globalLine < gl; });
-    for (; it != m_searchMatches.end() && it->globalLine == globalLine; ++it) {
-        if (col >= it->col && col < it->col + it->length)
-            return true;
-    }
-    return false;
-}
-
 bool TerminalWidget::isCellCurrentMatch(int globalLine, int col) const {
     if (m_currentMatchIdx < 0 || m_currentMatchIdx >= static_cast<int>(m_searchMatches.size()))
         return false;
@@ -5573,7 +5558,7 @@ void TerminalWidget::enterUrlQuickSelect() {
             ql.globalLine = gl;
             ql.startCol = s.startCol;
             ql.endCol = s.endCol;
-            ql.url = s.url;
+            ql.matchText = s.url;
             ql.isFilePath = s.isFilePath;
             ql.isOsc8 = s.isOsc8;
             ql.isLink = true;
@@ -5608,7 +5593,7 @@ void TerminalWidget::enterUrlQuickSelect() {
                 ql.globalLine = gl;
                 ql.startCol = sc;
                 ql.endCol = ec;
-                ql.url = m.captured();
+                ql.matchText = m.captured();
                 ql.label = labels.mid(labelIdx, 1);
                 m_quickSelectLabels.push_back(ql);
                 ++labelIdx;
@@ -6233,9 +6218,9 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent *event) {
 
     QAction *selectAllAction = menu.addAction("Select All");
     connect(selectAllAction, &QAction::triggered, this, [this]() {
-        m_selStart = QPoint(0, 0);
+        m_selStart = CellPos{0, 0};
         int totalLines = m_grid->scrollbackSize() + m_grid->rows();
-        m_selEnd = QPoint(totalLines - 1, m_grid->cols() - 1);
+        m_selEnd = CellPos{totalLines - 1, m_grid->cols() - 1};
         m_hasSelection = true;
         m_selecting = false;
         update();
@@ -6256,7 +6241,7 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent *event) {
         // ANTS-6654 — bound by lines, not cells: the lines are joined by
         // '\n', so text under 200 characters spans at most about 200 lines,
         // and a cell bound hid the entry for short selections on wide panes.
-        const int selLines = std::abs(m_selEnd.x() - m_selStart.x()) + 1;
+        const int selLines = std::abs(m_selEnd.line - m_selStart.line) + 1;
         QString sel = selLines <= 200 ? selectedText().trimmed() : QString();
         if (!sel.isEmpty() && sel.length() < 200) {
             QAction *searchAction = menu.addAction("Search Web");
@@ -6268,11 +6253,11 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent *event) {
     }
 
     // Open URL (if cursor is on a link)
-    QPoint cell = pixelToCell(event->pos());
-    const auto &spans = urlSpansForLine(cell.x());
-    int ctxLine = cell.x();
+    CellPos cell = pixelToCell(event->pos());
+    const auto &spans = urlSpansForLine(cell.line);
+    int ctxLine = cell.line;
     for (const auto &s : spans) {
-        if (cell.y() >= s.startCol && cell.y() <= s.endCol) {
+        if (cell.col >= s.startCol && cell.col <= s.endCol) {
             QAction *openUrl = menu.addAction("Open Link");
             connect(openUrl, &QAction::triggered, this, [s, ctxLine, this]() {
                 openUrlSpan(s, ctxLine);
@@ -6290,7 +6275,7 @@ void TerminalWidget::contextMenuEvent(QContextMenuEvent *event) {
     // OSC 133 prompt region, the user gets block-scoped entries that work
     // without a selection. See commandTextAt / outputTextAt / rerunCommandAt
     // in this file, and ScrollbackExporter, for the extraction semantics.
-    int blockIdx = promptRegionIndexAtLine(cell.x());
+    int blockIdx = promptRegionIndexAtLine(cell.line);
     if (blockIdx >= 0) {
         menu.addSeparator();
         const auto &pr = m_grid->promptRegions()[blockIdx];
@@ -6930,8 +6915,8 @@ void TerminalWidget::selectCommandOutput(int globalLine) {
     if (outFirst >= outEnd) return;
 
     m_hasSelection = true;
-    m_selStart = QPoint(outFirst, 0);
-    m_selEnd = QPoint(outEnd - 1, m_grid->cols() - 1);
+    m_selStart = CellPos{outFirst, 0};
+    m_selEnd = CellPos{outEnd - 1, m_grid->cols() - 1};
     update();
     copySelection();   // auto-copy to clipboard
 }

@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7978 -->
+<!-- ants-roadmap-id-high-water: ANTS=7979 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -146575,6 +146575,18 @@ reports are asked for separately, each time.
   Kind: chore.
   Source: in-session-2026-12-04 (clangd, ANTS-5648).
   Lanes: claude-integration.
+
+- 📋 [ANTS-7979] **McpdCall.SpilledReplyKeepsItsHandleAndNamesTheRightRows times out under a loaded suite run.**
+  Seen 2026-12-18 in ctest --preset=default (7600 tests, -j4, after
+  ANTS-7408 part 1): its first workspace_search call returned
+  {test_timeout:true, elapsed_ms:20012} where the fixture expects a
+  spilled reply. Run alone it passes in under a second. Find what the
+  search waits on under load (the 30 x 3 KB fixture, the index build, or
+  the socket) and give the call a bound that holds on a busy machine.
+  Hot reload: n/a, a test fix.
+  **Layman:** One test of the background MCP server sometimes runs out of time when the whole test suite runs at once. It passes on its own, so it needs a fairer time limit or a faster setup.
+  Kind: fix.
+  Source: self-found-2026-12-18 (session 466 gate).
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 

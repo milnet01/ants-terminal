@@ -512,10 +512,13 @@ private:
     void runExportSlice();
     void finishExport(bool ok, const QString &error);
     void updateFontMetrics();
-    // Returns QPoint(globalLine, col): x() is the line and y() the column,
-    // not the other way round. m_selStart/m_selEnd, m_lastClickCell and
-    // m_lastMouseCell hold cells the same way.
-    QPoint pixelToCell(const QPoint &pos) const;
+    // A cell by global line (scrollback first, then the screen) and column.
+    struct CellPos {
+        int line = -1;
+        int col = -1;
+        bool operator==(const CellPos &) const = default;
+    };
+    CellPos pixelToCell(const QPoint &pos) const;
 
 public:
     // ANTS-1312 — last_selection MCP needs to read the current
@@ -536,8 +539,8 @@ private:
     // the clipboard too when auto-copy-on-select is on.
     void publishSelection();
 
-    // m_selStart / m_selEnd with the two ends ordered by (line, col); x() is
-    // the global line, y() the column. A rectangular selection takes
+    // m_selStart / m_selEnd with the two ends ordered by (line, col). A
+    // rectangular selection takes
     // columns [rectColMin, rectColMax] on every line.
     struct OrderedSelection {
         int startLine = 0, startCol = 0, endLine = 0, endCol = 0;
@@ -717,7 +720,6 @@ private:
     // Drops the oldest matches past kMaxSearchMatches and marks the list capped.
     void capSearchMatches();
     void updateSearchCounter();
-    bool isCellSearchMatch(int globalLine, int col) const;
     bool isCellCurrentMatch(int globalLine, int col) const;
 
     // Bracketed paste helper — sanitizes text and wraps with mode markers.
@@ -890,8 +892,8 @@ private:
     // Selection (in global line coordinates)
     bool m_selecting = false;
     bool m_hasSelection = false;
-    QPoint m_selStart{-1, -1};  // (globalLine, col)
-    QPoint m_selEnd{-1, -1};
+    CellPos m_selStart;
+    CellPos m_selEnd;
     // ANTS-5791 — the last whole-selection text, so a copy right after the
     // select (which already built it for the primary selection) does not
     // build it again. Valid only while the grid's contentRevision and the
@@ -899,7 +901,7 @@ private:
     struct SelectionTextCache {
         bool     valid = false;
         uint64_t revision = 0;
-        QPoint   start, end;
+        CellPos  start, end;
         bool     rect = false;
         QString  text;
     };
@@ -989,7 +991,7 @@ private:
     QByteArray m_syncBuffer;
 
     // Last mouse cell for SGR reporting
-    QPoint m_lastMouseCell{-1, -1};  // (globalLine, col)
+    CellPos m_lastMouseCell;
 
     // Terminal recording (asciicast v2)
     bool m_recording = false;
@@ -1098,7 +1100,19 @@ private:
     CursorShape m_damageCursorShape = CursorShape::BlinkBlock;
     size_t m_damageImageCount = 0;
     uint64_t m_damageKittyGeneration = 0;  // ANTS-7203
-    std::tuple<size_t, quint64, int, qint64, int, bool, int> m_damagePromptMark{};
+    // The newest prompt region as the last harvest saw it; a change to any
+    // field repaints everything (F7).
+    struct PromptMark {
+        size_t regionCount = 0;
+        quint64 id = 0;
+        int endLine = 0;
+        qint64 commandEndMs = 0;
+        int exitCode = 0;
+        bool hasOutput = false;
+        int outputStartLine = 0;
+        bool operator==(const PromptMark &) const = default;
+    };
+    PromptMark m_damagePromptMark;
     BracketPair m_paintedBracket{-1, -1, -1, -1};  // written by paintEvent
     void scheduleCoalescedUpdate();
 
@@ -1305,7 +1319,7 @@ private:
 
     // Triple-click
     QElapsedTimer m_lastClickTime;
-    QPoint m_lastClickCell{-1, -1};  // (globalLine, col)
+    CellPos m_lastClickCell;
     int m_clickCount = 0;
 
     // URL hover
@@ -1333,7 +1347,7 @@ private:
     bool m_urlQuickSelectActive = false;
     // isLink: the label is a detected link (a UrlSpan), not a SHA, IP or email
     // match, which is copied instead.
-    struct QuickSelectLabel { int globalLine = 0; int startCol = 0; int endCol = 0; QString url; QString label; bool isFilePath = false; bool isOsc8 = false; bool isLink = false; };
+    struct QuickSelectLabel { int globalLine = 0; int startCol = 0; int endCol = 0; QString matchText; QString label; bool isFilePath = false; bool isOsc8 = false; bool isLink = false; };
     std::vector<QuickSelectLabel> m_quickSelectLabels;
     QString m_quickSelectInput;
 
