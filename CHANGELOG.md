@@ -37,6 +37,10 @@ for security-relevant changes.
   Opening the dialog and Restore Defaults now fill the General tab from
   one list, so a new setting cannot be left out of either.
 
+### Security
+
+- **The `audit_run` MCP tool reports the secrets gitleaks finds; before, it ran gitleaks but never read its report, so it always said none were found.** (ANTS-7983)
+
 ## [0.7.117] - 2026-12-17
 
 **Theme:** Claude Code sessions started in an Ants tab are named after their

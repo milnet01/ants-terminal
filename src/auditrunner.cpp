@@ -531,7 +531,11 @@ QStringList toolArgv(const QString &tool, const QString &projectRoot,
                             QStringLiteral("--no-git"),
                             QStringLiteral("--redact"),
                             QStringLiteral("--report-format"),
-                            QStringLiteral("json")};
+                            QStringLiteral("json"),
+                            // ANTS-7983 — stdout; with no report path,
+                            // gitleaks prints no report at all.
+                            QStringLiteral("--report-path"),
+                            QStringLiteral("-")};
         // ANTS-2016 — the allowlist config prunes build/ + .audit_cache/
         // from the --no-git filesystem walk (those dirs are .gitignored, so
         // gitleaks would otherwise scan multi-GB of build output + archived

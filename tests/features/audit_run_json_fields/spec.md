@@ -15,5 +15,9 @@ hold falls back to the generic names (`filename`/`path`/`File`,
 `severity`); trivy reaches the parser in that generic shape
 (`AuditEngine::flattenTrivyResults`).
 
+**INV-3 — gitleaks prints its report (ANTS-7983).** Its argv carries
+`--report-path -`: with no report path, gitleaks logs `leaks found: N` and
+prints no JSON, so no secret reached the reply.
+
 The shapes were captured on 2026-12-18 by running each tool with the
 runner's own flags (`toolArgv`) on a small project.

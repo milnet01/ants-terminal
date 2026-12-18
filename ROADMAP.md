@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7982 -->
+<!-- ants-roadmap-id-high-water: ANTS=7984 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -111127,6 +111127,22 @@ keeps the reviewer's remedy, which is a claim to check before building.
   AuditHygiene::detectProjectFrameworks returns "rust" and "go", but semgrepRulePacks reads only flask, django, react and vue, and nothing else calls detectProjectFrameworks. Found while removing the unused "qt6" label (ANTS-7414 F120). Fix: delete both labels and their header comment lines, or give them a rule pack.
   **Layman:** The audit names two project types it never uses. Removing them, or using them, keeps the code honest about what it checks.
   Kind: refactor.
+  Source: ANTS-7414.
+
+- ✅ [ANTS-7983] **Make audit_run's gitleaks print its JSON report so found secrets reach the reply.**
+  toolArgv runs `gitleaks detect --no-banner --no-git --redact --report-format json` with no --report-path, so gitleaks logs "leaks found: N" and prints no report: audit_run has reported zero secrets on every project. Measured 2026-12-18 with gitleaks 8.30.1 on a scratch project holding a fake token. Fix: add `--report-path -` (stdout).
+  Resolved (2026-12-18): toolArgv passes `--report-path -`; an ants-mcpd
+  audit_run on a scratch project with a fake token now returns the
+  gitleaks finding (conf/token.txt:1, github-pat), redacted. Locked by
+  AuditRunJsonFields.GitleaksPrintsItsReport.
+  **Layman:** The MCP audit's secret scanner finds leaked passwords and keys but never hands them back, so it always says none were found.
+  Kind: security.
+  Source: ANTS-7414.
+
+- 📋 [ANTS-7984] **Give audit_run's shellcheck shell files, not the scripts folder.**
+  toolArgv passes `scripts` to shellcheck when the scope is the whole project, but shellcheck reads only files: it prints "openBinaryFile: inappropriate type (is a directory)" and an empty list, so audit_run never reports a shell finding. Measured 2026-12-18 with a scratch project. Fix: pass the shell files the scope covers.
+  **Layman:** The MCP audit's shell-script checker is pointed at a folder it cannot read, so it never finds anything.
+  Kind: fix.
   Source: ANTS-7414.
 
 ### Comments and documents (2026-12-03 review)

@@ -62,6 +62,17 @@ TEST(AuditRunJsonFields, Shellcheck) {
         "scripts/x.sh", 2, "SC2164", "cd may fail", "warning");
 }
 
+// INV-3 (ANTS-7983) — gitleaks prints its report only where --report-path
+// says; without it, it logs "leaks found: N" and prints no JSON.
+TEST(AuditRunJsonFields, GitleaksPrintsItsReport) {
+    const QStringList argv =
+        AuditRunner::internal::toolArgv(QStringLiteral("gitleaks"), QStringLiteral("/proj"));
+    const qsizetype at = argv.indexOf(QStringLiteral("--report-path"));
+    ASSERT_GE(at, 0) << argv.join(' ').toStdString();
+    ASSERT_LT(at + 1, argv.size());
+    EXPECT_EQ(argv.at(at + 1), QStringLiteral("-"));
+}
+
 // INV-2
 TEST(AuditRunJsonFields, GenericShapeStillParses) {
     expectFields(firstSample("semgrep", R"([{"path":"a.py","message":"leak",
