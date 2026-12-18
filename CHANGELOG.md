@@ -21,7 +21,13 @@ for security-relevant changes.
   folder and installs it for your user; turning it off uninstalls it. New
   Claude Code sessions pick it up.
 
+### Changed
+
+- **The audit's line-count, long-file and encoding checks read the same source file types as its other checks, and duplicate-file detection outside a git checkout reads the same types as inside one.** (ANTS-7412)
+
 ### Fixed
+
+- **The audit window and its plain-text export no longer show `file:0` for a finding that names no line.** (ANTS-5855)
 
 - **Restore Defaults on the Settings General tab also resets "Update Claude Code before each session starts"** (ANTS-7404)
   Opening the dialog and Restore Defaults now fill the General tab from

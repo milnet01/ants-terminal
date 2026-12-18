@@ -49,10 +49,7 @@ void AuditDialog::populateChecks() {
 
     addFindCheck("line_stats", "Line Count Statistics",
                  "Lines of code by file (top 25)", "General",
-                 "-type f \\( -name '*.cpp' -o -name '*.h' -o -name '*.c'"
-                 " -o -name '*.py' -o -name '*.js' -o -name '*.ts' -o -name '*.go'"
-                 " -o -name '*.rs' -o -name '*.sh' -o -name '*.lua' -o -name '*.java' \\)"
-                 " | xargs wc -l | sort -rn | head -25",
+                 findNames(kSourceExtensions) + " | xargs wc -l | sort -rn | head -25",
                  CheckType::Info, Severity::Info, false);
 
     m_checks.append({
@@ -198,6 +195,8 @@ void AuditDialog::populateChecks() {
         "test_health", "Test-Health (skipped / disabled / only)",
         "Markers that silently reduce coverage: skipped, disabled, xfail, .only blocks",
         "General",
+        // Its own list, not kSourceExtensions: the languages whose test
+        // frameworks' skip markers the pattern below knows.
         "for d in tests test spec __tests__ Tests; do "
         "  [ -d \"$d\" ] || continue; "
         "  grep -rnIE"
@@ -371,15 +370,19 @@ void AuditDialog::populateChecks() {
     // git checkout. The raw `find` approach matched gitignored paths
     // (__pycache__, .claude/worktrees/, ...) because kFindExcl is a static
     // list and can't keep up with every project's .gitignore. Shell `||`
-    // falls through to the legacy `find` when not in a git repo.
+    // falls through to the legacy `find` when not in a git repo. ANTS-7412 —
+    // both read kDupExts; the fallback once read fewer types than git.
+    static const QStringList kDupExts = {
+        QStringLiteral("cpp"), QStringLiteral("h"),  QStringLiteral("hpp"), QStringLiteral("hxx"),
+        QStringLiteral("hh"),  QStringLiteral("c"),  QStringLiteral("py"),  QStringLiteral("js"),
+        QStringLiteral("jsx"), QStringLiteral("ts"), QStringLiteral("tsx"),
+    };
     m_checks.append({
         "dup_files", "Duplicate File Detection",
         "Files with identical content", "General",
         QString("( git ls-files -z 2>/dev/null | tr '\\0' '\\n'"
-                " | grep -E '\\.(cpp|h|hpp|hxx|hh|c|py|js|jsx|ts|tsx)$'"
-                " || find ." + kFindExcl + " -type f \\( -name '*.cpp'"
-                " -o -name '*.h' -o -name '*.hpp' -o -name '*.py'"
-                " -o -name '*.js' -o -name '*.ts' \\) 2>/dev/null )"
+                " | grep -E '\\.(" + kDupExts.join(QLatin1Char('|')) + ")$'"
+                " || find ." + kFindExcl + " " + findNames(kDupExts) + " 2>/dev/null )"
                 " | while read f; do [ -s \"$f\" ] && [ $(wc -c < \"$f\") -gt 100 ]"
                 " && md5sum \"$f\"; done"
                 " | sort | uniq -Dw32 | head -30"),
@@ -422,9 +425,7 @@ void AuditDialog::populateChecks() {
 
     addFindCheck("encoding_check", "Source Encoding Check",
                  "Non-UTF-8 or BOM-prefixed source files", "General",
-                 "-type f \\( -name '*.cpp' -o -name '*.h' -o -name '*.c'"
-                 " -o -name '*.py' -o -name '*.js' -o -name '*.ts' \\)"
-                 " -exec file {} \\;"
+                 findNames(kSourceExtensions) + " -exec file {} \\;"
                  " | grep -viE '(UTF-8|ASCII|empty)' | head -20",
                  CheckType::Bug, Severity::Minor, false);
 
@@ -433,10 +434,7 @@ void AuditDialog::populateChecks() {
     // triage flagged this as a severity leak.)
     addFindCheck("long_files", "Overly Long Source Files",
                  "Source files exceeding 1000 lines", "General",
-                 "-type f \\( -name '*.cpp' -o -name '*.h' -o -name '*.c'"
-                 " -o -name '*.py' -o -name '*.js' -o -name '*.ts' -o -name '*.go'"
-                 " -o -name '*.rs' -o -name '*.java' \\)"
-                 " -exec awk 'END{if(NR>1000)print NR\" \"FILENAME}' {} \\;"
+                 findNames(kSourceExtensions) + " -exec awk 'END{if(NR>1000)print NR\" \"FILENAME}' {} \\;"
                  " | sort -rn | head -20",
                  CheckType::Info, Severity::Info, false);
 

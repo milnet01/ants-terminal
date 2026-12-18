@@ -98,12 +98,26 @@ const QString kGrepFileExclSec =
     " --exclude=auditdialog.cpp --exclude=auditdialog.h"
     " --exclude=auditdialog_catalogue.cpp";
 
+const QStringList kSourceExtensions = {
+    QStringLiteral("cpp"), QStringLiteral("h"),  QStringLiteral("c"),   QStringLiteral("hpp"),
+    QStringLiteral("py"),  QStringLiteral("js"), QStringLiteral("ts"),  QStringLiteral("go"),
+    QStringLiteral("rs"),  QStringLiteral("sh"), QStringLiteral("lua"), QStringLiteral("java"),
+};
+
+QString grepIncludes(const QStringList &exts) {
+    QString out;
+    for (const QString &e : exts) out += QStringLiteral(" --include='*.%1'").arg(e);
+    return out;
+}
+
+QString findNames(const QStringList &exts) {
+    QStringList names;
+    for (const QString &e : exts) names << QStringLiteral("-name '*.%1'").arg(e);
+    return QStringLiteral("-type f \\( ") + names.join(QStringLiteral(" -o ")) + QStringLiteral(" \\)");
+}
+
 // Default set of source file globs
-const QString kGrepIncludeSource =
-    " --include='*.cpp' --include='*.h' --include='*.c' --include='*.hpp'"
-    " --include='*.py' --include='*.js' --include='*.ts'"
-    " --include='*.go' --include='*.rs' --include='*.sh'"
-    " --include='*.lua' --include='*.java'";
+const QString kGrepIncludeSource = grepIncludes(kSourceExtensions);
 
 // Noise substrings that almost always indicate a false positive. addGrepCheck()
 // adds them to every grep check's OutputFilter.dropIfContains, whatever its

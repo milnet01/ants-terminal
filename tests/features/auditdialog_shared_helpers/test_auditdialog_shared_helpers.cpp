@@ -68,6 +68,19 @@ TEST(AuditdialogSharedHelpers, OneHasALineTest) {
     EXPECT_GE(ants_test::countOccurrences(src(), "findingHasLine("), 4u);
 }
 
+// INV-7
+TEST(AuditdialogSharedHelpers, OneSourceExtensionList) {
+    EXPECT_EQ(ants_test::countOccurrences(src(), "const QStringList kSourceExtensions"), 1u);
+    EXPECT_TRUE(has(src(), "kGrepIncludeSource = grepIncludes(kSourceExtensions)"));
+    EXPECT_GE(ants_test::countOccurrences(src(), "findNames(kSourceExtensions)"), 3u)
+        << "line_stats, long_files and encoding_check keep their own lists";
+    const std::string dup = ants_test::regionBetween(src(), "\"dup_files\"", "CheckType::CodeSmell");
+    ASSERT_FALSE(dup.empty());
+    EXPECT_EQ(ants_test::countOccurrences(dup, "kDupExts"), 2u)
+        << "dup_files' git filter and find fallback read different lists";
+    EXPECT_FALSE(has(dup, "-name '*.cpp'"));
+}
+
 // INV-3
 TEST(AuditdialogSharedHelpers, OneSendConfirmation) {
     for (const char *sig : {"void AuditDialog::requestAiTriage(",

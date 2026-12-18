@@ -30,7 +30,14 @@ set the confidence colour bands for the finding pip and the HTML export.
 finding names a line: line 0 and the -1 default name none, so no renderer
 prints `file:0`. Only the HTML export's script tests `line > 0` itself.
 
-Apart from INV-6, behaviour is unchanged; the plaintext-warning and triage
+**INV-7 — one source-extension list.** `kSourceExtensions` is the list
+grep's default includes and the `line_stats`, `long_files` and
+`encoding_check` finds are built from, through `grepIncludes` and
+`findNames`. `dup_files` builds its `git ls-files` filter and its `find`
+fallback from one `kDupExts`. A check that reads another set says why
+beside it.
+
+Apart from INV-6 and INV-7, behaviour is unchanged; the plaintext-warning and triage
 tests lock it.
 
 ## Test

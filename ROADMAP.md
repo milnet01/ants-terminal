@@ -109660,7 +109660,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7412] **Fold the audit dialog duplicated colours, AI gate, roadmap fold, file lists and confirm text into shared helpers; delete lineIsCode.**
+- ✅ [ANTS-7412] **Fold the audit dialog duplicated colours, AI gate, roadmap fold, file lists and confirm text into shared helpers; delete lineIsCode.**
   Review type: Debt.
   Area: audit dialog; problem type: duplicated logic and dead code.
   Findings:
@@ -109692,6 +109692,15 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: source-scrape tests that each copy is gone and one
   definition remains; existing audit dialog, export and triage tests stay
   green.
+  Resolved (2026-12-18), in three commits: lineIsCode deleted;
+  aiConfigured, aiModelOrDefault and confirmAiSend shared by the triage
+  paths; severityColor, kConfidenceHigh/kConfidenceMedium and
+  findingHasLine shared by every renderer (closing ANTS-5855);
+  kSourceExtensions with grepIncludes/findNames for the general source
+  checks, one kDupExts for both dup_files branches, and a reason beside
+  test_health's own list. F094 was already fixed by ANTS-7340
+  (2026-12-15): both fold paths call foldIntoRoadmap. Locked by
+  tests/features/auditdialog_shared_helpers/.
   **Layman:** The audit dialog repeats the same colours, checks and wording in many places, and has one unused function. Sharing one copy means a change cannot be missed.
   Kind: refactor.
   Source: full-review-2026-12-03.
