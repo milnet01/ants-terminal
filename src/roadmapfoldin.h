@@ -170,6 +170,9 @@ QString renderFoldInBullet(const QString &idPrefix, int id,
 // backslash-escape the inline actives so it cannot break the bold or the
 // [ID] link, and turn a line break into a space so it cannot start a line.
 QString escapeMdInline(const QString &s);
+// ANTS-7414 — text for inside a `code span`: a backtick cannot be escaped
+// there, so it becomes an apostrophe; a line break becomes a space.
+QString mdCodeSpanText(QString s);
 
 // A bullet's `Lanes:` owner read off this repository's layout: src/<dir>,
 // or a top-level src/ file's stem, then tests, docs, packaging; anything

@@ -9,6 +9,11 @@ and AuditEngine::templateRoadmapFoldInBlock.
   as the first line; first bullet starts with `- 📋 [ANTS-<id>]`.
 - INV-5b (ANTS-6982): a line break in a finding's message becomes a
   space in its bullet's headline, so it cannot start a line of its own.
+- INV-5c (ANTS-7414): text set in a code span goes through
+  `RoadmapFoldIn::mdCodeSpanText`, which turns a backtick into an
+  apostrophe and a line break into a space. The audit fold-in's path and
+  rule, and the indie-review fold-in's path, use it. `renderFoldInBullet`
+  writes a lane taken from a path on one line.
 - INV-6: `RoadmapFoldIn::allocateIds(path, n)` returns N consecutive
   ints starting from current+1; bumps `.roadmap-counter` atomically.
   Concurrent calls under flock get disjoint ranges (single-process

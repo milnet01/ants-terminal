@@ -1594,12 +1594,8 @@ QString templateIndieReviewFoldInBlock(
         if (!f.title.isEmpty()) {
             headline = QStringLiteral("**") + f.title + QStringLiteral("**");
         } else {
-            // ANTS-6982 — a backtick cannot be escaped inside a code span, and
-            // a line break would end the bullet: swap each for a safe stand-in.
-            QString file = f.file;
-            file.replace(QChar('`'), QChar('\''));
-            file.replace(QChar('\n'), QChar(' '));
-            file.replace(QChar('\r'), QChar(' '));
+            // ANTS-6982 — a line break would end the bullet.
+            QString file = RoadmapFoldIn::mdCodeSpanText(f.file);
             if (f.line > 0) file += QChar(':') + QString::number(f.line);
             headline = QStringLiteral("**TODO: describe this finding (cited by ")
                        + QString::number(f.citingLanes.size())

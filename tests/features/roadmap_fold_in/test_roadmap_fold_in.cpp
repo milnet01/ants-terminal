@@ -88,6 +88,24 @@ TEST(RoadmapFoldIn, Inv5bTemplateKeepsMessageOnOneLine) {
     EXPECT_TRUE(out.contains("**First line - injected.**")) << out.toStdString();
 }
 
+// INV-5c (ANTS-7414) — a line break or backtick in a finding's path or rule
+// cannot end its code span or start a line of its own.
+TEST(RoadmapFoldIn, Inv5cTemplateKeepsPathAndRuleOnOneLine) {
+    Finding f;
+    f.checkId = "rule\n- injected";
+    f.file = "src/a`b\n- injected.cpp";
+    f.line = 7;
+    f.message = "Message.";
+    const QString out = AuditEngine::templateRoadmapFoldInBlock(
+        {f}, {1502}, "2026-05-13", "ANTS");
+    for (const QString &ln : out.split(QChar('\n')))
+        EXPECT_FALSE(ln.startsWith(QStringLiteral("- injected"))) << out.toStdString();
+    EXPECT_TRUE(out.contains("`src/a'b - injected.cpp:7`")) << out.toStdString();
+    EXPECT_TRUE(out.contains("(rule `rule - injected`)")) << out.toStdString();
+    EXPECT_EQ(RoadmapFoldIn::mdCodeSpanText(QStringLiteral("a`b\r\nc")),
+              QStringLiteral("a'b  c"));
+}
+
 TEST(RoadmapFoldIn, TemplateEmptyOnSizeMismatch) {
     Finding f;
     QList<Finding> findings = {f, f};

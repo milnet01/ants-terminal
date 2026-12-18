@@ -27,6 +27,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **Audit fold-ins into the roadmap keep each finding's path, rule and lane on one line, even when the path holds a line break or backtick.** (ANTS-7414)
+
 - **The audit window and its plain-text export no longer show `file:0` for a finding that names no line.** (ANTS-5855)
 
 - **Restore Defaults on the Settings General tab also resets "Update Claude Code before each session starts"** (ANTS-7404)

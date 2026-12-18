@@ -1518,12 +1518,6 @@ QString templateRoadmapFoldInBlock(const QList<Finding> &actionable,
         return first;
     };
 
-    // A backtick cannot be backslash-escaped inside a `code span` — swap it for
-    // an apostrophe so the path/rule span stays closed.
-    auto mdCode = [](QString s) -> QString {
-        return s.replace(QChar('`'), QChar('\''));
-    };
-
     QString out;
     out.reserve(256 + actionable.size() * 200);
     out += QStringLiteral("### 🔍 Audit fold-in (");
@@ -1534,11 +1528,11 @@ QString templateRoadmapFoldInBlock(const QList<Finding> &actionable,
         const Finding &f = actionable.at(i);
         QStringList body;
         if (!f.file.isEmpty() && f.line > 0)
-            body << QStringLiteral("At `") + mdCode(f.file) + QChar(':')
+            body << QStringLiteral("At `") + RoadmapFoldIn::mdCodeSpanText(f.file) + QChar(':')
                         + QString::number(f.line) + QStringLiteral("` (rule `")
-                        + mdCode(f.checkId) + QStringLiteral("`).");
+                        + RoadmapFoldIn::mdCodeSpanText(f.checkId) + QStringLiteral("`).");
         else if (!f.checkId.isEmpty())
-            body << QStringLiteral("Rule `") + mdCode(f.checkId)
+            body << QStringLiteral("Rule `") + RoadmapFoldIn::mdCodeSpanText(f.checkId)
                         + QStringLiteral("`.");
         out += RoadmapFoldIn::renderFoldInBullet(
             idPrefix, allocatedIds.at(i),

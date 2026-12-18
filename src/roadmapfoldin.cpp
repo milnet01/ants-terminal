@@ -612,8 +612,12 @@ QString renderFoldInBullet(const QString &idPrefix, int id,
         out += QStringLiteral("  ") + line + QChar('\n');
     out += QStringLiteral("  Kind: ") + bullet.kind + QStringLiteral(".\n");
     out += QStringLiteral("  Source: ") + bullet.source + QStringLiteral(".\n");
+    // ANTS-7414 — a lane comes from a finding's path; a line break in it
+    // would start a line of its own.
     if (!bullet.lanes.isEmpty())
-        out += QStringLiteral("  Lanes: ") + bullet.lanes + QStringLiteral(".\n");
+        out += QStringLiteral("  Lanes: ")
+               + QString(bullet.lanes).replace(QChar('\n'), QChar(' ')).replace(QChar('\r'), QChar(' '))
+               + QStringLiteral(".\n");
     return out;
 }
 
@@ -631,6 +635,13 @@ QString escapeMdInline(const QString &s) {
         out += c;
     }
     return out;
+}
+
+QString mdCodeSpanText(QString s) {
+    s.replace(QChar('`'), QChar('\''));
+    s.replace(QChar('\n'), QChar(' '));
+    s.replace(QChar('\r'), QChar(' '));
+    return s;
 }
 
 QString laneFromPath(const QString &path) {
