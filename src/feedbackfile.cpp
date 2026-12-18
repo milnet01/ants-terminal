@@ -39,12 +39,8 @@ using MarkdownScan::fenceOpenerChar;
 // A column-0 format boundary, not MarkdownScan::atxHeading's general rule
 // (mcp-feedback-files.md).
 bool isBoundaryHeading(const QString &line) {
-    if (line.startsWith(QStringLiteral("## ")) &&
-        !line.startsWith(QStringLiteral("### "))) {
-        return true;
-    }
-    if (line.startsWith(QStringLiteral("# "))) return true;
-    return false;
+    return line.startsWith(QStringLiteral("## "))
+        || line.startsWith(QStringLiteral("# "));
 }
 
 bool isMaintainerHeading(const QString &line) {
@@ -711,7 +707,8 @@ SetTitleResult setTitle(const QString &content, const QString &projectTitle) {
 // ANTS-3447 — assign_id. Fill ONE `### ` finding's `**Proposed ID:**` line:
 // replace it (or its `_(maintainer to assign)_` placeholder / an existing id)
 // with `- **Proposed ID:** <value>`, or insert that line as the finding's first
-// body bullet when absent. Pure; single line replace or insert; no roadmap, no
+// body bullet when absent; with a note, also insert or replace one
+// `- **Note:**` bullet under it (ANTS-3571). Pure; no roadmap, no
 // marker touch. The wrapper (cmdFeedbackLog) validates the request shape
 // (hasIds XOR hasClosure, ^ANTS-[0-9]+$ ids, newline-folded closure) and owns
 // the atomic write. Gates + invariants: docs/specs/ANTS-3447-feedback-log-op-assign-id.md.

@@ -160,8 +160,9 @@ QString renderFindingBlock(const QString &date, const QString &sessionLabel,
                            bool h1Heading, const QString &note,
                            const QVector<Finding> &findings);
 
-// Render the file skeleton for an absent file: the marker comment + a
-// derived `# <projectTitle> …` H1 + the contributor-pointer blockquote.
+// Render the file skeleton for an absent file: the marker comment + the
+// `# Ants MCP Feedback — <projectTitle>` H1 (a title h1BoundaryRe accepts)
+// + the contributor-pointer blockquote.
 QString skeleton(const QString &projectTitle);
 
 // ---- ANTS-3443: the `### ` finding scanner ---------------------------
@@ -217,9 +218,10 @@ struct SetTitleResult {
 
 // Rewrite the first non-fenced `# ` line's project name. The existing prefix
 // is PRESERVED verbatim (the corpus carries both "Ants MCP feedback" and
-// "Ants MCP Feedback"): only the text after the last em dash is replaced, and
-// a prefix-less H1 is rewritten whole. Never invents an H1 — that would guess
-// at a position the format fixes.
+// "Ants MCP Feedback"): only the text after the first em dash is replaced
+// (ANTS-6624: a project title may hold its own dash), and an H1 with no dash
+// becomes `# Ants MCP Feedback — <title>`. Never invents an H1 — that would
+// guess at a position the format fixes.
 SetTitleResult setTitle(const QString &content, const QString &projectTitle);
 
 // ---- ANTS-3447: v2 inline triage write (assign_id) ------------------

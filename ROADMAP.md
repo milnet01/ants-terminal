@@ -109401,7 +109401,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7403] **Correct feedbackfile.h comments (setTitle cuts at the first dash, H1 shape, assignId note) and remove a dead test in feedbackfile.cpp.**
+- ✅ [ANTS-7403] **Correct feedbackfile.h comments (setTitle cuts at the first dash, H1 shape, assignId note) and remove a dead test in feedbackfile.cpp.**
   Review type: Debt.
   Area: feedbackfile; problem type: false or stale comments and dead code.
   Findings:

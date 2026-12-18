@@ -924,3 +924,23 @@ TEST(McpFeedbackLog, Ants6624SetTitleKeepsADashInTheOldTitle) {
         QString::fromUtf8("# Ants MCP Feedback \xE2\x80\x94 New\n")))
         << r.newContent.toStdString();
 }
+
+// ANTS-7403 — the header states the dash setTitle cuts at (the first, per
+// ANTS-6624, above), and isBoundaryHeading holds no test that cannot fire.
+TEST(McpFeedbackLog, Ants7403CommentsMatchTheCode) {
+    const QString src = QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
+                      + QStringLiteral("/../../../src/");
+    const auto read = [&src](const char *name) {
+        QFile f(src + QString::fromUtf8(name));
+        return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+    };
+    const QString h = read("feedbackfile.h");
+    const QString cpp = read("feedbackfile.cpp");
+    ASSERT_FALSE(h.isEmpty());
+    ASSERT_FALSE(cpp.isEmpty());
+    EXPECT_TRUE(h.contains(QStringLiteral("first em dash")));
+    EXPECT_FALSE(h.contains(QStringLiteral("last em dash")))
+        << "the setTitle comment names the dash the code does not cut at";
+    EXPECT_FALSE(cpp.contains(QStringLiteral("!line.startsWith(QStringLiteral(\"### \"))")))
+        << "a \"## \" line cannot also start with \"### \"";
+}
