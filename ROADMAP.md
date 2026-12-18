@@ -68182,6 +68182,13 @@ the next run.
   pass no exclude, so node_modules or vendor/ can be scanned.
   How to prove: a scrape or fixture test that each of the three commands
   carries the skip list.
+  2026-12-18, from Hearth's build of the shared table: a copy detector
+  (our dup_files) must drop a pair when EITHER side is third-party, not
+  only filter the file list, or our code is reported as a copy of
+  vendor/ code; and a whole-folder tool (knip-style; for us eslint,
+  ast-grep, osv-scanner if they cannot take excludes) needs its findings
+  filtered by the skip list afterwards. The table narrowed generated
+  files to moc_*.cpp, ui_*.h, qrc_*.cpp.
   **Layman:** Three of the audit checks can still look inside third-party code; they will skip it like the rest.
   Kind: fix.
   Source: peer-hearth-2026-12-18.
