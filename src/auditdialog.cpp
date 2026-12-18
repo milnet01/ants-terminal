@@ -506,7 +506,7 @@ void AuditDialog::dropFindingsInCommentsOrStrings(CheckResult &r,
     bool curReadable = false;
     QList<Finding> kept;
     for (const Finding &f : std::as_const(r.findings)) {
-        if (f.file.isEmpty() || f.line <= 0) { kept.append(f); continue; }
+        if (f.file.isEmpty() || !findingHasLine(f.line)) { kept.append(f); continue; }
         // Resolve relative path against the project root. Reject
         // paths that escape the project via `..` or symlink — a
         // user-authored rule could otherwise have us open /etc/passwd
@@ -608,7 +608,7 @@ QString commentBody(const QString &rawLine) {
 } // namespace
 
 bool AuditDialog::inlineSuppressed(const Finding &f) const {
-    if (f.file.isEmpty() || f.line <= 0) return false;
+    if (f.file.isEmpty() || !findingHasLine(f.line)) return false;
     // Path-traversal guard: a finding whose `file` is `../../etc/hosts`
     // must not cause us to read /etc/hosts looking for suppression
     // markers.
@@ -774,7 +774,7 @@ QString AuditDialog::readSnippet(const QString &absPath, int line, int radius,
 // line is cached (an empty entry records a blame that failed).
 bool AuditDialog::applyCachedBlame(Finding &f) const {
     if (!m_blameEnabled) return true;
-    if (f.file.isEmpty() || f.line <= 0) return true;
+    if (f.file.isEmpty() || !findingHasLine(f.line)) return true;
     // ANTS-2003 — f.file is scanner-supplied. The `--` separator in
     // startQueuedBlame() already stops argv-injection, but refuse an absolute
     // path or a `..` traversal so `git blame` can never be pointed outside the
@@ -1202,7 +1202,7 @@ bool AuditDialog::visibleSinceBaseline(
     // Recent half: unfiled findings always pass; filed findings must sit on
     // a changed line. Match by exact path, then by path-suffix (scanner
     // output and git diff may disagree on the relative prefix).
-    if (f.file.isEmpty() || f.line <= 0) return true;
+    if (f.file.isEmpty() || !findingHasLine(f.line)) return true;
     const auto exact = recentLines.constFind(f.file);
     if (exact != recentLines.constEnd()) return exact->contains(f.line);
     if (byFileName) {
@@ -1667,7 +1667,7 @@ void AuditDialog::onResultAnchorClicked(const QUrl &url) {
     // entry (rule + file + message) so future runs drop this finding.
     if (scheme == "ants-allow") {
         const Finding fa = findingForKey(key);
-        const QString whereA = (!fa.file.isEmpty() && fa.line > 0)
+        const QString whereA = (!fa.file.isEmpty() && findingHasLine(fa.line))
             ? QString("%1:%2").arg(fa.file, QString::number(fa.line))
             : (fa.file.isEmpty() ? QStringLiteral("(no location)") : fa.file);
         bool okA = false;
@@ -1700,7 +1700,7 @@ void AuditDialog::onResultAnchorClicked(const QUrl &url) {
 
     if (scheme != "ants-suppress") return;
     const Finding f = findingForKey(key);
-    const QString where = (!f.file.isEmpty() && f.line > 0)
+    const QString where = (!f.file.isEmpty() && findingHasLine(f.line))
         ? QString("%1:%2").arg(f.file, QString::number(f.line))
         : (f.file.isEmpty() ? QStringLiteral("(no location)") : f.file);
 
@@ -2401,13 +2401,13 @@ void AuditDialog::buildUI() {
     });
     filterRow->addWidget(m_filterInput, 1);
 
-    struct SevSpec { const char *label; Severity sev; const char *color; const char *jsonKey; };
+    struct SevSpec { const char *label; Severity sev; const char *jsonKey; };
     static const SevSpec kSevs[] = {
-        {"BLK", Severity::Blocker,  "#8B0000", "blocker"},
-        {"CRT", Severity::Critical, "#E74856", "critical"},
-        {"MAJ", Severity::Major,    "#FFA500", "major"},
-        {"MIN", Severity::Minor,    "#FFD700", "minor"},
-        {"INF", Severity::Info,     "#4CAF50", "info"},
+        {"BLK", Severity::Blocker,  "blocker"},
+        {"CRT", Severity::Critical, "critical"},
+        {"MAJ", Severity::Major,    "major"},
+        {"MIN", Severity::Minor,    "minor"},
+        {"INF", Severity::Info,     "info"},
     };
     // ANTS-1150 — read persisted severity-filter pill states. Empty
     // object means "all 5 on" (matches first-launch behaviour).
@@ -2429,7 +2429,7 @@ void AuditDialog::buildUI() {
             "  border-radius:12px; font-size:10px; font-weight:bold; }"
             "QPushButton:checked { background:%1; color:white; }"
             "QPushButton:!checked { color:#555; border-color:#555; }"
-        ).arg(sp.color));
+        ).arg(severityColor(sp.sev)));
         const int sevIndex = static_cast<int>(sp.sev);
         // Sync m_activeSeverities to the restored pill state. The
         // member-default initialiser of m_activeSeverities is
@@ -3178,7 +3178,7 @@ void AuditDialog::handleCheckOutput(int index, const QString &output) {
             if (!isRecent) continue;
 
             // Stricter: drop findings whose line isn't within a diff hunk.
-            if (m_recentLinesOnly && f.line > 0) {
+            if (m_recentLinesOnly && findingHasLine(f.line)) {
                 const auto it = m_recentLines.constFind(matchedFile);
                 if (it == m_recentLines.constEnd() || !it->contains(f.line))
                     continue;
@@ -3267,7 +3267,7 @@ QString severityLabel(Severity s) {
     return "?";
 }
 
-static QString severityColor(Severity s) {
+QString severityColor(Severity s) {
     switch (s) {
         case Severity::Blocker:  return "#8B0000";
         case Severity::Critical: return "#E74856";
@@ -3276,6 +3276,12 @@ static QString severityColor(Severity s) {
         case Severity::Info:     return "#4CAF50";
     }
     return "#888";
+}
+
+QString confidenceColor(int confidence) {
+    if (confidence >= kConfidenceHigh) return QStringLiteral("#4CAF50");
+    if (confidence >= kConfidenceMedium) return QStringLiteral("#FFA500");
+    return QStringLiteral("#E74856");
 }
 
 QString typeLabel(CheckType t) {
@@ -3371,7 +3377,7 @@ void AuditDialog::enrichFindings() {
     QHash<QString, Bucket> byLoc;
     for (auto &r : m_completedResults) {
         for (Finding &f : r.findings) {
-            if (f.file.isEmpty() || f.line <= 0) continue;
+            if (f.file.isEmpty() || !findingHasLine(f.line)) continue;
             const QString k = f.file + ":" + QString::number(f.line);
             auto &b = byLoc[k];
             b.sources.insert(f.source);
@@ -3393,7 +3399,7 @@ void AuditDialog::enrichFindings() {
     const int kSnippetBudget = 300;        // per-render cap (cheap but bounded)
     for (auto &r : m_completedResults) {
         for (Finding &f : r.findings) {
-            if (f.file.isEmpty() || f.line <= 0) continue;
+            if (f.file.isEmpty() || !findingHasLine(f.line)) continue;
             if (enriched >= kSnippetBudget) break;
             // ANTS-7312 — only the snippet read needs the path; a filled
             // snippet resolved on an earlier render. A file deleted since
@@ -3458,27 +3464,25 @@ QString AuditDialog::summaryBannerHtml(const SummaryCounts &c, qsizetype checkCo
         : (m_hasBaseline ? QString("<br><span style='color:#888; font-size:10px;'>"
                                    "%1 new since baseline</span>").arg(c.fresh)
                          : QString());
+    QStringList sevCounts;
+    for (const Severity s : {Severity::Blocker, Severity::Critical, Severity::Major,
+                             Severity::Minor, Severity::Info})
+        sevCounts << QString("<span style='color:%1;'>%2: %3</span>")
+                         .arg(severityColor(s), severityLabel(s))
+                         .arg(c.bySev[static_cast<int>(s)]);
     return QString(
         "<div style='background:#222; color:#eee; padding:6px 10px; border-radius:4px;"
         " margin-bottom:10px; font-family:monospace;'>"
         "<b>Audit Summary</b> — %1 checks, %2 findings"
         "%3"
         "<br>"
-        "<span style='color:#8B0000;'>BLOCKER: %4</span> · "
-        "<span style='color:#E74856;'>CRITICAL: %5</span> · "
-        "<span style='color:#FFA500;'>MAJOR: %6</span> · "
-        "<span style='color:#FFD700;'>MINOR: %7</span> · "
-        "<span style='color:#4CAF50;'>INFO: %8</span>"
-        "%9"
+        "%4"
+        "%5"
         "</div>"
     ).arg(checkCount)
      .arg(c.total)
      .arg(m_showNewOnly ? " (new since baseline only)" : "")
-     .arg(c.bySev[(int)Severity::Blocker])
-     .arg(c.bySev[(int)Severity::Critical])
-     .arg(c.bySev[(int)Severity::Major])
-     .arg(c.bySev[(int)Severity::Minor])
-     .arg(c.bySev[(int)Severity::Info])
+     .arg(sevCounts.join(QStringLiteral(" · ")))
      .arg(baselineLine + noiseFloorLineHtml(c) + trendLineHtml(c));
 }
 
@@ -3498,23 +3502,23 @@ QString AuditDialog::trendLineHtml(const SummaryCounts &c) const {
         if (cur == was) return QStringLiteral("#888");
         return cur > was ? QStringLiteral("#E74856") : QStringLiteral("#4CAF50");
     };
+    auto sevTrend = [&](Severity s, const char *abbr) {
+        const int i = static_cast<int>(s);
+        return QString("<span style='color:%1;'>%2</span> <span style='color:%3;'>%4</span>")
+            .arg(severityColor(s), QLatin1String(abbr),
+                 deltaColor(c.bySev[i], prev.bySev[i]), delta(c.bySev[i], prev.bySev[i]));
+    };
     return QString(
         "<br><span style='font-size:10px;'>"
         "Trend vs %1:  "
-        "Total <span style='color:%2;'>%3</span>  ·  "
-        "<span style='color:#8B0000;'>BLK</span> <span style='color:%4;'>%5</span>  ·  "
-        "<span style='color:#E74856;'>CRT</span> <span style='color:%6;'>%7</span>  ·  "
-        "<span style='color:#FFA500;'>MAJ</span> <span style='color:%8;'>%9</span>"
+        "Total <span style='color:%2;'>%3</span>  ·  %4  ·  %5  ·  %6"
         "</span>"
     ).arg(prev.timestamp.left(10).toHtmlEscaped(),   // ANTS-6621 — read from the project
           deltaColor(c.total, prev.total),
           delta(c.total, prev.total),
-          deltaColor(c.bySev[4], prev.bySev[4]),
-          delta(c.bySev[4], prev.bySev[4]),
-          deltaColor(c.bySev[3], prev.bySev[3]),
-          delta(c.bySev[3], prev.bySev[3]),
-          deltaColor(c.bySev[2], prev.bySev[2]),
-          delta(c.bySev[2], prev.bySev[2]));
+          sevTrend(Severity::Blocker, "BLK"),
+          sevTrend(Severity::Critical, "CRT"),
+          sevTrend(Severity::Major, "MAJ"));
 }
 
 // Noise-floor stat (0.6.44) — actionable% for this run plus a rolling
@@ -3654,16 +3658,14 @@ QString AuditDialog::findingRowHtml(const Finding &f) const {
     const bool isNew = m_hasBaseline && findingIsNew(f);
     const QString loc = f.file.isEmpty()
                       ? QString()
-                      : (f.line >= 0
+                      : (findingHasLine(f.line)
                          ? QString("<span style='color:#89B4FA;'>%1:%2</span>  ")
                              .arg(f.file.toHtmlEscaped(), QString::number(f.line))
                          : QString("<span style='color:#89B4FA;'>%1</span>  ")
                              .arg(f.file.toHtmlEscaped()));
 
     // Confidence pip — small colored dot with the numeric score on hover.
-    QString pipColor = "#4CAF50";  // green ≥70
-    if (f.confidence < 40)      pipColor = "#E74856";
-    else if (f.confidence < 70) pipColor = "#FFA500";
+    const QString pipColor = confidenceColor(f.confidence);
     const QString pip = QString(
         "<span title='Confidence %1/100' style='color:%2; "
         "font-family:monospace; font-size:11px; font-weight:bold;'>"

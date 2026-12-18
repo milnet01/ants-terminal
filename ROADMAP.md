@@ -139127,7 +139127,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: audit-dialog.
 
-- 📋 [ANTS-5855] **src/auditdialog.cpp:3510 export.cpp:640: f.line >= 0 prints file:0, where every other site uses > 0.**
+- ✅ [ANTS-5855] **src/auditdialog.cpp:3510 export.cpp:640: f.line >= 0 prints file:0, where every other site uses > 0.**
   Lead L07-C9 from the readability review of 2026-10-22, lane audit-dialog.
   Location: src/auditdialog.cpp:3510 export.cpp:640
   `f.line >= 0` prints `file:0`, where every other site uses `> 0`.
@@ -139140,6 +139140,10 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   src/auditdialog.cpp:3441 — - `src/auditdialog.cpp:3441` and
   `src/auditdialog_export.cpp:703` — A finding with `line == 0` renders as
   `file:0`. — Searched: `Finding` struct default (`auditengine.h:98`)..
+  Resolved (2026-12-18, with ANTS-7412 part 2): every audit-dialog
+  has-a-line test goes through findingHasLine (line > 0), so the finding
+  row and the plain-text export no longer print file:0. Locked by
+  AuditdialogSharedHelpers.OneHasALineTest.
   **Layman:** A possible bug in the code-audit window, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.

@@ -19,8 +19,18 @@ namespace auditdialogdetail {
 extern const QString kFindExcl;
 extern const QString kGrepExcl;
 
-// Display labels, defined in auditdialog.cpp.
+// Display labels, defined in auditdialog.cpp. severityColor: each severity's
+// one colour, for the filter pills, summary, trend line and HTML export.
 QString severityLabel(Severity s);
+QString severityColor(Severity s);
+// ANTS-7412 — confidence at or above kConfidenceHigh is green, at or above
+// kConfidenceMedium amber, else red: the finding pip and the HTML export.
+constexpr int kConfidenceHigh = 70;
+constexpr int kConfidenceMedium = 40;
+QString confidenceColor(int confidence);
+// ANTS-5855 — a finding names a line when its 1-based line is positive; 0
+// and the -1 default name none, so nothing prints file:0.
+inline bool findingHasLine(int line) { return line > 0; }
 QString typeLabel(CheckType t);
 
 // A roadmap heading with its trailing CR/LF removed, as the fold paths

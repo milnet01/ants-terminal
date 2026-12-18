@@ -44,6 +44,30 @@ TEST(AuditdialogSharedHelpers, OneAiGateAndDefaultModel) {
     EXPECT_TRUE(has(one, "aiModelOrDefault(cfg)"));
 }
 
+// INV-4
+TEST(AuditdialogSharedHelpers, OneSeverityColourTable) {
+    QString s = QString::fromStdString(src()).toLower();
+    EXPECT_EQ(s.count(QStringLiteral("#8b0000")), 1)
+        << "the severity colours are typed out again beside severityColor";
+    EXPECT_FALSE(has(src(), "const char *color;")) << "the filter pills carry their own colours";
+}
+
+// INV-5
+TEST(AuditdialogSharedHelpers, OneConfidenceBand) {
+    for (const char *band : {"confidence >= 70", "confidence < 70", "confidence >= 40",
+                             "confidence < 40"})
+        EXPECT_FALSE(has(src(), band)) << band << " is written out again";
+    EXPECT_TRUE(has(src(), "{{CONF_HIGH}}"));
+}
+
+// INV-6 — ANTS-5855: line 0 is no line, so no renderer prints file:0.
+TEST(AuditdialogSharedHelpers, OneHasALineTest) {
+    EXPECT_FALSE(has(src(), "line >= 0"));
+    EXPECT_EQ(ants_test::countOccurrences(src(), ".line > 0"), 1u)
+        << "only the HTML export's script tests a line by itself";
+    EXPECT_GE(ants_test::countOccurrences(src(), "findingHasLine("), 4u);
+}
+
 // INV-3
 TEST(AuditdialogSharedHelpers, OneSendConfirmation) {
     for (const char *sig : {"void AuditDialog::requestAiTriage(",

@@ -278,7 +278,7 @@ void AuditDialog::renderDebtResults() {
             if (d.category != cat) continue;
             const QString loc = d.file.isEmpty()
                 ? QStringLiteral("(project)")
-                : (d.line > 0
+                : (findingHasLine(d.line)
                    ? QString("%1:%2").arg(d.file.toHtmlEscaped()).arg(d.line)
                    : d.file.toHtmlEscaped());
             QString actions;

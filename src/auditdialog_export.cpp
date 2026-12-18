@@ -113,7 +113,7 @@ QString AuditDialog::exportSarif() const {
                 QJsonObject loc, physLoc, region;
                 // ANTS-5084 — an encoded URI, anchored to %SRCROOT% when relative.
                 physLoc["artifactLocation"] = AuditEngine::sarifArtifactLocation(f.file);
-                if (f.line > 0) {
+                if (findingHasLine(f.line)) {
                     region["startLine"] = f.line;
                     physLoc["region"]   = region;
                 }
@@ -323,11 +323,7 @@ QString AuditDialog::exportHtml() const {
     --text:     #e0e0e0;
     --muted:    #8a8a8a;
     --accent:   #89b4fa;
-    --blocker:  #8b0000;
-    --critical: #e74856;
-    --major:    #ffa500;
-    --minor:    #ffd700;
-    --info:     #4caf50;
+    {{SEVERITY_VARS}}
   }
   * { box-sizing: border-box; }
   body {
@@ -389,9 +385,7 @@ QString AuditDialog::exportHtml() const {
   .key { color: var(--muted); font-size: 10px; margin-left: 8px; }
   .blame { color: var(--muted); font-size: 10px; margin-left: 6px; }
   .conf-pip { font-weight: bold; margin-right: 4px; }
-  .conf-hi  { color: #4caf50; }
-  .conf-md  { color: #ffa500; }
-  .conf-lo  { color: #e74856; }
+  {{CONFIDENCE_CLASSES}}
   .verdict { font-size: 10px; margin-left: 6px; font-weight: 600; }
   .verdict.TRUE_POSITIVE  { color: var(--critical); }
   .verdict.FALSE_POSITIVE { color: var(--info); }
@@ -472,8 +466,8 @@ QString AuditDialog::exportHtml() const {
       const rows = filtered.map(f => {
         const loc = f.file ? `<span class="loc">${escape(f.file)}${f.line > 0 ? ':' + f.line : ''}</span>  ` : '';
         const star = f.highConf ? ' <span title="Flagged by 2+ tools" style="color:#FFD700;">★</span>' : '';
-        const confCls = (f.confidence >= 70) ? 'conf-hi'
-                      : (f.confidence >= 40) ? 'conf-md' : 'conf-lo';
+        const confCls = (f.confidence >= {{CONF_HIGH}}) ? 'conf-hi'
+                      : (f.confidence >= {{CONF_MEDIUM}}) ? 'conf-md' : 'conf-lo';
         const pip = (typeof f.confidence === 'number')
           ? `<span class="conf-pip ${confCls}" title="Confidence ${f.confidence}/100">●</span>`
           : '';
@@ -536,6 +530,19 @@ QString AuditDialog::exportHtml() const {
     QString html = QString::fromUtf8(kTemplate);
     html.replace("{{PROJECT}}", QFileInfo(m_projectPath).fileName().toHtmlEscaped());
     html.replace("{{PAYLOAD}}", payload);
+    // ANTS-7412 — the dialog's own severity colours and confidence bands.
+    QStringList sevVars;
+    for (const Severity s : {Severity::Blocker, Severity::Critical, Severity::Major,
+                             Severity::Minor, Severity::Info})
+        sevVars << QStringLiteral("--%1: %2;").arg(severityLabel(s).toLower(), severityColor(s));
+    html.replace("{{SEVERITY_VARS}}", sevVars.join(QStringLiteral("\n    ")));
+    html.replace("{{CONFIDENCE_CLASSES}}",
+                 QStringLiteral(".conf-hi  { color: %1; }\n  .conf-md  { color: %2; }\n"
+                                "  .conf-lo  { color: %3; }")
+                     .arg(confidenceColor(kConfidenceHigh), confidenceColor(kConfidenceMedium),
+                          confidenceColor(0)));
+    html.replace("{{CONF_HIGH}}", QString::number(kConfidenceHigh));
+    html.replace("{{CONF_MEDIUM}}", QString::number(kConfidenceMedium));
     return html;
 }
 
@@ -702,7 +709,7 @@ QString AuditDialog::claudeReviewHandoff() const {
             QString line;
             // ANTS-6621 — one multi-arg call: a chained .arg would fill a
             // `%N` inside the file name instead.
-            if (!f.file.isEmpty() && f.line >= 0)
+            if (!f.file.isEmpty() && findingHasLine(f.line))
                 line = QString("%1:%2  %3").arg(f.file, QString::number(f.line), f.message);
             else if (!f.file.isEmpty())
                 line = QString("%1  %2").arg(f.file, f.message);

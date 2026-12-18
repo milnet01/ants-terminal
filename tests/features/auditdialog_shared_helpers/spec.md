@@ -20,7 +20,18 @@ model is written once.
 `confirmAiSend`, which appends the plain-http warning, and none calls
 `QMessageBox::question` itself.
 
-Behaviour is unchanged; the plaintext-warning and triage tests lock it.
+**INV-4 — one severity colour table.** `severityColor` holds the severity
+colours; the filter pills, summary line, trend line and HTML export read it.
+
+**INV-5 — one confidence band.** `kConfidenceHigh` and `kConfidenceMedium`
+set the confidence colour bands for the finding pip and the HTML export.
+
+**INV-6 — one has-a-line test (ANTS-5855).** `findingHasLine` says a
+finding names a line: line 0 and the -1 default name none, so no renderer
+prints `file:0`. Only the HTML export's script tests `line > 0` itself.
+
+Apart from INV-6, behaviour is unchanged; the plaintext-warning and triage
+tests lock it.
 
 ## Test
 

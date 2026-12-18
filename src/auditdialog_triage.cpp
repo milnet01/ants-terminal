@@ -150,7 +150,7 @@ void AuditDialog::requestAiTriage(const QString &dedupKey) {
     if (f.checkId.isEmpty()) return;
 
     // Prefer a previously-computed snippet; fall back to a fresh read.
-    if (f.snippet.isEmpty() && !f.file.isEmpty() && f.line > 0) {
+    if (f.snippet.isEmpty() && !f.file.isEmpty() && findingHasLine(f.line)) {
         const QString abs = resolveProjectPath(f.file);
         if (!abs.isEmpty())
             f.snippet = readSnippet(abs, f.line, 5, &f.snippetStart);
@@ -392,7 +392,7 @@ void AuditDialog::requestAiTriageBatch(const QStringList &dedupKeys) {
         if (f.checkId.isEmpty()) continue;
         if (!f.aiVerdict.isEmpty()) continue;
         // Ensure each has a snippet if one is available.
-        if (f.snippet.isEmpty() && !f.file.isEmpty() && f.line > 0) {
+        if (f.snippet.isEmpty() && !f.file.isEmpty() && findingHasLine(f.line)) {
             const QString abs = resolveProjectPath(f.file);
             if (!abs.isEmpty())
                 f.snippet = readSnippet(abs, f.line, 5, &f.snippetStart);
