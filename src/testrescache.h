@@ -40,6 +40,10 @@ struct ParsedTests {
     // ANTS-5503 — which runner printed the output; a record with none is ctest.
     QString runner = QStringLiteral("ctest");
     int     collected = -1;   // -1 = the runner printed no collected count
+    // ANTS-7402 — the part of `failed` that is runner errors (pytest's
+    // "N errors"): a test that could not run, not a check that failed.
+    // mutation_probe leaves them out (ANTS-6655). Not stored in the record.
+    int     errored = 0;
 };
 
 // ANTS-5503 — append one failing test under the § 3.2 caps: the block keeps

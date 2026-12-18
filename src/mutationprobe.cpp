@@ -66,8 +66,8 @@ Counts parseCounts(const QString &output) {
     // ANTS-4950 — Catch2 v3's console reporter (printTestRunTotals): "All
     // tests passed (5 assertions in 2 test cases)", "No tests ran", or
     // "test cases: 3 | 1 passed | 1 failed | 1 skipped | 1 failed as
-    // expected" with zero columns left out. Read before pytest's loose
-    // "N passed" match, which takes the first number anywhere. A test case
+    // expected" with zero columns left out. Read before the loose "N passed"
+    // match below, which takes the first number anywhere. A test case
     // failing as expected exits 0, so it counts as passed.
     static const QRegularExpression c2Green(
         QStringLiteral(R"(^All tests passed \(\d+ assertions? in (\d+) test cases?\)\s*$)"),
@@ -94,61 +94,37 @@ Counts parseCounts(const QString &output) {
         return c;
     }
 
-    // ANTS-5475 — vitest ("Tests  1 failed | 10 passed (11)") and jest
-    // ("Tests:  2 failed, 9 passed, 11 total") print a FILE-count line first
-    // ("Test Files  1 passed", "Test Suites: 1 failed"). The counts are read
-    // from the `Tests` line alone, or a green run reports its file count.
-    static const QRegularExpression jsTests(
-        QStringLiteral(R"(^\s*Tests:?\s+(.*)$)"),
-        QRegularExpression::MultilineOption);
-    if (const auto jt = jsTests.match(output); jt.hasMatch()) {
-        const QString line = jt.captured(1);
-        static const QRegularExpression n(
-            QStringLiteral(R"((\d+) (passed|failed|skipped))"));
-        bool any = false;
-        for (auto it = n.globalMatch(line); it.hasNext();) {
-            const auto m = it.next();
-            const QString kind = m.captured(2);
-            (kind == QLatin1String("passed")   ? c.passed
-             : kind == QLatin1String("failed") ? c.failed
-                                               : c.skipped) = m.captured(1).toInt();
-            any = true;
-        }
-        if (any) {
-            if (c.passed < 0) c.passed = 0;
-            if (c.failed < 0) c.failed = 0;
+    // ANTS-7402 — pytest, jest and vitest are read by TestRunners, so this verb
+    // and the test-result verbs count one summary alike. ANTS-6655 — a pytest
+    // error is a test that could not run, not a kill, so it is not `failed`.
+    // A run naming no test ("no tests ran") stays -1 for judgeBaseline's
+    // did-not-run case (ANTS-4852).
+    using TestRunners::Runner;
+    if (const auto r = TestRunners::sniff(output);
+        r == Runner::Pytest || r == Runner::Jest || r == Runner::Vitest) {
+        const auto t = TestRunners::parse(*r, output);
+        if (t.recognised && t.passed + t.failed + t.skipped > 0) {
+            c.passed  = t.passed;
+            c.failed  = t.failed - t.errored;
+            c.skipped = t.skipped;
             return c;
         }
     }
 
-    // pytest: "3 failed, 5 passed, 1 skipped in 1.23s" — any part may be
-    // absent. ANTS-4768 — a run that only skipped prints "1 skipped in 0.01s",
-    // naming neither passed nor failed. That case is taken only from a line
-    // shaped like pytest's summary, ending in its duration, since "skipped"
-    // alone is common prose in any runner's output.
-    static const QRegularExpression pyPassed(
-        QStringLiteral(R"((\d+) passed)"));
-    static const QRegularExpression pyFailed(
-        QStringLiteral(R"((\d+) failed)"));
-    static const QRegularExpression pySkipped(
-        QStringLiteral(R"((\d+) skipped)"));
-    static const QRegularExpression pySkippedOnly(
-        QStringLiteral(R"(^[=\s]*(\d+) skipped\b[^\n]* in \d+(?:\.\d+)?s\b)"),
-        QRegularExpression::MultilineOption);
-    const auto pp = pyPassed.match(output);
-    const auto pf = pyFailed.match(output);
-    const auto pso = pySkippedOnly.match(output);
-    if (pp.hasMatch() || pf.hasMatch() || pso.hasMatch()) {
-        if (pp.hasMatch()) c.passed = pp.captured(1).toInt();
-        if (pf.hasMatch()) c.failed = pf.captured(1).toInt();
-        if (const auto ps = pySkipped.match(output); ps.hasMatch())
+    // Another runner printing "N passed" or "N failed", such as cargo's "test
+    // result: ok. 3 passed; 0 failed; 1 ignored". Each line names its non-zero
+    // buckets, so an absent half is 0. "skipped" alone is common prose, so it
+    // is read only beside a pass or fail count.
+    static const QRegularExpression anyPassed(QStringLiteral(R"((\d+) passed)"));
+    static const QRegularExpression anyFailed(QStringLiteral(R"((\d+) failed)"));
+    static const QRegularExpression anySkipped(QStringLiteral(R"((\d+) skipped)"));
+    const auto pp = anyPassed.match(output);
+    const auto pf = anyFailed.match(output);
+    if (pp.hasMatch() || pf.hasMatch()) {
+        c.passed = pp.hasMatch() ? pp.captured(1).toInt() : 0;
+        c.failed = pf.hasMatch() ? pf.captured(1).toInt() : 0;
+        if (const auto ps = anySkipped.match(output); ps.hasMatch())
             c.skipped = ps.captured(1).toInt();
-        // A pytest run reporting only failures passed nothing, and vice
-        // versa. Filling the absent half with 0 is safe HERE because the
-        // summary line names every non-zero bucket — unlike the no-match case
-        // below, where -1 must stand.
-        if (c.passed < 0) c.passed = 0;
-        if (c.failed < 0) c.failed = 0;
         return c;
     }
 

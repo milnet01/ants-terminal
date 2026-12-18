@@ -176,6 +176,15 @@ non-boolean value, or the flag without `require_green_baseline`, refuses
 `bad_args`. *Test:* `MutationProbe.Ants6359ExitCodeBaselineIsOptIn`,
 `…ExitCodeOptInRescuesOnlyUnreadable`, `…MalformedOrOrphanedFlagRefuses`.
 
+## ANTS-7402 — one reader per runner
+
+`parseCounts` reads pytest, jest and vitest output through
+`TestRunners::sniff` and `TestRunners::parse`, so it counts a summary as the
+test-result verbs do. It leaves out pytest errors (`ParsedTests::errored`),
+which ANTS-6655 scores `broken`. A run naming no test stays `-1`, so
+ANTS-4852's did-not-run case holds. *Test:*
+`MutationProbe.Ants7402CountsMatchTestRunners`.
+
 ## ANTS-4768 — skipped tests, and the suite's environment
 
 `parseCounts` reads skipped tests into `Counts::skipped`: pytest's `N skipped`,

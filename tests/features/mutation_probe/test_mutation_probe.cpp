@@ -6,6 +6,7 @@
 // it three times in a single session; this project six times in one evening.
 
 #include "mutationprobe.h"
+#include "testrunners.h"   // ANTS-7402 — the shared runner readers
 
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
@@ -626,6 +627,47 @@ TEST(MutationProbe, Ants6655NoFailedTestIsBroken) {
     ASSERT_EQ(c.passed, 5);
     ASSERT_EQ(c.failed, 0);
     EXPECT_EQ(MutationProbe::judgeMutant(1, c), V::Broken);
+}
+
+// ANTS-7402 — pytest, jest and vitest summaries are read by TestRunners, so
+// mutation_probe and the test-result verbs count one summary the same way.
+// The one difference is ANTS-6655's: a pytest error is no failed test here.
+TEST(MutationProbe, Ants7402CountsMatchTestRunners) {
+    const char *const same[] = {
+        // xpassed is a pass and xfailed a skip, as TestRunners maps them.
+        "=== 3 passed, 1 xfailed, 1 xpassed in 0.20s ===\n",
+        // A captured log line ahead of the summary is not the count.
+        "test_log.py::test_a 7 passed upstream\n"
+        "=== 1 failed, 2 passed in 0.10s ===\n",
+        "Test Suites: 1 failed, 1 total\n"
+        "Tests:       1 failed, 1 todo, 2 passed, 4 total\n",
+        " Test Files  1 failed (1)\n"
+        "      Tests  1 failed | 2 passed | 1 skipped (4)\n",
+    };
+    for (const char *s : same) {
+        const QString out = QString::fromUtf8(s);
+        const auto runner = TestRunners::sniff(out);
+        ASSERT_TRUE(runner.has_value()) << s;
+        const auto tr = TestRunners::parse(*runner, out);
+        const auto mp = MutationProbe::parseCounts(out);
+        EXPECT_EQ(mp.passed, tr.passed) << s;
+        EXPECT_EQ(mp.failed, tr.failed) << s;
+        EXPECT_EQ(mp.skipped, tr.skipped) << s;
+    }
+
+    const QString errs = QStringLiteral("1 passed, 2 errors in 0.10s\n");
+    const auto tr = TestRunners::parse(TestRunners::Runner::Pytest, errs);
+    const auto mp = MutationProbe::parseCounts(errs);
+    EXPECT_EQ(tr.failed, 2) << "TestRunners counts an error as a failure";
+    EXPECT_EQ(mp.passed, 1);
+    EXPECT_EQ(mp.failed, 0) << "ANTS-6655: an error is not a test failing";
+
+    // ANTS-4852 — a run naming no test stays unread, so exit 5 is did-not-run.
+    const auto none = MutationProbe::parseCounts(QStringLiteral("no tests ran in 0.01s\n"));
+    EXPECT_EQ(none.passed, -1);
+    EXPECT_EQ(none.failed, -1);
+    EXPECT_EQ(MutationProbe::judgeBaseline(false, 5, none),
+              MutationProbe::BaselineVerdict::DidNotRun);
 }
 
 // ANTS-6655 — occurrences counts the sites replace() rewrites. QString::count

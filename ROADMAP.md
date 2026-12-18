@@ -109385,7 +109385,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7402] **Make mutationprobe use TestRunners summary parsing for pytest, jest and vitest.**
+- ✅ [ANTS-7402] **Make mutationprobe use TestRunners summary parsing for pytest, jest and vitest.**
   Review type: Debt.
   Area: mutation probe and test runners (mutationprobe.cpp,
   testrunners.cpp); problem type: duplicated logic.
@@ -140817,7 +140817,7 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   Source: review-readability-2026-10-22.
   Lanes: test-audit-verify.
 
-- 📋 [ANTS-5983] **src/mutationprobe.cpp:86-101: pytest N error(s) is not counted as failed, so 1 passed, 2 errors gives failed=0.**
+- ✅ [ANTS-5983] **src/mutationprobe.cpp:86-101: pytest N error(s) is not counted as failed, so 1 passed, 2 errors gives failed=0.**
   Lead L29-C4 from the readability review of 2026-10-22, lane test-audit-verify.
   Location: src/mutationprobe.cpp:86-101
   pytest `N error(s)` is not counted as failed, so `1 passed, 2 errors` gives `failed=0`. Searched: TestRunners `addCount` (testrunners.cpp:70–77) does count it.
@@ -140830,6 +140830,10 @@ refuted are not filed (L17-C3, L21-C6, L36-C6).
   TestRunners already counts error(s) as failed and xpassed as passed;
   parseCounts is called from remotecontrol_workspace.cpp only. Queued,
   not done in the lane, because it changes mutation_probe's counts.
+  2026-12-18 — investigated: not a bug. ANTS-6655 scores a pytest error
+  as broken, not killed, so parseCounts leaves errors out of failed by
+  design. The fix proposed here, reading counts through
+  TestRunners::sniff and parse, shipped as ANTS-7402.
   **Layman:** A possible bug in the test-audit and verification tools, found during the code tidy-up review; it needs checking.
   Kind: investigate.
   Source: review-readability-2026-10-22.

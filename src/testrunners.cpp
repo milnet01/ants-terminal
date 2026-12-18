@@ -72,8 +72,12 @@ bool countItem(const QString &item, int *n, QString *word) {
 void addCount(ParsedTests &t, int n, const QString &word) {
     if (word == u"passed" || word == u"xpassed")
         t.passed += n;
-    else if (word == u"failed" || word == u"error" || word == u"errors")
+    else if (word == u"failed")
         t.failed += n;
+    else if (word == u"error" || word == u"errors") {
+        t.failed += n;
+        t.errored += n;
+    }
     else if (word == u"skipped" || word == u"xfailed" || word == u"todo")
         t.skipped += n;
 }
