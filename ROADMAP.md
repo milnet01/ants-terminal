@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7979 -->
+<!-- ants-roadmap-id-high-water: ANTS=7980 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -109535,7 +109535,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7408] **Name terminalwidget onVtBatch phases, the prompt tuple and row/col and url fields; delete dead isCellSearchMatch and m_searchPatternInvalid.**
+- ✅ [ANTS-7408] **Name terminalwidget onVtBatch phases, the prompt tuple and row/col and url fields; delete dead isCellSearchMatch and m_searchPatternInvalid.**
   Review type: Debt.
   Area: terminalwidget; problem type: oversized code, misleading names,
   dead code.
@@ -109559,6 +109559,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: existing terminalwidget tests stay green; a source-scrape
   test that the removed symbols are gone and the renamed ones are used;
   ctest -R scrape passes after anchor changes.
+  Resolved (2026-12-18): onVtBatch runs beginBatch, applyBatchActions,
+  anchorScrollToBatch, releaseSyncOutput, recordBatchOutput and
+  noteBatchOutput in a stated order (F041); cells are CellPos (F043); the
+  prompt tuple is PromptMark (F042); QuickSelectLabel holds matchText
+  (F044); isCellSearchMatch is deleted (F052). F053 no longer held: the
+  theme restyle reads m_searchPatternInvalid. Locked by VtBatchPhases.*
+  and TerminalWidgetClearNames.*.
   **Layman:** Some parts of the main terminal view are hard to follow, have confusing names, or hold code that is never used. Cleaning them up makes the file easier to change safely.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -146587,6 +146594,20 @@ reports are asked for separately, each time.
   **Layman:** One test of the background MCP server sometimes runs out of time when the whole test suite runs at once. It passes on its own, so it needs a fairer time limit or a faster setup.
   Kind: fix.
   Source: self-found-2026-12-18 (session 466 gate).
+
+- 📋 [ANTS-7980] **Local builds ignore the precompiled headers: GCC says they were created by a different GCC executable.**
+  Seen 2026-12-18 in every build log this session: "cc1plus: warning:
+  ./CMakeFiles/ants_core_lib.dir/cmake_pch.hxx.gch: created by a
+  different GCC executable [-Winvalid-pch]", and the same for
+  ants_vt_lib. The .gch files date from 2026-12-03; g++-16 is
+  16.2.1 20261106. GCC skips an invalid PCH, so builds stay correct but
+  slower. Find what makes the stored PCH look foreign (ccache storing it,
+  ANTS-5531, or a compiler path that differs between runs) and make a
+  build regenerate or reuse it. Related: ANTS-2107.
+  Hot reload: n/a, build configuration.
+  **Layman:** Builds have been skipping a speed-up they are set up to use, so they take longer than they should. Nothing is built wrong.
+  Kind: perf.
+  Source: self-found-2026-12-18 (session 466 builds).
 
 ### 📝 Cold-eyes 2026-05-11 (ANTS-1234 spec)
 

@@ -2616,6 +2616,60 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
             " actions=%zu bytes=%lld", batch->actions.size(),
             static_cast<long long>(batch->rawBytes.size())).toUtf8());
 
+    // The phases run in this order, and the order matters:
+    //   1. beginBatch: before any action reaches the grid, drop a selection
+    //      the batch clears, set the doubling guard and capture a DEC 2026
+    //      snapshot; note the counters the later phases diff against.
+    //   2. applyBatchActions: the grid applies the actions.
+    //   3. anchorScrollToBatch: renumber search matches and keep a
+    //      scrolled-up view on its lines; sets the m_scrollOffset phase 4
+    //      reads.
+    //   4. releaseSyncOutput: drop the snapshot once sync has ended, then
+    //      harvest the damage and schedule the paint.
+    //   5. recordBatchOutput and noteBatchOutput: session log, asciicast,
+    //      idle tracking, title and pointer, from the finished grid.
+    // The worker is acknowledged last, once every GUI-side state is current.
+    const BatchStart start = beginBatch(batch);
+    applyBatchActions(batch);
+    anchorScrollToBatch(start);
+    releaseSyncOutput(start);
+    logPinnedBatch(start, batch);
+    recordBatchOutput(batch);
+    noteBatchOutput();
+
+    ANTS_LOG(DebugLog::Vt, "onVtBatch actions=%zu rawBytes=%lld",
+             batch->actions.size(),
+             static_cast<long long>(batch->rawBytes.size()));
+
+    updateScrollBar();
+    // ANTS-1862 follow-up — throttle, not a trailing-edge debounce. A
+    // bare .start() restarts the single-shot timer on every PTY batch,
+    // so while Claude Code streams its spinner (frames < the 300 ms
+    // interval apart) the timer is perpetually reset and never fires —
+    // checkForClaudePermissionPrompt never runs during active output, so
+    // the permission/question footer-gone N=3 debounce can't accumulate
+    // and the "awaiting input" dot stays lit after the prompt is
+    // answered. (The hook-driven clear belt only fires when Ants' Claude
+    // hooks are installed, which is not guaranteed.) Starting only when
+    // the timer is idle turns it into a ~300 ms throttle that fires
+    // *during* continuous output while still delivering a trailing scan
+    // once output settles.
+    if (!m_claudeDetectTimer.isActive())
+        m_claudeDetectTimer.start();
+
+    // Trigger rules pattern-match raw bytes, same as legacy.
+    checkTriggers(batch->rawBytes);
+    updateSuggestion();
+
+    // Acknowledge the batch so the worker can refill the queue. Must
+    // happen after all GUI-side state is up-to-date so back-pressure
+    // reflects true throughput rather than sloppy early acks.
+    if (m_vtStream) {
+        QMetaObject::invokeMethod(m_vtStream, "drainAck", Qt::QueuedConnection);
+    }
+}
+
+TerminalWidget::BatchStart TerminalWidget::beginBatch(const VtBatchPtr &batch) {
     m_spanCacheDirty = true;
 
     // ANTS-4272 — coalesced `output` plugin event (one per 100 ms at most).
@@ -2648,8 +2702,8 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
     //       fixes.
     // Capture must happen BEFORE the processAction loop, otherwise
     // BSU's siblings in the same batch mutate the live grid first.
-    // The release half is the "Synchronized output" block right after
-    // scroll anchoring, below the loop.
+    // The release half is releaseSyncOutput, which runs after scroll
+    // anchoring.
     if ((m_syncOutputActive || batchEntersSyncOutput(*batch)) &&
         m_frozenScreenRows.empty()) {
         captureScreenSnapshot();
@@ -2680,6 +2734,11 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
         }
     }
 
+    return {pushedBefore, sbSizeBefore, scrollOffsetBefore, wasPinned, selectionCleared,
+            csiInBatch, escInBatch};
+}
+
+void TerminalWidget::applyBatchActions(const VtBatchPtr &batch) {
     // ANTS-1061 — hand each action the image the worker decoded from it.
     // A coalesced print run arrives as one action whose printRun points into
     // batch->rawBytes (VtBatchBuilder); processAction hands it to
@@ -2693,22 +2752,24 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
         }
         m_grid->processAction(batch->actions[i], predecoded);
     }
+}
 
+void TerminalWidget::anchorScrollToBatch(const BatchStart &start) {
     // ANTS-5686 — what was pushed and did not grow scrollback fell off its
     // front (the cap, or a scrollback clear), renumbering every line behind.
     const qint64 droppedFromFront =
-        static_cast<qint64>(m_grid->scrollbackPushed() - pushedBefore)
-        - (m_grid->scrollbackSize() - sbSizeBefore);
+        static_cast<qint64>(m_grid->scrollbackPushed() - start.pushedBefore)
+        - (m_grid->scrollbackSize() - start.sbSizeBefore);
     dropFrontLines(droppedFromFront);
     // ANTS-6767 — the batch could change only the lines that were on screen
     // before it; scrollback above them is fixed. Re-match those, so new
     // output and lines rewritten in place show their matches.
     if (m_searchRe)
         rescanSearchFrom(static_cast<int>(std::max<qint64>(
-            0, static_cast<qint64>(sbSizeBefore) - droppedFromFront)));
+            0, static_cast<qint64>(start.sbSizeBefore) - droppedFromFront)));
 
     if (m_scrollOffset > 0) {
-        uint64_t added64 = m_grid->scrollbackPushed() - pushedBefore;
+        uint64_t added64 = m_grid->scrollbackPushed() - start.pushedBefore;
         if (added64 > 0) {
             int sbSize = m_grid->scrollbackSize();
             int added = (added64 > static_cast<uint64_t>(sbSize))
@@ -2720,10 +2781,12 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
     } else {
         m_newOutputMarkerLine = -1;
     }
+}
 
+void TerminalWidget::releaseSyncOutput(const BatchStart &start) {
     // Synchronized output (DEC 2026): unified snapshot path post-1148.
-    // The pre-scan above captured the snapshot before processAction;
-    // this end-of-loop block drops it on the back edge (sync ended OR
+    // beginBatch captured the snapshot before processAction; this
+    // drops it on the back edge (sync ended OR
     // never started but pre-scan captured, as for a BSU then a RIS).
     // It follows scroll anchoring, which sets the m_scrollOffset it reads.
     const bool wasSync = m_syncOutputActive;
@@ -2745,8 +2808,8 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
         if (m_scrollOffset == 0 && !m_frozenScreenRows.empty()) {
             clearScreenSnapshot();
         }
-        harvestOutputDamage(m_grid->scrollbackPushed() != pushedBefore, snapshotShown,
-                            selectionCleared);
+        harvestOutputDamage(m_grid->scrollbackPushed() != start.pushedBefore, snapshotShown,
+                            start.selectionCleared);
         // ANTS-3451 — pace this output-driven repaint to ~60 fps instead
         // of painting once per VT batch. Coalescing a burst of batches
         // into one frame is what stops the event loop from starving
@@ -2754,29 +2817,33 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
         scheduleCoalescedUpdate();
         m_syncTimer.stop();
     } else if (!wasSync) {
-        // BSU just arrived this batch; pre-scan above already
-        // captured. Start the safety timer.
+        // BSU just arrived this batch; beginBatch already captured.
+        // Start the safety timer.
         m_syncTimer.start();
     }
+}
 
+void TerminalWidget::logPinnedBatch(const BatchStart &start, const VtBatchPtr &batch) const {
     // ANTS-1118 diagnostic: log pre/post snapshot when pinned. Gated
     // on `ANTS_DEBUG=scrollback` (or runtime menu toggle). When NOT
     // pinned (m_scrollOffset == 0), we don't log — those batches are
     // the auto-follow happy path and would dominate the log volume.
-    if (wasPinned && DebugLog::enabled(DebugLog::Scrollback)) {
-        const uint64_t added = m_grid->scrollbackPushed() - pushedBefore;
+    if (start.wasPinned && DebugLog::enabled(DebugLog::Scrollback)) {
+        const uint64_t added = m_grid->scrollbackPushed() - start.pushedBefore;
         const int sbSizeAfter = m_grid->scrollbackSize();
         ANTS_LOG(DebugLog::Scrollback,
                  "vtbatch: pinned offset=%d→%d sbSize=%d→%d pushed=+%llu "
                  "actions=%zu csi=%d esc=%d marker=%d",
-                 scrollOffsetBefore, m_scrollOffset,
-                 sbSizeBefore, sbSizeAfter,
+                 start.scrollOffsetBefore, m_scrollOffset,
+                 start.sbSizeBefore, sbSizeAfter,
                  static_cast<unsigned long long>(added),
                  batch->actions.size(),
-                 csiInBatch, escInBatch,
+                 start.csiInBatch, start.escInBatch,
                  m_newOutputMarkerLine);
     }
+}
 
+void TerminalWidget::recordBatchOutput(const VtBatchPtr &batch) {
     // Session logging + asciicast recording consume raw bytes from the
     // worker rather than re-sampling them on GUI. Ordering between log
     // and paint matches legacy behaviour at a slightly coarser granularity
@@ -2814,7 +2881,9 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
             .arg(ScrollbackExporter::escapeJson(raw));
         m_recordFile->write(line.toUtf8());
     }
+}
 
+void TerminalWidget::noteBatchOutput() {
     // Idle-command tracking
     m_lastOutputTime.restart();
     if (!m_hadRecentOutput)
@@ -2836,36 +2905,6 @@ void TerminalWidget::onVtBatch(VtBatchPtr batch) {  // NOLINT(performance-unnece
     if (m_hoverGlobalLine < 0 || mouseReportingActive()) {
         const Qt::CursorShape resting = restingCursor();
         if (cursor().shape() != resting) setCursor(resting);
-    }
-    ANTS_LOG(DebugLog::Vt, "onVtBatch actions=%zu rawBytes=%lld",
-             batch->actions.size(),
-             static_cast<long long>(batch->rawBytes.size()));
-
-    updateScrollBar();
-    // ANTS-1862 follow-up — throttle, not a trailing-edge debounce. A
-    // bare .start() restarts the single-shot timer on every PTY batch,
-    // so while Claude Code streams its spinner (frames < the 300 ms
-    // interval apart) the timer is perpetually reset and never fires —
-    // checkForClaudePermissionPrompt never runs during active output, so
-    // the permission/question footer-gone N=3 debounce can't accumulate
-    // and the "awaiting input" dot stays lit after the prompt is
-    // answered. (The hook-driven clear belt only fires when Ants' Claude
-    // hooks are installed, which is not guaranteed.) Starting only when
-    // the timer is idle turns it into a ~300 ms throttle that fires
-    // *during* continuous output while still delivering a trailing scan
-    // once output settles.
-    if (!m_claudeDetectTimer.isActive())
-        m_claudeDetectTimer.start();
-
-    // Trigger rules pattern-match raw bytes, same as legacy.
-    checkTriggers(batch->rawBytes);
-    updateSuggestion();
-
-    // Acknowledge the batch so the worker can refill the queue. Must
-    // happen after all GUI-side state is up-to-date so back-pressure
-    // reflects true throughput rather than sloppy early acks.
-    if (m_vtStream) {
-        QMetaObject::invokeMethod(m_vtStream, "drainAck", Qt::QueuedConnection);
     }
 }
 

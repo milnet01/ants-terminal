@@ -21,9 +21,9 @@ manually.
   `CsiDispatch` action for `intermediate == "?"`,
   `finalChar == 'h'`, and `p == 2026` in `params`. It returns true only
   when the batch's last `?2026` is a set (ANTS-7330).
-- **INV-2** `terminalwidget.cpp::onVtBatch` invokes
-  `batchEntersSyncOutput(*batch)` BEFORE the
-  `m_grid->processAction` loop.
+- **INV-2** `terminalwidget.cpp::onVtBatch` runs `beginBatch`, which
+  invokes `batchEntersSyncOutput(*batch)`, BEFORE `applyBatchActions`
+  runs the `m_grid->processAction` loop.
 - **INV-3** Pre-scan disjunction:
   `(m_syncOutputActive || batchEntersSyncOutput(*batch)) && m_frozenScreenRows.empty()`
   guards `captureScreenSnapshot()`. Covers both BSU and

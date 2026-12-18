@@ -208,7 +208,7 @@ TEST(PluginIoEvents, GetOutputNeedsTerminalRead) {
 
 // INV-3
 TEST(PluginIoEvents, EmitSitesAskTheFilterFirst) {
-    const std::string vt = body("void TerminalWidget::onVtBatch(");
+    const std::string vt = body("TerminalWidget::BatchStart TerminalWidget::beginBatch(");
     EXPECT_TRUE(before(vt, "pluginWants(PluginEvent::Output)", "m_pluginOutput.append("));
     const std::string vtBlock = ants_test::regionBetween(
         vt, "pluginWants(PluginEvent::Output)", "clearSelectionHint");
@@ -255,7 +255,7 @@ TEST(PluginIoEvents, OutputFlushIsOneSingleShotTimer) {
     const std::string &src = widgetSrc();
     EXPECT_NE(src.find("m_pluginOutputTimer->setSingleShot(true)"), std::string::npos);
     EXPECT_NE(src.find("m_pluginOutputTimer->setInterval(100)"), std::string::npos);
-    const std::string vt = body("void TerminalWidget::onVtBatch(");
+    const std::string vt = body("TerminalWidget::BatchStart TerminalWidget::beginBatch(");
     EXPECT_NE(vt.find("if (!m_pluginOutputTimer->isActive()) m_pluginOutputTimer->start()"),
               std::string::npos);
     EXPECT_EQ(vt.find("emit pluginOutput"), std::string::npos);

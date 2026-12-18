@@ -2571,7 +2571,9 @@ if(ANTS_TESTS)
                 # ANTS-7407 — the picture decoders live in terminalgrid_images.cpp.
                 tests/features/terminalgrid_image_decoders_file/test_terminalgrid_image_decoders_file.cpp
                 # ANTS-7408 — terminalwidget's cell, prompt and quick-select fields.
-                tests/features/terminalwidget_clear_names/test_terminalwidget_clear_names.cpp)
+                tests/features/terminalwidget_clear_names/test_terminalwidget_clear_names.cpp
+                # ANTS-7408 — onVtBatch's phases run in a stated order.
+                tests/features/vtbatch_phases/test_vtbatch_phases.cpp)
     # scrollback_frozen_view test reads terminalwidget.cpp source via grep —
     # the path must be passed as a compile definition same as the standalone
     # had it.

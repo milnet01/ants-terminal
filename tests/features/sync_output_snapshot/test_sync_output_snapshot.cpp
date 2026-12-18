@@ -93,32 +93,32 @@ TEST(SyncOutputSnapshot, Main) {
             "params (literal in-loop comparison; bare `2026` token would "
             "false-match doc comments and the spec ID)");
 
-    // INV-2 — pre-scan is ordered BEFORE the action loop in onVtBatch.
+    // INV-2 — pre-scan is ordered BEFORE the action loop: onVtBatch runs
+    // beginBatch, which holds it, before applyBatchActions (ANTS-7408).
     {
-        const std::string body = functionBody(tw,
+        const std::string vt = functionBody(tw,
             "void TerminalWidget::onVtBatch(VtBatchPtr batch)");
-        if (body.empty())
-            fail("INV-2", "could not locate onVtBatch body");
-        const auto preScanPos = body.find("batchEntersSyncOutput(*batch)");
-        const auto loopPos = body.find("for (const auto &action : batch->actions)");
-        if (preScanPos == std::string::npos)
+        const std::string begin = functionBody(tw,
+            "TerminalWidget::BatchStart TerminalWidget::beginBatch(");
+        if (vt.empty() || begin.empty())
+            fail("INV-2", "could not locate onVtBatch or beginBatch");
+        if (!contains(begin, "batchEntersSyncOutput(*batch)"))
             fail("INV-2",
-                "onVtBatch body does not call `batchEntersSyncOutput(*batch)`");
-        if (loopPos == std::string::npos)
+                "beginBatch does not call `batchEntersSyncOutput(*batch)`");
+        const auto beginPos = vt.find("beginBatch(batch)");
+        const auto applyPos = vt.find("applyBatchActions(batch)");
+        if (beginPos == std::string::npos || applyPos == std::string::npos
+            || beginPos >= applyPos)
             fail("INV-2",
-                "onVtBatch body does not contain the processAction loop "
-                "header `for (const auto &action : batch->actions)`");
-        if (preScanPos >= loopPos)
-            fail("INV-2",
-                "pre-scan call must appear ABOVE the processAction loop "
-                "in onVtBatch (so the snapshot is captured before any "
+                "onVtBatch must run beginBatch (the pre-scan) ABOVE "
+                "applyBatchActions (so the snapshot is captured before any "
                 "BSU action mutates the live grid)");
     }
 
     // INV-3 — capture disjunction.
     {
         const std::string body = functionBody(tw,
-            "void TerminalWidget::onVtBatch(VtBatchPtr batch)");
+            "TerminalWidget::BatchStart TerminalWidget::beginBatch(");
         // Tolerant regex: `m_syncOutputActive || batchEntersSyncOutput(...)`
         // followed within ~150 chars by `captureScreenSnapshot()`.
         std::regex captureGuard(
@@ -146,7 +146,7 @@ TEST(SyncOutputSnapshot, Main) {
     // pre-scan-captured snapshot).
     {
         const std::string body = functionBody(tw,
-            "void TerminalWidget::onVtBatch(VtBatchPtr batch)");
+            "void TerminalWidget::releaseSyncOutput(");
         if (!contains(body, "!m_syncOutputActive"))
             fail("INV-4",
                 "post-loop block must check `!m_syncOutputActive`");

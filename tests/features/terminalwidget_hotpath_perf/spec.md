@@ -76,8 +76,8 @@ the invariants are source-scrape assertions against
   The bound counts lines, not cells, so a short selection on a wide pane
   still gets Search Web (ANTS-6654).
 
-- **INV-13 / recording decodes across batches** (ANTS-5078). `onVtBatch`
-  decodes through `m_recordDecoder`, not `QString::fromUtf8` per batch.
+- **INV-13 / recording decodes across batches** (ANTS-5078).
+  `recordBatchOutput`, an `onVtBatch` phase, decodes through `m_recordDecoder`, not `QString::fromUtf8` per batch.
 
 - **INV-14 / rich copy is bounded** (ANTS-5078). `copySelectionRich` writes
   one span per run of same-style cells (`flushRun()`) and copies plain text

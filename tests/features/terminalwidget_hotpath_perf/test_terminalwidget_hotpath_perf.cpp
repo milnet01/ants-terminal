@@ -233,8 +233,8 @@ TEST(TerminalWidgetHotPathPerf, Inv12RightClickBoundsSelectionFirst) {
 // INV-13 (ANTS-5078) — recording decodes UTF-8 with a stateful decoder.
 TEST(TerminalWidgetHotPathPerf, Inv13RecordingDecodesAcrossBatches) {
     const QString body = functionBody(
-        tw(), QStringLiteral("void TerminalWidget::onVtBatch("));
-    ASSERT_FALSE(body.isEmpty()) << "onVtBatch not found";
+        tw(), QStringLiteral("void TerminalWidget::recordBatchOutput("));
+    ASSERT_FALSE(body.isEmpty()) << "recordBatchOutput not found";
     EXPECT_TRUE(body.contains(QStringLiteral("m_recordDecoder.decode(")));
     EXPECT_FALSE(body.contains(QStringLiteral("QString::fromUtf8(batch->rawBytes)")))
         << "recording decodes each batch alone, so a split sequence becomes U+FFFD";

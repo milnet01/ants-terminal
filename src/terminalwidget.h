@@ -476,6 +476,22 @@ private slots:
     void checkIdleNotification();
 
 private:
+    // onVtBatch's phases, in the order it runs them; it says why.
+    struct BatchStart {
+        uint64_t pushedBefore = 0;
+        int sbSizeBefore = 0;
+        int scrollOffsetBefore = 0;
+        bool wasPinned = false;
+        bool selectionCleared = false;
+        int csiInBatch = 0, escInBatch = 0;  // ANTS-1118 diagnostic counts
+    };
+    BatchStart beginBatch(const VtBatchPtr &batch);
+    void applyBatchActions(const VtBatchPtr &batch);
+    void anchorScrollToBatch(const BatchStart &start);
+    void releaseSyncOutput(const BatchStart &start);
+    void logPinnedBatch(const BatchStart &start, const VtBatchPtr &batch) const;
+    void recordBatchOutput(const VtBatchPtr &batch);
+    void noteBatchOutput();
     // Escape / Ctrl+Enter while the scratchpad is open; true when handled.
     bool handleScratchpadKey(QKeyEvent *ke);
 

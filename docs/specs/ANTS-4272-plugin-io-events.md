@@ -276,8 +276,8 @@ relaunch like any other build.
   and only the emit, when the filter is unset or false. Breaks when an
   emit site decodes or reads text before asking, or returns from its host
   function.
-  *Test:* `tests/features/plugin_io_events` source-scrape of `onVtBatch`,
-  `onGridLineCompleted`, `sendKeyData` and the prompt callback.
+  *Test:* `tests/features/plugin_io_events` source-scrape of `beginBatch`
+  (an `onVtBatch` phase), `onGridLineCompleted`, `sendKeyData` and the prompt callback.
 
 - **INV-4** — `PluginOutputCoalescer` returns appended text in order,
   joins a UTF-8 character split across two appends, and keeps only the

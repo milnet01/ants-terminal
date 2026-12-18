@@ -20,7 +20,8 @@ already saved stays. No rotation.
   and 0 once the log is full.
 - **INV-2** `TerminalWidget::kSessionLogCapBytes` is 1 GB
   (1,000,000,000 bytes).
-- **INV-3** `TerminalWidget::onVtBatch` writes only the bytes
+- **INV-3** `TerminalWidget::recordBatchOutput`, an `onVtBatch` phase,
+  writes only the bytes
   `sessionLogRoom` allows. When a batch does not fit, it closes the
   log, turns logging off for that tab, and emits `captureFailed` with
   a message saying the log is full. `captureFailed` reaches the status
@@ -28,7 +29,7 @@ already saved stays. No rotation.
 - **INV-4** `TerminalWidget::setSessionLogging` resets the byte count
   when it opens a new log, so turning logging back on starts a fresh
   1 GB log.
-- **INV-5** `TerminalWidget::onVtBatch` does not flush the log after a
+- **INV-5** `TerminalWidget::recordBatchOutput` does not flush the log after a
   write. It starts `m_logFlushTimer`, which flushes the log a second
   later, so a busy tab flushes at most once a second (ANTS-7330).
 

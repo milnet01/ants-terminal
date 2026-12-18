@@ -36,7 +36,7 @@ TEST(SessionLogCap, CapIsOneGigabyte) {
 
 // INV-3
 TEST(SessionLogCap, BatchWriteStopsAtTheCapAndSaysSo) {
-    const std::string vt = body("void TerminalWidget::onVtBatch(");
+    const std::string vt = body("void TerminalWidget::recordBatchOutput(");
     ASSERT_FALSE(vt.empty());
     EXPECT_NE(vt.find("sessionLogRoom("), std::string::npos);
     EXPECT_EQ(vt.find("m_logFile->write(batch->rawBytes)"), std::string::npos)
@@ -58,7 +58,7 @@ TEST(SessionLogCap, NewLogStartsAtZero) {
 // INV-5 (ANTS-7330) — a batch's log write does not flush; a timer does, so a
 // busy tab flushes at most once a second.
 TEST(SessionLogCap, Inv5LogFlushesOnATimerNotPerBatch) {
-    const std::string vt = body("void TerminalWidget::onVtBatch(");
+    const std::string vt = body("void TerminalWidget::recordBatchOutput(");
     const std::string logWrite = ants_test::regionBetween(vt, "sessionLogRoom(", "m_recording");
     ASSERT_FALSE(logWrite.empty());
     EXPECT_EQ(logWrite.find("flush()"), std::string::npos) << "the log flushes on every batch";

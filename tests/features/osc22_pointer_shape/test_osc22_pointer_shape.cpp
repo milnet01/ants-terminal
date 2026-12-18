@@ -100,7 +100,7 @@ TEST(Osc22PointerShape, WidgetShowsTheShape) {
     ASSERT_FALSE(rest.empty()) << "restingCursor not found";
     EXPECT_TRUE(contains(rest, "m_grid->pointerShape().value_or(Qt::IBeamCursor)"));
 
-    const std::string batch = ants_test::slurpFunctionBody(src, "void TerminalWidget::onVtBatch(");
+    const std::string batch = ants_test::slurpFunctionBody(src, "void TerminalWidget::noteBatchOutput(");
     ASSERT_FALSE(batch.empty());
     EXPECT_TRUE(contains(batch, "restingCursor()"));
 }

@@ -28,7 +28,7 @@ restoring the pointer leaves no hand behind at the next prompt.
 
 **INV-6 — the widget shows it without a mouse move.** In `TerminalWidget`,
 `restingCursor()` returns `m_grid->pointerShape()` or the I-beam, and
-`onVtBatch` applies it. What a mouse move shows is
+`noteBatchOutput`, an `onVtBatch` phase, applies it. What a mouse move shows is
 `tests/features/terminal_pointer_shape` INV-5.
 
 ## Test surface
