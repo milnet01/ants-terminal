@@ -909,6 +909,10 @@ private:
     // Used by clearRow / insertLines / deleteLines / scrollUp / scrollDown /
     // deleteChars / insertBlanks so `\e[44mCSI L` leaves a blue gap, not
     // default-bg (vim/less/tmux depend on this).
+    // ANTS-7405 — the SGR 0 pen: default attributes in the default colours.
+    CellAttrs defaultPen() const;
+    // ANTS-7405 — the blank an erase leaves: the default pen on eraseBg().
+    Cell erasedCell() const;
     QColor eraseBg() const {
         return m_currentAttrs.bg.isValid() ? QColor(m_currentAttrs.bg) : m_defaultBg;
     }
@@ -1007,6 +1011,17 @@ private:
                 count = 0;
                 bytes = 0;
             }
+        }
+        // ANTS-7405 — rolls a one-minute window and spends one write of
+        // `size` bytes. False, spending nothing, once that would pass
+        // maxCount writes or, when maxBytes is set, maxBytes bytes.
+        bool takeMinute(qint64 now, int maxCount, qint64 size = 0, qint64 maxBytes = 0) {
+            roll(now, 60'000);
+            if (count >= maxCount) return false;
+            if (maxBytes > 0 && bytes + size > maxBytes) return false;
+            ++count;
+            bytes += size;
+            return true;
         }
     };
     // The per-minute quotas. RIS (ESC c) keeps this struct whole, window

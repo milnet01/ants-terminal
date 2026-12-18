@@ -109472,7 +109472,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7405] **Share one blank-cell, pen-reset and per-minute-quota helper in terminalgrid.**
+- ✅ [ANTS-7405] **Share one blank-cell, pen-reset and per-minute-quota helper in terminalgrid.**
   Review type: Debt.
   Area: terminalgrid; problem type: duplicated logic.
   Findings:
@@ -109487,6 +109487,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a source-scrape test that the copies are gone (one
   blank-cell builder, one quota roll, one pen reset); the full
   terminalgrid test suite stays green.
+  2026-12-18: terminalgrid.cpp builds every blank through blankCell(fg,
+  bg); TerminalGrid::erasedCell() is the erase blank (default pen on
+  eraseBg()); defaultPen() is the SGR 0 pen for the constructor, DECSTR
+  and both SGR 0 forms; RateWindow::takeMinute spends the OSC 52,
+  SetUserVar and notification quotas. Test: TerminalGridSharedHelpers.*
+  (all three red on the old file). Full suite green.
   **Layman:** The same small piece of code is pasted in many places in the screen-grid code, so a fix in one place is easily missed in the others. Sharing one copy removes that risk.
   Kind: refactor.
   Source: full-review-2026-12-03.

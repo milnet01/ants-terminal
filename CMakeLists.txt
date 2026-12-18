@@ -2559,7 +2559,9 @@ if(ANTS_TESTS)
                 # ANTS-5685 — shell history is read from its tail, on a worker.
                 tests/features/shell_history_tail/test_shell_history_tail.cpp
                 # ANTS-7239 — a program sets the mouse pointer shape with OSC 22.
-                tests/features/osc22_pointer_shape/test_osc22_pointer_shape.cpp)
+                tests/features/osc22_pointer_shape/test_osc22_pointer_shape.cpp
+                # ANTS-7405 — one blank-cell builder, pen reset and minute quota.
+                tests/features/terminalgrid_shared_helpers/test_terminalgrid_shared_helpers.cpp)
     # scrollback_frozen_view test reads terminalwidget.cpp source via grep —
     # the path must be passed as a compile definition same as the standalone
     # had it.

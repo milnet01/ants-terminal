@@ -91,15 +91,27 @@ bool TerminalGrid::ensureUtf8CType() {
 }
 
 namespace {
+// ANTS-7405 — the one blank-cell builder: a space in default attributes.
+Cell blankCell(const QColor &fg, const QColor &bg) {
+    Cell c;
+    c.attrs.fg = fg;
+    c.attrs.bg = bg;
+    return c;
+}
+
 std::vector<Cell> makeRow(int cols, const QColor &fg, const QColor &bg) {
-    std::vector<Cell> row(cols);
-    for (auto &c : row) {
-        c.attrs.fg = fg;
-        c.attrs.bg = bg;
-    }
-    return row;
+    return std::vector<Cell>(cols, blankCell(fg, bg));
 }
 }  // namespace
+
+CellAttrs TerminalGrid::defaultPen() const {
+    CellAttrs pen;
+    pen.fg = m_defaultFg;
+    pen.bg = m_defaultBg;
+    return pen;
+}
+
+Cell TerminalGrid::erasedCell() const { return blankCell(m_defaultFg, eraseBg()); }
 
 std::vector<Cell> TerminalGrid::takeBlankedCellsRow() {
     const QColor bg = eraseBg();
@@ -107,10 +119,7 @@ std::vector<Cell> TerminalGrid::takeBlankedCellsRow() {
         std::vector<Cell> buf = std::move(m_freeCellBuffers.back());
         m_freeCellBuffers.pop_back();
         if (static_cast<int>(buf.size()) == m_cols) {
-            Cell blank;
-            blank.attrs.fg = m_defaultFg;
-            blank.attrs.bg = bg;
-            std::fill(buf.begin(), buf.end(), blank);
+            std::fill(buf.begin(), buf.end(), blankCell(m_defaultFg, bg));
             return buf;
         }
     }
@@ -191,8 +200,7 @@ TerminalGrid::TerminalGrid(int rows, int cols, QByteArray osc133Key)
     // entry overwrites them — pre-fix any future caller reading
     // alt members as a snapshot would see uninitialized values).
     m_altScrollBottom = m_rows - 1;
-    m_currentAttrs.fg = m_defaultFg;
-    m_currentAttrs.bg = m_defaultBg;
+    m_currentAttrs = defaultPen();
     m_screenLines.resize(m_rows);
     for (auto &line : m_screenLines) {
         line.cells = makeRow(m_cols, m_defaultFg, m_defaultBg);
@@ -847,14 +855,10 @@ void TerminalGrid::handleCsi(const VtAction &a) {
             m_originMode = false;
             m_autoWrap = true;
             m_cursorVisible = true;
-            m_currentAttrs = CellAttrs{};
-            m_currentAttrs.fg = m_defaultFg;
-            m_currentAttrs.bg = m_defaultBg;
+            m_currentAttrs = defaultPen();
             m_savedRow = 0;
             m_savedCol = 0;
-            m_savedAttrs = CellAttrs{};
-            m_savedAttrs.fg = m_defaultFg;
-            m_savedAttrs.bg = m_defaultBg;
+            m_savedAttrs = defaultPen();
             m_savedOriginMode = false;
             m_savedAutoWrap = true;
             m_wrapNext = false;
@@ -922,10 +926,9 @@ void TerminalGrid::handleCsi(const VtAction &a) {
         // with default attrs except for the BCE bg (Background-Color
         // Erase). ANTS-1210 — pre-fix copied m_currentAttrs verbatim,
         // leaving bold/italic/underline active on the resulting space.
-        // Match clearRow's pattern: zero attrs first, then set fg
-        // default + bg = eraseBg().
+        // Each cell becomes erasedCell(), as in clearRow.
         int count = param(0);
-        const QColor bg = eraseBg();
+        const Cell erased = erasedCell();
         // The erased cells must reach the span caches (URL detection reads
         // the dirty bit) and lose their OSC 8 links, as clearRow's do.
         markScreenDirty(m_cursorRow);
@@ -934,13 +937,7 @@ void TerminalGrid::handleCsi(const VtAction &a) {
         // ANTS-7257 — a wide character cut at either edge loses both halves.
         breakWidePairsAround(m_cursorRow, m_cursorCol, std::min(m_cols, m_cursorCol + count));
         for (int i = 0; i < count && m_cursorCol + i < m_cols; ++i) {
-            auto &c = cell(m_cursorRow, m_cursorCol + i);
-            c.codepoint = ' ';
-            c.attrs = CellAttrs{};
-            c.attrs.fg = m_defaultFg;
-            c.attrs.bg = bg;
-            c.isWideChar = false;
-            c.isWideCont = false;
+            cell(m_cursorRow, m_cursorCol + i) = erased;
             m_screenLines[m_cursorRow].combining.erase(m_cursorCol + i);
         }
         break;
@@ -1334,12 +1331,10 @@ void TerminalGrid::oscClipboard(const std::string &rest) {
                 // per-string cap). Protects against drip-feed exfiltration
                 // and against runaway programs. Silently drop once the
                 // window's budget is exhausted.
-                RateWindow &quota = m_quotas.osc52;
-                quota.roll(QDateTime::currentMSecsSinceEpoch(), 60'000);
-                if (quota.count >= OSC52_MAX_WRITES_PER_MIN) return;
-                if (quota.bytes + decoded.size() > OSC52_MAX_BYTES_PER_MIN) return;
-                quota.count += 1;
-                quota.bytes += decoded.size();
+                if (!m_quotas.osc52.takeMinute(QDateTime::currentMSecsSinceEpoch(),
+                                               OSC52_MAX_WRITES_PER_MIN, decoded.size(),
+                                               OSC52_MAX_BYTES_PER_MIN))
+                    return;
 
                 // ANTS-1739 — emit clipboard set on the DEDICATED
                 // clipboard channel, never the PTY response callback.
@@ -1552,10 +1547,9 @@ void TerminalGrid::oscSetUserVar(const std::string &rest) {
                 b64.resize(kMaxUserVarB64);
             // Per-terminal rolling 60s write quota mirroring OSC 52 —
             // bounds drip-spam of the user-var surface. ANTS-1655.
-            RateWindow &quota = m_quotas.userVar;
-            quota.roll(QDateTime::currentMSecsSinceEpoch(), 60'000);
-            if (quota.count >= USERVAR_MAX_WRITES_PER_MIN) return;
-            quota.count += 1;
+            if (!m_quotas.userVar.takeMinute(QDateTime::currentMSecsSinceEpoch(),
+                                             USERVAR_MAX_WRITES_PER_MIN))
+                return;
             // Lenient decode, unlike OSC 52 and the image paths: the
             // cut above can split the text mid-group, and invalid
             // bytes are skipped rather than refusing the value.
@@ -1693,11 +1687,7 @@ void TerminalGrid::setPointerShapeFromOsc(std::string_view spec) {
 // ANTS-5033 — spend one desktop notification from the shared OSC 9 / OSC 777
 // budget. False once the minute's budget is gone; the caller drops it.
 bool TerminalGrid::takeNotifyQuota() {
-    RateWindow &quota = m_quotas.notify;
-    quota.roll(QDateTime::currentMSecsSinceEpoch(), 60'000);
-    if (quota.count >= NOTIFY_MAX_PER_MIN) return false;
-    ++quota.count;
-    return true;
+    return m_quotas.notify.takeMinute(QDateTime::currentMSecsSinceEpoch(), NOTIFY_MAX_PER_MIN);
 }
 
 void TerminalGrid::handleOscImage(const std::string &payload) {
@@ -1782,9 +1772,7 @@ void TerminalGrid::handleOscImage(const std::string &payload) {
 
 void TerminalGrid::handleSGR(const std::vector<int> &params, const std::vector<bool> &colonSep) {
     if (params.empty()) {
-        m_currentAttrs = CellAttrs{};
-        m_currentAttrs.fg = m_defaultFg;
-        m_currentAttrs.bg = m_defaultBg;
+        m_currentAttrs = defaultPen();
         return;
     }
 
@@ -1799,9 +1787,7 @@ void TerminalGrid::handleSGR(const std::vector<int> &params, const std::vector<b
         case 0:
             if (m_currentAttrs.underline)
                 DBGLOG("SGR 0 (reset) -> underline OFF (was on) row=%d col=%d", m_cursorRow, m_cursorCol);
-            m_currentAttrs = CellAttrs{};
-            m_currentAttrs.fg = m_defaultFg;
-            m_currentAttrs.bg = m_defaultBg;
+            m_currentAttrs = defaultPen();
             break;
         case 1: m_currentAttrs.bold = true; break;
         case 2: m_currentAttrs.dim = true; break;
@@ -2153,13 +2139,7 @@ void TerminalGrid::deleteChars(int count) {
     dropHyperlinkSpans(m_cursorRow, m_cursorCol, m_cursorCol + count);
     m_screenLines[m_cursorRow].hyperlinks.shiftFrom(m_cursorCol + count, -count, m_cols);
     row.erase(row.begin() + m_cursorCol, row.begin() + m_cursorCol + count);
-    while (static_cast<int>(row.size()) < m_cols) {
-        Cell c;
-        c.codepoint = ' ';
-        c.attrs.fg = m_defaultFg;
-        c.attrs.bg = eraseBg();
-        row.push_back(c);
-    }
+    row.resize(m_cols, erasedCell());
     // Shift combining chars in place via node-handle extract/insert —
     // avoids rebuilding the map (and re-hashing surviving entries) when
     // combining is populated (emoji / IM input rows). Empty map → no-op.
@@ -2191,10 +2171,7 @@ void TerminalGrid::insertBlanks(int count) {
     markScreenDirty(m_cursorRow);
     auto &row = screenRow(m_cursorRow);
     count = std::min(count, m_cols - m_cursorCol);
-    Cell blank;
-    blank.codepoint = ' ';
-    blank.attrs.fg = m_defaultFg;
-    blank.attrs.bg = eraseBg();
+    const Cell blank = erasedCell();
     // Blanks inserted inside a wide pair split it: both halves go. Links to
     // the right move with their text; one the insert splits goes.
     breakWidePairsAround(m_cursorRow, m_cursorCol, m_cursorCol);
@@ -2658,15 +2635,9 @@ void TerminalGrid::enterAltScreen(int mode) {
     m_altSavedAttrs = m_currentAttrs;
     m_altSavedOriginMode = m_originMode;
     m_altSavedAutoWrap = m_autoWrap;
+    const Cell blank = blankCell(m_defaultFg, m_defaultBg);
     for (auto &line : m_screenLines) {
-        for (auto &c : line.cells) {
-            c.codepoint = ' ';
-            c.attrs = CellAttrs{};
-            c.attrs.fg = m_defaultFg;
-            c.attrs.bg = m_defaultBg;
-            c.isWideChar = false;
-            c.isWideCont = false;
-        }
+        std::fill(line.cells.begin(), line.cells.end(), blank);
         line.softWrapped = false;
         line.combining.clear();
         line.hyperlinks.clear();
@@ -2811,15 +2782,8 @@ void TerminalGrid::clearRow(int row, int startCol, int endCol) {
     if (endCol < 0) endCol = m_cols;
     breakWidePairsAround(row, startCol, std::min(endCol, m_cols));   // ANTS-7257
     auto &cells = screenRow(row);
-    const QColor bg = eraseBg();
-    for (int c = startCol; c < endCol && c < m_cols; ++c) {
-        cells[c].codepoint = ' ';
-        cells[c].attrs = CellAttrs{};
-        cells[c].attrs.fg = m_defaultFg;
-        cells[c].attrs.bg = bg;
-        cells[c].isWideChar = false;
-        cells[c].isWideCont = false;
-    }
+    const Cell blank = erasedCell();
+    for (int c = startCol; c < endCol && c < m_cols; ++c) cells[c] = blank;
     m_screenLines[row].softWrapped = false;
     markScreenDirty(row);
     // Clear combining characters
@@ -2917,10 +2881,8 @@ struct Rewrap {
     Cell blank;
     CellColor defaultBg;
 
-    Rewrap(int c, const QColor &f, const QColor &b) : cols(c), fg(f), bg(b), defaultBg(b) {
-        blank.attrs.fg = f;
-        blank.attrs.bg = b;
-    }
+    Rewrap(int c, const QColor &f, const QColor &b)
+        : cols(c), fg(f), bg(b), blank(blankCell(f, b)), defaultBg(b) {}
 
     // ANTS-1220 — `rowStarts`, when given, receives each emitted row's first
     // position in the logical line, so the caller can find the cursor's row.
@@ -3047,12 +3009,7 @@ void inPlaceResize(TermLine &tl, int cols, const QColor &fg, const QColor &bg) {
     int oldSize = static_cast<int>(tl.cells.size());
     if (oldSize == cols) return;
     if (cols > oldSize) {
-        tl.cells.resize(cols);
-        for (int c = oldSize; c < cols; ++c) {
-            tl.cells[c] = Cell{};
-            tl.cells[c].attrs.fg = fg;
-            tl.cells[c].attrs.bg = bg;
-        }
+        tl.cells.resize(cols, blankCell(fg, bg));
     } else {
         tl.cells.resize(cols);
         // Drop combining entries at now-removed columns to match
