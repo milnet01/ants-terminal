@@ -520,12 +520,12 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     if (locators.isEmpty())
         return rlErr(QStringLiteral("missing_field"),
             QStringLiteral("roadmap_log: `locators` is empty"));
-    // ANTS-5095 — bounded at amend_batch's 500: each locator walks the file on
+    // ANTS-5095 — bounded at amend_batch's cap: each locator walks the file on
     // the markdown path.
-    if (locators.size() > 500)
+    if (locators.size() > kRlBatchCap)
         return rlErr(QStringLiteral("bad_args"),
-            QStringLiteral("roadmap_log: `locators` holds at most 500 entries; "
-                           "got %1").arg(locators.size()));
+            QStringLiteral("roadmap_log: `locators` holds at most %1 entries; "
+                           "got %2").arg(kRlBatchCap).arg(locators.size()));
     // ANTS-5358 — a locator may carry its own to_status; the call-level one is
     // the fallback, as `status` is on append_batch. It is required only when
     // some locator has none.
@@ -566,14 +566,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     if (rlIsPassHeadings(markdown, callerCanonical)) {
         // ANTS-5334 — no store route for a pass batch yet; op:flip and
         // op:annotate have one.
-        RoadmapSource::ReadError why = RoadmapSource::ReadError::None;
-        QString seamErr;
-        auto seamText = RoadmapSource::RoadmapText::fromMemory(markdown);
-        const auto target =
-            roadmapWriteTarget(callerCanonical, seamText, &why, &seamErr);
-        QJsonObject refusal;
-        if (rcRoadmapSourceRefused(refusal, why, seamErr))
-            return QJsonDocument(refusal);
+        QJsonDocument refusal;
+        const auto target = writeTargetOrRefusal(callerCanonical, markdown, &refusal);
+        if (!refusal.isNull())
+            return refusal;
         if (target)
             return rcPassStoreWriteUnsupported(annotateMode
                 ? QStringLiteral("annotate_batch") : QStringLiteral("flip_batch"));
@@ -620,18 +616,12 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
     // choice happens after phase 1, so every FORMAT refusal — the `anchor`
     // bad_op_combo in the ants-v1 branch — still runs ahead of it, which is what
     // § 2.4 requires.
-    RoadmapSource::ReadError srcWhy = RoadmapSource::ReadError::None;
-    QString srcErr;
-    // ANTS-3863 — fromMemory: the batch walks `markdown` to locate every
+    // ANTS-3863 — from memory: the batch walks `markdown` to locate every
     // bullet, so it is already read and needed on both backends.
-    auto seamText = RoadmapSource::RoadmapText::fromMemory(markdown);
-    const auto writeTarget =
-        roadmapWriteTarget(callerCanonical, seamText, &srcWhy, &srcErr);
-    {
-        QJsonObject refusal;
-        if (rcRoadmapSourceRefused(refusal, srcWhy, srcErr))
-            return QJsonDocument(refusal);
-    }
+    QJsonDocument seamRefusal;
+    const auto writeTarget = writeTargetOrRefusal(callerCanonical, markdown, &seamRefusal);
+    if (!seamRefusal.isNull())
+        return seamRefusal;
 
     auto headlineHash = [](const QString &h) {
         return RoadmapParse::fnv1a64(RoadmapParse::normaliseHeadline(h));
@@ -1000,9 +990,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogFlipBatch(const QJsonObject &req) {
                 return *bad;
             }
             // ANTS-3350 — beside the RESOLVED roadmap, as op:"append" does.
-            counterPath = QFileInfo(roadmapPath).absolutePath() +
-                          QLatin1Char('/') +
-                          QStringLiteral(".roadmap-counter");
+            counterPath =
+                RoadmapFoldIn::counterPathIn(QFileInfo(roadmapPath).absolutePath());
             // An absent or empty counter reads as 0 (RlCounter says why).
             const RlCounter read = rlReadCounter(counterPath);
             if (read.failed())
@@ -1316,14 +1305,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
     // The store write target, resolved before the gate below needs it.
     std::optional<RoadmapWriteTarget> target;
     {
-        RoadmapSource::ReadError why = RoadmapSource::ReadError::None;
-        QString seamErr;
-        // ANTS-3863 — fromMemory: `markdown` is already read and spliced below.
-        auto seamText = RoadmapSource::RoadmapText::fromMemory(markdown);
-        target = roadmapWriteTarget(callerCanonical, seamText, &why, &seamErr);
-        QJsonObject refusal;
-        if (rcRoadmapSourceRefused(refusal, why, seamErr))
-            return QJsonDocument(refusal);
+        // ANTS-3863 — from memory: `markdown` is already read and spliced below.
+        QJsonDocument refusal;
+        target = writeTargetOrRefusal(callerCanonical, markdown, &refusal);
+        if (!refusal.isNull())
+            return refusal;
     }
 
     // INV-9 — unrecognised_format gate. ANTS-6640 — file-only, as append_batch's
@@ -1818,16 +1804,13 @@ QJsonDocument RemoteControl::cmdRoadmapLogBundleRow(const QJsonObject &req) {
     // needs; before it, a rendered file got the payload's raw JSON where the
     // rows belonged.
     {
-        RoadmapSource::ReadError why = RoadmapSource::ReadError::None;
-        QString seamErr;
-        // ANTS-3863 — fromMemory: `markdown` is already read and spliced below.
-        auto seamText = RoadmapSource::RoadmapText::fromMemory(markdown);
-        const auto target =
-            roadmapWriteTarget(callerCanonical, seamText, &why, &seamErr);
-        QJsonObject refusal;
-        if (rcRoadmapSourceRefused(refusal, why, seamErr))
-            return QJsonDocument(refusal);
+        // ANTS-3863 — from memory: `markdown` is already read and spliced below.
+        QJsonDocument refusal;
+        const auto target = writeTargetOrRefusal(callerCanonical, markdown, &refusal);
+        if (!refusal.isNull())
+            return refusal;
         if (target) {
+            QString seamErr;
             RoadmapStore &store = *target->store;
             const qint64 projectId = target->projectId;
             const bool dryRun = req.value(QStringLiteral("dry_run")).toBool();
@@ -2597,12 +2580,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
     // ANTS-5095 — bounded before the tool-call scrub, whose regex can
     // backtrack: the batch cap the other batch ops use, and set_body's body
     // ceiling. Refused whole, before anything is read or written.
-    constexpr qsizetype kMaxBatchBullets = 500;
     constexpr qsizetype kMaxBatchBodyBytes = 65536;
-    if (bullets.size() > kMaxBatchBullets)
+    if (bullets.size() > kRlBatchCap)
         return rlErr(QStringLiteral("bad_args"),
             QStringLiteral("roadmap_log: `bullets` holds at most %1 entries; got %2")
-                .arg(kMaxBatchBullets).arg(bullets.size()));
+                .arg(kRlBatchCap).arg(bullets.size()));
     for (qsizetype i = 0; i < bullets.size(); ++i) {
         const qsizetype n = bullets.at(i).toObject()
                                 .value(QStringLiteral("body")).toString().toUtf8().size();
@@ -2645,13 +2627,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         }
         // ANTS-5641 — a store-served pass project appends through the store;
         // the file writer would write behind it.
-        RoadmapSource::ReadError why = RoadmapSource::ReadError::None;
-        QString seamErr;
-        auto seamText = RoadmapSource::RoadmapText::fromMemory(md);
-        const auto target = roadmapWriteTarget(cc, seamText, &why, &seamErr);
-        QJsonObject refusal;
-        if (rcRoadmapSourceRefused(refusal, why, seamErr))
-            return QJsonDocument(refusal);
+        QJsonDocument refusal;
+        const auto target = writeTargetOrRefusal(cc, md, &refusal);
+        if (!refusal.isNull())
+            return refusal;
         if (target)
             return rlPassStoreAppend(req, /*batch=*/true, *target->store,
                                      target->projectId, cc, rp, md);
@@ -2703,8 +2682,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
     // own directory: under caller_cwd it scanned the subdirectory and found
     // nothing to floor to.
     const QString counterPath =
-        QFileInfo(roadmapPath).absolutePath() + QLatin1Char('/') +
-        QStringLiteral(".roadmap-counter");
+        RoadmapFoldIn::counterPathIn(QFileInfo(roadmapPath).absolutePath());
 
     // ANTS-3809 § 2.2 — the write target, resolved BEFORE the counter read for
     // the reason op:append resolves it there: § 2.3 allocates from the store and
@@ -2736,13 +2714,10 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
         // read would return the same bytes. A failed read already refused at
         // located.ok(), so the seam is reached with the text, as ANTS-3863 INV-4
         // requires.
-        auto probe = RoadmapSource::RoadmapText::fromMemory(located.markdown);
-        RoadmapSource::ReadError why = RoadmapSource::ReadError::None;
-        QString seamErr;
-        writeTarget = roadmapWriteTarget(callerCanonical, probe, &why, &seamErr);
-        QJsonObject refusal;
-        if (rcRoadmapSourceRefused(refusal, why, seamErr))
-            return QJsonDocument(refusal);
+        QJsonDocument refusal;
+        writeTarget = writeTargetOrRefusal(callerCanonical, located.markdown, &refusal);
+        if (!refusal.isNull())
+            return refusal;
         if (preview.store)
             writeTarget = RoadmapWriteTarget{preview.store.get(), preview.projectId};
     }
@@ -2872,30 +2847,11 @@ QJsonDocument RemoteControl::cmdRoadmapLogAppendBatch(const QJsonObject &req) {
     // ANTS-3450 — also floor to ids migrated out of ROADMAP.md (CHANGELOG +
     // docs/roadmap/*.md), so the now-untracked counter can't reissue a
     // shipped id after a fresh-clone recovery.
-    qint64 occupiedHighWater =
-        rlMaxExistingIdForPrefix(preflightBullets, counterPfx);
-    occupiedHighWater = std::max(occupiedHighWater, RoadmapFoldIn::corpusHighWater(
-        QFileInfo(counterPath).absolutePath(), counterPfx));
-    // ANTS-4493 — and floor to the STORE's high-water, which neither term above
-    // can see. A project MIGRATED but not SERVED from the store reaches this
-    // branch, and the ids its migration synthesised live in the store and in no
-    // file. op:"append" has carried this floor since ANTS-4493; the batch op
-    // did not, so it reissued one silently with ok:true.
-    //
-    // Markdown path only: with a writeTarget the store's own high-water is
-    // already what effCounter takes below.
-    if (!writeTarget) {
-        if (RoadmapStore *store = roadmapStoreOrNull(nullptr, nullptr)) {
-            QString storeErr;
-            if (const auto row =
-                    store->readProjectByRoot(projectRootDir, &storeErr)) {
-                // ANTS-5639 — allocationFloor(), as op:"append" takes it.
-                QString hwErr;
-                occupiedHighWater = std::max(occupiedHighWater, store->allocationFloor(
-                                                    row->projectId, counterPfx, &hwErr));
-            }
-        }
-    }
+    // ANTS-7400 — op:"append"'s floor, by the one function both take. Markdown
+    // path only: with a writeTarget the store's own high-water is what
+    // effCounter takes below, and the file terms are never reported.
+    const qint64 occupiedHighWater = writeTarget ? 0
+        : rlTakenIdFloor(preflightBullets, counterPfx, counterPath, projectRootDir);
     // ANTS-3809 § 2.3 — on the store path the high-water is the store's own
     // (ANTS-4631: its two id columns, no text scan). There is no counter file
     // to lag or to self-heal, so counterReconciled cannot fire.
@@ -3348,17 +3304,10 @@ RemoteControl::roadmapSectionOpTarget(const QJsonObject &req,
     }
     const QString &markdown = located.markdown;
 
-    RoadmapSource::ReadError why = RoadmapSource::ReadError::None;
-    QString seamErr;
-    // ANTS-3863 — fromMemory: `markdown` is already read.
-    auto seamText = RoadmapSource::RoadmapText::fromMemory(markdown);
-    const auto target =
-        roadmapWriteTarget(callerCanonical, seamText, &why, &seamErr);
-    QJsonObject seamRefusal;
-    if (rcRoadmapSourceRefused(seamRefusal, why, seamErr)) {
-        *refusal = QJsonDocument(seamRefusal);
+    // ANTS-3863 — from memory: `markdown` is already read.
+    const auto target = writeTargetOrRefusal(callerCanonical, markdown, refusal);
+    if (!refusal->isNull())
         return std::nullopt;
-    }
     if (!target) {
         // Not migrated. Rotation stays /bump's snip-and-create there, and
         // retitling a heading is a hand edit — growing a markdown writer for

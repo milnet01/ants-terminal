@@ -483,6 +483,11 @@ bool isRecognisedKind(const QString &raw);
 // returned raw, so makeItem()'s unmapped branch still sees it.
 TrailerValues trailerValuesIn(const QString &body);
 
+// ANTS-7400 — the five trailer columns, lowercased, in the order
+// op:"amend_field" lists them. The one list of their names: amend_field's
+// accepted fields and the continuation-stop keys both read it.
+const QStringList &trailerFields();
+
 // ANTS-4079 § 2.5 — the four authored link lines: `Splits-from:`,
 // `Blocked-by:`, `Duplicate-of:`, `Supersedes:`, as `Key:` or `**Key:**` after
 // indentation, or `- **Key**:` on pass-headings. A line is a link declaration

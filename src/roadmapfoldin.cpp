@@ -42,11 +42,6 @@ bool forceStoreFloorFail = false;
 
 namespace {
 
-// The path as given, unresolved; counterFilePath() is the canonical one.
-QString counterPathAsGiven(const QString &projectPath) {
-    return QDir(projectPath).filePath(QStringLiteral(".roadmap-counter"));
-}
-
 // The roadmap's path relative to the project: the .ants/project.json `roadmap`
 // override where it names a file, as roadmap_log's findRoadmapUnder() reads it,
 // else ROADMAP.md. RoadmapWrite::commitAndRender() requires its caller to
@@ -95,8 +90,7 @@ bool counterStaysInProject(const QString &projectPath,
             : parentCanon;
         canonCounter = joinable + QChar('/') + cfi.fileName();
     }
-    return canonCounter ==
-        canonProject + QStringLiteral("/.roadmap-counter");
+    return canonCounter == counterPathIn(canonProject);
 }
 
 // ANTS-1342 sibling: same guard for the roadmap file. The file MUST exist
@@ -332,7 +326,11 @@ bool testing::stealStaleRenameLock(const QString &lockPath) {
 QString counterFilePath(const QString &projectPath) {
     const QString canon = QFileInfo(projectPath).canonicalFilePath();
     if (canon.isEmpty()) return {};
-    return canon + QStringLiteral("/.roadmap-counter");
+    return counterPathIn(canon);
+}
+
+QString counterPathIn(const QString &dir) {
+    return QDir(dir).filePath(QStringLiteral(".roadmap-counter"));
 }
 
 // ANTS-3473 — dominant `[PREFIX-NNNN]` prefix in a roadmap's text (the
@@ -567,7 +565,7 @@ QHash<QString, QString> archivedIds(const QString &projectPath,
 namespace {
 CounterInspection readCounterState(const QString &projectPath) {
     CounterInspection ins;
-    const QString path = counterPathAsGiven(projectPath);
+    const QString path = counterPathIn(projectPath);
     if (!counterStaysInProject(projectPath, path)) {
         ins.state = CounterState::PathRefused;
         return ins;
@@ -710,7 +708,7 @@ QList<int> allocateIds(const QString &projectPath, int n, LockWait wait,
                        bool *busy) {
     if (busy) *busy = false;
     if (n <= 0) return {};
-    const QString path = counterPathAsGiven(projectPath);
+    const QString path = counterPathIn(projectPath);
 
     // ANTS-1342: refuse if the counter path escapes the project root
     // via symlink. Catches the shared-counter-via-symlink case before
@@ -1152,7 +1150,7 @@ bool insertBlock(const QString &projectPath,
     // Without it two inserts both read the pre-insert ROADMAP, and the
     // second commit clobbers the first — silently dropping a block and
     // orphaning its already-allocated IDs.
-    const QString cpath = counterPathAsGiven(projectPath);
+    const QString cpath = counterPathIn(projectPath);
     if (!counterStaysInProject(projectPath, cpath)) return false;
     CounterLock lock = acquireCounterLock(cpath, wait, busy);
     if (!lock.held()) return false;

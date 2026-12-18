@@ -1199,6 +1199,25 @@ RemoteControl::roadmapWriteTarget(const QString &projectRoot,
     return RoadmapWriteTarget{store, *projectId};
 }
 
+std::optional<RemoteControl::RoadmapWriteTarget>
+RemoteControl::writeTargetOrRefusal(const QString &projectRoot,
+                                    RoadmapSource::RoadmapText &text,
+                                    QJsonDocument *refusal) const {
+    RoadmapSource::ReadError why = RoadmapSource::ReadError::None;
+    QString err;
+    auto target = roadmapWriteTarget(projectRoot, text, &why, &err);
+    if (QJsonObject out; rcdetail::rcRoadmapSourceRefused(out, why, err))
+        *refusal = QJsonDocument(out);
+    return target;
+}
+
+std::optional<RemoteControl::RoadmapWriteTarget>
+RemoteControl::writeTargetOrRefusal(const QString &projectRoot, const QString &markdown,
+                                    QJsonDocument *refusal) const {
+    auto text = RoadmapSource::RoadmapText::fromMemory(markdown);
+    return writeTargetOrRefusal(projectRoot, text, refusal);
+}
+
 // Here and not beside cmdRoadmapMigrate(): that TU must never reach the
 // process-owned Interactive store (ANTS-3855 INV-2(b)), and this lookup does.
 std::optional<QJsonObject>

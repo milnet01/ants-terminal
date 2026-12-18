@@ -659,9 +659,9 @@ bool lineBeginsTrailerDecl(QStringView line) {
     // ANTS-4079 — the link keys too: the render writes them directly below
     // the trailers, so a wrapped value must not swallow one.
     static const QStringList keys = [] {
-        QStringList k{QStringLiteral("Kind:"), QStringLiteral("Source:"),
-                      QStringLiteral("Lanes:"), QStringLiteral("Layman:"),
-                      QStringLiteral("Evidence:")};
+        QStringList k;
+        for (const QString &f : trailerFields())
+            k << f.left(1).toUpper() + f.mid(1) + QLatin1Char(':');
         for (const QString &t : authoredLinkTypes())
             k << linkKeyForType(t) + QLatin1Char(':');
         return k;
@@ -2216,6 +2216,13 @@ TrailerValues trailerValuesMasked(const QString &body, const QString &masked) {
 
 TrailerValues trailerValuesIn(const QString &body) {
     return trailerValuesMasked(body, maskQuotedRegions(body));
+}
+
+const QStringList &trailerFields() {
+    static const QStringList f{QStringLiteral("layman"), QStringLiteral("kind"),
+                               QStringLiteral("source"), QStringLiteral("lanes"),
+                               QStringLiteral("evidence")};
+    return f;
 }
 
 // ANTS-4079 § 2.5 — see roadmapparse.h.

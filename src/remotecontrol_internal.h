@@ -703,6 +703,9 @@ QString rlResolveCounterPrefix(const QString &idPrefixArg, const QString &markdo
 // the first append is the only point at which a wrong guess is cheap.
 QJsonObject rlGuessedPrefixAdvisory(const QString &prefix);
 qint64 rlMaxExistingIdForPrefix(const QVector<RoadmapParse::BulletRecord> &bullets, const QString &pfx);
+// ANTS-7400 — the most entries one roadmap_log batch call takes: locators,
+// amendments, bullets, or bodies a replace_text edits.
+constexpr qsizetype kRlBatchCap = 500;
 int rlCounterIdWidth(const QVector<RoadmapParse::BulletRecord> &bullets, const QString &pfx);
 // ANTS-5094 — the highest `^<prefix>-NNNN` caret anchor among `bullets`
 // (prefix compared case-insensitively), 0 when none; floors the GFM flip's

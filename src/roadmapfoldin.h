@@ -68,6 +68,10 @@ QList<int> peekIds(const QString &projectPath, int n);
 // "/.roadmap-counter"); empty when projectPath fails to canonicalise.
 QString counterFilePath(const QString &projectPath);
 
+// ANTS-7400 — `dir`/.roadmap-counter, unresolved: the one place the file's
+// name is joined to a directory. counterFilePath() is the canonical form.
+QString counterPathIn(const QString &dir);
+
 // ANTS-4631 — the highest `prefix`-NNNN id that `text` DECLARES: the max
 // over top-level list items outside a fenced block; a fence opened in an
 // item's body ends with that item (ANTS-7265). Ids elsewhere are mentions,

@@ -109294,7 +109294,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7400] **Fold roadmap_log and roadmap_log_batch copies into shared helpers: id allocation floor, write-target block, counter path, trailer names, batch cap.**
+- ✅ [ANTS-7400] **Fold roadmap_log and roadmap_log_batch copies into shared helpers: id allocation floor, write-target block, counter path, trailer names, batch cap.**
   Review type: Debt.
   Area: roadmap_log and roadmap_log_batch (remotecontrol_roadmap_log.cpp,
   remotecontrol_roadmap_log_batch.cpp); problem type: duplicated logic.

@@ -1651,6 +1651,23 @@ private:
     roadmapWriteTarget(const QString &projectRoot,
                        RoadmapSource::RoadmapText &text,
                        RoadmapSource::ReadError *why, QString *error) const;
+    // ANTS-7400 — roadmapWriteTarget() for a write op: a read that refused
+    // sets `*refusal` to the envelope to return, and leaves it null
+    // otherwise. The QString form reads `markdown` from memory (ANTS-3863).
+    std::optional<RoadmapWriteTarget>
+    writeTargetOrRefusal(const QString &projectRoot, RoadmapSource::RoadmapText &text,
+                         QJsonDocument *refusal) const;
+    std::optional<RoadmapWriteTarget>
+    writeTargetOrRefusal(const QString &projectRoot, const QString &markdown,
+                         QJsonDocument *refusal) const;
+    // ANTS-7400 — the highest `prefix` id taken anywhere a markdown-path
+    // allocation must clear, so a stale .roadmap-counter cannot reissue one:
+    // `bullets` (ANTS-2179), the committed corpus beside `counterPath`
+    // (ANTS-3450) and the store's allocation floor for `projectRoot`
+    // (ANTS-4493, ANTS-5639). op:"append" and op:"append_batch" both take it.
+    qint64 rlTakenIdFloor(const QVector<RoadmapParse::BulletRecord> &bullets,
+                          const QString &prefix, const QString &counterPath,
+                          const QString &projectRoot) const;
 
     // ANTS-7077 — cmdRoadmapLogFlip's three paths, one per way the roadmap is
     // served. RlFlipCall carries the checked arguments; defined beside them.
