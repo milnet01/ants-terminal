@@ -1773,6 +1773,20 @@ QList<InProcessLaneOutcome> runInProcessLanes(const QList<InProcessLane> &lanes,
     return collectInProcessLanes(startInProcessLanes(lanes, projectRoot, budgetMs));
 }
 
+ToolEnd toolEnd(bool outputCapped, bool timedOut, bool crashExit,
+                const QByteArray &out, const QByteArray &err) {
+    // ANTS-5085 — the cap's kill surfaces as a crash; the cap decides first.
+    if (outputCapped) return {QStringLiteral("output_too_large"), QString()};
+    const QString status = toolExitStatus(timedOut, crashExit);
+    if (timedOut) return {status, QString()};
+    // ANTS-2105 — cppcheck/clazy/clang-tidy write their findings to STDERR
+    // (the JSON tools, isJsonFindingTool, put results on STDOUT). ANTS-2118 —
+    // both channels fold through the shared engine helper, so this headless
+    // path and the GUI dialog feed byte-identical input to parseFindings.
+    return {status, AuditEngine::mergeToolChannels(QString::fromUtf8(out),
+                                                   QString::fromUtf8(err))};
+}
+
 // ANTS-3585 — {tool, status, elapsed_ms, truncated} per non-ok tool, sorted by
 // tool name (reuses incompleteToolNames for the sorted key set).
 QJsonArray incompleteToolsDetail(const QHash<QString, ToolResult> &byTool) {
@@ -2857,55 +2871,23 @@ RunResult runAudit(const RunRequest &req) {
         };
         QProcess::connect(proc, &QProcess::readyReadStandardOutput, drain);
         QProcess::connect(proc, &QProcess::readyReadStandardError, drain);
+        // ANTS-7414 — both handlers end the tool here. Qt emits errorOccurred
+        // before finished on a crash, so the first call is the one finish()
+        // keeps (ANTS-6198).
+        const auto settle = [tool, drain, &finish, &perToolTimer, &timedOut, &outBuf,
+                             &errBuf, &outputCapped](bool crashExit) {
+            const qint64 ms = perToolTimer.value(tool).elapsed();
+            drain();   // whatever arrived after the last readyRead
+            const internal::ToolEnd end = internal::toolEnd(
+                outputCapped.contains(tool), timedOut.contains(tool), crashExit,
+                outBuf.take(tool), errBuf.take(tool));
+            finish(tool, end.status, end.raw, ms);
+        };
         QProcess::connect(proc,
             qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
-            [tool, drain, &finish, &perToolTimer, &timedOut, &outBuf, &errBuf,
-             &outputCapped](int code, QProcess::ExitStatus es) {
-                const qint64 ms = perToolTimer.value(tool).elapsed();
-                drain();   // whatever arrived after the last readyRead
-                if (outputCapped.contains(tool)) {
-                    finish(tool, QStringLiteral("output_too_large"), QString(), ms);
-                    return;
-                }
-                const QString status = AuditRunner::internal::toolExitStatus(
-                    timedOut.contains(tool), es == QProcess::CrashExit);
-                Q_UNUSED(code);
-                const QByteArray out = outBuf.take(tool);
-                const QByteArray err = errBuf.take(tool);
-                // ANTS-2105 — cppcheck/clazy/clang-tidy write their findings to
-                // STDERR (the JSON tools, isJsonFindingTool, put results on
-                // STDOUT). ANTS-2118 — fold both
-                // channels via the shared engine helper so this headless path
-                // and the GUI dialog (auditdialog.cpp) feed byte-identical input
-                // to parseFindings; the prior stdout-else-stderr form silently
-                // dropped stderr for a tool that wrote findings to BOTH.
-                const QString raw = AuditEngine::mergeToolChannels(
-                    QString::fromUtf8(out), QString::fromUtf8(err));
-                // A timed-out tool's output is partial; it is not parsed.
-                finish(tool, status,
-                       status == QLatin1String("timed_out") ? QString() : raw, ms);
-            });
+            [settle](int, QProcess::ExitStatus es) { settle(es == QProcess::CrashExit); });
         QProcess::connect(proc, &QProcess::errorOccurred,
-            [tool, drain, &finish, &perToolTimer, &timedOut, &outBuf, &errBuf,
-             &outputCapped](QProcess::ProcessError) {
-                const qint64 ms = perToolTimer.value(tool).elapsed();
-                drain();
-                // ANTS-5085 — the cap's kill surfaces here as Crashed first.
-                if (outputCapped.contains(tool)) {
-                    finish(tool, QStringLiteral("output_too_large"), QString(), ms);
-                    return;
-                }
-                // Both channels, as the finished handler merges them
-                // (ANTS-6198). Qt emits this before finished on a crash, so
-                // this recording is the one finish() keeps.
-                const bool cut = timedOut.contains(tool);
-                finish(tool, AuditRunner::internal::toolExitStatus(cut, true),
-                       cut ? QString()
-                           : AuditEngine::mergeToolChannels(
-                                 QString::fromUtf8(outBuf.value(tool)),
-                                 QString::fromUtf8(errBuf.value(tool))),
-                       ms);
-            });
+            [settle](QProcess::ProcessError) { settle(true); });
 
         // Per-tool wall-clock cap (INV-5): SIGTERM at cap, SIGKILL +2s.
         // ANTS-5038 — both reach the tool's process group, so a helper it

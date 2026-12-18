@@ -76,12 +76,18 @@ and the two envelope surfaces (mirrors the `audit_run_partial_envelope` /
   `timed_out` whenever `timedOut` is set, else `crashed` for a crash exit,
   else `ok`. The cap records the tool in `timedOut` before
   `proc->terminate()`, and both the `finished` and `errorOccurred` handlers
-  call `toolExitStatus` (source-anchored). A timed-out tool's partial output
-  is not parsed.
+  end the tool through one `settle` step, whose `toolEnd` calls
+  `toolExitStatus` (source-anchored). A timed-out tool's partial output is
+  not parsed.
 - **INV-11** (ANTS-5085) — a tool stopped for printing more than
   `kMaxToolOutputBytes` has status `output_too_large`, and
   `incompleteToolsDetail` lists it with `truncated: true`. Behaviour of the
   cap itself: `tests/features/audit_run_output_cap`.
+- **INV-12** (ANTS-7414) — `internal::toolEnd(outputCapped, timedOut,
+  crashExit, out, err)` gives a tool's status and the text parsed for its
+  findings. A crash and a clean exit with the same output give the same
+  text, both channels merged. A capped tool is `output_too_large` and a
+  timed-out one `timed_out`, each with empty text.
 
 ## Pre-fix check
 

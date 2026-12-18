@@ -259,6 +259,32 @@ TEST(AuditRunIncompleteDetail, Inv10CapKillIsTimedOut) {
     ASSERT_NE(term, std::string::npos) << "the per-tool cap's SIGTERM moved";
     ASSERT_NE(mark, std::string::npos) << "the cap must mark the tool timed out";
     EXPECT_LT(mark, term) << "the mark must precede the SIGTERM";
-    EXPECT_GE(ants_test::countOccurrences(rn, "toolExitStatus("), 2u)
-        << "the finished and errorOccurred handlers must both use toolExitStatus";
+    EXPECT_EQ(ants_test::countOccurrences(rn, "settle("), 2u)
+        << "the finished and errorOccurred handlers must both end through settle";
+    EXPECT_NE(ants_test::slurpFunctionBody(rn, "ToolEnd toolEnd(").find("toolExitStatus("),
+              std::string::npos);
+}
+
+// INV-12 (ANTS-7414) — one end-of-tool path: a crash and a clean exit with the
+// same output give the same text; a capped or timed-out tool's text is empty.
+TEST(AuditRunIncompleteDetail, Inv12OneToolEndPath) {
+    using AuditRunner::internal::toolEnd;
+    const QByteArray out = "a.cpp:1: from stdout\n";
+    const QByteArray err = "b.cpp:2: from stderr\n";
+    const auto clean = toolEnd(/*outputCapped=*/false, /*timedOut=*/false,
+                               /*crashExit=*/false, out, err);
+    const auto crash = toolEnd(false, false, /*crashExit=*/true, out, err);
+    EXPECT_EQ(clean.status, QStringLiteral("ok"));
+    EXPECT_EQ(crash.status, QStringLiteral("crashed"));
+    EXPECT_EQ(clean.raw, crash.raw);
+    EXPECT_TRUE(clean.raw.contains(QStringLiteral("a.cpp:1")));
+    EXPECT_TRUE(clean.raw.contains(QStringLiteral("b.cpp:2")));
+    for (const bool crashExit : {false, true}) {
+        const auto cut = toolEnd(false, /*timedOut=*/true, crashExit, out, err);
+        EXPECT_EQ(cut.status, QStringLiteral("timed_out"));
+        EXPECT_TRUE(cut.raw.isEmpty());
+        const auto capped = toolEnd(/*outputCapped=*/true, true, crashExit, out, err);
+        EXPECT_EQ(capped.status, QStringLiteral("output_too_large"));
+        EXPECT_TRUE(capped.raw.isEmpty());
+    }
 }
