@@ -68165,6 +68165,10 @@ the next run.
   them; one "Not offered: ..." line per hidden group; per-tool timeout
   max(base, files x 0.5 s) capped at 15 min. The table lives in Hearth's
   repo; its path to follow. Building waits on the owner.
+  The shared table:
+  /mnt/Games/Scripts/Linux/Hearth/docs/audit-checks-by-language.md
+  (Hearth's HRTH-0288 cites it). Amend it by message to Hearth's
+  session.
   **Layman:** The audit window will recognise TypeScript projects and stop offering checks that cannot apply to them, such as C++ build-flag checks.
   Kind: fix.
   Source: peer-hearth-2026-12-18.
@@ -68209,6 +68213,8 @@ the next run.
     the effective list after overrides; ~/.claude tools read it through
     ants-mcpd. Absent keys fall back to live detection.
   Hot reload: project_settings re-reads the file on every call.
+  The project.json shape is § 6 of
+  /mnt/Games/Scripts/Linux/Hearth/docs/audit-checks-by-language.md.
   **Layman:** One place in a project lists which languages it uses and which folders are third-party, so the audit tools here and in Hearth agree.
   Kind: feature.
   Source: peer-hearth-2026-12-18 (owner idea).
