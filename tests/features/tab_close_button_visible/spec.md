@@ -41,7 +41,7 @@ settable custom button is required.
 - `clicked` resolves the button's **live** tab index (tab moves/closes
   reshuffle indices, and Qt keeps the button paired with its tab) and
   emits `tabCloseRequested(index)`.
-- `setCloseGlyphColors(normal, hover, hoverBg)` stores the colours and
+- `setTabTextColors(resting, selected, closeHoverBg)` stores the colours and
   re-tints every existing button; wired from `MainWindow::applyTheme`.
 - Accessible name `"Close Tab"` is set on the button so AT-SPI / Orca
   keep announcing it (Qt's built-in button carried a translated name;

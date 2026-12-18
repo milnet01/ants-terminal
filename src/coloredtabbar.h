@@ -128,6 +128,10 @@ public:
     // `family` groups the hues: 0 red/pink, 1 purple, 2 blue,
     // 3 yellow/orange, 4 green, 5 grey.
     struct PaletteEntry { QString name; QColor color; int family; };
+    static constexpr int kFamilyCount = 6;  // the families listed above
+    // ANTS-7411 — the tab's left padding in px: themedstylesheet.cpp's
+    // `QTabBar::tab` padding-left. The Claude dot is centred in it.
+    static constexpr int kTabLeftPadding = 22;
     static const QList<PaletteEntry> &palette();
 
     // ANTS-5238 — `count` colours for tabs laid side by side. Families are
@@ -152,18 +156,20 @@ public:
         return m_indicatorProvider ? m_indicatorProvider(index) : ClaudeTabIndicator{};
     }
 
-    // Theme the per-tab close (×) glyph. We draw it ourselves on a real
-    // QToolButton installed via setTabButton() rather than relying on a
-    // QSS `QTabBar::close-button { image: ... }` rule, because Qt6's QSS
-    // engine renders neither a `data:` URI (its loader is QPixmap(path),
-    // which has no data-scheme support) NOR a setIcon() on Qt's private
-    // CloseButton — both verified to draw nothing (ANTS-2098). `normal` tints the resting glyph,
-    // `hover` the moused-over glyph (QIcon::Active mode), `hoverBg` the
-    // round-rect that lights up behind it on hover (the will-click cue).
-    // Re-tints every existing tab; tabs added later pick the colours up
-    // through tabInserted(). Call from MainWindow::applyTheme.
-    void setCloseGlyphColors(const QColor &normal, const QColor &hover,
-                             const QColor &hoverBg);
+    // The tab text colours, resting and selected. paintEvent caps each tab's
+    // colour wash so a name in either stays readable, and the close (×)
+    // glyph is drawn in them, resting and moused-over (QIcon::Active).
+    // `closeHoverBg` is the round-rect that lights up behind the × on hover
+    // (the will-click cue). We draw the × ourselves on a real QToolButton
+    // installed via setTabButton() rather than relying on a QSS
+    // `QTabBar::close-button { image: ... }` rule, because Qt6's QSS engine
+    // renders neither a `data:` URI (its loader is QPixmap(path), which has
+    // no data-scheme support) NOR a setIcon() on Qt's private CloseButton —
+    // both verified to draw nothing (ANTS-2098). Re-tints every existing
+    // tab; tabs added later pick the colours up through tabInserted(). Call
+    // from MainWindow::applyTheme.
+    void setTabTextColors(const QColor &resting, const QColor &selected,
+                          const QColor &closeHoverBg);
 
 signals:
     // ANTS-5645 — a tab's colour was set or cleared, by any writer.
@@ -190,7 +196,7 @@ private:
     QColor m_textSelected;
     // ANTS-7334 — the × icon (the two colours above) and the button style
     // (its hover background, theme ansi-red, the will-click cue), built once
-    // per setCloseGlyphColors and shared by every tab's button.
+    // per setTabTextColors and shared by every tab's button.
     QIcon m_closeIcon;
     QString m_closeSheet;
     // ANTS-7334 — the name-wash alpha per (tab, surface, resting, selected,

@@ -11,6 +11,7 @@
 #include <QToolButton>
 
 #include <cmath>
+#include <iterator>
 
 namespace {
 
@@ -236,8 +237,9 @@ const QList<ColoredTabBar::PaletteEntry> &ColoredTabBar::palette() {
 QList<QColor> ColoredTabBar::distinctColors(int count) {
     // Far-apart hues follow each other: red, green, blue, yellow, purple,
     // then grey before red comes round again.
-    static const int kFamilyOrder[] = {0, 4, 2, 3, 1, 5};
-    QList<QList<QColor>> byFamily(6);
+    static constexpr int kFamilyOrder[] = {0, 4, 2, 3, 1, 5};
+    static_assert(std::size(kFamilyOrder) == kFamilyCount, "one entry per family");
+    QList<QList<QColor>> byFamily(kFamilyCount);
     for (const PaletteEntry &e : palette())
         byFamily[e.family].append(e.color);
 
@@ -295,16 +297,16 @@ int ColoredTabBar::nameWashAlpha(const QColor &tab, const QColor &surface,
     return alpha;
 }
 
-void ColoredTabBar::setCloseGlyphColors(const QColor &normal,
-                                        const QColor &hover,
-                                        const QColor &hoverBg) {
-    m_textResting = normal;
-    m_textSelected = hover;
-    m_closeIcon = makeCloseIcon(normal, hover);
+void ColoredTabBar::setTabTextColors(const QColor &resting,
+                                     const QColor &selected,
+                                     const QColor &closeHoverBg) {
+    m_textResting = resting;
+    m_textSelected = selected;
+    m_closeIcon = makeCloseIcon(resting, selected);
     m_closeSheet = QStringLiteral(
         "QToolButton { border: none; background: transparent; padding: 0; }"
         "QToolButton:hover { background: %1; border-radius: 3px; }")
-        .arg(hoverBg.name());
+        .arg(closeHoverBg.name());
     for (int i = 0; i < count(); ++i) installCloseButton(i);
 }
 
@@ -356,7 +358,7 @@ void ColoredTabBar::installCloseButton(int index) {
 
     // Tint only once colours have been supplied (applyTheme runs at
     // startup, so a tab added before the first theme apply is briefly
-    // icon-less, then picked up by setCloseGlyphColors).
+    // icon-less, then picked up by setTabTextColors).
     if (m_textResting.isValid()) {
         btn->setIcon(m_closeIcon);
         // Restyling repolishes the button, so skip it when nothing changed.
@@ -464,12 +466,10 @@ void ColoredTabBar::paintEvent(QPaintEvent *event) {
         const QColor fill = ClaudeTabIndicator::contrastColor(ind.glyph, m_bg);
         if (!fill.isValid()) continue;  // None / unrecognised → no dot
 
-        // Tab padding is 22 px on the left (see the app stylesheet's
-        // `QTabBar::tab { padding: 6px 16px 6px 22px; }` — bumped from
-        // 16 in 0.7.48 after user feedback the dot crowded the text).
-        // Center the dot in that gutter so it sits at ~11 px from the
-        // edge and clears the first character of the tab text by ~7 px.
-        const int cx = r.left() + 11;
+        // Centre the dot in the tab's left padding (kTabLeftPadding, bumped
+        // in 0.7.48 after user feedback the dot crowded the text), so it
+        // clears the first character of the tab text.
+        const int cx = r.left() + kTabLeftPadding / 2;
         const int cy = r.center().y();
         // ANTS-1847 — uniform theme-adapted ring on every dot (same for
         // all states), so the dot keeps a crisp edge on any background.

@@ -109629,7 +109629,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7411] **Name the tab-bar colour setter for what it does and state tab family count, padding link and sort-mode list.**
+- ✅ [ANTS-7411] **Name the tab-bar colour setter for what it does and state tab family count, padding link and sort-mode list.**
   Review type: Debt.
   Area: coloredtabbar, tablistpanel, themedstylesheet; problem type:
   misleading names, unstated special cases.
@@ -109648,6 +109648,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
     header
   How to prove: a source-scrape or static_assert test tying the family
   count to palette(); existing tab tests stay green.
+  Resolved (2026-12-18): setCloseGlyphColors is
+  setTabTextColors(resting, selected, closeHoverBg), documented as also
+  capping the name wash; the Claude dot centres in
+  ColoredTabBar::kTabLeftPadding, tied to themedstylesheet.cpp's
+  QTabBar::tab padding by a test; kFamilyCount names the family count,
+  static_assert-ed against kFamilyOrder; sortModeFromKey lists every
+  mode and says why ByColour is the fallback. Locked by
+  tests/features/tab_bar_named_values/.
   **Layman:** Some tab-bar code has a misleading name and numbers kept by hand in several places. Naming and linking them stops future edits from breaking tabs.
   Kind: refactor.
   Source: full-review-2026-12-03.

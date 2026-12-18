@@ -357,7 +357,7 @@ TEST(TabColor, Ants4690LabelReadableThroughTheWash) {
                 ColoredTabBar bar(&host);
                 bar.setBackgroundFill(t.bg2);
                 bar.setHoverFill(t.bg1);
-                bar.setCloseGlyphColors(t.text2, t.text1, QColor(Qt::red));
+                bar.setTabTextColors(t.text2, t.text1, QColor(Qt::red));
                 bar.addTab(QStringLiteral("Tab name"));
                 bar.addTab(QStringLiteral("Other"));
                 bar.setCurrentIndex(selected ? 0 : 1);

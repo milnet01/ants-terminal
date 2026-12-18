@@ -2684,6 +2684,8 @@ if(ANTS_TESTS)
                 tests/features/menubar_hover_stylesheet/test_menubar_hover_stylesheet.cpp
                 tests/features/tabbar_statusbar_opaque/test_tabbar_statusbar_opaque.cpp
                 tests/features/tab_close_button_visible/test_tab_close_button_visible.cpp
+                # ANTS-7411 — tab-bar values named and tied to their sources.
+                tests/features/tab_bar_named_values/test_tab_bar_named_values.cpp
                 tests/features/qpointer_destroyed_safe/test_qpointer_destroyed_safe.cpp
                 tests/features/scroll_to_bottom_chip_size/test_scroll_to_bottom_chip_size.cpp
                 tests/features/prompt_jump_chip/test_prompt_jump_chip.cpp
@@ -2921,6 +2923,9 @@ if(ANTS_TESTS)
         SRC_OPAQUESTATUSBAR_PATH="${CMAKE_SOURCE_DIR}/src/opaquestatusbar.h"
         SRC_OPAQUEFILL_PATH="${CMAKE_SOURCE_DIR}/src/opaquefill.h"
         SRC_COLOREDTABBAR_CPP_PATH="${CMAKE_SOURCE_DIR}/src/coloredtabbar.cpp"
+        SRC_COLOREDTABBAR_H_PATH="${CMAKE_SOURCE_DIR}/src/coloredtabbar.h")
+    set_property(SOURCE tests/features/tab_bar_named_values/test_tab_bar_named_values.cpp
+        APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_COLOREDTABBAR_H_PATH="${CMAKE_SOURCE_DIR}/src/coloredtabbar.h")
     set_property(SOURCE tests/features/a11y_chrome_names/test_a11y_chrome_names.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS

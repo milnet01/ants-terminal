@@ -338,7 +338,10 @@ QString TabListPanel::sortModeKey(SortMode mode) {
 }
 
 TabListPanel::SortMode TabListPanel::sortModeFromKey(const QString &key) {
-    for (SortMode m : {SortMode::ByColourAZ, SortMode::AZ, SortMode::TabOrder})
+    // Every mode sortModeKey names. ByColour is the default, so a key no mode
+    // owns (an empty or hand-edited config) gets it.
+    for (SortMode m : {SortMode::ByColour, SortMode::ByColourAZ, SortMode::AZ,
+                       SortMode::TabOrder})
         if (key == sortModeKey(m)) return m;
     return SortMode::ByColour;
 }

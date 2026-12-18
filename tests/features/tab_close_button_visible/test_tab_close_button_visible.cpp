@@ -96,10 +96,10 @@ TEST(TabCloseButtonVisible, Main) {
     // I2 — the × actually RENDERS. Diff method: render once with the glyph
     // coloured to MATCH the dark fill (invisible) and once white; the
     // delta in white pixels is the glyph alone (tab text/borders cancel).
-    bar.setCloseGlyphColors(QColor("#101010"), QColor("#101010"),
+    bar.setTabTextColors(QColor("#101010"), QColor("#101010"),
                             QColor("#e74856"));
     const int hidden = whitePixels(renderBar(bar));
-    bar.setCloseGlyphColors(QColor("#ffffff"), QColor("#ffffff"),
+    bar.setTabTextColors(QColor("#ffffff"), QColor("#ffffff"),
                             QColor("#e74856"));
     const int shown = whitePixels(renderBar(bar));
     CHECK(shown > hidden,
@@ -137,7 +137,7 @@ TEST(TabCloseButtonVisible, Ants7334OneIconAndNoRestyleForSameColours) {
     ColoredTabBar bar;
     bar.setTabsClosable(true);
     for (const char *t : {"one", "two", "three"}) bar.addTab(QString::fromLatin1(t));
-    bar.setCloseGlyphColors(QColor("#a6adc8"), QColor("#cdd6f4"), QColor("#f38ba8"));
+    bar.setTabTextColors(QColor("#a6adc8"), QColor("#cdd6f4"), QColor("#f38ba8"));
     const auto side = static_cast<QTabBar::ButtonPosition>(bar.style()->styleHint(
         QStyle::SH_TabBar_CloseButtonPosition, nullptr, &bar));
     QVector<QToolButton *> buttons;
@@ -158,9 +158,9 @@ TEST(TabCloseButtonVisible, Ants7334OneIconAndNoRestyleForSameColours) {
         }
     } spy;
     for (QToolButton *b : buttons) b->installEventFilter(&spy);
-    bar.setCloseGlyphColors(QColor("#a6adc8"), QColor("#cdd6f4"), QColor("#f38ba8"));
+    bar.setTabTextColors(QColor("#a6adc8"), QColor("#cdd6f4"), QColor("#f38ba8"));
     EXPECT_EQ(spy.n, 0) << "the same colours restyled the close buttons";
-    bar.setCloseGlyphColors(QColor("#a6adc8"), QColor("#cdd6f4"), QColor("#e74856"));
+    bar.setTabTextColors(QColor("#a6adc8"), QColor("#cdd6f4"), QColor("#e74856"));
     EXPECT_GT(spy.n, 0) << "a new hover colour did not reach the buttons";
 }
 

@@ -991,9 +991,9 @@ void MainWindow::applyTheme(const QString &name, ThemeSave save) {
         // hover background ansi-red (will-click cue). Drawn on a real
         // QToolButton per tab — Qt6 QSS can't render the data-URI SVG the
         // close-button rule used to carry (ANTS-2098).
-        m_coloredTabBar->setCloseGlyphColors(theme.textSecondary,
-                                             theme.textPrimary,
-                                             theme.ansi[1]);
+        m_coloredTabBar->setTabTextColors(theme.textSecondary,
+                                          theme.textPrimary,
+                                          theme.ansi[1]);
         m_coloredTabBar->update();
     }
     m_chromeBg = theme.bgSecondary;

@@ -90,6 +90,8 @@ QString buildAppStylesheet(const Theme &theme) {
         "QStatusBar { background-color: %2; color: %6; border-top: 1px solid %4; }"
         "QTabWidget::pane { border: none; }"
         "QTabBar { background-color: %2; }"
+        // The 22 px left padding is ColoredTabBar::kTabLeftPadding, where the
+        // Claude dot is centred; tests/features/tab_bar_named_values ties them.
         "QTabBar::tab { background-color: %2; color: %6; padding: 6px 16px 6px 22px;"
         "  border: none; border-bottom: 2px solid transparent; }"
         // User feedback 2026-05-14: round the underline's bottom corners
@@ -108,7 +110,7 @@ QString buildAppStylesheet(const Theme &theme) {
         // close glyph is now drawn by ColoredTabBar, which installs a real
         // themed QToolButton per tab via setTabButton() (the only
         // mechanism that renders + themes
-        // reliably). Colours flow through ColoredTabBar::setCloseGlyphColors
+        // reliably). Colours flow through ColoredTabBar::setTabTextColors
         // from MainWindow::applyTheme, not through this stylesheet.
         "QSplitter::handle { background-color: %4; }"
         "QSplitter::handle:horizontal { width: 2px; }"
