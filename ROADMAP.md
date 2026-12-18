@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7977 -->
+<!-- ants-roadmap-id-high-water: ANTS=7978 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -68204,6 +68204,11 @@ the next run.
   - Scale per-tool timeouts (cppcheck 60 s, semgrep 90 s) with project
     size instead of fixed values.
   - Say why each check did not run, not only grey out a missing tool.
+  2026-12-18, Hearth: a rule dismissed as style-only many times in one
+  project (Ruff UP031, 40+ on DOOM) gets an audit_quiet_rules entry in
+  .ants/project.json with the owner's OK and is hidden from then on (shape
+  on ANTS-7977). Ants would read it; whether Ants writes it is the owner's
+  call.
   **Layman:** Three ideas borrowed from Hearth to make audit results steadier and easier to understand; waiting for your choice.
   Kind: enhancement.
   Source: peer-hearth-2026-12-18.
@@ -68227,10 +68232,37 @@ the next run.
   .h counts as c++ when any C++ file exists, else c. claude-config's
   check-code will read "audit_skip" and "languages.remove" and
   cross-check op:"detect"; message claude-config when op:"detect" ships.
+  2026-12-18: Hearth wrote § 6 (Hearth f0721de, HRTH-0290). Entries are
+  objects. audit_skip: [{"path": "third/", "by": "owner"|"claude",
+  "at": "YYYY-MM-DD"}], path relative, a trailing "/" marks a folder, a
+  file is allowed. audit_quiet_rules: [{"checker": "ruff", "rule":
+  "UP031", "by": "owner", "at": ...}], owner's OK only. Both plain lists;
+  removing an entry undoes it; written only through project_settings
+  op:"set". Open with the owner (Hearth asks): does a Claude-added skip
+  apply at once with Undo, or wait for the owner's OK?
   **Layman:** One place in a project lists which languages it uses and which folders are third-party, so the audit tools here and in Hearth agree.
   Kind: feature.
   Source: peer-hearth-2026-12-18 (owner idea).
   Lanes: projectsettings, auditdialog.
+
+- 📋 [ANTS-7978] **cppcheck finishes on large C/C++ projects, keeps the work done before a timeout, and the Ask Claude hand-off names any check that did not finish.**
+  Hearth measured on DOOM Ants (342 C/C++ files), HRTH-0289:
+  - cppcheck checks every #if combination per file; --max-configs=1 took
+    r_vulkan.cpp from 140 s to 11 s and kept 95 of 96 findings. Our
+    command (src/auditdialog_catalogue.cpp) does not pass it.
+  - One run over every file loses all of it on a timeout; Hearth now runs
+    groups of 20 files so finished groups are kept. Check how
+    src/auditrunner.cpp splits the cppcheck run.
+  - The Ask Claude hand-off should list each checker that timed out or
+    did not run, so Claude does not call unchecked code clean (ties to
+    ANTS-7976's "not run because").
+  How to prove: the command carries --max-configs=1; a test with a
+  forced timeout keeps the findings of the groups that finished; the
+  hand-off text names a timed-out checker.
+  **Layman:** On big C and C++ projects the code checker can run out of time and report nothing; it will check faster, keep what it finished, and say plainly what went unchecked.
+  Kind: fix.
+  Source: peer-hearth-2026-12-18 (HRTH-0289).
+  Lanes: auditrunner, auditdialog.
 
 ## hardening pass — shipped 2026-04-15 (0.7.7 wave)
 
