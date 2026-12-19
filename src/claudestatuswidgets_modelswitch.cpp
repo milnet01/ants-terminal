@@ -273,19 +273,19 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
 
     // Append ledger record (§2.5). Outcome is `pending:true` — filled
     // by a later tick once turns-on-to-tier accumulates.
-    ModelSwitchLedger::Record rec_;
-    rec_.ts        = ModelSwitchLedger::nowIso8601();
-    rec_.sessionId = m_integration ? m_integration->lastHookSessionId()
+    ModelSwitchLedger::Record ledgerRec;
+    ledgerRec.ts        = ModelSwitchLedger::nowIso8601();
+    ledgerRec.sessionId = m_integration ? m_integration->lastHookSessionId()
                                    : QString();
-    rec_.project   = focused->shellCwd();
-    rec_.fromTier  = ModelRecommender::tierName(current);
-    rec_.toTier    = dec.tierArg;
-    rec_.scoreReason = rec.reason;
-    rec_.trigger   = QStringLiteral("auto");
-    rec_.epoch     = ModelSwitchLedger::kSwitcherEpoch;   // ANTS-1941
-    rec_.outcome.pending = true;
+    ledgerRec.project   = focused->shellCwd();
+    ledgerRec.fromTier  = ModelRecommender::tierName(current);
+    ledgerRec.toTier    = dec.tierArg;
+    ledgerRec.scoreReason = rec.reason;
+    ledgerRec.trigger   = QStringLiteral("auto");
+    ledgerRec.epoch     = ModelSwitchLedger::kSwitcherEpoch;   // ANTS-1941
+    ledgerRec.outcome.pending = true;
     ModelSwitchLedger::appendRecord(
-        ModelSwitchLedger::defaultLedgerPath(), rec_);
+        ModelSwitchLedger::defaultLedgerPath(), ledgerRec);
 
     m_autoSwitchLastMs         = nowMs;
     // ANTS-1928 — clear the full stability accrual (ticksStable + reset-

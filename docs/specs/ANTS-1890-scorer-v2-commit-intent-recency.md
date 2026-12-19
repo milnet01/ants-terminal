@@ -214,7 +214,7 @@ auto-switch in project B. The controller holds:
 // src/claudestatuswidgets.h — controller member.
 // Keyed by the ledger record's `project` field. Records are written
 // at switch time from the focused tab's shellCwd() (see
-// `claudestatuswidgets.cpp:1413` — `rec_.project = focused->shellCwd();`),
+// `refreshAutoModelSwitch` — `ledgerRec.project = focused->shellCwd();`),
 // so reads in refreshAutoModelSwitch() look up by the currently
 // focused tab's shellCwd() and the keys align.
 QHash<QString, qint64> m_lastOverrideMsByProject;

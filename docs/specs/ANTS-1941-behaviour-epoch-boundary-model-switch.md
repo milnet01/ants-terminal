@@ -121,12 +121,12 @@ construction.
 ### 2.3 Stamping at the write site
 
 The one append site — the auto-switch fire path
-(`src/claudestatuswidgets.cpp:1601-1612`, where `rec_.trigger` is set at
-`:1609`) — sets the current epoch alongside the existing fields:
+(`refreshAutoModelSwitch` in `src/claudestatuswidgets_modelswitch.cpp`, where
+`ledgerRec.trigger` is set) — sets the current epoch alongside the existing fields:
 
 ```cpp
-rec_.trigger   = QStringLiteral("auto");
-rec_.epoch     = ModelSwitchLedger::kSwitcherEpoch;   // ANTS-1941
+ledgerRec.trigger   = QStringLiteral("auto");
+ledgerRec.epoch     = ModelSwitchLedger::kSwitcherEpoch;   // ANTS-1941
 ```
 
 No other code path appends to this ledger (the chip-click + Undo paths send

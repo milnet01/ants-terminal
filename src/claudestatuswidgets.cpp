@@ -1184,10 +1184,10 @@ void ClaudeStatusBarController::refreshBgTasksButton() {
 
     // ANTS-1052 diagnostic: log every refresh outcome so the user can
     // capture why the button hides under realistic conditions. Gated
-    // on ANTS_DEBUG=claude (or runtime menu toggle). Truncate path to
-    // its basename for brevity — full path is in prevPath state.
+    // on ANTS_DEBUG=claude (or runtime menu toggle). The transcript path
+    // is logged by its basename only.
     if (DebugLog::enabled(DebugLog::Claude)) {
-        const QString cwdShort = cwd.isEmpty()
+        const QString cwdShown = cwd.isEmpty()
             ? QStringLiteral("(empty)") : cwd;
         const QString pathShort = path.isEmpty()
             ? QStringLiteral("(empty)")
@@ -1214,7 +1214,7 @@ void ClaudeStatusBarController::refreshBgTasksButton() {
                      "bgtasks/refresh: focused-tab=%s cwd=%s path=%s "
                      "prev-changed=%s running=%d total=%d → %s",
                      focusedTabPresent ? "yes" : "no",
-                     cwdShort.toUtf8().constData(),
+                     cwdShown.toUtf8().constData(),
                      pathShort.toUtf8().constData(),
                      (path == prevPath) ? "no" : "yes",
                      running, total, branch);
@@ -1291,7 +1291,7 @@ void ClaudeStatusBarController::refreshTasksButton() {
     // conditions — added 2026-05-08 because the 11-task TaskCreate
     // run that day left the chip hidden with no signal to debug.
     if (DebugLog::enabled(DebugLog::Claude)) {
-        const QString cwdShort = cwd.isEmpty()
+        const QString cwdShown = cwd.isEmpty()
             ? QStringLiteral("(empty)") : cwd;
         const QString pathShort = path.isEmpty()
             ? QStringLiteral("(empty)")
@@ -1333,7 +1333,7 @@ void ClaudeStatusBarController::refreshTasksButton() {
                      "delta=%+d total=%d "
                      "in-progress=%d pending=%d done=%d → %s",
                      focusedTabPresent ? "yes" : "no",
-                     cwdShort.toUtf8().constData(),
+                     cwdShown.toUtf8().constData(),
                      pathShort.toUtf8().constData(),
                      (path == prevPath) ? "no" : "yes",
                      static_cast<long long>(preMtimeMs),
