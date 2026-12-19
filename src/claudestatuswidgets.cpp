@@ -53,13 +53,16 @@
 #include "roadmapsource.h"         // ANTS-5620 — storeFor(), the mail chip's store
 #include "roadmapstore.h"          // ANTS-5620 — projectIdContaining / mailSummaryFor
 #include "statusinfowindow.h"      // ANTS-5759 — a pill's tooltip in a window
+#include "claudestatuswidgets_internal.h"   // ANTS-7427 — helpers the pieces share
+
+using namespace claudestatuswidgetsdetail;
 
 // ANTS-1146 — extracted from mainwindow.cpp by Bundle G Tier 3.
 // See docs/specs/ANTS-1146-extract-claudestatusbarcontroller.md for the design rationale, the
 // 12-row external touch-site rewrite map, and the per-test
 // re-pointing contract.
 
-namespace {
+namespace claudestatuswidgetsdetail {
 
 // ANTS-6521 — drop the keys with the oldest time until `stamps` holds at
 // most `max`; returns them so a paired map can drop them too.
@@ -74,6 +77,10 @@ QStringList dropOldestKeys(QHash<QString, qint64> &stamps, qsizetype max) {
     }
     return dropped;
 }
+
+}  // namespace claudestatuswidgetsdetail
+
+namespace {
 
 // The context meter. The user is partially sighted, so the label is bold,
 // 13 px and drawn with a dark outline: it stays readable over the green,
@@ -116,11 +123,9 @@ QString contextMeterStyle(const Theme &th, const QString &chunkColor) {
         .arg(th.border.name(), th.bgSecondary.name(), chunkColor);
 }
 
-// ANTS-1976 — forward decl; the definition lives in the later anonymous
-// namespace block (it sits beside the near-miss telemetry it was written
-// for), but refreshAutoModelSwitch's debug trace needs it earlier.
-QString claudeStateName(ClaudeState s);
-QString tierTitle(ModelRecommender::Tier tier);   // ANTS-1893, defined below
+}  // namespace
+
+namespace claudestatuswidgetsdetail {
 
 // ANTS-2116 — process-local cached Config, reloaded only when config.json
 // changes on disk. Each Config() ctor does open + readAll + JSON parse; the
@@ -203,6 +208,10 @@ ModelRecommender::Tier homeTierFromConfig() {
     if (home == QLatin1String("haiku")) return ModelRecommender::Tier::Haiku;
     return ModelRecommender::Tier::Sonnet;
 }
+
+}  // namespace claudestatuswidgetsdetail
+
+namespace {
 
 // ANTS-1873 — the one Display → text, tooltip and glyph table. The status
 // bar, the tab dot and the tab tooltip all read it, so they cannot diverge.
@@ -2494,7 +2503,7 @@ qint64 ClaudeStatusBarController::kMaxDwellSentinel() {
     return 1LL << 50;
 }
 
-namespace {
+namespace claudestatuswidgetsdetail {
 
 // ANTS-1894 — ClaudeState → lowercase snake_case JSON string. NEW helper
 // (no equivalent in claudestateresolver — that switch maps to Display::*
@@ -2521,6 +2530,10 @@ QString tierTitle(ModelRecommender::Tier tier) {
         default:                              return QStringLiteral("Sonnet");
     }
 }
+
+}  // namespace claudestatuswidgetsdetail
+
+namespace {
 
 // ANTS-1893 — Maps the recommender's `reason` field to a short
 // user-facing label. The reason field comes in three shapes per

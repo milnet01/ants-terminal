@@ -280,6 +280,7 @@
         "src/claudestateresolver.h",
         "src/claudestatuswidgets.cpp",
         "src/claudestatuswidgets.h",
+        "src/claudestatuswidgets_internal.h",
         "src/claudetabtracker.cpp",
         "src/claudetabtracker.h",
         "src/claudetasklist.cpp",

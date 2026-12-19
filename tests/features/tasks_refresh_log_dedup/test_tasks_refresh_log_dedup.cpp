@@ -84,7 +84,8 @@ static int runMain() {
     // INV-4 — the outer format string has exactly 6 placeholders, so no
     // state field is dropped unnoticed.
     std::smatch m;
-    const std::string region = src.substr(methodPos);
+    // The sig statement alone, so text later in the class cannot move it.
+    const std::string region = src.substr(methodPos, sigEnd - methodPos);
     std::regex fmtRe(R"(const QString sig = QStringLiteral\(\"([^\"]*)\"\))");
     if (std::regex_search(region, m, fmtRe)) {
         inv(4, m[1].str() == "%1|%2|%3|%4|%5|%6",
