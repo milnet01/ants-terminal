@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7987 -->
+<!-- ants-roadmap-id-high-water: ANTS=7988 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -110072,7 +110072,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7427] **Split claudestatuswidgets: move the auto model switch out, name its variables, read the config key through one accessor.**
+- ✅ [ANTS-7427] **Split claudestatuswidgets: move the auto model switch out, name its variables, read the config key through one accessor.**
   Review type: Debt.
   Area: status bar widgets (claudestatuswidgets, claudetranscript.h);
   problem type: oversized code and misleading names.
@@ -111165,6 +111165,21 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** The MCP audit's shell-script checker is pointed at a folder it cannot read, so it never finds anything.
   Kind: fix.
   Source: ANTS-7414.
+
+- 📋 [ANTS-7988] **Make the outcome fill-in throttle test read the fill-in method, not the whole status-bar class.**
+  tests/features/model_auto_switch_outcome_fillin ThrottleBail looks for
+  "void ClaudeStatusBarController::fillPendingLedgerOutcomes()" up to
+  "} // anonymous". Neither marker matches today's code (the method takes
+  a ledgerPath argument, and no such sentinel exists), so the window is
+  empty and the test falls back to searching the whole class for
+  m_lastPendingFillMs and kPendingFillIntervalMs. Removing the throttle
+  from the method would still pass while the names appear elsewhere.
+  Fix: read the body with ants_test::slurpFunctionBody, as
+  WriteOnlyWhenChanged in the same file does, and see it red with the
+  throttle removed. Found while splitting claudestatuswidgets (ANTS-7427).
+  **Layman:** One test of the model switcher checks the whole file instead of the one function it is about, so it could pass even if that function lost its safety limit.
+  Kind: test.
+  Source: session-471-2026-12-19.
 
 ### Comments and documents (2026-12-03 review)
 
