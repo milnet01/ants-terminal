@@ -109861,7 +109861,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7418] **State or enforce the render() assembly order and split commitAndRender drift measurement.**
+- ✅ [ANTS-7418] **State or enforce the render() assembly order and split commitAndRender drift measurement.**
   Review type: Debt.
   Area: roadmap render/write (src/roadmaprender.cpp,
   src/roadmapwrite.cpp); problem type: oversized or tangled code.
@@ -109875,6 +109875,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
     assembly function enforcing the order, or a comment/assert
   How to prove: Existing render and write tests stay green; a test that
   withIdMark without a notice is refused or the order is asserted.
+  Resolved (2026-12-19): F162 split commitAndRender's three drift
+  measurements into preImageDrift, postImageDrift and
+  unstampedFileDrift; F163 moved the file-head assembly into
+  RoadmapRender::assembleFile with its order stated and tested
+  (roadmap_shared_rules INV-8). Commits: f9d0d03a5, ca316dda2.
   **Layman:** Two big roadmap functions rely on hidden ordering and a three-way drift check packed into one expression. Naming the steps makes them safe to change.
   Kind: refactor.
   Source: full-review-2026-12-03.
