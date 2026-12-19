@@ -1214,16 +1214,9 @@ QString RemoteControl::formatRoadmapBullet(
     const QJsonArray evidenceArr =
         bulletReq.value(QStringLiteral("evidence")).toArray();
     if (!evidenceArr.isEmpty()) {
-        QStringList evStrs;
-        for (const auto &v : evidenceArr) {
-            // Strip embedded newlines/commas so one path can't break the
-            // single-line `Evidence:` field shape.
-            QString p = rcSanitizeBulletField(v.toString(), 500);
-            p.replace(QChar('\n'), QChar(' '));
-            p.replace(QChar(','), QChar(' '));
-            p = p.trimmed();
-            if (!p.isEmpty()) evStrs.append(p);
-        }
+        // Newlines and commas stripped, so one path can't break the
+        // single-line `Evidence:` field shape.
+        const QStringList evStrs = rlSanitisedListArg(evidenceArr);
         if (!evStrs.isEmpty())
             bullet += QStringLiteral("  Evidence: ") +
                       evStrs.join(QStringLiteral(", ")) +

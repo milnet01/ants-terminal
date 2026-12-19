@@ -85,6 +85,17 @@ QJsonArray rcBuildBulletCacheArray(
     }
     return arr;
 }
+
+// ANTS-7428 — a bullet's status glyph read through RoadmapParse's lifecycle
+// table, so "active" and "shipped" mean the same everywhere in this verb.
+struct RcStatusClass { bool active = false, shipped = false; };
+RcStatusClass rcStatusClass(const QString &glyph) {
+    const auto *st = RoadmapParse::statusByGlyph(glyph);
+    // ANTS-6940 — compare the text, not the pointers: a build that does
+    // not merge string literals (ASan) keeps one "✅" per object file.
+    return {st && st->active,
+            st && qstrcmp(st->glyph, RoadmapParse::kEmojiDone) == 0};
+}
 }  // namespace
 
 // ANTS-1922 — pure work-bundle builder over a cached bullet array.
@@ -98,10 +109,6 @@ QJsonArray rcBuildBulletCacheArray(
 // bundles[] at softCapBytes by dropping whole trailing bundles.
 QJsonObject RemoteControl::buildRoadmapBundlesEnvelope(
         const QJsonArray &cacheBullets, int softCapBytes) {
-    const QString plannedEmoji  = QString::fromUtf8("\xF0\x9F\x93\x8B"); // 📋
-    const QString progressEmoji = QString::fromUtf8("\xF0\x9F\x9A\xA7"); // 🚧
-    const QString doneEmoji     = QString::fromUtf8("\xE2\x9C\x85");     // ✅
-
     struct Item {
         QString id, status, headlineOneline, body;
         QString kind;                  // ANTS-3388 — Kind: facet, for the edge weight
@@ -126,12 +133,12 @@ QJsonObject RemoteControl::buildRoadmapBundlesEnvelope(
         const QStringList toks = RoadmapParse::normaliseHeadline(headline)
                                      .split(QLatin1Char(' '), Qt::SkipEmptyParts);
         const QSet<QString> tokset(toks.begin(), toks.end());
-        if (status == doneEmoji) {
+        const RcStatusClass sc = rcStatusClass(status);
+        if (sc.shipped) {
             if (!id.isEmpty()) shipped.append({id, tokset});
             continue;
         }
-        if ((status == plannedEmoji || status == progressEmoji) &&
-            !id.isEmpty()) {
+        if (sc.active && !id.isEmpty()) {
             Item it;
             it.id = id;
             it.status = status;
@@ -514,12 +521,10 @@ void rcEmitSourcesRollup(QJsonObject &out, const QJsonArray &bullets,
         const QJsonObject b = v.toObject();
         const QString src = b.value(QStringLiteral("source")).toString().trimmed();
         Counts &c = by[group == QLatin1String("exact") ? src : rcSourceStem(src)];
-        const auto *st = RoadmapParse::statusByGlyph(
-            b.value(QStringLiteral("status")).toString());
-        // ANTS-6940 — compare the text, not the pointers: a build that does
-        // not merge string literals (ASan) keeps one "✅" per object file.
-        if (st && st->active) ++c.active;
-        else if (st && qstrcmp(st->glyph, RoadmapParse::kEmojiDone) == 0) ++c.shipped;
+        const RcStatusClass sc =
+            rcStatusClass(b.value(QStringLiteral("status")).toString());
+        if (sc.active) ++c.active;
+        else if (sc.shipped) ++c.shipped;
         ++c.total;
     }
     QStringList keys = by.keys();
@@ -2985,9 +2990,6 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
     // Tally counts per slug. parseBullets sets sectionSlug on every
     // record (RoadmapParse::parseBullets). Empty headline + empty id is
     // a rollup bullet (ANTS-1398-INV-2); INV-6 excludes those.
-    const QString plannedEmoji  = QString::fromUtf8("\xF0\x9F\x93\x8B");
-    const QString progressEmoji = QString::fromUtf8("\xF0\x9F\x9A\xA7");
-    const QString doneEmoji     = QString::fromUtf8("\xE2\x9C\x85");
     QHash<QString, RoadmapIndex::SectionCounts> direct;
     for (const auto &v : std::as_const(rc.m_roadmapCacheBullets)) {
         const QJsonObject o = v.toObject();
@@ -2998,11 +3000,12 @@ auto RemoteControl::RoadmapQueryCall::sectionIndex() -> QJsonDocument {
         const QString s     = o.value(QStringLiteral("status")).toString();
         const bool hasId    = !id.isEmpty();
         RoadmapIndex::SectionCounts &t = direct[slug];
-        if (s == plannedEmoji || s == progressEmoji) {
+        const RcStatusClass sc = rcStatusClass(s);
+        if (sc.active) {
             t.active++;
             if (hasId) t.activeWithId++;
         }
-        if (s == doneEmoji) {
+        if (sc.shipped) {
             t.shipped++;
             if (hasId) t.shippedWithId++;
         }

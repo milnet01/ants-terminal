@@ -25,8 +25,8 @@ tripping a full bullet payload.
 - **INV-5 / counts match bullet-mode result.** For any slug S:
   `active_count` equals `len(roadmap_query{section:S,
   status:"active", include_section_headers:false}.bullets)`. (Loop
-  in the implementation uses the same plannedEmoji/progressEmoji/
-  doneEmoji predicates as the bullet-mode filter.)
+  in the implementation reads the same lifecycle-table `active`
+  column as the bullet-mode filter, through `rcStatusClass`.)
 - **INV-6 / rollup bullets excluded from counts.** A rollup
   bullet (empty id + empty headline; ANTS-1398) does NOT contribute
   to its section's total_count, regardless of

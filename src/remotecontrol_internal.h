@@ -560,6 +560,10 @@ QJsonObject rlReviewKindAdvisory(const QString &kind, const QString &source);
 // rather than rlFillItemBody, and an advisory that fires only on migrated
 // projects would be a worse defect than the one it reports.
 QJsonObject rlEvidenceAdvisoryForReq(const QJsonObject &bulletReq);
+// The elements of a `lanes` or `evidence` argument as a one-line trailer
+// holds them: each sanitised, its newlines and commas made spaces, blanks
+// dropped. The render, the store fill and the evidence advisory share it.
+QStringList rlSanitisedListArg(const QJsonArray &elements);
 bool rlFillItemBody(const QJsonObject &bulletReq, RoadmapStore::ItemWrite &w, QStringList &scrubbedNames, QString *error, int *unnamedRemovals = nullptr, QStringList *evidenceNotPathShaped = nullptr, QStringList *removedFragments = nullptr);  // ANTS-4938
 QString changelogMalformedAdvisory(int line, bool plural, bool applied);
 QStringList rcShortBareAltTerms(const QString &pattern);

@@ -23,6 +23,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **`roadmap_log` on a pass-headings roadmap suggests the nearest section names when a section slug is unknown, as other roadmaps already do.** (ANTS-7428)
+
 - **`get_session_info` is listed under `[meta]` in tools/list and in tool_info's catalog, beside the other verbs that report the MCP server's own state.** (ANTS-7422)
 
 - **The audit's line-count, long-file and encoding checks read the same source file types as its other checks, and duplicate-file detection outside a git checkout reads the same types as inside one.** (ANTS-7412)

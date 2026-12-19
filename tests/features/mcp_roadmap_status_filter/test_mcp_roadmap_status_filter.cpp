@@ -78,13 +78,12 @@ TEST(mcp_roadmap_status_filter, Inv1BackCompatSignatureDefaulted) {
 TEST(mcp_roadmap_status_filter, Inv2ActiveFilterSwitch) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
-    // ANTS-1247-INV-2: planned + in-progress emoji compare.
+    // ANTS-1247-INV-2: planned + in-progress glyphs, read through the
+    // lifecycle table's `active` column (ANTS-7428).
     expect(contains(cpp, "ANTS-1247-INV-2"),
            "INV-2 anchor comment present in remotecontrol.cpp");
-    expect(contains(cpp, "plannedEmoji"),
-           "INV-2: plannedEmoji constant present");
-    expect(contains(cpp, "progressEmoji"),
-           "INV-2: progressEmoji constant present");
+    expect(contains(cpp, "(f == QLatin1String(\"active\") && st && st->active)"),
+           "INV-2: keepStatus keeps an active glyph under status:active");
     expect(contains(cpp, "QLatin1String(\"active\")"),
            "INV-2: filter == \"active\" branch present");
     EXPECT_EQ(0, expect_failures());
@@ -93,8 +92,9 @@ TEST(mcp_roadmap_status_filter, Inv2ActiveFilterSwitch) {
 TEST(mcp_roadmap_status_filter, Inv3ShippedFilterSwitch) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
-    expect(contains(cpp, "doneEmoji"),
-           "INV-3: doneEmoji constant present");
+    // A lifecycle word keeps its own glyph: "shipped" keeps ✅ (ANTS-7428).
+    expect(contains(cpp, "(f == word && word != s)"),
+           "INV-3: keepStatus keeps the glyph of a named lifecycle word");
     expect(contains(cpp, "QLatin1String(\"shipped\")"),
            "INV-3: filter == \"shipped\" branch present");
     EXPECT_EQ(0, expect_failures());

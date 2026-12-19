@@ -222,6 +222,42 @@ TEST(McpRoadmapLogPassWriter, Inv3AppendRefusals) {
     EXPECT_EQ(readFile(rmPath(tmp.path())), before) << "file untouched";
 }
 
+// ---- ANTS-7428 — an unknown section is refused as every other roadmap_log
+// route refuses it: ranked near misses on bad_section, the canonical slug on
+// bad_case, and the pass-headings format on both.
+TEST(McpRoadmapLogPassWriter, Ants7428SectionRefusalRanksCandidates) {
+    QTemporaryDir tmp;
+    ASSERT_TRUE(tmp.isValid());
+    ASSERT_TRUE(seed(tmp.path(), kPass));
+    const QByteArray before = readFile(rmPath(tmp.path()));
+    RemoteControl rc(nullptr);
+
+    QJsonObject req = baseReq(tmp.path());
+    req[QStringLiteral("status")]   = QStringLiteral("planned");
+    req[QStringLiteral("headline")] = QStringLiteral("X.");
+    req[QStringLiteral("pass")]     = QStringLiteral("1.9");
+
+    req[QStringLiteral("section")] = QStringLiteral("actve");
+    const QJsonObject miss = rc.cmdRoadmapLogAppendForTest(req).object();
+    EXPECT_EQ(code(miss), QStringLiteral("bad_section"));
+    EXPECT_EQ(miss.value(QStringLiteral("format")).toString(),
+              QStringLiteral("pass-headings"));
+    EXPECT_GT(miss.value(QStringLiteral("sections_total")).toInt(), 0);
+    EXPECT_TRUE(miss.value(QStringLiteral("candidates")).toArray()
+                    .contains(QStringLiteral("active")))
+        << "the near miss must be offered";
+
+    req[QStringLiteral("section")] = QStringLiteral("Active");
+    const QJsonObject cased = rc.cmdRoadmapLogAppendForTest(req).object();
+    EXPECT_EQ(code(cased), QStringLiteral("bad_case"));
+    EXPECT_EQ(cased.value(QStringLiteral("canonical_slug")).toString(),
+              QStringLiteral("active"));
+    EXPECT_EQ(cased.value(QStringLiteral("format")).toString(),
+              QStringLiteral("pass-headings"));
+
+    EXPECT_EQ(readFile(rmPath(tmp.path())), before) << "file untouched";
+}
+
 // ---- INV-4 — flip by id rewrites only the Status line (byte-diff).
 TEST(McpRoadmapLogPassWriter, Inv4FlipByIdSurgical) {
     QTemporaryDir tmp;

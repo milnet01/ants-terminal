@@ -66,6 +66,13 @@ The redate, the resolution note and the house-word vote all act on the first
 content-free `- **Status**:` line above it is skipped. *Test:*
 `Ants7272EmptyStatusLineIsSkippedByEveryWriter`.
 
+## ANTS-7428 — an unknown section is refused like every other route's
+
+`op:append` to a section the file does not hold refuses `bad_section` with
+ranked `candidates[]` and `sections_total`, or `bad_case` with
+`canonical_slug` when only the case differs; both carry
+`format:"pass-headings"`. *Test:* `Ants7428SectionRefusalRanksCandidates`.
+
 ## ANTS-7273 — an all-refused dry run says it was a dry run
 
 An `append_batch` dry run whose every bullet is refused carries

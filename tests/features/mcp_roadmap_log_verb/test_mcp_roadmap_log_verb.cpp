@@ -227,6 +227,33 @@ TEST(mcp_roadmap_log_verb, Inv7RegisteredInMainwindow) {
     EXPECT_EQ(0, expect_failures());
 }
 
+// ANTS-7428 — roadmap_log and roadmap_query keep one copy of each shared
+// rule; each count below was a second, hand-written copy.
+TEST(mcp_roadmap_log_verb, Ants7428OneCopyOfEachRule) {
+    const std::string cpp = ants_test::slurpRemoteControl();
+    auto count = [&cpp](const std::string &needle) {
+        int n = 0;
+        for (auto p = cpp.find(needle); p != std::string::npos;
+             p = cpp.find(needle, p + 1))
+            ++n;
+        return n;
+    };
+    EXPECT_EQ(count("the accepted kinds (implement, fix"), 0)
+        << "the bad_kind message lists the kinds by hand; build it from "
+           "RoadmapParse::canonicalKinds()";
+    EXPECT_EQ(count("a pass designator names"), 1)
+        << "the id_taken message is written out again; call rcPassIdTakenMessage";
+    EXPECT_EQ(count("\"\\xF0\\x9F\\x93\\x8B\""), 0)
+        << "a planned glyph literal decides an active status; use "
+           "RoadmapParse::statusByGlyph";
+    EXPECT_EQ(count("\"\\xF0\\x9F\\x9A\\xA7\""), 0)
+        << "an in-progress glyph literal decides an active status; use "
+           "RoadmapParse::statusByGlyph";
+    EXPECT_EQ(count("p.replace(QChar(','), QChar(' '));"), 1)
+        << "a lanes or evidence element is sanitised outside "
+           "rlSanitisedListArg; call it";
+}
+
 // INV-8 — success envelope carries the four response fields.
 TEST(mcp_roadmap_log_verb, Inv8SuccessEnvelopeFields) {
     expect_reset();

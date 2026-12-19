@@ -136,17 +136,13 @@ TEST(roadmap_query_section_index, Inv7Ants1848StatusFiltersEmission) {
 TEST(roadmap_query_section_index, Inv5CountsUseSamePredicate) {
     expect_reset();
     const std::string cpp = ants_test::slurpRemoteControl();
-    // The tally block uses the same plannedEmoji/progressEmoji/
-    // doneEmoji constants as the bullet-mode filter. UTF-8 bytes:
-    //   \xF0\x9F\x93\x8B = 📋 (planned)
-    //   \xF0\x9F\x9A\xA7 = 🚧 (in-progress)
-    //   \xE2\x9C\x85     = ✅ (shipped)
-    expect(contains(cpp, "\\xF0\\x9F\\x93\\x8B"),
-           "INV-5: plannedEmoji (📋) constant present");
-    expect(contains(cpp, "\\xF0\\x9F\\x9A\\xA7"),
-           "INV-5: progressEmoji (🚧) constant present");
-    expect(contains(cpp, "\\xE2\\x9C\\x85"),
-           "INV-5: doneEmoji (✅) constant present");
+    // ANTS-7428 — the tally classifies each status through RoadmapParse's
+    // lifecycle table, the `active` column the bullet-mode filter reads.
+    const std::string cls = ants_test::slurpFunctionBody(cpp, "RcStatusClass rcStatusClass(");
+    expect(contains(cls, "RoadmapParse::statusByGlyph") && contains(cls, "st->active"),
+           "INV-5: rcStatusClass reads the lifecycle table's active column");
+    expect(contains(cpp, "const RcStatusClass sc = rcStatusClass(s);"),
+           "INV-5: the section tally classifies through rcStatusClass");
     expect(contains(cpp, "t.active++") && contains(cpp, "t.shipped++"),
            "INV-5: tally increments per status");
     EXPECT_EQ(0, expect_failures());

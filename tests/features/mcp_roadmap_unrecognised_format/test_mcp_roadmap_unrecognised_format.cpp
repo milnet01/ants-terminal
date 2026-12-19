@@ -211,9 +211,9 @@ TEST(mcp_roadmap_unrecognised_format, Inv5ExpectedFormatField) {
     expect(contains(cpp, "- [ ]") && contains(cpp, "- [x]"),
            "EF-2 wording: GFM bullet signatures `- [ ]` / "
            "`- [x]` present");
-    expect(contains(cpp, "\\xF0\\x9F\\x93\\x8B"),
-           "EF-2 wording: ants-v1 planned-bullet emoji (📋) "
-           "byte sequence present");
+    // ANTS-7428 — the glyphs come from the lifecycle table, 📋 first.
+    expect(contains(cpp, "RoadmapParse::statusGlyphs().join"),
+           "EF-2 wording: ants-v1 status glyphs come from statusGlyphs()");
 
     // Both shared builders set env["expected_format"] via the shared
     // accessor.

@@ -29,3 +29,7 @@ ROADMAP.md tempdir deferred to v2 of this ticket.
   mainwindow.cpp.
 - **INV-8.** Success envelope carries id + file + line +
   bytes_written fields (anchor `ANTS-1424-INV-8`).
+- **ANTS-7428.** One copy each of the kind list in the bad_kind
+  message, the pass id_taken message, the active-status test and
+  the lanes/evidence element sanitiser
+  (`Ants7428OneCopyOfEachRule`).

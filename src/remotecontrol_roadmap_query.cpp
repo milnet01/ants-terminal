@@ -166,38 +166,15 @@ static PassAppendItem rcRenderPassBullet(const QJsonObject &b,
     return it;
 }
 
-// Locate `section` in a pass-headings roadmap; emit the GFM-parity
-// bad_case (case-sensitive slug) / bad_section refusal when absent.
-// Returns nullptr + fills *refusal on miss; the section pointer on hit.
+// Locate `section` in a pass-headings roadmap. Returns nullptr + fills
+// *refusal on miss with every route's refusal (rlSectionSlugRefusal), tagged
+// with this format; the section pointer on hit.
 static const RoadmapIndex::Section *rcPassFindSection(
         const QVector<RoadmapIndex::Section> &index,
         const QString &section, QJsonDocument *refusal) {
     const auto *sec = RoadmapIndex::findBySlug(index, section);
     if (sec) return sec;
-    // Sanitise the echoed slug (≤ 64 B + control-char filter), same
-    // hygiene as the GFM cmdRoadmapLogAppend bad_section path — never
-    // reflect arbitrary caller bytes through the response.
-    const QString verbatim = sanitiseEcho(section);
-    const QString sectionCi = section.toLower();
-    for (const auto &s : index) {
-        if (s.slug.toLower() == sectionCi && s.slug != section) {
-            QJsonObject e;
-            e["ok"]             = false;
-            e["code"]           = QStringLiteral("bad_case");
-            e["error"]          = QStringLiteral("roadmap_log: section "
-                "slug case mismatch: \"%1\" — did you mean \"%2\"?")
-                    .arg(verbatim, s.slug);
-            e["canonical_slug"] = s.slug;
-            e["format"]         = QStringLiteral("pass-headings");
-            *refusal = QJsonDocument(e);
-            return nullptr;
-        }
-    }
-    QJsonObject e;
-    e["ok"]     = false;
-    e["code"]   = QStringLiteral("bad_section");
-    e["error"]  = QStringLiteral("roadmap_log: unknown section slug "
-        "\"%1\"").arg(verbatim);
+    QJsonObject e = rlSectionSlugRefusal(index, QStringLiteral("section"), section);
     e["format"] = QStringLiteral("pass-headings");
     *refusal = QJsonDocument(e);
     return nullptr;
@@ -549,8 +526,7 @@ QJsonDocument rcdetail::rlPassStoreAppend(const QJsonObject &req, bool batch,
             message = it.error;
         } else if (seen.contains(it.synthId) || store.findItem(projectId, it.synthId)) {
             code = QStringLiteral("id_taken");
-            message = QStringLiteral("%1 already exists; a pass designator names "
-                                     "one item").arg(it.synthId);
+            message = rcPassIdTakenMessage(it.synthId);
         } else {
             // The parser classifies a file as pass-headings only on two Pass
             // headings and two Status lines (detectRoadmapFormat's 2+2 rule),
@@ -1959,17 +1935,15 @@ bool rcdetail::rlDeriveTrailerColumns(RoadmapStore &store, qint64 itemPk,
                     newValue = canonical;
                 } else {
                     if (error) {
+                        QStringList kinds = RoadmapParse::canonicalKinds().values();
+                        kinds.sort();
                         *error = QStringLiteral(
                                      "the body declares `Kind: %1`, which is not one of "
-                                     "the accepted kinds (implement, fix, audit-fix, "
-                                     "review-fix, doc, doc-fix, refactor, test, chore, "
-                                     "release, perf, security, feature, enhancement, "
-                                     "investigate, research, accessibility, optimize, "
-                                     "package, marketing, ux). Nothing was written. Use "
+                                     "the accepted kinds (%2). Nothing was written. Use "
                                      "one of those, or — if the line is prose rather "
                                      "than a declaration — wrap `Kind:` in backticks or "
                                      "reword it so it does not begin the line.")
-                                     .arg(newValue);
+                                     .arg(newValue, kinds.join(QStringLiteral(", ")));
                     }
                     // ANTS-4577 — the only refusal in this function that is the
                     // caller's rather than the engine's. mcp-error-codes.md § 1
@@ -2722,19 +2696,26 @@ QJsonObject rcdetail::rlReviewKindAdvisory(const QString &kind,
     return warn;
 }
 
-QJsonObject rcdetail::rlEvidenceAdvisoryForReq(const QJsonObject &bulletReq) {
-    QStringList bad;
-    const QJsonArray a = bulletReq.value(QStringLiteral("evidence")).toArray();
-    for (const auto &v : a) {
-        // Sanitised as the render sanitises it, so the advisory judges the
-        // element that will actually be stored — the comma fold in particular
-        // turns one prose sentence into one ugly element rather than several.
+QStringList rcdetail::rlSanitisedListArg(const QJsonArray &elements) {
+    QStringList out;
+    for (const auto &v : elements) {
         QString p = rcSanitizeBulletField(v.toString(), 500);
         p.replace(QChar('\n'), QChar(' '));
         p.replace(QChar(','), QChar(' '));
         p = p.trimmed();
-        if (!p.isEmpty() && !rlEvidenceLooksLikePath(p)) bad << p;
+        if (!p.isEmpty()) out.append(p);
     }
+    return out;
+}
+
+QJsonObject rcdetail::rlEvidenceAdvisoryForReq(const QJsonObject &bulletReq) {
+    // Sanitised as the render sanitises it, so the advisory judges the
+    // element that will actually be stored — the comma fold in particular
+    // turns one prose sentence into one ugly element rather than several.
+    QStringList bad;
+    for (const QString &p :
+         rlSanitisedListArg(bulletReq.value(QStringLiteral("evidence")).toArray()))
+        if (!rlEvidenceLooksLikePath(p)) bad << p;
     return rlEvidenceAdvisory(bad);
 }
 
@@ -2791,14 +2772,7 @@ bool rcdetail::rlFillItemBody(const QJsonObject &bulletReq,
             // render applies to `evidence`, so the column holds what a one-line
             // trailer could carry. ANTS-6641 — `lanes` too: stored raw, a
             // newline in one published an extra line in ROADMAP.md.
-            const QJsonArray a = bulletReq.value(field).toArray();
-            for (const auto &v : a) {
-                QString p = rcSanitizeBulletField(v.toString(), 500);
-                p.replace(QChar('\n'), QChar(' '));
-                p.replace(QChar(','), QChar(' '));
-                p = p.trimmed();
-                if (!p.isEmpty()) list.append(p);
-            }
+            list = rlSanitisedListArg(bulletReq.value(field).toArray());
         } else {
             // kind is enum-checked by the caller and written verbatim; source
             // and layman take the same caps the render applies.
