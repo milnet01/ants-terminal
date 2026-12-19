@@ -110133,7 +110133,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7429] **Share roadmap batch-side copies: ATX-heading check, table-row split, QCollator setup, truncation markers, raw request re-reads.**
+- ✅ [ANTS-7429] **Share roadmap batch-side copies: ATX-heading check, table-row split, QCollator setup, truncation markers, raw request re-reads.**
   Review type: Debt.
   Area: roadmap batch, publish and migrate verbs
   (remotecontrol_roadmap_log_batch.cpp, _publish.cpp, _migrate.cpp);
@@ -110158,6 +110158,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: source-scrape tests that the second copy is gone; a test
   feeding a #### line to create_section and set_intro shows the same
   verdict; existing tests green.
+  F288 (2df7e2546), F291+F292 (dcaac177b), F295 (b68d47f96), F296
+  (1c0d6fcc0).
   **Layman:** Several small rules are copied inside the batch, publish and migrate code, and fixes have reached only one copy. This keeps one copy of each.
   Kind: refactor.
   Source: full-review-2026-12-03.
