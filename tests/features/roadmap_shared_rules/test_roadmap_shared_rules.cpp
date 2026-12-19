@@ -6,6 +6,9 @@
 
 #include <gtest/gtest.h>
 
+#include "roadmaplinks.h"
+#include "roadmapparse.h"
+
 namespace {
 
 QString source(const char *rel) {
@@ -24,4 +27,29 @@ TEST(RoadmapSharedRules, OnePassDesignatorPattern) {
     ASSERT_FALSE(s.isEmpty());
     EXPECT_EQ(s.count(QStringLiteral("[A-Za-z][A-Za-z0-9]*")), 1)
         << "a pass designator pattern is spelled outside passDesignatorRegex() again";
+}
+
+// INV-2
+TEST(RoadmapSharedRules, LinkKeysComeFromTheType) {
+    const QString s = source("roadmaplinks.cpp");
+    ASSERT_FALSE(s.isEmpty());
+    EXPECT_FALSE(s.contains(QStringLiteral("\"blocked_by\"")))
+        << "keyFor spells a forward key by hand again";
+    // The keys toJson reports, as the hand-written list gave them.
+    const struct { const char *type; const char *fwd; const char *rev; } rows[] = {
+        {"splits-from", "splits_from", "parts"},
+        {"blocked-by", "blocked_by", "blocks"},
+        {"duplicate-of", "duplicate_of", "duplicated_by"},
+        {"supersedes", "supersedes", "superseded_by"},
+        {"relates-to", "relates_to", "relates_to"},
+        {"specified-by", "specified_by", "specified_by"},
+        {"bogus", "", ""}};
+    for (const auto &r : rows) {
+        const QString t = QString::fromLatin1(r.type);
+        EXPECT_EQ(RoadmapLinks::keyFor(t, false), QString::fromLatin1(r.fwd)) << r.type;
+        EXPECT_EQ(RoadmapLinks::keyFor(t, true), QString::fromLatin1(r.rev)) << r.type;
+    }
+    for (const QString &t : RoadmapParse::authoredLinkTypes())
+        EXPECT_NE(RoadmapLinks::keyFor(t, true), RoadmapLinks::keyFor(t, false))
+            << qPrintable(t) << ": an authored type has no reverse name in keyFor";
 }

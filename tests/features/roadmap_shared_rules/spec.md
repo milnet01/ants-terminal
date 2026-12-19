@@ -9,6 +9,12 @@ refusal build from it. `roadmapparse.cpp`, `passheadingwrite.cpp` and
 `remotecontrol_roadmap_query.cpp` spell the SUB class `[A-Za-z][A-Za-z0-9]*`
 once between them.
 
+**INV-2 — link keys come from the type.** `RoadmapLinks::keyFor` reports a
+link under its type with `_` for `-`, read from the other end under the
+reverse name of an authored type. `roadmaplinks.cpp` spells no forward key.
+Every type in `RoadmapParse::authoredLinkTypes()` has a reverse name, so a new
+authored type cannot report both ends under one key.
+
 ## Rationale
 
 A roadmap rule written in several places lets a fix reach one copy and miss

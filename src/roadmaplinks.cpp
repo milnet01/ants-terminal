@@ -14,20 +14,20 @@ bool isAuthored(const QString &type) {
     return RoadmapParse::authoredLinkTypes().contains(type);
 }
 
+// ANTS-7417 (F154) — the forward key is the type with `_` for `-`. Only the
+// authored types are directed, so only they have a reverse name.
 QString keyFor(const QString &type, bool reverse) {
-    if (type == QLatin1String("splits-from"))
-        return reverse ? QStringLiteral("parts") : QStringLiteral("splits_from");
-    if (type == QLatin1String("blocked-by"))
-        return reverse ? QStringLiteral("blocks") : QStringLiteral("blocked_by");
-    if (type == QLatin1String("duplicate-of"))
-        return reverse ? QStringLiteral("duplicated_by") : QStringLiteral("duplicate_of");
-    if (type == QLatin1String("supersedes"))
-        return reverse ? QStringLiteral("superseded_by") : QStringLiteral("supersedes");
-    if (type == QLatin1String("relates-to"))
-        return QStringLiteral("relates_to");
-    if (type == QLatin1String("specified-by"))
-        return QStringLiteral("specified_by");
-    return QString();
+    static const QStringList derived{QStringLiteral("relates-to"), QStringLiteral("specified-by")};
+    if (!isAuthored(type) && !derived.contains(type))
+        return QString();
+    static const QHash<QString, QString> reverseKey{
+        {QStringLiteral("splits-from"), QStringLiteral("parts")},
+        {QStringLiteral("blocked-by"), QStringLiteral("blocks")},
+        {QStringLiteral("duplicate-of"), QStringLiteral("duplicated_by")},
+        {QStringLiteral("supersedes"), QStringLiteral("superseded_by")}};
+    if (reverse && reverseKey.contains(type))
+        return reverseKey.value(type);
+    return QString(type).replace(QLatin1Char('-'), QLatin1Char('_'));
 }
 
 QJsonObject toJson(const QVector<RoadmapStore::LinkRow> &rows) {
