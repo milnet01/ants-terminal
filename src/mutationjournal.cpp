@@ -1,6 +1,7 @@
 // ANTS-5096 — see mutationjournal.h.
 #include "mutationjournal.h"
 
+#include "processgroup.h"
 #include "secureio.h"
 
 #include <QCoreApplication>
@@ -15,9 +16,6 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 
-#include <cerrno>
-#include <signal.h>     // kill()
-#include <sys/types.h>  // pid_t
 
 namespace {
 
@@ -28,12 +26,6 @@ QByteArray sha256Hex(const QByteArray &bytes) {
 QString journalPath(const QString &dir, const QString &path) {
     return QDir(dir).filePath(QString::fromLatin1(sha256Hex(path.toUtf8())) +
                               QStringLiteral(".json"));
-}
-
-// kill(pid, 0) succeeds, or fails with EPERM, only for a live process.
-bool pidAlive(qint64 pid) {
-    if (pid <= 0) return false;
-    return ::kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM;
 }
 
 // ANTS-6975 — a crash between write()'s open and its rename leaves
@@ -91,7 +83,7 @@ QList<MutationJournal::Recovered> MutationJournal::recover(const QString &dir) {
         if (!jf.open(QIODevice::ReadOnly)) continue;
         const QJsonObject o = QJsonDocument::fromJson(jf.readAll()).object();
         jf.close();
-        if (pidAlive(o.value(QStringLiteral("pid")).toInteger())) continue;
+        if (ProcessGroup::pidAlive(o.value(QStringLiteral("pid")).toInteger())) continue;
 
         const QString path = o.value(QStringLiteral("path")).toString();
         const QByteArray original = QByteArray::fromBase64(

@@ -31,17 +31,6 @@ bool isExecutableFile(const QString &path) {
     return !path.isEmpty() && fi.isFile() && fi.isExecutable();
 }
 
-// The user-level registration only: that is the one `claude mcp add` writes
-// by default, and the one this project's README tells the user to run.
-QString registeredCommand(const QString &claudeJsonPath) {
-    QFile f(claudeJsonPath);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
-    return root.value(QStringLiteral("mcpServers")).toObject()
-        .value(QStringLiteral("ants")).toObject()
-        .value(QStringLiteral("command")).toString();
-}
-
 qint64 parentOf(qint64 pid) {
     QFile f(QStringLiteral("/proc/%1/stat").arg(pid));
     if (!f.open(QIODevice::ReadOnly)) return 0;
@@ -66,8 +55,10 @@ QString versionLine() {
              QString::fromLatin1(ANTS_BUILD_COMMIT));
 }
 
+// The user-level registration only: that is the one `claude mcp add` writes
+// by default, and the one this project's README tells the user to run.
 QString locateBinary(const QString &claudeJsonPath, const QString &appDir) {
-    QString registered = registeredCommand(claudeJsonPath);
+    QString registered = registeredLaunch(claudeJsonPath).program;
     if (isExecutableFile(registered)) return registered;
     QString sibling = appDir + QStringLiteral("/ants-mcpd");
     if (isExecutableFile(sibling)) return sibling;

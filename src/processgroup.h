@@ -43,4 +43,11 @@ inline bool waitGroupGone(qint64 pid, int ms) {
     }
 }
 
+// ANTS-7423 — whether the single process `pid` exists (a pid, not a group).
+// kill(pid, 0) succeeds, or fails with EPERM for another user's process; only
+// ESRCH says it is gone.
+inline bool pidAlive(qint64 pid) {
+    return pid > 0 && (::kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM);
+}
+
 }  // namespace ProcessGroup

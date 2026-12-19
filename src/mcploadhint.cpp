@@ -1,13 +1,13 @@
 // ANTS-5736 — see mcploadhint.h.
 
 #include "mcploadhint.h"
+#include "sessioncostverb.h"   // SessionCost::folderNameFor
 
 #include <QByteArray>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
-#include <QRegularExpression>
 #include <QtGlobal>
 
 #include <algorithm>
@@ -44,10 +44,7 @@ QString transcriptDirFor(const QString &projectDir) {
     QString config = qEnvironmentVariable("CLAUDE_CONFIG_DIR");
     if (config.isEmpty())
         config = QDir::homePath() + QStringLiteral("/.claude");
-    static const QRegularExpression kOther(QStringLiteral("[^A-Za-z0-9]"));
-    QString slug = projectDir;
-    slug.replace(kOther, QStringLiteral("-"));
-    return config + QStringLiteral("/projects/") + slug;
+    return config + QStringLiteral("/projects/") + SessionCost::folderNameFor(projectDir);
 }
 
 QStringList recentlyLoadedTools(const QString &dir, const QSet<QString> &known,
@@ -60,8 +57,11 @@ QStringList recentlyLoadedTools(const QString &dir, const QSet<QString> &known,
         if (!f.open(QIODevice::ReadOnly))
             continue;
         for (const QString &name : selectedNames(f.read(kHeadBytes))) {
+            // mcp__<server>__<verb>: the last "__" must lie past the prefix's
+            // own, which starts two characters before the prefix ends.
+            static const QString kPrefix = QStringLiteral("mcp__");
             const qsizetype cut = name.lastIndexOf(QStringLiteral("__"));
-            if (name.startsWith(QStringLiteral("mcp__")) && cut > 3
+            if (name.startsWith(kPrefix) && cut > kPrefix.size() - 2
                 && known.contains(name.mid(cut + 2)))
                 ++sessions[name];
         }

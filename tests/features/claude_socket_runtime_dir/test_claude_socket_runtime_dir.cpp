@@ -39,6 +39,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "../../_support/srcgrep.h"
@@ -280,6 +281,36 @@ TEST(ClaudeSocketRuntimeDir, Ants6643PickerSkipsASocketNobodyListensOn) {
     srv.close();
     QFile::remove(real);
     QFile::remove(stale);
+}
+
+// ANTS-7423 — a socket whose pid belongs to another user's process (kill
+// answers EPERM) counts as live, in the picker as in the reaper. The picker
+// used to rank it as dead, below a newer socket whose owner is gone.
+TEST(ClaudeSocketRuntimeDir, Ants7423PickerAndReaperAgreeOnAnotherUsersPid) {
+    if (::getuid() == 0) GTEST_SKIP() << "root may signal pid 1, so no EPERM to test";
+    Sandbox sb;
+    ASSERT_TRUE(sb.ok());
+    sb.makeAntsDir(0700);
+    const pid_t gone = ::fork();
+    ASSERT_GE(gone, 0);
+    if (gone == 0) ::_exit(0);
+    ASSERT_EQ(::waitpid(gone, nullptr, 0), gone);
+    // pid 1 is root's init, so kill(1, 0) answers EPERM to this user.
+    const QString foreignPid = sb.antsDir() + QStringLiteral("/mcp-1");
+    const QString deadPid = sb.antsDir() + QStringLiteral("/mcp-") + QString::number(gone);
+    ASSERT_TRUE(makeLeftoverSocket(foreignPid));
+    const std::time_t hourAgo = std::time(nullptr) - 3600;
+    const struct timespec times[2] = {{hourAgo, 0}, {hourAgo, 0}};
+    ASSERT_EQ(::utimensat(AT_FDCWD, QFile::encodeName(foreignPid).constData(), times, 0), 0)
+        << "precondition: the other user's pid must own the older socket";
+    ASSERT_TRUE(makeLeftoverSocket(deadPid));
+
+    EXPECT_EQ(mcpd::pickTerminalSocket(::getuid()).toStdString(), foreignPid.toStdString())
+        << "with no listener, the live pid's socket outranks a newer dead one";
+    mcpd::reapStaleTerminalSockets(::getpid());
+    EXPECT_TRUE(QFileInfo::exists(foreignPid)) << "the reaper removed a live pid's socket";
+    EXPECT_FALSE(QFileInfo::exists(deadPid)) << "the reaper kept a dead pid's socket";
+    QFile::remove(foreignPid);
 }
 
 // ANTS-7347 — with several candidates the picker connects to each to see

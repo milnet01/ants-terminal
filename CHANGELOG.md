@@ -29,6 +29,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **ants-mcpd ranks a terminal socket whose process belongs to another user as live when it picks a terminal, as its socket cleanup already did.** (ANTS-7423)
+
 - **The `audit_run` MCP tool checks the project's shell scripts with shellcheck, skipping the folders the other checks skip and any `exclude_paths`; before, it handed shellcheck a folder, which it cannot read, so it never reported a shell finding.** (ANTS-7984)
 
 - **The `audit_run` MCP tool reports the file, line, rule, message and severity of ruff, bandit, semgrep, gitleaks and shellcheck findings, read from each tool's own output format.** (ANTS-5857)

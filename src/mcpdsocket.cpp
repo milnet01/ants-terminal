@@ -1,6 +1,7 @@
 #include "mcpdsocket.h"
 
 #include "configpaths.h"
+#include "processgroup.h"
 #include "secureio.h"
 
 #include <QDir>
@@ -9,7 +10,6 @@
 
 #include <algorithm>
 #include <cerrno>
-#include <csignal>
 #include <cstring>
 #include <vector>
 #include <sys/socket.h>
@@ -123,8 +123,9 @@ PickedSocket pickTerminalSocketConnected(uid_t expectedUid, QString *whyNot) {
         if (::lstat(QFile::encodeName(path).constData(), &st) != 0) continue;
         if (!S_ISSOCK(st.st_mode)) continue;
         if (st.st_uid != expectedUid) { ++foreign; continue; }
-        const long pid = socketPid(path);
-        const int live = (pid > 0 && ::kill(static_cast<pid_t>(pid), 0) == 0) ? 1 : 0;
+        // ANTS-7423 — another user's live process (EPERM) counts as live, as
+        // the reaper below counts it.
+        const int live = ProcessGroup::pidAlive(socketPid(path)) ? 1 : 0;
         ranked.push_back({path, live, static_cast<qint64>(st.st_mtime)});
     }
     // A live pid first, then the newest. With more than one, the first that a
@@ -153,9 +154,7 @@ int reapStaleTerminalSockets(pid_t self) {
     for (const QString &path : terminalSocketCandidates()) {
         const long pid = socketPid(path);
         if (pid <= 0 || pid == self) continue;
-        // kill(pid, 0) succeeds for a live pid; EPERM is someone else's
-        // live process. Only ESRCH says the owner is gone.
-        if (::kill(static_cast<pid_t>(pid), 0) == 0 || errno != ESRCH) continue;
+        if (ProcessGroup::pidAlive(pid)) continue;
         if (QFileInfo::exists(path) && safeToUnlinkLocalSocket(path) &&
             QFile(path).remove())
             ++removed;

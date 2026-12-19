@@ -8,6 +8,7 @@
 #include "claudeintegration.h"
 #include "mcploadhint.h"
 #include "mcpprojection.h"
+#include "sessioncostverb.h"
 
 #include <gtest/gtest.h>
 
@@ -59,6 +60,11 @@ TEST(McpLoadHint, TranscriptDirFollowsClaudeCodesSlug) {
     guard.unsetEnv("CLAUDE_CONFIG_DIR");
     EXPECT_EQ(mcp::transcriptDirFor(QStringLiteral("/p")),
               QDir::homePath() + QStringLiteral("/.claude/projects/-p"));
+    // ANTS-7423 — the folder name session_cost and the session tracker use.
+    const QString odd = QString::fromUtf8("/mnt/a b/\xc3\xa9_x.y-z");
+    EXPECT_EQ(mcp::transcriptDirFor(odd),
+              QDir::homePath() + QStringLiteral("/.claude/projects/")
+                  + SessionCost::folderNameFor(odd));
 }
 
 TEST(McpLoadHint, RanksToolsBySessionsThatLoadedThem) {

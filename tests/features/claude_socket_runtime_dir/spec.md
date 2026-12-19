@@ -16,6 +16,7 @@ Contract: [`docs/specs/ANTS-5236-sockets-in-runtime-dir.md`](../../../docs/specs
 - **INV-9** — `mainwindow.cpp` exports `ANTS_CLAUDE_HOOK_SOCKET` once, after `startHookServer(`. Case `Inv9HookSocketExported`.
 - **ANTS-6643** — among several candidates, `pickTerminalSocket` skips a socket nobody listens on, even one whose pid is live and whose file is newest. Case `Ants6643PickerSkipsASocketNobodyListensOn`.
 - **ANTS-7347** — when the picker's probe connected to the socket it picks, `mcpd::Forwarder` sends on that connection, so the terminal accepts one connection per forwarded call, not two. Case `Ants7347ForwarderConnectsOnce`.
+- **ANTS-7423** — the picker and the reaper agree that a socket whose pid belongs to another user's live process (kill answers EPERM) is live: the picker ranks it above a newer socket whose pid is gone, and the reaper keeps it. Skipped as root. Case `Ants7423PickerAndReaperAgreeOnAnotherUsersPid`.
 
 ## How it runs
 
