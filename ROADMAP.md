@@ -109884,7 +109884,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7419] **Split roadmapexport restore loop into one function per record type.**
+- ✅ [ANTS-7419] **Split roadmapexport restore loop into one function per record type.**
   Review type: Debt.
   Area: roadmap export (src/roadmapexport.cpp); problem type: oversized or
   tangled code.
@@ -109896,6 +109896,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
     the export file)
   How to prove: Existing export/restore round-trip tests stay green; a
   scrape test that the loop body is under a set size.
+  Resolved (2026-12-19): 1b73ac11f — one reader per record type behind a
+  readers() table; rebuildProject is 69 lines. Old and new restores of
+  all 35 live projects give the same rows; re-export is byte-identical.
   **Layman:** A 280-line restore loop handles nine record types at once, and its item branch has 20 positional placeholders. Splitting it makes it readable.
   Kind: refactor.
   Source: full-review-2026-12-03.
