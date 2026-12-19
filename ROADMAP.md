@@ -109999,7 +109999,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7424] **Fold the repeated watch/unwatch sequences in claudeintegration_sessions and fix its false comments.**
+- ✅ [ANTS-7424] **Fold the repeated watch/unwatch sequences in claudeintegration_sessions and fix its false comments.**
   Review type: Debt.
   Area: Claude sessions (claudeintegration_sessions); problem type:
   duplicated logic and false comments.
