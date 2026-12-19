@@ -20,6 +20,11 @@ place `roadmaprender.cpp`, `roadmapwrite.cpp` and `roadmapsource.cpp` compare
 a dialect or a parsed record's format with `"pass-headings"`. `RoadmapRender::itemText()` picks an item's
 emitter: `passBlockText()` for pass-headings, `bulletText()` otherwise.
 
+**INV-4 — one section walk.** `RoadmapIndex::SectionWalk` skips quoted
+lines and slugs each H2/H3 in document order. `buildIndex`, both bullet
+parsers in `roadmapparse.cpp` and the dialog's `headingSlugsInWalkOrder` walk
+sections through it, so they give a heading the same slug.
+
 ## Rationale
 
 A roadmap rule written in several places lets a fix reach one copy and miss

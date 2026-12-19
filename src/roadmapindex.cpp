@@ -170,23 +170,34 @@ QVector<bool> quotedLineMask(const QStringList &lines) {
     return mask;
 }
 
+SectionWalk::SectionWalk(const QStringList &lines)
+    : m_lines(lines), m_quoted(quotedLineMask(lines)) {}   // ANTS-7010, ANTS-7023
+
+int SectionWalk::step(int i) {
+    if (m_quoted[i]) return -1;
+    QString text;
+    const int level = headingLevel(m_lines[i], &text);
+    if (isSectionLevel(level)) {
+        m_heading = text;
+        m_level   = level;
+        m_slug    = uniqueSlug(m_seen, text);
+    }
+    return level;
+}
+
 QVector<Section> buildIndex(const QString &markdown) {
     QVector<Section> out;
     const QStringList lines = markdown.split('\n');
-    const QVector<bool> quoted = quotedLineMask(lines);   // ANTS-7010, ANTS-7023
-    QSet<QString> seen;
+    SectionWalk walk(lines);
 
     // First pass: emit one Section per H2/H3 with lineStart set;
     // lineEnd is fixed up in the second pass.
     for (int i = 0; i < lines.size(); ++i) {
-        if (quoted[i]) continue;
-        QString headingText;
-        const int level = headingLevel(lines[i], &headingText);
-        if (!isSectionLevel(level)) continue;  // INV-3
+        if (!isSectionLevel(walk.step(i))) continue;  // INV-3
         Section s;
-        s.slug        = uniqueSlug(seen, headingText);
-        s.headingText = headingText;
-        s.level       = level;
+        s.slug        = walk.slug();
+        s.headingText = walk.heading();
+        s.level       = walk.level();
         s.lineStart   = i;
         s.lineEnd     = -1;  // patched below
         out.append(s);

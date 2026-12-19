@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include "roadmapindex.h"
 #include "roadmaplinks.h"
 #include "roadmapparse.h"
 #include "roadmaprender.h"
@@ -75,4 +76,40 @@ TEST(RoadmapSharedRules, OneDialectTest) {
     EXPECT_EQ(RoadmapRender::itemText(it, QStringLiteral("ants-v1")),
               RoadmapRender::bulletText(it));
     EXPECT_EQ(RoadmapRender::itemText(it, QString()), RoadmapRender::bulletText(it));
+}
+
+// INV-4
+TEST(RoadmapSharedRules, OneSectionWalk) {
+    const QString parse = source("roadmapparse.cpp");
+    const QString dialog = source("roadmapdialog.cpp");
+    const QString index = source("roadmapindex.cpp");
+    ASSERT_FALSE(parse.isEmpty() || dialog.isEmpty() || index.isEmpty());
+    EXPECT_FALSE(parse.contains(QStringLiteral("uniqueSlug(")))
+        << "a bullet parser slugs sections outside RoadmapIndex::SectionWalk again";
+    EXPECT_FALSE(parse.contains(QStringLiteral("quotedLineMask(")))
+        << "a bullet parser skips quoted lines outside RoadmapIndex::SectionWalk again";
+    EXPECT_FALSE(dialog.contains(QStringLiteral("uniqueSlug(seen, text)")))
+        << "headingSlugsInWalkOrder slugs sections outside RoadmapIndex::SectionWalk again";
+    EXPECT_FALSE(index.contains(QStringLiteral("if (quoted[i])")))
+        << "buildIndex walks sections outside RoadmapIndex::SectionWalk again";
+
+    const QStringList lines = QStringLiteral(
+        "# Title\n## A\n```\n## Fenced\n```\n### A\n## B\n#### Pass 1.1 x\n").split('\n');
+    RoadmapIndex::SectionWalk walk(lines);
+    EXPECT_TRUE(walk.heading().isEmpty());
+    EXPECT_EQ(walk.level(), 0);
+    QStringList slugs;
+    for (int i = 0; i < lines.size(); ++i) {
+        const int level = walk.step(i);
+        if (i == 3) EXPECT_EQ(level, -1) << "a fenced heading is quoted";
+        if (RoadmapIndex::isSectionLevel(level)) slugs << walk.slug();
+    }
+    EXPECT_EQ(walk.heading(), QStringLiteral("B")) << "an H4 is not a section";
+    EXPECT_EQ(walk.level(), 2);
+    QStringList indexed;
+    for (const RoadmapIndex::Section &s : RoadmapIndex::buildIndex(lines.join('\n')))
+        indexed << s.slug;
+    EXPECT_EQ(slugs, indexed);
+    EXPECT_EQ(slugs.size(), 3);
+    EXPECT_NE(slugs.at(0), slugs.at(1)) << "a repeated heading gets its own slug";
 }

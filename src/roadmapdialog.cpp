@@ -653,20 +653,16 @@ namespace {
 // opened a different section than on every other tab.
 QStringList headingSlugsInWalkOrder(const QString &markdownText,
                                     bool reversed) {
-    QSet<QString> seen;
     QStringList preamble;
     QVector<QStringList> sections;
     const QStringList lines = markdownText.split('\n');
-    const QVector<bool> quoted = RoadmapIndex::quotedLineMask(lines);   // ANTS-7010, ANTS-7023
+    RoadmapIndex::SectionWalk walk(lines);
     for (int i = 0; i < lines.size(); ++i) {
-        if (quoted[i]) continue;
-        const QString &line = lines[i];
-        QString text;
-        const int level = headingLevel(line, &text);
-        if (line.startsWith(QStringLiteral("## "))) sections.push_back({});
+        const int level = walk.step(i);
+        if (level < 0) continue;   // a quoted line
+        if (lines[i].startsWith(QStringLiteral("## "))) sections.push_back({});
         if (!RoadmapIndex::isSectionLevel(level)) continue;
-        (sections.isEmpty() ? preamble : sections.last())
-            .append(uniqueSlug(seen, text));
+        (sections.isEmpty() ? preamble : sections.last()).append(walk.slug());
     }
     QStringList out = preamble;
     if (reversed) {

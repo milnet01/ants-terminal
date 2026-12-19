@@ -78,6 +78,29 @@ QString uniqueSlug(QSet<QString> &seen, const QString &heading);
 // slugs sections in document order asks this, so they number them alike.
 inline bool isSectionLevel(int level) { return level == 2 || level == 3; }
 
+// ANTS-7417 (F164) — the one document-order section walk. It skips a line in
+// a comment or fence (quotedLineMask) and slugs each H2/H3 with uniqueSlug,
+// so buildIndex, both bullet parsers and the dialog name sections alike.
+// Step the lines in order; a line not stepped is not seen.
+class SectionWalk {
+public:
+    explicit SectionWalk(const QStringList &lines);
+    // Line i's heading level (0 when it is no heading), or -1 when it is
+    // quoted. A section-level heading becomes the current section.
+    int step(int i);
+    // The current section, empty with level 0 before the first.
+    const QString &heading() const { return m_heading; }
+    const QString &slug() const { return m_slug; }
+    int level() const { return m_level; }
+
+private:
+    const QStringList &m_lines;
+    QVector<bool> m_quoted;
+    QSet<QString> m_seen;
+    QString m_heading, m_slug;
+    int m_level = 0;
+};
+
 // ANTS-7010 — the first line after the top-level bullet at `bulletLine`:
 // its indented continuation lines, and a blank line only when an indented
 // line follows it. RoadmapParse's body rule, without building the body.

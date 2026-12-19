@@ -851,23 +851,10 @@ QStringList splitTrailerList(const QString &raw) {
 QVector<BulletRecord>
 parsePassHeadingBullets(const QStringList &lines) {
     QVector<BulletRecord> out;
-    QString currentSectionHeading;
-    QString currentSectionSlug;
-    int     currentSectionLevel = 0;
-    QSet<QString> seenSlugs;
-    const QVector<bool> quoted = RoadmapIndex::quotedLineMask(lines);   // ANTS-7010, ANTS-7023
+    RoadmapIndex::SectionWalk walk(lines);
     for (int i = 0; i < lines.size(); ++i) {
-        if (quoted[i]) continue;
+        if (walk.step(i) != 4) continue;
         const QString &raw = lines[i];
-        QString headingText;
-        const int level = headingLevel(raw, &headingText);
-        if (isSectionLevel(level)) {
-            currentSectionHeading = headingText;
-            currentSectionLevel   = level;
-            currentSectionSlug    = uniqueSlug(seenSlugs, headingText);
-            continue;
-        }
-        if (level != 4) continue;
         const QRegularExpressionMatch m = passHeadingPattern().match(raw);
         if (!m.hasMatch()) continue;
         const int major = m.captured(1).toInt();
@@ -969,10 +956,10 @@ parsePassHeadingBullets(const QStringList &lines) {
         // ANTS-5678 — what roadmap_query emits as `body` (ANTS-4557): the
         // block's lines after the heading, which is never one of them.
         rec.bodyProse      = passBody;
-        rec.sectionHeading = currentSectionHeading;
-        rec.sectionLevel   = currentSectionLevel;
-        if (!currentSectionHeading.isEmpty()) {
-            rec.sectionSlug = currentSectionSlug;
+        rec.sectionHeading = walk.heading();
+        rec.sectionLevel   = walk.level();
+        if (!walk.heading().isEmpty()) {
+            rec.sectionSlug = walk.slug();
         }
         out.append(rec);
     }
@@ -2499,33 +2486,19 @@ parseBulletLines(const QStringList &lines, const IdFormat &fmt) {
     }
     const bool isGfm = (docFormat == QStringLiteral("github-task-list"));
 
-    QString currentSectionHeading;
-    QString currentSectionSlug;
-    int currentSectionLevel = 0;
     bool currentSectionComplete = false;
-    // ANTS-1239 — seen-set for unique heading slugs. Mirror the
-    // renderCardsHtml walk: both call uniqueSlug() in the same
-    // document order, so the Nth "Performance" h3 here gets the same
-    // slug as the Nth "Performance" h3 in the renderer.
-    QSet<QString> seenSlugs;
-    // ANTS-7010, ANTS-7023 — a line inside an HTML comment or a fenced code
-    // block is neither a heading nor a bullet, for this walk and the dialog's
-    // alike.
-    const QVector<bool> quoted = RoadmapIndex::quotedLineMask(lines);
+    // ANTS-1239 — the walk slugs headings in the same document order as the
+    // dialog's, so the Nth "Performance" h3 gets the same slug in both.
+    // ANTS-1154-INV-5 — it tracks the most recent ## or ### heading so each
+    // bullet is attributed to its section without a second walk.
+    RoadmapIndex::SectionWalk walk(lines);
     int i = 0;
     while (i < lines.size()) {
-        if (quoted[i]) { ++i; continue; }
+        const int level = walk.step(i);
+        if (level < 0) { ++i; continue; }   // a quoted line
         const QString &raw = lines[i];
-        // ANTS-1154-INV-5: track the most recent ## or ### heading so
-        // each bullet can be attributed to its owning section without
-        // a second walk.
-        QString headingText;
-        const int level = headingLevel(raw, &headingText);
         if (isSectionLevel(level)) {
-            currentSectionHeading = headingText;
-            currentSectionLevel = level;
-            currentSectionSlug = uniqueSlug(seenSlugs, headingText);
-            currentSectionComplete = isGfm && headingIsComplete(headingText);
+            currentSectionComplete = isGfm && headingIsComplete(walk.heading());
             ++i;
             continue;
         }
@@ -2585,10 +2558,10 @@ parseBulletLines(const QStringList &lines, const IdFormat &fmt) {
 
         BulletRecord rec;
         rec.status = status;
-        rec.sectionHeading = currentSectionHeading;
-        rec.sectionLevel = currentSectionLevel;
-        if (!currentSectionHeading.isEmpty()) {
-            rec.sectionSlug = currentSectionSlug;
+        rec.sectionHeading = walk.heading();
+        rec.sectionLevel = walk.level();
+        if (!walk.heading().isEmpty()) {
+            rec.sectionSlug = walk.slug();
         }
         rec.anchor = anchorValue;
 
