@@ -38,12 +38,12 @@ Spec source: `docs/specs/ANTS-1294-mcp-output-sanitisation-frame-user.md`.
     the header.
   - `ClaudeIntegration::transformReply`'s body carries a
     `wrapMcpData(toolName, responseText)` call gated by an
-    `isControlPlane` check (ANTS-5072 moved the wrap there from the
+    `skipsDataFrame` check (ANTS-5072 moved the wrap there from the
     dispatch block).
-  - The control-plane exempt set is exactly
+  - The data-frame exempt set is exactly
     `{token_usage, tool_info}`. `get_session_info` is wrapped: its
     `current_tool` and `changed_files` come from hook events
-    (ANTS-6626). Test: `McpOutputSanitisationWiring.ControlPlaneExemptSetExact`;
+    (ANTS-6626). Test: `McpOutputSanitisationWiring.DataFrameExemptSetExact`;
     the reply itself: `ClaudeStatusBarPerTab.Ants6626SessionInfoIsFramedAsData`.
   - `CLAUDE.md` "Conventions" mentions `ants_mcp_data` so the
     convention is discoverable.

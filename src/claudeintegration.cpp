@@ -1169,22 +1169,24 @@ ClaudeIntegration::ReplyTransform ClaudeIntegration::transformReply(
 
     if (toolHandled) {
         // ANTS-1294 — frame user-supplied content as data,
-        // not instructions. Control-plane tools (server-
-        // generated state) skip the wrap so a caller can
-        // syntactically distinguish structural metadata
+        // not instructions. The two tools below return only
+        // server-generated metadata, so they skip the wrap and a
+        // caller can syntactically distinguish structural metadata
         // from content. See docs/specs/ANTS-1294-mcp-output-sanitisation-frame-user.md.
-        // ANTS-6626 — get_session_info is wrapped: its changed_files and
-        // current_tool come from hook events and transcripts.
-        const bool isControlPlane =
+        // ANTS-7422 — not rateLimitClassFor's ControlPlane, a wider set
+        // grouped by cost. ANTS-6626 — get_session_info is wrapped: its
+        // changed_files and current_tool come from hook events and
+        // transcripts.
+        const bool skipsDataFrame =
             (toolName == QStringLiteral("token_usage") ||
              // ANTS-1399 — tool_info returns a descriptor
              // slice (server-generated metadata about other
              // tools), not user content.
              toolName == QStringLiteral("tool_info"));
         // ANTS-2218 — raw verbatim frame (opt-in, read verbs) vs
-        // the default lossy tag-scrub. Control-plane bypasses both.
+        // the default lossy tag-scrub. skipsDataFrame bypasses both.
         const QString wrapped =
-            isControlPlane ? responseText
+            skipsDataFrame ? responseText
             : rawRequested ? wrapMcpDataRaw(toolName, responseText)
                            : wrapMcpData(toolName, responseText);
         reply.wrapped       = wrapped;
@@ -1202,9 +1204,9 @@ ClaudeIntegration::ReplyTransform ClaudeIntegration::transformReply(
         // ANTS-1355 INV-3 — the frame's bytes. ANTS-6378: the default
         // wrap also scrubs, and a scrubbed payload can be SHORTER than the
         // raw one, so out minus raw went negative; that path counts the
-        // frame by wrapping nothing. The raw frame never scrubs, and the
-        // control plane adds nothing, so out minus raw is exact there.
-        reply.wrapBytes = (isControlPlane || rawRequested)
+        // frame by wrapping nothing. The raw frame never scrubs, and an
+        // unframed reply adds nothing, so out minus raw is exact there.
+        reply.wrapBytes = (skipsDataFrame || rawRequested)
             ? reply.outBytes - rawBytes
             : wrapMcpData(toolName, QString()).toUtf8().size();
     }
@@ -2003,6 +2005,16 @@ QString kindForName(const QString &name) {
     // ANTS-1307 — task_type-scoped convention summary.
     if (name == QLatin1String("project_conventions"))
         return QStringLiteral("convention");
+    // ANTS-7422 — before the get_ prefix below: get_session_info reads this
+    // server's own state, not a terminal, as tokenCostFor and
+    // rateLimitClassFor already treat it.
+    if (name == QLatin1String("get_session_info") ||
+        name == QLatin1String("tool_info") ||
+        name == QLatin1String("token_usage") ||
+        name == QLatin1String("session_cost") ||  // ANTS-5698
+        name == QLatin1String("mcp_trace") ||
+        name == QLatin1String("caller_cwd_info"))
+        return QStringLiteral("meta");
     if (name.startsWith(QStringLiteral("get_")) ||
         name == QLatin1String("tab_list") ||
         // ANTS-1301 — reads terminal scrollback.
@@ -2010,12 +2022,6 @@ QString kindForName(const QString &name) {
         // ANTS-1312 — reads terminal selection.
         name == QLatin1String("last_selection"))
         return QStringLiteral("terminal");
-    if (name == QLatin1String("tool_info") ||
-        name == QLatin1String("token_usage") ||
-        name == QLatin1String("session_cost") ||  // ANTS-5698
-        name == QLatin1String("mcp_trace") ||
-        name == QLatin1String("caller_cwd_info"))
-        return QStringLiteral("meta");
     return QStringLiteral("other");
 }
 

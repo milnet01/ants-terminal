@@ -73,3 +73,4 @@ Record for [`../specs/ANTS-1294-mcp-output-sanitisation-frame-user.md`](../specs
     `>` are valid JSON string content per RFC 8259 § 7. No
     additional escape needed in the helper.
   Sign-off achieved.
+- **amend (2026-12-19)** — ANTS-7422 renamed the wrap-bypass predicate `isControlPlane` to `skipsDataFrame` in the dispatch sketch, REG-3 and REG-4, so the spec no longer shares the term with rateLimitClassFor's wider ControlPlane class. No behaviour change. No reviewer dispatched: an amendment gets no automatic review.

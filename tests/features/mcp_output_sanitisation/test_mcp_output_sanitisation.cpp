@@ -174,7 +174,7 @@ TEST(McpOutputSanitisationWiring, HelperDefinitionContainsWrapTemplate) {
 }
 
 // REG-3 — dispatch site calls wrapMcpData with the right args and
-// gates on isControlPlane. ANTS-5072 split the reply pipeline: the wrap
+// gates on skipsDataFrame. ANTS-5072 split the reply pipeline: the wrap
 // lives in transformReply, recordDispatch in finishToolDispatch. So the
 // scan covers transformReply's body, and a refactor that moves the wrap
 // out of it is flagged.
@@ -194,32 +194,32 @@ TEST(McpOutputSanitisationWiring, DispatchSiteCallsHelper) {
               std::string::npos)
         << "dispatch site no longer calls wrapMcpData(toolName, "
            "responseText) — wrap may have been stripped";
-    EXPECT_NE(block.find("isControlPlane"), std::string::npos)
-        << "control-plane bypass gate missing at dispatch site";
+    EXPECT_NE(block.find("skipsDataFrame"), std::string::npos)
+        << "data-frame bypass gate missing at dispatch site";
 }
 
-// REG-4 — control-plane exempt set is exactly {token_usage, tool_info}.
+// REG-4 — the data-frame exempt set is exactly {token_usage, tool_info}.
 // get_session_info is wrapped (ANTS-6626). The test fails loudly if a
 // future change adds or removes an exemption without updating the test.
-TEST(McpOutputSanitisationWiring, ControlPlaneExemptSetExact) {
+TEST(McpOutputSanitisationWiring, DataFrameExemptSetExact) {
     const std::string ci = ants_test::slurpClaudeIntegration();
     ASSERT_FALSE(ci.empty());
 
     // ANTS-3681 — the initialiser statement alone, up to its `;`, not a
     // 600-char window that also read the wrap conditional after it.
-    const std::string window = ants_test::regionBetween(ci, "isControlPlane", ";");
+    const std::string window = ants_test::regionBetween(ci, "skipsDataFrame", ";");
     ASSERT_FALSE(window.empty());
     EXPECT_NE(window.find("\"token_usage\""), std::string::npos)
-        << "control-plane bypass missing token_usage entry";
+        << "data-frame bypass missing token_usage entry";
     EXPECT_NE(window.find("\"tool_info\""), std::string::npos)
-        << "control-plane bypass missing tool_info entry";
+        << "data-frame bypass missing tool_info entry";
     EXPECT_EQ(window.find("\"get_session_info\""), std::string::npos)
         << "get_session_info is exempt from the wrap again (ANTS-6626)";
     std::size_t names = 0;
     for (std::size_t p = window.find("toolName =="); p != std::string::npos;
          p = window.find("toolName ==", p + 1))
         ++names;
-    EXPECT_EQ(names, 2u) << "control-plane exempt set is not exactly two names";
+    EXPECT_EQ(names, 2u) << "data-frame exempt set is not exactly two names";
 }
 
 // REG-5 — the ANTS-1294 wrap stays discoverable to future tool authors.

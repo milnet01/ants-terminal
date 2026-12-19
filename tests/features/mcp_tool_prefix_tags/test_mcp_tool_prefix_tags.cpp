@@ -196,6 +196,27 @@ TEST(mcp_tool_prefix_tags, Inv2CallerCwdInfoIsMeta) {
     EXPECT_EQ(0, expect_failures());
 }
 
+// INV-5 (ANTS-7422) — get_session_info resolves to meta, not terminal. Its
+// statement returns meta, and the meta check runs before the get_ prefix's
+// terminal one, which would otherwise claim it first.
+TEST(mcp_tool_prefix_tags, Inv5SessionInfoIsMeta) {
+    expect_reset();
+    const std::string body =
+        extractKindForNameBody(ants_test::slurpClaudeIntegration());
+    expect(!body.empty(),
+           "INV-5 setup: kindForName function located in source");
+    const std::string meta = "return QStringLiteral(\"meta\")";
+    const size_t sessionPos = body.find("\"get_session_info\"");
+    const size_t returnPos = body.find("return ", sessionPos);
+    const size_t terminalPos = body.find("return QStringLiteral(\"terminal\")");
+    expect(sessionPos != std::string::npos && returnPos != std::string::npos &&
+               body.compare(returnPos, meta.size(), meta) == 0,
+           "INV-5: get_session_info is bucketed under meta");
+    expect(terminalPos != std::string::npos && returnPos < terminalPos,
+           "INV-5: the meta check precedes the get_ prefix's terminal bucket");
+    EXPECT_EQ(0, expect_failures());
+}
+
 // INV-3 — every tool registered via registerToolProvider in
 // mainwindow.cpp has a matching branch in kindForName. Walks both
 // files; fails loudly if a new tool is registered without updating

@@ -209,9 +209,9 @@ if (toolHandled) {
     // instructions. Control-plane tools (server-generated state)
     // skip the wrap so a caller can syntactically distinguish
     // structural metadata from content.
-    const bool isControlPlane = (toolName == QStringLiteral("token_usage") ||
+    const bool skipsDataFrame = (toolName == QStringLiteral("token_usage") ||
                                  toolName == QStringLiteral("tool_info"));
-    const QString wrapped = isControlPlane
+    const QString wrapped = skipsDataFrame
         ? responseText
         : wrapMcpData(toolName, responseText);
     result["content"] = makeTextContent(wrapped); // makeTextContent (removed)
@@ -422,9 +422,9 @@ Wiring test asserts:
   (`// ANTS-1284 — record dispatch for token_usage report.`)
   is preceded within the same `if (toolHandled)` block by a
   call to `wrapMcpData(toolName, responseText)` OR a guarded
-  `isControlPlane ? responseText : wrapMcpData(...)` expression.
+  `skipsDataFrame ? responseText : wrapMcpData(...)` expression.
   Test uses a regex `wrapMcpData\s*\(\s*toolName` to anchor.
-- REG-4: The control-plane bypass exempts exactly
+- REG-4: The data-frame bypass exempts exactly
   `token_usage` and `tool_info`. Future additions must
   update the test.
 - REG-5: `src/claudeintegration.h` declares `wrapMcpData` as a

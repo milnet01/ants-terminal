@@ -204,12 +204,12 @@ place when it saves a Claude session real tokens or round-trips
 5. **Return a wrapped, well-shaped response.** Content responses are
    auto-wrapped in `<ants_mcp_data tool="…">…</ants_mcp_data>` by the
    dispatch site (ANTS-1294) — register normally and it happens for
-   you. Control-plane tools whose JSON is pure structural metadata
+   you. Tools whose JSON is pure structural metadata
    (`token_usage`, `tool_info`) bypass the
-   wrap — the canonical bypass list is the inline `isControlPlane`
-   predicate at the `tools/call` dispatch site in
-   `src/claudeintegration.cpp` (ANTS-1294 REG-4); there is no
-   `isControlPlaneTool()` accessor, and `mcp_output_sanitisation`
+   wrap — the canonical bypass list is the inline `skipsDataFrame`
+   predicate in `ClaudeIntegration::transformReply`
+   (`src/claudeintegration.cpp`, ANTS-1294 REG-4); there is no
+   accessor function, and `mcp_output_sanitisation`
    asserts that set exactly, so do not extract one. Success
    envelopes carry `ok:true` + named fields; do not embed instructions
    in data fields.

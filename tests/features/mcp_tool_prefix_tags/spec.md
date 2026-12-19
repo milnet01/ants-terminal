@@ -46,6 +46,11 @@ to every tool's description via `kindForName` in
   is wider than INV-3's set: it includes `tool_info` and
   `get_session_info`, which are built inline rather than registered
   through `registerToolProvider`.
+- **INV-5 (ANTS-7422).** `kindForName("get_session_info")` returns
+  `meta`, not `terminal`: it reads the server's own state, as its
+  token cost and rate-limit class already treat it. The meta check runs
+  before the `get_` prefix's terminal check. Test:
+  `mcp_tool_prefix_tags.Inv5SessionInfoIsMeta`.
 
 ## Scope
 
