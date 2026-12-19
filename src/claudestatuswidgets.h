@@ -16,6 +16,7 @@
 #include <QObject>
 #include <QElapsedTimer>   // ANTS-7346 — the peer usage's age
 #include <QHash>
+#include <QJsonObject>   // ANTS-7427 — the auto-switch steps take the tuning knobs
 #include <QPointer>   // ANTS-1920 — pollModelSwitchConfirm parameter type
 #include <QString>
 #include <QStringList>   // ANTS-5753 — statusbarslot::pin candidates
@@ -241,6 +242,26 @@ private:
     // Sentinel returned by msSinceLastSwitch when m_autoSwitchLastMs==0
     // (no switch yet). Large enough to clear any configured min-dwell.
     static qint64 kMaxDwellSentinel();
+
+    // ANTS-7427 — refreshAutoModelSwitch's steps, in tick order.
+    ModelAutoSwitch::Gate autoSwitchGate(TerminalWidget *focused,
+                                         ClaudeState state, qint64 idleSinceMs,
+                                         const QJsonObject &autoCfg,
+                                         const ModelRecommender::Result &rec,
+                                         ModelRecommender::Tier current,
+                                         ModelRecommender::Tier floor,
+                                         qint64 nowMs);
+    void traceAutoSwitchTick(const QJsonObject &autoCfg,
+                             const ModelAutoSwitch::Gate &gate,
+                             const ModelAutoSwitch::Decision &dec,
+                             const QString &scoreReason);
+    void noteAutoSwitchHeld(const ModelAutoSwitch::Decision &dec,
+                            const ModelAutoSwitch::Gate &gate,
+                            const QString &projectRoot, qint64 nowMs);
+    void recordAutoSwitchFired(TerminalWidget *focused,
+                               ModelRecommender::Tier current,
+                               const ModelAutoSwitch::Decision &dec,
+                               const QString &scoreReason, qint64 nowMs);
     // Outcome fill-in tick cadence — runs at most every 30 s. Each call
     // rescans the ledger, so the 2 s tick would be wasteful.
     static constexpr qint64 kPendingFillIntervalMs = 30'000;
@@ -577,14 +598,14 @@ public:
                              qint64 nowMs);
 
     // ANTS-1894 — emit a near-miss record on signature change (INV-5 / INV-6).
-    // Called from refreshAutoModelSwitch's `if (!dec.act)` branch with the
+    // Called from noteAutoSwitchHeld, when decide() holds the switch, with the
     // gate snapshot, decision (must have non-empty blockedBy), project root,
     // and wall-clock nowMs. Public as a test seam — behavioural tests in
     // tests/features/model_near_miss_ledger/ drive it directly to verify
     // the signature-change and throttle-floor rules without standing up a
     // full controller. Sole producer of records in
     // model-switch-nearmiss.jsonl. Path override used only by tests; the
-    // production caller (refreshAutoModelSwitch) omits it and the helper
+    // production caller (noteAutoSwitchHeld) omits it and the helper
     // writes to ModelNearMissLedger::defaultLedgerPath().
     void maybeEmitNearMiss(const ModelAutoSwitch::Decision &dec,
                            const ModelAutoSwitch::Gate     &gate,

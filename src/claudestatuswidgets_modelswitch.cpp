@@ -86,15 +86,6 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
     if (s.state == ClaudeState::NotRunning || s.awaitingInput
         || s.state == ClaudeState::Compacting) return;
 
-    // §2.4 — keystroke-timing composerEmpty proxy.
-    const bool composerEmpty =
-        focused->lastUserKeystrokeMs() < s.idleSinceMs;
-    // A composer left untouched this long stops vetoing the switch
-    // (claude.auto_model_composer_stale_ms; -1 uses kComposerStaleVetoMs).
-    const qint64 lastKeystrokeMs = focused->lastUserKeystrokeMs();
-    const qint64 composerStaleThresholdMs =
-        static_cast<qint64>(autoCfg.value("composer_stale_ms").toInt(-1));
-
     // Score the focused transcript.
     const QString transcriptPath = focusedSessionPath(focused);
     if (transcriptPath.isEmpty()) return;
@@ -138,6 +129,58 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
     // current; advanceStability holds its noise rules.
     m_autoSwitchStability = ModelAutoSwitch::advanceStability(
         m_autoSwitchStability, clampedTarget, current, nowMs);
+    const ModelAutoSwitch::Gate gate = autoSwitchGate(
+        focused, s.state, s.idleSinceMs, autoCfg, rec, current, floor, nowMs);
+    const ModelAutoSwitch::Decision dec = ModelAutoSwitch::decide(gate);
+    traceAutoSwitchTick(autoCfg, gate, dec, rec.reason);
+
+    const QString projectRoot = focused->shellCwd();
+    if (!dec.act) {
+        noteAutoSwitchHeld(dec, gate, projectRoot, nowMs);
+        return;
+    }
+    m_autoSwitchPendingTier.clear();   // switch is about to fire — clear intent
+
+    // ANTS-2195 — parked-feature enforcement (see modelautoswitch.h). The
+    // decision above (dec.act) and its near-miss telemetry still run, but the
+    // keystroke-injection actuator stays disarmed in code until a safe switch API
+    // exists — so a config-migration bug that flips claude.auto_model_switch on
+    // can never re-arm it. Remove this guard only when un-parking the feature.
+    if (ModelAutoSwitch::kAutoSwitchActuatorParked)
+        return;
+
+    // Act — INV-9 keeps tierArg derived solely from the enum.
+    sendModelSwitch(focused, dec.tierArg);
+
+    // ANTS-1893 — fire the firing-side surfacing (toast + chip-pulse
+    // + Undo button) immediately after sendToPty, BEFORE the ledger
+    // append. The helper is mute-toggle-aware (three Config bools);
+    // when ALL three are off it's a single Config read + early
+    // returns. Reads controller state at call time; does NOT write
+    // any m_autoSwitchLastMs / m_autoSwitchStability / m_autoSwitchLastTier
+    // fields — recordAutoSwitchFired below owns them.
+    emitSwitchSurfacing(current, dec.recommendedTier, rec.reason,
+                        focused, projectRoot, nowMs);
+
+    recordAutoSwitchFired(focused, current, dec, rec.reason, nowMs);
+}
+
+// The gate decide() reads, from the focused shell and the tuning knobs in
+// autoCfg. Also starts or clears the ToolUse timer the gate reads.
+ModelAutoSwitch::Gate ClaudeStatusBarController::autoSwitchGate(
+    TerminalWidget *focused, ClaudeState state, qint64 idleSinceMs,
+    const QJsonObject &autoCfg, const ModelRecommender::Result &rec,
+    ModelRecommender::Tier current, ModelRecommender::Tier floor, qint64 nowMs)
+{
+    // §2.4 — keystroke-timing composerEmpty proxy.
+    const bool composerEmpty =
+        focused->lastUserKeystrokeMs() < idleSinceMs;
+    // A composer left untouched this long stops vetoing the switch
+    // (claude.auto_model_composer_stale_ms; -1 uses kComposerStaleVetoMs).
+    const qint64 lastKeystrokeMs = focused->lastUserKeystrokeMs();
+    const qint64 composerStaleThresholdMs =
+        static_cast<qint64>(autoCfg.value("composer_stale_ms").toInt(-1));
+
     const qint64 dwellMs = m_autoSwitchLastMs > 0
                                ? (nowMs - m_autoSwitchLastMs)
                                : kMaxDwellSentinel();
@@ -160,7 +203,7 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
     // The gate decide() reads. -1 in a ms field means "not known".
     ModelAutoSwitch::Gate gate;
     gate.enabled              = true;
-    gate.focusedState         = s.state;
+    gate.focusedState         = state;
     gate.composerEmpty        = composerEmpty;
     gate.current              = current;
     gate.recommended          = rec.tier;
@@ -182,30 +225,36 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
     // it out of reach.
     const int idleCeilingSec = autoCfg.value("idle_ceiling_sec").toInt(
         static_cast<int>(ModelAutoSwitch::kIdleEndOfSessionMs / 1000));
-    if (s.state == ClaudeState::Idle && s.idleSinceMs > 0)
-        gate.idleElapsedMs = nowMs - s.idleSinceMs;
+    if (state == ClaudeState::Idle && idleSinceMs > 0)
+        gate.idleElapsedMs = nowMs - idleSinceMs;
     gate.idleCeilingMs = (idleCeilingSec > 0)
         ? static_cast<qint64>(idleCeilingSec) * 1000
         : std::numeric_limits<qint64>::max();
     // How long the current ToolUse has run; -1 outside ToolUse. A long one
     // lifts the not-idle veto.
-    if (s.state == ClaudeState::ToolUse) {
+    if (state == ClaudeState::ToolUse) {
         if (m_toolUseSinceMs <= 0) m_toolUseSinceMs = nowMs;
         gate.toolUseElapsedMs = nowMs - m_toolUseSinceMs;
     } else {
         m_toolUseSinceMs = 0;
     }
 
-    const ModelAutoSwitch::Decision dec = ModelAutoSwitch::decide(gate);
+    return gate;
+}
 
+void ClaudeStatusBarController::traceAutoSwitchTick(
+    const QJsonObject &autoCfg, const ModelAutoSwitch::Gate &gate,
+    const ModelAutoSwitch::Decision &dec, const QString &scoreReason)
+{
     // ANTS-1976 — toggleable per-tick switcher trace. Off by default; enabled
     // via ANTS_DEBUG=autoswitch (env, at launch) or claude.auto_model_debug
     // (config, honoured live). The config flag force-enables the AutoSwitch
     // DebugLog category — one-way for the session so the sink stays open; the
     // env/menu routes toggle it freely. ANTS_LOG is a single bit-test when the
     // category is off, so there is no cost on the default path. `gate.enabled`
-    // is omitted: the !enabled case has already returned, so it is always true
-    // here — blockedBy[] carries the real near-miss reasons. kSwitcherEpoch
+    // is omitted: refreshAutoModelSwitch returns before this when the switch is
+    // off, so it is always true here — blockedBy[] carries the real near-miss
+    // reasons. kSwitcherEpoch
     // travels with each line so traces are comparable only within a behaviour
     // generation.
     if (autoCfg.value("debug").toBool()
@@ -226,51 +275,39 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
         static_cast<int>(dec.act),
         qPrintable(dec.tierArg),
         qPrintable(dec.blockedBy.join(QLatin1Char(','))),
-        qPrintable(rec.reason));
+        qPrintable(scoreReason));
+}
 
-    if (!dec.act) {
-        // ANTS-1894 — emit a near-miss record on signature change (INV-5/6).
-        maybeEmitNearMiss(dec, gate, projectRoot, nowMs);
-        // ANTS-1919 — pending-switch intent tracking. When the ONLY blocker is
-        // composer_not_empty all other guards (dwell, stability, tier delta) are
-        // already satisfied. Record the target tier so the status-bar can show a
-        // "pending switch" annotation on the model chip and the intent is visible
-        // to the user. The natural 2 s tick fires the switch as soon as the
-        // composer empties — no extra polling needed.
-        const bool onlyComposerBlocks =
-            dec.blockedBy.size() == 1 &&
-            dec.blockedBy.first() == QStringLiteral("composer_not_empty");
-        if (onlyComposerBlocks) {
-            // dec.tierArg is empty when act=false; use recommendedTier directly.
-            m_autoSwitchPendingTier = ModelRecommender::tierName(dec.recommendedTier);
-        } else {
-            m_autoSwitchPendingTier.clear();
-        }
-        return;
+// decide() held the switch back.
+void ClaudeStatusBarController::noteAutoSwitchHeld(
+    const ModelAutoSwitch::Decision &dec, const ModelAutoSwitch::Gate &gate,
+    const QString &projectRoot, qint64 nowMs)
+{
+    // ANTS-1894 — emit a near-miss record on signature change (INV-5/6).
+    maybeEmitNearMiss(dec, gate, projectRoot, nowMs);
+    // ANTS-1919 — pending-switch intent tracking. When the ONLY blocker is
+    // composer_not_empty all other guards (dwell, stability, tier delta) are
+    // already satisfied. Record the target tier so the status-bar can show a
+    // "pending switch" annotation on the model chip and the intent is visible
+    // to the user. The natural 2 s tick fires the switch as soon as the
+    // composer empties — no extra polling needed.
+    const bool onlyComposerBlocks =
+        dec.blockedBy.size() == 1 &&
+        dec.blockedBy.first() == QStringLiteral("composer_not_empty");
+    if (onlyComposerBlocks) {
+        // dec.tierArg is empty when act=false; use recommendedTier directly.
+        m_autoSwitchPendingTier = ModelRecommender::tierName(dec.recommendedTier);
+    } else {
+        m_autoSwitchPendingTier.clear();
     }
-    m_autoSwitchPendingTier.clear();   // switch is about to fire — clear intent
+}
 
-    // ANTS-2195 — parked-feature enforcement (see modelautoswitch.h). The
-    // decision above (dec.act) and its near-miss telemetry still run, but the
-    // keystroke-injection actuator stays disarmed in code until a safe switch API
-    // exists — so a config-migration bug that flips claude.auto_model_switch on
-    // can never re-arm it. Remove this guard only when un-parking the feature.
-    if (ModelAutoSwitch::kAutoSwitchActuatorParked)
-        return;
-
-    // Act — INV-9 keeps tierArg derived solely from the enum.
-    sendModelSwitch(focused, dec.tierArg);
-
-    // ANTS-1893 — fire the firing-side surfacing (toast + chip-pulse
-    // + Undo button) immediately after sendToPty, BEFORE the ledger
-    // append. The helper is mute-toggle-aware (three Config bools);
-    // when ALL three are off it's a single Config read + early
-    // returns. Reads controller state at call time; does NOT write
-    // any m_autoSwitchLastMs / m_autoSwitchStability / m_autoSwitchLastTier
-    // fields — those are still owned by the post-helper updates below.
-    emitSwitchSurfacing(current, dec.recommendedTier, rec.reason,
-                        focused, projectRoot, nowMs);
-
+// The switch fired: log it to the ledger and restart the dwell and stability.
+void ClaudeStatusBarController::recordAutoSwitchFired(
+    TerminalWidget *focused, ModelRecommender::Tier current,
+    const ModelAutoSwitch::Decision &dec, const QString &scoreReason,
+    qint64 nowMs)
+{
     // Append ledger record (§2.5). Outcome is `pending:true` — filled
     // by a later tick once turns-on-to-tier accumulates.
     ModelSwitchLedger::Record ledgerRec;
@@ -280,7 +317,7 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
     ledgerRec.project   = focused->shellCwd();
     ledgerRec.fromTier  = ModelRecommender::tierName(current);
     ledgerRec.toTier    = dec.tierArg;
-    ledgerRec.scoreReason = rec.reason;
+    ledgerRec.scoreReason = scoreReason;
     ledgerRec.trigger   = QStringLiteral("auto");
     ledgerRec.epoch     = ModelSwitchLedger::kSwitcherEpoch;   // ANTS-1941
     ledgerRec.outcome.pending = true;
