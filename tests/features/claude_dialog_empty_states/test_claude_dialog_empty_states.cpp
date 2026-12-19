@@ -51,7 +51,7 @@ TEST(ClaudeDialogEmptyStates, Ants6490UnopenableAllowlistIsReported) {
 // INV-2
 TEST(ClaudeDialogEmptyStates, ToolResultOnlyUserEntryIsNotBlank) {
     QFile src(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
-              + QStringLiteral("/../../../src/claudetranscript.cpp"));
+              + QStringLiteral("/../../../src/claudetranscriptdialog.cpp"));
     ASSERT_TRUE(src.open(QIODevice::ReadOnly | QIODevice::Text));
     const QString text = QString::fromUtf8(src.readAll());
     const int fn = text.indexOf(QStringLiteral("QString ClaudeTranscriptDialog::formatEntry("));

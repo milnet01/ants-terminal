@@ -1071,7 +1071,7 @@ add_library(ants_claude_lib STATIC
     # the tab dot, the status-bar label, and (in due course) the
     # autonomous switcher's INV-2 gate.
     src/claudestateresolver.cpp
-    src/claudetranscript.cpp
+    src/claudetranscriptdialog.cpp
     src/claudeprojects.cpp
     src/claudebgtasks.cpp
     src/claudebgtasksdialog.cpp

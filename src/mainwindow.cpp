@@ -50,7 +50,7 @@
 #include "mcporientation.h"  // ANTS-1901 — reapplyConfig removes the hook
 #include "themedstylesheet.h"
 #include "claudeprojects.h"
-#include "claudetranscript.h"
+#include "claudetranscriptdialog.h"
 #include "aboutdialogs.h"          // ANTS-1181 — About-Ants/About-Qt
 #include "welcomedialog.h"         // ANTS-5558 — first-run welcome
 #include "selfupdate.h"           // ANTS-5560 — the self-updater

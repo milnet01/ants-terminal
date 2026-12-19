@@ -379,7 +379,7 @@ source-grep test asserting:
   requires an explicit `#include <map>`. No new TU. Recompile scope
   is **header-touching**. Direct `#include` of `claudeintegration.h`:
   5 src `.cpp` TUs (`claudeintegration.cpp`, `claudeprojects.cpp`,
-  `claudestatuswidgets.cpp`, `claudetranscript.cpp`,
+  `claudestatuswidgets.cpp`, `claudetranscriptdialog.cpp`,
   `mainwindow.cpp`) + 6 feature-test `.cpp` TUs
   (`claude_plan_mode_detection`, `claude_session_freshness`,
   `claude_status_bar_per_tab`, `claude_status_bar`,

@@ -17,7 +17,7 @@
 #include "claudeallowlist.h"
 #include "claudeintegration.h"
 #include "claudeprojects.h"
-#include "claudetranscript.h"
+#include "claudetranscriptdialog.h"
 #include "aboutdialogs.h"          // ANTS-1181 — About-Ants/About-Qt
 #include "reportissue.h"           // ANTS-6911 — Help → Report an Issue
 #include "auditdialog.h"

@@ -21,7 +21,7 @@ printed an empty User line for every tool result Claude received.
 
 `test_claude_dialog_empty_states.cpp`: INV-1 builds the dialog over a corrupt
 file, and over a directory standing in the file's place, in a temporary
-directory; INV-2 reads `src/claudetranscript.cpp`
+directory; INV-2 reads `src/claudetranscriptdialog.cpp`
 (located from the test's own path), since `formatEntry` is private.
 
 ## Regression history

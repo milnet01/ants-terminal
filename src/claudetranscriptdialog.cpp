@@ -1,4 +1,4 @@
-#include "claudetranscript.h"
+#include "claudetranscriptdialog.h"
 #include "claudecontent.h"
 #include "claudeintegration.h"
 #include "dialogchrome.h"
