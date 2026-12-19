@@ -437,6 +437,18 @@ TEST(RoadmapLogBundleRow, Inv14DryRunResolvesSortedPlacement) {
 // without a trailing `|`. GFM lets the outer pipes be left off, and the
 // splitter used to drop the cell after the last pipe, so a sort on the last
 // column compared against empty strings and every new row landed at the end.
+// INV-16 (ANTS-7429) — bundle_row splits a table row with the shared cell
+// reader and sorts with one collator; no hand-written copy of either.
+TEST(RoadmapLogBundleRow, Inv16OneRowSplitterAndOneCollator) {
+    const std::string body = ants_test::slurpFunctionBody(
+        ants_test::slurpRemoteControl(), "RemoteControl::cmdRoadmapLogBundleRow(");
+    ASSERT_FALSE(body.empty());
+    EXPECT_EQ(body.find("QChar('\\\\')"), std::string::npos)
+        << "a hand-written escape-aware row splitter; use RoadmapParse::tableRowCells";
+    EXPECT_EQ(body.find("QCollator coll("), std::string::npos)
+        << "a hand-built QCollator; use rlRowSortCollator";
+}
+
 TEST(RoadmapLogBundleRow, Inv15SortedInsertReadsLastCellWithoutTrailingPipe) {
     QTemporaryDir dir;
     writeRoadmap(dir.path(), QStringLiteral(

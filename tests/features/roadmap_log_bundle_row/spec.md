@@ -109,6 +109,9 @@ so it lives only here (no `docs/specs/ANTS-1691.md`).
   sort reads the row's last cell. Inserting `c` on the last column of a
   table holding `b` and `d`, written without outer trailing pipes, lands at
   `row_index:2`.
+- **INV-16** (ANTS-7429) one row splitter and one collator — the file
+  path splits a row with `RoadmapParse::tableRowCells`, and both paths
+  sort with `rlRowSortCollator`. *Test:* `Inv16OneRowSplitterAndOneCollator`.
 
 ## Method
 

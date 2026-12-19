@@ -80,6 +80,17 @@ QVector<int> rlImportHeadingLevels(const QStringList &lines) {
     return levels;
 }
 
+// ANTS-7429 (F292) — bundle_row's sorted insert, on both paths: numeric-aware
+// ("9" before "40"), case-blind. The locale is pinned because a default
+// QCollator follows the system locale, which under C/POSIX (LANG unset on CI
+// runners) degrades to a codepoint compare that ignores setNumericMode.
+QCollator rlRowSortCollator() {
+    QCollator coll(QLocale(QLocale::English, QLocale::UnitedStates));
+    coll.setNumericMode(true);
+    coll.setCaseSensitivity(Qt::CaseInsensitive);
+    return coll;
+}
+
 }  // namespace
 
 // ANTS-4383 — say WHY the id sequence jumped.
@@ -1907,13 +1918,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogBundleRow(const QJsonObject &req) {
             int rowIndex = rowsArr.size() + 1;   // 1-based; default is the end
             if (position == QStringLiteral("sorted") && sortCol >= 0 &&
                 sortCol < columns) {
-                // Same explicit locale as the markdown path, and for the same
-                // reason: a default QCollator follows the system locale, which
-                // under C/POSIX degrades to a codepoint compare that ignores
-                // setNumericMode — filing "40" before "9".
-                QCollator coll(QLocale(QLocale::English, QLocale::UnitedStates));
-                coll.setNumericMode(true);
-                coll.setCaseSensitivity(Qt::CaseInsensitive);
+                const QCollator coll = rlRowSortCollator();
                 const QString key = storeCells.value(sortCol);
                 for (int i = 0; i < rowsArr.size(); ++i) {
                     const QString existing =
@@ -1985,25 +1990,6 @@ QJsonDocument RemoteControl::cmdRoadmapLogBundleRow(const QJsonObject &req) {
     int headerLine = -1;   // 0-indexed header row
     int lastDataLine = -1; // 0-indexed last data row
     int columns = 0;
-    // Count GFM columns in a row line (cells between the outer pipes).
-    auto rowColumns = [](const QString &ln) {
-        QString t = ln.trimmed();
-        if (t.startsWith(QChar('|'))) t.remove(0, 1);
-        if (t.endsWith(QChar('|'))) t.chop(1);
-        // Split on UNescaped pipes only.
-        int cols = 0, i = 0;
-        bool any = false;
-        QString cur;
-        while (i < t.size()) {
-            if (t[i] == QChar('\\') && i + 1 < t.size()) {
-                cur += t[i]; cur += t[i + 1]; i += 2; continue;
-            }
-            if (t[i] == QChar('|')) { cols++; any = true; cur.clear(); }
-            else cur += t[i];
-            ++i;
-        }
-        return any ? cols + 1 : (t.isEmpty() ? 0 : 1);
-    };
 
     for (int i = sec->lineStart + 1;
          i < sec->lineEnd && i < lines.size(); ++i) {
@@ -2012,7 +1998,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogBundleRow(const QJsonObject &req) {
             if (isTableRow(lines.at(i)) && i + 1 < lines.size() &&
                 kTableSep.match(lines.at(i + 1)).hasMatch()) {
                 headerLine   = i;
-                columns      = rowColumns(lines.at(i));
+                columns      = int(RoadmapParse::tableRowCells(lines.at(i)).size());
                 lastDataLine = i + 1;   // separator; data rows follow
             }
             continue;
@@ -2074,37 +2060,16 @@ QJsonDocument RemoteControl::cmdRoadmapLogBundleRow(const QJsonObject &req) {
 
         if (position == QStringLiteral("sorted") &&
             sortCol >= 0 && sortCol < columns) {
-            // Numeric-aware ascending insert by the sort_col cell.
-            // Pin an explicit locale: a default QCollator follows the
-            // system locale, which under C/POSIX (LANG unset on CI runners)
-            // silently degrades to a codepoint compare that ignores
-            // setNumericMode — filing "40" before "9". An explicit locale
-            // keeps ICU's numeric collation regardless of $LANG.
-            QCollator coll(QLocale(QLocale::English, QLocale::UnitedStates));
-            coll.setNumericMode(true);
-            coll.setCaseSensitivity(Qt::CaseInsensitive);
-            const QString key = escapeCell(cells.value(sortCol));
+            // Numeric-aware ascending insert by the sort_col cell. The new
+            // row and each existing one are read by the same cell reader,
+            // so the compare sees cells as the store path does: unescaped.
+            const QCollator coll = rlRowSortCollator();
+            const QString key = RoadmapParse::tableRowCells(newRow).value(sortCol);
             int insertAt = lastDataLine + 1;   // default: end
             int seen = 0;
             for (int i = firstDataLine; i <= lastDataLine; ++i) {
-                // Extract the sort_col cell of this existing data row.
-                QString t = lines.at(i).trimmed();
-                if (t.startsWith(QChar('|'))) t.remove(0, 1);
-                QStringList parts;
-                QString cur; int j = 0;
-                while (j < t.size()) {
-                    if (t[j] == QChar('\\') && j + 1 < t.size()) {
-                        cur += t[j]; cur += t[j + 1]; j += 2; continue;
-                    }
-                    if (t[j] == QChar('|')) { parts << cur.trimmed();
-                                              cur.clear(); }
-                    else cur += t[j];
-                    ++j;
-                }
-                // ANTS-6640 — the last cell of a row with no trailing `|`.
-                parts << cur.trimmed();
                 const QString existing =
-                    parts.value(sortCol).trimmed();
+                    RoadmapParse::tableRowCells(lines.at(i)).value(sortCol);
                 if (coll.compare(key, existing) < 0) {
                     insertAt = i; break;
                 }
