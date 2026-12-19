@@ -21,8 +21,8 @@
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
 #endif
-#ifndef SRC_CLAUDESTATUSWIDGETS_CPP_PATH
-#error "SRC_CLAUDESTATUSWIDGETS_CPP_PATH compile definition required"
+#ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
+#error "ANTS_CLAUDESTATUSWIDGETS_SOURCES compile definition required"
 #endif
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
@@ -91,7 +91,7 @@ TEST(McpMasterToggle, INV3_OrientationGatedOnMaster) {
 
 // INV-4 — auto-switcher early return precedes the /model injection.
 TEST(McpMasterToggle, INV4_AutoSwitcherEarlyReturn) {
-    const std::string cw = slurp(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string cw = ants_test::slurpClaudeStatusWidgets();
     // Anchor inside refreshAutoModelSwitch — the chip-click handler also
     // calls sendModelSwitch and appears earlier in the file.
     const auto fn = cw.find("ClaudeStatusBarController::refreshAutoModelSwitch");
@@ -108,7 +108,7 @@ TEST(McpMasterToggle, INV4_AutoSwitcherEarlyReturn) {
 // BEFORE the /model keystroke injection, so a config-migration bug that flips
 // claude.auto_model_switch on cannot silently re-arm keystroke injection.
 TEST(McpMasterToggle, Ants2195ParkedGuardPrecedesInjection) {
-    const std::string cw = slurp(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string cw = ants_test::slurpClaudeStatusWidgets();
     const auto fn = cw.find("ClaudeStatusBarController::refreshAutoModelSwitch");
     ASSERT_NE(fn, std::string::npos);
     const auto guard  = cw.find("kAutoSwitchActuatorParked", fn);

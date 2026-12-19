@@ -25,8 +25,8 @@
 
 #include <string>
 
-#ifndef SRC_CLAUDESTATUSWIDGETS_CPP_PATH
-#  error "SRC_CLAUDESTATUSWIDGETS_CPP_PATH compile definition required"
+#ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
+#  error "ANTS_CLAUDESTATUSWIDGETS_SOURCES compile definition required"
 #endif
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #  error "ANTS_CLAUDEINTEGRATION_SOURCES compile definition required"
@@ -266,7 +266,7 @@ TEST(ClaudeContextMeter, Inv4TooltipNamesTheNumbers) {
 
 // INV-5 — the handler keys visibility on the token count.
 TEST(ClaudeContextMeter, Inv5ShownOnTokensNotPercent) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     ASSERT_FALSE(src.empty());
     const size_t at = src.find("&ClaudeIntegration::contextUpdated");
     ASSERT_NE(at, std::string::npos);
@@ -282,7 +282,7 @@ TEST(ClaudeContextMeter, Inv5ShownOnTokensNotPercent) {
 // until the next contextUpdated, which needs a new assistant reply
 // (ANTS-5630).
 TEST(ClaudeContextMeter, Inv5ShownAgainAfterHidden) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     ASSERT_FALSE(src.empty());
     const size_t at = src.find("void ClaudeStatusBarController::apply() {");
     ASSERT_NE(at, std::string::npos);
@@ -300,7 +300,7 @@ TEST(ClaudeContextMeter, Inv5ShownAgainAfterHidden) {
 
 // INV-6 — size, weight and outline.
 TEST(ClaudeContextMeter, Inv6ReadableMeter) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     ASSERT_FALSE(src.empty());
     EXPECT_NE(src.find("class ContextMeter"), std::string::npos);
     EXPECT_NE(src.find("QStringLiteral(\"Context %1%\")"), std::string::npos);

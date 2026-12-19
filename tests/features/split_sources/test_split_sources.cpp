@@ -38,6 +38,7 @@ const QList<SplitClass> kClasses = {
     {QStringLiteral("mainwindow"),        QStringLiteral("ants_chrome_lib")},
     // ANTS-4932 moved the class into ants_mcpcore_lib, which ants-mcpd links.
     {QStringLiteral("claudeintegration"), QStringLiteral("ants_mcpcore_lib")},
+    {QStringLiteral("claudestatuswidgets"), QStringLiteral("ants_claude_lib")},
 };
 
 // INV-9's classes. The last cut commit of a class's last item adds its stem.
@@ -60,6 +61,10 @@ QMap<QString, QString> compiledLists() {
 #if defined(ANTS_CLAUDEINTEGRATION_SOURCES)
     m.insert(QStringLiteral("claudeintegration"),
              QString::fromUtf8(ANTS_CLAUDEINTEGRATION_SOURCES));
+#endif
+#if defined(ANTS_CLAUDESTATUSWIDGETS_SOURCES)
+    m.insert(QStringLiteral("claudestatuswidgets"),
+             QString::fromUtf8(ANTS_CLAUDESTATUSWIDGETS_SOURCES));
 #endif
     return m;
 }

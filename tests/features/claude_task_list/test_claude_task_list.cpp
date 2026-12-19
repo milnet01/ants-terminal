@@ -6,6 +6,7 @@
 // INV labels qualified ANTS-1158-INV-N. See spec.md.
 
 #include "../../_support/expect.h"
+#include "../../_support/srcgrep.h"
 #include "claudetasklist.h"
 #include "claudecontent.h"   // ANTS-2002 — content-as-array helper
 
@@ -392,7 +393,7 @@ void testInv8_setSamePathIdempotent() {
 // ----- Wiring lane (source-grep) -----
 
 void testInv9_widgetHiddenOnEmpty() {
-    const std::string csw = readFile("src/claudestatuswidgets.cpp");
+    const std::string csw = ants_test::slurpClaudeStatusWidgets();
     if (csw.empty()) {
         expect(false, "ANTS-1158-INV-9 read claudestatuswidgets.cpp");
         return;
@@ -409,7 +410,7 @@ void testInv9_widgetHiddenOnEmpty() {
 }
 
 void testInv10_widgetLabelFormat() {
-    const std::string csw = readFile("src/claudestatuswidgets.cpp");
+    const std::string csw = ants_test::slurpClaudeStatusWidgets();
     if (csw.empty()) {
         expect(false, "ANTS-1158-INV-10 read claudestatuswidgets.cpp");
         return;
@@ -550,7 +551,7 @@ void testAnts1221Inv2_allRunningChipStaysVisible() {
 // "counts up not down" intent is preserved a fortiori (going
 // 0 → 1 → … → N done is monotone-up).
 void testAnts1218Inv1_chipFormatCountsUp() {
-    const std::string csw = readFile("src/claudestatuswidgets.cpp");
+    const std::string csw = ants_test::slurpClaudeStatusWidgets();
     if (csw.empty()) {
         expect(false, "ANTS-1218-INV-1 read claudestatuswidgets.cpp");
         return;

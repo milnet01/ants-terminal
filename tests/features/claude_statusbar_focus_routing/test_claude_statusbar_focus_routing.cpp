@@ -7,8 +7,8 @@
 #include "../../_support/srcgrep.h"
 #include <string>
 
-#ifndef SRC_CLAUDESTATUSWIDGETS_CPP_PATH
-#error "SRC_CLAUDESTATUSWIDGETS_CPP_PATH compile definition required"
+#ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
+#error "ANTS_CLAUDESTATUSWIDGETS_SOURCES compile definition required"
 #endif
 
 namespace {
@@ -28,7 +28,7 @@ std::string between(const std::string &src, const std::string &begin,
 }  // namespace
 
 TEST(ClaudeStatusbarFocusRouting, PermissionPromptGatedOnRouting) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
 
     // ANTS-1850/1851 relocated the prompt-UI build out of the slot into the
     // showPermissionPrompt() helper (shared with the tab-switch rebuild).
@@ -73,7 +73,7 @@ TEST(ClaudeStatusbarFocusRouting, PermissionPromptGatedOnRouting) {
 }
 
 TEST(ClaudeStatusbarFocusRouting, ModelChipClickHidesAndRefocuses) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
 
     // The model-chip click handler's body, and its connection to the chip.
     EXPECT_NE(src.find("&ClaudeStatusBarController::onModelChipClicked"),

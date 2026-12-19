@@ -610,7 +610,7 @@ TEST(ModelAutoSwitch, Ants1944Inv9EndToEndAntithrash) {
 // before the tier is read for the gate. isTierFamily itself is covered in
 // model_recommender (IsTierFamily).
 TEST(ModelAutoSwitch, Ants6750UnknownFamilyIsLeftAlone) {
-    const std::string cpp = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string cpp = ants_test::slurpClaudeStatusWidgets();
     const auto fn = cpp.find("void ClaudeStatusBarController::refreshAutoModelSwitch");
     ASSERT_NE(fn, std::string::npos);
     const auto guard = cpp.find(

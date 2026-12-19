@@ -56,7 +56,7 @@ bool write_file(const QString &path, const QByteArray &body) {
 // INV-1..3, INV-5 — GUI wiring locked by source-scrape.
 TEST(ClaudePromptLifecycle, PromptAnchorWiring) {
     const std::string widgets =
-        ants_test::slurpFile(ANTS_SOURCE_DIR "/src/claudestatuswidgets.cpp");
+        ants_test::slurpClaudeStatusWidgets();
     ASSERT_FALSE(widgets.empty());
 
     const std::string helper = between(
@@ -118,7 +118,7 @@ TEST(ClaudePromptLifecycle, PromptAnchorWiring) {
 // INV-1..3/5 — driving it end-to-end needs live PTY-backed terminals).
 TEST(ClaudePromptLifecycle, BackgroundAnchorSurvivesSwitch) {
     const std::string widgets =
-        ants_test::slurpFile(ANTS_SOURCE_DIR "/src/claudestatuswidgets.cpp");
+        ants_test::slurpClaudeStatusWidgets();
     ASSERT_FALSE(widgets.empty());
 
     const std::string teardown = between(

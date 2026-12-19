@@ -114,6 +114,15 @@ inline std::string slurpClaudeIntegration() {
 }
 #endif
 
+// ANTS-7427 — the ClaudeStatusBarController class's text: every file of
+// ANTS_CLAUDESTATUSWIDGETS_SOURCES, the list CMake builds from
+// ANTS_CLAUDESTATUSWIDGETS_SOURCES_REL. Guarded for the reason slurpRemoteControl is.
+#if defined(ANTS_CLAUDESTATUSWIDGETS_SOURCES)
+inline std::string slurpClaudeStatusWidgets() {
+    return slurpSourceList(ANTS_CLAUDESTATUSWIDGETS_SOURCES);
+}
+#endif
+
 // Return the body of the function whose signature starts with the
 // `signatureAnchor` substring (e.g. "RemoteControl::cmdGetText"). The
 // scan finds the first '{' at or after the anchor, then walks forward

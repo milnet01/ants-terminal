@@ -13,8 +13,8 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
-#ifndef SRC_CLAUDESTATUSWIDGETS_CPP_PATH
-#error "SRC_CLAUDESTATUSWIDGETS_CPP_PATH compile definition required"
+#ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
+#error "ANTS_CLAUDESTATUSWIDGETS_SOURCES compile definition required"
 #endif
 
 namespace {
@@ -32,7 +32,7 @@ int fail(const char *label, const char *why) {
 }  // namespace
 
 static int runMain() {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
 
     int failures = 0;
     auto inv = [&](int n, bool ok, const char *why) {

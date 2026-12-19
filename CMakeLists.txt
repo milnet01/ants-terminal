@@ -627,6 +627,19 @@ list(JOIN _ants_claudeintegration_abs ";" _ants_claudeintegration_joined)
 # Escaped for the reason given beside _ants_rc_joined.
 string(REPLACE ";" "\\;" _ants_claudeintegration_joined "${_ants_claudeintegration_joined}")
 
+# ANTS-7427 — ClaudeStatusBarController's source list, under ANTS-1677's
+# contract: entry 1 is src/claudestatuswidgets.cpp, the pieces follow in
+# ascending order of where their text began in it. Tests read the class
+# through ANTS_CLAUDESTATUSWIDGETS_SOURCES.
+set(ANTS_CLAUDESTATUSWIDGETS_SOURCES_REL
+    src/claudestatuswidgets.cpp
+)
+list(TRANSFORM ANTS_CLAUDESTATUSWIDGETS_SOURCES_REL PREPEND "${CMAKE_SOURCE_DIR}/"
+     OUTPUT_VARIABLE _ants_claudestatuswidgets_abs)
+list(JOIN _ants_claudestatuswidgets_abs ";" _ants_claudestatuswidgets_joined)
+# Escaped for the reason given beside _ants_rc_joined.
+string(REPLACE ";" "\\;" _ants_claudestatuswidgets_joined "${_ants_claudestatuswidgets_joined}")
+
 # ANTS-4932 § 2.2 — the project-scoped MCP verbs and every engine they call,
 # with no GUI library: ants-mcpd links this, and INV-1 checks its closure.
 # ants_core_lib links it PUBLIC, so every existing consumer keeps it.
@@ -1046,7 +1059,7 @@ endif()
 
 add_library(ants_claude_lib STATIC
     src/claudeallowlist.cpp
-    src/claudestatuswidgets.cpp
+    ${ANTS_CLAUDESTATUSWIDGETS_SOURCES_REL}
     src/modelrecommender.cpp
     # ANTS-1735 — autonomous model-switch gate. Lives here (not core) because
     # decide() reuses ModelRecommender::tierName (INV-9); core placement would
@@ -2853,6 +2866,7 @@ if(ANTS_TESTS)
         SRC_MAIN_CPP_PATH="${CMAKE_SOURCE_DIR}/src/main.cpp"
         "${_ants_mainwindow_sources_def}"
         "${_ants_mcp_registry_def}"
+        "ANTS_CLAUDESTATUSWIDGETS_SOURCES=\"${_ants_claudestatuswidgets_joined}\""
         # ANTS-4273 INV-5 — the doc claimed ants.notify() was a no-op.
         PLUGINS_MD_PATH="${CMAKE_SOURCE_DIR}/PLUGINS.md"
         SRC_MAINWINDOW_H_PATH="${CMAKE_SOURCE_DIR}/src/mainwindow.h"
@@ -3812,7 +3826,7 @@ if(ANTS_TESTS)
         # ANTS-5734 § 2.8 — the verbs only ants-mcpd registers.
         SRC_TRACE_VERB_CPP_PATH="${CMAKE_SOURCE_DIR}/src/trace/traceverb.cpp"
         SRC_MAINWINDOW_H_PATH="${CMAKE_SOURCE_DIR}/src/mainwindow.h"
-        SRC_CLAUDESTATUSWIDGETS_CPP_PATH="${CMAKE_SOURCE_DIR}/src/claudestatuswidgets.cpp"
+        "ANTS_CLAUDESTATUSWIDGETS_SOURCES=\"${_ants_claudestatuswidgets_joined}\""
         SRC_CLAUDESTATUSWIDGETS_H_PATH="${CMAKE_SOURCE_DIR}/src/claudestatuswidgets.h"
         "ANTS_CLAUDEINTEGRATION_SOURCES=\"${_ants_claudeintegration_joined}\""
         SRC_CLAUDE_INTEGRATION_H_PATH="${CMAKE_SOURCE_DIR}/src/claudeintegration.h"
@@ -3927,12 +3941,8 @@ if(ANTS_TESTS)
         # ANTS-5124 — the Qt 6.2 floor guard whose interrupted-compile
         # containment this test locks.
         SRC_QT62_GUARD_PATH="${CMAKE_SOURCE_DIR}/tools/qt62-guard.sh")
-    set_property(SOURCE tests/features/allowlist_add/test_allowlist_add.cpp
-        APPEND PROPERTY COMPILE_DEFINITIONS
-        SRC_CLAUDESTATUSWIDGETS_CPP_PATH="${CMAKE_SOURCE_DIR}/src/claudestatuswidgets.cpp")
     set_property(SOURCE tests/features/claude_state_dot_palette/test_claude_state_dot_palette.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
-        CLAUDESTATUSWIDGETS_CPP="${CMAKE_SOURCE_DIR}/src/claudestatuswidgets.cpp"
         CLAUDETABTRACKER_H="${CMAKE_SOURCE_DIR}/src/claudetabtracker.h"
         COLOREDTABBAR_H="${CMAKE_SOURCE_DIR}/src/coloredtabbar.h"
         COLOREDTABBAR_CPP="${CMAKE_SOURCE_DIR}/src/coloredtabbar.cpp")
@@ -4682,7 +4692,7 @@ if(ANTS_TESTS)
                 # (test_core links ants_core_lib only, not ants_claude_lib).
                 tests/features/model_auto_switch/test_model_auto_switch.cpp
                 # ANTS-1920 — output-driven model-switch confirm: pure detector
-                # + actuator source-grep (uses SRC_CLAUDESTATUSWIDGETS_CPP_PATH
+                # + actuator source-grep (uses ANTS_CLAUDESTATUSWIDGETS_SOURCES
                 # + SRC_MODELAUTOSWITCH_H_PATH defined on test_core below).
                 tests/features/model_switch_confirm/test_switch_confirm_visible.cpp
                 tests/features/model_switch_confirm/test_switch_confirm_actuator.cpp
@@ -4955,7 +4965,7 @@ if(ANTS_TESTS)
         SRC_DIALOGCHROME_CPP="${CMAKE_SOURCE_DIR}/src/dialogchrome.cpp"
         # ANTS-3505 — diffviewer positionBackToTop -Wnull-dereference source-grep.
         SRC_DIFFVIEWER_CPP_PATH="${CMAKE_SOURCE_DIR}/src/diffviewer.cpp"
-        SRC_CLAUDESTATUSWIDGETS_CPP_PATH="${CMAKE_SOURCE_DIR}/src/claudestatuswidgets.cpp"
+        "ANTS_CLAUDESTATUSWIDGETS_SOURCES=\"${_ants_claudestatuswidgets_joined}\""
         SRC_MAIN_CPP_PATH="${CMAKE_SOURCE_DIR}/src/main.cpp"
         SRC_CMAKELISTS_TXT_PATH="${CMAKE_SOURCE_DIR}/CMakeLists.txt")
 

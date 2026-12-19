@@ -7,8 +7,8 @@
 #include "../../_support/srcgrep.h"
 #include <string>
 
-#ifndef SRC_CLAUDESTATUSWIDGETS_CPP_PATH
-#error "SRC_CLAUDESTATUSWIDGETS_CPP_PATH compile definition required"
+#ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
+#error "ANTS_CLAUDESTATUSWIDGETS_SOURCES compile definition required"
 #endif
 #ifndef SRC_MODELAUTOSWITCH_H_PATH
 #error "SRC_MODELAUTOSWITCH_H_PATH compile definition required"
@@ -34,7 +34,7 @@ std::string handshakeRegion(const std::string &src) {
 // INV-5 — the confirm is output-driven: the region polls
 // switchConfirmVisible, and the confirm CR is sent only after that check.
 TEST(SwitchConfirmActuator, Inv5ConfirmIsOutputGated) {
-    const std::string region = handshakeRegion(ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH));
+    const std::string region = handshakeRegion(ants_test::slurpClaudeStatusWidgets());
     ASSERT_FALSE(region.empty()) << "handshake region not found";
 
     const auto guardPos = region.find("switchConfirmVisible");
@@ -50,7 +50,7 @@ TEST(SwitchConfirmActuator, Inv5ConfirmIsOutputGated) {
 
 // INV-5 — the blind 400 ms confirm timer is gone (no QTimer::singleShot(400).
 TEST(SwitchConfirmActuator, Inv5NoBlindConfirmTimer) {
-    const std::string region = handshakeRegion(ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH));
+    const std::string region = handshakeRegion(ants_test::slurpClaudeStatusWidgets());
     ASSERT_FALSE(region.empty());
     EXPECT_EQ(region.find("singleShot(400"), std::string::npos)
         << "INV-5: the blind 400 ms confirm timer must not return";
@@ -58,7 +58,7 @@ TEST(SwitchConfirmActuator, Inv5NoBlindConfirmTimer) {
 
 // INV-5 — budget exhaustion aborts with ESC, never a blind CR.
 TEST(SwitchConfirmActuator, Inv5AbortSendsEsc) {
-    const std::string region = handshakeRegion(ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH));
+    const std::string region = handshakeRegion(ants_test::slurpClaudeStatusWidgets());
     ASSERT_FALSE(region.empty());
     EXPECT_NE(region.find("\\x1b"), std::string::npos)
         << "INV-5: abort branch must send ESC to clear stranded /model";
@@ -66,7 +66,7 @@ TEST(SwitchConfirmActuator, Inv5AbortSendsEsc) {
 
 // INV-6 — the poll is bounded by kSwitchConfirmMaxPolls.
 TEST(SwitchConfirmActuator, Inv6BoundedPoll) {
-    const std::string region = handshakeRegion(ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH));
+    const std::string region = handshakeRegion(ants_test::slurpClaudeStatusWidgets());
     ASSERT_FALSE(region.empty());
     EXPECT_NE(region.find("kSwitchConfirmMaxPolls"), std::string::npos)
         << "INV-6: the poll must be bounded by kSwitchConfirmMaxPolls";

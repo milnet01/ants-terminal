@@ -26,7 +26,7 @@ bool has(const std::string &hay, const char *needle) {
 // method is declared public so the status-timer slot can find it.
 TEST(ModelStateChip, ControllerDeclaresWidgetAndRefresh) {
     const std::string h   = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_H_PATH);
-    const std::string cpp = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string cpp = ants_test::slurpClaudeStatusWidgets();
 
     EXPECT_TRUE(has(h, "m_modelStateBtn"))
         << "claudestatuswidgets.h must declare m_modelStateBtn (ANTS-1888)";
@@ -60,7 +60,7 @@ TEST(ModelStateChip, StatusTimerConnectsToRefresh) {
 // next tick re-paints against the newly focused tab — the same pattern
 // the recommender chip uses.
 TEST(ModelStateChip, ResetForTabSwitchHidesChipAndClearsMtime) {
-    const std::string cpp = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string cpp = ants_test::slurpClaudeStatusWidgets();
     EXPECT_TRUE(has(cpp, "m_modelStateBtn->hide()"))
         << "resetForTabSwitch must hide m_modelStateBtn (ANTS-1888)";
     EXPECT_TRUE(has(cpp, "m_modelStatePath.clear()"))
@@ -73,7 +73,7 @@ TEST(ModelStateChip, ResetForTabSwitchHidesChipAndClearsMtime) {
 // three-value recommender tier, which reads every unknown family as Sonnet.
 // The name parser is covered in model_recommender (ModelDisplayName).
 TEST(ModelStateChip, ChipNamesTheModelFromItsId) {
-    const std::string cpp = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string cpp = ants_test::slurpClaudeStatusWidgets();
     EXPECT_TRUE(has(cpp, "ModelRecommender::modelDisplayName(rec.currentModel)"))
         << "refreshModelStateChip must name the model with modelDisplayName";
 }
@@ -83,7 +83,7 @@ TEST(ModelStateChip, ChipNamesTheModelFromItsId) {
 // is covered behaviourally in model_recommender (ModelRecommenderEffort).
 TEST(ModelStateChip, ThinkingLevelHasItsOwnPill) {
     const std::string h   = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_H_PATH);
-    const std::string cpp = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string cpp = ants_test::slurpClaudeStatusWidgets();
     EXPECT_TRUE(has(h, "m_thinkingBtn"));
     EXPECT_TRUE(has(cpp, "ModelRecommender::effortFromLatestAssistantTurn(transcriptPath)"))
         << "the pill must show the level the transcript records";

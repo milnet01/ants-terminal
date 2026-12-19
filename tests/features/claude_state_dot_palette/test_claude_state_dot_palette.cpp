@@ -89,7 +89,7 @@ TEST(ClaudeStateDotPalette, Main) {
     // ANTS-1146 — applyClaudeStatusLabel + the tab-indicator provider
     // lambda both moved to claudestatuswidgets.cpp. INV-6/INV-8
     // re-point at the new TU.
-    const std::string cswSource = ants_test::slurpFile(CLAUDESTATUSWIDGETS_CPP);
+    const std::string cswSource = ants_test::slurpClaudeStatusWidgets();
 
     if (header.empty()) { fail("INV-1", "coloredtabbar.h not readable"); FAIL(); }
     if (source.empty()) { fail("INV-1", "coloredtabbar.cpp not readable"); FAIL(); }

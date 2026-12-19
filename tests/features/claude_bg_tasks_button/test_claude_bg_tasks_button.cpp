@@ -55,8 +55,8 @@
 // ANTS-1146 — refreshBgTasksButton + the bg-tasks button construction
 // + clicked-connect all moved into ClaudeStatusBarController; this
 // test re-points its INV-5/6/11(c)/12(c) checks at the new TU.
-#ifndef SRC_CLAUDESTATUSWIDGETS_CPP_PATH
-#error "SRC_CLAUDESTATUSWIDGETS_CPP_PATH compile definition required"
+#ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
+#error "ANTS_CLAUDESTATUSWIDGETS_SOURCES compile definition required"
 #endif
 
 
@@ -87,7 +87,7 @@ TEST(ClaudeBgTasksButton, Main) {
     const std::string cml    = ants_test::slurpFile(SRC_CMAKELISTS_TXT_PATH);
     const std::string cicpp  = ants_test::slurpClaudeIntegration();
     const std::string cih    = ants_test::slurpFile(SRC_CLAUDE_INTEGRATION_H_PATH);
-    const std::string csw    = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string csw    = ants_test::slurpClaudeStatusWidgets();
 
     auto fail = [&](const char *msg) {
         std::fprintf(stderr, "FAIL: %s\n", msg);
@@ -459,11 +459,7 @@ TEST(ClaudeBgTasksButton, Main) {
     // tab tracks its own session concurrently. Verify the hash member and
     // the trackBgShell / untrackBgShell lifecycle methods exist.
     {
-        // Derive the header path from the .cpp path (replace trailing .cpp → .h)
-        std::string hPath(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
-        if (hPath.size() > 4)
-            hPath = hPath.substr(0, hPath.size() - 4) + ".h";
-        const std::string cswh = ants_test::slurpFile(hPath.c_str());
+        const std::string cswh = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_H_PATH);
 
         std::regex bgTrackersHash(R"(QHash\s*<\s*pid_t\s*,\s*ClaudeBgTaskTracker)");
         if (!std::regex_search(cswh, bgTrackersHash)) {

@@ -286,6 +286,6 @@ TEST(McpSecretRedaction, Inv6ReadOfSecretFileWarns) {
     ci.parseTranscriptForState(transcript);
     EXPECT_EQ(spy.count(), 2) << "a transcript re-parse warned about a read already reported";
 
-    const std::string sw = ants_test::slurpFile(ANTS_SOURCE_DIR "/src/claudestatuswidgets.cpp");
+    const std::string sw = ants_test::slurpClaudeStatusWidgets();
     EXPECT_TRUE(has(sw, "&ClaudeIntegration::sensitiveFileRead"));
 }

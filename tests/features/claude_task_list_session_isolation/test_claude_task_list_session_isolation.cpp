@@ -38,7 +38,7 @@ namespace {
 // rather than re-slurping per case.
 const std::string &widgetsSource() {
     static const std::string s =
-        ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+        ants_test::slurpClaudeStatusWidgets();
     return s;
 }
 const std::string &mainwindowSource() {

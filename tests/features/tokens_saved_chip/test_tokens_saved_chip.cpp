@@ -15,8 +15,8 @@
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES required"
 #endif
-#ifndef SRC_CLAUDESTATUSWIDGETS_CPP_PATH
-#error "SRC_CLAUDESTATUSWIDGETS_CPP_PATH required"
+#ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
+#error "ANTS_CLAUDESTATUSWIDGETS_SOURCES required"
 #endif
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES required"
@@ -102,7 +102,7 @@ TEST(TokensSavedChip, UnifiedResetPathAndFoldWiring) {
 // TSC-3 (INV-5/INV-11) — chip visibility gates + placement after the context bar.
 TEST(TokensSavedChip, VisibilityGuardsAndPlacement) {
     const std::string cpp =
-        ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+        ants_test::slurpClaudeStatusWidgets();
     EXPECT_TRUE(has(cpp, "claudeTokensSavedChipEnabled()"))
         << "render must gate on the enabled flag (INV-11)";
     // ANTS-3579 — the visibility guard is now per-project stored+session
@@ -167,7 +167,7 @@ TEST(TokensSavedChip, SummaryAddsSessionToStored) {
 // TSC-9 (ANTS-5092) — the per-dispatch nudge is coalesced onto a timer.
 TEST(TokensSavedChip, DispatchNudgeIsCoalesced) {
     const std::string cpp =
-        ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+        ants_test::slurpClaudeStatusWidgets();
     const auto at = cpp.find("&ClaudeIntegration::tokensSavedUpdated,");
     ASSERT_NE(at, std::string::npos);
     const auto end = cpp.find(");", cpp.find('}', at));
@@ -182,7 +182,7 @@ TEST(TokensSavedChip, DispatchNudgeIsCoalesced) {
 // TSC-10 (ANTS-7346) — the pill reads the peer snapshots only once they moved.
 TEST(TokensSavedChip, PeerSnapshotsReadOnlyWhenStale) {
     const std::string cpp =
-        ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+        ants_test::slurpClaudeStatusWidgets();
     const std::string body = ants_test::slurpFunctionBody(
         cpp, "ClaudeStatusBarController::refreshTokensSavedChip");
     ASSERT_FALSE(body.empty());

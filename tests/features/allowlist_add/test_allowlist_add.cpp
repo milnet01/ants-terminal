@@ -27,7 +27,6 @@
 #include <QApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
-#include <QFile>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -321,19 +320,10 @@ QString readMainWindowSrc() {
     return QString::fromStdString(ants_test::slurpMainWindow());
 }
 
-// Read src/claudestatuswidgets.cpp (post-ANTS-1146 home of the
-// permissionRequested handler that §D asserts against). Path baked
-// in by CMake as SRC_CLAUDESTATUSWIDGETS_CPP_PATH.
+// Read the ClaudeStatusBarController sources (post-ANTS-1146 home of the
+// permissionRequested handler that §D asserts against).
 QString readClaudeStatusWidgetsSrc() {
-    const QString path = QStringLiteral(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        std::fprintf(stderr,
-                     "FAIL: cannot open %s — test harness wiring broken\n",
-                     qUtf8Printable(path));
-        return QString();
-    }
-    return QString::fromUtf8(f.readAll());
+    return QString::fromStdString(ants_test::slurpClaudeStatusWidgets());
 }
 
 // --- §E production binding: openClaudeAllowlistDialog calls show+raise+activate ---

@@ -8,8 +8,8 @@
 #include "../../_support/srcgrep.h"
 #include <string>
 
-#ifndef SRC_CLAUDESTATUSWIDGETS_CPP_PATH
-#error "SRC_CLAUDESTATUSWIDGETS_CPP_PATH compile definition required"
+#ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
+#error "ANTS_CLAUDESTATUSWIDGETS_SOURCES compile definition required"
 #endif
 
 namespace {
@@ -26,7 +26,7 @@ std::string functionBody(const std::string &src, const std::string &marker) {
 // INV-1 — the chip-click handler defers when the focused shell is generating,
 // recording the tier + shell pid and returning before the immediate sendModelSwitch.
 TEST(DeferredChipSwitch, Inv1ClickDefersWhileGenerating) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     // The deferral branch must reference the generating states and the
     // deferral state, and it must precede the immediate /model send.
     const auto deferPos = src.find("m_deferredChipTier     = tier;");
@@ -46,7 +46,7 @@ TEST(DeferredChipSwitch, Inv1ClickDefersWhileGenerating) {
 
 // INV-2 — maybeFireDeferredChipSwitch is wired to shellStateChanged.
 TEST(DeferredChipSwitch, Inv2FireWiredToStateChange) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     // A connect to shellStateChanged whose lambda calls the fire helper.
     EXPECT_NE(src.find("maybeFireDeferredChipSwitch(shellPid);"),
               std::string::npos)
@@ -58,7 +58,7 @@ TEST(DeferredChipSwitch, Inv2FireWiredToStateChange) {
 // INV-3/INV-4/INV-5 — the fire helper gates on Idle, resolves the terminal by
 // pid, clears the deferral, and seeds the override cool-down.
 TEST(DeferredChipSwitch, Inv345FireHelperContract) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     const std::string body = functionBody(
         src, "void ClaudeStatusBarController::maybeFireDeferredChipSwitch");
     ASSERT_FALSE(body.empty()) << "maybeFireDeferredChipSwitch body not found";
@@ -93,7 +93,7 @@ TEST(DeferredChipSwitch, Inv345FireHelperContract) {
 // was queued for ends: NotRunning, or a different Claude start time. The
 // click records that start time.
 TEST(DeferredChipSwitch, Inv6DeferralEndsWithItsSession) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     EXPECT_NE(src.find("m_deferredChipClaudeStartMs = focusedState.claudeStartMs;"),
               std::string::npos)
         << "INV-6: the click must record the owning Claude's start time";
@@ -117,7 +117,7 @@ TEST(DeferredChipSwitch, Inv6DeferralEndsWithItsSession) {
 // "queued" tooltip with its recommendation again: both drop branches do so
 // before they return, from the tip refreshModelChip stored.
 TEST(DeferredChipSwitch, Inv7DroppedDeferralClearsQueuedTooltip) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     const std::string body = functionBody(
         src, "void ClaudeStatusBarController::maybeFireDeferredChipSwitch");
     ASSERT_FALSE(body.empty()) << "maybeFireDeferredChipSwitch body not found";

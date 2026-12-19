@@ -11,8 +11,8 @@
 #include <gtest/gtest.h>
 #include "../../_support/srcgrep.h"
 
-#ifndef SRC_CLAUDESTATUSWIDGETS_CPP_PATH
-#  error "SRC_CLAUDESTATUSWIDGETS_CPP_PATH compile definition required"
+#ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
+#  error "ANTS_CLAUDESTATUSWIDGETS_SOURCES compile definition required"
 #endif
 
 namespace {
@@ -43,7 +43,7 @@ bool constructsConfig(const std::string &body) {
 
 TEST(SwitchConfirmConfigReuse, Main) {
     const std::string src =
-        ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+        ants_test::slurpClaudeStatusWidgets();
     int failures = 0;
     auto fail = [&](const char *msg) {
         std::fprintf(stderr, "FAIL: %s\n", msg);

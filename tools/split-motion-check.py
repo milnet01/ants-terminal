@@ -66,6 +66,8 @@ STEMS = {
                     "SRC_MAINWINDOW_PATH", "MAINWINDOW_CPP")),
     "claudeintegration": ("slurpClaudeIntegration",
                           ("SRC_CLAUDE_INTEGRATION_CPP_PATH", "SRC_CLAUDEINTEGRATION_CPP_PATH")),
+    "claudestatuswidgets": ("slurpClaudeStatusWidgets",
+                            ("SRC_CLAUDESTATUSWIDGETS_CPP_PATH", "CLAUDESTATUSWIDGETS_CPP")),
 }
 
 MAX_REPORTED = 40

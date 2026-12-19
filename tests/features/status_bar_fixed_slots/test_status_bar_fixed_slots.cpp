@@ -19,8 +19,8 @@
 
 #include <string>
 
-#ifndef SRC_CLAUDESTATUSWIDGETS_CPP_PATH
-#error "SRC_CLAUDESTATUSWIDGETS_CPP_PATH compile definition required"
+#ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
+#error "ANTS_CLAUDESTATUSWIDGETS_SOURCES compile definition required"
 #endif
 #ifndef SRC_CLAUDESTATUSWIDGETS_H_PATH
 #error "SRC_CLAUDESTATUSWIDGETS_H_PATH compile definition required"
@@ -80,7 +80,7 @@ TEST(StatusBarFixedSlots, Inv2SetRetainFalseGivesSlotBack) {
 
 // INV-3 — every variable-text pill is pinned, and a theme change re-pins.
 TEST(StatusBarFixedSlots, Inv3EveryPillIsPinned) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     const std::string body = between(
         src, "void ClaudeStatusBarController::pinSlots()", "\n}\n");
     ASSERT_FALSE(body.empty()) << "pinSlots() not found";
@@ -107,7 +107,7 @@ TEST(StatusBarFixedSlots, Inv3EveryPillIsPinned) {
 
 // INV-4 — a state text wider than its slot is elided, full text in tooltip.
 TEST(StatusBarFixedSlots, Inv4StateTextIsElided) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     const std::string body = between(
         src, "void ClaudeStatusBarController::apply()",
         "void ClaudeStatusBarController::");
@@ -131,7 +131,7 @@ TEST(StatusBarFixedSlots, Inv5RoadmapRetainedAllowlistInsertedLeft) {
         << "scroll-scan allowlist prompt must insert at the left end";
     EXPECT_EQ(mw.find("addPermanentWidget(addBtn)"), std::string::npos);
 
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     EXPECT_NE(src.find("insertPermanentWidget(0, btnWidget)"), std::string::npos)
         << "hook allowlist prompt must insert at the left end";
     EXPECT_EQ(src.find("addPermanentWidget(btnWidget)"), std::string::npos);
@@ -140,7 +140,7 @@ TEST(StatusBarFixedSlots, Inv5RoadmapRetainedAllowlistInsertedLeft) {
 // INV-6 (ANTS-5762) — the occasional pills sit at the left and hold no slot;
 // the steady pills follow in the user's order; the model pill fits its text.
 TEST(StatusBarFixedSlots, Inv6OccasionalLeftSteadyInOrder) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     std::size_t at = 0;
     for (const char *m : {"m_mailChip", "m_bgTasksBtn", "m_tasksBtn",
                           "m_undoSwitchBtn", "m_errorLabel", "m_statusLabel",
@@ -222,7 +222,7 @@ TEST(StatusBarFixedSlots, Inv8SameStyleSheetIsNotSetAgain) {
     statusbarslot::setStyleSheet(&label, QStringLiteral("QLabel { color: #654321; }"));
     EXPECT_GE(counter.count, 1) << "a changed sheet must still be applied";
 
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     for (const char *site : {"statusbarslot::setStyleSheet(m_statusLabel,",
                              "statusbarslot::setStyleSheet(m_contextBar,",
                              "statusbarslot::setStyleSheet(m_tokensSavedChip,"}) {

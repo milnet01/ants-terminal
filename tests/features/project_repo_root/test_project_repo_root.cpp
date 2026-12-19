@@ -294,7 +294,7 @@ TEST(ProjectRepoRoot, MailChipMapsThroughRepoRootOf) {
     // ANTS-6942 — one literal, not std::string + "/" + rel: GCC 13 reported a
     // false -Warray-bounds in the moved string's copy.
     const QString src = QString::fromStdString(
-        ants_test::slurpFile(ANTS_SOURCE_DIR "/src/claudestatuswidgets.cpp"));
+        ants_test::slurpClaudeStatusWidgets());
     const QString body = QString::fromStdString(ants_test::slurpFunctionBody(
         src.toStdString(), "ClaudeStatusBarController::refreshMailChip"));
     ASSERT_FALSE(body.isEmpty());

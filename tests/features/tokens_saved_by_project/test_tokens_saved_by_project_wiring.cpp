@@ -15,8 +15,8 @@
 #ifndef ANTS_CLAUDEINTEGRATION_SOURCES
 #error "ANTS_CLAUDEINTEGRATION_SOURCES required"
 #endif
-#ifndef SRC_CLAUDESTATUSWIDGETS_CPP_PATH
-#error "SRC_CLAUDESTATUSWIDGETS_CPP_PATH required"
+#ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
+#error "ANTS_CLAUDESTATUSWIDGETS_SOURCES required"
 #endif
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES required"
@@ -76,7 +76,7 @@ TEST(TokensSavedByProjectWiring, Inv12ClearAfterFold) {
 // INV-2/3/8/10/11 — the widget render method scopes to the focused project.
 TEST(TokensSavedByProjectWiring, Inv2To11Widget) {
     expect_reset();
-    const std::string cpp = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string cpp = ants_test::slurpClaudeStatusWidgets();
     const std::string body = ants_test::slurpFunctionBody(
         cpp, "ClaudeStatusBarController::refreshTokensSavedChip");
     expect(!body.empty(), "refreshTokensSavedChip body located");

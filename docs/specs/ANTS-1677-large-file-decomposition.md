@@ -177,6 +177,7 @@ same trade ANTS-3833 § 2.4(b) made. Inventory, from
 | `mainwindow` | `SRC_MAINWINDOW_CPP`, `SRC_MAINWINDOW_CPP_PATH`, `SRC_MAINWINDOW_PATH`, `MAINWINDOW_CPP` |
 | `auditdialog` | `SRC_AUDIT_CPP`, `SRC_AUDIT_CPP_PATH`, `SRC_AUDITDIALOG_CPP_PATH`, `SRC_AUDITDIALOG_PATH` |
 | `claudeintegration` | `SRC_CLAUDE_INTEGRATION_CPP_PATH` |
+| `claudestatuswidgets` | `SRC_CLAUDESTATUSWIDGETS_CPP_PATH`, `CLAUDESTATUSWIDGETS_CPP` |
 
 The header macros (`SRC_MAINWINDOW_H_PATH`,
 `SRC_AUDITDIALOG_H_PATH`) and `SRC_TESTAUDITDIALOG_CPP_PATH` are for other files
@@ -282,7 +283,9 @@ Each item lands as ordered commits, and every one builds and passes the suite:
 | 4 | Any standing test of § 6 for that class that row 1 did not add. |
 
 **Items and classes.** ANTS-1044 splits `auditdialog`, ANTS-1043 `mainwindow`,
-and ANTS-4919 `claudeintegration`, in that order. `slurpSourceList`,
+and ANTS-4919 `claudeintegration`, in that order. ANTS-7427 applies the same
+contract to `claudestatuswidgets` (`ClaudeStatusBarController`, owned by
+`ants_claude_lib`); INV-1 covers its header, `src/claudestatuswidgets.h`. `slurpSourceList`,
 `split_sources` and `tools/split-motion-check.py` land with ANTS-1044, the first
 item.
 

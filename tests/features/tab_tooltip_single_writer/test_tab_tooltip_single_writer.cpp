@@ -7,6 +7,8 @@
 
 #include <gtest/gtest.h>
 
+#include "../../_support/srcgrep.h"
+
 
 namespace {
 
@@ -45,7 +47,7 @@ TEST(TabTooltipSingleWriter, TabBarPaintWritesNoTooltip) {
 
 // INV-2
 TEST(TabTooltipSingleWriter, ControllerWritesTheTooltip) {
-    const QString src = sibling("claudestatuswidgets.cpp");
+    const QString src = QString::fromStdString(ants_test::slurpClaudeStatusWidgets());
     ASSERT_FALSE(src.isEmpty()) << "claudestatuswidgets.cpp not readable";
     EXPECT_TRUE(src.contains(QStringLiteral("m_tabWidget->setTabToolTip(i, tip);")));
 }

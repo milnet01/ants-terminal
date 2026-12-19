@@ -7,8 +7,8 @@
 #include "../../_support/srcgrep.h"
 #include <string>
 
-#ifndef SRC_CLAUDESTATUSWIDGETS_CPP_PATH
-#error "SRC_CLAUDESTATUSWIDGETS_CPP_PATH compile definition required"
+#ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
+#error "ANTS_CLAUDESTATUSWIDGETS_SOURCES compile definition required"
 #endif
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
@@ -31,7 +31,7 @@ std::string between(const std::string &src, const std::string &begin,
 // fillPendingLedgerOutcomes exists and is throttled via m_lastPendingFillMs +
 // kPendingFillIntervalMs (the §2.5 cadence — 30 s).
 TEST(ModelAutoSwitchOutcomeFillin, ThrottleBail) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     const std::string body = between(
         src, "void ClaudeStatusBarController::fillPendingLedgerOutcomes()",
         "} // anonymous"  // sentinel — match end of file or any sentinel block
@@ -47,7 +47,7 @@ TEST(ModelAutoSwitchOutcomeFillin, ThrottleBail) {
 
 // The pure helper is the entry point — no inline reimplementation.
 TEST(ModelAutoSwitchOutcomeFillin, CallsComputeOutcome) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     EXPECT_NE(src.find("ModelSwitchLedger::computeOutcome("), std::string::npos)
         << "fill-in must delegate to ModelSwitchLedger::computeOutcome";
     EXPECT_NE(src.find("ModelSwitchLedger::writeRecords("), std::string::npos)
@@ -56,7 +56,7 @@ TEST(ModelAutoSwitchOutcomeFillin, CallsComputeOutcome) {
 
 // Read-only when nothing changed — must check `fill.changed` before writing.
 TEST(ModelAutoSwitchOutcomeFillin, WriteOnlyWhenChanged) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     // The body should reference `fill.changed` and gate writeRecords on the
     // changed records — no unconditional writes per tick.
     // Method is the last definition in the file; slice from the function

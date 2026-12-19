@@ -75,7 +75,7 @@ TEST(UnarmedConfirm, NoRecentUserModelCommandNeverFires) {
 // tracked state and the tab's /model stamp, not constants.
 // ANTS-6890 — one call to the gate, in unarmedConfirmDue, which both use.
 TEST(UnarmedConfirm, CallersPassTheTrackedState) {
-    const std::string src = ants_test::slurpFile(ANTS_SRC_DIR "/claudestatuswidgets.cpp");
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     const std::string call = "ModelAutoSwitch::shouldAutoConfirmUnarmedSwitch(";
     ASSERT_EQ(ants_test::countOccurrences(src, call), 1u);
     const size_t at = src.find(call);
@@ -108,7 +108,7 @@ TEST(UnarmedConfirm, BurstArmsOnlyAfterATypedModelCommand) {
 // ANTS-4944 — the one place that starts a burst is guarded by that gate, fed
 // the focused tab's /model stamp.
 TEST(UnarmedConfirm, BurstStartIsGatedOnTheStamp) {
-    const std::string src = ants_test::slurpFile(ANTS_SRC_DIR "/claudestatuswidgets.cpp");
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     const std::string start = "pollUnarmedSwitchConfirm(0)";
     const size_t at = src.find(start);
     ASSERT_NE(at, std::string::npos);

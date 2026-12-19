@@ -249,7 +249,7 @@ TEST(ClaudeStatusBar, Ants5773WaitingLabel) {
               QStringLiteral("3 background tasks running: 1 shell, 2 agents"))
         << "a zero kind is omitted";
 
-    const std::string csw = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string csw = ants_test::slurpClaudeStatusWidgets();
     EXPECT_NE(csw.find("\"waiting (88 bg)\""), std::string::npos)
         << "pinSlots must list the waiting label";
     EXPECT_NE(csw.find("text = claudestate::backgroundLabel(r);"), std::string::npos);

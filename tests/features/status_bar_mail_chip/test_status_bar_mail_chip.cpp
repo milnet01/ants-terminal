@@ -19,8 +19,8 @@
 #include <memory>
 #include <string>
 
-#ifndef SRC_CLAUDESTATUSWIDGETS_CPP_PATH
-#error "SRC_CLAUDESTATUSWIDGETS_CPP_PATH required"
+#ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
+#error "ANTS_CLAUDESTATUSWIDGETS_SOURCES required"
 #endif
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES required"
@@ -116,7 +116,7 @@ TEST(StatusBarMailChip, Inv2CountsOnlyUnreadInbox) {
 
 // INV-3 to INV-5 — the chip's face, refresh points and cost guard.
 TEST(StatusBarMailChip, Inv3To5Wiring) {
-    const std::string cpp = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string cpp = ants_test::slurpClaudeStatusWidgets();
     const std::string body =
         ants_test::slurpFunctionBody(cpp, "ClaudeStatusBarController::refreshMailChip");
     ASSERT_FALSE(body.empty()) << "refreshMailChip body not found";

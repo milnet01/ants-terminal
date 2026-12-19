@@ -6,8 +6,8 @@
 #include "../../_support/srcgrep.h"
 #include <string>
 
-#ifndef SRC_CLAUDESTATUSWIDGETS_CPP_PATH
-#error "SRC_CLAUDESTATUSWIDGETS_CPP_PATH compile definition required"
+#ifndef ANTS_CLAUDESTATUSWIDGETS_SOURCES
+#error "ANTS_CLAUDESTATUSWIDGETS_SOURCES compile definition required"
 #endif
 #ifndef ANTS_MAINWINDOW_SOURCES
 #error "ANTS_MAINWINDOW_SOURCES compile definition required"
@@ -36,7 +36,7 @@ std::string between(const std::string &src, const std::string &begin,
 // INV-14 (a) — refreshAutoModelSwitch reads claudeAutoModel() and
 // returns immediately when switch_enabled is false (default-off).
 TEST(ModelAutoSwitchActuator, Inv14BailsWhenDisabled) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     const std::string body = between(
         src, "void ClaudeStatusBarController::refreshAutoModelSwitch()",
         "qint64 ClaudeStatusBarController::kMaxDwellSentinel");
@@ -60,7 +60,7 @@ TEST(ModelAutoSwitchActuator, Inv14BailsWhenDisabled) {
 // INV-14 (b) — refreshModelChip suppresses the Shape A chip when the
 // autonomous switcher is enabled.
 TEST(ModelAutoSwitchActuator, Inv14ChipSuppressedWhenEnabled) {
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     const std::string body = between(
         src, "void ClaudeStatusBarController::refreshModelChip()",
         "void ClaudeStatusBarController::refreshAutoModelSwitch");
@@ -94,7 +94,7 @@ TEST(ModelAutoSwitchActuator, SuggestionChipHasOwnOffSwitch) {
     EXPECT_NE(getter.find("toBool(true)"), std::string::npos)
         << "the chip must stay on by default";
 
-    const std::string src = ants_test::slurpFile(SRC_CLAUDESTATUSWIDGETS_CPP_PATH);
+    const std::string src = ants_test::slurpClaudeStatusWidgets();
     const std::string body = between(
         src, "void ClaudeStatusBarController::refreshModelChip()",
         "void ClaudeStatusBarController::refreshAutoModelSwitch");
