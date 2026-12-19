@@ -381,6 +381,35 @@ TEST(McpVerbOffthreadGuard, Main) {
                "INV-21/roadmap_log-holds");
     }
 
+    // INV-25 (ANTS-7425) — the terminal's root provider reads MainWindow only
+    // inside ants::onGuiThread. rootprovider.h requires a provider callable
+    // from any thread, and the off-thread verbs that resolve caller_cwd
+    // through it, caller_cwd_info among them, rely on that.
+    {
+        const size_t at = mw.find("class MainWindowRootProvider final");
+        const size_t end = at == std::string::npos ? at : mw.find("\n};\n", at);
+        expect(end != std::string::npos, "INV-25/MainWindowRootProvider-found");
+        if (end != std::string::npos) {
+            const std::string cls = mw.substr(at, end - at);
+            std::vector<std::pair<size_t, size_t>> marshalled;
+            for (size_t g = cls.find("onGuiThread("); g != std::string::npos;
+                 g = cls.find("onGuiThread(", g + 1)) {
+                const size_t o = cls.find('(', g);
+                marshalled.emplace_back(o, callEnd(cls, o));
+            }
+            size_t reads = 0;
+            for (const auto &m : ants_test::srcMatches(cls, R"RX(\b(?:m_)?w->\w+)RX")) {
+                bool wrapped = false;
+                for (const auto &sp : marshalled)
+                    if (m.pos > sp.first && m.pos < sp.second) { wrapped = true; break; }
+                expect(wrapped, "INV-25/root-provider-read-must-be-marshalled",
+                       m.groups[0].c_str());
+                ++reads;
+            }
+            expect(reads > 0, "INV-25/root-provider-reads-found");
+        }
+    }
+
     // Matches the arrow, not a list of accessor names, so a NEW MainWindow
     // accessor cannot be added without this test noticing.
     for (const std::string &path : rcSourcePaths()) {

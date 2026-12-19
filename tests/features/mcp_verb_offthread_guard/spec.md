@@ -86,6 +86,11 @@ for a queued connection passes against code that still joins.
   `RemoteControl` member but `m_roots` and two test-only overrides. Red
   when `cmdReadRegion` read a roadmap cache member. It does not see the
   helpers a body calls.
+- **INV-25** *(ANTS-7425)* — `MainWindowRootProvider` reads `MainWindow`
+  only inside `ants::onGuiThread`. `rootprovider.h` requires a provider
+  that any thread can call, and the off-thread verbs that resolve
+  `caller_cwd` through it rely on that, `caller_cwd_info` among them. Red
+  when one read in `fallbackTab` was unwrapped.
 
 ## Out of scope
 

@@ -1,9 +1,12 @@
 // ANTS-4932 § 2.3 — the project-scoped MCP verb registrations, moved here
 // from MainWindow::setupClaudeMcpProviders(). See mcptoolregistry.h.
 //
-// Every handler here reads no tab or terminal state. One that needs to has
-// to be registered by the terminal instead and named in
-// terminalScopedVerbNames() — INV-2 and INV-4 check both halves.
+// Every handler here reads tab state only through host.roots, whose
+// providers marshal their own reads and may be called from any thread
+// (rootprovider.h); caller_cwd_info reports the tab it resolves that way.
+// A handler that needs any other tab or terminal state has to be registered
+// by the terminal instead and named in terminalScopedVerbNames() — INV-2
+// and INV-4 check both halves.
 
 #include "mcptoolregistry.h"
 
@@ -905,8 +908,10 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
     // ANTS-1352 — indie_review_dispatch. Inline in-flight gate via
     // verbInFlight* (same pattern as audit_run); caller_cwd Required
     // per callerCwdContractFor; rate-limit tier Expensive.
-    // ANTS-4682 — STAYS, deliberately (ANTS-2132 § 5), same shape as
-    // audit_run: GUI-owned job registry, own worker, still freezes.
+    // ANTS-4682 — STAYS on the GUI thread, deliberately (ANTS-2132 § 5).
+    // Unlike audit_run it is a plain handler, not a deferred one, and has no
+    // async job mode: it joins its worker with wait(), so the window freezes
+    // for the whole review (ANTS-3515).
     sink.registerToolProvider("indie_review_dispatch",
         ClaudeIntegration::CallerCwdContract::Required,
         [=](const QJsonObject &args) -> QString {
