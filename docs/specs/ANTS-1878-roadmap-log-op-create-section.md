@@ -131,11 +131,12 @@ quotes, no list-item magic). Leading/trailing whitespace per
 paragraph is trimmed.
 
 **Stray-heading guard.** The handler refuses (`bad_intro`) when ANY
-line of the wrapped `intro_body` is an ATX heading
-(`MarkdownScan::atxHeading`, ANTS-7190) — a stray heading marker would silently add a section
-to the index. A line that starts with `#` followed immediately by a
-non-whitespace character (e.g. `#1234 was tracked`) is NOT a heading
-and is allowed.
+line of the wrapped `intro_body` is a heading the next import reads as a
+section or the title: `# `, `## ` or `### ` at column 0, outside a fence
+or comment (ANTS-7429; `set_intro` and `amend_element` apply the same
+rule). Such a line would silently add a section to the index. `####` and
+deeper are intro text, and `#1234 was tracked` is no heading; both are
+allowed.
 
 ### 2.3a Derived placement for a release (ANTS-5315)
 
@@ -194,9 +195,8 @@ heading spliced into it.
   A refusal for the first three carries `missing[]`, every absent field,
   the anchors included where § 2.3a can derive none (ANTS-7858).
 - `bad_level` — `level` is not 2 or 3.
-- `bad_intro` — any wrapped line of `intro_body` matches the
-  Markdown heading (`MarkdownScan::atxHeading`). A line that starts `#` followed immediately by a
-  non-whitespace character (e.g. `#1234`) is allowed.
+- `bad_intro` — a wrapped line of `intro_body` is a heading the next
+  import reads as a section or the title (§ 2.3's stray-heading guard).
 - `no_roadmap` — `caller_cwd` doesn't canonicalise, or no ROADMAP.md
   under the resolved root.
 - `bad_section` — `after_section` or `before_section` slug not found.
@@ -287,12 +287,12 @@ bullet allocation).
   and the file is untouched. (A tiny non-parseable file under the
   threshold is allowed through — this matches the single-bullet
   path's behaviour and isn't a separate test case.)
-- **INV-10** — Any wrapped line of `intro_body` that is an ATX heading
-  (`MarkdownScan::atxHeading`) → `bad_intro`. A line starting `#` immediately
-  followed by a non-whitespace character (e.g. `#1234`) is NOT a
-  heading and is allowed. *Test:* feature test feeds a positive
-  case (`## stray heading`) and a negative case (`#1234 ticket
-  ref`); positive refuses, negative accepts.
+- **INV-10** — Any wrapped line of `intro_body` the next import reads
+  as a section or the title (`# `, `## ` or `### ` at column 0, outside
+  a fence or comment) → `bad_intro`. `####` and deeper, a bare `#` and
+  `#1234` are not, and are allowed. *Test:* feature test feeds a positive
+  case (`## stray heading`) and negative cases (`#1234 ticket ref`,
+  `#### Phase 1`, `#`); positive refuses, negatives accept.
 - **INV-11 (ANTS-5315)** — With no `after_section`, a level-2 version
   title is placed by § 2.3a. Against `## 0.9.0` alone, `0.10.0` lands
   after it; against `## 0.9.0` and `## 0.11.0`, `0.10.0` lands between

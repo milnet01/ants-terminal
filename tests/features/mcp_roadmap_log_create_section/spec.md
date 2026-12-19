@@ -31,9 +31,9 @@ Part of **ANTS-1878**. Full design + invariants live in
   whose `QSaveFile::commit()` is the only write path.
 - **INV-9** `unrecognised_format` gate (parseBullets empty AND
   bytes > `kRoadmapMinParseableSize`).
-- **INV-10** `bad_intro` on an ATX heading (`MarkdownScan::atxHeading`) —
-  positive (`## stray`, and a bare `#` since ANTS-7190) + negative
-  (`#1234 ref`) cases.
+- **INV-10** `bad_intro` on a line the next import reads as a section or
+  title (ANTS-7429) — positive (`## stray`) + negative (`#1234 ref`,
+  `#### Phase 1`, bare `#`) cases.
 
 - **INV-11** (ANTS-5315) derived release placement per
   `docs/specs/ANTS-1878-roadmap-log-op-create-section.md` § 2.3a — `Ants5315*` cases: placed after the

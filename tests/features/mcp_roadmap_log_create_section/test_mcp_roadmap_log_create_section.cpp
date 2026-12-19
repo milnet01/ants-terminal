@@ -286,17 +286,20 @@ TEST(McpRoadmapLogCreateSection, Inv10BadIntroPositive) {
     EXPECT_EQ(out["code"].toString(), QStringLiteral("bad_intro"));
 }
 
-// ANTS-7190 — the guard is MarkdownScan::atxHeading, so a bare '#' line is
-// a heading too.
-TEST(McpRoadmapLogCreateSection, Ants7190BareHashIntroLineRefuses) {
-    QTemporaryDir dir;
-    writeRoadmap(dir.path(), minimalRoadmap());
-    RemoteControl rc(nullptr);
-    auto req = baseReq(dir.path());
-    req["intro_body"] = QStringLiteral("#");
-    const QJsonObject out = rc.cmdRoadmapLogCreateSectionForTest(req).object();
-    EXPECT_EQ(out["code"].toString(), QStringLiteral("bad_intro"))
-        << QJsonDocument(out).toJson().toStdString();
+// ANTS-7429 — the guard refuses what the next import reads as a section or
+// title, the rule set_intro applies: a `####` line is intro text
+// (ANTS-5373), and so is a bare '#', which opens no section.
+TEST(McpRoadmapLogCreateSection, Ants7429IntroHeadingRuleIsTheImports) {
+    for (const QString &intro : {QStringLiteral("#### Phase 1"), QStringLiteral("#")}) {
+        QTemporaryDir dir;
+        writeRoadmap(dir.path(), minimalRoadmap());
+        RemoteControl rc(nullptr);
+        auto req = baseReq(dir.path());
+        req["intro_body"] = intro;
+        const QJsonObject out = rc.cmdRoadmapLogCreateSectionForTest(req).object();
+        EXPECT_TRUE(out["ok"].toBool())
+            << intro.toStdString() << ": " << QJsonDocument(out).toJson().toStdString();
+    }
 }
 
 // INV-10 — bad_intro negative case (#1234 is NOT a heading).

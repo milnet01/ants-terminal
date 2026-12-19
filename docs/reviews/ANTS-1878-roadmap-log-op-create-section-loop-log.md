@@ -198,3 +198,7 @@ Not a review; no reviewer was dispatched. INV-12 adds `before_section`, which §
 ### impl (2026-12-14, ANTS-7851, ANTS-7858)
 
 Not a review; no reviewer was dispatched. INV-2 and § 2.5 now accept `headline` for `title` and name every absent field in `missing[]`; demoreel and Hearth asked.
+
+### impl (2026-12-19, ANTS-7429)
+
+Not a review; no reviewer was dispatched. § 2.3, § 2.5 and INV-10 now refuse what the next import reads as a section or the title, the rule `set_intro` and `amend_element` apply; `####` and a bare `#` are allowed.

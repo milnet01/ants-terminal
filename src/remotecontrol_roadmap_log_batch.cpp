@@ -7,6 +7,7 @@
 // two-anchor scrape window depends on. Inserted at its slice position in
 // ANTS_RC_SOURCES_REL, immediately after TU 5, and never appended.
 #include "roadmapparse.h"
+#include "roadmapindex.h"   // ANTS-7429 — the import's heading rule
 #include "markdownscan.h"
 #include "remotecontrol.h"
 #include "remotecontrol_internal.h"
@@ -62,6 +63,21 @@ QJsonDocument rlNothingResolved(const QString &opName, bool annotateMode,
     out["flipped_count"] = 0;
     rcSetAllRefusedSkipped(out, skipped);
     return QJsonDocument(out);
+}
+
+// ANTS-7429 (F288) — per line, the level (1 to 3) of a heading the next import
+// reads as a section or the title, else 0. The import's own rule: column 0,
+// RoadmapIndex::headingLevel, skipping a fenced or commented line
+// (quotedLineMask, as SectionWalk does). `####` and deeper are intro text
+// (ANTS-5373). create_section, set_intro and amend_element all refuse by it.
+QVector<int> rlImportHeadingLevels(const QStringList &lines) {
+    const QVector<bool> quoted = RoadmapIndex::quotedLineMask(lines);
+    QVector<int> levels(lines.size(), 0);
+    for (int i = 0; i < lines.size(); ++i) {
+        const int level = quoted.value(i) ? 0 : RoadmapIndex::headingLevel(lines.at(i));
+        if (level >= 1 && level <= 3) levels[i] = level;
+    }
+    return levels;
 }
 
 }  // namespace
@@ -1471,9 +1487,12 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
         while (!wrapped.isEmpty() && wrapped.last().isEmpty())
             wrapped.removeLast();
 
-        // INV-10 — stray-heading guard (MarkdownScan::atxHeading, ANTS-7190).
-        for (const QString &ln : wrapped) {
-            if (MarkdownScan::atxHeading(ln).level > 0) {
+        // INV-10 — stray-heading guard: what the next import reads as a
+        // section (rlImportHeadingLevels).
+        const QVector<int> headingLevels = rlImportHeadingLevels(wrapped);
+        for (int i = 0; i < wrapped.size(); ++i) {
+            const QString &ln = wrapped.at(i);
+            if (headingLevels.at(i) > 0) {
                 QJsonObject env;
                 env["ok"]    = false;
                 env["code"]  = QStringLiteral("bad_intro");
@@ -3901,20 +3920,15 @@ QJsonDocument RemoteControl::cmdRoadmapLogSetIntro(const QJsonObject &req,
         while (!lines.isEmpty() && lines.first().isEmpty()) lines.removeFirst();
         while (!lines.isEmpty() && lines.last().isEmpty()) lines.removeLast();
 
-        // `#` to `###` only: the import makes `##` and `###` sections, and a
-        // `#` is the title. Deeper headings stay intro text (ANTS-5373).
-        // Column 0, as the importer reads them, not MarkdownScan::atxHeading.
-        static const QRegularExpression kHeading(QStringLiteral("^#{1,3}\\s"));
-        static const QRegularExpression kTitle(QStringLiteral("^#\\s"));
-        // ANTS-5493 — a `#` line inside a fenced code block is code: the
-        // import is fence-aware and does not read it as a heading.
-        const QVector<bool> fenced = MarkdownScan::fenceMask(lines);
+        // The import makes `##` and `###` sections, and a `#` is the title
+        // (rlImportHeadingLevels; ANTS-5493: not inside a fence).
+        const QVector<int> headingLevels = rlImportHeadingLevels(lines);
         int titles = 0;
         for (int i = 0; i < lines.size(); ++i) {
             const QString &ln = lines.at(i);
-            if (fenced.value(i) || !kHeading.match(ln).hasMatch())
+            if (headingLevels.at(i) == 0)
                 continue;
-            if (oneTitle && kTitle.match(ln).hasMatch() && ++titles == 1)
+            if (oneTitle && headingLevels.at(i) == 1 && ++titles == 1)
                 continue;
             return rlErr(QStringLiteral("bad_intro"),
                 QStringLiteral("roadmap_log: line \"%1\" is a Markdown heading, "
@@ -4698,14 +4712,12 @@ QJsonDocument RemoteControl::cmdRoadmapLogElement(const QJsonObject &req) {
     if (op == QStringLiteral("amend_element")) {
         newText = req.value(QStringLiteral("new_text")).toString();
         newText.remove(QChar('\r'));
-        // A `#` to `###` line outside a fence is a heading the next import
-        // reads as a new section, exactly as set_intro refuses it (column 0,
-        // as the importer reads them).
-        static const QRegularExpression kHeading(QStringLiteral("^#{1,3}\\s"));
+        // A line the next import reads as a section is refused, as set_intro
+        // refuses it (rlImportHeadingLevels).
         const QStringList lines = newText.split(QChar('\n'));
-        const QVector<bool> fenced = MarkdownScan::fenceMask(lines);
+        const QVector<int> headingLevels = rlImportHeadingLevels(lines);
         for (int i = 0; i < lines.size(); ++i)
-            if (!fenced.value(i) && kHeading.match(lines.at(i)).hasMatch())
+            if (headingLevels.at(i) > 0)
                 return rlErr(QStringLiteral("bad_element_text"),
                     QStringLiteral("roadmap_log: line \"%1\" is a Markdown heading, "
                                    "which the next import reads as a new section")
