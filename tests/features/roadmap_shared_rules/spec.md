@@ -48,6 +48,21 @@ generated notice under it (at the top of a pass-headings file), then on the
 live file the id mark under the notice. An archive and a pass-headings file
 carry no id mark. ANTS-7418.
 
+**INV-9 — the dialog's status glyphs come from the parser.** `roadmapdialog.cpp`
+reads every status glyph from `RoadmapParse::kEmoji*`; no string or pattern
+in it spells one. ANTS-7420.
+
+**INV-10 — one block end for the blame walk.** `lastTouchFromBlame` finds
+where a 🚧 bullet's block ends with `RoadmapIndex::bulletBlockEnd`, so the
+"Updated" date covers the same lines the parser reads as the item. Its
+behaviour stays covered by `tests/features/roadmap_last_touch_blame_worker`.
+ANTS-7420.
+
+**INV-11 — one tab table.** `kTabs` lists the dialog's tabs in order, each
+with its preset. Adding the tabs, the tab click and `applyPreset`'s tab sync
+all read it, and a compile-time check holds each preset there exactly once.
+ANTS-7420.
+
 ## Rationale
 
 A roadmap rule written in several places lets a fix reach one copy and miss
@@ -62,3 +77,4 @@ behaviour.
 ## Regression history
 
 - **ANTS-7417:** each copy folded into one. Locked by this spec.
+- **ANTS-7420:** the roadmap dialog's copies folded (INV-9 to INV-11).

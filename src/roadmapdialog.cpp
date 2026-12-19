@@ -115,6 +115,40 @@ int statusRowOf(const QString &glyph) {
     return -1;
 }
 
+// The dialog's tabs, left to right: tab i shows kTabs[i].preset. Adding the
+// tabs, the tab click and applyPreset's tab sync all read this table.
+struct TabRow {
+    RoadmapDialog::Preset preset;
+    const char *label;   // QT_TR_NOOP; RoadmapDialog's tr() resolves it
+};
+constexpr TabRow kTabs[] = {
+    {RoadmapDialog::Preset::Full,      QT_TR_NOOP("Full roadmap")},
+    {RoadmapDialog::Preset::History,   QT_TR_NOOP("History")},
+    {RoadmapDialog::Preset::Current,   QT_TR_NOOP("Current")},
+    {RoadmapDialog::Preset::Next,      QT_TR_NOOP("Next")},
+    {RoadmapDialog::Preset::FarFuture, QT_TR_NOOP("Far Future")},
+    {RoadmapDialog::Preset::Custom,    QT_TR_NOOP("Custom")},
+};
+// Custom is the highest preset by convention (restoreViewState relies on it
+// too), so a preset added before it and missing here fails the size check;
+// one listed twice fails the second.
+static_assert(std::size(kTabs) == size_t(RoadmapDialog::Preset::Custom) + 1,
+              "one tab per preset");
+static_assert([] {
+    for (int p = 0; p < int(std::size(kTabs)); ++p) {
+        int seen = 0;
+        for (const TabRow &tab : kTabs) seen += int(tab.preset) == p;
+        if (seen != 1) return false;
+    }
+    return true;
+}(), "kTabs holds each preset once");
+
+int tabIndexOf(RoadmapDialog::Preset p) {
+    for (size_t i = 0; i < std::size(kTabs); ++i)
+        if (kTabs[i].preset == p) return int(i);
+    return -1;   // unreachable: the static_asserts above hold every preset
+}
+
 // ANTS-1236 — file-scope cheatsheet data table. Single source of truth
 // for the Roadmap dialog's keyboard surface; the cheatsheet sub-dialog
 // reads through `roadmapShortcutRows()` (defined below) and the
@@ -1500,7 +1534,7 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         // the heading rows; the date-kind column stays empty on a card.
         html += QStringLiteral("<td class=\"rm-col-datekind%1\"></td>"
                                "<td class=\"rm-col-date%1\">").arg(curCell);
-        if (rec.status == QStringLiteral("✅")) {
+        if (rec.status == QString::fromUtf8(kEmojiDone)) {
             const QString date = opts.shippedDates.value(rec.id);
             if (!date.isEmpty()) {
                 // ANTS-2119 (roadmapdialog L-2) — escape for consistency
@@ -1509,7 +1543,7 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
                 html += QStringLiteral(
                     "<span class=\"rm-date\">%1</span>").arg(htmlEscape(date));
             }
-        } else if (rec.status == QStringLiteral("🚧")) {
+        } else if (rec.status == QString::fromUtf8(kEmojiInProgress)) {
             // ANTS-1237 — "Updated Nd ago" on 🚧 cards; only when git
             // last-touch data is present (graceful on non-git checkouts).
             const auto it = opts.lastTouchDates.constFind(rec.id);
@@ -1920,46 +1954,24 @@ RoadmapDialog::lastTouchFromBlame(const QByteArray &blameOut) {
     lineAuthorTime.removeFirst();
 
     // Walk the text, identify each `- 🚧 [ANTS-NNNN]` or `* 🚧` bullet (ANTS-7268),
-    // take MAX over its block (the bullet line + every 2-space-indented
-    // continuation line until next-bullet or EOF). A blank line ends the
-    // block only when the next non-blank line is not indented — the body
-    // rule of RoadmapParse::collectBulletBody (ANTS-5607). See spec § 3.b.2.
+    // and take MAX over its non-blank lines up to RoadmapIndex::bulletBlockEnd,
+    // the parser's own body rule (ANTS-5607). See spec § 3.b.2.
     // ANTS-1660 — match any project-ID prefix, not just ANTS-.
     static const QRegularExpression rxInProgress(
-        QStringLiteral("^[-*] 🚧 \\[(") + RoadmapParse::idTokenPattern() +
-        QStringLiteral(")\\]"));
-    for (int i = 0; i < mdLines.size(); ++i) {
-        const QString line = QString::fromUtf8(mdLines.at(i));
-        const auto m = rxInProgress.match(line);
+        QStringLiteral("^[-*] ") + QString::fromUtf8(kEmojiInProgress) +
+        QStringLiteral(" \\[(") + RoadmapParse::idTokenPattern() + QStringLiteral(")\\]"));
+    QStringList text;
+    text.reserve(mdLines.size());
+    for (const QByteArray &line : mdLines) text << QString::fromUtf8(line);
+    for (int i = 0; i < text.size(); ++i) {
+        const auto m = rxInProgress.match(text.at(i));
         if (!m.hasMatch()) continue;
-        const QString id = m.captured(1);
         qint64 maxTime = 0;
-        int j = i;
-        while (j < mdLines.size()) {
-            const QString cont = QString::fromUtf8(mdLines.at(j));
-            if (j > i) {
-                if (cont.trimmed().isEmpty()) {
-                    int peek = j + 1;
-                    while (peek < mdLines.size()
-                           && mdLines.at(peek).trimmed().isEmpty())
-                        ++peek;
-                    if (peek >= mdLines.size()
-                        || !mdLines.at(peek).startsWith("  "))
-                        break;
-                    j = peek;
-                    continue;
-                }
-                if (cont.startsWith(QStringLiteral("- "))
-                    || cont.startsWith(QStringLiteral("* "))) break;
-                if (!cont.startsWith(QStringLiteral("  "))) break;
-            }
-            if (j < lineAuthorTime.size()) {
-                const qint64 t = lineAuthorTime.at(j);
-                if (t > maxTime) maxTime = t;
-            }
-            ++j;
-        }
-        if (maxTime > 0) out.insert(id, maxTime);
+        const int end = RoadmapIndex::bulletBlockEnd(text, i);
+        for (int j = i; j < end; ++j)
+            if (!text.at(j).trimmed().isEmpty() && lineAuthorTime.at(j) > maxTime)
+                maxTime = lineAuthorTime.at(j);
+        if (maxTime > 0) out.insert(m.captured(1), maxTime);
     }
     return out;
 }
@@ -2047,12 +2059,7 @@ RoadmapDialog::RoadmapDialog(const QString &roadmapPath,
     m_tabs->setObjectName(QStringLiteral("roadmap-tabs"));
     m_tabs->setExpanding(false);
     m_tabs->setDrawBase(false);
-    m_tabs->addTab(tr("Full roadmap"));     // 0 → Preset::Full
-    m_tabs->addTab(tr("History"));          // 1 → Preset::History
-    m_tabs->addTab(tr("Current"));          // 2 → Preset::Current
-    m_tabs->addTab(tr("Next"));             // 3 → Preset::Next
-    m_tabs->addTab(tr("Far Future"));       // 4 → Preset::FarFuture
-    m_tabs->addTab(tr("Custom"));           // 5 → Preset::Custom
+    for (const TabRow &tab : kTabs) m_tabs->addTab(tr(tab.label));
     root->addWidget(m_tabs);
 
     // Search box. Debounced 120 ms per spec — saves a re-render per
@@ -2535,22 +2542,8 @@ RoadmapDialog::RoadmapDialog(const QString &roadmapPath,
     connect(m_tabs, &QTabBar::currentChanged, this,
             [this](int index) {
                 if (m_suppressTabSignal) return;
-                static constexpr Preset order[] = {
-                    Preset::Full, Preset::History, Preset::Current,
-                    Preset::Next, Preset::FarFuture, Preset::Custom,
-                };
-                // ANTS-1123 indie-review LOW-2: catch any future
-                // Preset enum addition that would silently extend
-                // past the array — `static_cast<int>(Preset::Custom)`
-                // is the highest-numbered preset by convention; if a
-                // new value gets inserted before it, this trips and
-                // forces the author to update the array.
-                static_assert(sizeof(order) / sizeof(order[0]) ==
-                              static_cast<size_t>(Preset::Custom) + 1,
-                              "tab order[] must match Preset enum size");
-                if (index < 0 ||
-                    index >= int(sizeof(order) / sizeof(order[0]))) return;
-                applyPreset(order[index]);
+                if (index < 0 || index >= int(std::size(kTabs))) return;
+                applyPreset(kTabs[index].preset);
             });
 
     // Size restore (D3) is owned by DialogChrome::install's
@@ -3104,7 +3097,7 @@ void RoadmapDialog::applyPreset(Preset p) {
     // Sync the tab bar selection to the preset (silent — no
     // currentChanged loop).
     if (m_tabs) {
-        const int idx = static_cast<int>(p);
+        const int idx = tabIndexOf(p);
         if (m_tabs->currentIndex() != idx) {
             m_suppressTabSignal = true;
             m_tabs->setCurrentIndex(idx);

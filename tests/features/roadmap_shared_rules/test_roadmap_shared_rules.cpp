@@ -169,3 +169,36 @@ TEST(RoadmapSharedRules, OneHeadWindowScan) {
         << "a line past the window is not the head";
     EXPECT_EQ(RoadmapParse::headLineWith(QStringList(), QLatin1String("x")), -1);
 }
+
+// INV-9
+TEST(RoadmapSharedRules, DialogStatusGlyphsComeFromTheParser) {
+    const QString s = source("roadmapdialog.cpp");
+    ASSERT_FALSE(s.isEmpty());
+    for (const char *glyph : {"✅", "🚧", "📋", "💭", "🚫"}) {
+        const QString g = QString::fromUtf8(glyph);
+        EXPECT_FALSE(s.contains(QStringLiteral("QStringLiteral(\"") + g))
+            << glyph << " is typed into roadmapdialog.cpp code, not read from kEmoji*";
+        EXPECT_FALSE(s.contains(QStringLiteral("[-*] ") + g))
+            << glyph << " is typed into a roadmapdialog.cpp pattern, not read from kEmoji*";
+    }
+}
+
+// INV-10
+TEST(RoadmapSharedRules, DialogBlameWalkUsesTheBlockEnd) {
+    const QString s = source("roadmapdialog.cpp");
+    ASSERT_FALSE(s.isEmpty());
+    EXPECT_FALSE(s.contains(QStringLiteral("int peek")))
+        << "lastTouchFromBlame walks a bullet's block by hand, not with bulletBlockEnd";
+}
+
+// INV-11
+TEST(RoadmapSharedRules, OneTabTable) {
+    const QString s = source("roadmapdialog.cpp");
+    ASSERT_FALSE(s.isEmpty());
+    EXPECT_FALSE(s.contains(QStringLiteral("addTab(tr(\"")))
+        << "a tab is added by hand, not from kTabs";
+    EXPECT_FALSE(s.contains(QStringLiteral("Preset order[]")))
+        << "the tab click maps index to preset outside kTabs";
+    EXPECT_FALSE(s.contains(QStringLiteral("const int idx = static_cast<int>(p);")))
+        << "applyPreset maps preset to tab index outside kTabs";
+}
