@@ -633,6 +633,7 @@ string(REPLACE ";" "\\;" _ants_claudeintegration_joined "${_ants_claudeintegrati
 # through ANTS_CLAUDESTATUSWIDGETS_SOURCES.
 set(ANTS_CLAUDESTATUSWIDGETS_SOURCES_REL
     src/claudestatuswidgets.cpp
+    src/claudestatuswidgets_modelswitch.cpp
 )
 list(TRANSFORM ANTS_CLAUDESTATUSWIDGETS_SOURCES_REL PREPEND "${CMAKE_SOURCE_DIR}/"
      OUTPUT_VARIABLE _ants_claudestatuswidgets_abs)

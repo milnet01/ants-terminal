@@ -59,13 +59,12 @@ TEST(ModelAutoSwitchOutcomeFillin, WriteOnlyWhenChanged) {
     const std::string src = ants_test::slurpClaudeStatusWidgets();
     // The body should reference `fill.changed` and gate writeRecords on the
     // changed records — no unconditional writes per tick.
-    // Method is the last definition in the file; slice from the function
-    // header to EOF and assert against that scope.
-    const std::string marker =
-        "void ClaudeStatusBarController::fillPendingLedgerOutcomes()";
-    const auto bodyStart = src.find(marker);
-    ASSERT_NE(bodyStart, std::string::npos) << "method definition not found";
-    const std::string body = src.substr(bodyStart);
+    // The path overload does the work; the no-argument one only throttles
+    // and delegates to it.
+    const std::string body = ants_test::slurpFunctionBody(
+        src, "void ClaudeStatusBarController::fillPendingLedgerOutcomes(\n"
+             "    const QString &ledgerPath");
+    ASSERT_FALSE(body.empty()) << "path overload not found";
     EXPECT_TRUE(body.find(".changed") != std::string::npos)
         << "writeRecords must be gated on a changed flag — no unconditional "
            "per-tick writes";
