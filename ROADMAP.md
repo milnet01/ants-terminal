@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7986 -->
+<!-- ants-roadmap-id-high-water: ANTS=7987 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -109946,7 +109946,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7422] **Extract the tool call dispatcher repeated refusals, inline tool list and tool_info body in claudeintegration.cpp.**
+- ✅ [ANTS-7422] **Extract the tool call dispatcher repeated refusals, inline tool list and tool_info body in claudeintegration.cpp.**
   Review type: Debt.
   Area: MCP dispatcher (claudeintegration.cpp); problem type: duplicated
   logic and oversized code.
@@ -125454,6 +125454,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   **Layman:** A status-bar test sometimes fails when many tests run at once, which blocked a push.
   Kind: fix.
   Source: push gate, 2026-12-18.
+
+- 📋 [ANTS-7987] **Keep McpUnknownOpCode.Inv1 from reading another test process's feedback file under /tmp.**
+  Seen 2026-12-19 in ctest --preset=default (-j4): Inv1EveryMultiOpVerbAnswersBadMode failed because feedback_log answered bad_args, not bad_mode. Its caller_cwd was /tmp/test_claude-RXAnhV, and the refusal named /tmp/test_claude-LRmUMr/Fx_Ants_MCP_Feedback.md, a file another test process had made, as the corpus. It passed when re-run alone. Two test processes share /tmp, so feedback-path derivation in one sees the other's temp folder. ANTS-7666 F0343 is a leak inside one process; this is between processes.
+  How to prove: give the test a caller_cwd under a private parent folder (or a sandboxed claude.mcp_feedback_root) and show it stays bad_mode while a sibling test's Fx_Ants_MCP_Feedback.md exists under /tmp.
+  **Layman:** One test can fail when another test running at the same moment leaves a file where it looks. It needs its own folder.
+  Kind: fix.
+  Source: in-session-2026-12-19 (session 470 suite run).
 
 ### Batch 1 — display, roadmap edit, spec log and shell bugs (2026-12-09)
 
