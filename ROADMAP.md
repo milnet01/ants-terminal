@@ -109926,7 +109926,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7421] **Split roadmapdialog renderCardsHtml and constructor into named steps.**
+- ✅ [ANTS-7421] **Split roadmapdialog renderCardsHtml and constructor into named steps.**
   Review type: Debt.
   Area: roadmap dialog (src/roadmapdialog.cpp); problem type: oversized or
   tangled code.
@@ -109941,6 +109941,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
     search textChanged) — fix: group wiring per widget family
   How to prove: Existing roadmap dialog tests stay green; a scrape test
   that the function bodies are below a size.
+  F179, F180 split in 09b976473.
   **Layman:** Two huge functions in the roadmap window are hard to follow because related pieces sit hundreds of lines apart. Splitting them into named parts helps.
   Kind: refactor.
   Source: full-review-2026-12-03.
