@@ -166,7 +166,7 @@ TEST(spec_conformance_verb, VerbContractMinimums) {
     ASSERT_FALSE(block.empty());
     // The required list, up to its terminating `;`.
     const std::string required =
-        ants_test::regionBetween(block, "schema[\"required\"]", ";");
+        ants_test::regionBetween(block, "setInputSchema(specConf, schema,", ";");
     ASSERT_FALSE(required.empty());
     EXPECT_TRUE(has(required, "caller_cwd"));
     EXPECT_TRUE(has(required, "path"));

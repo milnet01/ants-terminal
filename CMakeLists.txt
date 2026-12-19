@@ -3719,6 +3719,8 @@ if(ANTS_TESTS)
                 tests/features/mcp_dependency_inventory/test_mcp_dependency_inventory.cpp
                 # ANTS-6399 — ci_report: the seams, and its handler through RemoteControl.
                 tests/features/mcp_ci_report/test_mcp_ci_report.cpp
+                # ANTS-7426 — the kind and category enums follow the writers' lists.
+                tests/features/mcp_schema_canonical_enums/test_mcp_schema_canonical_enums.cpp
                 # ANTS-5510 — version_check: the seam, and its handler through RemoteControl.
                 tests/features/mcp_version_check/test_mcp_version_check.cpp
                 # ANTS-1299 build_status MCP tool.

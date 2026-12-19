@@ -89,8 +89,11 @@ TEST(mcp_roadmap_log_verb, Inv1SchemaDeclared) {
            "INV-1: headline schema property present");
     expect(contains(region, "\"kind\""),
            "INV-1: kind schema property present");
-    expect(contains(region, "\"implement\"") &&
-           contains(region, "\"fix\""),
+    // ANTS-7426 — the kind enum is built from canonicalKinds(), so read it
+    // as tools/list sends it.
+    const QStringList kinds = roadmapLogEnum(QStringLiteral("kind"));
+    expect(kinds.contains(QStringLiteral("implement")) &&
+               kinds.contains(QStringLiteral("fix")),
            "INV-1: kind enum lists implement + fix values");
     // ANTS-4842 — the op enum and the descriptor prose are maintained
     // separately, and set_body was dispatched and documented for a release

@@ -329,29 +329,12 @@ void appendToolSchemasRoadmapLog(QJsonArray &tools) {
 
                     QJsonObject kindProp;
                     kindProp["type"] = "string";
-                    QJsonArray kindEnum;
-                    kindEnum.append("implement");
-                    kindEnum.append("fix");
-                    kindEnum.append("audit-fix");
-                    kindEnum.append("review-fix");
-                    kindEnum.append("doc");
-                    kindEnum.append("doc-fix");
-                    kindEnum.append("refactor");
-                    kindEnum.append("test");
-                    kindEnum.append("chore");
-                    kindEnum.append("release");
-                    kindEnum.append("perf");
-                    kindEnum.append("security");
-                    kindEnum.append("feature");
-                    kindEnum.append("enhancement");
-                    kindEnum.append("investigate");
-                    kindEnum.append("research");
-                    kindEnum.append("accessibility");
-                    kindEnum.append("optimize");
-                    kindEnum.append("package");
-                    kindEnum.append("marketing");
-                    kindEnum.append("ux");
-                    kindProp["enum"] = kindEnum;
+                    // ANTS-7426 — the set roadmap_log validates against,
+                    // sorted, since a set has no order.
+                    QStringList kinds(RoadmapParse::canonicalKinds().cbegin(),
+                                      RoadmapParse::canonicalKinds().cend());
+                    kinds.sort();
+                    kindProp["enum"] = QJsonArray::fromStringList(kinds);
                     kindProp["description"] = QStringLiteral(
                         "Work category (roadmap-format.md § 3.5.3). "
                         "Under op:\"append_batch\" the call-level value is "

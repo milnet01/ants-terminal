@@ -88,7 +88,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["compact"]    = makeCompactProp();     // ANTS-2091
                     props["encoding"]   = makeEncodingProp();    // ANTS-2090
                     schema["properties"] = props;
-                    ciTool["inputSchema"] = schema;
+                    setInputSchema(ciTool, schema, {});
                 }
                 tools.append(ciTool);
 
@@ -151,7 +151,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["encoding"]   = makeEncodingProp();    // ANTS-2090
                     props["compact"]    = makeCompactProp();     // ANTS-4657
                     schema["properties"] = props;
-                    diTool["inputSchema"] = schema;
+                    setInputSchema(diTool, schema, {});
                 }
                 tools.append(diTool);
 
@@ -309,7 +309,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     // asked.
                     props["compact"]    = makeCompactProp();    // ANTS-4858
                     schema["properties"] = props;
-                    docInt["inputSchema"] = schema;
+                    setInputSchema(docInt, schema, {});
                 }
                 tools.append(docInt);
 
@@ -376,7 +376,6 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                 {
                     QJsonObject schema;
                     schema["type"] = "object";
-                    schema["required"] = QJsonArray{QStringLiteral("caller_cwd")};
                     QJsonObject props;
                     QJsonObject dsPath; dsPath["type"] = "string";
                         dsPath["description"] = QStringLiteral(
@@ -437,7 +436,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                             "covers its call form. Left out of symbols[] and counts.");
                     props["external"] = dsExternal;
                     schema["properties"] = props;
-                    docSym["inputSchema"] = schema;
+                    setInputSchema(docSym, schema, {"caller_cwd"});
                 }
                 tools.append(docSym);
 
@@ -549,7 +548,6 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                 {
                     QJsonObject schema;
                     schema["type"] = "object";
-                    schema["required"] = QJsonArray{QStringLiteral("caller_cwd")};
                     QJsonObject props;
                     QJsonObject slPath; slPath["type"] = "string";
                         slPath["description"] = QStringLiteral(
@@ -595,7 +593,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["fields"]  = makeFieldsProp();   // ANTS-1720
                     props["compact"] = makeCompactProp();  // ANTS-2091
                     schema["properties"] = props;
-                    specLint["inputSchema"] = schema;
+                    setInputSchema(specLint, schema, {"caller_cwd"});
                 }
                 tools.append(specLint);
 
@@ -646,8 +644,6 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                 {
                     QJsonObject schema;
                     schema["type"] = "object";
-                    schema["required"] = QJsonArray{QStringLiteral("caller_cwd"),
-                                                    QStringLiteral("path")};
                     QJsonObject props;
                     QJsonObject scPath; scPath["type"] = "string";
                         scPath["description"] = QStringLiteral(
@@ -675,7 +671,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["max_cases"] = scMax;
                     props["etag_match"] = scEtag;
                     schema["properties"] = props;
-                    specConf["inputSchema"] = schema;
+                    setInputSchema(specConf, schema, {"caller_cwd", "path"});
                 }
                 tools.append(specConf);
 
@@ -725,7 +721,6 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                 {
                     QJsonObject schema;
                     schema["type"] = "object";
-                    schema["required"] = QJsonArray{QStringLiteral("caller_cwd")};
                     QJsonObject props;
                     QJsonObject ddPath; ddPath["type"] = "string";
                         ddPath["description"] = QStringLiteral(
@@ -762,7 +757,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["exclude_headings"] = ddHeadings;
                     props["etag_match"] = ddEtag;
                     schema["properties"] = props;
-                    docDedup["inputSchema"] = schema;
+                    setInputSchema(docDedup, schema, {"caller_cwd"});
                 }
                 tools.append(docDedup);
 
@@ -815,7 +810,6 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                 {
                     QJsonObject schema;
                     schema["type"] = "object";
-                    schema["required"] = QJsonArray{QStringLiteral("caller_cwd")};
                     QJsonObject props;
                     QJsonObject dlPath; dlPath["type"] = "string";
                         dlPath["description"] = QStringLiteral(
@@ -910,7 +904,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     // isEtagSupportedTool (INV-13) and offering the argument
                     // would advertise a short-circuit it never performs.
                     schema["properties"] = props;
-                    docLint["inputSchema"] = schema;
+                    setInputSchema(docLint, schema, {"caller_cwd"});
                 }
                 tools.append(docLint);
 
@@ -1012,8 +1006,6 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                 {
                     QJsonObject schema;
                     schema["type"] = "object";
-                    schema["required"] = QJsonArray{QStringLiteral("caller_cwd"),
-                                                    QStringLiteral("path")};
                     QJsonObject props;
                     QJsonObject dcPath; dcPath["type"] = "string";
                         dcPath["description"] = QStringLiteral(
@@ -1144,7 +1136,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["encoding"]        = makeEncodingProp();    // ANTS-2090
                     props["compact"]         = makeCompactProp();     // ANTS-7819
                     schema["properties"] = props;
-                    docCit["inputSchema"] = schema;
+                    setInputSchema(docCit, schema, {"caller_cwd", "path"});
                 }
                 tools.append(docCit);
 
@@ -1355,8 +1347,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["dry_run"]      = makeDryRunProp();    // ANTS-2227
                     props["caller_cwd"]   = makeCallerCwdReadProp();
                     schema["properties"]  = props;
-                    schema["required"]    = QJsonArray{QStringLiteral("op")};
-                    psTool["inputSchema"] = schema;
+                    setInputSchema(psTool, schema, {"op"});
                 }
                 tools.append(psTool);
 
@@ -1418,9 +1409,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["code"]       = codeProp;
                     props["caller_cwd"] = makeCallerCwdReadProp();
                     schema["properties"] = props;
-                    schema["required"]   = QJsonArray{QStringLiteral("code"),
-                                                      QStringLiteral("caller_cwd")};
-                    pqTool["inputSchema"] = schema;
+                    setInputSchema(pqTool, schema, {"code", "caller_cwd"});
                     tools.append(pqTool);
                 }
 #endif
@@ -2476,7 +2465,7 @@ void appendToolSchemasDocs(QJsonArray &tools) {
                     props["caller_cwd"]     = makeCallerCwdReadProp();
                     props["etag_match"]     = makeEtagMatchProp();   // ANTS-1499
                     schema["properties"]    = props;
-                    lasTool["inputSchema"] = schema;
+                    setInputSchema(lasTool, schema, {});
                 }
                 tools.append(lasTool);
 }

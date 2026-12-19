@@ -178,7 +178,7 @@ TEST(DocCitationsVerb, Inv19RegisteredAtSevenSites) {
 
     const QString region = descriptorRegion(ci, QStringLiteral("doc_citations"));
     // 2 — the inputSchema.
-    expect(region.contains(QStringLiteral("inputSchema")),
+    expect(region.contains(QStringLiteral("setInputSchema(docCit, schema,")),
            "INV-19 site 2: the descriptor authors an inputSchema");
     // 3 — the selection_hint, under hook 3's undocumented format contract.
     const QString hint = authoredString(region, QStringLiteral("selection_hint"));
@@ -234,7 +234,7 @@ TEST(DocCitationsVerb, Inv22DescriptorShape) {
            "INV-22: type is object");
     // Anchored on the assignment, not on the bare word: the description ends
     // "caller_cwd required." and would match first.
-    const int req = region.indexOf(QStringLiteral("schema[\"required\"]"));
+    const int req = region.indexOf(QStringLiteral("setInputSchema(docCit, schema,"));
     expect(req >= 0 && region.mid(req, 160).contains(QStringLiteral("caller_cwd"))
                && region.mid(req, 160).contains(QStringLiteral("path")),
            "INV-22: an explicit required[] naming caller_cwd and path");

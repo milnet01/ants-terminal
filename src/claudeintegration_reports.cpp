@@ -1,5 +1,6 @@
 // ANTS-1677 claudeintegration piece 8/9 — the report tool descriptors
 #include "claudeintegration_internal.h"
+#include "changeloglog.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -751,14 +752,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
 
                     QJsonObject clCategory;
                     clCategory["type"] = "string";
-                    QJsonArray clCatEnum;
-                    clCatEnum.append("Added");
-                    clCatEnum.append("Changed");
-                    clCatEnum.append("Deprecated");
-                    clCatEnum.append("Removed");
-                    clCatEnum.append("Fixed");
-                    clCatEnum.append("Security");
-                    clCategory["enum"] = clCatEnum;
+                    clCategory["enum"] = QJsonArray::fromStringList(
+                        ChangelogLog::canonicalCategories());
                     clCategory["description"] = QStringLiteral(
                         "Keep-a-Changelog category. Optional — derived "
                         "from `kind` (add) or the bullet's `Kind:` "
@@ -1051,14 +1046,8 @@ void appendToolSchemasReports(QJsonArray &tools) {
 
                     QJsonObject cqCategory;
                     cqCategory["type"] = "string";
-                    QJsonArray cqCatEnum;
-                    cqCatEnum.append("Added");
-                    cqCatEnum.append("Changed");
-                    cqCatEnum.append("Deprecated");
-                    cqCatEnum.append("Removed");
-                    cqCatEnum.append("Fixed");
-                    cqCatEnum.append("Security");
-                    cqCategory["enum"] = cqCatEnum;
+                    cqCategory["enum"] = QJsonArray::fromStringList(
+                        ChangelogLog::canonicalCategories());
                     cqCategory["description"] = QStringLiteral(
                         "Keep-a-Changelog category filter (case-sensitive). "
                         "Ignored in version_index mode. Unknown → bad_category.");
