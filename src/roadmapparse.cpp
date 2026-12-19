@@ -1626,11 +1626,14 @@ QString stripTrailingCaretAnchor(QString s) {
 // gives a parent and its sub-passes DISTINCT ids; without it `Pass 41.5` and
 // `Pass 41.5.B` both became `PASS-41-5`. A purely numeric third level
 // (`Pass 3.1.2`) stays in the tail.
+QString passDesignatorRegex(QLatin1String sep) {
+    return QStringLiteral("(\\d+)%1(\\d+)(?:%1([A-Za-z][A-Za-z0-9]*))?").arg(sep);
+}
+
 const QRegularExpression &passHeadingPattern() {
     static const QRegularExpression re(
-        QStringLiteral("^####\\s+Pass\\s+(\\d+)\\.(\\d+)"
-                       "(?:\\.([A-Za-z][A-Za-z0-9]*))?\\s*"
-                       "(?:\\(([^)]*)\\))?\\s*(.*?)\\s*$"));
+        QStringLiteral("^####\\s+Pass\\s+") + passDesignatorRegex(QLatin1String("\\."))
+        + QStringLiteral("\\s*(?:\\(([^)]*)\\))?\\s*(.*?)\\s*$"));
     return re;
 }
 

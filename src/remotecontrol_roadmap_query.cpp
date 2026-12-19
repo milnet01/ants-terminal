@@ -152,7 +152,7 @@ static PassAppendItem rcRenderPassBullet(const QJsonObject &b,
     if (!PassHeadingWrite::isValidPassDesignator(pass)) {
         it.code = QStringLiteral("bad_args");
         it.error = QStringLiteral("pass \"%1\" is malformed — expected "
-            "^\\d+\\.\\d+(?:\\.[A-Za-z][A-Za-z0-9]*)?$").arg(pass);
+            "^%2$").arg(pass, RoadmapParse::passDesignatorRegex(QLatin1String("\\.")));
         return it;
     }
     if (headline.trimmed().isEmpty()) {

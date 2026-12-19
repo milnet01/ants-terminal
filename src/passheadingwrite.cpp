@@ -131,14 +131,13 @@ QString passStatusEmoji(const QString &keyword) {
 }
 
 bool isValidPassDesignator(const QString &pass) {
-    static const QRegularExpression re(
-        QStringLiteral("^\\d+\\.\\d+(?:\\.[A-Za-z][A-Za-z0-9]*)?$"));
-    return re.match(pass).hasMatch();
+    return !passIdFromDesignator(pass).isEmpty();
 }
 
 QString passIdFromDesignator(const QString &pass) {
     static const QRegularExpression re(
-        QStringLiteral("^(\\d+)\\.(\\d+)(?:\\.([A-Za-z][A-Za-z0-9]*))?$"));
+        QStringLiteral("^") + RoadmapParse::passDesignatorRegex(QLatin1String("\\."))
+        + QLatin1Char('$'));
     const QRegularExpressionMatch m = re.match(pass);
     if (!m.hasMatch()) return QString();
     return RoadmapParse::passId(m.captured(1).toInt(), m.captured(2).toInt(),
@@ -151,7 +150,8 @@ QString designatorFromPassId(const QString &id) {
     // be emitted without one, and inventing a second place to keep it would be
     // a second thing to keep in step.
     static const QRegularExpression re(
-        QStringLiteral("^PASS-(\\d+)-(\\d+)(?:-([A-Za-z][A-Za-z0-9]*))?$"));
+        QStringLiteral("^PASS-") + RoadmapParse::passDesignatorRegex(QLatin1String("-"))
+        + QLatin1Char('$'));
     const QRegularExpressionMatch m = re.match(id);
     if (!m.hasMatch()) return QString();
     const QString sub = m.captured(3);

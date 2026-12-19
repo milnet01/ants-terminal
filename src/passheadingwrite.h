@@ -34,8 +34,8 @@ QString passStatusKeyword(const QString &roadmapStatus);
 // done→✅, deferred→💭, dropped→🚫. Empty for an unknown keyword.
 QString passStatusEmoji(const QString &keyword);
 
-// True iff `pass` matches the designator shape
-// ^\d+\.\d+(?:\.[A-Za-z][A-Za-z0-9]*)?$ (e.g. "43.5", "43.5.B").
+// True iff `pass` is a whole designator, RoadmapParse::passDesignatorRegex
+// (e.g. "43.5", "43.5.B").
 bool isValidPassDesignator(const QString &pass);
 
 // Synthesise the reader's id for a designator, exactly as the reader

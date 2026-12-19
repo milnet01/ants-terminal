@@ -581,6 +581,12 @@ bool releaseParseMemo();
 // exactly one record. The .cpp says why parseBullets() cannot do this job.
 std::optional<BulletRecord> parsePassHeadingBlock(const QStringList &lines);
 
+// ANTS-7417 (F149) — the one spelling of a pass designator,
+// `<major><sep><minor>[<sep><SUB>]` with SUB letter-led alphanumeric, as regex
+// text. Groups 1-3: major, minor, SUB. `sep` is regex text: `\.` in a
+// heading or designator, `-` in a PASS- id.
+QString passDesignatorRegex(QLatin1String sep);
+
 // The pass-headings grammar, shared by this reader and PassHeadingWrite so a
 // change lands in both.
 // `#### Pass <major>.<minor>[.<sub>] (meta) <tail>`: groups 1-5 in that order.

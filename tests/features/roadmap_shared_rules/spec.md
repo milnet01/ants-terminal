@@ -1,0 +1,25 @@
+# Feature: the roadmap code keeps one copy of each shared rule
+
+## Invariants
+
+**INV-1 — one pass-designator pattern.** `RoadmapParse::passDesignatorRegex()`
+spells the `<major>.<minor>[.<SUB>]` shape. The heading pattern, the designator
+check, `passIdFromDesignator`, `designatorFromPassId` and the malformed-pass
+refusal build from it. `roadmapparse.cpp`, `passheadingwrite.cpp` and
+`remotecontrol_roadmap_query.cpp` spell the SUB class `[A-Za-z][A-Za-z0-9]*`
+once between them.
+
+## Rationale
+
+A roadmap rule written in several places lets a fix reach one copy and miss
+the others.
+
+## Test surface
+
+`test_roadmap_shared_rules.cpp` reads the source files named above, located
+from the test's own path. The parse, render, write and link tests cover the
+behaviour.
+
+## Regression history
+
+- **ANTS-7417:** each copy folded into one. Locked by this spec.

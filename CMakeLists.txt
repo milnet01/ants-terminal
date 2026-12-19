@@ -4881,6 +4881,8 @@ if(ANTS_TESTS)
                 tests/features/content_verb_bounds/test_content_verb_bounds.cpp
                 # ANTS-7400 — roadmap_log keeps one copy of each shared rule.
                 tests/features/roadmap_log_shared_rules/test_roadmap_log_shared_rules.cpp
+                # ANTS-7417 — the roadmap code keeps one copy of each shared rule.
+                tests/features/roadmap_shared_rules/test_roadmap_shared_rules.cpp
                 # ANTS-4065 — the markdown→store import mapping. Behavioural
                 # across all three halves (parse, render, round trip) against a
                 # real store in a QTemporaryDir; the documents are inline
