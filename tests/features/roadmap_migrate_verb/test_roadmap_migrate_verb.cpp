@@ -2805,3 +2805,15 @@ TEST(RoadmapMigrateVerb, Ants7415PipelineAndBusyRefusalHaveOneOwner) {
     ASSERT_GT(to, from);
     EXPECT_FALSE(walk.mid(from, to - from).contains(QStringLiteral("body.append(")));
 }
+
+// ANTS-7429 (F296) — cmdRoadmapMigrate reads op, dry_run, project_name and
+// export_slug from the request once each; every branch uses those values.
+TEST(RoadmapMigrateVerb, Ants7429EachRequestFieldReadOnce) {
+    const QString handler = srcText("remotecontrol_roadmap_migrate.cpp");
+    ASSERT_FALSE(handler.isEmpty());
+    for (const char *field : {"op", "dry_run", "project_name", "export_slug"}) {
+        const QString read = QStringLiteral("req.value(QStringLiteral(\"%1\"))")
+                                 .arg(QLatin1String(field));
+        EXPECT_EQ(handler.count(read), 1) << field;
+    }
+}

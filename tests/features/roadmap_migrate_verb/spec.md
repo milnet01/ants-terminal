@@ -321,3 +321,9 @@ generated-file notice from its first commit. The reply carries
   discovery, the id-format read and the path check each appear once in
   `roadmapmigrateverb.cpp` (`discoverAndPlan()`); `roadmap_busy` is built
   only by `mcp::roadmapBusy()`; `walkSource()` writes no item body itself.
+
+## ANTS-7429 — the handler reads each request field once
+
+- **`Ants7429EachRequestFieldReadOnce`** — a source scrape:
+  `cmdRoadmapMigrate` reads `op`, `dry_run`, `project_name` and
+  `export_slug` from the request once each.

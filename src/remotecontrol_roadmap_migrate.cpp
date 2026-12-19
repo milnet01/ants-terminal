@@ -129,7 +129,10 @@ QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
         }
         ~ExclusiveHold() { if (held) RemoteControl::releaseRoadmapExclusive(root); }
     } hold;
+    // ANTS-7429 — the request fields every op shares, read once.
     const bool dryRun = req.value(QStringLiteral("dry_run")).toBool(false);
+    const QString nameArg = req.value(QStringLiteral("project_name")).toString();
+    const QString slugArg = req.value(QStringLiteral("export_slug")).toString();
 
     // ANTS-4617 — the inverse. Branches BEFORE the migrate request is built,
     // because deregister shares only `caller_cwd` with it: no project_name, no
@@ -137,10 +140,10 @@ QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
     // ANTS-4600 transient-root guard above, so a scratchpad under the temp dir
     // is refused by the same rule on both verbs rather than being registrable
     // one way and prunable the other.
-    if (req.value(QStringLiteral("op")).toString() == QLatin1String("deregister")) {
+    if (op == QLatin1String("deregister")) {
         RoadmapMigrateVerb::DeregisterRequest d;
         d.projectRoot = root;
-        d.exportSlug  = req.value(QStringLiteral("export_slug")).toString();
+        d.exportSlug  = slugArg;
         d.confirm     = req.value(QStringLiteral("confirm")).toBool(false);
         d.dryRun      = dryRun;
         d.holdRoot    = [&hold](const QString &rowRoot) { return hold.take(rowRoot); };
@@ -151,10 +154,10 @@ QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
     // ANTS-3857 — the moved tree's root is caller_cwd's; the hold is the OLD
     // root's, whose rows change. The new root has no row, so nothing on the
     // store path can be writing it.
-    if (req.value(QStringLiteral("op")).toString() == QLatin1String("reroot")) {
+    if (op == QLatin1String("reroot")) {
         RoadmapMigrateVerb::RerootRequest q;
         q.newRoot    = root;
-        q.exportSlug = req.value(QStringLiteral("export_slug")).toString();
+        q.exportSlug = slugArg;
         q.confirm    = req.value(QStringLiteral("confirm")).toBool(false);
         q.dryRun     = dryRun;
         q.holdRoot   = [&hold](const QString &rowRoot) { return hold.take(rowRoot); };
@@ -165,11 +168,11 @@ QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
 
     // ANTS-7886 — the project at caller_cwd's root takes a new slug and/or
     // name; export_slug and project_name carry the NEW values.
-    if (req.value(QStringLiteral("op")).toString() == QLatin1String("rename")) {
+    if (op == QLatin1String("rename")) {
         RoadmapMigrateVerb::RenameRequest q;
         q.root        = root;
-        q.exportSlug  = req.value(QStringLiteral("export_slug")).toString();
-        q.projectName = req.value(QStringLiteral("project_name")).toString();
+        q.exportSlug  = slugArg;
+        q.projectName = nameArg;
         q.dryRun      = dryRun;
         q.holdRoot    = [&hold](const QString &rowRoot) { return hold.take(rowRoot); };
         return QJsonDocument(
@@ -197,7 +200,7 @@ QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
     // registration, the id_prefix row and idempotency are the SAME code path a
     // migrated project takes. Nothing here duplicates run().
     bool initialised = false;
-    if (req.value(QStringLiteral("op")).toString() == QLatin1String("init")) {
+    if (op == QLatin1String("init")) {
         const QString existing = rcdetail::findRoadmapUnder(root);
         if (!existing.isEmpty()) {
             // Not an error the caller should paper over: op:"init" creates, and
@@ -214,14 +217,11 @@ QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
             return QJsonDocument(e);
         }
 
-        const QString name =
-            req.value(QStringLiteral("project_name")).toString().isEmpty()
-                ? leaf
-                : req.value(QStringLiteral("project_name")).toString();
+        const QString name = nameArg.isEmpty() ? leaf : nameArg;
         const QString target = root + QStringLiteral("/ROADMAP.md");
         const QString skeleton = RoadmapMigrateVerb::initSkeleton(name);
 
-        if (req.value(QStringLiteral("dry_run")).toBool(false)) {
+        if (dryRun) {
             QJsonObject o;
             o[QStringLiteral("ok")]      = true;
             o[QStringLiteral("dry_run")] = true;
@@ -250,8 +250,6 @@ QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
 
     RoadmapMigrateVerb::Request r;
     r.projectRoot = root;
-    const QString nameArg = req.value(QStringLiteral("project_name")).toString();
-    const QString slugArg = req.value(QStringLiteral("export_slug")).toString();
     r.projectName = nameArg.isEmpty() ? leaf : nameArg;
     r.exportSlug  = slugArg.isEmpty() ? RoadmapMigrateVerb::defaultExportSlug(leaf)
                                       : slugArg;
@@ -261,7 +259,7 @@ QJsonDocument RemoteControl::cmdRoadmapMigrate(const QJsonObject &req) {
     // QDateTime yields exactly the shape history.changed_at CHECKs
     // (…THH:MM:SSZ); Qt::ISODateWithMs would add milliseconds it rejects.
     r.changedAt   = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
-    r.dryRun      = req.value(QStringLiteral("dry_run")).toBool(false);
+    r.dryRun      = dryRun;
     // ANTS-4559 — forwarded VERBATIM. run() owns the [1, 2000] clamp, so a test
     // driving the seam directly is bounded identically; clamping here as well
     // would be a second answer. An absent or non-numeric value leaves the
