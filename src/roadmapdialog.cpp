@@ -1013,85 +1013,46 @@ RoadmapDialog::splitHeadingDate(const QString &heading) {
     return withLabel(out);
 }
 
-// ANTS-1154 v2 — card-style renderer, the dialog's only renderer
-// since ANTS-1263 deleted the v1 renderHtml.
-//
-// Implementation shape:
-//   1. Reorder sections if SortOrder::DescendingChronological.
-//   2. Pre-walk the source to build a per-section bullet list +
-//      visible-count summary under the current filter.
-//   3. Main walk emits headings (with count chips + collapse anchor)
-//      and, when a section is expanded, the bullets inside it as
-//      cards. Prose and section intros emit only on Preset::Full.
-//   4. Each card is one row of the kGridColumns-column table (ANTS-5604):
-//        state icon · kind chip spanning the count and label columns ·
-//        summary · date kind · date · #id + expand toggle;
-//        then, expanded only, a body-prose row.
-QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
-                                       unsigned filter,
-                                       const QStringList &currentWorkSignals,
-                                       const QString &themeName,
-                                       SortOrder sortOrder,
-                                       const QString &searchPredicate,
-                                       const QSet<QString> &kindFilter,
-                                       const CardRenderOptions &opts) {
-    // ANTS-7316 — the dialog passes what it derived once per read; a direct
-    // caller derives it here.
-    const SourcePrep ownPrep =
-        opts.prep ? SourcePrep{} : prepareSource(markdownText, sortOrder);
-    const SourcePrep &prep = opts.prep ? *opts.prep : ownPrep;
+namespace {
+
+// ANTS-1693 — one section's shown items, per status in kFilterRows' order.
+// operator+= lets RoadmapIndex::rollupCounts bubble a child section's tally
+// into its ancestors (the tree-walk the MCP section_index uses), so a parent
+// chip sums its descendants.
+struct SectionCounts {
+    std::array<int, kStatusRows> byStatus{};
+    int visible = 0;
+    SectionCounts &operator+=(const SectionCounts &o) {
+        for (size_t i = 0; i < kStatusRows; ++i) byStatus[i] += o.byStatus[i];
+        visible += o.visible;
+        return *this;
+    }
+};
+
+// Which bullets a render shows (the status boxes, the Current signal, the
+// Kind facets and the search box) and which it opens for the search.
+struct CardFilter {
+    unsigned filter;
+    const QSet<QString> &kinds;
     // ANTS-1660 — match `[<prefix>-NNNN]` for any prefix via the `-NNNN]`
     // suffix.
-    const QString idPattern = idShorthandPattern(searchPredicate);
-    const bool idSearch = !idPattern.isEmpty();
-    const QRegularExpression idMarker(idPattern);
-    const QString plainSearch =
-        idSearch ? QString() : searchPredicate.trimmed();
-    const bool plainSearchHasSpace = plainSearch.contains(QLatin1Char(' '));
+    QString idPattern;
+    QRegularExpression idMarker;
+    QString plainSearch;
+    bool plainSearchHasSpace;
 
-    const Theme &th = Themes::byName(themeName);
-    const QString currentColor =
-        ClaudeTabIndicator::color(ClaudeTabIndicator::Glyph::ToolUse).name();
-    const bool wantCurrent = (filter & ShowCurrent) != 0;
+    CardFilter(unsigned statusFilter, const QSet<QString> &kindFilter,
+               const QString &searchPredicate)
+        : filter(statusFilter), kinds(kindFilter),
+          idPattern(idShorthandPattern(searchPredicate)), idMarker(idPattern),
+          plainSearch(idPattern.isEmpty() ? searchPredicate.trimmed() : QString()),
+          plainSearchHasSpace(plainSearch.contains(QLatin1Char(' '))) {}
 
-    // Kind emoji map — mirrors the kKinds table in the file-scope
-    // anonymous namespace, but indexed by Kind value for O(1) lookup
-    // during card emission.
-    // ANTS-5088 — read from kKinds rather than a second list, which had
-    // already diverged from the enum.
-    auto kindGlyph = [](const QString &k) -> QString {
-        for (const KindEntry &e : kKinds)
-            if (k == QLatin1String(e.value))
-                return QString::fromUtf8(e.labelTxt).section(QLatin1Char(' '), 0, 0);
-        return QString();
-    };
+    bool idSearch() const { return !idPattern.isEmpty(); }
 
-    // Parse all bullets once so we can group by section and compute
-    // count chips per section header. parseBullets sets sectionSlug,
-    // status, kind, id, headline, layman, body for each record.
-    // ANTS-3793 — unless the dialog already resolved them through its owner
-    // wrapper (store or markdown) and put them in `opts`. This helper stays a
-    // pure markdown→HTML function for every caller that does not.
-    // ANTS-5213 — parsed in document order, as the dialog's own bullets
-    // are, so slugs do not depend on the sort.
-    const QVector<BulletRecord> allBullets =
-        opts.bullets ? *opts.bullets : parseBullets(markdownText);
-
-    // ANTS-7341 — the dialog's per-record matches when they fit these records;
-    // otherwise each record is matched here. Every record a render asks about
-    // is an element of allBullets.
-    const QVector<bool> *currentOf =
-        opts.current && opts.current->size() == allBullets.size() ? opts.current : nullptr;
-    std::optional<CurrentMatcher> matcher;
-    if (!currentOf) matcher.emplace(currentWorkSignals);
-    auto isCurrent = [&](const BulletRecord &rec) {
-        if (!currentOf) return (*matcher)(rec.body);
-        const qsizetype i = &rec - allBullets.constData();
-        Q_ASSERT(i >= 0 && i < allBullets.size());
-        return currentOf->at(i);
-    };
-
-    auto passesFilter = [&](const BulletRecord &rec) -> bool {
+    // `isCurrent` is asked only while the Current box is on.
+    template <typename IsCurrent>
+    bool passes(const RoadmapParse::BulletRecord &rec, IsCurrent &&isCurrent) const {
         // Status filter
         const int row = statusRowOf(rec.status);
         const bool statusOk = row >= 0 && (filter & kFilterRows[row].bit) != 0;
@@ -1103,17 +1064,18 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         // bullets slip through the Current preset, which excludes ShowDone.
         const RoadmapParse::LifecycleStatus *ls = RoadmapParse::statusByGlyph(rec.status);
         const bool closedAndOff = row >= 0 && !statusOk && ls && !ls->open;
+        const bool wantCurrent = (filter & RoadmapDialog::ShowCurrent) != 0;
         const bool isCur = wantCurrent && isCurrent(rec) && !closedAndOff;
         if (!statusOk && !isCur) return false;
 
         // Kind filter
-        if (!kindFilter.isEmpty()) {
-            if (rec.kind.isEmpty() || !kindFilter.contains(rec.kind))
+        if (!kinds.isEmpty()) {
+            if (rec.kind.isEmpty() || !kinds.contains(rec.kind))
                 return false;
         }
 
         // Search predicate
-        if (idSearch) {
+        if (idSearch()) {
             if (!rec.body.contains(idMarker)) return false;
         }
         if (!plainSearch.isEmpty()) {
@@ -1130,90 +1092,71 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
             if (!found) return false;
         }
         return true;
-    };
-
-    // Group bullets by sectionSlug + count per status.
-    QHash<QString, QVector<const BulletRecord *>> bySection;
-    struct SectionCounts {
-        std::array<int, kStatusRows> byStatus{};   // in kFilterRows' order
-        int visible = 0;
-        // ANTS-1693 — lets RoadmapIndex::rollupCounts bubble a child
-        // section's tally into its ancestors (same tree-walk the MCP
-        // section_index uses), so a parent chip sums its descendants.
-        SectionCounts &operator+=(const SectionCounts &o) {
-            for (size_t i = 0; i < kStatusRows; ++i) byStatus[i] += o.byStatus[i];
-            visible += o.visible;
-            return *this;
-        }
-    };
-    QHash<QString, SectionCounts> countsBySection;
-    for (const BulletRecord &rec : allBullets) {
-        const QString slug = rec.sectionSlug;
-        if (!passesFilter(rec)) continue;
-        bySection[slug].append(&rec);
-        SectionCounts &c = countsBySection[slug];
-        c.visible++;
-        if (const int row = statusRowOf(rec.status); row >= 0) c.byStatus[row]++;
     }
 
-    // ANTS-1693 — parent (level-2) chips previously showed only their
-    // *direct* bullets, so a parent count disagreed with the MCP
-    // `roadmap_query` section_index `active_count` for the same slug
-    // (which rolls descendants up via RoadmapIndex::rollupCounts). Feed
-    // the dialog's per-slug flat tallies through the identical tree-walk
-    // so parent chips sum self + descendants. Leaf (h3) sections have no
-    // descendants, so their chips are unchanged. Rollup runs on the
-    // *filtered* counts, matching the dialog's "chips reflect what's
-    // shown" model; in the default (unfiltered) view this reproduces the
-    // MCP's rollup exactly. ANTS-5572 — the INV-12 suppression predicate
-    // reads the rolled count too, so a parent with visible sub-sections
-    // is never hidden above them.
-    const QVector<RoadmapIndex::Section> &sectionIndex = prep.sectionIndex;
-    const QHash<QString, SectionCounts> rolledCounts =
-        RoadmapIndex::rollupCounts(sectionIndex, countsBySection);
-    // ANTS-6960 — each level-1 heading's per-status totals: the flat (not
-    // rolled-up) tallies, so each shown item counts once, under this tab's
-    // filters. ANTS-7301 — only the items under that heading, up to the
-    // next one. Its row is written before its sections are walked, so it
-    // holds a placeholder that the loop's end fills in.
-    QVector<SectionCounts> titleTotals;
-    const auto totalsPlaceholder = [](qsizetype i) {
-        return QStringLiteral("\x01rm-totals-%1\x01").arg(i);
-    };
+    // ANTS-1234 — auto-expand cards whose match lives in body-only
+    // (continuation prose) so the matched substring is visible
+    // without a manual expand click. Render-time only: never
+    // mutates m_expandedItems (INV-5/INV-8 in docs/specs/ANTS-1234-roadmapdialog-v2-focus-esc-clear.md).
+    // Guard: only fires when the predicate matches body but NOT
+    // any of id / headline / layman — those are already visible
+    // on the collapsed card so expansion would be redundant.
+    bool opensForSearch(const RoadmapParse::BulletRecord &rec) const {
+        const bool predicateOnlyInBody =
+            !plainSearch.isEmpty() &&
+            rec.body.contains(plainSearch, Qt::CaseInsensitive) &&
+            !rec.id.contains(plainSearch, Qt::CaseInsensitive) &&
+            !rec.headline.contains(plainSearch, Qt::CaseInsensitive) &&
+            !rec.layman.contains(plainSearch, Qt::CaseInsensitive);
+        const bool idJumpToThisCard = idSearch() && rec.body.contains(idMarker);
+        return predicateOnlyInBody || idJumpToThisCard;
+    }
+};
 
-    // ANTS-1694 — surface duplicate [PROJ-NNNN] IDs the MCP already
-    // flags (roadmap_query's rcComputeDuplicateIds). A collision is
-    // display-harmless (each card's own data is correct) but makes
-    // roadmap_log flip/annotate locators ambiguous, so warn. Detected
-    // over ALL bullets — a duplicate is independent of the active
-    // status filter — keyed on the same canonical-ID predicate the MCP
-    // uses (anchors / hash nonces / hyphen-less legacy IDs can't
-    // collide). First-seen order keeps the banner stable across renders.
+// ANTS-1694 — duplicate [PROJ-NNNN] IDs, as the MCP flags them
+// (roadmap_query's rcComputeDuplicateIds). A collision is display-harmless
+// (each card's own data is correct) but makes roadmap_log flip/annotate
+// locators ambiguous, so the view warns. Detected over ALL bullets — a
+// duplicate is independent of the active status filter — keyed on the same
+// canonical-ID predicate the MCP uses (anchors / hash nonces / hyphen-less
+// legacy IDs can't collide). First-seen order keeps the banner stable across
+// renders.
+QStringList duplicateCanonicalIds(const QVector<RoadmapParse::BulletRecord> &bullets) {
+    QHash<QString, int> idCounts;
+    QStringList firstSeen;
+    for (const RoadmapParse::BulletRecord &rec : bullets) {
+        if (!RoadmapIndex::isCanonicalId(rec.id)) continue;
+        if (!idCounts.contains(rec.id)) firstSeen.append(rec.id);
+        ++idCounts[rec.id];
+    }
     QStringList duplicateIds;
-    {
-        QHash<QString, int> idCounts;
-        QStringList firstSeen;
-        for (const BulletRecord &rec : allBullets) {
-            if (!RoadmapIndex::isCanonicalId(rec.id)) continue;
-            if (!idCounts.contains(rec.id)) firstSeen.append(rec.id);
-            ++idCounts[rec.id];
-        }
-        for (const QString &id : firstSeen)
-            if (idCounts.value(id) >= 2) duplicateIds.append(id);
-    }
+    for (const QString &id : firstSeen)
+        if (idCounts.value(id) >= 2) duplicateIds.append(id);
+    return duplicateIds;
+}
 
-    // Build the HTML.
-    QString html;
-    // ANTS-1238 — density-tier lookup. Cozy is the default
-    // (INV-1); Compact /
-    // Comfortable shift the body / heading / code / meta groups
-    // and the vertical-padding scale. Inline-spacing constants
-    // (e.g. `rm-state padding-right:6px`, `rm-id padding-left:8px`)
-    // stay fixed across all tiers per spec § 2.f.
-    const DensityTier &t = tierFor(opts.density);
-    // ANTS-6219 — named @token@ slots, filled below by fillCssTokens(), so a
+// A Kind's emoji, read from kKinds (ANTS-5088 — a second list had already
+// diverged from the enum).
+QString kindGlyph(const QString &k) {
+    for (const KindEntry &e : kKinds)
+        if (k == QLatin1String(e.value))
+            return QString::fromUtf8(e.labelTxt).section(QLatin1Char(' '), 0, 0);
+    return QString();
+}
+
+// The view's <html><head><style> and the <body> tag: theme colours and the
+// density tier's px values.
+// ANTS-1238 — density-tier lookup. Cozy is the default
+// (INV-1); Compact /
+// Comfortable shift the body / heading / code / meta groups
+// and the vertical-padding scale. Inline-spacing constants
+// (e.g. `rm-state padding-right:6px`, `rm-id padding-left:8px`)
+// stay fixed across all tiers per spec § 2.f.
+QString cardsDocumentHead(const Theme &th, const DensityTier &t,
+                          const QString &currentColor) {
+    // ANTS-6219 — named @token@ slots, filled by fillCssTokens(), so a
     // new value needs no renumbering.
-    html += fillCssTokens(QStringLiteral(
+    return fillCssTokens(QStringLiteral(
         "<html><head><style>"
         "body{font-family:sans-serif;color:@text@;font-size:@bodyPx@px;}"
         "p{margin:@pMargin@px 0;}"
@@ -1336,278 +1279,17 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
             {QStringLiteral("bodyFirstMarginTop"),
              QString::number(t.bodyFirstMarginTop)},
         });
+}
 
-    const QStringList &lines = prep.lines;
-    const QVector<bool> &fenced = prep.fenced;
-    const QVector<bool> &inComment = prep.inComment;
-    QString currentSlug;
-    bool sectionVisible = true;   // section header emitted?
-    bool sectionExpanded = false; // user has opened this section?
-    // ANTS-5596 — a ### shows only while its ## is open, so collapsing
-    // a ## folds away everything under it. True before the first ##.
-    bool parentExpanded = true;
-    // ANTS-5597 — advances for EVERY heading, shown or hidden, so the
-    // N-th heading carries extractToc's N-th anchor.
-    int headingIdx = 0;
-    // The skipped "Table of Contents" h2 takes a slug from this list too.
-    const QStringList &walkSlugs = prep.walkSlugs;
-    int walkSlugAt = 0;
-    QSet<QString> seenSlugs;   // fallback past the list's end
-
-    // ANTS-5604 — the view's one table opens at its first row, so the
-    // document's title and preamble prose stay above it, on the full width.
-    // openTable() is tableOpen's only writer; emitFullRow and the closing tag
-    // read it.
-    bool tableOpen = false;
-    auto openTable = [&]() {
-        if (tableOpen) return;
-        tableOpen = true;
-        html += QStringLiteral("<table class=\"rm-cards\">");
-    };
-    // ANTS-5604 — the status emoji head the five count columns once, above
-    // the first heading row; colHeadEmitted is this lambda's own state.
-    auto emitSectionHeader = [&, colHeadEmitted = false](
-                                 int level, const QString &text,
-                                 const QString &slug,
-                                 const SectionCounts &c,
-                                 const QString &anchor,
-                                 bool expanded) mutable {
-        openTable();
-        if (!colHeadEmitted) {
-            colHeadEmitted = true;
-            html += QStringLiteral("<tr class=\"rm-colhead\"><td class=\"rm-hd\"></td>");
-            for (size_t i = 0; i < kStatusRows; ++i)
-                html += QStringLiteral("<td class=\"rm-hd rm-count\">%1</td>")
-                            .arg(QString::fromUtf8(kFilterRows[i].glyph));
-            for (int col = kColLabel; col < kGridColumns; ++col)
-                html += QStringLiteral("<td class=\"rm-hd\"></td>");
-            html += QStringLiteral("</tr>");
-        }
-        const QString chevron = expanded
-            ? QStringLiteral("▾") : QStringLiteral("▸");
-        // ANTS-1277 — the state in words, inside the link, so a screen
-        // reader announces it. QTextDocument drops aria-* and role
-        // attributes (checked 2026-10-13), so a visible word is the carrier.
-        const QString stateWord = expanded ? tr("open") : tr("closed");
-        const QString verb = expanded
-            ? QStringLiteral("collapse-section")
-            : QStringLiteral("expand-section");
-        // ANTS-5604 — one row of the view's table: chevron, a count per
-        // status (blank when zero), the title in the card summary column,
-        // then the date the title carried, split into its kind and itself.
-        // The slug and the Contents pane keep the full heading text.
-        const HeadingDate hd = splitHeadingDate(text);
-        html += QStringLiteral(
-            "<tr class=\"rm-section\"><td class=\"rm-hd rm-col-chev\">"
-            "<a name=\"%1\"></a>"
-            "<a class=\"rm-section-toggle\" href=\"ants://%2/%3\">%4"
-            "<span class=\"rm-section-state\">%5</span></a>"
-            "</td>").arg(anchor, verb, slug, chevron, htmlEscape(stateWord));
-        for (const int n : c.byStatus)
-            html += QStringLiteral("<td class=\"rm-hd rm-count\">%1</td>")
-                        .arg(n > 0 ? QString::number(n) : QString());
-        // Title is also a toggle target — clicking the heading text
-        // toggles expand/collapse, not just the chevron. A11y win for
-        // low-precision pointing.
-        // The label ("0.7.0", "Backlog") and the rest of the title sit in
-        // columns of their own, so every heading's text starts at one x.
-        // The label must not wrap: its column sizes to it (measured
-        // 2026-10-01, "0.7.0" otherwise broke one character per line), and
-        // Qt applies white-space to the heading block, not through the cell.
-        const QString titleCell = QStringLiteral(
-            "<td class=\"rm-hd %1\"><h%2%6>"
-            "<a class=\"rm-section-title\" href=\"ants://%3/%4\">%5</a>"
-            "</h%2></td>");
-        html += hd.label.isEmpty()
-            ? QStringLiteral("<td class=\"rm-hd rm-col-label\"></td>")
-            : titleCell.arg(QStringLiteral("rm-col-label"),
-                            QString::number(level), verb, slug,
-                            applyInline(hd.label),
-                            QStringLiteral(" style=\"white-space:nowrap;\""));
-        html += titleCell.arg(QStringLiteral("rm-col-summary"),
-                              QString::number(level), verb, slug,
-                              applyInline(hd.title), QString());
-        html += QStringLiteral(
-            "<td class=\"rm-hd rm-col-datekind\">%1</td>"
-            "<td class=\"rm-hd rm-col-date\">%2</td>"
-            "<td class=\"rm-hd\"></td></tr>")
-            .arg(htmlEscape(hd.kind), htmlEscape(hd.date));
-    };
-
-    auto emitCard = [&](const BulletRecord &rec) {
-        // ANTS-1234 — auto-expand cards whose match lives in body-only
-        // (continuation prose) so the matched substring is visible
-        // without a manual expand click. Render-time only: never
-        // mutates m_expandedItems (INV-5/INV-8 in docs/specs/ANTS-1234-roadmapdialog-v2-focus-esc-clear.md).
-        // Guard: only fires when the predicate matches body but NOT
-        // any of id / headline / layman — those are already visible
-        // on the collapsed card so expansion would be redundant.
-        const bool predicateOnlyInBody =
-            !plainSearch.isEmpty() &&
-            rec.body.contains(plainSearch, Qt::CaseInsensitive) &&
-            !rec.id.contains(plainSearch, Qt::CaseInsensitive) &&
-            !rec.headline.contains(plainSearch, Qt::CaseInsensitive) &&
-            !rec.layman.contains(plainSearch, Qt::CaseInsensitive);
-        const bool idJumpToThisCard =
-            idSearch && rec.body.contains(idMarker);
-        const bool expanded = opts.expandedItems.contains(rec.id)
-                              || predicateOnlyInBody
-                              || idJumpToThisCard;
-        const QString verb = expanded
-            ? QStringLiteral("collapse")
-            : QStringLiteral("expand");
-        const QString chevron = expanded
-            ? QStringLiteral("▴") : QStringLiteral("▾");
-        // ANTS-3392 / ANTS-5604 — each card is a `<tr class="rm-card">` of
-        // `<td class="rm-col-*">` cells (state, kind spanning the five count
-        // columns, summary, date kind, date, meta) in the view's one
-        // `<table class="rm-cards">`. rm-current / rm-card-synthetic
-        // (ANTS-1428 INV-10 — GFM bullets with a content-hash ID) go on
-        // the <tr> for semantics + the INV-1 grep, AND on the cells for
-        // the accent/tint Qt paints reliably (cell-level, not row-level).
-        const bool current = isCurrent(rec);
-        QString rowClasses;
-        if (current)       rowClasses += QStringLiteral(" rm-current");
-        if (rec.synthetic) rowClasses += QStringLiteral(" rm-card-synthetic");
-        const QString curCell =
-            current ? QStringLiteral(" rm-cur") : QString();
-        QString stateAccent;
-        if (current)       stateAccent += QStringLiteral(" rm-col-cur");
-        if (rec.synthetic) stateAccent += QStringLiteral(" rm-col-syn");
-        openTable();
-        // ANTS-1154-INV-1
-        html += QStringLiteral("<tr class=\"rm-card%1\" id=\"rm-%2\">")
-                    .arg(rowClasses, htmlEscape(rec.id));
-
-        // Col 1 (state) — status emoji + ANTS-1235 screen-reader label.
-        // The label is empty for non-status bullets (statusAccessibleLabel
-        // returns empty); skip the span rather than emit an empty one.
-        html += QStringLiteral("<td class=\"rm-col-state%1%2\">")
-                    .arg(curCell, stateAccent);
-        // ANTS-2119 (roadmapdialog L-2) — escape for consistency with the
-        // other emits (rec.status is one of four hardcoded emoji today, but
-        // every sibling field defensively escapes; do the same so a future
-        // parser change can't turn this into a CWE-79 vector).
-        html += QStringLiteral("<span class=\"rm-state\">%1</span>")
-                    .arg(htmlEscape(rec.status));
-        // ANTS-3793 § 2.3 — a store-served project shows its OWN legend, and
-        // shows none when it has stored none. Every markdown-served project
-        // keeps the compile-time table, which is most of them during the
-        // rollout and is why this is a branch and not a replacement.
-        const QString stateLabel = opts.legendFromStore
-                                       ? opts.legend.value(rec.status)
-                                       : statusAccessibleLabel(rec.status);
-        if (!stateLabel.isEmpty()) {
-            html += QStringLiteral("<span class=\"rm-state-label\">%1</span>")
-                        .arg(htmlEscape(stateLabel));
-        }
-        html += QStringLiteral("</td>");
-
-        // Col 2 (kind) — Kind chip; empty cell when there's no Kind: line.
-        html += QStringLiteral("<td colspan=\"%1\" class=\"rm-col-kind%2\">")
-                    .arg(kKindSpan).arg(curCell);
-        if (!rec.kind.isEmpty()) {
-            const QString glyph = kindGlyph(rec.kind);
-            // CWE-79: rec.kind is user-supplied ROADMAP.md text (rxKind
-            // [^\.\n]+? admits <, >, &, "); escape before emitting.
-            html += QStringLiteral("<span class=\"rm-kind\">%1 %2</span>")
-                        .arg(glyph, htmlEscape(rec.kind));
-        }
-        html += QStringLiteral("</td>");
-
-        // Col 3 (summary) — layman if set, else headline with a leading
-        // <prefix>-NNNN — token stripped (the ID lives in the meta cell).
-        // ANTS-1660 — match any project-ID prefix, not just ANTS-.
-        QString summary = rec.layman;
-        if (summary.isEmpty()) {
-            summary = rec.headline;
-            static const QRegularExpression rxLeadId(
-                QStringLiteral("^") + RoadmapParse::idTokenPattern() +
-                QStringLiteral("\\s*[—-]\\s*"));
-            summary.remove(rxLeadId);
-        }
-        html += QStringLiteral("<td class=\"rm-col-summary%1\">"
-                               "<span class=\"rm-summary\">%2</span></td>")
-                    .arg(curCell, htmlEscape(summary));
-
-        // ANTS-5604 — the date sits in the grid's date column, shared with
-        // the heading rows; the date-kind column stays empty on a card.
-        html += QStringLiteral("<td class=\"rm-col-datekind%1\"></td>"
-                               "<td class=\"rm-col-date%1\">").arg(curCell);
-        if (rec.status == QString::fromUtf8(kEmojiDone)) {
-            const QString date = opts.shippedDates.value(rec.id);
-            if (!date.isEmpty()) {
-                // ANTS-2119 (roadmapdialog L-2) — escape for consistency
-                // (date is a \d{4}-\d{2}-\d{2} capture today, but the sibling
-                // emits all escape defensively).
-                html += QStringLiteral(
-                    "<span class=\"rm-date\">%1</span>").arg(htmlEscape(date));
-            }
-        } else if (rec.status == QString::fromUtf8(kEmojiInProgress)) {
-            // ANTS-1237 — "Updated Nd ago" on 🚧 cards; only when git
-            // last-touch data is present (graceful on non-git checkouts).
-            const auto it = opts.lastTouchDates.constFind(rec.id);
-            if (it != opts.lastTouchDates.constEnd()) {
-                const qint64 age =
-                    QDateTime::currentSecsSinceEpoch() - *it;
-                html += QStringLiteral("<span class=\"rm-date\">%1</span>")
-                    .arg(tr("Updated %1").arg(humanAge(age)));
-            }
-        }
-        html += QStringLiteral("</td>");
-
-        // Last column (meta, right-aligned) — #id + toggle.
-        // ANTS-1241 — inline spans, NOT a `<div class="rm-meta">` wrapper
-        // (which painted a QPalette::Base band on dark themes). ANTS
-        // abbreviates to #NNNN; foreign prefixes show in full (#VEST-0042).
-        html += QStringLiteral("<td class=\"rm-col-meta%1\">").arg(curCell);
-        const QString hashedId = rec.id.startsWith(QStringLiteral("ANTS-"))
-            ? QStringLiteral("#") + rec.id.mid(5)
-            : QStringLiteral("#") + rec.id;
-        html += QStringLiteral("<span class=\"rm-id\">%1</span>")
-                    .arg(htmlEscape(hashedId));
-        html += QStringLiteral(
-            "<a class=\"rm-toggle\" href=\"ants://%1/%2\">[%3]</a>")
-            .arg(verb, htmlEscape(rec.id), chevron);
-        html += QStringLiteral("</td></tr>");
-
-        // Expanded body — a row beneath the summary row, its text in the
-        // summary column. ANTS-5604 — not a full-width cell: Qt spreads a
-        // spanning cell's width over the auto-sized columns it covers, which
-        // widened every count column (measured 2026-10-01). The state cell
-        // keeps the card's left accent; the other cells carry its background.
-        // ANTS-1240 — body <p>s are direct children of the cell (no
-        // `<div class="rm-body">` wrapper, which painted a nested
-        // QPalette::Base frame over the card bg). rm-body-first carries the
-        // dotted divider + top padding; rm-body-line is indent only.
-        if (expanded) {
-            html += QStringLiteral(
-                "<tr class=\"rm-card-body\"><td class=\"rm-col-state%1%2\"></td>"
-                "<td colspan=\"%3\" class=\"rm-col-kind%1\"></td>"
-                "<td class=\"rm-col-body%1\">")
-                .arg(curCell, stateAccent, QString::number(kKindSpan));
-            const QStringList bodyLines = rec.body.split('\n');
-            bool firstP = true;
-            for (int bi = 0; bi < bodyLines.size(); ++bi) {
-                if (bodyLines[bi].trimmed().isEmpty()) continue;
-                const QString cls = firstP
-                    ? QStringLiteral("rm-body-first")
-                    : QStringLiteral("rm-body-line");
-                html += QStringLiteral("<p class=\"%1\">%2</p>")
-                            .arg(cls, applyInline(bodyLines[bi]));
-                firstP = false;
-            }
-            html += QStringLiteral("</td><td class=\"rm-col-datekind%1\"></td>"
-                                   "<td class=\"rm-col-date%1\"></td>"
-                                   "<td class=\"rm-col-meta%1\"></td></tr>")
-                        .arg(curCell);
-        }
-    };
-
+// The warnings above the cards: duplicate IDs, and headings with no item the
+// parser can read.
+QString noticeBanners(const QStringList &duplicateIds, bool noItems,
+                      qsizetype headingCount, const Theme &th,
+                      const QString &currentColor) {
+    QString html;
     // ANTS-1694 — duplicate-ID warning banner leads the body so it is
-    // seen before any card. Inline style (not the shared stylesheet
-    // block above) so we don't have to renumber its density-tier %N
-    // placeholder chain. The border is the ToolUse "current work" colour
+    // seen before any card. Inline style, not cardsDocumentHead's
+    // stylesheet. The border is the ToolUse "current work" colour
     // (currentColor), not the theme accent; the background is the
     // theme's secondary. The ⚠ glyph carries the warning
     // semantics without needing a bespoke error colour.
@@ -1625,30 +1307,283 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
     // ANTS-1695 — headings but no item the parser can read (a table-style
     // roadmap, say) rendered as bare sections with no explanation. Say so,
     // with the heading count, as the roadmap_query verb's header inventory
-    // does. A filter hiding every item is not this case: allBullets is the
-    // unfiltered set.
-    if (allBullets.isEmpty() && !sectionIndex.isEmpty()) {
+    // does. A filter hiding every item is not this case: `noItems` is about
+    // the unfiltered set.
+    if (noItems && headingCount > 0) {
         html += QStringLiteral(
             "<div class=\"rm-unrecognised\" style=\"margin:8px 0;"
             "padding:6px 10px;border-left:3px solid %1;background:%2;"
             "color:%3;\">%4</div>")
             .arg(th.border.name(), th.bgSecondary.name(),
                  th.textPrimary.name(),
-                 sectionIndex.size() == 1
-                     ? tr("No roadmap items found. This roadmap's layout is "
-                          "not one the window can turn into items; it has 1 "
-                          "section heading.")
-                     : tr("No roadmap items found. This roadmap's layout is "
-                          "not one the window can turn into items; it has %1 "
-                          "section headings.").arg(sectionIndex.size()));
+                 headingCount == 1
+                     ? RoadmapDialog::tr("No roadmap items found. This roadmap's layout is "
+                                         "not one the window can turn into items; it has 1 "
+                                         "section heading.")
+                     : RoadmapDialog::tr("No roadmap items found. This roadmap's layout is "
+                                         "not one the window can turn into items; it has %1 "
+                                         "section headings.").arg(headingCount));
     }
+    return html;
+}
 
-    // ANTS-5604 — every heading and card below is a row of one table, so Qt
-    // sizes each column once for the whole view. An h1, h4 or prose line
-    // before the table opens is plain text above it; one inside it is a row
-    // whose text sits in the title column — a full-width cell would spread
-    // its width over the auto-sized columns (see the card body row).
-    auto emitFullRow = [&](const QString &content) {
+// ANTS-5604 — the status emoji head the five count columns once, above the
+// first heading row.
+QString columnHeadRow() {
+    QString html = QStringLiteral("<tr class=\"rm-colhead\"><td class=\"rm-hd\"></td>");
+    for (size_t i = 0; i < kStatusRows; ++i)
+        html += QStringLiteral("<td class=\"rm-hd rm-count\">%1</td>")
+                    .arg(QString::fromUtf8(kFilterRows[i].glyph));
+    for (int col = kColLabel; col < kGridColumns; ++col)
+        html += QStringLiteral("<td class=\"rm-hd\"></td>");
+    html += QStringLiteral("</tr>");
+    return html;
+}
+
+// One heading's row: collapse chevron, a count per status, the title, and
+// the title's date.
+QString sectionRow(int level, const QString &text, const QString &slug,
+                   const SectionCounts &c, const QString &anchor, bool expanded) {
+    const QString chevron = expanded
+        ? QStringLiteral("▾") : QStringLiteral("▸");
+    // ANTS-1277 — the state in words, inside the link, so a screen
+    // reader announces it. QTextDocument drops aria-* and role
+    // attributes (checked 2026-10-13), so a visible word is the carrier.
+    const QString stateWord = expanded ? RoadmapDialog::tr("open")
+                                       : RoadmapDialog::tr("closed");
+    const QString verb = expanded
+        ? QStringLiteral("collapse-section")
+        : QStringLiteral("expand-section");
+    // ANTS-5604 — one row of the view's table: chevron, a count per
+    // status (blank when zero), the title in the card summary column,
+    // then the date the title carried, split into its kind and itself.
+    // The slug and the Contents pane keep the full heading text.
+    const RoadmapDialog::HeadingDate hd = RoadmapDialog::splitHeadingDate(text);
+    QString html = QStringLiteral(
+        "<tr class=\"rm-section\"><td class=\"rm-hd rm-col-chev\">"
+        "<a name=\"%1\"></a>"
+        "<a class=\"rm-section-toggle\" href=\"ants://%2/%3\">%4"
+        "<span class=\"rm-section-state\">%5</span></a>"
+        "</td>").arg(anchor, verb, slug, chevron, htmlEscape(stateWord));
+    for (const int n : c.byStatus)
+        html += QStringLiteral("<td class=\"rm-hd rm-count\">%1</td>")
+                    .arg(n > 0 ? QString::number(n) : QString());
+    // Title is also a toggle target — clicking the heading text
+    // toggles expand/collapse, not just the chevron. A11y win for
+    // low-precision pointing.
+    // The label ("0.7.0", "Backlog") and the rest of the title sit in
+    // columns of their own, so every heading's text starts at one x.
+    // The label must not wrap: its column sizes to it (measured
+    // 2026-10-01, "0.7.0" otherwise broke one character per line), and
+    // Qt applies white-space to the heading block, not through the cell.
+    const QString titleCell = QStringLiteral(
+        "<td class=\"rm-hd %1\"><h%2%6>"
+        "<a class=\"rm-section-title\" href=\"ants://%3/%4\">%5</a>"
+        "</h%2></td>");
+    html += hd.label.isEmpty()
+        ? QStringLiteral("<td class=\"rm-hd rm-col-label\"></td>")
+        : titleCell.arg(QStringLiteral("rm-col-label"),
+                        QString::number(level), verb, slug,
+                        applyInline(hd.label),
+                        QStringLiteral(" style=\"white-space:nowrap;\""));
+    html += titleCell.arg(QStringLiteral("rm-col-summary"),
+                          QString::number(level), verb, slug,
+                          applyInline(hd.title), QString());
+    html += QStringLiteral(
+        "<td class=\"rm-hd rm-col-datekind\">%1</td>"
+        "<td class=\"rm-hd rm-col-date\">%2</td>"
+        "<td class=\"rm-hd\"></td></tr>")
+        .arg(htmlEscape(hd.kind), htmlEscape(hd.date));
+    return html;
+}
+
+// One card: its summary row and, when expanded, its body row.
+QString cardRows(const RoadmapParse::BulletRecord &rec, bool expanded,
+                 bool current, const RoadmapDialog::CardRenderOptions &opts) {
+    QString html;
+    const QString verb = expanded
+        ? QStringLiteral("collapse")
+        : QStringLiteral("expand");
+    const QString chevron = expanded
+        ? QStringLiteral("▴") : QStringLiteral("▾");
+    // ANTS-3392 / ANTS-5604 — each card is a `<tr class="rm-card">` of
+    // `<td class="rm-col-*">` cells (state, kind spanning the five count
+    // columns, summary, date kind, date, meta) in the view's one
+    // `<table class="rm-cards">`. rm-current / rm-card-synthetic
+    // (ANTS-1428 INV-10 — GFM bullets with a content-hash ID) go on
+    // the <tr> for semantics + the INV-1 grep, AND on the cells for
+    // the accent/tint Qt paints reliably (cell-level, not row-level).
+    QString rowClasses;
+    if (current)       rowClasses += QStringLiteral(" rm-current");
+    if (rec.synthetic) rowClasses += QStringLiteral(" rm-card-synthetic");
+    const QString curCell =
+        current ? QStringLiteral(" rm-cur") : QString();
+    QString stateAccent;
+    if (current)       stateAccent += QStringLiteral(" rm-col-cur");
+    if (rec.synthetic) stateAccent += QStringLiteral(" rm-col-syn");
+    // ANTS-1154-INV-1
+    html += QStringLiteral("<tr class=\"rm-card%1\" id=\"rm-%2\">")
+                .arg(rowClasses, htmlEscape(rec.id));
+
+    // Col 1 (state) — status emoji + ANTS-1235 screen-reader label.
+    // The label is empty for non-status bullets (statusAccessibleLabel
+    // returns empty); skip the span rather than emit an empty one.
+    html += QStringLiteral("<td class=\"rm-col-state%1%2\">")
+                .arg(curCell, stateAccent);
+    // ANTS-2119 (roadmapdialog L-2) — escape for consistency with the
+    // other emits (rec.status is one of four hardcoded emoji today, but
+    // every sibling field defensively escapes; do the same so a future
+    // parser change can't turn this into a CWE-79 vector).
+    html += QStringLiteral("<span class=\"rm-state\">%1</span>")
+                .arg(htmlEscape(rec.status));
+    // ANTS-3793 § 2.3 — a store-served project shows its OWN legend, and
+    // shows none when it has stored none. Every markdown-served project
+    // keeps the compile-time table, which is most of them during the
+    // rollout and is why this is a branch and not a replacement.
+    const QString stateLabel = opts.legendFromStore
+                                   ? opts.legend.value(rec.status)
+                                   : RoadmapDialog::statusAccessibleLabel(rec.status);
+    if (!stateLabel.isEmpty()) {
+        html += QStringLiteral("<span class=\"rm-state-label\">%1</span>")
+                    .arg(htmlEscape(stateLabel));
+    }
+    html += QStringLiteral("</td>");
+
+    // Col 2 (kind) — Kind chip; empty cell when there's no Kind: line.
+    html += QStringLiteral("<td colspan=\"%1\" class=\"rm-col-kind%2\">")
+                .arg(kKindSpan).arg(curCell);
+    if (!rec.kind.isEmpty()) {
+        const QString glyph = kindGlyph(rec.kind);
+        // CWE-79: rec.kind is user-supplied ROADMAP.md text (rxKind
+        // [^\.\n]+? admits <, >, &, "); escape before emitting.
+        html += QStringLiteral("<span class=\"rm-kind\">%1 %2</span>")
+                    .arg(glyph, htmlEscape(rec.kind));
+    }
+    html += QStringLiteral("</td>");
+
+    // Col 3 (summary) — layman if set, else headline with a leading
+    // <prefix>-NNNN — token stripped (the ID lives in the meta cell).
+    // ANTS-1660 — match any project-ID prefix, not just ANTS-.
+    QString summary = rec.layman;
+    if (summary.isEmpty()) {
+        summary = rec.headline;
+        static const QRegularExpression rxLeadId(
+            QStringLiteral("^") + RoadmapParse::idTokenPattern() +
+            QStringLiteral("\\s*[—-]\\s*"));
+        summary.remove(rxLeadId);
+    }
+    html += QStringLiteral("<td class=\"rm-col-summary%1\">"
+                           "<span class=\"rm-summary\">%2</span></td>")
+                .arg(curCell, htmlEscape(summary));
+
+    // ANTS-5604 — the date sits in the grid's date column, shared with
+    // the heading rows; the date-kind column stays empty on a card.
+    html += QStringLiteral("<td class=\"rm-col-datekind%1\"></td>"
+                           "<td class=\"rm-col-date%1\">").arg(curCell);
+    if (rec.status == QString::fromUtf8(kEmojiDone)) {
+        const QString date = opts.shippedDates.value(rec.id);
+        if (!date.isEmpty()) {
+            // ANTS-2119 (roadmapdialog L-2) — escape for consistency
+            // (date is a \d{4}-\d{2}-\d{2} capture today, but the sibling
+            // emits all escape defensively).
+            html += QStringLiteral(
+                "<span class=\"rm-date\">%1</span>").arg(htmlEscape(date));
+        }
+    } else if (rec.status == QString::fromUtf8(kEmojiInProgress)) {
+        // ANTS-1237 — "Updated Nd ago" on 🚧 cards; only when git
+        // last-touch data is present (graceful on non-git checkouts).
+        const auto it = opts.lastTouchDates.constFind(rec.id);
+        if (it != opts.lastTouchDates.constEnd()) {
+            const qint64 age =
+                QDateTime::currentSecsSinceEpoch() - *it;
+            html += QStringLiteral("<span class=\"rm-date\">%1</span>")
+                .arg(RoadmapDialog::tr("Updated %1").arg(humanAge(age)));
+        }
+    }
+    html += QStringLiteral("</td>");
+
+    // Last column (meta, right-aligned) — #id + toggle.
+    // ANTS-1241 — inline spans, NOT a `<div class="rm-meta">` wrapper
+    // (which painted a QPalette::Base band on dark themes). ANTS
+    // abbreviates to #NNNN; foreign prefixes show in full (#VEST-0042).
+    html += QStringLiteral("<td class=\"rm-col-meta%1\">").arg(curCell);
+    const QString hashedId = rec.id.startsWith(QStringLiteral("ANTS-"))
+        ? QStringLiteral("#") + rec.id.mid(5)
+        : QStringLiteral("#") + rec.id;
+    html += QStringLiteral("<span class=\"rm-id\">%1</span>")
+                .arg(htmlEscape(hashedId));
+    html += QStringLiteral(
+        "<a class=\"rm-toggle\" href=\"ants://%1/%2\">[%3]</a>")
+        .arg(verb, htmlEscape(rec.id), chevron);
+    html += QStringLiteral("</td></tr>");
+
+    // Expanded body — a row beneath the summary row, its text in the
+    // summary column. ANTS-5604 — not a full-width cell: Qt spreads a
+    // spanning cell's width over the auto-sized columns it covers, which
+    // widened every count column (measured 2026-10-01). The state cell
+    // keeps the card's left accent; the other cells carry its background.
+    // ANTS-1240 — body <p>s are direct children of the cell (no
+    // `<div class="rm-body">` wrapper, which painted a nested
+    // QPalette::Base frame over the card bg). rm-body-first carries the
+    // dotted divider + top padding; rm-body-line is indent only.
+    if (expanded) {
+        html += QStringLiteral(
+            "<tr class=\"rm-card-body\"><td class=\"rm-col-state%1%2\"></td>"
+            "<td colspan=\"%3\" class=\"rm-col-kind%1\"></td>"
+            "<td class=\"rm-col-body%1\">")
+            .arg(curCell, stateAccent, QString::number(kKindSpan));
+        const QStringList bodyLines = rec.body.split('\n');
+        bool firstP = true;
+        for (int bi = 0; bi < bodyLines.size(); ++bi) {
+            if (bodyLines[bi].trimmed().isEmpty()) continue;
+            const QString cls = firstP
+                ? QStringLiteral("rm-body-first")
+                : QStringLiteral("rm-body-line");
+            html += QStringLiteral("<p class=\"%1\">%2</p>")
+                        .arg(cls, applyInline(bodyLines[bi]));
+            firstP = false;
+        }
+        html += QStringLiteral("</td><td class=\"rm-col-datekind%1\"></td>"
+                               "<td class=\"rm-col-date%1\"></td>"
+                               "<td class=\"rm-col-meta%1\"></td></tr>")
+                    .arg(curCell);
+    }
+    return html;
+}
+
+// ANTS-5604 — the view's HTML as it is written. Every heading and card is a
+// row of one table, so Qt sizes each column once for the whole view. The
+// table opens at its first row, so the document's title and preamble prose
+// stay above it, on the full width.
+struct CardsPage {
+    QString html;
+    bool tableOpen = false;
+    bool colHeadEmitted = false;
+
+    void openTable() {
+        if (tableOpen) return;
+        tableOpen = true;
+        html += QStringLiteral("<table class=\"rm-cards\">");
+    }
+    void section(int level, const QString &text, const QString &slug,
+                 const SectionCounts &c, const QString &anchor, bool expanded) {
+        openTable();
+        if (!colHeadEmitted) {
+            colHeadEmitted = true;
+            html += columnHeadRow();
+        }
+        html += sectionRow(level, text, slug, c, anchor, expanded);
+    }
+    void card(const RoadmapParse::BulletRecord &rec, bool expanded, bool current,
+              const RoadmapDialog::CardRenderOptions &opts) {
+        openTable();
+        html += cardRows(rec, expanded, current, opts);
+    }
+    // An h1, h4 or prose line before the table opens is plain text above it;
+    // one inside it is a row whose text sits in the title column — a
+    // full-width cell would spread its width over the auto-sized columns
+    // (see the card body row).
+    void fullRow(const QString &content) {
         if (!tableOpen) {
             html += content;
             return;
@@ -1660,7 +1595,131 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         for (int col = kColSummary + 1; col < kGridColumns; ++col)
             html += QStringLiteral("<td class=\"rm-hd\"></td>");
         html += QStringLiteral("</tr>");
+    }
+};
+
+}  // namespace
+
+// ANTS-1154 v2 — card-style renderer, the dialog's only renderer
+// since ANTS-1263 deleted the v1 renderHtml.
+//
+// Implementation shape:
+//   1. Reorder sections if SortOrder::DescendingChronological.
+//   2. Pre-walk the source to build a per-section bullet list +
+//      visible-count summary under the current filter.
+//   3. Main walk emits headings (with count chips + collapse anchor)
+//      and, when a section is expanded, the bullets inside it as
+//      cards. Prose and section intros emit only on Preset::Full.
+//   4. Each card is one row of the kGridColumns-column table (ANTS-5604):
+//        state icon · kind chip spanning the count and label columns ·
+//        summary · date kind · date · #id + expand toggle;
+//        then, expanded only, a body-prose row.
+QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
+                                       unsigned filter,
+                                       const QStringList &currentWorkSignals,
+                                       const QString &themeName,
+                                       SortOrder sortOrder,
+                                       const QString &searchPredicate,
+                                       const QSet<QString> &kindFilter,
+                                       const CardRenderOptions &opts) {
+    // ANTS-7316 — the dialog passes what it derived once per read; a direct
+    // caller derives it here.
+    const SourcePrep ownPrep =
+        opts.prep ? SourcePrep{} : prepareSource(markdownText, sortOrder);
+    const SourcePrep &prep = opts.prep ? *opts.prep : ownPrep;
+    const CardFilter cards(filter, kindFilter, searchPredicate);
+
+    const Theme &th = Themes::byName(themeName);
+    const QString currentColor =
+        ClaudeTabIndicator::color(ClaudeTabIndicator::Glyph::ToolUse).name();
+
+    // Parse all bullets once so we can group by section and compute
+    // count chips per section header. parseBullets sets sectionSlug,
+    // status, kind, id, headline, layman, body for each record.
+    // ANTS-3793 — unless the dialog already resolved them through its owner
+    // wrapper (store or markdown) and put them in `opts`. This helper stays a
+    // pure markdown→HTML function for every caller that does not.
+    // ANTS-5213 — parsed in document order, as the dialog's own bullets
+    // are, so slugs do not depend on the sort.
+    const QVector<BulletRecord> allBullets =
+        opts.bullets ? *opts.bullets : parseBullets(markdownText);
+
+    // ANTS-7341 — the dialog's per-record matches when they fit these records;
+    // otherwise each record is matched here. Every record a render asks about
+    // is an element of allBullets.
+    const QVector<bool> *currentOf =
+        opts.current && opts.current->size() == allBullets.size() ? opts.current : nullptr;
+    std::optional<CurrentMatcher> matcher;
+    if (!currentOf) matcher.emplace(currentWorkSignals);
+    auto isCurrent = [&](const BulletRecord &rec) {
+        if (!currentOf) return (*matcher)(rec.body);
+        const qsizetype i = &rec - allBullets.constData();
+        Q_ASSERT(i >= 0 && i < allBullets.size());
+        return currentOf->at(i);
     };
+
+    // Group bullets by sectionSlug + count per status.
+    QHash<QString, QVector<const BulletRecord *>> bySection;
+    QHash<QString, SectionCounts> countsBySection;
+    for (const BulletRecord &rec : allBullets) {
+        const QString slug = rec.sectionSlug;
+        if (!cards.passes(rec, isCurrent)) continue;
+        bySection[slug].append(&rec);
+        SectionCounts &c = countsBySection[slug];
+        c.visible++;
+        if (const int row = statusRowOf(rec.status); row >= 0) c.byStatus[row]++;
+    }
+
+    // ANTS-1693 — parent (level-2) chips previously showed only their
+    // *direct* bullets, so a parent count disagreed with the MCP
+    // `roadmap_query` section_index `active_count` for the same slug
+    // (which rolls descendants up via RoadmapIndex::rollupCounts). Feed
+    // the dialog's per-slug flat tallies through the identical tree-walk
+    // so parent chips sum self + descendants. Leaf (h3) sections have no
+    // descendants, so their chips are unchanged. Rollup runs on the
+    // *filtered* counts, matching the dialog's "chips reflect what's
+    // shown" model; in the default (unfiltered) view this reproduces the
+    // MCP's rollup exactly. ANTS-5572 — the INV-12 suppression predicate
+    // reads the rolled count too, so a parent with visible sub-sections
+    // is never hidden above them.
+    const QVector<RoadmapIndex::Section> &sectionIndex = prep.sectionIndex;
+    const QHash<QString, SectionCounts> rolledCounts =
+        RoadmapIndex::rollupCounts(sectionIndex, countsBySection);
+    // ANTS-6960 — each level-1 heading's per-status totals: the flat (not
+    // rolled-up) tallies, so each shown item counts once, under this tab's
+    // filters. ANTS-7301 — only the items under that heading, up to the
+    // next one. Its row is written before its sections are walked, so it
+    // holds a placeholder that the loop's end fills in.
+    QVector<SectionCounts> titleTotals;
+    const auto totalsPlaceholder = [](qsizetype i) {
+        return QStringLiteral("\x01rm-totals-%1\x01").arg(i);
+    };
+
+    CardsPage page;
+    page.html += cardsDocumentHead(th, tierFor(opts.density), currentColor);
+    page.html += noticeBanners(duplicateCanonicalIds(allBullets), allBullets.isEmpty(),
+                               sectionIndex.size(), th, currentColor);
+    auto emitCard = [&](const BulletRecord &rec) {
+        const bool expanded = opts.expandedItems.contains(rec.id) || cards.opensForSearch(rec);
+        page.card(rec, expanded, isCurrent(rec), opts);
+    };
+
+    const QStringList &lines = prep.lines;
+    const QVector<bool> &fenced = prep.fenced;
+    const QVector<bool> &inComment = prep.inComment;
+    QString currentSlug;
+    bool sectionVisible = true;   // section header emitted?
+    bool sectionExpanded = false; // user has opened this section?
+    // ANTS-5596 — a ### shows only while its ## is open, so collapsing
+    // a ## folds away everything under it. True before the first ##.
+    bool parentExpanded = true;
+    // ANTS-5597 — advances for EVERY heading, shown or hidden, so the
+    // N-th heading carries extractToc's N-th anchor.
+    int headingIdx = 0;
+    // The skipped "Table of Contents" h2 takes a slug from this list too.
+    const QStringList &walkSlugs = prep.walkSlugs;
+    int walkSlugAt = 0;
+    QSet<QString> seenSlugs;   // fallback past the list's end
 
     // ANTS-1662 — bullets that appear before the first ##/### heading have an
     // empty section slug, so the heading-driven walk below never emits them and
@@ -1692,7 +1751,7 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
             titleTotals.append(titleTotals.isEmpty()
                                    ? countsBySection.value(QString())
                                    : SectionCounts{});
-            emitFullRow(QStringLiteral("<a name=\"%1\"></a>").arg(anchor)
+            page.fullRow(QStringLiteral("<a name=\"%1\"></a>").arg(anchor)
                         + QStringLiteral("<h1>") + applyInline(hText)
                         + QStringLiteral("<span class=\"rm-totals\">%1</span>")
                               .arg(totalsPlaceholder(titleTotals.size() - 1))
@@ -1734,8 +1793,7 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
             // parent h2 always heads its visible sub-sections.
             sectionVisible = (opts.activePreset == Preset::Full) || rolled.visible > 0;
             if (sectionVisible) {
-                emitSectionHeader(level, hText, slug, rolled, anchor,
-                                  sectionExpanded);
+                page.section(level, hText, slug, rolled, anchor, sectionExpanded);
                 // If expanded, emit its bullets as cards.
                 if (sectionExpanded) {
                     for (const auto elems = bySection.value(slug); const BulletRecord *rec : elems)
@@ -1747,7 +1805,7 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
         if (level == 4) {
             if (opts.activePreset == Preset::Full && sectionVisible
                 && sectionExpanded) {
-                emitFullRow(QStringLiteral("<a name=\"%1\"></a>").arg(anchor)
+                page.fullRow(QStringLiteral("<a name=\"%1\"></a>").arg(anchor)
                             + QStringLiteral("<h4>") + applyInline(hText)
                             + QStringLiteral("</h4>"));
             }
@@ -1782,21 +1840,21 @@ QString RoadmapDialog::renderCardsHtml(const QString &markdownText,
             continue;
         const QString prose = proseMarkdownText(raw);
         if (prose.trimmed().isEmpty()) continue;
-        emitFullRow(QStringLiteral("<p>") + applyInline(prose)
+        page.fullRow(QStringLiteral("<p>") + applyInline(prose)
                     + QStringLiteral("</p>"));
     }
 
-    if (tableOpen) html += QStringLiteral("</table>");
-    html += QStringLiteral("</body></html>");
+    if (page.tableOpen) page.html += QStringLiteral("</table>");
+    page.html += QStringLiteral("</body></html>");
     for (qsizetype i = 0; i < titleTotals.size(); ++i) {
         QString totalsText;
         for (size_t s = 0; s < kStatusRows; ++s)
             totalsText += QStringLiteral("&nbsp;&nbsp;&nbsp;%1&nbsp;%2")
                               .arg(QString::fromUtf8(kFilterRows[s].glyph))
                               .arg(titleTotals.at(i).byStatus[s]);
-        html.replace(totalsPlaceholder(i), totalsText);
+        page.html.replace(totalsPlaceholder(i), totalsText);
     }
-    return html;
+    return page.html;
 }
 
 // ANTS-1235 — screen-reader-readable label for a status emoji, from
@@ -2054,7 +2112,29 @@ RoadmapDialog::RoadmapDialog(const QString &roadmapPath,
 
     auto *root = new QVBoxLayout(content);
 
-    // ANTS-1100 INV-7: tab bar is the first widget in the layout.
+    buildTabBar(root);
+    buildSearchRow(root);
+    buildFilterRow(root);
+    buildBody(root);
+    setTabChain(buildButtonRow(root));
+    watchSources();
+
+    // Size restore (D3) is owned by DialogChrome::install's
+    // "RoadmapDialog" sizeKey — see the ctor head. No hand-rolled
+    // geometry round-trip here (ANTS-2012).
+
+    // Restore this project's view; restoreViewState sits beside
+    // saveViewState.
+    const Preset persisted = restoreViewState();
+    refreshShippedDatesIfStale();
+    refreshLastTouchDatesIfStale();  // ANTS-1237
+
+    applyPreset(persisted);   // fires rebuild
+}
+
+// The tab bar, first in the window (ANTS-1100 INV-7). Its click is wired
+// after its tabs exist: adding the first tab fires currentChanged.
+void RoadmapDialog::buildTabBar(QVBoxLayout *root) {
     m_tabs = new QTabBar(this);
     m_tabs->setObjectName(QStringLiteral("roadmap-tabs"));
     m_tabs->setExpanding(false);
@@ -2062,6 +2142,16 @@ RoadmapDialog::RoadmapDialog(const QString &roadmapPath,
     for (const TabRow &tab : kTabs) m_tabs->addTab(tr(tab.label));
     root->addWidget(m_tabs);
 
+    connect(m_tabs, &QTabBar::currentChanged, this,
+            [this](int index) {
+                if (m_suppressTabSignal) return;
+                if (index < 0 || index >= int(std::size(kTabs))) return;
+                applyPreset(kTabs[index].preset);
+            });
+}
+
+// The search box, its debounce, and the density combo on its row.
+void RoadmapDialog::buildSearchRow(QVBoxLayout *root) {
     // Search box. Debounced 120 ms per spec — saves a re-render per
     // keystroke during fast typing.
     auto *searchRow = new QHBoxLayout();
@@ -2084,6 +2174,59 @@ RoadmapDialog::RoadmapDialog(const QString &roadmapPath,
     searchRow->addWidget(m_searchBox, 1);
     root->addLayout(searchRow);
 
+    // ANTS-1238 — density combo.
+    // Order matches the Density enum (Compact=0, Cozy=1,
+    // Comfortable=2). m_density is the live source of truth;
+    // currentIndex is set from m_density. Combo signal flips
+    // m_density, persists to Config (when present), triggers
+    // rebuild(). Spec: docs/specs/ANTS-1238-roadmapdialog-v2-density-toggle-compact.md § 3.b.
+    //
+    // Config is optional (matches the existing `if (m_config)`
+    // guard pattern in the ctor — tests construct RoadmapDialog
+    // with cfg=nullptr). When null, m_density stays at its default
+    // Cozy initialiser and combo changes don't persist.
+    if (m_config) {
+        m_density = densityFromString(m_config->roadmapDensity());
+    }
+    m_densityCombo = new QComboBox(this);
+    m_densityCombo->setObjectName(QStringLiteral("roadmap-density-combo"));
+    m_densityCombo->addItem(tr("Compact"));      // index 0
+    m_densityCombo->addItem(tr("Cozy"));         // index 1 (default)
+    m_densityCombo->addItem(tr("Comfortable"));  // index 2
+    m_densityCombo->setCurrentIndex(densityToIndex(m_density));
+    m_densityCombo->setAccessibleName(tr("Roadmap card density"));
+    connect(m_densityCombo,
+            QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int idx) {
+                m_density = indexToDensity(idx);
+                if (m_config) {
+                    m_config->setRoadmapDensity(densityToString(m_density));
+                }
+                m_lastHtml.clear();  // bust dedup cache
+                rebuild();
+            });
+    // ANTS-4412 — density moves to the SEARCH row's trailing edge. It is a
+    // view preference, not a filter, and sitting inside the filter row is
+    // what made that row read as an unbounded list of toggles.
+    searchRow->addWidget(m_densityCombo.data());
+
+    // ANTS-1100: 120 ms search debounce so a fast typist doesn't
+    // re-render after every keystroke.
+    m_searchDebounce.setSingleShot(true);
+    m_searchDebounce.setInterval(120);
+    connect(&m_searchDebounce, &QTimer::timeout, this, &RoadmapDialog::rebuild);
+    connect(m_searchBox, &QLineEdit::textChanged, this,
+            [this]() { m_searchDebounce.start(); });
+    // ANTS-4412 — the reset button reflects search too, and NOT through the
+    // debounce: the button says whether the list is narrowed, and lagging
+    // that by 120 ms would make it briefly lie about the state on screen.
+    connect(m_searchBox, &QLineEdit::textChanged, this,
+            [this]() { updateFilterSummaries(); });
+}
+
+// The filter row: the contents switch, the Status and Kind popups, and the
+// reset button, with their summaries.
+void RoadmapDialog::buildFilterRow(QVBoxLayout *root) {
     auto *filterRow = new QHBoxLayout();
 
     // ANTS-4415 — the contents pane's own switch, first in the row because it
@@ -2140,42 +2283,6 @@ RoadmapDialog::RoadmapDialog(const QString &roadmapPath,
     m_statusFilterBtn->setFocusPolicy(Qt::StrongFocus);
     m_statusFilterBtn->setAccessibleName(tr("Status filter"));
     filterRow->addWidget(m_statusFilterBtn.data());
-    // ANTS-1238 — density combo at trailing edge of filterRow.
-    // Order matches the Density enum (Compact=0, Cozy=1,
-    // Comfortable=2). m_density is the live source of truth;
-    // currentIndex is set from m_density. Combo signal flips
-    // m_density, persists to Config (when present), triggers
-    // rebuild(). Spec: docs/specs/ANTS-1238-roadmapdialog-v2-density-toggle-compact.md § 3.b.
-    //
-    // Config is optional (matches the existing `if (m_config)`
-    // guard pattern in this ctor — tests construct RoadmapDialog
-    // with cfg=nullptr). When null, m_density stays at its default
-    // Cozy initialiser and combo changes don't persist.
-    if (m_config) {
-        m_density = densityFromString(m_config->roadmapDensity());
-    }
-    m_densityCombo = new QComboBox(this);
-    m_densityCombo->setObjectName(QStringLiteral("roadmap-density-combo"));
-    m_densityCombo->addItem(tr("Compact"));      // index 0
-    m_densityCombo->addItem(tr("Cozy"));         // index 1 (default)
-    m_densityCombo->addItem(tr("Comfortable"));  // index 2
-    m_densityCombo->setCurrentIndex(densityToIndex(m_density));
-    m_densityCombo->setAccessibleName(tr("Roadmap card density"));
-    connect(m_densityCombo,
-            QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, [this](int idx) {
-                m_density = indexToDensity(idx);
-                if (m_config) {
-                    m_config->setRoadmapDensity(densityToString(m_density));
-                }
-                m_lastHtml.clear();  // bust dedup cache
-                rebuild();
-            });
-    // ANTS-4412 — density moves to the SEARCH row's trailing edge. It is a
-    // view preference, not a filter, and sitting inside the filter row is
-    // what made that row read as an unbounded list of toggles.
-    searchRow->addWidget(m_densityCombo.data());
-
     // ANTS-1106 — Kind-faceted secondary filter. Empty by default
     // (no narrowing). Each checkbox toggles a Kind value in
     // m_kindFilter and triggers a re-render. Emoji prefixes are
@@ -2258,8 +2365,14 @@ RoadmapDialog::RoadmapDialog(const QString &roadmapPath,
     for (QCheckBox *cb : std::as_const(m_kindCheckboxes))
         if (cb) connect(cb, &QCheckBox::toggled, this,
                         [this] { updateFilterSummaries(); });
+    // After the summaries above: a toggle updates the summaries first.
+    for (QCheckBox *cb : statusBoxes())
+        connect(cb, &QCheckBox::toggled, this, &RoadmapDialog::onCheckboxToggled);
     updateFilterSummaries();
+}
 
+// The contents pane and the viewer, side by side in a splitter.
+void RoadmapDialog::buildBody(QVBoxLayout *root) {
     // Body: TOC list (left) + rendered viewer (right) inside a
     // QSplitter so the user can resize the sidebar. QTextBrowser
     // (vs plain QTextEdit) for `scrollToAnchor` support — the TOC
@@ -2288,8 +2401,8 @@ RoadmapDialog::RoadmapDialog(const QString &roadmapPath,
     // ANTS-1239 / ANTS-1240 — apply the active terminal theme to the
     // child widgets' palettes so the Roadmap window blends with the rest
     // of the app instead of falling through to Qt's default dark palette.
-    // DialogChrome::install above has already themed the dialog itself
-    // and its title bar.
+    // The ctor's DialogChrome::install has already themed the dialog
+    // itself and its title bar.
     //
     // - m_viewer (QTextBrowser) gets Base/Text/Link/LinkVisited. Qt's
     //   text engine paints <a> foreground using `QPalette::Link`,
@@ -2384,23 +2497,27 @@ RoadmapDialog::RoadmapDialog(const QString &roadmapPath,
         }
     });
 
-    connect(m_toc, &QListWidget::itemActivated, this,
-            [this](QListWidgetItem *item) {
-                if (!item || !m_viewer) return;
-                const QString anchor =
-                    item->data(Qt::UserRole).toString();
-                if (anchor.isEmpty()) return;
-                m_viewer->scrollToAnchor(anchor);
-            });
-    connect(m_toc, &QListWidget::itemClicked, this,
-            [this](QListWidgetItem *item) {
-                if (!item || !m_viewer) return;
-                const QString anchor =
-                    item->data(Qt::UserRole).toString();
-                if (anchor.isEmpty()) return;
-                m_viewer->scrollToAnchor(anchor);
-            });
+    // Activating or clicking a contents entry scrolls the viewer to it.
+    const auto jumpToEntry = [this](QListWidgetItem *item) {
+        if (!item || !m_viewer) return;
+        const QString anchor = item->data(Qt::UserRole).toString();
+        if (anchor.isEmpty()) return;
+        m_viewer->scrollToAnchor(anchor);
+    };
+    connect(m_toc, &QListWidget::itemActivated, this, jumpToEntry);
+    connect(m_toc, &QListWidget::itemClicked, this, jumpToEntry);
+    // ANTS-5610 — whether the date columns wrap depends on the viewer's
+    // width, so a resize re-applies the grid once the drag settles.
+    m_gridDebounce.setSingleShot(true);
+    m_gridDebounce.setInterval(80);
+    connect(&m_gridDebounce, &QTimer::timeout, this, [this]() {
+        if (m_viewer) applyCardColumnGrid(m_viewer->document(), m_density);
+    });
+    m_viewer->viewport()->installEventFilter(this);
+}
 
+// Refresh, Reset View and Close. Returns them in that order.
+QList<QWidget *> RoadmapDialog::buildButtonRow(QVBoxLayout *root) {
     // Plain QPushButton in an HBox row, mirroring the bg-tasks dialog
     // pattern that closes reliably on KDE/KWin + Qt 6.11 + frameless
     // translucent parent on Wayland. Earlier 0.7.43 attempt used
@@ -2468,31 +2585,35 @@ RoadmapDialog::RoadmapDialog(const QString &roadmapPath,
     connect(closeBtn, &QPushButton::clicked, this, &QDialog::close);
     btnRow->addWidget(closeBtn);
     root->addLayout(btnRow);
+    return {refreshBtn, resetBtn, closeBtn};
+}
 
+void RoadmapDialog::setTabChain(const QList<QWidget *> &buttons) {
     // ANTS-1350 (lane-6 L-1) — explicit, deterministic keyboard tab order.
     // Without this the order is creation-order-incidental and shuffles silently
     // whenever a widget is inserted. Chain the focusable controls in reading
     // order. The status and Kind checkboxes live in popup menus, which are
     // other windows that setTabOrder cannot reach, so their buttons stand in
     // for them. Buttons come last.
-    {
-        QList<QWidget *> tabChain;
-        if (m_tabs)             tabChain << m_tabs.data();
-        if (m_searchBox)        tabChain << m_searchBox.data();
-        if (m_densityCombo)     tabChain << m_densityCombo.data();
-        for (QToolButton *b : {m_tocToggleBtn.data(), m_statusFilterBtn.data(),
-                               m_kindFilterBtn.data(), m_resetFiltersBtn.data()})
-            if (b) tabChain << b;
-        if (m_toc)    tabChain << m_toc.data();
-        if (m_viewer) tabChain << m_viewer.data();
-        tabChain << refreshBtn << resetBtn << closeBtn;
-        for (int i = 1; i < tabChain.size(); ++i)
-            QWidget::setTabOrder(tabChain[i - 1], tabChain[i]);
-    }
+    QList<QWidget *> tabChain;
+    if (m_tabs)             tabChain << m_tabs.data();
+    if (m_searchBox)        tabChain << m_searchBox.data();
+    if (m_densityCombo)     tabChain << m_densityCombo.data();
+    for (QToolButton *b : {m_tocToggleBtn.data(), m_statusFilterBtn.data(),
+                           m_kindFilterBtn.data(), m_resetFiltersBtn.data()})
+        if (b) tabChain << b;
+    if (m_toc)    tabChain << m_toc.data();
+    if (m_viewer) tabChain << m_viewer.data();
+    tabChain << buttons;
+    for (int i = 1; i < tabChain.size(); ++i)
+        QWidget::setTabOrder(tabChain[i - 1], tabChain[i]);
+}
 
+// Re-render when the roadmap, the CHANGELOG or the archive folder changes.
+void RoadmapDialog::watchSources() {
     // Live-update plumbing: 200 ms file-change debounce shared with
     // sibling dialogs (review-changes, bg-tasks). Kept separate from
-    // m_searchDebounce below — the two have different latency budgets:
+    // m_searchDebounce (buildSearchRow) — the two have different latency budgets:
     // file-change can ride a 200 ms editor-save burst, while typing
     // search needs the snappier 120 ms feel. Merging into one timer
     // (ANTS-1123 indie-review LOW-6) would force one budget to win and
@@ -2501,28 +2622,7 @@ RoadmapDialog::RoadmapDialog(const QString &roadmapPath,
     m_debounce.setInterval(200);
     connect(&m_debounce, &QTimer::timeout, this, &RoadmapDialog::rebuild);
 
-    // ANTS-1100: 120 ms search debounce so a fast typist doesn't
-    // re-render after every keystroke.
-    m_searchDebounce.setSingleShot(true);
-    m_searchDebounce.setInterval(120);
-    connect(&m_searchDebounce, &QTimer::timeout, this, &RoadmapDialog::rebuild);
-    connect(m_searchBox, &QLineEdit::textChanged, this,
-            [this]() { m_searchDebounce.start(); });
-    // ANTS-5610 — whether the date columns wrap depends on the viewer's
-    // width, so a resize re-applies the grid once the drag settles.
-    m_gridDebounce.setSingleShot(true);
-    m_gridDebounce.setInterval(80);
-    connect(&m_gridDebounce, &QTimer::timeout, this, [this]() {
-        if (m_viewer) applyCardColumnGrid(m_viewer->document(), m_density);
-    });
-    m_viewer->viewport()->installEventFilter(this);
-    // ANTS-4412 — the reset button reflects search too, and NOT through the
-    // debounce: the button says whether the list is narrowed, and lagging
-    // that by 120 ms would make it briefly lie about the state on screen.
-    connect(m_searchBox, &QLineEdit::textChanged, this,
-            [this]() { updateFilterSummaries(); });
-
-    m_watcher.addPath(roadmapPath);
+    m_watcher.addPath(m_roadmapPath);
     if (!m_changelogPath.isEmpty()) m_watcher.addPath(m_changelogPath);
     // Watch the archive directory too, so a /bump rotation that adds
     // a new <MAJOR>.<MINOR>.md to docs/roadmap/ triggers a rebuild
@@ -2535,28 +2635,6 @@ RoadmapDialog::RoadmapDialog(const QString &roadmapPath,
             this, &RoadmapDialog::scheduleRebuild);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged,
             this, &RoadmapDialog::scheduleRebuild);
-
-    for (QCheckBox *cb : statusBoxes())
-        connect(cb, &QCheckBox::toggled, this, &RoadmapDialog::onCheckboxToggled);
-
-    connect(m_tabs, &QTabBar::currentChanged, this,
-            [this](int index) {
-                if (m_suppressTabSignal) return;
-                if (index < 0 || index >= int(std::size(kTabs))) return;
-                applyPreset(kTabs[index].preset);
-            });
-
-    // Size restore (D3) is owned by DialogChrome::install's
-    // "RoadmapDialog" sizeKey — see the ctor head. No hand-rolled
-    // geometry round-trip here (ANTS-2012).
-
-    // Restore this project's view; restoreViewState sits beside
-    // saveViewState.
-    const Preset persisted = restoreViewState();
-    refreshShippedDatesIfStale();
-    refreshLastTouchDatesIfStale();  // ANTS-1237
-
-    applyPreset(persisted);   // fires rebuild
 }
 
 // ANTS-4414 — was `= default`, and had to stop being.

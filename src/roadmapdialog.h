@@ -69,6 +69,7 @@ namespace RoadmapSource { enum class ReadError; class RoadmapText; }
 class Config;
 class QCheckBox;
 class QComboBox;
+class QVBoxLayout;
 class QLineEdit;
 class QListWidget;
 class QTabBar;
@@ -551,6 +552,16 @@ private slots:
     void showViewerContextMenu(const QPoint &pos);
 
 private:
+    // The ctor's steps, top to bottom: each builds one part of the window
+    // and wires its signals.
+    void buildTabBar(QVBoxLayout *root);
+    void buildSearchRow(QVBoxLayout *root);
+    void buildFilterRow(QVBoxLayout *root);
+    void buildBody(QVBoxLayout *root);
+    QList<QWidget *> buildButtonRow(QVBoxLayout *root);
+    void setTabChain(const QList<QWidget *> &buttons);
+    void watchSources();
+
     void scheduleRebuild();
     void applyPreset(Preset p);
     void onCheckboxToggled();
