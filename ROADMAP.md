@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7985 -->
+<!-- ants-roadmap-id-high-water: ANTS=7986 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -130414,6 +130414,20 @@ acting on it.
   Kind: fix.
   Source: user-report-2026-10-13 (nightly run 38364859702).
   Lanes: ci.
+
+- 📋 [ANTS-7986] **Rebuild the precompiled headers when the compiler changes.**
+  Every incremental build in session 468 (2026-12-19) printed
+  "cc1plus: warning: ./CMakeFiles/test_core.dir/cmake_pch.hxx.gch: created by a
+  different GCC executable [-Winvalid-pch]", and the same for test_trace.
+  GCC was updated after the PCH was built, so GCC ignores it: builds stay
+  correct but lose the precompiled-header speed-up. CMake does not rebuild a
+  .gch when the compiler binary changes. ANTS-2107 met a sharper form
+  (SIGBUS) after the GCC 15 update. Fix: make the PCH depend on the compiler
+  (or regenerate it when the -Winvalid-pch warning appears), then measure a
+  test_core rebuild before and after.
+  **Layman:** Builds stop silently skipping their speed-up file after a compiler update.
+  Kind: fix.
+  Source: in-session-2026-12-19 (session 468 builds).
 
 ## Memory and performance pass (2026-09-14)
 
