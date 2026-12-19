@@ -126,20 +126,23 @@ TEST(mcp_tool_info_verb, Inv7ContractIsProcessGlobal) {
 TEST(mcp_tool_info_verb, Inv8DispatchedInline) {
     expect_reset();
     const std::string &ci = ciSource();
-    // Locate the get_session_info dispatch branch. tool_info
-    // must be in the same `if/else if` chain — i.e. dispatched
-    // before the m_toolProviders lookup.
-    // ANTS-3681 — the inline chain from get_session_info up to the
-    // m_toolProviders lookup that ends it, not a byte window.
-    const std::string region = ants_test::regionBetween(
-        ci, "toolName == \"get_session_info\"",
-        "m_toolProviders.find(toolName)");
-    ASSERT_FALSE(region.empty())
-        << "INV-8 precondition: get_session_info inline branch "
-           "missing — claudeintegration.cpp may have regressed";
-    expect(contains(region, "tool_info"),
+    // ANTS-7422 — the inline tools are the kInlineTools table, and the
+    // dispatcher consults it before the m_toolProviders lookup.
+    const std::string table = ants_test::regionBetween(
+        ci, "ClaudeIntegration::kInlineTools{{", "}};");
+    ASSERT_FALSE(table.empty())
+        << "INV-8 precondition: kInlineTools table missing";
+    expect(contains(table, "{\"tool_info\",        &ClaudeIntegration::toolInfoReply}"),
            "INV-8: tool_info must be dispatched inline next to "
-           "get_session_info (same toolHandled-conditional block)");
+           "get_session_info (kInlineTools)");
+    const std::string call = ants_test::slurpFunctionBody(
+        ci, "void ClaudeIntegration::mcpToolsCall(");
+    const auto inlineAt = call.find("inlineTool(toolName))");
+    const auto registryAt = call.find("} else if (auto it = m_toolProviders.find(toolName);");
+    expect(inlineAt != std::string::npos && registryAt != std::string::npos &&
+               inlineAt < registryAt,
+           "INV-8: the dispatcher answers an inline tool before the "
+           "m_toolProviders lookup");
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -157,15 +160,9 @@ static std::string toolInfoDescriptorBlock(const std::string &ci) {
     return ci.substr(start, end - start);
 }
 
-// Scope a substring to the inline tool_info handler region: from the
-// `else if (toolName == "tool_info")` branch to the next provider
-// dispatch (`else if (auto it = m_toolProviders.find`).
+// The inline tool_info handler: ClaudeIntegration::toolInfoReply's body.
 static std::string toolInfoHandlerRegion(const std::string &ci) {
-    const auto pos = ci.find("else if (toolName == \"tool_info\")");
-    if (pos == std::string::npos) return std::string();
-    const auto end = ci.find("m_toolProviders.find(toolName)", pos);
-    if (end == std::string::npos) return ci.substr(pos);
-    return ci.substr(pos, end - pos);
+    return ants_test::slurpFunctionBody(ci, "QString ClaudeIntegration::toolInfoReply(");
 }
 
 // INV-9 — descriptor declares a boolean `catalog` property and no

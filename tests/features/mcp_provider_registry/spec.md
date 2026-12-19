@@ -33,9 +33,10 @@ single `registerToolProvider` + `m_toolProviders` registry.
 
 5. **Dispatcher collapsed.** `claudeintegration.cpp` carries 0
    `(else )?if (toolName == "X" && m_XProvider)` outward-delegate
-   branches (was 12) and exactly 1
-   `(else )?if (toolName == "get_session_info")` inline branch
-   (the documented carve-out — INV-4 in the spec).
+   branches (was 12). The inline tools (the documented carve-out —
+   INV-4 in the spec) are the `kInlineTools` table, which names
+   `get_session_info`; no `toolName == "get_session_info"` or
+   `"tool_info"` branch is written by hand (ANTS-7422).
 
 6. **Registry referenced from dispatch.** `claudeintegration.cpp`
    contains ≥ 2 references to `m_toolProviders` (one in the
@@ -61,6 +62,6 @@ single `registerToolProvider` + `m_toolProviders` registry.
    distinct from "tab omitted").
 
 10. **INV-4 carve-out preserved.** `claudeintegration.cpp` still
-    has the inline `get_session_info` branch reading
+    answers `get_session_info` inline, in `sessionInfoReply`, reading
     `m_state` / `m_currentTool` / `m_contextPercent` from
     `ClaudeIntegration`'s own private state (no provider lookup).

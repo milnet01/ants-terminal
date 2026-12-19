@@ -442,14 +442,14 @@ void ClaudeIntegration::stopMcpServer() {
 // maintainer updates the table but not the registration (or vice
 // versa) the registration is refused in every build config
 // (ANTS-1834), and a debug build additionally aborts via Q_ASSERT_X.
-// ANTS-3661 — see the header. The two inline verbs are appended explicitly
-// because they never reach m_toolProviders; a registry read alone would leave
-// `tool_info` as a permanent unresolved candidate in every doc that names it.
+// ANTS-3661 — see the header. The inline verbs are appended because they never
+// reach m_toolProviders; a registry read alone would leave `tool_info` as a
+// permanent unresolved candidate in every doc that names it.
 QStringList ClaudeIntegration::registeredToolNames() const {
     QStringList out;
-    out.reserve(static_cast<int>(m_toolProviders.size()) + 2);
+    out.reserve(static_cast<int>(m_toolProviders.size() + kInlineTools.size()));
     for (const auto &entry : m_toolProviders) out << entry.first;
-    out << QStringLiteral("get_session_info") << QStringLiteral("tool_info");
+    for (const InlineTool &t : kInlineTools) out << QLatin1String(t.name);
     // ANTS-4932 — ants-mcpd answers its forwarded verbs too.
     for (const QString &name : m_forwardedTools)
         if (!out.contains(name)) out << name;
@@ -3028,6 +3028,211 @@ QJsonObject ClaudeIntegration::mcpToolsList(const QJsonObject &request) {
     return result;
 }
 
+// ANTS-7422 — see the header. ANTS-1253: these read ClaudeIntegration's own
+// state (get_session_info: m_state, m_currentTool, m_contextPercent,
+// m_editedFiles, m_activeSessionId; tool_info: the tools/list snapshot) rather
+// than delegating to an external provider.
+const std::array<ClaudeIntegration::InlineTool, 2> ClaudeIntegration::kInlineTools{{
+    {"get_session_info", &ClaudeIntegration::sessionInfoReply},
+    {"tool_info",        &ClaudeIntegration::toolInfoReply},
+}};
+
+const ClaudeIntegration::InlineTool *ClaudeIntegration::inlineTool(const QString &name) {
+    for (const InlineTool &t : kInlineTools)
+        if (name == QLatin1String(t.name)) return &t;
+    return nullptr;
+}
+
+QString ClaudeIntegration::sessionInfoReply(const QJsonObject &) const {
+    QJsonObject info;
+    info["state"] = static_cast<int>(m_state);
+    info["current_tool"] = m_currentTool;
+    info["context_percent"] = m_contextPercent;
+    // ANTS-6935 — files Claude edited or wrote, not ones it only read.
+    info["changed_files"] = QJsonArray::fromStringList(m_editedFiles);
+    info["session_id"] = m_activeSessionId;
+    // ANTS-1952 — re-surface build identity here too, so a
+    // session that has already handshaked can confirm the
+    // running binary's SHA without re-issuing initialize.
+    info["server_build_commit"] = QString::fromLatin1(ANTS_BUILD_COMMIT);  // ANTS-3582: extern arrays
+    info["server_build_date"] = QString::fromLatin1(ANTS_BUILD_DATE);
+    info["server_build_time"] = QString::fromLatin1(ANTS_BUILD_TIME);
+    info["server_build_type"] = QString::fromLatin1(ANTS_BUILD_TYPE);
+    return QString::fromUtf8(QJsonDocument(info).toJson(QJsonDocument::Compact));
+}
+
+QString ClaudeIntegration::toolInfoReply(const QJsonObject &argsObj) const {
+    // ANTS-1399-INV-3 — read from the snapshot
+    // populated at tools/list end. Inline-dispatched
+    // (no provider lambda) so the cache lives next
+    // to the descriptors it slices from.
+    QJsonObject env;
+    const QString reqName =
+        argsObj.value(QStringLiteral("name")).toString();
+    // ANTS-1985 — catalog mode. Evaluated BEFORE the
+    // reqName.isEmpty() guard: catalog calls supply no
+    // `name`, so reaching missing_name first would
+    // wrongly refuse every catalog request (spec § 2.4).
+    const bool catalogMode =
+        argsObj.value(QStringLiteral("catalog")).toBool();
+    if (catalogMode) {
+        if (m_lastToolsList.isEmpty()) {
+            env["ok"]    = false;
+            env["code"]  = QStringLiteral("tools_not_ready");
+            env["error"] = QStringLiteral(
+                "tool_info: call tools/list first to "
+                "populate the descriptor cache");
+        } else {
+            // Group by the [<kind>] description prefix
+            // (injected at tools/list, ANTS-1518). QMap
+            // keys sort ascending, so both categories
+            // and the names within each emit in stable
+            // sorted order (INV-12). A missing or
+            // malformed prefix ([ unclosed, or []) →
+            // "other", keeping the parse total.
+            auto categoryOf =
+                [](const QString &desc) -> QString {
+                if (desc.startsWith(QLatin1Char('['))) {
+                    const int close =
+                        desc.indexOf(QLatin1Char(']'));
+                    if (close > 1)
+                        return desc.mid(1, close - 1);
+                }
+                return QStringLiteral("other");
+            };
+            QMap<QString, QMap<QString, QString>> grouped;
+            for (const auto &v :
+                     std::as_const(m_lastToolsList)) {
+                const QJsonObject d = v.toObject();
+                const QString n = d.value(
+                    QStringLiteral("name")).toString();
+                const QString cat = categoryOf(
+                    d.value(QStringLiteral("description"))
+                     .toString());
+                grouped[cat][n] = d.value(
+                    QStringLiteral("selection_hint"))
+                    .toString();
+            }
+            QJsonObject catalog;
+            int toolCount = 0;
+            for (auto c = grouped.constBegin();
+                 c != grouped.constEnd(); ++c) {
+                QJsonArray arr;
+                for (auto t = c.value().constBegin();
+                     t != c.value().constEnd(); ++t) {
+                    QJsonObject e;
+                    e[QStringLiteral("name")] = t.key();
+                    e[QStringLiteral("selection_hint")] =
+                        t.value();
+                    arr.append(e);
+                    ++toolCount;
+                }
+                catalog[c.key()] = arr;
+            }
+            env["ok"]             = true;
+            env["catalog"]        = catalog;
+            env["tool_count"]     = toolCount;
+            env["category_count"] = catalog.size();
+            // ANTS-5807 — said once, on the call a caller
+            // makes before dispatching verbs in parallel.
+            // Each verb is registered on one lane, and every
+            // lane but the read pool is one thread
+            // (postWorkerJob, ANTS-2132 § 2.11).
+            env["concurrency"] = QStringLiteral(
+                "Within one server, calls to the same verb run "
+                "one at a time, so parallel calls queue, except "
+                "the file readers (workspace_search, cited_by, "
+                "file_outline, read_log, read_region, "
+                "read_regions), which run up to three at once; "
+                "audit_run refuses already_running for a project "
+                "it is sweeping. Each session runs its own "
+                "server, so two sessions' calls can overlap: a "
+                "roadmap-store write is one transaction, but a "
+                "verb that rewrites a file (apply_edits) "
+                "replaces it whole, and the last writer wins.");
+            // ANTS-2073 — stamp the running server's
+            // build identity on the catalog (the
+            // documented once-per-session discovery
+            // call) so a client can self-diagnose a
+            // stale-binary deploy gap without a
+            // separate get_session_info round-trip.
+            QJsonObject sb;
+            sb["version"]      = QStringLiteral(ANTS_VERSION);
+            sb["build_commit"] = QString::fromLatin1(ANTS_BUILD_COMMIT);  // ANTS-3582: extern arrays
+            sb["build_date"]   = QString::fromLatin1(ANTS_BUILD_DATE);
+            sb["build_time"]   = QString::fromLatin1(ANTS_BUILD_TIME);
+            sb["build_type"]   = QString::fromLatin1(ANTS_BUILD_TYPE);
+            env["server_build"] = sb;
+        }
+    } else if (reqName.isEmpty()) {
+        env["ok"]    = false;
+        env["code"]  = QStringLiteral("missing_name");
+        env["error"] = QStringLiteral(
+            "tool_info: 'name' arg is required");
+    } else if (m_lastToolsList.isEmpty()) {
+        env["ok"]    = false;
+        env["code"]  = QStringLiteral("tools_not_ready");
+        env["error"] = QStringLiteral(
+            "tool_info: call tools/list first to "
+            "populate the descriptor cache");
+    } else {
+        QJsonObject match;
+        QJsonArray available;
+        for (const auto &v : std::as_const(m_lastToolsList)) {
+            const QJsonObject d = v.toObject();
+            const QString n =
+                d.value(QStringLiteral("name")).toString();
+            available.append(n);
+            if (n == reqName) match = d;
+        }
+        if (match.isEmpty()) {
+            env["ok"]        = false;
+            env["code"]      = QStringLiteral("unknown_tool");
+            env["error"]     = QStringLiteral(
+                "tool_info: no MCP tool registered "
+                "as '%1'").arg(reqName);
+            env["available"] = available;
+            // ANTS-5485 — a removed verb names its successor.
+            const QString replacement =
+                mcp::removedReplacement(reqName);
+            if (!replacement.isEmpty())
+                env["replacement"] = replacement;
+        } else if (const QString arg = argsObj.value(
+                       QStringLiteral("arg")).toString();
+                   !arg.isEmpty()) {
+            env = argsObj.contains(QStringLiteral("op"))
+                ? mcp::refusal(QStringLiteral("bad_op_combo"),
+                      QStringLiteral("tool_info: send arg or op, not both"))
+                : mcp::toolInfoForArg(match, arg);   // ANTS-7342
+        } else if (const QString op = argsObj.value(
+                       QStringLiteral("op")).toString();
+                   !op.isEmpty()) {
+            env = mcp::toolInfoForOp(match, op);   // ANTS-6829
+        } else {
+            env["ok"]          = true;
+            env["name"]        = match.value(QStringLiteral("name"));
+            env["description"] = match.value(QStringLiteral("description"));
+            env["inputSchema"] = match.value(QStringLiteral("inputSchema"));
+            // ANTS-1453 — pass selection_hint through
+            // unchanged. No defaulting (every tool sets
+            // it in tools/list per HINT-1).
+            env["selection_hint"] =
+                match.value(QStringLiteral("selection_hint"));
+            // ANTS-2079 — surface the per-op detail
+            // trimmed from the wire payload. Conditional
+            // (NOT mirroring selection_hint's
+            // unconditional set): present only for tools
+            // that authored one; an unconditional set
+            // would emit detail:null for the ~66 tools
+            // that didn't and break INV-2.
+            if (match.contains(QStringLiteral("detail")))
+                env["detail"] =
+                    match.value(QStringLiteral("detail"));
+        }
+    }
+    return QString::fromUtf8(QJsonDocument(env).toJson(QJsonDocument::Compact));
+}
+
 void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
                                      const QJsonValue &reqId,
                                      const QByteArray &buf,
@@ -3069,6 +3274,16 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
         c.traceTimer     = mcpTraceTimer;
         return c;
     };
+    // ANTS-7422 — every gate below refuses the same way: the envelope is the
+    // reply, the call counts as handled, and the envelope's code is the
+    // dispatch result mcp_trace and token_usage's failed-call count record
+    // (ANTS-1356; ANTS-1454: a refusal left at "ok" counted as a success).
+    const auto refuse = [&](const QJsonObject &env) {
+        responseText = QString::fromUtf8(
+            QJsonDocument(env).toJson(QJsonDocument::Compact));
+        toolHandled    = true;
+        dispatchResult = env.value(QStringLiteral("code")).toString();
+    };
     // ANTS-1901 — master MCP gate. When the integration is
     // toggled off at runtime the socket stays bound until the
     // next launch, but observation must stop now: refuse every
@@ -3087,10 +3302,7 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
             "Ants MCP integration is disabled (Settings → "
             "General → \"Enable Ants MCP integration\"). "
             "Re-enable it to use this tool.");
-        responseText = QString::fromUtf8(
-            QJsonDocument(env).toJson(QJsonDocument::Compact));
-        toolHandled    = true;
-        dispatchResult = QStringLiteral("mcp_disabled");
+        refuse(env);
     }
     // ANTS-1404 — per-tool caller_cwd contract check.
     // Runs BEFORE the cache lookup so a refused call
@@ -3122,13 +3334,12 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
     // caller_cwd contract gate (default Required), else an
     // unknown tool with no caller_cwd would wrongly refuse
     // `caller_cwd_required` instead of `tool_not_found`.
-    // Inline tools (get_session_info, tool_info) aren't in
-    // m_toolProviders; token_usage / mcp_trace are. Gating
+    // Inline tools (kInlineTools) aren't in m_toolProviders;
+    // token_usage / mcp_trace are. Gating
     // contract + rate-limit on toolKnown lets an unknown tool
     // fall through to the registry-miss else-branch below.
     const bool toolKnown =
-        toolName == QStringLiteral("get_session_info") ||
-        toolName == QStringLiteral("tool_info") ||
+        inlineTool(toolName) ||
         m_toolProviders.find(toolName) != m_toolProviders.end() ||
         m_forwardedTools.contains(toolName);  // ANTS-4932 § 2.5
     // ANTS-6626 — an `arguments` that is a string, array, number or boolean
@@ -3149,10 +3360,7 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
         env["error"] = QStringLiteral(
             "%1: `arguments` must be a JSON object, not %2; nothing ran.")
             .arg(toolName, type);
-        responseText = QString::fromUtf8(
-            QJsonDocument(env).toJson(QJsonDocument::Compact));
-        toolHandled    = true;
-        dispatchResult = QStringLiteral("bad_args");
+        refuse(env);
     }
     if (!toolHandled && toolKnown &&
         contract == CallerCwdContract::Required &&
@@ -3234,15 +3442,7 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
                  static_cast<unsigned>(qHash(buf)),
                  argsObj.keys().join(QLatin1Char(','))
                      .toUtf8().constData());
-        responseText = QString::fromUtf8(
-            QJsonDocument(env)
-                .toJson(QJsonDocument::Compact));
-        toolHandled    = true;
-        // ANTS-1454 — route the refusal to recordDispatch's
-        // failed-call accumulator. Pre-1454 the branch
-        // inherited the "ok" default and token_usage
-        // double-counted refusals as successes.
-        dispatchResult = QStringLiteral("caller_cwd_required");
+        refuse(env);
     }
     // ANTS-1415 — Phase 3b: TabSpecific contract enforcement.
     // The per-tab read tools route on caller_cwd (ANTS-1392)
@@ -3288,10 +3488,7 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
             ex[QStringLiteral("caller_cwd")] =
                 QStringLiteral("<your $PWD>");
             env[QStringLiteral("example")] = ex;
-            responseText = QString::fromUtf8(
-                QJsonDocument(env).toJson(QJsonDocument::Compact));
-            toolHandled    = true;
-            dispatchResult = QStringLiteral("tab_or_cwd_required");
+            refuse(env);
         }
     }
     // ANTS-4659 — an argument the verb does not declare refuses
@@ -3317,10 +3514,7 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
             env["hint"] = QStringLiteral(
                 "tool_info {name:\"%1\"} lists this verb's "
                 "arguments").arg(toolName);
-            responseText = QString::fromUtf8(
-                QJsonDocument(env).toJson(QJsonDocument::Compact));
-            toolHandled    = true;
-            dispatchResult = QStringLiteral("bad_args");
+            refuse(env);
         }
     }
     // ANTS-4932 § 2.3 — ants-mcpd forwards a terminal-scoped verb
@@ -3367,11 +3561,7 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
             env["code"]            = QStringLiteral("rate_limited");
             env["retry_after_ms"]  = static_cast<qint64>(retryAfter);
             env["error"] = rateLimitMessage(toolName, tier, retryAfter);
-            responseText = QString::fromUtf8(
-                QJsonDocument(env)
-                    .toJson(QJsonDocument::Compact));
-            toolHandled    = true;
-            dispatchResult = QStringLiteral("rate_limited");
+            refuse(env);
         }
     }
     // ANTS-1357 — short-TTL idempotent-read cache lookup
@@ -3403,205 +3593,12 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
             cachedHit    = true;
         }
     }
-    // ANTS-1253: get_session_info stays inline — it reads
-    // ClaudeIntegration's own private state (m_state,
-    // m_currentTool, m_contextPercent, m_editedFiles,
-    // m_activeSessionId) rather than delegating to an
-    // external provider. All outward-delegate tools
-    // dispatch via the registry below. Guard widened to
-    // `!toolHandled` so a prior refusal (ANTS-1404
-    // contract check) or cache hit (ANTS-1357) short-
-    // circuits this block.
+    // A prior refusal (ANTS-1404 contract check) or cache hit (ANTS-1357)
+    // has set toolHandled and skips this block. Inline tools first, then
+    // every outward-delegate tool through the registry.
     if (!toolHandled) {
-        if (toolName == "get_session_info") {
-            QJsonObject info;
-            info["state"] = static_cast<int>(m_state);
-            info["current_tool"] = m_currentTool;
-            info["context_percent"] = m_contextPercent;
-            // ANTS-6935 — files Claude edited or wrote, not ones it only read.
-            info["changed_files"] = QJsonArray::fromStringList(m_editedFiles);
-            info["session_id"] = m_activeSessionId;
-            // ANTS-1952 — re-surface build identity here too, so a
-            // session that has already handshaked can confirm the
-            // running binary's SHA without re-issuing initialize.
-            info["server_build_commit"] = QString::fromLatin1(ANTS_BUILD_COMMIT);  // ANTS-3582: extern arrays
-            info["server_build_date"] = QString::fromLatin1(ANTS_BUILD_DATE);
-            info["server_build_time"] = QString::fromLatin1(ANTS_BUILD_TIME);
-            info["server_build_type"] = QString::fromLatin1(ANTS_BUILD_TYPE);
-            responseText = QString::fromUtf8(
-                QJsonDocument(info).toJson(QJsonDocument::Compact));
-            toolHandled = true;
-        } else if (toolName == "tool_info") {
-            // ANTS-1399-INV-3 — read from the snapshot
-            // populated at tools/list end. Inline-dispatched
-            // (no provider lambda) so the cache lives next
-            // to the descriptors it slices from.
-            QJsonObject env;
-            const QString reqName =
-                argsObj.value(QStringLiteral("name")).toString();
-            // ANTS-1985 — catalog mode. Evaluated BEFORE the
-            // reqName.isEmpty() guard: catalog calls supply no
-            // `name`, so reaching missing_name first would
-            // wrongly refuse every catalog request (spec § 2.4).
-            const bool catalogMode =
-                argsObj.value(QStringLiteral("catalog")).toBool();
-            if (catalogMode) {
-                if (m_lastToolsList.isEmpty()) {
-                    env["ok"]    = false;
-                    env["code"]  = QStringLiteral("tools_not_ready");
-                    env["error"] = QStringLiteral(
-                        "tool_info: call tools/list first to "
-                        "populate the descriptor cache");
-                } else {
-                    // Group by the [<kind>] description prefix
-                    // (injected at tools/list, ANTS-1518). QMap
-                    // keys sort ascending, so both categories
-                    // and the names within each emit in stable
-                    // sorted order (INV-12). A missing or
-                    // malformed prefix ([ unclosed, or []) →
-                    // "other", keeping the parse total.
-                    auto categoryOf =
-                        [](const QString &desc) -> QString {
-                        if (desc.startsWith(QLatin1Char('['))) {
-                            const int close =
-                                desc.indexOf(QLatin1Char(']'));
-                            if (close > 1)
-                                return desc.mid(1, close - 1);
-                        }
-                        return QStringLiteral("other");
-                    };
-                    QMap<QString, QMap<QString, QString>> grouped;
-                    for (const auto &v :
-                             std::as_const(m_lastToolsList)) {
-                        const QJsonObject d = v.toObject();
-                        const QString n = d.value(
-                            QStringLiteral("name")).toString();
-                        const QString cat = categoryOf(
-                            d.value(QStringLiteral("description"))
-                             .toString());
-                        grouped[cat][n] = d.value(
-                            QStringLiteral("selection_hint"))
-                            .toString();
-                    }
-                    QJsonObject catalog;
-                    int toolCount = 0;
-                    for (auto c = grouped.constBegin();
-                         c != grouped.constEnd(); ++c) {
-                        QJsonArray arr;
-                        for (auto t = c.value().constBegin();
-                             t != c.value().constEnd(); ++t) {
-                            QJsonObject e;
-                            e[QStringLiteral("name")] = t.key();
-                            e[QStringLiteral("selection_hint")] =
-                                t.value();
-                            arr.append(e);
-                            ++toolCount;
-                        }
-                        catalog[c.key()] = arr;
-                    }
-                    env["ok"]             = true;
-                    env["catalog"]        = catalog;
-                    env["tool_count"]     = toolCount;
-                    env["category_count"] = catalog.size();
-                    // ANTS-5807 — said once, on the call a caller
-                    // makes before dispatching verbs in parallel.
-                    // Each verb is registered on one lane, and every
-                    // lane but the read pool is one thread
-                    // (postWorkerJob, ANTS-2132 § 2.11).
-                    env["concurrency"] = QStringLiteral(
-                        "Within one server, calls to the same verb run "
-                        "one at a time, so parallel calls queue, except "
-                        "the file readers (workspace_search, cited_by, "
-                        "file_outline, read_log, read_region, "
-                        "read_regions), which run up to three at once; "
-                        "audit_run refuses already_running for a project "
-                        "it is sweeping. Each session runs its own "
-                        "server, so two sessions' calls can overlap: a "
-                        "roadmap-store write is one transaction, but a "
-                        "verb that rewrites a file (apply_edits) "
-                        "replaces it whole, and the last writer wins.");
-                    // ANTS-2073 — stamp the running server's
-                    // build identity on the catalog (the
-                    // documented once-per-session discovery
-                    // call) so a client can self-diagnose a
-                    // stale-binary deploy gap without a
-                    // separate get_session_info round-trip.
-                    QJsonObject sb;
-                    sb["version"]      = QStringLiteral(ANTS_VERSION);
-                    sb["build_commit"] = QString::fromLatin1(ANTS_BUILD_COMMIT);  // ANTS-3582: extern arrays
-                    sb["build_date"]   = QString::fromLatin1(ANTS_BUILD_DATE);
-                    sb["build_time"]   = QString::fromLatin1(ANTS_BUILD_TIME);
-                    sb["build_type"]   = QString::fromLatin1(ANTS_BUILD_TYPE);
-                    env["server_build"] = sb;
-                }
-            } else if (reqName.isEmpty()) {
-                env["ok"]    = false;
-                env["code"]  = QStringLiteral("missing_name");
-                env["error"] = QStringLiteral(
-                    "tool_info: 'name' arg is required");
-            } else if (m_lastToolsList.isEmpty()) {
-                env["ok"]    = false;
-                env["code"]  = QStringLiteral("tools_not_ready");
-                env["error"] = QStringLiteral(
-                    "tool_info: call tools/list first to "
-                    "populate the descriptor cache");
-            } else {
-                QJsonObject match;
-                QJsonArray available;
-                for (const auto &v : std::as_const(m_lastToolsList)) {
-                    const QJsonObject d = v.toObject();
-                    const QString n =
-                        d.value(QStringLiteral("name")).toString();
-                    available.append(n);
-                    if (n == reqName) match = d;
-                }
-                if (match.isEmpty()) {
-                    env["ok"]        = false;
-                    env["code"]      = QStringLiteral("unknown_tool");
-                    env["error"]     = QStringLiteral(
-                        "tool_info: no MCP tool registered "
-                        "as '%1'").arg(reqName);
-                    env["available"] = available;
-                    // ANTS-5485 — a removed verb names its successor.
-                    const QString replacement =
-                        mcp::removedReplacement(reqName);
-                    if (!replacement.isEmpty())
-                        env["replacement"] = replacement;
-                } else if (const QString arg = argsObj.value(
-                               QStringLiteral("arg")).toString();
-                           !arg.isEmpty()) {
-                    env = argsObj.contains(QStringLiteral("op"))
-                        ? mcp::refusal(QStringLiteral("bad_op_combo"),
-                              QStringLiteral("tool_info: send arg or op, not both"))
-                        : mcp::toolInfoForArg(match, arg);   // ANTS-7342
-                } else if (const QString op = argsObj.value(
-                               QStringLiteral("op")).toString();
-                           !op.isEmpty()) {
-                    env = mcp::toolInfoForOp(match, op);   // ANTS-6829
-                } else {
-                    env["ok"]          = true;
-                    env["name"]        = match.value(QStringLiteral("name"));
-                    env["description"] = match.value(QStringLiteral("description"));
-                    env["inputSchema"] = match.value(QStringLiteral("inputSchema"));
-                    // ANTS-1453 — pass selection_hint through
-                    // unchanged. No defaulting (every tool sets
-                    // it in tools/list per HINT-1).
-                    env["selection_hint"] =
-                        match.value(QStringLiteral("selection_hint"));
-                    // ANTS-2079 — surface the per-op detail
-                    // trimmed from the wire payload. Conditional
-                    // (NOT mirroring selection_hint's
-                    // unconditional set): present only for tools
-                    // that authored one; an unconditional set
-                    // would emit detail:null for the ~66 tools
-                    // that didn't and break INV-2.
-                    if (match.contains(QStringLiteral("detail")))
-                        env["detail"] =
-                            match.value(QStringLiteral("detail"));
-                }
-            }
-            responseText = QString::fromUtf8(
-                QJsonDocument(env).toJson(QJsonDocument::Compact));
+        if (const InlineTool *inlined = inlineTool(toolName)) {
+            responseText = (this->*inlined->reply)(argsObj);
             toolHandled = true;
         } else if (auto it = m_toolProviders.find(toolName);
                    it != m_toolProviders.end()) {
@@ -3641,9 +3638,7 @@ void ClaudeIntegration::mcpToolsCall(const QJsonObject &request,
                     "%1: too many MCP calls are already in "
                     "flight; retry shortly").arg(toolName);
                 env["retry_after_ms"] = 250;
-                responseText   = QString::fromUtf8(
-                    QJsonDocument(env).toJson(QJsonDocument::Compact));
-                dispatchResult = QStringLiteral("dispatch_queue_full");
+                refuse(env);
                 // ANTS-5090 — a transient refusal is not an answer
                 // (ANTS-1357 INV-5); caching it would serve it to the
                 // next caller after the queue has drained.

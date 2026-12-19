@@ -100,7 +100,14 @@ TEST(McpTabSpecificContract, Inv4TabRoutingHelperMembership) {
 TEST(McpTabSpecificContract, Inv8DispatchResultRouted) {
     const std::string cc = ants_test::slurpClaudeIntegration();
     ASSERT_FALSE(cc.empty());
-    EXPECT_TRUE(has(cc, "dispatchResult = QStringLiteral(\"tab_or_cwd_required\")"))
+    // ANTS-7422 — the block refuses through refuse(), which sets
+    // dispatchResult from the envelope's code.
+    const std::string block = ants_test::regionBetween(
+        cc, "env[\"code\"] = QStringLiteral(\"tab_or_cwd_required\")", "}\n");
+    const std::string refuse = ants_test::regionBetween(
+        cc, "const auto refuse = [&](const QJsonObject &env) {", "};");
+    EXPECT_TRUE(has(block, "refuse(env);") &&
+                has(refuse, "dispatchResult = env.value(QStringLiteral(\"code\"))"))
         << "ANTS-1415 INV-8: refusal must set dispatchResult so "
            "recordDispatch counts it as failed";
 }

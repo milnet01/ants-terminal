@@ -36,8 +36,8 @@ other four route on `caller_cwd` only.
   receives nothing. With an integer `tab`, the three verbs
   `tabSpecificAcceptsTabIndex` names (`get_text`, `recent_errors`,
   `last_selection`) are forwarded. Behavioural, not a scrape.
-- **INV-8.** The refusal branch sets
-  `dispatchResult = QStringLiteral("tab_or_cwd_required")` so
+- **INV-8.** The refusal branch calls `refuse(env)`, which sets
+  `dispatchResult` to the envelope's code, `tab_or_cwd_required`, so
   `recordDispatch` counts it as a failed call.
 - **INV-9.** `callerCwdContractFor` still classifies all six tools as
   `CallerCwdContract::TabSpecific` (no reclassification).

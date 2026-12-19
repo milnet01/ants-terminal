@@ -328,9 +328,9 @@ public:
     // the JSON-RPC `arguments` object and returns the tool's response
     // as a JSON string (the dispatcher wraps it into a text content
     // block). Absorbs the per-tool setter/member triples that
-    // ANTS-1244..1251 each added (12 setters → 1 registrar). The
-    // `get_session_info` tool stays inline in the dispatcher — it
-    // reads ClaudeIntegration's own state, not an external delegate.
+    // ANTS-1244..1251 each added (12 setters → 1 registrar). The tools
+    // in kInlineTools stay inline in the dispatcher — they read
+    // ClaudeIntegration's own state, not an external delegate.
     //
     // ANTS-1419 — registration takes the per-tool CallerCwdContract
     // as a 2nd positional argument so the security contract is a
@@ -428,8 +428,7 @@ public:
 
 
     // ANTS-3661 — every MCP verb name this build answers to: the registry's
-    // keys plus the two dispatched inline (`get_session_info`, `tool_info`),
-    // which are not in it. doc_symbols excludes these from its candidate
+    // keys plus the ones dispatched inline (kInlineTools), which are not in it. doc_symbols excludes these from its candidate
     // harvest — they are registered by STRING and declared nowhere, so every
     // one resolves nowhere and would be reported forever. Live rather than a
     // static list, so a new verb never becomes a new false candidate.
@@ -839,6 +838,17 @@ private:
                       const QPointer<McpReplyChannel> &guard);
     void mcpVerifyTrustPrompt(const QJsonObject &request, const QJsonValue &reqId,
                               const QPointer<McpReplyChannel> &guard);
+    // ANTS-7422 — the tools mcpToolsCall answers itself, because each reads
+    // this object's own state; no provider is registered for them. The
+    // dispatcher, its known-tool check and registeredToolNames read this list.
+    struct InlineTool {
+        const char *name;
+        QString (ClaudeIntegration::*reply)(const QJsonObject &args) const;
+    };
+    static const std::array<InlineTool, 2> kInlineTools;
+    static const InlineTool *inlineTool(const QString &name);
+    QString sessionInfoReply(const QJsonObject &args) const;
+    QString toolInfoReply(const QJsonObject &argsObj) const;
 
     void processHookEvent(const QJsonObject &event);
     // parseTranscriptForState is declared above (public, for tests).

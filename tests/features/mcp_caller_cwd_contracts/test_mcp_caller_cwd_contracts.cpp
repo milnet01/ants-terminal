@@ -134,8 +134,8 @@ TEST(McpCallerCwdContracts, RefusalSetsDispatchResult) {
     ASSERT_FALSE(region.empty());
     // Locate the ANTS-1404 refusal block (anchored on the literal
     // code string already asserted by DISP-2) and walk forward to
-    // the toolHandled = true that closes the branch; the
-    // dispatchResult assignment must appear in the same block.
+    // the brace that closes the branch; the block must refuse
+    // through refuse(), which sets dispatchResult (ANTS-7422).
     const auto refusalAt =
         region.find("env[\"code\"]  = QStringLiteral(\"caller_cwd_required\")");
     ASSERT_NE(refusalAt, std::string::npos)
@@ -145,10 +145,11 @@ TEST(McpCallerCwdContracts, RefusalSetsDispatchResult) {
         << "ANTS-1454 DISP-5: refusal branch close brace not found";
     const std::string branch = region.substr(
         refusalAt, branchEnd - refusalAt);
-    EXPECT_NE(branch.find(
-                  "dispatchResult = "
-                  "QStringLiteral(\"caller_cwd_required\")"),
-              std::string::npos)
+    const std::string refuse = ants_test::regionBetween(
+        region, "const auto refuse = [&](const QJsonObject &env) {", "};");
+    EXPECT_TRUE(branch.find("refuse(env);") != std::string::npos &&
+                refuse.find("dispatchResult = env.value(QStringLiteral(\"code\"))") !=
+                    std::string::npos)
         << "ANTS-1454 DISP-5: ANTS-1404 refusal branch must set "
            "dispatchResult = \"caller_cwd_required\" so "
            "token_usage's recordCall sees succeeded=false (the "

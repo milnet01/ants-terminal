@@ -87,9 +87,9 @@ TEST(mcp_build_identity, Inv3SessionInfoResurfacesIdentity) {
     expect_reset();
     const std::string ci = ants_test::slurpClaudeIntegration();
     const std::string region =
-        between(ci, "toolName == \"get_session_info\"", "toolHandled = true;");
+        ants_test::slurpFunctionBody(ci, "QString ClaudeIntegration::sessionInfoReply(");
     ASSERT_FALSE(region.empty())
-        << "INV-3 precondition: get_session_info branch not found";
+        << "INV-3 precondition: sessionInfoReply not found";
     expect(contains(region, "info[\"server_build_commit\"]") &&
                contains(region, "ANTS_BUILD_COMMIT"),
            "INV-3: server_build_commit re-surfaced in get_session_info");

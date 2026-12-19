@@ -209,7 +209,14 @@ TEST_F(RateLimitTestFixture, Inv10RefusalRoutedThroughDispatch) {
     // rate-limit branch + passed to recordDispatch.
     EXPECT_NE(cc.find("QString dispatchResult"),
               std::string::npos);
-    EXPECT_NE(cc.find("dispatchResult = QStringLiteral(\"rate_limited\")"),
+    // ANTS-7422 — the rate-limit block refuses through refuse(), which
+    // sets dispatchResult from the envelope's code.
+    const std::string block = ants_test::regionBetween(
+        cc, "env[\"code\"]            = QStringLiteral(\"rate_limited\")", "}\n");
+    EXPECT_NE(block.find("refuse(env);"), std::string::npos);
+    EXPECT_NE(ants_test::regionBetween(
+                  cc, "const auto refuse = [&](const QJsonObject &env) {", "};")
+                  .find("dispatchResult = env.value(QStringLiteral(\"code\"))"),
               std::string::npos);
     // ANTS-2132 — the response pipeline moved into
     // ClaudeIntegration::finishToolDispatch, which dedented it. The contract

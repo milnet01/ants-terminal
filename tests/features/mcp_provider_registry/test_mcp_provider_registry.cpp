@@ -100,14 +100,19 @@ TEST(McpProviderRegistry, Inv5DispatcherCollapsed) {
            ("claudeintegration.cpp has " + std::to_string(outward) +
             " outward-delegate dispatch branches; expected 0 (was 12)")
                .c_str());
-    const char *sessionInfoRe =
-        R"((?:else )?if\s*\(\s*toolName\s*==\s*"get_session_info"\s*\))";
-    const size_t carve = countMatches(cpp, sessionInfoRe);
-    expect(carve == 1, "INV-5b",
-           ("claudeintegration.cpp has " + std::to_string(carve) +
-            " get_session_info inline branches; expected exactly 1 "
-            "(the documented carve-out)")
+    // ANTS-7422 — the carve-out is the kInlineTools table, which the
+    // dispatcher reads; no tool keeps a hand-written branch of its own.
+    const char *inlineBranchRe = R"rx(toolName\s*==\s*"(get_session_info|tool_info)")rx";
+    const size_t branches = countMatches(cpp, inlineBranchRe);
+    expect(branches == 0, "INV-5b",
+           ("claudeintegration.cpp has " + std::to_string(branches) +
+            " hand-written inline-tool branches; expected 0 (kInlineTools)")
                .c_str());
+    const std::string table = ants_test::regionBetween(
+        cpp, "ClaudeIntegration::kInlineTools{{", "}};");
+    expect(table.find("{\"get_session_info\", &ClaudeIntegration::sessionInfoReply}") !=
+               std::string::npos,
+           "INV-5b", "kInlineTools no longer answers get_session_info inline");
     EXPECT_EQ(0, expect_failures());
 }
 
@@ -209,17 +214,15 @@ TEST(McpProviderRegistry, Inv9GetTextIsDoubleGate) {
 
 TEST(McpProviderRegistry, Inv10SessionInfoCarveoutPreserved) {
     expect_reset();
-    // get_session_info is the lone inline branch — it reads
-    // ClaudeIntegration's own private state, so it has no provider.
+    // get_session_info is answered inline — it reads ClaudeIntegration's
+    // own private state, so it has no provider. ANTS-7422: its reply is
+    // sessionInfoReply, which kInlineTools names (INV-5b).
     const std::string cpp = ants_test::slurpClaudeIntegration();
-    const size_t pos = cpp.find("toolName == \"get_session_info\"");
-    expect(pos != std::string::npos, "INV-10a",
-           "claudeintegration.cpp missing get_session_info inline branch");
-    if (pos != std::string::npos) {
-        // ANTS-3681 — this arm of the inline if/else chain, bounded by
-        // the next arm.
-        const std::string block = ants_test::regionBetween(
-            cpp, "toolName == \"get_session_info\"", "} else if (");
+    const std::string block = ants_test::slurpFunctionBody(
+        cpp, "QString ClaudeIntegration::sessionInfoReply(");
+    expect(!block.empty(), "INV-10a",
+           "claudeintegration.cpp missing sessionInfoReply");
+    if (!block.empty()) {
         expect(block.find("m_state") != std::string::npos &&
                    block.find("m_currentTool") != std::string::npos &&
                    block.find("m_contextPercent") != std::string::npos,
