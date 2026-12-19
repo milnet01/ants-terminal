@@ -479,7 +479,9 @@ Listed only where behavior isn't obvious from the name.
   surfaces cannot disagree. ANTS-1894 — also emits near-miss records
   via `maybeEmitNearMiss` (sole producer for `modelnearmissledger`),
   using two process-local `QHash<project, …>` maps to throttle by
-  signature change.
+  signature change. The auto model switch lives in
+  `src/claudestatuswidgets_modelswitch.cpp`; shared helpers are in
+  `src/claudestatuswidgets_internal.h` (ANTS-7427, ANTS-1677).
 - `claudestateresolver` (Qt6::Core, `ants_claude_lib`) — single
   source-of-truth helper for the focused Claude session's display
   state. `Resolved` value (`base/tool/planMode/auditing/awaitingInput`)
