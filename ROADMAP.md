@@ -110103,7 +110103,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7428] **Share roadmap_query copies: section-slug refusal, pass-close rule, active-status test, id-taken message, kind list, evidence sanitiser.**
+- ✅ [ANTS-7428] **Share roadmap_query copies: section-slug refusal, pass-close rule, active-status test, id-taken message, kind list, evidence sanitiser.**
   Review type: Debt.
   Area: roadmap query/write helpers (remotecontrol_roadmap_query.cpp,
   remotecontrol_roadmap_query_verb.cpp); problem type: duplicated logic.
@@ -110128,6 +110128,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a source-scrape test that each hand copy is gone; a test
   that a new kind or reworded message shows up in all users; existing
   roadmap_query tests green.
+  F270, F273, F275, F276, F277 done (9d68d792c).
   **Layman:** The same roadmap rule is written twice in the query code and the two copies have drifted. This keeps one copy.
   Kind: refactor.
   Source: full-review-2026-12-03.
