@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7984 -->
+<!-- ants-roadmap-id-high-water: ANTS=7985 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -126525,6 +126525,16 @@ Worked together from the fix sections above; pushed as one batch.
   Kind: enhancement.
   Source: user-request-2026-12-14.
   Lanes: claude.
+
+- 📋 [ANTS-7985] **The ants-intelligent-ui "Resume in new session" button shows only on resume-prompt code blocks, as Hearth's HRTH-0294 does, not on every block.**
+  Hearth session request (2026-12-19). ANTS-7912 copied HRTH-0174, which put the button on every fenced block (render/md.typ, template input `resume`). Hearth's HRTH-0294 narrows it, in two parts:
+  1. Ask Claude to mark it: an appended system-prompt line saying a resume prompt goes in one fenced block whose language is `resume`, and no other block uses that language.
+  2. A fallback guess when Claude forgets: a block is a resume prompt when its language is `resume`; or the paragraph just before its opening fence matches /\bresume\W+prompt\b/i; or its language is prose ("", text, txt, plaintext, markdown, md) and that paragraph matches /\b(fresh|new|next)\W+(claude\W+)?(code\W+)?(session|chat|conversation)\b|(^|\s)\/clear\b|\bstart(ing)?\W+fresh\b/i. "Paragraph just before" skips blank lines (also inside > quotes), is empty when the line above is another fence, and otherwise joins the lines back to the previous blank line or fence.
+  Hearth measured 5 of 57 blocks matched over 60 real sessions, all genuine. Copy stays on every block. Hearth's code is in /mnt/Games/Scripts/Linux/Hearth, commits c8e0c74 and 0a9806d (src/engine/system-append.ts RESUME_PROMPT, src/ui/resume-prompt.ts isResumePrompt, tests/unit/resume-prompt.test.ts).
+  Open question for the build: where Ants appends the system-prompt line, and whether the guess runs in the TypeScript hooks (hooks/lib) before the Typst template, which cannot see the paragraph before a block.
+  **Layman:** The button that starts a new Claude session appears only on the block meant for that, not on every piece of code in an answer.
+  Kind: enhancement.
+  Source: hearth-session-request-2026-12-19.
 
 ## Hook-pack review by claude-config (2026-12-09)
 
