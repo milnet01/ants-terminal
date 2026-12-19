@@ -109731,7 +109731,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7414] **Share one tool-result path, split runAudit and unify roadmap fold-in escaping in the audit runner and engine.**
+- ✅ [ANTS-7414] **Share one tool-result path, split runAudit and unify roadmap fold-in escaping in the audit runner and engine.**
   Review type: Debt.
   Area: audit runner/engine; problem type: duplicated logic and oversized
   code.
@@ -109757,6 +109757,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: existing audit runner and engine tests stay green; a test
   that a crashed tool and a finished tool with the same output give the
   same result; source scrape shows one copy remains.
+  Shipped in five commits, 2026-12-18 to 2026-12-19: F112 (c75278ea0),
+  F115 (8be380847), F120 (f585c5f68), F116 (1fa678e34), F114 (68b62b074:
+  runAudit split into named steps; ToolRecorder::record states the
+  record-once contract).
   **Layman:** The audit runner handles a finished tool in two slightly different ways, one function is almost 600 lines, and the roadmap text is cleaned in different ways in different places. Unifying these keeps fixes from being missed.
   Kind: refactor.
   Source: full-review-2026-12-03.
