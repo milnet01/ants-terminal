@@ -414,6 +414,10 @@ struct IdHighWaterMark {
 // search for it, or for the format marker above it, reads.
 inline constexpr QLatin1String kGeneratedNoticeTag("Generated from the Ants Terminal roadmap store");
 inline constexpr int kGeneratedNoticeWindow = 6;
+// ANTS-7417 (F171) — the index of the first of `lines`' opening
+// kGeneratedNoticeWindow lines that contains `needle`, or -1. Every search of
+// a file's head for the notice or the format marker asks this.
+int headLineWith(const QStringList &lines, QLatin1String needle);
 // Looks for the notice in the file's first kGeneratedNoticeWindow lines and
 // reads the line after it.
 IdHighWaterMark findIdHighWaterMark(const QStringList &lines);

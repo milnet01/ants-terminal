@@ -131,3 +131,19 @@ TEST(RoadmapSharedRules, OneTrailerKeyList) {
     EXPECT_FALSE(s.contains(QStringLiteral("|Evidence")))
         << "a pattern spells the trailer keys by hand again, not trailerKeyAlternation()";
 }
+
+// INV-7
+TEST(RoadmapSharedRules, OneHeadWindowScan) {
+    const QString s = source("roadmaprender.cpp") + source("roadmapparse.cpp");
+    ASSERT_FALSE(s.isEmpty());
+    EXPECT_EQ(s.count(QStringLiteral("kGeneratedNoticeWindow, int(lines.size())")), 1)
+        << "a file's head is scanned outside RoadmapParse::headLineWith again";
+    const QStringList head = QStringLiteral("a\nb\nc\nd\ne\nneedle\nneedle").split('\n');
+    EXPECT_EQ(RoadmapParse::headLineWith(head, QLatin1String("needle")),
+              RoadmapParse::kGeneratedNoticeWindow - 1);
+    EXPECT_EQ(RoadmapParse::headLineWith(head, QLatin1String("c")), 2);
+    const QStringList late = QStringLiteral("a\nb\nc\nd\ne\nf\nneedle").split('\n');
+    EXPECT_EQ(RoadmapParse::headLineWith(late, QLatin1String("needle")), -1)
+        << "a line past the window is not the head";
+    EXPECT_EQ(RoadmapParse::headLineWith(QStringList(), QLatin1String("x")), -1);
+}

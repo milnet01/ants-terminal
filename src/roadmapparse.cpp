@@ -1980,13 +1980,17 @@ QString formatIdHighWaterMark(const QMap<QString, qint64> &pairs) {
     return kIdMarkOpen + QLatin1Char(' ') + parts.join(QLatin1Char(' ')) + kIdMarkClose;
 }
 
+int headLineWith(const QStringList &lines, QLatin1String needle) {
+    const int n = std::min(kGeneratedNoticeWindow, int(lines.size()));
+    for (int i = 0; i < n; ++i)
+        if (lines.at(i).contains(needle))
+            return i;
+    return -1;
+}
+
 IdHighWaterMark findIdHighWaterMark(const QStringList &lines) {
     IdHighWaterMark mark;
-    const int n = std::min(kGeneratedNoticeWindow, int(lines.size()));
-    int notice = -1;
-    for (int i = 0; i < n && notice < 0; ++i)
-        if (lines.at(i).contains(kGeneratedNoticeTag))
-            notice = i;
+    const int notice = headLineWith(lines, kGeneratedNoticeTag);
     if (notice < 0 || notice + 1 >= lines.size())
         return mark;
     // Trailing whitespace only: a CRLF file's `\r` is not part of the grammar.

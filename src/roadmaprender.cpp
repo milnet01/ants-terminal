@@ -327,12 +327,8 @@ QString generatedNotice() {
 // The same window withGeneratedNotice() searches: the notice sits directly
 // under the format marker, or opens a pass-headings file.
 bool hasGeneratedNotice(const QString &text) {
-    const QStringList lines = text.left(4096).split(QLatin1Char('\n'));
-    const int n = std::min(RoadmapParse::kGeneratedNoticeWindow, int(lines.size()));
-    for (int i = 0; i < n; ++i)
-        if (lines.at(i).contains(RoadmapParse::kGeneratedNoticeTag))
-            return true;
-    return false;
+    return RoadmapParse::headLineWith(text.left(4096).split(QLatin1Char('\n')),
+                                      RoadmapParse::kGeneratedNoticeTag) >= 0;
 }
 
 namespace {
@@ -378,14 +374,9 @@ QString formatMarker() {
 // an HTML comment, which detectRoadmapFormat() reads past.
 QString withGeneratedNotice(const QString &text, bool atTop = false) {
     QStringList lines = text.split(QLatin1Char('\n'));
-    const int n = std::min(RoadmapParse::kGeneratedNoticeWindow, int(lines.size()));
-    int markerAt = -1;
-    for (int i = 0; i < n; ++i) {
-        if (lines.at(i).contains(RoadmapParse::kGeneratedNoticeTag))
-            return text;
-        if (markerAt < 0 && lines.at(i).contains(RoadmapParse::kFormatMarkerName))
-            markerAt = i;
-    }
+    if (RoadmapParse::headLineWith(lines, RoadmapParse::kGeneratedNoticeTag) >= 0)
+        return text;
+    const int markerAt = RoadmapParse::headLineWith(lines, RoadmapParse::kFormatMarkerName);
     if (markerAt < 0) {
         if (!atTop)
             return text;
@@ -402,30 +393,23 @@ QString withGeneratedNotice(const QString &text, bool atTop = false) {
 // removes it, so the line always comes fresh from the store and never twice.
 QString withIdMark(const QString &text, const QString &markLine) {
     QStringList lines = text.split(QLatin1Char('\n'));
-    const int n = std::min(RoadmapParse::kGeneratedNoticeWindow, int(lines.size()));
-    for (int i = 0; i < n; ++i) {
-        if (!lines.at(i).contains(RoadmapParse::kGeneratedNoticeTag))
-            continue;
-        const bool had = i + 1 < lines.size()
-            && lines.at(i + 1).startsWith(QLatin1String("<!-- ants-roadmap-id-high-water:"));
-        if (had && markLine.isEmpty())
-            lines.removeAt(i + 1);
-        else if (had)
-            lines[i + 1] = markLine;
-        else if (!markLine.isEmpty())
-            lines.insert(i + 1, markLine);
-        return lines.join(QLatin1Char('\n'));
-    }
-    return text;
+    const int i = RoadmapParse::headLineWith(lines, RoadmapParse::kGeneratedNoticeTag);
+    if (i < 0)
+        return text;
+    const bool had = i + 1 < lines.size()
+        && lines.at(i + 1).startsWith(QLatin1String("<!-- ants-roadmap-id-high-water:"));
+    if (had && markLine.isEmpty())
+        lines.removeAt(i + 1);
+    else if (had)
+        lines[i + 1] = markLine;
+    else if (!markLine.isEmpty())
+        lines.insert(i + 1, markLine);
+    return lines.join(QLatin1Char('\n'));
 }
 
 bool hasMarkerInHead(const QString &text) {
-    const QStringList lines = text.split(QLatin1Char('\n'));
-    const int n = std::min(RoadmapParse::kGeneratedNoticeWindow, int(lines.size()));
-    for (int i = 0; i < n; ++i)
-        if (lines.at(i).contains(RoadmapParse::kFormatMarkerName))
-            return true;
-    return false;
+    return RoadmapParse::headLineWith(text.split(QLatin1Char('\n')),
+                                      RoadmapParse::kFormatMarkerName) >= 0;
 }
 
 // ANTS-3832 — a `table` element is the one kind the render SERIALISES rather

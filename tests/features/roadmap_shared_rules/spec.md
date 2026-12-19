@@ -37,6 +37,11 @@ names the trailer keys together builds them from `RoadmapParse::trailerFields()`
 so `roadmapparse.cpp` spells no `Kind|…` alternation by hand. The parse tests
 cover what each pattern matches.
 
+**INV-7 — one head scan.** `RoadmapParse::headLineWith()` finds the first of
+a file's opening `kGeneratedNoticeWindow` lines holding a needle, or -1.
+`roadmaprender.cpp`'s notice and marker helpers and `findIdHighWaterMark` ask
+it, so the window is applied in one place.
+
 ## Rationale
 
 A roadmap rule written in several places lets a fix reach one copy and miss
