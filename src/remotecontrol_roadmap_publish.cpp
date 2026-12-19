@@ -43,6 +43,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <QVector>
+#include <algorithm>   // ANTS-7429 — std::min
 #include <optional>
 
 using namespace rcdetail;
@@ -196,6 +197,16 @@ namespace {
 // commitAndRender's touchedBullets cap.
 constexpr int kMaxEchoedIds = 200;
 
+// ANTS-7429 (F295) — the one mark for a list the reply cut short:
+// `<key>_truncated` (the flag the other roadmap verbs set) and `<key>_shown`,
+// how many it holds. Nothing when the list is whole.
+void rcMarkShortList(QJsonObject &o, const QString &key, qsizetype shown,
+                     qsizetype total) {
+    if (total <= shown) return;
+    o.insert(key + QStringLiteral("_truncated"), true);
+    o.insert(key + QStringLiteral("_shown"), int(shown));
+}
+
 }  // namespace
 
 QJsonDocument RemoteControl::cmdRoadmapLogConvert(const QJsonObject &req) {
@@ -326,8 +337,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogConvert(const QJsonObject &req) {
                 e[QStringLiteral("missing")] = missing;
             e[QStringLiteral("unmatched_ids")] =
                 QJsonArray::fromStringList(unmatched.mid(0, kMaxEchoedIds));
-            if (unmatched.size() > kMaxEchoedIds)
-                e[QStringLiteral("unmatched_ids_shown")] = kMaxEchoedIds;
+            rcMarkShortList(e, QStringLiteral("unmatched_ids"),
+                            std::min<qsizetype>(unmatched.size(), kMaxEchoedIds),
+                            unmatched.size());
             return QJsonDocument(e);
         }
     }
@@ -488,8 +500,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogConvert(const QJsonObject &req) {
                     .arg(ambiguousRematches).arg(roadmapPath)).object();
             e[QStringLiteral("ambiguous_rematch_count")] = ambiguousRematches;
             e[QStringLiteral("ambiguous")] = rows;
-            if (ambiguousRematches > rows.size())
-                e[QStringLiteral("ambiguous_shown")] = int(rows.size());
+            rcMarkShortList(e, QStringLiteral("ambiguous"), rows.size(),
+                            ambiguousRematches);
             return QJsonDocument(e);
         }
         if (rr == RoadmapWrite::Result::Ok && !acceptLoss
@@ -505,8 +517,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogConvert(const QJsonObject &req) {
             e[QStringLiteral("discarded_text_lines")] = rehearsal.externalTextLines;
             e[QStringLiteral("discarded_text")] =
                 QJsonArray::fromStringList(rehearsal.externalLostText);
-            if (rehearsal.externalLostTextTruncated)
-                e[QStringLiteral("discarded_text_truncated")] = true;
+            rcMarkShortList(e, QStringLiteral("discarded_text"),
+                            rehearsal.externalLostText.size(),
+                            rehearsal.externalTextLines);
             return QJsonDocument(e);
         }
     }
@@ -575,8 +588,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogConvert(const QJsonObject &req) {
                 .arg(itemsOrphaned).arg(roadmapPath)).object();
         e[QStringLiteral("items_orphaned")] = itemsOrphaned;
         e[QStringLiteral("orphaned_ids")]   = ids;
-        if (itemsOrphaned > ids.size())
-            e[QStringLiteral("orphaned_ids_shown")] = int(ids.size());
+        rcMarkShortList(e, QStringLiteral("orphaned_ids"), ids.size(), itemsOrphaned);
         if (dryRun)
             e[QStringLiteral("dry_run")] = true;
         withBackup(e);   // § 4.3 — the rollback leaves the snapshot
@@ -616,16 +628,12 @@ QJsonDocument RemoteControl::cmdRoadmapLogConvert(const QJsonObject &req) {
     for (const QString &id : allocatedIds)
         echoed.append(id);
     ids[QStringLiteral("allocated_ids")] = echoed;
-    if (idsAllocated > allocatedIds.size()) {
-        ids[QStringLiteral("allocated_ids_truncated")] = true;
-        // ANTS-5256 — say how many were withheld, not merely that some were.
-        // Vestige: "a capped list that does not announce its cap is the
-        // 'partial result indistinguishable from a complete one' problem"
-        // (ANTS-5257) in a second place. `allocated` above is the true total,
-        // so the arithmetic is available — but a reader should not have to do
-        // it to learn the list is short.
-        ids[QStringLiteral("allocated_ids_shown")] = allocatedIds.size();
-    }
+    // ANTS-5256 — say how many were withheld, not merely that some were.
+    // Vestige: "a capped list that does not announce its cap is the
+    // 'partial result indistinguishable from a complete one' problem"
+    // (ANTS-5257) in a second place.
+    rcMarkShortList(ids, QStringLiteral("allocated_ids"), allocatedIds.size(),
+                    qsizetype(idsAllocated));
 
     // ANTS-5252 — the per-bullet report, beside the aggregate rather than
     // instead of it. One table keyed by id, so a reviewer reads ONE thing:
@@ -711,10 +719,7 @@ QJsonDocument RemoteControl::cmdRoadmapLogConvert(const QJsonObject &req) {
     ids[QStringLiteral("planned_filter")] = plannedFilter;
     ids[QStringLiteral("planned_max")]    = maxPlanned;
     ids[QStringLiteral("planned_total")]  = plannedMatching;
-    if (plannedMatching > planned.size()) {
-        ids[QStringLiteral("planned_truncated")] = true;
-        ids[QStringLiteral("planned_shown")]     = planned.size();
-    }
+    rcMarkShortList(ids, QStringLiteral("planned"), planned.size(), plannedMatching);
     env[QStringLiteral("ids")] = ids;
 
     // ANTS-5256 — what the exempted gate let through. The exemption is a

@@ -253,4 +253,11 @@ The pass-headings fixture carries at least two `Pass` headings and two
 `Status` markers and no emoji bullets. With fewer, `detectRoadmapFormat()` classifies it `ants-v1` and
 the case exercises the accepted path instead.
 
+## ANTS-7429 — one mark for a shortened list
+
+Every capped list the convert reply returns carries `<list>_truncated`
+and `<list>_shown` together, set by `rcMarkShortList`. *Test:*
+`Ants7429ShortListsMarkedOneWay` (source scrape of
+`remotecontrol_roadmap_publish.cpp`).
+
 Label: `features`. Bundle: `test_claude`.

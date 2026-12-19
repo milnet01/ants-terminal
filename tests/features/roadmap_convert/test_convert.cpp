@@ -7,6 +7,7 @@
 // writing either half alone leaves every read refusing.
 
 #include "../../_support/xdg_guard.h"
+#include "../../_support/srcgrep.h"   // ANTS-7429 — the publish scrape
 
 #include "remotecontrol.h"
 #include "roadmapmigrate.h"
@@ -1500,4 +1501,17 @@ TEST(RoadmapConvert, plannedTableIsFilteredAndCapped) {
         << QJsonDocument(real).toJson().toStdString();
     EXPECT_TRUE(idsOf(real).value(QStringLiteral("planned")).toArray().isEmpty());
     EXPECT_EQ(idsOf(real).value(QStringLiteral("planned_total")).toInt(), 4);
+}
+
+// ANTS-7429 (F295) — every capped list convert returns is marked one way:
+// rcMarkShortList sets <list>_truncated and <list>_shown together.
+TEST(RoadmapConvert, Ants7429ShortListsMarkedOneWay) {
+    const std::string pub =
+        ants_test::slurpFile(ANTS_SOURCE_DIR "/src/remotecontrol_roadmap_publish.cpp");
+    ASSERT_FALSE(pub.empty());
+    EXPECT_EQ(pub.find("_shown\")]"), std::string::npos)
+        << "a list marked by hand; call rcMarkShortList";
+    EXPECT_EQ(pub.find("_truncated\")]"), std::string::npos)
+        << "a list marked by hand; call rcMarkShortList";
+    EXPECT_NE(pub.find("rcMarkShortList("), std::string::npos);
 }
