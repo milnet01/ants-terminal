@@ -25,6 +25,13 @@ lines and slugs each H2/H3 in document order. `buildIndex`, both bullet
 parsers in `roadmapparse.cpp` and the dialog's `headingSlugsInWalkOrder` walk
 sections through it, so they give a heading the same slug.
 
+**INV-5 — one dialect lookup.** `RoadmapRender::dialectOf()` reads a project's
+stored dialect: an absent row is ants-v1, a failed query is no answer.
+`roadmapwrite.cpp` and `roadmapsource.cpp` read it only through that function.
+The failed-query branch stays covered by
+`RoadmapWriteHalf.Ants5087UnreadableDialectRefusesTheWrite` and
+`RoadmapRenderPassHeadings.Ants6648FailedDialectLookupIsAStoreFailure`.
+
 ## Rationale
 
 A roadmap rule written in several places lets a fix reach one copy and miss

@@ -2645,9 +2645,12 @@ TEST(RoadmapWriteHalf, Ants5087UnreadableDialectRefusesTheWrite) {
     const std::string src = ants_test::stripComments(
         ants_test::slurpFile(ANTS_SOURCE_DIR "/src/roadmapwrite.cpp"));
 
+    // ANTS-7417 — the lookup moved to RoadmapRender, shared with RoadmapSource.
     const std::string lookup =
-        ants_test::squashWhitespace(
-            ants_test::slurpFunctionBody(src, "std::optional<QString> dialectOf("));
+        ants_test::squashWhitespace(ants_test::slurpFunctionBody(
+            ants_test::stripComments(
+                ants_test::slurpFile(ANTS_SOURCE_DIR "/src/roadmaprender.cpp")),
+            "std::optional<QString> dialectOf("));
     ASSERT_FALSE(lookup.empty()) << "dialectOf's body did not scrape";
     EXPECT_NE(lookup.find("return std::nullopt"), std::string::npos)
         << "a failed lookup must be distinguishable from an absent row";

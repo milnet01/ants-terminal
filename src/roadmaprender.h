@@ -294,6 +294,12 @@ QString passBlockText(const RoadmapStore::ItemWrite &it);
 bool isPassHeadings(const QString &dialect);
 // One item as `dialect` emits it: passBlockText() or bulletText().
 QString itemText(const RoadmapStore::ItemWrite &it, const QString &dialect);
+// ANTS-7417 (F165) — the project's stored dialect, its one reading. An absent
+// project row reads as "" (ants-v1, what every project took before
+// ANTS-4803). nullopt, with *error set, when the query failed: read as
+// ants-v1, a pass-headings project would come out as bullets.
+std::optional<QString> dialectOf(RoadmapStore &store, qint64 projectId,
+                                 QString *error = nullptr);
 
 // ANTS-6916 — the text a render built, before any file is written: the
 // Outcome so far, each file's path in write order, its text, and the live

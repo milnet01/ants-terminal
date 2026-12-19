@@ -113,3 +113,11 @@ TEST(RoadmapSharedRules, OneSectionWalk) {
     EXPECT_EQ(slugs.size(), 3);
     EXPECT_NE(slugs.at(0), slugs.at(1)) << "a repeated heading gets its own slug";
 }
+
+// INV-5
+TEST(RoadmapSharedRules, OneDialectLookup) {
+    const QString s = source("roadmapwrite.cpp") + source("roadmapsource.cpp");
+    ASSERT_FALSE(s.isEmpty());
+    EXPECT_FALSE(s.contains(QStringLiteral("->sourceFormat;")))
+        << "a project's dialect is read outside RoadmapRender::dialectOf again";
+}

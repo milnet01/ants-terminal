@@ -600,18 +600,6 @@ void setBeforePublishHookForTest(std::function<void()> hook) { g_beforePublishHo
 // rewritten a pass-headings roadmap into bullet form, the exact loss the
 // comment above says the store-side lookup exists to prevent. An absent ROW
 // still means ants-v1, unchanged — that is the pre-bump case.
-static std::optional<QString> dialectOf(RoadmapStore &store, qint64 projectId) {
-    QString err;
-    const auto row = store.readProject(projectId, &err);
-    if (row)
-        return row->sourceFormat;
-    // The readers here set `error` when the QUERY failed and leave it untouched
-    // when the query ran and matched nothing.
-    if (!err.isEmpty())
-        return std::nullopt;
-    return QString();
-}
-
 // ANTS-4462 — the read half. Deliberately the SAME pre-image render and the
 // SAME externalDrift() the write path runs at step 0, so "is my file in sync?"
 // and "what would this write overwrite?" can never answer differently. A second
@@ -625,7 +613,7 @@ std::optional<Drift> measureDrift(RoadmapStore &store, qint64 projectId,
     // ANTS-5087 — a dialect the store could not be asked for is no answer, and
     // this check would otherwise report drift computed against the wrong
     // emission. Nothing to report is the honest result.
-    const auto dialect = dialectOf(store, projectId);
+    const auto dialect = RoadmapRender::dialectOf(store, projectId);
     if (!dialect)
         return std::nullopt;
 
@@ -712,7 +700,7 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
         : std::nullopt;
     if (stamped) {
         driftChecked = true;
-    } else if (const auto preDialect = measureBefore ? dialectOf(store, projectId)
+    } else if (const auto preDialect = measureBefore ? RoadmapRender::dialectOf(store, projectId)
                                                      : std::nullopt) {
         // ANTS-5087 — and skipped outright when the dialect could not be read.
         // `externalEditsChecked:false` already means "nobody looked", which is
@@ -782,7 +770,7 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
     // publish a pass-headings roadmap as bullets — the whole file, into a
     // dialect its own reader does not recognise, with ok:true. The store is
     // rolled back and nothing is written.
-    const auto dialect = dialectOf(store, projectId);
+    const auto dialect = RoadmapRender::dialectOf(store, projectId);
     if (!dialect) {
         if (error && error->isEmpty()) {
             *error = QStringLiteral("the roadmap store could not be asked which "

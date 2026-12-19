@@ -159,6 +159,21 @@ QString itemText(const RoadmapStore::ItemWrite &it, const QString &dialect) {
     return isPassHeadings(dialect) ? passBlockText(it) : bulletText(it);
 }
 
+std::optional<QString> dialectOf(RoadmapStore &store, qint64 projectId, QString *error) {
+    QString err;
+    const auto row = store.readProject(projectId, &err);
+    if (row)
+        return row->sourceFormat;
+    // The store's readers set `err` when the QUERY failed and leave it
+    // untouched when the query ran and matched nothing.
+    if (!err.isEmpty()) {
+        if (error)
+            *error = err;
+        return std::nullopt;
+    }
+    return QString();
+}
+
 QString bulletText(const RoadmapStore::ItemWrite &it, const TrailerLines &emitted) {
     return bulletLines(it, emitted).join(QLatin1Char('\n'));
 }
