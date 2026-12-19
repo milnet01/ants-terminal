@@ -143,9 +143,7 @@ void ClaudeIntegration::setShellPid(pid_t pid) {
         // ANTS-7269 — every watched file, as the poll's not-found and
         // PID-change paths do: a switch to PID 0 runs no poll to catch one
         // this missed.
-        m_transcriptPath.clear();
-        if (const QStringList watched = m_transcriptWatcher.files(); !watched.isEmpty())
-            m_transcriptWatcher.removePaths(watched);
+        dropTranscript();
         // ANTS-1168: m_touchedFiles is per-tab/per-session; clearing it
         // on PID change keeps MCP `get_session_info` from returning the
         // prior tab's touched-file list to the new tab's queries.
@@ -311,12 +309,10 @@ void ClaudeIntegration::pollClaudeProcess() {
         // below does NOT subsume the not-found case.
         const bool trackedClaudeExited = m_claudePid != 0;
         m_claudePid = 0;
-        m_transcriptPath.clear();
         // Unwatch the exited Claude's transcript too, so a later write to it
         // (a `claude --resume` in another tab) does not keep re-arming the
         // debounce for a parse the empty path then skips.
-        if (const QStringList stale = m_transcriptWatcher.files(); !stale.isEmpty())
-            m_transcriptWatcher.removePaths(stale);
+        dropTranscript();
         clearContextReading();   // ANTS-5683 — the reading was that Claude's
         // Indie-review 2026-05-13: prune the plan-mode cache for this
         // shell-pid. Linux PID reuse is fast; a tab that crashed before
@@ -354,9 +350,7 @@ void ClaudeIntegration::pollClaudeProcess() {
         // ANTS-5092-INV-5 — the old transcript belongs to the Claude that
         // exited. Drop it, so an unresolved new one leaves the path empty and
         // the retry below keeps trying instead of reading a dead session.
-        m_transcriptPath.clear();
-        const QStringList watched = m_transcriptWatcher.files();
-        if (!watched.isEmpty()) m_transcriptWatcher.removePaths(watched);
+        dropTranscript();
         // ANTS-5683 — and so does its reading. Kept, the meter showed the
         // old session's figure until the new session's first reply.
         clearContextReading();
@@ -401,24 +395,9 @@ void ClaudeIntegration::pollClaudeProcess() {
                                 QDateTime::currentMSecsSinceEpoch())
             : QString();
 
-        if (!scoped.isEmpty()) {
-            // ANTS-1225-INV-2: rebind sequence — watcher swap, then
-            // seed state from the new transcript tail. Order matters:
-            // addPath before parseTranscriptForState so the watcher is
-            // armed before the first parse.
-            m_transcriptPath = scoped;
-
-            // Swap watch to the new transcript. Signal hookup happens
-            // once in the constructor, so no disconnect/connect dance.
-            QStringList oldFiles = m_transcriptWatcher.files();
-            if (!oldFiles.isEmpty())
-                m_transcriptWatcher.removePaths(oldFiles);
-            m_transcriptWatcher.addPath(m_transcriptPath);
-
-            // Seed state from the current transcript tail — without this
-            // the UI would show "Idle" until the next write event fires.
-            parseTranscriptForState(m_transcriptPath);
-        }
+        // ANTS-1225-INV-2: rebind — watch the new transcript, then seed
+        // state from its tail (followTranscript).
+        if (!scoped.isEmpty()) followTranscript(scoped);
 
     } else if (const QString live = liveSessionTranscript(
                    m_transcriptPath, m_claudePid, ConfigPaths::claudeSessionsDir());
@@ -427,11 +406,7 @@ void ClaudeIntegration::pollClaudeProcess() {
         // under the same PID. Follow it as the tab tracker does (ANTS-6747),
         // with INV-2's rebind order. The reading belonged to the old file.
         clearContextReading();
-        if (const QStringList old = m_transcriptWatcher.files(); !old.isEmpty())
-            m_transcriptWatcher.removePaths(old);
-        m_transcriptPath = live;
-        m_transcriptWatcher.addPath(m_transcriptPath);
-        parseTranscriptForState(m_transcriptPath);
+        followTranscript(live);
     }
 
     // Set initial Idle state, then let transcript parse refine it.
@@ -650,10 +625,11 @@ QString ClaudeIntegration::sessionPathForCwd(const QString &projectCwd,
     // which case prior-session tasks should NOT surface.
     constexpr qint64 kStaleMaxMsNoPid = 5LL * 60 * 1000;
 
-    // Project-scoped walk: encode each ancestor of `projectCwd` and
-    // probe `~/.claude/projects/<encoded>/`. Deepest match wins —
-    // catches the case where Claude Code was launched from a
-    // sub-directory of the visible project root, and the inverse.
+    // Project-scoped walk: encode `projectCwd` and each of its ancestors
+    // and probe `~/.claude/projects/<encoded>/`. The deepest folder found
+    // wins, so a Claude started at the project root is found from a cwd
+    // below it. The walk only goes up: a transcript recorded for a
+    // sub-directory of `projectCwd` is not found.
     QDir cur(projectCwd);
     while (true) {
         const QString encoded = encodeProjectPath(cur.absolutePath());
@@ -744,12 +720,12 @@ QString ClaudeIntegration::activeSessionPath(const QString &projectCwd) const {
     // ANTS-5092 — no cwd, no transcript. The unscoped newest `.jsonl` on the
     // machine is usually another tab's live session.
     if (projectCwd.isEmpty()) return {};
-    // ANTS-1163: thread the process-start anchor (a) and the 24 h
-    // liveness floor (b). When m_claudePid is 0 (claude not yet
-    // detected, or not running), the process anchor degrades to
-    // 0 — disabled — and only the liveness floor applies. That
-    // still rejects week-old transcripts, which is the failure
-    // mode the user reported on cold start.
+    // ANTS-1163: thread the process-start anchor (a) and the liveness
+    // floor (b). With m_claudePid 0 (Claude not yet detected, or not
+    // running) the anchor is 0, which turns it off, and sessionPathForCwd
+    // applies its tight floor, kStaleMaxMsNoPid, in place of the 24 h
+    // kStaleMaxMsWithPid: an earlier run's transcript must not surface
+    // before a live Claude is found.
     const qint64 procStartMs = processStartTimeMs(m_claudePid);
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     return sessionPathForCwd(projectCwd, procStartMs, nowMs);
@@ -1141,6 +1117,9 @@ static void readState(const QJsonObject &stateEvent, bool localCommandSkipped,
             }
             snap.stateDetermined = true;
         } else if (type == "user" || type == "human") {
+            // "human" has been read as a synonym of "user" since 2026-04-10,
+            // with no recorded source. No transcript on this machine held a
+            // "human" record when checked (2026-12-19).
             // `user` wraps both real user messages and tool_result entries.
             // Either way Claude is processing — state is Thinking.
             QJsonValue content = stateEvent.value("message").toObject().value("content");
@@ -1348,6 +1327,19 @@ void ClaudeIntegration::seedContextReading(qint64 tokens, bool estimated) {
     m_contextTokens = tokens;
     m_contextEstimated = estimated;
     publishContextPercent();
+}
+
+void ClaudeIntegration::dropTranscript() {
+    m_transcriptPath.clear();
+    if (const QStringList watched = m_transcriptWatcher.files(); !watched.isEmpty())
+        m_transcriptWatcher.removePaths(watched);
+}
+
+void ClaudeIntegration::followTranscript(const QString &path) {
+    dropTranscript();
+    m_transcriptPath = path;
+    m_transcriptWatcher.addPath(m_transcriptPath);
+    parseTranscriptForState(m_transcriptPath);
 }
 
 void ClaudeIntegration::parseTranscriptForState(const QString &path) {

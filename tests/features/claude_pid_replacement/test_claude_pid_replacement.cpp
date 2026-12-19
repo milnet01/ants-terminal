@@ -116,16 +116,19 @@ void testInv2RebindSequence(const std::string &claudeintegration) {
 
     expect(bodyContains(claudeintegration, sig, "// ANTS-1225-INV-2"),
            "ANTS-1225-INV-2: anchor comment present in pollClaudeProcess");
-    expect(bodyContains(claudeintegration, sig,
-                        "m_transcriptWatcher.addPath(m_transcriptPath)"),
-           "ANTS-1225-INV-2: addPath rebind in pollClaudeProcess body");
-    expect(bodyContains(claudeintegration, sig,
-                        "m_transcriptWatcher.removePaths"),
-           "ANTS-1225-INV-2: removePaths in pollClaudeProcess body");
-    expect(bodyContains(claudeintegration, sig,
-                        "parseTranscriptForState(m_transcriptPath)"),
-           "ANTS-1225-INV-2: parseTranscriptForState seeds state from "
-           "the rebound transcript");
+    expect(bodyContains(claudeintegration, sig, "followTranscript(scoped)"),
+           "ANTS-1225-INV-2: the rebind follows the resolved transcript");
+    // ANTS-7424 — followTranscript holds the sequence, in order: drop the
+    // old watch, watch the new file, then seed state from its tail.
+    const std::string follow = functionBody(
+        claudeintegration, "void ClaudeIntegration::followTranscript(");
+    const auto drop = follow.find("dropTranscript();");
+    const auto add = follow.find("m_transcriptWatcher.addPath(m_transcriptPath)");
+    const auto parse = follow.find("parseTranscriptForState(m_transcriptPath)");
+    expect(drop != std::string::npos && add != std::string::npos &&
+               parse != std::string::npos && drop < add && add < parse,
+           "ANTS-1225-INV-2: followTranscript drops, then watches, then "
+           "parses the new transcript");
     expect(bodyContains(claudeintegration, sig,
                         "emit stateChanged(m_state, \"idle\")"),
            "ANTS-1225-INV-2: stateChanged(Idle) emitted in pollClaudeProcess");
@@ -149,8 +152,13 @@ void testInv3NotFoundBranch(const std::string &claudeintegration) {
            "ANTS-1225-INV-3: not-found branch present");
     expect(bodyContains(claudeintegration, sig, "m_claudePid = 0;"),
            "ANTS-1225-INV-3: not-found branch clears m_claudePid");
-    expect(bodyContains(claudeintegration, sig, "m_transcriptPath.clear()"),
-           "ANTS-1225-INV-3: not-found branch clears m_transcriptPath");
+    const std::string body = functionBody(claudeintegration, sig);
+    const auto notFound = body.find("if (!found)");
+    const auto inv1 = body.find("// ANTS-1225-INV-1");
+    expect(notFound != std::string::npos && inv1 != std::string::npos &&
+               body.substr(notFound, inv1 - notFound).find("dropTranscript();") !=
+                   std::string::npos,
+           "ANTS-1225-INV-3: not-found branch drops the transcript");
     expect(bodyContains(claudeintegration, sig,
                         "emit stateChanged(m_state, m_currentTool)"),
            "ANTS-1225-INV-3: not-found branch emits stateChanged(NotRunning)");
@@ -184,10 +192,31 @@ void testInv5PidChangeDropsOldTranscript(const std::string &claudeintegration) {
     const std::string span = body.substr(gate, resolve - gate);
     expect(span.find("// ANTS-5092-INV-5") != std::string::npos,
            "ANTS-5092-INV-5: anchor comment in the pidChanged branch");
-    expect(span.find("m_transcriptPath.clear()") != std::string::npos,
-           "ANTS-5092-INV-5: m_transcriptPath cleared before resolving");
-    expect(span.find("m_transcriptWatcher.removePaths(") != std::string::npos,
-           "ANTS-5092-INV-5: old transcript unwatched before resolving");
+    expect(span.find("dropTranscript();") != std::string::npos,
+           "ANTS-5092-INV-5: old transcript dropped before resolving");
+}
+
+void testTranscriptWatchHasOneOwner(const std::string &claudeintegration) {
+    // ANTS-7424 — dropTranscript clears the path and every watch, and is the
+    // only place that unwatches; followTranscript and parseTranscriptForState's
+    // re-arm are the only places that watch.
+    const std::string drop = functionBody(
+        claudeintegration, "void ClaudeIntegration::dropTranscript(");
+    expect(drop.find("m_transcriptPath.clear()") != std::string::npos &&
+               drop.find("m_transcriptWatcher.removePaths(") != std::string::npos,
+           "ANTS-7424: dropTranscript clears the path and unwatches");
+    const auto count = [&](const std::string &needle) {
+        int n = 0;
+        for (auto at = claudeintegration.find(needle); at != std::string::npos;
+             at = claudeintegration.find(needle, at + 1))
+            ++n;
+        return n;
+    };
+    expect(count("m_transcriptWatcher.removePaths(") == 1,
+           "ANTS-7424: only dropTranscript unwatches transcripts");
+    expect(count("m_transcriptWatcher.addPath(") == 2,
+           "ANTS-7424: only followTranscript and parseTranscriptForState "
+           "watch transcripts");
 }
 
 }  // namespace
@@ -224,5 +253,12 @@ TEST(claude_pid_replacement, Inv5PidChangeDropsOldTranscript) {
     const std::string &ci = ciSource();
     const int before = expect_failures();
     testInv5PidChangeDropsOldTranscript(ci);
+    if (expect_failures() > before) FAIL();
+}
+
+TEST(claude_pid_replacement, TranscriptWatchHasOneOwner) {
+    const std::string &ci = ciSource();
+    const int before = expect_failures();
+    testTranscriptWatchHasOneOwner(ci);
     if (expect_failures() > before) FAIL();
 }

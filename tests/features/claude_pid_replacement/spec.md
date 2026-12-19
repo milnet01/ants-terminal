@@ -63,6 +63,18 @@ kept path was never replaced, and the tab showed the dead session.
 new transcript. Anchor: `// ANTS-5092-INV-5`. *Test:*
 `claude_pid_replacement.Inv5PidChangeDropsOldTranscript`.
 
+## 3c. Amendment — ANTS-7424 (2026-12-19)
+
+The watch sequences moved into two helpers. `dropTranscript()` clears
+`m_transcriptPath` and unwatches every file. `followTranscript(path)`
+drops, sets the path, watches it and parses it, in that order. INV-2's
+rebind calls `followTranscript(scoped)`; INV-3 and INV-5 call
+`dropTranscript()`. Every invariant holds unchanged. § 5 greps for the
+helper calls, and for the order inside `followTranscript`. *Test:*
+`claude_pid_replacement.TranscriptWatchHasOneOwner` checks that only
+`dropTranscript` unwatches, and only `followTranscript` and
+`parseTranscriptForState` watch.
+
 ## 4. Out of scope
 
 - **Resolver correctness post-rebind.** `sessionPathForCwd` selection logic (process-start anchor, freshness floor, stale-session liveness filter) is owned by `claude_session_freshness` (ANTS-1163). INV-2 asserts the rebind invokes the resolver — not that the resolver picks the right file given valid inputs.
@@ -77,8 +89,8 @@ new transcript. Anchor: `// ANTS-5092-INV-5`. *Test:*
 Test shape (source-grep, no GUI, no QTemporaryDir, no `ClaudeIntegration` instantiation; same pattern as ANTS-1219):
 
 1. **INV-1** — grep `src/claudeintegration.cpp` inside the body of `pollClaudeProcess` for the gate, in either spelling: `if (m_claudePid != foundPid)` inlined, or the comparison named (`= (m_claudePid != foundPid)`) together with `if (pidChanged)`. Both express the property; the second is required since ANTS-4457, see § 3a. Requiring the comparison to gate a branch is load-bearing — a bare substring check would pass against code that computed it and discarded it. Anchored by `// ANTS-1225-INV-1`.
-2. **INV-2** — grep for the load-bearing rebind sequence inside the same branch: `m_transcriptWatcher.removePaths`, `m_transcriptWatcher.addPath(m_transcriptPath)`, `parseTranscriptForState(m_transcriptPath)`, `emit stateChanged(m_state, "idle")`. Anchor: `// ANTS-1225-INV-2`.
-3. **INV-3** — grep for the not-found branch's clear sequence (`m_claudePid = 0`, `m_transcriptPath.clear()`, `emit stateChanged(m_state, m_currentTool)`) so a future refactor that collapses INV-1 into the not-found path is caught. Anchor: `// ANTS-1225-INV-3`.
+2. **INV-2** — grep `pollClaudeProcess` for `followTranscript(scoped)` and `emit stateChanged(m_state, "idle")`, and `followTranscript` for `dropTranscript();`, `m_transcriptWatcher.addPath(m_transcriptPath)` and `parseTranscriptForState(m_transcriptPath)` in that order (§ 3c). Anchor: `// ANTS-1225-INV-2`.
+3. **INV-3** — grep for the not-found branch's clear sequence (`m_claudePid = 0`, `dropTranscript();` inside the `if (!found)` branch, `emit stateChanged(m_state, m_currentTool)`) so a future refactor that collapses INV-1 into the not-found path is caught. Anchor: `// ANTS-1225-INV-3`.
 4. **INV-4** — grep for `if (m_shellPid <= 0) return;` at the top of `pollClaudeProcess`. Anchor: `// ANTS-1225-INV-4`.
 
 INV-N anchor comments embedded in `claudeintegration.cpp` next to each load-bearing string so the grep is intentional, not coincidental — same convention as ANTS-1163-INV-9/10 and ANTS-1219-INV-1..6.
@@ -106,7 +118,7 @@ Zero new fields, zero new caches, zero new buffers.
 To confirm each grep would catch a real regression:
 
 - **INV-1:** revert the gate to `if (m_claudePid == 0)` at `claudeintegration.cpp:229`. Acceptance step 1 turns red. (Manual repro: `/compact` + `/exit` + `claude --resume` in the same tab; status indicator stays hidden until tab-switch.)
-- **INV-2:** delete `m_transcriptWatcher.addPath(m_transcriptPath)` (or `parseTranscriptForState(m_transcriptPath)`). Acceptance step 2 turns red.
+- **INV-2:** delete `m_transcriptWatcher.addPath(m_transcriptPath)` (or `parseTranscriptForState(m_transcriptPath)`) from `followTranscript`. Acceptance step 2 turns red.
 - **INV-3:** delete `m_claudePid = 0;` from the not-found branch. Acceptance step 3 turns red. (This would mean the indicator never hides when Claude exits — separate regression.)
 - **INV-4:** delete the `if (m_shellPid <= 0) return;` early-out. Acceptance step 4 turns red. (Without it, `findClaudeChildPid(0)` runs, walking `/proc/0/task/0/children` which is meaningless.)
 

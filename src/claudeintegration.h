@@ -178,8 +178,10 @@ public:
     //   * `minLastEventMs` (process-anchored identity): when > 0, drop
     //     candidate JSONLs whose effective last-event ms is < this
     //     boundary. Pass `processStartTimeMs(claudePid)` here.
-    //   * `nowMs` (24h liveness floor): when > 0, drop candidate
-    //     JSONLs whose effective last-event ms is < `nowMs - 24h`.
+    //   * `nowMs` (liveness floor): when > 0, drop candidate JSONLs
+    //     whose effective last-event ms is older than `nowMs` less 24 h
+    //     (kStaleMaxMsWithPid), or less 5 minutes (kStaleMaxMsNoPid) when
+    //     `minLastEventMs` is 0.
     //
     // "Effective last-event ms" is `lastEventTimestampMs(path)` if it
     // returns > 0, else `QFileInfo::lastModified()`. Surviving
@@ -1187,4 +1189,11 @@ private:
     QString m_activeSessionId;
     QString m_transcriptPath;
     QFileSystemWatcher m_transcriptWatcher;
+    // Forget the followed transcript and unwatch every watched file.
+    void dropTranscript();
+    // ANTS-1225-INV-2 — follow `path`: drop the old transcript, watch the
+    // new one, then seed state from its tail, so the UI does not show Idle
+    // until the next write. The watch goes on before the parse, so a write
+    // during the parse still re-arms the debounce.
+    void followTranscript(const QString &path);
 };
