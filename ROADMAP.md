@@ -110024,7 +110024,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7425] **Clarify mcptoolregistry: ledger of indie_review vs audit_run, big registration function, handler name, and caller_cwd_info thread.**
+- ✅ [ANTS-7425] **Clarify mcptoolregistry: ledger of indie_review vs audit_run, big registration function, handler name, and caller_cwd_info thread.**
   Review type: Debt.
   Area: MCP tool registry (mcptoolregistry, mcptoolsink); problem type:
   misleading names, size and comments.
