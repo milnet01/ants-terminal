@@ -110049,7 +110049,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7426] **Share the changelog categories, roadmap kinds and descriptor closing style in the MCP schema files.**
+- ✅ [ANTS-7426] **Share the changelog categories, roadmap kinds and descriptor closing style in the MCP schema files.**
   Review type: Debt.
   Area: MCP schemas (claudeintegration_reports, _store, _docs); problem
   type: duplicated logic.
