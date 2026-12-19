@@ -33,22 +33,23 @@ std::string between(const std::string &src, const std::string &begin,
 
 }  // namespace
 
-// INV-14 (a) — refreshAutoModelSwitch reads claudeAutoModel() and
-// returns immediately when switch_enabled is false (default-off).
+// INV-14 (a) — refreshAutoModelSwitch reads claudeAutoModelSwitchEnabled()
+// and returns immediately when it is false (default-off). ANTS-7427 — the
+// flag has one accessor; claudeAutoModel() still carries the tuning knobs.
 TEST(ModelAutoSwitchActuator, Inv14BailsWhenDisabled) {
     const std::string src = ants_test::slurpClaudeStatusWidgets();
-    const std::string body = between(
-        src, "void ClaudeStatusBarController::refreshAutoModelSwitch()",
-        "qint64 ClaudeStatusBarController::kMaxDwellSentinel");
+    // The method's own body: the functions after it read the flag too.
+    const std::string body = ants_test::slurpFunctionBody(
+        src, "void ClaudeStatusBarController::refreshAutoModelSwitch()");
     ASSERT_FALSE(body.empty())
         << "INV-14(a): refreshAutoModelSwitch body not found";
     EXPECT_NE(body.find("claudeAutoModel()"), std::string::npos)
-        << "INV-14(a): config must be read via claudeAutoModel()";
-    EXPECT_NE(body.find("switch_enabled"), std::string::npos)
-        << "INV-14(a): must gate on switch_enabled";
+        << "INV-14(a): the tuning knobs must be read via claudeAutoModel()";
+    EXPECT_NE(body.find("claudeAutoModelSwitchEnabled()"), std::string::npos)
+        << "INV-14(a): must gate on claudeAutoModelSwitchEnabled()";
     // The bail must precede every other read — the "if (!enabled)
     // return;" pattern lives near the top.
-    const auto enabledPos = body.find("switch_enabled");
+    const auto enabledPos = body.find("claudeAutoModelSwitchEnabled()");
     const auto firstReturn = body.find("return;");
     ASSERT_NE(firstReturn, std::string::npos);
     EXPECT_LT(firstReturn, body.find("ModelAutoSwitch::decide("))
@@ -66,14 +67,12 @@ TEST(ModelAutoSwitchActuator, Inv14ChipSuppressedWhenEnabled) {
         "void ClaudeStatusBarController::refreshAutoModelSwitch");
     ASSERT_FALSE(body.empty())
         << "INV-14(b): refreshModelChip body not found";
-    EXPECT_NE(body.find("claudeAutoModel()"), std::string::npos)
-        << "INV-14(b): chip suppression must read claudeAutoModel()";
-    EXPECT_NE(body.find("switch_enabled"), std::string::npos)
-        << "INV-14(b): suppression gate must check switch_enabled";
+    EXPECT_NE(body.find("claudeAutoModelSwitchEnabled()"), std::string::npos)
+        << "INV-14(b): suppression gate must check claudeAutoModelSwitchEnabled()";
     // The hide()+return must happen before the transcript-path /
     // score work — same shape as the existing transcriptPath empty
     // early return.
-    const auto switchPos = body.find("switch_enabled");
+    const auto switchPos = body.find("claudeAutoModelSwitchEnabled()");
     const auto scorePos = body.find("ModelRecommender::score(");
     ASSERT_NE(scorePos, std::string::npos);
     EXPECT_LT(switchPos, scorePos)

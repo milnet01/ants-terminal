@@ -1074,7 +1074,7 @@ void ClaudeStatusBarController::pinSlots() {
         states << QStringLiteral("Claude: %1").arg(QLatin1String(s));
 
     const Config &cfg = cachedConfig();
-    const bool autoOn = cfg.claudeAutoModel().value("switch_enabled").toBool();
+    const bool autoOn = cfg.claudeAutoModelSwitchEnabled();
 
     QStringList undo;
     for (const QString &t : tiers) undo << tr("Undo: back to %1").arg(t);
@@ -1696,8 +1696,8 @@ void ClaudeStatusBarController::refreshModelChip()
     // ANTS-5753 — the slot is kept only while the chip can appear.
     statusbarslot::setRetain(
         m_modelBtn, cfg.claudeModelSuggestionChipEnabled()
-                    && !cfg.claudeAutoModel().value("switch_enabled").toBool());
-    if (cfg.claudeAutoModel().value("switch_enabled").toBool()) {
+                    && !cfg.claudeAutoModelSwitchEnabled());
+    if (cfg.claudeAutoModelSwitchEnabled()) {
         m_modelBtn->hide();
         m_modelChipPath.clear();
         return;

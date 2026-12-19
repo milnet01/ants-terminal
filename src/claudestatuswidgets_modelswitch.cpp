@@ -44,7 +44,7 @@ void ClaudeStatusBarController::refreshAutoModelSwitch()
 {
     const Config &cfg = cachedConfig();  // ANTS-2116 — mtime-guarded reuse
     const QJsonObject autoCfg = cfg.claudeAutoModel();
-    const bool enabled = autoCfg.value("switch_enabled").toBool();
+    const bool enabled = cfg.claudeAutoModelSwitchEnabled();
 
     // With Ants MCP off the whole switcher stands down; cfg is re-read when
     // config.json changes, so the Settings toggle applies on the next tick.
@@ -509,8 +509,7 @@ void ClaudeStatusBarController::pollUnarmedSwitchConfirm(int attempt) {
             const QString recent = focused->recentOutput(kSwitchConfirmScanLines);
             if (ModelAutoSwitch::directModelSwitchVisible(recent)) {
                 const bool autoModeOn =
-                    cachedConfig().claudeAutoModel()   // ANTS-4457
-                        .value("switch_enabled").toBool();
+                    cachedConfig().claudeAutoModelSwitchEnabled();   // ANTS-4457
                 // ANTS-2186 — gate the continuation on an active turn, identically
                 // to sendUnarmedConfirm: a `/model` typed at idle (pre-picking a
                 // model for later) must NOT inject a continuation and start an
@@ -543,8 +542,7 @@ void ClaudeStatusBarController::sendUnarmedConfirm(TerminalWidget *term) {
     term->sendToPty("\r");   // ENTER — confirms the dialog.
 
     const Config &cfg = cachedConfig();
-    const bool autoModeOn =
-        cfg.claudeAutoModel().value("switch_enabled").toBool();
+    const bool autoModeOn = cfg.claudeAutoModelSwitchEnabled();
     if (!ModelAutoSwitch::shouldContinueAfterUnarmedConfirm(
             autoModeOn, inActiveTurn(m_tracker, term->shellPid())))
         return;

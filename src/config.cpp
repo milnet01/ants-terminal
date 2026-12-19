@@ -522,8 +522,7 @@ void Config::setRoadmapViewStates(const QJsonObject &all) {
 // knob MUST be surfaced here or the controller read silently gets the default.
 QJsonObject Config::claudeAutoModel() const {
     QJsonObject out;
-    out.insert("switch_enabled",
-               m_data.value("claude.auto_model_switch").toBool(false));
+    out.insert("switch_enabled", claudeAutoModelSwitchEnabled());
     int dwell = m_data.value("claude.auto_model_min_dwell_sec").toInt(90);
     if (dwell < 30)   dwell = 30;
     if (dwell > 1800) dwell = 1800;
@@ -565,6 +564,10 @@ QJsonObject Config::claudeAutoModel() const {
     out.insert("debug",
                m_data.value("claude.auto_model_debug").toBool(false));
     return out;
+}
+
+bool Config::claudeAutoModelSwitchEnabled() const {
+    return m_data.value("claude.auto_model_switch").toBool(false);
 }
 
 void Config::setClaudeAutoModelSwitch(bool enabled) {

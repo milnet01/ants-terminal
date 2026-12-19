@@ -143,6 +143,8 @@ public:
     QJsonObject claudeAutoModel() const;
     // The Settings dialog exposes the bool toggle + the home-tier dropdown
     // (ANTS-1974); dwell + floor stay config-file-only per §2.7.
+    // claude.auto_model_switch; claudeAutoModel() reports it as switch_enabled.
+    bool claudeAutoModelSwitchEnabled() const;
     void setClaudeAutoModelSwitch(bool enabled);
     // ANTS-1974 — persist the home/baseline tier ("haiku"|"sonnet"|"opus");
     // unrecognised values normalise to "sonnet".

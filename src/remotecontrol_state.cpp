@@ -1172,7 +1172,7 @@ QJsonDocument RemoteControl::cmdModelSwitchStats(const QJsonObject &req) {
     Config cfg;
     const QJsonObject autoCfg = cfg.claudeAutoModel();
     ModelSwitchLedger::StatsConfig sc;
-    sc.switchEnabled = autoCfg.value(QStringLiteral("switch_enabled")).toBool(false);
+    sc.switchEnabled = cfg.claudeAutoModelSwitchEnabled();
     sc.floorTier     = autoCfg.value(QStringLiteral("floor")).toString(QStringLiteral("haiku"));
     sc.minDwellSec   = autoCfg.value(QStringLiteral("min_dwell_sec")).toInt(90);
     sc.scope         = scope;

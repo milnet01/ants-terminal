@@ -1320,7 +1320,7 @@ void SettingsDialog::loadGeneral(const Config &from) {
     m_notificationTimeout->setValue(from.notificationTimeoutMs() / 1000);
     m_claudeContextWindow->setValue(from.claudeContextWindowTokens());
     const QJsonObject autoModel = from.claudeAutoModel();
-    m_claudeAutoModelSwitch->setChecked(autoModel.value("switch_enabled").toBool());
+    m_claudeAutoModelSwitch->setChecked(from.claudeAutoModelSwitchEnabled());
     // claudeAutoModel() coerces home_tier to one of the combo's tiers.
     selectData(m_claudeAutoModelHomeTier, autoModel.value("home_tier").toString());
     for (const GeneralCheck &row : generalChecks())

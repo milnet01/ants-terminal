@@ -4699,6 +4699,8 @@ if(ANTS_TESTS)
                 tests/features/model_switch_confirm/test_switch_confirm_actuator.cpp
                 # ANTS-1951 — user-typed /model auto-confirm gate (pure helper).
                 tests/features/model_switch_confirm/test_unarmed_confirm.cpp
+                # ANTS-7427 (F232) — the switch's on/off has one accessor.
+                tests/features/auto_model_switch_accessor/test_auto_model_switch_accessor.cpp
                 # ANTS-6905 — surrogate-safe QString cuts (header-only).
                 tests/features/utf16_cut/test_utf16_cut.cpp
                 src/modelautoswitch.cpp
