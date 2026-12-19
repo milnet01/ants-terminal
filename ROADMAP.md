@@ -111143,8 +111143,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: security.
   Source: ANTS-7414.
 
-- 📋 [ANTS-7984] **Give audit_run's shellcheck shell files, not the scripts folder.**
+- ✅ [ANTS-7984] **Give audit_run's shellcheck shell files, not the scripts folder.**
   toolArgv passes `scripts` to shellcheck when the scope is the whole project, but shellcheck reads only files: it prints "openBinaryFile: inappropriate type (is a directory)" and an empty list, so audit_run never reports a shell finding. Measured 2026-12-18 with a scratch project. Fix: pass the shell files the scope covers.
+  Shipped 3f6c744d3: shellcheck gets the shell scripts its scope covers,
+  honours exclude_paths, and is skipped as no_shell_scripts when there
+  are none.
   **Layman:** The MCP audit's shell-script checker is pointed at a folder it cannot read, so it never finds anything.
   Kind: fix.
   Source: ANTS-7414.
