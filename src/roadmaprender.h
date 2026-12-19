@@ -290,6 +290,11 @@ bool isOpen(const QString &status);
 // store's records disagreed with the rendered file they are defined against.
 QString passBlockText(const RoadmapStore::ItemWrite &it);
 
+// ANTS-7417 (F161) — the one test of an emit dialect: true for "pass-headings".
+bool isPassHeadings(const QString &dialect);
+// One item as `dialect` emits it: passBlockText() or bulletText().
+QString itemText(const RoadmapStore::ItemWrite &it, const QString &dialect);
+
 // ANTS-6916 — the text a render built, before any file is written: the
 // Outcome so far, each file's path in write order, its text, and the live
 // file's path. render() hands it back so a write can publish it later without

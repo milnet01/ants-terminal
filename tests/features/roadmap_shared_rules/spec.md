@@ -15,6 +15,11 @@ reverse name of an authored type. `roadmaplinks.cpp` spells no forward key.
 Every type in `RoadmapParse::authoredLinkTypes()` has a reverse name, so a new
 authored type cannot report both ends under one key.
 
+**INV-3 — one dialect test.** `RoadmapRender::isPassHeadings()` is the only
+place `roadmaprender.cpp`, `roadmapwrite.cpp` and `roadmapsource.cpp` compare
+a dialect or a parsed record's format with `"pass-headings"`. `RoadmapRender::itemText()` picks an item's
+emitter: `passBlockText()` for pass-headings, `bulletText()` otherwise.
+
 ## Rationale
 
 A roadmap rule written in several places lets a fix reach one copy and miss

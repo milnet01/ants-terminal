@@ -341,7 +341,7 @@ TEST(RoadmapDivergenceGuard, PassHeadingIdsAreOwned) {
     ASSERT_GE(fn, 0);
     const int end = text.indexOf(QStringLiteral("\n}\n"), fn);
     const QString body = text.mid(fn, end - fn);
-    EXPECT_TRUE(body.contains(QStringLiteral("b.format == QLatin1String(\"pass-headings\")")))
+    EXPECT_TRUE(body.contains(QStringLiteral("RoadmapRender::isPassHeadings(b.format)")))
         << "fileIds reads only idToken, which pass-headings parsing never sets";
     EXPECT_TRUE(body.contains(QStringLiteral("out.append(b.id)")));
 }

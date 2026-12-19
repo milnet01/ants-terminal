@@ -82,7 +82,7 @@ QStringList fileIds(const QString &path) {
         // never set and a hand-added pass block was invisible to the guard.
         // Its id is the one synthesised from the designator, which is also
         // the id the store holds for it.
-        else if (b.format == QLatin1String("pass-headings"))
+        else if (RoadmapRender::isPassHeadings(b.format))
             out.append(b.id);
     }
     return out;
@@ -838,8 +838,6 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
     // already names every item the batch touched.
     {
         constexpr int kMaxTouchedBullets = 25;
-        const bool passHeadings =
-            (*dialect == QLatin1String("pass-headings"));
         // ANTS-7266 — in item_pk order, so the capped echo shows the same
         // items every run; a QSet's order moves with the hash seed.
         QList<qint64> scope(opts.gateScope->cbegin(), opts.gateScope->cend());
@@ -850,9 +848,7 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
             const auto row = store.readItem(pk, nullptr);
             if (!row || row->id.isEmpty())
                 continue;
-            touchedBullets.insert(row->id,
-                                  passHeadings ? RoadmapRender::passBlockText(*row)
-                                               : RoadmapRender::bulletText(*row));
+            touchedBullets.insert(row->id, RoadmapRender::itemText(*row, *dialect));
         }
     }
 

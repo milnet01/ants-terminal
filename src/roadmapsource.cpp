@@ -122,7 +122,7 @@ std::optional<BulletRecord> recordFor(const RoadmapStore::ItemWrite &it,
                                       const QString &heading, int level, const QString &slug,
                                       const RoadmapParse::IdFormat &fmt,
                                       const QString &dialect) {
-    const bool passHeadings = dialect == QLatin1String("pass-headings");
+    const bool passHeadings = RoadmapRender::isPassHeadings(dialect);
     // Asked once: the render and composedTrailers below both need it.
     const RoadmapRender::TrailerLines emitted =
         passHeadings ? RoadmapRender::TrailerLines{} : RoadmapRender::trailerLines(it);

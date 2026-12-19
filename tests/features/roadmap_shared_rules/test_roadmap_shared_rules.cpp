@@ -8,6 +8,7 @@
 
 #include "roadmaplinks.h"
 #include "roadmapparse.h"
+#include "roadmaprender.h"
 
 namespace {
 
@@ -52,4 +53,26 @@ TEST(RoadmapSharedRules, LinkKeysComeFromTheType) {
     for (const QString &t : RoadmapParse::authoredLinkTypes())
         EXPECT_NE(RoadmapLinks::keyFor(t, true), RoadmapLinks::keyFor(t, false))
             << qPrintable(t) << ": an authored type has no reverse name in keyFor";
+}
+
+// INV-3
+TEST(RoadmapSharedRules, OneDialectTest) {
+    const QString s = source("roadmaprender.cpp") + source("roadmapwrite.cpp")
+                    + source("roadmapsource.cpp");
+    ASSERT_FALSE(s.isEmpty());
+    EXPECT_EQ(s.count(QStringLiteral("== QLatin1String(\"pass-headings\")")), 1)
+        << "the pass-headings dialect is tested outside RoadmapRender::isPassHeadings";
+    EXPECT_EQ(s.count(QStringLiteral("? passBlockText(")), 1)
+        << "an item's emitter is chosen outside RoadmapRender::itemText";
+    EXPECT_FALSE(s.contains(QStringLiteral("? RoadmapRender::passBlockText(")))
+        << "an item's emitter is chosen outside RoadmapRender::itemText";
+    RoadmapStore::ItemWrite it;
+    it.id = QStringLiteral("PASS-3-1");
+    it.headline = QStringLiteral("A pass");
+    it.status = QStringLiteral("planned");
+    EXPECT_EQ(RoadmapRender::itemText(it, QStringLiteral("pass-headings")),
+              RoadmapRender::passBlockText(it));
+    EXPECT_EQ(RoadmapRender::itemText(it, QStringLiteral("ants-v1")),
+              RoadmapRender::bulletText(it));
+    EXPECT_EQ(RoadmapRender::itemText(it, QString()), RoadmapRender::bulletText(it));
 }

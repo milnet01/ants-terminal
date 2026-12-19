@@ -151,6 +151,14 @@ QString bulletText(const RoadmapStore::ItemWrite &it) {
     return bulletText(it, trailerLines(it));
 }
 
+bool isPassHeadings(const QString &dialect) {
+    return dialect == QLatin1String("pass-headings");
+}
+
+QString itemText(const RoadmapStore::ItemWrite &it, const QString &dialect) {
+    return isPassHeadings(dialect) ? passBlockText(it) : bulletText(it);
+}
+
 QString bulletText(const RoadmapStore::ItemWrite &it, const TrailerLines &emitted) {
     return bulletLines(it, emitted).join(QLatin1Char('\n'));
 }
@@ -589,8 +597,7 @@ std::optional<Composition> compose(RoadmapStore &store, qint64 projectId,
                                    QString *error) {
     ++testing::compositions;
     // ANTS-4803 — only the per-ITEM emission differs between dialects.
-    const bool passHeadings =
-        opts.dialect == QLatin1String("pass-headings");
+    const bool passHeadings = isPassHeadings(opts.dialect);
 
     const auto project = store.readProject(projectId, error);
     if (!project) {
@@ -784,8 +791,7 @@ std::optional<Composition> compose(RoadmapStore &store, qint64 projectId,
                     const auto it = itemOf.constFind(e.itemPk);
                     if (it == itemOf.constEnd())
                         continue;   // excluded by INV-4; already counted
-                    blocks.append(passHeadings ? passBlockText(*it)
-                                               : bulletText(*it));
+                    blocks.append(itemText(*it, opts.dialect));
                     ++out.itemsRendered;
                     if (!it->id.isEmpty())
                         out.renderedIds.append(it->id);   // ANTS-4141
