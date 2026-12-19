@@ -22,7 +22,7 @@ locks its invariants; the numbering below is that spec's.
   is the mutation that drops the lanes from the aggregate cap. Needs a fresh
   process (ctest runs each test in its own).
 - **INV-8** — `AuditRunner::runAudit` routes each lane outcome's status
-  through `finish`. Source scrape.
+  through `ToolRecorder::record`. Source scrape.
 - **INV-9** (ANTS-6981) — while an earlier run's abandoned lane worker still
   runs, `runAudit` skips the in-process lanes and lists each in
   `toolsSkipped`; once the worker ends, the next run runs them. Fails before

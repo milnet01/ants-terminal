@@ -2069,7 +2069,7 @@ namespace {
 
 // ANTS-3605 — the in-process audit lanes (spec↔code / contract-doc /
 // changelog↔test drift). GUI-free FeatureCoverage free functions, not QProcess
-// tools. Each emits `file:line: message`, which finish()'s parseToolOutput
+// tools. Each emits `file:line: message`, which ToolRecorder::record's parseToolOutput
 // line-fallback parses like any plain-text tool.
 QList<internal::InProcessLane> inProcessLanes() {
     return {
@@ -2606,106 +2606,105 @@ void writeArtifacts(const RunRequest &req, const QString &canonProject,
                           recorded.mergedForRecord);
     r.priorRun = std::move(prior);
 }
-}  // namespace
 
-RunResult runAudit(const RunRequest &req) {
-    RunResult r;
-    QElapsedTimer elapsed;
-    elapsed.start();
+// The suppression sources a run reads, from req.suppressionsMode.
+struct Suppressions {
+    bool    on = true;
+    QString allowlistPath;
+};
 
-    QFileInfo callerFi(req.projectRoot);
-    const QString canonProject = callerFi.canonicalFilePath();
-    if (!validateRequest(req, canonProject, r)) return r;
-
-    // ── ANTS-3615 — honour `suppressions`. Before this the field was parsed
-    // into req.suppressionsMode and then never read: a caller passing
-    // "none" or "path:<file>" got no effect AND no refusal, which is worse
-    // than an unadvertised gap. The headless engine has two suppression
-    // sources — the ANTS-1820 learned-FP ledger and the project-local
-    // `.audit_allowlist.json` — and `suppressions` now governs both.
-    // (`.audit_suppress` stays GUI-only: it is keyed by the line-grain
-    // dedupKey the runner never materialises, and the drift-resilient
-    // learned-FP ledger supersedes it for the headless path.)
-    bool    suppressionsOn   = true;
-    QString allowlistPath    =
-        canonProject + QLatin1String("/.audit_allowlist.json");
+// ── ANTS-3615 — honour `suppressions`. Before this the field was parsed
+// into req.suppressionsMode and then never read: a caller passing
+// "none" or "path:<file>" got no effect AND no refusal, which is worse
+// than an unadvertised gap. The headless engine has two suppression
+// sources — the ANTS-1820 learned-FP ledger and the project-local
+// `.audit_allowlist.json` — and `suppressions` now governs both.
+// (`.audit_suppress` stays GUI-only: it is keyed by the line-grain
+// dedupKey the runner never materialises, and the drift-resilient
+// learned-FP ledger supersedes it for the headless path.)
+bool resolveSuppressions(const RunRequest &req, const QString &canonProject,
+                         Suppressions &out, RunResult &r) {
+    out.allowlistPath = canonProject + QLatin1String("/.audit_allowlist.json");
     if (req.suppressionsMode.isEmpty()
-        || req.suppressionsMode == QLatin1String("auto")) {
-        // defaults above
-    } else if (req.suppressionsMode == QLatin1String("none")) {
-        suppressionsOn = false;
-    } else if (req.suppressionsMode.startsWith(QLatin1String("path:"))) {
-        // INV-2 — a caller-named suppression file must resolve INSIDE the
-        // project root; otherwise `path:` is an arbitrary-file-read oracle
-        // (a malformed-JSON qWarning would confirm existence).
-        const QString named = req.suppressionsMode.mid(5);
-        const QString canonNamed = QFileInfo(named).isAbsolute()
-            ? QFileInfo(named).canonicalFilePath()
-            : QFileInfo(canonProject + QLatin1Char('/') + named)
-                  .canonicalFilePath();
-        if (canonNamed.isEmpty()
-            || !(canonNamed == canonProject
-                 || canonNamed.startsWith(canonProject + QLatin1Char('/')))) {
-            refuse(r, QStringLiteral("bad_path"), QStringLiteral(
-                "audit_run: suppressions path \"%1\" does not resolve to an "
-                "existing file under the project root").arg(named));
-            return r;
-        }
-        allowlistPath = canonNamed;
-    } else {
-        refuse(r, QStringLiteral("bad_args"), QStringLiteral(
+        || req.suppressionsMode == QLatin1String("auto"))
+        return true;
+    if (req.suppressionsMode == QLatin1String("none")) {
+        out.on = false;
+        return true;
+    }
+    if (!req.suppressionsMode.startsWith(QLatin1String("path:")))
+        return refuse(r, QStringLiteral("bad_args"), QStringLiteral(
             "audit_run: suppressions \"%1\" unrecognised; expected \"auto\", "
             "\"none\" or \"path:<file>\"").arg(req.suppressionsMode));
-        return r;
-    }
+    // INV-2 — a caller-named suppression file must resolve INSIDE the
+    // project root; otherwise `path:` is an arbitrary-file-read oracle
+    // (a malformed-JSON qWarning would confirm existence).
+    const QString named = req.suppressionsMode.mid(5);
+    const QString canonNamed = QFileInfo(named).isAbsolute()
+        ? QFileInfo(named).canonicalFilePath()
+        : QFileInfo(canonProject + QLatin1Char('/') + named)
+              .canonicalFilePath();
+    if (canonNamed.isEmpty()
+        || !(canonNamed == canonProject
+             || canonNamed.startsWith(canonProject + QLatin1Char('/'))))
+        return refuse(r, QStringLiteral("bad_path"), QStringLiteral(
+            "audit_run: suppressions path \"%1\" does not resolve to an "
+            "existing file under the project root").arg(named));
+    out.allowlistPath = canonNamed;
+    return true;
+}
 
-    // The requested tools, each one this runner knows (INV-10).
-    QStringList wantedTools = req.tools;
+// The requested tools, each one this runner knows (INV-10).
+bool checkToolNames(const RunRequest &req, QStringList &wantedTools,
+                    RunResult &r) {
+    wantedTools = req.tools;
     if (wantedTools.isEmpty()) wantedTools = kAutoDetectTools();  // ANTS-3418
-    for (const QString &t : wantedTools) {
-        if (!kKnownTools().contains(t)) {
-            refuse(r, QStringLiteral("bad_tool"), QStringLiteral(
+    for (const QString &t : std::as_const(wantedTools)) {
+        if (!kKnownTools().contains(t))
+            return refuse(r, QStringLiteral("bad_tool"), QStringLiteral(
                 "audit_run: unknown tool \"%1\"; allowed: %2")
                     .arg(t).arg(kKnownTools().join(QLatin1String(", "))));
-            return r;
-        }
     }
+    return true;
+}
 
-    // ── ANTS-3612 / INV-9 — aggregate concurrency cap. Taken AFTER every
-    // argument check above, the suppressions mode and the tool names included
-    // (ANTS-7261: a malformed request gets its own refusal whether or not
-    // the host is busy), and BEFORE the ledger, allowlist or any process
-    // work. Released by the guard on every exit path below.
-    RunSlotGuard slot;
-    if (!runSlotTryAcquire()) {
-        refuse(r, QStringLiteral("server_busy"), QStringLiteral(
-            "audit_run: %1 audits already running (aggregate concurrency "
-            "cap); retry shortly").arg(kMaxConcurrentRuns));
-        return r;
-    }
-    slot.held = true;
-
-    // ── ANTS-1820 — load the drift-resilient learned-FP ledger once per run.
-    // The GUI dialog records FPs into `.audit_cache/learned-fp.jsonl`; without
-    // this the headless MCP/CI sweep re-surfaces every learned false positive.
-    const QSet<QString> learnedFps = suppressionsOn
-        ? ants::auditfp::fingerprintSet(
-              ants::auditfp::loadEntries(canonProject))
-        : QSet<QString>{};
-    // ── ANTS-3615 — the project-local cross-detector allowlist, shared with
+// What drops a finding before it is counted, read once per run.
+struct FindingFilters {
+    // ANTS-1820 — the drift-resilient learned-FP ledger. The GUI dialog
+    // records FPs into `.audit_cache/learned-fp.jsonl`; without this the
+    // headless MCP/CI sweep re-surfaces every learned false positive.
+    QSet<QString> learnedFps;
+    // ANTS-3615 — the project-local cross-detector allowlist, shared with
     // the GUI dialog via AuditEngine. Compiled once per run (each entry's
     // line_regex goes through isCatastrophicRegex + hardenUserRegex inside
     // the loader), then matched per finding in parseToolOutput.
-    const QList<AuditEngine::AllowlistEntry> allowlist = suppressionsOn
-        ? AuditEngine::loadAllowlist(allowlistPath)
-        : QList<AuditEngine::AllowlistEntry>{};
-    // ── ANTS-7154 — the folders git ignores, read once per run; only the
-    // whole-tree tool runs drop findings in them (finish() below). Not a
-    // suppression, so suppressions:"none" leaves it on.
-    const QStringList gitIgnored = AuditEngine::gitIgnoredDirs(canonProject);
+    QList<AuditEngine::AllowlistEntry> allowlist;
+    // ANTS-7154 — the folders git ignores; only the whole-tree tool runs
+    // drop findings in them. Not a suppression, so suppressions:"none"
+    // leaves it on.
+    QStringList gitIgnored;
+};
 
-    // ── INV-10 / resolve absolute paths for the requested tool list.
-    QHash<QString, QString> toolAbsPath;
+FindingFilters loadFindingFilters(const QString &canonProject,
+                                  const Suppressions &supp) {
+    FindingFilters f;
+    if (supp.on) {
+        f.learnedFps = ants::auditfp::fingerprintSet(
+            ants::auditfp::loadEntries(canonProject));
+        f.allowlist = AuditEngine::loadAllowlist(supp.allowlistPath);
+    }
+    f.gitIgnored = AuditEngine::gitIgnoredDirs(canonProject);
+    return f;
+}
+
+// ── INV-10 / INV-14 — each wanted tool's absolute path. A tool not on PATH
+// is listed in toolsSkipped, or refused when the caller named it.
+// ANTS-3605 — an auto-detect sweep (empty req.tools) with no external tool
+// on PATH is NOT refused: the in-process drift lanes need no external
+// binary, so a tool-less host still gets that coverage — matching the GUI
+// dialog, which always runs the lanes.
+bool resolveToolPaths(const RunRequest &req, const QStringList &wantedTools,
+                      QHash<QString, QString> &toolAbsPath, RunResult &r) {
     for (const QString &t : wantedTools) {
         const QString abs = resolveToolAbsolute(t);
         if (abs.isEmpty()) {
@@ -2715,56 +2714,126 @@ RunResult runAudit(const RunRequest &req) {
             toolAbsPath[t] = abs;
         }
     }
-
-    // ── INV-14 / explicit-tool refusal.
-    // ANTS-3605 — refuse ONLY when the caller named tools explicitly and none
-    // resolved (intent honoured). An auto-detect sweep (empty req.tools) with
-    // no external tool on PATH is NOT refused: the in-process drift lanes below
-    // need no external binary, so a tool-less host still gets that coverage —
-    // matching the GUI dialog, which always runs the lanes. The second
-    // explicit-list check below (already guarded by !req.tools.isEmpty())
-    // preserves the strict refusal for a named-but-unresolvable tool.
-    if (toolAbsPath.isEmpty() && !req.tools.isEmpty()) {
-        refuse(r, QStringLiteral("no_tools_runnable"), QStringLiteral(
+    if (req.tools.isEmpty()) return true;
+    if (toolAbsPath.isEmpty())
+        return refuse(r, QStringLiteral("no_tools_runnable"), QStringLiteral(
             "audit_run: no requested tools resolved on PATH"));
-        return r;
+    for (const QString &t : req.tools) {
+        if (!toolAbsPath.contains(t))
+            return refuse(r, QStringLiteral("no_tools_runnable"), QStringLiteral(
+                "audit_run: requested tool \"%1\" not runnable").arg(t));
     }
-    // When the caller passed an explicit non-empty list and ANY of
-    // those failed to resolve, honour intent (INV-14).
-    if (!req.tools.isEmpty()) {
-        for (const QString &t : req.tools) {
-            if (!toolAbsPath.contains(t)) {
-                refuse(r, QStringLiteral("no_tools_runnable"), QStringLiteral(
-                    "audit_run: requested tool \"%1\" not runnable").arg(t));
-                return r;
-            }
-        }
+    return true;
+}
+
+// ANTS-3605 — the in-process lanes run ONLY on a default auto-detect sweep
+// (empty req.tools) at full scope: an explicit tools=[…] request scopes to
+// those tools, and a narrowed file-diff scope skips whole-project checks.
+// This mirrors AuditDialog::populateChecks.
+QList<internal::InProcessLane> lanesToRun(const RunRequest &req,
+                                          const ScopePlan &scope,
+                                          RunResult &r) {
+    if (!req.tools.isEmpty() || scope.scopeNarrowed) return {};
+    QList<internal::InProcessLane> lanes = inProcessLanes();
+    // ANTS-6981 — an earlier run's abandoned lane worker is still running:
+    // skip the lanes rather than start a second one. External tools still run.
+    if (!lanes.isEmpty() && g_abandonedLaneWorkers.load() > 0) {
+        for (const internal::InProcessLane &lane : std::as_const(lanes))
+            r.toolsSkipped.append({lane.id,
+                QStringLiteral("an earlier run's in-process lane is still running")});
+        lanes.clear();
     }
+    return lanes;
+}
 
-    ScopePlan scope;
-    if (!resolveScope(req, canonProject, toolAbsPath, scope, r)) return r;
-    applyExcludePaths(req, toolAbsPath, scope.perToolPaths, r);
+// Turns each tool's and lane's raw output into its ToolResult on r.byTool,
+// and keeps what the run's files need but the reply leaves out.
+class ToolRecorder {
+public:
+    ToolRecorder(const QString &canonProject, const ScopePlan &scope,
+                 const FindingFilters &filters, RunResult &r)
+        : m_canonProject(canonProject), m_scope(scope), m_filters(filters),
+          m_r(r) {}
 
-    // ── ANTS-1446 — compile_commands.json include-path validation.
-    // Only relevant when clazy or clang-tidy is in the resolved tool
-    // list; both consume the JSON via `-p`. Cheap when absent (no
-    // file, no parse, no refusal). Refusal short-circuits the whole
-    // audit run with code:"compile_commands_escape" so the assistant
-    // gets a clear error instead of an opaque "samples carry secrets"
-    // outcome.
-    const bool usesCompileCommands =
-        toolAbsPath.contains(QStringLiteral("clazy"))
-     || toolAbsPath.contains(QStringLiteral("clang-tidy"));
-    if (usesCompileCommands) {
-        QString reason;
-        if (!validateCompileCommandsImpl(canonProject, &reason)) {
-            refuse(r, QStringLiteral("compile_commands_escape"), QStringLiteral(
-                "audit_run: compile_commands.json validation failed: %1")
-                    .arg(reason));
-            return r;
-        }
-    }
+    // Records the end of `tool` and returns true. A tool already recorded
+    // keeps its first result, and the call returns false (INV-4).
+    bool record(const QString &tool, const QString &status,
+                const QString &rawOutput, qint64 elapsedMs);
 
+    // Each tool's scrubbed output, cut to what writeSarif reads.
+    QHash<QString, QString>    rawByTool;
+    // ANTS-1870 — the FULL per-tool finding set (uncapped, with fp), kept
+    // out of ToolResult so the envelope stays lean. Feeds the carry-forward
+    // SARIF, the delta, and the recorded sidecar.
+    QHash<QString, QJsonArray> fullFindingsByTool;
+    bool                       anyFindingsTruncated = false;
+
+private:
+    const QString        &m_canonProject;
+    const ScopePlan      &m_scope;
+    const FindingFilters &m_filters;
+    RunResult            &m_r;
+};
+
+bool ToolRecorder::record(const QString &tool, const QString &status,
+                          const QString &rawOutput, qint64 elapsedMs) {
+    if (m_r.byTool.contains(tool)) return false;
+    ToolResult tr;
+    tr.tool       = tool;
+    tr.status     = status;
+    tr.elapsedMs  = elapsedMs;
+    // ANTS-4371 — the coverage evidence, read from the same list that was
+    // handed to the process as positionals. No new parsing.
+    tr.pathsGiven   = m_scope.perToolPaths.value(tool).size();
+    tr.wholeProject = m_scope.perToolPaths.value(tool).isEmpty();
+    // ANTS-2188 — scrub well-known secret shapes from the raw tool
+    // output at this single capture point, before it reaches either
+    // sink: rawByTool (→ the SARIF notification text written to
+    // .audit_cache/*.sarif) or parseToolOutput (→ samples /
+    // top_findings returned over MCP). trivy's `--scanners secret`
+    // surfaces the literal secret value; gitleaks already runs
+    // `--redact` but trivy did not, so the secret would otherwise
+    // leak verbatim to disk and back to the LLM (OWASP LLM06).
+    // Scrubbing before the JSON parse is safe: the [REDACTED:*] token
+    // and the secret char-classes contain no quotes, so JSON string
+    // values stay balanced and rawCount is unaffected.
+    const QString scrubbed = SecretRedact::scrub(rawOutput).text;
+    // ANTS-7314 — writeSarif reads only this much, and whether it is
+    // empty, so the rest is not kept until writeArtifacts.
+    rawByTool[tool] = scrubbed.left(kSarifNotificationMaxChars);
+    const ParsedOutput parsed =
+        parseToolOutput(tool, scrubbed, kSamplesPerToolDefault,
+                        m_filters.learnedFps, m_filters.allowlist,
+                        tr.wholeProject ? m_filters.gitIgnored : QStringList{},
+                        m_canonProject);
+    tr.rawCount         = parsed.rawCount;
+    // ANTS-1820 / ANTS-3615 — the runner's two suppression sources (the
+    // learned-FP ledger and `.audit_allowlist.json`) both drop into
+    // suppressedCount; afterFilterCount is the raw total minus them.
+    tr.afterFilterCount = parsed.rawCount - parsed.suppressedCount;
+    tr.samples          = parsed.samples;
+    // ANTS-3395 — a JSON tool that logged a fatal abort (e.g. trivy "run
+    // error: fs scan error") produced no real findings; mark it crashed so
+    // it surfaces in incomplete_tools[] (ANTS-2032) rather than as a clean
+    // zero-finding run.
+    if (tr.status == QLatin1String("ok") && parsed.aborted)
+        tr.status = QStringLiteral("crashed");
+    tr.parseFailureFiles = parsed.parseFailureFiles;      // ANTS-3585
+    tr.parseFailureReasons = parsed.parseFailureReasons;  // ANTS-3706
+    fullFindingsByTool[tool] = parsed.findings;           // ANTS-1870
+    if (parsed.findingsTruncated) anyFindingsTruncated = true;
+    m_r.byTool[tool]    = std::move(tr);
+    return true;
+}
+
+// § 2.5 — runs every resolved tool at once on a local event loop and
+// records each through `rec` as it ends. Returns once every tool has
+// been recorded or the aggregate cap has fired, with no tool process or
+// callback left running (ANTS-3847, ANTS-6622).
+void runToolProcesses(const RunRequest &req, const QString &canonProject,
+                      const QHash<QString, QString> &toolAbsPath,
+                      const ScopePlan &scope, int perToolMs, int aggCapMs,
+                      ToolRecorder &rec) {
     // ── Build scrubbed env (INV-10).
     const QProcessEnvironment childEnv = buildChildEnv();
 
@@ -2776,32 +2845,7 @@ RunResult runAudit(const RunRequest &req) {
             ? writeGitleaksExcludeConfig(canonProject)
             : QString();
 
-    // ── INV-1 / aggregate cap.
-    // ANTS-3605 — the in-process lanes run ONLY on a default auto-detect sweep
-    // (empty req.tools) at full scope: an explicit tools=[…] request scopes to
-    // those tools, and a narrowed file-diff scope skips whole-project checks.
-    // This mirrors AuditDialog::populateChecks. ANTS-5067 — they are counted
-    // in the cap like tools, so a sweep with no external tool gives them a
-    // budget.
-    QList<internal::InProcessLane> inProcess =
-        (req.tools.isEmpty() && !scope.scopeNarrowed) ? inProcessLanes()
-                                               : QList<internal::InProcessLane>{};
-    // ANTS-6981 — an earlier run's abandoned lane worker is still running:
-    // skip the lanes rather than start a second one. External tools still run.
-    if (!inProcess.isEmpty() && g_abandonedLaneWorkers.load() > 0) {
-        for (const internal::InProcessLane &lane : std::as_const(inProcess))
-            r.toolsSkipped.append({lane.id,
-                QStringLiteral("an earlier run's in-process lane is still running")});
-        inProcess.clear();
-    }
-    const int perToolMs = req.capPerToolSeconds * 1000;
-    const int aggCapMs  = std::min(
-        static_cast<int>((toolAbsPath.size() + inProcess.size()) * perToolMs * 3 / 2),
-        kAggregateCapMs);
-
-    // ── Spawn QProcesses on a local event loop (§ 2.5).
     QEventLoop loop;
-    QHash<QString, QString>            rawByTool;
     QHash<QString, std::shared_ptr<QProcess>> procs;
     QHash<QString, QElapsedTimer>      perToolTimer;
     // ANTS-6622 — each tool's process-group id, recorded at start, so the
@@ -2814,65 +2858,16 @@ RunResult runAudit(const RunRequest &req) {
     QHash<QString, QByteArray>         outBuf;
     QHash<QString, QByteArray>         errBuf;
     QSet<QString>                      outputCapped;
-    // ANTS-1870 — the FULL per-tool finding set (uncapped, with fp), kept
-    // out of ToolResult so the envelope stays lean. Feeds the carry-forward
-    // SARIF, the delta, and the recorded sidecar.
-    QHash<QString, QJsonArray>         fullFindingsByTool;
-    bool                               anyFindingsTruncated = false;
     int                                pending = 0;
     QTimer aggTimer;
     aggTimer.setSingleShot(true);
 
-    auto finish = [&](const QString &tool, const QString &status,
-                      const QString &rawOutput, qint64 elapsedMs) {
-        if (r.byTool.contains(tool)) return;  // dedup; INV-4
-        ToolResult tr;
-        tr.tool       = tool;
-        tr.status     = status;
-        tr.elapsedMs  = elapsedMs;
-        // ANTS-4371 — the coverage evidence, read from the same list that was
-        // handed to the process as positionals. No new parsing.
-        tr.pathsGiven   = scope.perToolPaths.value(tool).size();
-        tr.wholeProject = scope.perToolPaths.value(tool).isEmpty();
-        // ANTS-2188 — scrub well-known secret shapes from the raw tool
-        // output at this single capture point, before it reaches either
-        // sink: rawByTool (→ the SARIF notification text written to
-        // .audit_cache/*.sarif) or parseToolOutput (→ samples /
-        // top_findings returned over MCP). trivy's `--scanners secret`
-        // surfaces the literal secret value; gitleaks already runs
-        // `--redact` but trivy did not, so the secret would otherwise
-        // leak verbatim to disk and back to the LLM (OWASP LLM06).
-        // Scrubbing before the JSON parse is safe: the [REDACTED:*] token
-        // and the secret char-classes contain no quotes, so JSON string
-        // values stay balanced and rawCount is unaffected.
-        const QString scrubbed = SecretRedact::scrub(rawOutput).text;
-        // ANTS-7314 — writeSarif reads only this much, and whether it is
-        // empty, so the rest is not kept until writeArtifacts.
-        rawByTool[tool] = scrubbed.left(kSarifNotificationMaxChars);
-        const ParsedOutput parsed =
-            parseToolOutput(tool, scrubbed, kSamplesPerToolDefault,
-                            learnedFps, allowlist,
-                            tr.wholeProject ? gitIgnored : QStringList{},
-                            canonProject);
-        tr.rawCount         = parsed.rawCount;
-        // ANTS-1820 / ANTS-3615 — the runner's two suppression sources (the
-        // learned-FP ledger and `.audit_allowlist.json`) both drop into
-        // suppressedCount; afterFilterCount is the raw total minus them.
-        tr.afterFilterCount = parsed.rawCount - parsed.suppressedCount;
-        tr.samples          = parsed.samples;
-        // ANTS-3395 — a JSON tool that logged a fatal abort (e.g. trivy "run
-        // error: fs scan error") produced no real findings; mark it crashed so
-        // it surfaces in incomplete_tools[] (ANTS-2032) rather than as a clean
-        // zero-finding run.
-        if (tr.status == QLatin1String("ok") && parsed.aborted)
-            tr.status = QStringLiteral("crashed");
-        tr.parseFailureFiles = parsed.parseFailureFiles;      // ANTS-3585
-        tr.parseFailureReasons = parsed.parseFailureReasons;  // ANTS-3706
-        fullFindingsByTool[tool] = parsed.findings;           // ANTS-1870
-        if (parsed.findingsTruncated) anyFindingsTruncated = true;
-        r.byTool[tool]      = std::move(tr);
-        --pending;
-        if (pending <= 0) loop.quit();
+    // A tool's end: the first one recorded counts, and the loop ends once
+    // none is left running.
+    const auto finish = [&](const QString &tool, const QString &status,
+                            const QString &rawOutput, qint64 elapsedMs) {
+        if (rec.record(tool, status, rawOutput, elapsedMs) && --pending <= 0)
+            loop.quit();
     };
 
     for (auto it = toolAbsPath.constBegin();
@@ -2968,20 +2963,13 @@ RunResult runAudit(const RunRequest &req) {
             if (it.value()->state() != QProcess::NotRunning) {
                 ProcessGroup::signalGroup(*it.value(), SIGKILL);
                 it.value()->kill();
-                if (!r.byTool.contains(it.key())) {
-                    const qint64 ms = perToolTimer.value(it.key()).elapsed();
-                    finish(it.key(),
-                           QStringLiteral("timed_out"), QString(), ms);
-                }
+                const qint64 ms = perToolTimer.value(it.key()).elapsed();
+                finish(it.key(), QStringLiteral("timed_out"), QString(), ms);
             }
         }
         loop.quit();
     });
     aggTimer.start(aggCapMs);
-    // ANTS-7314 — the in-process lanes run on their worker while the tools
-    // run, under the same aggregate deadline; they are collected below.
-    const auto laneRun =
-        internal::startInProcessLanes(inProcess, canonProject, aggCapMs);
 
     if (pending > 0) loop.exec();
     aggTimer.stop();
@@ -3004,36 +2992,32 @@ RunResult runAudit(const RunRequest &req) {
             p->waitForFinished(kKillGraceMs);
         }
     }
+}
 
-    // ── ANTS-3605 — the in-process lanes (inProcessLanes) run beside the
-    // multiplexer above and are collected after it, before the tally
-    // so their counts fold into the totals. The lane ids are not JSON tools, so
-    // INV-17's JSON-only path is not taken. ANTS-5067 — a lane still running at
-    // the aggregate deadline is recorded timed_out and abandoned. finish() runs
-    // post-loop, so its `--pending` / `loop.quit()` are harmless no-ops.
-    const QList<internal::InProcessLaneOutcome> laneOutcomes =
-        internal::collectInProcessLanes(laneRun);
-    for (const internal::InProcessLaneOutcome &o : laneOutcomes)
-        finish(o.id, o.status, o.output, o.elapsedMs);
 
-    // ── ANTS-1706 — the confidence floor. It changes what the reply shows
-    // (counts, samples, top_findings, since_baseline.new) and nothing the
-    // run records: the SARIF, the findings sidecar and a saved baseline
-    // still read fullFindingsByTool.
-    QHash<QString, QJsonArray> shownFindingsByTool = fullFindingsByTool;
+// ── ANTS-1706 — the confidence floor. It changes what the reply shows
+// (counts, samples, top_findings, since_baseline.new) and nothing the
+// run records: the SARIF, the findings sidecar and a saved baseline
+// still read the full set. Returns the findings the reply shows.
+QHash<QString, QJsonArray> applyMinConfidence(
+        const RunRequest &req,
+        const QHash<QString, QJsonArray> &fullFindingsByTool, RunResult &r) {
     r.minConfidence = req.minConfidence;
-    if (req.minConfidence > 0) {
-        QHash<QString, int> dropped;
-        shownFindingsByTool = internal::applyConfidenceFloor(
-            fullFindingsByTool, req.minConfidence, &dropped);
-        for (auto it = r.byTool.begin(); it != r.byTool.end(); ++it) {
-            const int gone = dropped.value(it.key());
-            it->afterFilterCount -= gone;
-            r.belowConfidenceFloor += gone;
-            it->samples = previewFindings(shownFindingsByTool.value(it.key()));
-        }
+    if (req.minConfidence <= 0) return fullFindingsByTool;
+    QHash<QString, int> dropped;
+    const QHash<QString, QJsonArray> shown = internal::applyConfidenceFloor(
+        fullFindingsByTool, req.minConfidence, &dropped);
+    for (auto it = r.byTool.begin(); it != r.byTool.end(); ++it) {
+        const int gone = dropped.value(it.key());
+        it->afterFilterCount -= gone;
+        r.belowConfidenceFloor += gone;
+        it->samples = previewFindings(shown.value(it.key()));
     }
+    return shown;
+}
 
+// The reply's totals, partiality and samples, from r.byTool.
+void summarise(const RunRequest &req, RunResult &r) {
     // ── Tally totals.
     for (auto it = r.byTool.constBegin(); it != r.byTool.constEnd(); ++it) {
         r.totalRaw         += it->rawCount;
@@ -3047,7 +3031,7 @@ RunResult runAudit(const RunRequest &req) {
     // crashed leaves the rest of the run intact (it's recorded with its
     // status and the others still complete); surface that as a top-level
     // flag so a caller doesn't have to scan by_tool[].status to learn the
-    // run was incomplete. The SARIF artifact below is written regardless,
+    // run was incomplete. The SARIF artifact is written regardless,
     // so a partial run still leaves a recoverable artifact on disk.
     r.incompleteTools = internal::incompleteToolNames(r.byTool);
     r.partial         = !r.incompleteTools.isEmpty();
@@ -3073,25 +3057,30 @@ RunResult runAudit(const RunRequest &req) {
         }
         r.topFindings = top;
     }
+}
 
-    // ── ANTS-1870 / since-last-run findings delta + carry-forward set.
-    //
-    // Build the flat whole-of-this-run finding set from the per-tool full
-    // findings, then (for a narrowed since-last-run with a readable,
-    // untruncated baseline) diff it against the prior sidecar. The
-    // carry-forward array feeds the SARIF; `mergedForRecord` is the
-    // whole-tree set persisted to the next sidecar (current ∪
-    // priorOnUntouched), so a chain of since-last-run calls does not shed
-    // untouched-file findings (INV-7).
-    r.findingsTruncated = anyFindingsTruncated;
+
+// ── ANTS-1870 / since-last-run findings delta + carry-forward set.
+//
+// Build the flat whole-of-this-run finding set from the per-tool full
+// findings, then (for a narrowed since-last-run with a readable,
+// untruncated baseline) diff it against the prior sidecar. The
+// carry-forward array feeds the SARIF; `mergedForRecord` is the
+// whole-tree set persisted to the next sidecar (current ∪
+// priorOnUntouched), so a chain of since-last-run calls does not shed
+// untouched-file findings (INV-7).
+RecordedFindings recordedFindings(const ScopePlan &scope,
+                                  const QString &canonProject,
+                                  const ToolRecorder &rec, RunResult &r) {
     QJsonArray currentFindings;
     for (auto it = r.byTool.constBegin(); it != r.byTool.constEnd(); ++it)
-        for (const auto elems = fullFindingsByTool.value(it.key()); const QJsonValue &v : elems)
+        for (const auto elems = rec.fullFindingsByTool.value(it.key());
+             const QJsonValue &v : elems)
             currentFindings.append(v);
 
     RecordedFindings recorded;
     recorded.mergedForRecord = currentFindings;  // default: auto/full = current
-    recorded.mergedTruncated = anyFindingsTruncated;
+    recorded.mergedTruncated = rec.anyFindingsTruncated;
     if (scope.sinceLastRunActive) {
         const AuditCache::SidecarLoad prior = AuditCache::readFindingsSidecar(
             canonProject, scope.priorFindingsFile);
@@ -3118,9 +3107,9 @@ RunResult runAudit(const RunRequest &req) {
                 if (!curFps.contains(
                         v.toObject().value(QStringLiteral("fp")).toString()))
                     recorded.carriedForwardForSarif.append(v);
-            recorded.mergedTruncated = anyFindingsTruncated || prior.truncated
+            recorded.mergedTruncated = rec.anyFindingsTruncated || prior.truncated
                 || recorded.mergedForRecord.size() > kSarifFindingsMax;
-            if (prior.truncated || anyFindingsTruncated) {
+            if (prior.truncated || rec.anyFindingsTruncated) {
                 // Truncated either side → the diff would mis-report; suppress
                 // the envelope delta but still write the merged SARIF/sidecar.
                 r.deltaUnavailableReason =
@@ -3144,15 +3133,104 @@ RunResult runAudit(const RunRequest &req) {
                                         kSarifFindingsMax))
         recorded.mergedTruncated = true;
     r.findingsTruncated = recorded.mergedTruncated;
+    return recorded;
+}
 
-    applyBaseline(canonProject, req, fullFindingsByTool, shownFindingsByTool,
-                  anyFindingsTruncated, r);
+}  // namespace
 
-    writeArtifacts(req, canonProject, rawByTool, fullFindingsByTool, recorded,
-                   elapsed, r);
+RunResult runAudit(const RunRequest &req) {
+    RunResult r;
+    QElapsedTimer elapsed;
+    elapsed.start();
+
+    QFileInfo callerFi(req.projectRoot);
+    const QString canonProject = callerFi.canonicalFilePath();
+    if (!validateRequest(req, canonProject, r)) return r;
+    Suppressions suppressions;
+    if (!resolveSuppressions(req, canonProject, suppressions, r)) return r;
+    QStringList wantedTools;
+    if (!checkToolNames(req, wantedTools, r)) return r;
+
+    // ── ANTS-3612 / INV-9 — aggregate concurrency cap. Taken AFTER every
+    // argument check above, the suppressions mode and the tool names included
+    // (ANTS-7261: a malformed request gets its own refusal whether or not
+    // the host is busy), and BEFORE the ledger, allowlist or any process
+    // work. Released by the guard on every exit path below.
+    RunSlotGuard slot;
+    if (!runSlotTryAcquire()) {
+        refuse(r, QStringLiteral("server_busy"), QStringLiteral(
+            "audit_run: %1 audits already running (aggregate concurrency "
+            "cap); retry shortly").arg(kMaxConcurrentRuns));
+        return r;
+    }
+    slot.held = true;
+
+    const FindingFilters filters = loadFindingFilters(canonProject, suppressions);
+    QHash<QString, QString> toolAbsPath;
+    if (!resolveToolPaths(req, wantedTools, toolAbsPath, r)) return r;
+    ScopePlan scope;
+    if (!resolveScope(req, canonProject, toolAbsPath, scope, r)) return r;
+    applyExcludePaths(req, toolAbsPath, scope.perToolPaths, r);
+
+    // ── ANTS-1446 — compile_commands.json include-path validation.
+    // Only relevant when clazy or clang-tidy is in the resolved tool
+    // list; both consume the JSON via `-p`. Cheap when absent (no
+    // file, no parse, no refusal). Refusal short-circuits the whole
+    // audit run with code:"compile_commands_escape" so the assistant
+    // gets a clear error instead of an opaque "samples carry secrets"
+    // outcome.
+    const bool usesCompileCommands =
+        toolAbsPath.contains(QStringLiteral("clazy"))
+     || toolAbsPath.contains(QStringLiteral("clang-tidy"));
+    if (usesCompileCommands) {
+        QString reason;
+        if (!validateCompileCommandsImpl(canonProject, &reason)) {
+            refuse(r, QStringLiteral("compile_commands_escape"), QStringLiteral(
+                "audit_run: compile_commands.json validation failed: %1")
+                    .arg(reason));
+            return r;
+        }
+    }
+
+    // ── INV-1 / aggregate cap. ANTS-5067 — the in-process lanes are counted
+    // in the cap like tools, so a sweep with no external tool gives them a
+    // budget.
+    const QList<internal::InProcessLane> inProcess = lanesToRun(req, scope, r);
+    const int perToolMs = req.capPerToolSeconds * 1000;
+    const int aggCapMs  = std::min(
+        static_cast<int>((toolAbsPath.size() + inProcess.size()) * perToolMs * 3 / 2),
+        kAggregateCapMs);
+
+    // ANTS-7314 — the in-process lanes run on their worker while the tools
+    // run, under the same aggregate deadline.
+    const auto laneRun =
+        internal::startInProcessLanes(inProcess, canonProject, aggCapMs);
+    // ── Spawn QProcesses on a local event loop (§ 2.5).
+    ToolRecorder rec(canonProject, scope, filters, r);
+    runToolProcesses(req, canonProject, toolAbsPath, scope, perToolMs,
+                     aggCapMs, rec);
+    // ── ANTS-3605 — the lanes are collected after the tools, before the
+    // tally, so their counts fold into the totals. The lane ids are not JSON
+    // tools, so INV-17's JSON-only path is not taken. ANTS-5067 — a lane
+    // still running at the aggregate deadline is recorded timed_out and
+    // abandoned.
+    for (const internal::InProcessLaneOutcome &o :
+         internal::collectInProcessLanes(laneRun))
+        rec.record(o.id, o.status, o.output, o.elapsedMs);
+
+    const QHash<QString, QJsonArray> shownFindingsByTool =
+        applyMinConfidence(req, rec.fullFindingsByTool, r);
+    summarise(req, r);
+    const RecordedFindings recorded =
+        recordedFindings(scope, canonProject, rec, r);
+    applyBaseline(canonProject, req, rec.fullFindingsByTool,
+                  shownFindingsByTool, rec.anyFindingsTruncated, r);
+    writeArtifacts(req, canonProject, rec.rawByTool, rec.fullFindingsByTool,
+                   recorded, elapsed, r);
 
     r.elapsedTotalMs = elapsed.elapsed();
     return r;
 }
+
 
 }  // namespace AuditRunner

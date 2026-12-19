@@ -317,7 +317,7 @@ TEST(mcp_audit_run, Ants1456ScopeDescriptorClarified) {
 }
 
 // ANTS-2188 INV-17 — raw tool output is secret-scrubbed at the single
-// capture point (the `finish` lambda) before it reaches either sink:
+// capture point (ToolRecorder::record) before it reaches either sink:
 // rawByTool (→ SARIF notification text on disk) or parseToolOutput
 // (→ samples / top_findings in the MCP envelope). trivy's
 // `--scanners secret` surfaces literal secret values; without this scrub
@@ -328,16 +328,16 @@ TEST(mcp_audit_run, Ants2188RawOutputSecretScrubbed) {
     const std::string cpp = ants_test::slurpFile(SRC_AUDITRUNNER_CPP_PATH);
     expect(contains(cpp, "#include \"secretredact.h\""),
            "INV-17: auditrunner.cpp includes secretredact.h");
-    // Bound the probe to the `finish` lambda body (anchor → its
-    // parseToolOutput call) so the wiring assertions can't be satisfied
+    // Bound the probe to ToolRecorder::record (anchor → where it stores
+    // the result) so the wiring assertions can't be satisfied
     // by an unrelated scrub elsewhere in the file.
-    const auto pos = cpp.find("auto finish = [&](const QString &tool");
+    const auto pos = cpp.find("bool ToolRecorder::record(");
     ASSERT_NE(pos, std::string::npos);
-    const auto blockEnd = cpp.find("r.byTool[tool]", pos);
+    const auto blockEnd = cpp.find("m_r.byTool[tool]", pos);
     ASSERT_NE(blockEnd, std::string::npos);
     const std::string body = cpp.substr(pos, blockEnd - pos);
     expect(contains(body, "SecretRedact::scrub(rawOutput)"),
-           "INV-17: finish() scrubs rawOutput through SecretRedact::scrub");
+           "INV-17: record() scrubs rawOutput through SecretRedact::scrub");
     // The scrubbed value — not the raw — must feed BOTH sinks.
     expect(contains(body, "rawByTool[tool] = scrubbed"),
            "INV-17: the scrubbed value feeds rawByTool (SARIF sink), "

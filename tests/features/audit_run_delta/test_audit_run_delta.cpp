@@ -114,18 +114,23 @@ TEST(AuditRunDelta, Inv11RecordedFindingsCapped) {
 }
 
 TEST(AuditRunDelta, Inv11RunnerCapsBeforeRecording) {
-    // runAudit caps the set, then hands it to writeArtifacts, which records.
+    // recordedFindings caps the set; runAudit then hands it to
+    // writeArtifacts, which records.
     const std::string src = ants_test::slurpFile(SRC_AUDITRUNNER_CPP_PATH);
     const std::string writer =
         ants_test::slurpFunctionBody(src, "void writeArtifacts(");
     EXPECT_NE(writer.find("AuditCache::recordRun(canonProject"),
               std::string::npos) << "recordRun call not found";
+    const std::string capper =
+        ants_test::slurpFunctionBody(src, "RecordedFindings recordedFindings(");
+    EXPECT_NE(capper.find("capRecordedFindings(recorded.mergedForRecord"),
+              std::string::npos) << "the recorded sidecar is written uncapped";
     const std::string run =
         ants_test::slurpFunctionBody(src, "RunResult runAudit(const RunRequest");
-    const auto cap = run.find("capRecordedFindings(recorded.mergedForRecord");
+    const auto cap = run.find("recordedFindings(");
     const auto record = run.find("writeArtifacts(");
     ASSERT_NE(record, std::string::npos) << "writeArtifacts call not found";
-    ASSERT_NE(cap, std::string::npos) << "the recorded sidecar is written uncapped";
+    ASSERT_NE(cap, std::string::npos) << "runAudit does not cap the recorded set";
     EXPECT_LT(cap, record);
 }
 

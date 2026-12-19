@@ -158,7 +158,7 @@ QList<InProcessLaneOutcome> collectInProcessLanes(const std::shared_ptr<InProces
   resolved a tool before, because `resolveToolAbsolute` caches results
   per process in `g_toolResolveCache`.
 - **INV-8** — `runAudit` routes every lane outcome's status through
-  `finish`, so a timed-out lane marks the run partial. Broken by
+  `ToolRecorder::record`, so a timed-out lane marks the run partial. Broken by
   hard-coding `ok`, as the current loop does. *Test:*
   `tests/features/audit_inprocess_lanes_async`, source scrape of
   `AuditRunner::runAudit`.

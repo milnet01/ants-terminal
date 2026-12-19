@@ -610,13 +610,13 @@ not a pool — see INV-9). Implementation:
   workflow the doc-drift coverage that previously fired only when a
   human opened the GUI Audit dialog, which registers all three lanes
   `autoSelect` via `AuditDialog::populateChecks`. The lanes reuse the
-  same `finish()` ingestion seam (scrub → `parseToolOutput` →
+  same `ToolRecorder::record` ingestion seam (scrub → `parseToolOutput` →
   `by_tool` / `fullFindingsByTool`) as the external tools, so
   suppression, SARIF, and the delta treat them uniformly.
 - **INV-22 / secret redaction of raw tool output (ANTS-2188).** (The
   feature contract numbers this INV-17 — see the INV-21 numbering note
   for why the two docs diverge here.) Each tool's raw output is run
-  through `SecretRedact::scrub` in the `finish` lambda *before* it is
+  through `SecretRedact::scrub` in `ToolRecorder::record` *before* it is
   stored into `rawByTool` (→ the on-disk SARIF notification text) or
   handed to `parseToolOutput` (→ `samples` / `top_findings`). trivy runs
   `--scanners vuln,secret` and surfaces the literal secret value; gitleaks
@@ -678,7 +678,7 @@ project-config / SARIF-warning / scope-descriptor locks,
 contract and this test's assertion labels number it **INV-17** — the
 test *name* carries no number — see the INV-21
 numbering note — `secretredact.h` + the
-`finish`-lambda scrub wiring), `Ants3472MypyNoteSeverityExcluded`,
+`ToolRecorder::record` scrub wiring), `Ants3472MypyNoteSeverityExcluded`,
 `Ants3590DropsEmptyJsonEntries`, `Ants2185ToolArgvAppliesFlagGuard`
 (INV-18 — no raw `scopedPaths` append), `Ants2182ToolArgvUsesCompileDb`
 (INV-19 — `resolveCompileCommands` + `--project`),
