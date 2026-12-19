@@ -132,6 +132,28 @@ TEST(RoadmapSharedRules, OneTrailerKeyList) {
         << "a pattern spells the trailer keys by hand again, not trailerKeyAlternation()";
 }
 
+// INV-8
+TEST(RoadmapSharedRules, FileHeadOrder) {
+    const QString mark = QStringLiteral("<!-- ants-roadmap-id-high-water: ANTS=7 -->");
+    const QStringList live = RoadmapRender::assembleFile(
+        QStringLiteral("## Section"), {false, false, true, mark}).split('\n');
+    ASSERT_GE(live.size(), 4);
+    EXPECT_TRUE(live.at(0).contains(RoadmapParse::kFormatMarkerName)) << "marker first";
+    EXPECT_EQ(live.at(1), RoadmapRender::generatedNotice()) << "notice under the marker";
+    EXPECT_EQ(live.at(2), mark) << "id mark under the notice";
+    EXPECT_TRUE(live.last().isEmpty()) << "the file ends in a newline";
+
+    const QString archive = RoadmapRender::assembleFile(
+        QStringLiteral("## Section"), {false, false, false, mark});
+    EXPECT_FALSE(archive.contains(mark)) << "an archive carries no id mark";
+
+    const QStringList pass = RoadmapRender::assembleFile(
+        QStringLiteral("#### Pass 1.1 x"), {true, false, true, mark}).split('\n');
+    EXPECT_EQ(pass.at(0), RoadmapRender::generatedNotice()) << "notice at the top";
+    EXPECT_FALSE(pass.join('\n').contains(RoadmapParse::kFormatMarkerName));
+    EXPECT_FALSE(pass.join('\n').contains(mark));
+}
+
 // INV-7
 TEST(RoadmapSharedRules, OneHeadWindowScan) {
     const QString s = source("roadmaprender.cpp") + source("roadmapparse.cpp");

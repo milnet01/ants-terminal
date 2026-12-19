@@ -42,6 +42,12 @@ a file's opening `kGeneratedNoticeWindow` lines holding a needle, or -1.
 `roadmaprender.cpp`'s notice and marker helpers and `findIdHighWaterMark` ask
 it, so the window is applied in one place.
 
+**INV-8 — one file-head assembly.** `RoadmapRender::assembleFile()` builds a
+rendered file's head in one order: the format marker (ants-v1 only), the
+generated notice under it (at the top of a pass-headings file), then on the
+live file the id mark under the notice. An archive and a pass-headings file
+carry no id mark. ANTS-7418.
+
 ## Rationale
 
 A roadmap rule written in several places lets a fix reach one copy and miss

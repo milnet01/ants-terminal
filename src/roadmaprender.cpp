@@ -816,32 +816,8 @@ std::optional<Composition> compose(RoadmapStore &store, qint64 projectId,
             }
         }
 
-        // A file with no root section of its own has no stored marker to
-        // replay, so it gets the renderer's constant. INV-8 holds for every
-        // file either way.
-        //
-        // That is a file with no PRE-HEADING CONTENT, not every archive
-        // (corrected under ANTS-3806, which had read the empty-slug root as one
-        // row per project). Each source's root takes `ctx.prefix` as its slug —
-        // "" live, "<M>-<N>" for an archive — so an archive that has a preamble
-        // stores it and replays it here; `walkSource()` drops the root only
-        // when its source put nothing in it, and that file lands on this line.
-        //
-        // ANTS-5230 — never on a pass-headings file. The marker says
-        // `ants-roadmap-format: 1`, and detectRoadmapFormat() returns ants-v1
-        // the moment it sees one, so a published pass-headings roadmap stopped
-        // reading as itself and every roadmap_query refused. It had been left
-        // in place because it masked ANTS-5231's compounding Status line;
-        // formatPassBlock() now fills the author's line as the slot, so the
-        // two are fixed together.
-        QString text = blocks.join(QStringLiteral("\n\n"));
-        if (!passHeadings && (!sawRoot || !hasMarkerInHead(text)))
-            text = formatMarker() + QStringLiteral("\n\n") + text;
-        text = withGeneratedNotice(text, passHeadings);   // ANTS-4555, ANTS-5501
-        if (!passHeadings && path == liveAbs)
-            text = withIdMark(text, idMark);               // ANTS-5638
-        if (!text.endsWith(QLatin1Char('\n')))
-            text += QLatin1Char('\n');
+        QString text = assembleFile(blocks.join(QStringLiteral("\n\n")),
+                                    FileHead{passHeadings, sawRoot, path == liveAbs, idMark});
         contentOf.insert(path, text);
     }
 
@@ -946,6 +922,42 @@ bool stillCurrent(RoadmapStore &store, const QString &projectRoot,
 }
 
 } // namespace
+
+// A file with no root section of its own has no stored marker to
+// replay, so it gets the renderer's constant. INV-8 holds for every
+// file either way.
+//
+// That is a file with no PRE-HEADING CONTENT, not every archive
+// (corrected under ANTS-3806, which had read the empty-slug root as one
+// row per project). Each source's root takes `ctx.prefix` as its slug —
+// "" live, "<M>-<N>" for an archive — so an archive that has a preamble
+// stores it and replays it here; `walkSource()` drops the root only
+// when its source put nothing in it, and that file lands on this line.
+//
+// ANTS-5230 — never on a pass-headings file. The marker says
+// `ants-roadmap-format: 1`, and detectRoadmapFormat() returns ants-v1
+// the moment it sees one, so a published pass-headings roadmap stopped
+// reading as itself and every roadmap_query refused. It had been left
+// in place because it masked ANTS-5231's compounding Status line;
+// formatPassBlock() now fills the author's line as the slot, so the
+// two are fixed together.
+//
+// ANTS-7418 (F163) — the order is fixed: the marker, then the notice under it
+// (withGeneratedNotice() places it after the marker), then the id mark under
+// the notice (withIdMark() places it after the notice and adds nothing to a
+// file without one). The marker is ensured first, so an ants-v1 file always
+// has the notice the mark needs.
+QString assembleFile(const QString &body, const FileHead &head) {
+    QString text = body;
+    if (!head.passHeadings && (!head.storedMarker || !hasMarkerInHead(text)))
+        text = formatMarker() + QStringLiteral("\n\n") + text;
+    text = withGeneratedNotice(text, head.passHeadings);   // ANTS-4555, ANTS-5501
+    if (!head.passHeadings && head.live)
+        text = withIdMark(text, head.idMark);               // ANTS-5638
+    if (!text.endsWith(QLatin1Char('\n')))
+        text += QLatin1Char('\n');
+    return text;
+}
 
 std::optional<Outcome> render(RoadmapStore &store, qint64 projectId,
                               const QString &projectRoot, const Options &opts,

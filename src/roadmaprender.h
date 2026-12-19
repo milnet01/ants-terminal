@@ -272,6 +272,17 @@ QString emojiFor(const QString &status);
 QString generatedNotice();
 bool hasGeneratedNotice(const QString &text);
 
+// ANTS-7418 (F163) — one rendered file's text from its joined blocks: the
+// format marker (ants-v1 only), the generated notice, and on the live file the
+// id-high-water mark, in that order, ending in a newline.
+struct FileHead {
+    bool passHeadings = false;
+    bool storedMarker = false;   // the blocks replay a stored root section
+    bool live = false;           // the live roadmap file, not an archive
+    QString idMark;              // the mark line; empty writes none
+};
+QString assembleFile(const QString &body, const FileHead &head);
+
 // roadmap-data-model.md § 3.4's open set — planned, in-progress AND considered.
 // Exported for ANTS-4070's `minor_not_closed` guard, which must decide "is any
 // item in this move set still open" using the codebase's own notion of open: a
