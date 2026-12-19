@@ -646,6 +646,68 @@ std::optional<Drift> measureDrift(RoadmapStore &store, qint64 projectId,
     return out;
 }
 
+namespace {
+
+// ANTS-7418 (F162) — commitAndRender's three drift measurements, one function
+// each. `checked` false is "nobody looked", never "clean".
+struct DriftReading {
+    DriftBreakdown drift;
+    bool checked = false;
+};
+
+// Step 0, before the mutation: the file against a render of the store as it
+// stands. Files the publish stamp vouches for need none (ANTS-4681); an
+// unreadable dialect skips it (ANTS-5087), since measuring against the wrong
+// emission would report every line of the file as drift.
+DriftReading preImageDrift(RoadmapStore &store, qint64 projectId,
+                           const QString &projectRoot, const QString &liveRoadmapPath,
+                           bool stamped) {
+    DriftReading r;
+    if (stamped) {
+        r.checked = true;
+        return r;
+    }
+    const auto dialect = RoadmapRender::dialectOf(store, projectId);
+    if (!dialect)
+        return r;
+    const QHash<QString, QString> preImage =
+        renderPreImage(store, projectId, projectRoot, liveRoadmapPath, *dialect);
+    if (!preImage.isEmpty()) {
+        r.drift = externalDrift(preImage);
+        r.checked = true;
+    }
+    return r;
+}
+
+// ANTS-5286 — the AfterMutation path: the file against the render that will
+// replace it.
+DriftReading postImageDrift(QHash<QString, QString> &postImage) {
+    DriftReading r;
+    if (postImage.isEmpty())
+        return r;
+    dropFromPostImageForTest(postImage);
+    r.drift = externalDrift(postImage);
+    r.checked = true;
+    return r;
+}
+
+// ANTS-4681 — a file this render owns that the stamp does not cover had no
+// pre-image taken, so it is measured against this render. That can also count
+// this write's own lines: it over-reports, never under-reports. nullopt when
+// the stamp covers every file. externalDrift() skips a file not yet written.
+std::optional<DriftBreakdown> unstampedFileDrift(const QHash<QString, QString> &postImage,
+                                                 const QSet<QString> &stamped) {
+    QHash<QString, QString> uncovered;
+    for (auto it = postImage.cbegin(); it != postImage.cend(); ++it)
+        if (!stamped.contains(it.key()))
+            uncovered.insert(it.key(), it.value());
+    if (uncovered.isEmpty())
+        return std::nullopt;
+    return externalDrift(uncovered);
+}
+
+}  // namespace
+
 Result commitAndRender(RoadmapStore &store, qint64 projectId,
                        const QString &projectRoot,
                        const QString &liveRoadmapPath, bool dryRun,
@@ -690,29 +752,15 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
     // as "clean". Refusing on drift was considered and rejected: it is the
     // render_gate_unmet shape, where one hand-edit anywhere bricks every op on
     // the project, and these two items ask to be TOLD, not blocked.
-    DriftBreakdown drift;
-    bool driftChecked = false;
     const bool measureBefore = (basis == DriftBasis::BeforeMutation);
     // ANTS-4681 — files the publish stamp vouches for need neither the
     // pre-image nor the divergence guard's reparse; see the helper.
     const auto stamped = measureBefore
         ? filesUnchangedSincePublish(store, projectId, projectRoot, liveRoadmapPath)
         : std::nullopt;
-    if (stamped) {
-        driftChecked = true;
-    } else if (const auto preDialect = measureBefore ? RoadmapRender::dialectOf(store, projectId)
-                                                     : std::nullopt) {
-        // ANTS-5087 — and skipped outright when the dialect could not be read.
-        // `externalEditsChecked:false` already means "nobody looked", which is
-        // the truth here; measuring against the wrong emission would report
-        // every line of the file as drift.
-        const QHash<QString, QString> preImage = renderPreImage(
-            store, projectId, projectRoot, liveRoadmapPath, *preDialect);
-        if (!preImage.isEmpty()) {
-            drift = externalDrift(preImage);
-            driftChecked = true;
-        }
-    }
+    DriftReading reading = measureBefore
+        ? preImageDrift(store, projectId, projectRoot, liveRoadmapPath, stamped.has_value())
+        : DriftReading{};
 
     // Step 1 — ANTS-5087. BEGIN IMMEDIATE opens HERE, after the pre-image, so
     // the write transaction spans the validating render only, which is what
@@ -739,13 +787,14 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
     // Every Outcome that leaves this function carries the measurement, so the
     // envelope sees it whichever render produced the rest of the fields. It
     // only fills the caller's *outcome; writing the files is step 8. It
-    // reads `drift` and `keptBackups` when CALLED, so the dry render's call
+    // reads `reading` and `keptBackups` when CALLED, so the dry render's call
     // reports no backups and the published render's call reports them.
     const auto reportOutcome = [&](const RoadmapRender::Outcome &o) {
         if (!outcome)
             return;
         *outcome = o;
-        outcome->externalEditsChecked     = driftChecked;
+        const DriftBreakdown &drift = reading.drift;
+        outcome->externalEditsChecked     = reading.checked;
         outcome->externalEditLines        = drift.total;
         outcome->externalRestyledLines    = drift.restyled;
         outcome->externalRepunctuatedLines = drift.repunctuated;
@@ -840,33 +889,20 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
         }
     }
 
-    // The dry render itself. ANTS-5286 — on the AfterMutation path the drift
-    // is measured against THIS render, the one that will replace the file, and
-    // REPLACES step 0's measurement (which that path skipped).
+    // The dry render itself. Its text is the post-image the AfterMutation and
+    // stamped measurements read; a pre-image alone needs none.
+    const bool wantPostImage = !measureBefore || stamped.has_value();
     QHash<QString, QString> postImage;
     RoadmapRender::Composition built;   // ANTS-6916 — what step 8 publishes
     const auto dry = RoadmapRender::render(store, projectId, projectRoot, opts, error,
-                                           measureBefore && !stamped ? nullptr : &postImage,
-                                           &built);
+                                           wantPostImage ? &postImage : nullptr, &built);
     if (!dry)
         return rollbackAndReturn(Result::RenderFailed);
-    if (!measureBefore && !postImage.isEmpty()) {
-        dropFromPostImageForTest(postImage);
-        drift = externalDrift(postImage);
-        driftChecked = true;
-    }
-    // ANTS-4681 — a file this render owns that the stamp does not cover had
-    // no pre-image taken. Measured against this render instead: that can also
-    // count this write's own lines, so it over-reports, never under-reports.
-    // externalDrift() skips a file that does not exist yet.
-    if (stamped) {
-        QHash<QString, QString> uncovered;
-        for (auto it = postImage.cbegin(); it != postImage.cend(); ++it)
-            if (!stamped->contains(it.key()))
-                uncovered.insert(it.key(), it.value());
-        if (!uncovered.isEmpty())
-            drift = externalDrift(uncovered);
-    }
+    if (!measureBefore)
+        reading = postImageDrift(postImage);   // replaces step 0's, which this path skipped
+    if (stamped)
+        if (const auto unstamped = unstampedFileDrift(postImage, *stamped))
+            reading.drift = *unstamped;
     // Set before the gate check: GateUnmet's envelope is built from
     // `gateFailures`, so the refusal path needs the Outcome as much as the
     // success path does.
@@ -927,7 +963,7 @@ Result commitAndRender(RoadmapStore &store, qint64 projectId,
 
     // ANTS-4947 — the last moment the overwritten text still exists. After the
     // render below, the only copy of a `lost` line is whatever was kept here.
-    keptBackups = keepDiscarded(drift.lostFiles);
+    keptBackups = keepDiscarded(reading.drift.lostFiles);
 
     // Step 8 — publish the dry render's text; RoadmapRender::publish()
     // renders again only if another session committed since (ANTS-6916). The

@@ -2599,7 +2599,7 @@ TEST(RoadmapWriteHalf, Ants5087PreImageRendersBeforeBeginImmediate) {
             "Result commitAndRender("));
     ASSERT_FALSE(body.empty()) << "commitAndRender's body did not scrape";
 
-    const std::size_t preImage = body.find("externalDrift(preImage)");
+    const std::size_t preImage = body.find("preImageDrift(");   // ANTS-7418
     const std::size_t begin    = body.find("store.begin(");
     ASSERT_NE(preImage, std::string::npos)
         << "the pre-image drift measurement moved or was renamed";
