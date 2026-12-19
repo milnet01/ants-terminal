@@ -287,6 +287,12 @@ void runAuditRun(ClaudeIntegration *ci, const QJsonObject &args,
         });
 }
 
+// ANTS-7425 — the plain forwards to RemoteControl, one rcDelegate
+// registration each; registerProjectScopedVerbs calls it first. Defined
+// after that function, where the wiring tests look for a shared-list
+// registration.
+void registerRcForwards(ToolSink &sink, const RemoteControlGetter &rc);
+
 }  // namespace
 
 OffThreadHandler rcDelegate(RemoteControlGetter rc,
@@ -331,127 +337,10 @@ const QVector<QString> &terminalScopedVerbNames() {
 
 void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
                                 RegistryHost host) {  // NOLINT(performance-unnecessary-value-param): once per process
+    // ANTS-7425 — the plain forwards first; every registration below is a
+    // handler written here.
+    registerRcForwards(sink, rc);
 
-    // ANTS-1636 — find_sources. Project-scoped topic-to-files
-    // discovery; reads under <caller_cwd>/src + <caller_cwd>/tests.
-    // Required contract — refuses without caller_cwd at the dispatcher.
-    sink.registerToolProvider("find_sources",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdFindSources));
-
-    // ANTS-3368 — co_change_family: every edit site of one settings field.
-    sink.registerToolProvider("co_change_family",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdCoChangeFamily));
-
-    // ANTS-1244 surface — the tools below delegate to RemoteControl
-    // cmd handlers so the IPC and MCP transports share verb logic.
-    // ANTS-3422 — roadmap_query forwards `args` VERBATIM via the
-    // shared rcDelegate factory (which passes the whole args object
-    // straight to the cmd handler). This retires the hand-maintained
-    // per-arg forward allowlist that silently dropped any new
-    // verb-specific arg at the MCP boundary — the exact bug that
-    // recurred five times (ANTS-1856 id / ANTS-1398
-    // include_section_headers / ANTS-1437 mode / ANTS-1586
-    // include_body / ANTS-3420 query + max_body_bytes /
-    // include_section_etags / section_etag_match). cmdRoadmapQuery
-    // already owns every arg's validation and reads each key
-    // defensively (empty status→"all", empty section→full-file path,
-    // empty/absent id/ids→list path, non-numeric offset/limit→bad_args),
-    // so a verbatim forward is behaviour-preserving and no future
-    // schema arg can be dropped here again.
-    sink.registerToolProvider("roadmap_query",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdRoadmapQuery));
-    // ANTS-1424 — roadmap_log: append a new bullet to ROADMAP.md.
-    // Required-contract gated at the dispatcher (ANTS-1404), so
-    // absent caller_cwd refuses upstream before this lambda runs.
-    sink.registerToolProvider("roadmap_log",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdRoadmapLog));
-    // ANTS-3855 — roadmap_migrate: the only production entry point into the
-    // migration engine. Write op → Required contract (refuses absent
-    // caller_cwd upstream, before the handler runs).
-    sink.registerToolProvider("roadmap_migrate",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdRoadmapMigrate, ClaudeIntegration::DispatchLane::Bulk));
-    // ANTS-4622 — session_message: the cross-session mailbox. Required
-    // contract on every op, read included: `inbox` and `ack` resolve the
-    // CALLING project from caller_cwd, so an absent one has no mailbox to
-    // read rather than a default one.
-    sink.registerToolProvider("session_message",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdSessionMessage));
-    // ANTS-6310 — know_how: how-to facts any project writes and finds. Required
-    // on every op: a read needs only a cwd that resolves, a write its project.
-    sink.registerToolProvider("know_how",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdKnowHow));
-    // ANTS-5299 — run_trace: a review run records its trace-index row.
-    // Required on every op, get included: the index lives under the
-    // caller's project, and there is no default project to read.
-    sink.registerToolProvider("run_trace",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdRunTrace));
-    // ANTS-5515 — dependency_inventory: what the project pins, read offline.
-    // Required: it reads the caller's tracked files.
-    sink.registerToolProvider("dependency_inventory",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdDependencyInventory));
-
-    // ANTS-6399 — ci_report: CI run history through gh. Bulk: a live call
-    // holds its worker for up to 120 s.
-    sink.registerToolProvider("ci_report",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdCiReport, ClaudeIntegration::DispatchLane::Bulk));
-
-    // ANTS-5510 — version_check: lockstep against the project's bump recipe.
-    // Required: the recipe and the files it lists resolve against the project.
-    sink.registerToolProvider("version_check",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdVersionCheck));
-
-    // ANTS-5502 — quotation_check: a review's quotations verified in one call.
-    // Required: paths resolve against the caller's project root.
-    sink.registerToolProvider("quotation_check",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdQuotationCheck));
-    // ANTS-5698 — session_cost: a session's context rent, read from its
-    // transcript. Required: the caller's cwd names the transcript folder.
-    sink.registerToolProvider("session_cost",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdSessionCost));
-    // ANTS-5787 — function_sizes: the longest functions in given paths.
-    // Required: paths resolve against the caller's project root.
-    sink.registerToolProvider("function_sizes",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdFunctionSizes));
-    // ANTS-5602 — source_scrapes: the tests that read a file as text.
-    // Required: the path and the test roots resolve against the caller's root.
-    sink.registerToolProvider("source_scrapes",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdSourceScrapes));
-    // ANTS-5786 — comment_claims: comments whose claims can be checked.
-    // Required: paths resolve against the caller's project root.
-    sink.registerToolProvider("comment_claims",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdCommentClaims));
-    // ANTS-5785 — duplicate_blocks: code written out more than once.
-    // Required: paths resolve against the caller's project root.
-    sink.registerToolProvider("duplicate_blocks",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdDuplicateBlocks));
-    // ANTS-1548 — changelog_log: token-frugal Keep-a-Changelog writer.
-    // Write op → Required contract (refuses absent caller_cwd upstream).
-    sink.registerToolProvider("changelog_log",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdChangelogLog));
-    // ANTS-3533 — changelog_query: read-only structured CHANGELOG reader,
-    // the symmetric read side of changelog_log. Required contract (read
-    // verb, ANTS-1520). Opts into fields=/compact/etag/offload allowlists.
-    sink.registerToolProvider("changelog_query",
-        ClaudeIntegration::CallerCwdContract::Required,
-        rcDelegate(rc, &RemoteControl::cmdChangelogQuery));
     // ANTS-1351 — audit_run server-side runner. Inline in-flight gate
     // via ClaudeIntegration::verbInFlight* (§ 2.4 of v4 spec) — no
     // class abstraction; two consumers (this verb + indie_review_dispatch,
@@ -648,6 +537,283 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
             env["byte_count"]        = r.byteCount;
             return QString::fromUtf8(QJsonDocument(env).toJson(QJsonDocument::Compact));
         }});
+#ifdef ANTS_LUA_PLUGINS
+    // ANTS-2093 — project_query: run an agent-supplied read-only Lua snippet
+    // server-side and return only its result (the code-execution token-saver).
+    // Lives entirely in ants_lua_lib (LuaEngine::projectQueryVerb) because
+    // ants_core_lib's RemoteControl cannot see LuaEngine; the provider lambda
+    // (chrome_lib, which links lua_lib) reads the gate + tuning from Config and
+    // delegates. Registered only in ANTS_LUA_PLUGINS builds (verb absent
+    // otherwise — clean drop-out, no dead refusal path). See docs/specs/ANTS-2093-sandboxed-server-side-query-verb.md.
+    sink.registerToolProvider("project_query",
+        ClaudeIntegration::CallerCwdContract::Required,
+        ClaudeIntegration::OffThreadHandler{[=](const QJsonObject &args) -> QString {
+            // ANTS-4682 — the three Config reads are GUI-thread-owned; the
+            // snippet run they parameterise is not, and it walks the project
+            // tree. Marshal the reads, run the verb on the worker: that is
+            // what re-serialises this verb against the off-thread ones, which
+            // is the hazard ANTS-2132 § 5 named and left open.
+            const std::optional<ProjectQueryConfig> cfg =
+                host.projectQueryConfig ? host.projectQueryConfig()
+                                        : std::nullopt;
+            // § 2.5 — refuse, never default. A default-constructed Cfg reads
+            // the feature's own off switch as false, so the verb would report
+            // "project_query is disabled" to a caller who had enabled it.
+            if (!cfg) {
+                QJsonObject env;
+                env[QStringLiteral("ok")]    = false;
+                env[QStringLiteral("code")]  = QStringLiteral("gui_read_refused");
+                env[QStringLiteral("error")] = QStringLiteral(
+                    "project_query: the settings read was refused because the "
+                    "dispatcher is shutting down");
+                return QString::fromUtf8(
+                    QJsonDocument(env).toJson(QJsonDocument::Compact));
+            }
+            return QString::fromUtf8(QJsonDocument(LuaEngine::projectQueryVerb(
+                    args, cfg->enabled, cfg->timeoutMs, cfg->capBytes))
+                .toJson(QJsonDocument::Compact));
+        }});
+#endif
+
+    // ANTS-1352 — indie_review_dispatch. Inline in-flight gate via
+    // verbInFlight* (same pattern as audit_run); caller_cwd Required
+    // per callerCwdContractFor; rate-limit tier Expensive.
+    // ANTS-4682 — STAYS on the GUI thread, deliberately (ANTS-2132 § 5).
+    // Unlike audit_run it is a plain handler, not a deferred one, and has no
+    // async job mode: it joins its worker with wait(), so the window freezes
+    // for the whole review (ANTS-3515).
+    sink.registerToolProvider("indie_review_dispatch",
+        ClaudeIntegration::CallerCwdContract::Required,
+        [=](const QJsonObject &args) -> QString {
+            if (!rc()) return QString::fromUtf8(kRcUnavailable);
+            const QString callerCwd = args.value(
+                QStringLiteral("caller_cwd")).toString();
+            // ANTS-1833 — reject a non-existent root before it can
+            // collapse the in-flight key (canon would be empty).
+            QString canon, badEnv;
+            if (!resolveInflightCallerCwd(callerCwd, "indie_review_dispatch",
+                                          &canon, &badEnv))
+                return badEnv;
+            const qint64 existing =
+                host.ci->verbInFlightTryAcquire(
+                    QStringLiteral("indie_review_dispatch"), canon);
+            if (existing >= 0) {
+                QJsonObject env;
+                env["ok"]               = false;
+                env["code"]             = QStringLiteral("already_running");
+                env["error"]            = QStringLiteral(
+                    "indie_review_dispatch: a sweep is already in flight "
+                    "for this project root; retry after it completes");
+                env["running_since_ms"] =
+                    QDateTime::currentMSecsSinceEpoch() - existing;
+                env["retry_after_ms"]   = 30000;
+                return QString::fromUtf8(
+                    QJsonDocument(env).toJson(QJsonDocument::Compact));
+            }
+            // RAII: release on every exit path (incl. exception). indie-review-2026-05-21.
+            const auto inFlightGuard = qScopeGuard([&, ci = host.ci] {
+                ci->verbInFlightRelease(
+                    QStringLiteral("indie_review_dispatch"), canon);
+            });
+            // ANTS-2104 — run the dispatch on a worker thread, exactly like
+            // audit_run (ANTS-2103). cmdIndieReviewDispatch -> dispatchLanes
+            // spins a local QNetworkAccessManager + QEventLoop (see
+            // dispatchLanes in indiereviewdispatcher.cpp); on the main
+            // thread that nested loop
+            // reentrantly delivers MCP QLocalSocket read-notifications during
+            // the multi-minute LLM sweep -> the same use-after-free SIGSEGV
+            // class as audit_run. The nam/loop are locals, so they construct
+            // on the worker; QThread::wait() is a join (no event pump), so no
+            // foreign socket notification fires during the dispatch.
+            // ANTS-5024 — the worker gets `canon`, resolved on this thread.
+            // wait() parks the GUI thread, so a GUI-thread marshal from the
+            // worker is never served and Ants hangs for good.
+            QJsonDocument doc;
+            {
+                QThread *worker = QThread::create(
+                    [&]() {
+                        doc = rc()->cmdIndieReviewDispatch(args, canon);
+                    });
+                worker->start();
+                worker->wait();
+                delete worker;
+            }
+            QString out = QString::fromUtf8(
+                doc.toJson(QJsonDocument::Compact));
+            return out;
+        });
+
+    // ANTS-1360 — mcp_trace: read a slice of ClaudeIntegration's
+    // ring buffer of last tool/call dispatches. Does NOT delegate
+    // to RemoteControl — the ring lives inside ClaudeIntegration.
+    // ANTS-4682 — STAYS. Reads ClaudeIntegration's trace ring; no project
+    // file, so it is outside the § 5 hazard.
+    sink.registerToolProvider("mcp_trace",
+        ClaudeIntegration::CallerCwdContract::ProcessGlobal,
+        [ci = host.ci](const QJsonObject &args) -> QString {
+            const quint64 since = static_cast<quint64>(
+                args.value("since").toVariant().toLongLong());
+            const int limit = args.value("limit").toInt(50);
+            return QString::fromUtf8(
+                QJsonDocument(ci->queryMcpTrace(since, limit))
+                    .toJson(QJsonDocument::Compact));
+        });
+
+    // ANTS-1400 — caller_cwd_info diagnostic verb. Pure delegation to
+    // ants::resolveCallerCwdRoot. No filesystem operations beyond the
+    // canonicalisations the helper performs; no shell, no process.
+    // The verb is intentionally classified Optional in
+    // ClaudeIntegration::callerCwdContractFor so empty caller_cwd is
+    // accepted (EmptyFallback is the legitimate "what would happen
+    // without it?" question). See docs/specs/ANTS-1400-caller-cwd-info-mcp-diagnostic.md.
+    sink.registerToolProvider("caller_cwd_info",
+        ClaudeIntegration::CallerCwdContract::Optional,
+        ClaudeIntegration::OffThreadHandler{[=](const QJsonObject &args) -> QString {
+            const QString callerCwd =
+                args.value(QStringLiteral("caller_cwd")).toString();
+            const ants::ResolvedRoot rr =
+                ants::resolveCallerCwdRoot(host.roots, callerCwd);
+            QJsonObject env;
+            env["ok"]           = true;
+            env["source"]       = sourceToString(rr.source);
+            env["resolved_cwd"] = rr.cwd;
+            if (rr.tabIndex) env["tab_index"] = *rr.tabIndex;
+            // ANTS-7941 — ants-mcpd has no tabs, so NoMatch says nothing
+            // about the user's tabs there.
+            if (rr.source == ants::ResolvedRoot::Source::NoMatch
+                && RcGate::anchorFor(host.roots) == RcGate::Anchor::StartFolder)
+                env["note"] = QStringLiteral(
+                    "ants-mcpd has no tab list, so any caller_cwd you pass "
+                    "reads NoMatch; its mutating verbs anchor on the folder "
+                    "this session started in, not on a tab");
+            return QString::fromUtf8(
+                QJsonDocument(env).toJson(QJsonDocument::Compact));
+        }});
+}
+
+namespace {
+
+void registerRcForwards(ToolSink &sink, const RemoteControlGetter &rc) {
+    // ANTS-1636 — find_sources. Project-scoped topic-to-files
+    // discovery; reads under <caller_cwd>/src + <caller_cwd>/tests.
+    // Required contract — refuses without caller_cwd at the dispatcher.
+    sink.registerToolProvider("find_sources",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdFindSources));
+
+    // ANTS-3368 — co_change_family: every edit site of one settings field.
+    sink.registerToolProvider("co_change_family",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdCoChangeFamily));
+
+    // ANTS-1244 surface — the tools below delegate to RemoteControl
+    // cmd handlers so the IPC and MCP transports share verb logic.
+    // ANTS-3422 — roadmap_query forwards `args` VERBATIM via the
+    // shared rcDelegate factory (which passes the whole args object
+    // straight to the cmd handler). This retires the hand-maintained
+    // per-arg forward allowlist that silently dropped any new
+    // verb-specific arg at the MCP boundary — the exact bug that
+    // recurred five times (ANTS-1856 id / ANTS-1398
+    // include_section_headers / ANTS-1437 mode / ANTS-1586
+    // include_body / ANTS-3420 query + max_body_bytes /
+    // include_section_etags / section_etag_match). cmdRoadmapQuery
+    // already owns every arg's validation and reads each key
+    // defensively (empty status→"all", empty section→full-file path,
+    // empty/absent id/ids→list path, non-numeric offset/limit→bad_args),
+    // so a verbatim forward is behaviour-preserving and no future
+    // schema arg can be dropped here again.
+    sink.registerToolProvider("roadmap_query",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdRoadmapQuery));
+    // ANTS-1424 — roadmap_log: append a new bullet to ROADMAP.md.
+    // Required-contract gated at the dispatcher (ANTS-1404), so
+    // absent caller_cwd refuses upstream before this lambda runs.
+    sink.registerToolProvider("roadmap_log",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdRoadmapLog));
+    // ANTS-3855 — roadmap_migrate: the only production entry point into the
+    // migration engine. Write op → Required contract (refuses absent
+    // caller_cwd upstream, before the handler runs).
+    sink.registerToolProvider("roadmap_migrate",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdRoadmapMigrate, ClaudeIntegration::DispatchLane::Bulk));
+    // ANTS-4622 — session_message: the cross-session mailbox. Required
+    // contract on every op, read included: `inbox` and `ack` resolve the
+    // CALLING project from caller_cwd, so an absent one has no mailbox to
+    // read rather than a default one.
+    sink.registerToolProvider("session_message",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdSessionMessage));
+    // ANTS-6310 — know_how: how-to facts any project writes and finds. Required
+    // on every op: a read needs only a cwd that resolves, a write its project.
+    sink.registerToolProvider("know_how",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdKnowHow));
+    // ANTS-5299 — run_trace: a review run records its trace-index row.
+    // Required on every op, get included: the index lives under the
+    // caller's project, and there is no default project to read.
+    sink.registerToolProvider("run_trace",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdRunTrace));
+    // ANTS-5515 — dependency_inventory: what the project pins, read offline.
+    // Required: it reads the caller's tracked files.
+    sink.registerToolProvider("dependency_inventory",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdDependencyInventory));
+
+    // ANTS-6399 — ci_report: CI run history through gh. Bulk: a live call
+    // holds its worker for up to 120 s.
+    sink.registerToolProvider("ci_report",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdCiReport, ClaudeIntegration::DispatchLane::Bulk));
+
+    // ANTS-5510 — version_check: lockstep against the project's bump recipe.
+    // Required: the recipe and the files it lists resolve against the project.
+    sink.registerToolProvider("version_check",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdVersionCheck));
+
+    // ANTS-5502 — quotation_check: a review's quotations verified in one call.
+    // Required: paths resolve against the caller's project root.
+    sink.registerToolProvider("quotation_check",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdQuotationCheck));
+    // ANTS-5698 — session_cost: a session's context rent, read from its
+    // transcript. Required: the caller's cwd names the transcript folder.
+    sink.registerToolProvider("session_cost",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdSessionCost));
+    // ANTS-5787 — function_sizes: the longest functions in given paths.
+    // Required: paths resolve against the caller's project root.
+    sink.registerToolProvider("function_sizes",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdFunctionSizes));
+    // ANTS-5602 — source_scrapes: the tests that read a file as text.
+    // Required: the path and the test roots resolve against the caller's root.
+    sink.registerToolProvider("source_scrapes",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdSourceScrapes));
+    // ANTS-5786 — comment_claims: comments whose claims can be checked.
+    // Required: paths resolve against the caller's project root.
+    sink.registerToolProvider("comment_claims",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdCommentClaims));
+    // ANTS-5785 — duplicate_blocks: code written out more than once.
+    // Required: paths resolve against the caller's project root.
+    sink.registerToolProvider("duplicate_blocks",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdDuplicateBlocks));
+    // ANTS-1548 — changelog_log: token-frugal Keep-a-Changelog writer.
+    // Write op → Required contract (refuses absent caller_cwd upstream).
+    sink.registerToolProvider("changelog_log",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdChangelogLog));
+    // ANTS-3533 — changelog_query: read-only structured CHANGELOG reader,
+    // the symmetric read side of changelog_log. Required contract (read
+    // verb, ANTS-1520). Opts into fields=/compact/etag/offload allowlists.
+    sink.registerToolProvider("changelog_query",
+        ClaudeIntegration::CallerCwdContract::Required,
+        rcDelegate(rc, &RemoteControl::cmdChangelogQuery));
     // ANTS-7344 — the six file readers below run on the Read lane's pool, so
     // one long search does not hold up a read. Each body reads no
     // RemoteControl state but the root provider and two test-only
@@ -742,43 +908,6 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
     sink.registerToolProvider("project_settings",
         ClaudeIntegration::CallerCwdContract::Required,
         rcDelegate(rc, &RemoteControl::cmdProjectSettings));
-#ifdef ANTS_LUA_PLUGINS
-    // ANTS-2093 — project_query: run an agent-supplied read-only Lua snippet
-    // server-side and return only its result (the code-execution token-saver).
-    // Lives entirely in ants_lua_lib (LuaEngine::projectQueryVerb) because
-    // ants_core_lib's RemoteControl cannot see LuaEngine; the provider lambda
-    // (chrome_lib, which links lua_lib) reads the gate + tuning from Config and
-    // delegates. Registered only in ANTS_LUA_PLUGINS builds (verb absent
-    // otherwise — clean drop-out, no dead refusal path). See docs/specs/ANTS-2093-sandboxed-server-side-query-verb.md.
-    sink.registerToolProvider("project_query",
-        ClaudeIntegration::CallerCwdContract::Required,
-        ClaudeIntegration::OffThreadHandler{[=](const QJsonObject &args) -> QString {
-            // ANTS-4682 — the three Config reads are GUI-thread-owned; the
-            // snippet run they parameterise is not, and it walks the project
-            // tree. Marshal the reads, run the verb on the worker: that is
-            // what re-serialises this verb against the off-thread ones, which
-            // is the hazard ANTS-2132 § 5 named and left open.
-            const std::optional<ProjectQueryConfig> cfg =
-                host.projectQueryConfig ? host.projectQueryConfig()
-                                        : std::nullopt;
-            // § 2.5 — refuse, never default. A default-constructed Cfg reads
-            // the feature's own off switch as false, so the verb would report
-            // "project_query is disabled" to a caller who had enabled it.
-            if (!cfg) {
-                QJsonObject env;
-                env[QStringLiteral("ok")]    = false;
-                env[QStringLiteral("code")]  = QStringLiteral("gui_read_refused");
-                env[QStringLiteral("error")] = QStringLiteral(
-                    "project_query: the settings read was refused because the "
-                    "dispatcher is shutting down");
-                return QString::fromUtf8(
-                    QJsonDocument(env).toJson(QJsonDocument::Compact));
-            }
-            return QString::fromUtf8(QJsonDocument(LuaEngine::projectQueryVerb(
-                    args, cfg->enabled, cfg->timeoutMs, cfg->capBytes))
-                .toJson(QJsonDocument::Compact));
-        }});
-#endif
     // ANTS-1961 / ANTS-1962 — cross-session feedback-file read + write.
     sink.registerToolProvider("feedback_query",
         ClaudeIntegration::CallerCwdContract::Required,
@@ -905,74 +1034,6 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
         ClaudeIntegration::CallerCwdContract::Required,
         rcDelegate(rc, &RemoteControl::cmdIndieReviewCorroborate));
 
-    // ANTS-1352 — indie_review_dispatch. Inline in-flight gate via
-    // verbInFlight* (same pattern as audit_run); caller_cwd Required
-    // per callerCwdContractFor; rate-limit tier Expensive.
-    // ANTS-4682 — STAYS on the GUI thread, deliberately (ANTS-2132 § 5).
-    // Unlike audit_run it is a plain handler, not a deferred one, and has no
-    // async job mode: it joins its worker with wait(), so the window freezes
-    // for the whole review (ANTS-3515).
-    sink.registerToolProvider("indie_review_dispatch",
-        ClaudeIntegration::CallerCwdContract::Required,
-        [=](const QJsonObject &args) -> QString {
-            if (!rc()) return QString::fromUtf8(kRcUnavailable);
-            const QString callerCwd = args.value(
-                QStringLiteral("caller_cwd")).toString();
-            // ANTS-1833 — reject a non-existent root before it can
-            // collapse the in-flight key (canon would be empty).
-            QString canon, badEnv;
-            if (!resolveInflightCallerCwd(callerCwd, "indie_review_dispatch",
-                                          &canon, &badEnv))
-                return badEnv;
-            const qint64 existing =
-                host.ci->verbInFlightTryAcquire(
-                    QStringLiteral("indie_review_dispatch"), canon);
-            if (existing >= 0) {
-                QJsonObject env;
-                env["ok"]               = false;
-                env["code"]             = QStringLiteral("already_running");
-                env["error"]            = QStringLiteral(
-                    "indie_review_dispatch: a sweep is already in flight "
-                    "for this project root; retry after it completes");
-                env["running_since_ms"] =
-                    QDateTime::currentMSecsSinceEpoch() - existing;
-                env["retry_after_ms"]   = 30000;
-                return QString::fromUtf8(
-                    QJsonDocument(env).toJson(QJsonDocument::Compact));
-            }
-            // RAII: release on every exit path (incl. exception). indie-review-2026-05-21.
-            const auto inFlightGuard = qScopeGuard([&, ci = host.ci] {
-                ci->verbInFlightRelease(
-                    QStringLiteral("indie_review_dispatch"), canon);
-            });
-            // ANTS-2104 — run the dispatch on a worker thread, exactly like
-            // audit_run (ANTS-2103). cmdIndieReviewDispatch -> dispatchLanes
-            // spins a local QNetworkAccessManager + QEventLoop (see
-            // dispatchLanes in indiereviewdispatcher.cpp); on the main
-            // thread that nested loop
-            // reentrantly delivers MCP QLocalSocket read-notifications during
-            // the multi-minute LLM sweep -> the same use-after-free SIGSEGV
-            // class as audit_run. The nam/loop are locals, so they construct
-            // on the worker; QThread::wait() is a join (no event pump), so no
-            // foreign socket notification fires during the dispatch.
-            // ANTS-5024 — the worker gets `canon`, resolved on this thread.
-            // wait() parks the GUI thread, so a GUI-thread marshal from the
-            // worker is never served and Ants hangs for good.
-            QJsonDocument doc;
-            {
-                QThread *worker = QThread::create(
-                    [&]() {
-                        doc = rc()->cmdIndieReviewDispatch(args, canon);
-                    });
-                worker->start();
-                worker->wait();
-                delete worker;
-            }
-            QString out = QString::fromUtf8(
-                doc.toJson(QJsonDocument::Compact));
-            return out;
-        });
-
     // ANTS-1289 — verify_changes. It shells out to per-gate build/test
     // commands (verifyengine.cpp waitForFinished), which would freeze the GUI
     // for the gate timeout; ANTS-2132 dispatches it off the GUI thread.
@@ -981,22 +1042,6 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
     sink.registerToolProvider("verify_changes",
         ClaudeIntegration::CallerCwdContract::Required,
         rcDelegate(rc, &RemoteControl::cmdVerifyChanges, ClaudeIntegration::DispatchLane::Verify));
-
-    // ANTS-1360 — mcp_trace: read a slice of ClaudeIntegration's
-    // ring buffer of last tool/call dispatches. Does NOT delegate
-    // to RemoteControl — the ring lives inside ClaudeIntegration.
-    // ANTS-4682 — STAYS. Reads ClaudeIntegration's trace ring; no project
-    // file, so it is outside the § 5 hazard.
-    sink.registerToolProvider("mcp_trace",
-        ClaudeIntegration::CallerCwdContract::ProcessGlobal,
-        [ci = host.ci](const QJsonObject &args) -> QString {
-            const quint64 since = static_cast<quint64>(
-                args.value("since").toVariant().toLongLong());
-            const int limit = args.value("limit").toInt(50);
-            return QString::fromUtf8(
-                QJsonDocument(ci->queryMcpTrace(since, limit))
-                    .toJson(QJsonDocument::Compact));
-        });
 
     // ANTS-1319 — cold_eyes_*. Each handler delegates to
     // RemoteControl::cmdColdEyes*.
@@ -1027,37 +1072,8 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
     sink.registerToolProvider("project_layout",
         ClaudeIntegration::CallerCwdContract::Required,
         rcDelegate(rc, &RemoteControl::cmdProjectLayout));
-
-    // ANTS-1400 — caller_cwd_info diagnostic verb. Pure delegation to
-    // ants::resolveCallerCwdRoot. No filesystem operations beyond the
-    // canonicalisations the helper performs; no shell, no process.
-    // The verb is intentionally classified Optional in
-    // ClaudeIntegration::callerCwdContractFor so empty caller_cwd is
-    // accepted (EmptyFallback is the legitimate "what would happen
-    // without it?" question). See docs/specs/ANTS-1400-caller-cwd-info-mcp-diagnostic.md.
-    sink.registerToolProvider("caller_cwd_info",
-        ClaudeIntegration::CallerCwdContract::Optional,
-        ClaudeIntegration::OffThreadHandler{[=](const QJsonObject &args) -> QString {
-            const QString callerCwd =
-                args.value(QStringLiteral("caller_cwd")).toString();
-            const ants::ResolvedRoot rr =
-                ants::resolveCallerCwdRoot(host.roots, callerCwd);
-            QJsonObject env;
-            env["ok"]           = true;
-            env["source"]       = sourceToString(rr.source);
-            env["resolved_cwd"] = rr.cwd;
-            if (rr.tabIndex) env["tab_index"] = *rr.tabIndex;
-            // ANTS-7941 — ants-mcpd has no tabs, so NoMatch says nothing
-            // about the user's tabs there.
-            if (rr.source == ants::ResolvedRoot::Source::NoMatch
-                && RcGate::anchorFor(host.roots) == RcGate::Anchor::StartFolder)
-                env["note"] = QStringLiteral(
-                    "ants-mcpd has no tab list, so any caller_cwd you pass "
-                    "reads NoMatch; its mutating verbs anchor on the folder "
-                    "this session started in, not on a tab");
-            return QString::fromUtf8(
-                QJsonDocument(env).toJson(QJsonDocument::Compact));
-        }});
 }
+
+}  // namespace
 
 }  // namespace mcp

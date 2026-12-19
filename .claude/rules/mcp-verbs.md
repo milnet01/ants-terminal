@@ -11,7 +11,8 @@ paths:
 ## Where a verb is registered (hot reload)
 
 - A verb that needs no tab or terminal state is registered in
-  `mcp::registerProjectScopedVerbs()` (`src/mcptoolregistry.cpp`), or in
+  `mcp::registerProjectScopedVerbs()` (`src/mcptoolregistry.cpp`; a plain
+  `rcDelegate` forward goes in the `registerRcForwards()` it calls), or in
   `mcp::registerMcpdOnlyVerbs()` (`src/trace/traceverb.h`) when only
   `ants-mcpd` serves it. Its body
   reaches `MainWindow` in none of ANTS-4932 § 1's three forms: a direct call,

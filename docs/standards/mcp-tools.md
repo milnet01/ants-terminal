@@ -65,8 +65,9 @@ place when it saves a Claude session real tokens or round-trips
 
 1. **Register the provider with its contract.** Add a
    `registerToolProvider` entry to `mcp::registerProjectScopedVerbs()` in
-   `src/mcptoolregistry.cpp` (ANTS-4932). That list serves both the terminal
-   and `ants-mcpd`. **Only a verb that reads tab or terminal state** is
+   `src/mcptoolregistry.cpp` (ANTS-4932), or, for a plain `rcDelegate`
+   forward, to the `registerRcForwards()` it calls. That list serves both
+   the terminal and `ants-mcpd`. **Only a verb that reads tab or terminal state** is
    registered in `MainWindow::setupClaudeMcpProviders()` in
    `src/mainwindow.cpp`, and its name also goes in
    `mcp::terminalScopedVerbNames()` so `ants-mcpd` forwards it; a test fails

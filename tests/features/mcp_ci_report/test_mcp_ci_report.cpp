@@ -585,11 +585,14 @@ TEST(McpCiReport, Ants7357CompletedJobsAreFetchedOnce) {
 
 TEST(McpCiReport, Ants6399ServedByMcpdWithoutMainWindow) {
     const std::string reg = ants_test::slurpFile(ANTS_MCP_REGISTRY_SOURCE);
-    const std::size_t scoped = reg.find("void registerProjectScopedVerbs(");
+    // ANTS-7425 — a plain forward, so registerProjectScopedVerbs registers it
+    // through registerRcForwards.
+    const std::size_t scoped = reg.find(
+        "void registerRcForwards(ToolSink &sink, const RemoteControlGetter &rc) {");
     ASSERT_NE(scoped, std::string::npos);
     const std::size_t end = reg.find("\n}\n", scoped);
     const std::size_t at = reg.find("registerToolProvider(\"ci_report\"", scoped);
-    EXPECT_TRUE(at != std::string::npos && at < end) << "ci_report is registered outside registerProjectScopedVerbs";
+    EXPECT_TRUE(at != std::string::npos && at < end) << "ci_report is registered outside registerRcForwards";
 
     const std::string handler = ants_test::slurpFile(ANTS_SOURCE_DIR "/src/remotecontrol_ci.cpp");
     const std::size_t body = handler.find("QJsonDocument RemoteControl::cmdCiReport(");

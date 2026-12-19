@@ -36,8 +36,8 @@ TEST(CallerCwdInfoVerb, HandlerDelegatesToHelper) {
     // ANTS-3681 — the handler, brace-matched from the first `{` after the
     // registration (the OffThreadHandler{...} wrapper ANTS-4682 added), instead of
     // a byte window that had already been widened once when that wrapper
-    // pushed "tab_index" past its edge. caller_cwd_info is the final
-    // registration, so there is no next registerToolProvider( to bound it.
+    // pushed "tab_index" past its edge. Brace-matched, it needs no next
+    // registerToolProvider( to bound it.
     const std::string region = ants_test::slurpFunctionBody(
         mw, "registerToolProvider(\"caller_cwd_info\"");
     ASSERT_FALSE(region.empty()) << "caller_cwd_info registration not found";
