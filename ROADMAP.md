@@ -109974,7 +109974,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7423] **Remove duplicated logic and explain special cases in ants-mcpd (transcript folder name, mcpServers.ants reader, pid liveness).**
+- ✅ [ANTS-7423] **Remove duplicated logic and explain special cases in ants-mcpd (transcript folder name, mcpServers.ants reader, pid liveness).**
   Review type: Debt.
   Area: ants-mcpd (mcploadhint, mcpdversion, mcpdsocket); problem type:
   duplicated logic and unstated special cases.
