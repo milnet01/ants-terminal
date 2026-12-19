@@ -464,13 +464,30 @@ const QRegularExpression &rxSource() {
     return rx;
 }
 
+// ANTS-7417 (F166) — a trailer key as written (`kind` -> `Kind`), and the
+// keys as a regex alternation built from trailerFields(), leaving out
+// `except`. Every pattern below that names the keys builds from these, so a
+// new trailer key reaches all of them.
+QString trailerKeyLabel(const QString &field) {
+    return field.left(1).toUpper() + field.mid(1);
+}
+
+QString trailerKeyAlternation(const QString &except = QString()) {
+    QStringList keys;
+    for (const QString &f : trailerFields())
+        if (f != except)
+            keys << trailerKeyLabel(f);
+    return keys.join(QLatin1Char('|'));
+}
+
 // ANTS-3764 — a `Source:` value stops at a following trailer key: 10 lines
 // write two keys on one line (`Source: regression. Lanes: packaging.`). Capital-led
 //    (a lowercase `lanes:` mid-prose is prose, per rxLanes) and
 //    optionally bold, since roadmap_log writes `**Layman:**`.
 const QRegularExpression &rxTrailerKeyAfterSource() {
     static const QRegularExpression rx(
-        QStringLiteral("\\s(?:\\*\\*)?(?:Kind|Lanes|Layman|Evidence):(?!:)"));
+        QStringLiteral("\\s(?:\\*\\*)?(?:%1):(?!:)")
+            .arg(trailerKeyAlternation(QStringLiteral("source"))));
     return rx;
 }
 
@@ -479,21 +496,16 @@ const QRegularExpression &rxTrailerKeyAfterSource() {
 // value read with it would run straight through a following `Source:`.
 const QRegularExpression &rxTrailerKeyAfterLayman() {
     static const QRegularExpression rx(
-        QStringLiteral("\\s(?:\\*\\*)?(?:Kind|Lanes|Source|Evidence):(?!:)"));
+        QStringLiteral("\\s(?:\\*\\*)?(?:%1):(?!:)")
+            .arg(trailerKeyAlternation(QStringLiteral("layman"))));
     return rx;
 }
 
-// ANTS-4597 — and again for `Lanes:`, for the reason above. Left as literals
-// rather than folded into a builder: the literal is greppable, and a generated
-// pattern would move this grammar's spelling of the trailer keys behind a join.
-//
-// A new trailer key goes in every place that spells them:
-// rxTrailerKeyAfterSource(), rxTrailerKeyAfterLayman(), this one (each
-// omitting its own key), rxTrailerLineLabel(), rxTrailerLabelAnywhere() and
-// lineBeginsTrailerDecl().
+// ANTS-4597 — and again for `Lanes:`, for the reason above.
 const QRegularExpression &rxTrailerKeyAfterLanes() {
     static const QRegularExpression rx(
-        QStringLiteral("\\s(?:\\*\\*)?(?:Kind|Layman|Source|Evidence):(?!:)"));
+        QStringLiteral("\\s(?:\\*\\*)?(?:%1):(?!:)")
+            .arg(trailerKeyAlternation(QStringLiteral("lanes"))));
     return rx;
 }
 
@@ -511,7 +523,7 @@ const QRegularExpression &rxTrailerKeyAfterLanes() {
 // construction.
 const QRegularExpression &rxTrailerLineLabel() {
     static const QRegularExpression rx(
-        QStringLiteral("^(?:\\*\\*)?(Kind|Lanes|Layman|Evidence|Source):(?!:)(?:\\*\\*)?"));
+        QStringLiteral("^(?:\\*\\*)?(%1):(?!:)(?:\\*\\*)?").arg(trailerKeyAlternation()));
     return rx;
 }
 // The same label ANYWHERE, which is what pins the strip's right edge to a
@@ -522,7 +534,7 @@ const QRegularExpression &rxTrailerLineLabel() {
 // end of a label already matched rather than used to truncate a value.
 const QRegularExpression &rxTrailerLabelAnywhere() {
     static const QRegularExpression rx(
-        QStringLiteral("(?:\\*\\*)?(?:Kind|Lanes|Layman|Evidence|Source):(?!:)"));
+        QStringLiteral("(?:\\*\\*)?(?:%1):(?!:)").arg(trailerKeyAlternation()));
     return rx;
 }
 
@@ -661,7 +673,7 @@ bool lineBeginsTrailerDecl(QStringView line) {
     static const QStringList keys = [] {
         QStringList k;
         for (const QString &f : trailerFields())
-            k << f.left(1).toUpper() + f.mid(1) + QLatin1Char(':');
+            k << trailerKeyLabel(f) + QLatin1Char(':');
         for (const QString &t : authoredLinkTypes())
             k << linkKeyForType(t) + QLatin1Char(':');
         return k;

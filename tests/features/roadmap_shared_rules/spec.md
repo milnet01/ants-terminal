@@ -32,6 +32,11 @@ The failed-query branch stays covered by
 `RoadmapWriteHalf.Ants5087UnreadableDialectRefusesTheWrite` and
 `RoadmapRenderPassHeadings.Ants6648FailedDialectLookupIsAStoreFailure`.
 
+**INV-6 — one trailer-key list.** Every pattern in `roadmapparse.cpp` that
+names the trailer keys together builds them from `RoadmapParse::trailerFields()`,
+so `roadmapparse.cpp` spells no `Kind|…` alternation by hand. The parse tests
+cover what each pattern matches.
+
 ## Rationale
 
 A roadmap rule written in several places lets a fix reach one copy and miss

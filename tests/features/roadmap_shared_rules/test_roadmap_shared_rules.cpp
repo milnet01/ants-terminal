@@ -121,3 +121,13 @@ TEST(RoadmapSharedRules, OneDialectLookup) {
     EXPECT_FALSE(s.contains(QStringLiteral("->sourceFormat;")))
         << "a project's dialect is read outside RoadmapRender::dialectOf again";
 }
+
+// INV-6
+TEST(RoadmapSharedRules, OneTrailerKeyList) {
+    const QString s = source("roadmapparse.cpp");
+    ASSERT_FALSE(s.isEmpty());
+    EXPECT_FALSE(s.contains(QStringLiteral("Kind|")))
+        << "a pattern spells the trailer keys by hand again, not trailerKeyAlternation()";
+    EXPECT_FALSE(s.contains(QStringLiteral("|Evidence")))
+        << "a pattern spells the trailer keys by hand again, not trailerKeyAlternation()";
+}
