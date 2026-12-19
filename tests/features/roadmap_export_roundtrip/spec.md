@@ -55,6 +55,13 @@ The rebuild importer refuses a record before `meta` and a second `meta`
 record, naming the line, with no partial store. A second `meta` used to open
 a second project mid-restore. *Test:* `Ants7267ImporterRefusesMisplacedMeta`.
 
+### ANTS-7419 — one reader per record type
+
+The rebuild reads each record type in its own function, chosen from one table
+by the record's `t`. `rebuildProject()` holds the loop and that dispatch
+only, under 90 lines. INV-1 and INV-2 cover what each reader restores.
+*Test:* `Ants7419OneReaderPerRecordType`.
+
 **The ordering fixtures are built in-test and are deliberately not
 golden-backed.** INV-1's three sections (`zeta` level 2, `alpha` level 3 under
 it, `mid` level 2) and INV-5's same-position pair live in their own temp stores.

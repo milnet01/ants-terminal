@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <optional>
 
 // ANTS-3819 — the export's route to the store's private raw handle. The
 // export / import pair is the store's rebuild path, so it is the one
@@ -803,6 +804,337 @@ bool RoadmapExport::exportProject(RoadmapStore &store, const QString &exportSlug
     return true;
 }
 
+namespace {
+
+// ANTS-7419 (F152) — the rebuild, one reader per record type. Each reader
+// undoes its writer above (writeItems, writeSections, ...) for one record of
+// the export file. A reader returns the abort message, or nullopt when the
+// record landed.
+using Refusal = std::optional<QString>;
+
+// What the readers share across the file's records.
+struct Restore {
+    RoadmapStore &store;
+    QSqlDatabase db;
+    QString root;
+    qint64 reviveProjectId = 0;
+    int lineNo = 0;
+    qint64 projectId = 0;
+    QJsonObject legend;
+    QHash<QString, qint64> sectionIdOf;   // slug   -> section_id
+    QHash<QString, qint64> itemPkOf;      // id_fold -> item_pk
+    // ANTS-7338 — one prepared statement per record type, reused for every
+    // record of that type rather than prepared again per record.
+    QHash<QString, QSqlQuery> statements;
+
+    QSqlQuery &prepared(const QString &sql) {
+        auto it = statements.find(sql);
+        if (it == statements.end()) {
+            it = statements.insert(sql, QSqlQuery(db));
+            it->prepare(sql);
+        }
+        return *it;
+    }
+    QString atLine(const QString &msg) const {
+        return QStringLiteral("line %1: %2").arg(lineNo).arg(msg);
+    }
+};
+
+Refusal execOrRefuse(QSqlQuery &q) {
+    if (q.exec())
+        return std::nullopt;
+    return q.lastError().text();
+}
+
+// "INSERT INTO <table> (<cols>) VALUES (?, ...)", one placeholder per column.
+QString insertSql(const QString &table, const QStringList &cols) {
+    QStringList marks;
+    marks.fill(QStringLiteral("?"), cols.size());
+    return QStringLiteral("INSERT INTO %1 (%2) VALUES (%3)")
+        .arg(table, cols.join(QStringLiteral(", ")), marks.join(QStringLiteral(", ")));
+}
+
+Refusal restoreMeta(Restore &r, const QJsonObject &o) {
+    if (o.value(QStringLiteral("schema")).toInt() != RoadmapExport::kExportSchemaVersion)
+        return QStringLiteral("line %1: export schema %2, this binary knows %3")
+            .arg(r.lineNo)
+            .arg(o.value(QStringLiteral("schema")).toInt())
+            .arg(RoadmapExport::kExportSchemaVersion);
+    // root is NULL: it is store-local and deliberately unexported
+    // (§ 2.3), which is why ANTS-3756 makes the column nullable.
+    // ANTS-5244 — a restore binds the caller's root here, in the same
+    // insert, so `root TEXT UNIQUE` refuses a root already held and
+    // the rollback leaves nothing half-restored.
+    if (r.reviveProjectId) {
+        // ANTS-5366 § 2.6 — the same project returning to its own
+        // deregistered row. Keyed on all three so a row that is not
+        // that one, or is live, revives nothing and aborts.
+        QSqlQuery &q = r.prepared(QStringLiteral(
+            "UPDATE project SET name = ?, legend = '{}', deregistered_at = NULL "
+            "WHERE project_id = ? AND root = ? AND export_slug = ? "
+            "AND deregistered_at IS NOT NULL"));
+        q.addBindValue(o.value(QStringLiteral("name")).toString());
+        q.addBindValue(r.reviveProjectId);
+        q.addBindValue(r.root);
+        q.addBindValue(o.value(QStringLiteral("project")).toString());
+        if (const Refusal refused = execOrRefuse(q))
+            return refused;
+        if (q.numRowsAffected() != 1)
+            return QStringLiteral("project %1 is not a deregistered row "
+                                  "holding this root and slug")
+                .arg(r.reviveProjectId);
+        r.projectId = r.reviveProjectId;
+        return std::nullopt;
+    }
+    // ANTS-7888 § 2.2 — another project's earlier name is taken.
+    const QString slug = o.value(QStringLiteral("project")).toString();
+    QString aliasErr;
+    const auto held = r.store.resolveSlugOrAlias(slug, &aliasErr);
+    if (!aliasErr.isEmpty())
+        return aliasErr;
+    if (held && held->viaAlias)
+        return QStringLiteral("project \"%1\" is an earlier name of "
+                              "\"%2\" in this store")
+            .arg(slug, held->exportSlug);
+    QSqlQuery &q = r.prepared(QStringLiteral(
+        "INSERT INTO project (root, name, export_slug, legend) VALUES (?, ?, ?, '{}')"));
+    q.addBindValue(r.root.isEmpty() ? QVariant(QMetaType(QMetaType::QString))
+                                    : QVariant(r.root));
+    q.addBindValue(o.value(QStringLiteral("name")).toString());
+    q.addBindValue(o.value(QStringLiteral("project")).toString());
+    if (const Refusal refused = execOrRefuse(q))
+        return refused;
+    r.projectId = q.lastInsertId().toLongLong();
+    return std::nullopt;
+}
+
+Refusal restoreIdPrefix(Restore &r, const QJsonObject &o) {
+    QSqlQuery &q = r.prepared(QStringLiteral(
+        "INSERT INTO id_prefix (project_id, prefix, high_water) VALUES (?, ?, ?)"));
+    q.addBindValue(r.projectId);
+    q.addBindValue(o.value(QStringLiteral("prefix")).toString());
+    q.addBindValue(qint64(o.value(QStringLiteral("high_water")).toDouble()));
+    return execOrRefuse(q);
+}
+
+// Gathered here, written once the file is read (the legend is one column).
+Refusal restoreLegend(Restore &r, const QJsonObject &o) {
+    r.legend.insert(o.value(QStringLiteral("status")).toString(),
+                    o.value(QStringLiteral("wording")));
+    return std::nullopt;
+}
+
+Refusal restoreSection(Restore &r, const QJsonObject &o) {
+    const QJsonValue parent = o.value(QStringLiteral("parent"));
+    // ANTS-3796 § 2.4 — both fields are always emitted, so their
+    // absence aborts the import; the same rule INV-2 already records
+    // for `provenance`. Deliberately no lenient path: defaulting a
+    // missing position to 0 would silently flatten the document order
+    // of every project restored from an older export — the precise
+    // failure this column exists to stop, arriving through the door
+    // built to tolerate it. An export written before this change clears
+    // the `meta` gate — that gate keys on the export's own record
+    // version, which this change did not move (§ 2.4) — and is refused
+    // here instead, which names the actual problem where a version
+    // mismatch would only say the binary is too new.
+    if (!o.value(QStringLiteral("position")).isDouble())
+        return r.atLine(QStringLiteral("section record's position is missing "
+                                       "or not a number"));
+    if (!o.contains(QStringLiteral("source")))
+        return r.atLine(QStringLiteral("section record is missing source"));
+    QSqlQuery &q = r.prepared(QStringLiteral("INSERT INTO section (project_id, slug, title, level, intro, "
+                                             "parent_id, position, source_path) "
+                                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"));
+    q.addBindValue(r.projectId);
+    q.addBindValue(o.value(QStringLiteral("slug")).toString());
+    q.addBindValue(o.value(QStringLiteral("title")).toString());
+    q.addBindValue(o.value(QStringLiteral("level")).toInt());
+    q.addBindValue(textOrNull(o, "intro"));
+    q.addBindValue(parent.isNull() ? QVariant()
+                                   : QVariant(r.sectionIdOf.value(parent.toString())));
+    // The EXPORTED value, never a recomputed one — not the insertion
+    // ordinal and not the (depth, slug) rank loadSections() already has
+    // in hand. Recomputing either is what INV-1 exists to catch.
+    q.addBindValue(o.value(QStringLiteral("position")).toInt());
+    // NOT textOrNull(): that helper folds an omitted key onto a NULL
+    // column, which is right for every other text field and wrong here.
+    // JSON `null` is the live roadmap and `""` is an unplaceable path
+    // stored anyway (ANTS-3782 § 2.3) — two states, and a default-
+    // constructed QString binds as SQL NULL, so `""` has to be
+    // normalised the way setSectionSource() normalises it.
+    const QJsonValue src = o.value(QStringLiteral("source"));
+    q.addBindValue(src.isNull()
+                       ? QVariant()
+                       : QVariant(src.toString().isNull() ? QString::fromUtf8("")
+                                                          : src.toString()));
+    if (const Refusal refused = execOrRefuse(q))
+        return refused;
+    r.sectionIdOf.insert(o.value(QStringLiteral("slug")).toString(),
+                         q.lastInsertId().toLongLong());
+    return std::nullopt;
+}
+
+// The item columns after project_id, in INSERT order, each read from the
+// record key of the same name; the kJsonCols follow them.
+enum class ItemValue { Text, TextOrNull, IntOrNull };
+struct ItemColumn {
+    const char *name;
+    ItemValue as;
+};
+constexpr ItemColumn kItemColumns[] = {
+    {"id", ItemValue::Text},          {"id_origin", ItemValue::Text},
+    {"status", ItemValue::Text},      {"headline", ItemValue::Text},
+    {"layman", ItemValue::TextOrNull}, {"kind", ItemValue::Text},
+    {"source", ItemValue::Text},      {"priority", ItemValue::IntOrNull},
+    {"visibility", ItemValue::Text},  {"milestone", ItemValue::TextOrNull},
+    {"resolution", ItemValue::TextOrNull}, {"body", ItemValue::TextOrNull},
+    {"created", ItemValue::TextOrNull}, {"last_modified", ItemValue::TextOrNull},
+    {"shipped", ItemValue::TextOrNull}};
+
+QVariant itemValue(const QJsonObject &o, const ItemColumn &c) {
+    const QString key = QLatin1String(c.name);
+    switch (c.as) {
+    case ItemValue::Text:
+        return o.value(key).toString();
+    case ItemValue::TextOrNull:
+        return textOrNull(o, c.name);
+    case ItemValue::IntOrNull:
+        return o.contains(key) ? QVariant(o.value(key).toInt()) : QVariant();
+    }
+    return QVariant();
+}
+
+Refusal restoreItem(Restore &r, const QJsonObject &o) {
+    // ANTS-5304 — the file may be hand-edited or older than the guard.
+    if (const QString id = o.value(QStringLiteral("id")).toString();
+        !RoadmapParse::isAsciiId(id))
+        return r.atLine(RoadmapParse::nonAsciiIdError(id));
+    static const QString sql = [] {
+        QStringList cols{QStringLiteral("project_id")};
+        for (const ItemColumn &c : kItemColumns)
+            cols << QLatin1String(c.name);
+        for (const char *key : kJsonCols)
+            cols << QLatin1String(key);
+        return insertSql(QStringLiteral("item"), cols);
+    }();
+    QSqlQuery &q = r.prepared(sql);
+    q.addBindValue(r.projectId);
+    for (const ItemColumn &c : kItemColumns)
+        q.addBindValue(itemValue(o, c));
+    for (const char *key : kJsonCols) {
+        QString text, why;
+        if (!canonicalText(o.value(QLatin1String(key)), key, &text, &why))
+            return r.atLine(why);
+        q.addBindValue(text);
+    }
+    if (const Refusal refused = execOrRefuse(q))
+        return refused;
+    r.itemPkOf.insert(RoadmapParse::foldId(o.value(QStringLiteral("id")).toString()),
+                      q.lastInsertId().toLongLong());
+    return std::nullopt;
+}
+
+Refusal restoreElement(Restore &r, const QJsonObject &o) {
+    const QString kind = o.value(QStringLiteral("kind")).toString();
+    QVariant payload;
+    if (kind == QLatin1String("table")) {
+        QString text, why;
+        if (!canonicalText(o.value(QStringLiteral("payload")), "payload", &text, &why))
+            return r.atLine(why);
+        payload = text;
+    } else if (kind != QLatin1String("item"))
+        payload = o.value(QStringLiteral("payload")).toString();
+    QSqlQuery &q = r.prepared(QStringLiteral("INSERT INTO element (section_id, position, kind, item_pk, "
+                                             "payload) VALUES (?, ?, ?, ?, ?)"));
+    q.addBindValue(r.sectionIdOf.value(o.value(QStringLiteral("section")).toString()));
+    q.addBindValue(o.value(QStringLiteral("position")).toInt());
+    q.addBindValue(kind);
+    q.addBindValue(kind == QLatin1String("item")
+                       ? QVariant(r.itemPkOf.value(o.value(QStringLiteral("ref")).toString()))
+                       : QVariant());
+    q.addBindValue(payload);
+    return execOrRefuse(q);
+}
+
+Refusal restoreRelationship(Restore &r, const QJsonObject &o) {
+    QSqlQuery &q = r.prepared(QStringLiteral(
+        "INSERT INTO relationship (type, src_pk, dst_pk, dst_project, dst_id_fold, "
+        "dst_path) VALUES (?, ?, ?, ?, ?, ?)"));
+    q.addBindValue(o.value(QStringLiteral("type")).toString());
+    q.addBindValue(r.itemPkOf.value(o.value(QStringLiteral("src")).toString()));
+    const bool crossProject = o.contains(QStringLiteral("dst_project"));
+    const bool document = o.contains(QStringLiteral("dst_path"));
+    if (const QString dst = o.value(QStringLiteral("dst")).toString();
+        crossProject && !RoadmapParse::isAsciiId(dst))   // ANTS-5304
+        return r.atLine(RoadmapParse::nonAsciiIdError(dst));
+    q.addBindValue(crossProject || document
+                       ? QVariant()
+                       : QVariant(r.itemPkOf.value(o.value(QStringLiteral("dst")).toString())));
+    q.addBindValue(crossProject ? QVariant(o.value(QStringLiteral("dst_project")).toString())
+                                : QVariant());
+    q.addBindValue(crossProject ? QVariant(o.value(QStringLiteral("dst")).toString())
+                                : QVariant());
+    q.addBindValue(document ? QVariant(o.value(QStringLiteral("dst_path")).toString())
+                            : QVariant());
+    return execOrRefuse(q);
+}
+
+Refusal restoreCitation(Restore &r, const QJsonObject &o) {
+    const bool byItem = o.contains(QStringLiteral("src"));
+    QSqlQuery &q = r.prepared(QStringLiteral("INSERT INTO citation (project_id, item_pk, doc_path, "
+                                             "target_file, symbol) VALUES (?, ?, ?, ?, ?)"));
+    q.addBindValue(r.projectId);
+    q.addBindValue(byItem ? QVariant(r.itemPkOf.value(o.value(QStringLiteral("src")).toString()))
+                          : QVariant());
+    q.addBindValue(byItem ? QVariant() : QVariant(o.value(QStringLiteral("doc")).toString()));
+    q.addBindValue(o.value(QStringLiteral("file")).toString());
+    q.addBindValue(o.value(QStringLiteral("symbol")).toString());
+    return execOrRefuse(q);
+}
+
+Refusal restoreFeedbackRef(Restore &r, const QJsonObject &o) {
+    QSqlQuery &q = r.prepared(QStringLiteral("INSERT INTO feedback_ref (item_pk, file) VALUES (?, ?)"));
+    q.addBindValue(r.itemPkOf.value(o.value(QStringLiteral("item")).toString()));
+    q.addBindValue(o.value(QStringLiteral("file")).toString());
+    return execOrRefuse(q);
+}
+
+// Inserted directly rather than through appendHistory(): that path
+// enforces INV-14's cap because it APPENDS a revision, and a
+// rebuild restores rows that were already inside the cap when they
+// were written. Refusing them would make a store at its bound
+// unrebuildable from its own backup.
+Refusal restoreHistory(Restore &r, const QJsonObject &o) {
+    QSqlQuery &q = r.prepared(QStringLiteral("INSERT INTO history (item_pk, changed_at, seq, field, "
+                                             "old_value, new_value) VALUES (?, ?, ?, ?, ?, ?)"));
+    q.addBindValue(r.itemPkOf.value(o.value(QStringLiteral("item")).toString()));
+    q.addBindValue(o.value(QStringLiteral("at")).toString());
+    q.addBindValue(o.value(QStringLiteral("seq")).toInt());
+    q.addBindValue(o.value(QStringLiteral("field")).toString());
+    q.addBindValue(textOrNull(o, "old"));
+    q.addBindValue(textOrNull(o, "new"));
+    return execOrRefuse(q);
+}
+
+// Each record type's reader, by the record's "t".
+using Reader = Refusal (*)(Restore &, const QJsonObject &);
+const QHash<QString, Reader> &readers() {
+    static const QHash<QString, Reader> r{
+        {QStringLiteral("meta"), restoreMeta},
+        {QStringLiteral("id_prefix"), restoreIdPrefix},
+        {QStringLiteral("legend"), restoreLegend},
+        {QStringLiteral("section"), restoreSection},
+        {QStringLiteral("item"), restoreItem},
+        {QStringLiteral("element"), restoreElement},
+        {QStringLiteral("rel"), restoreRelationship},
+        {QStringLiteral("citation"), restoreCitation},
+        {QStringLiteral("feedback_ref"), restoreFeedbackRef},
+        {QStringLiteral("history"), restoreHistory}};
+    return r;
+}
+
+}  // namespace
+
 bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *error,
                                    const QString &root, qint64 reviveProjectId) {
     if (!store.isOpen())
@@ -821,28 +1153,11 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
         return fail(error, msg);
     };
 
-    qint64 projectId = 0;
-    QJsonObject legend;
-    QHash<QString, qint64> sectionIdOf;   // slug   -> section_id
-    QHash<QString, qint64> itemPkOf;      // id_fold -> item_pk
-
-    // ANTS-7338 — one prepared statement per record type, reused for every
-    // record of that type rather than prepared again per record.
-    QHash<QString, QSqlQuery> statements;
-    const auto prepared = [&](const QString &sql) -> QSqlQuery & {
-        auto it = statements.find(sql);
-        if (it == statements.end()) {
-            it = statements.insert(sql, QSqlQuery(db));
-            it->prepare(sql);
-        }
-        return *it;
-    };
-
-    int lineNo = 0;
+    Restore r{store, db, root, reviveProjectId};
     while (!in->atEnd()) {
         // Line by line, for the same reason the writer streams (§ 4).
         const QByteArray raw = in->readLine();
-        ++lineNo;
+        ++r.lineNo;
         if (raw.trimmed().isEmpty())
             continue;
 
@@ -850,251 +1165,28 @@ bool RoadmapExport::rebuildProject(RoadmapStore &store, QIODevice *in, QString *
         const QJsonDocument doc = QJsonDocument::fromJson(raw, &pe);
         if (pe.error != QJsonParseError::NoError || !doc.isObject())
             return abort(QStringLiteral("line %1 is not a JSON object: %2")
-                             .arg(lineNo)
+                             .arg(r.lineNo)
                              .arg(pe.errorString()));
         const QJsonObject o = doc.object();
         const QString t = o.value(QStringLiteral("t")).toString();
 
         // ANTS-7267 — every record binds to the project `meta` opens, so it
         // comes first and once. A second one would open a second project.
-        if (t == QLatin1String("meta") && projectId)
-            return abort(QStringLiteral("line %1: a second meta record").arg(lineNo));
-        if (t != QLatin1String("meta") && !projectId)
+        if (t == QLatin1String("meta") && r.projectId)
+            return abort(r.atLine(QStringLiteral("a second meta record")));
+        if (t != QLatin1String("meta") && !r.projectId)
             return abort(QStringLiteral("line %1: a %2 record before the meta record")
-                             .arg(lineNo)
+                             .arg(r.lineNo)
                              .arg(t));
 
-        if (t == QLatin1String("meta")) {
-            if (o.value(QStringLiteral("schema")).toInt() != RoadmapExport::kExportSchemaVersion)
-                return abort(QStringLiteral("line %1: export schema %2, this binary knows %3")
-                                 .arg(lineNo)
-                                 .arg(o.value(QStringLiteral("schema")).toInt())
-                                 .arg(RoadmapExport::kExportSchemaVersion));
-            // root is NULL: it is store-local and deliberately unexported
-            // (§ 2.3), which is why ANTS-3756 makes the column nullable.
-            // ANTS-5244 — a restore binds the caller's root here, in the same
-            // insert, so `root TEXT UNIQUE` refuses a root already held and
-            // the rollback leaves nothing half-restored.
-            if (reviveProjectId) {
-                // ANTS-5366 § 2.6 — the same project returning to its own
-                // deregistered row. Keyed on all three so a row that is not
-                // that one, or is live, revives nothing and aborts.
-                QSqlQuery &q = prepared(QStringLiteral(
-                    "UPDATE project SET name = ?, legend = '{}', deregistered_at = NULL "
-                    "WHERE project_id = ? AND root = ? AND export_slug = ? "
-                    "AND deregistered_at IS NOT NULL"));
-                q.addBindValue(o.value(QStringLiteral("name")).toString());
-                q.addBindValue(reviveProjectId);
-                q.addBindValue(root);
-                q.addBindValue(o.value(QStringLiteral("project")).toString());
-                if (!q.exec())
-                    return abort(q.lastError().text());
-                if (q.numRowsAffected() != 1)
-                    return abort(QStringLiteral("project %1 is not a deregistered row "
-                                                "holding this root and slug")
-                                     .arg(reviveProjectId));
-                projectId = reviveProjectId;
-            } else {
-                // ANTS-7888 § 2.2 — another project's earlier name is taken.
-                const QString slug = o.value(QStringLiteral("project")).toString();
-                QString aliasErr;
-                const auto held = store.resolveSlugOrAlias(slug, &aliasErr);
-                if (!aliasErr.isEmpty())
-                    return abort(aliasErr);
-                if (held && held->viaAlias)
-                    return abort(QStringLiteral("project \"%1\" is an earlier name of "
-                                                "\"%2\" in this store")
-                                     .arg(slug, held->exportSlug));
-                QSqlQuery &q = prepared(QStringLiteral(
-                    "INSERT INTO project (root, name, export_slug, legend) VALUES (?, ?, ?, '{}')"));
-                q.addBindValue(root.isEmpty() ? QVariant(QMetaType(QMetaType::QString))
-                                              : QVariant(root));
-                q.addBindValue(o.value(QStringLiteral("name")).toString());
-                q.addBindValue(o.value(QStringLiteral("project")).toString());
-                if (!q.exec())
-                    return abort(q.lastError().text());
-                projectId = q.lastInsertId().toLongLong();
-            }
-        } else if (t == QLatin1String("id_prefix")) {
-            QSqlQuery &q = prepared(QStringLiteral(
-                "INSERT INTO id_prefix (project_id, prefix, high_water) VALUES (?, ?, ?)"));
-            q.addBindValue(projectId);
-            q.addBindValue(o.value(QStringLiteral("prefix")).toString());
-            q.addBindValue(qint64(o.value(QStringLiteral("high_water")).toDouble()));
-            if (!q.exec())
-                return abort(q.lastError().text());
-        } else if (t == QLatin1String("legend")) {
-            legend.insert(o.value(QStringLiteral("status")).toString(),
-                          o.value(QStringLiteral("wording")));
-        } else if (t == QLatin1String("section")) {
-            const QJsonValue parent = o.value(QStringLiteral("parent"));
-            // ANTS-3796 § 2.4 — both fields are always emitted, so their
-            // absence aborts the import; the same rule INV-2 already records
-            // for `provenance`. Deliberately no lenient path: defaulting a
-            // missing position to 0 would silently flatten the document order
-            // of every project restored from an older export — the precise
-            // failure this column exists to stop, arriving through the door
-            // built to tolerate it. An export written before this change clears
-            // the `meta` gate — that gate keys on the export's own record
-            // version, which this change did not move (§ 2.4) — and is refused
-            // here instead, which names the actual problem where a version
-            // mismatch would only say the binary is too new.
-            if (!o.value(QStringLiteral("position")).isDouble())
-                return abort(QStringLiteral("line %1: section record's position is missing "
-                                            "or not a number").arg(lineNo));
-            if (!o.contains(QStringLiteral("source")))
-                return abort(QStringLiteral("line %1: section record is missing source")
-                                 .arg(lineNo));
-            QSqlQuery &q = prepared(QStringLiteral("INSERT INTO section (project_id, slug, title, level, intro, "
-                                     "parent_id, position, source_path) "
-                                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"));
-            q.addBindValue(projectId);
-            q.addBindValue(o.value(QStringLiteral("slug")).toString());
-            q.addBindValue(o.value(QStringLiteral("title")).toString());
-            q.addBindValue(o.value(QStringLiteral("level")).toInt());
-            q.addBindValue(textOrNull(o, "intro"));
-            q.addBindValue(parent.isNull() ? QVariant()
-                                           : QVariant(sectionIdOf.value(parent.toString())));
-            // The EXPORTED value, never a recomputed one — not the insertion
-            // ordinal and not the (depth, slug) rank loadSections() already has
-            // in hand. Recomputing either is what INV-1 exists to catch.
-            q.addBindValue(o.value(QStringLiteral("position")).toInt());
-            // NOT textOrNull(): that helper folds an omitted key onto a NULL
-            // column, which is right for every other text field and wrong here.
-            // JSON `null` is the live roadmap and `""` is an unplaceable path
-            // stored anyway (ANTS-3782 § 2.3) — two states, and a default-
-            // constructed QString binds as SQL NULL, so `""` has to be
-            // normalised the way setSectionSource() normalises it.
-            const QJsonValue src = o.value(QStringLiteral("source"));
-            q.addBindValue(src.isNull()
-                               ? QVariant()
-                               : QVariant(src.toString().isNull() ? QString::fromUtf8("")
-                                                                  : src.toString()));
-            if (!q.exec())
-                return abort(q.lastError().text());
-            sectionIdOf.insert(o.value(QStringLiteral("slug")).toString(),
-                               q.lastInsertId().toLongLong());
-        } else if (t == QLatin1String("item")) {
-            // ANTS-5304 — the file may be hand-edited or older than the guard.
-            if (const QString id = o.value(QStringLiteral("id")).toString();
-                !RoadmapParse::isAsciiId(id))
-                return abort(QStringLiteral("line %1: %2")
-                                 .arg(lineNo).arg(RoadmapParse::nonAsciiIdError(id)));
-            QSqlQuery &q = prepared(QStringLiteral(
-                "INSERT INTO item (project_id, id, id_origin, status, headline, layman, kind, "
-                "source, priority, visibility, milestone, resolution, body, created, "
-                "last_modified, shipped, lanes, evidence, extras, provenance) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
-            q.addBindValue(projectId);
-            q.addBindValue(o.value(QStringLiteral("id")).toString());
-            q.addBindValue(o.value(QStringLiteral("id_origin")).toString());
-            q.addBindValue(o.value(QStringLiteral("status")).toString());
-            q.addBindValue(o.value(QStringLiteral("headline")).toString());
-            q.addBindValue(textOrNull(o, "layman"));
-            q.addBindValue(o.value(QStringLiteral("kind")).toString());
-            q.addBindValue(o.value(QStringLiteral("source")).toString());
-            q.addBindValue(o.contains(QStringLiteral("priority"))
-                               ? QVariant(o.value(QStringLiteral("priority")).toInt())
-                               : QVariant());
-            q.addBindValue(o.value(QStringLiteral("visibility")).toString());
-            q.addBindValue(textOrNull(o, "milestone"));
-            q.addBindValue(textOrNull(o, "resolution"));
-            q.addBindValue(textOrNull(o, "body"));
-            q.addBindValue(textOrNull(o, "created"));
-            q.addBindValue(textOrNull(o, "last_modified"));
-            q.addBindValue(textOrNull(o, "shipped"));
-            for (const char *key : kJsonCols) {
-                QString text, why;
-                if (!canonicalText(o.value(QLatin1String(key)), key, &text, &why))
-                    return abort(QStringLiteral("line %1: %2").arg(lineNo).arg(why));
-                q.addBindValue(text);
-            }
-            if (!q.exec())
-                return abort(q.lastError().text());
-            itemPkOf.insert(RoadmapParse::foldId(o.value(QStringLiteral("id")).toString()),
-                            q.lastInsertId().toLongLong());
-        } else if (t == QLatin1String("element")) {
-            const QString kind = o.value(QStringLiteral("kind")).toString();
-            QVariant payload;
-            if (kind == QLatin1String("table")) {
-                QString text, why;
-                if (!canonicalText(o.value(QStringLiteral("payload")), "payload", &text, &why))
-                    return abort(QStringLiteral("line %1: %2").arg(lineNo).arg(why));
-                payload = text;
-            } else if (kind != QLatin1String("item"))
-                payload = o.value(QStringLiteral("payload")).toString();
-            QSqlQuery &q = prepared(QStringLiteral("INSERT INTO element (section_id, position, kind, item_pk, "
-                                     "payload) VALUES (?, ?, ?, ?, ?)"));
-            q.addBindValue(sectionIdOf.value(o.value(QStringLiteral("section")).toString()));
-            q.addBindValue(o.value(QStringLiteral("position")).toInt());
-            q.addBindValue(kind);
-            q.addBindValue(kind == QLatin1String("item")
-                               ? QVariant(itemPkOf.value(o.value(QStringLiteral("ref")).toString()))
-                               : QVariant());
-            q.addBindValue(payload);
-            if (!q.exec())
-                return abort(q.lastError().text());
-        } else if (t == QLatin1String("rel")) {
-            QSqlQuery &q = prepared(QStringLiteral(
-                "INSERT INTO relationship (type, src_pk, dst_pk, dst_project, dst_id_fold, "
-                "dst_path) VALUES (?, ?, ?, ?, ?, ?)"));
-            q.addBindValue(o.value(QStringLiteral("type")).toString());
-            q.addBindValue(itemPkOf.value(o.value(QStringLiteral("src")).toString()));
-            const bool crossProject = o.contains(QStringLiteral("dst_project"));
-            const bool document = o.contains(QStringLiteral("dst_path"));
-            if (const QString dst = o.value(QStringLiteral("dst")).toString();
-                crossProject && !RoadmapParse::isAsciiId(dst))   // ANTS-5304
-                return abort(QStringLiteral("line %1: %2")
-                                 .arg(lineNo).arg(RoadmapParse::nonAsciiIdError(dst)));
-            q.addBindValue(crossProject || document
-                               ? QVariant()
-                               : QVariant(itemPkOf.value(o.value(QStringLiteral("dst")).toString())));
-            q.addBindValue(crossProject ? QVariant(o.value(QStringLiteral("dst_project")).toString())
-                                        : QVariant());
-            q.addBindValue(crossProject ? QVariant(o.value(QStringLiteral("dst")).toString())
-                                        : QVariant());
-            q.addBindValue(document ? QVariant(o.value(QStringLiteral("dst_path")).toString())
-                                    : QVariant());
-            if (!q.exec())
-                return abort(q.lastError().text());
-        } else if (t == QLatin1String("citation")) {
-            const bool byItem = o.contains(QStringLiteral("src"));
-            QSqlQuery &q = prepared(QStringLiteral("INSERT INTO citation (project_id, item_pk, doc_path, "
-                                     "target_file, symbol) VALUES (?, ?, ?, ?, ?)"));
-            q.addBindValue(projectId);
-            q.addBindValue(byItem ? QVariant(itemPkOf.value(o.value(QStringLiteral("src")).toString()))
-                                  : QVariant());
-            q.addBindValue(byItem ? QVariant() : QVariant(o.value(QStringLiteral("doc")).toString()));
-            q.addBindValue(o.value(QStringLiteral("file")).toString());
-            q.addBindValue(o.value(QStringLiteral("symbol")).toString());
-            if (!q.exec())
-                return abort(q.lastError().text());
-        } else if (t == QLatin1String("feedback_ref")) {
-            QSqlQuery &q = prepared(QStringLiteral("INSERT INTO feedback_ref (item_pk, file) VALUES (?, ?)"));
-            q.addBindValue(itemPkOf.value(o.value(QStringLiteral("item")).toString()));
-            q.addBindValue(o.value(QStringLiteral("file")).toString());
-            if (!q.exec())
-                return abort(q.lastError().text());
-        } else if (t == QLatin1String("history")) {
-            // Inserted directly rather than through appendHistory(): that path
-            // enforces INV-14's cap because it APPENDS a revision, and a
-            // rebuild restores rows that were already inside the cap when they
-            // were written. Refusing them would make a store at its bound
-            // unrebuildable from its own backup.
-            QSqlQuery &q = prepared(QStringLiteral("INSERT INTO history (item_pk, changed_at, seq, field, "
-                                     "old_value, new_value) VALUES (?, ?, ?, ?, ?, ?)"));
-            q.addBindValue(itemPkOf.value(o.value(QStringLiteral("item")).toString()));
-            q.addBindValue(o.value(QStringLiteral("at")).toString());
-            q.addBindValue(o.value(QStringLiteral("seq")).toInt());
-            q.addBindValue(o.value(QStringLiteral("field")).toString());
-            q.addBindValue(textOrNull(o, "old"));
-            q.addBindValue(textOrNull(o, "new"));
-            if (!q.exec())
-                return abort(q.lastError().text());
-        } else {
-            return abort(QStringLiteral("line %1: unknown record type '%2'").arg(lineNo).arg(t));
-        }
+        const auto reader = readers().constFind(t);
+        if (reader == readers().cend())
+            return abort(QStringLiteral("line %1: unknown record type '%2'").arg(r.lineNo).arg(t));
+        if (const Refusal refused = (*reader)(r, o))
+            return abort(*refused);
     }
+    const qint64 projectId = r.projectId;
+    const QJsonObject &legend = r.legend;
 
     if (!projectId)
         return abort(QStringLiteral("the export has no meta record"));

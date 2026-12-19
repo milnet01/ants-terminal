@@ -1244,3 +1244,21 @@ TEST(RoadmapExportRoundtrip, Inv12PeakRssDeltaStaysUnderFourMiB) {
         << "peak RSS grew by " << delta / 1024 << " KiB across an export of "
         << QFileInfo(out.fileName()).size() / 1024 << " KiB";
 }
+
+// ANTS-7419 (F152) — the rebuild reads each record type in its own function,
+// so rebuildProject() is the loop and the dispatch only. Its size is the check:
+// a record type's work written back inline grows it past the bound.
+TEST(RoadmapExportRoundTrip, Ants7419OneReaderPerRecordType) {
+    QFile f(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
+            + QStringLiteral("/../../../src/roadmapexport.cpp"));
+    ASSERT_TRUE(f.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString src = QString::fromUtf8(f.readAll());
+    const qsizetype start = src.indexOf(QStringLiteral("bool RoadmapExport::rebuildProject("));
+    ASSERT_GE(start, 0) << "rebuildProject moved or was renamed";
+    const qsizetype end = src.indexOf(QStringLiteral("\n}\n"), start);
+    ASSERT_GT(end, start);
+    const qsizetype lines = src.mid(start, end - start).count(QLatin1Char('\n'));
+    EXPECT_LT(lines, 90) << "rebuildProject is " << lines << " lines: a record type is read inline again";
+    EXPECT_FALSE(src.contains(QStringLiteral("} else if (t == QLatin1String(")))
+        << "a record type is dispatched by an if-chain again, not readers()";
+}
