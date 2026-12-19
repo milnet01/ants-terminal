@@ -109903,7 +109903,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7420] **Share the bullet-block-end rule, tab/preset mapping and status glyphs in roadmapdialog.**
+- ✅ [ANTS-7420] **Share the bullet-block-end rule, tab/preset mapping and status glyphs in roadmapdialog.**
   Review type: Debt.
   Area: roadmap dialog (src/roadmapdialog.cpp); problem type: duplicated
   logic.
@@ -109921,6 +109921,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
     shared constants
   How to prove: Scrape tests that each rule appears once; roadmap dialog
   tests stay green.
+  F177, F178, F185 folded in cedbba48d.
   **Layman:** The roadmap window repeats rules in several places, such as where an item ends and which tab is which preset. One copy each avoids them drifting apart.
   Kind: refactor.
   Source: full-review-2026-12-03.
