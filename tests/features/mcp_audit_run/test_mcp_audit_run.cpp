@@ -20,6 +20,7 @@
 #include <QPair>
 #include <QRegularExpression>   // ANTS-3710 — mypy's --exclude is a regex
 #include <QSet>
+#include <QStandardPaths>   // ANTS-7984 — skip when shellcheck is absent
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -1103,4 +1104,70 @@ TEST(mcp_audit_run, TrivyNestedFindingsAreFlattened) {
     const QJsonObject secret = flat.at(2).toObject();
     EXPECT_EQ(secret.value("check_id").toString(), QStringLiteral("aws-access-key-id"));
     EXPECT_EQ(secret.value("line_number").toInt(), 12);
+}
+
+// ──────────────────────────────────────── ANTS-7984 ──
+// INV-22 — shellcheck reads only files: handed a folder it prints
+// "openBinaryFile: inappropriate type (is a directory)" and an empty list.
+// A whole-tree run gives it every shell script outside the excluded
+// folders; with none left to read, it is skipped and the reply says why.
+namespace {
+AuditRunner::RunResult runShellcheck(const QString &root,
+                                     const QStringList &excludePaths = {}) {
+    AuditRunner::RunRequest req;
+    req.projectRoot  = root;
+    req.tools        = {QStringLiteral("shellcheck")};
+    req.excludePaths = excludePaths;
+    return AuditRunner::runAudit(req);
+}
+
+bool skippedWith(const AuditRunner::RunResult &r, const QString &reason) {
+    for (const AuditRunner::ToolSkip &s : r.toolsSkipped)
+        if (s.tool == QLatin1String("shellcheck") && s.reason == reason) return true;
+    return false;
+}
+}  // namespace
+
+TEST(mcp_audit_run, Ants7984ShellcheckReadsTheProjectsScripts) {
+    if (QStandardPaths::findExecutable(QStringLiteral("shellcheck")).isEmpty())
+        GTEST_SKIP() << "shellcheck is not installed";
+    QTemporaryDir project;
+    ASSERT_TRUE(project.isValid());
+    // SC2164 (cd without || exit) is a warning, so -S warning keeps it.
+    writeProjectFile(project.path() + "/tools/deploy.sh", "#!/bin/bash\ncd somewhere\n");
+    writeProjectFile(project.path() + "/build/gen.sh", "#!/bin/bash\ncd elsewhere\n");
+
+    const AuditRunner::RunResult r = runShellcheck(project.path());
+    ASSERT_TRUE(r.ok) << r.code.toStdString() << " " << r.error.toStdString();
+    ASSERT_TRUE(r.byTool.contains(QStringLiteral("shellcheck")));
+    const AuditRunner::ToolResult &sc = r.byTool.value(QStringLiteral("shellcheck"));
+    EXPECT_EQ(sc.status, QStringLiteral("ok"));
+    EXPECT_EQ(sc.rawCount, 1) << "INV-22: tools/deploy.sh is read, build/gen.sh is not";
+    ASSERT_FALSE(sc.samples.isEmpty());
+    EXPECT_TRUE(sc.samples.at(0).toObject().value("file").toString()
+                    .endsWith(QStringLiteral("tools/deploy.sh")));
+    EXPECT_TRUE(sc.wholeProject) << "the coverage fields still say whole tree";
+}
+
+TEST(mcp_audit_run, Ants7984ShellcheckWithNoScriptsIsSkipped) {
+    if (QStandardPaths::findExecutable(QStringLiteral("shellcheck")).isEmpty())
+        GTEST_SKIP() << "shellcheck is not installed";
+    QTemporaryDir empty;
+    ASSERT_TRUE(empty.isValid());
+    writeProjectFile(empty.path() + "/app.py", "print(1)\n");
+    const AuditRunner::RunResult none = runShellcheck(empty.path());
+    ASSERT_TRUE(none.ok) << none.code.toStdString();
+    EXPECT_FALSE(none.byTool.contains(QStringLiteral("shellcheck")));
+    EXPECT_TRUE(skippedWith(none, QStringLiteral("no_shell_scripts")));
+
+    // exclude_paths reaches shellcheck's list, so it is no longer named in
+    // exclude_paths_ignored_by.
+    QTemporaryDir vendored;
+    ASSERT_TRUE(vendored.isValid());
+    writeProjectFile(vendored.path() + "/third/x.sh", "#!/bin/bash\ncd x\n");
+    const AuditRunner::RunResult ex =
+        runShellcheck(vendored.path(), {QStringLiteral("third")});
+    ASSERT_TRUE(ex.ok) << ex.code.toStdString();
+    EXPECT_TRUE(skippedWith(ex, QStringLiteral("no_shell_scripts")));
+    EXPECT_FALSE(ex.excludePathsIgnoredBy.contains(QStringLiteral("shellcheck")));
 }

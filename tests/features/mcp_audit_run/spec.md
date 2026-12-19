@@ -89,7 +89,7 @@ in v2 (roadmap follow-up).
   `FeatureCoverage` lanes — `spec_code_drift`, `contract_doc_drift`,
   `changelog_test_coverage` — inside `runAudit`, after the external
   QProcess tools and before the tally, feeding each through the same
-  `finish()` seam so they land in `by_tool[<lane-id>]`. An explicit
+  `ToolRecorder::record` seam so they land in `by_tool[<lane-id>]`. An explicit
   `tools:[…]` request or a narrowed file-diff scope skips them (whole-
   project checks). Relaxes INV-14: an empty-`tools` sweep with no external
   tool on PATH no longer refuses `no_tools_runnable` — it proceeds so the
@@ -98,6 +98,16 @@ in v2 (roadmap follow-up).
   QTemporaryDir project whose `tests/features/*/spec.md` cites a
   back-ticked token absent from the tree; asserts `spec_code_drift` lands
   in `by_tool` with `rawCount ≥ 1`. See docs/specs/ANTS-1351-audit-run-mcp-verb-server.md INV-21.
+- **INV-22 / shellcheck reads files, never a folder (ANTS-7984).**
+  shellcheck reads only files: handed a folder it prints
+  `openBinaryFile: inappropriate type (is a directory)` and an empty list.
+  Each folder in its list, or the whole project when the list is empty,
+  becomes the shell scripts under it, leaving out the folders a whole-tree
+  run skips and the caller's `exclude_paths`. With no script left, it is
+  skipped with reason `no_shell_scripts`. Tests:
+  `Ants7984ShellcheckReadsTheProjectsScripts` and
+  `Ants7984ShellcheckWithNoScriptsIsSkipped`, each skipped when shellcheck
+  is not installed.
 - **trivy's nested findings are flattened (2026-09-26 audit).** trivy's
   `Results[]` are per-target containers; `AuditEngine::flattenTrivyResults`
   turns each vulnerability, secret and misconfiguration into one entry with

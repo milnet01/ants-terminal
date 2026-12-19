@@ -191,14 +191,16 @@ const QStringList &kExclusions() {
 // ANTS-3710 — the tools that can be told to skip a path on a whole-tree
 // run. Anything absent here CANNOT honour `exclude_paths` and is reported in
 // `exclude_paths_ignored_by`: gitleaks filters via its generated --config
-// (ANTS-2016), clazy/clang-tidy run off the compile DB, shellcheck takes
-// positionals only. Kept adjacent to toolExclusionArgs so a new branch below
-// and this list cannot drift apart.
+// (ANTS-2016), and clazy/clang-tidy run off the compile DB. shellcheck's file
+// list is built with them left out (ANTS-7984, shellScriptsImpl). Kept
+// adjacent to toolExclusionArgs so a new branch below and this list cannot
+// drift apart.
 const QStringList &kExclusionCapableTools() {
     static const QStringList v = {
         QStringLiteral("cppcheck"), QStringLiteral("ruff"),
         QStringLiteral("bandit"),   QStringLiteral("semgrep"),
         QStringLiteral("trivy"),    QStringLiteral("mypy"),
+        QStringLiteral("shellcheck"),
     };
     return v;
 }
@@ -385,6 +387,80 @@ QString flagSafeScopedPathImpl(const QString &p) {
 // auto-detected so flat-layout projects (RetroArch et al.) no longer
 // pass `-I src/` against a missing directory and silently parse no
 // sources.
+// ANTS-3710 — true when project-relative `p` is one of `excludePaths` or
+// lies under one, at a path-segment boundary so "src/vendor" does not also
+// swallow "src/vendorish.c".
+bool isExcludedPath(const QString &p, const QStringList &excludePaths) {
+    for (const QString &x : excludePaths) {
+        const QString pre = x.endsWith(QLatin1Char('/')) ? x : x + QLatin1Char('/');
+        if (p == x || p.startsWith(pre)) return true;
+    }
+    return false;
+}
+
+// The files under project-relative folder `rel` ("" is the root), skipping
+// what a whole-tree tool run skips: kExclusions() folders at any depth,
+// folders git ignores, the caller's exclude_paths, and folder symlinks.
+void collectFiles(const QString &projectRoot, const QString &rel,
+                  const QStringList &excludePaths, const QStringList &gitIgnored,
+                  QStringList &out) {
+    static const QList<QRegularExpression> excludedNames = [] {
+        QList<QRegularExpression> v;
+        for (const QString &glob : kExclusions())
+            v.append(QRegularExpression(
+                QRegularExpression::wildcardToRegularExpression(glob)));
+        return v;
+    }();
+    const QDir dir(rel.isEmpty() ? projectRoot : projectRoot + QLatin1Char('/') + rel);
+    const QFileInfoList entries = dir.entryInfoList(
+        QDir::Files | QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name);
+    for (const QFileInfo &fi : entries) {
+        const QString path = rel.isEmpty() ? fi.fileName()
+                                           : rel + QLatin1Char('/') + fi.fileName();
+        if (isExcludedPath(path, excludePaths)) continue;
+        if (fi.isDir()) {
+            if (fi.isSymLink()
+                || AuditEngine::inIgnoredDir(path + QLatin1Char('/'), gitIgnored)
+                || std::any_of(excludedNames.cbegin(), excludedNames.cend(),
+                               [&fi](const QRegularExpression &re) {
+                                   return re.match(fi.fileName()).hasMatch();
+                               }))
+                continue;
+            collectFiles(projectRoot, path, excludePaths, gitIgnored, out);
+        } else {
+            out.append(path);
+        }
+    }
+}
+
+// ANTS-7984 — shellcheck reads only files: handed a folder it prints
+// "openBinaryFile: inappropriate type (is a directory)" and an empty list.
+// So each folder in `targets` (the whole project when there are none)
+// becomes the shell scripts under it, and a file target is kept when it is
+// one. Every path is project-relative and passes isAuditArgSafe.
+QStringList shellScriptsImpl(const QString &projectRoot,
+                             const QStringList &targets,
+                             const QStringList &excludePaths,
+                             const QStringList &gitIgnored) {
+    QStringList files;
+    if (targets.isEmpty())
+        collectFiles(projectRoot, QString(), excludePaths, gitIgnored, files);
+    for (const QString &t : targets) {
+        const QFileInfo fi(QDir(projectRoot).filePath(t));
+        const QString rel = QDir(projectRoot).relativeFilePath(fi.absoluteFilePath());
+        if (fi.isDir())
+            collectFiles(projectRoot, rel == QLatin1String(".") ? QString() : rel,
+                         excludePaths, gitIgnored, files);
+        else
+            files.append(t);
+    }
+    QStringList safe;
+    for (const QString &p : AuditScope::filterForTool(files, QStringLiteral("shellcheck")))
+        if (isAuditArgSafe(p)) safe.append(p);
+    safe.removeDuplicates();
+    return safe;
+}
+
 QStringList toolArgv(const QString &tool, const QString &projectRoot,
                      const QStringList &scopedPaths = {},
                      const QStringList &scopedChecks = {},
@@ -561,13 +637,12 @@ QStringList toolArgv(const QString &tool, const QString &projectRoot,
         return args;
     }
     if (tool == QLatin1String("shellcheck")) {
-        // shellcheck wants files on argv; v1 passes the `scripts` dir and
-        // lets it discover *.sh. ANTS-1504 — narrowing scopes pass the
-        // changed shell files instead.
+        // ANTS-7984 — always a file list: runAudit hands shellcheck the
+        // shell scripts its scope covers (shellScriptsImpl), and skips it
+        // when there are none.
         QStringList args = {QStringLiteral("-f"), QStringLiteral("json"),
                             QStringLiteral("-S"), QStringLiteral("warning")};
-        if (!scoped.isEmpty()) args += scoped;
-        else                        args += QStringLiteral("scripts");
+        args += scoped;
         return args;
     }
     if (tool == QLatin1String("mypy")) {
@@ -2306,6 +2381,15 @@ struct ScopePlan {
     // would otherwise report drift unrelated to the changed-file set
     // (mirroring the not_file_scoped skip of repo-global tools like gitleaks).
     bool          scopeNarrowed = false;
+    // ANTS-7984 — the files shellcheck reads (shellScriptsImpl), in place
+    // of its perToolPaths entry, which still drives its coverage fields.
+    QStringList   shellScripts;
+
+    // The positionals toolArgv gets for `tool`.
+    QStringList argvPaths(const QString &tool) const {
+        return tool == QLatin1String("shellcheck") ? shellScripts
+                                                   : perToolPaths.value(tool);
+    }
 };
 
 // ── ANTS-1504 — narrowing-scope resolution. A narrowing scope
@@ -2429,9 +2513,8 @@ bool resolveScope(const RunRequest &req, const QString &canonProject,
 }
 
 // ── ANTS-3710 — apply exclude_paths to every positional file list, in
-// one place, after whichever scope branch built it. Prefix match on the
-// project-relative path, at a path-segment boundary so "src/vendor" does
-// not also swallow "src/vendorish.c". The whole-tree half of the feature
+// one place, after whichever scope branch built it (isExcludedPath). The
+// whole-tree half of the feature
 // rides on each tool's native flag (toolExclusionArgs); this half is what
 // covers a project that HAS a positional list.
 void applyExcludePaths(const RunRequest &req,
@@ -2439,18 +2522,10 @@ void applyExcludePaths(const RunRequest &req,
                        QHash<QString, QStringList> &perToolPaths,
                        RunResult &r) {
     if (req.excludePaths.isEmpty()) return;
-    const auto excluded = [&](const QString &p) {
-        for (const QString &x : req.excludePaths) {
-            const QString pre = x.endsWith(QLatin1Char('/')) ? x
-                                                             : x + QLatin1Char('/');
-            if (p == x || p.startsWith(pre)) return true;
-        }
-        return false;
-    };
     for (auto it = perToolPaths.begin(); it != perToolPaths.end(); ++it) {
         QStringList kept;
         for (const QString &p : it.value())
-            if (!excluded(p)) kept.append(p);
+            if (!isExcludedPath(p, req.excludePaths)) kept.append(p);
         it.value() = kept;
     }
     r.excludePathsApplied = req.excludePaths;
@@ -2461,6 +2536,21 @@ void applyExcludePaths(const RunRequest &req,
         if (!kExclusionCapableTools().contains(it.key()))
             r.excludePathsIgnoredBy.append(it.key());
     r.excludePathsIgnoredBy.sort();
+}
+
+// ANTS-7984 — the shell scripts shellcheck reads. With none it is skipped:
+// run with no file, shellcheck prints its usage instead of a report.
+void listShellScripts(const RunRequest &req, const QString &canonProject,
+                      const QStringList &gitIgnored,
+                      QHash<QString, QString> &toolAbsPath, ScopePlan &scope,
+                      RunResult &r) {
+    const QString tool = QStringLiteral("shellcheck");
+    if (!toolAbsPath.contains(tool)) return;
+    scope.shellScripts = shellScriptsImpl(canonProject, scope.perToolPaths.value(tool),
+                                          req.excludePaths, gitIgnored);
+    if (!scope.shellScripts.isEmpty()) return;
+    toolAbsPath.remove(tool);
+    r.toolsSkipped.append({tool, QStringLiteral("no_shell_scripts")});
 }
 
 // The findings a run records on disk, as against the ones its reply shows.
@@ -2952,7 +3042,7 @@ void runToolProcesses(const RunRequest &req, const QString &canonProject,
         ProcessGroup::startsOwnGroup(*proc);
         proc->start(it.value(),
                     toolArgv(tool, canonProject,
-                             scope.perToolPaths.value(tool), req.checks,
+                             scope.argvPaths(tool), req.checks,
                              gitleaksConfig, req.excludePaths));
     }
 
@@ -3171,6 +3261,7 @@ RunResult runAudit(const RunRequest &req) {
     ScopePlan scope;
     if (!resolveScope(req, canonProject, toolAbsPath, scope, r)) return r;
     applyExcludePaths(req, toolAbsPath, scope.perToolPaths, r);
+    listShellScripts(req, canonProject, filters.gitIgnored, toolAbsPath, scope, r);
 
     // ── ANTS-1446 — compile_commands.json include-path validation.
     // Only relevant when clazy or clang-tidy is in the resolved tool

@@ -95,8 +95,9 @@ struct RunRequest {
     // and the project's own sibling lanes. Applied two ways: every positional
     // file list is prefix-filtered, and the whole-tree invocation of each tool
     // with a native exclusion flag gets the entries as flags
-    // (`toolExclusionArgs`). Tools with neither (gitleaks, clazy, clang-tidy,
-    // shellcheck) are named in the envelope's `exclude_paths_ignored_by` —
+    // (`toolExclusionArgs`); shellcheck's file list leaves them out. Tools
+    // with neither (gitleaks, clazy, clang-tidy) are named in the envelope's
+    // `exclude_paths_ignored_by` —
     // a silent partial exclusion would be worse than the noise it removes.
     // Each entry is validated through `isAuditArgSafe`, like `paths`.
     QStringList excludePaths;

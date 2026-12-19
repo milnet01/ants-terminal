@@ -47,6 +47,10 @@ AuditRunner::RunResult runFakeShellcheck(const QTemporaryDir &toolDir,
         "#!/bin/sh\nhead -c %1 /dev/zero | tr '\\000' a\n").arg(bytes);
     if (!writeExecutable(toolDir.path() + QStringLiteral("/shellcheck"), script))
         return {};
+    // ANTS-7984 — shellcheck is skipped in a project with no shell script.
+    if (!writeExecutable(projectDir.path() + QStringLiteral("/run.sh"),
+                         QStringLiteral("#!/bin/sh\n")))
+        return {};
     ScopedPathPrepend pathGuard(toolDir.path());
     AuditRunner::RunRequest req;
     req.projectRoot = projectDir.path();
