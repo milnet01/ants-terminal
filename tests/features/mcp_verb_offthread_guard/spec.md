@@ -66,14 +66,14 @@ for a queued connection passes against code that still joins.
   members. That gap was inert while every inline verb stayed on the GUI
   thread, and stopped being inert when ANTS-4682 moved six of them off it.
   The subject is **derived** the same way INV-6's is — every
-  `ClaudeIntegration::RcHandler{` registration in that file — so moving one
+  `ClaudeIntegration::OffThreadHandler{` registration in that file — so moving one
   more inline verb off-thread enrols it here rather than needing a list
   edited. Passing a bare `this` to a free function that marshals internally
   (`ants::resolveCallerCwdRoot`) is not a member read and is not matched.
 - **INV-13** — `RemoteControl::routeRunsOnDispatchWorker` is true exactly for
   the `dispatch()` routes whose `cmd*` an off-thread MCP twin calls: a handler
-  registered through the `RcHandler` overload, by `rcDelegate` or a
-  `RcHandler{` lambda, with a contract other than `TabSpecific`. Both sides are
+  registered through the `OffThreadHandler` overload, by `rcDelegate` or a
+  `OffThreadHandler{` lambda, with a contract other than `TabSpecific`. Both sides are
   derived — the routes from `RemoteControl::dispatch`, the twins from the
   registration table — so a route or a registration that changes on one side
   only fails here. The socket runs those routes on the dispatch worker

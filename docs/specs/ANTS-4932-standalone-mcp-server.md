@@ -186,8 +186,8 @@ const QVector<QString> &terminalScopedVerbNames();
 ```
 
 **`ToolSink` carries all three `registerToolProvider()` overloads** — the
-`ToolHandler`, `RcHandler` and `DeferredToolHandler` forms. The types they name
-(`CallerCwdContract`, `RcHandler`, `DispatchLane` and the handler aliases) move
+`ToolHandler`, `OffThreadHandler` and `DeferredToolHandler` forms. The types they name
+(`CallerCwdContract`, `OffThreadHandler`, `DispatchLane` and the handler aliases) move
 out of `ClaudeIntegration` into a header in `ants_mcpcore_lib`.
 `ClaudeIntegration` keeps aliases, so existing call sites compile unchanged.
 `rcDelegate`, today a `MainWindow` member, becomes a free function in

@@ -157,7 +157,7 @@ TEST(McpAsyncDispatch, Inv1EligibleVerbLeavesTheGuiThreadAndItKeepsPainting) {
     h.ci.registerToolProvider(
         QStringLiteral("ants_async_probe"),
         ClaudeIntegration::CallerCwdContract::Required,
-        ClaudeIntegration::RcHandler{[&ranOn](const QJsonObject &) -> QString {
+        ClaudeIntegration::OffThreadHandler{[&ranOn](const QJsonObject &) -> QString {
             ranOn.store(QThread::currentThread());
             QThread::msleep(200);
             return QStringLiteral("{\"ok\":true}");
@@ -203,7 +203,7 @@ TEST(McpAsyncDispatch, Inv4TabSpecificStaysOnTheGuiThread) {
     h.ci.registerToolProvider(
         QStringLiteral("get_text"),
         ClaudeIntegration::CallerCwdContract::TabSpecific,
-        ClaudeIntegration::RcHandler{[&ranOn](const QJsonObject &) -> QString {
+        ClaudeIntegration::OffThreadHandler{[&ranOn](const QJsonObject &) -> QString {
             ranOn.store(QThread::currentThread());
             return QStringLiteral("{\"ok\":true}");
         }});
@@ -218,7 +218,7 @@ TEST(McpAsyncDispatch, Inv4TabSpecificStaysOnTheGuiThread) {
 
 // INV-5 — a handler registered through the bare ToolHandler overload is never
 // dispatched off the GUI thread. Hand-written lambdas that capture MainWindow
-// use it; one wrapped as RcHandler{…} takes the off-thread overload (ANTS-4682).
+// use it; one wrapped as OffThreadHandler{…} takes the off-thread overload (ANTS-4682).
 TEST(McpAsyncDispatch, Inv5BareToolHandlerStaysOnTheGuiThread) {
     Harness h;
     ASSERT_TRUE(h.dir.isValid());
@@ -257,7 +257,7 @@ TEST(McpAsyncDispatch, Inv2OffThreadVerbsDoNotOverlap) {
     h.ci.registerToolProvider(
         QStringLiteral("ants_async_probe"),
         ClaudeIntegration::CallerCwdContract::Required,
-        ClaudeIntegration::RcHandler{
+        ClaudeIntegration::OffThreadHandler{
             [&](const QJsonObject &) -> QString {
                 const int now = ++concurrent;
                 int seen = maxConcurrent.load();
@@ -363,7 +363,7 @@ TEST(McpAsyncDispatch, Inv14SocketWorkerRouteRefusedWhenQueueFull) {
     h.ci.registerToolProvider(
         QStringLiteral("ants_hold_probe"),
         ClaudeIntegration::CallerCwdContract::Required,
-        ClaudeIntegration::RcHandler{
+        ClaudeIntegration::OffThreadHandler{
             [&holding, &release](const QJsonObject &) -> QString {
                 holding.store(true);
                 while (!release.load()) QThread::msleep(5);
@@ -465,7 +465,7 @@ TEST(McpAsyncDispatch, Inv17DestroyingOneInstanceRefusesOnlyItsOwnWorker) {
         ci.registerToolProvider(
             QStringLiteral("ants_marshal_probe"),
             ClaudeIntegration::CallerCwdContract::Required,
-            ClaudeIntegration::RcHandler{[](const QJsonObject &) -> QString {
+            ClaudeIntegration::OffThreadHandler{[](const QJsonObject &) -> QString {
                 const std::optional<int> v = ants::onGuiThread([]() { return 1; });
                 return v ? QStringLiteral("{\"ok\":true,\"marshal\":\"served-4217\"}")
                          : QStringLiteral("{\"ok\":false,\"code\":\"marshal_refused\"}");
@@ -513,7 +513,7 @@ TEST(McpAsyncDispatch, Inv18ReplyTransformsRunWhereTheHandlerRan) {
     h.ci.registerToolProvider(
         QStringLiteral("ants_async_probe"),
         ClaudeIntegration::CallerCwdContract::Required,
-        ClaudeIntegration::RcHandler{[&handlerThread](const QJsonObject &) -> QString {
+        ClaudeIntegration::OffThreadHandler{[&handlerThread](const QJsonObject &) -> QString {
             handlerThread.store(QThread::currentThread());
             return QStringLiteral("{\"ok\":true}");
         }});
@@ -529,7 +529,7 @@ TEST(McpAsyncDispatch, Inv18ReplyTransformsRunWhereTheHandlerRan) {
                           h.dir.path()).isEmpty());
     ASSERT_NE(handlerThread.load(), nullptr) << "the handler never ran";
     ASSERT_NE(handlerThread.load(), QThread::currentThread())
-        << "setup: the RcHandler verb ran on the GUI thread";
+        << "setup: the OffThreadHandler verb ran on the GUI thread";
     EXPECT_EQ(ClaudeIntegration::lastReplyTransformThreadForTest(),
               handlerThread.load())
         << "the reply transforms of an off-thread verb did not run on the "
@@ -558,7 +558,7 @@ TEST(McpAsyncDispatch, Inv18OffThreadVerbRefusesAnUndeclaredArgument) {
     h.ci.registerToolProvider(
         QStringLiteral("git_state"),
         ClaudeIntegration::CallerCwdContract::Required,
-        ClaudeIntegration::RcHandler{[&handlerThread](const QJsonObject &) -> QString {
+        ClaudeIntegration::OffThreadHandler{[&handlerThread](const QJsonObject &) -> QString {
             handlerThread.store(QThread::currentThread());
             return QStringLiteral("{\"ok\":true}");
         }});
@@ -596,7 +596,7 @@ TEST(McpAsyncDispatch, Inv18OffThreadVerbRefusesAnUndeclaredArgument) {
     callRemote(h.sockPath, call);
     ASSERT_NE(handlerThread.load(), nullptr) << "the handler never ran";
     EXPECT_NE(handlerThread.load(), QThread::currentThread())
-        << "the RcHandler verb ran on the GUI thread";
+        << "the OffThreadHandler verb ran on the GUI thread";
 }
 
 // INV-14 (ANTS-5090) — a dispatch_queue_full refusal is not stored in the
@@ -617,7 +617,7 @@ TEST(McpAsyncDispatch, Inv14QueueFullRefusalIsNotCached) {
     h.ci.registerToolProvider(
         QStringLiteral("ants_hold_probe"),
         ClaudeIntegration::CallerCwdContract::Required,
-        ClaudeIntegration::RcHandler{
+        ClaudeIntegration::OffThreadHandler{
             [&holding, &release](const QJsonObject &) -> QString {
                 holding.store(true);
                 while (!release.load()) QThread::msleep(5);
@@ -626,7 +626,7 @@ TEST(McpAsyncDispatch, Inv14QueueFullRefusalIsNotCached) {
     h.ci.registerToolProvider(
         QStringLiteral("last_audit_summary"),
         ClaudeIntegration::CallerCwdContract::Required,
-        ClaudeIntegration::RcHandler{[&summaryRan](const QJsonObject &) -> QString {
+        ClaudeIntegration::OffThreadHandler{[&summaryRan](const QJsonObject &) -> QString {
             ++summaryRan;
             return QStringLiteral("{\"ok\":true,\"summary\":\"fresh\"}");
         }});
@@ -722,7 +722,7 @@ TEST(McpAsyncDispatch, Ants5086Inv19SharedLaneRepliesWhileBulkLaneRuns) {
     h.ci.registerToolProvider(
         QStringLiteral("ants_bulk_probe"),
         ClaudeIntegration::CallerCwdContract::Required,
-        ClaudeIntegration::RcHandler{[&](const QJsonObject &) -> QString {
+        ClaudeIntegration::OffThreadHandler{[&](const QJsonObject &) -> QString {
             bulkEntered = true;
             QElapsedTimer t;
             t.start();
@@ -733,7 +733,7 @@ TEST(McpAsyncDispatch, Ants5086Inv19SharedLaneRepliesWhileBulkLaneRuns) {
     h.ci.registerToolProvider(
         QStringLiteral("ants_async_probe"),
         ClaudeIntegration::CallerCwdContract::Required,
-        ClaudeIntegration::RcHandler{[](const QJsonObject &) -> QString {
+        ClaudeIntegration::OffThreadHandler{[](const QJsonObject &) -> QString {
             return QStringLiteral("{\"ok\":true}");
         }});
 
@@ -770,7 +770,7 @@ TEST(McpAsyncDispatch, Ants7344Inv23ReadLaneCallsRunSideBySide) {
     h.ci.registerToolProvider(
         QStringLiteral("ants_read_probe"),
         ClaudeIntegration::CallerCwdContract::Required,
-        ClaudeIntegration::RcHandler{[&](const QJsonObject &) -> QString {
+        ClaudeIntegration::OffThreadHandler{[&](const QJsonObject &) -> QString {
             ++entered;
             const int now = ++concurrent;
             int seen = maxConcurrent.load();
@@ -813,7 +813,7 @@ TEST(McpAsyncDispatch, Ants7344Inv25BulkLaneRepliesWhileVerifyLaneWaits) {
     h.ci.registerToolProvider(
         QStringLiteral("ants_verify_probe"),
         ClaudeIntegration::CallerCwdContract::Required,
-        ClaudeIntegration::RcHandler{[&](const QJsonObject &) -> QString {
+        ClaudeIntegration::OffThreadHandler{[&](const QJsonObject &) -> QString {
             verifyEntered = true;
             QElapsedTimer t;
             t.start();
@@ -824,7 +824,7 @@ TEST(McpAsyncDispatch, Ants7344Inv25BulkLaneRepliesWhileVerifyLaneWaits) {
     h.ci.registerToolProvider(
         QStringLiteral("ants_bulk_probe"),
         ClaudeIntegration::CallerCwdContract::Required,
-        ClaudeIntegration::RcHandler{[](const QJsonObject &) -> QString {
+        ClaudeIntegration::OffThreadHandler{[](const QJsonObject &) -> QString {
             return QStringLiteral("{\"ok\":true}");
         }, true, Lane::Bulk});
 
@@ -868,10 +868,10 @@ TEST(McpAsyncDispatch, Ants5086Inv8bTeardownRefusesBothLanesMarshals) {
     };
     h->ci.registerToolProvider(QStringLiteral("ants_teardown_shared"),
                                ClaudeIntegration::CallerCwdContract::Required,
-                               ClaudeIntegration::RcHandler{probe});
+                               ClaudeIntegration::OffThreadHandler{probe});
     h->ci.registerToolProvider(QStringLiteral("ants_teardown_bulk"),
                                ClaudeIntegration::CallerCwdContract::Required,
-                               ClaudeIntegration::RcHandler{probe, true, Lane::Bulk});
+                               ClaudeIntegration::OffThreadHandler{probe, true, Lane::Bulk});
 
     QLocalSocket a, b;
     sendCall(a, h->sockPath, QStringLiteral("ants_teardown_shared"), h->dir.path());

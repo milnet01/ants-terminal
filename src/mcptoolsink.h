@@ -48,11 +48,11 @@ enum class DispatchLane { Shared, Bulk, Verify, Read };
 // ANTS-2132 — a handler whose body is vetted to touch no widget, so the
 // dispatcher may run it off the GUI thread. Most come from rcDelegate, a
 // plain forward to a RemoteControl cmd*(); a few are written by hand in
-// mcptoolregistry.cpp (`RcHandler{`), and each of those bodies needs the
-// same vetting. Deliberately NOT
-// implicitly constructible from a ToolHandler: that would make every inline
-// registration ambiguous between the two overloads.
-struct RcHandler {
+// mcptoolregistry.cpp (`OffThreadHandler{`), and each of those bodies needs
+// the same vetting. Deliberately NOT implicitly constructible from a
+// ToolHandler: that would make every inline registration ambiguous between
+// the two overloads.
+struct OffThreadHandler {
     ToolHandler fn;
     bool offThreadEligible = true;
     DispatchLane lane = DispatchLane::Shared;
@@ -74,7 +74,7 @@ public:
                                       ToolHandler handler) = 0;
     virtual void registerToolProvider(const QString &name,
                                       CallerCwdContract contract,
-                                      RcHandler handler) = 0;
+                                      OffThreadHandler handler) = 0;
     virtual void registerToolProvider(const QString &name,
                                       CallerCwdContract contract,
                                       DeferredToolHandler handler) = 0;

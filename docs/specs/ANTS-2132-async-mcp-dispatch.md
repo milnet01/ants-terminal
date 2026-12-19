@@ -237,13 +237,13 @@ register an off-thread handler without going through an rc factory (§ 6):
 
 ```cpp
 // claudeintegration.h
-struct RcHandler {
+struct OffThreadHandler {
     ToolHandler fn;
     bool offThreadEligible = true;
 };
 ```
 
-`registerToolProvider` gains an overload taking `RcHandler` and sets:
+`registerToolProvider` gains an overload taking `OffThreadHandler` and sets:
 
 ```
 offThread = handler.offThreadEligible && contract != CallerCwdContract::TabSpecific
@@ -272,7 +272,7 @@ inline TabSpecific.
 So **every rc-factory verb outside the TabSpecific pair becomes off-thread**,
 and that set contains every verb the § 1 measurements name. The TabSpecific
 verbs stay synchronous, and so does an inline handler unless it registers
-through `RcHandler{` (§ 5).
+through `OffThreadHandler{` (§ 5).
 
 `rcDelegateWorker` is deleted. Under this design it would be
 byte-for-byte `rcDelegate`, and two factories doing one thing is the
@@ -371,7 +371,7 @@ than hard-coding a list**, or it rots the first time a verb moves.
 
 **Which routes.** A `RemoteControl::dispatch` route runs on the worker when its
 MCP twin is off-thread under § 2.4: a handler over the same `cmd*`, registered
-through the `RcHandler` overload with a contract other than `TabSpecific`. That
+through the `OffThreadHandler` overload with a contract other than `TabSpecific`. That
 is § 1.2's list. These stay inline:
 
 - `get-text`, whose twin is `TabSpecific`.
@@ -554,7 +554,7 @@ like § 2.3's: one `QThread`, started lazily, running a plain event loop.
 ```cpp
 // claudeintegration.h
 enum class DispatchLane { Shared, Bulk };
-struct RcHandler {
+struct OffThreadHandler {
     ToolHandler fn;
     bool offThreadEligible = true;
     DispatchLane lane = DispatchLane::Shared;
@@ -568,7 +568,7 @@ gains a defaulted parameter:
 
 ```cpp
 // mainwindow.cpp
-ClaudeIntegration::RcHandler MainWindow::rcDelegate(
+ClaudeIntegration::OffThreadHandler MainWindow::rcDelegate(
         QJsonDocument (RemoteControl::*fn)(const QJsonObject &),
         ClaudeIntegration::DispatchLane lane = ClaudeIntegration::DispatchLane::Shared);
 // the roadmap_migrate registration
@@ -697,7 +697,7 @@ joined.
 - **INV-5** — A handler registered through the bare-`ToolHandler` overload is
   never dispatched off the GUI thread. *Test:* as INV-4, over the inline
   registrations in `mainwindow.cpp`. Worded on the overload, not on factory
-  provenance, because § 2.4 lets a test construct an `RcHandler` directly.
+  provenance, because § 2.4 lets a test construct an `OffThreadHandler` directly.
 - **INV-6** — Outside `src/remotecontrol_terminal.cpp`, no verb body reaches
   `MainWindow` except through `onGuiThread`. *Test:*
   `tests/features/mcp_verb_offthread_guard/` — source scrape matching
@@ -755,8 +755,8 @@ joined.
   inline: the wrapper never runs and no tick lands.
 - **INV-13** — `routeRunsOnDispatchWorker` is true exactly for the `dispatch()`
   routes whose `cmd*` is called by a handler registered in `mainwindow.cpp`
-  through the `RcHandler` overload — `rcDelegate(&RemoteControl::…)` or a
-  `ClaudeIntegration::RcHandler{` lambda — with a contract other than
+  through the `OffThreadHandler` overload — `rcDelegate(&RemoteControl::…)` or a
+  `ClaudeIntegration::OffThreadHandler{` lambda — with a contract other than
   `TabSpecific`.
   *Test:* `tests/features/mcp_verb_offthread_guard/` — source scrape of
   `RemoteControl::dispatch`, `routeRunsOnDispatchWorker` and the registration
@@ -794,7 +794,7 @@ joined.
   ran on the dispatch worker, the reply transforms run there too; a verb
   registered through the bare
   `ToolHandler` overload runs them on the GUI thread. *Test:*
-  `tests/features/mcp_async_dispatch/` — reset the seam, call an `RcHandler`
+  `tests/features/mcp_async_dispatch/` — reset the seam, call an `OffThreadHandler`
   verb that records `QThread::currentThread()`, and assert the seam equals that
   thread; reset it again, call a bare `ToolHandler` verb, and assert the seam
   equals the GUI thread. Breaks if `postToolDispatch` queues the handler's body
@@ -803,9 +803,9 @@ joined.
   (the seam stays `nullptr`).
 - **INV-19** *(amendment, 2026-09-17 — ANTS-5086)* — A verb on the shared
   lane replies while a verb on the bulk lane is still running. *Test:*
-  `tests/features/mcp_async_dispatch/` — register an `RcHandler` on
+  `tests/features/mcp_async_dispatch/` — register an `OffThreadHandler` on
   `DispatchLane::Bulk` that blocks until the test releases it, call it, then
-  call an `RcHandler` on the shared lane and assert its reply arrives while the
+  call an `OffThreadHandler` on the shared lane and assert its reply arrives while the
   bulk verb has not returned; release it and assert both replies were written.
   Breaks if `postToolDispatch` ignores the entry's lane: the shared call queues
   behind the blocked one and gets no reply.
@@ -964,7 +964,7 @@ use-after-free rather than a wrong value.
 exists.** Every current test naming that class is a source scrape over
 `SRC_*_PATH` via `slurpFile`; not one constructs the object. So building the
 harness — construct a `ClaudeIntegration` with no `MainWindow`, register a
-directly-constructed `RcHandler` (§ 2.4), drive a request through the
+directly-constructed `OffThreadHandler` (§ 2.4), drive a request through the
 dispatcher — is part of this work rather than a pattern to copy.
 
 **If the harness proves infeasible, INV-4 and INV-5 may be re-cut as source

@@ -538,7 +538,7 @@ void ClaudeIntegration::registerToolProvider(
 void ClaudeIntegration::registerToolProvider(
     const QString &name,
     CallerCwdContract contract,
-    RcHandler handler) {
+    OffThreadHandler handler) {
     const bool offThread = handler.offThreadEligible
                         && contract != CallerCwdContract::TabSpecific;
     const DispatchLane lane = handler.lane;

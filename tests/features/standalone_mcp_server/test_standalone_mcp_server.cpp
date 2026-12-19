@@ -83,7 +83,7 @@ public:
     void registerToolProvider(const QString &n, mcp::CallerCwdContract,
                               mcp::ToolHandler) override { names << n; }
     void registerToolProvider(const QString &n, mcp::CallerCwdContract,
-                              mcp::RcHandler) override { names << n; }
+                              mcp::OffThreadHandler) override { names << n; }
     void registerToolProvider(const QString &n, mcp::CallerCwdContract,
                               mcp::DeferredToolHandler) override { names << n; }
 };

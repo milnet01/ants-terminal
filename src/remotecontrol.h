@@ -909,7 +909,7 @@ public:
     }
     // ANTS-2132 § 2.7 — true for a dispatch() route whose MCP twin runs off the
     // GUI thread: a handler over the same cmd*, registered through the
-    // RcHandler overload with a contract other than TabSpecific. Written out
+    // OffThreadHandler overload with a contract other than TabSpecific. Written out
     // because RemoteControl cannot ask the registry; INV-13 keeps it equal to
     // that rule.
     static bool routeRunsOnDispatchWorker(const QString &cmd);

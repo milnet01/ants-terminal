@@ -27,7 +27,7 @@ explicit socket path and the GUI bundle's `main` already builds a
 
 ## Contract
 
-- **INV-1** — a verb registered through the `RcHandler` overload with a
+- **INV-1** — a verb registered through the `OffThreadHandler` overload with a
   non-`TabSpecific` contract does not run on the GUI thread, and the GUI thread
   keeps processing events while it runs.
 - **INV-2** — off-thread verbs execute one at a time. One worker, not one per
@@ -37,7 +37,7 @@ explicit socket path and the GUI bundle's `main` already builds a
 - **INV-5** — a handler registered through the bare `ToolHandler` overload
   never runs off the GUI thread. Hand-written lambdas that capture
   `MainWindow` use that overload; a hand-written body wrapped as
-  `RcHandler{…}` takes the off-thread overload instead (ANTS-4682).
+  `OffThreadHandler{…}` takes the off-thread overload instead (ANTS-4682).
 
 *Amendment, 2026-09-13 (ANTS-5051, ANTS-5073, ANTS-5035, ANTS-5142):*
 
@@ -99,7 +99,7 @@ a mapping table.
 ## The red run, and what it measured
 
 Verified by forcing `offThread = false` in
-`ClaudeIntegration::registerToolProvider`'s `RcHandler` overload — which is
+`ClaudeIntegration::registerToolProvider`'s `OffThreadHandler` overload — which is
 exactly the pre-change behaviour — rebuilding, and re-running:
 
 ```

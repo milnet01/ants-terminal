@@ -60,7 +60,7 @@ const QVector<QString> &terminalScopedVerbNames();
 // ANTS-2132 — returns the MARKED handler type, so registration can tell a
 // forward-to-cmd*() body from a hand-written lambda and decide which thread
 // may run it.
-RcHandler rcDelegate(RemoteControlGetter rc,
+OffThreadHandler rcDelegate(RemoteControlGetter rc,
                      QJsonDocument (RemoteControl::*fn)(const QJsonObject &),
                      DispatchLane lane = DispatchLane::Shared);
 

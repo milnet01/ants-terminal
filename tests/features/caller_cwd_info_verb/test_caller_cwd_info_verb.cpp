@@ -34,7 +34,7 @@ TEST(CallerCwdInfoVerb, HandlerDelegatesToHelper) {
     const std::string mw = ants_test::slurpMainWindow();
     ASSERT_FALSE(mw.empty());
     // ANTS-3681 — the handler, brace-matched from the first `{` after the
-    // registration (the RcHandler{...} wrapper ANTS-4682 added), instead of
+    // registration (the OffThreadHandler{...} wrapper ANTS-4682 added), instead of
     // a byte window that had already been widened once when that wrapper
     // pushed "tab_index" past its edge. caller_cwd_info is the final
     // registration, so there is no next registerToolProvider( to bound it.

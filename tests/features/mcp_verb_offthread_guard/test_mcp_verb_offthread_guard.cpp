@@ -183,7 +183,7 @@ TEST(McpVerbOffthreadGuard, Main) {
     // src/mcptoolregistry.cpp (part of the reading set), so its body ends at
     // the column-0 brace closing that definition.
     const std::string factory = [&mw]() -> std::string {
-        const size_t at = mw.find("RcHandler rcDelegate(RemoteControlGetter rc,");
+        const size_t at = mw.find("OffThreadHandler rcDelegate(RemoteControlGetter rc,");
         if (at == std::string::npos) return {};
         const size_t end = mw.find("\n}\n", at);
         return mw.substr(at, end == std::string::npos ? std::string::npos
@@ -452,7 +452,7 @@ TEST(McpVerbOffthreadGuard, Main) {
     // MainWindow through its OWN members, which that scrape cannot see — so
     // the moment an inline verb is registered off-thread (ANTS-4682 moved
     // six), an unmarshalled member read there is INV-6's defect with no guard
-    // on it. Derived, not listed: the subject is every RcHandler{ registration
+    // on it. Derived, not listed: the subject is every OffThreadHandler{ registration
     // in this file, so moving one more inline verb off-thread enrols it here.
     // Passing a bare `this` to an already-marshalled free function
     // (ants::resolveCallerCwdRoot) is not a member read and is not matched.
@@ -463,11 +463,11 @@ TEST(McpVerbOffthreadGuard, Main) {
         // cwd") opens a literal that never closes and the span runs off into
         // unrelated code. A segment also ends with its function, so the
         // LAST registration, which has no following one to stop at, never
-        // reaches the rcDelegate factory's own RcHandler{ — that is a factory
+        // reaches the rcDelegate factory's own OffThreadHandler{ — that is a factory
         // definition, not a registration, and carries no verb name.
         size_t seen = 0;
         for (const std::string &seg : registrationSegments(mw)) {
-            const size_t rc = seg.find("RcHandler{");
+            const size_t rc = seg.find("OffThreadHandler{");
             if (rc == std::string::npos) continue;
             ants_test::SrcMatch nm;
             if (!ants_test::srcFirst(seg, R"RX(registerToolProvider\("([^"]+)")RX", &nm))
@@ -500,17 +500,17 @@ TEST(McpVerbOffthreadGuard, Main) {
 
     // INV-13 — ANTS-2132 § 2.7. RemoteControl::routeRunsOnDispatchWorker is
     // true exactly for the dispatch() routes whose cmd* an off-thread MCP twin
-    // calls: a handler registered through the RcHandler overload, by
-    // rcDelegate or a RcHandler{ lambda, with a contract other than
+    // calls: a handler registered through the OffThreadHandler overload, by
+    // rcDelegate or a OffThreadHandler{ lambda, with a contract other than
     // TabSpecific. Both sides are derived, so a route or a registration that
     // changes on one side only fails here.
     {
-        // The rcDelegate half is INV-6's offThreadCmds. Add the RcHandler{
+        // The rcDelegate half is INV-6's offThreadCmds. Add the OffThreadHandler{
         // lambdas, segmented by registration statement as INV-11 does.
         std::set<std::string> twinCmds = offThreadCmds;
         for (const std::string &seg : registrationSegments(mw)) {
             if (seg.find("registerToolProvider(") == std::string::npos ||
-                seg.find("RcHandler{") == std::string::npos)
+                seg.find("OffThreadHandler{") == std::string::npos)
                 continue;
             ants_test::SrcMatch contract;
             if (!ants_test::srcFirst(seg, R"RX(CallerCwdContract::(\w+))RX", &contract) ||
@@ -564,26 +564,26 @@ TEST(McpVerbOffthreadGuard, Main) {
 
 // INV-11 (ANTS-5633) — a registration's segment ends with the function it is
 // in. Why this exists: the last registration of a function ran on into
-// whatever followed, so the scan read the next definition's RcHandler{ as that
+// whatever followed, so the scan read the next definition's OffThreadHandler{ as that
 // verb's handler.
 TEST(McpVerbOffthreadGuard, Inv11LastRegistrationStopsAtItsFunctionEnd) {
     const std::string text =
         "void Host::registerVerbs() {\n"
         "    m_claudeIntegration->registerToolProvider(\"first\",\n"
-        "        RcHandler{[this](const QJsonObject &) { return m_one; }});\n"
+        "        OffThreadHandler{[this](const QJsonObject &) { return m_one; }});\n"
         "    m_claudeIntegration->registerToolProvider(\"last\",\n"
         "        delegateFor(&Rc::cmdLast));\n"
         "}\n"
         "\n"
-        "RcHandler makeDelegate(Getter rc) {\n"
-        "    return RcHandler{[rc] { return m_notAVerbsRead; }};\n"
+        "OffThreadHandler makeDelegate(Getter rc) {\n"
+        "    return OffThreadHandler{[rc] { return m_notAVerbsRead; }};\n"
         "}\n";
     const std::vector<std::string> segs = registrationSegments(text);
     ASSERT_EQ(segs.size(), 2u);
     EXPECT_NE(segs[0].find("m_one"), std::string::npos) << segs[0];
     EXPECT_NE(segs[1].find("cmdLast"), std::string::npos) << segs[1];
-    EXPECT_EQ(segs[1].find("RcHandler{"), std::string::npos)
+    EXPECT_EQ(segs[1].find("OffThreadHandler{"), std::string::npos)
         << "the segment of \"last\" must end at registerVerbs()'s closing "
-           "brace; it holds the next definition's RcHandler{:\n" << segs[1];
+           "brace; it holds the next definition's OffThreadHandler{:\n" << segs[1];
     EXPECT_EQ(segs[1].find("m_notAVerbsRead"), std::string::npos) << segs[1];
 }

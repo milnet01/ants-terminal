@@ -129,8 +129,8 @@ place when it saves a Claude session real tokens or round-trips
 
 2a. **Know which thread your verb runs on (ANTS-2132).** Registration
    decides it, from two facts step 1 already carries. A handler passed as an
-   `RcHandler` — built by the `rcDelegate` factory, or written by hand as
-   `RcHandler{…}` (ANTS-4682) — whose contract is **not** `TabSpecific` runs
+   `OffThreadHandler` — built by the `rcDelegate` factory, or written by hand as
+   `OffThreadHandler{…}` (ANTS-4682) — whose contract is **not** `TabSpecific` runs
    on the shared MCP dispatch worker. A bare `ToolHandler` lambda, and every
    `TabSpecific` verb, runs on the GUI thread. So a plain `cmd*()` forward is
    off-thread by default, and that is the common case.

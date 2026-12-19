@@ -289,10 +289,10 @@ void runAuditRun(ClaudeIntegration *ci, const QJsonObject &args,
 
 }  // namespace
 
-RcHandler rcDelegate(RemoteControlGetter rc,
+OffThreadHandler rcDelegate(RemoteControlGetter rc,
                      QJsonDocument (RemoteControl::*fn)(const QJsonObject &),
                      DispatchLane lane) {
-    return RcHandler{[rc = std::move(rc), fn](const QJsonObject &args) -> QString {
+    return OffThreadHandler{[rc = std::move(rc), fn](const QJsonObject &args) -> QString {
         RemoteControl *r = rc ? rc() : nullptr;
         if (!r) return QString::fromUtf8(kRcUnavailable);
         return QString::fromUtf8((r->*fn)(args).toJson(QJsonDocument::Compact));
@@ -513,7 +513,7 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
     // engine entries directly (NOT MCP re-entry — INV-3).
     sink.registerToolProvider("test_audit_partition",
         ClaudeIntegration::CallerCwdContract::Required,
-        ClaudeIntegration::RcHandler{[](const QJsonObject &args) -> QString {
+        ClaudeIntegration::OffThreadHandler{[](const QJsonObject &args) -> QString {
             TestAuditEngine::PartitionRequest req;
             req.callerCwd   = args.value(QStringLiteral("caller_cwd")).toString();
             req.scope       = args.value(QStringLiteral("scope")).toString();
@@ -627,7 +627,7 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
         }});
     sink.registerToolProvider("test_audit_brief",
         ClaudeIntegration::CallerCwdContract::Required,
-        ClaudeIntegration::RcHandler{[](const QJsonObject &args) -> QString {
+        ClaudeIntegration::OffThreadHandler{[](const QJsonObject &args) -> QString {
             TestAuditEngine::BriefRequest req;
             req.callerCwd       = args.value(QStringLiteral("caller_cwd")).toString();
             req.chunkId         = args.value(QStringLiteral("chunk_id")).toString();
@@ -752,7 +752,7 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
     // otherwise — clean drop-out, no dead refusal path). See docs/specs/ANTS-2093-sandboxed-server-side-query-verb.md.
     sink.registerToolProvider("project_query",
         ClaudeIntegration::CallerCwdContract::Required,
-        ClaudeIntegration::RcHandler{[=](const QJsonObject &args) -> QString {
+        ClaudeIntegration::OffThreadHandler{[=](const QJsonObject &args) -> QString {
             // ANTS-4682 — the three Config reads are GUI-thread-owned; the
             // snippet run they parameterise is not, and it walks the project
             // tree. Marshal the reads, run the verb on the worker: that is
@@ -1037,7 +1037,7 @@ void registerProjectScopedVerbs(ToolSink &sink, RemoteControlGetter rc,
     // without it?" question). See docs/specs/ANTS-1400-caller-cwd-info-mcp-diagnostic.md.
     sink.registerToolProvider("caller_cwd_info",
         ClaudeIntegration::CallerCwdContract::Optional,
-        ClaudeIntegration::RcHandler{[=](const QJsonObject &args) -> QString {
+        ClaudeIntegration::OffThreadHandler{[=](const QJsonObject &args) -> QString {
             const QString callerCwd =
                 args.value(QStringLiteral("caller_cwd")).toString();
             const ants::ResolvedRoot rr =

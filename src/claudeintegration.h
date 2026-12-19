@@ -348,16 +348,16 @@ public:
     using ToolHandler = mcp::ToolHandler;
     using CallerCwdContract = mcp::CallerCwdContract;
     using DispatchLane = mcp::DispatchLane;
-    using RcHandler = mcp::RcHandler;
+    using OffThreadHandler = mcp::OffThreadHandler;
     using DeferredToolHandler = mcp::DeferredToolHandler;
     void registerToolProvider(const QString &name,
                               CallerCwdContract contract,
                               ToolHandler handler) override;
     // ANTS-2132 — the rc-factory overload: the handler may run off the GUI
-    // thread (see RcHandler in mcptoolsink.h).
+    // thread (see OffThreadHandler in mcptoolsink.h).
     void registerToolProvider(const QString &name,
                               CallerCwdContract contract,
-                              RcHandler handler) override;
+                              OffThreadHandler handler) override;
     // ANTS-2132 § 2.8 — a verb that replies later. Not counted against the
     // dispatch queue cap.
     void registerToolProvider(const QString &name,

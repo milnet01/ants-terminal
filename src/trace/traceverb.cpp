@@ -12,7 +12,7 @@ namespace mcp {
 void registerMcpdOnlyVerbs(ToolSink &sink, const RegistryHost &host, trace::Env env) {
     // § 2.1 — a cold parse holds its thread for seconds, so the Bulk lane:
     // the shared worker's other verbs do not queue behind it.
-    RcHandler handler;
+    OffThreadHandler handler;
     handler.lane = DispatchLane::Bulk;
     handler.fn = [roots = host.roots, env = std::move(env)](const QJsonObject &args) -> QString {
         // An empty caller_cwd is the dispatcher's refusal (Required).
