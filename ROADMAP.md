@@ -109818,7 +109818,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7417] **Give each repeated roadmap rule one owner.**
+- ✅ [ANTS-7417] **Give each repeated roadmap rule one owner.**
   Review type: Debt.
   Area: roadmap parse/render/write (src/passheadingwrite.cpp,
   src/roadmaplinks.cpp, src/roadmaprender.cpp, src/roadmapwrite.cpp,
@@ -109853,6 +109853,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
     — fix: one head-window helper
   How to prove: Source-scrape tests that each rule appears once; existing
   parse, render, write and link tests stay green.
+  Resolved (2026-12-19): all seven findings folded, one commit each:
+  F149 7376fe643, F154 96301b1e5, F161 08160fafc, F164 6a34d3917, F165
+  18148cca5, F166 a1d2cf8ed, F171 eb085414a. Locked by
+  tests/features/roadmap_shared_rules (INV-1 to INV-7).
   **Layman:** The roadmap code spells out the same rules in several files, and past fixes had to patch each copy. One shared definition per rule means a fix lands everywhere.
   Kind: refactor.
   Source: full-review-2026-12-03.
