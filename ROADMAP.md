@@ -108991,7 +108991,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7935] **Carry a run of decoded non-ASCII characters as one Print action, as printable-ASCII runs already are.**
+- ✅ [ANTS-7935] **Carry a run of decoded non-ASCII characters as one Print action, as printable-ASCII runs already are.**
   Review type: Codebase.
   Area: vtparser/vtstream, terminalgrid, terminalwidget; problem type:
   performance.
@@ -109012,6 +109012,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: the same differential harness (batches identical once runs
   are expanded per codepoint), action count and bytes before and after,
   and vt_throughput's utf8_cjk corpus.
+  Shipped 2026-12-21 as 33464a09b: scanUtf8PrintRun, VtAction::printRun restated as UTF-8, TerminalGrid::handlePrintRun, forEachPrintCodepoint.
+  bench_vt_throughput utf8_cjk actions 1,572,864 -> 524,288; grid output unchanged (VtparserPrintRunCoalesce.Inv8).
   **Layman:** Text in other alphabets still makes the terminal build one large record per character; grouping them would use far less memory on busy non-English output.
   Kind: perf.
   Source: full-review-2026-12-03.
