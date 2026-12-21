@@ -36,7 +36,9 @@ cc-job clean <name> [--force]
                             printed lines, has shown the log, unless --force
 cc-job clean --mine [--force]
                             the same for every finished job this Claude Code
-                            session started; names the jobs it kept
+                            session started; names the jobs it kept. Subagents
+                            share their session, so a lane of a multi-agent run
+                            cleans its own jobs by name instead
 cc-job prune [--older-than <days>]
                             delete finished jobs older than the limit (default 30
                             days) whose session has ended, read or not; start runs

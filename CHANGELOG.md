@@ -23,6 +23,8 @@ for security-relevant changes.
 
 ### Changed
 
+- **cc-job's help says that subagents share their session's `clean --mine`, so a lane of a multi-agent run cleans its own jobs by name.**
+
 - **`roadmap_log op:"create_section"` accepts `####` lines in `intro_body`, as `set_intro` does, and `op:"convert"` marks every shortened list with both `<list>_truncated` and `<list>_shown`.** (ANTS-7429)
 
 - **`roadmap_log` on a pass-headings roadmap suggests the nearest section names when a section slug is unknown, as other roadmaps already do.** (ANTS-7428)
