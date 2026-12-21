@@ -31,6 +31,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
@@ -354,6 +355,33 @@ TEST(UiStatePersistence, Inv7_storeIfChangedShortCircuit) {
            "ANTS-1150-INV-7: same-value re-set leaves rawData() "
            "byte-identical (storeIfChanged short-circuit)");
     EXPECT_EQ(0, expect_failures()) << "Inv7_storeIfChangedShortCircuit failed";
+}
+
+// ANTS-7465 — one rule for every JSON string-list setting: an empty entry in
+// the stored array is dropped by the getter (a hand-edited config.json still
+// loads).
+TEST(UiStatePersistence, StringListGettersDropEmptyEntries) {
+    expect_reset();
+    Sandbox sb;
+    if (!sb.valid()) { expect(false, "ANTS-7465 setup"); return; }
+
+    const QJsonArray withEmpty{QStringLiteral("a"), QString(), QStringLiteral("b")};
+    const QStringList expected{QStringLiteral("a"), QStringLiteral("b")};
+    Config c;
+    QJsonObject raw = c.rawData();
+    raw["roadmap_expanded_items"] = withEmpty;
+    raw["enabled_plugins"] = withEmpty;
+    raw["claude_project_dirs"] = withEmpty;
+    QJsonObject grants;
+    grants["p"] = withEmpty;
+    raw["plugin_grants"] = grants;
+    c.setRawData(raw);
+
+    expect(c.roadmapExpandedItems() == expected, "ANTS-7465: roadmapExpandedItems drops empties");
+    expect(c.enabledPlugins() == expected, "ANTS-7465: enabledPlugins drops empties");
+    expect(c.claudeProjectDirs() == expected, "ANTS-7465: claudeProjectDirs drops empties");
+    expect(c.pluginGrants(QStringLiteral("p")) == expected, "ANTS-7465: pluginGrants drops empties");
+    EXPECT_EQ(0, expect_failures()) << "StringListGettersDropEmptyEntries failed";
 }
 
 // INV-8 — first-launch defaults. Fresh Config, no config.json,

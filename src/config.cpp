@@ -279,10 +279,13 @@ void Config::mergeFileChanges(const QString &path) {
 
 // Idempotent helper. Compare-then-assign on m_data; returns true only when
 // the stored value differed from the new value (in which case caller does
-// the save()). Used by every setter below. Loop-prevention rationale lives
-// at MainWindow::onConfigFileChanged — short-circuiting a no-op save() at
-// the setter is the primary defense against the inotify-fileChanged-loop
-// class of bug.
+// the save()). Used by the setters below that go through it. Loop-prevention
+// rationale lives at MainWindow::onConfigFileChanged — short-circuiting a
+// no-op save() at the setter is the primary defense against the
+// inotify-fileChanged-loop class of bug. The setters that edit one entry of a
+// nested object (setKeybinding, setPluginGrants, setPluginSetting,
+// trustAuditRulePack, untrustAuditRulePack) assign m_data directly and carry
+// their own equal-value early return; setRawData compares the whole object.
 bool Config::storeIfChanged(const QString &key, const QJsonValue &value) {
     if (m_data.value(key) == value) return false;
     m_data[key] = value;
@@ -649,9 +652,11 @@ void Config::setClaudeAutoModelChipPulseEnabled(bool enabled) {
     save();
 }
 
-// ANTS-3572 — tokens-saved aggregate. The three data setters are STORE-ONLY
+// ANTS-3572 — tokens-saved aggregate. The four data setters (monthly,
+// lifetime, since, and ANTS-3579's by-project store) are STORE-ONLY
 // (storeIfChanged writes m_data but does not persist); MainWindow's fold calls
-// one save() after mutating all three (INV-7). The chip flag saves on set.
+// one save() after mutating them all (INV-7; the by-project store is INV-6 of
+// ANTS-3579's own spec). The chip flag saves on set.
 QJsonObject Config::claudeTokensSavedMonthly() const {
     return m_data.value("claude.tokens_saved_monthly").toObject();
 }
@@ -917,9 +922,10 @@ void Config::setClaudeMcpOrientationNudgeShown(bool shown) {
 // reads them into QSet<QString> at open and writes them sorted
 // at close, same pattern as roadmap_kind_filters.
 
-static QStringList readStringList(const QJsonObject &data,
-                                  const char *key) {
-    const QJsonArray arr = data.value(QLatin1String(key)).toArray();
+// The one reader for a JSON array of strings. Empty strings and non-string
+// entries are dropped: no list stored here (expanded ids, plugin names,
+// grants, project dirs) has a meaningful empty entry.
+static QStringList readStringList(const QJsonArray &arr) {
     QStringList out;
     out.reserve(arr.size());
     for (const QJsonValue &v : arr) {
@@ -930,7 +936,7 @@ static QStringList readStringList(const QJsonObject &data,
 }
 
 QStringList Config::roadmapExpandedItems() const {
-    return readStringList(m_data, "roadmap_expanded_items");
+    return readStringList(m_data.value("roadmap_expanded_items").toArray());
 }
 
 void Config::setRoadmapExpandedItems(const QStringList &ids) {
@@ -944,7 +950,7 @@ void Config::setRoadmapExpandedItems(const QStringList &ids) {
 }
 
 QStringList Config::roadmapExpandedSections() const {
-    return readStringList(m_data, "roadmap_expanded_sections");
+    return readStringList(m_data.value("roadmap_expanded_sections").toArray());
 }
 
 void Config::setRoadmapExpandedSections(const QStringList &slugs) {
@@ -1318,11 +1324,7 @@ void Config::setPluginDir(const QString &dir) {
 }
 
 QStringList Config::enabledPlugins() const {
-    QStringList result;
-    QJsonArray arr = m_data.value("enabled_plugins").toArray();
-    for (const QJsonValue &v : std::as_const(arr))
-        result.append(v.toString());
-    return result;
+    return readStringList(m_data.value("enabled_plugins").toArray());
 }
 
 void Config::setEnabledPlugins(const QStringList &plugins) {
@@ -1339,11 +1341,8 @@ void Config::setEnabledPlugins(const QStringList &plugins) {
 //   "plugin_settings": { "<pluginName>": { "key": "value", ... }, ... }
 
 QStringList Config::pluginGrants(const QString &pluginName) const {
-    QStringList out;
-    QJsonObject grants = m_data.value("plugin_grants").toObject();
-    QJsonArray arr = grants.value(pluginName).toArray();
-    for (const QJsonValue &v : std::as_const(arr)) out.append(v.toString());
-    return out;
+    const QJsonObject grants = m_data.value("plugin_grants").toObject();
+    return readStringList(grants.value(pluginName).toArray());
 }
 
 void Config::setPluginGrants(const QString &pluginName, const QStringList &grants) {
@@ -1395,11 +1394,7 @@ QString Config::setPluginSetting(const QString &pluginName, const QString &key, 
 
 // Claude Code project directories
 QStringList Config::claudeProjectDirs() const {
-    QStringList result;
-    QJsonArray arr = m_data.value("claude_project_dirs").toArray();
-    for (const QJsonValue &v : std::as_const(arr))
-        result.append(v.toString());
-    return result;
+    return readStringList(m_data.value("claude_project_dirs").toArray());
 }
 
 void Config::setClaudeProjectDirs(const QStringList &dirs) {
