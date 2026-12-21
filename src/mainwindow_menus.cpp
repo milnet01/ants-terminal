@@ -37,6 +37,7 @@
 #include <QJsonValue>
 #include <QFileDialog>
 #include <algorithm>
+#include <cmath>
 #ifdef ANTS_LUA_PLUGINS
 #include "pluginmanager.h"
 #include "luaengine.h"
@@ -246,7 +247,7 @@ void MainWindow::setupViewMenu() {
     QMenu *opacityMenu = viewMenu->addMenu("&Opacity");
     m_opacityGroup = new QActionGroup(this);
     m_opacityGroup->setExclusive(true);
-    int currentOpacityPct = static_cast<int>(m_config.opacity() * 100 + 0.5);
+    int currentOpacityPct = static_cast<int>(std::lround(m_config.opacity() * 100));
     for (int pct : {100, 95, 90, 85, 80, 70}) {
         QAction *a = opacityMenu->addAction(QString("%1%").arg(pct));
         a->setCheckable(true);

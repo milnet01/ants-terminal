@@ -15,7 +15,7 @@ QString fpOf(const QJsonValue &v) {
 // ANTS-6622 — some tools (ruff) report an absolute path; `changedFiles`
 // is project-relative, as git prints it.
 QString fileOf(const QJsonValue &v, const QString &projectRoot) {
-    const QString f = v.toObject().value(QStringLiteral("file")).toString();
+    QString f = v.toObject().value(QStringLiteral("file")).toString();
     if (!projectRoot.isEmpty() && f.startsWith(projectRoot + QLatin1Char('/')))
         return f.mid(projectRoot.size() + 1);
     return f;

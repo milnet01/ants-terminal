@@ -200,7 +200,7 @@ QList<LedgerEntry> loadEntries(const QString &projectPath) {
                  static_cast<long long>(f.size()));
     }
     bool readOk = true;
-    const QList<LedgerEntry> out = parseEntries(f, &readOk);
+    QList<LedgerEntry> out = parseEntries(f, &readOk);
     if (!readOk) {
         qWarning("falseposLedger: read(%s) failed", qUtf8Printable(path));
         return {};
