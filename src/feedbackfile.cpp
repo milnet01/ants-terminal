@@ -516,9 +516,7 @@ QString renderFindingBlock(const QString &date, const QString &sessionLabel,
     // its first line too: no label precedes it, so a fence or heading there
     // would sit at column 0.
     if (!sessionLabel.isEmpty())
-        out += QStringLiteral(" — ") + QString(sessionLabel)
-                   .replace(QStringLiteral("\r\n"), QStringLiteral(" "))
-                   .replace(QLatin1Char('\n'), QLatin1Char(' '));
+        out += QStringLiteral(" — ") + MarkdownScan::flattenNewlines(sessionLabel);
     out += QStringLiteral("\n");
 
     if (!note.isEmpty())
@@ -527,9 +525,7 @@ QString renderFindingBlock(const QString &date, const QString &sessionLabel,
     for (const Finding &f : findings) {
         // ANTS-3695 — a heading is one line by definition; a newline in the
         // title would put the rest of it outside the block it names.
-        QString title = f.title;
-        title.replace(QStringLiteral("\r\n"), QStringLiteral(" "));
-        title.replace(QLatin1Char('\n'), QLatin1Char(' '));
+        const QString title = MarkdownScan::flattenNewlines(f.title);
         out += QStringLiteral("\n### ") + title + QStringLiteral("\n\n");
         if (!f.what.isEmpty())
             out += QStringLiteral("- **What:** ") + indentContinuation(f.what) +

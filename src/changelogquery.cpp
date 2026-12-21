@@ -17,26 +17,6 @@ namespace ChangelogQuery {
 
 namespace {
 
-// Whether `line` opens a code fence ( ``` / ~~~ ), and if so its marker
-// char and run length. The opener test is MarkdownScan's (ANTS-4404);
-// a closer is judged by MarkdownScan::fenceCloses (ANTS-4987).
-struct FenceInfo {
-    bool  isFence = false;
-    QChar ch;
-    int   len = 0;
-};
-
-FenceInfo fenceInfoOf(const QString &line) {
-    FenceInfo fi;
-    int run = 0;
-    const QChar c = MarkdownScan::fenceOpenerChar(line, 3, &run);
-    if (c.isNull()) return fi;
-    fi.isFence = true;
-    fi.ch = c;
-    fi.len = run;
-    return fi;
-}
-
 // De-indent a continuation line: strip up to two leading spaces or one tab.
 QString deindent(const QString &l) {
     if (l.startsWith(QLatin1String("  "))) return l.mid(2);
@@ -201,10 +181,6 @@ ParseResult parse(const QString &markdown, const QString &idPrefix) {
     ParseResult result;
     QVector<QHash<QString, int>> counts;  // per-version category counts
 
-    bool inFence = false;
-    QChar fenceChar;
-    int fenceLen = 0;
-
     bool haveVersion = false;
     QString curVersion, curDate;
     bool curUnreleased = false;
@@ -244,29 +220,14 @@ ParseResult parse(const QString &markdown, const QString &idPrefix) {
     };
 
     const QStringList lines = markdown.split(QLatin1Char('\n'));
-    for (const QString &line : lines) {
-        // --- fenced code state ---
-        const FenceInfo fi = fenceInfoOf(line);
-        if (fi.isFence) {
-            if (!inFence) {
-                inFence = true;
-                fenceChar = fi.ch;
-                fenceLen = fi.len;
-            } else if (MarkdownScan::fenceCloses(line, fenceChar, fenceLen)) {
-                inFence = false;
-            }
+    // A column-0 `## [` is a hard block boundary: it closes any still-open
+    // (unterminated) fence and starts a new version.
+    const QVector<bool> fenced = MarkdownScan::changelogFenceLines(lines, 0, int(lines.size()));
+    for (int lineNo = 0; lineNo < lines.size(); ++lineNo) {
+        const QString &line = lines.at(lineNo);
+        if (fenced.at(lineNo)) {
             if (building) curBody.append(deindent(line));
             continue;
-        }
-        if (inFence) {
-            // A column-0 `## [` is a hard block boundary: it closes any
-            // still-open (unterminated) fence and starts a new version.
-            if (line.startsWith(QLatin1String("## ["))) {
-                inFence = false;
-            } else {
-                if (building) curBody.append(deindent(line));
-                continue;
-            }
         }
 
         // --- version heading ---

@@ -68,6 +68,17 @@ QChar fenceOpenerChar(const QString &line, int maxIndent = 3,
 bool fenceCloses(const QString &line, QChar openChar, int openRun,
                  int maxIndent = 3);
 
+// The changelog's "inside a code fence" rule, shared by its reader and writer:
+// marks each line in [from, to) of `lines` that sits inside a top-level fence,
+// fence markers included. A column-0 `## [` ends a fence left open (and is
+// itself unmarked), so one unterminated fence masks only its own section.
+// State starts closed at `from`. Indexed like `lines`.
+QVector<bool> changelogFenceLines(const QStringList &lines, int from, int to);
+
+// A value flattened onto one line: each CRLF and each LF becomes one space.
+// A lone CR and surrounding space are left alone.
+QString flattenNewlines(const QString &value);
+
 // Per-line "inside a fenced code block" mask, one bool per input line. The
 // opener and closer lines are themselves masked true (they are fence syntax,
 // not prose). An unterminated fence masks true to end-of-input — the same

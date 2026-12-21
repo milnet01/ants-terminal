@@ -79,6 +79,40 @@ bool fenceCloses(const QString &line, QChar openChar, int openRun,
     return line.mid(leadingSpaces(line) + run).trimmed().isEmpty();
 }
 
+QVector<bool> changelogFenceLines(const QStringList &lines, int from, int to) {
+    QVector<bool> fenced(lines.size(), false);
+    bool inFence = false;
+    QChar fenceChar;
+    int fenceRun = 0;
+    for (int i = from; i < to && i < lines.size(); ++i) {
+        const QString &line = lines.at(i);
+        int run = 0;
+        const QChar c = fenceOpenerChar(line, 3, &run);
+        if (!c.isNull()) {
+            if (!inFence) {
+                inFence = true;
+                fenceChar = c;
+                fenceRun = run;
+            } else if (fenceCloses(line, fenceChar, fenceRun)) {
+                inFence = false;
+            }
+            fenced[i] = true;
+            continue;
+        }
+        if (inFence && line.startsWith(QStringLiteral("## [")))
+            inFence = false;
+        fenced[i] = inFence;
+    }
+    return fenced;
+}
+
+QString flattenNewlines(const QString &value) {
+    QString v = value;
+    v.replace(QStringLiteral("\r\n"), QStringLiteral(" "));
+    v.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    return v;
+}
+
 QVector<bool> fenceMask(const QStringList &lines) {
     return fenceMask(lines, nullptr);
 }

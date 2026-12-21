@@ -1964,3 +1964,26 @@ TEST(changelog_log_writer, Ants7436OpeningsAreOneHelperEach) {
         EXPECT_EQ(body.find("clFindChangelog("), std::string::npos) << fn;
     }
 }
+
+// ANTS-7447 (F520, F522) — one fence classifier and one newline flattener:
+// the reader, the writer and the feedback renderer call MarkdownScan's.
+TEST(changelog_log_writer, Ants7447OneFenceClassifierAndOneFlattener) {
+    const QString dir = QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()
+                      + QStringLiteral("/../../../src/");
+    const std::string scan = ants_test::stripComments(
+        ants_test::slurpFile((dir + QStringLiteral("markdownscan.cpp")).toStdString()));
+    const std::string log = ants_test::stripComments(
+        ants_test::slurpFile((dir + QStringLiteral("changeloglog.cpp")).toStdString()));
+    const std::string query = ants_test::stripComments(
+        ants_test::slurpFile((dir + QStringLiteral("changelogquery.cpp")).toStdString()));
+    const std::string feedback = ants_test::stripComments(
+        ants_test::slurpFile((dir + QStringLiteral("feedbackfile.cpp")).toStdString()));
+    EXPECT_EQ(ants_test::countOccurrences(scan, "QVector<bool> changelogFenceLines("), 1u);
+    EXPECT_EQ(ants_test::countOccurrences(scan, "QString flattenNewlines("), 1u);
+    EXPECT_EQ(ants_test::countOccurrences(log, "fenceOpenerChar("), 0u);
+    EXPECT_EQ(ants_test::countOccurrences(query, "fenceOpenerChar("), 0u);
+    EXPECT_NE(query.find("MarkdownScan::changelogFenceLines("), std::string::npos);
+    EXPECT_EQ(ants_test::countOccurrences(feedback, "QStringLiteral(\"\\r\\n\"), QStringLiteral(\" \")"), 0u);
+    EXPECT_NE(feedback.find("MarkdownScan::flattenNewlines("), std::string::npos);
+    EXPECT_EQ(ants_test::countOccurrences(log, "QStringLiteral(\"\\r\\n\"), QStringLiteral(\" \")"), 0u);
+}

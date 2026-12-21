@@ -143,30 +143,7 @@ bool isH3Heading(const QString &line) {
 // Fence state starts closed at `from`, which is always just below a `## `
 // heading. Indexed like `lines`.
 QVector<bool> fencedLines(const QStringList &lines, int from, int to) {
-    QVector<bool> fenced(lines.size(), false);
-    bool inFence = false;
-    QChar fenceChar;
-    int fenceRun = 0;
-    for (int i = from; i < to && i < lines.size(); ++i) {
-        const QString &line = lines.at(i);
-        int run = 0;
-        const QChar c = MarkdownScan::fenceOpenerChar(line, 3, &run);
-        if (!c.isNull()) {
-            if (!inFence) {
-                inFence = true;
-                fenceChar = c;
-                fenceRun = run;
-            } else if (MarkdownScan::fenceCloses(line, fenceChar, fenceRun)) {
-                inFence = false;
-            }
-            fenced[i] = true;
-            continue;
-        }
-        if (inFence && line.startsWith(QStringLiteral("## [")))
-            inFence = false;
-        fenced[i] = inFence;
-    }
-    return fenced;
+    return MarkdownScan::changelogFenceLines(lines, from, to);
 }
 
 // ANTS-2125 — scan the Unreleased section [sectionStart, sectionEnd) for
@@ -396,9 +373,7 @@ QString preRenderedSummaryReason(const QString &summary, const QString &id) {
 // `## [` became a heading of its own. renderFindingBlock folds feedback
 // titles similarly, but leaves a lone \r and does not trim.
 static QString oneLine(const QString &value) {
-    QString v = value;
-    v.replace(QStringLiteral("\r\n"), QStringLiteral(" "));
-    v.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    QString v = MarkdownScan::flattenNewlines(value);
     v.replace(QLatin1Char('\r'), QLatin1Char(' '));
     return v.trimmed();
 }
