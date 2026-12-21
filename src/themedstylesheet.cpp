@@ -77,11 +77,13 @@ QString buildAppStylesheet(const Theme &theme) {
     //
     // Placeholders, filled by the .arg() call at the end in this order:
     //   %1 bgPrimary    %2 bgSecondary    %3 textPrimary    %4 border
-    //   %5 accent       %6 textSecondary  %7 menuBarHighlightText(theme)
-    //   %8 menuBarRules(theme)
-    return QString(
-        "QMainWindow { background-color: %1; }"
-        "%8"
+    //   %5 accent       %6 textSecondary
+    // menuBarRules() is joined on, not passed to .arg(): .arg() numbers the
+    // placeholders it finds in order, so a gap would hand one the wrong value.
+    return QStringLiteral("QMainWindow { background-color: %1; }")
+               .arg(theme.bgPrimary.name())
+        + menuBarRules(theme)
+        + QString(
         "QMenu { background-color: %2; color: %3; border: 1px solid %4; padding: 4px; }"
         // The item's :selected background is a rectangle filling the
         // full item rect (no border-radius). Prior to 0.7.4 the base
@@ -252,9 +254,7 @@ QString buildAppStylesheet(const Theme &theme) {
           theme.textPrimary.name(),                            // %3
           theme.border.name(),                                 // %4
           theme.accent.name(),                                 // %5
-          theme.textSecondary.name(),                          // %6
-          menuBarHighlightText(theme).name(),                  // %7
-          menuBarRules(theme));                                // %8
+          theme.textSecondary.name());                         // %6
 }
 
 QString buildMenuBarStylesheet(const Theme &theme) {
