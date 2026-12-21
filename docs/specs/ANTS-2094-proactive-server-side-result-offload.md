@@ -2,6 +2,9 @@
 
 **Status:** shipped in 0.7.98 (2026-07-09) — cold-eyes loops 1–5 clean; OQ-1 resolved (default OFF for v1). Amended 2026-07-16 (ANTS-3538 — additive structured preview for array bodies, § 2.3.1 / INV-13; 6-loop cold-eyes amendment review converged to polish — INV-2/9/12 preservation affirmed sound by both reviewers). Amended 2026-07-16 (ANTS-3552 — INV-1/INV-6 test-notes updated for the extracted `mcp::shouldOffload` predicate + read_spill edge coverage; 1-loop 2-lane cold-eyes affirmed the amended sections clean, surfaced pre-existing drift elsewhere → ANTS-3554). Amended 2026-07-16 (ANTS-3554 — corrected the INV-5/7/9/11/14 + § 6 test-notes to match the tests and backfilled the offload/read_spill coverage they claimed: fault-injection fail-open, row-mode `too_large`, empty-array / root-array `not_array`, and the refusal-`hint` source-scrape; cold-eyes below). Amended 2026-08-26 (ANTS-4692 — § 2.3.2 / INV-15: the body's own top-level fields survive an offload, with an `isProtectedCompactKey` floor and a `preserved_omitted` signal so a dropped field is never mistaken for one never requested).
 **Kind:** enhancement.
+**Layman:** When a tool's answer is huge, save it to a file and hand back
+a short preview plus a ticket number — Claude reads the rest only if it
+actually needs it.
 **Source:** ROADMAP.md ANTS-2094 (in-session-2026-06-11, observation-masking /
 context-offload research).
 **Pairs with:** ANTS-2091 (`compact`), ANTS-2081/2086 (`appendReadHints`) —
@@ -14,7 +17,7 @@ a `get_scrollback` dump, a wide `workspace_search`, a `codebase_index`
 map, a long `read_log` tail. Today the full body always crosses the wire
 and lands in the model's context, even when the agent needed only the
 head or a summary line. The dispatch site already measures the cost —
-`claudeintegration.cpp:8884-8886` computes `outBytes`/`rawBytes` for every
+`ClaudeIntegration::transformReply` computes `outBytes`/`rawBytes` for every
 call — but does nothing to cap a large body proactively.
 
 The Claude Code client has an emergency spill for results over ~25 K, but
@@ -30,20 +33,17 @@ Consequences:
 2. The agent has no cheap "peek, then fetch the rest only if needed"
    path for a big body — it is all-or-nothing per call.
 
-**Layman:** When a tool's answer is huge, save it to a file and hand back
-a short preview plus a ticket number — Claude reads the rest only if it
-actually needs it.
 
 ## 2. Surface
 
 ### 2.1 Trigger — opt-in, at the dispatch choke point
 
-A single insertion point in the `tools/call` dispatch in
-`src/claudeintegration.cpp`, **after** the existing `fields=` / `compact`
-/ `appendReadHints` transforms (`appendReadHints` ends at line 8854) and
-**immediately before** the wrap block (the `if (toolHandled)` at line
-8856; the `wrapMcpData(toolName, responseText)` call itself is line
-8872) — so offload measures the *final*, already-trimmed body.
+A single insertion point in the `tools/call` dispatch,
+`ClaudeIntegration::transformReply` in `src/claudeintegration.cpp`,
+**after** the existing `fields=` / `compact` / `appendReadHints`
+transforms and **before** the wrap block (the `if (toolHandled)` that
+calls `wrapMcpData(toolName, responseText)`) — so offload measures the
+*final*, already-trimmed body.
 Pseudocode:
 
 ```cpp
@@ -410,7 +410,7 @@ resolves its path through `PathValidation::validatePath`
 (`src/pathvalidation.h:50`) with `allowOutsideRoot=false` and exposes no
 opt-out arg — it serves **only** files under the project root. (The
 `allow_outside_project` arg belongs to a different tool, the test-audit
-synthesis verb, `src/mainwindow.cpp:4719`; it is not a `read_region`
+synthesis verb, `src/testauditengine.cpp`; it is not a `read_region`
 knob.) The spill file lives under `~/.cache`, outside every project root
 — so `read_region` cannot serve it without weakening its path boundary.
 This spec resolves that by adding a dedicated, spill-scoped verb instead
@@ -418,10 +418,10 @@ of widening `read_region`.
 
 New verb **`read_spill`** (handler `RemoteControl::cmdReadSpill` in
 `src/remotecontrol.cpp`, declared in `src/remotecontrol.h`, dispatched
-via `rcDelegate(&RemoteControl::cmdReadSpill)` in `src/mainwindow.cpp`,
+via `rcDelegate(rc, &RemoteControl::cmdReadSpill)` in `registerRcForwards()` (`src/mcptoolregistry.cpp`),
 schema + caller_cwd contract in `src/claudeintegration.cpp` — the same
 wiring path as `cmdReadRegion`, `src/remotecontrol_workspace.cpp` /
-`src/mainwindow.cpp:4886-4888` (registration through dispatch)):
+`src/mcptoolregistry.cpp` (registration through dispatch)):
 
 - Args: `handle` (required, must match `^[0-9a-f]{64}$` — a bare
   lowercase sha256, no path separators, no traversal), optional `offset`
@@ -768,9 +768,9 @@ provides.
   yields one file and a stable handle (idempotent write); a differing
   body yields a different handle. No relocation shadow (mcp-caches.md).
   *Test:* spill same body twice → one file, equal handles.
-- **INV-9** — Byte-accounting honesty: the offload (inserted at the
-  8854–8856 gap) runs before `outBytes = wrapped.toUtf8().size()`
-  (`claudeintegration.cpp:8884`), so the `out_bytes` / `resp_bytes`
+- **INV-9** — Byte-accounting honesty: the offload runs before
+  `outBytes = wrapped.toUtf8().size()` in
+  `ClaudeIntegration::transformReply`, so the `out_bytes` / `resp_bytes`
   `recordDispatch` records (and `mcp_trace` / `token_usage` surface) is
   the small *offloaded* envelope's wire size, not the pre-offload body.
   (The recorded raw-bytes arg is `buf.size()` — the inbound *request*
@@ -1109,6 +1109,15 @@ the implementation (offload absent → no `offloaded:true` envelope;
   spill-write failure returns the body unchanged) and the conformance suite
   proving the `read_spill` round-trip (INV-5/6/10). Live field-proof of the
   round-trip through a running instance happens at the next relaunch.
+
+## Reload
+
+`ants-mcpd` reads the three `claude.mcp_offload_*` keys once at start
+(`mcp::setOffloadConfig` in `src/mcpdmain.cpp`), so a config change, or
+a rebuilt `ants-mcpd`, reaches a client on its next reconnect. A
+per-call `offload` argument needs nothing. `read_spill` holds no state
+between calls; the spill files live under `~/.cache`. No stop/start
+control: the feature holds no running state.
 
 ## Cold-eyes loop log
 

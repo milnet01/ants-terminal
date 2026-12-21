@@ -468,3 +468,7 @@ envelope, and § 2.3.2 lists it as offload-owned.
 ### impl ANTS-7372 (2026-12-16)
 
 Amended: head is a 256-byte prefix beside head_rows; the long hint and rows_preview_hint go once per tool under the hint latch (§ 2.3, § 2.3.1, INV-16, INV-17).
+
+### impl ANTS-7954 (2026-12-21)
+
+Doc-fix, not a review loop; no reviewer dispatched. Line citations past the ends of their files replaced by symbols (ClaudeIntegration::transformReply, registerRcForwards, src/testauditengine.cpp); the Layman line moved into the header; a Reload section added (ants-mcpd reads the offload keys once at start). check-doc.py reports no lineref; spec_lint clean.
