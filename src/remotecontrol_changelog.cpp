@@ -408,18 +408,40 @@ QJsonDocument clPreviewOrWrite(QJsonObject &out, const QString &clPath,
     return QJsonDocument(out);
 }
 
+// ANTS-7994 — the caller_cwd refusals both changelog verbs share. A missing
+// caller_cwd refuses `caller_cwd_required` (docs/standards/mcp-tools.md); one
+// that is not an existing directory refuses `no_changelog`. `verb` names the
+// caller in the message.
+QJsonDocument clRequireCaller(const QJsonObject &req, const QString &verb,
+                              QString *callerRaw) {
+    *callerRaw = req.value(QStringLiteral("caller_cwd")).toString();
+    if (callerRaw->isEmpty()) {
+        return clErr(QStringLiteral("caller_cwd_required"),
+            QStringLiteral("%1: caller_cwd is required").arg(verb));
+    }
+    return {};
+}
+
+QJsonDocument clCanonicalCaller(const QString &verb, const QString &callerRaw,
+                                QString *callerCanonical) {
+    *callerCanonical = QFileInfo(callerRaw).canonicalFilePath();
+    if (callerCanonical->isEmpty()) {
+        return clErr(QStringLiteral("no_changelog"),
+            QStringLiteral("%1: caller_cwd \"%2\" does not canonicalise "
+                           "to an existing directory").arg(verb, callerRaw));
+    }
+    return {};
+}
+
 // Every changelog_log op's opening: caller_cwd to a canonical root, then
 // the CHANGELOG.md to write, or the refusal to send (a null document on
 // success). An explicit `path` reaches a nested changelog (ANTS-4812).
 QJsonDocument clFindChangelog(const QJsonObject &req, const QString &callerRaw,
                               QString *callerCanonical, QString *clPath) {
-    *callerCanonical = QFileInfo(callerRaw).canonicalFilePath();
-    if (callerCanonical->isEmpty()) {
-        return clErr(QStringLiteral("no_changelog"),
-            QStringLiteral("changelog_log: caller_cwd \"%1\" does not "
-                           "canonicalise to an existing directory")
-                .arg(callerRaw));
-    }
+    if (const QJsonDocument e = clCanonicalCaller(
+            QStringLiteral("changelog_log"), callerRaw, callerCanonical);
+        !e.isNull())
+        return e;
     const auto clTarget = resolveChangelogTarget(
         req, *callerCanonical, QStringLiteral("changelog_log"));
     if (clTarget.bad) return QJsonDocument(clTarget.err);
@@ -453,16 +475,6 @@ QJsonDocument clFindChangelog(const QJsonObject &req, const QString &callerRaw,
         return clErr(QStringLiteral("no_changelog"),
             QStringLiteral("changelog_log: no CHANGELOG.md under \"%1\"")
                 .arg(*callerCanonical));
-    }
-    return {};
-}
-
-// ANTS-7436 — the first check of every changelog_log write: `caller_cwd`.
-QJsonDocument clRequireCaller(const QJsonObject &req, QString *callerRaw) {
-    *callerRaw = req.value(QStringLiteral("caller_cwd")).toString();
-    if (callerRaw->isEmpty()) {
-        return clErr(QStringLiteral("missing_field"),
-            QStringLiteral("changelog_log: caller_cwd is required"));
     }
     return {};
 }
@@ -901,15 +913,14 @@ QJsonDocument clInsertEntry(const QString &op, ClEntry entry, const QString &clP
 // the symmetric read side of changelog_log. Mirrors cmdRoadmapQuery's
 // arg/mode/refusal discipline. See docs/specs/ANTS-3533-changelog-query-read-verb-mirror.md.
 QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
-    const QString callerRaw = req.value(QStringLiteral("caller_cwd")).toString();
-    if (callerRaw.isEmpty())
-        return clErr(QStringLiteral("caller_cwd_required"),
-                     QStringLiteral("changelog_query: caller_cwd is required"));
-    const QString callerCanonical = QFileInfo(callerRaw).canonicalFilePath();
-    if (callerCanonical.isEmpty())
-        return clErr(QStringLiteral("no_changelog"),
-                     QStringLiteral("changelog_query: caller_cwd \"%1\" does not "
-                                    "canonicalise to an existing directory").arg(callerRaw));
+    const QString verb = QStringLiteral("changelog_query");
+    QString callerRaw;
+    if (const QJsonDocument e = clRequireCaller(req, verb, &callerRaw); !e.isNull())
+        return e;
+    QString callerCanonical;
+    if (const QJsonDocument e = clCanonicalCaller(verb, callerRaw, &callerCanonical);
+        !e.isNull())
+        return e;
 
     // (1) path resolution — no_changelog / format_mismatch (§ 2.3 precedence).
     // ANTS-4812 — an explicit `path` wins over discovery; the read side takes
@@ -1385,7 +1396,9 @@ QJsonDocument RemoteControl::cmdChangelogQuery(const QJsonObject &req) {
 // independent (caller_cwd + filesystem only), same as the flip path.
 QJsonDocument RemoteControl::cmdChangelogLog(const QJsonObject &req) {
     QString callerRaw;
-    if (const QJsonDocument e = clRequireCaller(req, &callerRaw); !e.isNull())
+    if (const QJsonDocument e = clRequireCaller(
+            req, QStringLiteral("changelog_log"), &callerRaw);
+        !e.isNull())
         return e;
     QString op =
         req.value(QStringLiteral("op")).toString(QStringLiteral("add"));
@@ -1660,7 +1673,9 @@ static void reportCreatedCategoryOnFirstEntry(QJsonArray &applied) {
 // the file reads in input order (ANTS-4854). m_main-independent.
 QJsonDocument RemoteControl::cmdChangelogLogAddBatch(const QJsonObject &req) {
     QString callerRaw;
-    if (const QJsonDocument e = clRequireCaller(req, &callerRaw); !e.isNull())
+    if (const QJsonDocument e = clRequireCaller(
+            req, QStringLiteral("changelog_log"), &callerRaw);
+        !e.isNull())
         return e;
     if (!req.value(QStringLiteral("entries")).isArray() ||
         req.value(QStringLiteral("entries")).toArray().isEmpty()) {

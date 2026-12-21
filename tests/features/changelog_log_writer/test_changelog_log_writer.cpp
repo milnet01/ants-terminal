@@ -451,7 +451,7 @@ TEST(changelog_log_writer, HandlerRefusals) {
         req[QStringLiteral("summary")] = QStringLiteral("x.");
         const auto resp = rc.cmdChangelogLog(req).object();
         EXPECT_EQ(resp.value(QStringLiteral("code")).toString(),
-                  QStringLiteral("missing_field"));
+                  QStringLiteral("caller_cwd_required"));
     }
     // caller_cwd but no CHANGELOG.md in the dir.
     {
@@ -1963,6 +1963,21 @@ TEST(changelog_log_writer, Ants7436OpeningsAreOneHelperEach) {
         EXPECT_EQ(body.find("caller_cwd"), std::string::npos) << fn;
         EXPECT_EQ(body.find("clFindChangelog("), std::string::npos) << fn;
     }
+}
+
+// ANTS-7994 — both changelog verbs refuse a missing or bad caller_cwd through
+// the one pair of helpers; neither hand-builds the refusal.
+TEST(changelog_log_writer, Ants7994CallerRefusalsAreOneBuilder) {
+    const std::string src = ants_test::stripComments(ants_test::slurpRemoteControl());
+    ASSERT_FALSE(src.empty());
+    EXPECT_EQ(ants_test::countOccurrences(src, "\"caller_cwd_required\""), 1u);
+    EXPECT_EQ(ants_test::countOccurrences(src, "does not canonicalise"), 1u);
+    const std::string query = ants_test::slurpFunctionBody(
+        src, "RemoteControl::cmdChangelogQuery(");
+    ASSERT_FALSE(query.empty());
+    EXPECT_NE(query.find("clRequireCaller("), std::string::npos);
+    EXPECT_NE(query.find("clCanonicalCaller("), std::string::npos);
+    EXPECT_EQ(query.find("canonicalFilePath"), std::string::npos);
 }
 
 // ANTS-7447 (F520, F522) — one fence classifier and one newline flattener:

@@ -344,7 +344,7 @@ TEST(changelog_log_add_batch, Inv6TopLevelRefusals) {
             QStringLiteral("x."), QStringLiteral("fix"))};
         EXPECT_EQ(rc.cmdChangelogLog(req).object()
                       .value(QStringLiteral("code")).toString(),
-                  QStringLiteral("missing_field"));
+                  QStringLiteral("caller_cwd_required"));
     }
     // No changelog of any kind.
     {
