@@ -417,6 +417,19 @@ TEST(ModelRecommenderEffort, FallsBackToEffortAndSkipsRecordsWithout) {
               "max") << "a record with neither field is passed over";
 }
 
+// ANTS-8005 — a "<synthetic>" record after the real turn must not blank the
+// model chip: currentModel is the newest record that names a real model.
+TEST(ModelRecommender, CurrentModelSkipsSyntheticRecords) {
+    QTemporaryFile f;
+    const QString path = writeLines(f, {
+        R"({"type":"assistant","message":{"model":"claude-opus-5-5","content":[]}})",
+        R"({"type":"user","message":{"content":"go"}})",
+        R"({"type":"assistant","message":{"model":"<synthetic>","content":[]}})",
+    });
+    const auto result = ModelRecommender::score(path, ModelRecommender::Tier::Sonnet);
+    EXPECT_EQ(result.currentModel.toStdString(), "claude-opus-5-5");
+}
+
 TEST(ModelRecommenderEffort, AValueThatIsNotAPlainWordIsEmpty) {
     for (const char *bad : {R"("<b>x</b>")", R"("two words")", "7", R"("")",
                             R"("averyveryverylongvaluethatisnotaneffort")"}) {

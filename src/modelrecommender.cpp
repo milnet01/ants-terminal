@@ -246,16 +246,20 @@ Result score(const QString &transcriptPath, Tier homeTier)
     // Capture currentModel from the most-recent assistant turn BEFORE the
     // override branch — the override returns currentModel verbatim and
     // empty is acceptable on a fresh-session commit-intent.
-    if (!turns.isEmpty()) {
-        def.currentModel =
-            turns.last()
-                .value(QStringLiteral("message")).toObject()
-                .value(QStringLiteral("model")).toString();
+    // ANTS-8005 — Claude Code's "<synthetic>" records name no model; skip them,
+    // as effortFromLatestAssistantTurn does, or the chips blink off until the
+    // next real turn.
+    for (auto it = turns.crbegin(); it != turns.crend(); ++it) {
+        const QString model = it->value(QStringLiteral("message")).toObject()
+                                  .value(QStringLiteral("model")).toString();
+        if (model == QLatin1String("<synthetic>")) continue;
+        def.currentModel = model;
         // ANTS-1944 — record the assistant turn's timestamp so the auto-switch
         // gate can tell a stale read from a fresh one. 0 on a
         // missing/unparseable timestamp.
         def.currentModelTsMs = ModelSwitchLedger::parseIso8601Ms(
-            turns.last().value(QStringLiteral("timestamp")).toString());
+            it->value(QStringLiteral("timestamp")).toString());
+        break;
     }
     // ANTS-1916 — a /model command newer than the last assistant turn is the
     // real current model. tierFromModelId() substring-matches on the tier
