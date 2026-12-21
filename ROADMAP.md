@@ -95766,7 +95766,7 @@ measured Ants adding about 5,250 tokens to every request.
   Kind: fix.
   Source: doom-ants feedback 2026-12-17.
 
-- 🚧 [ANTS-7989] **The status-hook installer gives claude-forward.sh a 2 s timeout, so a loaded machine blocks Claude Code tool calls.**
+- ✅ [ANTS-7989] **The status-hook installer gives claude-forward.sh a 2 s timeout, so a loaded machine blocks Claude Code tool calls.**
   claude-config counted 36 refused calls in 8 days (2026-12-13..21):
   "PreToolUse:REPL hook error: [claude-forward.sh]: the hook did not finish,
   so this call was not run". Claude Code fails closed on a PreToolUse hook
@@ -95777,6 +95777,7 @@ measured Ants adding about 5,250 tokens to every request.
   until Install rewrites them. The git-context hook keeps 2 (its spec pins
   it). A background send was rejected: PreToolUse/PostToolUse order drives
   the status bar, and two background senders can arrive swapped.
+  Shipped 2026-12-21 in b9885aaaf.
   **Layman:** A helper that tells the status bar what Claude is doing sometimes took too long on a busy machine, and Claude Code then refused the action. It now gets enough time.
   Kind: fix.
   Source: claude-config-2026-12-21 (CFG-0927).
@@ -110303,7 +110304,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7434] **Share review and cold-eyes copies: partition fallback rule, integer check, runner list, source-of-partition decision, verify-cache seam.**
+- ✅ [ANTS-7434] **Share review and cold-eyes copies: partition fallback rule, integer check, runner list, source-of-partition decision, verify-cache seam.**
   Review type: Debt.
   Area: review and cold-eyes verbs (remotecontrol_review.cpp,
   remotecontrol_coldeyes.cpp); problem type: duplicated logic.
@@ -110326,6 +110327,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
     — fix: test seam calls the real insert
   How to prove: source-scrape tests that the copies are gone; existing
   review and cold-eyes tests green.
+  Shipped 2026-12-21: F330 32506b80e, F331 40d41168c, LD672 3b10cdcbf,
+  F329+F333 b1bfc9453.
   **Layman:** Review and cold-eyes code repeats a few rules in more than one place, so a fix can reach only one copy. This keeps one copy of each.
   Kind: refactor.
   Source: full-review-2026-12-03.
