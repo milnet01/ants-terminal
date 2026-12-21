@@ -20,9 +20,10 @@ constexpr const char *kReqIface    = "org.freedesktop.portal.Request";
 constexpr const char *kSessionIface = "org.freedesktop.portal.Session";
 // The Response slots, spelled once for connect and detachResponseSlots: the
 // old-style string must match exactly or the disconnect silently misses.
-constexpr const char *kCreateSessionResponseSlot =
+// Not constexpr: in a debug build SLOT() calls qFlagLocation().
+const char *const kCreateSessionResponseSlot =
     SLOT(onCreateSessionResponse(uint, QVariantMap));
-constexpr const char *kBindShortcutsResponseSlot =
+const char *const kBindShortcutsResponseSlot =
     SLOT(onBindShortcutsResponse(uint, QVariantMap, QDBusMessage));
 }
 
