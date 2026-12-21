@@ -52,6 +52,7 @@
 #include <QStorageInfo>
 #include <QRegularExpression>
 #include <QThread>
+#include <QThreadPool>
 #include "secretredact.h"   // ANTS-4448 — scrub the AI-triage prompt
 #include "hostexec.h"   // ANTS-5598 — git and gh run on the host inside a Flatpak
 
@@ -163,17 +164,17 @@ void releaseProcess(QProcess *p) {
 } // namespace auditdialogdetail
 
 namespace {
-// Runs `work` on a worker thread that deletes itself; the future holds the
-// result. For a read the GUI thread must not wait on.
+// Runs `work` on a global-pool thread; the future holds the result. For a
+// read the GUI thread must not wait on. ANTS-7995 — ~QCoreApplication waits
+// for the global pool and deletes its threads, so no worker outlives the
+// application, and closing the dialog waits for nothing.
 template <typename Work>
 std::shared_future<std::invoke_result_t<Work>> runOnWorker(Work work) {
     auto promise = std::make_shared<std::promise<std::invoke_result_t<Work>>>();
     auto future = promise->get_future().share();
-    QThread *worker = QThread::create([promise, work = std::move(work)]() {
+    QThreadPool::globalInstance()->start([promise, work = std::move(work)]() {
         promise->set_value(work());
     });
-    QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
-    worker->start();
     return future;
 }
 }  // namespace

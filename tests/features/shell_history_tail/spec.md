@@ -20,8 +20,9 @@ first of `.zsh_history`, `.bash_history` and `.local/share/fish/fish_history`
 under `home` that yields a command.
 
 **INV-4 — the widget does not read the file itself.** Source-scrape of
-`TerminalWidget::loadHistory`: it starts a `QThread::create` worker that
-calls `shellhistory::load`, and calls neither `readAll` nor `QFile`.
+`TerminalWidget::loadHistory`: it hands `shellhistory::load` to
+`QThreadPool::globalInstance()`, whose threads `~QCoreApplication` joins,
+and calls neither `readAll` nor `QFile`.
 
 **INV-5 — a fish file yields only its commands** (ANTS-6654).
 `shellhistory::parseFish` keeps the `- cmd: ` lines and drops fish's

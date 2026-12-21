@@ -54,6 +54,8 @@
 #include <QSplitter>
 #include <QPlainTextEdit>
 #include <QThread>
+#include <QThreadPool>
+#include <QPromise>
 
 #include <algorithm>
 #include <limits>
@@ -6733,20 +6735,23 @@ void TerminalWidget::onGridLineCompleted(int screenRow) {
 
 // ANTS-5685 — the read and parse run on a worker, so a long history file
 // does not stall the tab's first output. Suggestions start once it lands.
+// ANTS-7995 — the worker is a global-pool thread, which ~QCoreApplication
+// waits for and deletes, so none outlives the application. Closing the tab
+// waits for nothing.
 void TerminalWidget::loadHistory() {
     if (m_historyRequested) return;
     m_historyRequested = true;
-    auto entries = std::make_shared<QStringList>();
-    QThread *worker = QThread::create([home = QDir::homePath(), entries]() {
-        *entries = shellhistory::load(home);
-    });
-    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
-    // `this` as the delivery context drops the result if the tab closes first.
-    connect(worker, &QThread::finished, this, [this, entries]() {
-        m_historyEntries = std::move(*entries);
+    auto promise = std::make_shared<QPromise<QStringList>>();
+    // `this` as the context drops the result if the tab closes first.
+    promise->future().then(this, [this](const QStringList &entries) {
+        m_historyEntries = entries;
         m_lastSuggestionInput.clear();  // the next batch matches against it
-    }, Qt::QueuedConnection);
-    worker->start();
+    });
+    promise->start();
+    QThreadPool::globalInstance()->start([home = QDir::homePath(), promise]() {
+        promise->addResult(shellhistory::load(home));
+        promise->finish();
+    });
 }
 
 void TerminalWidget::updateSuggestion() {

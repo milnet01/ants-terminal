@@ -44,13 +44,3 @@ leak:px_manager_new_with_options
 # frame and CONF_modules_load cannot be named. This project calls no OpenSSL
 # function itself.
 leak:CRYPTO_malloc
-
-# ----------------------------------------------------------------------
-# STOPGAP, an exception to the rule above (user, 2026-12-21): worker
-# QThreads from our own code (TerminalWidget::loadHistory, auditdialog.cpp
-# runOnWorker) can still be alive when a test process exits. Under Qt 6.12.1
-# that reads as a leak in 46 GUI tests. The function names cannot be matched:
-# the fast unwinder stops inside libQt6Core, so this hides any leaked QThread.
-# Remove both lines when ANTS-7995 lands.
-leak:QThread::QThread
-leak:QThread::createThreadImpl
