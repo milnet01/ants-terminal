@@ -4097,6 +4097,9 @@ if(ANTS_TESTS)
     set_property(SOURCE tests/features/envelope_close_tag_scrub/test_envelope_close_tag_scrub.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_DOCCITATIONS_CPP_PATH="${CMAKE_SOURCE_DIR}/src/doccitations.cpp")
+    set_property(SOURCE tests/features/doc_citations/test_doc_citations.cpp
+        APPEND PROPERTY COMPILE_DEFINITIONS
+        SRC_DOCCITATIONS_CPP_PATH="${CMAKE_SOURCE_DIR}/src/doccitations.cpp")
     set_property(SOURCE tests/features/parked_feature_doc_truth/test_parked_feature_doc_truth.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS
         SRC_MODELAUTOSWITCH_H_PATH="${CMAKE_SOURCE_DIR}/src/modelautoswitch.h"

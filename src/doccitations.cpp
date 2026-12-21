@@ -458,11 +458,11 @@ struct Anchor {
 // The immediately preceding code span, when it is an identifier within reach.
 // `cursor` walks forward across calls; citations arrive in document order and
 // spans are in document order, so it never rewinds.
-bool anchorFor(const Citation &tok, const QStringList &lines,
+bool anchorFor(const Citation &cite, const QStringList &lines,
                const QVector<MarkdownScan::CodeSpan> &spans, const Options &opts,
                int &cursor, Anchor &out) {
-    const int line = tok.docLine - 1;
-    const int col  = tok.docCol;
+    const int line = cite.docLine - 1;
+    const int col  = cite.docCol;
     while (cursor < spans.size()
            && !posBefore(line, col, spans.at(cursor).endLine, spans.at(cursor).endCol))
         ++cursor;
@@ -660,9 +660,12 @@ struct Target {
     // quotation of another repository's path, which `missing_file`
     // (a definite claim that OUR file is gone) reports as a defect
     // that can never be fixed without damaging the quote.
-    enum Kind { Resolved, MissingFile, Ambiguous, Unresolved, OutOfRoot,
-                Unresolvable, ForeignPath };
-    Kind        kind = Unresolvable;
+    // ReportedUnresolved: a continuation with no antecedent; it becomes an
+    // entry with status "unresolved". UnparsedUnresolvable: no step of the
+    // ladder found the path; it goes to the unparsed rows.
+    enum Kind { Resolved, MissingFile, Ambiguous, ReportedUnresolved, OutOfRoot,
+                UnparsedUnresolvable, ForeignPath };
+    Kind        kind = UnparsedUnresolvable;
     QString     relPath;
     QString     absPath;
     QStringList candidates;
@@ -811,7 +814,7 @@ Target resolvePath(const QString &root, const QString &pathText, const Options &
     }
     Target step3 = statAndGate(root, pathText, opts);    // step 3, repo-root file
     if (step3.kind != Target::MissingFile) return step3;
-    t.kind = Target::Unresolvable;                       // step 4
+    t.kind = Target::UnparsedUnresolvable;                       // step 4
     return t;
 }
 
@@ -1498,24 +1501,24 @@ static void dcResolveSymbolRefs(const QString &rootCanonical, const QVector<Symb
 // text, and the anchor verdict counted into anchorMissing or uncheckedOk.
 // inheritedPastUnresolved: the path came from an antecedent with an unparsed
 // token after it.
-static QString dcResolvedVerdict(const Citation &tok, const Target &t,
+static QString dcResolvedVerdict(const Citation &cite, const Target &t,
                                  bool inheritedPastUnresolved, bool anchored,
                                  const Anchor &anchor, TargetReader &reader,
                                  const Options &opts, QJsonObject &e,
                                  int &anchorMissing, int &uncheckedOk) {
     e.insert(QStringLiteral("path"), t.relPath);
-    const int cited = tok.endLine - tok.startLine + 1;
+    const int cited = cite.endLine - cite.startLine + 1;
     // Not `emit` — that is a Qt keyword macro, and it expands to nothing.
     const int shown = qMin(opts.maxRangeLines, cited);
     // The match is over the FULL resolved range, so an anchored citation
     // reads past max_range_lines — and only an anchored one does.
     const TargetReader::Result rr =
-        reader.read(t.absPath, tok.startLine, anchored ? cited : shown, shown);
+        reader.read(t.absPath, cite.startLine, anchored ? cited : shown, shown);
     if (!rr.ok) {
         return QStringLiteral("read_error");
     }
     e.insert(QStringLiteral("file_lines"), rr.fileLines);
-    if (tok.startLine > rr.fileLines) {
+    if (cite.startLine > rr.fileLines) {
         // ANTS-3801 — an INHERITED path is only trustworthy if nothing
         // failed to resolve between the antecedent and here. When
         // something did, this range check is being run against a file
@@ -1562,8 +1565,8 @@ static QString dcResolvedVerdict(const Citation &tok, const Target &t,
     } else {
         ++uncheckedOk;
     }
-    if (tok.endLine > rr.fileLines) e.insert(QStringLiteral("end_clamped"), true);
-    if (qMin(tok.endLine, rr.fileLines) - tok.startLine + 1 > opts.maxRangeLines)
+    if (cite.endLine > rr.fileLines) e.insert(QStringLiteral("end_clamped"), true);
+    if (qMin(cite.endLine, rr.fileLines) - cite.startLine + 1 > opts.maxRangeLines)
         e.insert(QStringLiteral("range_truncated"), true);
     if (rr.clipped) e.insert(QStringLiteral("text_clipped"), true);
     if (escaped) e.insert(QStringLiteral("text_escaped"), true);
@@ -1680,7 +1683,7 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
     // not a status: each is also counted under its own status.
     int loopLogRows   = 0;
 
-    for (const Citation &tok : std::as_const(citations)) {
+    for (const Citation &cite : std::as_const(citations)) {
         // A fence is a context break, not merely skipped text: a `:45` after a
         // code sample far more likely discusses that sample, and a visible
         // `unresolved` beats a silent mis-attribution. ANTS-3659 — an example
@@ -1693,7 +1696,7 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
         // (213 of 656 continuations in docs/ crossed a break; every one sampled
         // was misattributed), and a visible `unresolved` beats a confident
         // status about a file the continuation never named.
-        for (; lineCursor < tok.docLine && lineCursor < fence.size(); ++lineCursor) {
+        for (; lineCursor < cite.docLine && lineCursor < fence.size(); ++lineCursor) {
             if (fence.at(lineCursor) || examples.value(lineCursor)) {
                 ante = Antecedent{};
                 continue;
@@ -1705,9 +1708,9 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
 
         Target t;
         bool   inherited = false;
-        if (tok.continuation) {
+        if (cite.continuation) {
             if (!ante.valid) {
-                t.kind = Target::Unresolved;
+                t.kind = Target::ReportedUnresolved;
             } else if (ante.ambiguous) {
                 t.kind       = Target::Ambiguous;
                 t.candidates = ante.candidates;
@@ -1727,15 +1730,15 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
                 inherited = true;
             }
         } else {
-            t = resolvePath(rootCanonical, tok.path, opts);
+            t = resolvePath(rootCanonical, cite.path, opts);
         }
 
-        if (t.kind == Target::OutOfRoot || t.kind == Target::Unresolvable) {
+        if (t.kind == Target::OutOfRoot || t.kind == Target::UnparsedUnresolvable) {
             Unparsed u;
-            u.docLine    = tok.docLine;
-            u.docCol     = tok.docCol;
-            u.raw        = tok.raw.left(opts.maxRawChars);
-            u.rawClipped = tok.raw.size() > opts.maxRawChars;
+            u.docLine    = cite.docLine;
+            u.docCol     = cite.docCol;
+            u.raw        = cite.raw.left(opts.maxRawChars);
+            u.rawClipped = cite.raw.size() > opts.maxRawChars;
             u.reason     = t.kind == Target::OutOfRoot ? QStringLiteral("out_of_root")
                                                        : QStringLiteral("unresolvable");
             unparsedRows.append(u);
@@ -1758,30 +1761,30 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
         // how wide to go. Evaluated only where it can be reported: a status that
         // emits no text emits no verdict either.
         Anchor     anchor;
-        const bool anchored = anchorFor(tok, prefix, spans, opts, spanCursor, anchor);
+        const bool anchored = anchorFor(cite, prefix, spans, opts, spanCursor, anchor);
 
-        QJsonObject e{{QStringLiteral("doc_line"), tok.docLine},
-                      {QStringLiteral("raw"), tok.raw},
-                      {QStringLiteral("start_line"), tok.startLine},
-                      {QStringLiteral("end_line"), tok.endLine}};
-        if (tok.approximate) e.insert(QStringLiteral("approximate"), true);
+        QJsonObject e{{QStringLiteral("doc_line"), cite.docLine},
+                      {QStringLiteral("raw"), cite.raw},
+                      {QStringLiteral("start_line"), cite.startLine},
+                      {QStringLiteral("end_line"), cite.endLine}};
+        if (cite.approximate) e.insert(QStringLiteral("approximate"), true);
         // ANTS-4918 INV-49 — a citation on a Cold-eyes loop-log row records what a
         // review pass found, and a landed row is never edited, so it is reported
         // and counted but cannot be fixed. Same row test as the quotation pass
         // (ANTS-4637).
-        if (tok.docLine >= 1 && tok.docLine <= prefix.size()) {
-            const QString &srcLine = prefix.at(tok.docLine - 1);
+        if (cite.docLine >= 1 && cite.docLine <= prefix.size()) {
+            const QString &srcLine = prefix.at(cite.docLine - 1);
             if (MarkdownScan::isTableRow(srcLine) && dcIsLoopLogRow(srcLine, MarkdownScan::tableCellSpans(srcLine))) {
                 e.insert(QStringLiteral("loop_log_row"), true);
                 ++loopLogRows;
             }
         }
-        if (tok.partial) e.insert(QStringLiteral("partial"), true);
+        if (cite.partial) e.insert(QStringLiteral("partial"), true);
         if (inherited) e.insert(QStringLiteral("inherited_path"), true);
 
         QString status;
         switch (t.kind) {
-        case Target::Unresolved:
+        case Target::ReportedUnresolved:
             status = QStringLiteral("unresolved");
             break;
         case Target::Ambiguous: {
@@ -1801,25 +1804,25 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
             e.insert(QStringLiteral("path"), t.relPath);
             break;
         case Target::OutOfRoot:
-        case Target::Unresolvable:
+        case Target::UnparsedUnresolvable:
             break;  // never reached: both went to unparsedRows above
         case Target::Resolved:
-            status = dcResolvedVerdict(tok, t, inherited && ante.unresolvedSince, anchored,
+            status = dcResolvedVerdict(cite, t, inherited && ante.unresolvedSince, anchored,
                                        anchor, reader, opts, e, anchorMissing, uncheckedOk);
             break;
         }
 
         // ANTS-4748 — a looked-up line is not an authored one, and a reader
         // judging the citation needs to know which it has.
-        if (!tok.symbol.isEmpty()) {
+        if (!cite.symbol.isEmpty()) {
             e.insert(QStringLiteral("resolved_via"), QStringLiteral("symbol"));
-            e.insert(QStringLiteral("symbol"), tok.symbol);
+            e.insert(QStringLiteral("symbol"), cite.symbol);
         }
         e.insert(QStringLiteral("status"), status);
         ++tally[status];
         entries.append(e);
 
-        if (t.kind != Target::Unresolved) {
+        if (t.kind != Target::ReportedUnresolved) {
             ante.valid     = true;
             ante.ambiguous = (t.kind == Target::Ambiguous);
             ante.foreign   = (t.kind == Target::ForeignPath);
@@ -1828,7 +1831,7 @@ QJsonObject check(const QString &rootCanonical, const QString &docAbsPath,
             // ANTS-3801 — a fresh antecedent starts clean. Only a NON-inherited
             // citation may clear the flag: a continuation re-setting it here
             // carries the same inherited path, so the doubt travels with it.
-            if (!tok.continuation)
+            if (!cite.continuation)
                 ante.unresolvedSince = false;
         }
     }

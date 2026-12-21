@@ -8,6 +8,7 @@
 
 #include "../../_support/expect.h"
 #include "fixture.h"
+#include "../../_support/srcgrep.h"
 #include "doccitations.h"
 
 #include <gtest/gtest.h>
@@ -2586,4 +2587,16 @@ TEST(DocCitations, Ants5296StaleKeepsOnlyMissingButCountsStayWhole) {
     EXPECT_EQ(pathCount(r, "ok"), 1)
         << "one token named twice on one line is one check";
     EXPECT_EQ(pathCount(r, "missing"), 1);
+}
+
+// ANTS-7438 (F371, F373) — the target kinds name where each one goes, and no
+// Citation is called `tok` where the file also defines a Token struct.
+TEST(DocCitations, Ants7438TargetKindsAreNamedByRouteAndCitationsAreNotTok) {
+    const std::string src =
+        ants_test::stripComments(ants_test::slurpFile(SRC_DOCCITATIONS_CPP_PATH));
+    EXPECT_EQ(ants_test::countOccurrences(src, "Target::Unresolved"), 0u);
+    EXPECT_EQ(ants_test::countOccurrences(src, "Target::Unresolvable"), 0u);
+    EXPECT_EQ(ants_test::countOccurrences(src, "const Citation &tok"), 0u);
+    EXPECT_GT(ants_test::countOccurrences(src, "Target::ReportedUnresolved"), 0u);
+    EXPECT_GT(ants_test::countOccurrences(src, "Target::UnparsedUnresolvable"), 0u);
 }
