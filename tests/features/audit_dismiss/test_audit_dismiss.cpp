@@ -7,6 +7,7 @@
 #include "auditfpledger.h"
 #include "auditrunner.h"
 #include "remotecontrol.h"
+#include "../../_support/srcgrep.h"
 
 #include <gtest/gtest.h>
 
@@ -475,4 +476,23 @@ TEST(AuditDismiss, Inv11DryRunCoversBatchAndReplace) {
 
     ASSERT_TRUE(ledger.open(QIODevice::ReadOnly));
     EXPECT_EQ(ledger.readAll(), before) << "INV-11: dry_run wrote to the ledger";
+}
+
+// ANTS-7435 (F351) — spec_log, audit_falsepos_log and audit_dismiss take their
+// project root from one helper, not three hand-written canonicalisations.
+TEST(AuditDismiss, Ants7435CallerRootIsOneHelper) {
+    const std::string src = ants_test::slurpRemoteControl();
+    ASSERT_FALSE(src.empty());
+    const std::string helper = ants_test::slurpFunctionBody(src, "static QString fbCallerRoot");
+    ASSERT_FALSE(helper.empty());
+    EXPECT_NE(helper.find("canonicalFilePath()"), std::string::npos);
+    for (const char *verb : {"RemoteControl::cmdSpecLog",
+                             "RemoteControl::cmdAuditFalseposLog",
+                             "RemoteControl::cmdAuditDismiss"}) {
+        const std::string body = ants_test::slurpFunctionBody(src, verb);
+        ASSERT_FALSE(body.empty()) << verb;
+        EXPECT_NE(body.find("fbCallerRoot(req)"), std::string::npos) << verb;
+        EXPECT_EQ(body.find("callerRaw"), std::string::npos) << verb;
+        EXPECT_EQ(body.find("canonicalFilePath"), std::string::npos) << verb;
+    }
 }

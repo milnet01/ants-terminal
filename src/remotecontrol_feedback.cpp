@@ -706,6 +706,17 @@ static std::unique_ptr<RoadmapStore> fbOpenStore(const QString &verb,
     return nullptr;
 }
 
+// The project root the write verbs spec_log, audit_falsepos_log and
+// audit_dismiss act on: caller_cwd's canonical path, empty when it does not
+// resolve. m_main-independent, like roadmap_log and feedback_log. For a present
+// caller_cwd it is the path resolveCallerCwdRoot returns (its Case-2/3 both
+// yield QFileInfo(callerCwd).canonicalFilePath()); that resolver also falls
+// back to a tab and so is not used here.
+static QString fbCallerRoot(const QJsonObject &req) {
+    return QFileInfo(req.value(QStringLiteral("caller_cwd")).toString())
+        .canonicalFilePath();
+}
+
 // A FeedbackStore refusal as the verb's envelope. `notFound` is the op's own
 // wording for a reporter with neither a row nor a file.
 static QJsonObject fbStoreRefusal(const FeedbackStore::Result &r,
@@ -1645,10 +1656,7 @@ QJsonDocument RemoteControl::cmdSpecLog(const QJsonObject &req) {
 
     // Root: caller_cwd canonical (m_main-independent, mirrors
     // changelog_log). Empty → no_project.
-    const QString callerRaw =
-        req.value(QStringLiteral("caller_cwd")).toString();
-    const QString rootCanonical =
-        QFileInfo(callerRaw).canonicalFilePath();
+    const QString rootCanonical = fbCallerRoot(req);
     if (rootCanonical.isEmpty()) {
         return slErr(QStringLiteral("no_project"),
                      QStringLiteral("spec_log: project root unresolved"));
@@ -1998,15 +2006,8 @@ QJsonDocument RemoteControl::cmdAuditFalseposLog(const QJsonObject &req) {
         return QJsonDocument(mcp::refusal(code, message));
     };
 
-    // Resolve the root directly from caller_cwd (m_main-independent, like the
-    // sibling write verbs roadmap_log / feedback_log / spec_log). For a
-    // present caller_cwd this is the same canonical path
-    // resolveCallerCwdRoot would return (its Case-2/3 both yield
-    // QFileInfo(callerCwd).canonicalFilePath()), and the Required contract
-    // guarantees caller_cwd is present.
-    const QString callerRaw =
-        req.value(QStringLiteral("caller_cwd")).toString();
-    const QString root = QFileInfo(callerRaw).canonicalFilePath();
+    // Root from caller_cwd alone (m_main-independent, see fbCallerRoot).
+    const QString root = fbCallerRoot(req);
     if (root.isEmpty()) {
         return afErr(QStringLiteral("no_project"),
             QStringLiteral("audit_falsepos_log: caller_cwd does not resolve "
@@ -2225,11 +2226,9 @@ QJsonObject adRecordBatch(const QJsonObject &req, const QString &root,
 }  // namespace
 
 QJsonDocument RemoteControl::cmdAuditDismiss(const QJsonObject &req) {
-    // Root resolution mirrors cmdAuditFalseposLog: caller_cwd is Required by
-    // contract, so the canonical path is all we need (no tab fallback).
-    const QString callerRaw =
-        req.value(QStringLiteral("caller_cwd")).toString();
-    const QString root = QFileInfo(callerRaw).canonicalFilePath();
+    // caller_cwd is Required by contract, so the canonical path is all we
+    // need (no tab fallback).
+    const QString root = fbCallerRoot(req);
     if (root.isEmpty()) {
         return QJsonDocument(mcp::refusal(QStringLiteral("no_project"),
             QStringLiteral("audit_dismiss: caller_cwd does not resolve to "
