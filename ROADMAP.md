@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=7991 -->
+<!-- ants-roadmap-id-high-water: ANTS=7994 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -110377,7 +110377,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7436] **Share one changelog-open, roadmap-read, opening and reply-header sequence across changelog_log ops.**
+- ✅ [ANTS-7436] **Share one changelog-open, roadmap-read, opening and reply-header sequence across changelog_log ops.**
   Review type: Debt.
   Area: remotecontrol_changelog.cpp; problem type: duplicated logic.
   Findings:
@@ -110399,11 +110399,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
     ANTS-4847 added `s — fix: fold the copies into one shared helper
   How to prove: a source scrape that each copy is gone; existing
   changelog_log tests stay green.
+  Shipped 516389578: clReadFile, clReadRoadmap, clRequireCaller,
+  clOpenForWrite and clReplyHeader replace the copies.
   **Layman:** The changelog command repeats the same opening steps in several places. One shared piece keeps them in step.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7437] **Split cmdFeedbackLog into one function per op.**
+- ✅ [ANTS-7437] **Split cmdFeedbackLog into one function per op.**
   Review type: Debt.
   Area: remotecontrol_feedback.cpp; problem type: oversized or tangled
   code.
@@ -110414,11 +110416,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
     and t — fix: split into named steps or files
   How to prove: existing feedback_log tests stay green; a source scrape
   shows one function per op and a single list of allowed ops.
+  Shipped da84244d3: one function per op behind the kFbLogOps table,
+  which also builds the refusal text.
   **Layman:** The feedback command is one very long function with the list of ops kept in two places. Splitting it makes it easier to change.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7438] **Share one delimiter-row and blockquote stripper across doc engines, and rename Unresolved/Unresolvable and tok.**
+- ✅ [ANTS-7438] **Share one delimiter-row and blockquote stripper across doc engines, and rename Unresolved/Unresolvable and tok.**
   Review type: Debt.
   Area: doc engines (docintegrity, markdownscan, doccitations); problem
   type: duplicated logic; misleading names.
@@ -110438,11 +110442,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: Existing doc engine tests stay green; a source-scrape test
   shows the private delimiter-row and stripper copies are gone and the old
   names no longer appear.
+  Shipped fc64e1d03 (F371, F373 renames) and 4472b1be5: F368 and F378
+  copies differ on purpose (pipeless tables; CommonMark 3-space limit),
+  so comments now tie each pair.
   **Layman:** Several document checkers keep their own copies of the same small rule and have drifted apart. One shared copy and clearer names make changes safer.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7439] **Share one anchor regex, range limit and header-block end test across speclint and specparse; rename starts; drop dead include.**
+- ✅ [ANTS-7439] **Share one anchor regex, range limit and header-block end test across speclint and specparse; rename starts; drop dead include.**
   Review type: Debt.
   Area: spec engines (speclint, specparse); problem type: duplicated
   logic; names; dead code.
@@ -110462,11 +110469,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: Existing speclint/specparse tests stay green; a
   source-scrape test shows one anchor regex, no bare 500, and the include
   gone.
+  Shipped adf748a7e (F394, F395, F398). F380 not done: the unindented
+  anchor regex is deliberate (ANTS-5100). F397 not done: a naming
+  preference.
   **Layman:** The spec checker repeats the same rules in several places and they have drifted. One copy per rule removes the risk.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7440] **Share debt-sweep scan helpers with its apply step and stop parsing human messages.**
+- ✅ [ANTS-7440] **Share debt-sweep scan helpers with its apply step and stop parsing human messages.**
   Review type: Debt.
   Area: debt sweep engine (debtsweepengine.cpp); problem type: duplicated
   logic; unstated coupling.
@@ -110489,11 +110499,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: Existing debt-sweep tests stay green; a source-scrape test
   shows one preview helper and no private ls-files in detectOrphanQUnused;
   rewording a message no longer breaks apply.
+  Shipped 2769688b4: Finding.symbol, explicit detector dispatch, one
+  duplicateIncludes predicate, scanTrackedSources, one clipPreview.
   **Layman:** The tidy-up tool reads its own messages back to decide what to fix, and has several copies of the same scan. One source for each rule avoids silent breakage.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7441] **Share framework detection, reply byte-count and helper code across test audit, verify and build targets.**
+- ✅ [ANTS-7441] **Share framework detection, reply byte-count and helper code across test audit, verify and build targets.**
   Review type: Debt.
   Area: test audit, verify and build targets (testauditengine,
   testrunners, verifyengine, testauditdialog, buildtargets); problem type:
@@ -110521,6 +110533,9 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: Existing tests stay green; source-scrape tests show a
   single detector, helper, laneFor and removed line; a test of a quoted #
   in a CMake file fails before and passes after.
+  Shipped 25854cfeb, 56cef0091, 7462e4b0f, 441d503fd (F426-F429, F434,
+  F435; quoted-# test seen red on the old parser). F420 and F422 moved
+  to a new item.
   **Layman:** Several test tools keep their own copies of the same lists and helpers, which then disagree. One copy each keeps them consistent.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -110599,7 +110614,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7444] **Keep one copy each of the private-key marker, the refusal envelope and the session pool setup.**
+- ✅ [ANTS-7444] **Keep one copy each of the private-key marker, the refusal envelope and the session pool setup.**
   Review type: Debt.
   Area: secretredact.h, readlog.cpp, readregion.cpp, mcptoolinfo.cpp,
   mcpundeclaredargs.cpp; problem type: duplicated logic.
@@ -110623,11 +110638,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: a source scrape that the nine marker copies and the
   private refusal are gone; read_log, read_region and secret-redact tests
   stay green.
+  Shipped 1819a116f: keyMarkerPattern in secretredact.h, mcp::refusal in
+  mcptoolinfo, appendPool sets setExpiryTimeout(-1) like savePool.
   **Layman:** The same pieces of code are copied in several MCP files, sometimes with small differences. One copy each keeps them in step.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7445] **Split mcporientation's install function and rename the dropped-argument helper.**
+- ✅ [ANTS-7445] **Split mcporientation's install function and rename the dropped-argument helper.**
   Review type: Debt.
   Area: mcporientation.cpp, mcpprojection.h; problem type: oversized code
   and misleading names.
@@ -110642,11 +110659,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
     rename to say what it does
   How to prove: existing orientation installer tests stay green; a source
   scrape shows the new names.
+  Shipped 35f13dbc0 (mergeSettings in named steps) and 630272503
+  (ignoredArgs renamed undeclaredArgs).
   **Layman:** One long function and one misleading name make these MCP files hard to follow. Splitting and renaming fixes it.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7446] **Share the epoch and project filter, name the switch constants and window-size fields in the model switching code.**
+- ✅ [ANTS-7446] **Share the epoch and project filter, name the switch constants and window-size fields in the model switching code.**
   Review type: Debt.
   Area: model switching (modelnearmissledger, modelautoswitch,
   modelswitchledger, llmclient); problem type: duplicated logic and names.
@@ -110666,11 +110685,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   How to prove: A source-scrape that the filter exists once; a test that
   changing kStableTicks changes the derived value; existing model
   switching suites stay green.
+  Shipped cef1f35a4 and c0fc26c41 (F487, F488, F490). F493 was already
+  true: the deadlineMs comment explains timeoutMs.
   **Layman:** The model switcher repeats the same filtering three times and hides a few numbers and field names that depend on other settings. Naming and sharing them keeps them in step.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7447] **Share one code-block line classifier and one one-line flattener across changeloglog, changelogquery and feedbackfile.**
+- ✅ [ANTS-7447] **Share one code-block line classifier and one one-line flattener across changeloglog, changelogquery and feedbackfile.**
   Review type: Debt.
   Area: changelog engines; problem type: duplicated logic.
   Findings:
@@ -110684,11 +110705,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
     shared flattener — related: ANTS-6031 is about body prose
   How to prove: A source-scrape test shows one fence-classifier and one
   flattener definition; existing changelog and feedback tests stay green.
+  Shipped f2d5ae9a9: MarkdownScan::changelogFenceLines and
+  MarkdownScan::flattenNewlines.
   **Layman:** The same rules are written out in several places, and the copies can drift. One shared version means a fix is made once.
   Kind: refactor.
   Source: full-review-2026-12-03.
 
-- 📋 [ANTS-7448] **Name the diffviewer size caps, share the probe QProcess setup, split show() and drop the unused QTimer include.**
+- ✅ [ANTS-7448] **Name the diffviewer size caps, share the probe QProcess setup, split show() and drop the unused QTimer include.**
   Review type: Debt.
   Area: diffviewer; problem type: duplicated logic and oversized code.
   Findings:
@@ -110706,6 +110729,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
     it
   How to prove: existing diffviewer tests stay green; a source scrape that
   one factory and one cap constant remain and the include is gone.
+  Shipped df2b14300 and ea3ec427f (F535, F537, F549). F536 (split
+  show()) moved to a new item.
   **Layman:** The Review Changes code repeats the same process setup three times, hard-codes limits in messages, has one 456-line function and an unused include. Tidying it makes the file easier to change.
   Kind: refactor.
   Source: full-review-2026-12-03.
@@ -111236,6 +111261,29 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-7435 lane D, 2026-12-21.
   Lanes: mcp-infra.
+
+- 📋 [ANTS-7992] **Share one test-framework detector across testauditengine, testrunners and verifyengine, and derive the test_audit brief byte count from the reply field list.**
+  Carried from ANTS-7441, whose lane left these two cross-file changes undone.
+  - F420 — testauditengine.cpp, testrunners.cpp and verifyengine.cpp each keep a framework detector; they disagree on a bare pyproject.toml, setup.py or tox.ini. Scrape tests pin the detector literals in testauditengine.cpp.
+  - F422 — brief() counts bytes over a hand-copied list of reply fields, separate from the one in mcptoolregistry.cpp.
+  How to prove: a source scrape shows one detector and one field list; existing test-audit tests stay green.
+  **Layman:** Three test tools each decide on their own which test framework a project uses, and they disagree. One shared check keeps them in step.
+  Kind: refactor.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7993] **Split diffviewer's show() into a state struct and named steps.**
+  Carried from ANTS-7448 (F536). show() in src/diffviewer.cpp is about 456 lines; finalize and runAsync nest in runProbes with two long capture lists. Scrape tests pin text inside it (auto runProbes = [, auto finalize = [, viewerGuard->setHtml(). Related: ANTS-7053.
+  How to prove: existing Review Changes tests stay green; moved scrape anchors are updated in the same commit.
+  **Layman:** The Review Changes window is built by one very long function. Splitting it makes it easier to change safely.
+  Kind: refactor.
+  Source: full-review-2026-12-03.
+
+- 📋 [ANTS-7994] **changelog_query and the changelog_log entry refuse a missing caller_cwd through clRequireCaller.**
+  Noticed while doing ANTS-7436: src/remotecontrol_changelog.cpp still builds two caller_cwd refusals by hand, with wording and codes that differ from clRequireCaller. Settle which code each verb should return before folding them.
+  How to prove: a scrape shows one caller_cwd refusal builder; changelog tests stay green.
+  **Layman:** Two changelog commands word the same "tell me your folder" error in their own way. Sharing one keeps the message consistent.
+  Kind: refactor.
+  Source: full-review-2026-12-03.
 
 ### Comments and documents (2026-12-03 review)
 
