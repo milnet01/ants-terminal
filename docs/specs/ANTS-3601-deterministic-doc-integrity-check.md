@@ -102,20 +102,26 @@ live TOC:
 
 The heading **text** first has any trailing ATX closing-hash sequence removed
 (`## Foo ##` → `Foo`) by `MarkdownScan::atxHeading`, the ATX rule
-`docsindex`'s `scanDoc` shares (ANTS-6275). Then
-`gfmSlug(headingText)` rules (in order): (1) remove backtick code-span markers,
-keeping inner text; (2) lowercase; (3) delete every character that is not a
-letter, digit, space, hyphen, or underscore — this strips punctuation (`'`,
-`(`, `)`, `—`, `.`, `:`, `/`) **and emoji / other symbols** (`📋`, which is
-neither `isLetterOrNumber` nor `_`/`-`/space); (4) replace each space with `-`
-**without collapsing runs and without trimming leading/trailing dashes** (so a
-removed em-dash between two spaces yields `--`, and a leading emoji+space —
-`## 📋 Roadmap` — yields a leading `-roadmap`, matching GitHub's
-`github-slugger` (the corpus has no *non-fenced* emoji heading to cite, so
-INV-13's emoji case is a constructed fixture pinned against the documented
-`github-slugger` output, not a live anchor); (5) duplicate
-base slugs get `-N` where N = the count of prior identical base slugs (2nd
-occurrence → `-1`, 3rd → `-2`). Known limitations, none present in the current
+`docsindex`'s `scanDoc` shares (ANTS-6275). Then `gfmSlug(headingText)`
+applies these rules in order:
+
+1. Remove backtick code-span markers, keeping the inner text.
+2. Lowercase.
+3. Delete every character that is not a letter, digit, space, hyphen or
+   underscore. This strips punctuation (`'`, `(`, `)`, `—`, `.`, `:`, `/`)
+   **and emoji / other symbols** (`📋`, which is neither `isLetterOrNumber`
+   nor `_`/`-`/space).
+4. Replace each space with `-` **without collapsing runs and without
+   trimming leading/trailing dashes**. So a removed em-dash between two spaces
+   yields `--`, and a leading emoji+space (`## 📋 Roadmap`) yields a leading
+   `-roadmap`, matching GitHub's `github-slugger`. The corpus has no
+   *non-fenced* emoji heading to cite, so INV-13's emoji case is a constructed
+   fixture pinned against the documented `github-slugger` output, not a live
+   anchor.
+5. Duplicate base slugs get `-N`, where N is the count of prior identical
+   base slugs (2nd occurrence → `-1`, 3rd → `-2`).
+
+Known limitations, none present in the current
 corpus (§ 6): markdown *emphasis* markers on a heading (`_italic_`, `**bold**`)
 and an inline **link** in a heading (GitHub anchors on the link's display text)
 are not specially unwrapped beyond backtick + ATX-hash removal.
