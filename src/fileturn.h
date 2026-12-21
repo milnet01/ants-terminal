@@ -36,8 +36,20 @@ public:
     static constexpr int kDefaultWaitMs = 5000;
 
     FileTurn(const QString &folder, const QString &key,
-             int waitMs = kDefaultWaitMs) {
-        m_fd = openLock(folder, key);
+             int waitMs = kDefaultWaitMs)
+        : FileTurn(openLock(folder, key), waitMs) {}
+
+    // The same turn on a lock file at `path` (its folder already made), for a
+    // caller that keeps the file beside its own data. waitMs 0 tries once.
+    struct AtPath {};
+    FileTurn(AtPath, const QString &path, int waitMs)
+        : FileTurn(::open(QFile::encodeName(path).constData(),
+                          O_RDWR | O_CREAT | O_CLOEXEC, 0600), waitMs) {}
+
+private:
+    // Takes ownership of `fd`; a negative one means no lock file, so held().
+    FileTurn(int fd, int waitMs) {
+        m_fd = fd;
         if (m_fd < 0) {
             m_held = true;
             return;
@@ -56,6 +68,7 @@ public:
         ::close(m_fd);
         m_fd = -1;
     }
+public:
     ~FileTurn() {
         if (m_fd >= 0) ::close(m_fd);   // closing the descriptor drops the flock
     }
@@ -63,6 +76,10 @@ public:
     FileTurn &operator=(const FileTurn &) = delete;
 
     bool held() const { return m_held; }
+
+    // The locked descriptor while the turn is held, else -1 (no lock file, or
+    // the turn was refused). A holder may stamp the file through it.
+    int fd() const { return m_fd; }
 
     // The lock file's descriptor, opened (and created) but not locked; -1 when
     // the folder cannot be made. Public so a test can hold a turn itself.

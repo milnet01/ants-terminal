@@ -952,7 +952,7 @@ QSet<int> specLintSiblingInvNumbers(const QString &rootCanonical, const QString 
     return QSet<int>(ownersByNumber.keyBegin(), ownersByNumber.keyEnd());
 }
 
-bool specLintGitBroken(const GitWrap::Result &g) {
+bool lintGitBroken(const GitWrap::Result &g) {
     return !g.started || g.crashed || g.timedOut;
 }
 
@@ -973,7 +973,7 @@ QJsonObject lintWorkTreeRefusal(const char *verb, const QString &root,
                                 const QString &needs) {
     const GitWrap::Result inside = GitWrap::run(
         root, {QStringLiteral("rev-parse"), QStringLiteral("--is-inside-work-tree")});
-    if (specLintGitBroken(inside))
+    if (lintGitBroken(inside))
         return lintGitFailed(verb, QStringLiteral("rev-parse"), inside);
     if (inside.exitCode != 0)
         return gitErr("not_a_git_repo",
@@ -997,7 +997,7 @@ SpecLintScope specLintReadScope(const QString &root, const QString &since,
     const GitWrap::Result resolved = GitWrap::run(
         root, {QStringLiteral("rev-parse"), QStringLiteral("--verify"),
                QStringLiteral("--quiet"), ref + QStringLiteral("^{commit}")});
-    if (specLintGitBroken(resolved)) {
+    if (lintGitBroken(resolved)) {
         s.err = lintGitFailed("spec_lint", QStringLiteral("rev-parse --verify"), resolved);
         return s;
     }
@@ -1022,7 +1022,7 @@ SpecLintScope specLintReadScope(const QString &root, const QString &since,
     if (!staged) argv << s.base.toString();
     argv << QStringLiteral("--") << relDocs;
     const GitWrap::Result diff = GitWrap::run(root, argv);
-    if (specLintGitBroken(diff) || diff.exitCode != 0 || diff.stdoutTruncated) {
+    if (lintGitBroken(diff) || diff.exitCode != 0 || diff.stdoutTruncated) {
         s.err = lintGitFailed("spec_lint", QStringLiteral("diff"), diff);
         return s;
     }
@@ -1051,7 +1051,7 @@ SpecLintScope specLintReadScope(const QString &root, const QString &since,
                            QStringLiteral("--exclude-standard"), QStringLiteral("--")};
         lsArgv << relDocs;
         const GitWrap::Result ls = GitWrap::run(root, lsArgv);
-        if (specLintGitBroken(ls) || ls.exitCode != 0 || ls.stdoutTruncated) {
+        if (lintGitBroken(ls) || ls.exitCode != 0 || ls.stdoutTruncated) {
             s.err = lintGitFailed("spec_lint", QStringLiteral("ls-files"), ls);
             return s;
         }
@@ -1082,7 +1082,7 @@ SpecLintScope specLintReadScope(const QString &root, const QString &since,
         for (auto it = s.byDoc.cbegin(); it != s.byDoc.cend(); ++it) {
             const GitWrap::Result show = GitWrap::run(
                 root, {QStringLiteral("show"), QStringLiteral(":./") + it.key()});
-            if (specLintGitBroken(show) || show.exitCode != 0 || show.stdoutTruncated) {
+            if (lintGitBroken(show) || show.exitCode != 0 || show.stdoutTruncated) {
                 s.err = lintGitFailed("spec_lint", QStringLiteral("show"), show);
                 return s;
             }
@@ -1431,13 +1431,14 @@ QJsonObject RemoteControl::specLintBuildResponse(const SpecLintRun &run) {
                       "explains `missing_section` in skipped[]: the "
                       "required-section check did NOT run: no `<!-- "
                       "required-sections -->` fenced block was found in any of "
-                      "%1 (relative to the project root), nor in the same four "
-                      "relative to ~/.claude/ (ANTS-4080's global tier). "
+                      "%1 (relative to the project root), nor in the same %2 "
+                      "files relative to ~/.claude/ (ANTS-4080's global tier). "
                       "Findings are silent about section structure — this is "
                       "not a clean structural result. Add the block to "
                       "whichever of those files is this project's spec-format "
                       "standard.")
-                      .arg(specLintStandardCandidates().join(QStringLiteral(", ")));
+                      .arg(specLintStandardCandidates().join(QStringLiteral(", ")),
+                           QString::number(specLintStandardCandidates().size()));
     }
     // ANTS-4127 — the same contract, for the same reason: the count is the
     // denominator without which two zero-finding runs are indistinguishable, and
@@ -2284,7 +2285,7 @@ static QJsonObject docLintReadStaged(const QString &root, const QString &pathRel
                QStringLiteral("--name-only"), QStringLiteral("-z"),
                QStringLiteral("--no-renames"), QStringLiteral("--diff-filter=ACM"),
                QStringLiteral("--relative")});
-    if (specLintGitBroken(list) || list.exitCode != 0 || list.stdoutTruncated)
+    if (lintGitBroken(list) || list.exitCode != 0 || list.stdoutTruncated)
         return lintGitFailed("doc_lint", QStringLiteral("diff --cached"), list);
 
     const QString under = pathRel + QLatin1Char('/');
@@ -2302,7 +2303,7 @@ static QJsonObject docLintReadStaged(const QString &root, const QString &pathRel
         const GitWrap::Result show = GitWrap::run(
             root, {QStringLiteral("show"), QStringLiteral(":./") + rel},
             static_cast<int>(maxDocBytes) + 1);
-        if (specLintGitBroken(show) || show.exitCode != 0)
+        if (lintGitBroken(show) || show.exitCode != 0)
             return lintGitFailed("doc_lint", QStringLiteral("show"), show);
         texts->insert(rel, QString::fromUtf8(show.stdoutBytes));
     }

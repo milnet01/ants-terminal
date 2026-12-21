@@ -15,6 +15,7 @@
 #include "cihistory.h"
 #include "cireport.h"
 #include "ciworkflows.h"
+#include "fileturn.h"
 #include "gitorigin.h"
 #include "mcprefusal.h"
 #include "resolvedroot.h"
@@ -34,6 +35,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 #include <fcntl.h>
 #include <sys/file.h>
@@ -146,30 +148,27 @@ QJsonDocument noCi(const char *reason) {
 // process, so a crashed run never leaves it held.
 class LiveLock {
 public:
-    ~LiveLock() { if (m_fd >= 0) ::close(m_fd); }
-
     bool acquire(const QString &path, qint64 nowMs, qint64 *heldSinceMs) {
         if (!ensurePrivateDir(QFileInfo(path).absolutePath())) return true;  // best effort
-        m_fd = ::open(QFile::encodeName(path).constData(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-        if (m_fd < 0) return true;
-        if (::flock(m_fd, LOCK_EX | LOCK_NB) != 0) {
-            char buf[32] = {};
-            const ssize_t n = ::pread(m_fd, buf, sizeof buf - 1, 0);
-            *heldSinceMs = n > 0 ? QByteArray(buf, int(n)).trimmed().toLongLong() : 0;
-            ::close(m_fd);
-            m_fd = -1;
+        m_turn.reset(new FileTurn(FileTurn::AtPath{}, path, 0));
+        if (!m_turn->held()) {
+            QFile f(path);
+            const QByteArray buf = f.open(QIODevice::ReadOnly) ? f.read(31) : QByteArray();
+            *heldSinceMs = buf.trimmed().toLongLong();
             return false;
         }
+        const int fd = m_turn->fd();
+        if (fd < 0) return true;   // no lock file: no ordering
         const QByteArray stamp = QByteArray::number(nowMs);
         // Best effort: a missing stamp only reads as running_since_ms 0.
-        if (::ftruncate(m_fd, 0) == 0
-            && ::pwrite(m_fd, stamp.constData(), size_t(stamp.size()), 0) < 0)
+        if (::ftruncate(fd, 0) == 0
+            && ::pwrite(fd, stamp.constData(), size_t(stamp.size()), 0) < 0)
             qWarning("ci_report: could not stamp the live-run lock");
         return true;
     }
 
 private:
-    int m_fd = -1;
+    std::unique_ptr<FileTurn> m_turn;
 };
 
 void writeSaved(const QString &path, const QJsonObject &reply) {
