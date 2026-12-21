@@ -1707,16 +1707,21 @@ BriefResult brief(const BriefRequest &req) {
     }
     // Byte count (informational): every field the test_audit_brief reply
     // carries but byte_count itself (ANTS-6626).
-    QJsonObject env;
-    env["ok"]          = true;
-    env["chunk_id"]    = r.chunkId;
-    env["source_paths"] = QJsonArray::fromStringList(r.sourcePaths);
-    env["dimensions"]   = QJsonArray::fromStringList(r.dimensions);
-    env["framework_context"] = r.frameworkContext;
-    env["pre_pass_findings"] = r.prePassFindings;
-    env["prior_false_positives"] = r.priorFalsePositives;
-    r.byteCount = QJsonDocument(env).toJson(QJsonDocument::Compact).size();
+    r.byteCount = QJsonDocument(briefReply(r)).toJson(QJsonDocument::Compact).size();
     return r;
+}
+
+QJsonObject briefReply(const BriefResult &r) {
+    QJsonObject env;
+    env["ok"]                    = true;
+    env["chunk_id"]              = r.chunkId;
+    env["source_paths"]          = QJsonArray::fromStringList(r.sourcePaths);
+    env["dimensions"]            = QJsonArray::fromStringList(r.dimensions);
+    env["framework_context"]     = r.frameworkContext;
+    env["pre_pass_findings"]     = r.prePassFindings;
+    // ANTS-1457 — prior false-positive ledger entries, for the reviewer LLM.
+    env["prior_false_positives"] = r.priorFalsePositives;
+    return env;
 }
 
 namespace {

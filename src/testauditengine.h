@@ -297,6 +297,10 @@ struct FoldInResult {
 
 PartitionResult partition(const PartitionRequest &req);
 BriefResult     brief(const BriefRequest &req);
+// The test_audit_brief reply for an ok result, without byte_count. The one
+// field list: brief() measures byteCount over it and the verb handler adds
+// byte_count to it, so the count cannot drift from what the reply carries.
+QJsonObject     briefReply(const BriefResult &r);
 SynthResult     synthesize(const SynthRequest &req);
 FoldInResult    foldIn(const FoldInRequest &req);
 

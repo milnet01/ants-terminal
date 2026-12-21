@@ -334,14 +334,10 @@ TEST(TestAuditPaginationPrePass, Ants6626BriefByteCountCoversTheReply) {
     ASSERT_TRUE(b.ok) << b.error.toStdString();
     ASSERT_FALSE(b.frameworkContext.isEmpty());
 
-    // The keys the test_audit_brief handler (src/mcptoolregistry.cpp) writes.
-    QJsonObject reply;
-    reply["ok"]                    = true;
-    reply["chunk_id"]              = b.chunkId;
-    reply["source_paths"]          = QJsonArray::fromStringList(b.sourcePaths);
-    reply["dimensions"]            = QJsonArray::fromStringList(b.dimensions);
-    reply["framework_context"]     = b.frameworkContext;
-    reply["pre_pass_findings"]     = b.prePassFindings;
-    reply["prior_false_positives"] = b.priorFalsePositives;
+    // The reply the test_audit_brief handler (src/mcptoolregistry.cpp) sends,
+    // less byte_count: brief() counts over the same briefReply() field list.
+    const QJsonObject reply = TestAuditEngine::briefReply(b);
+    EXPECT_EQ(reply.size(), 7) << "ok + the six brief fields";
+    EXPECT_TRUE(reply.contains(QStringLiteral("prior_false_positives")));
     EXPECT_EQ(b.byteCount, QJsonDocument(reply).toJson(QJsonDocument::Compact).size());
 }
