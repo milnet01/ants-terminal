@@ -2355,7 +2355,7 @@ void MainWindow::settleClaimedPeers(bool saved, const Config &before,
     m_config.setClaudeTokensSavedMonthly(before.claudeTokensSavedMonthly());
     m_config.setClaudeTokensSavedLifetime(before.claudeTokensSavedLifetime());
     m_config.setClaudeTokensSavedByProject(before.claudeTokensSavedByProject());
-    TokenUsageEngine::returnClaimed(locks);
+    TokenUsageEngine::returnClaimed(peerDir, dead, locks);
 }
 
 bool MainWindow::foldClaimedPeersIntoConfig(const TokenUsageEngine::PeerUsage &dead) {

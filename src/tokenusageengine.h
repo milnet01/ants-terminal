@@ -194,10 +194,12 @@ PeerUsage readPeerSnapshots(const QString &dir, bool claimDead,
 void releaseClaimed(const QString &dir, const PeerUsage &dead,
                     const QList<int> &heldLocks);
 // ANTS-7015 — for a fold no save wrote: closes the held locks, so the next
-// claim takes those snapshots again, and leaves a renamed claim as
-// `<stem>.claimed-<pid>`, adopted once this process exits. Touches no file,
-// so the directory watcher sees no event.
-void returnClaimed(const QList<int> &heldLocks);
+// claim takes those snapshots again. A renamed claim stays
+// `<stem>.claimed-<pid>` and is marked returned, so this process's next
+// claim adopts it (ANTS-7945). Touches no file, so the directory watcher sees
+// no event.
+void returnClaimed(const QString &dir, const PeerUsage &dead,
+                   const QList<int> &heldLocks);
 // True when no process has this pid, so a `.claimed-<pid>` file it left may be
 // adopted (ANTS-5311 INV-14; ConfigMove reuses the rule). A reused pid reads
 // as alive, which only delays adopting its claim.

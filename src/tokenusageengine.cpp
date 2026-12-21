@@ -11,6 +11,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMutex>
 #include <QRegularExpression>
 #include <QSet>
 #include <QStandardPaths>
@@ -382,6 +383,22 @@ QString claimedSuffix() {
     return QStringLiteral(".claimed-%1").arg(QCoreApplication::applicationPid());
 }
 
+// ANTS-7945 — paths of this process's renamed claims that returnClaimed gave
+// back. Only these may be adopted by its own next claim: a claim another
+// reader here still holds is not in the set (INV-10).
+QMutex g_returnedMutex;
+QSet<QString> g_returnedClaims;
+
+bool takeReturnedClaim(const QString &path) {
+    const QMutexLocker lock(&g_returnedMutex);
+    return g_returnedClaims.remove(path);
+}
+
+void markClaimReturned(const QString &path) {
+    const QMutexLocker lock(&g_returnedMutex);
+    g_returnedClaims.insert(path);
+}
+
 }  // namespace
 
 bool pidIsGone(qint64 pid) {
@@ -568,16 +585,25 @@ PeerUsage readPeerSnapshots(const QString &dir, bool claimDead,
         if (const auto cm = rxClaimed.match(name); cm.hasMatch()) {
             if (!claimDead || !dead || !heldLocks) continue;
             const qint64 pid = cm.captured(2).toLongLong();
-            if (pid == QCoreApplication::applicationPid() || !pidIsGone(pid)) continue;
+            const bool own = pid == QCoreApplication::applicationPid();
             const QString stem = cm.captured(1);
-            const QString orphan = d.filePath(name);
+            const QString orphan = d.filePath(name);   // == claimed when own
             const QString claimed = d.filePath(stem + suffix);
-            if (!QFile::rename(orphan, claimed)) continue;   // adopted elsewhere
+            if (own) {
+                // ANTS-7945 — this process's own claim, only once
+                // returnClaimed gave it back; taking it unmarks it (INV-10).
+                if (!takeReturnedClaim(claimed)) continue;
+            } else if (!pidIsGone(pid) || !QFile::rename(orphan, claimed)) {
+                continue;   // its reader lives, or another reader adopted it
+            }
             QHash<QString, ToolCounter> tools;
             QHash<QString, qint64> bytes;
             QString why;
             if (!readSnapshotFile(claimed, &tools, &bytes, &why)) {
-                QFile::rename(claimed, orphan);
+                // Leave it as found: an orphan keeps its name, and an own
+                // claim stays returned while its file is there.
+                if (!own) QFile::rename(claimed, orphan);
+                else if (QFileInfo::exists(claimed)) markClaimReturned(claimed);
                 all.skipped.append(name + QStringLiteral(": ") + why);  // ANTS-7287
                 continue;
             }
@@ -648,7 +674,14 @@ void releaseClaimed(const QString &dir, const PeerUsage &dead,
     for (const int fd : heldLocks) ::close(fd);
 }
 
-void returnClaimed(const QList<int> &heldLocks) {
+void returnClaimed(const QString &dir, const PeerUsage &dead,
+                   const QList<int> &heldLocks) {
+    const QDir d(dir);
+    const QString suffix = claimedSuffix();
+    for (const QString &stem : dead.stems) {
+        const QString claimed = d.filePath(stem + suffix);
+        if (QFileInfo::exists(claimed)) markClaimReturned(claimed);
+    }
     for (const int fd : heldLocks) ::close(fd);
 }
 
