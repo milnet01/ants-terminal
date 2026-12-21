@@ -828,6 +828,16 @@ TEST(Ants1372SourceGrep, S4RoadmapStaysInProject) {
         << "expected ≥2 references (definition + call); got " << n;
 }
 
+// ANTS-7458: insertThroughStore's file-path parameter is named livePath;
+// the old name "liveRoadmap" read as roadmap content.
+TEST(Ants1372SourceGrep, LivePathParamNotNamedLiveRoadmap) {
+    const QByteArray src = slurpAbsolute(
+        QStringLiteral(SRC_ROADMAPFOLDIN_CPP_PATH));
+    ASSERT_FALSE(src.isEmpty());
+    EXPECT_EQ(countOccurrences(src, "liveRoadmap,"), 0);
+    EXPECT_GE(countOccurrences(src, "livePath,"), 3);
+}
+
 // S5: the audit-log line for cwd_mismatch refusals is wired. Look in
 // remotecontrolgate.cpp via the sibling-file convention (same dir as
 // remotecontrol.cpp).

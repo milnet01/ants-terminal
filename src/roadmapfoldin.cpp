@@ -1094,7 +1094,7 @@ private:
 // ANTS-5229 — a store-served project's file is a rendered output, so its block
 // goes in as rows, with roadmap_log's write sequence. Nullopt: the store does
 // not serve this project, so the caller splices the file.
-std::optional<bool> insertThroughStore(const QString &projectPath, const QString &liveRoadmap,
+std::optional<bool> insertThroughStore(const QString &projectPath, const QString &livePath,
                                        const QString &fileText, const QString &heading,
                                        const QString &block) {
     const auto refuse = [](const QString &reason) {
@@ -1127,7 +1127,7 @@ std::optional<bool> insertThroughStore(const QString &projectPath, const QString
         return refuse(QStringLiteral("no section \"%1\"").arg(heading));
 
     const RoadmapMigrate::MigrationPlan plan = RoadmapMigrateVerb::planFoldInText(
-        liveRoadmap, block, ProjectSettings::idFormatFor(root));
+        livePath, block, ProjectSettings::idFormatFor(root));
     // Every producer writes `###` (or no heading). A `##` would adopt the
     // subsections after it, so it refuses rather than re-parent them.
     for (const auto &s : plan.sections)
@@ -1137,7 +1137,7 @@ std::optional<bool> insertThroughStore(const QString &projectPath, const QString
     StoreFoldIn foldIn(*store, *projectId, root, *anchor, plan);
     RoadmapRender::Outcome outcome;
     const bool ok = RoadmapWrite::commitAndRender(
-                        *store, *projectId, root, liveRoadmap, /*dryRun=*/false,
+                        *store, *projectId, root, livePath, /*dryRun=*/false,
                         [&foldIn](QString *e) { return foldIn.write(e); }, &outcome, &err)
         == RoadmapWrite::Result::Ok;
     return ok || refuse(err);
