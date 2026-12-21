@@ -16,6 +16,7 @@
 #include <functional>
 
 class QThread;
+class QTimer;
 
 class QJsonObject;
 class QLocalServer;
@@ -30,6 +31,13 @@ inline constexpr int kMaxLiveConnections = 64;
 // Count `socket` against `live` until it is destroyed, or disconnect and drop
 // it when `live` is already at kMaxLiveConnections. `context` owns `live`.
 bool admitLiveConnection(QObject *context, QLocalSocket *socket, int &live);
+
+// ANTS-1132 / ANTS-7435 — the one wall-clock cap on a connection that has not
+// finished its request: a single-shot timer, owned by `socket`, that aborts
+// it after kIdleAbortMs. Returned so a handler can stop it once the request
+// is complete. Never restart it on activity: the cap must stay absolute.
+inline constexpr int kIdleAbortMs = 5000;
+QTimer *armIdleAbortTimer(QLocalSocket *socket);
 
 // Admit `socket` only when its peer runs as this user (SO_PEERCRED, through
 // mcpd::peerUidIs); otherwise log why under `who`, disconnect and drop it.

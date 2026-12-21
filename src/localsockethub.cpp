@@ -11,6 +11,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QThread>
+#include <QTimer>
 
 #include <algorithm>
 #include <atomic>
@@ -62,6 +63,15 @@ bool admitLiveConnection(QObject *context, QLocalSocket *socket, int &live) {
     // owns, so this never runs against a destroyed counter.
     QObject::connect(socket, &QObject::destroyed, context, [&live]() { --live; });
     return true;
+}
+
+QTimer *armIdleAbortTimer(QLocalSocket *socket) {
+    auto *timer = new QTimer(socket);
+    timer->setSingleShot(true);
+    timer->setInterval(kIdleAbortMs);
+    QObject::connect(timer, &QTimer::timeout, socket, [socket]() { socket->abort(); });
+    timer->start();
+    return timer;
 }
 
 LocalSocketHub::LocalSocketHub(QObject *parent) : QObject(parent) {}

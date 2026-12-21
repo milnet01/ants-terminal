@@ -216,12 +216,7 @@ void RemoteControl::onNewConnection() {
         // connection at 5 seconds. Each message is one-shot; if
         // a peer hasn't sent a complete request within the
         // window, abort.
-        QTimer *idleTimer = new QTimer(socket);
-        idleTimer->setSingleShot(true);
-        idleTimer->setInterval(5000);
-        connect(idleTimer, &QTimer::timeout, socket,
-                [socket]() { socket->abort(); });
-        idleTimer->start();
+        QTimer *idleTimer = ants::armIdleAbortTimer(socket);
         // Line-buffer incoming data. Each connection handles exactly
         // one request/response round-trip today — simpler than a
         // persistent-session protocol and good enough for the full

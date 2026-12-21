@@ -411,7 +411,7 @@ TEST(SharedSocketListener, Inv7AcceptChecksStayInTheHandlers) {
             ants_test::stripComments(ants_test::slurpFunctionBody(src, sig));
         ASSERT_FALSE(body.empty()) << sig << " not found";
         const size_t cred = body.find("ants::admitSameUserPeer(");
-        const size_t idle = body.find("setInterval(5000)");
+        const size_t idle = body.find("ants::armIdleAbortTimer(");
         const size_t read = body.find("&QLocalSocket::readyRead");
         ASSERT_NE(cred, std::string::npos) << sig << ": no admitSameUserPeer (SO_PEERCRED) check";
         ASSERT_NE(idle, std::string::npos) << sig << ": no 5 s idle timer";
@@ -488,6 +488,28 @@ TEST(SharedSocketListener, Ants7307TooLongSocketPathNamesTheLimit) {
     const QString err = QString::fromUtf8(cap.readAll());
     EXPECT_EQ(1, rc);
     EXPECT_TRUE(err.contains(QStringLiteral("at most 107 bytes"))) << err.toStdString();
+}
+
+// ANTS-7435 (F358/F206) — the 5 s abort timer is written once, in
+// ants::armIdleAbortTimer; the three accept handlers call it.
+TEST(SharedSocketListener, Ants7435IdleAbortTimerIsOneHelper) {
+    const std::string srcDir = std::string(ANTS_SOURCE_DIR) + "/src/";
+    const std::string ci = ants_test::slurpFile(srcDir + "claudeintegration.cpp");
+    const std::string rc = ants_test::slurpRemoteControl();
+    const std::string hub = ants_test::slurpFile(srcDir + "localsockethub.cpp");
+    ASSERT_FALSE(ci.empty());
+    ASSERT_FALSE(rc.empty());
+    ASSERT_FALSE(hub.empty());
+    const std::string body = ants_test::stripComments(ants_test::slurpFunctionBody(
+        hub, "QTimer *armIdleAbortTimer(QLocalSocket *socket) {"));
+    ASSERT_FALSE(body.empty()) << "armIdleAbortTimer not found";
+    EXPECT_NE(body.find("setSingleShot(true)"), std::string::npos);
+    EXPECT_NE(body.find("setInterval(kIdleAbortMs)"), std::string::npos);
+    EXPECT_NE(body.find("socket->abort()"), std::string::npos);
+    EXPECT_EQ(ants_test::countOccurrences(ci, "setInterval(5000)"), 0u);
+    EXPECT_EQ(ants_test::countOccurrences(rc, "setInterval(5000)"), 0u);
+    EXPECT_EQ(ants_test::countOccurrences(ci, "ants::armIdleAbortTimer("), 2u);
+    EXPECT_EQ(ants_test::countOccurrences(rc, "ants::armIdleAbortTimer("), 1u);
 }
 
 TEST(SharedSocketListener, Ants5138SlowFirstByteIsStillReceived) {

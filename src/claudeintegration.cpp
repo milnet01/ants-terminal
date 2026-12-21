@@ -192,14 +192,9 @@ void ClaudeIntegration::onHookConnection() {
         // disconnect against up to 256 KiB of buffered data. A peer
         // that dribbled 1 byte every 4.9 s with a restart-on-read
         // would hold the connection indefinitely and pay one
-        // expensive parse at the end. setSingleShot keeps the
+        // expensive parse at the end. The single-shot timer keeps the
         // wall-clock cap absolute regardless of activity.
-        QTimer *idleTimer = new QTimer(socket);
-        idleTimer->setSingleShot(true);
-        idleTimer->setInterval(5000);
-        connect(idleTimer, &QTimer::timeout, socket,
-                [socket]() { socket->abort(); });
-        idleTimer->start();
+        ants::armIdleAbortTimer(socket);
         // Buffer incoming data — readyRead may fire with partial JSON.
         // ANTS-2216 — the buffer is shared by the two lambdas, not held in a
         // socket property: a property round-trip copied it on every readyRead.
@@ -1398,12 +1393,7 @@ void ClaudeIntegration::onMcpConnection() {
         // peer-cred check is more important here.
         if (!ants::admitSameUserPeer(socket, "claude mcp socket")) continue;
         if (!ants::admitLiveConnection(this, socket, m_liveMcpConnections)) continue;
-        QTimer *idleTimer = new QTimer(socket);
-        idleTimer->setSingleShot(true);
-        idleTimer->setInterval(5000);
-        connect(idleTimer, &QTimer::timeout, socket,
-                [socket]() { socket->abort(); });
-        idleTimer->start();
+        QTimer *idleTimer = ants::armIdleAbortTimer(socket);
         // ANTS-5089 — one request per line: the request is the bytes before
         // the first newline. Until one arrives, scan only the bytes that just
         // came in and wait; nothing is parsed, so a slow sender no longer
