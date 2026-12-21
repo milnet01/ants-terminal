@@ -276,17 +276,19 @@ double conservatismDwellMultiplier(int  measuredDowngrades,
 // injection (and close the de-risk items ANTS-2186/2197 first).
 constexpr bool   kAutoSwitchActuatorParked = true;
 
-constexpr int    kStableTicks      = 2;   // ~4 s at the 2 s status tick (INV-5)
+// The status tick is armed in claudestatuswidgets.cpp; this mirrors its period.
+constexpr qint64 kStatusTickMs     = 2'000;
+constexpr int    kStableTicks      = 2;   // INV-5: kStableTicks x kStatusTickMs (~4 s)
 // ANTS-1925 — reset-hysteresis. The stable counter resets only after this
 // many consecutive ticks where clampedTarget==current. A single noise tick
 // at the score boundary no longer wipes a near-ready switch candidate.
 constexpr int    kStableResetTicks = 2;   // ~4 s of consistent "already on target"
 // ANTS-1928 — tier-lock window. Once a non-current candidate tier appears, a
 // brief reversion to current within this window does not reset accrued
-// stability. 8 s = 2× the 4 s (kStableTicks × 2 s tick) stability window;
+// stability. 2× the stability window (kStableTicks × kStatusTickMs = 8 s);
 // tolerates oscillation duty cycles down to ~1-in-3 ticks before a candidate
 // is abandoned. A reversion that outlasts the window resets normally.
-constexpr qint64 kTierLockWindowMs = 8'000;   // 8 s
+constexpr qint64 kTierLockWindowMs = 2 * kStableTicks * kStatusTickMs;
 // ANTS-1890 — separate, stricter floor that applies only when a
 // project-scoped override is on record. The dwell rule (kMinDwellMs)
 // still applies independently; both must pass.

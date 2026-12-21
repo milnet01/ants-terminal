@@ -33,7 +33,10 @@ constexpr qint64 kMaxLedgerBytes        = 256LL * 1024; // 256 KiB
 // a soft preference, never a leak licence.
 constexpr int    kEvictHardCeilingMult  = 4;            // hard cap = 4× soft cap
 constexpr qint64 kAuthorWindowMs        = 10'000;       // 10 s
-constexpr int    kOutcomeWindowTurns    = 5;            // "within 5 turns"
+// "within 5 turns". The on-disk keys (user_override_within_5, ...within_5_turns)
+// and Outcome's *Within5 names hold this number; they are a stored format, so
+// changing the constant leaves them unchanged.
+constexpr int    kOutcomeWindowTurns    = 5;
 constexpr qint64 kCleanEndQuietMs       = 10LL * 60 * 1000; // ANTS-1891 — 10 min
 constexpr int    kHeadlineFloorMeasured = 10;           // ANTS-1891 — headline floor
 constexpr int    kDefaultStatsWindowDays = 30;          // ANTS-1936/1942 — recency window

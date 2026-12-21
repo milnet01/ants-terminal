@@ -630,3 +630,12 @@ TEST(ModelAutoSwitch, Ants6750UnknownFamilyIsLeftAlone) {
         "void ClaudeStatusBarController::refreshModelStateChip", chip))
         << "refreshModelChip must not suggest a tier for an unknown family";
 }
+
+// ANTS-7446 (F488) — the tier-lock window is derived from the stability
+// window, so changing kStableTicks moves it.
+TEST(ModelAutoSwitch, Ants7446TierLockWindowDerivedFromStableTicks) {
+    static_assert(ModelAutoSwitch::kTierLockWindowMs
+                      == 2 * ModelAutoSwitch::kStableTicks * ModelAutoSwitch::kStatusTickMs,
+                  "the lock window is twice the stability window");
+    EXPECT_EQ(ModelAutoSwitch::kTierLockWindowMs, 8'000);
+}
