@@ -60,13 +60,6 @@ std::string stepAt(const std::string &job, std::size_t at) {
                                                       : end - begin);
 }
 
-std::string keyOf(const std::string &step) {
-    std::smatch m;
-    if (!std::regex_search(step, m, std::regex(R"(\n\s+key:\s*(\S[^\n]*))")))
-        return {};
-    return m[1].str();
-}
-
 struct PruneRun {
     int exitCode = -1;
     std::string out;
