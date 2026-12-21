@@ -171,88 +171,79 @@ InsertResult insertAtSectionEnd(QStringList lines, int hdrIdx,
     return r;
 }
 
-}  // namespace
-
-EditResult setStatus(const QString &content, const QString &newStatus,
-                     bool preserveBody) {
-    if (const QString e = lineBreakError(QStringLiteral("status"), newStatus);
-        !e.isEmpty())
-        return fail(QStringLiteral("bad_args"), e);
-    bool ewn = false;
-    QStringList lines = toLines(content, ewn);
-
-    // ANTS-3785 — replace the field's WHOLE extent, not just its first line.
-    // A Status that wraps is the common case — `tools/spec-header-survey.py`
-    // measures the share; it is deliberately not transcribed here (ANTS-3789).
-    // Rewriting
-    // only the opener left the continuations behind as an orphaned paragraph
-    // while still reporting success. SpecParse owns where a field ends so the
-    // reader and this writer cannot disagree about it.
-    const SpecParse::FieldExtent e =
-        SpecParse::headerField(lines, QStringLiteral("Status"));
-    if (e.found()) {
-        const int end = e.line + e.lineCount;  // exclusive
-        // ANTS-4136 — `preserveBody` keeps the continuation lines and
-        // rewrites only the opener. The reported loss was a wrapped Status
-        // whose review history lived on those lines, so keeping them turns
-        // the documented recovery (re-paste from `previous_status`) into the
-        // default. Deliberately a LINE rule rather than a prose-splitting
-        // heuristic: there is no delimiter this corpus agrees on between the
-        // state word and the prose after it, and guessing one would drop text
-        // on the shapes it guessed wrong — the very failure being fixed.
-        if (!preserveBody) {
-            for (int k = end - 1; k > e.line; --k) lines.removeAt(k);
-        }
-        lines[e.line] = QStringLiteral("**Status:** ") + newStatus;
-
-        EditResult r;
-        r.ok = true;
-        // ANTS-4114 — report the value being replaced. This verb imposes no
-        // Status vocabulary (it writes `newStatus` verbatim) and cannot: the
-        // permitted set is stated as prose in each project's own standard, in
-        // shapes that do not share a grammar. The value already in the file is
-        // the one project-agnostic evidence of that vocabulary, so hand it back.
-        r.previousValue = e.value;
-        r.newValue = SpecParse::headerField(lines, QStringLiteral("Status")).value;
-        r.content = fromLines(lines, ewn);
-        // 1-based line of the rewritten Status line (ANTS-1963 INV-10's shape;
-        // FieldExtent::line is 0-based).
-        r.line = e.line + 1;
-        return r;
-    }
-
-    return fail(QStringLiteral("unrecognised_format"),
-                QStringLiteral("spec_log: no \"**Status:**\" line found "
-                               "(set_status needs one to rewrite)"));
-}
-
-EditResult appendStatus(const QString &content, const QString &text) {
+// The steps setStatus and appendStatus share: refuse a line break in the
+// text, find the Status field's extent (SpecParse owns it, ANTS-3785), then
+// fill the result. `edit` changes `lines` and returns the 0-based line to
+// report. `needs` completes "spec_log: no Status line found (...)".
+// ANTS-4114 — `previousValue` is the value being replaced. These verbs impose
+// no Status vocabulary (each project's standard states its own, in shapes that
+// share no grammar), so the value already in the file is the one
+// project-agnostic evidence of it.
+template <class Edit>
+EditResult editStatusField(const QString &content, const QString &text,
+                           const QString &needs, Edit edit) {
     if (const QString e = lineBreakError(QStringLiteral("status"), text);
         !e.isEmpty())
         return fail(QStringLiteral("bad_args"), e);
     bool ewn = false;
     QStringList lines = toLines(content, ewn);
-    // SpecParse owns the field's extent, as for setStatus (ANTS-3785), so the
-    // text lands after the last continuation line, never mid-paragraph.
     const SpecParse::FieldExtent e =
         SpecParse::headerField(lines, QStringLiteral("Status"));
-    if (!e.found()) {
+    if (!e.found())
         return fail(QStringLiteral("unrecognised_format"),
-                    QStringLiteral("spec_log: no \"**Status:**\" line found "
-                                   "(append_status needs one to extend)"));
-    }
-    const int last = e.line + e.lineCount - 1;
-    QString &tail = lines[last];
-    while (!tail.isEmpty() && tail.back().isSpace()) tail.chop(1);
-    tail += QLatin1Char(' ') + text;
+                    QStringLiteral("spec_log: no \"**Status:**\" line found (%1)")
+                        .arg(needs));
+    const int line = edit(lines, e);
 
     EditResult r;
     r.ok = true;
     r.previousValue = e.value;
     r.newValue = SpecParse::headerField(lines, QStringLiteral("Status")).value;
     r.content = fromLines(lines, ewn);
-    r.line = last + 1;
+    r.line = line + 1;  // 1-based; the callbacks return 0-based
     return r;
+}
+
+}  // namespace
+
+EditResult setStatus(const QString &content, const QString &newStatus,
+                     bool preserveBody) {
+    // ANTS-3785 — replace the field's WHOLE extent, not just its first line.
+    // Rewriting only the opener left the continuations behind as an orphaned
+    // paragraph while still reporting success.
+    return editStatusField(
+        content, newStatus,
+        QStringLiteral("set_status needs one to rewrite"),
+        [&](QStringList &lines, const SpecParse::FieldExtent &e) {
+            // ANTS-4136 — `preserveBody` keeps the continuation lines and
+            // rewrites only the opener. The reported loss was a wrapped
+            // Status whose review history lived on those lines, so keeping
+            // them turns the documented recovery (re-paste from
+            // `previous_status`) into the default. Deliberately a LINE rule
+            // rather than a prose-splitting heuristic: there is no delimiter
+            // this corpus agrees on between the state word and the prose
+            // after it, and guessing one would drop text on the shapes it
+            // guessed wrong — the very failure being fixed.
+            if (!preserveBody) {
+                for (int k = e.line + e.lineCount - 1; k > e.line; --k)
+                    lines.removeAt(k);
+            }
+            lines[e.line] = QStringLiteral("**Status:** ") + newStatus;
+            return e.line;
+        });
+}
+
+EditResult appendStatus(const QString &content, const QString &text) {
+    // The text lands after the last continuation line, never mid-paragraph.
+    return editStatusField(
+        content, text, QStringLiteral("append_status needs one to extend"),
+        [&](QStringList &lines, const SpecParse::FieldExtent &e) {
+            const int last = e.line + e.lineCount - 1;
+            QString &tail = lines[last];
+            while (!tail.isEmpty() && tail.back().isSpace()) tail.chop(1);
+            tail += QLatin1Char(' ') + text;
+            return last;
+        });
 }
 
 // A `|---|---|` separator, which is what makes the block above it a HEADER
@@ -432,17 +423,17 @@ static EditResult appendTableRow(QStringList lines, int headerLine, int sepLine,
 // A loop-log row that is a block of its own, one blank line from its
 // neighbours: a `### <label>` heading with prose under it (ANTS-6361) or a
 // `**<label>** — <body>` paragraph (ANTS-7022). `row` is its lines, the
-// label's line first. `firstHeading` and `lastHeading` are the section's
-// first and last rows of that shape; they decide the row order, as the first
+// label's line first. `firstRow` and `lastRow` are the section's first and
+// last rows of that shape (headings or paragraphs); they decide the row order, as the first
 // and last bullets do.
 static EditResult appendBlockRow(QStringList lines, int hdr, int loopEnd,
-                                 int firstHeading, int lastHeading,
+                                 int firstRow, int lastRow,
                                  QStringList row, const QString &shape,
                                  bool ewn) {
     QString rowOrder = QStringLiteral("ambiguous");
-    if (lastHeading > firstHeading) {
-        const int c = slBulletOrder(lines.at(firstHeading),
-                                    lines.at(lastHeading));
+    if (lastRow > firstRow) {
+        const int c = slBulletOrder(lines.at(firstRow),
+                                    lines.at(lastRow));
         if (c != 0)
             rowOrder = c < 0 ? QStringLiteral("oldest_first")
                              : QStringLiteral("newest_first");
@@ -451,7 +442,7 @@ static EditResult appendBlockRow(QStringList lines, int hdr, int loopEnd,
     int headingAt;   // where its `### ` line lands
     if (rowOrder == QStringLiteral("newest_first")) {
         // Above the first heading, with a blank line after the row.
-        at = firstHeading;
+        at = firstRow;
         headingAt = at;
         row << QString();
     } else {
@@ -489,7 +480,7 @@ static int slRowsEnd(const QStringList &lines, const QVector<bool> &fence,
 }
 
 // The loop log is not a table: its rows are `- **<label>** — <body>` bullets,
-// or `### <label>` headings (appendHeadingRow). Insert the new row at the end
+// or `### <label>` headings (appendBlockRow). Insert the new row at the end
 // the existing rows run towards. `fence` is the file's fence mask.
 static EditResult appendBulletRow(QStringList lines, int hdr, int loopEnd,
                                   const QVector<bool> &fence,

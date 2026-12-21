@@ -186,6 +186,14 @@ TEST(SpecFieldExtent, BothConsumersShareOneImplementation) {
     EXPECT_NE(specParse.find("headerField("), std::string::npos)
         << "specparse.cpp must call the shared helper";
 
+    // ANTS-7461 — setStatus and appendStatus share one opening (line-break
+    // check, field lookup, not-found refusal), so the refusal is written once.
+    const std::string notFound = "no \\\"**Status:**\\\" line found";
+    const size_t first = specLog.find(notFound);
+    ASSERT_NE(first, std::string::npos);
+    EXPECT_EQ(specLog.find(notFound, first + 1), std::string::npos)
+        << "speclog.cpp must refuse a missing Status line in one place";
+
     EXPECT_EQ(specLog.find("statusRe"), std::string::npos)
         << "speclog.cpp must carry no field regex of its own";
     EXPECT_EQ(specParse.find("statusRe"), std::string::npos)
