@@ -109068,8 +109068,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: in-session-2026-12-15.
 
-- 📋 [ANTS-7943] **Move the wire-summary tables out of leanAlwaysLoadedSchemas (461 lines, mostly data).**
+- ✅ [ANTS-7943] **Move the wire-summary tables out of leanAlwaysLoadedSchemas (461 lines, mostly data).**
   function_sizes 2026-12-15: leanAlwaysLoadedSchemas in src/claudeintegration.cpp is 461 lines, nesting depth 7. Most of it is the kArgSummary, kEagerDescription, kLeanSummary, kDeferredArgSummary and kWireHidden tables. Move them into their own file (or a data file the server re-reads), leaving the function as the logic that applies them.
+  Shipped 2026-12-21 as a7f273700: the seven tables moved to namespace
+  scope above the function, kept in claudeintegration.cpp because 19
+  tests read their literals there; function 470 -> 144 lines; tools/list
+  byte-identical.
   **Layman:** One function in the tool-list code has grown long because it holds big text tables. Moving the tables out makes it easier to read and change.
   Kind: refactor.
   Source: in-session-2026-12-15.
@@ -109164,7 +109168,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: perf.
   Source: session-458-2026-12-16.
 
-- 📋 [ANTS-7953] **Fold the three worker-thread loops into one shared helper.**
+- ✅ [ANTS-7953] **Fold the three worker-thread loops into one shared helper.**
   src/debtsweepengine.cpp blameEach, src/findsources.cpp findSources
   (ANTS-7370) and src/roadmapsource.cpp buildRecords each start up to N
   std::threads, fall back to the calling thread on std::system_error,
@@ -109174,11 +109178,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   once.
   How to prove: the three callers' existing tests stay green and their
   replies are unchanged before and after.
+  Shipped 2026-12-21 as 385576e1e: src/paralleleach.h; find_sources and
+  roadmap_query replies byte-identical before and after.
   **Layman:** Three places run work on several threads with nearly the same code; one shared piece would make them easier to read and fix.
   Kind: refactor.
   Source: session-458-2026-12-16.
 
-- 📋 [ANTS-7954] **Bring spec ANTS-2094 up to the spec standard: stale line citations, a Reload section, a Layman line.**
+- ✅ [ANTS-7954] **Bring spec ANTS-2094 up to the spec standard: stale line citations, a Reload section, a Layman line.**
   check-doc.py on 2026-12-16 reports four line citations past the end of
   their files (claudeintegration.cpp:8884-8886 twice, mainwindow.cpp:4719
   and 4886-4888); spec_lint reports no "## Reload" section and no Layman
@@ -109186,6 +109192,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   the two missing parts.
   How to prove: check-doc.py reports no lineref finding and spec_lint is
   clean on the spec.
+  Shipped 2026-12-21 as b0f7e6b37: line citations replaced by symbols,
+  header Layman, Reload section; spec_lint clean.
   **Layman:** The design document for saving large replies to disk points at old line numbers and lacks two standard parts.
   Kind: doc-fix.
   Source: session-458-2026-12-16.
