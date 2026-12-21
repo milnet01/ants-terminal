@@ -657,6 +657,7 @@
         "src/diffviewer.cpp",
         "src/diffviewer.h",
         "src/diewithparent.h",
+        "src/hookentry.h",
         "src/main.cpp",
         "src/reviewwip.cpp",
         "src/reviewwip.h",

@@ -102,7 +102,11 @@ TEST(McpBuildStatus, WiringContract) {
     expect(contains(body, "\"read\""),
            "INV-4b",
            "cmdBuildStatus must dispatch on op:\"read\"");
-    expect(contains(body, "bad_args"),
+    // ANTS-7990 — the record-argument refusals live in parseRecordArgs,
+    // which cmdBuildStatus and cmdTestResults share.
+    const std::string recordArgs =
+        extractFunctionBody(rcCpp, "static RecordArgs parseRecordArgs(");
+    expect(contains(body, "parseRecordArgs(") && contains(recordArgs, "bad_args"),
            "INV-4c",
            "cmdBuildStatus must surface code:bad_args for arg "
            "validation failures");
