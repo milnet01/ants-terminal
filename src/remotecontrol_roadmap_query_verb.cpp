@@ -4365,8 +4365,8 @@ auto RemoteControl::RoadmapQueryCall::list() -> QJsonDocument {
                 QString err;
                 shippedIds = store->idsShippedInWindow(pid, shippedSince,
                                                        shippedUntil, &err);
-                if (const auto rc = store->reportCounts(pid, &err))
-                    shippedUndated = rc->shippedUndated;
+                if (const auto counts = store->reportCounts(pid, &err))
+                    shippedUndated = counts->shippedUndated;
             }
         }
         if (!shippedIds) {

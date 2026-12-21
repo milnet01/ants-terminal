@@ -1762,15 +1762,15 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
             const auto mutate = [&](QString *err) -> bool {
                 const QString anchor =
                     beforeSection.isEmpty() ? afterSection : beforeSection;
-                const auto afterId = store.findSection(projectId, anchor, err);
-                if (!afterId) {
+                const auto anchorId = store.findSection(projectId, anchor, err);
+                if (!anchorId) {
                     if (err && err->isEmpty())
                         *err = QStringLiteral("section \"%1\" is not in the store")
                                    .arg(anchor);
                     return false;
                 }
-                const auto afterRow = store.readSection(*afterId, err);
-                if (!afterRow)
+                const auto anchorRow = store.readSection(*anchorId, err);
+                if (!anchorRow)
                     return false;
                 // ANTS-4848 — step past the anchor's trailing DEEPER sections
                 // instead of splicing in front of them. `position + 1` alone
@@ -1794,8 +1794,8 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
                 // neither nests here nor ends the run.
                 QVector<int> levelsAfter, positionsAfter;
                 for (const auto &s : *ordered) {
-                    if (s.position <= afterRow->position
-                        || s.sourcePath != afterRow->sourcePath)
+                    if (s.position <= anchorRow->position
+                        || s.sourcePath != anchorRow->sourcePath)
                         continue;
                     levelsAfter.append(s.level);
                     positionsAfter.append(s.position);
@@ -1804,9 +1804,9 @@ QJsonDocument RemoteControl::cmdRoadmapLogCreateSection(const QJsonObject &req) 
                     RemoteControl::createSectionSkipCount(levelsAfter, level);
                 // ANTS-5563 — before the anchor: take its position; the renumber
                 // below moves it and everything after down by one.
-                const int newPos = !beforeSection.isEmpty() ? afterRow->position
+                const int newPos = !beforeSection.isEmpty() ? anchorRow->position
                                  : skip > 0 ? positionsAfter.at(skip - 1) + 1
-                                            : afterRow->position + 1;
+                                            : anchorRow->position + 1;
 
                 // The renumber. `section` is deliberately NOT
                 // UNIQUE (project_id, position) — the DDL comment says so
