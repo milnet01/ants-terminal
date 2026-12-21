@@ -3015,29 +3015,39 @@ std::optional<QJsonDocument> rlLocateInFile(
 
 }  // namespace
 
-// ANTS-3406 — roadmap_log op:"amend_body". Locate a bullet (id > anchor
-// > headline, same rules as flip) and replace an exact substring of its
-// continuation body (`old_text` → `new_text`), guarded by
-// amendBodyExact's single-occurrence uniqueness check so it can never
-// silently clobber unrelated prose. ANTS-4550 — "exact" is exact apart
-// from whitespace runs, which match across a hard-wrapped line break on a
-// second pass taken only when the exact one finds nothing. Standalone
-// handler — deliberately NOT threaded into the delicate flip/annotate path
-// (ANTS-2059 history); it reuses the free walk/scrub/write helpers so
-// flip/annotate stay untouched. The same handler serves amend_headline
-// (headlineMode) and set_body (setBodyMode), which replaces the whole body.
-// m_main-independent (caller_cwd + filesystem only).
-QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
-                                                    bool headlineMode,
-                                                    bool setBodyMode) {
+namespace {
+
+// One amend_headline, set_body or amend_body call, its arguments checked.
+struct RlAmendCall {
+    QString opName;                // the op the caller used (ANTS-4372)
+    bool headlineMode = false;
+    bool setBodyMode = false;
+    bool dryRun = false;
+    QString callerRaw;
+    QString oldText;
+    QString newText;               // scrubbed
+    QStringList newTextScrubbedNames;
+    QString locId, locAnchor, locHeadline;
+    bool lineRangeOnly = false;    // ANTS-4485 INV-6
+};
+
+// Where the call's target was found, in the store or in the file.
+struct RlAmendTarget {
+    int     bodyAnchorLine = -1;   // file only
+    int     reportLine     = -1;   // file only
+    QString matchedId;
+    // ANTS-3809 § 2.2 — the store path's step-2 locate keys on the headline, so
+    // the ants-v1 branch keeps it rather than only the id.
+    QString matchedHeadline;
+    QString format;
+};
+
+// Steps 1 and 2: returns the refusal, or fills `c`.
+std::optional<QJsonDocument> rlParseAmendCall(const QJsonObject &req, bool headlineMode,
+                                              bool setBodyMode, RlAmendCall &c) {
     // ANTS-4372 — every message below names the op the CALLER used, so a
     // refusal from the shared machinery never tells them about an op they did
     // not call.
-    // ANTS-4808 — set_body is a third mode of this handler rather than its own
-    // TU: it locates a bullet, writes the body column and re-derives the
-    // trailers exactly as amend_body does. Only the step that decides the new
-    // text differs, and duplicating the rest is how the two would come to
-    // disagree about what a body write costs.
     const QString opName = setBodyMode  ? QStringLiteral("set_body")
                          : headlineMode ? QStringLiteral("amend_headline")
                                         : QStringLiteral("amend_body");
@@ -3145,485 +3155,569 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
             QStringLiteral("roadmap_log: headline locator is not permitted "
                            "alongside id or anchor"));
     }
+    c = RlAmendCall{
+        .opName = opName, .headlineMode = headlineMode, .setBodyMode = setBodyMode,
+        .dryRun = dryRun, .callerRaw = callerRaw, .oldText = oldText,
+        .newText = newText, .newTextScrubbedNames = newTextScrubbedNames,
+        .locId = locId, .locAnchor = locAnchor, .locHeadline = locHeadline,
+        .lineRangeOnly = lineRangeOnly};
+    return std::nullopt;
+}
 
-    // 3. caller_cwd → ROADMAP.md → its text.
-    const RlRoadmapFile located = rlLocateRoadmap(callerRaw);
-    if (!located.ok())
-        return rlErr(located.code, located.error);
-    const QString &callerCanonical = located.callerCanonical;
-    const QString &roadmapPath = located.roadmapPath;
-    const QString &markdown = located.markdown;
+// Step 4 on a store-served pass-headings roadmap.
+std::optional<QJsonDocument> rlLocatePassForAmend(const RlAmendCall &c, RoadmapStore &store,
+                                                  qint64 projectId, const QString &markdown,
+                                                  RlAmendTarget &t) {
+    if (c.lineRangeOnly)   // ANTS-4485 INV-6
+        return rlRefuseStoreLocator();
+    if (!c.locAnchor.isEmpty())
+        return rlErr(QStringLiteral("bad_op_combo"),
+            QStringLiteral("roadmap_log: a pass-headings roadmap has no "
+                           "anchors — address the pass by `id` (PASS-N-M) "
+                           "or `headline`"));
+    QJsonDocument refusal;
+    if (!rlLocatePassInStore(store, projectId, markdown, c.locId, c.locHeadline,
+                             &t.matchedId, &t.matchedHeadline, &refusal))
+        return refusal;
+    t.format = QStringLiteral("pass-headings");
+    return std::nullopt;
+}
 
-    // Pass-headings roadmaps store bodies under #### Pass headings, not
-    // indented bullet continuation lines — refuse clearly rather than
-    // mis-edit (parity with the ANTS-2031 format gate).
-    // ANTS-5641 — except where the store serves the project: then the pass is
-    // located by the pass writer's own rule and edited through the store path
-    // below, exactly as op:flip does (ANTS-5334).
-    const bool passHeadings =
-        rlIsPassHeadings(markdown, callerCanonical);
-    std::optional<RoadmapWriteTarget> passStoreTarget;
-    if (passHeadings) {
-        QJsonDocument refusal;
-        passStoreTarget = writeTargetOrRefusal(callerCanonical, markdown, &refusal);
-        if (!refusal.isNull())
-            return refusal;
-        if (!passStoreTarget)
-            return rlErr(QStringLiteral("unsupported_format"),
-                // ANTS-5396 — name the whole remedy.
-                QStringLiteral("roadmap_log: op:\"%1\" is not supported on a "
-                               "pass-headings roadmap the store does not serve. "
-                               "Edit the roadmap file by hand").arg(opName));
-    }
-
-    QStringList lines = markdown.split(QChar('\n'));
-
-    // 5. Locate the target's headline line (body span anchor) + the
-    //    1-based bullet line + id. GFM first; fall through to ants-v1 for
-    //    a big-enough file (mirrors cmdRoadmapLogFlip's format detection).
-    int     bodyAnchorLine = -1;
-    int     reportLine     = -1;
-    QString matchedId;
-    // ANTS-3809 § 2.2 — the store path's step-2 locate keys on the headline, so
-    // the ants-v1 branch below keeps it rather than only the id.
-    QString matchedHeadline;
-    QString format;
-
-    // ANTS-4485 — on a store-backed ants-v1 project an id or headline locates
-    // in the STORE, so an item absent from the file is still editable. The
-    // store branch below needs only the id, headline and format.
-    bool storeLocated = false;
-    if (passStoreTarget) {
-        if (lineRangeOnly)   // ANTS-4485 INV-6
-            return rlRefuseStoreLocator();
-        if (!locAnchor.isEmpty())
-            return rlErr(QStringLiteral("bad_op_combo"),
-                QStringLiteral("roadmap_log: a pass-headings roadmap has no "
-                               "anchors — address the pass by `id` (PASS-N-M) "
-                               "or `headline`"));
-        QJsonDocument refusal;
-        if (!rlLocatePassInStore(*passStoreTarget->store, passStoreTarget->projectId,
-                                 markdown, locId, locHeadline, &matchedId,
-                                 &matchedHeadline, &refusal))
-            return refusal;
-        format          = QStringLiteral("pass-headings");
-        storeLocated    = true;
-    } else if (locAnchor.isEmpty() &&
-        RoadmapParse::detectRoadmapFormat(lines) == QStringLiteral("ants-v1")) {
-        QJsonDocument refusal;
-        const auto target = writeTargetOrRefusal(callerCanonical, markdown, &refusal);
-        if (!refusal.isNull())
-            return refusal;
-        if (target) {
-            if (lineRangeOnly)
-                return rlRefuseStoreLocator();
-            // ANTS-7351 — the file's bullets only diagnose a miss, so the
-            // file is walked only then.
-            LocateOutcome at = rlLocateTarget(
-                *target->store, target->projectId, locId, locHeadline, {}, {});
-            if (!at.itemPk && at.code == QLatin1String("bullet_not_found")) {
-                QStringList fileIds, fileHeads;
-                for (const AntsV1Bullet &b : walkAntsV1Bullets(lines)) {
-                    fileIds << b.id;
-                    fileHeads << b.headline;
-                }
-                at = rlLocateTarget(*target->store, target->projectId, locId,
-                                    locHeadline, fileIds, fileHeads);
-            }
-            if (!at.itemPk) {
-                if (at.code == QLatin1String("store_failed"))
-                    return rlErr(at.code, at.error);
-                return rlStoreLocateMiss(at, *target->store, target->projectId,
-                                         locId, locHeadline);
-            }
-            matchedId       = at.id;
-            matchedHeadline = at.headline;
-            format          = QStringLiteral("ants-v1");
-            storeLocated    = true;
+// Step 4 on a store-backed ants-v1 project.
+std::optional<QJsonDocument> rlLocateAntsV1ForAmend(const RlAmendCall &c, RoadmapStore &store,
+                                                    qint64 projectId, const QStringList &lines,
+                                                    RlAmendTarget &t) {
+    if (c.lineRangeOnly)
+        return rlRefuseStoreLocator();
+    // ANTS-7351 — the file's bullets only diagnose a miss, so the
+    // file is walked only then.
+    LocateOutcome at = rlLocateTarget(store, projectId, c.locId, c.locHeadline, {}, {});
+    if (!at.itemPk && at.code == QLatin1String("bullet_not_found")) {
+        QStringList fileIds, fileHeads;
+        for (const AntsV1Bullet &b : walkAntsV1Bullets(lines)) {
+            fileIds << b.id;
+            fileHeads << b.headline;
         }
+        at = rlLocateTarget(store, projectId, c.locId, c.locHeadline, fileIds, fileHeads);
     }
-    if (lineRangeOnly)
-        return noLocator();
+    if (!at.itemPk) {
+        if (at.code == QLatin1String("store_failed"))
+            return rlErr(at.code, at.error);
+        return rlStoreLocateMiss(at, store, projectId, c.locId, c.locHeadline);
+    }
+    t.matchedId       = at.id;
+    t.matchedHeadline = at.headline;
+    t.format          = QStringLiteral("ants-v1");
+    return std::nullopt;
+}
 
-    if (!storeLocated) {   // ANTS-6239
-        RlFileLocate found;
-        if (auto refusal = rlLocateInFile(lines, markdown.toUtf8().size() > kRoadmapMinParseableSize,
-                                          roadmapPath, callerCanonical, locId,
-                                          locAnchor, locHeadline, found))
-            return *refusal;
-        bodyAnchorLine  = found.bodyAnchorLine;
-        reportLine      = found.reportLine;
-        matchedId       = found.matchedId;
-        matchedHeadline = found.matchedHeadline;
-        format          = found.format;
+// The item a store-served amend edits, read before any of the three writes.
+struct RlAmendStoreItem {
+    RoadmapStore &store;
+    qint64 projectId;
+    qint64 itemPk;
+    const RoadmapStore::ItemWrite &before;
+    QString envFile;
+    bool passStore;
+    QString callerCanonical;
+    QString roadmapPath;
+};
+
+// ANTS-5641 — a pass's status is its column, and the render rewrites
+// the body's Status line to match it. So an edit that moves the
+// status that line declares would be reverted in silence; refuse it
+// and name the op that changes status.
+QString rlPassStatusOf(const QString &passId, const QString &body) {
+    QStringList block = body.split(QChar('\n'));
+    block.prepend(QStringLiteral("#### Pass %1").arg(
+        PassHeadingWrite::designatorFromPassId(passId)));
+    const auto parsed = RoadmapParse::parsePassHeadingBlock(block);
+    return parsed ? parsed->status : QString();
+}
+
+bool rlPassStatusMoved(const RlAmendStoreItem &item, const QString &passId,
+                       const QString &newBody) {
+    return item.passStore &&
+           rlPassStatusOf(passId, newBody) != rlPassStatusOf(passId, item.before.body);
+}
+
+QJsonDocument rlPassStatusRefusal() {
+    return rlErr(QStringLiteral("bad_args"),
+        QStringLiteral("roadmap_log: that edit changes the status the "
+                       "pass's `- **Status**:` line declares. The "
+                       "status is the item's own field and the render "
+                       "would put the line back; use op:\"flip\" to "
+                       "change it"));
+}
+
+// ANTS-4668 / ANTS-4683 — headline mode writes the store COLUMN.
+// The refusal this replaces reasoned about markdown: patching a
+// rendered line a migrated project regenerates would be reverted
+// by the next render. A write going through the store is the path
+// op:"flip" and op:"annotate" already take, so that reasoning
+// never reached it — and refusing left a headline immutable for
+// the life of the item, while a headline STATES a finding and a
+// finding can be refuted by later evidence.
+//
+// No counterpart to the markdown path's structural-prefix guard,
+// deliberately: the column holds the headline TEXT alone — the
+// marker, id brackets, status emoji and bold delimiters are
+// composed by the render and are not in the value, so `new_text`
+// has no prefix here to damage; a line break is refused above.
+// Uniqueness IS enforced, for
+// the reason it is on the body: a phrase occurring twice must not
+// be clobbered on a guess.
+QJsonDocument rlAmendHeadlineInStore(const RlAmendCall &c, const RlAmendTarget &t,
+                                    const RlAmendStoreItem &item) {
+    RoadmapStore &store = item.store;
+    const qint64 itemPk = item.itemPk;
+    const RoadmapStore::ItemWrite &before = item.before;
+    const QString &oldText = c.oldText;
+    const QString &newText = c.newText;
+    const bool dryRun = c.dryRun;
+    const QString &matchedId = t.matchedId;
+    const qint64 projectId = item.projectId;
+    const QString &callerCanonical = item.callerCanonical;
+    const QString &roadmapPath = item.roadmapPath;
+    const QString &envFile = item.envFile;
+    const QString &opName = c.opName;
+    const QString &format = t.format;
+    const QStringList &newTextScrubbedNames = c.newTextScrubbedNames;
+
+    const QString beforeHeadline = before.headline;
+    const int hHits = beforeHeadline.count(oldText);
+    if (hHits == 0) {
+        QJsonObject env;
+        env[QStringLiteral("ok")]   = false;
+        env[QStringLiteral("code")] =
+            QStringLiteral("headline_match_not_found");
+        env[QStringLiteral("error")] =
+            QStringLiteral("roadmap_log: `old_text` not found in "
+                           "the headline of the located bullet");
+        if (before.body.contains(oldText)) {
+            env[QStringLiteral("hint")] =
+                QStringLiteral("`old_text` occurs in the bullet's "
+                               "BODY, which amend_headline does "
+                               "not edit — op:\"amend_body\" does");
+        }
+        return QJsonDocument(env);
+    }
+    if (hHits > 1) {
+        return rlErr(QStringLiteral("headline_match_ambiguous"),
+            QStringLiteral("roadmap_log: `old_text` occurs %1 "
+                           "times in the headline — narrow it to "
+                           "a unique substring").arg(hHits));
+    }
+    // ANTS-6641 — the sanitising append gives a headline: control
+    // characters dropped, 500 characters.
+    const QString newHeadline = rcSanitizeBulletField(
+        QString(beforeHeadline).replace(oldText, newText), 500);
+    // The one structural property the column DOES carry: a bullet
+    // with no headline cannot be located by headline again, and
+    // the render has nothing to emit for it.
+    if (newHeadline.trimmed().isEmpty()) {
+        return rlErr(QStringLiteral("bad_args"),
+            QStringLiteral("roadmap_log: that `new_text` would "
+                           "leave the headline empty — a bullet "
+                           "with no headline cannot be located "
+                           "again"));
     }
 
-    // ANTS-3809 § 2.2 — the store path, after the locate and before the
-    // markdown patch below. ants-v1 only (§ 5), which the format gate above
-    // has already decided.
+    HistoryContext hHist;      // ANTS-3822 § 2.5 — one op, one stamp
+    hHist.changedAt = rlHistoryStamp();
+    QString hCode;
+    const auto hMutate = [&](QString *err) -> bool {
+        // ANTS-7254 — newHeadline was built from this read.
+        if (!rlItemUnchanged(store, itemPk, before, err, &hCode))
+            return false;
+        if (!store.setItemField(itemPk, QStringLiteral("headline"),
+                                newHeadline,
+                                QStringLiteral("asserted"), err))
+            return false;
+        hHist.record(itemPk, QStringLiteral("headline"),
+                     beforeHeadline, newHeadline);
+        // ANTS-4501 § 2.2 — an amend is a modification. No
+        // `shipped` stamp: amend_headline cannot move the status.
+        if (!rlStampModified(store, itemPk, err))
+            return false;
+        return rlFlushHistory(store, hHist, err);
+    };
+
+    RoadmapRender::Outcome hOutcome;
+    QString hWriteErr;
+    const auto hr = RoadmapWrite::commitAndRender(
+        store, projectId, rcProjectRootFor(callerCanonical), roadmapPath, dryRun,
+        hMutate, &hOutcome, &hWriteErr);
+    QJsonObject env;
+    if (rcRoadmapWriteRefused(env, hr, hWriteErr, hOutcome)) {
+        if (!hCode.isEmpty())
+            env[QStringLiteral("code")] = hCode;
+        return QJsonDocument(env);
+    }
+    rlAttachHistoryNote(env, store, hHist);   // ANTS-3822 § 2.3.1
+
+    env[QStringLiteral("ok")]       = true;
+    env[QStringLiteral("op")]       = opName;
+    env[QStringLiteral("format")]   = format;
+    env[QStringLiteral("file")]     = envFile;
+    env[QStringLiteral("amended")]  = true;
+    // Echoed so the caller can read the joint result without a
+    // re-query — the amend_body path's `body_paragraph` rationale.
+    env[QStringLiteral("headline")] = newHeadline;
+    if (!matchedId.isEmpty())
+        env[QStringLiteral("id")] = matchedId;
+    rcRoadmapWriteFields(env, hOutcome, dryRun);   // ANTS-4463
+    rcPutScrubbed(env, QStringLiteral("note_scrubbed_params"), newTextScrubbedNames);
+    if (dryRun)
+        env[QStringLiteral("dry_run")] = true;
+    return QJsonDocument(env);
+}
+
+// The miss refusal of amend_body's store path, with every hint that applies.
+QJsonDocument rlStoreBodyMiss(const QString &oldText, const QString &matchedHeadline,
+                              const RoadmapStore::ItemWrite &before) {
+    QJsonObject env;
+    env[QStringLiteral("ok")]    = false;
+    env[QStringLiteral("code")]  = QStringLiteral("body_match_not_found");
+    env[QStringLiteral("error")] =
+        QStringLiteral("roadmap_log: `old_text` not found in the body of "
+                       "the located bullet");
+    const QString foldedOld = oldText.simplified();
+    // ANTS-4667 — the trap this hint exists for: the trailer lines
+    // are COMPOSED at render time from their own columns, and
+    // roadmap_query include_body:true returns them INSIDE `body`.
+    // So a caller reads one back verbatim, passes it as old_text,
+    // and is told it is not there. Name the op that does reach it
+    // rather than leaving a dead end.
+    static const QStringList kTrailerLabels = {
+        QStringLiteral("Layman:"), QStringLiteral("Kind:"),
+        QStringLiteral("Source:"), QStringLiteral("Lanes:"),
+        QStringLiteral("Evidence:")};
+    QString hitLabel;
+    for (const QString &lbl : kTrailerLabels)
+        if (oldText.contains(lbl)) { hitLabel = lbl; break; }
+    if (!hitLabel.isEmpty()) {
+        QJsonObject tenv;
+        tenv[QStringLiteral("ok")]    = false;
+        tenv[QStringLiteral("code")]  =
+            QStringLiteral("body_match_not_found");
+        tenv[QStringLiteral("error")] = QStringLiteral(
+            "roadmap_log: `old_text` not found in the body of the "
+            "located bullet");
+        tenv[QStringLiteral("hint")] = QStringLiteral(
+            "`old_text` names the trailer key \"%1\", and a trailer "
+            "line is COMPOSED by the render from its own column — it "
+            "is not in the stored body, even though "
+            "roadmap_query include_body:true shows it inside `body`. "
+            "Use op:\"amend_field\" with that column instead of "
+            "declaring the key inside the body, which sets the column "
+            "one-way and cannot be withdrawn.").arg(hitLabel);
+        return QJsonDocument(tenv);
+    }
+    if (matchedHeadline.contains(oldText)) {
+        // The residual's own failure mode, and the one a caller
+        // coming from the markdown path will hit first.
+        env[QStringLiteral("hint")] =
+            QStringLiteral("`old_text` occurs in the bullet's HEADLINE, "
+                           "which amend_body does not edit — the store "
+                           "holds the body as the residual with the head "
+                           "line stripped off");
+    } else if (!foldedOld.isEmpty() &&
+               before.body.simplified().contains(foldedOld)) {
+        // ANTS-4550 — a wrapped phrase now matches, so folded-yet-
+        // absent means the whitespace itself differs from anything
+        // the rule spans (a `>` mid-word, a non-breaking space).
+        env[QStringLiteral("hint")] =
+            QStringLiteral("`old_text` matches the body only with its "
+                           "whitespace folded away entirely — check for "
+                           "a character inside it that is not plain "
+                           "space, tab or newline");
+    }
+    // ANTS-4807 — show what the match was actually made against.
+    // Every hint above names a cause someone already diagnosed;
+    // this one answers the question underneath all of them, which
+    // no hint can anticipate. Pressless spent eleven probes
+    // narrowing a miss by bisecting old_text, reached a wrong
+    // diagnosis, and could not have reached a right one: the
+    // stored body is not the body roadmap_query include_body
+    // returns (that one is rendered and re-parsed, so it carries
+    // COMPOSED trailer lines), and nothing exposed the difference.
     //
-    // The uniqueness guarantee is re-evaluated over DIFFERENT TEXT, and that is
-    // a behaviour change worth stating rather than discovering. In markdown the
-    // two refusals count over the bullet's continuation lines as they sit in
-    // the file; here they count over `item.body`, which ANTS-3808 § 2.1 makes
-    // the RESIDUAL — the head line's content stripped off. So an `old_text`
-    // that overlapped the headline stops matching, and one whose only second
-    // occurrence was in the head line stops being ambiguous. Both refusals stay
-    // loud; neither silently edits the wrong text. The residual is also the
-    // right target, because it is what the render writes back.
-    // ANTS-5641 — and a store-served pass-headings roadmap, located above.
-    const bool passStore = format == QStringLiteral("pass-headings");
-    if (format == QStringLiteral("ants-v1") || passStore) {
-        // ANTS-3863 — from memory: `markdown` is already read and this op
-        // needs all of it regardless of backend.
-        QJsonDocument refusal;
-        const auto target = writeTargetOrRefusal(callerCanonical, markdown, &refusal);
-        if (!refusal.isNull())
-            return refusal;
-        if (target) {
-            RoadmapStore &store = *target->store;
-            const qint64 projectId = target->projectId;
+    // The tail rather than the whole body: a miss is nearly always
+    // at one end, the head is what a caller already has, and an
+    // unbounded echo of a long body would be its own problem.
+    {
+        constexpr int kTailChars = 240;
+        const QString &b = before.body;
+        env[QStringLiteral("body_chars")] = b.size();
+        env[QStringLiteral("body_tail")] =
+            b.size() > kTailChars ? b.right(kTailChars) : b;
+        if (b.size() > kTailChars)
+            env[QStringLiteral("body_tail_truncated")] = true;
+        // ANTS-7350 — one line; the old_text schema says the rest.
+        env[QStringLiteral("body_tail_hint")] = QStringLiteral(
+            "the end of the STORED body, verbatim; match old_text "
+            "against it, not against include_body's rendered body");
+    }
+    return QJsonDocument(env);
+}
 
-            RoadmapParse::BulletRecord rec;
-            rec.id           = matchedId;
-            rec.headlineFull = matchedHeadline;
-            QString pkCode, pkErr;
-            const auto itemPk =
-                rlStoreItemPk(store, projectId, rec, &pkCode, &pkErr);
-            if (!itemPk)
-                return rlErr(pkCode, QStringLiteral("roadmap_log: %1").arg(pkErr));
-            QString readErr;
-            const auto before = store.readItem(*itemPk, &readErr);
-            if (!before)
-                return rlErr(QStringLiteral("store_failed"), readErr);
-            // ANTS-5641 — the envelope names the file actually resolved
-            // (RetroDB's is lowercase `roadmap.md`, ANTS-4116; ANTS-7272).
-            const QString envFile = QFileInfo(roadmapPath).fileName();
-            // ANTS-5641 — a pass's status is its column, and the render rewrites
-            // the body's Status line to match it. So an edit that moves the
-            // status that line declares would be reverted in silence; refuse it
-            // and name the op that changes status.
-            const auto passStatusOf = [&](const QString &body) {
-                QStringList block = body.split(QChar('\n'));
-                block.prepend(QStringLiteral("#### Pass %1").arg(
-                    PassHeadingWrite::designatorFromPassId(matchedId)));
-                const auto parsed = RoadmapParse::parsePassHeadingBlock(block);
-                return parsed ? parsed->status : QString();
-            };
-            const auto passStatusMoved = [&](const QString &newBody) {
-                return passStore && passStatusOf(newBody) != passStatusOf(before->body);
-            };
-            const auto passStatusRefusal = [&] {
+QJsonDocument rlAmendBodyInStore(const RlAmendCall &c, const RlAmendTarget &t,
+                                 const RlAmendStoreItem &item) {
+    RoadmapStore &store = item.store;
+    const qint64 itemPk = item.itemPk;
+    const RoadmapStore::ItemWrite &before = item.before;
+    const QString &oldText = c.oldText;
+    const QString &newText = c.newText;
+    const bool dryRun = c.dryRun;
+    const QString &matchedId = t.matchedId;
+    const qint64 projectId = item.projectId;
+    const QString &callerCanonical = item.callerCanonical;
+    const QString &roadmapPath = item.roadmapPath;
+    const QString &envFile = item.envFile;
+    const QString &opName = c.opName;
+    const QString &format = t.format;
+    const QStringList &newTextScrubbedNames = c.newTextScrubbedNames;
+
+    // ANTS-4550 — the same seam amendBodyExact() runs, so the two
+    // paths cannot answer one old_text differently. Indent::None:
+    // the store holds the body as an UNINDENTED residual the render
+    // indents on the way out, so prefixing here would double it.
+    const WrapMatch::Patch patch = WrapMatch::patchOnce(
+        before.body, oldText, newText, WrapMatch::Indent::None);
+    const int hits = patch.hits;
+    if (patch.structuredBlock) return rlWrappedBlockErr();  // ANTS-4612
+    if (hits == 0)
+        return rlStoreBodyMiss(oldText, t.matchedHeadline, before);
+    if (hits > 1) {
+        return rlErr(QStringLiteral("body_match_ambiguous"),
+            QStringLiteral("roadmap_log: `old_text` occurs %1 times in the "
+                           "body — narrow it to a unique substring")
+                .arg(hits));
+    }
+    const QString newBody =
+        patch.wrapped ? rlRewrapLine(patch.text, patch.line) : patch.text;
+    if (rlPassStatusMoved(item, matchedId, newBody))
+        return rlPassStatusRefusal();
+    // ANTS-4097 — echo the paragraph the edit landed in.
+    const QString amendedPara =
+        rcAmendedParagraph(newBody.split(QChar('\n')), patch.line);
+
+    HistoryContext hist;              // ANTS-3822 § 2.5 — one op, one stamp
+    hist.changedAt = rlHistoryStamp();
+    QString deriveCode;               // ANTS-4577 — see the flip site
+    QStringList keptColumns;
+
+    const auto mutate = [&](QString *err) -> bool {
+        if (!rlItemUnchanged(store, itemPk, before, err, &deriveCode))
+            return false;
+        // § 2.6 — all five keys, since amend_body supplies none.
+        // `kept` (ANTS-4576): amend_body is the only op that can
+        // REMOVE a declaration, so it is the only one with a kept
+        // column to report.
+        // ANTS-4501 § 2.2 — a body edit is a modification. No
+        // `shipped` stamp: amend_body cannot move the status.
+        if (!rlWriteItemBody(store, itemPk, before, newBody, hist, err,
+                             &keptColumns, &deriveCode))
+            return false;
+        return rlFlushHistory(store, hist, err);
+    };
+
+    RoadmapRender::Outcome outcome;
+    QString writeErr;
+    const auto r = RoadmapWrite::commitAndRender(
+        store, projectId, rcProjectRootFor(callerCanonical), roadmapPath, dryRun, mutate,
+        &outcome, &writeErr);
+    QJsonObject env;
+    if (rcRoadmapWriteRefused(env, r, writeErr, outcome)) {
+        if (!deriveCode.isEmpty())     // ANTS-4577
+            env[QStringLiteral("code")] = deriveCode;
+        return QJsonDocument(env);
+    }
+    rlAttachHistoryNote(env, store, hist);   // ANTS-3822 § 2.3.1
+
+    env[QStringLiteral("ok")]      = true;
+    env[QStringLiteral("op")]      = opName;
+    env[QStringLiteral("format")]  = format;
+    env[QStringLiteral("file")]    = envFile;
+    env[QStringLiteral("amended")] = true;
+    if (!amendedPara.isEmpty())
+        env[QStringLiteral("body_paragraph")] = amendedPara;
+    // ANTS-7001 — the whole body's size, before and after, beside the
+    // one paragraph echoed, so the rest is seen to have survived.
+    env[QStringLiteral("body_chars_before")] = before.body.size();
+    env[QStringLiteral("body_chars")]        = newBody.size();
+    // ANTS-4550 — the match straddled a hard-wrapped line break, so
+    // the paragraph re-flowed; say so rather than let the next diff.
+    if (patch.wrapped)
+        env[QStringLiteral("wrapped_match")] = true;
+    // ANTS-4970 — and the joined line was re-wrapped to the body's width.
+    if (patch.wrapped && newBody != patch.text)
+        env[QStringLiteral("rewrapped")] = true;
+    // ANTS-4576 — the edit deleted a declaration of a NOT NULL column,
+    // whose value therefore SURVIVES and is re-emitted canonically by
+    // the render. Reported because it is the one outcome the caller
+    // cannot read out of their own diff.
+    if (!keptColumns.isEmpty()) {
+        QJsonArray kept;
+        for (const QString &col : std::as_const(keptColumns)) kept.append(col);
+        env[QStringLiteral("trailer_columns_kept")] = kept;
+    }
+    if (!matchedId.isEmpty())
+        env[QStringLiteral("id")] = matchedId;
+    // No `line` / `body_line` / `bytes` — a store has no lines
+    // (ANTS-3793 INV-2), and `body_line` was an index into the file.
+    rcRoadmapWriteFields(env, outcome, dryRun);   // ANTS-4463
+    rcPutScrubbed(env, QStringLiteral("note_scrubbed_params"), newTextScrubbedNames);
+    if (dryRun)
+        env[QStringLiteral("dry_run")] = true;
+    return QJsonDocument(env);
+}
+
+// Step 5: reads the located item, then hands it to the op's own write.
+QJsonDocument rlAmendInStore(const RlAmendCall &c, const RlAmendTarget &t,
+                             RoadmapStore &store, qint64 projectId, bool passStore,
+                             const QString &callerCanonical, const QString &roadmapPath) {
+    RoadmapParse::BulletRecord rec;
+    rec.id           = t.matchedId;
+    rec.headlineFull = t.matchedHeadline;
+    QString pkCode, pkErr;
+    const auto itemPk =
+        rlStoreItemPk(store, projectId, rec, &pkCode, &pkErr);
+    if (!itemPk)
+        return rlErr(pkCode, QStringLiteral("roadmap_log: %1").arg(pkErr));
+    QString readErr;
+    const auto before = store.readItem(*itemPk, &readErr);
+    if (!before)
+        return rlErr(QStringLiteral("store_failed"), readErr);
+    // ANTS-5641 — the envelope names the file actually resolved
+    // (RetroDB's is lowercase `roadmap.md`, ANTS-4116; ANTS-7272).
+    const QString envFile = QFileInfo(roadmapPath).fileName();
+    const RlAmendStoreItem item{store, projectId, *itemPk, *before, envFile,
+                                passStore, callerCanonical, roadmapPath};
+
+    if (c.headlineMode)
+        return rlAmendHeadlineInStore(c, t, item);
+
+    // ANTS-4808 — set_body writes the column outright. No match, so
+    // none of the miss/ambiguity machinery below applies; everything
+    // after the new text is decided is shared, which is the point of
+    // it being a mode rather than its own handler.
+    if (c.setBodyMode) {
+        if (rlPassStatusMoved(item, t.matchedId, c.newText))
+            return rlPassStatusRefusal();
+        QJsonObject sb = rlSetBodyStore(store, projectId, *itemPk, *before,
+                              c.newText, callerCanonical, roadmapPath,
+                              t.matchedId, c.dryRun, c.newTextScrubbedNames).object();
+        if (sb.value(QStringLiteral("ok")).toBool()) {
+            sb[QStringLiteral("format")] = t.format;
+            sb[QStringLiteral("file")]   = envFile;
+        }
+        return QJsonDocument(sb);
+    }
+    return rlAmendBodyInStore(c, t, item);
+}
+
+// Only the bullet's first line is searched: text on a GFM headline's
+// continuation lines refuses as not found. Uniqueness is enforced,
+// for the same reason it is on the body — a phrase occurring twice
+// must not be clobbered on a guess.
+std::optional<QJsonDocument> rlPatchHeadlineLine(const RlAmendCall &c, QStringList &lines,
+                                                 int bodyAnchorLine, int &hits,
+                                                 int &editedLine) {
+    const QString &oldText = c.oldText;
+    const QString &newText = c.newText;
+    if (bodyAnchorLine >= 0 && bodyAnchorLine < lines.size()) {
+        const QString before = lines.at(bodyAnchorLine);
+        hits = before.count(oldText);
+        if (hits == 1) {
+            const QString after = QString(before).replace(oldText, newText);
+            // The guard that makes this op SAFER than the hand-edit it
+            // replaces: the id, its brackets, the status emoji and the
+            // bold delimiters are structure, not prose. Altering them
+            // orphans the id or breaks the parse every query verb depends
+            // on — and a caller doing this by hand has nothing stopping
+            // them.
+            static const QRegularExpression prefixRe(
+                QStringLiteral(R"(^(\s*[-*]\s*\S*\s*(?:\[[^\]]+\]\s*)?\*\*))"));
+            const auto pb = prefixRe.match(before);
+            const auto pa = prefixRe.match(after);
+            if (pb.hasMatch() &&
+                (!pa.hasMatch() || pa.captured(1) != pb.captured(1))) {
                 return rlErr(QStringLiteral("bad_args"),
-                    QStringLiteral("roadmap_log: that edit changes the status the "
-                                   "pass's `- **Status**:` line declares. The "
-                                   "status is the item's own field and the render "
-                                   "would put the line back; use op:\"flip\" to "
-                                   "change it"));
-            };
-
-            // ANTS-4668 / ANTS-4683 — headline mode writes the store COLUMN.
-            // The refusal this replaces reasoned about markdown: patching a
-            // rendered line a migrated project regenerates would be reverted
-            // by the next render. A write going through the store is the path
-            // op:"flip" and op:"annotate" already take, so that reasoning
-            // never reached it — and refusing left a headline immutable for
-            // the life of the item, while a headline STATES a finding and a
-            // finding can be refuted by later evidence.
-            //
-            // No counterpart to the markdown path's structural-prefix guard,
-            // deliberately: the column holds the headline TEXT alone — the
-            // marker, id brackets, status emoji and bold delimiters are
-            // composed by the render and are not in the value, so `new_text`
-            // has no prefix here to damage; a line break is refused above.
-            // Uniqueness IS enforced, for
-            // the reason it is on the body: a phrase occurring twice must not
-            // be clobbered on a guess.
-            if (headlineMode) {
-                const QString beforeHeadline = before->headline;
-                const int hHits = beforeHeadline.count(oldText);
-                if (hHits == 0) {
-                    QJsonObject env;
-                    env[QStringLiteral("ok")]   = false;
-                    env[QStringLiteral("code")] =
-                        QStringLiteral("headline_match_not_found");
-                    env[QStringLiteral("error")] =
-                        QStringLiteral("roadmap_log: `old_text` not found in "
-                                       "the headline of the located bullet");
-                    if (before->body.contains(oldText)) {
-                        env[QStringLiteral("hint")] =
-                            QStringLiteral("`old_text` occurs in the bullet's "
-                                           "BODY, which amend_headline does "
-                                           "not edit — op:\"amend_body\" does");
-                    }
-                    return QJsonDocument(env);
-                }
-                if (hHits > 1) {
-                    return rlErr(QStringLiteral("headline_match_ambiguous"),
-                        QStringLiteral("roadmap_log: `old_text` occurs %1 "
-                                       "times in the headline — narrow it to "
-                                       "a unique substring").arg(hHits));
-                }
-                // ANTS-6641 — the sanitising append gives a headline: control
-                // characters dropped, 500 characters.
-                const QString newHeadline = rcSanitizeBulletField(
-                    QString(beforeHeadline).replace(oldText, newText), 500);
-                // The one structural property the column DOES carry: a bullet
-                // with no headline cannot be located by headline again, and
-                // the render has nothing to emit for it.
-                if (newHeadline.trimmed().isEmpty()) {
-                    return rlErr(QStringLiteral("bad_args"),
-                        QStringLiteral("roadmap_log: that `new_text` would "
-                                       "leave the headline empty — a bullet "
-                                       "with no headline cannot be located "
-                                       "again"));
-                }
-
-                HistoryContext hHist;      // ANTS-3822 § 2.5 — one op, one stamp
-                hHist.changedAt = rlHistoryStamp();
-                QString hCode;
-                const auto hMutate = [&](QString *err) -> bool {
-                    // ANTS-7254 — newHeadline was built from this read.
-                    if (!rlItemUnchanged(store, *itemPk, *before, err, &hCode))
-                        return false;
-                    if (!store.setItemField(*itemPk, QStringLiteral("headline"),
-                                            newHeadline,
-                                            QStringLiteral("asserted"), err))
-                        return false;
-                    hHist.record(*itemPk, QStringLiteral("headline"),
-                                 beforeHeadline, newHeadline);
-                    // ANTS-4501 § 2.2 — an amend is a modification. No
-                    // `shipped` stamp: amend_headline cannot move the status.
-                    if (!rlStampModified(store, *itemPk, err))
-                        return false;
-                    return rlFlushHistory(store, hHist, err);
-                };
-
-                RoadmapRender::Outcome hOutcome;
-                QString hWriteErr;
-                const auto hr = RoadmapWrite::commitAndRender(
-                    store, projectId, rcProjectRootFor(callerCanonical), roadmapPath, dryRun,
-                    hMutate, &hOutcome, &hWriteErr);
-                QJsonObject env;
-                if (rcRoadmapWriteRefused(env, hr, hWriteErr, hOutcome)) {
-                    if (!hCode.isEmpty())
-                        env[QStringLiteral("code")] = hCode;
-                    return QJsonDocument(env);
-                }
-                rlAttachHistoryNote(env, store, hHist);   // ANTS-3822 § 2.3.1
-
-                env[QStringLiteral("ok")]       = true;
-                env[QStringLiteral("op")]       = opName;
-                env[QStringLiteral("format")]   = format;
-                env[QStringLiteral("file")]     = envFile;
-                env[QStringLiteral("amended")]  = true;
-                // Echoed so the caller can read the joint result without a
-                // re-query — the amend_body path's `body_paragraph` rationale.
-                env[QStringLiteral("headline")] = newHeadline;
-                if (!matchedId.isEmpty())
-                    env[QStringLiteral("id")] = matchedId;
-                rcRoadmapWriteFields(env, hOutcome, dryRun);   // ANTS-4463
-                rcPutScrubbed(env, QStringLiteral("note_scrubbed_params"), newTextScrubbedNames);
-                if (dryRun)
-                    env[QStringLiteral("dry_run")] = true;
-                return QJsonDocument(env);
+                    QStringLiteral("roadmap_log: that `new_text` would "
+                                   "alter the bullet's structural prefix "
+                                   "(\"%1\") — the marker, id brackets or "
+                                   "bold delimiters. Editing those orphans "
+                                   "the id or breaks the parse the query "
+                                   "verbs depend on; amend_headline edits "
+                                   "the headline TEXT only.")
+                        .arg(pb.captured(1).trimmed()));
             }
-
-            // ANTS-4808 — set_body writes the column outright. No match, so
-            // none of the miss/ambiguity machinery below applies; everything
-            // after the new text is decided is shared, which is the point of
-            // it being a mode rather than its own handler.
-            if (setBodyMode) {
-                if (passStatusMoved(newText))
-                    return passStatusRefusal();
-                QJsonObject sb = rlSetBodyStore(store, projectId, *itemPk, *before,
-                                      newText, callerCanonical, roadmapPath,
-                                      matchedId, dryRun, newTextScrubbedNames).object();
-                if (sb.value(QStringLiteral("ok")).toBool()) {
-                    sb[QStringLiteral("format")] = format;
-                    sb[QStringLiteral("file")]   = envFile;
-                }
-                return QJsonDocument(sb);
-            }
-            // ANTS-4550 — the same seam amendBodyExact() runs, so the two
-            // paths cannot answer one old_text differently. Indent::None:
-            // the store holds the body as an UNINDENTED residual the render
-            // indents on the way out, so prefixing here would double it.
-            const WrapMatch::Patch patch = WrapMatch::patchOnce(
-                before->body, oldText, newText, WrapMatch::Indent::None);
-            const int hits = patch.hits;
-            if (patch.structuredBlock) return rlWrappedBlockErr();  // ANTS-4612
-            if (hits == 0) {
-                QJsonObject env;
-                env[QStringLiteral("ok")]    = false;
-                env[QStringLiteral("code")]  = QStringLiteral("body_match_not_found");
-                env[QStringLiteral("error")] =
-                    QStringLiteral("roadmap_log: `old_text` not found in the body of "
-                                   "the located bullet");
-                const QString foldedOld = oldText.simplified();
-                // ANTS-4667 — the trap this hint exists for: the trailer lines
-                // are COMPOSED at render time from their own columns, and
-                // roadmap_query include_body:true returns them INSIDE `body`.
-                // So a caller reads one back verbatim, passes it as old_text,
-                // and is told it is not there. Name the op that does reach it
-                // rather than leaving a dead end.
-                static const QStringList kTrailerLabels = {
-                    QStringLiteral("Layman:"), QStringLiteral("Kind:"),
-                    QStringLiteral("Source:"), QStringLiteral("Lanes:"),
-                    QStringLiteral("Evidence:")};
-                QString hitLabel;
-                for (const QString &lbl : kTrailerLabels)
-                    if (oldText.contains(lbl)) { hitLabel = lbl; break; }
-                if (!hitLabel.isEmpty()) {
-                    QJsonObject tenv;
-                    tenv[QStringLiteral("ok")]    = false;
-                    tenv[QStringLiteral("code")]  =
-                        QStringLiteral("body_match_not_found");
-                    tenv[QStringLiteral("error")] = QStringLiteral(
-                        "roadmap_log: `old_text` not found in the body of the "
-                        "located bullet");
-                    tenv[QStringLiteral("hint")] = QStringLiteral(
-                        "`old_text` names the trailer key \"%1\", and a trailer "
-                        "line is COMPOSED by the render from its own column — it "
-                        "is not in the stored body, even though "
-                        "roadmap_query include_body:true shows it inside `body`. "
-                        "Use op:\"amend_field\" with that column instead of "
-                        "declaring the key inside the body, which sets the column "
-                        "one-way and cannot be withdrawn.").arg(hitLabel);
-                    return QJsonDocument(tenv);
-                }
-                if (matchedHeadline.contains(oldText)) {
-                    // The residual's own failure mode, and the one a caller
-                    // coming from the markdown path will hit first.
-                    env[QStringLiteral("hint")] =
-                        QStringLiteral("`old_text` occurs in the bullet's HEADLINE, "
-                                       "which amend_body does not edit — the store "
-                                       "holds the body as the residual with the head "
-                                       "line stripped off");
-                } else if (!foldedOld.isEmpty() &&
-                           before->body.simplified().contains(foldedOld)) {
-                    // ANTS-4550 — a wrapped phrase now matches, so folded-yet-
-                    // absent means the whitespace itself differs from anything
-                    // the rule spans (a `>` mid-word, a non-breaking space).
-                    env[QStringLiteral("hint")] =
-                        QStringLiteral("`old_text` matches the body only with its "
-                                       "whitespace folded away entirely — check for "
-                                       "a character inside it that is not plain "
-                                       "space, tab or newline");
-                }
-                // ANTS-4807 — show what the match was actually made against.
-                // Every hint above names a cause someone already diagnosed;
-                // this one answers the question underneath all of them, which
-                // no hint can anticipate. Pressless spent eleven probes
-                // narrowing a miss by bisecting old_text, reached a wrong
-                // diagnosis, and could not have reached a right one: the
-                // stored body is not the body roadmap_query include_body
-                // returns (that one is rendered and re-parsed, so it carries
-                // COMPOSED trailer lines), and nothing exposed the difference.
-                //
-                // The tail rather than the whole body: a miss is nearly always
-                // at one end, the head is what a caller already has, and an
-                // unbounded echo of a long body would be its own problem.
-                {
-                    constexpr int kTailChars = 240;
-                    const QString &b = before->body;
-                    env[QStringLiteral("body_chars")] = b.size();
-                    env[QStringLiteral("body_tail")] =
-                        b.size() > kTailChars ? b.right(kTailChars) : b;
-                    if (b.size() > kTailChars)
-                        env[QStringLiteral("body_tail_truncated")] = true;
-                    // ANTS-7350 — one line; the old_text schema says the rest.
-                    env[QStringLiteral("body_tail_hint")] = QStringLiteral(
-                        "the end of the STORED body, verbatim; match old_text "
-                        "against it, not against include_body's rendered body");
-                }
-                return QJsonDocument(env);
-            }
-            if (hits > 1) {
-                return rlErr(QStringLiteral("body_match_ambiguous"),
-                    QStringLiteral("roadmap_log: `old_text` occurs %1 times in the "
-                                   "body — narrow it to a unique substring")
-                        .arg(hits));
-            }
-            const QString newBody =
-                patch.wrapped ? rlRewrapLine(patch.text, patch.line) : patch.text;
-            if (passStatusMoved(newBody))
-                return passStatusRefusal();
-            // ANTS-4097 — echo the paragraph the edit landed in.
-            const QString amendedPara =
-                rcAmendedParagraph(newBody.split(QChar('\n')), patch.line);
-
-            HistoryContext hist;              // ANTS-3822 § 2.5 — one op, one stamp
-            hist.changedAt = rlHistoryStamp();
-            QString deriveCode;               // ANTS-4577 — see the flip site
-            QStringList keptColumns;
-
-            const auto mutate = [&](QString *err) -> bool {
-                if (!rlItemUnchanged(store, *itemPk, *before, err, &deriveCode))
-                    return false;
-                // § 2.6 — all five keys, since amend_body supplies none.
-                // `kept` (ANTS-4576): amend_body is the only op that can
-                // REMOVE a declaration, so it is the only one with a kept
-                // column to report.
-                // ANTS-4501 § 2.2 — a body edit is a modification. No
-                // `shipped` stamp: amend_body cannot move the status.
-                if (!rlWriteItemBody(store, *itemPk, *before, newBody, hist, err,
-                                     &keptColumns, &deriveCode))
-                    return false;
-                return rlFlushHistory(store, hist, err);
-            };
-
-            RoadmapRender::Outcome outcome;
-            QString writeErr;
-            const auto r = RoadmapWrite::commitAndRender(
-                store, projectId, rcProjectRootFor(callerCanonical), roadmapPath, dryRun, mutate,
-                &outcome, &writeErr);
-            QJsonObject env;
-            if (rcRoadmapWriteRefused(env, r, writeErr, outcome)) {
-                if (!deriveCode.isEmpty())     // ANTS-4577
-                    env[QStringLiteral("code")] = deriveCode;
-                return QJsonDocument(env);
-            }
-            rlAttachHistoryNote(env, store, hist);   // ANTS-3822 § 2.3.1
-
-            env[QStringLiteral("ok")]      = true;
-            env[QStringLiteral("op")]      = opName;
-            env[QStringLiteral("format")]  = format;
-            env[QStringLiteral("file")]    = envFile;
-            env[QStringLiteral("amended")] = true;
-            if (!amendedPara.isEmpty())
-                env[QStringLiteral("body_paragraph")] = amendedPara;
-            // ANTS-7001 — the whole body's size, before and after, beside the
-            // one paragraph echoed, so the rest is seen to have survived.
-            env[QStringLiteral("body_chars_before")] = before->body.size();
-            env[QStringLiteral("body_chars")]        = newBody.size();
-            // ANTS-4550 — the match straddled a hard-wrapped line break, so
-            // the paragraph re-flowed; say so rather than let the next diff.
-            if (patch.wrapped)
-                env[QStringLiteral("wrapped_match")] = true;
-            // ANTS-4970 — and the joined line was re-wrapped to the body's width.
-            if (patch.wrapped && newBody != patch.text)
-                env[QStringLiteral("rewrapped")] = true;
-            // ANTS-4576 — the edit deleted a declaration of a NOT NULL column,
-            // whose value therefore SURVIVES and is re-emitted canonically by
-            // the render. Reported because it is the one outcome the caller
-            // cannot read out of their own diff.
-            if (!keptColumns.isEmpty()) {
-                QJsonArray kept;
-                for (const QString &c : std::as_const(keptColumns)) kept.append(c);
-                env[QStringLiteral("trailer_columns_kept")] = kept;
-            }
-            if (!matchedId.isEmpty())
-                env[QStringLiteral("id")] = matchedId;
-            // No `line` / `body_line` / `bytes` — a store has no lines
-            // (ANTS-3793 INV-2), and `body_line` was an index into the file.
-            rcRoadmapWriteFields(env, outcome, dryRun);   // ANTS-4463
-            rcPutScrubbed(env, QStringLiteral("note_scrubbed_params"), newTextScrubbedNames);
-            if (dryRun)
-                env[QStringLiteral("dry_run")] = true;
-            return QJsonDocument(env);
+            lines[bodyAnchorLine] = after;
+            editedLine = bodyAnchorLine + 1;   // 1-based
         }
     }
+    return std::nullopt;
+}
+
+// The miss refusal of the markdown path.
+QJsonDocument rlMarkdownMiss(const RlAmendCall &c, const QString &markdown, int reportLine) {
+    const bool headlineMode = c.headlineMode;
+    const QString &oldText = c.oldText;
+    // ANTS-3467 — distinguish the two common failure modes so the caller
+    // self-corrects instead of concluding the text is absent: (a) the
+    // phrase exists in ROADMAP.md but outside this bullet's block (wrong
+    // bullet targeted); (b) the phrase exists elsewhere only with its
+    // whitespace folded, because a wrapped phrase inside this bullet
+    // already matches (ANTS-4550).
+    QJsonObject env;
+    env[QStringLiteral("ok")]    = false;
+    // ANTS-4372 — the refusal codes name the surface the caller asked
+    // for; `body_match_not_found` from an amend_headline call reads as a
+    // different op's error.
+    env[QStringLiteral("code")]  =
+        headlineMode ? QStringLiteral("headline_match_not_found")
+                     : QStringLiteral("body_match_not_found");
+    env[QStringLiteral("error")] =
+        QStringLiteral("roadmap_log: `old_text` not found in the %1 of "
+                       "the located bullet")
+            .arg(headlineMode ? QStringLiteral("headline")
+                              : QStringLiteral("body"));
+    const QString foldedOld = oldText.simplified();
+    if (markdown.contains(oldText)) {
+        env[QStringLiteral("hint")] =
+            QStringLiteral("`old_text` occurs in ROADMAP.md but outside "
+                           "the located bullet's body block (bullet at "
+                           "line %1) — verify you targeted the right "
+                           "bullet").arg(reportLine);
+    } else if (!headlineMode && !foldedOld.isEmpty() &&
+               markdown.simplified().contains(foldedOld)) {
+        // ANTS-4550 — a wrapped phrase inside the located bullet now
+        // MATCHES, so reaching here with the text present-but-folded
+        // means it is present somewhere else: another bullet, or the
+        // headline this op does not edit.
+        env[QStringLiteral("hint")] =
+            QStringLiteral("`old_text` is present in ROADMAP.md only "
+                           "with its whitespace folded, and outside this "
+                           "bullet's body — check the id, and note that "
+                           "amend_body does not edit a headline "
+                           "(op:\"amend_headline\" does)");
+    }
+    return QJsonDocument(env);
+}
+
+// Steps 6 and 7: patch the file's lines and write them.
+QJsonDocument rlAmendInMarkdown(const RlAmendCall &c, const RlAmendTarget &t,
+                                QStringList lines, const QString &markdown,
+                                const QString &roadmapPath) {
+    const bool headlineMode = c.headlineMode;
+    const bool dryRun = c.dryRun;
+    const QString &opName = c.opName;
+    const QString &format = t.format;
+    const int reportLine = t.reportLine;
+    const QString &matchedId = t.matchedId;
+    const QStringList &newTextScrubbedNames = c.newTextScrubbedNames;
 
     // 6. Patch. Body span, or — ANTS-4372 — the headline LINE itself.
     int editedLine = -1;
@@ -3633,88 +3727,15 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
     // the next diff.
     bool wrappedMatch = false;
     if (headlineMode) {
-        // Only the bullet's first line is searched: text on a GFM headline's
-        // continuation lines refuses as not found. Uniqueness is enforced,
-        // for the same reason it is on the body — a phrase occurring twice
-        // must not be clobbered on a guess.
-        if (bodyAnchorLine >= 0 && bodyAnchorLine < lines.size()) {
-            const QString before = lines.at(bodyAnchorLine);
-            hits = before.count(oldText);
-            if (hits == 1) {
-                const QString after = QString(before).replace(oldText, newText);
-                // The guard that makes this op SAFER than the hand-edit it
-                // replaces: the id, its brackets, the status emoji and the
-                // bold delimiters are structure, not prose. Altering them
-                // orphans the id or breaks the parse every query verb depends
-                // on — and a caller doing this by hand has nothing stopping
-                // them.
-                static const QRegularExpression prefixRe(
-                    QStringLiteral(R"(^(\s*[-*]\s*\S*\s*(?:\[[^\]]+\]\s*)?\*\*))"));
-                const auto pb = prefixRe.match(before);
-                const auto pa = prefixRe.match(after);
-                if (pb.hasMatch() &&
-                    (!pa.hasMatch() || pa.captured(1) != pb.captured(1))) {
-                    return rlErr(QStringLiteral("bad_args"),
-                        QStringLiteral("roadmap_log: that `new_text` would "
-                                       "alter the bullet's structural prefix "
-                                       "(\"%1\") — the marker, id brackets or "
-                                       "bold delimiters. Editing those orphans "
-                                       "the id or breaks the parse the query "
-                                       "verbs depend on; amend_headline edits "
-                                       "the headline TEXT only.")
-                            .arg(pb.captured(1).trimmed()));
-                }
-                lines[bodyAnchorLine] = after;
-                editedLine = bodyAnchorLine + 1;   // 1-based
-            }
-        }
+        if (auto refusal = rlPatchHeadlineLine(c, lines, t.bodyAnchorLine, hits, editedLine))
+            return *refusal;
     } else {
-        hits = amendBodyExact(lines, bodyAnchorLine, oldText, newText,
+        hits = amendBodyExact(lines, t.bodyAnchorLine, c.oldText, c.newText,
                               &editedLine, &wrappedMatch);
     }
     if (hits < 0) return rlWrappedBlockErr();   // ANTS-4612
-    if (hits == 0) {
-        // ANTS-3467 — distinguish the two common failure modes so the caller
-        // self-corrects instead of concluding the text is absent: (a) the
-        // phrase exists in ROADMAP.md but outside this bullet's block (wrong
-        // bullet targeted); (b) the phrase exists elsewhere only with its
-        // whitespace folded, because a wrapped phrase inside this bullet
-        // already matches (ANTS-4550).
-        QJsonObject env;
-        env[QStringLiteral("ok")]    = false;
-        // ANTS-4372 — the refusal codes name the surface the caller asked
-        // for; `body_match_not_found` from an amend_headline call reads as a
-        // different op's error.
-        env[QStringLiteral("code")]  =
-            headlineMode ? QStringLiteral("headline_match_not_found")
-                         : QStringLiteral("body_match_not_found");
-        env[QStringLiteral("error")] =
-            QStringLiteral("roadmap_log: `old_text` not found in the %1 of "
-                           "the located bullet")
-                .arg(headlineMode ? QStringLiteral("headline")
-                                  : QStringLiteral("body"));
-        const QString foldedOld = oldText.simplified();
-        if (markdown.contains(oldText)) {
-            env[QStringLiteral("hint")] =
-                QStringLiteral("`old_text` occurs in ROADMAP.md but outside "
-                               "the located bullet's body block (bullet at "
-                               "line %1) — verify you targeted the right "
-                               "bullet").arg(reportLine);
-        } else if (!headlineMode && !foldedOld.isEmpty() &&
-                   markdown.simplified().contains(foldedOld)) {
-            // ANTS-4550 — a wrapped phrase inside the located bullet now
-            // MATCHES, so reaching here with the text present-but-folded
-            // means it is present somewhere else: another bullet, or the
-            // headline this op does not edit.
-            env[QStringLiteral("hint")] =
-                QStringLiteral("`old_text` is present in ROADMAP.md only "
-                               "with its whitespace folded, and outside this "
-                               "bullet's body — check the id, and note that "
-                               "amend_body does not edit a headline "
-                               "(op:\"amend_headline\" does)");
-        }
-        return QJsonDocument(env);
-    }
+    if (hits == 0)
+        return rlMarkdownMiss(c, markdown, reportLine);
     if (hits > 1) {
         return rlErr(headlineMode
                          ? QStringLiteral("headline_match_ambiguous")
@@ -3758,6 +3779,136 @@ QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
     if (const QString err = rlAtomicWrite(roadmapPath, updated); !err.isEmpty())
         return rlErr(QStringLiteral("roadmap_write_failed"), err);
     return buildEnvelope(false, static_cast<qint64>(updated.toUtf8().size()));
+}
+
+}  // namespace
+
+// ANTS-3406 — roadmap_log op:"amend_body". Locate a bullet (id > anchor
+// > headline, same rules as flip) and replace an exact substring of its
+// continuation body (`old_text` → `new_text`), guarded by
+// amendBodyExact's single-occurrence uniqueness check so it can never
+// silently clobber unrelated prose. ANTS-4550 — "exact" is exact apart
+// from whitespace runs, which match across a hard-wrapped line break on a
+// second pass taken only when the exact one finds nothing. Standalone
+// handler — deliberately NOT threaded into the delicate flip/annotate path
+// (ANTS-2059 history); it reuses the free walk/scrub/write helpers so
+// flip/annotate stay untouched. The same handler serves amend_headline
+// (headlineMode) and set_body (setBodyMode), which replaces the whole body.
+// m_main-independent (caller_cwd + filesystem only).
+QJsonDocument RemoteControl::cmdRoadmapLogAmendBody(const QJsonObject &req,
+                                                    bool headlineMode,
+                                                    bool setBodyMode) {
+    // ANTS-4808 — set_body is a third mode of this handler rather than its own
+    // TU: it locates a bullet, writes the body column and re-derives the
+    // trailers exactly as amend_body does. Only the step that decides the new
+    // text differs, and duplicating the rest is how the two would come to
+    // disagree about what a body write costs.
+    RlAmendCall c;
+    if (auto refusal = rlParseAmendCall(req, headlineMode, setBodyMode, c))
+        return *refusal;
+
+    // 3. caller_cwd → ROADMAP.md → its text.
+    const RlRoadmapFile located = rlLocateRoadmap(c.callerRaw);
+    if (!located.ok())
+        return rlErr(located.code, located.error);
+    const QString &callerCanonical = located.callerCanonical;
+    const QString &roadmapPath = located.roadmapPath;
+    const QString &markdown = located.markdown;
+
+    // Pass-headings roadmaps store bodies under #### Pass headings, not
+    // indented bullet continuation lines — refuse clearly rather than
+    // mis-edit (parity with the ANTS-2031 format gate).
+    // ANTS-5641 — except where the store serves the project: then the pass is
+    // located by the pass writer's own rule and edited through the store path
+    // below, exactly as op:flip does (ANTS-5334).
+    const bool passHeadings =
+        rlIsPassHeadings(markdown, callerCanonical);
+    std::optional<RoadmapWriteTarget> passStoreTarget;
+    if (passHeadings) {
+        QJsonDocument refusal;
+        passStoreTarget = writeTargetOrRefusal(callerCanonical, markdown, &refusal);
+        if (!refusal.isNull())
+            return refusal;
+        if (!passStoreTarget)
+            return rlErr(QStringLiteral("unsupported_format"),
+                // ANTS-5396 — name the whole remedy.
+                QStringLiteral("roadmap_log: op:\"%1\" is not supported on a "
+                               "pass-headings roadmap the store does not serve. "
+                               "Edit the roadmap file by hand").arg(c.opName));
+    }
+
+    QStringList lines = markdown.split(QChar('\n'));
+
+    // 4. Locate the target's headline line (body span anchor) + the
+    //    1-based bullet line + id. GFM first; fall through to ants-v1 for
+    //    a big-enough file (mirrors cmdRoadmapLogFlip's format detection).
+    RlAmendTarget t;
+    // ANTS-4485 — on a store-backed ants-v1 project an id or headline locates
+    // in the STORE, so an item absent from the file is still editable. The
+    // store branch below needs only the id, headline and format.
+    bool storeLocated = false;
+    if (passStoreTarget) {
+        if (auto refusal = rlLocatePassForAmend(c, *passStoreTarget->store,
+                                                passStoreTarget->projectId, markdown, t))
+            return *refusal;
+        storeLocated = true;
+    } else if (c.locAnchor.isEmpty() &&
+        RoadmapParse::detectRoadmapFormat(lines) == QStringLiteral("ants-v1")) {
+        QJsonDocument refusal;
+        const auto target = writeTargetOrRefusal(callerCanonical, markdown, &refusal);
+        if (!refusal.isNull())
+            return refusal;
+        if (target) {
+            if (auto miss = rlLocateAntsV1ForAmend(c, *target->store, target->projectId,
+                                                   lines, t))
+                return *miss;
+            storeLocated = true;
+        }
+    }
+    if (c.lineRangeOnly)
+        return rlNoLocatorErr(c.opName);
+
+    if (!storeLocated) {   // ANTS-6239
+        RlFileLocate found;
+        if (auto refusal = rlLocateInFile(lines, markdown.toUtf8().size() > kRoadmapMinParseableSize,
+                                          roadmapPath, callerCanonical, c.locId,
+                                          c.locAnchor, c.locHeadline, found))
+            return *refusal;
+        t.bodyAnchorLine  = found.bodyAnchorLine;
+        t.reportLine      = found.reportLine;
+        t.matchedId       = found.matchedId;
+        t.matchedHeadline = found.matchedHeadline;
+        t.format          = found.format;
+    }
+
+    // 5. ANTS-3809 § 2.2 — the store path, after the locate and before the
+    // markdown patch below. ants-v1 only (§ 5), which the format gate above
+    // has already decided.
+    //
+    // The uniqueness guarantee is re-evaluated over DIFFERENT TEXT, and that is
+    // a behaviour change worth stating rather than discovering. In markdown the
+    // two refusals count over the bullet's continuation lines as they sit in
+    // the file; here they count over `item.body`, which ANTS-3808 § 2.1 makes
+    // the RESIDUAL — the head line's content stripped off. So an `old_text`
+    // that overlapped the headline stops matching, and one whose only second
+    // occurrence was in the head line stops being ambiguous. Both refusals stay
+    // loud; neither silently edits the wrong text. The residual is also the
+    // right target, because it is what the render writes back.
+    // ANTS-5641 — and a store-served pass-headings roadmap, located above.
+    const bool passStore = t.format == QStringLiteral("pass-headings");
+    if (t.format == QStringLiteral("ants-v1") || passStore) {
+        // ANTS-3863 — from memory: `markdown` is already read and this op
+        // needs all of it regardless of backend.
+        QJsonDocument refusal;
+        const auto target = writeTargetOrRefusal(callerCanonical, markdown, &refusal);
+        if (!refusal.isNull())
+            return refusal;
+        if (target)
+            return rlAmendInStore(c, t, *target->store, target->projectId, passStore,
+                                  callerCanonical, roadmapPath);
+    }
+
+    return rlAmendInMarkdown(c, t, std::move(lines), markdown, roadmapPath);
 }
 
 namespace {
