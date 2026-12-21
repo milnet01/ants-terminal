@@ -44,24 +44,24 @@ void appendOrFoldError(QList<ParsedError> &errors,
                        int &errorsCount,
                        int &warningsCount,
                        const ParsedError &candidate,
-                       QString &lastSeverity) {
+                       QString &prevLineState) {
     // Continuation rule: a note: line that immediately follows an
     // error: line (no blank/non-matching gap) is folded into the
     // parent error's message rather than counted as a warning.
     if (candidate.severity == QLatin1String("note") &&
-        lastSeverity == QLatin1String("error") &&
+        prevLineState == QLatin1String("error") &&
         !errors.isEmpty()) {
         QString &m = errors.back().message;
         const QString suffix = QStringLiteral(" / ") + candidate.message;
         m.append(suffix);
         clipMessage(m);
-        // lastSeverity remains "error" so a subsequent note also folds
+        // prevLineState remains "error" so a subsequent note also folds
         return;
     }
     // ANTS-5110 — the notes of an error past kMaxErrors belong to that
     // uncounted error, not to the last one kept.
     if (candidate.severity == QLatin1String("note") &&
-        lastSeverity == QLatin1String("dropped-error")) {
+        prevLineState == QLatin1String("dropped-error")) {
         return;
     }
 
@@ -71,13 +71,13 @@ void appendOrFoldError(QList<ParsedError> &errors,
             ParsedError clipped = candidate;
             clipMessage(clipped.message);
             errors.append(clipped);
-            lastSeverity = QStringLiteral("error");
+            prevLineState = QStringLiteral("error");
         } else {
-            lastSeverity = QStringLiteral("dropped-error");
+            prevLineState = QStringLiteral("dropped-error");
         }
     } else {
         ++warningsCount;
-        lastSeverity = QStringLiteral("warning");
+        prevLineState = QStringLiteral("warning");
     }
 }
 
@@ -96,7 +96,9 @@ ParsedBuild parseBuildOutput(const QString &output) {
 
     const auto &re = gccLineRe();
 
-    QString lastSeverity;  // tracks immediate-prior matched line's severity
+    // What became of the previous matched line: "error" (kept),
+    // "dropped-error" (past kMaxErrors) or "warning"; empty after a gap.
+    QString prevLineState;
     int  prevLineEnd = -1;
 
     auto it = re.globalMatch(output);
@@ -107,11 +109,11 @@ ParsedBuild parseBuildOutput(const QString &output) {
         // bytes between this match and the previous one breaks the
         // chain. Detect by checking whether the match starts right
         // after the previous match's end (allowing one trailing
-        // newline). If anything else interposed, reset lastSeverity.
+        // newline). If anything else interposed, reset prevLineState.
         if (prevLineEnd >= 0) {
             // Allow one newline between matches; anything more is a gap
             const int gap = m.capturedStart() - prevLineEnd;
-            if (gap > 1) lastSeverity.clear();
+            if (gap > 1) prevLineState.clear();
         }
         prevLineEnd = m.capturedEnd();
 
@@ -121,7 +123,7 @@ ParsedBuild parseBuildOutput(const QString &output) {
         e.severity = m.captured(4);
         e.message  = m.captured(5).trimmed();
         appendOrFoldError(b.errors, b.errorsCount, b.warningsCount,
-                          e, lastSeverity);
+                          e, prevLineState);
     }
     b.errorsTruncated = b.errorsCount > b.errors.size();
     return b;
