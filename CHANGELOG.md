@@ -35,6 +35,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **build_target_for keeps a quoted # or ) inside a CMake call, so a source named with either maps to its target.** (ANTS-7441)
+
 - **Claude Code no longer refuses tool calls on a busy machine because the status-bar hook ran out of time.** (ANTS-7989)
   The status-bar hook entries Ants Terminal writes to ~/.claude/settings.json
   now allow 10 seconds instead of 2. An older install shows as needing an update
