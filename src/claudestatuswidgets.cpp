@@ -115,6 +115,15 @@ QString contextMeterStyle(const Theme &th, const QString &chunkColor) {
         .arg(th.border.name(), th.bgSecondary.name(), chunkColor);
 }
 
+// The tokens-saved pill's sheet. applyTheme and refreshTokensSavedChip both
+// set it; statusbarslot::setStyleSheet skips a sheet equal to the widget's.
+QString tokensSavedChipStyle(const Theme &th) {
+    return QStringLiteral("QLabel { border: 1px solid %1; border-radius: 3px; "
+                          "background: %2; color: %3; padding: 0px 4px; "
+                          "font-size: 10px; }")
+        .arg(th.border.name(), th.bgSecondary.name(), th.textPrimary.name());
+}
+
 }  // namespace
 
 namespace claudestatuswidgetsdetail {
@@ -1049,12 +1058,7 @@ void ClaudeStatusBarController::applyTheme(const QString &themeName) {
     // ANTS-3572 — keep the tokens-saved pill themed across live theme switches
     // (its update slot styles it on show; this covers a switch while shown).
     if (m_tokensSavedChip)
-        m_tokensSavedChip->setStyleSheet(
-            QStringLiteral("QLabel { border: 1px solid %1; border-radius: 3px; "
-                           "background: %2; color: %3; padding: 0px 4px; "
-                           "font-size: 10px; }")
-                .arg(th.border.name(), th.bgSecondary.name(),
-                     th.textPrimary.name()));
+        m_tokensSavedChip->setStyleSheet(tokensSavedChipStyle(th));
     if (m_mailChip)   // ANTS-5620
         m_mailChip->setStyleSheet(mailChipStyle(th));
     pinSlots();   // ANTS-5753 — after the stylesheets the measure counts
@@ -1670,12 +1674,7 @@ void ClaudeStatusBarController::refreshTokensSavedChip()
     m_tokensSavedChip->setAccessibleName(tr("MCP tokens saved — current project"));
     m_tokensSavedChip->setAccessibleDescription(tip);
     const Theme &th = Themes::byName(m_currentThemeName);
-    statusbarslot::setStyleSheet(m_tokensSavedChip,
-        QStringLiteral("QLabel { border: 1px solid %1; border-radius: 3px; "
-                       "background: %2; color: %3; padding: 0px 4px; "
-                       "font-size: 10px; }")
-            .arg(th.border.name(), th.bgSecondary.name(),
-                 th.textPrimary.name()));
+    statusbarslot::setStyleSheet(m_tokensSavedChip, tokensSavedChipStyle(th));
     m_tokensSavedChip->show();
 }
 
