@@ -1,4 +1,4 @@
-// ANTS-3833 TU 11/29 — the project-root resolvers every verb uses:
+// ANTS-3833 TU 11/30 — the project-root resolvers every verb uses:
 // resolveRootCanonical and resolveRootOrGlobal (rcdetail), and
 // ants::resolveCallerCwdRoot, requiredCallerCwd, ServerCwdRootProvider and
 // expandGlobalConfigSentinel. Cut from remotecontrol_feedback.cpp (ANTS-7431).

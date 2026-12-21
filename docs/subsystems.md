@@ -381,6 +381,9 @@ Listed only where behavior isn't obvious from the name.
   no semantic change (`op:"render"`).
 - `remotecontrol_session_message` — thin handler for the cross-session
   mailbox verb; the store does the work.
+- `remotecontrol_roadmap_lock` — the roadmap lock: shared holds for
+  `roadmap_log`, exclusive for `roadmap_migrate`, and the per-root writer
+  turn, across threads and processes (ANTS-5086, ANTS-5420).
 - `gitrepo` (header only) — a checkout's repo root, the git directory a
   `.git` entry names (worktrees included) and its branch, read without
   running git. The branch chip, the visibility badge and `rcGitDirOf`

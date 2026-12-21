@@ -338,6 +338,7 @@
         "src/remotecontrol_roadmap_backfill.cpp",
         "src/remotecontrol_roadmap_release.cpp",
         "src/remotecontrol_roadmap_log_batch.cpp",
+        "src/remotecontrol_roadmap_lock.cpp",
         "src/remotecontrol_roadmap_migrate.cpp",
         "src/remotecontrol_roadmap_publish.cpp",
         "src/remotecontrol_roadmap_repair.cpp"

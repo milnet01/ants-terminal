@@ -1,4 +1,4 @@
-// ANTS-3833 TU 13/29 — the --remote command-line client: runClient connects to
+// ANTS-3833 TU 13/30 — the --remote command-line client: runClient connects to
 // a running terminal's socket, checks the server's peer UID, sends one request
 // and prints the reply. Cut from remotecontrol_state.cpp (ANTS-7431).
 #include "remotecontrol.h"

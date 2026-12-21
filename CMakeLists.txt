@@ -577,6 +577,9 @@ set(ANTS_RC_SOURCES_REL
     src/remotecontrol_know_how.cpp
     # ANTS-6399 — ci_report's handler. Appended last, for the reason above.
     src/remotecontrol_ci.cpp
+    # ANTS-7430 — the roadmap lock, moved out of remotecontrol_roadmap_migrate.cpp.
+    # Appended last, for the reason above.
+    src/remotecontrol_roadmap_lock.cpp
 )
 # ANTS-4932 § 2.2 — the list splits in two here, derived rather than restated
 # (INV-11): the terminal TU, which holds dispatch(), the --remote socket and

@@ -1,4 +1,4 @@
-// ANTS-3833 TU 15/29 — the symbol search verbs: find_definition and
+// ANTS-3833 TU 15/30 — the symbol search verbs: find_definition and
 // find_caller (SymbolQuery) and similar_code (SimilarCode). Cut from
 // remotecontrol_state.cpp (ANTS-7431).
 #include "remotecontrol.h"
