@@ -19,6 +19,7 @@
 #include <QScrollBar>
 #include <QTemporaryDir>
 #include <QTextBrowser>
+#include <QUrl>
 
 #include <QSet>
 #include <QString>
@@ -151,6 +152,12 @@ TEST(RoadmapScrollPersistence, Inv7ClosingAScrolledDialogSavesTheCard) {
 
     auto *viewer = dlg.findChild<QTextBrowser *>();
     ASSERT_NE(viewer, nullptr);
+    // Sections start collapsed: open "now" the way a click on its heading does,
+    // then let the debounced rebuild render its cards.
+    emit viewer->anchorClicked(QUrl(QStringLiteral("ants://expand-section/now")));
+    t.restart();
+    while (t.elapsed() < 800)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     auto *vbar = viewer->verticalScrollBar();
     ASSERT_GT(vbar->maximum(), 0) << "80 cards did not overflow the viewport";
     vbar->setValue(vbar->maximum() / 2);
