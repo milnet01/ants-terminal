@@ -68,7 +68,7 @@ thread and still re-read `ROADMAP.md` from disk after ANTS-4414 moved the
 - **INV-4.** `refreshLastTouchDatesIfStale()`'s `finished` handler never
   calls `lastTouchFromBlame()` (or does any comparable line-splitting,
   decoding or regex work) directly on the GUI thread. The parse runs
-  inside a `QThread::create(...)` worker.
+  inside a `QThreadPool::globalInstance()->start(...)` worker (ANTS-7995).
 
 - **INV-5** (guard, not a red invariant — this must hold both before and
   after the fix). The block rule `lastTouchFromBlame()` applies — MAX
