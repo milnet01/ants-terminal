@@ -475,6 +475,11 @@ QVector<QuoteSpan> quoteSpans(QStringView text) {
 // marker is unambiguous: a leading `>` in markdown IS a blockquote, while a
 // `>` mid-line is prose. Repeated for nesting. doc_citations folds both sides
 // of its comparison and the text it reports through this one function.
+//
+// Not stripBlockquote: that one reads a heading line, so it keeps CommonMark's
+// limit of three leading spaces and eats one space after each marker. This one
+// feeds a whitespace-folding comparison, so it takes any run of spaces or tabs
+// before a marker and leaves the spacing to simplified().
 static QString stripBlockquoteMarkers(QStringView in) {
     if (!in.contains(u'>')) return in.toString();   // the common case, untouched
     QStringList out;

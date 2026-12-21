@@ -877,6 +877,9 @@ bool isTableLine(const QString &line) {
 }
 
 // GitHub's delimiter row: cells of dashes with optional alignment colons.
+// Stricter than MarkdownScan::isTableDelimiterRow on purpose: that one needs a
+// leading `|` and accepts loose cells, while this check must also see a
+// pipeless-edged table (`a | b` over `--- | ---`) whose cells are all dashes.
 bool isDelimiterRow(const QString &line) {
     static const QRegularExpression re(
         QStringLiteral(R"(^\s{0,3}\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$)"));
