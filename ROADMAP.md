@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: ANTS=8004 -->
+<!-- ants-roadmap-id-high-water: ANTS=8005 -->
 # Ants Terminal — Roadmap
 
 > **Shipped versions** are listed in [CHANGELOG.md](CHANGELOG.md); see
@@ -105629,6 +105629,18 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: in-session-2026-12-09 (ANTS-7908).
 
+- ✅ [ANTS-8005] **The model and Thinking chips blink off while a "<synthetic>" record is the newest assistant entry.**
+  ModelRecommender::score took currentModel from the newest assistant record, and Claude Code writes
+  "<synthetic>" ones (188 of 495 in one 2026-12-21 session). modelDisplayName("<synthetic>") is empty,
+  so refreshModelStateChip hid both chips until the next real turn. effortFromLatestAssistantTurn
+  already skipped them.
+  How to prove: ModelRecommender.CurrentModelSkipsSyntheticRecords red then green.
+  Shipped aab18546e. Needs a terminal restart to reach a running
+  instance.
+  **Layman:** The model name and thinking level on the status bar kept vanishing and coming back during a session. They now stay put.
+  Kind: fix.
+  Source: user report, 2026-12-21 (screenshot).
+
 ### Speed and memory (2026-12-03 review)
 
 - ✅ [ANTS-7311] **Resolve each row and its combining map once per line in terminalwidget copy, paint and accessibility paths.**
@@ -108878,7 +108890,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: ants-7311-session-2026-12-10.
 
-- 📋 [ANTS-7914] **Make closing the audit dialog mid-run stop each check's whole process group.**
+- ✅ [ANTS-7914] **Make closing the audit dialog mid-run stop each check's whole process group.**
   ~AuditDialog releases each running check with releaseProcess, which
   kills only the bash leader, so a grep or find it started can outlive
   the dialog. releaseCheckRun already signals the whole group (TERM, then
@@ -108886,11 +108898,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   behaviour predates it.
   How to prove: close the dialog while a check runs a child that ignores
   SIGTERM; the child is gone afterwards.
+  Shipped 17b53207e: ~AuditDialog releases running checks through
+  releaseCheckRun (group TERM, then KILL). Test is a source scrape (no
+  GUI-free seam to start a check); red on the old destructor.
   **Layman:** Closing the audit window while a check is running can leave one of its helper programs running in the background. Stopping the whole group fixes that.
   Kind: fix.
   Source: ants-7313-review-lane-2026-12-11.
 
-- 📋 [ANTS-7915] **Make roadmap_migrate's coverage_hint count only non-item elements.**
+- ✅ [ANTS-7915] **Make roadmap_migrate's coverage_hint count only non-item elements.**
   elements_written counts every element row the rebuild writes, item rows
   included (src/roadmapmigrateload.cpp step 3), yet coverage_hint words it
   as "non-item element(s)" and its trigger compares it with the item count.
@@ -108900,11 +108915,14 @@ keeps the reviewer's remedy, which is a claim to check before building.
   content"). Found while working ANTS-7315; predates it.
   How to prove: a fixture with N items and M narration rows shows M in the
   hint, and no hint when M <= N.
+  Shipped 3fefdb649: Outcome::nonItemElements feeds coverage_hint; tool
+  detail corrected. Ants7915HintCountsOnlyNonItemElements red then
+  green.
   **Layman:** After a migration the tool can say how many non-item lines it kept, but the number it shows also counts the items, so it overstates them.
   Kind: fix.
   Source: ants-7315-2026-12-11.
 
-- 📋 [ANTS-7916] **Make the roadmap window remember and restore the scroll position: its card anchors never reach the page.**
+- ✅ [ANTS-7916] **Make the roadmap window remember and restore the scroll position: its card anchors never reach the page.**
   renderCardsHtml writes each card's anchor as <tr id="rm-<id>">, and
   Qt's HTML importer drops an id on a table row, so the rendered document
   holds no rm- anchor (seen 2026-12-11: 80 open cards, zero rm- anchor
@@ -108918,6 +108936,10 @@ keeps the reviewer's remedy, which is a claim to check before building.
   section, scroll, close, and check the saved anchor names the card and
   its section, and that closing read the roadmap no more times
   (sourceReadsForTest()).
+  Shipped e8b29ce0c + 2e5d330e5: an <a name="rm-ID"> in each card's
+  first cell. Inv7ClosingAScrolledDialogSavesTheCard opens the section,
+  scrolls, closes; red at "closing saved no scroll anchor" on the old
+  anchor, green on the fix.
   **Layman:** Closing the roadmap window is meant to remember which card you were looking at and reopen there. It never does, because the markers it looks for are lost when the page is drawn.
   Kind: fix.
   Source: ants-7316-2026-12-11.
@@ -109015,8 +109037,11 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: chore.
   Source: in-session-2026-12-14.
 
-- 📋 [ANTS-7940] **RoadmapStore::contentDigest hashes a project with a forward-only query and reads the column count once.**
+- ✅ [ANTS-7940] **RoadmapStore::contentDigest hashes a project with a forward-only query and reads the column count once.**
   Callgrind of one roadmap_log annotate on a .backup copy of the live store (2026-12-15, ANTS-7338): contentDigest is 37% of the call's instructions, run twice per write (filesUnchangedSincePublish before the mutate, writePublishStamp after), about 0.3 s of a 1.5 s call. Leads: the queries cache every row (QSqlCachedResult, no setForwardOnly), q.record() builds a QSqlRecord for every row, and each value goes QVariant to QString to UTF-8. The serialisation must stay byte-identical, since publish stamps on disk hold the digest. Prove with the same callgrind run and an equal digest before and after.
+  Already done by f61b3e672 (ANTS-7390, 2026-12-16): forward-only query,
+  column count read once, digest byte-identical. The QVariant to UTF-8
+  lead stays open only if a new callgrind run shows it matters.
   **Layman:** Every roadmap change spends about a third of its time fingerprinting the roadmap twice; a leaner fingerprint makes each change faster.
   Kind: perf.
   Source: in-session-2026-12-15.
@@ -109040,7 +109065,7 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: in-session-2026-12-15.
 
-- 📋 [ANTS-7944] **Build the tokens-saved pill's style sheet in one place.**
+- ✅ [ANTS-7944] **Build the tokens-saved pill's style sheet in one place.**
   ClaudeStatusBarController::applyTheme and refreshTokensSavedChip each
   write the pill's QSS literal (border, background, colour, padding).
   Since ANTS-7346 the refresh sets it through statusbarslot::setStyleSheet,
@@ -109048,6 +109073,8 @@ keeps the reviewer's remedy, which is a claim to check before building.
   literals would restyle the pill on every refresh. Direction: one helper
   returning the pill's sheet, as statusLabelStyle and contextMeterStyle do.
   Seen by the ANTS-7346 cold review (F5).
+  Shipped 1857744f3: tokensSavedChipStyle() beside contextMeterStyle;
+  sheet text unchanged.
   **Layman:** The same style text for one status-bar pill is written twice; keeping one copy stops the two drifting apart.
   Kind: refactor.
   Source: ANTS-7346 review lane 2026-12-16.
@@ -109063,6 +109090,12 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Read 2026-12-16; not reproduced. Direction: on a failed save, rename
   the claim back to its .json, or let this process re-adopt its own claim
   on the next fold. Seen by the ANTS-7346 cold review (F3).
+  2026-12-21: direction 2 (adopt own claim on the next fold) shipped as
+  7e5d1efa0 and was reverted in 709d21d73. It broke
+  McpdUsageSnapshots.ConcurrentClaimOnce (INV-10): a second reader in
+  the same process adopted a claim the first still held. A fix must tell
+  a held claim from a returned one (e.g. rename back on returnClaimed,
+  with the watcher throttle bounding a failing-save loop).
   **Layman:** If saving settings fails at the wrong moment, one finished helper's token savings stop showing until the terminal restarts.
   Kind: fix.
   Source: ANTS-7346 review lane 2026-12-16.

@@ -35,6 +35,14 @@ for security-relevant changes.
 
 ### Fixed
 
+- **The model and Thinking chips on the status bar no longer blink off and back during a Claude Code session.** (ANTS-8005)
+
+- **The roadmap window reopens at the card you were reading.** (ANTS-7916)
+
+- **Closing the audit window mid-run also stops the helper programs a running check started.** (ANTS-7914)
+
+- **`roadmap_migrate`'s coverage hint counts only non-item lines.** (ANTS-7915)
+
 - **`roadmap_log` accepts a status emoji (📋 🚧 ✅ 💭 🚫) wherever it takes a status word, as `roadmap_query` already did.** (ANTS-7910)
 
 - **`verify_changes` finds a pytest setup in `pytest.ini`, `conftest.py` or `setup.cfg`, not only in `pyproject.toml`, so those projects get the test gate.** (ANTS-7999)
