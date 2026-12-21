@@ -35,6 +35,8 @@ for security-relevant changes.
 
 ### Fixed
 
+- **`ci_report` reads cache steps inside a local composite action (`uses: ./…`), so its cache advisories fire for projects that share their cache steps that way.** (ANTS-8000)
+
 - **A finished helper's token savings return to the tokens-saved pill at the next fold after a failed config save, not at the next terminal restart.** (ANTS-7945)
 
 - **`last_audit_summary` refuses a Semgrep JSON report over 32 MiB, as it does a SARIF report.** (ANTS-7958)

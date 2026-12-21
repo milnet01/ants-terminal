@@ -109029,13 +109029,19 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: fix.
   Source: in-session-2026-12-14 (found testing ANTS-7329 M2).
 
-- 📋 [ANTS-7937] **Rebuild build/'s precompiled headers, which a GCC update left stale.**
+- ✅ [ANTS-7937] **Rebuild build/'s precompiled headers, which a GCC update left stale.**
   Every compile in build/ warns "cmake_pch.hxx.gch: created by a
   different GCC executable [-Winvalid-pch]" (seen 2026-12-14 for
   ants_chrome_lib and others), so GCC ignores the PCH and each file
   parses its headers in full. Builds pass; they are slower. Remedy: a
   clean rebuild of the PCH targets, or a CMake check that rebuilds a .gch
   whose compiler differs.
+  2026-12-21: 13 of build/'s 19 .gch files predated the 2026-12-14 GCC
+  update. Deleting them was not enough: ccache (compiler_check = mtime)
+  served the old .gch again, since the update kept g++'s mtime. Rebuilt
+  with CCACHE_RECACHE=1; the rebuild log has no -Winvalid-pch line. A
+  lasting ccache setting is the user's choice (~/.config/ccache);
+  know_how topic ccache-serves-stale-pch-after-gcc-update.
   **Layman:** A compiler update made a build shortcut stale, so builds run slower than they should. Rebuilding it brings the speed back.
   Kind: chore.
   Source: in-session-2026-12-14.
@@ -111457,10 +111463,13 @@ keeps the reviewer's remedy, which is a claim to check before building.
   Kind: refactor.
   Source: ANTS-7992 lane, 2026-12-21.
 
-- 📋 [ANTS-8000] **ci_report reads cache steps inside local composite actions, so its cache advisories still fire after ANTS-7997.**
+- ✅ [ANTS-8000] **ci_report reads cache steps inside local composite actions, so its cache advisories still fire after ANTS-7997.**
   src/cireport.cpp (cache_key_shared, cache_save_skipped) looks for actions/cache steps in the workflow file. ANTS-7997 moved them into
   .github/actions/ci-cache/action.yml, so on this repo both advisories now find nothing and stay silent.
   How to prove: a ci_report test whose workflow calls a local action with a shared key reports cache_key_shared; red before.
+  Shipped 2026-12-21 as 431377a57: CiWorkflows::read reads local
+  composite actions one level deep into Job::actionSteps, read by the
+  two cache checks only (ANTS-6399 § 4.4 amended).
   **Layman:** The CI report tool stopped noticing cache problems on this project, because the cache steps moved to a shared file it does not read.
   Kind: fix.
   Source: ANTS-7996/7997/7998 lanes, 2026-12-21.
